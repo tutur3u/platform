@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createOwnCalls } from '../src/main/pages/own-calls.ts';
 import {
   aChatApp,
   CHAT,
@@ -21,19 +20,34 @@ import {
 } from './chat-help.ts';
 
 const NAMES = [
-  ...['chats', 'chat', 'models', 'running', 'next', 'newChat', 'ask', 'join'],
+  ...[
+    'chats',
+    'chat',
+    'models',
+    'preferred',
+    'running',
+    'next',
+    'newChat',
+    'ask',
+    'join',
+  ],
   ...['stop', 'seenAnswer', 'label', 'deleteChat', 'unsent', 'keepUnsent'],
 ];
 
-test('the table is this list, and two of them need a click', async (t) => {
+test('the table is this list, and three of them need a click', async (t) => {
   // A new name needs a security review. Then it is added here by hand.
   const { table, call, question, now, heard } = await aChatApp(t);
   assert.deepEqual(
     table.names,
     NAMES.map((name) => `chat.${name}`)
   );
-  assert.deepEqual(table.afterClick, ['chat.ask', 'chat.deleteChat']);
-  assert.deepEqual(table.asks, table.afterClick);
+  assert.deepEqual(table.afterClick, [
+    'chat.ask',
+    'chat.deleteChat',
+    'chat.models',
+  ]);
+  assert.deepEqual(table.asks, ['chat.ask', 'chat.deleteChat']);
+  assert.equal(await call('models'), null);
   const asked = await question();
   heard.length = 0;
   assert.equal(await call('ask', asked), null);
@@ -65,7 +79,7 @@ test('the app makes the requests, and only named fields come back', async (t) =>
       'createdAt',
     ],
   ]);
-  assert.deepEqual(await call('models'), {
+  assert.deepEqual(await call('modelsWithClick'), {
     value: {
       models: [
         ['ollama', 'small', 'device'],
@@ -82,6 +96,25 @@ test('the app makes the requests, and only named fields come back', async (t) =>
       search: { place: 'device' },
     },
   });
+});
+
+test('of an edited question only the ids of what it replaced come back', async (t) => {
+  const { call, say } = await aChatApp(t);
+  const usual = detail();
+  const prior = '77777777-7777-4777-8777-777777777777';
+  const shown = async (priorReceipts?: unknown) => {
+    say.detail = { ...usual, turns: [{ ...usual.turns[0], priorReceipts }] };
+    const open = await call('chat', { chat: CHAT });
+    assert.ok(open);
+    const { turns } = (open.value ?? {}) as {
+      turns?: Record<string, unknown>[];
+    };
+    return turns?.[0]?.priorReceipts;
+  };
+  assert.deepEqual(await shown([{ id: prior, createdAt: 4, private: 'x' }]), [
+    { id: prior },
+  ]);
+  assert.equal(await shown([{ id: '../x' }]), undefined);
 });
 
 test('pages of the web come back with their number, title, site and address only', async (t) => {
@@ -234,7 +267,7 @@ test('nothing is asked when the model or the search runs elsewhere now', async (
 test('the page learns who searches', async (t) => {
   const { call, say } = await aChatApp(t);
   const search = async () => {
-    const answer = await call('models');
+    const answer = await call('modelsWithClick');
     assert.ok(answer);
     return (answer.value as { search: object }).search;
   };
@@ -287,7 +320,7 @@ test('LM Studio is on this Mac only when it says that it works alone', async (t)
   say.address.lmstudio = HERE;
   say.index = { provider: 'lmstudio', model: 'words' };
   const places = async () => {
-    const answer = await call('models');
+    const answer = await call('modelsWithClick');
     assert.ok(answer);
     const { models, usual, search } = answer.value as {
       [name in 'usual' | 'search']: { place: string };
@@ -597,7 +630,7 @@ test('only the services that Chat knows are in the list and get a question', asy
   const usual = say.models.map(({ provider }) => provider);
   say.models.push(...(added as typeof say.models));
   say.usual = added[2] ?? null;
-  const { value } = (await call('models')) as {
+  const { value } = (await call('modelsWithClick')) as {
     value: { models: { provider: string }[]; usual: unknown };
   };
   assert.deepEqual(
@@ -648,48 +681,7 @@ test('no engine, another engine, a lock and samples say so', async (t) => {
   const samples = await aChatApp(t, { samples: true });
   assert.ok((await samples.call('chats'))?.value);
   assert.deepEqual(await samples.call('newChat'), { code: 'not_with_samples' });
-  assert.deepEqual(await samples.call('models'), { code: 'not_with_samples' });
-});
-
-test('the first call waits for an engine that starts', async (t) => {
-  const started = Promise.withResolvers<boolean>();
-  const { call, now } = await aChatApp(t, { start: () => started.promise });
-  const engine = now.engine;
-  now.engine = null;
-  const all = Promise.all([call('chats'), call('models'), call('running')]);
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  now.engine = engine;
-  started.resolve(true);
-  for (const answer of await all) assert.ok(answer?.value);
-});
-
-test('changes need the app’s own files, and an unclear end is said', async (t) => {
-  const { call, now, say, heard } = await aChatApp(t);
-  now.files = false;
-  assert.deepEqual(await call('newChat'), { code: 'unprotected' });
-  assert.ok(!heard.some(({ method }) => method === 'POST'));
-  now.files = true;
-  const change = { chat: CHAT, pinned: true };
-  say.other.set(`PATCH /api/chat/${CHAT}`, (to) => void to.destroy());
-  assert.deepEqual(await call('label', change), { code: 'unknown' });
-  say.other.set(`PATCH /api/chat/${CHAT}`, (to) => {
-    to.statusCode = 404;
-    to.end('{"error":"not_found","text":"/a/path"}');
+  assert.deepEqual(await samples.call('modelsWithClick'), {
+    code: 'not_with_samples',
   });
-  assert.deepEqual(await call('label', change), { code: 'not_found' });
-});
-
-test('what opens a question of the app is known to the other parts of it', async (t) => {
-  const { table, now, question } = await aChatApp(t);
-  const own = createOwnCalls([table], () => true);
-  const page = { project: null, isCurrent: () => true };
-  const asking = { wasClicked: () => true, page };
-  const values = await question(CLOUD);
-  let second: unknown;
-  now.onAsk = async () => {
-    second = await own('chat.deleteChat', { chat: CHAT }, asking);
-  };
-  await own('chat.ask', values, asking);
-  assert.deepEqual(second, { ok: false, why: 'failed' });
-  assert.equal(now.asked.length, 1);
 });

@@ -1,0 +1,239 @@
+// Synthetic fixtures only. No real people, accounts or passwords.
+import { act, fireEvent, screen } from '@testing-library/react-native';
+import type { AuthFailure } from '../src/auth/auth-service';
+import {
+  FakeAuth,
+  FakeChallenge,
+  json,
+  renderApp,
+  tasksPath,
+  twoWorkspaces,
+  WORKSPACES_PATH,
+} from './fakes';
+
+const email = 'p@example.test';
+const press = (id: string) => fireEvent.press(screen.getByTestId(id));
+const type = (id: string, value: string) =>
+  fireEvent.changeText(screen.getByTestId(id), value);
+
+async function signIn() {
+  await type('emailField', ` ${email} `);
+  await type('passwordField', 'synthetic');
+  await press('signInButton');
+}
+
+describe('sign-in', () => {
+  test('email and password open the person’s tasks', async () => {
+    const { auth } = await renderApp();
+    await signIn();
+    expect(auth.calls).toEqual([`password:${email}`]);
+    expect(auth.tokens).toEqual(['synthetic-check-1']);
+    expect(await screen.findByText('Task t-mine')).toBeOnTheScreen();
+  });
+
+  test('missing input sends nothing', async () => {
+    const { auth } = await renderApp();
+    await press('signInButton');
+    expect(screen.getByText('Enter a valid email address.')).toBeOnTheScreen();
+    expect(screen.getByText('Enter your password.')).toBeOnTheScreen();
+    expect(auth.calls).toEqual([]);
+  });
+
+  test('every attempt uses a new security check', async () => {
+    const auth = new FakeAuth();
+    auth.nextResult = { status: 'failed', failure: 'invalidCredentials' };
+    await renderApp({ auth });
+    await signIn();
+    expect(screen.getByTestId('signInError')).toBeOnTheScreen();
+    await press('signInButton');
+    expect(auth.tokens).toEqual(['synthetic-check-1', 'synthetic-check-2']);
+  });
+
+  test('a cancelled or failed check sends nothing', async () => {
+    const challenge = new FakeChallenge();
+    challenge.hold = true;
+    const { auth } = await renderApp({ challenge });
+    await signIn();
+    await press('cancelCheck');
+    expect(await screen.findByText(/Nothing was sent/)).toBeOnTheScreen();
+    challenge.hold = false;
+    challenge.failNext = true;
+    await press('signInButton');
+    expect(await screen.findByText(/could not finish/)).toBeOnTheScreen();
+    expect(auth.calls).toEqual([]);
+  });
+
+  test.each<[AuthFailure, number | undefined, RegExp]>([
+    ['invalidCredentials', undefined, /may have no password yet/],
+    ['rateLimited', 30, /in 30 seconds/],
+    ['rateLimited', 600, /in 10 minutes/],
+    ['rateLimited', 7200, /in 2 hours/],
+    ['securityCheck', undefined, /not accepted/],
+    ['mfaRequired', undefined, /Only authenticator app codes/],
+    ['offline', undefined, /You are offline/],
+    ['unknown', undefined, /did not work/],
+  ])('%s (%s) says what to do', async (failure, retryAfter, text) => {
+    const auth = new FakeAuth();
+    auth.nextResult = { status: 'failed', failure, retryAfter };
+    await renderApp({ auth });
+    await signIn();
+    expect(screen.getByText(text)).toBeOnTheScreen();
+    expect(screen.getByTestId('loginScreen')).toBeOnTheScreen();
+  });
+
+  test('a build without its settings cannot send a password', async () => {
+    const { auth } = await renderApp({ missingConfig: ['TURNSTILE_SITE_KEY'] });
+    expect(screen.getByText(/Missing: TURNSTILE_SITE_KEY/)).toBeOnTheScreen();
+    await press('signInButton');
+    expect(auth.calls).toEqual([]);
+  });
+
+  test('is in Vietnamese on a Vietnamese phone', async () => {
+    await renderApp({ locale: 'vi', keptData: true });
+    expect(screen.getByText('Đăng nhập Tuturuuu')).toBeOnTheScreen();
+    expect(screen.getByText('Đừng gỡ cài đặt ứng dụng')).toBeOnTheScreen();
+  });
+});
+
+describe('second step', () => {
+  async function waiting() {
+    const auth = new FakeAuth();
+    auth.requireSecondFactor = true;
+    const app = await renderApp({ auth });
+    await signIn();
+    return app;
+  }
+
+  test('the app stays closed until the code is right', async () => {
+    const { auth, backend } = await waiting();
+    expect(screen.queryByTestId('passwordField')).toBeNull();
+    expect(screen.getByText(new RegExp(email))).toBeOnTheScreen();
+    await type('mfaCodeField', '12 34');
+    await press('signInButton');
+    expect(screen.getByText('Enter the 6-digit code.')).toBeOnTheScreen();
+    await type('mfaCodeField', '000000');
+    await press('signInButton');
+    expect(screen.getByText(/That code did not work/)).toBeOnTheScreen();
+    expect(backend.requests).toEqual([]);
+
+    await type('mfaCodeField', '654 321');
+    await press('signInButton');
+    expect(await screen.findByText('Task t-mine')).toBeOnTheScreen();
+    expect(auth.calls).toEqual([
+      `password:${email}`,
+      'mfa:000000',
+      'mfa:654321',
+    ]);
+  });
+
+  test('cancel signs out and clears the password', async () => {
+    const { auth } = await waiting();
+    await press('mfaCancel');
+    expect(auth.signOuts).toBe(1);
+    expect(screen.getByTestId('passwordField').props.value).toBe('');
+  });
+
+  test('a lost session starts again with the password', async () => {
+    const { auth } = await waiting();
+    auth.nextMfaFailure = { status: 'failed', failure: 'mfaRequired' };
+    await type('mfaCodeField', '654321');
+    await press('signInButton');
+    expect(screen.getByTestId('passwordField')).toBeOnTheScreen();
+    expect(screen.getByText(/Only authenticator app codes/)).toBeOnTheScreen();
+  });
+});
+
+describe('signed in', () => {
+  const signedIn = () => new FakeAuth({ id: 'user-1', email });
+
+  test('tasks can be read but not changed', async () => {
+    const { backend } = await renderApp({ auth: signedIn() });
+    expect(await screen.findByText('Task t-mine')).toBeOnTheScreen();
+    for (const id of [
+      'my-tasks-create',
+      'my-task-check-t-mine',
+      'my-task-snooze-t-mine',
+    ]) {
+      expect(screen.queryByTestId(id)).toBeNull();
+    }
+    expect(backend.requests.map(({ init }) => init.method)).toEqual([
+      'GET',
+      'GET',
+    ]);
+  });
+
+  test('switching the workspace shows only its tasks', async () => {
+    await renderApp({ auth: signedIn() });
+    await screen.findByText('Task t-mine');
+    await press('switchWorkspace');
+    await press('workspace-row-team');
+    expect(await screen.findByText('Task t-team')).toBeOnTheScreen();
+    expect(screen.queryByText('Task t-mine')).toBeNull();
+  });
+
+  test('the notice about kept entries is on both screens', async () => {
+    const { session } = await renderApp({ auth: signedIn(), keptData: true });
+    await screen.findByText('Task t-mine');
+    expect(screen.getByTestId('keptDataNotice')).toBeOnTheScreen();
+    expect(screen.getByText('Do not uninstall the app')).toBeOnTheScreen();
+    await act(async () => session.signOut());
+    expect(screen.getByTestId('loginScreen')).toBeOnTheScreen();
+    expect(screen.getByTestId('keptDataNotice')).toBeOnTheScreen();
+  });
+
+  test('no notice without kept entries', async () => {
+    await renderApp({ auth: signedIn() });
+    await screen.findByText('Task t-mine');
+    expect(screen.queryByTestId('keptDataNotice')).toBeNull();
+  });
+
+  test('sign-out asks first and leaves no task behind', async () => {
+    const auth = signedIn();
+    const { session } = await renderApp({ auth });
+    await screen.findByText('Task t-mine');
+    await press('openAccount');
+    expect(screen.getByText(email)).toBeOnTheScreen();
+    expect(screen.getByText('Version 1.0.0 (7)')).toBeOnTheScreen();
+    await press('signOutItem');
+    expect(auth.signOuts).toBe(0);
+    await press('confirmSignOut');
+    expect(auth.signOuts).toBe(1);
+    expect(screen.getByTestId('loginScreen')).toBeOnTheScreen();
+    expect(screen.queryByTestId('signInNotice')).toBeNull();
+    expect(session.getSnapshot()).toMatchObject({
+      user: null,
+      controller: null,
+    });
+  });
+
+  test.each([
+    ['confirmsSignOut', /server could not be reached/],
+    ['forgetsSession', /could not delete the saved sign-in/],
+  ] as const)('sign-out without %s is reported', async (part, text) => {
+    const auth = signedIn();
+    auth[part] = false;
+    const { session } = await renderApp({ auth });
+    await screen.findByText('Task t-mine');
+    await act(async () => session.signOut());
+    expect(screen.getByText(text)).toBeOnTheScreen();
+  });
+
+  test('a refused session returns to sign-in', async () => {
+    const auth = signedIn();
+    const backend = twoWorkspaces();
+    backend.routes[WORKSPACES_PATH] = () => json({}, 401);
+    await renderApp({ auth, backend });
+    expect(await screen.findByText(/Your session ended/)).toBeOnTheScreen();
+    expect(auth.signOuts).toBe(1);
+  });
+
+  test('another account never sees the earlier one’s tasks', async () => {
+    const auth = signedIn();
+    const backend = twoWorkspaces();
+    await renderApp({ auth, backend });
+    await screen.findByText('Task t-mine');
+    backend.routes[tasksPath('mine', true)] = () => json({}, 500);
+    await act(async () => auth.emit({ id: 'user-2', email: 'q@example.test' }));
+    expect(screen.queryByText('Task t-mine')).toBeNull();
+  });
+});

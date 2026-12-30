@@ -27,6 +27,12 @@ const mocks = vi.hoisted(() => ({
   transport: vi.fn(),
 }));
 
+vi.mock('@/app/[locale]/(dashboard)/[wsId]/mind/mind-recovery', () => ({
+  MindRecovery: () => null,
+}));
+vi.mock('next-intl/server', () => ({
+  getTranslations: async () => (key: string) => key,
+}));
 vi.mock('server-only', () => ({}));
 vi.mock('next/navigation', () => ({ redirect: mocks.redirect }));
 vi.mock('next/server', () => ({ connection: async () => undefined }));
@@ -64,19 +70,19 @@ const redirectPages = [
   {
     name: 'Mind dashboard',
     page: MindRedirectPage,
-    legacy: `https://mind.tuturuuu.com/${WORKSPACE_ID}`,
+    fallback: { wsId: WORKSPACE_ID },
     mounted: `https://tuturuuu.com/worlds/mind/${WORKSPACE_ID}`,
   },
   {
     name: 'Mind board dashboard',
     page: MindBoardRedirectPage,
-    legacy: `https://mind.tuturuuu.com/${WORKSPACE_ID}/boards/${BOARD_ID}`,
+    fallback: { wsId: WORKSPACE_ID, boardId: BOARD_ID },
     mounted: `https://tuturuuu.com/worlds/mind/${WORKSPACE_ID}/boards/${BOARD_ID}`,
   },
   {
     name: 'Hive dashboard',
     page: HiveRedirectPage,
-    legacy: 'https://hive.tuturuuu.com',
+    fallback: { children: 'hiveUnavailable' },
     mounted: 'https://tuturuuu.com/worlds/labs',
   },
 ];
@@ -113,8 +119,8 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe('Web Worlds consolidation redirect gates', () => {
   it.each(redirectPages)(
-    'keeps $name on legacy satellite when worlds_consolidation flag is off even on active mount',
-    async ({ page, legacy }) => {
+    'keeps $name in the dashboard when worlds_consolidation flag is off even on active mount',
+    async ({ page, fallback }) => {
       vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'worlds');
       mocks.isFeatureEnabled.mockResolvedValue(false);
 
@@ -125,14 +131,14 @@ describe('Web Worlds consolidation redirect gates', () => {
         page({
           params: Promise.resolve({ wsId: WORKSPACE_ID, boardId: BOARD_ID }),
         })
-      ).rejects.toThrow(`REDIRECT:${legacy}`);
-      expect(mocks.redirect).toHaveBeenCalledExactlyOnceWith(legacy);
+      ).resolves.toMatchObject({ props: fallback });
+      expect(mocks.redirect).not.toHaveBeenCalled();
     }
   );
 
   it.each(redirectPages)(
-    'keeps $name on legacy satellite when flag is on but Worlds mount is inactive',
-    async ({ page, legacy }) => {
+    'keeps $name in the dashboard when flag is on but Worlds mount is inactive',
+    async ({ page, fallback }) => {
       mocks.isFeatureEnabled.mockResolvedValue(true);
 
       await expect(isWorldsConsolidationActive(WORKSPACE_ID)).resolves.toBe(
@@ -143,7 +149,8 @@ describe('Web Worlds consolidation redirect gates', () => {
         page({
           params: Promise.resolve({ wsId: WORKSPACE_ID, boardId: BOARD_ID }),
         })
-      ).rejects.toThrow(`REDIRECT:${legacy}`);
+      ).resolves.toMatchObject({ props: fallback });
+      expect(mocks.redirect).not.toHaveBeenCalled();
     }
   );
 

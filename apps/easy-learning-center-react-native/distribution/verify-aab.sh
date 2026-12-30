@@ -3,6 +3,7 @@
 # Usage: verify-aab.sh <aab> <staging|production> <build number>
 # Env: EASY_ANDROID_UPLOAD_CERTIFICATE (PEM, public) and
 #      EASY_BUNDLETOOL_JAR (pinned bundletool).
+#      EASY_ANDROID_SAMPLE=true expects the offline app with made-up data.
 set -euo pipefail
 
 aab="${1:?aab}"; flavor="${2:?flavor}"; number="${3:?build number}"
@@ -22,6 +23,7 @@ same "build number" "$(manifest /manifest/@android:versionCode)" "$number"
 debuggable="$(manifest /manifest/application/@android:debuggable)"
 [ "$debuggable" != true ] || fail "the app can be debugged"
 
+bash distribution/check-android-entry.sh "$aab" "${EASY_ANDROID_SAMPLE:-false}"
 bash distribution/check-aab-signature.sh "$aab"
 
 echo "Checked $id ($number)"

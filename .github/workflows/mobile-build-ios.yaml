@@ -15,17 +15,25 @@ on:
     branches:
       - main
     paths:
-      - "apps/mobile/**"
+      - "apps/mobile-react-native/**"
+      - "packages/ui/src/sorbet-tokens.json"
+      - "bun.lock"
+      - "package.json"
+      - "bunfig.toml"
+      - ".npmrc"
+      - ".github/actions/setup-bun-with-retry/**"
+      - ".github/actions/setup-mobile-react-native/**"
+      - "scripts/ci/mobile-build-selection.ts"
+      - "scripts/ci/setup-bun-with-backoff.sh"
+      - "scripts/ci/run-with-backoff.sh"
       - ".github/workflows/mobile-build-ios.yaml"
-      - ".github/actions/setup-flutter-with-cache/**"
-      - "scripts/mobile-deployment/*firebase*"
 
 permissions:
   contents: read
 
 jobs:
   check-ci:
-    if: ${{ ((github.event_name != 'release' || startsWith(github.event.release.tag_name, 'mobile-v')) && ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    if: ${{ ((github.event_name != 'release' || startsWith(github.event.release.tag_name, 'mobile-react-native-v')) && ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     permissions:
       actions: read
       contents: read
@@ -39,54 +47,20 @@ jobs:
     needs: [check-ci]
     if: (needs.check-ci.outputs.should_run == 'true') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     runs-on: xcode-27
+    timeout-minutes: 50
     defaults:
       run:
-        working-directory: apps/mobile
+        working-directory: apps/mobile-react-native
     steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-mobile-react-native
       - name: Select Xcode with the iOS 27 SDK
         uses: ./.github/actions/select-xcode-ios-sdk
 
-      - name: Setup Flutter
-        uses: ./.github/actions/setup-flutter-with-cache
-        with:
-          flutter-version: "3.50.0"
-          channel: stable
-
-      - name: Disable Flutter Swift Package Manager
-        run: flutter config --no-enable-swift-package-manager
-
-      - name: Restore CocoaPods downloads without saving
-        id: pods-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            /Users/runner/Library/Caches/CocoaPods
-            /Users/runner/.cocoapods/repos/trunk
-          key: ${{ runner.os }}-${{ runner.arch }}-flutter-ios-pods-${{ hashFiles('apps/mobile/pubspec.lock', 'apps/mobile/ios/Podfile', 'apps/mobile/ios/Podfile.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-flutter-ios-pods-
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Prepare development Firebase configuration
-        run: |
-          python3 ../../scripts/mobile-deployment/test_firebase_service_config.py
-          python3 ../../scripts/mobile-deployment/firebase-service-config.py --platform ios
-
-      - name: Run Apple Watch data layer Swift tests
-        run: swift test --package-path ios/TuturuuuWatchKit --parallel
-
-      - name: Build iOS (development flavor, simulator)
-        run: flutter build ios --flavor development --target lib/main_development.dart --simulator
-
-      - name: Archive iOS app bundle
-        run: |
-          test -d build/ios/iphonesimulator/Runner.app/Watch/TuturuuuWatch.app
-          python3 ../../scripts/mobile-deployment/firebase-service-config.py --platform ios --app build/ios/iphonesimulator/Runner.app
-          ditto -c -k --sequesterRsrc --keepParent build/ios/iphonesimulator/Runner.app "$RUNNER_TEMP/ios-dev-app.zip"
+      - name: Build the standalone iOS simulator app
+        run: bash distribution/smoke.sh ios
 
       - name: Upload iOS app artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -96,12 +70,3 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
-
-      - name: Save trusted CocoaPods downloads
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && steps.pods-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            /Users/runner/Library/Caches/CocoaPods
-            /Users/runner/.cocoapods/repos/trunk
-          key: ${{ runner.os }}-${{ runner.arch }}-flutter-ios-pods-${{ hashFiles('apps/mobile/pubspec.lock', 'apps/mobile/ios/Podfile', 'apps/mobile/ios/Podfile.lock') }}

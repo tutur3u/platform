@@ -16,11 +16,18 @@ export type OwnTable = {
   names: readonly string[];
   /** Those of them that do nothing without a click or a key just before. */
   afterClick?: readonly string[];
+  /** Visible Settings may request local startup without a click. */
+  foregroundSettings?: readonly string[];
   /**
    * Those that open a window of the system or ask the person something. Only
    * one of them runs at a time, whichever part of the app it belongs to.
    */
   asks?: readonly string[];
+  /**
+   * Those that end once the person leaves the place in the page, or the app
+   * locks, even if it is open again by then.
+   */
+  inPlace?: readonly string[];
   run(
     name: string,
     value: unknown,
@@ -43,6 +50,8 @@ export type Asking = {
   /** Each view has a rate of its own. */
   view?: string;
   page: Page;
+  /** False once the page is at another place, or was locked since the call began. */
+  isInPlace?(): boolean;
 };
 
 export type OwnCalls = (
@@ -65,7 +74,8 @@ export function createOwnCalls(
     }
   const rates = new Map<string, number[]>();
   let isAsking = false;
-  return async (name, value, { wasClicked, isBehind, view = '', page }) => {
+  return async (name, value, asking) => {
+    const { wasClicked, isBehind, view = '', page } = asking;
     const now = clock();
     const recent = (rates.get(view) ?? []).filter(
       (at) => now - at < RATE.within
@@ -80,7 +90,14 @@ export function createOwnCalls(
     if ((asks || isClick) && isBehind?.()) return FAILED;
     if (isClick && !wasClicked()) return FAILED;
     if (asks && isAsking) return FAILED;
-    const isCurrent = () => isOpen() && page.isCurrent();
+    const foreground = table.foregroundSettings?.includes(name);
+    const endsThere = table.inPlace?.includes(name) ?? false;
+    const isCurrent = () =>
+      isOpen() &&
+      page.isCurrent() &&
+      (!foreground || (view === 'settings' && isBehind?.() === false)) &&
+      (!endsThere || (asking.isInPlace?.() ?? true));
+    if (foreground && !isCurrent()) return FAILED;
     if (asks) isAsking = true;
     try {
       const answer = await table.run(name, value, isCurrent, page);

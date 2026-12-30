@@ -17,7 +17,7 @@ function parseYaml(relPath) {
       'ruby',
       [
         '-e',
-        "require 'yaml'; require 'json'; puts JSON.generate(YAML.load_file(ARGV.fetch(0)))",
+        "require 'yaml'; require 'json'; puts JSON.generate(YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true))",
         fullPath,
       ],
       { cwd: REPO_ROOT, encoding: 'utf8', stdio: 'pipe' }
@@ -388,6 +388,52 @@ test('admitWorkflowRelease pinOnly enforces main pin while skipping release CI f
         git: makeFakeGit(),
       }),
     /Release dispatch requires refs\/heads\/main/u
+  );
+});
+
+test('sourceOnMain admits an approved commit after main moved on and refuses one outside main', () => {
+  const admit = (options = {}, env = {}) =>
+    admitWorkflowRelease({
+      appDir: 'apps/mobile-react-native',
+      // The run was dispatched from a newer main head than the source.
+      env: { ...baseDispatchEnv, GITHUB_SHA: MAIN_HEAD, ...env },
+      requireExplicitSource: true,
+      sourceOnMain: true,
+      gh: makeFakeGh(),
+      git: makeFakeGit(),
+      ...options,
+    });
+  const admitted = admit();
+  assert.equal(admitted.source, SOURCE);
+  assert.equal(admitted.mainHead, MAIN_HEAD);
+
+  assert.throws(
+    () => admit({ gh: makeFakeGh({ ancestorOk: false }) }),
+    /not reachable from refs\/heads\/main/u
+  );
+  assert.throws(
+    () =>
+      admit({ gh: makeFakeGh({ failingWorkflow: 'security-checks.yaml' }) }),
+    /Security Checks must pass/u
+  );
+  // The checkout must be the approved commit, not the dispatched head.
+  assert.throws(() => admit({ head: MAIN_HEAD }), /Checkout differs/u);
+  assert.throws(
+    () => admit({}, { SOURCE_SHA: undefined }),
+    assert.AssertionError
+  );
+  assert.throws(
+    () => admit({}, { GITHUB_REF: 'refs/heads/production' }),
+    /refs\/heads\/main/u
+  );
+  assert.throws(
+    () => admit({ requireExplicitSource: false }),
+    /must be explicit/u
+  );
+  // Every other caller keeps the exact match with the dispatched commit.
+  assert.throws(
+    () => admit({ sourceOnMain: false }),
+    /Source differs from the main dispatch/u
   );
 });
 

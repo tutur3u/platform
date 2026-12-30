@@ -13,7 +13,7 @@ export function AppIconChoices({
 }) {
   const { t } = useI18n();
   const look = useLook();
-  const icons = useIcons(look?.badge ?? true);
+  const icons = useIcons(look?.badge ?? false);
   const { choose } = useLookActions();
   if (!look?.icon) return null;
   return (
@@ -48,8 +48,7 @@ export function BadgeRow() {
   return (
     <SettingsRow
       label={name}
-      hint={t('appearance.badgeHint')}
-      reset={!look.badge && { name, run: () => choose({ badge: true }) }}
+      reset={look.badge && { name, run: () => choose({ badge: false }) }}
     >
       <Switch
         aria-label={name}

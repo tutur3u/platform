@@ -38,6 +38,10 @@ export interface Turn {
   provider: string;
   model: string;
   createdAt: number;
+  /** Lumen kept something of the question, and it can be undone. */
+  hasLearningReceipt?: boolean;
+  /** Messages that this one took the place of. What was kept of them can still be undone. */
+  priorReceipts?: { id: string }[];
 }
 
 export interface OpenChat {

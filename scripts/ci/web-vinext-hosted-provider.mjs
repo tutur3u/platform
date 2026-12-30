@@ -36,6 +36,11 @@ import {
   TRANSPORT_FAILED,
 } from './web-vinext-hosted-upload-reconcile.mjs';
 import { withUploadFailure } from './web-vinext-hosted-upload-failure.mjs';
+import {
+  assertStageProven,
+  interruptedPublish,
+  interruptedServing,
+} from './web-vinext-hosted-interrupted.mjs';
 
 const API = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/scripts/`;
 const WORKERS_API = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/workers/`;
@@ -97,6 +102,7 @@ export function cloudflareProvider({
   acceptWindow,
   leftoverSeals,
   operatorBaseline,
+  interruptedOf = interruptedPublish,
   ssoInput = webSsoInput(process.env),
 }) {
   assert.ok(
@@ -197,7 +203,9 @@ export function cloudflareProvider({
     );
     const [deployment] = history;
     assert.match(deployment?.id ?? '', UUID);
-    const versionId = serving(deployment);
+    const interrupted = interruptedOf(family);
+    const listedServing = interruptedServing(interrupted, deployment);
+    const versionId = listedServing ?? serving(deployment);
     const [current, settings, scriptSettings, latestId] = await Promise.all([
       version(family, versionId),
       request(family, 'settings'),
@@ -239,10 +247,13 @@ export function cloudflareProvider({
       settings,
       scriptSettings,
       history,
+      interrupted,
       failedReceipts,
       expectedModules: sealedVersionModules(target),
       ...reads,
     });
+    if (listedServing)
+      assertStageProven(interrupted, deployment, acceptedLeftover);
     const before = {
       deployment,
       version: current,

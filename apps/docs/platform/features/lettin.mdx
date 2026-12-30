@@ -204,9 +204,11 @@ Run these commands from `apps/lettin` through the shared resource queue:
 ttr resources run -- bun run test
 ```
 
-D1 migration commands (`bun run db:migrate:local`, `bun run db:migrate:remote`)
-read `cloudflare/d1-migrations.json` and need no built output. The local one
-writes to `.void`, the state directory the local Worker uses.
+Run `bun run db:migrate:local` to apply D1 migrations without a build.
+The project-local `cf` wrapper checks the database against
+`cloudflare/d1-migrations.json`, pins the history table and always passes
+`--local --persist-to .void` to share state with the local Worker.
+Remote migrations are disabled pending a separately approved workflow.
 
 Browser suites run Lettin through `cloudflare/e2e-serve.mjs` (`build`, then
 `serve`) on `http://localhost:7833`. That build alone answers its loopback

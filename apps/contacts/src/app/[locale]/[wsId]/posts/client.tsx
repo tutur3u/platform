@@ -14,6 +14,8 @@ import { DataTable } from '@tuturuuu/ui/custom/tables/data-table';
 import { useTranslations } from 'next-intl';
 import { useQueryStates } from 'nuqs';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { SendToApp, SendToAppDialog } from '../reports/send-to-app';
+import { type AppReport, useParentApp } from '../reports/use-parent-app';
 import { getPostEmailColumns } from './columns';
 import { PostDeliveryWindow } from './post-delivery-window';
 import PostsFilters from './filters';
@@ -34,6 +36,22 @@ import type {
   PostsSearchParams,
 } from './types';
 import { createPostEmailKey, usePosts } from './use-posts';
+
+const toAppReports = (posts: PostEmail[]) =>
+  posts.flatMap((post): AppReport[] =>
+    post.post_id && post.user_id
+      ? [
+          {
+            kind: 'daily',
+            id: post.post_id,
+            contactId: post.user_id,
+            name: post.recipient ?? null,
+            title: post.group_name ?? null,
+            version: `${post.approval_status}/${post.is_completed}`,
+          },
+        ]
+      : []
+  );
 
 interface PostsClientProps {
   embedded?: boolean;
@@ -187,6 +205,11 @@ export default function PostsClient({
     ? { count: postsResponse.count, data: postsResponse.data }
     : { count: 0, data: [] as PostEmail[] };
   const postsStatus = postsResponse?.summary;
+  const app = useParentApp(
+    resolvedWsId ?? wsId,
+    toAppReports(postsData.data),
+    canForceSendPosts
+  );
 
   const handleSetParams = useCallback(
     (params: { page?: number; pageSize?: string }) => {
@@ -333,7 +356,19 @@ export default function PostsClient({
                   namespace="post-email-data-table"
                   columnGenerator={getPostEmailColumns}
                   t={t}
-                  extraData={{ locale }}
+                  extraData={{
+                    locale,
+                    ...(app.on && {
+                      appTargetOf: (post: PostEmail) => {
+                        const [report] = toAppReports([post]);
+                        return report && app.targetOf(report);
+                      },
+                    }),
+                  }}
+                  getRowId={createPostEmailKey}
+                  selectedRowsActions={(rows) => (
+                    <SendToApp app={app} chosen={toAppReports(rows)} />
+                  )}
                   count={postsData?.count || 0}
                   pageIndex={Math.max(currentPage - 1, 0)}
                   pageSize={currentPageSize}
@@ -354,6 +389,7 @@ export default function PostsClient({
                   disableSearch
                   onRefresh={() => {
                     void refetch();
+                    if (app.on) void app.refresh();
                   }}
                   resetParams={() => {}}
                   setParams={handleSetParams}
@@ -376,6 +412,7 @@ export default function PostsClient({
           </div>
         </CardContent>
       </Card>
+      <SendToAppDialog app={app} />
       <PostPreviewDialog
         wsId={resolvedWsId ?? wsId}
         postEmail={selectedPost}

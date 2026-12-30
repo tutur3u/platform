@@ -1,0 +1,122 @@
+---
+title: "Desktop Updates"
+description: "How the desktop app installs updates and lets people open another version channel."
+updatedAt: 2026-12-29
+audience: users
+---
+
+## Overview
+
+**Settings → About → Updates** and the **Updates** menu of the desktop app share
+one state and one saved choice. Both show the current version, a new version once
+it is known, and the last successful check.
+
+**Check for updates** in the app menu starts a check and opens Settings, where its
+answer shows. A check that is already on its way, also one by the clock, is
+joined. A failed check never says that the version is the newest and keeps the
+time of the last good one. It names the reason, such as no connection or a Mac
+that may not update, and offers **Try again** where that can help.
+
+## The notice of a new version
+
+A small notice in the corner of the window follows one version through all its
+steps: available, downloading, preparing, ready and installing. The rest of the
+window stays usable, and the notice never takes the keyboard by itself.
+
+- The bar shows a share only if the updater knows how much there is to load.
+  Otherwise it moves without a number. macOS reports no amount for the public
+  versions.
+- A version that is already loaded when the app opens goes through **preparing**
+  until it is verified, and then shows as ready.
+- **Later** and **Hide** put the notice away for that version, also after a new
+  start. The next version shows again. **Updates → Show update notice** brings it
+  back with the keyboard in it, and Escape returns to the page.
+- **Restart to update** still asks about unsaved text. If the app can't restart
+  just then, the notice says so and everything stays open.
+- A failed check alone shows only in Settings and in the menu.
+- The lock, Settings and the search box cover the notice.
+
+## When an update is installed
+
+Turning on **Update automatically** selects **When idle**.
+
+| Choice | Behavior |
+| --- | --- |
+| When idle | Restarts with the new version after a minute without activity in Tuturuuu. |
+| Ask first | Loads nothing until the person chooses **Download**. It never restarts by itself. |
+| On next quit | Installs the new version when the app quits. |
+
+- **Install now** appears only for a version that is loaded and verified. Closing
+  the window still asks about unsaved text, and staying cancels the installation.
+- **Check now** works while automatic updates are off. It loads
+  nothing before the person chooses **Download**.
+- macOS installs a loaded public version at the next quit, whichever choice is
+  active. An idle restart waits while a question, a call, sound, unsaved text or
+  another task would be interrupted, and while a website page or Settings is open.
+- macOS marks a downloaded app. A new private build that still has that mark is
+  never put in place, and the app never removes the mark. Settings then says that
+  macOS has not approved the version. This is about the new build only: the
+  installed one was opened by the person before, and opens again if the update
+  does not go ahead. For Stable and Nightly, macOS checks the signature of a
+  loaded version, and the app then removes the mark from it.
+- A new Canary version stays only after it has opened, is unlocked and its planner
+  has answered, and once that is written down on this Mac. Until then it takes no
+  other update. If the update is interrupted before that, by a power loss or a full
+  disk, the next start tries to bring the last version back. That needs a new
+  version that can start, a last version that is still there and passes its checks,
+  and an update that a version with this way back has begun. If the way back is not
+  ready, the new version opens and updates nothing. An app that fails its check at
+  the very end does not open, and the last version then has to be
+  [put back by hand](/build/devops/desktop-release-versioning#put-the-last-build-back-by-hand).
+- An app without a saved choice keeps installing on quit. A damaged choice turns
+  automatic updates off.
+- A saved choice that matches none of the three stays unchanged until somebody
+  chooses. Settings shows it as not chosen.
+
+## Version channels
+
+Everyone sees Stable and Nightly. Canary and Dev appear only while the server
+allows the signed-in person, except that an app always shows its own channel. The
+server is asked again before a private channel opens. Another channel is a
+separate signed app with its own data. Nothing is moved or deleted, and
+**Export a copy** saves the data of this Mac in a file. A channel without a
+confirmed signed file stays in the list as not available yet and can't be chosen.
+
+## Library source
+
+About names the libraries under the LGPL, says that people may modify the whole
+app for their own use, and links to
+`https://tuturuuu.com/desktop/download/<version>/library-source.tar.gz` of the
+version that runs. Stable and Nightly share that address, so the file has to be
+there before either of them is released.
+
+## Regression coverage
+
+[Update choice tests](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/update-control.test.ts)
+cover the shared state, older choices, every installation time and channel access.
+[Notice tests](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/update-progress.test.ts)
+cover its steps, progress, **Later**, failed restarts and focus.
+[Settings tests](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/pages/test/updates.test.tsx)
+cover both languages, failure reasons, when each control appears and the library
+source.
+
+## Upgrading from 1.0
+
+The original Stable feed stays unavailable. On Apple silicon, read the feature
+comparison on the download page before installing 1.1.0. At first launch over
+an existing library, Quit is the default. Continuing lets Tuturuuu open the
+local data. A restored planner copy omits changes made after the copy.
+Stable 1.1 and later use a separate update feed.
+
+## Local settings
+
+Opening a local section starts the bundled engine automatically. Settings
+previews stay passive. Opening a section does not start a model or read a
+saved key. Choose Check available models to contact providers. Concurrent requests
+share one start. If it fails, choose Try again. The separate Lumen app is
+unnecessary. On macOS the Boolean preference `DisableLocalEngine` in the
+app’s own domain prevents local startup when set to true. The app lock also
+blocks access. These controls do not change model consent or account limits.
+
+Regression coverage includes `ai-models-hidden.test.tsx`, `settings-engine.test.ts`,
+`lumen-service.test.ts`, `older-data.test.ts` and `desktop.test.mjs`.

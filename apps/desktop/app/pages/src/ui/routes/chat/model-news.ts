@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { onChange } from '../../this-mac';
-import { modelsQuery } from './calls';
+import { modelsQuery, preferredQuery } from './calls';
 
 /**
  * Settings can cover Chat or replace it. On returning to an already cached
@@ -15,7 +15,7 @@ export function watchModels(
   listen = onChange,
   delay = 300
 ) {
-  const match = { queryKey: modelsQuery.queryKey, exact: true };
+  const match = { queryKey: preferredQuery.queryKey, exact: true };
   let timer: ReturnType<typeof setTimeout> | undefined;
   let dirty = client.getQueryData(match.queryKey) !== undefined;
   const refresh = () => {
@@ -31,6 +31,10 @@ export function watchModels(
     if (dirty && !page.hidden) timer = setTimeout(refresh, delay);
   };
   const stop = listen(() => {
+    // Never turn a settings notification into a provider request.
+    const discovery = { queryKey: modelsQuery.queryKey, exact: true };
+    void client.cancelQueries(discovery);
+    void client.invalidateQueries({ ...discovery, refetchType: 'none' });
     dirty = true;
     schedule();
   });

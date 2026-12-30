@@ -56,15 +56,37 @@ workspace opens `/worlds/mind/personal`. The Worlds shell renders Mind when
 and `/{wsId}/mind/boards/{boardId}` require the workspace's
 `worlds_consolidation` flag and either an active Worlds mount or a validated
 destination override to redirect to Worlds. While the dashboard gate is
-closed, those routes open `/{wsId}` and `/{wsId}/boards/{boardId}` on
-`https://mind.tuturuuu.com`.
+closed, members can browse existing boards in Web and open a temporary
+read-only canvas. Drag to pan, use the zoom and fit controls, or choose a
+node to read its full text and relationships. Download JSON saves the
+current graph locally, including links, groups and tags. It excludes AI
+patch history. Keep the file private.
+
+The dashboard hides board data and export controls while it rechecks access.
+Its board list and graph GET requests supply the expected account. The server
+checks it against the authenticated account and returns the resolved workspace.
+Signing out or switching accounts closes the view and discards pending reads
+and exports in the current window. Other same-origin windows receive a
+revocation signal through BroadcastChannel or a storage event. It carries no
+account data and cannot reopen a view. If both transports are unavailable,
+the next access check still verifies the account.
+Download JSON rechecks access and exports only the fresh response.
+Missing confirmation or a mismatched board blocks the view.
+Clients that omit the recovery header keep the existing response. Opening an
+empty workspace creates nothing. Editing and autosave stay unavailable until
+writes can check both edit permission and the board version. The Web dashboard
+tests in `mind/worlds-redirect.test.ts` and `mind/mind-recovery.test.tsx`
+cover the gate, workspace isolation and local export.
+`apps/web/e2e/mind-recovery.noauth.spec.ts` covers a pending export while
+a second visible window switches accounts or signs out.
 [Worlds hosting](/platform/features/worlds-hosting) covers activation.
 
 `@tuturuuu/mind-ui` supplies the shared board UI. `apps/web` owns the
 canonical Mind handlers. Worlds renders the library and studio against those
 APIs. Feature work belongs in `packages/mind-ui` or the web Mind APIs.
 
-Board route-segment layouts that render Mind board routes must load
+The read-only dashboard loads the React Flow stylesheet with its lazy canvas.
+Board route-segment layouts for the shared studio must load
 `@xyflow/react/dist/style.css`, and the shared Mind shell must keep a concrete
 dashboard embed height. Keep that stylesheet out of root app layouts and the
 Mind index so it is only loaded when users enter a canvas route. Without both
@@ -78,12 +100,12 @@ The workspace index route is a **board library**, not the canvas studio:
 - **Worlds**: `/worlds/mind/{wsId}` lists boards. Selecting or creating a
   board navigates to `/worlds/mind/{wsId}/boards/{boardId}` for the studio.
 - **Web, gate closed**: `/{wsId}/mind` lists boards and
-  `/{wsId}/mind/boards/{boardId}` is the studio route that redirects to the
-  satellite.
+  `/{wsId}/mind/boards/{boardId}` opens the read-only canvas in Web.
 - **Satellite**: `/{wsId}` is the same board library; `/{wsId}/boards/{boardId}`
   is the studio.
 
-`MindBoardIndex` from `@tuturuuu/mind-ui` owns the index experience. Do not
+`MindBoardIndex` from `@tuturuuu/mind-ui` owns the editable library in
+Worlds and the satellite. Do not
 auto-select the first board on the index route. `MindDashboard` only mounts on
 board routes and receives `initialBoardId`; it must not fall back to
 `boards[0]`. If a board route loads without a selected board, prompt the user to

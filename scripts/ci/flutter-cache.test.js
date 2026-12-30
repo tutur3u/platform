@@ -189,7 +189,7 @@ test('all caching mobile jobs use the wrapper, retain version pins and trigger o
       );
     }
   }
-  assert.equal(adopted, 13);
+  assert.equal(adopted, 8);
 });
 
 test('release and employee workflows have no Flutter setup', () => {

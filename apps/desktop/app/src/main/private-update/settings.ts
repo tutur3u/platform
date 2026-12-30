@@ -23,7 +23,7 @@ export function save(
   renameSync(temp, file);
 }
 
-function checkStatus(root: string, now: number) {
+export function checkStatus(root: string, now: number) {
   try {
     if (!lstatSync(root, { throwIfNoEntry: false })) return { overdue: true };
     directory(root);

@@ -233,7 +233,7 @@ test('the pinned cf sends the deployment request to the gateway script', () => {
     request.url,
     `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/scripts/${GATEWAY_WORKER}/deployments`
   );
-  assert.deepEqual(request.query, {});
+  assert.equal(Object.hasOwn(request, 'query'), false);
   assert.deepEqual(request.body, {
     strategy: 'percentage',
     versions: [{ version_id: V2, percentage: 100 }],

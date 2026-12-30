@@ -70,7 +70,7 @@ jobs:
       - uses: ./.github/actions/setup-bun-with-retry
         with:
           cache-enabled: 'false'
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       - name: Qualify staging
         env:

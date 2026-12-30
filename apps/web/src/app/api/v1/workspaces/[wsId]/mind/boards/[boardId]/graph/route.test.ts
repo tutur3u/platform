@@ -106,6 +106,21 @@ describe('Mind board graph route', () => {
     mocks.saveMindGraph.mockResolvedValue(snapshot);
   });
 
+  it('binds recovery to the authenticated actor and normalized workspace', async () => {
+    const read = (actor: string) => {
+      const headers = { 'X-Mind-Recovery-Actor': actor };
+      return GET(makeReq('GET', undefined, headers), routeCtx);
+    };
+    const denied = await read('another-account');
+    expect(denied.status).toBe(403);
+    expect(mocks.getMindBoardGraphSnapshot).not.toHaveBeenCalled();
+    const response = await read(USER_ID);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      recoveryScope: { actorId: USER_ID, workspaceId: WS_ID },
+    });
+  });
+
   it('enforces 401 signed-out, 422 invalid workspace, and 403 non-member/guest on GET and PUT', async () => {
     mocks.auth.mockResolvedValueOnce({
       ok: false,

@@ -56,6 +56,20 @@ test('Settings remembers language and theme across a fresh offline launch', asyn
   expect(await services.auth.accessToken()).toBeNull();
 });
 
+test('the first screen says that everything is an example', async () => {
+  jest.mocked(SecureStore.getItem).mockReturnValue(null);
+  await launch();
+  expect(screen.getByTestId('sampleNotice')).toHaveTextContent(
+    'Everything here is an example. No real family is shown.'
+  );
+  await press('accountMenu');
+  await press('language-vi');
+  await press('settingsBack');
+  expect(screen.getByTestId('sampleNotice')).toHaveTextContent(
+    'Mọi thông tin ở đây đều là ví dụ, không phải của gia đình có thật.'
+  );
+});
+
 test('the sample text follows a language change after entering', async () => {
   jest.mocked(SecureStore.getItem).mockReturnValue(null);
   await launch();

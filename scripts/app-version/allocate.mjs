@@ -12,7 +12,9 @@ import {
   parseEntry,
   parseVersion,
   planAllocation,
+  planReactNativeAllocation,
   platformLabel,
+  REACT_NATIVE_APP,
   tagBuild,
   BUILD_FLOOR,
   BUILD_CEILING,
@@ -115,16 +117,22 @@ export function readLedger(run = gitOutput) {
     : [];
   const entries = [];
   const internalEntries = [];
+  // Kept apart: the React Native app never changes what the other apps plan,
+  // except that its build numbers are taken.
+  const reactNativeEntries = [];
   for (const ref of annotated) {
     const tag = objects.find(
       (item) => item.name === ref.name && item.target === ref.peeled
     );
     const entry = tag && parseEntry(ref.name, tag.message, ref.peeled);
-    if (entry) (entry.internalOnly ? internalEntries : entries).push(entry);
+    if (!entry) continue;
+    if (entry.app === REACT_NATIVE_APP) reactNativeEntries.push(entry);
+    else (entry.internalOnly ? internalEntries : entries).push(entry);
   }
   entries.sort((a, b) => b.build - a.build);
   internalEntries.sort((a, b) => b.build - a.build);
-  return { entries, internalEntries, reservedBuild };
+  reactNativeEntries.sort((a, b) => b.build - a.build);
+  return { entries, internalEntries, reactNativeEntries, reservedBuild };
 }
 
 function isShallowCheckout() {
@@ -278,37 +286,57 @@ export async function allocate({
   git,
   reuseOnly,
   internalOnly = false,
+  reactNative = false,
 }) {
   for (let attempt = 1; attempt <= CREATE_ATTEMPTS; attempt++) {
     git.fetchLedger({ shallow: Boolean(reuseOnly) });
-    const { entries, internalEntries = [], reservedBuild } = git.read();
+    const {
+      entries,
+      internalEntries = [],
+      reactNativeEntries = [],
+      reservedBuild,
+    } = git.read();
     if (reuseOnly) {
-      const entry = (internalOnly ? internalEntries : entries).find(
-        (item) => item.sha === sha
-      );
+      const entry = (
+        reactNative
+          ? reactNativeEntries
+          : internalOnly
+            ? internalEntries
+            : entries
+      ).find((item) => item.sha === sha);
       if (!entry)
         throw new Error(
           'No release ledger entry for this commit; run the desktop or mobile release for it first'
         );
       return { action: 'reuse', entry };
     }
-    const plan = internalOnly
-      ? planInternalAllocation({
+    const plan = reactNative
+      ? planReactNativeAllocation({
           entries,
           internalEntries,
-          reservedBuild,
-          sha,
-          pubspec,
-          git,
-        })
-      : planAllocation({
-          entries,
+          reactNativeEntries,
           reservedBuild,
           sha,
           pubspec,
           isAncestor: git.isAncestor,
-          changedFiles: git.changedFiles,
-        });
+        })
+      : internalOnly
+        ? planInternalAllocation({
+            entries,
+            internalEntries,
+            reservedBuild,
+            sha,
+            pubspec,
+            git,
+          })
+        : planAllocation({
+            entries,
+            reservedBuild,
+            sha,
+            pubspec,
+            isAncestor: git.isAncestor,
+            changedFiles: git.changedFiles,
+          });
     if (plan.action !== 'create') return plan;
     try {
       await createEntry(request, plan.entry);
@@ -326,10 +354,20 @@ export async function allocate({
  * failed-job rerun keeps its allocation). It needs no local history: GitHub's
  * compare API reports whether the newest entry's commit descends from `sha`.
  */
-export async function isStale({ request, sha, git, internalOnly = false }) {
+export async function isStale({
+  request,
+  sha,
+  git,
+  internalOnly = false,
+  reactNative = false,
+}) {
   git.fetchLedger({ shallow: true });
-  const { entries, internalEntries = [] } = git.read();
-  const currentEntries = internalOnly ? internalEntries : entries;
+  const { entries, internalEntries = [], reactNativeEntries = [] } = git.read();
+  const currentEntries = reactNative
+    ? reactNativeEntries
+    : internalOnly
+      ? internalEntries
+      : entries;
   if (internalOnly && (await staleAgainst(entries[0], sha, request)))
     return true;
   if (!currentEntries.some((entry) => entry.sha === sha))
@@ -380,13 +418,21 @@ if (
     // must not run). --report-stale: only report it, for the job that then
     // releases the production head.
     const internalOnly = process.env.TESTFLIGHT_INTERNAL_ONLY === 'true';
+    const app = process.env.RELEASE_APP ?? '';
+    if (app && app !== REACT_NATIVE_APP)
+      throw new Error('RELEASE_APP names an unknown app');
+    const reactNative = app === REACT_NATIVE_APP;
+    // The React Native modes release an exact commit of main, which may be
+    // older than the main head their run was dispatched from.
+    const sha = reactNative ? process.env.SOURCE_SHA : process.env.GITHUB_SHA;
     const assertCurrent = process.argv.includes('--assert-current');
     if (assertCurrent || process.argv.includes('--report-stale')) {
       const stale = await isStale({
         request,
-        sha: process.env.GITHUB_SHA,
+        sha,
         git: localGit,
         internalOnly,
+        reactNative,
       });
       if (process.env.GITHUB_OUTPUT)
         appendFileSync(process.env.GITHUB_OUTPUT, `stale=${stale}\n`);
@@ -399,7 +445,7 @@ if (
       const reuseOnly = process.argv.includes('--reuse-only');
       const plan = await allocate({
         request,
-        sha: process.env.GITHUB_SHA,
+        sha,
         // Resolved from this script so any working directory works.
         pubspec: reuseOnly
           ? undefined
@@ -410,8 +456,9 @@ if (
         git: localGit,
         reuseOnly,
         internalOnly,
+        reactNative,
       });
-      if (internalOnly && plan.action === 'superseded') {
+      if ((internalOnly || reactNative) && plan.action === 'superseded') {
         throw new Error(
           'A newer production source supersedes this internal upload'
         );

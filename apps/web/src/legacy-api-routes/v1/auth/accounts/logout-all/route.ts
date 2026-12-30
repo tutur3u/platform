@@ -1,3 +1,4 @@
+import { clearAppSessionCookie } from '@tuturuuu/auth/app-session';
 import { finishWebIdentityChange } from '@/lib/auth/web-identity';
 import { unstable_rethrow } from 'next/navigation';
 import type { NextRequest } from 'next/server';
@@ -23,7 +24,10 @@ export async function POST(request: NextRequest) {
   try {
     const result = await logoutAllWebAccounts(request);
     const response = accountCorsJson(request, result);
-    if (result.success) finishWebIdentityChange(response);
+    if (result.success) {
+      clearAppSessionCookie(response);
+      finishWebIdentityChange(response);
+    }
     return response;
   } catch (error) {
     unstable_rethrow(error);

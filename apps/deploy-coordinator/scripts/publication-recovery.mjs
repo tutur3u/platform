@@ -94,6 +94,9 @@ export function pin(env, before, readBaseline = coordinatorBaseline) {
     `tutur3u/platform/.github/workflows/deploy-coordinator-cloudflare.yaml@${env.GITHUB_REF}`
   );
   assert.match(env.GITHUB_SHA, SHA);
+  const source = env.RELEASED_SHA ?? env.GITHUB_SHA;
+  assert.match(source, SHA);
+  if (tag) assert.equal(source, env.GITHUB_SHA);
   if (tag) {
     assert.ok(
       env.GITHUB_SHA.startsWith(tag.sha12),
@@ -112,7 +115,7 @@ export function pin(env, before, readBaseline = coordinatorBaseline) {
   assert.equal(previous.version, uuid(env.PREVIOUS_VERSION_ID));
   return {
     previous,
-    sha: env.GITHUB_SHA,
+    sha: source,
     tag: `dc-${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT}`,
   };
 }
@@ -228,15 +231,26 @@ export async function health(fetcher = fetch, sleep = wait) {
   return false;
 }
 
-export async function run(mode, env, read, record, stdin) {
+export async function run(
+  mode,
+  env,
+  read,
+  record,
+  stdin,
+  active = currentVersion
+) {
   const before = read('before');
   const plan = pin(env, before);
   if (mode === 'prepare') {
-    const live = await currentVersion(APP, env);
+    const live = await active(APP, env);
     same(before.rollback[0], live);
     assert.match(live.source, SHA);
     assert.equal(live.message, live.source);
-    return record('baseline', { plan, source: live.source });
+    return record('baseline', {
+      plan,
+      source: live.source,
+      dispatch: env.GITHUB_SHA,
+    });
   }
   const baseline = read('baseline');
   assert.deepEqual(baseline.plan, plan);

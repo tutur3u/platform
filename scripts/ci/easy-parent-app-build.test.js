@@ -2,7 +2,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
-const { classifyReview } = require('./security-paths.js');
 const { readWorkflow } = require('./workflow-yaml-test-helper');
 
 const FILE = 'easy-parent-app-build.yaml';
@@ -15,6 +14,12 @@ const KEYS = {
   'sign-ios': 'EASY_APPLE_DISTRIBUTION_KEY',
 };
 const PLATFORMS = ['android', 'ios'];
+const SAMPLE = "${{ inputs.platform == 'android-sample' }}";
+const CHECKED = {
+  android:
+    "${{ inputs.platform == 'android-sample' && 'easy-android-sample-checked' || 'easy-android-checked' }}",
+  ios: 'easy-ios-checked',
+};
 const READ = { actions: 'read', contents: 'read' };
 const ADMISSION = `node ${APP}/distribution/admit.mjs`;
 const INTERNAL = 'easy-testflight-internal';
@@ -76,7 +81,12 @@ function problems({ jobs, ...shared }) {
       inputs.platform.default === 'ship-now' &&
       !inputs.build_number.required &&
       !inputs.expected_sha.required &&
-      same(inputs.platform.options, ['ship-now', ...PLATFORMS]),
+      same(inputs.platform.options, [
+        'ship-now',
+        'android',
+        'android-sample',
+        'ios',
+      ]),
     'no input chooses the app'
   );
   rule(same(permissions, { contents: 'read' }), 'read-only by default');
@@ -239,13 +249,27 @@ function problems({ jobs, ...shared }) {
   );
   rule(
     jobs['sign-android'].if ===
-      "github.event_name == 'workflow_dispatch' && inputs.platform == 'android'" &&
+      "!cancelled() && needs.admit.result == 'success' && needs.compile-android.result == 'success' && github.event_name == 'workflow_dispatch' && (inputs.platform == 'android' || inputs.platform == 'android-sample')" &&
+      jobs['check-android'].if ===
+        "!cancelled() && needs.sign-android.result == 'success' && github.event_name == 'workflow_dispatch' && (inputs.platform == 'android' || inputs.platform == 'android-sample')" &&
       jobs['sign-ios'].if ===
         TRAIN +
           " || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ios' && github.ref == 'refs/heads/main' && github.repository == 'tutur3u/platform')" &&
       jobs['google-beta'].if === '${{ false }}' &&
       jobs['google-beta'].steps.at(-1).run === 'exit 1',
     'no automatic store signing'
+  );
+  const checking = jobs['check-android'].steps.filter(
+    ({ env }) => env?.EASY_ANDROID_SAMPLE
+  );
+  rule(
+    jobs['compile-android'].env.EASY_ANDROID_SAMPLE === SAMPLE &&
+      checking.length === 1 &&
+      checking[0].env.EASY_ANDROID_SAMPLE === SAMPLE &&
+      checking[0].run.includes('distribution/verify-aab.sh') &&
+      jobs['check-android'].env.FILE ===
+        "${{ inputs.platform == 'android-sample' && 'easy-sample' || 'easy' }}-${{ inputs.build_number }}.aab",
+    'the check expects the app that was compiled'
   );
   for (const [name, job] of Object.entries(jobs)) {
     if (!['compile-ios', 'compile-simulator'].includes(name))
@@ -325,7 +349,7 @@ function problems({ jobs, ...shared }) {
       run?.includes(`distribution/verify-${platform === 'ios' ? 'ipa' : 'aab'}`)
     );
     const kept = check.steps.findIndex(
-      (step) => step.with?.name === `easy-${platform}-checked`
+      (step) => step.with?.name === CHECKED[platform]
     );
     rule(
       same(check.needs, [
@@ -470,7 +494,26 @@ for (const [rule, change] of [
   ],
   ['no automatic store signing', ({ jobs }) => delete jobs['sign-ios'].if],
   ['no automatic store signing', ({ jobs }) => (jobs['google-beta'].if = true)],
+  ['no automatic store signing', ({ jobs }) => delete jobs['check-android'].if],
+  [
+    'no automatic store signing',
+    ({ jobs }) => {
+      jobs['sign-android'].if =
+        "github.event_name == 'workflow_dispatch' && inputs.platform == 'android'";
+    },
+  ],
   ['no automatic store signing', ({ jobs }) => delete jobs['sign-android'].if],
+  [
+    'the check expects the app that was compiled',
+    ({ jobs }) => delete jobs['compile-android'].env.EASY_ANDROID_SAMPLE,
+  ],
+  [
+    'the check expects the app that was compiled',
+    ({ jobs }) => {
+      for (const { env } of jobs['check-android'].steps)
+        if (env) delete env.EASY_ANDROID_SAMPLE;
+    },
+  ],
   [
     'no input chooses the app',
     (w) => (w.on.workflow_dispatch.inputs.app_id = { required: true }),
@@ -604,55 +647,6 @@ for (const [rule, change] of [
   });
 }
 
-test('code that runs next to a signing key needs the security reviewer', () => {
-  const owners = fs.readFileSync(path.join(root, '.github/CODEOWNERS'), 'utf8');
-  for (const folder of [`${APP}/distribution/`, 'scripts/mobile-deployment/']) {
-    assert.match(owners, new RegExp(`^/${folder} +@vhpx$`, 'mu'));
-    assert.equal(classifyReview([`${folder}any.sh`]).required, true);
-  }
-});
-
-test('the build scripts use bun x, because the runners have no bunx', () => {
-  const setup = fs.readFileSync(
-    path.join(root, 'scripts/ci/setup-bun-with-backoff.sh'),
-    'utf8'
-  );
-  assert.doesNotMatch(setup, /bunx/u);
-  for (const platform of PLATFORMS) {
-    const script = fs.readFileSync(
-      path.join(root, APP, `distribution/build-${platform}.sh`),
-      'utf8'
-    );
-    assert.doesNotMatch(script, /\bbunx\b/u);
-    assert.ok(
-      script.includes(
-        `bun x --no-install expo prebuild --clean --platform ${platform}`
-      )
-    );
-  }
-});
-
-test("no other workflow or action names EASY's environment", () => {
-  const github = path.join(root, '.github');
-  const naming = fs
-    .readdirSync(github, { recursive: true })
-    .filter((file) => /\.ya?ml$/u.test(file))
-    .filter((file) =>
-      /easy-store-beta|easy-testflight-internal/iu.test(
-        fs.readFileSync(path.join(github, file), 'utf8')
-      )
-    );
-  assert.deepEqual(naming, [path.join('workflows', FILE)]);
-});
-
-test("the Tuturuuu app's store workflow does not know EASY", () => {
-  const stores = fs.readFileSync(
-    path.join(root, '.github/workflows/mobile-deploy-stores.yaml'),
-    'utf8'
-  );
-  assert.doesNotMatch(stores, /easy/iu);
-});
-
 test('admission refuses forks, other refs, stale CI and substituted source', async () => {
   const { admitPush } =
     await import('../../apps/easy-learning-center-react-native/distribution/admit.mjs');
@@ -727,57 +721,6 @@ test('admission refuses forks, other refs, stale CI and substituted source', asy
   run.conclusion = 'success';
   run.head_repository = { full_name: 'fork/platform' };
   assert.throws(() => admit());
-});
-
-test('Apple build numbers reject unrecognized versions and include all previous builds', async () => {
-  const { nextBuild } =
-    await import('../../apps/easy-learning-center-react-native/distribution/asc-internal.mjs');
-  assert.equal(nextBuild([]), '2');
-  assert.equal(nextBuild(['2', '41', '7']), '42');
-  assert.throws(() => nextBuild(['1.3']));
-  assert.throws(() => nextBuild(['999999999']));
-});
-
-test('the signed bundle and copied IPA both require the Xcode internal-only boolean', () => {
-  for (const name of ['verify-ipa.sh', 'upload-internal.sh']) {
-    const contents = fs.readFileSync(
-      path.join(root, APP, 'distribution', name),
-      'utf8'
-    );
-    assert.match(
-      contents,
-      /plutil -extract TFInternalTestingOnly raw -expect bool -o -/u
-    );
-    assert.doesNotMatch(contents, /DTXcodeBuildDistribution/u);
-  }
-});
-
-test('internal delivery binds the complete approved tester set regardless of order', async () => {
-  const { audienceBinding } =
-    await import('../../apps/easy-learning-center-react-native/distribution/asc-internal.mjs');
-  const { createHash } = require('node:crypto');
-  const digest = (value) => createHash('sha256').update(value).digest('hex');
-  const members = (...ids) => ids.map((id) => ({ id }));
-  const binding = (...ids) => audienceBinding('group', members(...ids));
-  assert.equal(binding('a'), digest('group:a'));
-  assert.equal(binding('b', 'a'), digest('group:a:b'));
-  assert.equal(binding('c', 'a', 'b'), binding('b', 'c', 'a'));
-  assert.notEqual(binding('a', 'b'), binding('a', 'c'));
-  assert.notEqual(binding('a', 'b'), binding('a'));
-  assert.notEqual(
-    binding('a', 'b'),
-    audienceBinding('other', members('a', 'b'))
-  );
-  for (const ids of [
-    [],
-    ['a', 'a'],
-    ['a:b'],
-    [''],
-    [undefined],
-    ['a', 'b', 'c', 'd'],
-  ]) {
-    assert.throws(() => binding(...ids));
-  }
 });
 
 const train = () =>

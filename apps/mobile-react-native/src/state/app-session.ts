@@ -1,0 +1,98 @@
+import type { AccountUser, AuthService } from '../auth/auth-service';
+import type { AccountReads } from '../data/account-api';
+import { Store } from './store';
+import { TasksController } from './tasks-controller';
+
+/** What a sign-out could not finish; also the text that tells the person. */
+export type SignOutProblem = 'signOutUnconfirmed' | 'signOutIncomplete';
+
+export type SignInNotice = SignOutProblem | 'connectedSessionEnded';
+
+export type AppSessionState = {
+  /** False until the stored session has been read. */
+  ready: boolean;
+  user: AccountUser | null;
+  controller: TasksController | null;
+  notice: SignInNotice | null;
+};
+
+/** Null when the server confirmed and the device kept nothing. */
+export function signOutProblemOf(
+  signOut: Promise<boolean>
+): Promise<SignOutProblem | null> {
+  return signOut.then(
+    (confirmed) => (confirmed ? null : 'signOutUnconfirmed'),
+    // Only the device's own storage throws; an unreachable server does not.
+    () => 'signOutIncomplete'
+  );
+}
+
+/** Owns the signed-in account and everything read for it. */
+export class AppSession extends Store<AppSessionState> {
+  constructor(
+    private readonly auth: AuthService,
+    private readonly api: AccountReads
+  ) {
+    super({ ready: false, user: null, controller: null, notice: null });
+  }
+
+  async start(): Promise<void> {
+    try {
+      await this.auth.start();
+    } catch {
+      // A session that cannot be restored opens at sign-in, never a blank app.
+    }
+    this.auth.onUserChange((user) => this.onUser(user));
+    this.set({
+      ...this.getSnapshot(),
+      ...this.open(this.auth.currentUser),
+      ready: true,
+    });
+  }
+
+  readonly signOut = (): Promise<void> => this.end(null);
+
+  /** The server no longer accepts the session. */
+  private readonly expire = (): void => {
+    void this.end('connectedSessionEnded');
+  };
+
+  private async end(reason: SignInNotice | null): Promise<void> {
+    // Two requests can both learn that the session ended.
+    if (!this.getSnapshot().user) return;
+    this.close(reason);
+    const problem = await signOutProblemOf(this.auth.signOut());
+    const state = this.getSnapshot();
+    // Someone may have signed in again while the server was slow. An ended
+    // session needs no confirmation.
+    if (state.user || !problem) return;
+    if (reason && problem === 'signOutUnconfirmed') return;
+    this.set({ ...state, notice: problem });
+  }
+
+  private onUser(user: AccountUser | null): void {
+    const state = this.getSnapshot();
+    if (user && user.id === state.user?.id) {
+      if (user.email !== state.user.email) this.set({ ...state, user });
+      return;
+    }
+    if (!user && !state.user) return;
+    // A different account, or none: nothing read for the earlier one stays.
+    this.close(user ? null : 'connectedSessionEnded');
+    if (user) this.set({ ...this.getSnapshot(), ...this.open(user) });
+  }
+
+  private open(user: AccountUser | null) {
+    if (!user) return { user: null, controller: null };
+    const controller = new TasksController(this.api, this.expire);
+    void controller.refresh();
+    return { user, controller, notice: null };
+  }
+
+  private close(notice: SignInNotice | null): void {
+    const state = this.getSnapshot();
+    if (!state.user) return;
+    this.set({ ...state, user: null, controller: null, notice });
+    state.controller?.dispose();
+  }
+}

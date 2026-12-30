@@ -4,11 +4,30 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import { Plus } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
 import { plainWords } from '../../../domain/plain-text';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { en, type RememberedWord, vi } from '../../app/texts/remembered';
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from 'react';
+import {
+  en,
+  type RememberedWord,
+  vi,
+} from '../../app/texts/remembered';
+import { ChangeNotice } from '../../components/change-notice';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../components/single-line-select';
 import { Loading } from '../../components/loading';
 import { Page, PageTitle } from '../../components/page';
 import {
@@ -21,17 +40,24 @@ import { type Panel, useModuleChoice, usePanel } from '../chat/module-panel';
 import { useI18n } from '../../i18n';
 import { showDate } from '../../lib/dates';
 import { foldSearch } from '../../lib/settings-search';
-import { onClear } from '../../this-mac';
+import { type Notices, useNotices } from '../../lib/use-notices';
+import { onChange, onClear } from '../../this-mac';
 import { isGone, useWords as useTroubleWords, wordFor } from '../graph/words';
 import {
+  type LearningMode,
   learningQuery,
   rememberedKeys,
+  type Said,
   type SavedNote,
   savedQuery,
   inChatsQuery,
+  type Verb,
   type Waiting,
   waitingQuery,
 } from './calls';
+import { type Back, useMemoryChanges } from './changes';
+import { MemoryForm } from './form';
+import { Offer } from './learned';
 
 /** Shorter lists are read faster than searched. */
 const FEW = 4;
@@ -42,23 +68,44 @@ function useWords() {
   return (word: RememberedWord) => words[word];
 }
 
-/** What Lumen remembers for the person. It only reads. */
+/** What Lumen remembers for the person. */
 export function MemoryPage() {
   const client = useQueryClient();
   const [turn, setTurn] = useState(0);
-  useEffect(
-    () =>
-      // A lock or another account: nothing of what was read stays, in the store or on the page.
-      onClear(() => {
-        client.removeQueries({ queryKey: rememberedKeys.all });
-        setTurn((before) => before + 1);
-      }),
-    [client]
-  );
-  return <OpenMemory key={turn} />;
+  const [isWaiting, setIsWaiting] = useState(false);
+  useLayoutEffect(() => {
+    // A lock or another account: nothing of what was read stays, in the store or on the page.
+    const clear = onClear(() => {
+      client.removeQueries({ queryKey: rememberedKeys.all });
+      setIsWaiting(true);
+      setTurn((before) => before + 1);
+    });
+    const changed = onChange(() => setIsWaiting(false));
+    return () => {
+      clear();
+      changed();
+    };
+  }, [client]);
+  const notices = useNotices<Back>();
+  const { last, drop } = notices;
+  useEffect(() => {
+    if (last?.until === undefined) return;
+    // Undo is there only while it works.
+    const timer = setTimeout(
+      () => drop(last.undo),
+      Math.max(0, last.until - Date.now())
+    );
+    return () => clearTimeout(timer);
+  }, [last, drop]);
+  // What was typed is kept in `draft.ts`, and it comes back with the page.
+  return isWaiting ? null : <OpenMemory key={turn} notices={notices} />;
 }
 
-function OpenMemory() {
+function OpenMemory({ notices }: { notices: Notices<Back> }) {
+  const word = useWords();
+  const changes = useMemoryChanges(notices);
+  const { draft, isBusy, write, close, onSend } = changes;
+  const { remove, undo, reply, learn } = changes;
   const { t } = useI18n();
   const saved = useQuery(savedQuery);
   const learning = useQuery(learningQuery);
@@ -89,17 +136,43 @@ function OpenMemory() {
     ];
     return {
       part: 'memory',
+      create: { id: 'add-memory', text: t('studio.memoryNew') },
+      add: () => write(null),
       groups: [{ id: 'memory-sections', rows }],
       selected: section,
       open(id) {
         if (rows.some((row) => row.id === id)) select(id);
       },
     };
-  }, [gone, isLearning, section, select, t]);
+  }, [gone, isLearning, section, select, t, write]);
   usePanel(panel);
   return (
     <Page className="relative space-y-6">
-      <PageTitle>{t('settings.tab.memory')}</PageTitle>
+      <div className="flex items-center justify-between gap-3">
+        <PageTitle>{t('settings.tab.memory')}</PageTitle>
+        {!gone && (
+          <Button type="button" size="sm" onClick={() => write(null)}>
+            <Plus aria-hidden="true" className="size-4" />
+            {t('studio.memoryNew')}
+          </Button>
+        )}
+      </div>
+      {!gone && (
+        <ChangeNotice
+          notices={notices}
+          label={word('undo')}
+          isBusy={isBusy}
+          onUndo={(last) => void undo(last)}
+        />
+      )}
+      {draft && !gone && (
+        <MemoryForm
+          key={draft.of?.id ?? 'new'}
+          first={draft}
+          onSend={onSend}
+          onClose={close}
+        />
+      )}
       {gone ? (
         <div className="rounded-xl border bg-card">
           <Trouble of={gone} />
@@ -107,13 +180,27 @@ function OpenMemory() {
       ) : (
         <>
           {(section === 'all' || section === 'saved') && (
-            <Saved notes={saved} recall={use.data?.recall} />
+            <Saved
+              notes={saved}
+              recall={use.data?.recall}
+              onEdit={write}
+              onRemove={(note) => void remove(note)}
+            />
           )}
           {isLearning && (section === 'all' || section === 'waiting') && (
-            <WaitingList waiting={waiting} />
+            <WaitingList
+              waiting={waiting}
+              isBusy={isBusy}
+              onAnswer={(item, verb, said) => void reply(item, verb, said)}
+            />
           )}
           {(section === 'all' || section === 'usage') && (
-            <InChats learning={learning} use={use} />
+            <InChats
+              learning={learning}
+              use={use}
+              isBusy={isBusy}
+              onMode={(mode) => void learn(mode)}
+            />
           )}
         </>
       )}
@@ -162,10 +249,16 @@ function Answer<Value>({
   );
 }
 
+type Actions = {
+  onEdit: (note: SavedNote) => void;
+  onRemove: (note: SavedNote) => void;
+};
+
 function Saved({
   notes,
   recall,
-}: {
+  ...actions
+}: Actions & {
   notes: Asked<SavedNote[]>;
   recall: boolean | undefined;
 }) {
@@ -179,12 +272,15 @@ function Saved({
         recall === undefined ? undefined : word(recall ? 'usedOn' : 'usedOff')
       }
     >
-      <Answer of={notes}>{(list) => <SavedNotes notes={list} />}</Answer>
+      <Answer of={notes}>{(list) => <SavedNotes notes={list} {...actions} />}</Answer>
     </SettingsSection>
   );
 }
 
-export function SavedNotes({ notes }: { notes: SavedNote[] }) {
+export function SavedNotes({
+  notes,
+  ...actions
+}: Actions & { notes: SavedNote[] }) {
   const { t } = useI18n();
   const word = useWords();
   const [query, setQuery] = useModuleChoice('memory-search', '');
@@ -221,7 +317,7 @@ export function SavedNotes({ notes }: { notes: SavedNote[] }) {
       {shown.length ? (
         <ul className="divide-y">
           {shown.map((note) => (
-            <Note key={note.id} note={note} />
+            <Note key={note.id} note={note} {...actions} />
           ))}
         </ul>
       ) : (
@@ -237,8 +333,13 @@ export function SavedNotes({ notes }: { notes: SavedNote[] }) {
 }
 
 /** One line, which opens the whole text. Parse the body only while expanded. */
-function Note({ note }: { note: SavedNote }) {
+function Note({
+  note,
+  onEdit,
+  onRemove,
+}: Actions & { note: SavedNote }) {
   const { t, language } = useI18n();
+  const word = useWords();
   const [expanded, setExpanded] = useState(false);
   const first = note.body.trim().split('\n', 1)[0] ?? '';
   const line = first.includes('<') ? first : plainWords(first);
@@ -266,15 +367,44 @@ function Note({ note }: { note: SavedNote }) {
         <div className="wrap-anywhere space-y-2 pr-4 pb-4 pl-10 text-sm md:pr-5 md:pl-11">
           {expanded && <SavedMarkdown text={note.body} />}
           <p className="text-muted-foreground text-xs">{byline}</p>
+          {expanded && (
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-label={t('studio.edit', { name: note.title })}
+                onClick={() => onEdit(note)}
+              >
+                {word('edit')}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-label={t('studio.delete', { name: note.title })}
+                onClick={() => onRemove(note)}
+              >
+                {word('remove')}
+              </Button>
+            </div>
+          )}
         </div>
       </Disclosure>
     </li>
   );
 }
 
-function WaitingList({ waiting }: { waiting: Asked<Waiting[]> }) {
+type Answering = {
+  isBusy: boolean;
+  onAnswer: (item: Waiting, verb: Verb, said?: Said) => void;
+};
+
+function WaitingList({
+  waiting,
+  ...answering
+}: Answering & { waiting: Asked<Waiting[]> }) {
   const { t } = useI18n();
-  const word = useWords();
   return (
     <SettingsSection
       id="remembered-waiting"
@@ -286,14 +416,20 @@ function WaitingList({ waiting }: { waiting: Asked<Waiting[]> }) {
             })
           : t('memory.waiting')
       }
-      description={word('waitingHint')}
+      description={t('memory.waitingHint')}
     >
-      <Answer of={waiting}>{(items) => <WaitingItems items={items} />}</Answer>
+      <Answer of={waiting}>
+        {(items) => <WaitingItems items={items} {...answering} />}
+      </Answer>
     </SettingsSection>
   );
 }
 
-export function WaitingItems({ items }: { items: Waiting[] }) {
+function WaitingItems({
+  items,
+  isBusy,
+  onAnswer,
+}: Answering & { items: Waiting[] }) {
   const { t } = useI18n();
   if (!items.length)
     return (
@@ -301,46 +437,40 @@ export function WaitingItems({ items }: { items: Waiting[] }) {
         {t('learning.settings.reviewEmpty')}
       </p>
     );
-  const says = (item: Waiting) => {
-    if (item.stale) return t('learning.stale');
-    if (item.kind === 'link')
-      return t('learning.link', {
-        a: item.from || t('records.untitled'),
-        b: item.to || t('records.untitled'),
-      });
-    if (item.kind === 'concept')
-      return t('learning.concept', { title: item.text });
-    if (item.kind === 'clarify')
-      return t('learning.clarify', { name: item.text });
-    return item.text;
-  };
   return (
     <ul className="divide-y">
       {items.map((item) => (
         <li
           key={item.id}
-          className="wrap-anywhere space-y-0.5 p-4 text-sm md:px-5"
+          className="wrap-anywhere space-y-1 p-4 text-sm md:px-5"
         >
-          <p className="text-muted-foreground text-xs">
-            {t(`memory.kind.${item.kind}`)}
-          </p>
-          <SavedMarkdown text={says(item)} />
           <p className="line-clamp-1 text-muted-foreground text-xs">
-            {item.chat}
+            {t(`memory.kind.${item.kind}`)} · {item.chat}
           </p>
+          <Offer
+            item={item}
+            isBusy={isBusy}
+            onAnswer={(verb, said) => onAnswer(item, verb, said)}
+          />
         </li>
       ))}
     </ul>
   );
 }
 
-/** How chats use what is remembered, and add to it. Shown, not changed. */
+const MODES = ['off', 'review', 'auto'] as const;
+
+/** How chats use what is remembered, and add to it. */
 function InChats({
   learning,
   use,
+  isBusy,
+  onMode,
 }: {
-  learning: Asked<{ mode: 'off' | 'review' | 'auto' }>;
+  learning: Asked<{ mode: LearningMode }>;
   use: Asked<{ recall: boolean }>;
+  isBusy: boolean;
+  onMode: (mode: LearningMode) => void;
 }) {
   const { t } = useI18n();
   const word = useWords();
@@ -359,10 +489,29 @@ function InChats({
       </Answer>
       <Answer of={learning}>
         {({ mode }) => (
-          <SettingsRow label={t('learning.settings.mode')}>
-            <span className="text-sm">
-              {t(`learning.settings.mode.${mode}`)}
-            </span>
+          <SettingsRow
+            label={t('learning.settings.mode')}
+            hint={t('learning.settings.modeHint')}
+          >
+            <Select
+              value={mode}
+              disabled={isBusy}
+              onValueChange={(next) => {
+                const chosen = MODES.find((one) => one === next);
+                if (chosen && chosen !== mode) onMode(chosen);
+              }}
+            >
+              <SelectTrigger aria-label={t('learning.settings.mode')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {MODES.map((one) => (
+                  <SelectItem key={one} value={one}>
+                    {t(`learning.settings.mode.${one}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </SettingsRow>
         )}
       </Answer>

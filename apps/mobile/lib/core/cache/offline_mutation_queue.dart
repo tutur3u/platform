@@ -593,9 +593,9 @@ class OfflineMutationQueue with WidgetsBindingObserver {
 
         syncingIds.value = {...syncingIds.value, record.id};
         try {
-          if (record.isMailSettings &&
-              !record.replaySafe &&
-              !await _holdMailSettingsDispatch(record)) {
+          if ((record.isMailSend ||
+                  (record.isMailSettings && !record.replaySafe)) &&
+              !await _admitMailDispatch(record)) {
             blockedScopes.add(scope);
             remember(record);
             continue;

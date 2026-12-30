@@ -50,7 +50,8 @@ const READS = new Set([
   'settings.chatDisplay',
   'memoryPreferences.learning',
   'memoryPreferences.use',
-  'models.state',
+  'models.local',
+  'val.keyState',
 ]);
 /** A click may be seen in the frame after the next. */
 const MOST_FRAMES = 3;
@@ -103,12 +104,19 @@ function aMac(signedIn, running = true) {
   let notices = null;
   const picture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" rx="18" fill="teal"/></svg>')}`;
   const answers = {
+    'settings.startEngine': () => true,
+    'val.keyState': () => ({ on: false, saved: false, round: 1 }),
     'look.state': () => ({
       ...firstLook(),
       language,
       languageNow: language,
       mode,
-      ...{ icon: ICON_IDS[0], badge: true, appRows: 'all' },
+      ...{
+        icon: ICON_IDS[0],
+        packedIcon: ICON_IDS[0],
+        badge: true,
+        appRows: 'all',
+      },
     }),
     'look.icons': () => ICON_IDS.map((id) => ({ id, picture })),
     'settings.facts': () => ({
@@ -123,7 +131,22 @@ function aMac(signedIn, running = true) {
         models: true,
         signedIn,
       },
-      ...{ updates: { is: 'none', at: Date.now() }, isHere: !signedIn },
+      updates: {
+        update: {
+          ...{ is: 'none', current: '1.0.1', available: null },
+          ...{ progress: null, failed: null, why: null, canRetry: false },
+          ...{ checkedAt: Date.now(), auto: true, when: 'idle' },
+          ...{ modes: ['idle', 'ask', 'quit'], enrollment: 'enrolled' },
+        },
+        channels: {
+          current: 'canary',
+          choices: ['stable', 'nightly', 'canary'],
+          ready: [],
+          canOpen: false,
+          opening: null,
+        },
+      },
+      isHere: !signedIn,
       apps: ['notes', 'chat', 'contacts', 'tools'],
     }),
     'lumenSettings.projects': () => ({
@@ -131,6 +154,7 @@ function aMac(signedIn, running = true) {
         workspaces: [{ id: 'demo', name: 'Demo', projects: [project] }],
         opens: 'example',
         start: 'first',
+        deleted: [],
       },
     }),
     'lumenSettings.datasets': () => ({ value: { project, datasets: [] } }),
@@ -151,8 +175,9 @@ function aMac(signedIn, running = true) {
     'settings.chatDisplay': () => false,
     'memoryPreferences.learning': () => ({ value: { mode: 'off' } }),
     'memoryPreferences.use': () => ({ value: { recall: false } }),
-    'models.state': () => ({
+    'models.local': () => ({
       value: {
+        discoveryPending: true,
         isOff: false,
         models: [],
         more: [
@@ -192,11 +217,13 @@ function aMac(signedIn, running = true) {
   };
   const names = [
     ...Object.keys(answers),
-    'settings.startEngine',
     ...['choices.set', 'notices.set', 'labs.set', 'changeAppLock', 'lockNow'],
     ...['look.mode', 'look.theme', 'look.textSize', 'look.icon', 'look.badge'],
     ...['look.appRows', 'look.save', 'look.remove', 'look.import'],
     ...['look.export', 'settings.close', 'settings.go', 'settings.check'],
+    ...['settings.updateAuto', 'settings.updateWhen', 'settings.install'],
+    ...['settings.channel', 'settings.export'],
+    ...['settings.retry', 'settings.accept'],
   ];
   const run = async (name, given) => {
     asked.push({ name, isAhead: given?.ahead === true });
@@ -299,7 +326,6 @@ async function goThrough(window, signedIn) {
   // Exercise the first switch as soon as all pages exist, without a grace sleep.
   for (const name of [
     'settings.chatDisplay',
-    'models.state',
     'memoryPreferences.learning',
     'memoryPreferences.use',
   ]) {
@@ -308,6 +334,11 @@ async function goThrough(window, signedIn) {
       who + ' prepared ' + name
     );
   }
+  assert(
+    !asked.some(({ name }) =>
+      ['models.local', 'settings.startEngine', 'val.keyState'].includes(name)
+    )
+  );
   const early = asked.filter(
     ({ name, isAhead }) =>
       !READS.has(name) || (name.endsWith('.load') && !isAhead)
@@ -329,9 +360,17 @@ async function goThrough(window, signedIn) {
     const isLate =
       !IS_AHEAD && asked.slice(from).some(({ name }) => name.endsWith('.load'));
     const later = it.changes.filter((what) => !isLate || what === 'boxes');
+    const local = await run(
+      "['models','lumen-memory','profile','projects','datasets','history','data'].includes(location.hash.split('/').at(-1))"
+    );
     const changing = asked
       .slice(from)
-      .filter(({ name }) => !READS.has(name) && !privateReads.includes(name));
+      .filter(
+        ({ name }) =>
+          !READS.has(name) &&
+          !privateReads.includes(name) &&
+          !(local && name === 'settings.startEngine')
+      );
     const faults = [
       !it.first.hasContent && 'missing page-specific content',
       it.first.title !== it.wanted && 'never opens',
@@ -383,7 +422,16 @@ async function goThrough(window, signedIn) {
     const small = await view.webContents.capturePage();
     assert(!small.isEmpty());
     writeFileSync(join(out, file + '-narrow.png'), small.toPNG());
-    if (await run("!!document.querySelector('[data-page] #models-keys')")) {
+    if (
+      await run(
+        "!!document.querySelector('[data-page][data-settings-id=models]')"
+      )
+    ) {
+      assert.ok(
+        await run("!!document.querySelector('[data-page] #models-keys')")
+      );
+      assert.ok(asked.some(({ name }) => name === 'models.local'));
+      assert.ok(!asked.some(({ name }) => name === 'models.state'));
       const target =
         '[data-page] #models-keys button[aria-disabled=true][aria-description]';
       assert.ok(
@@ -427,7 +475,7 @@ async function goThrough(window, signedIn) {
   settings.close();
 }
 
-async function stopped(window) {
+async function stopped(window, part) {
   const { asked, calls } = aMac(false, false);
   const settings = createSettingsPages({
     calls,
@@ -435,7 +483,7 @@ async function stopped(window) {
     changed() {},
     opened() {},
   });
-  settings.open('/settings/models');
+  settings.open('/settings/' + part);
   assert.ok(await until(() => settings.view, 10000));
   const { view } = settings;
   window.contentView.addChildView(view);
@@ -449,52 +497,41 @@ async function stopped(window) {
     ),
     'all stopped Settings pages mounted'
   );
-  const ids = await run(
-    "[...document.querySelectorAll('[data-settings-id]')].map(page => page.dataset.settingsId)"
+  const read =
+    part === 'models'
+      ? 'models.local'
+      : part === 'lumen-memory'
+        ? 'memoryPreferences.learning'
+        : 'lumenSettings.' + part;
+  assert.ok(
+    await until(() => asked.some(({ name }) => name === read), 2500),
+    part
   );
-  const gated = [
-    'models',
-    'lumen-memory',
-    'profile',
-    'projects',
-    'datasets',
-    'data',
-    'history',
-  ];
-  for (const id of gated) assert(ids.includes(id), id);
-  for (const id of ids) {
-    settings.open('/settings/' + id);
-    assert.ok(
-      await until(
-        () =>
-          run(
-            `document.querySelector('[data-page]')?.dataset.settingsId === '${id}'`
-          ),
-        2500
-      ),
-      id
-    );
-    if (gated.includes(id)) {
-      assert.ok(
-        await run(
-          "!!document.querySelector('[data-page] [data-engine-stopped] button')"
+  const starts = asked.filter(({ name }) => name === 'settings.startEngine');
+  assert.equal(starts.length, 1, part);
+  assert.ok(
+    asked.indexOf(starts[0]) < asked.findIndex(({ name }) => name === read)
+  );
+  assert.ok(!asked.some(({ name }) => name === 'models.state'));
+  assert.ok(
+    !asked.some(({ name }) => privateReads.includes(name) && name !== read)
+  );
+  assert.ok(
+    await until(
+      () =>
+        run(
+          "!!document.querySelector('[data-page] " +
+            indicators[part] +
+            "') && !document.querySelector('[data-page] [role=alert]')"
         ),
-        id
-      );
-      writeFileSync(
-        join(out, 'stopped-' + id + '.png'),
-        (await view.webContents.capturePage()).toPNG()
-      );
-    }
-  }
-  for (const { name } of asked)
-    assert(
-      READS.has(name) &&
-        !name.startsWith('memoryPreferences.') &&
-        name !== 'models.state' &&
-        name !== 'settings.profile',
-      name
-    );
+      2500
+    ),
+    part
+  );
+  writeFileSync(
+    join(out, 'stopped-' + part + '.png'),
+    (await view.webContents.capturePage()).toPNG()
+  );
   window.contentView.removeChildView(view);
   settings.close();
 }
@@ -507,7 +544,16 @@ app
     const window = new BaseWindow({ width: 1280, height: 860, show: true });
     window.setContentSize(1280, 860);
     for (const signedIn of [true, false]) await goThrough(window, signedIn);
-    await stopped(window);
+    for (const part of [
+      'models',
+      'projects',
+      'datasets',
+      'history',
+      'profile',
+      'data',
+      'lumen-memory',
+    ])
+      await stopped(window, part);
     window.destroy();
     console.log(red ? `RESULT RED ${red}` : 'RESULT GREEN');
     end(red ? 1 : 0);

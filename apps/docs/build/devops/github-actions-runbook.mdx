@@ -434,6 +434,13 @@ dependency graph and explicit cross-app ownership paths. If GitHub cannot
 establish a successful ancestor, the workflow runs its full qualification.
 A newer push therefore includes app changes from cancelled or failed runs.
 
+The affected gate allows one minute per checkout. After a failure it moves
+the partial workspace aside and retries once at the same commit. If neither
+checkout confirms that commit, or selection fails, run full qualification.
+Cancellation stops recovery. Only a successful selector returning literal
+`false` can skip qualification. An unreadable, invalid or mismatched ownership
+catalog runs all checks.
+
 Vitest unit test files under `packages/utils/src` and `packages/utils/test`
 are omitted from main app build selection. The shared test and type-check
 plans keep those paths. Broad GitHub path triggers can still start the small
@@ -824,11 +831,11 @@ Workflow dependency installs use `bun install --frozen-lockfile`, and the retry 
   validation-only workflow directly. Docs inventory, strict Mintlify
   validation, and the migration and docs-deletion gates remain required by
   their selected checks.
-- **mobile** starts on mobile and realtime source, the Sorbet CSS and
-  Mastermind Ask fixture consumed by Flutter tests, or explicit toolchain
-  inputs. A first-attempt diff limited to the Bun lockfile and known Node-only
-  package manifests may omit the Flutter matrix. Mobile analysis and native/web
-  parity still run. Other admitted changes and reruns require all eight shards.
+- **mobile** runs on React Native source, shared tokens, realtime, dependency
+  and workflow inputs. The aggregate requires analysis, all eight Jest shards
+  and local Worker parity. Android covers portable PR changes. iOS also runs
+  for native, dependency and unknown inputs. See the
+  [internal delivery runbook](/build/devops/mobile-store-deployment).
 
 ### Test and Type Check draft admission
 

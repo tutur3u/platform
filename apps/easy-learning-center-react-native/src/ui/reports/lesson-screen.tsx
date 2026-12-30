@@ -16,6 +16,8 @@ import {
 
 /** One lesson: what was taught, the teacher's words and the homework. */
 export function LessonScreen(props: {
+  /** Named where no report above it does. */
+  className?: string | null;
   lesson: Lesson;
   onHomework: (homework: Homework) => void;
   refresher: Refresher;
@@ -41,7 +43,9 @@ export function LessonScreen(props: {
         </Text>
         <View style={styles.line}>
           <Text variant="bodyMedium" style={{ color: colors.onSurfaceVariant }}>
-            {formatWeekday(lesson.date, language)}
+            {[props.className, formatWeekday(lesson.date, language)]
+              .filter(Boolean)
+              .join(' · ')}
           </Text>
           {lesson.status ? (
             <AttendanceStatusText status={lesson.status} />

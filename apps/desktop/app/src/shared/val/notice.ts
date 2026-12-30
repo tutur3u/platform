@@ -14,9 +14,12 @@ export const VAL_LINKS = {
   about: 'https://www.rmit.edu.au/students/support-services/study-support/val',
 } as const;
 
-/** What Settings shows. `round` belongs to one person and one state. */
+/**
+ * What Settings shows. `round` belongs to one person and one state.
+ * `isKeyless`: this app takes no key, so Labs names the one that does.
+ */
 export type ValSwitch =
   | { is: 'signed-out' }
   | { is: 'unavailable' }
-  | { is: 'off'; round: number; version: string }
-  | { is: 'on'; round: number; hasKey: boolean };
+  | { is: 'off'; round: number; version: string; isKeyless?: true }
+  | { is: 'on'; round: number; hasKey: boolean; isKeyless?: true };

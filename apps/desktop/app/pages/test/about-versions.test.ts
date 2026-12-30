@@ -26,7 +26,29 @@ const facts: AppFacts = {
   signedIn: true,
   isHere: true,
   apps: ['notes'],
-  updates: { is: 'ready', at: 987654321 },
+  updates: {
+    update: {
+      is: 'ready',
+      current: '1.0.1',
+      available: '1.0.2',
+      progress: null,
+      failed: null,
+      why: null,
+      canRetry: false,
+      checkedAt: 987654321,
+      auto: true,
+      when: 'idle',
+      modes: ['idle'],
+      enrollment: null,
+    },
+    channels: {
+      current: 'canary',
+      choices: ['stable', 'nightly', 'canary'],
+      ready: [],
+      canOpen: false,
+      opening: null,
+    },
+  },
 };
 
 const words = (language: 'en' | 'vi') => (key: MessageKey) =>

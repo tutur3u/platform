@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { getPrivateDb, readVerifiedDevice } from './device-store';
+import { completeLogoutAll } from './logout-all';
 import { switchStoredAccount } from './switch-stored-account';
 import {
   createAdminClient,
@@ -16,7 +18,6 @@ import {
   resolveMultiAccountSecret,
 } from './crypto';
 import {
-  clearDeviceCookie,
   getDeviceCredentialCandidates,
   setDeviceCookie,
 } from './device-cookies';
@@ -38,17 +39,6 @@ import {
 
 export { normalizeMultiAccountRedirectPath } from './routes';
 
-type PrivateDb = ReturnType<
-  Awaited<ReturnType<typeof createAdminClient>>['schema']
->;
-
-interface DeviceRow {
-  active_user_id: string | null;
-  id: string;
-  revoked_at: string | null;
-  secret_hash: string;
-}
-
 interface AccountRow {
   avatar_url: string | null;
   created_at: string;
@@ -59,12 +49,6 @@ interface AccountRow {
   last_workspace_id: string | null;
   session_ciphertext: string;
   user_id: string;
-}
-
-async function getPrivateDb() {
-  return (await createAdminClient({ noCookie: true })).schema(
-    'private'
-  ) as PrivateDb;
 }
 
 interface CanonicalProfile {
@@ -220,21 +204,12 @@ async function resolveDevice(
   const db = await getPrivateDb();
 
   for (const credential of credentials) {
-    const { data, error } = await db
-      .from('web_account_devices')
-      .select('id, secret_hash, active_user_id, revoked_at')
-      .eq('id', credential.deviceId)
-      .maybeSingle();
-    // A read-only lookup reports an unreadable device instead of treating it
-    // as one without saved accounts.
-    if (error && options.touch === false) throw new Error(error.message);
-    const row = data as DeviceRow | null;
-
-    if (
-      row &&
-      !row.revoked_at &&
-      row.secret_hash === hashDeviceSecret(credential.secret)
-    ) {
+    const row = await readVerifiedDevice(
+      db,
+      credential,
+      options.touch === false
+    );
+    if (row) {
       // last_seen_at doubles as the switch compare-and-set version, so a
       // read-only render must not bump it under a concurrent switch.
       if (options.touch !== false) {
@@ -676,25 +651,18 @@ export async function logoutCurrentWebAccount(
   };
 }
 
+async function signOutCurrentSession(request: Request) {
+  const supabase = await createClient(request);
+  let revocationFailed = false;
+  await revokeCurrentUserSignOutCredentials(supabase).catch(() => {
+    revocationFailed = true;
+  });
+  const { error } = await supabase.auth.signOut({ scope: 'local' });
+  if (error || revocationFailed) throw new Error('Sign-out failed');
+}
+
 export async function logoutAllWebAccounts(
   request: Request
 ): Promise<WebAccountMutationResponse> {
-  const device = await resolveDevice(request, { create: false });
-  const supabase = await createClient(request);
-
-  await revokeCurrentUserSignOutCredentials(supabase);
-  await supabase.auth.signOut({ scope: 'local' });
-
-  if (device) {
-    const db = await getPrivateDb();
-    await db.from('web_account_devices').delete().eq('id', device.deviceId);
-  }
-  await clearDeviceCookie(request);
-
-  return {
-    accounts: [],
-    activeAccountId: null,
-    redirectTo: '/login',
-    success: true,
-  };
+  return completeLogoutAll(request, signOutCurrentSession);
 }

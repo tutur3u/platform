@@ -1,4 +1,4 @@
-name: Diagnose Tuturuuu Linux x64 packaging
+name: Check Tuturuuu Linux x64 installation and upgrade
 on:
   pull_request:
     types: [labeled]

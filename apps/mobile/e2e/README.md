@@ -1,6 +1,6 @@
 # Mobile E2E pilot
 
-Run these commands from this directory with Node 24 and Bun 1.4.4.
+Run these commands from this directory with Node 24 and Bun 1.5.0.
 
 ```sh
 bun install --frozen-lockfile

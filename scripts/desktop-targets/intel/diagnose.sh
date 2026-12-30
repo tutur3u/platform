@@ -37,18 +37,13 @@ cd "$root/desktop"
 cp ../engine/dist/preview/lumen-darwin-x64 engine/lumen
 test "$(node -p "require('./package.json').devDependencies.electron")" = 45.8.2
 bun install --frozen-lockfile --ignore-scripts
-bun run package:mac --x64 -c.electronDist="$root/electron-dist"
-apps=(release/mac/*.app)
-test "${#apps[@]}" = 1
-contents="${apps[0]}/Contents"
-resources="$contents/Resources"
-exe=$(plutil -extract CFBundleExecutable raw -o - "$contents/Info.plist")
-cmp engine/lumen "$resources/lumen/lumen"
-for file in "$contents/MacOS/$exe" "$resources/lumen/lumen" \
-  "$contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework" \
-  "$resources/app.asar.unpacked/node_modules/better-sqlite3-multiple-ciphers/prebuilds/darwin-x64.node"; do
-  test -f "$file" && test ! -L "$file" || exit 1
-  lipo -info "$file"
-  test "$(lipo -archs "$file")" = x86_64
-  shasum -a 256 "$file"
+# Only disposable package metadata changes. Both apps use the same source
+# and engine. No update check, feed access or program launch happens here.
+probe="$GITHUB_WORKSPACE/scripts/desktop-targets/intel"
+node --test "$probe/pair.test.mjs"
+for build in 1 2; do
+  node "$probe/pair.mjs" prepare "$build"
+  bun run package:mac --x64 -c.electronDist="$root/electron-dist"
+  mv release/mac "$root/package-$build"
 done
+node "$probe/pair.mjs" inspect

@@ -1,4 +1,4 @@
-import { deleteWorkspaceStorageObjectByPath } from '@tuturuuu/storage-core/workspace-storage-provider';
+import { cleanupAssetPaths } from './asset-cleanup';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type {
   ExternalProjectAsset,
@@ -77,10 +77,12 @@ async function getStudioData(workspaceId: string, db: AdminDb) {
 }
 
 async function deleteSyncedEntry({
+  deferred,
   db,
   entryId,
   workspaceId,
 }: {
+  deferred: Set<string>;
   db: AdminDb;
   entryId: string;
   workspaceId: string;
@@ -91,7 +93,8 @@ async function deleteSyncedEntry({
     {
       workspaceId,
     },
-    db
+    db,
+    deferred
   );
 }
 
@@ -1094,6 +1097,7 @@ async function upsertBlocks({
 }
 
 async function upsertAssets({
+  deferred,
   actorId,
   assets,
   blockIdByStableSourceId,
@@ -1102,6 +1106,7 @@ async function upsertAssets({
   existingAssets,
   workspaceId,
 }: {
+  deferred: Set<string>;
   actorId: string | null;
   assets: ExternalProjectSyncAsset[];
   blockIdByStableSourceId: Map<string, string>;
@@ -1185,6 +1190,7 @@ async function upsertAssets({
 
   if (removedAssets.length > 0) {
     await deleteSyncedAssets({
+      deferred,
       assets: removedAssets,
       db,
       workspaceId,
@@ -1193,10 +1199,12 @@ async function upsertAssets({
 }
 
 async function deleteSyncedAssets({
+  deferred,
   assets,
   db,
   workspaceId,
 }: {
+  deferred: Set<string>;
   assets: RawExternalProjectAsset[];
   db: AdminDb;
   workspaceId: string;
@@ -1206,21 +1214,9 @@ async function deleteSyncedAssets({
     return;
   }
 
-  const storagePaths = Array.from(
-    new Set(
-      assets
-        .map((asset) => asset.storage_path)
-        .filter((value): value is string => typeof value === 'string')
-        .filter(isExternalProjectStoragePath)
-    )
-  );
-
-  await Promise.all(
-    storagePaths.map((storagePath) =>
-      deleteWorkspaceStorageObjectByPath(workspaceId, storagePath)
-    )
-  );
-
+  for (const asset of assets)
+    if (isExternalProjectStoragePath(asset.storage_path))
+      deferred.add(asset.storage_path);
   const { error } = await db
     .from('workspace_external_project_assets')
     .delete()
@@ -1295,6 +1291,7 @@ export async function applyWorkspaceExternalProjectSyncManifest(
   });
   const diff = buildExternalProjectSyncDiff(snapshot, manifest);
   let snapshotBinding = binding;
+  const deferred = new Set<string>();
 
   if (diff.hasDestructiveOperations && !force) {
     throw new Error(
@@ -1374,6 +1371,7 @@ export async function applyWorkspaceExternalProjectSyncManifest(
     if (entry.delete) {
       if (existing && force) {
         await deleteSyncedEntry({
+          deferred,
           db: admin,
           entryId: existing.id,
           workspaceId,
@@ -1414,6 +1412,7 @@ export async function applyWorkspaceExternalProjectSyncManifest(
     });
 
     await upsertAssets({
+      deferred,
       actorId,
       assets: entry.assets ?? [],
       blockIdByStableSourceId,
@@ -1459,6 +1458,7 @@ export async function applyWorkspaceExternalProjectSyncManifest(
     snapshotBinding = { ...binding, settings };
   }
 
+  await cleanupAssetPaths(admin, workspaceId, deferred);
   return {
     applied: true,
     diff,

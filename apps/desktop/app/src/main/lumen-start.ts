@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { app, dialog, powerMonitor } from 'electron';
+import { app, dialog, powerMonitor, systemPreferences } from 'electron';
 import type { AppWindow } from './app-window.ts';
 import { LUMEN_OFFLINE } from './config.ts';
 import { appLanguage } from './language.ts';
@@ -31,6 +31,9 @@ export function prepareLumen(
   const engine = join(folder, program);
   if (!existsSync(engine)) return null;
   const made = createLumenService({
+    disabled: () =>
+      process.platform === 'darwin' &&
+      systemPreferences.getUserDefault('DisableLocalEngine', 'boolean'),
     nativeChatOnly: true,
     folder: lumenFolder(),
     engine,

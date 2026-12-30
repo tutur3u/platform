@@ -75,6 +75,7 @@ export function admitWorkflowRelease({
   allowWorkflowRun = false,
   pinOnly = false,
   requireExplicitSource = false,
+  sourceOnMain = false,
   gh = githubApi,
   git = repositoryGit,
   head,
@@ -87,7 +88,22 @@ export function admitWorkflowRelease({
   if (eventName === 'workflow_dispatch') {
     const requested = (env.SOURCE_SHA ?? '').trim();
     source = requireExplicitSource ? requested : requested || env.GITHUB_SHA;
-    ({ mainHead } = requireMainDispatchPin(env, source, gh, { head, git }));
+    // With sourceOnMain the approved commit may be older than the main head the
+    // run started from; it must be checked out and still be part of main.
+    if (sourceOnMain) {
+      assert.ok(requireExplicitSource, 'An older source must be explicit');
+      assert.equal(
+        env.GITHUB_REF,
+        'refs/heads/main',
+        'An older source requires a dispatch from refs/heads/main'
+      );
+    }
+    ({ mainHead } = requireMainDispatchPin(
+      sourceOnMain ? { ...env, GITHUB_SHA: source } : env,
+      source,
+      gh,
+      { head, git }
+    ));
   } else if (eventName === 'workflow_run' && allowWorkflowRun) {
     assert.equal(env.GITHUB_REPOSITORY, REPOSITORY);
     assert.equal(
@@ -137,14 +153,22 @@ function parseArgs(argv) {
   let allowWorkflowRun = false;
   let pinOnly = false;
   let requireExplicitSource = false;
+  let sourceOnMain = false;
   for (const arg of argv) {
     if (arg === '--allow-workflow-run') allowWorkflowRun = true;
     else if (arg === '--pin-only') pinOnly = true;
     else if (arg === '--require-explicit-source') requireExplicitSource = true;
+    else if (arg === '--source-on-main') sourceOnMain = true;
     else if (!arg.startsWith('-') && !appDir) appDir = arg;
     else throw new Error(`Unknown argument: ${arg}`);
   }
-  return { appDir, allowWorkflowRun, pinOnly, requireExplicitSource };
+  return {
+    appDir,
+    allowWorkflowRun,
+    pinOnly,
+    requireExplicitSource,
+    sourceOnMain,
+  };
 }
 
 if (

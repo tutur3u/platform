@@ -49,7 +49,7 @@ export function createPreview(): AppServices {
   const session = new AppSession(auth, {
     children: async () => parseChildren(demoChildren()),
     child: async (id) => parseChildDetail(demoDetail(id, language)),
-    reports: async (id) => parseReports(reportsOf(id)).reports,
+    reports: async (id) => parseReports(reportsOf(id)),
     report: async (id, key) => {
       const { child, reports } = reportsOf(id);
       const summary = reports.find((item) => item.id === key);

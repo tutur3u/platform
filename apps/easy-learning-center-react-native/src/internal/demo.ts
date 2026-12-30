@@ -4,9 +4,11 @@ import type { Language } from '../l10n/strings';
 import {
   childA,
   childB,
+  dailyId,
   gradeId,
   invoiceId,
   noticeIds,
+  olderDailyId,
   olderReportId,
   reportId,
 } from './family';
@@ -159,7 +161,41 @@ export function demoReports(id: string, language: Language) {
     publishedAt: '2026-12-01T02:00:00Z',
     attendance: { present: 4, late: 0, absent: 0 },
   };
-  return { child, reports: [report, older] };
+  return { child, reports: [report, older], daily: demoDaily(id, language) };
+}
+
+/** Class days, which carry no marks and no attendance. */
+function demoDaily(id: string, language: Language) {
+  const { subject, text } = profile(id, language);
+  const homework = { completed: true, score: null, maxScore: null };
+  return [
+    lesson('2026-12-28', {
+      title: text.unitThree,
+      summary: subject.lesson,
+      status: null,
+      feedback: text.question,
+      homework: [
+        {
+          title: subject.homework,
+          description: subject.exercise,
+          ...homework,
+        },
+        { title: subject.list, description: null, ...homework },
+      ],
+      homeworkCompleted: true,
+    }),
+    lesson('2026-12-24', {
+      title: text.unitTwo,
+      status: null,
+      feedback: text.progress,
+      homeworkCompleted: true,
+    }),
+  ].map((day, index) => ({
+    id: [dailyId, olderDailyId][index],
+    className: subject.name,
+    publishedAt: `${day.date}T11:00:00Z`,
+    lesson: day,
+  }));
 }
 
 const lesson = (date: string, change: object) => ({

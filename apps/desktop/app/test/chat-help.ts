@@ -224,6 +224,10 @@ export async function aChatApp(t: TestContext, given: Partial<ChatHost> = {}) {
     values: unknown = {},
     from: Page = page
   ) => {
+    if (name === 'modelsWithClick') {
+      now.clicks = 1;
+      name = 'models';
+    }
     own = make();
     const answer = await own(`chat.${name}`, values, {
       wasClicked,

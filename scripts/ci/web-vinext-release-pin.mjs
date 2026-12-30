@@ -39,9 +39,14 @@ export function assertClaim(env, gh = read) {
 async function activeVersion(provider, state, expected) {
   const current = await provider.active(state.target.family);
   if (expected) assert.equal(current.id, expected.id);
-  assert.equal(current.versions.length, 1);
-  assert.equal(current.versions[0].percentage, 100);
-  return current.versions[0].version_id;
+  // The snapshot proved this exact deployment. A listed cut-off stage keeps its
+  // candidate at 0% there; the readback after promotion allows no second version.
+  const versions = expected
+    ? current.versions.filter(({ percentage }) => percentage !== 0)
+    : current.versions;
+  assert.equal(versions.length, 1);
+  assert.equal(versions[0].percentage, 100);
+  return versions[0].version_id;
 }
 
 const bytes = (directory) =>

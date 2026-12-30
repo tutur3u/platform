@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { armed } from './armed.ts';
 import {
   READER,
   withAgent,
@@ -10,57 +11,93 @@ import {
 } from './github.ts';
 import { ID, NAME, type Pin, requirement } from './policy.ts';
 
-// macOS system Ruby supplies the FFI for renamex_np(RENAME_SWAP). Both
-// directories stay intact even if power fails during the exchange. No shell,
-// PATH lookup, downloaded scripts, elevated privileges or quarantine changes.
-export const HELPER = String.raw`
+// macOS system Ruby supplies the FFI for renamex_np(RENAME_SWAP). No shell, PATH
+// lookup, downloaded scripts, elevated privileges or quarantine changes.
+//
+// What the exchange guarantees: it is one step of the file system, so after a
+// power loss each place holds one whole app, the old or the new one. The helper
+// compares both folders by device and number right before and right after it, and
+// checks the signature again in the final place, before anything starts there.
+// A program of the same person can change these folders at any time, with or
+// without an update. No check here can rule that out after the last one.
+const COMMON = String.raw`
 require 'fiddle'
 require 'digest/sha2'
 require 'timeout'
 require 'json'
 require 'open3'
 File.umask(0077)
-live, next_app, parent, nonce, old_rule, new_rule, engine_rule, checksum, build, switches, before, approval, *agent = ARGV
-auth = JSON.parse(approval)
-raise unless auth.fetch('tip') =~ /\A[a-f0-9]{40}\z/ && auth.fetch('expires').is_a?(Integer)
+live, next_app, parent = ARGV
 folder = File.dirname(next_app)
-receipt = File.join(folder, 'healthy-' + nonce)
-attempt = File.join(folder, 'attempted')
 exchange = Fiddle::Function.new(Fiddle::Handle::DEFAULT['renamex_np'],
   [Fiddle::TYPE_VOIDP, Fiddle::TYPE_VOIDP, Fiddle::TYPE_INT], Fiddle::TYPE_INT)
 swap = lambda { raise unless exchange.call(live, next_app, 2) == 0 }
 identity = lambda do |path|
   s = File.lstat(path)
   raise unless s.directory? && s.owned? && File.realpath(path) == path
-  [s.dev, s.ino]
+  s.dev.to_s + ':' + s.ino.to_s
 end
-original = identity.call(live)
-candidate = identity.call(next_app)
-raise unless original[0] == candidate[0] && original != candidate
-raise unless File.writable?(File.dirname(live)) && !File.exist?(attempt)
-verify = lambda do |path, rule|
+private_file = lambda do |file|
+  s = file.stat
+  raise unless s.file? && s.owned? && s.nlink == 1 && (s.mode & 0077) == 0 && s.size <= 2048
+  file
+end
+# The same open file is checked and read, so nothing can take its place between.
+read_private = lambda do |path|
+  File.open(path, File::RDONLY | File::NOFOLLOW | File::NONBLOCK) do |file|
+    private_file.call(file).read(2049)
+  end
+end
+# On macOS, fsync alone leaves it in the cache of the disk. 51 is F_FULLFSYNC.
+solid = lambda do |file|
+  file.fsync
+  begin
+    file.fcntl(51)
+  rescue SystemCallError
+    # This disk has no such call.
+  end
+end
+# On the disk as a whole, or not there. An earlier one is never replaced.
+record = lambda do |name, value|
+  path = File.join(folder, name)
+  fresh = path + '.new'
+  raise if File.symlink?(path) || File.exist?(path)
+  File.unlink(fresh) if File.symlink?(fresh) || File.exist?(fresh)
+  File.open(fresh, File::WRONLY | File::CREAT | File::EXCL | File::NOFOLLOW, 0600) do |file|
+    file.write(value)
+    solid.call(file)
+  end
+  File.rename(fresh, path)
+  File.open(folder) { |place| solid.call(place) }
+end
+# One helper at a time works on a slot. The system lets go when that one ends,
+# however it ends.
+lock = private_file.call(File.open(File.join(folder, 'lock'),
+  File::RDWR | File::CREAT | File::NOFOLLOW, 0600))
+verify = lambda do |path, rule, engine_rule|
   raise unless system('/usr/bin/codesign', '--verify', '--deep', '--strict', '-R', rule, path)
   raise unless system('/usr/bin/codesign', '--verify', '--strict', '-R', engine_rule, File.join(path, 'Contents/Resources/lumen/lumen'))
   _, assessment, status = Open3.capture3('/usr/sbin/spctl', '--assess', '--type', 'execute', '--verbose=4', path)
   raise unless status.success? && assessment.lines.map(&:chomp).include?('source=Notarized Developer ID')
 end
-# Only the final, guarded Electron quit arms this process. EOF cancels.
-STDOUT.puts 'ready'
-STDOUT.flush
-STDOUT.reopen(File::NULL, 'w')
-exit unless IO.select([STDIN], nil, nil, 90) && STDIN.read(1) == 'Y'
-60.times do
-  begin
-    Process.kill(0, Integer(parent))
-  rescue Errno::ESRCH
-    parent = nil
-    break
-  end
-  sleep 0.5
+sealed = lambda do |path, checksum|
+  raise unless Digest::SHA256.file(File.join(path, 'Contents/_CodeSignature/CodeResources')).hexdigest == checksum
 end
-exit if parent
+# Something of that name is no confirmation. It has to name this very build.
+confirmed = lambda do |build, checksum|
+  JSON.parse(read_private.call(File.join(folder, 'installed.json'))) == { 'build' => build, 'sha256' => checksum }
+rescue StandardError
+  false
+end
+# Only the final, guarded Electron quit arms this process. EOF cancels.
+armed = lambda do
+  STDOUT.puts 'ready'
+  STDOUT.flush
+  STDOUT.reopen(File::NULL, 'w')
+  exit unless IO.select([STDIN], nil, nil, 90) && STDIN.read(1) == 'Y'
+end
+exe = File.join(live, 'Contents/MacOS/Tuturuuu (Canary)')
 launch = lambda do |env|
-  exe = File.join(live, 'Contents/MacOS/Tuturuuu (Canary)')
   ENV.delete('SSH_AUTH_SOCK')
   ENV.delete('SSH_AGENT_PID')
   ENV.delete('KEY_TTL')
@@ -73,64 +110,217 @@ closed = lambda do
 rescue SystemCallError
   false
 end
-swapped = healthy = false
+# What runs from the two folders, as its number, its parent, its person and its file.
+inside = lambda do
+  listing, _, status = Open3.capture3('/bin/ps', '-axww', '-o', 'pid=,ppid=,uid=,comm=')
+  every = listing.lines.map { |line| line.strip.split(' ', 4) }
+  raise unless status.success? && !every.empty? && every.all? { |one| one.length >= 3 }
+  [every, every.select { |one| one[3].to_s.start_with?(live + '/', next_app + '/') }]
+end
+# Something that outlives the app, such as an engine without its guardian, keeps
+# the files. Then the app must not quit for this. The next start of the engine in
+# the app ends the one that was left.
+alone = lambda do
+  every, here = inside.call
+  family = [parent]
+  loop do
+    more = every.select { |one| family.include?(one[1]) && !family.include?(one[0]) }
+    break if more.empty?
+    family.concat(more.map(&:first))
+  end
+  raise unless here.all? { |one| family.include?(one[0]) }
+end
+# Whatever else still runs there, the person gets the app. Only this person's own
+# running app counts, and the app itself lets no second copy use one profile.
+opened = lambda do
+  inside.call.last.any? { |one| one[3] == exe && one[2] == Process.uid.to_s }
+rescue StandardError
+  false
+end
+ended = lambda do
+  60.times.any? do
+    begin
+      Process.kill(0, Integer(parent))
+      sleep 0.5
+      false
+    rescue Errno::ESRCH
+      true
+    end
+  end
+end
+`;
+
+export const HELPER =
+  COMMON +
+  String.raw`
+nonce, old_rule, new_rule, engine_rule, checksum, build, switches, before, approval, *agent = ARGV.drop(3)
+auth = JSON.parse(approval)
+raise unless auth.fetch('tip') =~ /\A[a-f0-9]{40}\z/ && auth.fetch('expires').is_a?(Integer)
+receipt = File.join(folder, 'healthy-' + nonce)
+attempt = File.join(folder, 'attempted')
+raise unless lock.flock(File::LOCK_EX | File::LOCK_NB) == 0
+original = identity.call(live)
+candidate = identity.call(next_app)
+raise unless original.split(':')[0] == candidate.split(':')[0] && original != candidate
+raise unless File.writable?(File.dirname(live)) && !File.exist?(attempt)
+# With a full disk the app does not even close.
+room = File.join(folder, 'room')
+File.unlink(room) if File.symlink?(room) || File.exist?(room)
+begin
+  File.open(room, File::WRONLY | File::CREAT | File::EXCL | File::NOFOLLOW, 0600) do |file|
+    file.write("\0" * 1048576)
+    file.fsync
+  end
+ensure
+  File.unlink(room) if File.exist?(room)
+end
+# macOS moves or questions an app that still has its download mark. Only macOS
+# and the person may take that mark away, so a marked app is never opened here.
+unmarked = lambda do |path|
+  found, _, status = Open3.capture3('/usr/bin/find', path, '-xattrname', 'com.apple.quarantine', '-print', '-quit')
+  raise unless status.success? && found.empty?
+end
+current = lambda { raise unless auth['expires'] > (Time.now.to_f * 1000).to_i }
+alone.call
+armed.call
+exit unless ended.call
+locate = Fiddle::Function.new(Fiddle::Handle::DEFAULT['proc_pidpath'],
+  [Fiddle::TYPE_INT, Fiddle::TYPE_VOIDP, Fiddle::TYPE_INT], Fiddle::TYPE_INT)
+# The file that really runs, which macOS may have moved to a place of its own.
+in_place = lambda do |id|
+  buffer = "\0" * 4096
+  size = locate.call(id, buffer, buffer.bytesize)
+  size > 0 && buffer.byteslice(0, size) == exe
+end
+said = lambda do |id|
+  read_private.call(receipt) == id.to_s + ':' + build
+rescue SystemCallError, RuntimeError
+  false
+end
+swapped = healthy = left = false
 pid = nil
 begin
-  File.open(attempt, 'wx') { |f| f.write(build) }
+  # The next start finds the exchange by this, also if this helper is gone.
+  record.call('attempted', JSON.generate({ v: 1, before: before, after: build,
+    oldHash: old_rule[/cdhash H"([a-f0-9]{40})"/, 1],
+    newHash: new_rule[/cdhash H"([a-f0-9]{40})"/, 1], sha256: checksum, original: original, candidate: candidate }))
   Timeout.timeout(120) do
-    verify.call(live, old_rule)
-    verify.call(next_app, new_rule)
-    raise unless Digest::SHA256.file(File.join(next_app, 'Contents/_CodeSignature/CodeResources')).hexdigest == checksum
-    raise unless auth['expires'] > (Time.now.to_f * 1000).to_i
+    verify.call(live, old_rule, engine_rule)
+    verify.call(next_app, new_rule, engine_rule)
+    unmarked.call(next_app)
+    sealed.call(next_app, checksum)
+    current.call
     # A withdrawal, replacement or unreachable repository leaves the old app intact.
     tip, _, status = Open3.capture3(*agent, auth.fetch('repository'),
       auth.fetch('hostKey'), 'tip', '', auth['tip'])
     raise unless status.success? && tip == auth['tip'] + "\n"
-    config = File.join(File.dirname(folder), 'switches.json')
-    record = File.lstat(config)
-    raise unless record.file? && record.owned? && record.nlink == 1 && (record.mode & 0077) == 0
-    raise unless JSON.parse(File.read(config, 2049)) == JSON.parse(switches)
   end
   # The person may have opened Canary again while we verified the offer.
   raise unless closed.call
+  current.call
+  raise unless JSON.parse(read_private.call(File.join(File.dirname(folder), 'switches.json'))) == JSON.parse(switches)
   raise unless identity.call(live) == original && identity.call(next_app) == candidate
-  raise unless auth['expires'] > (Time.now.to_f * 1000).to_i
+  raise unless closed.call
   swap.call
   swapped = true
+  raise unless identity.call(live) == candidate && identity.call(next_app) == original
+  Timeout.timeout(120) do
+    verify.call(live, new_rule, engine_rule)
+    sealed.call(live, checksum)
+  end
   pid = launch.call('TUTURUUU_UPDATE_TRIAL' => File.basename(folder) + ':' + nonce + ':' + build)
-  180.times do
-    sleep 0.5
+  polls = 0
+  # A trial that hangs, or waits behind the app's lock, may still hold work. So
+  # this has no time limit: it ends with the proof, or with the trial itself.
+  while pid
+    polls += 1
+    sleep(polls > 180 ? 5 : 0.5)
     if Process.waitpid(pid, Process::WNOHANG)
       pid = nil
-      break
-    end
-    if File.file?(receipt) && !File.symlink?(receipt) && File.read(receipt, 128) == pid.to_s + ':' + build
-      healthy = true
-      File.open(File.join(folder, 'installed.json'), 'wx') do |file|
-        file.write(JSON.generate({ build: build, sha256: checksum }))
-        file.fsync
+      # After the first moments, a clean end is somebody's own quit.
+      left = polls > 180 && $?&.success? == true
+    elsif in_place.call(pid) && said.call(pid)
+      begin
+        # Only what is on the disk counts, so a next start knows it too.
+        record.call('installed.json', JSON.generate({ build: build, sha256: checksum })) unless confirmed.call(build, checksum)
+        healthy = true
+        break
+      rescue SystemCallError
+        # A full disk. The app goes on, and there may be room before it ends.
       end
-      break
     end
   end
 ensure
   result = healthy ? 'healthy' : (swapped ? 'rollback' : 'deferred')
   unless healthy
     if swapped
+      # Never exchange the files under a running app, also after an error above.
+      while pid
+        sleep 5
+        next unless Process.waitpid(pid, Process::WNOHANG)
+        pid = nil
+        left = $?&.success? == true
+      end
+      # Somebody may have opened it again since.
+      sleep 5 until closed.call
       raise unless identity.call(live) == candidate && identity.call(next_app) == original
       swap.call
     end
-    # A stalled app may still own documents. Never kill it or launch two
-    # copies against one profile. Its next normal launch uses the old bundle.
-    if !pid && identity.call(live) == original
-      Timeout.timeout(120) { verify.call(live, old_rule) }
-      launch.call({}) if closed.call
+    # Never launch two copies against one profile, and nothing after a quit.
+    if !left && identity.call(live) == original
+      Timeout.timeout(120) { verify.call(live, old_rule, engine_rule) }
+      launch.call({}) if !opened.call && identity.call(live) == original
     end
   end
-  File.open(File.join(folder, 'outcome.json'), 'wx') do |file|
-    file.write(JSON.generate({ before: before, after: build, outcome: result }))
-    file.fsync
+  record.call('outcome.json', JSON.generate({ before: before, after: build, outcome: result }))
+end
+`;
+
+/** The app that this one starts could not be exchanged for the last one. */
+export const STAYED = 'TUTURUUU_UPDATE_STAYED';
+
+/**
+ * The way back when the helper above is gone. The app that found the exchange
+ * starts this, and quits only once it is ready: it holds the lock of the slot,
+ * and the last app is verified. Whichever of the two apps is in place at the end
+ * is verified there before it opens. One that can't be verified never opens.
+ */
+export const RECOVER =
+  COMMON +
+  String.raw`
+old_rule, new_rule, engine_rule, checksum, original, candidate, before, build = ARGV.drop(3)
+# Another helper that still lives does the same itself.
+raise unless lock.flock(File::LOCK_EX | File::LOCK_NB) == 0
+pending = lambda do
+  identity.call(live) == candidate && identity.call(next_app) == original && !confirmed.call(build, checksum)
+end
+raise unless pending.call
+alone.call
+Timeout.timeout(120) { verify.call(next_app, old_rule, engine_rule) }
+armed.call
+exit unless ended.call
+begin
+  raise unless 60.times.any? do
+    free = closed.call
+    sleep 0.5 unless free
+    free
   end
+  raise unless pending.call && closed.call
+  swap.call
+rescue StandardError
+  # What is in place now decides below.
+end
+place = identity.call(live)
+raise unless [original, candidate].include?(place)
+back = place == original
+Timeout.timeout(120) do
+  verify.call(live, back ? old_rule : new_rule, engine_rule)
+  sealed.call(live, checksum) unless back
+end
+raise unless identity.call(live) == place
+launch.call(back ? {} : { '${STAYED}' => '1' }) unless opened.call
+if back && !File.exist?(File.join(folder, 'outcome.json'))
+  record.call('outcome.json', JSON.generate({ before: before, after: build, outcome: 'rollback' }))
 end
 `;
 
@@ -175,42 +365,7 @@ export async function prepare(
       },
     }
   );
-  let alive = true;
-  child.stdin.on('error', () => {
-    alive = false;
-  });
-  await new Promise<void>((resolve, reject) => {
-    const fail = () => {
-      alive = false;
-      clearTimeout(timer);
-      child.stdin.destroy();
-      reject(new Error('Helper unavailable'));
-    };
-    const timer = setTimeout(fail, 10_000);
-    child.on('error', fail);
-    child.on('exit', fail);
-    child.stdout.on('error', fail);
-    try {
-      writeIdentity(child.stdin, 'github-read');
-    } catch {
-      fail();
-      return;
-    }
-    child.stdout.once('data', (line: Buffer) => {
-      if (line.toString() !== 'ready\n') return fail();
-      clearTimeout(timer);
-      resolve();
-    });
-  });
-  child.unref();
-  return {
-    ready: () => alive && child.stdin.writable,
-    cancel: () => child.stdin.destroy(),
-    // Electron's quit event is synchronous. A blocked or lost pipe fails closed.
-    commit() {
-      if (alive) child.stdin.end('Y');
-    },
-  };
+  return armed(child, 10_000, () => writeIdentity(child.stdin, 'github-read'));
 }
 
 export function receipt(folder: string, nonce: string, build: string) {

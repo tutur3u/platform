@@ -17,6 +17,8 @@ export type LookState = Look & {
   languageNow: 'en' | 'vi';
   /** Null where the app cannot change its icon. */
   icon: IconId | null;
+  /** The icon of the closed app, which is also the one that it comes with. */
+  packedIcon: IconId;
   /** Whether the icon has the sign of the app's channel. Null where it cannot be hidden. */
   badge: boolean | null;
   /** How many rows of apps the sidebar shows. */

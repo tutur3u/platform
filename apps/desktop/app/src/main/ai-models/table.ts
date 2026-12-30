@@ -179,6 +179,8 @@ export function aiModelsTable(host: AiModelsHost): OwnTable {
      * it was on with its model, and the yes to that was never taken back.
      */
     const worksAlone = async (provider: KeyProvider) => {
+      // Never discover providers or omit a possible background-use warning.
+      if (await isTurnedOff(get)) throw new Failed('turned_off');
       const { jobs } = await readModels();
       const isChosen = Object.values(jobs).some(
         (one) => one?.provider === provider
@@ -207,12 +209,20 @@ export function aiModelsTable(host: AiModelsHost): OwnTable {
       throw new Failed('keys_never');
 
     switch (name) {
+      case 'models.local':
       case 'models.state': {
-        const [told, { store, providers }, isOff, { isOn }, isPaused] =
+        const isOff = await isTurnedOff(get);
+        const [told, { store, providers }, { isOn }, isPaused] =
           await Promise.all([
-            readModels(),
+            name === 'models.local' || isOff
+              ? {
+                  discoveryPending: true,
+                  models: [],
+                  more: [],
+                  jobs: { ask: null, suggest: null, connect: null },
+                }
+              : readModels(),
             readKeys(),
-            isTurnedOff(get),
             readBackground(),
             readPause(),
           ]);
@@ -343,8 +353,8 @@ export function aiModelsTable(host: AiModelsHost): OwnTable {
 
   return {
     names: NAMES,
-    // Whatever changes something begins with the person.
-    afterClick: NAMES.filter((name) => name !== 'models.state'),
+    // Discovery can contact providers. Only local metadata is passive.
+    afterClick: NAMES.filter((name) => name !== 'models.local'),
     asks: ['keys.add', 'keys.remove'],
     async run(name, value, isCurrent, page) {
       const one = NAMES.find((known) => known === name);

@@ -102,12 +102,15 @@ export function ValRow() {
     state.is === opened.is &&
     state.round === opened.round;
   const close = () => setOpened(undefined);
+  const hint =
+    state.is === 'signed-out'
+      ? t('val.signIn')
+      : state.isKeyless
+        ? `${t('val.switchHint')} ${t('val.elsewhere')}`
+        : t('val.switchHint');
   return (
     <>
-      <SettingsRow
-        label={t('val.switch')}
-        hint={state.is === 'signed-out' ? t('val.signIn') : t('val.switchHint')}
-      >
+      <SettingsRow label={t('val.switch')} hint={hint}>
         <Switch
           aria-label={t('val.switch')}
           checked={state.is === 'on'}

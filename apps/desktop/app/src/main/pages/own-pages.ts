@@ -1,5 +1,6 @@
 import type { Cover } from '../covers.ts';
 import { isLocked, onLockNews } from '../lock/state.ts';
+import { appIn, isApart } from '../../shared/apps/apart.ts';
 import { kindAt } from './apart.ts';
 import type { SideLists, SidePage } from '../side/lists.ts';
 import type { BridgeHost } from './bridge.ts';
@@ -10,6 +11,11 @@ import { createPagesView, DRAWN_LIMIT_MS, type PagesView } from './view.ts';
 export type OwnPages = Cover & {
   /** What the bar marks while they are in front. */
   readonly item: string;
+  chatDemand(): Promise<() => boolean>;
+  startForChat(
+    current: () => boolean,
+    start: (active: () => boolean) => Promise<boolean>
+  ): Promise<boolean>;
   /** Which page is open, or null while none is. */
   readonly place: string | null;
   /** What the page in front gives to the sidebar. */
@@ -27,6 +33,11 @@ export type OwnPages = Cover & {
    * of what it knew stays in its memory. Only for one that keeps nothing.
    */
   loadAnew(item: string): void;
+  /**
+   * Another project of Lumen opens now. A document keeps the one that it found
+   * first, so it ends, and Chat opens at its list. Save before this.
+   */
+  otherProject(): void;
   /** Something on this Mac changed, so the page asks again. */
   changed(reason?: 'account' | 'changing'): void;
   /** False if something typed could not be saved. The page then says so. */
@@ -88,6 +99,13 @@ export function createOwnPages(host: {
   /** It has to forget, but was still loading. */
   let isStale = false;
   let isFront = false;
+  let epoch = 0;
+  let promotion = Promise.withResolvers<void>();
+  const leave = () => {
+    epoch++;
+    promotion.resolve();
+    promotion = Promise.withResolvers<void>();
+  };
   const { side } = host;
   /** These pages, as one that can give the list. */
   const sidePage: SidePage = {
@@ -137,6 +155,7 @@ export function createOwnPages(host: {
       toOld() {},
       moved(to) {
         if (shown !== mine || !PLACE.test(to) || to === place) return;
+        leave();
         place = to;
         news();
       },
@@ -192,13 +211,14 @@ export function createOwnPages(host: {
     state = isThere ? 'open' : 'failed';
     if (isThere) void mine.drawn(itemOf(next ?? place)).then(end);
     else end();
+    // First, so that the new document hears where to go, and not the last one.
+    if (isStale && isThere) mine.loadAnew();
+    isStale = false;
     if (next !== null) {
       if (isThere) mine.send('pages:go', next);
       else place = next;
       next = null;
     }
-    if (isStale && isThere) mine.loadAnew();
-    isStale = false;
     // Locked again by now: then the next unlock tells it.
     if (missed && !isLocked()) changed();
     missed = false;
@@ -206,6 +226,7 @@ export function createOwnPages(host: {
   };
 
   const close = async () => {
+    leave();
     const last = shown;
     clearTimeout(limit);
     shown = null;
@@ -220,11 +241,41 @@ export function createOwnPages(host: {
 
   return {
     side,
+    async startForChat(current, start) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const front = await this.chatDemand();
+        let interrupted = false;
+        const active = () => {
+          if (!current() || !front()) interrupted = true;
+          return !interrupted;
+        };
+        if (!active()) return false;
+        if (await start(active)) return true;
+        // Only renew interrupted demand, never retry an actual launch failure.
+        if (!interrupted || !current()) return false;
+      }
+      return false;
+    },
+    async chatDemand() {
+      const mine = epoch;
+      if (!isFront && !isDrawn && shown) await promotion.promise;
+      return () =>
+        epoch === mine &&
+        isFront &&
+        !isBehind &&
+        state === 'open' &&
+        itemOf(next ?? place) === 'chat';
+    },
     setShown(is) {
+      if (isFront && !is) leave();
+      const returned = is && !isFront;
       isFront = is;
+      if (is) promotion.resolve();
+      if (returned && itemOf(place) === 'chat') changed();
       tellSide();
     },
     left() {
+      leave();
       isFront = false;
       tellSide();
     },
@@ -256,13 +307,34 @@ export function createOwnPages(host: {
     },
     back: () => state === 'open' && (shown?.back() ?? false),
     setBehind(is) {
+      const returned = isBehind && !is;
+      if (!isBehind && is) leave();
       isBehind = is;
       shown?.setBehind(is);
+      if (returned && isFront && itemOf(place) === 'chat') changed();
     },
     loadAnew(item) {
       if (itemOf(place) !== item) return;
       if (state === 'open') shown?.loadAnew();
       else if (state === 'starting') isStale = true;
+    },
+    otherProject() {
+      const at = next ?? place;
+      const isChat = itemOf(at) === 'chat';
+      if (state === 'closed' || state === 'failed') {
+        // An address of the last project leads nowhere in this one.
+        if (isChat) place = '/chat';
+        return;
+      }
+      // These documents never ask Lumen anything.
+      if (isApart(appIn(`#${at}`))) return;
+      if (state === 'starting') {
+        isStale = true;
+        if (isChat) next = '/chat';
+        return;
+      }
+      shown?.loadAnew();
+      if (isChat && shown) void turnTo(shown, '/chat');
     },
     changed,
     save: async (updating = false) =>

@@ -45,7 +45,7 @@ import {
   normalizeMailPaneLayout,
   setCurrentMailPaneLayout,
 } from './mail-pane-layout';
-import { prepareMailComposeDraft } from './mail-compose-prepare';
+import { isRefusedSend, prepareMailComposeDraft } from './mail-compose-prepare';
 import { MailQuickFilters } from './mail-quick-filters';
 import { isMailReadTimeout } from './mail-read-query';
 import { createMailReplyActions } from './mail-reply-actions';
@@ -190,7 +190,7 @@ export function MailAppClient({ folder, workspaceId }: MailAppClientProps) {
     }): Promise<{ message: { threadId?: string | null } }> =>
       sendMailMessage(workspaceId, nextMailboxId, payload),
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : t('send_failed')),
+      toast.error(isRefusedSend(error) ? t('send_failed') : error.message),
     onSuccess: async ({ message }, variables) => {
       await invalidateMailbox();
       const nextParams = new URLSearchParams();

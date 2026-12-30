@@ -1,0 +1,92 @@
+import type { ExpoConfig } from 'expo/config';
+
+const variables = [
+  'APP_VARIANT',
+  'MOBILE_BUILD_NUMBER',
+  'MOBILE_BUILD_NAME',
+  'NEXT_PUBLIC_SUPABASE_URL',
+  'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
+  'API_BASE_URL',
+  'TURNSTILE_SITE_KEY',
+  'TURNSTILE_BASE_URL',
+  'TASKS_BASE_URL',
+] as const;
+
+function load(env: Partial<Record<(typeof variables)[number], string>>) {
+  for (const name of variables) delete process.env[name];
+  Object.assign(process.env, env);
+  let config: ExpoConfig | undefined;
+  jest.isolateModules(() => {
+    config = require('../app.config').default;
+  });
+  return config as ExpoConfig;
+}
+
+afterEach(() => {
+  for (const name of variables) delete process.env[name];
+});
+
+test('builds the test app next to the public one', () => {
+  const config = load({});
+  expect(config.ios?.bundleIdentifier).toBe('com.tuturuuu.app.mobile.dev');
+  expect(config.android?.package).toBe('com.tuturuuu.app.mobile.dev');
+  expect(config.scheme).toBe('com.tuturuuu.app.mobile.dev');
+});
+
+test('builds the store app with the version and servers it is given', () => {
+  const config = load({
+    APP_VARIANT: 'production',
+    MOBILE_BUILD_NAME: '0.27.64',
+    NEXT_PUBLIC_SUPABASE_URL: 'https://project.example',
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'publishable',
+    API_BASE_URL: 'https://api.example',
+    TURNSTILE_SITE_KEY: 'site',
+    TURNSTILE_BASE_URL: 'https://turnstile.example',
+  });
+  expect(config.name).toBe('Tuturuuu');
+  expect(config.version).toBe('0.27.64');
+  expect(config.ios?.bundleIdentifier).toBe('com.tuturuuu.app.mobile');
+  expect(config.android?.package).toBe('com.tuturuuu.app.mobile');
+  expect(config.extra).toEqual({
+    supabaseUrl: 'https://project.example',
+    supabasePublishableKey: 'publishable',
+    apiBaseUrl: 'https://api.example',
+    turnstileSiteKey: 'site',
+    turnstileBaseUrl: 'https://turnstile.example',
+  });
+});
+
+test('embeds the optional tasks server only when it is given', () => {
+  expect(load({}).extra).not.toHaveProperty('tasksBaseUrl');
+  expect(load({ TASKS_BASE_URL: 'https://tasks.example' }).extra).toMatchObject(
+    { tasksBaseUrl: 'https://tasks.example' }
+  );
+});
+
+test.each([undefined, '', '0.27', 'v0.27.64'])(
+  'refuses the store version %s',
+  (version) => {
+    expect(() =>
+      load({
+        APP_VARIANT: 'production',
+        ...(version !== undefined && { MOBILE_BUILD_NAME: version }),
+      })
+    ).toThrow('MOBILE_BUILD_NAME');
+  }
+);
+
+test.each(['staging', 'toString'])('refuses %s', (variant) => {
+  expect(() => load({ APP_VARIANT: variant })).toThrow('APP_VARIANT');
+});
+
+test('uses the given build number in both stores', () => {
+  const config = load({ MOBILE_BUILD_NUMBER: '42' });
+  expect(config.ios?.buildNumber).toBe('42');
+  expect(config.android?.versionCode).toBe(42);
+});
+
+test.each(['0', '-1', '1.5', '1234567890'])('refuses build %s', (number) => {
+  expect(() => load({ MOBILE_BUILD_NUMBER: number })).toThrow(
+    'MOBILE_BUILD_NUMBER'
+  );
+});

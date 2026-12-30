@@ -8,7 +8,7 @@ const { spawn } = require('node:child_process');
 // shell source.
 const PRELUDE = `set -euo pipefail
 export PATH="$HOME/.bun/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
-# CI runs Node 24 and Bun 1.4.4; fleet hosts keep that pair under ~/tools.
+# Keep the host runtime for ttr admission separate from the project Bun pin.
 # Later candidates take precedence; the pinned pair wins when present.
 for pin in /opt/homebrew/opt/node@24/bin "$HOME"/.nvm/versions/node/v24.*/bin \\
   "$HOME"/tools/pinned-24.*/bin; do

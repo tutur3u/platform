@@ -32,7 +32,12 @@ export type ParentPortalUsage = {
   invoicesMax: number;
 };
 
-export type ParentPortalItemKind = 'report' | 'attempt' | 'metric' | 'invoice';
+export type ParentPortalItemKind =
+  | 'report'
+  | 'daily'
+  | 'attempt'
+  | 'metric'
+  | 'invoice';
 
 export type ParentPortalPreviewItem = {
   kind: ParentPortalItemKind;
@@ -154,19 +159,7 @@ export type ParentPortalInvoicePreview = {
   shared: ParentPortalInvoiceDetails | null;
 };
 
-export type ParentPortalAnnouncement = {
-  id: string;
-  title: string;
-  body: string;
-  sentAt: string;
-  withdrawn: boolean;
-  recipients: number;
-  read: number;
-};
-
 export const EXAM_COMMENT_LIMIT = 2000;
-export const ANNOUNCEMENT_TITLE_LIMIT = 120;
-export const ANNOUNCEMENT_BODY_LIMIT = 2000;
 
 const api = getInternalApiClient();
 
@@ -293,6 +286,18 @@ export function previewParentPortalReportRecords(
   );
 }
 
+/** What the family reads in one daily report. */
+export function previewParentPortalDaily(
+  wsId: string,
+  verificationId: string,
+  postId: string
+) {
+  return api.json<ParentPortalLesson>(
+    `${base(wsId)}/${encodePathSegment(verificationId)}/daily/${encodePathSegment(postId)}`,
+    { cache: 'no-store' }
+  );
+}
+
 /** Saves a comment on one test or mark for staff; a blank one clears it. */
 export function saveParentPortalComment(
   wsId: string,
@@ -333,35 +338,6 @@ export function previewParentPortalInvoice(
   return api.json<ParentPortalInvoicePreview>(
     `${base(wsId)}/${encodePathSegment(verificationId)}/invoices/${encodePathSegment(invoiceId)}`,
     { cache: 'no-store' }
-  );
-}
-
-export function listParentPortalAnnouncements(wsId: string) {
-  return api.json<{
-    /** Verified guardian accounts a new message would reach now. */
-    recipients: number;
-    announcements: ParentPortalAnnouncement[];
-  }>(`${portal(wsId)}/announcements`, { cache: 'no-store' });
-}
-
-/** Repeating a request with the same `requestId` sends the message once. */
-export function sendParentPortalAnnouncement(
-  wsId: string,
-  message: { requestId: string; title: string; body: string }
-) {
-  return post<{ id: string; recipients: number }>(
-    `${portal(wsId)}/announcements`,
-    message
-  );
-}
-
-export function withdrawParentPortalAnnouncement(
-  wsId: string,
-  announcementId: string
-) {
-  return post<{ withdrawn: true }>(
-    `${portal(wsId)}/announcements/${encodePathSegment(announcementId)}/withdraw`,
-    {}
   );
 }
 
@@ -410,6 +386,10 @@ function errorInfo(error: unknown) {
   };
 }
 
+export function isPublicationUnavailable(error: unknown) {
+  return errorInfo(error).status === 503;
+}
+
 /** The preview changed under the staff member (409 without a refusal code). */
 export function isStalePreviewError(error: unknown) {
   const { code, status } = errorInfo(error);
@@ -441,9 +421,14 @@ export function isNotFoundError(error: unknown) {
   return errorInfo(error).status === 404;
 }
 
-/** The workspace already sent as many messages as one day allows. */
-export function isDailyLimitError(error: unknown) {
-  return errorInfo(error).code === 'daily_limit';
+/** Someone else changed, sent or deleted the draft in the meantime. */
+export function isMessageChangedError(error: unknown) {
+  return errorInfo(error).code === 'message_changed';
+}
+
+/** The center already keeps as many drafts as it can. */
+export function isDraftLimitError(error: unknown) {
+  return errorInfo(error).code === 'draft_limit';
 }
 
 /** No verified guardian account can receive a message now. */

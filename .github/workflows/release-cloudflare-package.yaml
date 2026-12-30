@@ -153,7 +153,7 @@ jobs:
       - name: Setup bun
         uses: ./.github/actions/setup-bun-with-retry
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -193,7 +193,7 @@ jobs:
       - name: Setup bun
         uses: ./.github/actions/setup-bun-with-retry
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -242,8 +242,9 @@ jobs:
           compression-level: 0
 
   publish-npm:
-    needs: [verify-main-reachability, prepare-publish-npm]
-    if: needs.verify-main-reachability.result == 'success' && github.ref == 'refs/heads/main' && needs.prepare-publish-npm.outputs.should_publish == 'true'
+    needs: [verify-main-reachability, prepare-publish-npm, verify-source]
+    name: ${{ needs.verify-source.outputs.verified_attempt == github.run_attempt && 'publish-npm' || 'Publication skipped - re-run all jobs to verify this attempt' }}
+    if: needs.verify-main-reachability.result == 'success' && github.ref == 'refs/heads/main' && needs.prepare-publish-npm.outputs.should_publish == 'true' && needs.verify-source.outputs.verified_attempt == github.run_attempt
     runs-on: ubuntu-latest
     environment: cloudflare-release-production
 

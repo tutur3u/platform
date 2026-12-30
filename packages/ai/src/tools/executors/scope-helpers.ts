@@ -35,9 +35,16 @@ export async function hasTaskListAccess(
   ctx: MiraToolContext,
   listId: string
 ): Promise<boolean> {
+  return Boolean(await getTaskListBoardId(ctx, listId));
+}
+
+export async function getTaskListBoardId(
+  ctx: MiraToolContext,
+  listId: string
+): Promise<string | null> {
   const { data, error } = await ctx.supabase
     .from('task_lists')
-    .select('id, workspace_boards!inner(ws_id)')
+    .select('id, board_id, workspace_boards!inner(ws_id)')
     .eq('id', listId)
     .maybeSingle();
 
@@ -49,7 +56,9 @@ export async function hasTaskListAccess(
     data?.workspace_boards as { ws_id: string } | { ws_id: string }[] | null
   );
 
-  return board?.ws_id === getWorkspaceContextWorkspaceId(ctx);
+  return board?.ws_id === getWorkspaceContextWorkspaceId(ctx)
+    ? (data?.board_id ?? null)
+    : null;
 }
 
 export async function hasTaskAccess(

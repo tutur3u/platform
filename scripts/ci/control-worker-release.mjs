@@ -5,27 +5,16 @@ import {
   requireAppReleaseCi,
   requireMainDispatchPin,
 } from './independent-release-ci.mjs';
-import { currentDeployment } from './cf-worker-current-deployment.mjs';
+import {
+  CONTROL_WORKERS,
+  currentVersion,
+  releaseVersionSha,
+} from './control-worker-version.mjs';
 import { compareUrl, readGitHubCompare } from './github-compare-summary.mjs';
 
-const ACCOUNT = 'e8912e2867beecc673d171907bf09649';
-const CONTROL_WORKERS = new Set([
-  'coordination',
-  'cron-control',
-  'deploy-coordinator',
-  'devbox-control',
-]);
-const SHA = /^[0-9a-f]{40}$/u;
-const VERSION = /^[0-9a-f-]{36}$/u;
+export { currentVersion, releaseVersionSha };
 
-export function releaseVersionSha(version, app) {
-  const message = version?.annotations?.['workers/message'];
-  if (typeof message !== 'string') return null;
-  const sha = message.startsWith(`${app} `)
-    ? message.slice(app.length + 1)
-    : message;
-  return SHA.test(sha) ? sha : null;
-}
+const SHA = /^[0-9a-f]{40}$/u;
 
 export async function requireForwardRelease({
   live,
@@ -48,42 +37,6 @@ export async function requireForwardRelease({
   );
 }
 
-export async function currentVersion(app, env) {
-  assert.ok(CONTROL_WORKERS.has(app) || app === 'meet-realtime');
-  assert.equal(env.CLOUDFLARE_ACCOUNT_ID, ACCOUNT);
-  assert.ok(
-    env.CLOUDFLARE_API_TOKEN,
-    'Cloudflare credential required for provider readback'
-  );
-  const root = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/scripts/tuturuuu-${app}`;
-  const read = async (resource) => {
-    const response = await fetch(`${root}/${resource}`, {
-      headers: { authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}` },
-      redirect: 'error',
-      signal: AbortSignal.timeout(10_000),
-    });
-    assert.ok(response.ok, 'Cannot read active Worker deployment');
-    const result = await response.json();
-    assert.equal(result.success, true, 'Worker readback rejected');
-    return result;
-  };
-  const {
-    deployments: [deployment],
-  } = await currentDeployment(() => read('deployments'), 'deployments');
-  assert.equal(deployment.versions.length, 1, 'Worker has a split rollout');
-  const [version] = deployment.versions;
-  assert.equal(version.percentage, 100, 'Worker is not fully rolled out');
-  assert.match(version.version_id, VERSION);
-  const { result } = await read(`versions/${version.version_id}`);
-  assert.equal(result?.id, version.version_id);
-  return {
-    deployment: deployment.id,
-    version: version.version_id,
-    source: releaseVersionSha(result, app),
-    message: result.annotations?.['workers/message'],
-  };
-}
-
 async function run(mode, app, env) {
   assert.ok(CONTROL_WORKERS.has(app), 'Unknown control Worker');
   const release = env.INDEPENDENT_RELEASE === 'true';
@@ -95,8 +48,15 @@ async function run(mode, app, env) {
     requireAppReleaseCi({ appDir: `apps/${app}`, source: env.REQUESTED_SHA });
     return;
   }
+  const pinned = app === 'deploy-coordinator';
+  const source = pinned ? env.REQUESTED_SHA : env.GITHUB_SHA;
+  if (pinned) {
+    assert.match(source, SHA);
+    assert.equal(source, env.RELEASED_SHA);
+  }
   if (mode === 'before') {
-    if (release)
+    if (pinned) assert.ok(release);
+    if (release && !pinned)
       requireMainDispatchPin(env, env.REQUESTED_SHA, undefined, {
         expectedScope: app,
       });
@@ -114,15 +74,25 @@ async function run(mode, app, env) {
     );
     await requireForwardRelease({
       live: current.source,
-      source: env.GITHUB_SHA,
+      source,
       release,
     });
+    if (pinned) {
+      const { beforePublish } = await import('./coordinator-source.mjs');
+      await beforePublish(env, current.source);
+    }
     return;
   }
   assert.equal(mode, 'verify', 'Unknown control Worker release mode');
   for (let attempt = 0; attempt < 6; attempt++) {
     const current = await currentVersion(app, env);
-    if (current.source === env.GITHUB_SHA) return;
+    if (current.source === source) {
+      if (pinned) {
+        const { confirm } = await import('./coordinator-source.mjs');
+        await confirm(env, current.source);
+      }
+      return;
+    }
     if (attempt < 5) await new Promise((resolve) => setTimeout(resolve, 5000));
   }
   throw new Error('The active Worker version does not confirm the release SHA');

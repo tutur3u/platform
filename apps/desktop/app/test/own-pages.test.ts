@@ -377,3 +377,108 @@ test('Home is loaded anew where it is, and no other page with it', async () => {
   assert.equal(loads, 2);
   await pages.close();
 });
+
+test('a cold Chat request ends on Settings, another route or leaving the cover', async () => {
+  const { pages, arrive, contents } = thePages();
+  pages.go('/chat');
+  await pages.open();
+  pages.setShown?.(true);
+  const first = await pages.chatDemand();
+  assert.ok(first());
+  pages.setBehind(true);
+  assert.equal(first(), false);
+  contents().last.delete('pages:change');
+  pages.setBehind(false);
+  assert.ok(contents().last.has('pages:change'));
+  assert.equal(first(), false);
+  const second = await pages.chatDemand();
+  assert.ok(second());
+  arrive('/notes');
+  assert.equal(second(), false);
+  arrive('/chat');
+  const third = await pages.chatDemand();
+  assert.ok(third());
+  pages.left?.();
+  assert.equal(third(), false);
+  await pages.close();
+});
+
+test('Chat returns from Settings before the old start finishes', async () => {
+  const { pages } = thePages();
+  pages.go('/chat');
+  await pages.open();
+  pages.setShown?.(true);
+  const entered = Promise.withResolvers<void>();
+  const end = Promise.withResolvers<void>();
+  let attempts = 0;
+  const result = pages.startForChat(
+    () => true,
+    async (live) => {
+      attempts++;
+      entered.resolve();
+      await end.promise;
+      return live();
+    }
+  );
+  await entered.promise;
+  pages.setBehind(true);
+  pages.setBehind(false);
+  end.resolve();
+  assert.equal(await result, true);
+  assert.equal(attempts, 2);
+  await pages.close();
+});
+
+test('minimizing retires a pending start and restoring permits one renewal', async () => {
+  const { pages } = thePages();
+  pages.go('/chat');
+  await pages.open();
+  pages.setShown?.(true);
+  let visible = true;
+  let attempts = 0;
+  const result = await pages.startForChat(
+    () => visible,
+    async (active) => {
+      if (++attempts === 1) {
+        visible = false;
+        assert.equal(active(), false);
+        visible = true;
+        assert.equal(active(), false);
+        return false;
+      }
+      return active();
+    }
+  );
+  assert.equal(result, true);
+  assert.equal(attempts, 2);
+  await pages.close();
+});
+
+test('with another project Chat opens at its list in a new document', async () => {
+  const { contents, pages } = thePages();
+  let loads = 0;
+  const watch = () => {
+    contents().reload = () => {
+      loads += 1;
+      contents().emit('did-start-navigation', { isMainFrame: true });
+      contents().emit('did-navigate', {}, contents().url);
+      contents().emit('did-finish-load');
+    };
+  };
+  // Closed: the address of a chat belongs to the project before it.
+  pages.go('/chat/old');
+  pages.otherProject();
+  await pages.open();
+  assert.equal(contents().url, `${PAGES_ORIGIN}/#/chat`);
+  watch();
+  pages.otherProject();
+  assert.equal(loads, 1);
+  await pages.close();
+  // A page that never asks Lumen stays as it is, with all that is typed in it.
+  pages.go('/docs');
+  await pages.open();
+  watch();
+  pages.otherProject();
+  assert.equal(loads, 1);
+  await pages.close();
+});

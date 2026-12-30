@@ -7,6 +7,7 @@ import type { NextRequest } from 'next/server';
 import { connection, NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
+  mindRecoveryScope,
   privateMindJson,
   readBoundedJsonBody,
   withMindWorkspaceAuth,
@@ -15,10 +16,12 @@ import {
 type Params = { wsId: string };
 type Context = { params: Promise<Params> };
 
-const handleGet = withMindWorkspaceAuth<Params>(async (_request, access) => {
+const handleGet = withMindWorkspaceAuth<Params>(async (request, access) => {
+  const scope = mindRecoveryScope(request, access);
+  if (!scope) return privateMindJson({ error: 'Workspace access denied' }, 403);
   try {
     const boards = await listMindBoards(access.normalizedWsId);
-    return privateMindJson({ boards });
+    return privateMindJson({ boards, ...scope });
   } catch (error) {
     console.error('Error listing Mind boards:', error);
     return NextResponse.json(

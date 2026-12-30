@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM oven/bun:1.4.4-alpine AS deps
+FROM oven/bun:1.5.0-alpine AS deps
 
 WORKDIR /workspace
 
@@ -32,6 +32,7 @@ COPY apps/mail/package.json ./apps/mail/package.json
 COPY apps/meet/package.json ./apps/meet/package.json
 COPY apps/parley/package.json ./apps/parley/package.json
 COPY apps/mind/package.json ./apps/mind/package.json
+COPY apps/mobile-react-native/package.json ./apps/mobile-react-native/package.json
 COPY apps/mobile/package.json ./apps/mobile/package.json
 COPY apps/nova/package.json ./apps/nova/package.json
 COPY apps/playground/package.json ./apps/playground/package.json
@@ -179,7 +180,7 @@ RUN --mount=type=cache,id=platform-hive-realtime-bun-install,target=/root/.bun/i
     sleep 5; \
   done
 
-FROM oven/bun:1.4.4-alpine AS runner
+FROM oven/bun:1.5.0-alpine AS runner
 
 WORKDIR /workspace
 

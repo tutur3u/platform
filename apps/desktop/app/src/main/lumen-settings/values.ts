@@ -1,4 +1,3 @@
-import { Failed } from '../engine/calls.ts';
 import {
   list,
   maybe,
@@ -36,7 +35,8 @@ const directory = only({
   ),
 });
 
-export function projectsOf(raw: unknown) {
+/** The engine's own list, checked. `opens` is null when that project is gone. */
+export function directoryOf(raw: unknown) {
   const data = directory(raw);
   const seen = new Set<string>();
   const workspaces = (data.workspaces as unknown[]).map((value) => {
@@ -55,13 +55,50 @@ export function projectsOf(raw: unknown) {
       });
     return { id: space.id, name: space.name, projects };
   });
-  const opens = id(data.opens ?? data.root);
-  if (!seen.has(opens)) throw new Failed('workspace_deleted');
+  // There is always one, so an empty list is no answer.
+  if (!seen.size) throw new Refused();
+  const root = id(data.root);
+  const opens = id(data.opens ?? root);
   return {
+    root,
     workspaces,
-    opens,
+    opens: seen.has(opens) ? opens : null,
+    /** What was chosen to open: a project, or `last` for the one used last. */
+    chosen: data.start === 'last' ? 'last' : id(data.start ?? root),
     start: !data.start ? 'first' : data.start === 'last' ? 'last' : 'chosen',
   };
+}
+/** What Settings hears of it. */
+export function projectsOf(raw: unknown) {
+  const { root: _, chosen: __, ...rest } = directoryOf(raw);
+  return rest;
+}
+
+const deletedProjects = only({
+  days: whole(1, 3_650),
+  projects: list(
+    only({
+      id,
+      name,
+      workspace: name,
+      deletedAt: whole(),
+      first: maybe(yesNo),
+    }),
+    1_000
+  ),
+});
+const DAY_MS = 86_400_000;
+/** Deleted projects that can come back, and until when that is sure. The first one always can. */
+export function deletedOf(raw: unknown) {
+  const data = deletedProjects(raw);
+  const days = data.days as number;
+  const projects = (data.projects as Record<string, unknown>[]).map((one) => ({
+    id: id(one.id),
+    name: name(one.name),
+    workspace: name(one.workspace),
+    until: one.first ? null : (one.deletedAt as number) + days * DAY_MS,
+  }));
+  return { days, projects };
 }
 
 export const datasetsOf = list(
@@ -140,6 +177,9 @@ export const profileOf = only({
 
 const actions = new Map([
   ['POST /api/workspaces', 'project-added'],
+  ['PATCH /api/workspaces/:id', 'project-renamed'],
+  ['POST /api/workspaces/:id/delete', 'project-deleted'],
+  ['POST /api/deleted-projects/:id/restore', 'project-restored'],
   ['POST /api/collections', 'dataset-added'],
   ['DELETE /api/logs', 'logs-cleared'],
   ['POST /api/backups', 'backup-created'],

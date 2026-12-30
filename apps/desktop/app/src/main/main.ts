@@ -1,16 +1,8 @@
+import { mayStart } from './older-data.ts';
+import { activity } from './update-activity.ts';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import {
-  app,
-  autoUpdater,
-  dialog,
-  Menu,
-  type MenuItemConstructorOptions,
-  net,
-  safeStorage,
-  screen,
-  session,
-} from 'electron';
+import { app, dialog, Menu, net, safeStorage, screen, session } from 'electron';
 import { CHANNEL } from '../shared/news/entries.ts';
 import { aiModels } from './ai-models/host.ts';
 import { AppUse } from './app-use.ts';
@@ -20,6 +12,7 @@ import { PinFile } from './apps/pin-file.ts';
 import { openAppIn } from './apps/calls.ts';
 import { appsTable, teamTables } from './apps/tables.ts';
 import { hasUnsent } from './chat/account.ts';
+import { guardUnsent } from './chat/unsent-question.ts';
 import { chatDisplay } from './chat/display.ts';
 import { createChatTable } from './chat/table.ts';
 import { startChoices } from './choices/start.ts';
@@ -31,20 +24,18 @@ import {
   PRODUCT_NAME,
   PROTOCOL_SCHEME,
   SESSION_PARTITION,
-  UPDATE_FEED_URL,
-  UPDATE_INTERVAL_MS,
 } from './config.ts';
 import { protocolUrlFromArgv, resolveOpenLink } from './deep-link.ts';
 import { clearDownloads } from './downloads.ts';
 import { accountPages } from './account-pages.ts';
+import { plannerRules } from './no-dev.ts';
 import { accountServices } from './no-val.ts';
-import { lumenSettings } from './lumen-settings/table.ts';
-import { createGraphTable } from './graph/table.ts';
-import { habitsTable } from './habits/table.ts';
 import { type HomePart, startHome } from './home/start.ts';
 import { prepareComputer } from './labs/prepare-computer.ts';
 import { LabsFile, labsTable } from './labs/labs-file.ts';
 import { keepOffLocalNetwork, neverListenForDevices } from './local-network.ts';
+import { dataHost } from './lumen-data/host.ts';
+import { createLumenData } from './lumen-data/table.ts';
 import { lumenFolder, prepareLumen, STAY } from './lumen-start.ts';
 import { type PreparedLock, prepareLock } from './lock/prepare.ts';
 import { lockTable } from './lock/table.ts';
@@ -75,15 +66,14 @@ import {
 import { saveTable } from './pages/save-file.ts';
 import { askToClose, askToLeave, askToOpen } from './questions.ts';
 import { isPlainStart } from './plain-start.ts';
-import { createRecordsTable } from './records/table.ts';
-import {
-  createRememberedTable,
-  memoryPreferences,
-} from './remembered/table.ts';
+import { createProjectsTable } from './projects/table.ts';
+import { createRecordChanges } from './records/changes.ts';
+import { createRememberedChanges } from './remembered/changes.ts';
 import { hardenSession } from './session.ts';
 import { searchTable } from './search/table.ts';
 import { appFacts } from './settings/facts.ts';
-import { engineControl, passive } from './settings/engine.ts';
+import { passive, visibleForStart } from './settings/engine.ts';
+import { visibleLibrary } from './settings/visible-library.ts';
 import { settingsProfile } from './settings/profile.ts';
 import { settingsTable } from './settings/table.ts';
 import { SideLists } from './side/lists.ts';
@@ -94,23 +84,21 @@ import {
   appText as text,
   onLanguage,
 } from './language.ts';
-import { offerDownload } from './offer-download.ts';
 import type { UpdateBlock } from './private-update/enrollment.ts';
-import { privateUpdates } from './no-private-update.ts';
+import { privateUpdates, returnsToLastBuild } from './no-private-update.ts';
 import { knownIdle } from './engine/answers.ts';
+import type { Question } from './engine/changes.ts';
 import { FirstStart } from './this-mac/first-start.ts';
-import { type Refusal, refusal } from './this-mac/gate.ts';
+import { type Refusal, refusal, type run } from './this-mac/gate.ts';
 import { messageText } from './this-mac/message-text.ts';
 import { Notes } from './this-mac/notes.ts';
-import { Places } from './this-mac/places.ts';
 import { ThisMac } from './this-mac/this-mac.ts';
 import { registerOwnScheme } from './this-mac/view.ts';
 import { type AppLook, startLook } from './theme/start.ts';
 import { lookTable } from './theme/table.ts';
 import { ownColour } from './theme/theme.ts';
-import { unmarkUpdate } from './unpacked-update.ts';
-import { createUpdateNotice } from './update-notice.ts';
-import { createUpdater, type Updater } from './updater.ts';
+import { firstBlock } from './updates/blocks.ts';
+import { NO_UPDATES, startUpdates, type Updates } from './updates/start.ts';
 import { decideNavigation } from './url-policy.ts';
 import { opensEntry } from '../shared/search/groups.ts';
 import { createAppWindow } from './window.ts';
@@ -137,7 +125,7 @@ let searchBox: { pages: OverPages; isOn(): boolean } | null = null;
 /** The app's own Home of the account. Its switch is in Labs. */
 let home: HomePart | undefined;
 /** Null until the app has started. */
-let updates: { updater: Updater; check(): void } | null = null;
+let updates: Updates | null = null;
 /** The apps in the bar. Only the app's own pages can change them. */
 let pins: PinFile | undefined;
 /** The names of the libraries of whoever is signed in. */
@@ -158,7 +146,9 @@ let place: WindowPlace | null = null;
 let launchUrl: string | null = null;
 const notices = createNotifications();
 
+let admitted = false;
 function showWindow(initialUrl?: string): void {
+  if (!admitted) return;
   if (appWindow) {
     if (initialUrl && !lock?.holds(initialUrl)) appWindow.open(initialUrl);
     if (appWindow.window.isMinimized()) appWindow.window.restore();
@@ -182,7 +172,11 @@ function showWindow(initialUrl?: string): void {
   appWindow = createAppWindow({
     ...planner,
     lumen: null,
-    mayClose: async (unattended) => (await lumen?.mayClose(unattended)) ?? true,
+    mayClose: guardUnsent(
+      () => appWindow,
+      showWindow,
+      () => lumen
+    ),
     pages,
     ...{ settings, home, pins, side },
     search: searchBox,
@@ -205,7 +199,9 @@ function showWindow(initialUrl?: string): void {
     ...(initialUrl && { initialUrl }),
   });
   place?.take(appWindow.window);
+  rules.introduce(appWindow.window);
   notices.hereChanged();
+  updates?.windowChanged();
   appWindow.window.on('closed', () => {
     pendingLogin.cancel();
     appWindow = null;
@@ -241,16 +237,22 @@ const openLibraries = () =>
 const isPlain = !app.isPackaged || isPlainStart(process);
 
 /** Why the planner and Lumen may not open the data of the person. */
-const refused = async (): Promise<Refusal | null> =>
+const refusedBy = async (ask?: typeof run): Promise<Refusal | null> =>
   isPlain
-    ? refusal({
-        isPackaged: app.isPackaged,
-        execPath: process.execPath,
-        pid: process.pid,
-        platform: process.platform,
-        env: process.env,
-      })
+    ? refusal(
+        {
+          isPackaged: app.isPackaged,
+          execPath: process.execPath,
+          pid: process.pid,
+          platform: process.platform,
+          env: process.env,
+        },
+        ask
+      )
     : 'arguments';
+const refused = () => refusedBy();
+/** For the planner and Habits. Only Dev has rules of its own. */
+const rules = plannerRules({ refused: refusedBy, keychain: safeStorage });
 
 /** The links of our own pages leave the app, also to our website. */
 const leadsOut = (url: string): string | null => {
@@ -268,6 +270,16 @@ function tellPages(reason?: 'account'): void {
   if (reason === 'account') searchBox?.pages.close();
   else searchBox?.pages.changed();
 }
+
+/** Asks over the window. Zero, which is no, without one and after a lock. */
+const askOver = async (question: Question): Promise<number> => {
+  const window = appWindow?.window;
+  if (!window) return 0;
+  return whileOpen(async (signal) => {
+    const box = { ...STAY, ...question, signal };
+    return (await dialog.showMessageBox(window, box)).response;
+  }, 0);
+};
 
 /** Only an app that was built with them has them. Nothing opens yet. */
 function preparePages(mac: ThisMac): OwnPages | null {
@@ -305,14 +317,26 @@ function preparePages(mac: ThisMac): OwnPages | null {
       },
     })
   );
+  const mayStart = () => !isLocked() && visibleForStart(appWindow);
+  const localLibrary = visibleLibrary(
+    library,
+    () => pages,
+    () => settings,
+    mayStart
+  );
+  // Like a read, a change may start Lumen only while its page is in front.
+  const changing = {
+    ...library,
+    start: localLibrary.start,
+    ask: askOver,
+    language: appLanguage,
+  };
   /** One list for all views. `pages/apart.ts` says which of them reaches what. */
   const host = {
     calls: createOwnCalls(
       [
         storeTable(mac),
-        habitsTable(app.getPath('userData'), safeStorage, kept, () =>
-          labs.isOn('home')
-        ),
+        rules.habits(app.getPath('userData'), kept, () => labs.isOn('home')),
         saveTable({
           choose: (name, extensions) => chooseFile(appWindow, name, extensions),
         }),
@@ -339,10 +363,11 @@ function preparePages(mac: ThisMac): OwnPages | null {
         settingsTable({
           facts: () =>
             appFacts(
-              updates?.updater ?? null,
+              updates?.control.read() ?? NO_UPDATES,
               {
                 lumen: false,
                 engine: lumen != null,
+                disabled: lumen?.disabled,
                 running: lumen?.session != null,
               },
               appWindow?.apps.own() ?? [],
@@ -358,7 +383,8 @@ function preparePages(mac: ThisMac): OwnPages | null {
               if (here?.own().includes(way.app)) here.showHere(way.app);
             } else appWindow?.openApp(way.to === 'sign-in' ? 'user' : 'apps');
           },
-          checkForUpdate: () => updates?.check(),
+          updates: () => updates?.control ?? null,
+          exportCopy: () => void appWindow?.desk().exportCopy(),
         }),
         labsTable(labs, computer),
         ...val,
@@ -411,31 +437,32 @@ function preparePages(mac: ThisMac): OwnPages | null {
         display.table,
         createChatTable({
           engine: () => lumen?.session ?? null,
-          start: async () => (await lumen?.open()) ?? false,
+          start: localLibrary.start,
           samples: false,
           canAsk: () => appWindow?.acceptsQuestions?.() === true,
           isOpen: () => !isLocked(),
           maySend: async () => (await lumen?.maySend()) ?? false,
-          async ask(question) {
-            const window = appWindow?.window;
-            if (!window) return 0;
-            return whileOpen(async (signal) => {
-              const box = { ...STAY, ...question, signal };
-              return (await dialog.showMessageBox(window, box)).response;
-            }, 0);
-          },
+          ask: askOver,
           get language() {
             return appLanguage();
           },
           preferred: ai.preferred,
           kept,
         }),
-        createRecordsTable(library),
-        createGraphTable(library),
-        engineControl(() => library.start()),
-        lumenSettings(passive(library)),
-        createRememberedTable(library),
-        memoryPreferences(passive(library)),
+        ...localLibrary.tables(),
+        createRecordChanges(changing),
+        createProjectsTable({
+          ...passive(library),
+          ask: askOver,
+          language: appLanguage,
+          save: async () => (await pages?.save()) ?? true,
+          moved() {
+            pages?.otherProject();
+            settings?.otherProject();
+          },
+        }),
+        createRememberedChanges(changing),
+        createLumenData(dataHost(library, () => appWindow)),
         ai.table,
       ],
       () => !isLocked()
@@ -482,11 +509,11 @@ function preparePages(mac: ThisMac): OwnPages | null {
 function openPlanner(): { thisMac: ThisMac; notes: Notes } {
   const { names } = messageText(appLanguage());
   const thisMac = new ThisMac({
-    places: new Places(join(app.getPath('userData'), 'This Mac')),
-    keychain: safeStorage,
+    places: rules.places(join(app.getPath('userData'), 'This Mac')),
+    keychain: rules.keychain,
     now: () => new Date(),
     names,
-    refused,
+    refused: rules.refused,
     copyFailed() {
       console.warn('[this-mac] The copy of today could not be made');
       notes.copyFailed();
@@ -503,7 +530,7 @@ function openPlanner(): { thisMac: ThisMac; notes: Notes } {
 }
 
 function handleProtocolUrl(raw: string): void {
-  if (!app.isReady()) {
+  if (!admitted || !app.isReady()) {
     launchUrl = raw;
     return;
   }
@@ -514,13 +541,25 @@ function handleProtocolUrl(raw: string): void {
 
 function updateBlocked(): false | UpdateBlock {
   const engine = lumen?.session;
-  if (isChoosing) return 'chooser';
-  if (hasUnsent()) return 'draft';
-  if (computer?.blocksUpdate) return 'computer';
-  return engine && !knownIdle(engine) ? 'engine' : false;
+  return firstBlock({
+    chooser: isChoosing,
+    computer: computer?.blocksUpdate ?? false,
+    engine: !!engine && !knownIdle(engine),
+    draft: hasUnsent(),
+  });
+}
+
+async function begin() {
+  if (!(await mayStart(app.getPath('userData'), text))) {
+    app.quit();
+    return;
+  }
+  admitted = true;
+  start();
 }
 
 function start(): void {
+  activity.watch(app);
   // Electron has named the keychain entry by now.
   app.setName(PRODUCT_NAME);
   // Before anything is drawn, so that the first window has the chosen look.
@@ -553,7 +592,6 @@ function start(): void {
     changed: () => showMenu(),
     chosen: tellPages,
   });
-  let canaryUpdateItems: () => MenuItemConstructorOptions[] = () => [];
   showMenu = () =>
     Menu.setApplicationMenu(
       Menu.buildFromTemplate(
@@ -590,7 +628,7 @@ function start(): void {
             back: () => appWindow?.back(),
             forward: () => appWindow?.forward(),
             reload: () => appWindow?.reload(),
-            updates: canaryUpdateItems(),
+            updates: updates?.items() ?? [],
             computer: computer?.items(appLanguage()),
             lock: lock?.items() ?? [],
           })
@@ -607,44 +645,27 @@ function start(): void {
   if (launchUrl) handleProtocolUrl(launchUrl);
   else showWindow();
 
-  privateUpdates(isPlain, {
-    menu(items) {
-      canaryUpdateItems = items;
-      showMenu();
-    },
-    current: () => appWindow,
+  const showUpdates = () => {
+    showMenu();
+    tellPages();
+  };
+  updates = startUpdates({
+    // Canary's build puts its own updater in place of this import.
+    privateUpdates,
+    isPlain,
+    window: () => appWindow,
     blocked: updateBlocked,
     refused,
-  });
-  const notice = createUpdateNotice({
-    version: app.getVersion(),
-    async load() {
-      const answer = await net.fetch(UPDATE_FEED_URL ?? '', {
-        cache: 'no-store',
-        credentials: 'omit',
-        signal: AbortSignal.timeout(30_000),
-      });
-      return answer.ok ? answer.text() : '';
+    changed: showUpdates,
+    openSettings() {
+      if (isLocked() || hasQuestion()) return;
+      showWindow();
+      if (isChoosing || !settings) return;
+      searchBox?.pages.close();
+      settings.open('/settings/updates');
     },
-    tell: () => offerDownload(text, appWindow?.window),
   });
-  const updater = createUpdater({
-    feedUrl: UPDATE_FEED_URL,
-    isPackaged: app.isPackaged,
-    platform: process.platform,
-    loadBackend: () => autoUpdater,
-    unpacked: () => unmarkUpdate(app.getPath('home')),
-    failed: () => notice.failed(),
-    changed: tellPages,
-  });
-  const checkForUpdate = () => {
-    if (updater.status === 'enabled' || updater.status === 'unavailable')
-      void notice.check();
-    updater.check();
-  };
-  updates = { updater, check: checkForUpdate };
-  checkForUpdate();
-  setInterval(checkForUpdate, UPDATE_INTERVAL_MS);
+  showUpdates();
 }
 
 const name = dataName(app.isPackaged, isPlain);
@@ -683,10 +704,15 @@ if (app.requestSingleInstanceLock()) {
     if (process.platform !== 'darwin') app.quit();
   });
   launchUrl = protocolUrlFromArgv(process.argv);
-  app.whenReady().then(start, (error: unknown) => {
-    console.error('[app] Startup failed', error);
-    app.exit(1);
-  });
+  app
+    .whenReady()
+    .then(async () =>
+      (await returnsToLastBuild(isPlain)) ? app.quit() : begin()
+    )
+    .catch((error: unknown) => {
+      console.error('[app] Startup failed', error);
+      app.exit(1);
+    });
 } else {
   app.quit();
 }

@@ -1,6 +1,9 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { evaluateExpression } = require('./github-expression-test-helper');
+const {
+  evaluateExpression,
+  renderTemplate,
+} = require('./github-expression-test-helper');
 const { readWorkflow } = require('./workflow-yaml-test-helper');
 
 for (const file of ['turbo-unit-tests.yaml', 'type-check.yaml']) {
@@ -54,8 +57,22 @@ for (const file of ['turbo-unit-tests.yaml', 'type-check.yaml']) {
     assert.deepEqual(workflow.on.push.branches, [
       'main',
       'release-please--branches--**',
+      'land/**',
     ]);
     assert.equal(workflow.on.pull_request_target, undefined);
+  });
+}
+
+// GitHub evaluates job.if before expanding a matrix. A skipped job displays
+// the literal template. Only a running job can emit the required name.
+function verdictName(job, label, scope) {
+  const axis = label.toLowerCase();
+  assert.deepEqual(job.strategy, { matrix: { [axis]: [label] } });
+  assert.equal(job.name, 'Queue verdict: ${{ matrix.' + axis + ' }}');
+  if (!evaluateExpression(job.if, scope)) return job.name;
+  return renderTemplate(job.name, {
+    ...scope,
+    matrix: { [axis]: job.strategy.matrix[axis][0] },
   });
 }
 
@@ -74,21 +91,33 @@ for (const [file, label, reason] of [
     assert.ok(triggers.includes('synchronize'));
     assert.ok(triggers.includes('reopened'));
     assert.match(job.if, /always\(\)/u);
-    assert.equal(job.name, 'Queue verdict: ' + label);
-    for (const event_name of [
-      'pull_request',
-      'merge_group',
-      'push',
-      'workflow_dispatch',
+    for (const [event_name, ref, action, draft, candidate] of [
+      ['push', 'refs/heads/main', '', false, false],
+      ['push', 'refs/heads/land/example', '', false, true],
+      ['pull_request', '', 'synchronize', true, false],
+      ['pull_request', '', 'converted_to_draft', true, false],
+      ['pull_request', '', 'synchronize', false, true],
+      ['pull_request', '', 'ready_for_review', false, true],
+      ['merge_group', '', 'checks_requested', false, true],
+      ['workflow_dispatch', 'refs/heads/main', '', false, false],
     ]) {
       const github = {
         event_name,
-        event: { pull_request: { draft: false, labels: [] } },
+        ref,
+        event: { action, pull_request: { draft, labels: [] } },
       };
-      assert.equal(
-        evaluateExpression(job.if, { github, cancelled: () => true }),
-        ['pull_request', 'merge_group'].includes(event_name)
-      );
+      const required = 'Queue verdict: ' + label;
+      const runs = evaluateExpression(job.if, {
+        github,
+        cancelled: () => true,
+      });
+      assert.equal(runs, candidate);
+      const displayed = verdictName(job, label, { github });
+      assert.equal(displayed === required, candidate);
+      if (!candidate) {
+        assert.doesNotMatch(displayed, /github\.|needs\.|[|&]/u);
+        assert.ok(displayed.length < 40);
+      }
     }
     const needs = Object.fromEntries(
       job.needs.map((id) => {
@@ -152,3 +181,69 @@ for (const [file, label, reason] of [
     assert.equal(passed(), false);
   });
 }
+
+for (const [file, label, trusted, untrusted] of [
+  ['type-check.yaml', 'Types', 'type-check', 'type-check-pr'],
+  ['turbo-unit-tests.yaml', 'Test', 'test-shards', 'test-shards-pr'],
+]) {
+  test(file + ' uses the secret-free queue checks for landing pushes', () => {
+    const { jobs, on } = readWorkflow(file, { raw: true });
+    assert.deepEqual(on.push.branches, [
+      'main',
+      'release-please--branches--**',
+      'land/**',
+    ]);
+    assert.equal(on.push.paths, undefined);
+    assert.equal(on.push['paths-ignore'], undefined);
+    const ready = {
+      result: 'success',
+      outputs: { should_run: 'true', run_checks: 'true' },
+    };
+    const scope = {
+      github: {
+        event_name: 'push',
+        ref: 'refs/heads/land/' + 'a'.repeat(40) + '-' + 'b'.repeat(40),
+        repository: 'tutur3u/platform',
+        run_attempt: 1,
+        event: {},
+      },
+      needs: {
+        changes: { outputs: { code: 'true' } },
+        'check-ci': ready,
+        'coverage-check-ci': ready,
+      },
+      secrets: { CODECOV_TOKEN: 'sentinel' },
+    };
+    const verdict = jobs['queue-verdict'];
+    assert.equal(evaluateExpression(jobs.plan.if, scope), true);
+    assert.equal(evaluateExpression(jobs[trusted].if, scope), false);
+    assert.equal(evaluateExpression(jobs[untrusted].if, scope), true);
+    assert.doesNotMatch(JSON.stringify(jobs[untrusted]), /secrets\./u);
+    assert.equal(evaluateExpression(verdict.if, scope), true);
+    assert.equal(verdictName(verdict, label, scope), 'Queue verdict: ' + label);
+    for (const job of Object.values(jobs)) {
+      if (job.uses) {
+        assert.notEqual(job.secrets, 'inherit');
+        for (const value of Object.values(job.secrets ?? {}))
+          assert.equal(evaluateExpression(value, scope), '');
+      } else if (JSON.stringify(job).includes('secrets.')) {
+        assert.equal(evaluateExpression(job.if, scope), false, job.name);
+      }
+    }
+    for (const ref of ['main', 'landed/x', 'release-please--branches--main']) {
+      scope.github.ref = 'refs/heads/' + ref;
+      assert.equal(evaluateExpression(verdict.if, scope), false);
+      assert.equal(verdictName(verdict, label, scope), verdict.name);
+      assert.equal(evaluateExpression(jobs[trusted].if, scope), true);
+      assert.equal(evaluateExpression(jobs[untrusted].if, scope), false);
+    }
+  });
+}
+
+test('skipped unit shards have a literal name and one numeric matrix axis', () => {
+  const { jobs } = readWorkflow('turbo-unit-tests.yaml', { raw: true });
+  for (const id of ['test-shards', 'test-shards-pr']) {
+    assert.equal(jobs[id].name, 'Unit test shard');
+    assert.deepEqual(jobs[id].strategy.matrix, { shard: [0, 1, 2, 3] });
+  }
+});

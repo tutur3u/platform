@@ -84,7 +84,7 @@ const apps = {
   kept: [],
   offline: false,
 };
-const look = { ...firstLook(), icon: null, badge: null };
+const look = { ...firstLook(), icon: null, packedIcon: 'night-sky', badge: null };
 
 const having = (kind: string, typed: unknown) =>
   rows(kind)
