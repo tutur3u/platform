@@ -1,7 +1,7 @@
 ---
 title: "Main-Follow continuous rollout"
 description: "Operate, pause, resume, hold, and troubleshoot the pull-model continuous production rollout driver."
-updatedAt: '2026-12-27'
+updatedAt: '2026-12-30'
 ---
 
 ## Architecture and kill switches
@@ -61,9 +61,12 @@ Two independent switches gate execution.
   eligible hour can continue after the delay. Wait for a
   two-app failure window to expire first. For older records without a
   driver ID, use the exact incident key printed after `Resolve failed release`
-  in `MAIN_FOLLOW_RESOLVED`. Separate multiple keys with commas and remove
+  in `MAIN_FOLLOW_RESOLVED`. Use the keys also for an app that has to stay held,
+  see **Restore an earlier version of an app**. Separate multiple keys with commas and remove
   them after success. An exhausted publisher requires operator reconciliation
-  and release. Acknowledgment alone cannot clear it.
+  and release. Acknowledgment alone cannot clear it. Until then no
+  app is released: every hourly run fails, or ends with a warning while another
+  release is active.
 - App build workflows seal a production artifact on a release tag only after
   `scripts/ci/release-tag-trust.mjs <app>` verifies the run. `<app>` is the
   scope the publisher dispatches (`infrastructure-cloudflare.yaml` builds
@@ -154,6 +157,63 @@ curl -sS -X POST https://deploy.tuturuuu.com/v1/main-follow/apps/calendar/releas
   -d '{}'
 ```
 
+The driver skips a held app and names it in its log. A commit that was already
+queued for that app stays queued. The other apps go on. A recovery run for a
+held app fails until the hold is released.
+
+A hold lasts until `release` is called for that app. A changed live version, a
+resumed environment, a resumed fleet or a restart does not lift it. It covers
+only the driver: a publisher started by hand, from `main` or on a release tag,
+does not read it. It does not cancel a publisher that is already running
+either.
+
+### Restore an earlier version of an app
+
+Hold the app first. It stays held until someone releases it on purpose.
+Without the hold, the driver would publish the next green commit over the
+restored version.
+
+1. Hold the app, with the restore as the reason.
+2. Read `status`. Wait until `inFlight` of the app is empty and no driver run
+   and no publisher run for it is queued or active. A driver run that meets the
+   new hold halfway puts its commit back into the queue with the error
+   `APP_HELD`, which step 5 has to settle.
+3. Restore the earlier version. Check the live version, its traffic and the page.
+4. Read `status` again and confirm that `held` is still `true` for the app.
+5. If the failed release has left an incident, the driver stops for every app.
+   Settle it with the hold in place. Never release the hold only to settle an
+   incident.
+
+   - Take the keys of the app from `status` and put them into
+     `MAIN_FOLLOW_RESOLVED`: `<app>:<sha>:<outcome>:<finishedAt>` for a
+     `lastOutcome` that is `failed` or `cancelled`, and
+     `<app>:<sha>:retry:<enqueuedAt>:<attempts>` for a `queued` entry with a
+     `lastError`. Both can apply. Keep them until the app has been released
+     successfully again.
+   - If the last driver run failed, start the recovery for **another** admitted
+     app that is not held, with that run in `recover_run` and a
+     `recover_reason`. Leave `recover_publisher` empty. If that app is due, this
+     run releases it. A recovery for the held app itself is refused.
+   - Only an `exhaustedSha` needs `release`, which also lifts the hold. Disable
+     the driver workflow first and wait until no driver run is queued or active.
+     Call `release`, hold the app again, confirm `held` in `status`, and only
+     then enable the workflow.
+
+### Release a held app after a restore
+
+`release` also lifts the block on a commit that has used up its tries, and a
+commit that was queued before the hold can start in the next driver run.
+
+1. Find the commit that repairs the cause. Confirm that it is on `main` with
+   green checks.
+2. Compare it with the queued commit in `status` and with the newest green
+   commit on `main`. Both must contain the repair. If the queued commit does not,
+   publish the repair by hand first. Its success removes the queued commit once
+   the live commit has changed. Confirm in `status` that `queued` is empty.
+3. Wait until no driver run is queued or active. A release during a run can make
+   that run fail.
+4. Call `release` and watch the next driver run and the live version.
+
 ## Safety boundaries and CAS contract
 
 - Every automatic route (plan, enqueue, and dispatch-time re-read) enforces
@@ -184,8 +244,76 @@ curl -sS -X POST https://deploy.tuturuuu.com/v1/main-follow/apps/calendar/releas
 
 Before reading coordinator state and again before claiming, the driver checks
 the previous completed driver run on main and active publisher workflows.
-A failed run requires a new manual dispatch with the latest failed driver
-ID in `recover_run` and a short explanation in `recover_reason`. Reconcile
-the previous publisher and live version first. A rerun cannot lift the stop.
+A failed run that had claimed an app requires a new manual dispatch with the
+latest failed driver ID in `recover_run` and a short explanation in
+`recover_reason`. Reconcile the previous publisher and live version first. A
+rerun cannot lift the stop.
 A missing publisher receipt, failed confirmation or unsuccessful publisher
 fails the driver even if the coordinator later clears its timeout state.
+
+While an app publisher, the website release or the production database run is
+queued or active, the driver releases nothing and ends successfully with a
+warning. The same applies when main has new migration files that production does
+not have yet, and when production already has a migration whose commit on main is
+not green yet. The next hour tries again. An edited or removed migration, an
+unreadable check and a recovery during active work still fail.
+
+The driver does not wait forever. It fails when one of these runs is active for
+four hours, or when production and the newest green commit still differ in a
+migration that has been on main for 24 hours. It also fails when none of the
+last 30 commits on main is green.
+
+A read from GitHub or the coordinator that fails is tried three times over three
+minutes before the run fails.
+
+A failed run that never came to claiming an app has started nothing. The next
+hour then checks everything again and continues by itself once the cause is
+gone. If the cause remains, every hour fails. Once a run has claimed an app, its
+failure stops all later releases until a person has settled it and started a
+recovery, even when newer runs failed before they started anything. In that
+case, put the newest failed driver run into `recover_run` and the failed
+publisher run into `recover_publisher`. After 48 failed runs in a row a recovery
+is needed even if none of them started anything. It then needs no
+`recover_publisher`.
+
+### Clear a waiting migration
+
+The message names every migration that differs and how long it has been on main.
+When it says that production is ahead of the newest green commit, the migration
+is already applied: only step 3 is needed.
+
+Otherwise it also names who holds the migration. The names come from
+`HELD_MIGRATIONS` in `scripts/ci/main-follow-hourly.mjs`. Add an entry in the
+pull request that lands a migration on hold, and remove it once the migration is
+applied. An entry only names the holder. It does not extend the 24 hours.
+
+1. Ask the holder whether the migration can go to production now. Without a
+   recorded holder, ask the author of the pull request that added it.
+2. When it can, get approval and start `supabase-production.yaml` by hand. Wait
+   until that run is green.
+3. Wait until the commit that added the migration, or a later one, is green on
+   main. The hourly run waits for this too.
+
+The next hourly run then continues by itself. If an earlier run had claimed an
+app and failed, settle that first, as described under GitHub recovery.
+
+If the migration has to wait longer, every hourly run fails and releases
+nothing. A recovery fails too while the migration is missing. An urgent app can
+still go out through its own release workflow, after checking that it works
+without the migration.
+
+This check runs before the driver plans and again before it claims an app. The
+website and database workflows do not wait for a release that the driver has
+already started, so disable the driver workflow before a planned database run.
+
+The production database workflow also runs after merges, where it only checks.
+Only its runs started by hand count as active.
+
+If other work starts after the driver has queued an app, an hourly run ends with
+the same warning and the next hour continues with that app. A run started by
+hand fails instead. A queued app that is held or stopped before its release
+fails the next run with the app's name, because no other app can go first.
+Once the hold or the stop is lifted, the next hour continues with it.
+
+Each run releases one app. The app whose live version is the most commits
+behind goes first, and an app held after a failure goes last.

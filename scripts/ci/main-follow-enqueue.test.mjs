@@ -5,6 +5,7 @@ import {
   checkExactShaGates,
   findNewestGreenMainSha,
   matchInFlightWorkflowRun,
+  repeatingFetch,
   REQUIRED_GATE_WORKFLOWS,
   runPlanAndEnqueue,
   runScheduleFastExit,
@@ -127,6 +128,7 @@ test('H5: matches shared-workflow runs strictly by head_branch == release/<app>/
       event: 'workflow_dispatch',
       head_branch: `release/learn/${SHA_C.slice(0, 12)}`,
       created_at: '2026-12-16T08:00:05Z',
+      actor: { login: 'github-actions[bot]' },
     }),
     // Exact matching app tag ref!
     makeRun(SHA_C, {
@@ -134,6 +136,15 @@ test('H5: matches shared-workflow runs strictly by head_branch == release/<app>/
       event: 'workflow_dispatch',
       head_branch: `release/roadmap/${SHA_C.slice(0, 12)}`,
       created_at: '2026-12-16T08:00:10Z',
+      actor: { login: 'github-actions[bot]' },
+    }),
+    // A person started the same commit on the same tag a little later.
+    makeRun(SHA_C, {
+      id: 503,
+      event: 'workflow_dispatch',
+      head_branch: `release/roadmap/${SHA_C.slice(0, 12)}`,
+      created_at: '2026-12-16T08:00:20Z',
+      actor: { login: 'release-owner' },
     }),
   ];
   const matched = matchInFlightWorkflowRun(runs, {
@@ -142,6 +153,14 @@ test('H5: matches shared-workflow runs strictly by head_branch == release/<app>/
     dispatchedAt,
   });
   assert.equal(matched?.id, 502);
+  assert.equal(
+    matchInFlightWorkflowRun(runs.slice(2), {
+      app: 'roadmap',
+      sha: SHA_C,
+      dispatchedAt,
+    }),
+    null
+  );
 });
 
 test('LOW 1 & LOW 3: requests dedicated tuturuuu-main-follow OIDC audience and exits cleanly on 503 MAIN_FOLLOW_OFF', async () => {
@@ -262,6 +281,7 @@ test('hourly release resumes only for the acknowledged failure after reconciliat
   ) =>
     runPlanAndEnqueue({
       train: scheduled ? readTrain(scheduled) : { app },
+      sleep: async () => {},
       diffRange: () => [],
       env: {
         MAIN_FOLLOW_RESOLVED: resolved,
@@ -496,4 +516,325 @@ test('hourly release resumes only for the acknowledged failure after reconciliat
   state.queued.nextAttemptAt = Date.now() - 1;
   assert.equal((await nextHour()).hasWork, true);
   assert.equal(state.queued.sha, SHA_C);
+});
+
+test('a new migration that waits for production ends the run quietly, except in a recovery', async () => {
+  const logs = [];
+  const posts = [];
+  const run = ({
+    recovery = '',
+    edited = false,
+    hours = 1,
+    ahead = false,
+    checks = () => ({ workflow_runs: [makeRun(SHA_C)] }),
+    migrated = false,
+    compare = () => assert.fail('no comparison expected'),
+  }) =>
+    runPlanAndEnqueue({
+      train: { app: 'roadmap' },
+      env: {
+        GITHUB_EVENT_NAME: 'workflow_dispatch',
+        RECOVER_RUN: recovery,
+        GITHUB_SHA: SHA_C,
+        DEPLOY_COORDINATOR_ORIGIN: 'https://deploy.test',
+        ACTIONS_ID_TOKEN_REQUEST_URL: 'https://oidc.test/token',
+        ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'test',
+      },
+      migrationMarker: async () => (ahead ? SHA_B : SHA_A),
+      gh: ([, url]) =>
+        url.includes('/compare/')
+          ? compare()
+          : url.includes('/jobs')
+            ? { jobs: greenJobs() }
+            : checks(),
+      git: (args) => {
+        // Only the migration check asks with the production commit first and
+        // the green commit second; trainCandidates expects the live commit.
+        if (args[0] === 'merge-base')
+          return ahead && args[1] === SHA_B ? args[2] : args[1];
+        if (args[0] === 'show') return '{}';
+        if (args[0] === 'log')
+          return String(Math.floor(Date.now() / 1000) - hours * 3600);
+        if (args[0] !== 'diff') return SHA_C;
+        if (!args.includes('--')) return 'apps/roadmap/a.ts';
+        if (migrated) return '';
+        return args.includes('--diff-filter=a') && !edited ? '' : 'one.sql';
+      },
+      fetch: async (url, init) => {
+        const { hostname, pathname } = new URL(url);
+        if (hostname === 'oidc.test') return Response.json({ value: 'token' });
+        if (init.method === 'POST') posts.push(pathname);
+        if (pathname.endsWith('/live/roadmap'))
+          return Response.json({
+            app: 'roadmap',
+            currentSha: SHA_A,
+            envStopped: false,
+          });
+        return Response.json({
+          meta: { stopped: false },
+          apps: [{ app: 'roadmap', liveSha: SHA_A }],
+          readyCount: 0,
+        });
+      },
+      log: (line) => logs.push(line),
+    });
+
+  const quiet = await run({});
+  assert.deepEqual([quiet.status, quiet.hasWork], ['ok', false]);
+  assert.match(logs.at(-1), /^::warning::Nothing released.*one\.sql/u);
+  await assert.rejects(run({ recovery: '17' }), /migration difference/u);
+  await assert.rejects(run({ edited: true }), /migration difference/u);
+  await assert.rejects(
+    run({ hours: 25 }),
+    /one\.sql \(on main for 25 h.*limit is 24 hours/u
+  );
+
+  // Production already has a migration whose commit is not green yet.
+  const early = await run({ ahead: true, edited: true });
+  assert.deepEqual([early.status, early.hasWork], ['ok', false]);
+  assert.match(
+    logs.at(-1),
+    /^::warning::Nothing released.*production is ahead/u
+  );
+  await assert.rejects(
+    run({ ahead: true, edited: true, recovery: '17' }),
+    /production is ahead/u
+  );
+  assert.deepEqual(posts, []);
+
+  // An unreadable or unexpected comparison queues nothing, so it must fail.
+  const comparisons = [
+    () => {
+      throw new Error('no answer');
+    },
+    () => ({ status: 'diverged' }),
+  ];
+  for (const compare of comparisons)
+    for (const recovery of ['', '17'])
+      await assert.rejects(
+        run({ migrated: true, compare, recovery }),
+        /Selected app roadmap was not queued/u
+      );
+  assert.deepEqual(posts, []);
+
+  // Without a green commit nothing can go out, so the run must not be green.
+  const failed = [makeRun(SHA_C, { conclusion: 'failure' })];
+  await assert.rejects(
+    run({ checks: () => ({ workflow_runs: failed }) }),
+    /No green commit among the last 30/u
+  );
+  assert.deepEqual(
+    posts.map((path) => path.split('/').at(-1)),
+    ['enqueue']
+  );
+  // Unreadable checks are named as such.
+  await assert.rejects(
+    run({
+      checks: () => {
+        throw new Error('no answer');
+      },
+    }),
+    /no answer/u
+  );
+  await assert.rejects(
+    run({ checks: () => ({ message: 'x' }) }),
+    /Unreadable checks of turbo-unit-tests/u
+  );
+  assert.equal(posts.length, 1);
+});
+
+test('reads are repeated after no answer or a server error, writes never', async () => {
+  const send = async (answers, init) => {
+    let calls = 0;
+    const waits = [];
+    const fetch = repeatingFetch(
+      async () => {
+        const answer = answers[calls++];
+        if (answer === 'lost') throw new TypeError('no answer');
+        if (answer === 'cut') return new Response('{');
+        return answer === 'off'
+          ? Response.json({ error: 'MAIN_FOLLOW_OFF' }, { status: 503 })
+          : new Response('{}', { status: answer });
+      },
+      async (ms) => {
+        waits.push(ms);
+      }
+    );
+    const result = await fetch('https://deploy.test/state', init).then(
+      (response) => response.status,
+      (error) => error.message
+    );
+    return [result, calls, waits.length];
+  };
+  assert.deepEqual(await send([200]), [200, 1, 0]);
+  assert.deepEqual(await send([503, 'lost', 200]), [200, 3, 2]);
+  assert.deepEqual(await send([429, 200]), [200, 2, 1]);
+  assert.deepEqual(await send(['lost', 500, 503]), [503, 3, 2]);
+  assert.deepEqual(await send([503, 503, 'lost']), ['no answer', 3, 2]);
+  assert.deepEqual(await send([401]), [401, 1, 0]);
+  assert.deepEqual(await send(['off']), [503, 1, 0]);
+  assert.deepEqual(await send(['cut', 200]), [200, 2, 1]);
+  for (const answer of [503, 'lost'])
+    assert.equal((await send([answer, 200], { method: 'POST' }))[1], 1);
+});
+
+test('the hour after a quiet second check continues with the queued app or names why it cannot', async () => {
+  const run = ({
+    queuedApp = 'roadmap',
+    row = {},
+    stopped = false,
+    policy = { held: false },
+    changed = 'apps/roadmap/a.ts',
+    released = 'roadmap',
+    onEnqueue = () => {},
+    recover,
+    app = recover ? 'roadmap' : '',
+    resolved,
+  }) => {
+    const queued = { sha: SHA_B, attempts: 0, infraRetries: 0 };
+    const apps = ['roadmap', 'teach', 'admin'].map((app) => ({
+      app,
+      liveSha: SHA_A,
+      ...(app === queuedApp ? { queued, ...row } : {}),
+    }));
+    return runPlanAndEnqueue({
+      train: { app },
+      env: {
+        GITHUB_EVENT_NAME: recover ? 'workflow_dispatch' : 'schedule',
+        RECOVER_RUN: recover,
+        MAIN_FOLLOW_RESOLVED: resolved,
+        GITHUB_SHA: SHA_C,
+        DEPLOY_COORDINATOR_ORIGIN: 'https://deploy.test',
+        ACTIONS_ID_TOKEN_REQUEST_URL: 'https://oidc.test/token',
+        ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'test',
+      },
+      checkHold: (name) =>
+        apps.some(({ app }) => app === name)
+          ? policy
+          : { held: true, reason: 'not in this test' },
+      migrationMarker: async () => SHA_A,
+      gh: ([, url]) => {
+        if (url.includes('/compare/'))
+          return {
+            status: 'ahead',
+            ahead_by: 1,
+            behind_by: 0,
+            merge_base_commit: {
+              sha: url.includes('/compare/' + SHA_B + '...') ? SHA_B : SHA_A,
+            },
+          };
+        return url.includes('/jobs')
+          ? { jobs: greenJobs() }
+          : { workflow_runs: [makeRun(SHA_C)] };
+      },
+      git: (args) => {
+        if (args[0] === 'merge-base') return args[1];
+        if (args[0] === 'show') return '{}';
+        if (args[0] !== 'diff') return SHA_C;
+        return args.includes('--') ? '' : changed;
+      },
+      fetch: async (url, init) => {
+        const { hostname, pathname } = new URL(url);
+        if (hostname === 'oidc.test') return Response.json({ value: 'token' });
+        if (pathname.includes('/live/'))
+          return Response.json({
+            app: pathname.split('/').at(-1),
+            currentSha: SHA_A,
+            envStopped: stopped,
+          });
+        if (init.method === 'POST') {
+          const { items, sha } = JSON.parse(init.body);
+          assert.deepEqual(
+            items.map(({ app }) => app),
+            [released]
+          );
+          const next = apps.find(({ app }) => app === released);
+          next.queued = { ...queued, sha: sha ?? SHA_C };
+          onEnqueue(apps);
+        }
+        return Response.json({
+          meta: { stopped: false },
+          apps,
+          readyCount: 1,
+        });
+      },
+      log: () => {},
+    });
+  };
+
+  assert.equal((await run({})).hasWork, true);
+  await assert.rejects(
+    run({ policy: { held: true, reason: 'owner reads first' } }),
+    /Queued app roadmap cannot be released: owner reads first/u
+  );
+  await assert.rejects(run({ stopped: true }), /Queued app roadmap .*stopped/u);
+  await assert.rejects(
+    run({ changed: 'apps/teach/a.ts' }),
+    /Queued app roadmap/u
+  );
+  await assert.rejects(run({ queuedApp: 'admin' }), /Resolve existing queue/u);
+
+  // A held app keeps its queued commit, and the next app goes on.
+  let after;
+  const others = {
+    changed: 'apps/teach/a.ts',
+    released: 'teach',
+    onEnqueue: (apps) => {
+      after = apps;
+    },
+  };
+  for (const queuedApp of ['roadmap', 'admin']) {
+    after = undefined;
+    const result = await run({ ...others, queuedApp, row: { held: true } });
+    assert.equal(result.hasWork, true, queuedApp);
+    const rows = new Map(after.map((row) => [row.app, row]));
+    assert.equal(rows.get(queuedApp).queued.sha, SHA_B);
+    assert.equal(rows.get('teach').queued.sha, SHA_C);
+  }
+  // With nothing else to release, a held app is no failure.
+  assert.equal((await run({ row: { held: true } })).hasWork, false);
+  assert.equal((await run({ recover: '42' })).hasWork, true);
+  await assert.rejects(
+    run({ recover: '42', row: { held: true } }),
+    /Release the hold on roadmap/u
+  );
+  // The failure of a held app is settled by its exact keys, with the recovery
+  // started for another app. The hold and the queued commit stay.
+  const keys = [`roadmap:${SHA_B}:failed:42`, `roadmap:${SHA_B}:retry:7:0`];
+  const settle = (resolved) =>
+    run({
+      ...others,
+      recover: '42',
+      app: 'teach',
+      resolved,
+      row: {
+        held: true,
+        lastOutcome: { outcome: 'failed', sha: SHA_B, finishedAt: 42 },
+        queued: {
+          sha: SHA_B,
+          attempts: 0,
+          infraRetries: 0,
+          enqueuedAt: 7,
+          lastError: 'ENV_DEPLOY_FAILED',
+        },
+      },
+    });
+  for (const partial of [undefined, ...keys])
+    await assert.rejects(settle(partial), /Resolve failed release roadmap/u);
+  after = undefined;
+  assert.equal((await settle(keys.join(','))).hasWork, true);
+  const roadmap = after.find((row) => row.app === 'roadmap');
+  assert.equal(roadmap.held, true);
+  assert.equal(roadmap.queued.sha, SHA_B);
+  // A hold set while the run is on also stops the app it had just queued.
+  assert.equal(
+    (
+      await run({
+        onEnqueue: (apps) => {
+          apps[0].held = true;
+        },
+      })
+    ).hasWork,
+    false
+  );
 });

@@ -4,8 +4,10 @@ import { reportDispatch, requireClaim } from './main-follow-tagger.mjs';
 import {
   assertNoFailure,
   candidateEdges,
+  longestWaiting,
   matchesPlan,
   operationalHold,
+  readMigrationMarker,
   readTrain,
   touchesApp,
   trainCandidates,
@@ -106,11 +108,17 @@ test('Pay stays outside scheduled and single-app driver runs', () => {
   );
 });
 
-test('proven satellite publishers clear both policy holds', () => {
-  for (const app of ['chat', 'forms', 'inventory', 'marketing', 'workspace']) {
+test('proven satellite publishers clear both policy holds; apps awaiting their owner stay held', () => {
+  for (const app of ['chat', 'inventory', 'marketing']) {
     const sharedWorkflow = CATALOG_BY_APP[app].workflow;
     const policy = checkAutomaticPublicationHold(app, { sharedWorkflow });
     assert.equal(policy.held, false, policy.reason);
+  }
+  for (const app of ['forms', 'nova', 'workspace']) {
+    const sharedWorkflow = CATALOG_BY_APP[app].workflow;
+    const policy = checkAutomaticPublicationHold(app, { sharedWorkflow });
+    assert.equal(policy.held, true, app);
+    assert.match(policy.reason, /app owner has read the unreleased changes/u);
   }
 });
 
@@ -147,6 +155,145 @@ test('migration comparison requires a successful production marker and identical
       marker
     ),
     /unreadable tree/u
+  );
+});
+
+test('a missing production marker is read three times', async () => {
+  const read = async (answers) => {
+    const waits = [];
+    const found = await readMigrationMarker(
+      {},
+      async () => answers.shift(),
+      async (ms) => {
+        waits.push(ms);
+      }
+    ).catch((error) => error.message);
+    return [found, waits.length];
+  };
+  assert.deepEqual(await read([null, null, base]), [base, 2]);
+  const [message, waits] = await read([null, null, null, base]);
+  assert.match(message, /no production migration marker/u);
+  assert.equal(waits, 2);
+});
+
+test('only new migration files count as waiting for production', async () => {
+  const marker = async () => base;
+  const now = Date.parse('2026-12-31T12:00:00Z');
+  const hoursAgo = (hours) => String(now / 1000 - hours * 3600);
+  const tree = (all, notAdded, log) => (args) => {
+    if (args[0] === 'merge-base') return base + '\n';
+    if (args[0] === 'log') {
+      assert.ok(args.includes(base + '..' + sha));
+      return typeof log === 'string' ? log : log[args.at(-1)];
+    }
+    return (args.includes('--diff-filter=a') ? notAdded : all).join('\0');
+  };
+  const held = (all, notAdded, log = hoursAgo(1) + '\n') =>
+    verifyMigrations(sha, tree(all, notAdded, log), marker, now, {
+      'new.sql': 'Database owner',
+    }).then(
+      () => assert.fail('must hold'),
+      (error) => error
+    );
+  const pending = async (...args) =>
+    (await held(...args)).pendingMigrations ?? false;
+  assert.equal(await pending(['new.sql'], []), true);
+  assert.equal(await pending(['new.sql', 'old.sql'], ['old.sql']), false);
+  assert.equal(await pending(['old.sql'], ['old.sql']), false);
+
+  // The oldest one counts, and an unreadable age is not a reason to wait.
+  assert.equal(await pending(['new.sql'], [], hoursAgo(23)), true);
+  for (const log of [hoursAgo(24), '', 'x']) {
+    const error = await held(['new.sql'], [], log);
+    assert.equal(error.pendingMigrations, false, log);
+    assert.match(error.message, /new\.sql .*The limit is 24 hours/u);
+  }
+  // Each migration is named with its age and its holder.
+  const two = await held(['m/new.sql', 'm/other.sql'], [], {
+    'm/new.sql': hoursAgo(3),
+    'm/other.sql': hoursAgo(30),
+  });
+  assert.equal(two.pendingMigrations, false);
+  assert.match(
+    two.message,
+    /: new\.sql \(on main for 3 h, held by Database owner\); other\.sql \(on main for 30 h, no holder recorded\)\. The limit/u
+  );
+});
+
+test('production ahead of the newest green commit waits, but not forever', async () => {
+  const now = Date.parse('2026-12-31T12:00:00Z');
+  const check = (hours, mergeBase = sha) =>
+    verifyMigrations(
+      sha,
+      (args) => {
+        if (args[0] === 'merge-base') {
+          assert.deepEqual(args.slice(1), [base, sha]);
+          return mergeBase + '\n';
+        }
+        if (args[0] === 'log') {
+          assert.ok(args.includes(sha + '..' + base));
+          assert.ok(!args.includes('--diff-filter=A'));
+          return String(now / 1000 - hours * 3600);
+        }
+        // From production to the green commit the new file looks removed.
+        return 'm/new.sql\0';
+      },
+      async () => base,
+      now
+    ).then(
+      () => assert.fail('must hold'),
+      (error) => error
+    );
+  const early = await check(23);
+  assert.equal(early.pendingMigrations, true);
+  assert.match(
+    early.message,
+    /production is ahead of the newest green commit a{40}: new\.sql \(on main for 23 h\)$/u
+  );
+  const late = await check(24);
+  assert.equal(late.pendingMigrations, false);
+  assert.match(late.message, /The limit is 24 hours/u);
+  // On split histories a missing file is a removed migration.
+  const split = await check(1, 'c'.repeat(40));
+  assert.equal(split.pendingMigrations, undefined);
+});
+
+test('the app that is furthest behind goes first and a held failure goes last', () => {
+  const failed = {
+    lastOutcome: {
+      outcome: 'failed',
+      reason: 'FAILED_BEFORE_WRITE',
+      runId: 8,
+      sha: base,
+      finishedAt: 44,
+    },
+    preWriteFailure: {
+      sha: base,
+      runId: 8,
+      driverRunId: '7',
+      count: 1,
+      at: 44,
+    },
+    lastPublisherFailureAt: 44,
+  };
+  const rows = [
+    { app: 'roadmap', liveSha: '1' },
+    { app: 'lms', liveSha: '9', ...failed },
+    { app: 'chat', liveSha: '7' },
+    { app: 'teach', liveSha: '3' },
+  ];
+  const git = ([command, flag, range]) => {
+    assert.deepEqual([command, flag], ['rev-list', '--count']);
+    assert.ok(range.endsWith('..' + sha));
+    return range.split('..')[0] + '\n';
+  };
+  const order = (list) => longestWaiting(list, sha, git).map(({ app }) => app);
+  assert.deepEqual(order(rows), ['chat', 'teach', 'roadmap', 'lms']);
+  assert.equal(rows[0].app, 'roadmap');
+  assert.deepEqual(order([]), []);
+  assert.throws(
+    () => longestWaiting(rows, sha, () => 'unknown'),
+    /Unreadable distance/u
   );
 });
 

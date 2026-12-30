@@ -49,16 +49,13 @@ function routesAt(root, apps) {
 // Each new automatic route needs a reviewed publisher.
 const AUTOMATIC_ROUTES = {
   chat: 'main-dispatch',
-  forms: 'main-dispatch',
   inventory: 'main-dispatch',
   marketing: 'main-dispatch',
-  workspace: 'main-dispatch',
   admin: 'serving-workers',
   ai: 'serving-workers',
   contacts: 'serving-workers',
   learn: 'serving-workers',
   lms: 'serving-workers',
-  nova: 'serving-workers',
   research: 'serving-workers',
   roadmap: 'serving-workers',
   teach: 'serving-workers',
@@ -140,6 +137,9 @@ test('the serving Workers publish automatically; the planner apps wait on exempt
     'coordination',
     'cron-control',
     'devbox-control',
+    'forms',
+    'workspace',
+    'nova',
   ]) {
     assert.equal(routes[app], null, app);
     assert.ok(productionPublicationExemptions[app], app);
@@ -155,7 +155,7 @@ test('the serving Workers publish automatically; the planner apps wait on exempt
     productionPublicationPolicy.meet.reason,
     /transcription released to paid and staff hosts/
   );
-  for (const app of ['roadmap', 'learn', 'teach', 'nova', 'tools', 'lms'])
+  for (const app of ['roadmap', 'learn', 'teach', 'tools', 'lms'])
     assert.equal(routes[app], 'serving-workers', app);
 });
 
@@ -375,7 +375,7 @@ test('removing the planner changes no route or problem, driver on or off', (t) =
     const before = productionPublicationCoverage(root, undefined, {});
     const expectedProblems = driver
       ? []
-      : ['chat', 'forms', 'inventory', 'marketing', 'workspace'].map(
+      : ['chat', 'inventory', 'marketing'].map(
           (app) =>
             `${app}: excluded from production publication without an exemption (the main-follow driver is disabled; no automatic production publisher exists)`
         );
