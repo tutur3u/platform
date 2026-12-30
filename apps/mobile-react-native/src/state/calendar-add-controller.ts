@@ -51,7 +51,7 @@ export type AddNotice =
 export interface CalendarAddState {
   /** Whether it is known what the phone kept. No event can be added before. */
   readonly restored: boolean;
-  /** Null while it is not known that this server can add to Google. */
+  /** Null while it is not known that the server offers adding. */
   readonly calendars: readonly GoogleCalendar[] | null;
   readonly calendarsFailure: CalendarFailure | null;
   readonly form: AddForm | null;
@@ -71,6 +71,7 @@ const FRESH_MS = 5 * 60_000;
  */
 export class CalendarAddController extends Store<CalendarAddState> {
   private readonly calendars: CalendarDetail<readonly GoogleCalendar[] | null>;
+  private notOffered = false;
 
   constructor(
     readonly workspaceId: string,
@@ -106,7 +107,11 @@ export class CalendarAddController extends Store<CalendarAddState> {
     });
   }
 
-  /** Reads which calendars can be chosen when that is old, or with `force`. */
+  /**
+   * Reads which calendars can be chosen when that is old, or with `force`. A
+   * server that does not offer adding is asked again only after the next start
+   * or sign-in.
+   */
   readonly show = async (force = false): Promise<void> => {
     if (this.signal.aborted) return;
     await this.restore();
@@ -115,6 +120,7 @@ export class CalendarAddController extends Store<CalendarAddState> {
     if (form?.unconfirmed && isTooOld(form.unconfirmed, this.now())) {
       this.giveUp();
     }
+    if (this.notOffered) return;
     await this.calendars.show(this.now() - FRESH_MS, force);
   };
 
@@ -237,7 +243,11 @@ export class CalendarAddController extends Store<CalendarAddState> {
         return;
       }
       if (!isOffered(sent.calendar, calendars)) {
-        this.patchForm({ problem: listProblemOf(calendarsFailure) });
+        this.patchForm({
+          problem: calendarsFailure
+            ? listProblemOf(calendarsFailure)
+            : absenceOf(calendars),
+        });
         return;
       }
     }
@@ -332,12 +342,16 @@ export class CalendarAddController extends Store<CalendarAddState> {
   }
 
   private useCalendars(calendars: readonly GoogleCalendar[] | null): void {
+    this.notOffered = calendars === null;
     this.patch({ calendars, calendarsFailure: null });
     const { form } = this.getSnapshot();
     if (form?.unconfirmed && !form.saving) {
       const offered = isOffered(form.unconfirmed.calendar, calendars);
-      if (!offered) this.patchForm({ problem: 'calendarGone' });
-      else if (form.problem === 'calendarGone') {
+      if (!offered) this.patchForm({ problem: absenceOf(calendars) });
+      else if (
+        form.problem === 'calendarGone' ||
+        form.problem === 'notOffered'
+      ) {
         this.patchForm({ problem: null });
       }
     }
@@ -399,11 +413,13 @@ const isOffered = (
       accountEmail === calendar.accountEmail
   ) ?? false;
 
+/** Why a calendar is not in the server's answer. */
+const absenceOf = (calendars: readonly GoogleCalendar[] | null): AddProblem =>
+  calendars ? 'calendarGone' : 'notOffered';
+
 /** Why it is not known that the calendar is offered. */
-function listProblemOf(failure: CalendarFailure | null): AddProblem {
+function listProblemOf(failure: CalendarFailure): AddProblem {
   switch (failure) {
-    case null:
-      return 'calendarGone';
     case 'offline':
     case 'rateLimited':
     case 'signInAgain':

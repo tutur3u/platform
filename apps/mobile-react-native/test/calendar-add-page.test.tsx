@@ -98,14 +98,30 @@ test('an event is added after its account and its readers were shown', async () 
 });
 
 test.each([
-  ['the server has no route for it', { calendars: null }],
+  ['the server does not offer it', { calendars: null }],
   ['it is switched off', { adding: false }],
 ])('adding is not offered while %s', async (_name, options) => {
   const server = await show(options);
   expect(screen.queryByTestId('calendar-agenda-create')).toBeNull();
+  expect(screen.queryByText(/not available/u)).toBeNull();
   expect(server.asked('google-events')).toHaveLength(
     options.adding === false ? 0 : 1
   );
+});
+
+test('a save that gets a 404 keeps the text and says why', async () => {
+  const server = await show();
+  await press('calendar-agenda-create');
+  await fireEvent.changeText(screen.getByTestId('event-form-title'), 'Review');
+  server.rule = ({ method }) => (method === 'POST' ? json({}, 404) : null);
+  await press('event-form-save');
+  expect(
+    await screen.findByText(
+      'Not saved. Adding to Google Calendar is not available right now.'
+    )
+  ).toBeOnTheScreen();
+  expect(screen.getByDisplayValue('Review')).toBeOnTheScreen();
+  expect(screen.queryByTestId('event-add-again')).toBeNull();
 });
 
 test('without a connected calendar the form says where to connect one', async () => {
@@ -163,7 +179,11 @@ test.each([
     json({ calendars: [] }),
     'No Google calendar to add to. Connect your Google account in the calendar on tuturuuu.com, then come back.',
   ],
-  ['the server has no list', json({}, 404), /^No Google calendar to add to/u],
+  [
+    'adding is no longer offered',
+    json({}, 404),
+    'Adding to Google Calendar is not available right now.',
+  ],
   [
     'the right is gone',
     json({}, 403),

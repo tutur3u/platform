@@ -106,6 +106,35 @@ test.each([
   }
 );
 
+test('every field of the request comes back after a restart', async () => {
+  lose = { saved: false };
+  const app = await start();
+  app.add.openForm(day, 'Asia/Ho_Chi_Minh');
+  const draft = app.state().form?.draft;
+  if (!draft) throw new Error('no form');
+  app.add.change({
+    ...draft,
+    title: 'Review',
+    description: 'Bring "notes"\nand <b>pens</b>',
+    location: 'Phòng 2',
+  });
+  await app.add.save();
+
+  const { add } = await start();
+  await add.tryAgain();
+  const [first, second] = posts();
+  expect(first).toEqual({
+    requestId: expect.stringMatching(/^id-\d+$/u),
+    connectionId: 'c-1',
+    title: 'Review',
+    description: 'Bring "notes"\nand <b>pens</b>',
+    location: 'Phòng 2',
+    start_at: '2027-01-04T02:00:00.000Z',
+    end_at: '2027-01-04T03:00:00.000Z',
+  });
+  expect(second).toEqual(first);
+});
+
 test('the request is on the phone before it is sent', async () => {
   let kept: string | null = null;
   server.rule = ({ method }) => {
@@ -333,7 +362,7 @@ test.each<[string, FakeResponse | 'none', string]>([
   ['a sign-in problem', json({}, 401), 'signInAgain'],
   ['a missing step', json({ code: 'MFA_REQUIRED' }, 403), 'signInAgain'],
   ['a page in front', { status: 403, body: '<html>' }, 'unavailable'],
-  ['a missing route', json({}, 404), 'calendarGone'],
+  ['adding that is not offered', json({}, 404), 'notOffered'],
 ])(
   '%s does not end it, and nothing is sent',
   async (_name, answer, problem) => {

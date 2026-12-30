@@ -30,6 +30,7 @@ const DESCRIPTION_MAX_LENGTH = 10_000;
 
 const refusals: Record<AddProblem, MessageKey> = {
   notKept: 'calendarAddNotKept',
+  notOffered: 'calendarAddNotOffered',
   invalid: 'taskRefused',
   calendarGone: 'calendarAddCalendarGone',
   tooLong: 'calendarAddTextTooLong',
@@ -57,6 +58,7 @@ function reasonOf(problem: AddProblem, m: ReturnType<typeof getMessages>) {
     case 'offline':
     case 'rateLimited':
     case 'unavailable':
+    case 'notOffered':
     case 'notKept':
       return m[refusals[problem]];
     default:
@@ -106,6 +108,7 @@ export function EventAddPage({
   const calendars = unconfirmed
     ? [unconfirmed.calendar]
     : (state.calendars ?? []);
+  const notOffered = state.calendars === null && !state.calendarsFailure;
   const [choosing, setChoosing] = useState<'start' | 'end' | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [tried, setTried] = useState(false);
@@ -135,8 +138,10 @@ export function EventAddPage({
       <EventFormScreen
         // Typed text stays in sight, also when no calendar is left.
         status={calendars.length > 0 || dirty ? 'ready' : 'empty'}
-        emptyTitle={m.calendarAddNoCalendar}
-        emptyDescription={m.calendarAddNoCalendarBody}
+        emptyTitle={
+          notOffered ? m.calendarAddNotOffered : m.calendarAddNoCalendar
+        }
+        emptyDescription={notOffered ? '' : m.calendarAddNoCalendarBody}
         errorBanner={
           problem && !unconfirmed
             ? formatMessage(m.taskNotSaved, { reason: m[refusals[problem]] })
@@ -184,7 +189,9 @@ export function EventAddPage({
               calendars.length === 0
                 ? state.calendarsFailure === 'forbidden'
                   ? m[refusals.forbidden]
-                  : `${m.calendarAddNoCalendar}. ${m.calendarAddNoCalendarBody}`
+                  : notOffered
+                    ? m.calendarAddNotOffered
+                    : `${m.calendarAddNoCalendar}. ${m.calendarAddNoCalendarBody}`
                 : tried && !draft.connectionId
                   ? m.calendarAddChooseCalendar
                   : undefined

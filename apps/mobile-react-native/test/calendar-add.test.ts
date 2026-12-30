@@ -83,7 +83,6 @@ test.each<[string, FakeResponse | 'none']>([
   ['STILL_SAVING', refusal('STILL_SAVING')],
   ['an unknown code', refusal('SOMETHING_NEW')],
   ['another status', json({}, 500)],
-  ['a missing route', json({}, 404)],
   ['a page instead of an answer', { status: 200, body: '<html>' }],
   ['a page that refuses', { status: 403, body: '<html>' }],
   ['an answer without the event', json({ event: null })],
@@ -107,6 +106,52 @@ test.each<[string, FakeResponse | 'none']>([
     expect(add.getSnapshot().notice?.kind).toBe('added');
   }
 );
+
+test.each<[string, FakeResponse]>([
+  ['an answer', json({}, 404)],
+  ['a page', { status: 404, body: '<html>' }],
+])('a 404 with %s adds nothing and keeps the text', async (_name, answer) => {
+  const { add, form, answers, sent, server } = await openForm();
+  answers.push(answer);
+  await add.save();
+  expect(form()).toMatchObject({
+    problem: 'notOffered',
+    unconfirmed: null,
+    draft: { title: 'Review' },
+  });
+  // Saving once more is a new request.
+  await add.save();
+  expect(sent()[1]?.requestId).not.toBe(sent()[0]?.requestId);
+  expect(server.events).toHaveLength(1);
+});
+
+test('a server that does not offer adding is asked again after a new start', async () => {
+  const server = new CalendarServer();
+  let now = Date.parse('2026-12-30T03:00:00Z');
+  const clock = jest.spyOn(Date, 'now').mockImplementation(() => now);
+  try {
+    const add = calendarAddOf(accessTo(server), 'mine');
+    await add.show();
+    expect(add.getSnapshot()).toMatchObject({
+      calendars: null,
+      calendarsFailure: null,
+      notice: null,
+    });
+    now += 60 * 60_000;
+    await add.show();
+    // Not on pull to refresh either.
+    await add.show(true);
+    expect(server.asked('google-events')).toHaveLength(1);
+
+    server.googleCalendars = [work];
+    // A new start and a sign-in both come with a new access.
+    const later = calendarAddOf(accessTo(server), 'mine');
+    await later.show();
+    expect(later.getSnapshot().calendars).toHaveLength(1);
+  } finally {
+    clock.mockRestore();
+  }
+});
 
 test('a lost answer and a new try leave one event', async () => {
   const { add, answers, server, sent } = await openForm();
@@ -132,6 +177,7 @@ test.each([
   refusal('GOOGLE_REFUSED', 422),
   refusal('INVALID_REQUEST', 400),
   json({}, 403),
+  json({}, 404),
   json({}, 429),
 ])('a later refusal does not settle an unclear request', async (answer) => {
   const { add, form, answers, sent } = await openForm();

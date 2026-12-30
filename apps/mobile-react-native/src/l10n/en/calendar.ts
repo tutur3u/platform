@@ -175,6 +175,8 @@ export const enCalendar = {
     'This calendar can no longer be used. Choose another one.',
   calendarAddCalendarAway:
     'The Google calendar of this event is not available right now. Its account may have to be connected again on tuturuuu.com.',
+  calendarAddNotOffered:
+    'Adding to Google Calendar is not available right now.',
   calendarAddTextTooLong: 'The text is too long. Shorten it.',
   calendarAddGoogleRefused:
     'Google did not accept the event. Your Google account may have to be connected again on tuturuuu.com.',

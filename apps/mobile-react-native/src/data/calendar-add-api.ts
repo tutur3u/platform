@@ -43,6 +43,8 @@ export type AddRefusal =
   | 'tooLong'
   | 'googleRefused'
   | 'idUsed'
+  /** The server does not offer adding, at least not to this person. */
+  | 'notOffered'
   | 'offline'
   | 'signInAgain'
   | 'forbidden'
@@ -65,7 +67,7 @@ export type AddAnswer =
 /** Every call stops with `stopped` once `signal` is aborted. */
 export interface CalendarAddService {
   newId(): string;
-  /** Null when this server cannot add events to Google. */
+  /** Null when the server does not offer adding to this person. */
   calendars(
     workspaceId: string,
     signal: AbortSignal
@@ -206,6 +208,7 @@ function addAnswerOf(answer: RawResponse): AddAnswer {
   if (known === '409 EVENT_DELETED') return { kind: 'deleted' };
   const reason = refusals[known];
   if (reason) return refused(reason);
+  if (answer.status === 404) return refused('notOffered');
   if (answer.status === 413) return refused('tooLong');
   if ([401, 403, 429].includes(answer.status)) {
     const failure = failureOf(answer);
