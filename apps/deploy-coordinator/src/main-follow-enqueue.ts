@@ -147,7 +147,9 @@ export function enqueue(
           (vsLive === 'identical' || vsLive === 'behind') &&
           current.dirty &&
           current.queued === null &&
-          current.inFlight === null
+          current.inFlight === null &&
+          // H3: an old delivery must not lift the fence of an exhausted SHA.
+          current.exhaustedSha == null
         ) {
           updates.push({
             ...current,
@@ -155,7 +157,6 @@ export function enqueue(
             wantedSha: current.liveSha,
             deterministicFailureCount: 0,
             lastFailedSha: null,
-            exhaustedSha: null,
             updatedAt: now,
           });
         }

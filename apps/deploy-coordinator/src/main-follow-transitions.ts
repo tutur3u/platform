@@ -540,7 +540,8 @@ export function notifyEnvEvent(
         dirty: stillDirty,
         deterministicFailureCount: 0,
         lastFailedSha: null,
-        exhaustedSha: null,
+        // H3: a repeated completion of the live SHA keeps the exhaustion fence.
+        exhaustedSha: liveChanged ? null : (entry.exhaustedSha ?? null),
         workflowPermissionRefusedSha: null,
         inFlight: matchesInFlight ? null : entry.inFlight,
         queued: remainingQueued,

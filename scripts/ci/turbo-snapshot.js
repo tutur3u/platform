@@ -343,9 +343,7 @@ module.exports = {
 // and a Type Check on main reads nothing, so every baseline is complete and
 // all of main is compiled afresh by each of its runs.
 function readable(scope, family) {
-  if (!scope.startsWith('pr-'))
-    return scope === 'main' && family === 'type-check' ? [] : ['main'];
-  return ['main', scope];
+  return scope === 'main' && family === 'type-check' ? [] : ['main'];
 }
 
 // `strictDigests` returns the digests of this checkout. Jobs that only sign or
@@ -479,9 +477,9 @@ function run(env, strictDigests) {
       break;
     }
     case 'save': {
-      if (scope === 'queue') return;
+      if (scope !== 'main') return;
       let tasks;
-      if (scope === 'main' && family === 'type-check') {
+      if (family === 'type-check') {
         if (!fs.existsSync(strictTasks)) return;
         tasks = JSON.parse(readSnapshotFile(strictTasks, MiB).toString('utf8'));
       }
@@ -503,8 +501,7 @@ function run(env, strictDigests) {
           target,
           family,
           scope,
-          stageOnly: scope === 'main',
-          code: scope === 'main' ? undefined : codeDigest(),
+          stageOnly: true,
           inherited: previous,
           tasks,
         })

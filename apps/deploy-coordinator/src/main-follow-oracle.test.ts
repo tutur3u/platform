@@ -369,7 +369,8 @@ oracleProperty({
     arbitrary: historiesArb,
     runs: 400,
     // GH-8471: -9_325_444 and 1_831_482_855 found the unmodelled latch.
-    fixedSeeds: [20_261_216, 1_831_482_855, -9_325_444],
+    // -729_130_875 found an old delivery lifting the exhaustion fence.
+    fixedSeeds: [20_261_216, 1_831_482_855, -9_325_444, -729_130_875],
     constructed,
     states: [
       'newest superseded queued',
