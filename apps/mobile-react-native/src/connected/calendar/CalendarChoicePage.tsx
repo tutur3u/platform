@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import {
   type CalendarChoice,
   type CalendarChoiceGroup,
@@ -91,10 +91,6 @@ export function CalendarChoicePage({
   readonly onBack: () => void;
 }) {
   useHardwareBack(onBack);
-  useEffect(() => {
-    void controller.showAccounts();
-  }, [controller]);
-
   const m = getMessages(locale);
   const { sources, sourcesFailed, accounts, accountsFailure } = state;
   const groups = groupsOf(state, locale);

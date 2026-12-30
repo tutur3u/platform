@@ -184,13 +184,24 @@ test('it says when connected calendars were copied, or that nobody knows', async
   server.events = [standup];
   await show(server);
   await screen.findByText('Standup');
-  // Without a connected calendar there is nothing to say.
+  // Somebody else's calendar without an event here is nothing to talk about.
+  server.connections = [
+    { calendar_id: 'x', calendar_name: 'Theirs', is_enabled: true },
+  ];
+  expect(screen.queryByTestId('calendar-sync-note')).toBeNull();
+  await screen.unmount();
+  await show(server);
+  await screen.findByText('Standup');
   expect(screen.queryByTestId('calendar-sync-note')).toBeNull();
   await screen.unmount();
 
-  server.connections = [
-    { calendar_id: 'x', calendar_name: 'Mine', is_enabled: true },
-  ];
+  server.events = [{ ...standup, provider: 'google' }];
+  await show(server);
+  expect(await screen.findByText(/It is not known when/)).toBeOnTheScreen();
+  await screen.unmount();
+
+  server.events = [standup];
+  server.accounts = [{ id: 'a-1', provider: 'google' }];
   await show(server);
   expect(await screen.findByText(/It is not known when/)).toBeOnTheScreen();
   await screen.unmount();

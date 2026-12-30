@@ -306,6 +306,19 @@ test('the own zone comes before the workspace zone and the phone zone', async ()
   expect(await zone()).toBe('Europe/Berlin');
 });
 
+test('the settings are not read with the events each minute', async () => {
+  const server = new CalendarServer();
+  const clock = { now: 0 };
+  const { controller } = open(server, clock);
+  for (let minute = 0; minute < 12; minute++) {
+    clock.now = minute * 60_000;
+    await controller.show([DEC, DEC], true);
+  }
+  expect(server.asked('events')).toHaveLength(12);
+  // The person's and the workspace's, at the start and after ten minutes.
+  expect(server.asked('preference')).toHaveLength(4);
+});
+
 test('a zone changed on the website or the phone is picked up', async () => {
   const server = new CalendarServer();
   const phone = { ...device };
@@ -318,7 +331,7 @@ test('a zone changed on the website or the phone is picked up', async () => {
     () => 0
   );
   const zone = async () => {
-    await controller.show([DEC, DEC], true);
+    await controller.showPreferences(true);
     return controller.getSnapshot().timeZone;
   };
   expect(await zone()).toBe('Europe/Berlin');

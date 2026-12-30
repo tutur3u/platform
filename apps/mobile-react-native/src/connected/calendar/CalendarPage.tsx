@@ -127,12 +127,23 @@ function CalendarPage({
     [firstMonth, lastMonth]
   );
 
-  const { refreshing, refresh } = useReload(() =>
+  const { refreshing, refresh: reload } = useReload(() =>
     Promise.all([
       controller.show(months, true),
-      choosing && controller.showAccounts(true),
+      controller.showAccounts(choosing),
     ])
   );
+  const refresh = () => {
+    void controller.showPreferences(true);
+    reload();
+  };
+  // The zone of the phone can be another one after a while in the background.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active') void controller.showPreferences(true);
+    });
+    return () => subscription.remove();
+  }, [controller]);
   // Months that come into view. Those the reload is reading are left to it.
   useEffect(() => {
     void controller.show(months);
@@ -143,9 +154,10 @@ function CalendarPage({
     [state, months, timeZone]
   );
 
-  // Copies can be old, so their time is said wherever they can be seen.
+  // Copies can be old, so their time is said to those who connected an account
+  // and wherever copies can be seen.
   const connected =
-    (state.sources?.connections.length ?? 0) > 0 ||
+    (state.accounts?.length ?? 0) > 0 ||
     events.some(({ event }) => event.connectedTo);
   const syncNote =
     connected && state.copies !== undefined

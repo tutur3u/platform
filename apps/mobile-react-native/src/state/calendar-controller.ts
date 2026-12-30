@@ -56,6 +56,8 @@ export interface CalendarDevice {
 
 /** Shown months are read again after this long. */
 const FRESH_MS = 5 * 60_000;
+/** The zone and the first day of the week rarely change. */
+const PREFERENCES_FRESH_MS = 10 * 60_000;
 
 /** One workspace's calendar for one account, until `signal` is aborted. */
 export class CalendarController extends Store<CalendarState> {
@@ -145,7 +147,7 @@ export class CalendarController extends Store<CalendarState> {
     if (this.signal.aborted) return;
     const staleBefore = this.now() - FRESH_MS;
     await Promise.all([
-      this.loadPreferences(staleBefore, force),
+      this.showPreferences(),
       this.sources.show(staleBefore, force),
       this.copies.show(staleBefore, force),
       this.events.show(months, staleBefore, force),
@@ -235,12 +237,13 @@ export class CalendarController extends Store<CalendarState> {
     }
   }
 
-  /** Without an answer the phone's own zone and week start are used. */
-  private async loadPreferences(
-    staleBefore: number,
-    force: boolean
-  ): Promise<void> {
-    if (this.readingPreferences) return;
+  /**
+   * Reads the time zone and the first day of the week when they are old, or at
+   * once with `force`. Without an answer those of the phone are used.
+   */
+  async showPreferences(force = false): Promise<void> {
+    if (this.signal.aborted || this.readingPreferences) return;
+    const staleBefore = this.now() - PREFERENCES_FRESH_MS;
     if (!force && this.preferencesAskedAt >= staleBefore) return;
     this.preferencesAskedAt = this.now();
     this.readingPreferences = true;
@@ -260,6 +263,8 @@ export class CalendarController extends Store<CalendarState> {
       read(this.workspaceId),
     ]);
     this.readingPreferences = false;
+    // A failed answer is asked for again with the next events.
+    if (!complete) this.preferencesAskedAt = Number.NEGATIVE_INFINITY;
     const device = this.device();
     const { timeZone, firstDay } = this.getSnapshot();
     // What was read before still counts when it cannot be read again.
