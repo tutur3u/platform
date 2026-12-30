@@ -1,6 +1,5 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { HabitTrackerError } from '@/lib/habit-trackers/service';
 
 const mocks = vi.hoisted(() => ({
   createHabitTracker: vi.fn(),
@@ -185,6 +184,8 @@ describe('habit trackers route', () => {
   });
 
   it('returns not found when habits access is disabled', async () => {
+    // Loaded here, after the reset, so that the route knows the same class.
+    const { HabitTrackerError } = await import('@/lib/habit-trackers/errors');
     mocks.createHabitTrackerRouteContext.mockRejectedValue(
       new HabitTrackerError('Not found', 404)
     );
