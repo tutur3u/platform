@@ -2,7 +2,7 @@ import type {
   CitationSnapshot,
   DocumentCitation,
 } from '@tuturuuu/ui/text-editor/citation';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
   createCitationSnapshot,
   createDocumentCitationAdapter,
@@ -51,6 +51,12 @@ const cite = (
   suppressAuthor: false,
   ...extra,
 });
+
+// Building the APA engine takes seconds with coverage on a busy runner.
+beforeAll(() => {
+  const snapshot = snapshotOf(work('warm', 'Warm-up', 'Le'));
+  formatDocumentCitations('apa', [cite('warm', snapshot)]);
+}, 30_000);
 
 describe('document citation adapter', () => {
   it('leaves unsupported snapshot versions uninterpreted for recovery', () => {

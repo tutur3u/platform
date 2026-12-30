@@ -32,6 +32,9 @@ declare module 'citeproc' {
       citationsPre: [string, number][],
       citationsPost: [string, number][]
     ): [unknown, [number, string, string][]];
+    restoreProcessorState(citations: Citation[]): unknown;
+    nameOutput?: unknown;
+    output: { queue: unknown; current: { tip: unknown } };
   }
   const CSL: { Engine: typeof Engine };
   export default CSL;

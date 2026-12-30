@@ -48,7 +48,36 @@ export type FormattedDocument = {
   issues: { workId: string; issues: CitationValidationIssue[] }[];
 };
 
-/** One fresh engine owns the whole document; no state leaks between documents. */
+type CslEngine = InstanceType<typeof CSL.Engine>;
+type StyleEngine = {
+  engine: CslEngine;
+  items: Map<string, ReturnType<typeof toCslItem>>;
+};
+
+function createStyleEngine(style: CitationStyle): StyleEngine {
+  const holder: Pick<StyleEngine, 'items'> = { items: new Map() };
+  const engine = new CSL.Engine(
+    {
+      retrieveLocale: (language) => (language === 'en-GB' ? enGB : enUS),
+      retrieveItem: (id) => {
+        const item = holder.items.get(id);
+        if (!item) throw new Error('Unknown citation work');
+        return item;
+      },
+    },
+    style === 'apa' ? apa : harvard,
+    style === 'apa' ? 'en-US' : 'en-GB',
+    true
+  );
+  engine.setOutputFormat('html');
+  return Object.assign(holder, { engine });
+}
+
+// Building an engine parses the whole style, which takes most of the time of a
+// small document. Each idle engine here is empty and ready for the next one.
+const idleEngines = new Map<CitationStyle, StyleEngine>();
+
+/** Each document starts with an empty engine; no state leaks between documents. */
 export function formatDocument({
   works: inputWorks,
   citations: inputCitations,
@@ -73,20 +102,11 @@ export function formatDocument({
     for (const item of citation.items)
       if (!items.has(item.workId))
         throw new Error(`Unknown citation work: ${item.workId}`);
-  const engine = new CSL.Engine(
-    {
-      retrieveLocale: (language) => (language === 'en-GB' ? enGB : enUS),
-      retrieveItem: (id) => {
-        const item = items.get(id);
-        if (!item) throw new Error('Unknown citation work');
-        return item;
-      },
-    },
-    style === 'apa' ? apa : harvard,
-    style === 'apa' ? 'en-US' : 'en-GB',
-    true
-  );
-  engine.setOutputFormat('html');
+  const styleEngine = idleEngines.get(style) ?? createStyleEngine(style);
+  // Taken out while in use, so a document that throws does not return it.
+  idleEngines.delete(style);
+  styleEngine.items = items;
+  const { engine } = styleEngine;
   const citedIds = [
     ...new Set(
       citations.flatMap(({ items: citationItems }) =>
@@ -117,6 +137,13 @@ export function formatDocument({
     previous.push([citation.id, citation.noteIndex]);
   }
   const bibliography = engine.makeBibliography();
+  // An empty list resets the engine and drops this document's works. The last
+  // work and text it rendered stay behind, unlike in a new engine: drop both.
+  engine.restoreProcessorState([]);
+  engine.nameOutput = undefined;
+  engine.output.current.tip = engine.output.queue;
+  styleEngine.items = new Map();
+  idleEngines.set(style, styleEngine);
   return {
     citations: citations.map(({ id }) => ({
       id,

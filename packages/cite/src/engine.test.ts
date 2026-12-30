@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import CSL from 'citeproc';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { CiteWorkSchema, type CiteWork } from './model';
 import { formatDocument, formatWork } from './engine';
 import { toHtml, toPlainText } from './output';
@@ -36,6 +37,11 @@ const webpage = CiteWorkSchema.parse({
   accessed: '2026-11-16',
   url: 'https://example.org/constellations',
 });
+
+// Building the APA engine takes seconds with coverage on a busy runner.
+beforeAll(() => {
+  formatWork(book, 'apa');
+}, 30_000);
 
 function phase1Sources(): CiteWork[] {
   return [
@@ -212,8 +218,7 @@ describe('CSL-backed Phase 1 citation output', () => {
     );
   });
 
-  // One case per style and family: each gets its own timeout budget (a cold
-  // CSL engine is built per work) and a failure names the family that broke.
+  // One case per style and family, so a failure names the family that broke.
   describe.each(['apa', 'harvard'] as const)(
     'Phase 1 families in %s',
     (style) => {
@@ -234,6 +239,18 @@ describe('CSL-backed Phase 1 citation output', () => {
     }
   );
 });
+
+/** Whether a text is anywhere in a value, however deep. */
+function holds(root: unknown, text: string) {
+  const seen = new Set([root]);
+  // A set also visits what is added on the way.
+  for (const value of seen) {
+    if (typeof value === 'string' && value.includes(text)) return true;
+    if (value instanceof Object)
+      for (const part of Object.values(value)) seen.add(part);
+  }
+  return false;
+}
 
 describe('document citation state', () => {
   it.each(['apa', 'harvard'] as const)(
@@ -283,6 +300,87 @@ describe('document citation state', () => {
     },
     30_000
   );
+
+  it.each(['apa', 'harvard'] as const)(
+    'keeps two open documents apart in %s',
+    async (style) => {
+      const cited = (workIds: string[]) =>
+        workIds.map((workId, index) => ({
+          id: `c${index}`,
+          noteIndex: index,
+          items: [{ workId, locator: index ? '45' : undefined }],
+        }));
+      const plain = {
+        works: [book, article],
+        citations: cited(['book', 'article', 'book']),
+        style,
+      };
+      // The same IDs for other works, in another language, with year suffixes.
+      // Here "book" and "article" need them, in the plain document they do not.
+      const french = {
+        works: [
+          { ...book, id: 'book', language: 'fr', title: 'Cartes du nord' },
+          { ...book, id: 'article', language: 'fr', title: 'Cartes du sud' },
+          { ...article, id: 'twin', language: 'fr', containerAbbrev: 'JIS' },
+        ],
+        citations: cited(['twin', 'book', 'article', 'twin']),
+        style,
+      };
+      // Without citations nothing is rendered that would renew the suffixes.
+      const lists = [french, plain].map((document) => ({
+        ...document,
+        works: document.works.slice(0, 2),
+        citations: [],
+      }));
+      const documents = [french, plain, ...lists];
+      const reused = [...documents, ...documents].map(formatDocument);
+
+      for (const [index, document] of documents.entries()) {
+        vi.resetModules();
+        const fresh = await import('./engine');
+        const expected = fresh.formatDocument(document);
+        expect(reused[index]).toEqual(expected);
+        expect(reused[index + 4]).toEqual(expected);
+      }
+    },
+    60_000
+  );
+
+  it('keeps one engine per style and drops it when a document fails halfway', () => {
+    const engine = CSL.Engine.prototype;
+    const cluster = engine.processCitationCluster;
+    const before = formatWork(book, 'harvard');
+    // Every engine that is built calls this, more than once.
+    const build = vi.spyOn(engine, 'setOutputFormat');
+    const render = vi.spyOn(engine, 'processCitationCluster');
+    try {
+      expect(formatWork(book, 'harvard')).toEqual(before);
+      expect(build).not.toHaveBeenCalled();
+
+      render.mockClear();
+      render.mockImplementation(function (this: typeof engine, ...args) {
+        if (render.mock.calls.length === 2) throw new Error('synthetic');
+        return cluster.apply(this, args);
+      });
+      expect(() =>
+        formatDocument({
+          works: [{ ...book, title: 'Other maps' }, article],
+          citations: ['book', 'article'].map((workId) => ({
+            id: workId,
+            items: [{ workId }],
+          })),
+          style: 'harvard',
+        })
+      ).toThrow('synthetic');
+      render.mockRestore();
+      expect(formatWork(book, 'harvard')).toEqual(before);
+      expect(new Set(build.mock.contexts).size).toBe(1);
+      expect(holds(build.mock.contexts[0], 'invented rivers')).toBe(false);
+    } finally {
+      build.mockRestore();
+      render.mockRestore();
+    }
+  });
 
   it('supports author suppression and preserves locator text', () => {
     const result = formatWork(article, 'apa', {
