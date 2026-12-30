@@ -387,7 +387,7 @@ test('storefront, shortener and rewise register explicit origins, probes and han
 test('pay pins its hand-uploaded baseline by the live commit and serving version', () => {
   const pinned = satelliteConfig('pay').handUploadedBaseline;
   const commit = '569404c1b04de10e4d182dd082a8a3525c5b221a';
-  const serving = 'a3901c29-78d7-40d7-be80-3bb62c02784a';
+  const serving = 'de31c7f2-a4f7-40a2-b1d1-08f81c26f7ca';
   assert.deepEqual(Object.keys(pinned).sort(), [
     'commit',
     'reason',
