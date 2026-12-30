@@ -15,7 +15,7 @@ describe('a POST that the desktop app sends itself', () => {
     }
   );
 
-  it.each([
+  it.each<Record<string, string>>([
     {},
     { 'x-tuturuuu-account-action': '' },
     { 'x-tuturuuu-account-action': 'true' },

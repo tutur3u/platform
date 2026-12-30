@@ -12,7 +12,7 @@
   },
   "crons": [],
   "summary": {
-    "total": 1074,
+    "total": 1075,
     "categories": {
       "api": 842,
       "api-rewrite": 5,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 1062 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 1063 }
   },
   "routes": [
     {
