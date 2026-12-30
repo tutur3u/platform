@@ -137,7 +137,10 @@ export class CalendarAddController extends Store<CalendarAddState> {
     });
   }
 
-  /** Ends an unconfirmed event that can no longer be tried again. */
+  /**
+   * Ends an unconfirmed event that is too old, or whose workspace is closed to
+   * the person. A calendar that is not offered does not end it.
+   */
   private giveUp(): void {
     const { form } = this.getSnapshot();
     if (this.signal.aborted || !form?.unconfirmed || form.saving) return;
@@ -201,12 +204,32 @@ export class CalendarAddController extends Store<CalendarAddState> {
     );
   };
 
-  /** Sends the unconfirmed request once more, exactly as it was. */
+  /**
+   * Sends the unconfirmed request once more, exactly as it was, and only while
+   * the server offers the same calendar of the same connection.
+   */
   readonly tryAgain = async (): Promise<void> => {
-    const { form } = this.getSnapshot();
-    if (!form?.unconfirmed || form.saving) return;
-    if (isTooOld(form.unconfirmed, this.now())) this.giveUp();
-    else await this.send(form.unconfirmed, true);
+    const sent = this.getSnapshot().form?.unconfirmed;
+    if (!sent || this.getSnapshot().form?.saving) return;
+    if (isTooOld(sent, this.now())) {
+      this.giveUp();
+      return;
+    }
+    if (!isOffered(sent.calendar, this.getSnapshot().calendars)) {
+      this.patchForm({ saving: true, problem: null });
+      await this.calendars.show(0, true);
+      this.patchForm({ saving: false });
+      const { calendars, calendarsFailure } = this.getSnapshot();
+      if (calendarsFailure === 'forbidden') {
+        this.giveUp();
+        return;
+      }
+      if (!isOffered(sent.calendar, calendars)) {
+        this.patchForm({ problem: listProblemOf(calendarsFailure) });
+        return;
+      }
+    }
+    await this.send(sent, true);
   };
 
   /** Makes a new event of the unconfirmed one, which may be saved as well. */
@@ -298,9 +321,12 @@ export class CalendarAddController extends Store<CalendarAddState> {
   private useCalendars(calendars: readonly GoogleCalendar[] | null): void {
     this.patch({ calendars, calendarsFailure: null });
     const { form } = this.getSnapshot();
-    const gone = form?.unconfirmed?.calendar.connectionId;
-    if (gone && calendars?.every(({ connectionId }) => connectionId !== gone)) {
-      this.giveUp();
+    if (form?.unconfirmed && !form.saving) {
+      const offered = isOffered(form.unconfirmed.calendar, calendars);
+      if (!offered) this.patchForm({ problem: 'calendarGone' });
+      else if (form.problem === 'calendarGone') {
+        this.patchForm({ problem: null });
+      }
     }
     if (form && !form.unconfirmed && !form.saving) {
       const draft = withKnownCalendar(form.draft, calendars);
@@ -346,6 +372,31 @@ function formOf(kept: SentAdd): AddForm | null {
     problem: null,
     unconfirmed: kept,
   };
+}
+
+/** A new connection is another one, also to the same Google account. */
+const isOffered = (
+  calendar: GoogleCalendar,
+  calendars: readonly GoogleCalendar[] | null
+) =>
+  calendars?.some(
+    ({ connectionId, accountEmail }) =>
+      connectionId === calendar.connectionId &&
+      accountEmail === calendar.accountEmail
+  ) ?? false;
+
+/** Why it is not known that the calendar is offered. */
+function listProblemOf(failure: CalendarFailure | null): AddProblem {
+  switch (failure) {
+    case null:
+      return 'calendarGone';
+    case 'offline':
+    case 'rateLimited':
+    case 'signInAgain':
+      return failure;
+    default:
+      return 'unavailable';
+  }
 }
 
 /** Drops a calendar that is not offered any more. The person chooses again. */

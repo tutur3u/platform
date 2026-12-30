@@ -172,6 +172,8 @@ export const viCalendar = {
   calendarAddNoCalendarBody:
     'Hãy kết nối tài khoản Google trong lịch trên tuturuuu.com rồi quay lại đây.',
   calendarAddCalendarGone: 'Lịch này không còn dùng được. Hãy chọn lịch khác.',
+  calendarAddCalendarAway:
+    'Lịch Google của sự kiện này hiện không dùng được. Có thể cần kết nối lại tài khoản của lịch trên tuturuuu.com.',
   calendarAddTextTooLong: 'Nội dung quá dài. Hãy rút ngắn lại.',
   calendarAddGoogleRefused:
     'Google không chấp nhận sự kiện này. Có thể bạn cần kết nối lại tài khoản Google trên tuturuuu.com.',

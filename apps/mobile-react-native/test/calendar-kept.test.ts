@@ -4,7 +4,7 @@ import type { TaskService } from '../src/data/task-api';
 import { AppSession } from '../src/state/app-session';
 import { calendarAddOf } from '../src/state/calendar-add-controller';
 import { accessTo, CalendarServer } from './calendar-server';
-import { FakeAuth, json } from './fakes';
+import { FakeAuth, type FakeResponse, json } from './fakes';
 import { FakeEntry } from './kept-entry';
 
 const day = { year: 2027, month: 1, day: 4 };
@@ -290,18 +290,110 @@ test('it ends in an open app after seven days, too', async () => {
   });
 });
 
-test.each([
-  ['the calendar is gone', () => (server.googleCalendars = [])],
-  [
-    'the workspace is closed to the person',
-    () =>
-      (server.rule = ({ part }) =>
-        part === 'google-events' ? json({}, 403) : null),
-  ],
-])('it ends when %s', async (_name, change) => {
+const list = (answer: FakeResponse | 'none') => {
+  server.rule = ({ part }) => {
+    if (part !== 'google-events') return null;
+    if (answer === 'none') throw new Error('no answer');
+    return answer;
+  };
+};
+
+test('it ends when the server says that the workspace is closed', async () => {
   lose = { saved: false };
   await saveNew(await start());
-  change();
+  list(json({ error: 'text' }, 403));
+  const { settled, state } = await start();
+  expect(state()).toMatchObject({
+    form: null,
+    notice: { kind: 'maybeMissing' },
+  });
+  await settled();
+  expect(entry.value).not.toContain('Review');
+});
+
+test('it ends when trying again shows that the workspace is closed', async () => {
+  lose = { saved: false };
+  await saveNew(await start());
+  list('none');
+  const { add, settled, state } = await start();
+  list(json({ error: 'text' }, 403));
+  await add.tryAgain();
+  expect(state()).toMatchObject({
+    form: null,
+    notice: { kind: 'maybeMissing' },
+  });
+  await settled();
+  expect(entry.value).not.toContain('Review');
+});
+
+test.each<[string, FakeResponse | 'none', string]>([
+  ['no answer', 'none', 'offline'],
+  ['a fault', json({}, 500), 'unavailable'],
+  ['a limit', json({}, 429), 'rateLimited'],
+  ['a sign-in problem', json({}, 401), 'signInAgain'],
+  ['a missing step', json({ code: 'MFA_REQUIRED' }, 403), 'signInAgain'],
+  ['a page in front', { status: 403, body: '<html>' }, 'unavailable'],
+  ['a missing route', json({}, 404), 'calendarGone'],
+])(
+  '%s does not end it, and nothing is sent',
+  async (_name, answer, problem) => {
+    lose = { saved: false };
+    await saveNew(await start());
+    const before = entry.value;
+    list(answer);
+    const { add, settled, state } = await start();
+    await add.tryAgain();
+    expect(state().form).toMatchObject({
+      draft: { title: 'Review' },
+      saving: false,
+      problem,
+    });
+    await settled();
+    expect(entry.value).toBe(before);
+    expect(posts()).toHaveLength(1);
+  }
+);
+
+test.each([
+  ['is missing from the list', []],
+  ['has a new connection', [{ ...work, connectionId: 'c-2' }]],
+  ['belongs to another account', [{ ...work, accountEmail: 'x@example.test' }]],
+])(
+  'when the calendar %s it is kept until the same one is back',
+  async (_name, calendars) => {
+    lose = { saved: false };
+    await saveNew(await start());
+    const before = entry.value;
+    server.googleCalendars = calendars;
+    now += 3 * DAY_MS;
+    const { add, settled, state } = await start();
+    await add.tryAgain();
+    expect(posts()).toHaveLength(1);
+    expect(state().form?.problem).toBe('calendarGone');
+    await settled();
+    expect(entry.value).toBe(before);
+
+    // Back again, it waits for the person.
+    server.googleCalendars = [work];
+    await add.show(true);
+    expect(state().form?.problem).toBeNull();
+    expect(posts()).toHaveLength(1);
+    await add.tryAgain();
+    expect(posts()[1]).toEqual(posts()[0]);
+    expect(state().notice?.kind).toBe('added');
+  }
+);
+
+test('the seven days count from the first time it was stored', async () => {
+  lose = { saved: false };
+  await saveNew(await start());
+  now += 6 * DAY_MS;
+  const { add } = await start();
+  lose = { saved: false };
+  await add.tryAgain();
+  expect(posts()).toHaveLength(2);
+  server.googleCalendars = [];
+  now += DAY_MS + 1;
   const { settled, state } = await start();
   expect(state()).toMatchObject({
     form: null,

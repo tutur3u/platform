@@ -49,6 +49,21 @@ const timeProblems: Record<DraftTimeProblem, MessageKey> = {
   endSkipped: 'calendarAddEndSkipped',
 };
 
+/** Why trying again did not help, where the person can do something about it. */
+function reasonOf(problem: AddProblem, m: ReturnType<typeof getMessages>) {
+  switch (problem) {
+    case 'calendarGone':
+      return m.calendarAddCalendarAway;
+    case 'offline':
+    case 'rateLimited':
+    case 'unavailable':
+    case 'notKept':
+      return m[refusals[problem]];
+    default:
+      return null;
+  }
+}
+
 type Question = 'leave' | 'change' | 'discard';
 
 const questions: Record<
@@ -185,13 +200,7 @@ export function EventAddPage({
           unconfirmed ? (
             <Unconfirmed
               saving={saving}
-              reason={
-                problem === 'offline' ||
-                problem === 'rateLimited' ||
-                problem === 'notKept'
-                  ? m[refusals[problem]]
-                  : null
-              }
+              reason={problem && reasonOf(problem, m)}
               locale={locale}
               onTryAgain={() => void controller.tryAgain()}
               onChange={() => setQuestion('change')}

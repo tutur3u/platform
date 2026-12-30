@@ -173,6 +173,8 @@ export const enCalendar = {
     'Connect your Google account in the calendar on tuturuuu.com, then come back.',
   calendarAddCalendarGone:
     'This calendar can no longer be used. Choose another one.',
+  calendarAddCalendarAway:
+    'The Google calendar of this event is not available right now. Its account may have to be connected again on tuturuuu.com.',
   calendarAddTextTooLong: 'The text is too long. Shorten it.',
   calendarAddGoogleRefused:
     'Google did not accept the event. Your Google account may have to be connected again on tuturuuu.com.',

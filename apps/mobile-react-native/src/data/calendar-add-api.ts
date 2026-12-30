@@ -119,6 +119,11 @@ export class CalendarAddApi implements CalendarAddService {
     if (!answer) throw new CalendarError('signInAgain');
     if (answer.status === 404) return null;
     const failure = failureOf(answer);
+    // Only the server's own answer says that the access is gone. A page is from
+    // something in front of it.
+    if (failure === 'forbidden' && !parseBody(answer.body)) {
+      throw new CalendarError('unavailable');
+    }
     if (failure) throw new CalendarError(failure);
     return calendarsOf(parseBody(answer.body));
   }
