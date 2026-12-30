@@ -244,6 +244,7 @@
 {"file":"api/v1/infrastructure/mira/global-stop/route.ts","path":"/api/v1/infrastructure/mira/global-stop","methods":[{"method":"GET","classification":"ADMIN"},{"method":"POST","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/mira/tenants/[wsId]/stop/route.ts","path":"/api/v1/infrastructure/mira/tenants/[wsId]/stop","methods":[{"method":"POST","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/mira/tenants/route.ts","path":"/api/v1/infrastructure/mira/tenants","methods":[{"method":"GET","classification":"ADMIN"}]}
+{"file":"api/v1/infrastructure/mobile-provider-login/route.ts","path":"/api/v1/infrastructure/mobile-provider-login","methods":[{"method":"GET","classification":"ADMIN"},{"method":"PUT","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/mobile-versions/route.ts","path":"/api/v1/infrastructure/mobile-versions","methods":[{"method":"GET","classification":"ADMIN"},{"method":"PUT","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/monitoring/blue-green/deployment-pin/route.ts","path":"/api/v1/infrastructure/monitoring/blue-green/deployment-pin","methods":[{"method":"POST","classification":"ADMIN"},{"method":"DELETE","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/monitoring/blue-green/deployment-revert/route.ts","path":"/api/v1/infrastructure/monitoring/blue-green/deployment-revert","methods":[{"method":"POST","classification":"ADMIN"}]}

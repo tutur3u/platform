@@ -5,15 +5,9 @@ import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { MIGRATIONS } from '../src/db/database';
 import { contract, requireContract } from '../src/service-contract';
-import { closedEngine } from './engine';
 import { notices } from './notices';
+import { runtimeFor, targets } from './service-targets';
 
-const targets = {
-  'lumen-darwin-arm64': 'bun-darwin-arm64',
-  'lumen-linux-arm64': 'bun-linux-arm64',
-  'lumen-linux-x64': 'bun-linux-x64-baseline',
-  'lumen-windows-x64.exe': 'bun-windows-x64-baseline',
-} as const;
 const name = process.argv[2] as keyof typeof targets;
 if (process.argv.length !== 3 || !Object.hasOwn(targets, name) || Bun.version !== '1.4.4') {
   throw new Error('Expected one supported service target and Bun 1.4.4');
@@ -31,7 +25,7 @@ const final = join(out, name);
 const manifest = final + '.json';
 if (existsSync(final) || existsSync(manifest)) throw new Error('Refusing to overwrite an existing program');
 const work = mkdtempSync(join(out, '.service-'));
-const apple = name === 'lumen-darwin-arm64';
+const protect = runtimeFor(name, process.platform, process.arch);
 const program = (entry: string) => ({
   entrypoints: [entry], target: 'bun', minify: true,
   define: { LUMEN_STANDALONE: 'true', 'process.env.NODE_ENV': '"production"' },
@@ -65,10 +59,9 @@ try {
     "await serviceMain().catch(serviceFailure);",
   ].join('\n'));
   let executablePath: string | undefined;
-  if (apple) {
-    if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('Use the native Apple silicon builder');
+  if (protect) {
     executablePath = join(work, 'bun');
-    writeFileSync(executablePath, closedEngine(readFileSync(process.execPath)), { mode: 0o600 });
+    writeFileSync(executablePath, protect(readFileSync(process.execPath)), { mode: 0o600 });
   }
   const outfile = join(work, name);
   const result = await Bun.build({

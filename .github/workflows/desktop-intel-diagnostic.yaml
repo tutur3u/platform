@@ -1,4 +1,4 @@
-name: Desktop Intel package pair diagnostic
+name: Desktop Intel service and package diagnostic
 on:
   pull_request:
     types: [labeled]
@@ -28,17 +28,39 @@ jobs:
           sw_vers
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
           sparse-checkout: |
             apps/desktop/app
             apps/lumen/app
-            scripts/desktop-targets/intel
+            scripts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 01f67b744e4dcb198e8fdcba5f8e54cc2fa4988b
+          path: source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /apps/desktop/app/
+            /apps/*/src/app/**/page.*
+            /apps/lumen/app/src/find/match.ts
+            /apps/lumen/app/src/domain/words.ts
+            /apps/lumen/app/src/domain/unicode.ts
+            /packages/worlds/src/
+            /packages/utils/src/app-mounts.ts
+            /packages/ui/src/components/ui/custom/satellite-workspace-section.tsx
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           architecture: x64
           package-manager-cache: false
-      - name: Compile and inspect without launching or uploading
+      - name: Compare two service builds and verify unsigned app refusal
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: bash scripts/desktop-targets/intel/diagnose.sh
+          INTEL_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          bash scripts/desktop-targets/intel/service.sh
+          bash scripts/desktop-targets/intel/beta/build.sh
+          node scripts/desktop-canary/signed-use/open.mjs hands
+          node scripts/desktop-targets/intel/beta/refusal.mjs
