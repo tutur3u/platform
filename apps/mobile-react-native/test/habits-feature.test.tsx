@@ -13,12 +13,16 @@ import { HabitsServer, OTHER, WS } from './habits-server';
 
 const workspace = { ...parseWorkspace(workspaceJson(WS)), personal: false };
 
-const page = (server: HabitsServer, locale: Locale = 'en') => {
+const page = (
+  server: HabitsServer,
+  locale: Locale = 'en',
+  personal = false
+) => {
   const clock = () => ({ now: server.now, timeZone: 'Asia/Ho_Chi_Minh' });
   return (
     <ThemeProvider mode="light" reducedMotion>
       <HabitsFeature
-        workspace={workspace}
+        workspace={{ ...workspace, personal }}
         api={server.access()}
         locale={locale}
         clock={clock}
@@ -246,6 +250,21 @@ test('creates a habit from a template', async () => {
   expect(await screen.findByText('Tea')).toBeTruthy();
   expect(screen.getByText('0 of 8 glasses today')).toBeTruthy();
 });
+
+test.each([
+  ['en', false, true, 'Changes apply to everyone in this workspace.'],
+  ['vi', false, true, 'Thay đổi áp dụng cho mọi người'],
+  ['en', true, false, 'Changes apply to everyone'],
+] as const)(
+  'editing says whom it changes (%s, personal: %s)',
+  async (locale, personal, said, words) => {
+    await render(page(twoHabits(), locale, personal));
+    await fireEvent.press(await screen.findByTestId('habit-open-water'));
+    await fireEvent.press(await screen.findByTestId('habit-detail-edit'));
+    await screen.findByTestId('habit-form-name');
+    expect(screen.queryByText(words, { exact: false }) !== null).toBe(said);
+  }
+);
 
 test('changes and archives a habit', async () => {
   const server = twoHabits();
