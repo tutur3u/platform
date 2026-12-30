@@ -20,6 +20,7 @@ import {
   calendarDescriptionText,
   calendarEventOverlapsDay,
   type CalendarDay,
+  type CalendarEvent,
   type CalendarRecurrenceRule,
   compareCalendarDays,
   compareWallDateTimes,
@@ -35,7 +36,6 @@ import {
   type WallDateTime,
   wallDateTimeInZone,
   wallToEpochPseudoMs,
-  MAX_DESCRIPTION_LENGTH,
 } from '../../logic/calendar';
 import { formatDateKey } from '../../logic/shared/zonedTime';
 import type { MonthRange } from '../../state/calendar-pages';
@@ -345,6 +345,18 @@ export const rangeHeading = (
     writeDay(addDaysToCalendarDay(end, -1), 'date', locale)
   );
 
+const readable = new WeakMap<CalendarEvent, string>();
+
+/** The description as an opened event shows it, worked out once per event. */
+function readableText(event: CalendarEvent): string | null {
+  if (!event.description) return null;
+  const known = readable.get(event);
+  if (known !== undefined) return known;
+  const text = calendarDescriptionText(event.description);
+  readable.set(event, text);
+  return text;
+}
+
 export const toSearchItems = (
   events: readonly ProjectedCalendarEvent[],
   now: WallDateTime,
@@ -354,14 +366,7 @@ export const toSearchItems = (
     if (!projected.wallStart) return [];
     const event = toEventItem(projected, now, locale);
     return {
-      // Searched as it was sent; only an opened event is made readable.
-      event: {
-        ...event,
-        description: projected.event.description?.slice(
-          0,
-          MAX_DESCRIPTION_LENGTH
-        ),
-      },
+      event: { ...event, description: readableText(projected.event) },
       dateText: event.dateLabel,
       timeText: event.timeRangeLabel,
       sortKey: wallToEpochPseudoMs(projected.wallStart),

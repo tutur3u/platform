@@ -4,6 +4,7 @@ import {
   toDayColumns,
   toDayEvents,
   toMonthDays,
+  toSearchItems,
 } from '../src/connected/calendar/calendarItems';
 import {
   type CalendarDay,
@@ -35,6 +36,22 @@ function daysOf(
       .map(({ dateKey }) => dateKey),
   };
 }
+
+test('the search gets the readable text of a description', () => {
+  const start = '2026-12-10T08:00:00Z';
+  const event = projectCalendarEvent(
+    parseCalendarEvent(
+      eventRow('x', start, '2026-12-10T09:00:00Z', {
+        description:
+          '<p>G&agrave; r&aacute;n</p><a href="https://example.test">https://example.test</a>',
+      })
+    ),
+    'UTC'
+  );
+  const now = wallDateTimeInZone(new Date(start), 'UTC');
+  const [item] = toSearchItems([event], now, 'en');
+  expect(item?.event.description).toBe('Gà rán\nhttps://example.test');
+});
 
 test('an event that ends at midnight is not in the day that begins then', () => {
   const event: [string, string] = [

@@ -452,7 +452,7 @@ test('search finds loaded events only, and says which months those are', async (
     eventRow('early', ...on('2026-12-03'), { title: 'Họp nhóm' }),
     eventRow('late', ...on('2027-01-20'), {
       title: 'Call',
-      description: 'Về cuộc họp',
+      description: '<a href="https://example.test">Về cuộc họp</a> g&agrave;',
       provider: 'google',
     }),
     eventRow('off', ...on('2026-12-31'), {
@@ -477,6 +477,13 @@ test('search finds loaded events only, and says which months those are', async (
   ).toBeOnTheScreen();
   expect(screen.queryByText('Họp kín')).toBeNull();
   expect(screen.queryByText('Họp năm')).toBeNull();
+
+  // What is searched is the text that people read.
+  await fireEvent.changeText(input, 'href');
+  expect(screen.getByTestId('calendar-search-empty')).toBeOnTheScreen();
+  await fireEvent.changeText(input, 'gà');
+  expect(screen.getByText(/^Jan 20, 2027/u)).toBeOnTheScreen();
+  await fireEvent.changeText(input, 'hop');
 
   // Back from an event the search is as it was.
   await fireEvent.press(screen.getByTestId('calendar-search-result-early'));
