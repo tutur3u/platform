@@ -18,7 +18,8 @@ const read = {
 } as const;
 const change = { forbidden: 'taskRefused', gone: 'taskRefused' } as const;
 
-const readReason = (failure: RequestFailure, locale: Locale) =>
+/** Why something about the account could not be read. */
+export const accountReadProblem = (failure: RequestFailure, locale: Locale) =>
   readProblem(failure, locale, read);
 
 /** Why a change to the account was not saved. */
@@ -49,7 +50,7 @@ export function accountGate(
   locale: Locale
 ): Omit<ScreenStateGateProps, 'children'> {
   const m = getMessages(locale);
-  const reason = failure ? readReason(failure, locale) : undefined;
+  const reason = failure ? accountReadProblem(failure, locale) : undefined;
   return {
     status: value ? 'ready' : load === 'failed' ? 'error' : 'loading',
     offline: failure === 'offline',

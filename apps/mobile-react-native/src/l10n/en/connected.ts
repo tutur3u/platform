@@ -107,5 +107,6 @@ export const enConnected = {
     'Try again in {count, plural, =1{1 hour} other{{count} hours}}.',
   accountRetryMinutes:
     'Try again in {count, plural, =1{1 minute} other{{count} minutes}}.',
+  appearanceNotKept: 'Not saved. This phone could not keep the choice.',
   connectedVersion: 'Version {version} ({build})',
 } as const;

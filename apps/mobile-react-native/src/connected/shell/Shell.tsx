@@ -16,6 +16,7 @@ import {
 import { AppListScreen } from '../../features/apps/AppListScreen';
 import { getMessages, type Locale } from '../../l10n';
 import { AccountSettingsController } from '../../state/account-settings-controller';
+import type { AppearanceStore } from '../../state/appearance-store';
 import { dateSettingsChanged } from '../../state/calendar-controller';
 import type { TasksController } from '../../state/tasks-controller';
 import { useTheme } from '../../ui';
@@ -36,6 +37,7 @@ export interface ShellProps {
   readonly user: AccountUser;
   readonly controller: TasksController;
   readonly server: ServerAccess;
+  readonly appearance: AppearanceStore;
   readonly features: readonly ConnectedFeature[];
   readonly keptData: boolean;
   readonly version: { readonly name: string; readonly build: string };
@@ -49,6 +51,7 @@ export function Shell({
   user,
   controller,
   server,
+  appearance,
   features,
   keptData,
   version,
@@ -190,6 +193,7 @@ export function Shell({
             {page === 'account' ? (
               <AccountPages
                 settings={settings}
+                appearance={appearance}
                 user={user}
                 keptData={keptData}
                 version={version}

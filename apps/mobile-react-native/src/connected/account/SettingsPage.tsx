@@ -4,20 +4,33 @@ import type { DateSettings } from '../../data/account-settings-api';
 import { TimezonePickerSheet } from '../../features/settings/TimezonePickerSheet';
 import { formatTimezoneLabel } from '../../features/settings/timezoneLogic';
 import { getMessages, type Locale } from '../../l10n';
+import type { AppearanceStore } from '../../state/appearance-store';
 import type { FirstDayOfWeekPreference } from '../../logic/shared/firstDayOfWeek';
 import type {
   Loaded,
   SaveProblem,
 } from '../../state/account-settings-controller';
-import { ListRow, Screen, ScreenStateGate, Section, useTheme } from '../../ui';
+import {
+  Banner,
+  ListRow,
+  Screen,
+  Section,
+  SkeletonRows,
+  useTheme,
+} from '../../ui';
 import { useBack } from '../shell/useBack';
 import { useReload } from '../shell/useReload';
-import { accountChangeProblem, accountGate } from './accountMessages';
-import { type Choice, ChoiceSheet } from './ChoiceSheet';
+import { accountChangeProblem, accountReadProblem } from './accountMessages';
+import { AppearanceSection } from './AppearanceSection';
+import { type Choice, ChoiceSheet, labelOf } from './ChoiceSheet';
 
-/** The settings that follow the person to every device. */
+/**
+ * The settings that follow the person to every device, and those of this
+ * phone, which need no server.
+ */
 export function SettingsPage({
   scopeKey,
+  appearance,
   dates,
   saving,
   locale,
@@ -26,6 +39,7 @@ export function SettingsPage({
   onClose,
 }: {
   readonly scopeKey: string;
+  readonly appearance: AppearanceStore;
   readonly dates: Loaded<DateSettings>;
   readonly saving: boolean;
   readonly locale: Locale;
@@ -54,7 +68,7 @@ export function SettingsPage({
     else close();
   };
 
-  const { value } = dates;
+  const { value, failure } = dates;
   const days: readonly Choice<FirstDayOfWeekPreference>[] = [
     {
       value: 'auto',
@@ -72,33 +86,48 @@ export function SettingsPage({
       onBack={onClose}
       backLabel={m.navBack}
     >
-      <ScreenStateGate {...accountGate(dates, () => void load(), locale)}>
-        {value ? (
-          <ScrollView contentContainerStyle={{ padding: theme.mobile.gutter }}>
-            <Section>
-              <ListRow
-                testID="setting-timeZone"
-                title={m.settingsTimeZoneGroup}
-                subtitle={
-                  value.timeZone === 'auto'
-                    ? m.settingsTimezoneAuto
-                    : formatTimezoneLabel(value.timeZone, { locale })
-                }
-                showChevron
-                divider
-                onPress={show('timeZone')}
-              />
-              <ListRow
-                testID="setting-firstDay"
-                title={m.settingsFirstDayOfWeek}
-                subtitle={labelOf(days, value.firstDay)}
-                showChevron
-                onPress={show('firstDay')}
-              />
-            </Section>
-          </ScrollView>
+      <ScrollView
+        contentContainerStyle={{
+          padding: theme.mobile.gutter,
+          gap: theme.space['4'],
+        }}
+      >
+        {failure ? (
+          <Banner
+            testID="settings-problem"
+            tone={failure === 'offline' ? 'offline' : 'error'}
+            title={accountReadProblem(failure, locale)}
+            actionLabel={m.commonRetry}
+            onAction={() => void load()}
+          />
         ) : null}
-      </ScreenStateGate>
+        {value ? (
+          <Section>
+            <ListRow
+              testID="setting-timeZone"
+              title={m.settingsTimeZoneGroup}
+              subtitle={
+                value.timeZone === 'auto'
+                  ? m.settingsTimezoneAuto
+                  : formatTimezoneLabel(value.timeZone, { locale })
+              }
+              showChevron
+              divider
+              onPress={show('timeZone')}
+            />
+            <ListRow
+              testID="setting-firstDay"
+              title={m.settingsFirstDayOfWeek}
+              subtitle={labelOf(days, value.firstDay)}
+              showChevron
+              onPress={show('firstDay')}
+            />
+          </Section>
+        ) : dates.load === 'loading' ? (
+          <SkeletonRows count={2} loadingLabel={m.commonLoading} />
+        ) : null}
+        <AppearanceSection appearance={appearance} locale={locale} />
+      </ScrollView>
       {value ? (
         <>
           <TimezonePickerSheet
@@ -128,6 +157,3 @@ export function SettingsPage({
     </Screen>
   );
 }
-
-const labelOf = <T extends string>(choices: readonly Choice<T>[], value: T) =>
-  choices.find((choice) => choice.value === value)?.label;

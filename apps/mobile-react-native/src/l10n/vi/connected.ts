@@ -109,5 +109,6 @@ export const viConnected = {
   accountRetryDays: 'Thử lại sau {count} ngày.',
   accountRetryHours: 'Thử lại sau {count} giờ.',
   accountRetryMinutes: 'Thử lại sau {count} phút.',
+  appearanceNotKept: 'Chưa lưu. Điện thoại này không giữ được lựa chọn.',
   connectedVersion: 'Phiên bản {version} ({build})',
 } as const;

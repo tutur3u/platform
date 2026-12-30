@@ -1,5 +1,6 @@
 import React, { useState, useSyncExternalStore } from 'react';
 import type { AccountSettingsController } from '../../state/account-settings-controller';
+import type { AppearanceStore } from '../../state/appearance-store';
 import { AccountScreen, type AccountScreenProps } from '../AccountScreen';
 import { useReload } from '../shell/useReload';
 import { ProfilePage } from './ProfilePage';
@@ -8,9 +9,11 @@ import { SettingsPage } from './SettingsPage';
 /** The account, and the pages that open from it. */
 export function AccountPages({
   settings,
+  appearance,
   ...account
 }: Omit<AccountScreenProps, 'profile' | 'onOpenProfile' | 'onOpenSettings'> & {
   readonly settings: AccountSettingsController;
+  readonly appearance: AppearanceStore;
 }) {
   const [page, setPage] = useState<'profile' | 'settings' | null>(null);
   const { profile, dates, saving } = useSyncExternalStore(
@@ -38,6 +41,7 @@ export function AccountPages({
     return (
       <SettingsPage
         scopeKey={user.id}
+        appearance={appearance}
         dates={dates}
         saving={saving}
         locale={locale}

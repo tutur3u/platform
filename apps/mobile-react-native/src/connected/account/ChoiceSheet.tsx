@@ -9,6 +9,11 @@ export interface Choice<T extends string> {
   readonly description?: string;
 }
 
+export const labelOf = <T extends string>(
+  choices: readonly Choice<T>[],
+  value: T
+) => choices.find((choice) => choice.value === value)?.label;
+
 /** Chooses one of a few values. It stays open until the choice is saved. */
 export function ChoiceSheet<T extends string>({
   visible,
