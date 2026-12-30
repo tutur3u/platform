@@ -30,6 +30,7 @@ import { clearDownloads } from './downloads.ts';
 import { accountPages } from './account-pages.ts';
 import { plannerRules } from './no-dev.ts';
 import { accountServices } from './no-val.ts';
+import { openLayout } from './home/open-layout.ts';
 import { type HomePart, startHome } from './home/start.ts';
 import { prepareComputer } from './labs/prepare-computer.ts';
 import { LabsFile, labsTable } from './labs/labs-file.ts';
@@ -336,6 +337,11 @@ function preparePages(mac: ThisMac): OwnPages | null {
     calls: createOwnCalls(
       [
         storeTable(mac),
+        rules.guard(
+          openLayout(app.getPath('userData'), mac.layoutKeys, kept, () =>
+            home?.layoutScope()
+          )
+        ),
         rules.habits(app.getPath('userData'), kept, () => labs.isOn('home')),
         saveTable({
           choose: (name, extensions) => chooseFile(appWindow, name, extensions),
@@ -350,16 +356,7 @@ function preparePages(mac: ThisMac): OwnPages | null {
           () => appWindow?.apps.isOffline() ?? false,
           () => appWindow?.apps.isHere() ?? true
         ),
-        settingsProfile(() => {
-          const apps = appWindow?.apps;
-          return (
-            !apps ||
-            kept.person() == null ||
-            apps.isHere() ||
-            apps.isOffline() ||
-            apps.isSignedIn() !== true
-          );
-        }),
+        settingsProfile(kept, () => appWindow?.apps),
         settingsTable({
           facts: () =>
             appFacts(

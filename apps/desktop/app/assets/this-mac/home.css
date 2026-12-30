@@ -1,0 +1,173 @@
+:is(.home-widgets, [data-home-widgets]) {
+  container-type: inline-size;
+  min-width: 0;
+}
+:is(.home-grid, [data-home-grid]) {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+:is(.home-grid, [data-home-grid]) > [data-widget] {
+  position: relative;
+  padding: 16px;
+  min-width: 0;
+  border-radius: 16px;
+  background: var(--card);
+  border: 1px solid var(--line, var(--border));
+  overflow-wrap: anywhere;
+}
+:is(.home-grid, [data-home-grid]) > [data-full] {
+  grid-column: 1 / -1;
+}
+:is(.home-grid, [data-home-grid]) [data-target],
+:is(.home-grid, [data-home-grid]) > [data-widget]:focus-visible {
+  border-color: var(--ring);
+  outline: var(--focus-width) solid var(--ring);
+  outline-offset: 2px;
+}
+.home-actions,
+.home-options,
+:is(.home-grid, [data-home-grid]) [data-tools]:not(:empty) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.home-actions + [role="status"] {
+  font-size: 14px;
+}
+.home-actions + [role="status"]:not([data-problem]) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.home-saved {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
+  pointer-events: none;
+}
+:is(.home-grid, [data-home-grid]) [data-widget-title] {
+  min-height: 44px;
+  gap: 6px;
+}
+:is(.home-grid, [data-home-grid]) [data-widget-title] [data-tools] {
+  display: contents;
+}
+:is(.home-grid, [data-home-grid]) [data-widget-title] .home-grip {
+  order: -1;
+  margin-right: 0;
+}
+:is(.home-grid, [data-home-grid])
+  [data-widget-title]
+  .home-action:not(.home-grip) {
+  order: 1;
+}
+:is(.home-grid, [data-home-grid]) [data-widget-title] .home-action {
+  padding-inline: 8px;
+}
+:is(.home-grid, [data-home-grid]) [data-widget-title] .home-grip + button {
+  margin-left: auto;
+}
+:is(.home-grid, [data-home-grid])[data-editing] [data-view-action] {
+  display: none;
+}
+:is(.home-grid, [data-home-grid]):not([data-editing])
+  [data-widget="recent"]:has(> [data-tools]:only-child) {
+  display: none;
+}
+:is(.home-grid, [data-home-grid])[data-editing] [data-widget-title] > span {
+  display: none;
+}
+.home-actions .home-toggle {
+  background: var(--ink, var(--foreground));
+  color: var(--page, var(--background));
+}
+.home-actions .home-toggle:enabled:hover {
+  background: var(--ink, var(--foreground));
+  opacity: 0.9;
+}
+
+.home-options {
+  position: absolute;
+  top: 50px;
+  right: 12px;
+  z-index: 5;
+  width: min(210px, 90%);
+  padding: 6px;
+  display: grid;
+  justify-content: stretch;
+  border: 1px solid var(--line, var(--border));
+  border-radius: 12px;
+  box-shadow: 0 6px 20px #0002;
+  background: var(--card);
+}
+.home-options .home-action {
+  border: none;
+  text-align: left;
+  border-radius: 8px;
+}
+.home-options[hidden] {
+  display: none;
+}
+.home-action {
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  min-height: 34px;
+  padding: 6px 12px;
+  color: inherit;
+  background: var(--card);
+  border-radius: 18px;
+  border: 1px solid var(--line, var(--border));
+  cursor: pointer;
+}
+.home-action:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.home-action:enabled:hover {
+  background: var(--soft, var(--muted));
+}
+.home-action:focus-visible {
+  outline: var(--focus-width) solid var(--ring);
+  outline-offset: 2px;
+}
+.home-grip {
+  touch-action: none;
+  margin-right: auto;
+  cursor: grab;
+  font-weight: 600;
+}
+.home-corner {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  touch-action: none;
+  cursor: ew-resize;
+  background: transparent;
+  border: none;
+}
+
+@container (width < 720px) {
+  :is(.home-grid, [data-home-grid]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :is(.home-grid, [data-home-grid]) [data-resize] {
+    display: none;
+  }
+}

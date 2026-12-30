@@ -25,7 +25,9 @@ export type InTurn = <Answer>(
 export function accountTurns(
   { person: ask, isOffline, clock = Date.now }: TurnsHost,
   /** Far more than anybody clicks, but an end to a script gone wild. */
-  rate: { most: number; within: number }
+  rate: { most: number; within: number },
+  /** Only for independent reads. accountWeb still serializes sign-in renewal. */
+  mode: 'serial' | 'independent-reads' = 'serial'
 ): InTurn {
   let recent: number[] = [];
   let last: Promise<unknown> = Promise.resolve();
@@ -46,6 +48,7 @@ export function accountTurns(
       if (answer === null || after?.person !== person) return null;
       return { person, answer };
     };
+    if (mode === 'independent-reads') return turn();
     const mine = last.then(turn, turn);
     last = mine.catch(() => {});
     return mine;

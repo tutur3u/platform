@@ -8,7 +8,9 @@ import {
   View,
   type WebContentsView,
 } from 'electron';
+import { localLayout } from '../home/layout.ts';
 import { exportBox, importBox } from './copy-dialogs.ts';
+import { whichCopy, whyNotImported } from './copy-pages.ts';
 import type { AppId } from '../../shared/apps/list.ts';
 import { whileOpen } from '../lock/state.ts';
 import { whileHere } from '../still-here.ts';
@@ -27,7 +29,6 @@ import { hitOf, OneHit } from './hit.ts';
 import { BadFile, type Choices, type Counts, type Incoming } from './import.ts';
 import { type MessageText, messageText } from './message-text.ts';
 import {
-  copies,
   importCheck,
   importFull,
   message,
@@ -58,6 +59,7 @@ export class Desk {
   readonly #page: OwnPage;
   #message: MessagePage | null = null;
   #screen: Screen = 'home';
+  #navigation = 0;
   /** A page the person asked for. It comes before anything else. */
   #asked: Shown | null = null;
   /** What the search found and the page has not opened yet. */
@@ -83,7 +85,13 @@ export class Desk {
     this.#t = messageText(options.language);
     this.#boxes = new Boxes(options.window, this.#t);
     const { mac, notes, isSignedIn } = options;
+    const layout = localLayout(app.getPath('userData'), mac.layoutKeys);
     const call = createCalls(mac, {
+      layout: async (name, value, current) => {
+        if (this.#screen !== 'home') return { ok: false, why: 'failed' };
+        // A local navigation can hide this page while the same document saves.
+        return layout(name, value, () => current() && !this.#closed);
+      },
       state: () => ({
         signedIn: isSignedIn(),
         screen: this.#screen,
@@ -91,6 +99,7 @@ export class Desk {
         ...this.#hit.take(),
       }),
       show: (screen) => {
+        this.#navigation++;
         this.#screen = screen;
         this.#hit.take();
         options.changed();
@@ -178,6 +187,16 @@ export class Desk {
 
   /** The bar or the menu asks for a screen. */
   show(screen: Screen, entry?: string): void {
+    const turn = ++this.#navigation;
+    const save = this.#page.layoutSave();
+    if (save && this.#screen === 'home' && screen !== 'home') {
+      void save.then((saved) => {
+        if (this.#closed || this.#navigation !== turn) return;
+        if (saved) this.show(screen, entry);
+        else this.#options.changed();
+      });
+      return;
+    }
     this.#hit.keep(hitOf(this.#options.mac.store, screen, entry));
     this.#screen = screen;
     this.#asked = null;
@@ -514,28 +533,12 @@ export class Desk {
 
   /** Null: there may be copies, but nobody can see them now. */
   #askWhichCopy(found: Earlier[] | null): void {
-    const t = this.#t;
-    const earlier = found ?? [];
-    const some = earlier.length > 0;
-    // A file that can't be opened is kept, but this list doesn't show it.
-    const kept = this.#options.mac.store ? t.goBackKept : t.goBackKeptOnly;
+    const isOpen = this.#options.mac.store !== null;
     this.#ask({
-      body: message(
-        'book',
-        t.goBackTitle,
-        [
-          some
-            ? `${t.goBackText} ${kept}`
-            : found
-              ? t.goBackNone
-              : t.goBackLocked,
-        ],
-        copies(earlier, this.#said()),
-        [some ? ['cancel', t.cancel] : ['cancel', t.close, 'main']]
-      ),
+      body: whichCopy(this.#said(), found, isOpen),
       actions: {
         copy: (index) => {
-          const copy = earlier[index];
+          const copy = found?.[index];
           return copy && this.#use(copy);
         },
         cancel: () => this.#back(),
@@ -606,14 +609,8 @@ export class Desk {
   }
 
   async #notImported(error: unknown): Promise<void> {
-    const { importFailed, importBad, importError } = this.#t;
-    const why =
-      error instanceof BadFile
-        ? importBad[error.why]
-        : error instanceof StoreFull
-          ? importBad['too-large']
-          : importError;
-    await this.#boxes.tell(importFailed, why, 'error');
+    const why = whyNotImported(error, this.#t);
+    await this.#boxes.tell(this.#t.importFailed, why, 'error');
   }
 
   #help(title: string, texts: string[], restarts = false): void {

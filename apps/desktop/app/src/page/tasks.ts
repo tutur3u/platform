@@ -140,6 +140,19 @@ export class AddTask {
     );
   }
 
+  /** An explicit discard on Home must also drop the hidden fields and any failed-save action. */
+  discardDraft(): boolean {
+    if (this.#adding) return false;
+    this.#name.value = '';
+    this.#due.value = '';
+    this.#chosen = null;
+    this.#priority = '';
+    this.#hideMore();
+    this.#message.replaceChildren();
+    this.#message.hidden = true;
+    return true;
+  }
+
   /** True when nothing is left to add. */
   async add(): Promise<boolean> {
     const name = this.#name.value;
@@ -177,11 +190,7 @@ export class AddTask {
       this.#message.replaceChildren(notSaved(t, answer.why, () => name, again));
       return false;
     }
-    this.#name.value = '';
-    this.#due.value = '';
-    this.#chosen = null;
-    this.#priority = '';
-    this.#hideMore();
+    this.discardDraft();
     this.#added();
     return true;
   }

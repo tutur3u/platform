@@ -43,6 +43,8 @@ export type HomePart<Row> =
     };
 
 export type HomeState = {
+  /** Random per visit. Invalid after lock, workspace change or account change. */
+  layoutSession: string;
   /** Empty when it isn't known. */
   person: string;
   workspace: string;

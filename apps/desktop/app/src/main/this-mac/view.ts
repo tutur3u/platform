@@ -7,7 +7,7 @@ import {
   WebContentsView,
 } from 'electron';
 import type { Language } from '../../page/dates.ts';
-import { isLocked, whenOpen } from '../lock/state.ts';
+import { isLocked, lockTurn, whenOpen } from '../lock/state.ts';
 import { PAGES_SCHEME } from '../pages/files.ts';
 import type { Answer } from './calls.ts';
 import type { SideLists } from '../side/lists.ts';
@@ -143,6 +143,7 @@ export type OwnPage = {
   again(change?: Promise<unknown>): void;
   /** False if something in it could not be saved. */
   save(updating?: boolean): Promise<boolean>;
+  layoutSave(): Promise<boolean> | null;
 };
 
 /** Home, Tasks and Calendar. */
@@ -170,19 +171,40 @@ export function createPageView(
   contents.on('did-navigate', () => {
     heard = {};
   });
+  let layoutSave: Promise<boolean> | null = null;
   contents.ipc.handle(
     'this-mac:call',
     async (event, name: unknown, value: unknown): Promise<Answer> => {
       const from = heard;
+      const turn = lockTurn();
       if (!from || !isOwn(contents, event)) return { ok: false, why: 'failed' };
-      // While the app is locked, nothing is read and nothing comes back.
-      await whenOpen();
-      await changing;
-      // A save that has begun before the lock is refused, and the text stays.
-      const mayWrite = () => !isLocked() && heard === from;
-      const answer = await call(name, value, mayWrite);
-      await whenOpen();
-      return answer;
+      const writing = name === 'customizeHome';
+      if (writing && layoutSave) return { ok: false, why: 'failed' };
+      const answerWhenOpen = async (): Promise<Answer> => {
+        // While the app is locked, nothing is read and nothing comes back.
+        await whenOpen();
+        await changing;
+        // A save that has begun before the lock is refused, and the text stays.
+        const layout = name === 'customizeHome' || name === 'homeLayout';
+        const mayWrite = () =>
+          !isLocked() && heard === from && (!layout || turn === lockTurn());
+        const answer = await call(name, value, mayWrite);
+        await whenOpen();
+        if (layout && !mayWrite()) return { ok: false, why: 'failed' };
+        return answer;
+      };
+      const result = answerWhenOpen();
+      if (writing) {
+        layoutSave = result
+          .then(
+            (answer) => answer.ok,
+            () => false
+          )
+          .finally(() => {
+            layoutSave = null;
+          });
+      }
+      return result;
     }
   );
   let loaded = false;
@@ -216,6 +238,7 @@ export function createPageView(
   return {
     view,
     changed,
+    layoutSave: () => layoutSave,
     ready: () =>
       loaded &&
       !contents.isDestroyed() &&

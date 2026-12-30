@@ -50,7 +50,7 @@ export type Target =
 
 export type HomeHost = {
   source: HomeSource;
-  changed(): void;
+  changed(scopeChanged?: boolean): void;
   /** False in offline mode, and while the person has chosen this Mac. */
   mayAsk(): boolean;
   /** Home is in front. Otherwise it asks for nothing new by itself. */
@@ -124,6 +124,18 @@ export class Home {
   readonly #clock: () => number;
   readonly #stopLockNews: () => void;
   readonly #timer: NodeJS.Timeout;
+  #session = randomUUID();
+  get layoutScope() {
+    const now = this.#now();
+    return now && !this.#isClosed
+      ? {
+          person: now.person,
+          workspace: now.library.id,
+          session: this.#session,
+        }
+      : null;
+  }
+
   #person: string | null = null;
   #library: Library | null = null;
   /** The sign-in is changing. Until it has settled, nobody is known. */
@@ -159,6 +171,7 @@ export class Home {
     const { library, kept } = now;
     const isToday = kept.day === dayOf(this.#clock());
     return {
+      layoutSession: this.#session,
       person: this.#host.name(),
       workspace: library.name,
       agenda: shown(
@@ -214,9 +227,10 @@ export class Home {
     const isOther = library?.id !== this.#library?.id;
     this.#library = library;
     if (!isOther) return;
+    this.#session = randomUUID();
     this.#stop();
     this.#keys.clear();
-    this.#host.changed();
+    this.#host.changed(true);
     void this.look();
   }
 
@@ -249,7 +263,7 @@ export class Home {
     const ask = { person, library, stop: stop.signal, mayRenew, isCurrent };
     const { source } = this.#host;
     const { tasks } = source;
-    /** One after another. False once the answers are for nobody. */
+    /** Publish each part as soon as it arrives and only while it belongs here. */
     const part = async <Row>(
       run: () => Promise<Part<Row>>,
       before: Part<Row>,
@@ -273,15 +287,15 @@ export class Home {
     const day = dayOf(this.#clock());
     if (kept.day !== day) kept.events = LOADING;
     kept.day = day;
-    const isOn =
-      (await part(
+    const results = await Promise.all([
+      part(
         async () => known(await source.events(ask)),
         kept.events,
         (next) => (kept.events = next)
-      )) &&
-      (!tasks ||
+      ),
+      !tasks ||
         this.#clock() < kept.tasksRestTill ||
-        (await part(
+        part(
           async () => {
             const found = await tasks.list(ask).catch((error) => {
               if (!(error instanceof TooLarge)) throw error;
@@ -296,12 +310,14 @@ export class Home {
           },
           kept.tasks,
           (next) => (kept.tasks = next)
-        ))) &&
-      (await part(
+        ),
+      part(
         async () => known(await source.chats(ask)),
         kept.chats,
         (next) => (kept.chats = next)
-      ));
+      ),
+    ]);
+    const isOn = results.every(Boolean);
     if (this.#round !== round) return;
     this.#round = null;
     // Somebody came while Home was asking by itself.
@@ -443,10 +459,11 @@ export class Home {
 
   /** Nothing of this person is left. */
   #forget(): void {
+    this.#session = randomUUID();
     this.#stop();
     this.#kept.clear();
     this.#keys.clear();
     for (const run of [...this.#onForget]) run();
-    this.#host.changed();
+    this.#host.changed(true);
   }
 }

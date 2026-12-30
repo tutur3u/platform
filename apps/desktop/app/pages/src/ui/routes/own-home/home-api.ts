@@ -5,10 +5,10 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { toast } from '@tuturuuu/ui/sonner';
-import { useEffect } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import type { HomeState } from '../../../../../src/shared/home';
 import { useI18n } from '../../i18n';
-import { call, onChange } from '../../this-mac';
+import { call, onChange, onClear } from '../../this-mac';
 
 /** A row of what Home shows, or a place that it leads to. */
 export type Way =
@@ -32,15 +32,29 @@ export const homeQuery = queryOptions({
 /** Undefined until the first answer. Null: there is nobody to show it to. */
 export function useHome(): HomeState | null | undefined {
   const client = useQueryClient();
-  const { data, isError } = useQuery(homeQuery);
-  useEffect(() => {
-    const stop = onChange(() => void client.invalidateQueries(homeQuery));
+  const [epoch, reset] = useState(0);
+  const [waiting, wait] = useState(false);
+  const { data, isError } = useQuery({
+    ...homeQuery, queryKey: [...homeQuery.queryKey, String(epoch)],
+    enabled: !waiting, gcTime: 0,
+  });
+  useLayoutEffect(() => {
+    const clear = onClear(() => {
+      wait(true);
+      reset(previous => previous + 1);
+      void client.cancelQueries({ queryKey: homeQuery.queryKey });
+      client.removeQueries({ queryKey: homeQuery.queryKey });
+    });
+    const stop = onChange(() => {
+      wait(false);
+      void client.invalidateQueries({ queryKey: homeQuery.queryKey });
+    });
     // The app asks the account at most once a minute, whoever asks for it.
     void call('home.refresh');
-    return stop;
+    return () => { clear(); stop(); };
   }, [client]);
   // The app has refused, so what was known before doesn't count any more.
-  return isError ? null : data;
+  return waiting ? undefined : isError ? null : data;
 }
 
 /** Opens a row or a place, and says so if that did not work. */

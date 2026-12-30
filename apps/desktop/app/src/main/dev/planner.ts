@@ -37,6 +37,8 @@ export type PlannerRules = {
     account: Parameters<typeof habitsTable>[2],
     homeOn: () => boolean
   ): OwnTable;
+  /** Asks these rules before each call of a table that keeps its own file. */
+  guard(table: OwnTable): OwnTable;
   /** Says once what the data of this app is for, in the new window. */
   introduce(window: BaseWindow): void;
 };
@@ -92,9 +94,9 @@ const isDevNow = (): boolean =>
   });
 
 /**
- * One answer about the app decides for the planner, Habits and the key, and
- * the storage is looked at anew before each step. If anything is not right, all
- * of them stay closed. Nothing here ever turns to the macOS Keychain.
+ * One answer about the app decides for the planner, Habits, Home and the key,
+ * and the storage is looked at anew before each step. If anything is not right,
+ * all of them stay closed. Nothing here ever turns to the macOS Keychain.
  */
 export function plannerRules(usual: Usual): PlannerRules {
   const inFolder = (name: string) => join(app.getPath('userData'), name);
@@ -122,20 +124,20 @@ export function plannerRules(usual: Usual): PlannerRules {
     decryptStringAsync: async (sealed) =>
       (await keyFile()).decryptStringAsync(sealed),
   };
+  const guard = (table: OwnTable): OwnTable => ({
+    ...table,
+    run: async (...given) =>
+      (await refused()) === null
+        ? table.run(...given)
+        : { ok: false, why: 'failed' },
+  });
   return {
     refused,
     keychain,
     places: (root) => new DevPlaces(root, check),
-    habits(folder, account, homeOn) {
-      const table = habitsTable(folder, keychain, account, homeOn);
-      return {
-        ...table,
-        run: async (...given) =>
-          (await refused()) === null
-            ? table.run(...given)
-            : { ok: false, why: 'failed' },
-      };
-    },
+    habits: (folder, account, homeOn) =>
+      guard(habitsTable(folder, keychain, account, homeOn)),
+    guard,
     introduce(window) {
       const noted = inFolder('dev-introduced');
       if (!isDevNow() || isThere(noted)) return;

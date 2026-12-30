@@ -1,3 +1,11 @@
+import { editor } from '../shared/home-editor.ts';
+import {
+  localCards,
+  spans,
+  type Card,
+  type Layout,
+  type LayoutSnapshot,
+} from '../shared/home-layout.ts';
 import { watchDraft } from './draft.ts';
 import type { PageState } from '../main/this-mac/calls.ts';
 import { isWhole } from './agenda.ts';
@@ -109,12 +117,113 @@ export class Home implements View {
   readonly #top: HTMLElement;
   readonly #below: HTMLElement;
   #round = 0;
+  readonly #toolbar = h('div', null);
+  readonly #grid = h('div', { class: 'home-grid' });
+  readonly #tiles = new Map<Card, HTMLElement>();
+  #editor?: ReturnType<typeof editor>;
+  #loading = false;
+
+  async #layout() {
+    if (this.#editor || this.#loading) return;
+    this.#loading = true;
+    const result = await ask('homeLayout');
+    this.#loading = false;
+    const { t, language } = this.#page;
+    if (!result.ok) {
+      this.#toolbar.replaceChildren(
+        button(
+          language === 'vi' ? 'Thử lại' : 'Try again',
+          () => void this.#layout()
+        )
+      );
+      return;
+    }
+    const initial = result.value as LayoutSnapshot & { layout: Layout };
+    const tasks = this.#tiles.get('tasks')!;
+    const hasTasks = (layout: Layout) =>
+      layout.some((item) => item.id === 'tasks');
+    const show = (layout: Layout) => {
+      // A conflicting persisted layout can hide Tasks while a draft is open.
+      // Keep the original form, including the list, error and copy action.
+      if (hasTasks(layout)) this.#tasks.before(this.#add.root);
+      else if (!this.#add.canUpdate()) this.#grid.before(this.#add.root);
+      const full = spans(layout);
+      const tiles = layout.map(({ id }) => {
+        const tile = this.#tiles.get(id)!;
+        tile.toggleAttribute('data-full', full.has(id));
+        return tile;
+      });
+      this.#grid.replaceChildren(...tiles);
+    };
+    show(initial.layout);
+    this.#editor = editor(
+      {
+        language,
+        grid: this.#grid,
+        toolbar: this.#toolbar,
+        labels: { calendar: t.today, tasks: t.openTasks },
+        show,
+        beforeChange: (next) => {
+          if (hasTasks(next) || this.#add.canUpdate()) return null;
+          this.#add.focus();
+          return language === 'vi'
+            ? 'Hãy lưu hoặc xóa bản nháp trước khi ẩn Việc cần làm.'
+            : 'Save or clear your draft before hiding Tasks.';
+        },
+        read: async () => {
+          const answer = await ask('homeLayout');
+          return answer.ok ? (answer.value as LayoutSnapshot) : null;
+        },
+        save: async (layout, revision) => {
+          tasks.inert = !hasTasks(layout);
+          try {
+            const answer = await ask('customizeHome', { layout, revision });
+            return answer.ok ? (answer.value as LayoutSnapshot) : null;
+          } finally {
+            tasks.inert = false;
+          }
+        },
+      },
+      initial
+    );
+  }
 
   constructor(page: Page, undo: Undo) {
     this.#page = page;
     this.#undo = undo;
     const { t } = page;
-    this.#add = new AddTask(page, () => void this.refresh());
+    const finishDraft = () => {
+      discard.hidden = true;
+      if (this.#add.root.parentElement !== this.#tasks.parentElement)
+        this.#tasks.before(this.#add.root);
+    };
+    const discard = button(
+      t.discard,
+      () => {
+        if (!this.#add.discardDraft()) return;
+        finishDraft();
+        if (this.#add.root.isConnected) this.#add.focus();
+        else
+          this.#toolbar
+            .querySelector<HTMLButtonElement>('.home-toggle')
+            ?.focus();
+      },
+      { kind: 'plain', hidden: true }
+    );
+    this.#add = new AddTask(page, () => {
+      finishDraft();
+      void this.refresh();
+    });
+    this.#add.root.append(discard);
+    this.#add.root.addEventListener('input', () => {
+      discard.hidden =
+        this.#add.canUpdate() &&
+        !this.#add.root.querySelector('[role="alert"]');
+      if (discard.hidden && this.#add.root.parentElement === this.#columns) {
+        finishDraft();
+        this.#toolbar.querySelector<HTMLButtonElement>('.home-toggle')?.focus();
+      }
+    });
     this.#below = undo.place('home');
     this.#top = h(
       'header',
@@ -127,9 +236,7 @@ export class Home implements View {
       name: 'plus',
     });
     const all = button(t.allOpen, () => page.go('tasks'), { kind: 'plain' });
-    this.#columns = h(
-      'div',
-      { class: 'columns' },
+    const sections = [
       h(
         'section',
         null,
@@ -142,7 +249,26 @@ export class Home implements View {
         h('div', { class: 'head' }, h('h2', null, t.openTasks), all),
         this.#add.root,
         this.#tasks
-      )
+      ),
+    ];
+    localCards.forEach((id, index) => {
+      const section = sections[index]!;
+      section.dataset.widget = id;
+      section.setAttribute(
+        'aria-label',
+        id === 'calendar' ? t.today : t.openTasks
+      );
+      const head = section.querySelector<HTMLElement>('.head')!;
+      head.dataset.widgetTitle = '';
+      head.querySelector('button')?.setAttribute('data-view-action', '');
+      head.prepend(h('div', { 'data-tools': '' }));
+      this.#tiles.set(id, section);
+    });
+    this.#columns = h(
+      'div',
+      { class: 'home-widgets' },
+      this.#toolbar,
+      this.#grid
     );
     this.#find = new Find(page, (isOn) => {
       this.#columns.hidden = isOn;
@@ -163,10 +289,15 @@ export class Home implements View {
   }
 
   canUpdate(): boolean {
-    return this.#add.canUpdate();
+    return !this.#editor?.saving() && this.#add.canUpdate();
+  }
+
+  async settled(): Promise<boolean> {
+    return this.#editor?.settled() ?? true;
   }
 
   async save(): Promise<boolean> {
+    if (!(await this.settled())) return false;
     const saved = await this.#add.add();
     // What could not be saved must be seen, not hidden behind the results.
     if (!saved) this.#find.clear();
@@ -180,6 +311,7 @@ export class Home implements View {
   }
 
   async refresh(): Promise<void> {
+    void this.#layout();
     void this.#find.refresh();
     this.#round++;
     const current = watchDraft(
@@ -195,22 +327,24 @@ export class Home implements View {
       h('h1', null, hello),
       h('span', { class: 'quiet' }, longDate(now, language, now))
     );
-    const [events, tasks, lists] = await Promise.all([
-      read<ListedEvent[]>(
-        'events',
-        {
-          from: today.getTime(),
-          to: dayOf(now, 1).getTime(),
-          first: isoDate(today),
-          last: isoDate(today),
-        },
-        []
-      ),
+    void read<ListedEvent[]>(
+      'events',
+      {
+        from: today.getTime(),
+        to: dayOf(now, 1).getTime(),
+        first: isoDate(today),
+        last: isoDate(today),
+      },
+      []
+    ).then((events) => {
+      if (current()) this.#drawAgenda(events, today);
+    });
+    const tasksAndLists = Promise.all([
       read<ListedTask[]>('tasks', { show: 'open' }, []),
       read<ListRow[]>('lists', {}, []),
     ]);
+    const [tasks, lists] = await tasksAndLists;
     if (!current()) return;
-    this.#drawAgenda(events, today);
     this.#add.update(lists, null);
     const tick = async (task: ListedTask, done: boolean) => {
       const { id, name } = task;

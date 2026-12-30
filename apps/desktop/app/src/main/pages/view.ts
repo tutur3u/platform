@@ -344,15 +344,31 @@ export function createPagesView(options: {
 
   /** A press of the mouse or of Enter or Space. It opens one thing at most. */
   let click = 0;
+  // A direction key may move a widget, never open anything else.
+  let homeMove: { time: number; route: AbortController; turn: number } | null =
+    null;
   let isBehind = false;
   contents.on('before-mouse-event', (_event, { type }) => {
     if (isBehind) return;
-    if (type === 'mouseDown') click = Date.now();
+    if (type === 'mouseDown') {
+      homeMove = null;
+      click = Date.now();
+    }
     // Someone may have held it down for a while.
     else if (type === 'mouseUp' && click) click = Date.now();
   });
   contents.on('before-input-event', (_event, { type, key, isAutoRepeat }) => {
-    if (isBehind || type !== 'keyDown' || isAutoRepeat) return;
+    if (isBehind || type !== 'keyDown') return;
+    homeMove = null;
+    if (isAutoRepeat) return;
+    if (
+      !isLocked() &&
+      page?.app === 'home' &&
+      ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(key)
+    ) {
+      click = 0;
+      homeMove = { time: Date.now(), route, turn: lockTurn() };
+    }
     if (key === 'Enter' || key === ' ') click = Date.now();
   });
   const wasClicked = () => {
@@ -411,7 +427,19 @@ export function createPagesView(options: {
         }
       }
       const answer = await options.own(name, value, {
-        wasClicked,
+        wasClicked: () => {
+          const move = homeMove;
+          homeMove = null;
+          return (
+            wasClicked() ||
+            (name === 'home.customize' &&
+              at === 'home' &&
+              !!move &&
+              move.route === route &&
+              move.turn === lockTurn() &&
+              Date.now() - move.time <= CLICK_MS)
+          );
+        },
         isBehind: () => isBehind,
         view: kind,
         page: caller,
@@ -545,6 +573,7 @@ export function createPagesView(options: {
     },
     setBehind(is) {
       isBehind = is;
+      homeMove = null;
       click = 0;
     },
     back() {

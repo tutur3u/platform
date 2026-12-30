@@ -10,8 +10,9 @@ import {
 
 const folder = (path: string) => new URL(`../${path}`, import.meta.url);
 const get = (address: string, body = '') => answer(address, 'en', () => body);
-/** Its own files, and the two about the sidebar that all pages share. */
-const FROM_HERE = /^(?:\.\/[a-z]+|\.\.\/shared\/side\/(?:list|plain))\.ts$/;
+/** Its own files, and the named shared sidebar and layout modules. */
+const FROM_HERE =
+  /^(?:\.\/[a-z]+|\.\.\/shared\/(?:side\/(?:list|plain)|home-(?:layout|editor)))\.ts$/;
 
 test('the page gets every module it has, and nothing beside them', async () => {
   const pages = readdirSync(folder('src/page')).map((name) =>
@@ -28,6 +29,11 @@ test('the page gets every module it has, and nothing beside them', async () => {
     const loaded = source.replace(/^import type [^;]*;/gm, '');
     for (const [, wanted = ''] of loaded.matchAll(/(?:from|import) '(.*?)'/g))
       assert.match(wanted, FROM_HERE, `${name} loads ${wanted}`);
+  }
+  for (const name of ['home-layout', 'home-editor']) {
+    const source = readFileSync(folder(`src/shared/${name}.ts`), 'utf8');
+    for (const [, wanted] of source.matchAll(/(?:from|import) '(.*?)'/g))
+      assert.equal(wanted, './home-layout.ts');
   }
   for (const path of [
     'main.js',

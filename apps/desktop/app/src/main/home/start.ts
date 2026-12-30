@@ -25,6 +25,7 @@ export type HomeInWindow = {
 };
 export type HomePart = HomeInWindow & {
   table: OwnTable;
+  layoutScope(): Home['layoutScope'];
   /** The switches in Labs may stand in another way now. */
   turned(): void;
 };
@@ -55,15 +56,17 @@ export function startHome(
     const isOffline = () => now().window?.apps.isOffline() ?? false;
     const inTurn = accountTurns(
       { person: async () => identityOf(await read()), isOffline },
-      { most: 30, within: 60_000 }
+      { most: 30, within: 60_000 },
+      'independent-reads'
     );
     const libraries = openLibraries();
     let isOver = false;
     const home = new Home({
       source: homeSource(accountWeb(web, isOffline), inTurn),
-      changed() {
+      changed(scopeChanged) {
         const { pages } = now();
-        if (pages?.item === 'home') pages.changed();
+        if (pages?.item === 'home')
+          pages.changed(scopeChanged ? 'account' : undefined);
       },
       // With this Mac chosen, or no window, the account hears nothing.
       mayAsk: () => !isOffline() && now().window?.apps.isHere() === false,
@@ -135,6 +138,7 @@ export function startHome(
   turned();
   return {
     ...{ isOn, turned },
+    layoutScope: () => part?.home.layoutScope ?? null,
     table: homeTable(
       () => part?.home ?? null,
       open,

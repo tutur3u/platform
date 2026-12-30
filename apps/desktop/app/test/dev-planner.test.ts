@@ -24,6 +24,7 @@ const { askUnsigned, isDev, plannerRules } =
 const { plannerRules: others } = await import('../src/main/no-dev.ts');
 const { refusal } = await import('../src/main/this-mac/gate.ts');
 const { ThisMac } = await import('../src/main/this-mac/this-mac.ts');
+const { layoutTable } = await import('../src/main/home/layout.ts');
 
 const usual = {
   refused: (ask?: typeof run): Promise<Refusal | null> =>
@@ -40,7 +41,9 @@ const usual = {
   keychain: safeStorage as Required<typeof safeStorage>,
 };
 
-/** The planner and Habits, wired as in `main.ts`. */
+const LAYOUT = [{ id: 'tasks', wide: true }];
+
+/** The planner, Habits and the layout of Home, wired as in `main.ts`. */
 function start(t: TestContext, folder: string, make = plannerRules) {
   const rules = make(usual);
   const planner = new ThisMac({
@@ -60,16 +63,27 @@ function start(t: TestContext, folder: string, make = plannerRules) {
       ok: boolean;
       value: { revision: string };
     }>;
-  return { rules, planner, habits };
+  const scope = { person: 'A', workspace: 'W', session: 'S' };
+  const layouts = rules.guard(layoutTable(folder, rules.keychain, () => scope));
+  const home = async (name: string, value: object = {}) =>
+    layouts.run(
+      name,
+      { session: scope.session, ...value },
+      () => true,
+      {} as never
+    ) as Promise<{ ok: boolean; value: { layout: unknown } }>;
+  return { rules, planner, habits, home };
 }
-/** One task and one habit, both made up. */
-async function use({ planner, habits }: ReturnType<typeof start>) {
+/** One task, one habit and one layout, all made up. */
+async function use({ planner, habits, home }: ReturnType<typeof start>) {
   const store = await planner.storeToWrite();
   store.add('task', task(store.lists()[0]?.id ?? '', 'Made up'));
   const { value } = await habits('habits.read');
   const action = { type: 'create', name: 'Read', kind: 'check', goal: 1 };
   const { revision } = value;
   assert.ok((await habits('habits.change', { revision, action })).ok);
+  const chosen = { revision: 'new', layout: LAYOUT };
+  assert.ok((await home('home.customize', chosen)).ok);
 }
 
 test('any other name or folder closes the exception', (t) => {
@@ -134,6 +148,7 @@ test('Dev opens its own empty planner without the Keychain', async (t) => {
   );
   const read = await again.habits('habits.read');
   assert.match(JSON.stringify(read), /"Read"/);
+  assert.deepEqual((await again.home('home.layout')).value.layout, LAYOUT);
 
   const key = statSync(join(folder, 'dev-planner-key'));
   assert.equal(key.mode & 0o777, 0o600);
@@ -198,6 +213,7 @@ test('the app has to be whole and sealed as Dev', async (t) => {
     const calls: ((app: ReturnType<typeof start>) => Promise<unknown>)[] = [
       ({ habits }) => habits('habits.read'),
       ({ habits }) => habits('home.cards'),
+      ({ home }) => home('home.layout'),
       ({ rules }) => rules.keychain.encryptStringAsync('x'),
       ({ rules }) => rules.keychain.decryptStringAsync(Buffer.from('x')),
       async ({ rules }) => rules.places(join(folder, 'This Mac')).which(),
@@ -231,6 +247,8 @@ test('a link closes them under each name the disk takes for theirs', async (t) =
     'habits-1a',
     'Habits-1A',
     'habit\u017f-1a',
+    'home-layout-1a',
+    'Home-Layout-1A',
   ]) {
     assert.equal(await start(t, folder).rules.refused(), null);
     link(name);
@@ -253,10 +271,11 @@ test('a link anywhere in it closes the planner and Habits', async (t) => {
   fs.cpSync(folder, other, { recursive: true });
   const before = snapshot(other);
   const all = readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter(
-    (name) => /^(?:This Mac|habits-)/.test(name)
+    (name) => /^(?:This Mac|habits-|home-layout-)/.test(name)
   );
   assert.ok(all.some((name) => name.endsWith('mac.db')));
   assert.ok(all.some((name) => name.startsWith('habits-')));
+  assert.ok(all.some((name) => name.startsWith('home-layout-')));
 
   const ways: [string, (name: string) => void][] = [
     ['', () => {}],
@@ -283,12 +302,13 @@ test('a link anywhere in it closes the planner and Habits', async (t) => {
     link(join(other, name));
     const late = start(t, folder);
     const done = watchFiles(t, folder);
-    for (const { planner, habits, rules } of [early, late]) {
+    for (const { planner, habits, home, rules } of [early, late]) {
       const { is } = await planner.situation();
       assert.notEqual(is, 'ready', name);
       await assert.rejects(planner.storeToWrite(), name);
       assert.equal(planner.store, null);
       assert.equal((await habits('habits.read')).ok, false, name);
+      assert.equal((await home('home.layout')).ok, false, name);
       const places = rules.places(join(folder, 'This Mac'));
       for (const step of [
         () => places.which(),
@@ -313,9 +333,10 @@ test('a link anywhere in it closes the planner and Habits', async (t) => {
   // The folder of the app itself, too.
   renameSync(folder, `${folder} old`);
   symlinkSync(other, folder);
-  const { rules, habits } = start(t, folder);
+  const { rules, habits, home } = start(t, folder);
   assert.equal(await rules.refused(), 'signature');
   assert.equal((await habits('habits.read')).ok, false);
+  assert.equal((await home('home.layout')).ok, false);
   assert.deepEqual(snapshot(other), before);
 });
 
@@ -326,13 +347,14 @@ test('in another folder Dev never falls back to the Keychain', async (t) => {
   writeFileSync(join(other, 'habits-x'), 'not Dev');
   const before = snapshot(other);
   paths.userData = other;
-  const { rules, planner, habits } = start(t, other);
+  const { rules, planner, habits, home } = start(t, other);
   assert.deepEqual(await planner.situation(), {
     is: 'closed',
     why: 'signature',
   });
   await assert.rejects(planner.storeToWrite());
   assert.equal((await habits('habits.read')).ok, false);
+  assert.equal((await home('home.layout')).ok, false);
   await assert.rejects(
     rules.keychain.encryptStringAsync('x'),
     /storage of Dev/

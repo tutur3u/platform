@@ -21,12 +21,12 @@ const page: Page = {
   now: () => new Date(),
   go: (screen) => void go(screen),
   open: (kind, id) =>
-    void go(kind === 'task' ? 'tasks' : 'calendar').then(() =>
+    void go(kind === 'task' ? 'tasks' : 'calendar', () =>
       kind === 'task' ? tasks.open(id) : calendar.open(id)
     ),
-  showList: (id) => void go('tasks').then(() => tasks.show(id)),
-  newEvent: () => void go('calendar').then(() => calendar.addNew()),
-  showTrash: () => void go('tasks').then(() => tasks.show('trash')),
+  showList: (id) => void go('tasks', () => tasks.show(id)),
+  newEvent: () => void go('calendar', () => calendar.addNew()),
+  showTrash: () => void go('tasks', () => tasks.show('trash')),
   side: (list) => {
     // Another screen may still get an answer after this one came.
     if (list.app === state.screen) side.show(list);
@@ -55,14 +55,21 @@ async function draw(): Promise<void> {
   await views[screen].refresh();
 }
 
-async function go(screen: Screen): Promise<void> {
-  if (screen === state.screen) return;
+async function go(screen: Screen, after?: () => unknown): Promise<void> {
+  if (screen === state.screen) {
+    await after?.();
+    return;
+  }
+  if (state.screen === 'home' && !(await home.settled())) return;
   state = { ...state, screen };
   void ask('show', { screen });
   await draw();
+  await after?.();
 }
 
 async function changed(): Promise<void> {
+  // The sidebar can request a screen while this document is saving.
+  if (state.screen === 'home' && !(await home.settled())) return;
   const { hit, ...now } = await read<PageState>('state', {}, state);
   state = now;
   await draw();

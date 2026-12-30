@@ -10,5 +10,6 @@ export const plannerRules: typeof devRules = ({ refused, keychain }) => ({
   places: (root) => new Places(root),
   habits: (folder, account, homeOn) =>
     habitsTable(folder, keychain, account, homeOn),
+  guard: (table) => table,
   introduce() {},
 });

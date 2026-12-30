@@ -195,17 +195,30 @@ for (const [name, change] of [
     home.turned();
     Object.assign(now, change);
     await settled(50);
-    assert.deepEqual(asked, []);
+    assert.deepEqual([...asked], []);
     // While it runs.
     Object.assign(now, { here: false, window: true });
     home.at('personal', false);
     home.at('personal', true);
     await settled(50);
-    assert.equal(asked.length, 1);
+    // All three independent reads have started. Leaving prevents any more.
+    assert.equal(asked.length, 3);
+    for (const endpoint of [
+      '/calendar/events',
+      '/users/me/tasks',
+      '/ai/chats',
+    ]) {
+      assert.equal(
+        asked.filter((url) => url.includes(endpoint)).length,
+        1,
+        endpoint
+      );
+    }
+    const inFlight = [...asked];
     Object.assign(now, change);
     go();
     await settled(50);
-    assert.equal(asked.length, 1);
+    assert.deepEqual(asked, inFlight);
     assert.equal(title(), null);
   });
 

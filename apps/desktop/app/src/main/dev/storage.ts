@@ -4,11 +4,13 @@ import { isThere, namesIn } from '../this-mac/disk.ts';
 import { Places } from '../this-mac/places.ts';
 
 /**
- * Whether the planner or Habits would open an entry with this name. The disk of
- * a Mac takes "THIS MAC" and "Thiſ Mac" for "This Mac".
+ * Whether the planner, Habits or Home would open an entry with this name. The
+ * disk of a Mac takes "THIS MAC" and "Thiſ Mac" for "This Mac".
  */
 const isOurs = (name: string): boolean =>
-  /^(?:this mac|habits-)/.test(name.normalize('NFKC').toLowerCase());
+  /^(?:this mac|habits-|home-layout-)/.test(
+    name.normalize('NFKC').toLowerCase()
+  );
 
 /**
  * A link, or a second name for the same file, could lead to the data of

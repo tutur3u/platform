@@ -7,7 +7,8 @@ import {
   localDay,
   type Snapshot,
 } from '../../shared/habits.ts';
-import { checkedLayout, forHome } from '../../shared/habit-home.ts';
+import { defaults, readLayout } from '../../shared/home-layout.ts';
+import { forHome } from '../../shared/habit-home.ts';
 import type { OwnAnswer } from '../../shared/own-calls.ts';
 import type { OwnTable } from '../pages/own-calls.ts';
 import { isThere, readWithin, writeWhole } from '../this-mac/disk.ts';
@@ -21,6 +22,27 @@ type Account = {
 const failed: OwnAnswer = { ok: false, why: 'failed' };
 const sizeLimit = 16 * 1024 * 1024;
 
+const ownerOf = (person: string | null) =>
+  createHash('sha256').update(JSON.stringify(person)).digest('hex');
+
+/** Only the old layout, never the personal records. Do not change the old file. */
+export async function earlierLayout(
+  folder: string,
+  keys: Keychain,
+  person: string
+) {
+  const owner = ownerOf(person);
+  const path = join(folder, 'habits-' + owner);
+  if (!isThere(path)) return defaults();
+  const bytes = readWithin(path, sizeLimit);
+  if (!bytes) throw new Error('Unreadable preferences');
+  const stored = JSON.parse((await keys.decryptStringAsync(bytes)).result);
+  if (stored.version !== 1 || stored.owner !== owner)
+    throw new Error('Unknown preferences');
+  const previous = stored.state.book.layout;
+  return previous === undefined ? defaults() : readLayout(previous);
+}
+
 /** No renderer-supplied account, file name, clock or replacement document. */
 export function habitsTable(
   folder: string,
@@ -30,14 +52,8 @@ export function habitsTable(
 ): OwnTable {
   let tail = Promise.resolve();
   return {
-    names: [
-      'habits.read',
-      'habits.change',
-      'home.cards',
-      'home.arrange',
-      'home.log',
-    ],
-    afterClick: ['habits.change', 'home.arrange', 'home.log'],
+    names: ['habits.read', 'habits.change', 'home.cards', 'home.log'],
+    afterClick: ['habits.change', 'home.log'],
     run(name, value, current) {
       const allowed = () => !name.startsWith('home.') || homeOn();
       if (!allowed()) return failed;
@@ -51,9 +67,7 @@ export function habitsTable(
         account.actor() === actor &&
         account.person() === person &&
         (account.accounts ?? 0) === generation;
-      const owner = createHash('sha256')
-        .update(JSON.stringify(person))
-        .digest('hex');
+      const owner = ownerOf(person);
       const path = join(folder, 'habits-' + owner);
       async function run(): Promise<OwnAnswer> {
         if (
@@ -86,7 +100,7 @@ export function habitsTable(
           return { ok: true, value: { book: show(state.book), revision } };
         }
         if (
-          !['habits.change', 'home.arrange', 'home.log'].includes(name) ||
+          !['habits.change', 'home.log'].includes(name) ||
           !('revision' in value) ||
           !('action' in value)
         )
@@ -104,10 +118,7 @@ export function habitsTable(
             return failed;
         }
         const next = {
-          book:
-            name === 'home.arrange'
-              ? { ...state.book, layout: checkedLayout(value.action) }
-              : change(state.book, action, now, randomUUID()),
+          book: change(state.book, action, now, randomUUID()),
           revision: randomUUID(),
         };
         const sealed = await keychain.encryptStringAsync(
