@@ -30,6 +30,10 @@ create unique index parent_portal_guardians_one_email
   on private.parent_portal_guardians(ws_id, partner, contact_id, email) where removed_at is null;
 create index parent_portal_guardians_contact on private.parent_portal_guardians(contact_id);
 create index parent_portal_guardians_invite on private.parent_portal_guardians(invite_id);
+create index tulearn_parent_invites_pending_address
+  on public.tulearn_parent_invites (lower(btrim(parent_email))) where status = 'pending';
+create index parent_portal_verifications_parent
+  on private.parent_portal_verifications (parent_id);
 alter table private.parent_portal_guardians enable row level security;
 revoke all on table private.parent_portal_guardians from public, anon, authenticated, service_role;
 
@@ -530,6 +534,9 @@ begin
     past_links = array_remove(array_append(past_links, known.link_id), null),
     removed_at = statement_timestamp(), updated_by = p_actor, updated_at = statement_timestamp()
   where id = p_guardian_id;
+  -- Only keep a removal record when it hides a previous link.
+  delete from private.parent_portal_guardians
+  where id = p_guardian_id and removed_at is not null and cardinality(past_links) = 0;
 end;
 $$;
 

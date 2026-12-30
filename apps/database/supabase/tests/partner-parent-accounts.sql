@@ -170,6 +170,12 @@ select throws_ok($$select private.staff_parent_portal_remove_guardian('easy', pg
 
 -- An invoice reaches them; the student has no test results to offer.
 insert into public.workspace_user_linked_users (ws_id, platform_user_id, virtual_user_id)
+values (pg_temp.aid(10), pg_temp.aid(2), pg_temp.aid(11));
+select is(pg_temp.children(2), '[]'::jsonb, 'a parent now bound to the student loses access');
+select is(pg_temp.status(11), 'unavailable', 'staff see the changed binding');
+delete from public.workspace_user_linked_users
+where ws_id = pg_temp.aid(10) and platform_user_id = pg_temp.aid(2);
+insert into public.workspace_user_linked_users (ws_id, platform_user_id, virtual_user_id)
 values (pg_temp.aid(10), pg_temp.aid(8), pg_temp.aid(11))
 on conflict (platform_user_id, ws_id) do update set virtual_user_id = excluded.virtual_user_id;
 select is(jsonb_array_length(pg_temp.children(2)), 1, 'an account the student gets later does not cut the parent off');
@@ -304,6 +310,13 @@ select lives_ok($$select private.staff_parent_portal_remove_guardian('easy', pg_
 select is(pg_temp.status(13), null, 'and it stays off');
 
 -- Removing a parent clears what the center kept about them.
+select pg_temp.invite(15, 'Unused', 'unused@example.com', 95);
+select throws_ok($$select private.refuse_contact_merge_with_unmoved_data(pg_temp.aid(15), false)$$,
+  'P0001', 'CONTACT_MERGE_BLOCKED', 'the merge preserves an invited parent');
+select private.staff_parent_portal_remove_guardian('easy', pg_temp.aid(10), pg_temp.aid(1),
+  (select id from private.parent_portal_guardians where contact_id = pg_temp.aid(15)), null);
+select lives_ok($$select private.refuse_contact_merge_with_unmoved_data(pg_temp.aid(15), false)$$,
+  'a removed invitation without a link no longer prevents merging');
 select pg_temp.invite(13, 'Hoa', 'hoa@example.com', 6);
 select throws_ok($$select private.staff_parent_portal_remove_guardian('easy', pg_temp.aid(99), pg_temp.aid(1),
   pg_temp.guardian(13), null)$$, 'P0002', null, 'another workspace cannot remove them');

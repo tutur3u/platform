@@ -161,6 +161,29 @@ select isnt(pg_temp.staff_feedback(75), null, 'staff see the comment on the mark
 select lives_ok($$select pg_temp.share('metric', 75, pg_temp.staff_feedback(75))$$, 'and share it');
 select is(pg_temp.parent_feedback() -> 0 #>> '{}', pg_temp.staff_feedback(75), 'the parent reads it');
 
+-- A contact-only link also checks every current account when staff write.
+delete from public.workspace_user_linked_users
+where ws_id = pg_temp.pid(10) and platform_user_id = pg_temp.pid(4);
+insert into public.workspace_user_linked_users (ws_id, platform_user_id, virtual_user_id)
+values (pg_temp.pid(10), pg_temp.pid(1), pg_temp.pid(11))
+on conflict (platform_user_id, ws_id) do update set virtual_user_id = excluded.virtual_user_id;
+select throws_ok($$select pg_temp.comment('metric', 75, 'edit')$$,
+  '42501', 'parent_portal_self_publication', 'a newly linked staff account cannot edit its mark');
+select throws_ok($$select pg_temp.share('metric', 75, null)$$,
+  '42501', 'parent_portal_self_publication', 'a newly linked staff account cannot share its comment');
+select throws_ok($$select private.parent_portal_publish_reviewed('easy', pg_temp.pid(10),
+  pg_temp.fam(), pg_temp.pid(1), jsonb_build_array(jsonb_build_object('kind','metric','id',pg_temp.pid(75))))$$,
+  '42501', 'parent_portal_self_publication', 'a newly linked staff account cannot publish its mark');
+insert into public.workspace_user_linked_users (ws_id, platform_user_id, virtual_user_id)
+values (pg_temp.pid(10), pg_temp.pid(4), pg_temp.pid(11));
+select throws_ok($$select pg_temp.comment('metric', 75, 'edit')$$,
+  '42501', 'parent_portal_self_publication', 'a second account does not allow editing');
+select throws_ok($$select pg_temp.share('metric', 75, null)$$,
+  '42501', 'parent_portal_self_publication', 'a second account does not allow sharing');
+select throws_ok($$select private.parent_portal_publish_reviewed('easy', pg_temp.pid(10),
+  pg_temp.fam(), pg_temp.pid(1), jsonb_build_array(jsonb_build_object('kind','metric','id',pg_temp.pid(75))))$$,
+  '42501', 'parent_portal_self_publication', 'a second account does not allow publishing');
+
 -- Homework columns: shape limits, and a changed item is a new review revision.
 insert into private.user_group_posts (id, group_id, title) values (pg_temp.pid(80), pg_temp.pid(50), 'Lesson');
 select throws_ok($$update private.user_group_posts set homework_content = '{}' where id = pg_temp.pid(80)$$,

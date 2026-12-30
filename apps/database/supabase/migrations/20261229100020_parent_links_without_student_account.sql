@@ -91,6 +91,11 @@ AS $function$
       and l.status = 'active' and l.revoked_at is null and l.accepted_at is not null
       and private.parent_portal_student_bound(l.ws_id, l.student_workspace_user_id,
         l.student_platform_user_id, l.accepted_at)
+      and not exists (
+        select 1 from public.workspace_user_linked_users a
+        where a.ws_id = l.ws_id and a.virtual_user_id = l.student_workspace_user_id
+          and a.platform_user_id = l.parent_user_id
+      )
       and c.archived is false
       and (c.archived_until is null or c.archived_until <= statement_timestamp())
       and not exists (
@@ -289,6 +294,11 @@ AS $function$
     join public.workspace_users c on c.id = v.contact_id and c.ws_id = v.ws_id
     where v.parent_id = p_parent_id and v.revoked_at is null
       and v.verified_at <= statement_timestamp()
+      and not exists (
+        select 1 from public.workspace_user_linked_users a
+        where a.ws_id = v.ws_id and a.virtual_user_id = v.contact_id
+          and a.platform_user_id = v.parent_id
+      )
       -- A link pinned to the student's account holds only while that is the
       -- contact's one account. A link to the contact alone has none to compare.
       and (v.student_id is null or (

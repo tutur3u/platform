@@ -1,7 +1,7 @@
 \ir helpers/local-dblink.inc
 begin;
 set local search_path = public, extensions;
-select plan(3);
+select plan(4);
 
 -- Only the account is committed. The deleting session cannot see the invite,
 -- so waiting on the invite itself cannot make this test pass.
@@ -30,6 +30,30 @@ create function pg_temp.try_accept() returns jsonb language sql as $$
   select private.accept_parent_portal_invite('ac0d0000-0000-4000-8000-000000000010',
     repeat('d', 64), 'ac0d0000-0000-4000-8000-000000000001')
 $$;
+-- Roll back both sides of the first ordering to reuse the same pending invite.
+create function pg_temp.accept_first() returns boolean language plpgsql as $$
+declare
+  blocked boolean;
+begin
+  perform dblink_exec('parent_delete', 'begin');
+  perform dblink_exec('parent_delete', 'set local lock_timeout = ''500ms''');
+  begin
+    if pg_temp.try_accept() is null then
+      raise exception 'expected a valid invitation';
+    end if;
+    perform dblink_exec('parent_delete', $delete$
+      delete from auth.users where id = 'ac0d0000-0000-4000-8000-000000000001'
+    $delete$, false);
+    blocked := dblink_error_message('parent_delete') like '%lock timeout%';
+    raise exception using errcode = 'Z0001';
+  exception when sqlstate 'Z0001' then
+    null;
+  end;
+  perform dblink_exec('parent_delete', 'rollback');
+  return blocked;
+end;
+$$;
+select ok(pg_temp.accept_first(), 'account deletion waits for acceptance');
 select dblink_exec('parent_delete', 'begin');
 select dblink_exec('parent_delete', $delete$
   delete from auth.users where id = 'ac0d0000-0000-4000-8000-000000000001'
