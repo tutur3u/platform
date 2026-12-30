@@ -222,10 +222,15 @@ export class TasksController extends Store<TasksState> {
   /** Goes back from the open task to the one before it, or to the list. */
   readonly closeTask = (): void => {
     const { details } = this.getSnapshot();
-    details.at(-1)?.dispose();
+    const closed = details.at(-1);
+    if (!closed) return;
+    closed.dispose();
+    const { leftBehind, mayHaveChanged } = closed.subtasks;
+    this.expected = leftBehind ?? this.expected;
     const left = details.slice(0, -1);
     this.patch({ details: left });
     void left.at(-1)?.load();
+    if (mayHaveChanged) void this.refreshTasks();
   };
 
   /** Opens the form for `task`, or for a new one. */
@@ -264,8 +269,11 @@ export class TasksController extends Store<TasksState> {
 
   /** What a new task would leave unsaid if this screen went away now. */
   get unfinished(): TaskNotice | null {
-    const { form, notice } = this.getSnapshot();
-    const left = (form?.leftBehind ?? this.expected)?.notice ?? notice;
+    const { form, notice, details } = this.getSnapshot();
+    const subtask = details.find((detail) => detail.subtasks.leftBehind);
+    const left =
+      (form?.leftBehind ?? subtask?.subtasks.leftBehind ?? this.expected)
+        ?.notice ?? notice;
     return left && !aboutDueDate(left) ? left : null;
   }
 

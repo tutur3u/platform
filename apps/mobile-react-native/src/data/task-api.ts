@@ -1,4 +1,5 @@
 import type { SecurityChallenge } from '../auth/security-check';
+import type { LinkedTask, TaskFamily } from '../features/tasks/subtasks';
 import type { TaskPriority } from '../features/tasks/types';
 import {
   asNonEmptyTrimmedString,
@@ -103,6 +104,8 @@ export interface TaskChanges {
   readonly end_date?: string | null;
   readonly list_id?: string;
   readonly assignee_ids?: readonly string[];
+  /** The task's own mark, for boards without a list for done tasks. */
+  readonly completed?: boolean;
 }
 
 export interface NewTask {
@@ -141,6 +144,19 @@ export interface TaskService {
     workspaceId: string,
     taskId: string,
     changes: TaskChanges,
+    signal: AbortSignal
+  ): Promise<void>;
+  /** The task above this one, and those below it. */
+  family(
+    workspaceId: string,
+    taskId: string,
+    signal: AbortSignal
+  ): Promise<TaskFamily>;
+  /** The server refuses a second link between the same two tasks. */
+  linkSubtask(
+    workspaceId: string,
+    parentId: string,
+    childId: string,
     signal: AbortSignal
   ): Promise<void>;
   /** Hides the task as completed for this person only, or shows it again. */
@@ -243,6 +259,38 @@ export class TaskApi implements TaskService {
     if (!isRecord(body.task) || body.task.id !== taskId) {
       throw new TaskError('unconfirmed');
     }
+  }
+
+  async family(workspaceId: string, taskId: string, signal: AbortSignal) {
+    const body = await this.read(
+      `${taskPath(workspaceId, taskId)}/relationships`,
+      signal
+    );
+    return {
+      parentTask: isRecord(body.parentTask)
+        ? linkedTask(body.parentTask)
+        : null,
+      childTasks: rowsOf(body, 'childTasks').map(linkedTask),
+    };
+  }
+
+  async linkSubtask(
+    workspaceId: string,
+    parentId: string,
+    childId: string,
+    signal: AbortSignal
+  ) {
+    const { body } = await this.write(
+      'POST',
+      `${taskPath(workspaceId, parentId)}/relationships`,
+      {
+        source_task_id: parentId,
+        target_task_id: childId,
+        type: 'parent_child',
+      },
+      signal
+    );
+    if (!isRecord(body.relationship)) throw new TaskError('unconfirmed');
   }
 
   async setPersonallyCompleted(
@@ -395,6 +443,17 @@ function requiredId(value: unknown): string {
   if (!id) throw new TaskError('malformed');
   return id;
 }
+
+const linkedTask = (row: JsonRecord): LinkedTask => ({
+  id: requiredId(row.id),
+  name: typeof row.name === 'string' ? row.name : '',
+  completed: row.completed === true,
+  board_id: asNonEmptyTrimmedString(row.board_id),
+  board_name: asNonEmptyTrimmedString(row.board_name),
+  display_number:
+    typeof row.display_number === 'number' ? row.display_number : null,
+  ticket_prefix: asNonEmptyTrimmedString(row.ticket_prefix),
+});
 
 function parseDetail(row: unknown, taskId: string): TaskDetail {
   if (!isRecord(row) || row.id !== taskId) throw new TaskError('malformed');

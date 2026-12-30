@@ -20,6 +20,7 @@ import {
   useTheme,
   type ScreenStatus,
 } from '../../ui';
+import { subtaskMessages } from '../tasks/subtaskMessages';
 import type { SubtaskDetail } from '../tasks/subtasks';
 import { SubtasksSection } from './SubtasksSection';
 import { TaskFacts } from './TaskFacts';
@@ -34,6 +35,8 @@ export interface TaskDetailScreenProps {
   task: BoardTaskItem | null;
   lists: readonly BoardListColumn[];
   subtasks?: SubtaskDetail;
+  /** Said below the subtasks, or in their place while there are none. */
+  subtasksNotice?: { readonly text: string; readonly onRetry?: () => void };
   relationships?: readonly RelatedTaskLink[];
   readOnly?: boolean;
   /** The task is shown to read, and `onEdit` opens its form. */
@@ -69,6 +72,7 @@ export function TaskDetailScreen({
   task,
   lists,
   subtasks,
+  subtasksNotice,
   relationships = [],
   readOnly = false,
   editsInForm = false,
@@ -318,6 +322,28 @@ export function TaskDetailScreen({
                 readOnly={readOnly || offline || status !== 'ready'}
                 onOpen={onOpenRelatedTask}
               />
+            ) : null}
+
+            {subtasksNotice ? (
+              <Section
+                title={subtasks ? undefined : subtaskMessages[locale].title}
+              >
+                <View
+                  style={{ padding: theme.space['3'], gap: theme.space['2'] }}
+                >
+                  <Text variant="body-sm" tone="muted">
+                    {subtasksNotice.text}
+                  </Text>
+                  {subtasksNotice.onRetry ? (
+                    <Button
+                      testID="subtasks-retry"
+                      label={m.commonRetry}
+                      variant="outline"
+                      onPress={subtasksNotice.onRetry}
+                    />
+                  ) : null}
+                </View>
+              </Section>
             ) : null}
 
             {relationships.length ||

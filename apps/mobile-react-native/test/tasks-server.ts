@@ -60,6 +60,8 @@ export class TasksServer extends FakeBackend {
   readonly tasks = new Map<string, ServerTask>();
   /** Tasks each person hid as completed. */
   readonly overrides = new Set<string>();
+  /** The parent of each subtask. */
+  readonly parents = new Map<string, string>();
   rule: Rule | null = null;
 
   constructor() {
@@ -143,10 +145,43 @@ export class TasksServer extends FakeBackend {
     if (rest === 'tasks' && method === 'POST') {
       return this.create(String(ws), body);
     }
+    const family = /^tasks\/([^/]+)\/relationships$/.exec(rest)?.[1];
+    if (family) return this.relationships(String(ws), family, method, body);
     const task = this.tasks.get(/^tasks\/([^/]+)$/.exec(rest)?.[1] ?? '');
     if (!task || task.ws !== ws) return json({ error: 'x' }, 404);
     if (method === 'PUT') Object.assign(task, body);
     return json({ task: this.detail(task) });
+  }
+
+  private relationships(
+    ws: string,
+    id: string,
+    method: string,
+    body: Record<string, unknown>
+  ): FakeResponse {
+    const task = this.tasks.get(id);
+    if (!task || task.ws !== ws || task.deleted_at) {
+      return json({ error: 'x' }, 404);
+    }
+    if (method === 'POST') {
+      const child = String(body.target_task_id);
+      if (!this.tasks.has(child)) return json({ error: 'x' }, 404);
+      // The database takes one parent, and no link twice.
+      if (this.parents.has(child)) return json({ error: 'x' }, 500);
+      this.parents.set(child, String(body.source_task_id));
+      return json({ relationship: { id: `r-${child}` } });
+    }
+    const linked = (other: ServerTask | undefined) => {
+      if (!other || other.deleted_at) return [];
+      const { name, completed, board_id, board_name } = this.detail(other);
+      return [{ id: other.id, name, completed, board_id, board_name }];
+    };
+    return json({
+      parentTask: linked(this.tasks.get(this.parents.get(id) ?? ''))[0] ?? null,
+      childTasks: [...this.parents]
+        .filter(([, parent]) => parent === id)
+        .flatMap(([child]) => linked(this.tasks.get(child))),
+    });
   }
 
   private create(ws: string, body: Record<string, unknown>): FakeResponse {

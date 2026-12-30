@@ -1,4 +1,6 @@
 import type { TaskFailure } from '../data/task-api';
+import { subtaskMessages } from '../features/tasks/subtaskMessages';
+import type { SubtasksState } from '../state/subtasks-controller';
 import type { TaskFormState } from '../state/task-form-controller';
 import {
   formatMessage,
@@ -54,4 +56,36 @@ export function taskProblem(
   return formatMessage(m.taskNotSaved, {
     reason: taskReason(problem as TaskFailure, locale),
   });
+}
+
+/** What became of a change to the subtasks. */
+export function subtasksProblem(
+  problem: SubtasksState['problem'],
+  locale: Locale
+): string | null {
+  if (!problem) return null;
+  return problem.unlinked
+    ? formatMessage(subtaskMessages[locale].unlinked, {
+        reason: taskReason(problem.failure, locale),
+      })
+    : taskProblem(problem.failure, locale);
+}
+
+/** Why the subtasks are not on the screen, or not up to date. */
+export function subtasksNotice(
+  { load, failure, family }: SubtasksState,
+  locale: Locale,
+  onRetry: () => Promise<void>
+) {
+  if (load === 'loading') {
+    return family ? undefined : { text: getMessages(locale).commonLoading };
+  }
+  return failure
+    ? {
+        text: formatMessage(subtaskMessages[locale].loadFailed, {
+          reason: taskReason(failure, locale),
+        }),
+        onRetry: () => void onRetry(),
+      }
+    : undefined;
 }

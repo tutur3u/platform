@@ -1,13 +1,20 @@
-import React, { useEffect, useSyncExternalStore } from 'react';
+import React, {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { BackHandler } from 'react-native';
 import type { TaskDetail } from '../../data/task-api';
 import { TaskDetailScreen } from '../../features/boards/TaskDetailScreen';
 import type { BoardTaskItem } from '../../features/boards/types';
+import type { SubtaskDetail } from '../../features/tasks/subtasks';
 import { getMessages, type Locale } from '../../l10n';
 import { readableDescription } from '../../state/task-description';
+import type { SubtasksState } from '../../state/subtasks-controller';
 import type { TaskDetailController } from '../../state/task-detail-controller';
-import { lightTheme, type SorbetHueName } from '../../ui';
-import { taskReason } from '../taskMessages';
+import { Dialog, lightTheme, type SorbetHueName } from '../../ui';
+import { subtasksNotice, subtasksProblem, taskReason } from '../taskMessages';
 
 const isHue = (color: string | null): color is SorbetHueName =>
   color !== null && Object.hasOwn(lightTheme.hues, color);
@@ -48,6 +55,34 @@ export function toDetailItem(task: TaskDetail, locale: Locale): BoardTaskItem {
 
 const nothing = () => {};
 
+/** The subtasks as the screen takes them, once they were read. */
+function toSubtasks(
+  { subtasks }: TaskDetailController,
+  { family, title, busy }: SubtasksState,
+  task: TaskDetail
+): SubtaskDetail | undefined {
+  return (
+    (family && {
+      ...family,
+      taskId: task.id,
+      canEdit: () => true,
+      canDetach: false,
+      onChange: async (change) => {
+        if (change.action === 'complete') {
+          await subtasks.complete(change.childId, change.completed);
+        }
+      },
+      create: {
+        title,
+        busy,
+        onChangeTitle: subtasks.type,
+        onSubmit: () => void subtasks.add(task),
+      },
+    }) ??
+    undefined
+  );
+}
+
 /** One task to read. Its form changes it. */
 export function TaskDetailPage({
   detail,
@@ -55,6 +90,7 @@ export function TaskDetailPage({
   refreshing,
   onRefresh,
   onEdit,
+  onOpen,
   onClose,
 }: {
   readonly detail: TaskDetailController;
@@ -62,6 +98,8 @@ export function TaskDetailPage({
   readonly refreshing: boolean;
   readonly onRefresh: () => void;
   readonly onEdit: () => void;
+  /** Opens the parent or a subtask. */
+  readonly onOpen: (id: string) => void;
   readonly onClose: () => void;
 }) {
   const m = getMessages(locale);
@@ -69,56 +107,84 @@ export function TaskDetailPage({
     detail.subscribe,
     detail.getSnapshot
   );
+  const subtasks = useSyncExternalStore(
+    detail.subtasks.subscribe,
+    detail.subtasks.getSnapshot
+  );
+  const [leaving, setLeaving] = useState(false);
+  const close = () => {
+    if (subtasks.title.trim()) setLeaving(true);
+    else onClose();
+  };
+  const closeRef = useRef(close);
+  closeRef.current = close;
   useEffect(() => {
     const step = BackHandler.addEventListener('hardwareBackPress', () => {
-      onClose();
+      closeRef.current();
       return true;
     });
     return () => step.remove();
-  }, [onClose]);
+  }, []);
 
   const reason = failure ? taskReason(failure, locale) : undefined;
+  const problem = subtasksProblem(subtasks.problem, locale);
   return (
-    <TaskDetailScreen
-      status={
-        failure === 'forbidden'
-          ? 'no-permission'
-          : task
-            ? 'ready'
-            : load === 'loading'
-              ? 'loading'
-              : 'error'
-      }
-      offline={failure === 'offline'}
-      errorBanner={task && failure !== 'offline' ? reason : null}
-      errorTitle={m.taskLoadFailed}
-      errorDescription={reason}
-      locale={locale}
-      task={task && toDetailItem(task, locale)}
-      boardName={task?.boardName ?? undefined}
-      lists={
-        task?.listId
-          ? [
-              {
-                id: task.listId,
-                name: task.listName ?? m.taskBoardDetailUntitledList,
-              },
-            ]
-          : []
-      }
-      editsInForm
-      // The form takes open tasks only.
-      onEdit={task && !task.completed ? onEdit : undefined}
-      onChangeTitle={nothing}
-      onChangeDescription={nothing}
-      onChangeList={nothing}
-      onChangePriority={nothing}
-      onPressStartDate={nothing}
-      onPressEndDate={nothing}
-      onBack={onClose}
-      refreshing={refreshing}
-      onRefresh={onRefresh}
-      onRetry={() => void detail.load()}
-    />
+    <>
+      <TaskDetailScreen
+        status={
+          failure === 'forbidden'
+            ? 'no-permission'
+            : task
+              ? 'ready'
+              : load === 'loading'
+                ? 'loading'
+                : 'error'
+        }
+        offline={failure === 'offline'}
+        errorBanner={problem ?? (task && failure !== 'offline' ? reason : null)}
+        errorTitle={m.taskLoadFailed}
+        errorDescription={reason}
+        locale={locale}
+        task={task && toDetailItem(task, locale)}
+        boardName={task?.boardName ?? undefined}
+        lists={
+          task?.listId
+            ? [
+                {
+                  id: task.listId,
+                  name: task.listName ?? m.taskBoardDetailUntitledList,
+                },
+              ]
+            : []
+        }
+        subtasks={task ? toSubtasks(detail, subtasks, task) : undefined}
+        subtasksNotice={subtasksNotice(subtasks, locale, detail.subtasks.load)}
+        onOpenRelatedTask={({ id }) => onOpen(id)}
+        editsInForm
+        // The form takes open tasks only.
+        onEdit={task && !task.completed ? onEdit : undefined}
+        onChangeTitle={nothing}
+        onChangeDescription={nothing}
+        onChangeList={nothing}
+        onChangePriority={nothing}
+        onPressStartDate={nothing}
+        onPressEndDate={nothing}
+        onBack={close}
+        refreshing={refreshing}
+        onRefresh={onRefresh}
+        onRetry={() => void detail.load()}
+      />
+      <Dialog
+        testID="task-detail-discard-dialog"
+        visible={leaving}
+        title={m.taskDetailDiscardTitle}
+        description={m.taskDetailDiscardDescription}
+        confirmLabel={m.taskDetailDiscardAction}
+        cancelLabel={m.taskDetailKeepEditing}
+        destructive
+        onCancel={() => setLeaving(false)}
+        onConfirm={onClose}
+      />
+    </>
   );
 }

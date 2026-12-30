@@ -56,6 +56,9 @@ export function TasksFeature({ locale, onBack }: FeatureProps) {
         onRefresh={refresh}
         locale={locale}
         onEdit={() => controller.openForm(detail.ref)}
+        onOpen={(id) =>
+          controller.openTask({ id, workspaceId: detail.ref.workspaceId })
+        }
         onClose={controller.closeTask}
       />
     );
