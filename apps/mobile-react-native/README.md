@@ -151,6 +151,20 @@ platform origin.
 - `calendarOf` keeps what was read with the access of one account in one
   workspace, so a change of either starts from nothing.
 
+## Creating and changing notes
+
+`src/data/notes-api.ts` uses the notes routes on `API_BASE_URL`. The app has no
+draft store: a text exists in the form until the server confirmed it.
+
+- After a save without an answer, the next try looks for the note first. It
+  changes the note that is there, and asks before it creates one again.
+- A change sends only the title or the text the person changed. A text that was
+  changed, locked or deleted elsewhere is not replaced; it can be saved as a new
+  note. Another title is shown and replaced by saving once more.
+- Deleting compares the note with what is on the screen and stops at a
+  difference.
+- Text with formatting can be read here, not changed. Its title can.
+
 ## Creating and changing habits
 
 `src/data/habits-api.ts` uses the habit routes of `apps/tasks`, on

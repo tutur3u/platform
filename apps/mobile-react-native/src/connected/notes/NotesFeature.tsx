@@ -6,14 +6,21 @@ import React, {
 } from 'react';
 import { BackHandler, Linking } from 'react-native';
 import { NotesApi } from '../../data/notes-api';
-import { WorkspaceRequests } from '../../data/workspace-requests';
+import {
+  type RequestFailure,
+  WorkspaceRequests,
+} from '../../data/workspace-requests';
 import { resolveDefaultTimeZone } from '../../features/habits/habitEntryModel';
+import { NoteReadActions } from '../../features/notes/NoteReadActions';
 import { NoteListScreen } from '../../features/notes/NoteListScreen';
 import { NoteReadScreen } from '../../features/notes/NoteReadScreen';
 import type { NoteFolderTab } from '../../features/notes/types';
-import { getMessages } from '../../l10n';
+import { getMessages, type Locale } from '../../l10n';
+import type { Note } from '../../data/notes-api';
 import { NotesController } from '../../state/notes-controller';
 import { readProblem, screenStatus } from '../requestMessages';
+import { NoteFormPage } from './NoteFormPage';
+import { noteChangeProblem, noteDeleteProblem } from './noteMessages';
 import type { FeatureProps } from '../shell/features';
 import { useReload } from '../shell/useReload';
 import {
@@ -49,13 +56,17 @@ export function NotesFeature({
         api.sessionEnded
       )
   );
-  const { load, failure, notes, openId } = useSyncExternalStore(
+  const { load, failure, notes, openId, form } = useSyncExternalStore(
     controller.subscribe,
     controller.getSnapshot
   );
   const [tab, setTab] = useState<NoteFolderTab>('inbox');
   const [query, setQuery] = useState('');
-  const [linkFailed, setLinkFailed] = useState(false);
+  /** What went wrong; without an ID, after the person had left the note. */
+  const [trouble, setTrouble] = useState<{
+    readonly id: string | null;
+    readonly text: string;
+  } | null>(null);
 
   useEffect(() => {
     controller.start();
@@ -64,12 +75,13 @@ export function NotesFeature({
   const { refreshing, refresh } = useReload(controller.refresh, {
     onlyOnReturn: true,
     fresh: controller.isFresh,
+    paused: form !== null,
   });
 
   const isOpen = openId !== null;
   useEffect(() => {
     if (!isOpen) return;
-    setLinkFailed(false);
+    setTrouble(null);
     const subscription = BackHandler.addEventListener(
       'hardwareBackPress',
       () => {
@@ -89,6 +101,63 @@ export function NotesFeature({
 
   const problem = failure ? readProblem(failure, locale) : undefined;
   const banner = notes && failure !== 'offline' ? problem : undefined;
+  const attempt = async (
+    { id }: Note,
+    change: Promise<RequestFailure | null>,
+    problemOf: (failure: RequestFailure, locale: Locale) => string
+  ) => {
+    setTrouble(null);
+    const failed = await change;
+    if (failed && failed !== 'stopped') {
+      const stillOpen = controller.getSnapshot().openId === id;
+      setTrouble({
+        id: stillOpen ? id : null,
+        text: problemOf(failed, locale),
+      });
+    }
+  };
+  const reload = () => {
+    setTrouble(null);
+    refresh();
+  };
+  const writeNew = () => {
+    setTrouble(null);
+    // Where the new note will be seen.
+    setTab('inbox');
+    setQuery('');
+    controller.openForm(null);
+  };
+  const actionsFor = (note: Note) => (
+    <NoteReadActions
+      locale={locale}
+      archived={note.archived}
+      onEdit={note.content ? () => controller.openForm(note) : undefined}
+      onToggleArchive={() =>
+        attempt(
+          note,
+          controller.setArchived(note, !note.archived),
+          noteChangeProblem
+        )
+      }
+      // Nobody can see here which note a locked one is.
+      onDelete={
+        note.locked
+          ? undefined
+          : () => attempt(note, controller.remove(note), noteDeleteProblem)
+      }
+    />
+  );
+
+  if (form) {
+    return (
+      <NoteFormPage
+        form={form}
+        locale={locale}
+        onClose={controller.closeForm}
+      />
+    );
+  }
+
   const shared = {
     offline: failure === 'offline',
     locale,
@@ -107,13 +176,16 @@ export function NotesFeature({
         onRetry={open ? refresh : undefined}
         errorBanner={banner}
         errorTitle={m.noteGone}
-        problem={linkFailed ? m.noteLinkFailed : null}
+        problem={trouble?.id === openId ? trouble.text : null}
         title={open?.title ?? m.notesTitle}
         updatedLabel={open ? changedLabel(open, clock(), locale) : ''}
         reading={reading}
+        actions={open ? actionsFor(open) : null}
         onOpenLink={(url) => {
-          setLinkFailed(false);
-          Linking.openURL(url).catch(() => setLinkFailed(true));
+          setTrouble(null);
+          Linking.openURL(url).catch(() =>
+            setTrouble({ id: openId, text: m.noteLinkFailed })
+          );
         }}
         onBack={controller.closeNote}
       />
@@ -124,13 +196,16 @@ export function NotesFeature({
     <NoteListScreen
       {...shared}
       status={screenStatus(load, failure, notes !== null)}
-      errorBanner={banner}
+      errorBanner={banner ?? (trouble?.id === null ? trouble.text : null)}
+      onRefresh={reload}
+      onRetry={reload}
       errorDescription={problem}
       activeTab={tab}
       onTabChange={setTab}
       searchQuery={query}
       onSearchChange={setQuery}
       notes={items}
+      onCreateNote={notes ? writeNew : undefined}
       onSelectNote={({ id }) => controller.openNote(id)}
       onBack={onBack}
     />

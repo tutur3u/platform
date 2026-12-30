@@ -283,3 +283,148 @@ test('each other state has its own words', async () => {
   await render(page(denied));
   expect(await screen.findByText('No permission')).toBeTruthy();
 });
+
+const write = (id: 'title' | 'body', words: string) =>
+  fireEvent.changeText(screen.getByTestId(`note-${id}-input`), words);
+const tap = (id: string) => fireEvent.press(screen.getByTestId(id));
+
+test('writes a note, and keeps the text while it is not saved', async () => {
+  const server = new NotesServer();
+  await render(page(server));
+  await fireEvent.press(await screen.findByTestId('notes-create'));
+  await tap('note-save');
+  expect(server.writes).toHaveLength(0);
+  await write('title', 'Plan');
+  await write('body', 'Milk');
+  server.rule = ({ method }, next) =>
+    method === 'GET' ? next() : json({}, 429);
+  await tap('note-save');
+  expect(
+    await screen.findByText(/^Not saved\. Too many requests/)
+  ).toBeTruthy();
+  expect(screen.getByTestId('note-body-input').props.value).toBe('Milk');
+  server.rule = null;
+  await tap('note-save');
+  expect(await screen.findByText('Plan')).toBeTruthy();
+  expect(screen.getByTestId('notes-tabs')).toBeTruthy();
+});
+
+test('Back asks before it drops text, and waits while a save is on its way', async () => {
+  const server = new NotesServer();
+  server.note('a');
+  await render(page(server));
+  await fireEvent.press(await screen.findByText('Note a'));
+  await tap('note-edit');
+  await write('body', 'Mine');
+  await act(async () => {
+    expect(goBack()).toBe(true);
+  });
+  expect(screen.getByTestId('note-discard-dialog')).toBeTruthy();
+  await act(async () => {
+    goBack();
+  });
+  expect(screen.getByTestId('note-body-input').props.value).toBe('Mine');
+
+  let answer = () => {};
+  server.rule = ({ method }, next) =>
+    method === 'GET'
+      ? next()
+      : new Promise((resolve) => {
+          answer = () => resolve(next());
+        });
+  await tap('note-save');
+  await act(async () => new Promise(setImmediate));
+  await act(async () => {
+    expect(goBack()).toBe(true);
+  });
+  expect(screen.queryByTestId('note-discard-dialog')).toBeNull();
+  expect(screen.getByTestId('note-body-input')).toBeTruthy();
+  await act(async () => answer());
+  expect(await screen.findByText('Mine')).toBeTruthy();
+});
+
+test('offers to keep both when the text changed elsewhere', async () => {
+  const server = new NotesServer();
+  const row = server.note('a');
+  await render(page(server));
+  await fireEvent.press(await screen.findByText('Note a'));
+  await tap('note-edit');
+  await write('body', 'Mine');
+  row.content = doc(paragraph('Theirs'));
+  await tap('note-save');
+  expect(await screen.findByText(/Both are kept/)).toBeTruthy();
+  await tap('note-form-save-as-new');
+  expect(await screen.findByText('Mine')).toBeTruthy();
+  expect(server.rows).toHaveLength(2);
+});
+
+test('only the title of a note with formatting can be changed', async () => {
+  const server = new NotesServer();
+  server.note('a', { content: doc(node('heading', [text('Big')])) });
+  await render(page(server));
+  await fireEvent.press(await screen.findByText('Note a'));
+  await tap('note-edit');
+  expect(screen.getByText(/can't change yet/)).toBeTruthy();
+  expect(screen.queryByTestId('note-body-input')).toBeNull();
+  await write('title', 'Mine');
+  await tap('note-save');
+  expect(await screen.findByText('Big')).toBeTruthy();
+  expect(screen.getByText('Mine')).toBeTruthy();
+});
+
+test('archives and deletes, and says when that did not work', async () => {
+  const server = new NotesServer();
+  server.note('a');
+  await render(page(server));
+  await fireEvent.press(await screen.findByText('Note a'));
+  await tap('note-toggle-archive');
+  expect(await screen.findByLabelText('Restore note')).toBeTruthy();
+
+  server.rule = ({ method }, next) =>
+    method === 'GET' ? next() : json({}, 429);
+  await tap('note-delete');
+  await tap('note-delete-confirm');
+  expect(await screen.findByText(/^Not deleted\. Too many/)).toBeTruthy();
+  server.rule = null;
+  await tap('note-delete');
+  await tap('note-delete-confirm');
+  expect(await screen.findByTestId('notes-tabs')).toBeTruthy();
+  expect(server.rows).toHaveLength(0);
+});
+
+test('a change that failed after Back is named in the list, not in another note', async () => {
+  const server = new NotesServer();
+  server.note('a');
+  server.note('b');
+  await render(page(server));
+  await fireEvent.press(await screen.findByText('Note a'));
+  let refuse = () => {};
+  server.rule = () =>
+    new Promise((resolve) => {
+      refuse = () => resolve(json({}, 429));
+    });
+  await tap('note-toggle-archive');
+  await act(async () => {
+    goBack();
+  });
+  await press('Note b');
+  await act(async () => refuse());
+  expect(screen.queryByText(/^Not saved/)).toBeNull();
+  await act(async () => {
+    goBack();
+  });
+  expect(await screen.findByText(/^Not saved\. Too many/)).toBeTruthy();
+  server.rule = null;
+  await press('Retry');
+  expect(screen.queryByText(/^Not saved/)).toBeNull();
+});
+
+test('a locked note can be neither changed nor deleted here', async () => {
+  const server = new NotesServer();
+  server.note('a', { content: { ...doc(), attrs: { tuturuuuLock: {} } } });
+  await render(page(server));
+  await fireEvent.press(await screen.findByText('Locked note'));
+  expect(screen.queryByTestId('note-edit')).toBeNull();
+  expect(screen.queryByTestId('note-delete')).toBeNull();
+  expect(screen.getByTestId('note-toggle-archive')).toBeTruthy();
+});

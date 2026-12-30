@@ -32,6 +32,8 @@ export interface NoteReadScreenProps {
   readonly title: string;
   readonly updatedLabel: string;
   readonly reading: NoteReading | null;
+  /** Next to the title. */
+  readonly actions?: React.ReactNode;
   readonly refreshing?: boolean;
   readonly onRefresh?: () => void;
   readonly onRetry?: () => void;
@@ -51,6 +53,7 @@ export function NoteReadScreen({
   title,
   updatedLabel,
   reading,
+  actions,
   refreshing = false,
   onRefresh,
   onRetry,
@@ -67,6 +70,7 @@ export function NoteReadScreen({
       title={locked ? m.notesLocked : title.trim() || m.notesUntitled}
       onBack={onBack}
       backLabel={m.navBack}
+      headerRight={actions}
     >
       <ScreenStateGate
         status={status}
