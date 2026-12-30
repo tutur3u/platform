@@ -183,7 +183,7 @@ test('reads all notes again only when that is worth it', async () => {
   await render(page(server));
   await screen.findByText('Note a');
   // The inbox and the archive.
-  expect(server.urls).toHaveLength(2);
+  expect(server.requests).toHaveLength(2);
   const comeBack = () =>
     act(async () =>
       calls.slice(earlier).forEach(([, listener]) => {
@@ -192,10 +192,10 @@ test('reads all notes again only when that is worth it', async () => {
       })
     );
   await comeBack();
-  expect(server.urls).toHaveLength(2);
+  expect(server.requests).toHaveLength(2);
   now.mockReturnValue(1_060_000);
   await comeBack();
-  expect(server.urls).toHaveLength(4);
+  expect(server.requests).toHaveLength(4);
   now.mockRestore();
 });
 

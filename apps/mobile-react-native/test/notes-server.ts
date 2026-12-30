@@ -13,8 +13,13 @@ export type NoteRow = Record<string, unknown> & {
   archived: boolean;
   updated_at: string | null;
 };
+export type NoteRequest = {
+  readonly method: string;
+  readonly url: URL;
+  readonly body: Record<string, unknown>;
+};
 type Rule = (
-  url: URL,
+  request: NoteRequest,
   next: () => FakeResponse
 ) => FakeResponse | Promise<FakeResponse>;
 
@@ -34,9 +39,13 @@ export const doc = (...content: object[]) => ({ type: 'doc', content });
 export class NotesServer {
   now = new Date('2026-06-10T05:00:00Z');
   rows: NoteRow[] = [];
-  readonly urls: string[] = [];
+  readonly requests: NoteRequest[] = [];
   rule: Rule | null = null;
   readonly sessionEnded = jest.fn();
+
+  get writes(): NoteRequest[] {
+    return this.requests.filter(({ method }) => method !== 'GET');
+  }
 
   note(id: string, extra: object = {}): NoteRow {
     const row = {
@@ -57,6 +66,7 @@ export class NotesServer {
 
   /** What the shell hands to a feature. */
   access(): WorkspaceAccess {
+    let ids = 0;
     return {
       apiBase: 'https://platform.example.test',
       tasksBase: 'https://tasks.example.test/',
@@ -64,18 +74,22 @@ export class NotesServer {
       token: async () => 'token-1',
       fetch: this.fetch,
       challenge: new FakeChallenge(),
-      newId: () => 'operation-1',
+      newId: () => `note-${++ids}`,
       userId: ME,
       signal: new AbortController().signal,
       sessionEnded: this.sessionEnded,
     };
   }
 
-  private readonly fetch: Fetch = async (address) => {
-    const url = new URL(address);
-    this.urls.push(address);
-    const next = () => this.answer(url);
-    const answer = this.rule ? await this.rule(url, next) : next();
+  private readonly fetch: Fetch = async (address, init) => {
+    const request = {
+      method: String(init.method),
+      url: new URL(address),
+      body: init.body ? JSON.parse(String(init.body)) : {},
+    };
+    this.requests.push(request);
+    const next = () => this.answer(request);
+    const answer = this.rule ? await this.rule(request, next) : next();
     return {
       status: answer.status,
       headers: headersOf(answer.headers),
@@ -83,9 +97,39 @@ export class NotesServer {
     } as Response;
   };
 
-  private answer(url: URL): FakeResponse {
-    if (url.pathname !== `/api/v1/workspaces/${WS}/notes`) return json({}, 404);
-    const archived = /^(1|true)$/.test(url.searchParams.get('archived') ?? '');
-    return json(this.rows.filter((row) => row.archived === archived));
+  private answer({ method, url, body }: NoteRequest): FakeResponse {
+    const [, id] =
+      new RegExp(`^/api/v1/workspaces/${WS}/notes(?:/(.+))?$`).exec(
+        url.pathname
+      ) ?? [];
+    const row = this.rows.find((item) => item.id === (id ?? body.id));
+    switch (`${method} ${id ? 'one' : 'all'}`) {
+      case 'GET all': {
+        const archived = url.searchParams.get('archived') === 'true';
+        return json(this.rows.filter((item) => item.archived === archived));
+      }
+      case 'POST all':
+        return row
+          ? json(row)
+          : json(
+              this.note(String(body.id), { ...body, updated_at: this.stamp() }),
+              201
+            );
+      case 'PUT one':
+        return row
+          ? json(Object.assign(row, body, { updated_at: this.stamp() }))
+          : json({ error: 'Note not found' }, 404);
+      case 'DELETE one':
+        this.rows = this.rows.filter((item) => item !== row);
+        return json({ success: true });
+      default:
+        return json({}, 404);
+    }
+  }
+
+  /** Moves on by a moment, so that no two changes carry the same time. */
+  private stamp(): string {
+    this.now = new Date(this.now.getTime() + 1);
+    return this.now.toISOString();
   }
 }

@@ -20,6 +20,12 @@ export interface Note {
   readonly updatedAt: string;
 }
 
+export interface NoteChange {
+  readonly title?: string;
+  readonly content?: NoteContent;
+  readonly archived?: boolean;
+}
+
 export interface NotesService {
   /** The person's own notes, with their whole content. */
   list(
@@ -27,6 +33,25 @@ export interface NotesService {
     archived: boolean,
     signal: AbortSignal
   ): Promise<readonly Note[]>;
+  /**
+   * The server creates one note for one `id`: a repeat returns that note as it
+   * is now, whatever `content` says.
+   */
+  create(
+    workspaceId: string,
+    id: string,
+    note: { readonly title: string; readonly content: NoteContent },
+    signal: AbortSignal
+  ): Promise<Note>;
+  /** Replaces what `change` names and leaves the rest. */
+  update(
+    workspaceId: string,
+    id: string,
+    change: NoteChange,
+    signal: AbortSignal
+  ): Promise<Note>;
+  /** For good. */
+  remove(workspaceId: string, id: string, signal: AbortSignal): Promise<void>;
 }
 
 /** Notes through the routes `apps/mobile` uses. */
@@ -38,25 +63,76 @@ export class NotesApi implements NotesService {
 
   async list(workspaceId: string, archived: boolean, signal: AbortSignal) {
     const rows = await this.requests.readList(
-      `${workspacePath(workspaceId)}/notes?archived=${archived}`,
+      `${notesPath(workspaceId)}?archived=${archived}`,
       signal
     );
     return rows.map((row) => {
-      const note = isRecord(row) ? parseNote(row) : null;
+      const note = this.ownNote(row, workspaceId);
       // A list with something else in it is not this person's list of notes.
-      if (
-        !note ||
-        !isRecord(row) ||
-        row.ws_id !== workspaceId ||
-        row.creator_id !== this.userId ||
-        note.archived !== archived
-      ) {
-        throw new RequestError('malformed');
-      }
+      if (note?.archived !== archived) throw new RequestError('malformed');
       return note;
     });
   }
+
+  async create(
+    workspaceId: string,
+    id: string,
+    note: { readonly title: string; readonly content: NoteContent },
+    signal: AbortSignal
+  ) {
+    const { body } = await this.requests.write(
+      'POST',
+      notesPath(workspaceId),
+      { id, ...note },
+      signal
+    );
+    return this.savedNote(body, workspaceId, id);
+  }
+
+  async update(
+    workspaceId: string,
+    id: string,
+    change: NoteChange,
+    signal: AbortSignal
+  ) {
+    const { body } = await this.requests.write(
+      'PUT',
+      notePath(workspaceId, id),
+      change,
+      signal
+    );
+    return this.savedNote(body, workspaceId, id);
+  }
+
+  async remove(workspaceId: string, id: string, signal: AbortSignal) {
+    await this.requests.write(
+      'DELETE',
+      notePath(workspaceId, id),
+      undefined,
+      signal
+    );
+  }
+
+  /** The server's answer to a write proves it only when it shows the note. */
+  private savedNote(row: unknown, workspaceId: string, id: string): Note {
+    const note = this.ownNote(row, workspaceId);
+    if (note?.id !== id) throw new RequestError('unconfirmed');
+    return note;
+  }
+
+  private ownNote(row: unknown, workspaceId: string): Note | null {
+    return isRecord(row) &&
+      row.ws_id === workspaceId &&
+      row.creator_id === this.userId
+      ? parseNote(row)
+      : null;
+  }
 }
+
+const notesPath = (workspaceId: string) =>
+  `${workspacePath(workspaceId)}/notes`;
+const notePath = (workspaceId: string, id: string) =>
+  `${notesPath(workspaceId)}/${encodeURIComponent(id)}`;
 
 /** A note with content nobody can read still has its place in the list. */
 function parseNote(row: JsonRecord): Note | null {

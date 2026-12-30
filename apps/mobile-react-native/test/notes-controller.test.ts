@@ -40,7 +40,7 @@ test('a note archived between the two reads is there once, as it is now', async 
     archived: true,
     updated_at: '2026-06-10T04:30:00+00:00',
   });
-  server.rule = (url, next) =>
+  server.rule = ({ url }, next) =>
     url.searchParams.get('archived') === 'false' ? json([before]) : next();
   const notes = open(server);
   await notes.refresh();
@@ -133,7 +133,7 @@ test('one half that fails leaves what was there', async () => {
   const notes = open(server);
   await notes.refresh();
   server.note('b');
-  server.rule = (url, next) =>
+  server.rule = ({ url }, next) =>
     url.searchParams.get('archived') === 'true' ? json({}, 503) : next();
   await notes.refresh();
   expect(notes.getSnapshot().failure).toBe('unavailable');
