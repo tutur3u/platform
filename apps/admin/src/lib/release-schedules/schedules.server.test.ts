@@ -16,7 +16,7 @@ let cloudflare: 'ok' | 'down' = 'ok';
 let served = 'a'.repeat(40);
 let servedAt = '';
 let hold: { path: string; until: Promise<void> } | null = null;
-const worker = 'tuturuuu-calendar';
+const worker = 'tuturuuu-teach';
 
 let writtenAt = '';
 const statusFile = () => ({
@@ -38,10 +38,14 @@ const statusFile = () => ({
       file,
       {
         state: 'active',
-        patterns: inventory.rows.flatMap((row) => [
-          ...(row.runs ? [row.runs] : []),
-          ...(row.also ?? []).map(({ runs }) => runs),
-        ]),
+        // '^' stands for every run of the web timer.
+        patterns: [
+          '^',
+          ...inventory.rows.flatMap((row) => [
+            ...(row.runs ? [row.runs] : []),
+            ...(row.also ?? []).map(({ runs }) => runs),
+          ]),
+        ],
         runs: [
           {
             id: 1,
@@ -49,7 +53,7 @@ const statusFile = () => ({
             created: writtenAt,
             outcome: 'succeeded',
             scheduled: true,
-            matches: [],
+            matches: ['^'],
             steps: null,
             holdUntil: null,
           },
@@ -97,7 +101,7 @@ function answer(url: URL): unknown {
       return {
         projects: [
           {
-            id: 'calendar',
+            id: 'teach',
             provider: 'cloudflare',
             workflows: {
               production: ['catalog-only.yaml'],
@@ -194,12 +198,12 @@ describe('release schedules reader', () => {
     vi.stubEnv('DEPLOYMENTS_CLOUDFLARE_ACCOUNT_ID', '0'.repeat(32));
     vi.stubEnv('DEPLOYMENTS_CLOUDFLARE_READ_TOKEN', 'cloudflare-token');
     held = false;
-    const calendar = async (actor: string) =>
+    const teach = async (actor: string) =>
       (await getReleaseSchedules(actor)).rows.find(
-        (row) => row.id === 'web-calendar'
+        (row) => row.id === 'web-teach'
       );
     const old = { sha: 'a'.repeat(40), checkedAt: START };
-    expect(await calendar('viewer-1')).toMatchObject({
+    expect(await teach('viewer-1')).toMatchObject({
       status: 'on_schedule',
       live: old,
     });
@@ -215,18 +219,18 @@ describe('release schedules reader', () => {
       stale: true,
       live: old,
     };
-    expect(await calendar('viewer-1')).toMatchObject(unread);
+    expect(await teach('viewer-1')).toMatchObject(unread);
     // The second viewer comes while the reader waits before trying again.
     const before = calls.length;
     vi.setSystemTime(START + 370_000);
-    expect(await calendar('viewer-2')).toMatchObject(unread);
+    expect(await teach('viewer-2')).toMatchObject(unread);
     expect(
       calls.slice(before).some(({ url }) => url.host === 'api.cloudflare.com')
     ).toBe(false);
 
     cloudflare = 'ok';
     vi.setSystemTime(START + 420_000);
-    expect(await calendar('viewer-2')).toMatchObject({
+    expect(await teach('viewer-2')).toMatchObject({
       status: 'on_schedule',
       live: { sha: 'b'.repeat(40), checkedAt: START + 420_000 },
     });
@@ -246,7 +250,7 @@ describe('release schedules reader', () => {
       }),
     };
     const live = (schedules: Awaited<ReturnType<typeof getReleaseSchedules>>) =>
-      schedules.rows.find((row) => row.id === 'web-calendar')?.live;
+      schedules.rows.find((row) => row.id === 'web-teach')?.live;
     const versionReads = () =>
       calls.filter(({ url }) => url.pathname.endsWith(`${worker}/versions`))
         .length;
@@ -282,24 +286,24 @@ describe('release schedules reader', () => {
       false
     );
     // Without the catalog the publish runs are not read either.
-    expect(rows.find((row) => row.id === 'web-calendar')?.reasons).toContain(
+    expect(rows.find((row) => row.id === 'web-teach')?.reasons).toContain(
       'runs_unread'
     );
   });
 
   it('answers each viewer from their own coordinator read', async () => {
-    const calendar = async (actor: string) =>
+    const teach = async (actor: string) =>
       (await getReleaseSchedules(actor)).rows.find(
-        (row) => row.id === 'web-calendar'
+        (row) => row.id === 'web-teach'
       );
-    expect((await calendar('viewer-1'))?.reasons).toContain('app_held');
+    expect((await teach('viewer-1'))?.reasons).toContain('app_held');
     const publicReads = () =>
       calls.filter(({ url }) =>
         url.pathname.endsWith('/release-schedules.json')
       ).length;
     const before = publicReads();
     held = false;
-    expect((await calendar('viewer-2'))?.reasons).not.toContain('app_held');
+    expect((await teach('viewer-2'))?.reasons).not.toContain('app_held');
     expect(publicReads()).toBe(before);
   });
 
