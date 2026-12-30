@@ -221,7 +221,10 @@ function appReasons(git, change, sides) {
         reasons.push('it is not the picture its name says');
     } else if (kind === 'code') {
       const text = files.read(path);
-      reasons.push(...importReasons(path, text, files), ...wordReasons(text));
+      reasons.push(
+        ...importReasons(path, text, files),
+        ...wordReasons(path, text)
+      );
     }
   }
   return [...new Set(reasons)];

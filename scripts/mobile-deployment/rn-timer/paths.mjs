@@ -40,6 +40,19 @@ export function harmlessKind(path) {
   return null;
 }
 
+/**
+ * Shared logic needs an approval when it changes. A harmless file may load it
+ * when its text and everything it loads are harmless too.
+ */
+export function isSharedLogic(path) {
+  return (
+    path.startsWith(`${APP}src/logic/shared/`) &&
+    PLAIN.test(path) &&
+    /\.(?:ts|json)$/u.test(path) &&
+    !/\.d\.ts$/u.test(path)
+  );
+}
+
 /** A test beside a screen. It runs in CI and is no part of the app. */
 export function isTestFile(path) {
   return /(?:^|\/)__tests__\/|\.test\.tsx?$/u.test(path);

@@ -4,25 +4,71 @@
 // Both read the raw text, comments and strings included. An unusual spelling
 // stops the timer; it never passes as unknown.
 import { APP } from './facts.mjs';
-import { harmlessKind, isTestFile } from './paths.mjs';
+import {
+  harmlessKind,
+  isSharedLogic,
+  isTestFile,
+  outsideKind,
+} from './paths.mjs';
 
-const PACKAGES = new Set([
-  'react',
-  'react-native',
-  '@expo/vector-icons',
-  'react-native-safe-area-context',
-  'expo-status-bar',
+/**
+ * What a harmless file may take from each package. Every other name stops, so
+ * a part of React Native that loads an address, opens another app or shares
+ * something needs an approval. `Image` is left out for that reason. `null`
+ * allows the whole package.
+ */
+const PACKAGES = new Map([
+  ['react', null],
+  [
+    'react-native',
+    new Set([
+      'AccessibilityInfo',
+      'ActivityIndicator',
+      'Animated',
+      'AppState',
+      'BackHandler',
+      'FlatList',
+      'Keyboard',
+      'KeyboardAvoidingView',
+      'Modal',
+      'PanResponder',
+      'PixelRatio',
+      'Platform',
+      'Pressable',
+      'RefreshControl',
+      'ScrollView',
+      'SectionList',
+      'StyleSheet',
+      'Switch',
+      'Text',
+      'TextInput',
+      'View',
+      'VirtualizedList',
+      'useColorScheme',
+      'useWindowDimensions',
+    ]),
+  ],
+  ['@expo/vector-icons', new Set(['Ionicons'])],
+  [
+    'react-native-safe-area-context',
+    new Set(['SafeAreaProvider', 'SafeAreaView', 'useSafeAreaInsets']),
+  ],
+  ['expo-status-bar', new Set(['StatusBar'])],
 ]);
+/** `Animated` also holds an image and can wrap any part, so its use is listed. */
+const ANIMATED =
+  /\bAnimated\b(?!\.(?:View|Text|ScrollView|Value|timing|spring|loop|sequence|parallel|delay|CompositeAnimation|AnimatedInterpolation|WithAnimatedValue)\b)/u;
+const NATIVE_IMPORT = /\bimport\s+\{[^{}]*\}\s+from\s+'react-native'/gu;
 /** Tests beside a screen render it with this. The app never loads them. */
 const TEST_PACKAGES = new Set(['@testing-library/react-native']);
 
 const NAMES = String.raw`[\w$\s{},*]+?`;
 const IMPORT = new RegExp(
-  String.raw`^import\s+(?:(?:type\s+)?(${NAMES})\s+from\s+)?(['"])([^'"\\\n]+)\2`,
+  String.raw`^import\s+(?:(type\s+)?(${NAMES})\s+from\s+)?(['"])([^'"\\\n]+)\3`,
   'u'
 );
 const EXPORT_FROM = new RegExp(
-  String.raw`^export\s+(?:type\s+)?([\w$\s{},*]+?)\s+from\s+(['"])([^'"\\\n]+)\2`,
+  String.raw`^export\s+(type\s+)?([\w$\s{},*]+?)\s+from\s+(['"])([^'"\\\n]+)\3`,
   'u'
 );
 const EXPORT_LIST = /^export\s+(?:type\s+)?\{[\w$\s,]*\}\s*;/u;
@@ -37,6 +83,12 @@ const PROSE = [
   /^import\s+\{\w+\}\s+(?!from\b)[a-z]/u,
   /^import(['"])(?![^\n]*(?:\1|\\))/u,
 ];
+
+const readMatch = ([, type, names = '', , from]) => ({
+  type: Boolean(type),
+  names: names.trim(),
+  from,
+});
 
 /** Every file name a source text loads, or the reasons it cannot be read. */
 export function readImports(text) {
@@ -53,7 +105,7 @@ export function readImports(text) {
     const rest = text.slice(index);
     if (PROSE.some((pattern) => pattern.test(rest))) continue;
     const match = IMPORT.exec(rest);
-    if (match) imports.push({ names: match[1] ?? '', from: match[3] });
+    if (match) imports.push(readMatch(match));
     else problems.push('an import that is not a plain statement');
   }
   for (const { index } of text.matchAll(/(?<![\w$.-])export(?![\w$])/gu)) {
@@ -61,7 +113,7 @@ export function readImports(text) {
     if (!/^export\s*(?:type\s*)?(?:[{*]|\/[/*])/u.test(rest)) continue;
     if (EXPORT_LIST.test(rest)) continue;
     const match = EXPORT_FROM.exec(rest);
-    if (match) imports.push({ names: match[1], from: match[3] });
+    if (match) imports.push(readMatch(match));
     else problems.push('an export that is not a plain statement');
   }
   // "require" and a word on the same line are a sentence; the rest can be a call.
@@ -96,54 +148,106 @@ function targetsOf(path, name, files) {
     );
 }
 
-/** Whether a file reaches the device or the network by itself. */
-function isConnected(text) {
-  const { imports, problems } = readImports(text);
-  return (
-    problems.length > 0 ||
-    imports.some(({ from }) => !from.startsWith('.') && !PACKAGES.has(from))
-  );
+/** Why an import from a package needs an approval, or null. */
+function packageReason({ type, names, from }, test, extra) {
+  if (test && TEST_PACKAGES.has(from)) return null;
+  if (!PACKAGES.has(from)) return `it imports ${from}`;
+  const allowed = PACKAGES.get(from);
+  // The compiler removes types, so the app never loads them.
+  if (!allowed || type) return null;
+  const list = /^\{([^{}*]*)\}$/u.exec(names)?.[1];
+  if (list === undefined) return `it takes ${from} as a whole`;
+  for (const entry of list.split(',').map((part) => part.trim())) {
+    if (!entry || /^type\s+[\w$]+(?:\s+as\s+[\w$]+)?$/u.test(entry)) continue;
+    const name = /^([\w$]+)(?:\s+as\s+[\w$]+)?$/u.exec(entry)?.[1];
+    if (name === 'Animated' && entry !== name) return 'it renames Animated';
+    if (!allowed.has(name) && name !== extra)
+      return `it takes ${name ?? entry} from ${from}`;
+  }
+  return null;
 }
 
 /**
- * Why the imports of a file need an approval. `files.within(folder)` lists the
- * tracked files under a folder and `files.read(path)` returns their text.
+ * What a file loads by itself: `reasons` against it and the files of the app
+ * that it can load.
+ */
+function readFile(path, text, files, { loaded = false } = {}) {
+  const { imports, problems } = readImports(text);
+  const test = isTestFile(path);
+  const reasons = [...problems];
+  if (ANIMATED.test(text.replace(NATIVE_IMPORT, '')))
+    reasons.push('it uses Animated in an unlisted way');
+  const targets = [];
+  for (const entry of imports) {
+    const { from } = entry;
+    if (!from.startsWith('.')) {
+      // A picture part that is approved already may stay where it is loaded. A
+      // changed file cannot give it a new address; see the words below.
+      const reason = packageReason(entry, test, loaded ? 'Image' : undefined);
+      if (reason) reasons.push(reason);
+    } else if (!resolveBeside(path, from).startsWith(APP)) {
+      // Data on the stop list equals the approved data.
+      const data = resolveBeside(path, from);
+      if (!loaded || !data.endsWith('.json') || outsideKind(data) !== 'stop')
+        reasons.push(`it imports ${from} from outside the app`);
+    } else {
+      const found = targetsOf(path, from, files);
+      if (!found.length) reasons.push(`${from} is not in the commit`);
+      targets.push(...found);
+    }
+  }
+  return { reasons, targets };
+}
+
+/** Why a file may not be loaded, judged by its place and its own text. */
+function loadReasons(path, files) {
+  const kind = harmlessKind(path);
+  if (kind === 'image') return { reasons: [], targets: [] };
+  const shared = isSharedLogic(path);
+  if (kind !== 'code' && !shared)
+    return { reasons: ['it is not on the harmless list'], targets: [] };
+  const text = files.read(path);
+  if (shared && path.endsWith('.json'))
+    return { reasons: namedWords(text, ADDRESS), targets: [] };
+  const { reasons, targets } = readFile(path, text, files, { loaded: true });
+  // Shared logic is off the list, so its words count wherever it is loaded. It
+  // may compare addresses; those it holds are approved.
+  if (shared) reasons.push(...namedWords(text, ADDRESS));
+  return { reasons, targets };
+}
+
+const LOADED = new WeakMap();
+
+/**
+ * Why the imports of a file need an approval, followed to the last file they
+ * load. `files.within(folder)` lists the tracked files under a folder and
+ * `files.read(path)` returns their text.
  */
 export function importReasons(path, text, files) {
-  const { imports, problems } = readImports(text);
-  const reasons = [...problems];
+  if (!LOADED.has(files)) LOADED.set(files, new Map());
+  const known = LOADED.get(files);
   const test = isTestFile(path);
-  for (const { names, from } of imports) {
-    if (!from.startsWith('.')) {
-      if (!PACKAGES.has(from) && !(test && TEST_PACKAGES.has(from)))
-        reasons.push(`it imports ${from}`);
-      else if (from === 'react-native' && !/^\{[^*]*\}$/u.test(names.trim()))
-        reasons.push('it takes react-native as a whole');
+  const { reasons, targets } = readFile(path, text, files);
+  const seen = new Set([path]);
+  const queue = [...targets];
+  while (queue.length) {
+    const target = queue.pop();
+    if (seen.has(target)) continue;
+    seen.add(target);
+    if (isTestFile(target)) {
+      if (!test) reasons.push(`it imports the test file ${target}`);
       continue;
     }
-    if (!resolveBeside(path, from).startsWith(APP)) {
-      reasons.push(`it imports ${from} from outside the app`);
-      continue;
-    }
-    const targets = targetsOf(path, from, files);
-    if (!targets.length) reasons.push(`${from} is not in the commit`);
-    for (const target of targets) {
-      const kind = harmlessKind(target);
-      if (kind !== 'code' && kind !== 'image')
-        reasons.push(`it imports ${target}`);
-      else if (!test && isTestFile(target))
-        reasons.push(`it imports the test file ${target}`);
-      else if (
-        kind === 'code' &&
-        !isTestFile(target) &&
-        isConnected(files.read(target))
-      )
-        reasons.push(`it imports ${target}, which is connected`);
-    }
+    if (!known.has(target)) known.set(target, loadReasons(target, files));
+    const loaded = known.get(target);
+    if (loaded.reasons.length)
+      reasons.push(`it loads ${target}: ${loaded.reasons[0]}`);
+    queue.push(...loaded.targets);
   }
   return [...new Set(reasons)];
 }
 
+const ADDRESS = 'an address';
 /** Words of accounts, storage, requests and device access. */
 const WORDS = [
   ['sign-in', /sign[-_ ]?in(?![a-z])|\blog[-_ ]?in(?![a-z])/iu],
@@ -168,6 +272,13 @@ const WORDS = [
   ['Share', /\bShare\b/u],
   ['PermissionsAndroid', /PermissionsAndroid/u],
   ['uri', /\buri\b/u],
+  // A folder such as `src/ui` in a comment is no picture source.
+  ['src', /\bsrc\b(?!\/[\w.])|srcset/iu],
+  ['prefetch', /prefetch/iu],
+  ['getSize', /getSize/u],
+  ['url()', /\burl\s*\(/iu],
+  // Any approved picture or link part would load an address it is given.
+  [ADDRESS, /https?\s*:|:\/\//iu],
   [
     'hidden access',
     /\beval\b|\bFunction\s*\(|\bglobalThis\b|(?<![\w-])global(?=\s*(?:[.[?;,)=}]|as\b))|\bwindow\s*[.[]|\b__[rd]\b|_\$\$_|\bconstructor\s*[.[(]/u,
@@ -183,11 +294,18 @@ const decode = (text) =>
     }
   );
 
-export function wordReasons(text) {
+/** `except` names one entry that does not count. */
+function namedWords(text, except) {
   const plain = decode(text);
   return WORDS.filter(
-    ([, pattern]) => pattern.test(text) || pattern.test(plain)
+    ([name, pattern]) =>
+      name !== except && (pattern.test(text) || pattern.test(plain))
   ).map(([name]) => `its text names ${name}`);
+}
+
+/** Why the words of a file need an approval. A test may use any address. */
+export function wordReasons(path, text) {
+  return namedWords(text, isTestFile(path) ? ADDRESS : undefined);
 }
 
 const starts = (bytes, ...values) =>

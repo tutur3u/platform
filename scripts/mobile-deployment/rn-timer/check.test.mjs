@@ -9,7 +9,7 @@ import {
 } from './check.mjs';
 import { APP, approvalFile } from './facts.mjs';
 import { harmlessKind } from './paths.mjs';
-import { readImports } from './source.mjs';
+import { importReasons, readImports } from './source.mjs';
 import {
   CHECK,
   createRepository,
@@ -34,7 +34,7 @@ const harmless = {
     [SCREEN]: `import { View } from 'react-native';\nexport const Total = () => <View />;\n`,
   },
   'a new screen, its test and a picture': {
-    [`${APP}src/features/finance/New.tsx`]: `import { Feather } from '@expo/vector-icons';\n`,
+    [`${APP}src/features/finance/New.tsx`]: `import { Ionicons } from '@expo/vector-icons';\n`,
     [`${APP}src/features/finance/New.test.tsx`]: `import { render } from '@testing-library/react-native';\nimport { New } from './New';\nrender(New);\n`,
     [`${APP}assets/new.png`]: PNG,
   },
@@ -68,7 +68,7 @@ const refused = {
   ],
   'an import of a file that is not harmless': [
     code(`import { signIn } from '../../logic/auth/signIn';`),
-    /it imports .*logic\/auth\/signIn\.ts/u,
+    /it loads .*logic\/auth\/signIn\.ts: it is not on the harmless list/u,
   ],
   'an import from outside the app': [
     code(`import page from '../../../../web/page';`),
@@ -94,7 +94,7 @@ const refused = {
   ],
   'a changed file that is re-exported from outside the list': [
     code(`export * from '../../logic/auth/signIn';`),
-    /it imports/u,
+    /it loads/u,
   ],
   'a direct network call': [code(`fetch('/a');`), /direct network call/u],
   'a link': [code(`import { Linking } from 'react-native';`), /Linking/u],
@@ -160,7 +160,178 @@ test('stops: a screen that takes a connected neighbour', (t) => {
         [`${APP}src/features/finance/load.ts`]: `import * as Store from 'expo-secure-store';\n`,
       },
     }),
-    /load\.ts, which is connected/u
+    /it loads .*load\.ts: it imports expo-secure-store/u
+  );
+});
+
+/** Each of these stops for one reason only, so every rule has its own test. */
+const native = (names, use) =>
+  `import { ${names} } from 'react-native';\n${use}\n`;
+const single = {
+  'its text names src': [
+    native('View', '<View src={name} />'),
+    native('View', '<View src/**/={name} />'),
+    native('View', 'const props = { src: name };'),
+    native('View', '<View srcSet={name} />'),
+  ],
+  'its text names prefetch': [native('View', 'part.prefetch(name);')],
+  'its text names getSize': [
+    native('View', 'part.getSize(name);'),
+    native('View', 'part.getSizeWithHeaders(name);'),
+  ],
+  'its text names url()': [
+    native('View', 'const style = { background: `url(${name})` };'),
+  ],
+  'its text names an address': [
+    native('View', "const link = 'https://example.com';"),
+    native('View', "const link = scheme + '://' + name;"),
+  ],
+  'its text names uri': [native('View', 'const source = { uri: name };')],
+  'its text names a web view': [native('View', "const name = 'WebView';")],
+  'its text names Settings': [native('View', 'const a = Settings;')],
+  'its text names Linking': [native('View', 'part.openURL(name);')],
+  'its text names Share': [native('View', 'const a = Share;')],
+  'its text names native modules': [native('View', 'const a = NativeModules;')],
+  'its text names native events': [
+    native('View', 'const a = DeviceEventEmitter;'),
+  ],
+  'its text names PermissionsAndroid': [
+    native('View', 'const a = PermissionsAndroid;'),
+  ],
+  'its text names hidden access': [
+    native('View', "const a = globalThis['a'];"),
+    native('View', "const a = eval('a');"),
+    native('View', "const a = part.constructor('a');"),
+  ],
+  'it uses Animated in an unlisted way': [
+    native('Animated', '<Animated.Image />'),
+    native('Animated', 'const Part = Animated;'),
+    native('Animated', 'Animated.createAnimatedComponent(View);'),
+  ],
+  'it renames Animated': [native('Animated as Part', '<Part.View />')],
+  'it takes createIconSet from @expo/vector-icons': [
+    `import { createIconSet } from '@expo/vector-icons';\n`,
+  ],
+};
+test('stops: every way to reach an address or the device', (t) => {
+  const repo = createRepository();
+  t.after(repo.remove);
+  for (const [reason, texts] of Object.entries(single))
+    for (const text of texts) {
+      const candidate = repo.commit({ [SCREEN]: text });
+      assert.throws(
+        () =>
+          requireHarmless(repo.git, {
+            approved: repo.start,
+            candidate,
+            control: candidate,
+          }),
+        {
+          name: 'Stop',
+          message: `These changes need an approval:\n${SCREEN}: ${reason}`,
+        },
+        text
+      );
+    }
+});
+
+test('stops: every part of React Native that is not listed', () => {
+  const reasons = (names) =>
+    importReasons(SCREEN, `import { ${names} } from 'react-native';`, {
+      within: () => [],
+    });
+  for (const name of [
+    'Image',
+    'ImageBackground',
+    'ActionSheetIOS',
+    'Alert',
+    'AppRegistry',
+    'Clipboard',
+    'DevSettings',
+    'Linking',
+    'NativeModules',
+    'PermissionsAndroid',
+    'PushNotificationIOS',
+    'Settings',
+    'Share',
+    'TurboModuleRegistry',
+    'UIManager',
+    'AnythingNew',
+  ])
+    for (const names of [name, `View, ${name}`, `${name} as View`])
+      assert.deepEqual(reasons(names), [`it takes ${name} from react-native`]);
+  assert.deepEqual(reasons('View, type ImageStyle, Text as Label'), []);
+  assert.deepEqual(reasons('Animated'), []);
+});
+
+test('passes: listed animations', () => {
+  assert.deepEqual(
+    importReasons(
+      SCREEN,
+      `import { Animated, View } from 'react-native';\nAnimated.timing(new Animated.Value(1));\n<Animated.View />;\n`,
+      { within: () => [] }
+    ),
+    []
+  );
+});
+
+test('a connection stops however many files away it is', (t) => {
+  const near = `${APP}src/features/finance/`;
+  const before = {
+    [`${near}Panel.tsx`]: `export { Row } from './Row';\n`,
+    [`${near}Row.tsx`]: `import { load } from './load';\nimport { Panel } from './Panel';\n`,
+    [`${near}load.ts`]: `import * as Store from 'expo-secure-store';\n`,
+  };
+  const change = code(`import { Panel } from './Panel';`);
+  assert.throws(
+    judge(t, change, { before }),
+    /it loads .*load\.ts: it imports expo-secure-store/u
+  );
+  for (const [from, reason] of [
+    ['../workspace/Switcher', /Switcher\.tsx: it is not on the harmless/u],
+    ['../../ui/app', /app\.tsx: it is not on the harmless/u],
+  ])
+    assert.throws(
+      judge(t, change, {
+        before: {
+          ...before,
+          [`${APP}src/features/workspace/Switcher.tsx`]: 'export {};\n',
+          [`${near}Row.tsx`]: `import { a } from '${from}';\n`,
+        },
+      }),
+      reason
+    );
+  // A circle of harmless files ends, and an approved picture part may stay.
+  assert.doesNotThrow(
+    judge(t, change, {
+      before: {
+        ...before,
+        [`${near}Row.tsx`]: `import { Image } from 'react-native';\nimport { Panel } from './Panel';\n`,
+      },
+    })
+  );
+});
+
+test('shared logic passes only when all it loads is harmless', (t) => {
+  const shared = `${APP}src/logic/shared/`;
+  const change = code(`import { fold } from '../../logic/shared/text';`);
+  const text = (more = '') => ({
+    [`${shared}text.ts`]: `import { trim } from './trim';\n${more}`,
+    [`${shared}trim.ts`]: `import values from './values.json';\n`,
+    [`${shared}values.json`]: '{ "a": 1 }\n',
+  });
+  assert.doesNotThrow(judge(t, change, { before: text() }));
+  for (const before of [
+    text('const store = AsyncStorage;\n'),
+    { ...text(), [`${shared}trim.ts`]: 'const a = session;\n' },
+    { ...text(), [`${shared}trim.ts`]: `fetch('/a');\n` },
+    { ...text(), [`${shared}values.json`]: '{ "password": 1 }\n' },
+  ])
+    assert.throws(judge(t, change, { before }), /it loads .*shared/u);
+  // A change of the shared file itself always needs an approval.
+  assert.throws(
+    judge(t, { [`${shared}text.ts`]: 'export {};\n' }, { before: text() }),
+    /shared\/text\.ts: it is not on the harmless list/u
   );
 });
 
