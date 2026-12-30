@@ -136,7 +136,12 @@ describe('parent API', () => {
     expect(request?.init).toMatchObject({
       method: 'GET',
       credentials: 'omit',
-      headers: { Authorization: 'Bearer token-1', Accept: 'application/json' },
+      redirect: 'error',
+    });
+    expect(Object.fromEntries(new Headers(request?.init.headers))).toEqual({
+      accept: 'application/json',
+      authorization: 'Bearer token-1',
+      'cache-control': 'no-cache, no-store',
     });
     expect(request?.init.body).toBeUndefined();
   });

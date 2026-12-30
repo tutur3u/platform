@@ -179,6 +179,16 @@ test.each([
   }
 );
 
+test('a sign-in that was overtaken leaves the page ready', async () => {
+  const auth = new FakeAuth();
+  auth.nextResult = { status: 'cancelled' };
+  await renderApp({ auth });
+  await signIn('p@example.test');
+  expect(screen.getByTestId('submitButton')).toBeEnabled();
+  expect(screen.getByTestId('passwordField')).toBeOnTheScreen();
+  expect(screen.queryByText(/did not/)).toBeNull();
+});
+
 test('an unsupported second step returns to sign-in with guidance', async () => {
   const auth = needsCode();
   auth.nextMfaFailure = { status: 'failed', failure: 'mfaRequired' };

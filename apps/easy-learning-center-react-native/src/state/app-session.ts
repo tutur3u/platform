@@ -62,10 +62,11 @@ export class AppSession extends Store<AppSessionState> {
     // Two requests can both learn that the session ended.
     if (!user) return;
     this.close();
-    // Needs the session, so it goes first. It waits only for a phone that gets
-    // alerts, and then only briefly.
-    await notices?.forgetDevice();
-    const signOutProblem = await signOutProblemOf(this.auth.signOut());
+    // Removing the phone needs the session, so it goes first. It waits only for
+    // a phone that gets alerts, and then only briefly.
+    const signOutProblem = await signOutProblemOf(
+      this.auth.signOut(async () => notices?.forgetDevice())
+    );
     const state = this.getSnapshot();
     // Someone may have signed in again while the server was slow.
     if (signOutProblem && !state.user) this.set({ ...state, signOutProblem });
@@ -84,8 +85,12 @@ export class AppSession extends Store<AppSessionState> {
 
   private open(user: ParentUser | null) {
     if (!user) return { user: null, controller: null, notices: null };
-    const controller = new ParentController(this.api, this.signOut);
-    const notices = new Notices(this.api, this.push, this.signOut);
+    // A late answer for this account must not sign out the next one.
+    const lost = async () => {
+      if (this.getSnapshot().controller === controller) await this.signOut();
+    };
+    const controller: ParentController = new ParentController(this.api, lost);
+    const notices = new Notices(this.api, this.push, lost);
     void controller.refresh();
     void notices.refresh();
     return { user, controller, notices, signOutProblem: null };
