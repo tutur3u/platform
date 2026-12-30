@@ -43,6 +43,8 @@ test('prebuild changes the Android project', () =>
     const after = readFileSync(join(root, application), 'utf8');
     expect(after).toBe(sendRequestsOnce(before));
     expect(after).toContain('override fun isOneShot() = true');
+    // Several clients must not share one cache folder.
+    expect(after).toContain('.createClientBuilder(this, 0)');
     // The factory has to be there before React Native makes its client.
     const factory = after.indexOf('.setOkHttpClientFactory(');
     expect(factory).toBeGreaterThan(after.indexOf('super.onCreate()'));

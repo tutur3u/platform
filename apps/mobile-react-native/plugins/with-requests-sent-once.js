@@ -4,11 +4,12 @@
 // A body that can be written only once stops that: such a request is repeated
 // only while nothing of it was sent. Redirects that would send the body again
 // (307 and 308) are not followed either. Requests without a body stay as they
-// are.
+// are. The clients keep no cache: several of them would share one folder, which
+// OkHttp does not allow, and answers are not to be stored anyway.
 const start = '    super.onCreate()\n';
 const setup = `    OkHttpClientProvider.setOkHttpClientFactory(
       OkHttpClientFactory {
-        OkHttpClientProvider.createClientBuilder(this)
+        OkHttpClientProvider.createClientBuilder(this, 0)
           .addInterceptor(SendBodyOnce())
           .build()
       }

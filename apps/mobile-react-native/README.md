@@ -102,7 +102,8 @@ there.
   the meantime is shown, and is replaced only when the person says so.
 - The app never sends a write again by itself after a lost answer; the person
   does. `plugins/with-requests-sent-once.js` keeps Android's network layer from
-  doing it unseen.
+  repeating one that has a body. A DELETE without a body is not covered, so after
+  a 404 the entry is read again before a failure is shown.
 - A write can be refused with `x-abuse-challenge`. The app then runs its security
   check and repeats the request once with that check's token.
 - Signing out, or choosing another account or workspace, stops a save before its
