@@ -107,6 +107,27 @@ test('it lists the switches of the website', async () => {
   expect(screen.getByText(/applies to everyone/)).toBeOnTheScreen();
 });
 
+test('a calendar without a readable name is listed as connected', async () => {
+  const server = serverWithCalendars();
+  server.calendars.push(
+    { id: 'c-other', name: 'other@example.test', is_enabled: true },
+    { id: 'c-mine', name: 'Me@example.test', is_enabled: true }
+  );
+  server.connections.push({
+    calendar_id: 'group@example.test',
+    is_enabled: true,
+    auth_token_id: 'account-1',
+  });
+  await choose(server);
+  expect(
+    await screen.findByText('Google Calendar · me@example.test')
+  ).toBeOnTheScreen();
+  expect(screen.getByText('Me@example.test')).toBeOnTheScreen();
+  expect(screen.queryByText(/other@/)).toBeNull();
+  expect(screen.queryByText(/group@/)).toBeNull();
+  expect(screen.getAllByText('Connected calendar')).toHaveLength(2);
+});
+
 test('a calendar is hidden once the server confirmed it, and not before', async () => {
   const server = serverWithCalendars();
   await choose(server);

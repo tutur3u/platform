@@ -30,6 +30,15 @@ const problems: Partial<Record<CalendarFailure, MessageKey>> = {
 /** The group of the workspace's own calendars. Others are accounts. */
 const OWN = 'workspace';
 
+/** An address is a readable name only for the person's own account. */
+const hasReadableName = (
+  name: string,
+  accounts: CalendarState['accounts']
+): boolean =>
+  !name.includes('@') ||
+  accounts?.some((own) => own.name.toLowerCase() === name.toLowerCase()) ===
+    true;
+
 /**
  * The switches the website has: every calendar of the workspace, and those of
  * the accounts this person connected.
@@ -48,7 +57,7 @@ function groupsOf(
     const failure = open?.failure;
     return {
       key: source.key,
-      name: source.name,
+      name: source.name || m.calendarSourceOther,
       enabled: source.enabled,
       locked,
       saving: open !== undefined && !failure,
@@ -60,7 +69,12 @@ function groupsOf(
       key: OWN,
       title: m.calendarChooseOwn,
       choices: sources.calendars.map((calendar) =>
-        choiceOf(calendar, calendar.locked)
+        choiceOf(
+          hasReadableName(calendar.name, accounts)
+            ? calendar
+            : { ...calendar, name: '' },
+          calendar.locked
+        )
       ),
     },
     ...(accounts ?? []).map(({ id, provider, name }) => ({

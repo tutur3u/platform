@@ -6,6 +6,7 @@ export interface CalendarSource {
   readonly id: string;
   /** The row that holds its switch. */
   readonly key: string;
+  /** Empty when the server has none. */
   readonly name: string;
   readonly enabled: boolean;
 }

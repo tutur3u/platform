@@ -422,7 +422,8 @@ function sourcesOf(
     if (!id || !key || typeof row.is_enabled !== 'boolean') {
       throw new CalendarError('malformed');
     }
-    const name = asNonEmptyTrimmedString(row[nameName]) ?? id;
+    // An ID is not a name to show.
+    const name = asNonEmptyTrimmedString(row[nameName]) ?? '';
     return { source: { id, key, name, enabled: row.is_enabled }, row };
   });
 }
