@@ -131,7 +131,22 @@ async function prove() {
       },
     ],
   ]) {
-    const result = transfer(request, event, send, cache);
+    const respond = async (url) => {
+      const target = new URL(url);
+      if (target.origin === 'https://run.actions.githubusercontent.com') {
+        assert.equal(
+          target.searchParams.get('audience'),
+          'https://cache.tuturuuu.com'
+        );
+        return Response.json({ value: 'head.body.signature' });
+      }
+      assert.equal(
+        url,
+        'https://cache.tuturuuu.com/v1/snapshots/' + options.family
+      );
+      return send();
+    };
+    const result = transfer(request, event, respond, cache);
     if (label === 'unreachable') await assert.rejects(result, /offline/);
     else assert.equal(await result, false);
     run(label, 0);
