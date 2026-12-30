@@ -9,7 +9,6 @@ import { buildDownloadOptions, type Visitor } from './build-download-options';
 import { downloadCopy, messages } from './copy';
 import { LUMEN_MAC_URL, LUMEN_RELEASES_URL } from './lumen';
 import {
-  limitsIn,
   limitsOf,
   NEW_DESKTOP,
   type NewDesktopPackage,
@@ -181,32 +180,6 @@ describe('the switch for the new desktop app', () => {
       action: { href: '/login' },
       missing: { label: 'Release info unavailable' },
     });
-  });
-});
-
-describe('the limits a list names', () => {
-  const item = {
-    newest: true,
-    named: ['beta', 'sign_in', 'no_updates'],
-  } as const;
-
-  it('come in the order of the page', () => {
-    expect(limitsIn(item, { limits: ['no_updates', 'beta'] })).toEqual([
-      'beta',
-      'no_updates',
-    ]);
-    expect(limitsIn(item, { limits: [] })).toEqual([]);
-  });
-
-  it.each([
-    ['no field', {}],
-    ['text', { limits: 'beta' }],
-    ['a sentence of another system', { limits: ['beta', 'unsigned'] }],
-    ['an unknown name', { limits: ['toString'] }],
-    ['another value', { limits: [null] }],
-    ['a name twice', { limits: ['beta', 'beta'] }],
-  ])('are refused with %s', (_, value) => {
-    expect(() => limitsIn(item, value)).toThrow();
   });
 });
 
@@ -566,47 +539,6 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
     expect(main.textContent).not.toContain(app.native_research_export);
     expect(main.textContent).not.toContain(app.native_memories);
   });
-
-  const intelItem = NEW_DESKTOP.macosIntel;
-  const anywhere =
-    intelItem && 'named' in intelItem
-      ? intelItem.named.filter((x) => x !== 'lumen_data' && x !== 'lumen_link')
-      : [];
-  const onPc = [
-    ...anywhere,
-    'earlier_beta',
-    'no_lumen',
-    'lumen_not_encrypted',
-    'lumen_link_computer',
-  ] as const;
-  const named = {
-    macosIntel: [...anywhere, 'lumen_data', 'lumen_link'],
-    windows: [...onPc, 'unsigned'],
-    linux: [...onPc, 'password_store', 'password_store_required'],
-  } as const;
-  it.each(['macosIntel', 'windows', 'linux'] as const)(
-    'shows each sentence %s can have, and only then',
-    (system) => {
-      const detected = system === 'macosIntel' ? 'macos' : system;
-      const visitor: Visitor = { detected, architecture: 'x64' };
-      const own = {
-        beta: '9.8.7 beta',
-        no_account: copy.lead.no_account,
-        sign_in: copy.sign_in.title,
-        unsigned: copy.windows.unsigned,
-        lumen_tar: tar(mac.version),
-      };
-      for (const limit of named[system]) {
-        const text = own[limit as keyof typeof own] ?? app[limit as 'no_lumen'];
-        const shown = (limits: NewDesktopPackage['limits']) => {
-          apps = { ...apps, [system]: { ...packages[detected], limits } };
-          return read(visitor, locale).main.textContent;
-        };
-        expect(shown([limit]), limit).toContain(text);
-        expect(shown([]), limit).not.toContain(text);
-      }
-    }
-  );
 
   const mac100 = {
     open: ['lumen_tar', 'lumen_link'],

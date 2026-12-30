@@ -238,8 +238,9 @@ describe('each other system', () => {
     const { NEW_DESKTOP } = await import('./new-desktop');
     const { getNewDesktop } = await import('./new-desktop.server');
     for (const system of ['windows', 'linux'] as const) {
-      expect(NEW_DESKTOP[system]).not.toHaveProperty('newest');
-      expect(await getNewDesktop(system)).toEqual(NEW_DESKTOP[system]);
+      const item = NEW_DESKTOP[system];
+      expect(item && 'newest' in item).toBeFalsy();
+      expect(await getNewDesktop(system)).toEqual(item);
     }
     expect(request).not.toHaveBeenCalled();
   });
