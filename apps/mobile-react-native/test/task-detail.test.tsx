@@ -211,7 +211,7 @@ test('an email address is never shown as a name', async () => {
     }),
   });
   server.comments.push({ id: 'c-1', task: 't-1', body: 'Hello', by: 'u-9' });
-  server.nameOf = () => email;
+  server.nameOf = () => `Somebody <${email}>`;
   await open(server);
   expect(await screen.findByText('Hello')).toBeOnTheScreen();
   expect(screen.getByText('Unnamed person')).toBeOnTheScreen();
