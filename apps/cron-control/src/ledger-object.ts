@@ -121,8 +121,12 @@ export class CronLedger extends DurableObject<unknown> {
     return this.#core.resume(jobId);
   }
 
-  resumeIf(jobId: string, stopReason: string) {
-    return this.#core.resumeIf(jobId, stopReason);
+  resumeIf(jobId: string, stopReason: string, now?: number) {
+    return this.#core.resumeIf(jobId, stopReason, now);
+  }
+
+  stopIfActive(jobId: string, reason: string) {
+    return this.#core.stopIfActive(jobId, reason);
   }
 
   status() {

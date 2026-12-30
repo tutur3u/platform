@@ -353,7 +353,7 @@ test('real command seam refuses zero/skipped summaries and nonzero exits', () =>
   }
 });
 
-test('canonical unit and root plans cover all workspaces and split Meet Core across four shards', () => {
+test('canonical unit and root plans cover all workspaces and split the longest suites across four shards', () => {
   const root = path.resolve(__dirname, '../..');
   const { discoverPackages } = require('./test-shards');
   const { discoverScriptTests } = require('../run-script-tests');
@@ -371,22 +371,23 @@ test('canonical unit and root plans cover all workspaces and split Meet Core acr
       path.join(root, '.github/workflows/turbo-unit-tests.yaml'),
       'utf8'
     ),
-    /command: node scripts\/ci\/run-test-shard\.js \$\{\{ matrix\.shard \}\} 4 --coverage/
+    /command: node scripts\/ci\/run-test-shard\.js \$\{\{ matrix\.shard \}\} \$\{\{ needs\.changes\.outputs\.test_shard_count \}\} --coverage/
   );
   const targets = units.flatMap((p) => p.targets);
-  const names = targets.filter(
-    (name) => !name.startsWith('@tuturuuu/meet-core#')
+  const names = targets.filter((name) => !name.includes('#'));
+  const split = ['meet-core', 'tasks-ui', 'ui', 'web'].map(
+    (name) => `@tuturuuu/${name}`
   );
   assert.deepEqual(
-    targets.filter((name) => name.startsWith('@tuturuuu/meet-core#')),
-    [1, 2, 3, 4].map((i) => `@tuturuuu/meet-core#${i}/4`)
+    targets.filter((name) => name.includes('#')).sort(),
+    split.flatMap((name) => [1, 2, 3, 4].map((i) => `${name}#${i}/4`)).sort()
   );
   assert.equal(new Set(names).size, names.length);
   assert.deepEqual(
     names.sort(),
     discoverPackages(root)
       .map((p) => p.name)
-      .filter((name) => name !== '@tuturuuu/meet-core')
+      .filter((name) => !split.includes(name))
       .sort()
   );
   const files = [0, 1, 2, 3].flatMap((i) => plan('root', i, root).targets);

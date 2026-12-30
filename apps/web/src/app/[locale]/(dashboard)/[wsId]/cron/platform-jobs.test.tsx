@@ -19,11 +19,17 @@ import en from '../../../../../../messages/en.json';
 import viMessages from '../../../../../../messages/vi.json';
 import { PlatformJobs } from './platform-jobs';
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), resume: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  list: vi.fn(),
+  pause: vi.fn(),
+  resume: vi.fn(),
+}));
 vi.mock('@tuturuuu/internal-api/infrastructure', () => ({
   PLATFORM_JOB_FAILURE_STOP: 'failure-budget-exhausted',
+  PLATFORM_JOB_PAUSE: 'relay-paused',
   PLATFORM_JOBS_ON_HOLD: ['job-on-hold'],
   listPlatformJobs: mocks.list,
+  pausePlatformJob: mocks.pause,
   resumePlatformJob: mocks.resume,
 }));
 vi.mock('@/app/[locale]/(auth)/sso/consent/reauthenticate', () => ({
@@ -93,14 +99,17 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.list.mockResolvedValue([job('job-ok'), stopped]);
   mocks.resume.mockResolvedValue({ id: 'job-stopped', result: 'resumed' });
+  mocks.pause.mockResolvedValue({ id: 'job-ok', result: 'paused' });
 });
 
-it('offers a resume only for an enabled job its failures stopped, listed first', async () => {
+it('offers each job only the change that is possible, stopped jobs first', async () => {
   mocks.list.mockResolvedValue([
     job('job-ok'),
     job('job-off', { ...stopped.state }, false),
     job('job-held', { stopReason: 'operator', stopped: true }),
+    job('job-paused', { stopReason: 'relay-paused', stopped: true }),
     job('job-failing', { consecutiveFailures: 2, lastOutcome: 'unknown' }),
+    job('tasks-recurrence-generation'),
     job('job-resumed', { lastOutcome: 'failed' }),
     stopped,
   ]);
@@ -110,17 +119,26 @@ it('offers a resume only for an enabled job its failures stopped, listed first',
     'job-stopped',
     'job-failing',
     'job-held',
+    'job-paused',
     'job-ok',
+    'tasks-recurrence-generation',
     'job-resumed',
     'job-off',
   ]);
   expect(
     screen
-      .getAllByRole('button', { name: /^Resume/ })
+      .getAllByRole('button', { name: /^(Pause|Resume)/ })
       .map((button) => button.getAttribute('aria-label'))
-  ).toEqual(['Resume job-stopped']);
+  ).toEqual([
+    'Resume job-stopped',
+    'Pause job-failing',
+    'Resume job-paused',
+    'Pause job-ok',
+    'Pause tasks-recurrence-generation',
+    'Pause job-resumed',
+  ]);
   expect(rows[1]).toHaveTextContent('2 failed runs in a row');
-  expect(rows[4]).toHaveTextContent('Waiting for its next run');
+  expect(rows[6]).toHaveTextContent('Waiting for its next run');
 });
 
 it('resumes once after the confirmation and reads the list again', async () => {
@@ -135,8 +153,8 @@ it('resumes once after the confirmation and reads the list again', async () => {
 });
 
 it.each([
-  ['en', 'Resume', 'Waits for the Calendar update and the Pause button'],
-  ['vi', 'Chạy lại', 'Đang chờ bản cập nhật Lịch'],
+  ['en', 'Resume', 'until the Calendar update has been checked'],
+  ['vi', 'Chạy lại', 'bản cập nhật Lịch được kiểm tra xong'],
 ] as const)('shows a job on hold in %s', async (locale, name, text) => {
   mocks.list.mockResolvedValue([{ ...stopped, id: 'job-on-hold' }]);
   mount(locale);
@@ -148,37 +166,6 @@ it.each([
   fireEvent.click(button);
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(mocks.resume).not.toHaveBeenCalled();
-});
-
-it('fails at once without a connection and sends nothing later', async () => {
-  mocks.resume.mockRejectedValue(new TypeError('network'));
-  mount();
-  await openResume();
-  onlineManager.setOnline(false);
-  try {
-    await sendResume();
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'We could not confirm'
-    );
-    expect(mocks.resume).toHaveBeenCalledTimes(1);
-  } finally {
-    onlineManager.setOnline(true);
-  }
-  await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
-  expect(mocks.resume).toHaveBeenCalledTimes(1);
-});
-
-it('shows the answer, but no further resume, while the list cannot be read', async () => {
-  mocks.list
-    .mockResolvedValueOnce([stopped])
-    .mockRejectedValue(new InternalApiError('rate_limited', 429));
-  mount();
-  await confirmResume();
-  expect(await screen.findByRole('status')).toHaveTextContent('was resumed');
-  expect(await screen.findByRole('alert')).toBeInTheDocument();
-  expect(
-    screen.getByRole('button', { name: 'Resume job-stopped' })
-  ).toBeDisabled();
 });
 
 it('changes nothing when the confirmation is cancelled', async () => {
@@ -208,7 +195,7 @@ it('asks for a fresh code, then for the confirmation again', async () => {
 
 it.each([
   [new InternalApiError('Unauthorized', 401), 'Your sign-in has ended'],
-  [new InternalApiError('forbidden', 403), 'Your account cannot resume jobs'],
+  [new InternalApiError('forbidden', 403), 'Your account cannot change jobs'],
   [new InternalApiError('failed', 409), 'Nothing was changed. The list'],
   [new InternalApiError('rate_limited', 429), 'Too many attempts'],
   [new InternalApiError('failed', 502), 'We could not confirm'],
@@ -220,6 +207,110 @@ it.each([
   expect(await screen.findByRole('alert')).toHaveTextContent(text);
   await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
   expect(mocks.resume).toHaveBeenCalledTimes(1);
+});
+
+it('pauses a running job once, after the confirmation', async () => {
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Pause job-ok' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(dialog).toHaveTextContent('does not run again until someone resumes');
+  expect(mocks.pause).not.toHaveBeenCalled();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Pause' }));
+  expect(await screen.findByRole('status')).toHaveTextContent(
+    'job-ok was paused'
+  );
+  expect(mocks.pause.mock.calls).toEqual([['job-ok']]);
+  expect(mocks.resume).not.toHaveBeenCalled();
+  await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
+});
+
+it('says why one job cannot be paused', async () => {
+  mocks.list.mockResolvedValue([job('tasks-recurrence-generation')]);
+  mount();
+  const button = await screen.findByRole('button', {
+    name: 'Pause tasks-recurrence-generation',
+  });
+  expect(button).toBeDisabled();
+  expect(button).toHaveAccessibleDescription(
+    expect.stringContaining('also needs a step in the database')
+  );
+  fireEvent.click(button);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+it('asks again for the pause, not a resume, after a fresh code', async () => {
+  mocks.pause.mockRejectedValueOnce(new InternalApiError('mfa_required', 401));
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Pause job-ok' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Pause' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Code accepted' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(dialog).toHaveTextContent('Pause this job?');
+  expect(mocks.pause).toHaveBeenCalledTimes(1);
+  expect(mocks.resume).not.toHaveBeenCalled();
+});
+
+it('says that a paused job is paused before it resumes', async () => {
+  mocks.list.mockResolvedValue([
+    { ...stopped, state: { ...stopped.state, stopReason: 'relay-paused' } },
+  ]);
+  mount();
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Resume job-stopped' })
+  );
+  const dialog = await screen.findByRole('dialog');
+  expect(dialog).toHaveTextContent('job-stopped is paused');
+  expect(dialog).not.toHaveTextContent('several failed runs');
+});
+
+it('fails at once without a connection and sends nothing later', async () => {
+  mocks.resume.mockRejectedValue(new TypeError('network'));
+  mount();
+  await openResume();
+  onlineManager.setOnline(false);
+  try {
+    await sendResume();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'We could not confirm'
+    );
+    expect(mocks.resume).toHaveBeenCalledTimes(1);
+    // The list waits for the connection: the old rows offer no change.
+    for (const name of ['Pause job-ok', 'Resume job-stopped'])
+      expect(screen.getByRole('button', { name })).toBeDisabled();
+  } finally {
+    onlineManager.setOnline(true);
+  }
+  await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
+  expect(mocks.resume).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  [60_000, true],
+  [-60_000, false],
+])('says if a paused job is still under way (%d ms left)', async (ms, live) => {
+  const state = { ...stopped.state, stopReason: 'relay-paused' };
+  mocks.list.mockResolvedValue([
+    { ...stopped, state: { ...state, leaseUntil: Date.now() + ms } },
+  ]);
+  mount();
+  await screen.findByText('Paused');
+  expect(screen.queryAllByText(/last run is still under way/)).toHaveLength(
+    live ? 1 : 0
+  );
+});
+
+it('offers no change while the list could not be read again', async () => {
+  mocks.list
+    .mockResolvedValueOnce([stopped])
+    .mockRejectedValue(new InternalApiError('rate_limited', 429));
+  mount();
+  await confirmResume();
+  // The answer shows although the list could not be read.
+  expect(await screen.findByRole('status')).toHaveTextContent('was resumed');
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  expect(
+    screen.getByRole('button', { name: 'Resume job-stopped' })
+  ).toBeDisabled();
 });
 
 it('asks for a code when the list itself needs one, and loads it afterwards', async () => {

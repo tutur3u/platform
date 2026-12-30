@@ -244,6 +244,8 @@ test('skipped unit shards have a literal name and one numeric matrix axis', () =
   const { jobs } = readWorkflow('turbo-unit-tests.yaml', { raw: true });
   for (const id of ['test-shards', 'test-shards-pr']) {
     assert.equal(jobs[id].name, 'Unit test shard');
-    assert.deepEqual(jobs[id].strategy.matrix, { shard: [0, 1, 2, 3] });
+    assert.deepEqual(jobs[id].strategy.matrix, {
+      shard: '${{ fromJSON(needs.changes.outputs.test_shards) }}',
+    });
   }
 });

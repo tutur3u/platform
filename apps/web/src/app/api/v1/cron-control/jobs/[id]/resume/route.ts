@@ -10,9 +10,10 @@ import {
 import { resumeCronJob } from '@/lib/infrastructure/cron-control-relay';
 
 /**
- * Resumes an enabled Cron Control job its own failure budget stopped, for a
- * platform operator with a recent second-factor proof. An operator stop
- * stays in force, and a disabled or unknown job is refused by Cron Control.
+ * Resumes an enabled Cron Control job that a pause or its own failure budget
+ * stopped, for a platform operator with a recent second-factor proof. An
+ * operator stop stays in force, and a disabled or unknown job is refused by
+ * Cron Control.
  * The gate also enforces same-origin proof and its own six-a-minute limit.
  */
 export const POST = withSessionAuth<{ id: string }>(

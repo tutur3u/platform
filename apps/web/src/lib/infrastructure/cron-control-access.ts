@@ -18,8 +18,8 @@ import { checkRateLimitRedis } from '@/lib/rate-limit';
 import type { CronControlBinding } from './cron-control-relay';
 
 export const CRON_RELAY_NO_STORE = { 'cache-control': 'private, no-store' };
-/** A resume needs a second-factor check of this session this recent. */
-export const CRON_RESUME_MFA_MAX_AGE_SECONDS = 15 * 60;
+/** Changing a job needs a second-factor check of this session this recent. */
+export const CRON_CHANGE_MFA_MAX_AGE_SECONDS = 15 * 60;
 
 export function cronRelayError(error: string, status: number) {
   // Closed-set reason only; request content is never echoed or logged.
@@ -58,12 +58,14 @@ export async function isCronOperator(user: SupabaseUser) {
 const LIMITS = {
   read: { windowMs: 60_000, maxRequests: 30 },
   resume: { windowMs: 60_000, maxRequests: 6 },
+  pause: { windowMs: 60_000, maxRequests: 6 },
 } as const;
+type Action = keyof typeof LIMITS;
 
 type Principal = { user: SupabaseUser; supabase: TypedSupabaseClient };
 
 /**
- * Same-origin proof for a resume that carries a session cookie, whatever the
+ * Same-origin proof for a change that carries a session cookie, whatever the
  * global CSRF rollout mode. Stricter than the proxy's check: only this
  * request's own origin counts, with no satellite or same-site exception. A
  * cookie-less bearer request (an operator's terminal) is exempt.
@@ -77,7 +79,7 @@ function refuseCrossOrigin(request: NextRequest) {
     pathname: request.nextUrl.pathname,
   });
   if (verdict.ok) return null;
-  console.warn('Cron Control resume refused: not same-origin', {
+  console.warn('Cron Control change refused: not same-origin', {
     reason: verdict.reason,
   });
   return NextResponse.json(
@@ -90,7 +92,7 @@ function refuseCrossOrigin(request: NextRequest) {
  * The operator's own counter for this action, apart from the shared mutation
  * counters. Fails closed: without the counter store nothing is relayed.
  */
-async function refuseOverLimit(action: 'read' | 'resume', userId: string) {
+async function refuseOverLimit(action: Action, userId: string) {
   const result = await checkRateLimitRedis(
     `cron-control:${action}:user:${userId.toLowerCase()}`,
     LIMITS[action],
@@ -151,7 +153,7 @@ async function sessionAssurance(
   let proof = account.proof;
   if (!proof) {
     // An account without the required-MFA policy: the platform check asked
-    // for no proof, a resume still does.
+    // for no proof, a change still does.
     try {
       const claims = await client.auth.getClaims();
       if (
@@ -171,16 +173,17 @@ async function sessionAssurance(
 
 /**
  * Null when the request may proceed, or the refusal. Reads need the
- * platform's account second-factor policy to pass; a resume also needs
+ * platform's account second-factor policy to pass; a change also needs
  * same-origin proof and a second-factor proof of this very provider session
- * no older than CRON_RESUME_MFA_MAX_AGE_SECONDS.
+ * no older than CRON_CHANGE_MFA_MAX_AGE_SECONDS.
  */
 export async function refuseCronOperator(
   request: NextRequest,
   principal: Principal,
-  action: 'read' | 'resume'
+  action: Action
 ): Promise<NextResponse | null> {
-  if (action === 'resume') {
+  const changes = action !== 'read';
+  if (changes) {
     const crossOrigin = refuseCrossOrigin(request);
     if (crossOrigin) return crossOrigin;
   }
@@ -191,16 +194,14 @@ export async function refuseCronOperator(
   const status = await sessionAssurance(
     request,
     principal,
-    action === 'resume' ? CRON_RESUME_MFA_MAX_AGE_SECONDS : null
+    changes ? CRON_CHANGE_MFA_MAX_AGE_SECONDS : null
   );
   if (status === 'unavailable') return cronRelayError('unavailable', 503);
   if (status !== 'allowed')
     return NextResponse.json(
       {
         error: 'mfa_required',
-        ...(action === 'resume'
-          ? { maxAgeSeconds: CRON_RESUME_MFA_MAX_AGE_SECONDS }
-          : {}),
+        ...(changes ? { maxAgeSeconds: CRON_CHANGE_MFA_MAX_AGE_SECONDS } : {}),
       },
       { status: 401, headers: CRON_RELAY_NO_STORE }
     );

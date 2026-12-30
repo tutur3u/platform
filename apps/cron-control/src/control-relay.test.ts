@@ -63,6 +63,9 @@ it('hides the relay routes without a valid long relay token', async () => {
     expect(
       (await call(`/control/jobs/${JOB}/resume`, 'POST', token))?.status
     ).toBe(404);
+    expect(
+      (await call(`/control/jobs/${JOB}/stop`, 'POST', token))?.status
+    ).toBe(404);
     expect(ledger).not.toHaveBeenCalled();
   }
 });
@@ -140,9 +143,85 @@ it('leaves an operator stop in force', async () => {
   });
 });
 
-it('cannot stop a job or use another method', async () => {
+it('pauses a running job and resumes it on a new generation', async () => {
   const { call, core } = setup();
-  expect((await call(`/control/jobs/${JOB}/stop`, 'POST'))?.status).toBe(404);
+  const paused = await call(`/control/jobs/${JOB}/stop`, 'POST');
+  expect(paused?.status).toBe(200);
+  expect(await paused?.json()).toMatchObject({
+    id: JOB,
+    result: 'paused',
+    state: { stopReason: 'relay-paused', stopped: true },
+  });
+  expect(core.status()[JOB]?.stopped).toBe(true);
+  const resumed = await call(`/control/jobs/${JOB}/resume`, 'POST');
+  expect(resumed?.status).toBe(200);
+  expect(await resumed?.json()).toMatchObject({
+    result: 'resumed',
+    state: { generation: 2, stopReason: null, stopped: false },
+  });
+});
+
+it('keeps the reason of an earlier stop when it is asked to pause', async () => {
+  for (const reason of ['operator', 'failure-budget-exhausted']) {
+    const { call, core } = setup();
+    core.stop(JOB, reason);
+    const response = await call(`/control/jobs/${JOB}/stop`, 'POST');
+    expect(response?.status).toBe(409);
+    expect(await response?.json()).toMatchObject({ result: 'already_stopped' });
+    expect(core.status()[JOB]?.stopReason).toBe(reason);
+  }
+});
+
+it('resumes a paused job only after the run that was under way', async () => {
+  const { call, core } = setup();
+  const now = Date.now();
+  const slot = '2026-11-22T06:00:00.000Z';
+  const claim = core.claim({
+    jobId: JOB,
+    leaseMs: 60_000,
+    maxConsecutiveFailures: MAX_CONSECUTIVE_FAILURES,
+    now,
+    slot,
+  });
+  if (!claim.granted) throw new Error('claim refused');
+  await call(`/control/jobs/${JOB}/stop`, 'POST');
+  const early = await call(`/control/jobs/${JOB}/resume`, 'POST');
+  expect(early?.status).toBe(409);
+  expect(await early?.json()).toMatchObject({
+    result: 'still_running',
+    state: { generation: claim.generation, stopped: true },
+  });
+  core.complete({
+    generation: claim.generation,
+    jobId: JOB,
+    maxConsecutiveFailures: MAX_CONSECUTIVE_FAILURES,
+    now: now + 1,
+    outcome: 'ok',
+    slot,
+  });
+  expect(core.status()[JOB]?.stopReason).toBe('relay-paused');
+  expect((await call(`/control/jobs/${JOB}/resume`, 'POST'))?.status).toBe(200);
+});
+
+it('refuses to pause a disabled job and the one with a database fence', async () => {
+  const fenced = 'tasks-recurrence-generation';
+  const { call, core } = setup({ CRON_CONTROL_ENABLED_JOBS: fenced });
+  const disabled = await call(`/control/jobs/${DISABLED}/stop`, 'POST');
+  expect(disabled?.status).toBe(409);
+  expect(await disabled?.json()).toEqual({ id: DISABLED, result: 'disabled' });
+  const response = await call(`/control/jobs/${fenced}/stop`, 'POST');
+  expect(response?.status).toBe(409);
+  expect(await response?.json()).toEqual({
+    id: fenced,
+    result: 'not_pausable',
+  });
+  expect(core.status()).toEqual({});
+});
+
+it('reaches no other method or path', async () => {
+  const { call, core } = setup();
+  expect((await call(`/control/jobs/${JOB}/stop`, 'GET'))?.status).toBe(404);
+  expect((await call('/control/jobs/unknown/stop', 'POST'))?.status).toBe(404);
   expect((await call(`/control/jobs/${JOB}/resume`, 'GET'))?.status).toBe(404);
   expect((await call('/control/jobs', 'POST'))?.status).toBe(404);
   expect(core.status()[JOB]).toBeUndefined();
