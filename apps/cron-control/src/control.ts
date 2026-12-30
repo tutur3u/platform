@@ -8,9 +8,9 @@ import { stopTaskRecurrence } from './tasks-recurrence-stop';
 // from an unknown route. Resume clears a stop; it never enables a job.
 //
 // Web's api-core relays an owner's request over its service binding with
-// CRON_CONTROL_RELAY_TOKEN. That bearer only lists jobs and resumes an enabled
-// job its own failure budget stopped: it cannot stop a job, lift an operator
-// stop or reach any other control route.
+// CRON_CONTROL_RELAY_TOKEN. That bearer lists jobs, pauses an enabled job, and
+// resumes one that a pause or its own failure budget stopped. It cannot lift or
+// replace an operator stop or reach any other control route.
 
 export interface ControlEnv {
   CRON_CONTROL_ENABLED_JOBS?: string;
@@ -23,6 +23,7 @@ export interface ControlEnv {
 const MIN_TOKEN_LENGTH = 32;
 const JOB_ACTION = /^\/control\/jobs\/([a-z0-9-]+)\/(stop|resume)$/;
 const FAILURE_STOP = 'failure-budget-exhausted';
+const RELAY_PAUSE = 'relay-paused';
 
 function notFound() {
   return Response.json({ message: 'Not found' }, { status: 404 });
@@ -67,6 +68,39 @@ function caller(request: Request, env: ControlEnv) {
   return operator ? 'operator' : relay ? 'relay' : null;
 }
 
+// Atomic in the ledger: an earlier stop keeps its reason. The job takes no new
+// slot; a run under way ends by itself, at the latest at its next fence check.
+async function relayPause(id: string, ledger: Ledger) {
+  // Its stop also needs the database fence, which only an operator closes.
+  if (id === TASKS_RECURRENCE_JOB)
+    return { result: 'not_pausable', state: null, status: 409 };
+  const { state, stopped } = await ledger.stopIfActive(id, RELAY_PAUSE);
+  return {
+    result: stopped ? 'paused' : 'already_stopped',
+    state,
+    status: stopped ? 200 : 409,
+  };
+}
+
+// Each attempt is atomic in the ledger: an operator stop stays in force, a job
+// that is running is not fenced out by a needless generation bump, and a paused
+// job waits for the run that was under way.
+async function relayResume(id: string, ledger: Ledger, now: number) {
+  let { resumed, state } = await ledger.resumeIf(id, FAILURE_STOP);
+  if (!resumed && state.stopReason === RELAY_PAUSE)
+    ({ resumed, state } = await ledger.resumeIf(id, RELAY_PAUSE, now));
+  const refusal = !state.stopped
+    ? 'not_stopped'
+    : state.stopReason === RELAY_PAUSE
+      ? 'still_running'
+      : 'operator_stopped';
+  return {
+    result: resumed ? 'resumed' : refusal,
+    state,
+    status: resumed ? 200 : 409,
+  };
+}
+
 export async function handleControlRequest(
   request: Request,
   env: ControlEnv,
@@ -103,32 +137,20 @@ export async function handleControlRequest(
   if (!id || !verb || request.method !== 'POST' || !findJob(id))
     return notFound();
   if (role === 'relay') {
-    if (verb !== 'resume') return notFound();
     const { enabled } = parseEnabledJobs(env.CRON_CONTROL_ENABLED_JOBS);
     if (!enabled.has(id))
       return Response.json(
         { id, result: 'disabled' },
         { headers, status: 409 }
       );
-    // Atomic in the ledger: an operator stop stays in force, and a job that
-    // is running is not fenced out by a needless generation bump.
-    const { resumed, state } = await ledger().resumeIf(id, FAILURE_STOP);
-    console.warn('Cron Control relay action', {
-      action: 'resume',
-      id,
-      resumed,
-    });
+    const { result, state, status } =
+      verb === 'stop'
+        ? await relayPause(id, ledger())
+        : await relayResume(id, ledger(), Date.now());
+    console.warn('Cron Control relay action', { action: verb, id, result });
     return Response.json(
-      {
-        id,
-        result: resumed
-          ? 'resumed'
-          : state.stopped
-            ? 'operator_stopped'
-            : 'not_stopped',
-        state: relayState(state),
-      },
-      { headers, status: resumed ? 200 : 409 }
+      { id, result, ...(state ? { state: relayState(state) } : {}) },
+      { headers, status }
     );
   }
   const state =

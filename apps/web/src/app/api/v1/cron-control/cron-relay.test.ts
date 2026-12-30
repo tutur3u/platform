@@ -10,6 +10,7 @@ import {
   memoryLedgerStore,
 } from '../../../../../../cron-control/src/ledger';
 import routeTable from '../../../../../../gateway/src/web-routes.generated.json';
+import { POST as PAUSE } from './jobs/[id]/pause/route';
 import { POST } from './jobs/[id]/resume/route';
 import { GET } from './jobs/route';
 
@@ -180,6 +181,17 @@ function cronControl(jobId = JOB) {
   return { binding, calls, core };
 }
 
+const STATE = {
+  consecutiveFailures: 0,
+  generation: 2,
+  lastCompletedAt: null,
+  lastOutcome: null,
+  lastSlot: null,
+  leaseUntil: 0,
+  runs: 0,
+  stopReason: null,
+  stopped: false,
+};
 const NOW = Math.floor(Date.now() / 1000);
 /** Provider claims with a second factor verified `ageSeconds` ago. */
 const session = (ageSeconds: number, sub = ADMIN) => ({
@@ -195,6 +207,10 @@ const session = (ageSeconds: number, sub = ADMIN) => ({
 const list = () => GET(new NextRequest(URL));
 const resume = (id = JOB, headers: Record<string, string> = {}) =>
   POST(new NextRequest(`${URL}/${id}/resume`, { method: 'POST', headers }), {
+    params: Promise.resolve({ id }),
+  });
+const pause = (id = JOB, headers: Record<string, string> = {}) =>
+  PAUSE(new NextRequest(`${URL}/${id}/pause`, { method: 'POST', headers }), {
     params: Promise.resolve({ id }),
   });
 
@@ -453,6 +469,119 @@ describe('cron control relay routes', () => {
     expect(calls).toEqual([]);
   });
 
+  it('gives a pause the same checks as a resume', async () => {
+    const { binding, calls, core } = cronControl();
+    core.resume(JOB);
+    mocks.cronControl = binding;
+    const cookie = 'sb-project-auth-token=value';
+
+    mocks.user = null;
+    expect((await pause()).status).toBe(401);
+    mocks.user = { id: ADMIN };
+
+    mocks.permissions = ['view_infrastructure'];
+    expect((await pause()).status).toBe(403);
+    mocks.permissions = ['manage_workspace_secrets'];
+
+    const crossSite = await pause(JOB, {
+      cookie,
+      'sec-fetch-site': 'cross-site',
+    });
+    expect(crossSite.status).toBe(403);
+    expect(await crossSite.json()).toMatchObject({ code: 'CSRF_REJECTED' });
+
+    mocks.claims = session(960);
+    const stale = await pause();
+    expect(stale.status).toBe(401);
+    expect(await stale.json()).toEqual({
+      error: 'mfa_required',
+      maxAgeSeconds: 900,
+    });
+    mocks.claims = session(60);
+
+    mocks.limiter = 'over';
+    expect((await pause()).status).toBe(429);
+    mocks.limiter = 'down';
+    expect((await pause()).status).toBe(503);
+    mocks.limiter = 'ok';
+    expect(calls).toEqual([]);
+    expect(core.status()[JOB]?.stopped).toBe(false);
+
+    mocks.limitKeys.length = 0;
+    const paused = await pause(JOB, {
+      cookie,
+      'sec-fetch-site': 'same-origin',
+    });
+    expect(paused.status).toBe(200);
+    expect(paused.headers.get('cache-control')).toBe('private, no-store');
+    expect(mocks.limitKeys).toEqual([
+      { key: `cron-control:pause:user:${ADMIN}`, maxRequests: 6 },
+    ]);
+  });
+
+  it('relays a pause, records who asked, and resumes afterwards', async () => {
+    const { binding, calls, core } = cronControl();
+    core.resume(JOB);
+    mocks.cronControl = binding;
+    const paused = await pause();
+    expect(await paused.json()).toMatchObject({
+      id: JOB,
+      result: 'paused',
+      state: { stopReason: 'relay-paused', stopped: true },
+    });
+    expect(calls).toEqual([
+      {
+        auth: `Bearer ${RELAY_TOKEN}`,
+        method: 'POST',
+        url: `https://cron-control.internal/control/jobs/${JOB}/stop`,
+      },
+    ]);
+    expect(console.warn).toHaveBeenCalledWith('Cron Control pause relayed', {
+      actor: ADMIN,
+      id: JOB,
+      result: 'paused',
+    });
+
+    const again = await pause();
+    expect(again.status).toBe(409);
+    expect(await again.json()).toMatchObject({ result: 'already_stopped' });
+    expect((await resume()).status).toBe(200);
+    expect(core.status()[JOB]?.stopped).toBe(false);
+
+    const disabled = await pause('pay-products');
+    expect(disabled.status).toBe(409);
+    expect(await disabled.json()).toMatchObject({ result: 'disabled' });
+    expect((await pause('unknown-job')).status).toBe(404);
+    calls.length = 0;
+    expect((await pause('Bad..Id')).status).toBe(404);
+    expect(calls).toEqual([]);
+  });
+
+  it('passes on only an answer of the right shape', async () => {
+    const state = { ...STATE, stopReason: 'relay-paused', stopped: true };
+    for (const [id, result, status] of [
+      ['another-job', 'paused', 200],
+      [JOB, 'resumed', 200],
+      [JOB, 'paused', 409],
+      [JOB, 'already_stopped', 200],
+    ] as const) {
+      mocks.cronControl = {
+        fetch: (async () =>
+          Response.json({ id, result, state }, { status })) as typeof fetch,
+      };
+      expect((await pause()).status).toBe(502);
+    }
+    // The refusal to resume a paused job while its last run still works.
+    const refused = { id: JOB, result: 'still_running', state };
+    mocks.cronControl = {
+      fetch: (async () =>
+        Response.json(refused, { status: 409 })) as typeof fetch,
+    };
+    const early = await resume();
+    expect(early.status).toBe(409);
+    expect(await early.json()).toEqual(refused);
+  });
+
   it('refuses a job on hold before it reaches Cron Control', async () => {
     const { binding, calls, core } = cronControl(ON_HOLD);
     mocks.cronControl = binding;
@@ -499,17 +628,6 @@ describe('cron control relay routes', () => {
     expect(await response.json()).toEqual({ error: 'failed' });
 
     // A result under the wrong status is not passed on.
-    const state = {
-      consecutiveFailures: 0,
-      generation: 2,
-      lastCompletedAt: null,
-      lastOutcome: null,
-      lastSlot: null,
-      leaseUntil: 0,
-      runs: 0,
-      stopReason: null,
-      stopped: false,
-    };
     for (const [result, status] of [
       ['resumed', 409],
       ['not_stopped', 200],
@@ -517,7 +635,7 @@ describe('cron control relay routes', () => {
       mocks.cronControl = {
         fetch: (async () =>
           Response.json(
-            { id: JOB, result, state },
+            { id: JOB, result, state: STATE },
             { status }
           )) as typeof fetch,
       };
@@ -555,16 +673,22 @@ describe('cron control relay routes', () => {
       .sort();
     expect(owners).toEqual([
       'api-core /api/v1/cron-control/jobs',
+      'api-core /api/v1/cron-control/jobs/[id]/pause',
       'api-core /api/v1/cron-control/jobs/[id]/resume',
     ]);
   });
 
   it('exempts only operators from the browser step-up', async () => {
-    const exempt = mocks.options.find(
-      (options) => options?.stepUpExempt
-    )!.stepUpExempt!;
-    expect(await exempt({ id: ADMIN })).toBe(true);
-    mocks.permissions = [];
-    expect(await exempt({ id: ADMIN })).toBe(false);
+    const exempt = mocks.options.flatMap((options) =>
+      options?.stepUpExempt ? [options.stepUpExempt] : []
+    );
+    // The pause and the resume; the listing changes nothing.
+    expect(exempt).toHaveLength(2);
+    for (const isExempt of exempt) {
+      mocks.permissions = ['manage_workspace_secrets'];
+      expect(await isExempt({ id: ADMIN })).toBe(true);
+      mocks.permissions = [];
+      expect(await isExempt({ id: ADMIN })).toBe(false);
+    }
   });
 });

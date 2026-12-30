@@ -937,6 +937,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/cron-control/jobs/[id]/pause"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/cron-control/jobs/[id]/resume"
     },
     {
