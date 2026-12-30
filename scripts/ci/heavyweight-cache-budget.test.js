@@ -628,3 +628,47 @@ test('the composite save input fences both archive creation and upload', () => {
     }
   }
 });
+
+test('one shared Bun package cache and no browser cache', () => {
+  // Four workflows once kept their own copies: 6 GB of the 10 GB limit, with
+  // no time saved. Restore steps count too, because they need a saved copy.
+  const sharedAction = '.github/actions/setup-bun-with-retry/action.yml';
+  // Remove this entry when the EASY iPhone jobs no longer cache downloads.
+  const temporary = new Set(['easy-parent-app-build.yaml']);
+  const ownCopy = (step) =>
+    /^actions\/cache/.test(step.uses || '') &&
+    // Every key may hash bun.lock; only what is stored counts.
+    /(?<![a-z])bun(?![a-z])|playwright|chromium/i.test(
+      `${step.with?.path}\n${step.with?.key}`.replace(/hashFiles\([^)]*\)/g, '')
+    );
+  for (const [path, key] of [
+    ['~/.bun/install/cache', 'new-tool'],
+    [`${expression('runner.temp')}/native-bun`, 'inputs'],
+    [expression('env.BUN_INSTALL_CACHE_DIR'), 'packages'],
+    ['~/.cache/ms-playwright', 'browsers'],
+    ['tmp/tools', 'e2e-chromium-v1'],
+  ])
+    assert.ok(ownCopy({ uses: 'actions/cache/save@sha', with: { path, key } }));
+
+  let shared = 0;
+  for (const [file, document] of Object.entries({ ...workflows, ...actions })) {
+    const groups = document.runs
+      ? [document.runs]
+      : Object.values(document.jobs);
+    for (const step of groups.flatMap((group) => group.steps || [])) {
+      if (!ownCopy(step)) continue;
+      if (file === sharedAction) {
+        assert.match(step.with.key, /^bun-(?:runtime|deps)-v2-/);
+        if (step.with.key.startsWith('bun-deps-'))
+          // Callers that install without the shared copy must really skip it.
+          assert.ok(
+            step.if.includes("inputs['package-cache-enabled'] == 'true' &&")
+          );
+        shared++;
+        continue;
+      }
+      assert.ok(temporary.has(file), `${file}: use setup-bun-with-retry`);
+    }
+  }
+  assert.equal(shared, 4);
+});

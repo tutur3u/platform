@@ -4,12 +4,11 @@ const {
   main,
   identity,
   mirrorFor,
-  saveAllowed,
   failureReport,
 } = require('./web-e2e-supabase-cache');
 const { catalogPin, digestReference } = require('./supabase-image-cache-seed');
-const { MAX_ARCHIVE_BYTES } = require('./supabase-image-cache');
 const data = require('./supabase-image-cache-seed-data.json');
+const { readWorkflow } = require('./workflow-yaml-test-helper');
 const config =
   ['api', 'auth', 'realtime', 'studio', 'local_smtp', 'storage']
     .map((section) => `[${section}]\nenabled = true\n`)
@@ -85,8 +84,6 @@ function fixture(patch = {}) {
       removed.push(file);
       files.delete(file);
     },
-    statSync: () => ({ size: 1024 }),
-    statfsSync: () => ({ bavail: 10 * 1024 ** 3, bsize: 1 }),
   };
   const spawn = (name, args, settings) => {
     calls.push([name, args, settings]);
@@ -99,9 +96,6 @@ function fixture(patch = {}) {
       return { status: 0, stdout: inputs.cliVersion };
     if (args.includes('services'))
       return { status: 0, stdout: JSON.stringify(services) };
-    if (args[0] === 'save')
-      files.set('/owned/web-e2e-supabase-images/images.tar', 'tar');
-    if (args.includes('{{.Size}}')) return { status: 0, stdout: '1024' };
     if (args[0] === 'image') {
       const image = args.at(-1);
       const canonical = identity(inputs).images.find((item) => {
@@ -200,42 +194,6 @@ test('invalid environment paths stop before writes and retain a fixed phase', as
   });
   assert.deepEqual(f.calls, []);
 });
-test('restored archive requires correct content and platform and is removed after load', async () => {
-  for (const patch of [
-    { Id: 'wrong' },
-    { Architecture: 'arm64' },
-    { Os: 'windows' },
-    {},
-  ]) {
-    const f = fixture({ IMAGE_CACHE_HIT: 'true' });
-    await main('key', f.options);
-    const archive = '/owned/web-e2e-supabase-images/images.tar';
-    f.files.set(archive, 'tar');
-    const original = f.options.spawn;
-    f.options.spawn = (name, args, settings) => {
-      const result = original(name, args, settings);
-      if (args[0] === 'image')
-        result.stdout = JSON.stringify([
-          { ...JSON.parse(result.stdout)[0], ...patch },
-        ]);
-      return result;
-    };
-    if (Object.keys(patch).length)
-      await assert.rejects(main('prepare', f.options), /digest mismatch/);
-    else await main('prepare', f.options);
-    assert.ok(f.removed.includes(archive));
-  }
-});
-test('oversized archive is refused before Docker load and removed', async () => {
-  const f = fixture({ IMAGE_CACHE_HIT: 'true' });
-  await main('key', f.options);
-  f.files.set('/owned/web-e2e-supabase-images/images.tar', 'tar');
-  f.io.statSync = () => ({ size: MAX_ARCHIVE_BYTES + 1 });
-  await assert.rejects(main('prepare', f.options), /ARCHIVE_SIZE/);
-  assert.ok(
-    !f.calls.some(([name, args]) => name === 'docker' && args[0] === 'load')
-  );
-});
 test('mirror qualification requires canonical manifest and config equality', () => {
   const image = identity(inputs).images.find((item) =>
     mirrorFor(item, catalogPin('cli-3.3.0', item))
@@ -328,65 +286,8 @@ test('login uses private config and token stdin without propagating tool output;
     '/owned/web-e2e-supabase-registry-auth',
   ]);
 });
-test('archive export is limited to explicit main push and adequate disk', async () => {
-  for (const patch of [
-    {},
-    { GITHUB_EVENT_NAME: 'schedule' },
-    { GITHUB_EVENT_NAME: 'workflow_dispatch' },
-    { GITHUB_ACTOR: 'dependabot[bot]' },
-  ]) {
-    const f = fixture(patch);
-    await main('key', f.options);
-    f.options.pullImage = async () => ({ code: 0 });
-    await main('prepare', f.options);
-    assert.equal(
-      f.files.get('/output').includes('archive-ready=true'),
-      saveAllowed(f.env)
-    );
-  }
+test('checkout metadata changes fail closed before Docker is used', async () => {
   const f = fixture();
-  await main('key', f.options);
-  f.options.pullImage = async () => ({ code: 0 });
-  f.io.statfsSync = () => ({ bavail: 1, bsize: 1 });
-  await main('prepare', f.options);
-  assert.ok(!f.files.get('/output').includes('archive-ready=true'));
-});
-test('optional archive export failures do not block validated runtime images', async () => {
-  for (const failure of [
-    'large-images',
-    'large-archive',
-    'save-failed',
-    'disk-inspect-failed',
-    'size-inspect-failed',
-  ]) {
-    const f = fixture();
-    await main('key', f.options);
-    f.options.pullImage = async () => ({ code: 0 });
-    const original = f.options.spawn;
-    f.options.spawn = (name, args, settings) => {
-      if (failure === 'size-inspect-failed' && args.includes('{{.Size}}'))
-        return { status: 1 };
-      if (failure === 'large-images' && args.includes('{{.Size}}'))
-        return { status: 0, stdout: String(MAX_ARCHIVE_BYTES) };
-      if (failure === 'save-failed' && args[0] === 'save') return { status: 1 };
-      return original(name, args, settings);
-    };
-    if (failure === 'disk-inspect-failed')
-      f.io.statfsSync = () => {
-        throw new Error('disk unavailable');
-      };
-    if (failure === 'large-archive')
-      f.io.statSync = () => ({ size: MAX_ARCHIVE_BYTES + 1 });
-    await assert.doesNotReject(main('prepare', f.options));
-    assert.ok(!f.files.get('/output').includes('archive-ready=true'));
-    assert.equal(
-      f.files.has('/owned/web-e2e-supabase-images/images.tar'),
-      false
-    );
-  }
-});
-test('checkout metadata changes fail closed before loading an archive', async () => {
-  const f = fixture({ IMAGE_CACHE_HIT: 'true' });
   await main('key', f.options);
   f.files.set('/owned/web-e2e-supabase-images/metadata.json', '{}');
   await assert.rejects(main('prepare', f.options), /E2E_IMAGES_METADATA/);
@@ -532,35 +433,21 @@ test('canonical tagging failure retains its operation without retaining Docker o
     return true;
   });
 });
-test('workflow restores only the tar and saves with the same exact platform key before auth cleanup and smoke', () => {
-  const workflow = require('node:fs').readFileSync(
-    require('node:path').resolve(
-      __dirname,
-      '../../.github/workflows/e2e-smoke-report-only.yaml'
-    ),
-    'utf8'
+test('workflow pulls pinned images without a cache and always removes the registry login', () => {
+  const { permissions, jobs } = readWorkflow('e2e-smoke-report-only.yaml');
+  assert.deepEqual(permissions, { contents: 'read', packages: 'read' });
+  const steps = jobs.e2e.steps;
+  const script = 'node scripts/ci/web-e2e-supabase-cache.js';
+  const at = (mode) => steps.findIndex((s) => s.run === `${script} ${mode}`);
+  const order = ['key', 'login', 'prepare', 'cleanup'].map(at);
+  assert.ok(order[0] > 0);
+  assert.deepEqual(
+    order,
+    order.map((_, index) => order[0] + index)
   );
-  const section = workflow.slice(
-    workflow.indexOf('      - name: Derive pinned E2E Supabase image identity'),
-    workflow.indexOf('      - name: Smoke (')
-  );
-  const key =
-    'key: web-e2e-supabase-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.supabase-images-identity.outputs.digest }}';
-  assert.equal(section.split(key).length - 1, 2);
-  assert.equal(
-    section.split('path: ${{ runner.temp }}/web-e2e-supabase-images/images.tar')
-      .length - 1,
-    2
-  );
-  assert.ok(!section.includes('restore-keys:'));
-  assert.match(
-    section,
-    /github\.event_name == 'push'.*github\.actor != 'dependabot\[bot\]'.*archive-ready == 'true'/
-  );
-  assert.match(section, /GHCR_TOKEN: \$\{\{ github.token \}\}/);
-  assert.match(
-    section,
-    /Remove owned image archive and registry credentials\n        if: always\(\)/
-  );
-  assert.match(workflow, /permissions:\n  contents: read\n  packages: read/);
+  for (const index of order.slice(0, 3))
+    assert.equal(steps[index].if, undefined);
+  assert.equal(steps[order[3]].if, 'always()');
+  assert.ok(order[3] < steps.findIndex((s) => s.id === 'smoke'));
+  assert.equal(steps[order[1]].env.GHCR_TOKEN, '${{ github.token }}');
 });
