@@ -3,12 +3,18 @@ import { WORKSPACE_HANDLE_REGEX } from '../../../packages/utils/src/workspace-ha
 import apiFamilies from './api-path-families.generated.json';
 
 const families = new Set(apiFamilies);
+/** Families the website has but the public address does not serve yet. */
+export const UNSERVED_API_FAMILIES: ReadonlySet<string> = new Set(['hive']);
+const NONE: ReadonlySet<string> = new Set();
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu;
 // eslint-disable-next-line no-control-regex -- reject decoded C0 and C1 controls
 const controls = /[\u0000-\u001f\u007f-\u009f]/u;
 const maxSegmentLength = 2048;
 
-export function invalidApiPath(pathname: string): 400 | 404 | null {
+export function invalidApiPath(
+  pathname: string,
+  unserved = NONE
+): 400 | 404 | null {
   const prefix = /^\/+(?=api|%[0-9a-f]{2})/iu.exec(pathname)?.[0];
   if (!prefix) return null;
 
@@ -44,11 +50,12 @@ export function invalidApiPath(pathname: string): 400 | 404 | null {
     }
 
     const [family, second, third, fourth] = decoded;
-    if (!family || !families.has(family.toLowerCase())) return 404;
+    const name = family?.toLowerCase();
+    if (!name || !families.has(name) || unserved.has(name)) return 404;
     const workspaceId =
-      family.toLowerCase() === 'workspaces'
+      name === 'workspaces'
         ? second
-        : family.toLowerCase() === 'users' &&
+        : name === 'users' &&
             second?.toLowerCase() === 'me' &&
             third?.toLowerCase() === 'workspaces'
           ? fourth
@@ -73,10 +80,10 @@ const bodies = {
   429: JSON.stringify({ error: 'Too many invalid API requests' }),
 };
 
-export function createApiPathAdmission(now = Date.now) {
+export function createApiPathAdmission(now = Date.now, unserved = NONE) {
   const limiter = createLocalWindowLimiter();
   return (request: Request, pathname = new URL(request.url).pathname) => {
-    const invalid = invalidApiPath(pathname);
+    const invalid = invalidApiPath(pathname, unserved);
     if (invalid === null) return null;
     const denied = limiter.hit(
       [
