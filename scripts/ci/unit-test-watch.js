@@ -68,6 +68,17 @@ async function watch({ evidence, candidate, github, publicKey, now }) {
   return { good: true, stop: false, reason: '', results };
 }
 
+// Joins what the recording machines offer. One that failed offers nothing.
+function joinCandidates(list) {
+  const joined = {};
+  for (const { results } of list)
+    for (const [dir, result] of Object.entries(results)) {
+      if (Object.hasOwn(joined, dir)) throw new Error('Offered twice: ' + dir);
+      joined[dir] = result;
+    }
+  return { results: joined };
+}
+
 function readJson(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
@@ -75,16 +86,19 @@ function readJson(file) {
 async function main(env) {
   let verdict;
   try {
-    const folder = path.join(work, 'evidence');
-    const evidence = fs
-      .readdirSync(folder)
-      .map((name) => readJson(path.join(folder, name, 'evidence.json')));
+    const all = (kind) => {
+      const folder = path.join(work, kind);
+      if (!fs.existsSync(folder)) return [];
+      return fs
+        .readdirSync(folder)
+        .map((name) => readJson(path.join(folder, name, kind + '.json')));
+    };
+    const evidence = all('evidence');
     if (evidence.length !== Number(env.SHARDS))
       throw new Error('Evidence of some shards is missing');
-    const offered = path.join(work, 'candidate.json');
     verdict = await watch({
       evidence,
-      candidate: fs.existsSync(offered) ? readJson(offered) : undefined,
+      candidate: joinCandidates(all('candidate')),
       github: client(env.GH_TOKEN),
       publicKey: env.UNIT_TEST_PUBLIC_KEY,
       now: Date.now(),
@@ -107,7 +121,7 @@ async function main(env) {
   });
 }
 
-module.exports = { watch, joinEvidence };
+module.exports = { watch, joinCandidates, joinEvidence };
 
 if (require.main === module)
   main(process.env).catch((error) => {

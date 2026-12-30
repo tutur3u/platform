@@ -10,7 +10,7 @@ const { client } = require('./unit-test-github');
 const { publish } = require('./unit-test-publish');
 const { prepare, roleOf } = require('./unit-test-shard');
 const { lifetimeMs, open, seal } = require('./unit-test-store');
-const { joinEvidence, watch } = require('./unit-test-watch');
+const { joinCandidates, joinEvidence, watch } = require('./unit-test-watch');
 
 const pair = generateKeyPairSync('ed25519');
 const key = pair.privateKey.export({ format: 'pem', type: 'pkcs8' });
@@ -170,6 +170,30 @@ test('a result is signed only if the shard passed the same digest', async () => 
     () => joinEvidence([evidence(0, one, 'pull request')]),
     /not from main/
   );
+});
+
+test('the recording machines share all allowed tasks', () => {
+  const { allowed } = require('./unit-test-inputs');
+  const { shareOf } = require('./unit-test-record');
+  const { readWorkflow } = require('./workflow-yaml-test-helper');
+  const { strategy, steps } = readWorkflow('turbo-unit-tests.yaml').jobs[
+    'record-unit-tests'
+  ];
+  const { RECORDERS } = steps.find(({ env }) => env?.RECORDERS).env;
+  assert.equal(strategy.matrix.recorder.length, Number(RECORDERS));
+  const root = path.resolve(__dirname, '../..');
+  const shares = strategy.matrix.recorder.map((index) =>
+    shareOf(index, Number(RECORDERS), root)
+  );
+  assert.deepEqual(shares.flat().sort(), [...allowed].sort());
+  assert.ok(shares.every((share) => share.length));
+  const offer = (dir) => ({ results: { [dir]: result() } });
+  assert.deepEqual(
+    Object.keys(joinCandidates([offer(cite), offer('packages/apis')]).results),
+    [cite, 'packages/apis']
+  );
+  assert.deepEqual(joinCandidates([]), { results: {} });
+  assert.throws(() => joinCandidates([offer(cite), offer(cite)]), /twice/);
 });
 
 test('a planted wrong result is found and stops reuse', async () => {

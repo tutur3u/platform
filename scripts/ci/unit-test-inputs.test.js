@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
+const { extraInputs } = require('./unit-test-extra-inputs');
 const {
   allowed,
   never,
@@ -211,4 +212,48 @@ test('a record is accepted only if the digest covers all of it', (t) => {
     [{ missing: undefined }, 'incomplete record: missing'],
   ])
     assert.ok(reason(changes)?.startsWith(expected), expected);
+});
+
+test('declared files of other workspaces count, and so do names beside them', (t) => {
+  const { git, commit, state, digest } = repository(t);
+  t.after(() => delete extraInputs['packages/a']);
+  extraInputs['packages/a'] = ['packages/d/src/d.ts'];
+  const reason = (changes) =>
+    undeclared(
+      clean({ read: ['bun.lock'], ...changes }),
+      'packages/a',
+      state()
+    );
+  for (const accepted of [
+    { read: ['packages/d/src/d.ts'] },
+    { stat: ['packages/d/src', 'packages/d', 'packages/d/src/d.ts'] },
+    { missing: ['packages/d/src/d', 'packages/d/src/d.js'] },
+    { missing: ['packages/d/src/package.json', 'packages/d/tsconfig.json'] },
+    { missing: ['packages/d/src/d.ts/tsconfig.json'] },
+  ])
+    assert.equal(reason(accepted), undefined, JSON.stringify(accepted));
+  for (const refused of [
+    { read: ['packages/d/package.json'] },
+    { list: ['packages/d/src'] },
+    { missing: ['packages/d/src/other.ts'] },
+    { missing: ['packages/d/none/d.ts'] },
+    { missing: ['packages/d/src/d.ts'] },
+  ])
+    assert.ok(reason(refused), JSON.stringify(refused));
+
+  let last = digest();
+  for (const [file, text] of [
+    ['packages/d/src/d.ts', 'd2'],
+    ['packages/d/src/d.js', ''],
+    ['packages/d/src/tsconfig.json', '{}'],
+  ]) {
+    commit({ [file]: text });
+    assert.notEqual(digest(), last, file);
+    last = digest();
+  }
+  commit({ 'packages/d/src/other.ts': '', 'packages/d/src/e/d.ts': '' });
+  assert.equal(digest(), last, 'unrelated names');
+  git('rm', '-q', 'packages/d/src/d.ts');
+  commit();
+  assert.match(state().refused.get('packages/a'), /Declared file is missing/);
 });

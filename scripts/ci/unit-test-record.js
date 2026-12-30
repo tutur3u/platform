@@ -9,7 +9,9 @@ const {
   unitTestEnvironment,
   unitTestToolchain,
 } = require('./unit-test-environment');
-const { undeclared, unitTestDigests } = require('./unit-test-inputs');
+const { allowed, undeclared, unitTestDigests } = require('./unit-test-inputs');
+const durations = require('./test-shard-durations.json');
+const { planShards } = require('./test-shards');
 const {
   coverageFiles,
   coveragePath,
@@ -118,6 +120,17 @@ function collect({ root, out, state, codes }) {
   return { results, refused };
 }
 
+// The workspaces that one of `total` recording machines takes, balanced by the
+// usual time of their tests.
+function shareOf(index, total, root) {
+  const packages = allowed.map((dir) => {
+    const file = path.join(root, dir, 'package.json');
+    const { name } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return { name: dir, weight: durations[name] ?? 120 };
+  });
+  return planShards(packages, total)[index].packages;
+}
+
 function main(env, root = path.resolve(__dirname, '../..')) {
   const out = path.join(env.RUNNER_TEMP, 'unit-test-reads');
   const bin = path.join(out, 'bin');
@@ -126,6 +139,7 @@ function main(env, root = path.resolve(__dirname, '../..')) {
   const state = unitTestDigests({
     cwd: root,
     toolchain: unitTestToolchain(env),
+    only: shareOf(Number(env.RECORDER), Number(env.RECORDERS), root),
   });
   const clean = unitTestEnvironment(env);
   const bun = findBun(env);
@@ -160,7 +174,7 @@ function main(env, root = path.resolve(__dirname, '../..')) {
   );
 }
 
-module.exports = { shim, collect };
+module.exports = { shim, collect, shareOf };
 
 if (require.main === module)
   try {

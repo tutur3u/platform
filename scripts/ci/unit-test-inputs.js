@@ -5,16 +5,22 @@
 const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path').posix;
+const { extraOf } = require('./unit-test-extra-inputs');
 
 const format = 1;
 const args = ['--maxWorkers=2', '--coverage'];
 
 // Workspaces whose recorded reads were all inside their own folder, declared
-// dependencies and `sharedFiles`, without network. A place in this list is not
+// dependencies, `sharedFiles` and their extra inputs, without network. A place in this list is not
 // enough to be reused: every single result needs its own complete record.
 const allowed = [
+  'apps/contacts',
+  'apps/finance',
+  'apps/inventory',
   'apps/mail',
   'apps/marketing',
+  'apps/mobile-react-native',
+  'apps/tasks',
   'apps/workspace',
   'packages/apis',
   'packages/cite',
@@ -160,6 +166,20 @@ function unitTestDigests({ cwd, rev = 'HEAD', toolchain, only = allowed }) {
     }
     return each.get(dir);
   };
+  const children = childrenOf(files);
+  // The declared files, and which names a lookup of them can find beside them.
+  const digestExtra = ({ files: declared, folders, tried }) => {
+    const list = [...declared].sort();
+    const gone = list.find((file) => !files.has(file) || linked(file));
+    if (gone) throw new Error('Declared file is missing: ' + gone);
+    const found = [...folders]
+      .sort()
+      .map((folder) => [
+        folder,
+        [...children.get(folder)].filter((name) => tried(folder, name)).sort(),
+      ]);
+    return sha(JSON.stringify([list.map(line), found]));
+  };
   const digests = new Map();
   const refused = new Map();
   for (const dir of only) {
@@ -169,16 +189,18 @@ function unitTestDigests({ cwd, rev = 'HEAD', toolchain, only = allowed }) {
       if (!manifest?.scripts?.test) throw new Error('No test script');
       const dirs = closure(dir, manifests, byName);
       const list = [...dirs].sort().map((name) => [name, digestOf(name)]);
+      const extra = extraOf(dir);
       digests.set(dir, {
         name: manifest.name,
-        digest: sha(JSON.stringify([common, dir, list])),
+        digest: sha(JSON.stringify([common, dir, list, digestExtra(extra)])),
         dirs,
+        extra,
       });
     } catch (error) {
       refused.set(dir, error.message);
     }
   }
-  return { digests, refused, files, names, shared: new Set(shared) };
+  return { digests, refused, files, names, shared: new Set(shared), children };
 }
 
 // Fixed by the runner image, which is part of the digest.
@@ -198,9 +220,8 @@ const builtHere =
 // Returns why a recorded task may not be stored, or undefined if everything it
 // read, listed or missed is part of its digest.
 function undeclared(record, dir, state) {
-  const { digests, files, names, shared } = state;
-  const { dirs } = digests.get(dir);
-  const folders = state.folders ?? (state.folders = foldersOf(files));
+  const { digests, files, names, shared, children: folders } = state;
+  const { dirs, extra } = digests.get(dir);
   const made = new Set(record.wrote);
   const kinds = ['read', 'list', 'stat', 'missing', 'wrote', 'touched'];
   for (const kind of [...kinds, 'after', 'links', 'outside', 'network'])
@@ -221,6 +242,18 @@ function undeclared(record, dir, state) {
     if (files.has(file)) return 'changes ' + file;
   if (record.touched.length) return 'touches ' + record.touched[0];
 
+  // Whether the digest would change if this missing path appeared: its first
+  // missing name was looked up beside or on the way to a declared file.
+  const besideExtra = (file) => {
+    let up = '';
+    for (const name of file.split('/')) {
+      const next = up ? up + '/' + name : name;
+      if (!files.has(next) && !folders.has(next))
+        return extra.files.has(up) || extra.tried(up, name);
+      up = next;
+    }
+    return false;
+  };
   const covered = (file, kind) => {
     if (file === '.' || parents.includes(file)) return true;
     const [top, second] = file.split('/');
@@ -236,6 +269,9 @@ function undeclared(record, dir, state) {
       return kind === 'missing' || builtHere.test(file);
     }
     if (shared.has(file)) return true;
+    if (kind === 'missing' ? besideExtra(file) : extra.files.has(file))
+      return kind !== 'list';
+    if (kind === 'stat' && extra.folders.has(file)) return true;
     // The digest holds the names in the root, `apps` and `packages`, so it
     // changes when one of them, or the first missing part of a path, appears.
     const has = (name) => names.has(name) || names.has(name + '/');
@@ -264,14 +300,17 @@ function undeclared(record, dir, state) {
   }
 }
 
-function foldersOf(files) {
-  const folders = new Set();
+// Maps each tracked folder to the names directly inside it.
+function childrenOf(files) {
+  const children = new Map();
   for (const file of files.keys())
-    for (let up = path.dirname(file); up !== '.'; up = path.dirname(up)) {
-      if (folders.has(up)) break;
-      folders.add(up);
+    for (let child = file, up; (up = path.dirname(child)) !== '.'; child = up) {
+      const known = children.has(up);
+      if (!known) children.set(up, new Set());
+      children.get(up).add(path.basename(child));
+      if (known) break;
     }
-  return folders;
+  return children;
 }
 
 module.exports = { unitTestDigests, undeclared, allowed, never, args };

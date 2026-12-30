@@ -154,8 +154,12 @@ with a recording of the same run. The code is in `scripts/ci/unit-test-*.js`.
   and those that never may. The digest covers the workspace, all its internal
   dependencies, a fixed list of files outside workspaces, the names in the root,
   `apps` and `packages`, the command, Node, Bun and the runner image.
+- `unit-test-extra-inputs.js` lists single files of other workspaces that a task
+  reads. They count in the digest, together with names beside them that a module
+  lookup would try. To allow a workspace, record it, list what the record names,
+  and add it to both files.
 - On main, every shard runs its allowed tasks itself, in a fixed environment.
-  A second job repeats them under `strace`. A result is offered only if every
+  Two more machines share them and repeat them under `strace`. A result is offered only if every
   file read, listed, checked or missing is part of the digest, and the task
   used no network, no `.git` and changed no tracked file. A package that starts
   to read something else drops out by itself. The job log names the reason.
