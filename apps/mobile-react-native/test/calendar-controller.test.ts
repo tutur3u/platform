@@ -32,7 +32,7 @@ function open(server: CalendarServer, clock = { now: 0 }) {
   const controller = new CalendarController(
     'mine',
     calendarFor(server),
-    device,
+    () => device,
     new AbortController().signal,
     ended,
     () => clock.now
@@ -261,6 +261,9 @@ test('too many repeating events for one answer are read month by month', async (
   await controller.show(both);
   expect(seriesIds()).toEqual(['r1', 'r2']);
   expect(server.asked('series')).toHaveLength(3);
+  // The next time it asks month by month at once.
+  await controller.show(both, true);
+  expect(server.asked('series')).toHaveLength(5);
 });
 
 test('a late answer to an earlier request does not replace a newer one', async () => {
@@ -301,6 +304,35 @@ test('the own zone comes before the workspace zone and the phone zone', async ()
   expect(await zone()).toBe('Asia/Tokyo');
   server.rule = ({ part }) => (part === 'preference' ? json({}, 500) : null);
   expect(await zone()).toBe('Europe/Berlin');
+});
+
+test('a zone changed on the website or the phone is picked up', async () => {
+  const server = new CalendarServer();
+  const phone = { ...device };
+  const controller = new CalendarController(
+    'mine',
+    calendarFor(server),
+    () => phone,
+    new AbortController().signal,
+    () => {},
+    () => 0
+  );
+  const zone = async () => {
+    await controller.show([DEC, DEC], true);
+    return controller.getSnapshot().timeZone;
+  };
+  expect(await zone()).toBe('Europe/Berlin');
+  phone.timeZone = 'Asia/Tokyo';
+  expect(await zone()).toBe('Asia/Tokyo');
+  server.preferences.own = {
+    timezone: 'America/New_York',
+    first_day_of_week: 'saturday',
+  };
+  expect(await zone()).toBe('America/New_York');
+  expect(controller.getSnapshot().firstDay).toBe(6);
+  // A failed answer does not move every event to the zone of the phone.
+  server.rule = ({ part }) => (part === 'preference' ? json({}, 500) : null);
+  expect(await zone()).toBe('America/New_York');
 });
 
 test('what was read belongs to one access and ends with it', async () => {
@@ -349,6 +381,15 @@ test('switches read before stay when they cannot be read again', async () => {
     // An old time is not repeated as if it had just been checked.
     copies: null,
   });
+  const { status, banner } = calendarStatus(
+    controller.getSnapshot(),
+    [DEC, DEC],
+    [DEC, DEC],
+    true,
+    'en'
+  );
+  expect(status).toBe('ready');
+  expect(banner).toContain('Could not check again which calendars');
 });
 
 test('an ended session is reported', async () => {

@@ -130,6 +130,8 @@ export const enCalendar = {
     'It is not known when connected calendars were last updated.',
   calendarAllShown:
     'Could not check which calendars you turned off, so all of them are shown.',
+  calendarChoiceOld:
+    'Could not check again which calendars are turned off, so this may have changed.',
   calendarNoPermission:
     'You need permission to manage the calendar of this workspace. Ask one of its admins.',
   calendarNotRefreshed: 'Could not refresh. {reason}',

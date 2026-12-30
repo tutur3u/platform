@@ -130,6 +130,8 @@ export const viCalendar = {
     'Không rõ lịch đã kết nối được cập nhật lần cuối khi nào.',
   calendarAllShown:
     'Chưa kiểm tra được bạn đã tắt lịch nào nên tất cả đều được hiện.',
+  calendarChoiceOld:
+    'Chưa kiểm tra lại được lịch nào đang tắt nên danh sách này có thể đã thay đổi.',
   calendarNoPermission:
     'Bạn cần quyền quản lý lịch của không gian làm việc này. Hãy hỏi quản trị viên.',
   calendarNotRefreshed: 'Chưa làm mới được. {reason}',

@@ -161,7 +161,9 @@ export function calendarStatus(
       });
     }
     if (repeating.failure) return m.calendarRecurrenceLoadFailed;
-    if (!sources) return m.calendarAllShown;
+    if (sourcesFailed) {
+      return sources ? m.calendarChoiceOld : m.calendarAllShown;
+    }
     return single.unread || repeating.unread ? m.calendarSomeUnread : null;
   }
 }

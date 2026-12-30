@@ -49,12 +49,13 @@ export class CalendarController extends Store<CalendarState> {
   private readonly series: CalendarPart<CalendarSeriesOccurrence>;
   private readonly sources: CalendarDetail<CalendarSources>;
   private readonly copies: CalendarDetail<CalendarCopies>;
-  private preferences: 'needed' | 'loading' | 'done' = 'needed';
+  private preferencesAskedAt = Number.NEGATIVE_INFINITY;
+  private readingPreferences = false;
 
   constructor(
     readonly workspaceId: string,
     private readonly api: CalendarReads,
-    private readonly device: CalendarDevice,
+    private readonly device: () => CalendarDevice,
     private readonly signal: AbortSignal,
     private readonly onSessionEnded: () => void,
     private readonly now: () => number = Date.now
@@ -66,7 +67,7 @@ export class CalendarController extends Store<CalendarState> {
       sourcesFailed: false,
       copies: undefined,
       timeZone: null,
-      firstDay: resolveFirstDayOfWeek('auto', 'auto', device.locale),
+      firstDay: resolveFirstDayOfWeek('auto', 'auto', device().locale),
     });
     const failed = (failure: CalendarFailure) => this.failed(failure);
     const shared = {
@@ -108,7 +109,7 @@ export class CalendarController extends Store<CalendarState> {
     if (this.signal.aborted) return;
     const staleBefore = this.now() - FRESH_MS;
     await Promise.all([
-      this.loadPreferences(force),
+      this.loadPreferences(staleBefore, force),
       this.sources.show(staleBefore, force),
       this.copies.show(staleBefore, force),
       this.events.show(months, staleBefore, force),
@@ -160,10 +161,14 @@ export class CalendarController extends Store<CalendarState> {
   }
 
   /** Without an answer the phone's own zone and week start are used. */
-  private async loadPreferences(again: boolean): Promise<void> {
-    if (this.preferences !== 'needed') return;
-    if (this.getSnapshot().timeZone && !again) return;
-    this.preferences = 'loading';
+  private async loadPreferences(
+    staleBefore: number,
+    force: boolean
+  ): Promise<void> {
+    if (this.readingPreferences) return;
+    if (!force && this.preferencesAskedAt >= staleBefore) return;
+    this.preferencesAskedAt = this.now();
+    this.readingPreferences = true;
     let complete = true;
     const read = async (
       workspaceId: string | null
@@ -179,20 +184,16 @@ export class CalendarController extends Store<CalendarState> {
       read(null),
       read(this.workspaceId),
     ]);
-    // A choice that could not be read is asked for again when the person refreshes.
-    this.preferences = complete ? 'done' : 'needed';
+    this.readingPreferences = false;
+    const device = this.device();
     const { timeZone, firstDay } = this.getSnapshot();
+    // What was read before still counts when it cannot be read again.
     if (!complete && timeZone) return;
     this.patch({
       timeZone:
-        [own.timeZone, workspace.timeZone].find(isTimeZone) ??
-        this.device.timeZone,
+        [own.timeZone, workspace.timeZone].find(isTimeZone) ?? device.timeZone,
       firstDay: complete
-        ? resolveFirstDayOfWeek(
-            own.firstDay,
-            workspace.firstDay,
-            this.device.locale
-          )
+        ? resolveFirstDayOfWeek(own.firstDay, workspace.firstDay, device.locale)
         : firstDay,
     });
   }
@@ -227,11 +228,10 @@ export function calendarOf(
 ): CalendarController {
   const known = opened.get(access);
   if (known?.workspaceId === workspaceId) return known;
-  const { timeZone, locale } = new Intl.DateTimeFormat().resolvedOptions();
   const controller = new CalendarController(
     workspaceId,
     new CalendarApi(access),
-    { timeZone, locale },
+    () => new Intl.DateTimeFormat().resolvedOptions(),
     access.signal,
     access.sessionEnded
   );

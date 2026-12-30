@@ -60,14 +60,17 @@ function overlaps({ startAt, endAt }: Timed, range: CalendarRange): boolean {
 }
 
 /** With the days around it, a year stays below the server's 400 days. */
-const MONTHS_PER_REQUEST = 12;
+export const MONTHS_PER_REQUEST = 12;
 
 /** Neighbouring months, to be read with one request each. */
-export function groupMonths(months: readonly number[]): [number, number][] {
+export function groupMonths(
+  months: readonly number[],
+  most = MONTHS_PER_REQUEST
+): [number, number][] {
   const groups: [number, number][] = [];
   for (const month of months) {
     const last = groups.at(-1);
-    if (last && last[1] === month - 1 && month - last[0] < MONTHS_PER_REQUEST) {
+    if (last && last[1] === month - 1 && month - last[0] < most) {
       last[1] = month;
     } else groups.push([month, month]);
   }
@@ -126,8 +129,7 @@ export function fillPages<T>(
     const range = rangeOfMonths(month, month);
     const items = answer.items.filter((item) => overlaps(timed(item), range));
     next.set(month, {
-      items:
-        answer.unread > 0 && items.length === 0 ? page.items : items,
+      items: answer.unread > 0 && items.length === 0 ? page.items : items,
       loadedAt: now,
       failure: null,
       unread: answer.unread > 0,

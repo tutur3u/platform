@@ -10,6 +10,7 @@ import {
   failPages,
   fillPages,
   groupMonths,
+  MONTHS_PER_REQUEST,
   type MonthRange,
   pagesToLoad,
   rangeOfMonths,
@@ -20,6 +21,8 @@ import {
 export class CalendarPart<T> {
   pages: CalendarPages<T> = new Map();
   private runs = 0;
+  /** Fewer once the server said that an answer would be too large. */
+  private monthsPerRequest = MONTHS_PER_REQUEST;
 
   constructor(
     private readonly options: {
@@ -41,7 +44,9 @@ export class CalendarPart<T> {
     const run = ++this.runs;
     this.set(startPages(this.pages, missing, run));
     await Promise.all(
-      groupMonths(missing).map((group) => this.load(group, run))
+      groupMonths(missing, this.monthsPerRequest).map((group) =>
+        this.load(group, run)
+      )
     );
   }
 
@@ -60,9 +65,10 @@ export class CalendarPart<T> {
       if (failure === 'stopped') return;
       const [first, last] = group;
       if (failure === 'tooLarge' && last > first) {
-        const middle = Math.floor((first + last) / 2);
-        await this.load([first, middle], run);
-        await this.load([middle + 1, last], run);
+        const half = Math.ceil((last - first + 1) / 2);
+        this.monthsPerRequest = Math.min(this.monthsPerRequest, half);
+        await this.load([first, first + half - 1], run);
+        await this.load([first + half, last], run);
         return;
       }
       this.set(failPages(this.pages, group, run, failure));
