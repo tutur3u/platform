@@ -6,12 +6,16 @@ updatedAt: '2026-12-30'
 
 ## Architecture and kill switches
 
-At the start of each hour the driver selects at most one enrolled app.
-Manual dispatch on `main` requires one enrolled app name. Both paths use
-the newest green main commit with successful Test (including coverage),
-Security Checks, Type Check and Oxc runs. The app or one of its dependencies
-must have changed since its live commit. A missing production deployment
-marker or any difference in the migrations tree stops publication.
+Every 20 minutes the driver selects at most one enrolled app. `ENROLLED` in
+`scripts/ci/main-follow-hourly.mjs` lists them. Manual dispatch on `main`
+requires one enrolled app name. Both paths use the newest green main commit with
+successful Test (including coverage), Security Checks, Type Check and Oxc runs
+whose migrations match production. The app or one of its dependencies must have
+changed since its live commit. A missing production deployment marker stops
+publication.
+
+Landing on `main` therefore means going live for every enrolled app. A change
+that must not go live yet needs its app left out before it lands.
 
 The Cloudflare Worker (`tuturuuu-deploy-coordinator`, object `main-follow:main`)
 holds **zero** GitHub credentials. Release tags (`refs/tags/release/<app>/<sha12>`)
@@ -20,7 +24,8 @@ secret inside the `main`-only `release-tagger` GitHub environment (deploy key
 bypass on ruleset `29675811` for `release/**`), and publisher workflows are
 dispatched with the job's `GITHUB_TOKEN` (`actions: write`).
 
-Two independent switches gate execution.
+Two independent switches gate execution. Two variables narrow it, see
+**Leave an app out** and **Release a large change app by app**.
 
 1. **Worker kill switch:** `DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED` in
    `apps/deploy-coordinator/cloudflare.config.ts`. When
@@ -33,17 +38,18 @@ Two independent switches gate execution.
 
 ## Completion and drain flow
 
-- Only the hourly schedule and a manual dispatch on main start the driver.
+- Only the 20-minute schedule and a manual dispatch on main start the driver.
 - A tag publisher reports live completion through the production coordinator.
   The driver reconciles previous dispatches before selecting another app.
-  A failed publisher stays red. The driver may finish with a warning when
-  the coordinator confirms that this exact publisher failed before its first
-  provider write. The driver holds that app and gives other eligible apps
-  priority. A new green descendant can trigger up to two automatic retries.
-  After the third failure, reconcile the app before releasing it manually.
-  A successful release clears the retry count.
+  A failure pauses its own app. The other apps go on. The driver run ends red
+  and names the app in its last job. If the coordinator confirms that this
+  exact publisher changed nothing, the driver tries a newer green commit once
+  more. After a second failure the app stays paused. If the release had already
+  started to write, the app is paused at once: check its live version right
+  away, because it may have changed. A pause ends when a release
+  of that app, started by hand, succeeds.
 
-  Two different apps failing within a rolling hour stop the driver. A failure
+  Two different apps failing within one hour stop the driver. A failure
   after upload begins, missing or inconsistent evidence, cancellation, and an
   unavailable coordinator also stop it. Disable `MAIN_FOLLOW_DRIVER` to
   prevent new starts. Check the publisher conclusion, live version, traffic,
@@ -58,15 +64,14 @@ Two independent switches gate execution.
   that driver. A single named recovery covers both checks. If the retry
   delay is active and the app has no new changes, the coordinator records
   that acknowledgment and keeps the original queue and deadline. The next
-  eligible hour can continue after the delay. Wait for a
+  eligible run can continue after the delay. Wait for a
   two-app failure window to expire first. For older records without a
   driver ID, use the exact incident key printed after `Resolve failed release`
   in `MAIN_FOLLOW_RESOLVED`. Use the keys also for an app that has to stay held,
   see **Restore an earlier version of an app**. Separate multiple keys with commas and remove
   them after success. An exhausted publisher requires operator reconciliation
-  and release. Acknowledgment alone cannot clear it. Until then no
-  app is released: every hourly run fails, or ends with a warning while another
-  release is active.
+  and release. Acknowledgment alone cannot clear it. Until then that app is
+  paused, and each run names it in a warning.
 - App build workflows seal a production artifact on a release tag only after
   `scripts/ci/release-tag-trust.mjs <app>` verifies the run. `<app>` is the
   scope the publisher dispatches (`infrastructure-cloudflare.yaml` builds
@@ -84,6 +89,50 @@ Two independent switches gate execution.
   same SHA until a strictly newer SHA lands on `main`, live advances, an
   operator calls `POST /v1/main-follow/apps/<app>/release`, or the
   `<app>:production` environment is resumed.
+
+## Leave an app out
+
+The repository variable `MAIN_FOLLOW_LEFT_OUT` is a comma-separated list of
+enrolled apps, for example `calendar,finance`. The driver neither plans nor
+publishes them. The value applies from the next job that starts, without a change
+on `main` and without a coordinator token. Read the current value first and add
+the app to it, because writing replaces the whole list. An unknown name stops
+every release until it is corrected.
+
+```bash
+gh variable get MAIN_FOLLOW_LEFT_OUT --repo tutur3u/platform
+gh variable set MAIN_FOLLOW_LEFT_OUT --repo tutur3u/platform --body 'calendar,finance'
+```
+
+A publisher that is already running goes on. A release started by hand does not
+read the list. Remove the app from the list to let it join again.
+
+## Release a large change app by app
+
+`MAIN_FOLLOW_LIMIT` holds a commit and the apps that may take it:
+`<40-character commit>:<app>,<app>`. The named apps get the newest green commit.
+Every other app keeps going out from the newest green commit before the named
+one. Set it before the change lands on `main`, or before its checks are green.
+
+1. Name one or two small apps and check them live.
+2. Add more apps to the list. Named apps that do not have the change yet go
+   first.
+3. Clear the variable once every app may have the change.
+
+To keep the change from all apps, leave the list empty but keep the colon. An
+app that already has the change then stays as it is until it is named again. An
+unreadable value or an unknown commit stops every release.
+
+The driver looks at the last 30 commits on `main`. If all of them contain the
+named commit, the other apps wait and the run names them in a warning. The same
+warning names an app whose queued commit is newer than the one it may take now.
+Change the variable only while no driver run is active, and read it back.
+
+## Apps that fall behind
+
+Each run lists the apps whose live version misses a change that `main` has had
+for two days. The list ignores the reason, so a paused, held or left-out app
+appears too.
 
 ## Operator commands
 
@@ -169,20 +218,21 @@ either.
 
 ### Restore an earlier version of an app
 
-Hold the app first. It stays held until someone releases it on purpose.
-Without the hold, the driver would publish the next green commit over the
-restored version.
+Leave the app out first. Without that, the driver would publish the next green
+commit over the restored version.
 
-1. Hold the app, with the restore as the reason.
+1. Add the app to `MAIN_FOLLOW_LEFT_OUT`, see **Leave an app out**. It stays out
+   until someone removes it on purpose. A coordinator hold works too and needs
+   the operator token.
 2. Read `status`. Wait until `inFlight` of the app is empty and no driver run
    and no publisher run for it is queued or active. A driver run that meets the
    new hold halfway puts its commit back into the queue with the error
    `APP_HELD`, which step 5 has to settle.
 3. Restore the earlier version. Check the live version, its traffic and the page.
-4. Read `status` again and confirm that `held` is still `true` for the app.
-5. If the failed release has left an incident, the driver stops for every app.
-   Settle it with the hold in place. Never release the hold only to settle an
-   incident.
+4. Confirm that the app is still in the list, or that `held` is still `true` in
+   `status`.
+5. If the failed release has left an incident, it pauses this app only. Settle it
+   with the hold in place. Never release the hold only to settle an incident.
 
    - Take the keys of the app from `status` and put them into
      `MAIN_FOLLOW_RESOLVED`: `<app>:<sha>:<outcome>:<finishedAt>` for a
@@ -253,26 +303,31 @@ fails the driver even if the coordinator later clears its timeout state.
 
 While an app publisher, the website release or the production database run is
 queued or active, the driver releases nothing and ends successfully with a
-warning. The same applies when main has new migration files that production does
-not have yet, and when production already has a migration whose commit on main is
-not green yet. The next hour tries again. An edited or removed migration, an
-unreadable check and a recovery during active work still fail.
+warning. The next run tries again. An unreadable check and a recovery during
+active work still fail.
+
+A commit whose migrations differ from production waits. The newest green commit
+before it goes out meanwhile, and the run names the waiting commit in a warning.
+If no commit matches, the run releases nothing and ends with that warning. That
+is also the case while production already has a migration whose commit on main is
+not green yet. An edited or removed migration without an older matching commit
+fails the run.
 
 The driver does not wait forever. It fails when one of these runs is active for
-four hours, or when production and the newest green commit still differ in a
-migration that has been on main for 24 hours. It also fails when none of the
+four hours, or when no green commit matches production and the difference has been
+on main for 24 hours. It also fails when none of the
 last 30 commits on main is green.
 
 A read from GitHub or the coordinator that fails is tried three times over three
 minutes before the run fails.
 
 A failed run that never came to claiming an app has started nothing. The next
-hour then checks everything again and continues by itself once the cause is
-gone. If the cause remains, every hour fails. Once a run has claimed an app, its
+run then checks everything again and continues by itself once the cause is
+gone. If the cause remains, every run fails. Once a run has claimed an app, its
 failure stops all later releases until a person has settled it and started a
 recovery, even when newer runs failed before they started anything. In that
 case, put the newest failed driver run into `recover_run` and the failed
-publisher run into `recover_publisher`. After 48 failed runs in a row a recovery
+publisher run into `recover_publisher`. After 100 failed runs in a row a recovery
 is needed even if none of them started anything. It then needs no
 `recover_publisher`.
 
@@ -292,13 +347,14 @@ applied. An entry only names the holder. It does not extend the 24 hours.
 2. When it can, get approval and start `supabase-production.yaml` by hand. Wait
    until that run is green.
 3. Wait until the commit that added the migration, or a later one, is green on
-   main. The hourly run waits for this too.
+   main. The run waits for this too.
 
-The next hourly run then continues by itself. If an earlier run had claimed an
+The next run then continues by itself. If an earlier run had claimed an
 app and failed, settle that first, as described under GitHub recovery.
 
-If the migration has to wait longer, every hourly run fails and releases
-nothing. A recovery fails too while the migration is missing. An urgent app can
+If the migration has to wait longer, apps keep going out from the newest commit
+before it, as long as that is among the last 30 on `main`. After that every run
+fails. A recovery fails too while the migration is missing. An urgent app can
 still go out through its own release workflow, after checking that it works
 without the migration.
 
@@ -309,11 +365,11 @@ already started, so disable the driver workflow before a planned database run.
 The production database workflow also runs after merges, where it only checks.
 Only its runs started by hand count as active.
 
-If other work starts after the driver has queued an app, an hourly run ends with
-the same warning and the next hour continues with that app. A run started by
-hand fails instead. A queued app that is held or stopped before its release
-fails the next run with the app's name, because no other app can go first.
-Once the hold or the stop is lifted, the next hour continues with it.
+If other work starts after the driver has queued an app, a scheduled run ends with
+the same warning. A run started by hand fails instead. An app that is held or
+stopped before its release keeps its queued commit, and the others go on. The
+claim names the planned app. If the coordinator answers with another one, the run
+gives that claim back, fails and publishes nothing.
 
 Each run releases one app. The app whose live version is the most commits
 behind goes first, and an app held after a failure goes last.

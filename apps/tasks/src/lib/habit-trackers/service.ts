@@ -28,6 +28,7 @@ import {
   computeHabitTrackerStreakSummary,
   getCurrentPeriodWindow,
 } from './streaks';
+import { keepWorkoutFacts, workoutValues } from './workouts';
 
 export type HabitTrackerScope = 'self' | 'team' | 'member';
 
@@ -473,30 +474,9 @@ export function sanitizeEntryValues(
     const exerciseBlocks = normalizeExerciseBlocks(
       parsed.values.exercise_blocks
     );
-    if (exerciseBlocks.length === 0) {
-      throw new HabitTrackerError(
-        'Workout session entries require at least one exercise block'
-      );
-    }
-
-    const totalSets = exerciseBlocks.reduce(
-      (sum, block) => sum + block.sets,
-      0
-    );
-    const totalReps = exerciseBlocks.reduce(
-      (sum, block) => sum + block.sets * block.reps,
-      0
-    );
-    const totalVolume = exerciseBlocks.reduce(
-      (sum, block) => sum + block.sets * block.reps * (block.weight ?? 0),
-      0
-    );
-
-    sanitizedValues.exercise_blocks = exerciseBlocks;
-    sanitizedValues.session_count = 1;
-    sanitizedValues.total_sets = totalSets;
-    sanitizedValues.total_reps = totalReps;
-    sanitizedValues.total_volume = totalVolume;
+    const workout = workoutValues(tracker, parsed.values, exerciseBlocks);
+    if ('problem' in workout) throw new HabitTrackerError(workout.problem);
+    Object.assign(sanitizedValues, workout.values);
   }
 
   for (const field of tracker.input_schema) {
@@ -1139,7 +1119,7 @@ export async function updateHabitTrackerEntry(
     ...currentEntry,
     ...input,
     entry_date: input.entry_date ?? currentEntry.entry_date,
-    values: input.values ?? currentEntry.values,
+    values: keepWorkoutFacts(tracker, currentEntry.values, input.values),
     tags: input.tags ?? currentEntry.tags,
   });
 

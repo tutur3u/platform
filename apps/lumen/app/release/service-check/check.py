@@ -1,8 +1,9 @@
-"""Run with a pinned Bun and disposable homes on an Apple silicon CI host."""
+"""Run with a pinned Bun and disposable homes on a native Mac CI host."""
 import concurrent.futures
 import hashlib
 import json
 import os
+import platform
 from pathlib import Path
 import re
 import shutil
@@ -14,7 +15,8 @@ HERE = Path(__file__).resolve().parent
 TEMP = Path(os.environ['TMPDIR']).resolve()
 BUN = shutil.which('bun')
 WALL = ['sandbox-exec', '-p', '(version 1)(allow default)(deny network*)(allow network-outbound (remote ip "localhost:*"))(allow network-bind network-inbound (local ip "localhost:*"))']
-NAME = 'lumen-darwin-arm64'
+TARGET = {'arm64': 'darwin-arm64', 'x86_64': 'darwin-x64'}[platform.machine()]
+NAME = 'lumen-' + TARGET
 COMMIT = os.environ['EXPECTED_SOURCE_COMMIT']
 
 
@@ -224,7 +226,7 @@ def main():
     manifest = Path(str(binary) + '.json')
     record = json.loads(manifest.read_text())
     digest = hashlib.sha256(binary.read_bytes()).hexdigest()
-    require(record['commit'] == COMMIT and record['target'] == 'darwin-arm64' and record['sha256'] == digest
+    require(record['commit'] == COMMIT and record['target'] == TARGET and record['sha256'] == digest
             and record['size'] == binary.stat().st_size, 'artifact')
     service_tests(binary, manifest, digest, record)
     print('verified', NAME, record['size'], digest, flush=True)

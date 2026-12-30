@@ -11,6 +11,10 @@ const match = {
   label: 'Start on this Mac',
   role: 'AXButton',
   position: [32, 50, 80, 24],
+  window: [0, 0, 640, 480],
+  screen: [0, 0, 800, 600],
+  sampled: [32, 50, 80, 24],
+  chatHits: 5,
   overlap: true,
   visible: false,
 };
@@ -298,5 +302,74 @@ test('a wrong or missing typed value stops after a single click and key', async 
     };
     await stops(scene(reading), 'typing', { probe });
     assert.deepEqual(events, ['click', 'type']);
+  }
+});
+
+test('a clipped match needs the entire intersection for all five hits', async () => {
+  const clipped = {
+    ...match,
+    window: [10, 10, 500, 400],
+    screen: [0, 0, 480, 500],
+    position: [440, 380, 100, 64],
+    sampled: [440, 380, 40, 30],
+  };
+  const trial = (row) => scene({ ...reading, matches: [row] });
+  const previous = await trial(clipped).run();
+  assert.deepEqual(previous, [clipped]);
+  const report = findingsOf(previous);
+  assert.match(report[0].proof, /five points/u);
+  verifyFindings({ clean: report, draft: [], answer: [] });
+  for (const change of [
+    { sampled: [] },
+    { chatHits: 4 },
+    { chatHits: undefined },
+    { sampled: [440, 380, 39, 30] },
+    { sampled: clipped.position },
+    { window: null },
+    { screen: [0, 0, 0, 0] },
+    { visible: 'unknown' },
+  ]) {
+    await stops(trial({ ...clipped, ...change }), 'match uncertain');
+    assert.throws(() =>
+      verifyFindings({
+        clean: [{ ...report[0], ...change }],
+        draft: [],
+        answer: [],
+      })
+    );
+  }
+  await stops(trial({ ...clipped, visible: true }), 'match visible');
+  await stops(trial({ ...clipped, window: [5, 10, 500, 400] }), 'new match', {
+    preparing: false,
+    previous,
+    probe: null,
+  });
+});
+
+test('no part in the window or on screen needs separate evidence', async () => {
+  for (const [x, width] of [
+    [640, 640],
+    [800, 900],
+    [-100, 640],
+  ]) {
+    const row = {
+      ...match,
+      window: [0, 0, width, 480],
+      position: [x, 10, 80, 24],
+      overlap: false,
+      sampled: [],
+      chatHits: 0,
+    };
+    const trial = scene({ ...reading, matches: [row] });
+    const report = findingsOf(await trial.run());
+    assert.deepEqual(trial.pictures, [0]);
+    assert.match(report[0].finding, /outside the visible window/u);
+    assert.match(report[0].proof, /No part/u);
+    assert.doesNotMatch(report[0].proof, /five points/u);
+    verifyFindings({ clean: [], draft: report, answer: [] });
+    assert.throws(() => findingsOf([{ ...row, position: match.position }]));
+    await stops(scene({ ...reading, matches: [row] }), 'click', {
+      probe: null,
+    });
   }
 });

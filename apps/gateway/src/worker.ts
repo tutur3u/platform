@@ -1,5 +1,8 @@
 import { isOneOriginDocumentNavigation } from '../../../packages/utils/src/one-origin-routing';
-import { createApiPathAdmission } from './api-path-admission';
+import {
+  createApiPathAdmission,
+  UNSERVED_API_FAMILIES,
+} from './api-path-admission';
 import { buildInfoRouteResponse } from './build-info-route';
 import { acceptanceRobots, isAcceptanceHost } from './acceptance-host';
 import { lmsRedirectDestination } from './lms-redirect';
@@ -386,7 +389,7 @@ export function createHandler(deps: HandlerDeps) {
     }
   }
 
-  const admitApiPath = createApiPathAdmission(deps.now);
+  const admitApiPath = createApiPathAdmission(deps.now, UNSERVED_API_FAMILIES);
 
   async function handle(request: Request, env: Env, ctx?: WaitUntil) {
     if (request.headers.has(HOP_HEADER)) {

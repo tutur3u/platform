@@ -262,8 +262,13 @@ export function harness({
       );
     }
     const serves = override ? CANDIDATE : active;
-    if (url.endsWith('.js') || url.endsWith('.css'))
-      return stamped('', build(serves), { status: 200 });
+    const file = /\.(js|css)(?:\?|$)/u.exec(url);
+    if (file)
+      return stamped('content', build(serves), {
+        headers: {
+          'content-type': file[1] === 'js' ? 'text/javascript' : 'text/css',
+        },
+      });
     return stamped(
       '<script src="/learn/assets/app.js"></script>',
       build(serves),

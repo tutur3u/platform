@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
+import { APP_WORKFLOWS } from './main-follow-affected.mjs';
 import { ENROLLED } from './main-follow-hourly.mjs';
 import {
   assetBases,
@@ -37,7 +38,13 @@ function asset(url, version = stamp) {
 }
 
 test('every enrolled app has a public asset route', () => {
-  for (const app of ENROLLED) assert.ok(assetBases.has(app), app);
+  // The wave-1 publisher has its own checks and never reads this list.
+  const wave1 = 'wave1-native-production.yaml';
+  for (const app of ENROLLED)
+    assert.equal(assetBases.has(app), APP_WORKFLOWS[app] !== wave1, app);
+  assert.equal(assetBases.get('admin'), 'https://tuturuuu.com/admin');
+  assert.equal(assetBases.get('rewise'), 'https://rewise.tuturuuu.com');
+  assert.equal(assetBases.get('track'), 'https://track.tuturuuu.com');
   assert.equal(assetBases.get('docs-app'), 'https://tuturuuu.com/docs');
   assert.equal(assetBases.get('marketing'), 'https://tuturuuu.com');
   assert.equal(assetBases.get('contacts'), base);

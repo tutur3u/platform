@@ -25,7 +25,11 @@ const stopped = { ...active, fence: operator };
 async function fixture(seed?: unknown) {
   let now = new Date(today + 'T12:00:00.000Z');
   const storage = new FakeStorage();
-  if (seed !== undefined) await storage.put(key, seed);
+  if (seed !== undefined) {
+    await storage.put(key, seed);
+    await storage.put('entry-v1-type-check', { reserved: 1, latest: 1 });
+  }
+  let run = 1;
   const bucket = new FakeBucket(() => now);
   const env: Env = {
     ARTIFACTS: bucket,
@@ -50,12 +54,17 @@ async function fixture(seed?: unknown) {
       now = new Date(iso);
     },
     state: () => call('state'),
-    status: (reads: number) => call('state?status&reads=' + reads),
     stored: () => storage.get(key),
     fence: (action: 'reset' | 'trip', expectedSha256?: string) =>
       call('fence', { action, expectedSha256 }),
     admit: (operation = 'class-b', bytes = 0) =>
-      call('admit', { operation, count: 1, bytes }),
+      call('admit', {
+        operation,
+        count: 1,
+        bytes: operation === 'class-a' ? Math.max(bytes, 1) : bytes,
+        family: 'type-check',
+        runId: ++run,
+      }),
   };
 }
 
@@ -111,7 +120,7 @@ describe('fence safety', () => {
     const f = await fixture(s);
     const response = await f.fence('reset', await expected(s));
     expect(await (await f.admit()).json()).toMatchObject({ allowed: false });
-    expect(await (await f.admit('class-b', 1)).json()).toMatchObject({
+    expect(await (await f.admit('class-b')).json()).toMatchObject({
       allowed: false,
     });
     expect(response.status).toBe(409);
@@ -264,13 +273,14 @@ describe('snapshot integrity', () => {
 
   it('rolls back both writes when the resume transaction aborts', async () => {
     const f = await fixture(stopped);
+    const before = new Map(f.storage.values);
     const writes = f.storage.put.bind(f.storage);
     vi.spyOn(f.storage, 'put').mockImplementation(async (k, v) => {
       if (k === key) throw new Error('storage unavailable');
       await writes(k, v);
     });
     expect((await f.fence('reset', await expected(stopped))).status).toBe(503);
-    expect(f.storage.values).toEqual(new Map([[key, stopped]]));
+    expect(f.storage.values).toEqual(before);
   });
 
   it('binds every persisted counter, including those hidden by rollover', async () => {
@@ -389,13 +399,13 @@ describe('monthly artifact operations', () => {
       count: 19999,
     });
     const outcomes = await Promise.all([f.admit('class-a', 1), f.admit()]);
-    expect(await outcomes[0].json()).toEqual({ allowed: true });
+    expect(await outcomes[0].json()).toMatchObject({ allowed: true });
     expect(await outcomes[1].json()).toEqual({
       allowed: false,
       reason: 'monthly-operations',
     });
     f.at('2026-03-01T00:00:00.000Z');
-    expect(await (await f.admit()).json()).toEqual({ allowed: true });
+    expect(await (await f.admit()).json()).toMatchObject({ allowed: true });
     expect(await f.storage.get('snapshot-operations-v1')).toEqual({
       month: '2026-03',
       count: 1,
@@ -426,7 +436,7 @@ describe('monthly artifact operations', () => {
   });
 });
 
-it('reserves earlier December usage and pauses status at the scope limit', async () => {
+it('reserves earlier December usage and refuses the operation above the limit', async () => {
   const f = await fixture(active);
   f.at('2026-12-27T00:00:00.000Z');
   await f.admit();
@@ -438,10 +448,11 @@ it('reserves earlier December usage and pauses status at the scope limit', async
     month: '2026-12',
     count: 19999,
   });
-  expect((await f.status(2)).status).toBe(503);
-  expect((await f.status(1)).status).toBe(200);
-  await f.admit();
-  expect((await f.status(1)).status).toBe(503);
+  expect(await (await f.admit()).json()).toMatchObject({ allowed: true });
+  expect(await (await f.admit()).json()).toMatchObject({
+    allowed: false,
+    reason: 'monthly-operations',
+  });
   f.at('2027-01-01T00:00:00.000Z');
-  expect((await f.status(1)).status).toBe(200);
+  expect(await (await f.admit()).json()).toMatchObject({ allowed: true });
 });

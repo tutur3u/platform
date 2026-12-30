@@ -21,10 +21,15 @@ import {
   assertNoFailure,
   checkedApps,
   executedGate,
+  lateApps,
+  readMigrationMarker,
   longestWaiting,
   operationalHold,
+  queueAllows,
   readTrain,
+  releaseRounds,
   trainCandidates,
+  unsettledFailure,
   verifyMigrations,
 } from './main-follow-hourly.mjs';
 import { latestRun } from './independent-release-ci.mjs';
@@ -176,6 +181,7 @@ export async function findNewestGreenMainSha({
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   recheckAttempts = 1,
   recheckDelayMs = 60_000,
+  accept = async () => true,
 } = {}) {
   const candidates = (() => {
     try {
@@ -219,6 +225,7 @@ export async function findNewestGreenMainSha({
 
     for (const sha of bounded) {
       if (!greenSets.every((set) => set.has(sha))) continue;
+      if (!(await accept(sha))) continue;
       const verified = checkExactShaGates({ sha, gh });
       if (verified.green) {
         if (
@@ -497,11 +504,34 @@ export async function runPlanAndEnqueue({
 
   let eligible;
   if (train) {
+    if (SHA.test(env.GITHUB_SHA ?? '')) {
+      // This only reports, so it never keeps a release from going out.
+      try {
+        const late = lateApps({
+          states: appStates,
+          sha: env.GITHUB_SHA,
+          git,
+          rootDir,
+        });
+        if (late.length)
+          log(`::warning::More than two days behind main: ${late.join(', ')}`);
+      } catch (error) {
+        log(
+          `::warning::The list of apps behind main is not available: ${error instanceof Error ? error.message : String(error)}`
+        );
+      }
+    }
     checkFailureWindow(appStates);
-    assertNoFailure(
-      acknowledgedRows(appStates, env, train),
-      env.MAIN_FOLLOW_RESOLVED
-    );
+    // A failure pauses its own app. The others go on, and a start by hand for
+    // the paused app itself is refused.
+    const paused = new Set();
+    for (const row of acknowledgedRows(appStates, env, train)) {
+      const failure = unsettledFailure(row, env.MAIN_FOLLOW_RESOLVED);
+      if (!failure) continue;
+      if (train.app === row.app) throw new Error(failure);
+      paused.add(row.app);
+      log(`::warning::${row.app} is paused. ${failure}`);
+    }
     if (appStates.some((entry) => entry.inFlight)) {
       log('Wait for active publisher');
       return { status: 'ok', hasWork: false };
@@ -512,52 +542,48 @@ export async function runPlanAndEnqueue({
       appStates.some((row) => row.app === train.app && row.held)
     )
       throw new Error(`Release the hold on ${train.app} before its recovery`);
-    // A held app keeps its queued commit until its release. The others go on.
-    const waiting = appStates.filter((row) => row.queued && !row.held);
-    if (
-      waiting.length > 1 ||
-      waiting.some((row) => operationalHold(train, row.app))
-    ) {
-      throw new Error('Resolve existing queue before changing release scope');
-    }
+    // An app that cannot go now keeps its queued commit. The others go on,
+    // because the claim names its app.
     eligible = [];
-    let held = 'not admitted';
     for (const app of MAIN_FOLLOW_ADMITTED_APPS) {
       if (train.app && train.app !== app) continue;
-      if (waiting.length && waiting[0].app !== app) continue;
+      if (paused.has(app)) continue;
       const policy = checkHold(app, {
         sharedWorkflow: CATALOG_BY_APP[app]?.workflow,
       });
       const reason = operationalHold(train, app);
       if (reason || policy?.held !== false) {
-        held = reason || policy?.reason || 'policy unavailable';
-        log(`${app}: ${held}`);
+        log(`${app}: ${reason || policy?.reason || 'policy unavailable'}`);
         continue;
       }
+      const unreadable = (message) => {
+        if (train.app) throw new Error(message);
+        log('::warning::' + message);
+      };
       const live = await coordCall(fetchImpl, origin, token, '/live/' + app);
-      if (!live.ok) throw new Error('Coordinator unavailable for ' + app);
+      if (!live.ok) {
+        unreadable('Coordinator unavailable for ' + app);
+        continue;
+      }
       if (
         live.body?.app !== app ||
         typeof live.body.envStopped !== 'boolean' ||
         !(live.body.currentSha === null || SHA.test(live.body.currentSha ?? ''))
-      )
-        throw new Error('Malformed live evidence for ' + app);
+      ) {
+        unreadable('Malformed live evidence for ' + app);
+        continue;
+      }
       if (live.body.envStopped || live.body.currentSha === null) {
-        held = 'no live source or stopped';
-        log(`Held: ${held} for ${app}`);
+        log(`Held: no live source or stopped for ${app}`);
         continue;
       }
       const entry = appStates.find((row) => row.app === app);
       if (entry?.liveSha !== live.body.currentSha) {
-        throw new Error('Coordinator live source changed for ' + app);
+        unreadable('Coordinator live source changed for ' + app);
+        continue;
       }
       eligible.push({ ...entry, app, liveSha: live.body.currentSha });
     }
-    // A queued app blocks every other app, so a green run would hide the stop.
-    if (waiting.length && !eligible.length)
-      throw new Error(
-        `Queued app ${waiting[0].app} cannot be released: ${held}`
-      );
     if (
       !eligible.length ||
       eligible.every((x) => x.liveSha === env.GITHUB_SHA)
@@ -575,47 +601,104 @@ export async function runPlanAndEnqueue({
   const targetSha = explicitDispatch
     ? env.MAIN_FOLLOW_INPUT_SHA
     : env.MAIN_FOLLOW_SHA || env.GITHUB_SHA || '';
-  const newestGreen = await findNewestGreenMainSha({
-    targetSha,
-    explicitDispatch,
-    gh,
-    git,
-    sleep,
-  });
-
+  // A commit whose migrations are not in production yet waits. The newest green
+  // commit before it goes meanwhile, so no app waits for another app's change.
+  let marker;
+  let waiting;
+  const matchesProduction = async (sha) => {
+    marker ??= await (migrationMarker ?? readMigrationMarker)({
+      workflowName: 'supabase-production.yaml',
+      refName: 'production',
+      requireExplicitDeployment: true,
+    });
+    try {
+      await verifyMigrations(sha, git, async () => marker);
+      return true;
+    } catch (error) {
+      if (error?.migrations !== true) throw error;
+      waiting ??= { sha, error };
+      return false;
+    }
+  };
+  let newestGreen = null;
   let selected;
-  if (train && newestGreen) {
-    selected = longestWaiting(
-      trainCandidates({
-        states: eligible.filter((row) => retryAllowed(row, newestGreen, git)),
-        sha: newestGreen,
+  // The apps that find no green commit before MAIN_FOLLOW_LIMIT.
+  const limited = [];
+  if (train) {
+    for (const round of releaseRounds(eligible, train.limit, git)) {
+      let refused = false;
+      const sha = await findNewestGreenMainSha({
+        targetSha,
+        gh,
         git,
-        rootDir,
-        log,
-      }),
-      newestGreen,
-      git
-    )[0];
-    if (selected) {
-      let marker;
-      try {
-        marker = await verifyMigrations(newestGreen, git, migrationMarker);
-      } catch (error) {
-        // A quiet green run would drop the failure a recovery has to settle.
-        if (error?.pendingMigrations !== true || env.RECOVER_RUN) throw error;
-        log(`::warning::Nothing released in this run: ${error.message}`);
-        writeOutput(env, 'has_work', 'false');
-        return { status: 'ok', hasWork: false, sha: newestGreen };
+        sleep,
+        accept: async (commit) => {
+          if (round.allows(commit)) return matchesProduction(commit);
+          refused = true;
+          return false;
+        },
+      });
+      if (!sha) {
+        if (refused) limited.push(...round.states.map(({ app }) => app));
+        continue;
       }
+      newestGreen ??= sha;
+      selected = longestWaiting(
+        trainCandidates({
+          states: round.states.filter((row) => {
+            if (!retryAllowed(row, sha, git)) return false;
+            if (queueAllows(row, sha, git)) return true;
+            const message = `${row.app} waits: its queued commit ${row.queued.sha} is newer than ${sha}`;
+            if (train.app) throw new Error(message);
+            log('::warning::' + message);
+            return false;
+          }),
+          sha,
+          git,
+          rootDir,
+          log,
+        }),
+        sha,
+        git
+      )[0];
+      if (selected) {
+        newestGreen = sha;
+        break;
+      }
+    }
+  } else {
+    newestGreen = await findNewestGreenMainSha({
+      targetSha,
+      explicitDispatch,
+      gh,
+      git,
+      sleep,
+    });
+  }
+  const noLimitedCommit = `No green commit before MAIN_FOLLOW_LIMIT among the last ${LOOKBACK_LIMIT} on main for ${limited.join(', ')}`;
+  if (limited.length) log('::warning::' + noLimitedCommit);
+  if (waiting)
+    log(`::warning::Commit ${waiting.sha} waits. ${waiting.error.message}`);
+  if (train && !newestGreen && waiting) {
+    // A quiet green run would drop the failure a recovery has to settle.
+    if (waiting.error.pendingMigrations !== true || env.RECOVER_RUN)
+      throw waiting.error;
+    log('::warning::Nothing released in this run.');
+    writeOutput(env, 'has_work', 'false');
+    return { status: 'ok', hasWork: false, sha: waiting.sha };
+  }
+  if (train && !newestGreen && limited.length) {
+    if (env.RECOVER_RUN) throw new Error(noLimitedCommit);
+    writeOutput(env, 'has_work', 'false');
+    return { status: 'ok', hasWork: false };
+  }
+
+  if (train && newestGreen) {
+    if (selected) {
       log('Migration tree matches ' + marker);
       log(`Selected ${selected.app} ${selected.liveSha} -> ${newestGreen}`);
     }
     if (!selected) {
-      const queued = eligible.find((row) => row.queued && !row.held);
-      if (queued)
-        throw new Error(
-          `Queued app ${queued.app} cannot be released: see the lines above`
-        );
       return { status: 'ok', hasWork: false, sha: newestGreen };
     }
   }
@@ -761,18 +844,18 @@ export async function runPlanAndEnqueue({
   if (train) {
     const rows = checkedApps(finalState);
     assertNoFailure(
-      finalRows(appStates, rows, env, train, selected, newestGreen),
+      finalRows(appStates, rows, env, train, selected, newestGreen).filter(
+        (row) => row.app === selected?.app
+      ),
       env.MAIN_FOLLOW_RESOLVED
     );
-    const queued = rows.filter((row) => row.queued && !row.held);
+    const queued = rows.find((row) => row.app === selected?.app);
     if (
-      !selected ||
       rows.some((row) => row.inFlight) ||
-      queued.length !== 1 ||
-      queued[0].app !== selected.app ||
-      queued[0].queued.sha !== newestGreen
+      queued?.held ||
+      queued?.queued?.sha !== newestGreen
     ) {
-      log('No single matching queued release');
+      log('The selected release is not queued');
       return { status: 'ok', hasWork: false };
     }
     writeOutput(env, 'selected', selected.app);

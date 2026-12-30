@@ -1,0 +1,19 @@
+// This service reports its capabilities and schema. Its version comes from
+// the hash-checked executable built alongside the app.
+function exactly(values: unknown, expected: Array<string | number>) {
+  return Array.isArray(values) && values.length === expected.length &&
+    new Set(values).size === expected.length && expected.every(value => values.includes(value));
+}
+
+export function isDesktopService(input: unknown) {
+  if (!input || typeof input !== 'object') return false;
+  const meta = input as Record<string, unknown>;
+  const schema = meta.contract as Record<string, unknown>;
+  return (!Object.hasOwn(meta, 'version') || meta.version === '0.7.3') &&
+    meta.desktopService === 1 && meta.background === false && meta.format === 23 &&
+    exactly(meta.features, ['keys']) &&
+    !!schema && typeof schema === 'object' && Object.keys(schema).length === 4 &&
+    schema.writeFormat === 23 && exactly(schema.readFormats, [23]) &&
+    exactly(schema.features, ['chat', 'models', 'settings', 'web-state']) &&
+    exactly(schema.protections, ['refuse-missing-database', 'refuse-newer-format']);
+}

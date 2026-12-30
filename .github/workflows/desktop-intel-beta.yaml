@@ -1,0 +1,237 @@
+name: Desktop Intel Beta
+run-name: Intel Beta ${{ inputs.mode }} ${{ inputs.expected_sha }}
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        required: true
+        options:
+          - unsigned
+          - sign
+      approval_sha256:
+        type: string
+        required: true
+      expected_sha:
+        description: Reviewed main commit
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: desktop-intel-beta
+  cancel-in-progress: false
+env:
+  INTEL_MODE: ${{ inputs.mode }}
+  APPROVAL_SHA256: ${{ inputs.approval_sha256 }}
+  EXPECTED_SHA: ${{ inputs.expected_sha }}
+jobs:
+  admit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require the first authorized start on protected main
+        env:
+          ALLOWED: ${{ github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && github.actor == 'vhpx' && github.triggering_actor == 'vhpx' }}
+        run: test "$ALLOWED" = true
+  approve:
+    needs: admit
+    environment: desktop-beta
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - name: Check the approved commit before checkout
+        env:
+          INTEL_APPROVAL: ${{ vars.INTEL_BETA_APPROVAL }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$APPROVAL_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          test "$(printf %s "$INTEL_APPROVAL" | shasum -a 256 | cut -d ' ' -f1)" = "$APPROVAL_SHA256"
+          test "$(printf %s "$INTEL_APPROVAL" | jq -er '.commit')" = "$EXPECTED_SHA"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.expected_sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            apps/desktop/app
+            apps/lumen/app
+      - name: Compare the dispatch workflow before running checkout code
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          file=.github/workflows/desktop-intel-beta.yaml
+          blob=$(gh api "repos/tutur3u/platform/contents/$file?ref=$GITHUB_SHA" --jq '.sha')
+          [[ "$blob" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse "HEAD:$file")" = "$blob"
+      - name: Install the pinned Node runtime
+        run: bash scripts/desktop-targets/intel/beta/node.sh
+      - env:
+          INTEL_APPROVAL: ${{ vars.INTEL_BETA_APPROVAL }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/desktop-targets/intel/beta/approval.mjs approve
+  build:
+    needs: approve
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1
+    runs-on: macos-26-intel
+    timeout-minutes: 70
+    outputs:
+      bundle: ${{ steps.pack.outputs.bundle }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.expected_sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            apps/desktop/app
+            apps/lumen/app
+      - name: Install the pinned Node runtime
+        run: bash scripts/desktop-targets/intel/beta/node.sh
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/desktop-targets/intel/beta/approval.mjs build
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 01f67b744e4dcb198e8fdcba5f8e54cc2fa4988b
+          path: source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /apps/desktop/app/
+            /apps/*/src/app/**/page.*
+            /apps/lumen/app/src/find/match.ts
+            /apps/lumen/app/src/domain/words.ts
+            /apps/lumen/app/src/domain/unicode.ts
+            /packages/worlds/src/
+            /packages/utils/src/app-mounts.ts
+            /packages/ui/src/components/ui/custom/satellite-workspace-section.tsx
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 54a67ba251a3aee0284faae64f5b300ce6600dc8
+          path: legacy
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /apps/lumen/app/
+      - run: node --test scripts/desktop-targets/intel/beta/approval.test.mjs scripts/desktop-stable/pinned-source.test.mjs
+      - run: bash scripts/desktop-targets/intel/beta/age.sh
+      - env:
+          INTEL_HEAD: ${{ inputs.expected_sha }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          set -euo pipefail
+          bash scripts/desktop-targets/intel/service.sh
+          bash scripts/desktop-targets/intel/beta/build-release.sh
+      - id: pack
+        run: node scripts/desktop-targets/intel/beta/pack.mjs pack
+      - if: inputs.mode == 'sign'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: intel-unsigned-${{ github.run_id }}
+          path: ${{ runner.temp }}/unsigned.age
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+  sign:
+    name: Sign and notarize Intel Beta
+    if: inputs.mode == 'sign' && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1
+    needs: build
+    environment: desktop-beta
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      BUNDLE_SHA256: ${{ needs.build.outputs.bundle }}
+    outputs:
+      image: ${{ steps.seal.outputs.image }}
+      cipher: ${{ steps.seal.outputs.cipher }}
+      engine: ${{ steps.signed.outputs.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.expected_sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            apps/desktop/app
+            apps/lumen/app
+      - name: Install the pinned Node runtime
+        run: bash scripts/desktop-targets/intel/beta/node.sh
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          INTEL_APPROVAL: ${{ vars.INTEL_BETA_APPROVAL }}
+        run: node scripts/desktop-targets/intel/beta/approval.mjs sign
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: intel-unsigned-${{ github.run_id }}
+          path: ${{ runner.temp }}/incoming
+      - run: node scripts/desktop-canary/ci-transport.mjs tool
+      - env:
+          CANARY_SIGNING_AGE_KEY: ${{ secrets.CANARY_SIGNING_AGE_KEY }}
+        run: node scripts/desktop-targets/intel/beta/pack.mjs decrypt
+      - run: node scripts/desktop-targets/intel/beta/pack.mjs inspect
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          INTEL_APPROVAL: ${{ vars.INTEL_BETA_APPROVAL }}
+        run: node scripts/desktop-targets/intel/beta/approval.mjs sign
+      - name: Sign and notarize the Intel disk image
+        env:
+          MACOS_DEVELOPER_ID_PROFILE_B64: ${{ secrets.MACOS_DEVELOPER_ID_PROFILE_B64 }}
+          MACOS_CERTIFICATE_P12_B64: ${{ secrets.MACOS_CERTIFICATE_P12_B64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ vars.MACOS_SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY_P8_B64: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY_P8_B64 }}
+        run: node scripts/desktop-targets/intel/beta/sign.mjs
+        id: signed
+      - name: Recheck approval after notarization
+        env:
+          INTEL_APPROVAL: ${{ vars.INTEL_BETA_APPROVAL }}
+        run: node scripts/desktop-targets/intel/beta/approval.mjs seal
+      - id: seal
+        run: node scripts/desktop-targets/intel/beta/pack.mjs seal
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: intel-signed-${{ github.run_id }}
+          path: ${{ runner.temp }}/Tuturuuu-macos-x64.dmg.age
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+  verify:
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1
+    needs: sign
+    environment: desktop-stable-check
+    runs-on: macos-26-intel
+    timeout-minutes: 25
+    env:
+      IMAGE_SHA256: ${{ needs.sign.outputs.image }}
+      CIPHER_SHA256: ${{ needs.sign.outputs.cipher }}
+      SIGNED_ENGINE: ${{ needs.sign.outputs.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.expected_sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            apps/desktop/app
+            apps/lumen/app
+      - name: Install the pinned Node runtime
+        run: bash scripts/desktop-targets/intel/beta/node.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: intel-signed-${{ github.run_id }}
+          path: ${{ runner.temp }}/incoming
+      - run: bash scripts/desktop-targets/intel/beta/age.sh
+      - env:
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+        run: node scripts/desktop-targets/intel/beta/pack.mjs recover
+      - run: node scripts/desktop-canary/signed-use/open.mjs hands
+      - run: node scripts/desktop-targets/intel/beta/journey.mjs

@@ -7,19 +7,46 @@ export const LABELS = [
   'Sign in to continue',
 ];
 export const RULE =
-  'Only before the first input proof in prepare(), allow up to 10 seconds for the question field to come to the front. Log every reading and elapsed time. After a complete reading, read again only with fieldHit false and no visible match. An uncertain match in such a reading is logged and decides nothing. A visible match stops immediately. An incomplete reading decides nothing and may be read again, also in arm() and during idle observation, for up to 5 seconds. It never extends the 10 seconds. If no complete reading comes in that time, the trial stops. Timeout means NOT TESTED. Apply the full rule as soon as the field is in front. Apart from an incomplete reading, never retry the visibility check in arm() or during idle observation. In the deciding reading a match that is proven hidden may continue. Everything else stops. Require a complete reading, a system hit on the question field, Chat in front of the other page at the centre and four corners of each match, and a real click, keyboard focus, typing and clearing in that field. After each click, typed character and deletion in the input proof, check focus and the exact expected value in the named question field every 0.2 seconds for up to 5 seconds per input. Apply the same check for an empty field after the final activity key in the clean case. The app must be in front in the same reading. Never repeat the input. Lock a picture of each complete reading with a match during preparation. Record every match in the deciding reading as a finding.';
+  'Only before the first input proof in prepare(), allow up to 10 seconds for the question field to come to the front. Log every reading and elapsed time. After a complete reading, read again only with fieldHit false and no visible match. An uncertain match in such a reading is logged and decides nothing. A visible match stops immediately. An incomplete reading decides nothing and may be read again, also in arm() and during idle observation, for up to 5 seconds. It never extends the 10 seconds. If no complete reading comes in that time, the trial stops. Timeout means NOT TESTED. Apply the full rule as soon as the field is in front. Apart from an incomplete reading, never retry the visibility check in arm() or during idle observation. In the deciding reading a match that is proven hidden may continue. Everything else stops. Require a complete reading and a system hit on the question field. Each match must belong to a page other than Chat. Intersect its bounds with those of its window and the single screen. Require Chat in front at the centre and four corners of the intersection. Record an empty intersection separately with all three bounds. Require a real click, keyboard focus, typing and clearing in that field. After each click, typed character and deletion in the input proof, check focus and the exact expected value in the named question field every 0.2 seconds for up to 5 seconds per input. Apply the same check for an empty field after the final activity key in the clean case. The app must be in front in the same reading. Never repeat the input. Lock a picture of each complete reading with a match during preparation. Record every match in the deciding reading as a finding.';
 const FINDING = 'text of another page is still readable behind the chat';
 
+const rectangle = (box) =>
+  Array.isArray(box) &&
+  box.length === 4 &&
+  box.every(Number.isFinite) &&
+  box[2] > 0 &&
+  box[3] > 0 &&
+  Number.isFinite(box[0] + box[2]) &&
+  Number.isFinite(box[1] + box[3]);
+
+// Reconstruct the entire area that must be sampled, including at receipt time.
+function intersection(...boxes) {
+  assert.ok(boxes.every(rectangle));
+  const left = Math.max(...boxes.map(([x]) => x));
+  const top = Math.max(...boxes.map(([, y]) => y));
+  const right = Math.min(...boxes.map(([x, , width]) => x + width));
+  const bottom = Math.min(...boxes.map(([, y, , height]) => y + height));
+  if (right <= left || bottom <= top) return [];
+  return [left, top, right - left, bottom - top];
+}
+
 function hidden(row) {
-  const { label, role, position, overlap } = row;
+  const { label, role, position, window, screen, overlap } = row;
   assert.ok(LABELS.includes(label));
   assert.match(role, /^AX[A-Za-z]+$/u);
-  assert.ok(Array.isArray(position) && position.length === 4);
-  assert.ok(
-    position.every(Number.isFinite) && position[2] > 0 && position[3] > 0
-  );
   assert.equal(typeof overlap, 'boolean');
-  assert.deepEqual(row, { label, role, position, overlap, visible: false });
+  const sampled = intersection(position, window, screen);
+  assert.deepEqual(row, {
+    label,
+    role,
+    position,
+    window,
+    screen,
+    sampled,
+    chatHits: sampled.length ? 5 : 0,
+    overlap,
+    visible: false,
+  });
 }
 
 const WAIT_MS = 10_000;
@@ -28,19 +55,22 @@ const INCOMPLETE_MS = 5000;
 
 // Limit diagnostics to fixed labels, accessibility roles and geometry.
 function diagnostic(row) {
-  const { label, role, position, overlap, visible } = row ?? {};
+  const { label, role, position, window, screen, sampled } = row ?? {};
+  const { chatHits, overlap, visible } = row ?? {};
   return {
     label: LABELS.includes(label) ? label : 'unknown',
     role:
       typeof role === 'string' && /^AX[A-Za-z]+$/u.test(role)
         ? role
         : 'unknown',
-    position:
-      Array.isArray(position) &&
-      position.length === 4 &&
-      position.every(Number.isFinite)
-        ? position
+    position: rectangle(position) ? position : 'unknown',
+    window: rectangle(window) ? window : 'unknown',
+    screen: rectangle(screen) ? screen : 'unknown',
+    sampled:
+      rectangle(sampled) || (Array.isArray(sampled) && !sampled.length)
+        ? sampled
         : 'unknown',
+    chatHits: [0, 1, 2, 3, 4, 5].includes(chatHits) ? chatHits : 'unknown',
     overlap: typeof overlap === 'boolean' ? overlap : 'unknown',
     visible: typeof visible === 'boolean' ? visible : 'unknown',
   };
@@ -171,10 +201,13 @@ export function findingsOf(matches) {
   return matches.map((row) => {
     hidden(row);
     return {
-      finding: FINDING,
+      finding: row.sampled.length
+        ? FINDING
+        : 'text of another page remains accessible outside the visible window',
       ...row,
-      proof:
-        'The system hit the field and hit Chat at all five points of the other page. Click, focus, typing and clearing passed.',
+      proof: row.sampled.length
+        ? 'The system hit the field and Chat at all five points inside the window and screen. Click, focus, typing and clearing passed.'
+        : 'No part of the match lies inside both the window and screen. The system hit the field. Click, focus, typing and clearing passed.',
     };
   });
 }

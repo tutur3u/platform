@@ -3,6 +3,8 @@ import type {
   ProxyRoutePolicy,
 } from '@tuturuuu/utils/api-proxy-guard';
 
+import { isDesktopCheckPath } from './native-integrity/desktop-check';
+
 const nativeIntegrityBridgeReadPolicy: ProxyRoutePolicy = {
   key: 'native-integrity-bridge',
   matches: (request) =>
@@ -49,6 +51,20 @@ export function calendarPreferenceGuardOptions(request: {
       routePolicies: [],
       useVerifiedBearerActor: true,
       diagnosticPolicyName: 'native-integrity-challenge',
+    };
+  if (request.method === 'GET' && isDesktopCheckPath(request.nextUrl.pathname))
+    return {
+      prefixBase: 'proxy:web:desktop-check',
+      routePolicies: [
+        {
+          key: 'desktop-check',
+          matches: (req) =>
+            req.method === 'GET' && isDesktopCheckPath(req.nextUrl.pathname),
+          rateLimits: nativeIntegrityBridgeReadPolicy.rateLimits,
+        },
+      ],
+      useVerifiedBearerActor: true,
+      diagnosticPolicyName: 'desktop-check',
     };
   const preferences =
     (request.method === 'GET' || request.method === 'PATCH') &&
