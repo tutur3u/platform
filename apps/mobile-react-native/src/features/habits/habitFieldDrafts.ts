@@ -45,6 +45,7 @@ export function fieldSchemaToDraft(
     key: schema.key,
     type: schema.type,
     unit: schema.unit ?? '',
+    originalUnit: schema.unit ?? '',
     required: schema.required,
     optionsText: schema.options.map(optionLabel).join(', '),
     manualKey: keepKey,
@@ -68,6 +69,43 @@ export function normalizeSelectOptions(
     }));
 }
 
+/**
+ * Entries store an option's value. An option whose name alone was changed, in
+ * the same place of the list, therefore keeps its value.
+ */
+function draftOptions({
+  optionsText,
+  originalOptions = [],
+}: HabitFieldDraft): readonly { option: HabitFieldOption; renamed: boolean }[] {
+  const typed = normalizeSelectOptions(optionsText).map((option) => ({
+    option,
+    known: originalOptions.find(
+      (known) => optionLabel(known).trim() === option.label
+    ),
+  }));
+  const used = new Set(typed.flatMap(({ known }) => known?.value ?? []));
+  const stored = new Set(originalOptions.map(({ value }) => value));
+  const matched = typed.map(({ option, known }, index) => {
+    if (known) return { option: known, renamed: false };
+    const before = originalOptions[index];
+    if (!before || used.has(before.value)) return { option, renamed: false };
+    used.add(before.value);
+    return { option: { ...option, value: before.value }, renamed: true };
+  });
+  return matched.map((item, index) => {
+    if (item.renamed || typed[index]?.known) return item;
+    const value = uniqueName(item.option.value, stored);
+    return { ...item, option: { ...item.option, value } };
+  });
+}
+
+function uniqueName(name: string, taken: ReadonlySet<string>): string {
+  let unique = name;
+  for (let count = 2; taken.has(unique); count += 1)
+    unique = `${name}_${count}`;
+  return unique;
+}
+
 export function normalizeManualFieldKeyInput(rawKey: string): string {
   return rawKey.toLowerCase().replace(/[^a-z0-9_]+/g, '_');
 }
@@ -87,12 +125,7 @@ export function fieldDraftToSchema(
     required: draft.required,
     options:
       draft.type === 'select'
-        ? normalizeSelectOptions(draft.optionsText).map(
-            (option) =>
-              draft.originalOptions?.find(
-                (known) => optionLabel(known).trim() === option.label
-              ) ?? option
-          )
+        ? draftOptions(draft).map(({ option }) => option)
         : [],
   };
   return { ...draft.unknownFields, ...base };
@@ -102,13 +135,13 @@ export function createNextCustomFieldDraft(
   existing: readonly HabitFieldDraft[],
   m: Messages
 ): HabitFieldDraft {
-  const usedKeys = new Set(existing.map((item) => item.key.trim()));
+  const used = new Set(existing.flatMap(({ id, key }) => [id, key.trim()]));
   let index = existing.length + 1;
-  while (usedKeys.has(`field_${index}`)) {
+  while (used.has(`field_${index}`) || used.has(`field-new-${index}`)) {
     index += 1;
   }
   return {
-    id: `field-new-${index}-${existing.length}`,
+    id: `field-new-${index}`,
     originalKey: null,
     originalType: null,
     label: formatMessage(m.habitsFieldCardTitle, { count: index }),
@@ -121,14 +154,21 @@ export function createNextCustomFieldDraft(
   };
 }
 
+/** The key follows the name, unless it was typed or the name gives none. */
 export function applyFieldLabelChange(
   draft: HabitFieldDraft,
-  nextLabel: string
+  nextLabel: string,
+  otherKeys: readonly string[] = []
 ): HabitFieldDraft {
   return {
     ...draft,
     label: nextLabel,
-    key: draft.manualKey ? draft.key : slugifyHabitFieldKey(nextLabel),
+    key: draft.manualKey
+      ? draft.key
+      : uniqueName(
+          slugifyHabitFieldKey(nextLabel, draft.key),
+          new Set(otherKeys)
+        ),
   };
 }
 
@@ -157,7 +197,7 @@ export function applyFieldTypeChange(
   };
 }
 
-export function getFieldTypeChangeWarnings(
+export function getFieldChangeWarnings(
   draft: HabitFieldDraft,
   hasExistingEntries: boolean,
   m: Messages
@@ -175,6 +215,20 @@ export function getFieldTypeChangeWarnings(
     draft.originalType !== draft.type
   ) {
     warnings.push(m.habitsFieldTypeChangeExistingEntries);
+  }
+  if (
+    hasExistingEntries &&
+    draft.originalUnit !== undefined &&
+    draft.originalUnit.trim() !== draft.unit.trim()
+  ) {
+    warnings.push(m.habitsUnitChangeExistingEntries);
+  }
+  if (
+    hasExistingEntries &&
+    draft.type === 'select' &&
+    draftOptions(draft).some(({ renamed }) => renamed)
+  ) {
+    warnings.push(m.habitsOptionRenameExistingEntries);
   }
   return warnings;
 }

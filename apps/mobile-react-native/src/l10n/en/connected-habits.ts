@@ -41,4 +41,9 @@ export const enConnectedHabits = {
   habitChangedElsewhere: 'This habit was changed elsewhere.',
   habitChangedBody:
     'Someone changed this habit after you opened it. Nothing was saved yet. With yours, only what you changed is replaced. They changed:',
+  habitsMetricLocked: "Entries already use this, so it can't be changed.",
+  habitsUnitChangeExistingEntries:
+    'Numbers already logged stay the same and will show the new unit.',
+  habitsOptionRenameExistingEntries:
+    'Entries with a renamed option will show its new name.',
 } as const;

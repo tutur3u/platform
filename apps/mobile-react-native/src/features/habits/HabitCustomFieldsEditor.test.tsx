@@ -33,7 +33,100 @@ const INITIAL_SCHEMA: readonly HabitFieldSchemaWithExtras[] = [
   },
 ];
 
+const id = (part: string) => `habit-custom-fields-editor-${part}`;
+
 describe('HabitCustomFieldsEditor', () => {
+  it('keeps counting the main field while another one is named', async () => {
+    const onChange = jest.fn();
+    const screen = await renderWithTheme(
+      <HabitCustomFieldsEditor
+        scopeKey="acct-1:ws-1"
+        canManage
+        defaultExpanded
+        initialSchema={[{ ...INITIAL_SCHEMA[0]!, key: 'value' }]}
+        initialPrimaryMetricKey="value"
+        onChange={onChange}
+      />
+    );
+    await fireEvent.press(screen.getByTestId(id('add')));
+    for (const [name, key] of [
+      ['', 'field_2'],
+      ['Đ', 'd'],
+      ['Value', 'value_2'],
+      ['Mood', 'mood'],
+    ]) {
+      await fireEvent.changeText(screen.getByTestId(id('label-1')), name);
+      expect(screen.getByTestId(id('key-1')).props.value).toBe(key);
+      expect(onChange.mock.lastCall[0].primaryMetricKey).toBe('value');
+    }
+    // Two fields share a key for a moment.
+    for (const key of ['value', 'feeling']) {
+      await fireEvent.changeText(screen.getByTestId(id('key-1')), key);
+      expect(onChange.mock.lastCall[0].primaryMetricKey).toBe('value');
+    }
+    await fireEvent.changeText(screen.getByTestId(id('label-0')), 'Cups');
+    expect(onChange.mock.lastCall[0].primaryMetricKey).toBe('cups');
+  });
+
+  it('counts the same field once a habit has entries, and says what a unit does', async () => {
+    const en = getMessages('en');
+    const screen = await renderWithTheme(
+      <HabitCustomFieldsEditor
+        scopeKey="acct-1:ws-1"
+        habitId="h-1"
+        canManage
+        defaultExpanded
+        initialSchema={INITIAL_SCHEMA}
+        initialPrimaryMetricKey="glasses"
+        fieldKeysWithEntries={['glasses']}
+      />
+    );
+    expect(screen.getByText(en.habitsMetricLocked)).toBeTruthy();
+    for (const part of ['primary-metric', 'type-0']) {
+      expect(
+        screen.getByTestId(id(part)).props.accessibilityState?.disabled
+      ).toBe(true);
+    }
+    expect(screen.queryByTestId(id('remove-0'))).toBeNull();
+    expect(screen.getByTestId(id('remove-1'))).toBeTruthy();
+    expect(screen.queryByText(en.habitsUnitChangeExistingEntries)).toBeNull();
+    await fireEvent.changeText(screen.getByTestId(id('unit-0')), 'ml');
+    expect(screen.getByText(en.habitsUnitChangeExistingEntries)).toBeTruthy();
+  });
+
+  it('keeps the stored value of a renamed option', async () => {
+    const en = getMessages('en');
+    const onChange = jest.fn();
+    const screen = await renderWithTheme(
+      <HabitCustomFieldsEditor
+        scopeKey="acct-1:ws-1"
+        habitId="h-1"
+        canManage
+        defaultExpanded
+        initialSchema={INITIAL_SCHEMA}
+        initialPrimaryMetricKey="glasses"
+        fieldKeysWithEntries={['intensity']}
+        onChange={onChange}
+      />
+    );
+    const options = async (text: string) => {
+      await fireEvent.changeText(screen.getByTestId(id('options-1')), text);
+      return onChange.mock.lastCall[0].inputSchema[1].options;
+    };
+    expect(await options('Easy, Hard, Brutal')).toEqual([
+      { label: 'Easy', value: 'easy' },
+      { label: 'Hard', value: 'hard' },
+      { label: 'Brutal', value: 'brutal' },
+    ]);
+    expect(screen.queryByText(en.habitsOptionRenameExistingEntries)).toBeNull();
+    expect(await options('Light, Hard')).toEqual([
+      { label: 'Light', value: 'easy' },
+      { label: 'Hard', value: 'hard' },
+    ]);
+    expect(screen.getByText(en.habitsOptionRenameExistingEntries)).toBeTruthy();
+    expect(await options('Hard')).toEqual([{ label: 'Hard', value: 'hard' }]);
+  });
+
   it('adds fields up to 4, auto-slugifies keys until manual edit, and validates uniqueness and select options', async () => {
     const en = getMessages('en');
     const onSave = jest.fn();
@@ -119,28 +212,28 @@ describe('HabitCustomFieldsEditor', () => {
         defaultExpanded
         initialSchema={INITIAL_SCHEMA}
         initialPrimaryMetricKey="glasses"
-        fieldKeysWithEntries={['glasses']}
+        fieldKeysWithEntries={['intensity']}
         onSave={onSave}
       />
     );
 
     // Tapping remove on a field with existing entries opens confirmation dialog
     await fireEvent.press(
-      screen.getByTestId('habit-custom-fields-editor-remove-0')
+      screen.getByTestId('habit-custom-fields-editor-remove-1')
     );
     const dialog = screen.getByTestId('habit-remove-field-dialog');
     expect(within(dialog).getByText(en.habitsRemoveFieldTitle)).toBeTruthy();
-    expect(within(dialog).getByText(/Glasses/)).toBeTruthy();
+    expect(within(dialog).getByText(/Intensity/)).toBeTruthy();
 
     // Cancel keeps the field
     await fireEvent.press(within(dialog).getByText(en.commonCancel));
     expect(
-      screen.getByTestId('habit-custom-fields-editor-card-0')
+      screen.getByTestId('habit-custom-fields-editor-card-1')
     ).toBeTruthy();
 
-    // Confirm removes it, switches primaryMetricKey to remaining field, and hides remove button on last field
+    // Confirm removes it and hides the remove button on the last field
     await fireEvent.press(
-      screen.getByTestId('habit-custom-fields-editor-remove-0')
+      screen.getByTestId('habit-custom-fields-editor-remove-1')
     );
     await fireEvent.press(
       within(screen.getByTestId('habit-remove-field-dialog')).getByText(
@@ -151,7 +244,7 @@ describe('HabitCustomFieldsEditor', () => {
       screen.queryByTestId('habit-custom-fields-editor-card-1')
     ).toBeNull();
     expect(
-      screen.queryByTestId('habit-custom-fields-editor-remove-0')
+      screen.queryByTestId('habit-custom-fields-editor-remove-1')
     ).toBeNull();
 
     await fireEvent.press(
@@ -159,7 +252,7 @@ describe('HabitCustomFieldsEditor', () => {
     );
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({
-        primaryMetricKey: 'intensity',
+        primaryMetricKey: 'glasses',
       })
     );
   });

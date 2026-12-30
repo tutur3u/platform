@@ -48,6 +48,7 @@ export interface HabitFieldDraft {
   readonly key: string;
   readonly type: HabitFieldType;
   readonly unit: string;
+  readonly originalUnit?: string;
   readonly required: boolean;
   readonly optionsText: string;
   readonly manualKey: boolean;
