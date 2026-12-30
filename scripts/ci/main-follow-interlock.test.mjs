@@ -92,6 +92,9 @@ test('only a failed run that started nothing lets the next hour continue', () =>
     [beforeClaim, good],
     [nothing, beforeClaim, nothing, good, ['failure', [started]]],
     [nothing],
+    // The coordinator confirmed the failure of one app, so the run is settled.
+    [['failure', [tagJob('success', 'success')]], good],
+    [nothing, ['failure', [tagJob('success', 'success')]], good],
   ])
     for (const start of [env, manual])
       assert.equal(interlock(start, read(list)), null);
@@ -103,6 +106,7 @@ test('only a failed run that started nothing lets the next hour continue', () =>
     [{ ...tagJob('skipped'), status: 'in_progress' }],
     // An earlier attempt of the same run counts too.
     [tagJob('skipped'), started],
+    [tagJob('success', 'success'), started],
     [plan],
     [],
   ])
@@ -157,6 +161,8 @@ test('an active app, website or database run makes a start wait without failing'
     'serving-workers-production.yaml',
     'satellite-workers-production.yaml',
     'wave1-native-production.yaml',
+    'tasks-cloudflare.yaml',
+    'mastermind-cloudflare.yaml',
     'web-opennext.yaml',
     'supabase-production.yaml',
   ]);
@@ -225,7 +231,12 @@ test('a stuck run is found behind another active workflow', () => {
   assert.throws(() => interlock(env, read), /hours: supabase-production/u);
 });
 
-test('a database run after a merge only checks and does not count as active', () => {
+test('runs that only check do not count as active', () => {
+  const onlyByHand = [
+    'tasks-cloudflare.yaml',
+    'mastermind-cloudflare.yaml',
+    'supabase-production.yaml',
+  ];
   const seen = [];
   const read = (url) => {
     seen.push(url);
@@ -242,7 +253,7 @@ test('a database run after a merge only checks and does not count as active', ()
     for (const url of checks)
       assert.equal(
         url.includes('event=workflow_dispatch'),
-        file === 'supabase-production.yaml',
+        onlyByHand.includes(file),
         url
       );
   }
@@ -283,7 +294,10 @@ test('the workflow does nothing after a busy answer', () => {
   );
   assert.match(due, /needs\.github-stop\.outputs\.busy != 'true'/u);
   const steps = yaml
-    .slice(yaml.indexOf('      - id: recheck\n'))
+    .slice(
+      yaml.indexOf('      - id: recheck\n'),
+      yaml.indexOf('  name-failed-app:\n')
+    )
     .split(/\n(?= {6}- )/u);
   assert.equal(steps.length, 5);
   assert.match(steps[0], /APP_QUEUED: "true"/u);

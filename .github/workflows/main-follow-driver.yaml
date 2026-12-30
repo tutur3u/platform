@@ -17,7 +17,7 @@ on:
         description: How the prior publisher was settled
         type: string
   schedule:
-    - cron: '0 * * * *'
+    - cron: '0,20,40 * * * *'
 
 permissions:
   contents: read
@@ -158,6 +158,8 @@ jobs:
           RECOVER_RUN: ${{ inputs.recover_run }}
           RECOVER_PUBLISHER: ${{ inputs.recover_publisher }}
           MAIN_FOLLOW_RESOLVED: ${{ vars.MAIN_FOLLOW_RESOLVED }}
+          MAIN_FOLLOW_LEFT_OUT: ${{ vars.MAIN_FOLLOW_LEFT_OUT }}
+          MAIN_FOLLOW_LIMIT: ${{ vars.MAIN_FOLLOW_LIMIT }}
           MAIN_FOLLOW_APP: ${{ inputs.app }}
         run: node scripts/ci/main-follow-enqueue.mjs
 
@@ -176,6 +178,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 65
     environment: release-tagger
+    outputs:
+      failed_app: ${{ steps.publisher.outputs.failed_app }}
+      failure: ${{ steps.publisher.outputs.failure }}
     permissions:
       contents: read
       actions: write
@@ -205,6 +210,7 @@ jobs:
         env:
           DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           MAIN_FOLLOW_PLAN_FILE: ${{ runner.temp }}/mf-plan.json
+          MAIN_FOLLOW_SELECTED: ${{ needs.plan-and-enqueue.outputs.selected }}
         run: node scripts/ci/main-follow-tagger.mjs --step=claim
       - id: tag-and-dispatch-writes
         if: steps.recheck.outputs.busy != 'true'
@@ -220,6 +226,7 @@ jobs:
           MAIN_FOLLOW_SELECTED: ${{ needs.plan-and-enqueue.outputs.selected }}
           MAIN_FOLLOW_BASE: ${{ needs.plan-and-enqueue.outputs.base }}
           MAIN_FOLLOW_NEWEST_GREEN_SHA: ${{ needs.plan-and-enqueue.outputs.newest_green_sha }}
+          MAIN_FOLLOW_LEFT_OUT: ${{ vars.MAIN_FOLLOW_LEFT_OUT }}
           RELEASE_TAGGER_DEPLOY_KEY: ${{ secrets.RELEASE_TAGGER_DEPLOY_KEY }}
         run: node scripts/ci/main-follow-tagger.mjs --step=write
       - id: confirm-or-fail
@@ -230,13 +237,15 @@ jobs:
           MAIN_FOLLOW_PLAN_FILE: ${{ runner.temp }}/mf-plan.json
           MAIN_FOLLOW_RESULTS_FILE: ${{ runner.temp }}/mf-results.json
         run: node scripts/ci/main-follow-tagger.mjs --step=report
-      - name: Verify publisher completion and production write state
+      - id: publisher
+        name: Verify publisher completion and production write state
         if: steps.recheck.outputs.busy != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PUBLISHER_RUN: ${{ steps.confirm-or-fail.outputs.publisher_run }}
           DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           MAIN_FOLLOW_SELECTED: ${{ needs.plan-and-enqueue.outputs.selected }}
+          MAIN_FOLLOW_BASE: ${{ needs.plan-and-enqueue.outputs.base }}
           MAIN_FOLLOW_NEWEST_GREEN_SHA: ${{ needs.plan-and-enqueue.outputs.newest_green_sha }}
         run: |
           [[ "$PUBLISHER_RUN" =~ ^[1-9][0-9]*$ ]] || exit 1
@@ -247,3 +256,22 @@ jobs:
             failure) node scripts/ci/main-follow-tagger.mjs --step=verify-failure ;;
             *) exit 1 ;;
           esac
+
+  # Turns the run red and names the app. The next runs go on with the others.
+  name-failed-app:
+    needs: tag-and-dispatch
+    if: >-
+      !cancelled() &&
+      vars.MAIN_FOLLOW_DRIVER == 'enabled' &&
+      needs.tag-and-dispatch.result == 'success' &&
+      needs.tag-and-dispatch.outputs.failed_app != '' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - env:
+          FAILURE: ${{ needs.tag-and-dispatch.outputs.failure }}
+        run: |
+          echo "::error::$FAILURE"
+          exit 1

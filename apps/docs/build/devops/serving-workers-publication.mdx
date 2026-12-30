@@ -95,7 +95,10 @@ coordinator accepts such a start without a main-follow claim only from a person
 and only when it names the live commit. It checks the ancestry itself and
 refuses with `STALE_LIVE_SHA` if anything else has gone live since. A start by
 hand does not compare database migrations, so compare the SHA with production
-first. A rerun keeps the original `GITHUB_SHA`;
+first. Before choosing an older commit, read what was fixed on `main` after it.
+The next main-follow run publishes the newest green commit over it, so hold the
+app first if that one must not go live. A personal access token counts as a
+person. A rerun keeps the original `GITHUB_SHA`;
 never rerun to a SHA older than the live build. The same tools serve every app
 in the main-follow catalog (`scripts/ci/main-follow-catalog.mjs`), including
 the satellite and wave-1 publishers.

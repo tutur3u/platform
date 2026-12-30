@@ -1,16 +1,27 @@
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import test from 'node:test';
-import { reportDispatch, requireClaim } from './main-follow-tagger.mjs';
+import {
+  claimSelected,
+  failureMessage,
+  reportDispatch,
+  requireClaim,
+} from './main-follow-tagger.mjs';
 import {
   assertNoFailure,
   candidateEdges,
+  ENROLLED,
+  lateApps,
   longestWaiting,
   matchesPlan,
   operationalHold,
   readMigrationMarker,
   readTrain,
+  releaseLimit,
+  releaseRounds,
   touchesApp,
   trainCandidates,
+  unsettledFailure,
   verifyMigrations,
 } from './main-follow-hourly.mjs';
 import { checkAutomaticPublicationHold } from './main-follow-policy-hold.mjs';
@@ -19,6 +30,7 @@ import {
   CATALOG_BY_APP,
 } from './main-follow-catalog.mjs';
 
+const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const sha = 'a'.repeat(40);
 const base = 'b'.repeat(40);
 const env = {
@@ -49,13 +61,124 @@ test('a manual dispatch can write only its selected app, candidate and live base
     { GITHUB_REPOSITORY: 'fork/platform' },
     { GITHUB_EVENT_NAME: 'schedule' },
     { MAIN_FOLLOW_APP: '' },
-    { MAIN_FOLLOW_APP: 'finance' },
+    { MAIN_FOLLOW_APP: 'tasks' },
+    { MAIN_FOLLOW_LEFT_OUT: 'chat,unknown' },
     { MAIN_FOLLOW_APP: 'web' },
   ])
     assert.throws(() => readTrain({ ...env, ...patch }));
   assert.deepEqual(
     readTrain({ ...env, GITHUB_EVENT_NAME: 'schedule', MAIN_FOLLOW_APP: '' }),
-    { app: '' }
+    { app: '', leftOut: [], limit: null }
+  );
+});
+
+test('a limit releases one commit to the named apps only', () => {
+  const [limit, before, after, later] = ['1', '2', '3', '4'].map((digit) =>
+    digit.repeat(40)
+  );
+  // The second and later commits contain the limit; `before` does not.
+  const git = ([command, ...shas]) => {
+    assert.equal(command, 'merge-base');
+    assert.equal(shas[0], limit);
+    return (shas[1] === before ? before : limit) + '\n';
+  };
+  const states = [
+    { app: 'admin', liveSha: before },
+    { app: 'roadmap', liveSha: after },
+    { app: 'marketing', liveSha: before },
+  ];
+  const plan = (value, rows = states) =>
+    releaseRounds(rows, releaseLimit(value), git).map((round) => [
+      round.states.map(({ app }) => app),
+      [before, limit, later].map((commit) => round.allows(commit)),
+    ]);
+  const any = [true, true, true];
+  const older = [true, false, false];
+  assert.deepEqual(plan(''), [[['admin', 'roadmap', 'marketing'], any]]);
+  assert.deepEqual(plan(`${limit}: roadmap, marketing `), [
+    [['marketing'], any],
+    [['admin'], older],
+    [['roadmap'], any],
+  ]);
+  // Without a name every app stays before the commit.
+  assert.deepEqual(plan(limit + ':'), [
+    [['admin', 'roadmap', 'marketing'], older],
+  ]);
+  for (const bad of [
+    'roadmap',
+    limit,
+    'main:roadmap',
+    limit + ':a',
+    limit + '::',
+  ])
+    assert.throws(() => releaseLimit(bad));
+  // An unknown commit fails the run instead of releasing everything.
+  assert.throws(() =>
+    releaseRounds(states, releaseLimit(limit + ':roadmap'), () => {
+      throw new Error('unknown commit');
+    })
+  );
+});
+
+test('a failed release says whether the live version has to be checked', () => {
+  assert.match(
+    failureMessage('chat', 'started'),
+    /Check the live version of chat now, it may have changed/u
+  );
+  for (const result of ['paused', 'retried']) {
+    const message = failureMessage('chat', result);
+    assert.match(message, /before it changed anything/u);
+    assert.equal(/paused/u.test(message), result === 'paused');
+  }
+  assert.throws(() => failureMessage('chat', true));
+});
+
+test('a claim for another app is given back and nothing is published', async () => {
+  const claimed = (app) => ({
+    app,
+    sha,
+    dispatchId: `${app}:${sha}:1:aabbccddeeff`,
+    observedCurrentSha: base,
+    stopRevision: 0,
+  });
+  const failed = [];
+  const coordinator = (app) => ({
+    claim: async (request) => {
+      assert.deepEqual(request, { maxCount: 1, app: 'chat' });
+      return { ok: true, value: { claimed: [claimed(app)] } };
+    },
+    fail: async (report) => failed.push(report),
+  });
+  assert.equal(
+    (await claimSelected(coordinator('chat'), 'chat'))[0].app,
+    'chat'
+  );
+  assert.deepEqual(failed, []);
+  await assert.rejects(
+    claimSelected(coordinator('admin'), 'chat'),
+    /Claimed another app: admin/u
+  );
+  assert.equal(failed.length, 1);
+  assert.equal(failed[0].dispatchId, claimed('admin').dispatchId);
+  assert.equal(failed[0].reason, 'CLAIMED_ANOTHER_APP');
+  await assert.rejects(claimSelected(coordinator('chat'), ''), /No selected/u);
+});
+
+test('an app that is left out is neither planned nor written', () => {
+  const item = { app: 'chat', sha, observedCurrentSha: base };
+  const manual = { ...env, MAIN_FOLLOW_LEFT_OUT: ' calendar, chat ,' };
+  assert.equal(matchesPlan(item, manual), false);
+  const hourly = readTrain({
+    ...manual,
+    GITHUB_EVENT_NAME: 'schedule',
+    MAIN_FOLLOW_APP: '',
+  });
+  for (const app of ['calendar', 'chat'])
+    assert.match(operationalHold(hourly, app), /^left out/u);
+  assert.equal(operationalHold(hourly, 'inventory'), null);
+  assert.equal(
+    matchesPlan(item, { ...env, MAIN_FOLLOW_LEFT_OUT: 'calendar' }),
+    true
   );
 });
 
@@ -64,7 +187,7 @@ test('manual serving apps require the requested app and live baseline', () => {
     const manual = { ...env, MAIN_FOLLOW_APP: app, MAIN_FOLLOW_SELECTED: app };
     const train = readTrain(manual);
     assert.equal(operationalHold(train, app), null);
-    assert.equal(operationalHold({ app: '' }, app), 'not enrolled');
+    assert.equal(operationalHold({ app: '' }, app), null);
     assert.equal(operationalHold(train, 'inventory'), 'outside manual scope');
     const item = buildCatalogDispatch({
       app,
@@ -87,7 +210,7 @@ test('manual serving apps require the requested app and live baseline', () => {
       false
     );
   }
-  for (const app of ['calendar', 'mail', 'finance', 'tasks']) {
+  for (const app of ['tasks', 'mastermind', 'web', 'cron-control']) {
     assert.throws(() => readTrain({ ...env, MAIN_FOLLOW_APP: app }));
     assert.equal(operationalHold({ app: '' }, app), 'not enrolled');
   }
@@ -108,17 +231,36 @@ test('Pay stays outside scheduled and single-app driver runs', () => {
   );
 });
 
-test('proven satellite publishers clear both policy holds; apps awaiting their owner stay held', () => {
-  for (const app of ['chat', 'inventory', 'marketing']) {
-    const sharedWorkflow = CATALOG_BY_APP[app].workflow;
+test('an enrolled app is free, or its record waits for approved changes', () => {
+  // The change that lets an app join removes its record and its name here.
+  const waiting = [
+    'admin',
+    'calendar',
+    'cms',
+    'drive',
+    'finance',
+    'forms',
+    'learn',
+    'mail',
+    'nova',
+    'storefront',
+    'workspace',
+  ];
+  for (const app of ENROLLED) {
+    const { workflow: sharedWorkflow } = CATALOG_BY_APP[app];
     const policy = checkAutomaticPublicationHold(app, { sharedWorkflow });
-    assert.equal(policy.held, false, policy.reason);
+    assert.equal(
+      policy.held,
+      waiting.includes(app),
+      `${app}: ${policy.reason}`
+    );
+    if (policy.held)
+      assert.match(policy.reason, /changes since its live commit/u);
   }
-  for (const app of ['forms', 'nova', 'workspace']) {
-    const sharedWorkflow = CATALOG_BY_APP[app].workflow;
+  for (const app of ['pay', 'tasks', 'mastermind', 'cron-control']) {
+    const { workflow: sharedWorkflow } = CATALOG_BY_APP[app];
     const policy = checkAutomaticPublicationHold(app, { sharedWorkflow });
     assert.equal(policy.held, true, app);
-    assert.match(policy.reason, /app owner has read the unreleased changes/u);
   }
 });
 
@@ -332,18 +474,78 @@ test('unknown, held, current and diverged bases cannot release', () => {
   );
 });
 
-test('a failed or cancelled release stops the entire row', () => {
-  for (const outcome of ['failed', 'cancelled']) {
+test('a failed or cancelled release stays open until a later one succeeds', () => {
+  for (const outcome of ['failed', 'cancelled'])
     assert.throws(
-      () =>
-        assertNoFailure([
-          { app: 'chat' },
-          { app: 'lms', lastOutcome: { outcome } },
-        ]),
+      () => assertNoFailure([{ app: 'lms', lastOutcome: { outcome } }]),
       /lms/u
     );
-  }
   assertNoFailure([{ lastOutcome: { outcome: 'succeeded' } }]);
+
+  const failed = {
+    app: 'lms',
+    queued: { sha, lastError: 'ENV_DEPLOY_FAILED', enqueuedAt: 1, attempts: 0 },
+    deterministicFailureCount: 1,
+    lastOutcome: {
+      outcome: 'failed',
+      reason: 'ENV_DEPLOY_FAILED',
+      sha,
+      finishedAt: 2,
+    },
+  };
+  assert.match(unsettledFailure(failed), /lms:.*:failed:2$/u);
+  assert.match(unsettledFailure({ ...failed, queued: null }), /failed:2$/u);
+  // A release that succeeds clears the queue and the count.
+  const released = { ...failed, queued: null, deterministicFailureCount: 0 };
+  assert.equal(unsettledFailure(released), null);
+  assert.match(
+    unsettledFailure({ ...released, exhaustedSha: sha }),
+    /exhausted publisher/u
+  );
+  const before = {
+    ...released,
+    lastOutcome: { ...failed.lastOutcome, reason: 'FAILED_BEFORE_WRITE' },
+  };
+  assert.equal(unsettledFailure(before), null);
+  assert.match(
+    unsettledFailure({ ...before, preWriteFailure: { sha } }),
+    /failed:2$/u
+  );
+  assert.match(
+    unsettledFailure({
+      ...released,
+      lastOutcome: { ...failed.lastOutcome, reason: 'IN_FLIGHT_TIMEOUT' },
+    }),
+    /failed:2$/u
+  );
+});
+
+test('an app that misses a change for two days is named whatever holds it', () => {
+  const now = 1_800_000_000_000;
+  const cutoff = 'c'.repeat(40);
+  const git = (args) => {
+    if (args[0] === 'rev-list') {
+      assert.ok(args.includes('--before=' + (now / 1000 - 48 * 3600)));
+      return cutoff + '\n';
+    }
+    if (args[0] === 'merge-base') return args[1] === base ? base : cutoff;
+    if (args[0] === 'show') return '{}';
+    if (args[0] === 'diff') return 'apps/chat/a.ts\0';
+    return args[1] === 'HEAD' ? cutoff : '';
+  };
+  const states = [
+    { app: 'chat', liveSha: base, held: true },
+    { app: 'inventory', liveSha: base },
+    // Already newer than the commit of two days ago.
+    { app: 'tools', liveSha: sha },
+  ];
+  assert.deepEqual(lateApps({ states, sha, git, rootDir: ROOT, now }), [
+    'chat',
+  ]);
+  assert.deepEqual(
+    lateApps({ states, sha, git: () => '', rootDir: ROOT, now }),
+    []
+  );
 });
 
 test('extra edges come from the selected candidate', () => {
