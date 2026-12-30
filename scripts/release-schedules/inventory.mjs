@@ -39,6 +39,8 @@ export const NOT_RELEASES = new Set([
   'mobile-build-macos.yaml',
   'mobile-build-windows.yaml',
   'mobile-e2e-framework-report-only.yaml',
+  // Switched off; until it is on, internal uploads are started by hand.
+  'mobile-rn-internal-timer.yaml',
   'route-permissions.yaml',
   'security-checks.yaml',
   'security-review-sweep.yaml',
