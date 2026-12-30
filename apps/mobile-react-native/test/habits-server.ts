@@ -1,0 +1,358 @@
+// An in-memory server with the shape of the habit routes the app uses. Like the
+// real one it ends days and weeks by UTC.
+// Synthetic fixtures only. No real people, IDs or habits.
+import { HabitsApi } from '../src/data/habits-api';
+import type { Fetch } from '../src/data/request';
+import type { WorkspaceAccess } from '../src/data/workspace-access';
+import { WorkspaceRequests } from '../src/data/workspace-requests';
+import {
+  aggregateHabitPeriodEntries,
+  getCurrentHabitPeriod,
+  getHabitPeriodForDate,
+  isHabitTargetMet,
+  parseHabitEntry,
+  parseHabitTracker,
+} from '../src/logic/habits';
+import { addCalendarDays } from '../src/logic/shared/zonedTime';
+import { FakeChallenge, type FakeResponse, headersOf, json } from './fakes';
+
+export const ME = 'user-1';
+export const OTHER = 'user-2';
+export const WS = 'ws-1';
+
+type Row = Record<string, unknown> & { id: string };
+export type EntryRow = Row & {
+  tracker_id: string;
+  user_id: string;
+  entry_date: string;
+  occurred_at: string;
+  updated_at: string;
+  values: Record<string, unknown>;
+  primary_value: number | null;
+  note: string | null;
+  tags: string[];
+};
+
+export type HabitRequest = {
+  method: string;
+  path: string;
+  body: Record<string, unknown>;
+  headers: Headers;
+};
+type Rule = (
+  request: HabitRequest,
+  next: () => FakeResponse
+) => FakeResponse | Promise<FakeResponse>;
+
+export const field = (key: string, type = 'number', extra: object = {}) => ({
+  key,
+  label: key,
+  type,
+  required: true,
+  options: [],
+  ...extra,
+});
+
+const member = (id: string) => ({
+  user_id: id,
+  display_name: id === ME ? 'Me' : 'Someone else',
+});
+
+export class HabitsServer {
+  now = new Date('2026-06-10T05:00:00Z');
+  enabled = true;
+  trackers: Row[] = [];
+  entries: EntryRow[] = [];
+  readonly receipts = new Map<string, { body: string; entry: string }>();
+  readonly requests: HabitRequest[] = [];
+  rule: Rule | null = null;
+  readonly challenge = new FakeChallenge();
+  readonly sessionEnded = jest.fn();
+  private ids = 0;
+
+  get writes(): HabitRequest[] {
+    return this.requests.filter(({ method }) => method !== 'GET');
+  }
+
+  /** What the shell hands to a feature. */
+  access(): WorkspaceAccess {
+    let ids = 0;
+    return {
+      apiBase: 'https://platform.example.test',
+      tasksBase: 'https://tasks.example.test/',
+      token: async () => 'token-1',
+      fetch: this.fetch,
+      challenge: this.challenge,
+      newId: () => `operation-${++ids}`,
+      userId: ME,
+      signal: new AbortController().signal,
+      sessionEnded: this.sessionEnded,
+    };
+  }
+
+  api() {
+    const access = this.access();
+    return new HabitsApi(
+      new WorkspaceRequests({ ...access, base: access.tasksBase })
+    );
+  }
+
+  /** Drinking water: a running total for the day. */
+  habit(id: string, extra: object = {}): Row {
+    const row = {
+      id,
+      ws_id: WS,
+      name: `Habit ${id}`,
+      description: null,
+      color: 'BLUE',
+      icon: 'Repeat',
+      tracking_mode: 'event_log',
+      target_period: 'daily',
+      target_operator: 'gte',
+      target_value: 3,
+      primary_metric_key: 'value',
+      aggregation_strategy: 'sum',
+      input_schema: [field('value')],
+      quick_add_values: [],
+      freeze_allowance: 0,
+      recovery_window_periods: 0,
+      use_case: 'counter',
+      template_category: 'custom',
+      composer_mode: 'measurement',
+      composer_config: { progress_variant: 'ring' },
+      start_date: '2026-01-01',
+      created_by: ME,
+      is_active: true,
+      archived_at: null,
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+      ...extra,
+    };
+    this.trackers.push(row);
+    return row;
+  }
+
+  /** Something done or not done, once a day. */
+  check(id: string, extra: object = {}): Row {
+    return this.habit(id, {
+      tracking_mode: 'daily_summary',
+      target_value: 1,
+      primary_metric_key: 'done',
+      aggregation_strategy: 'boolean_any',
+      input_schema: [field('done', 'boolean')],
+      composer_mode: 'quick_check',
+      ...extra,
+    });
+  }
+
+  entry(
+    trackerId: string,
+    day: string,
+    value: unknown,
+    extra: Partial<EntryRow> = {}
+  ): EntryRow {
+    const tracker = this.trackers.find(({ id }) => id === trackerId);
+    const at = extra.occurred_at ?? `${day}T05:00:00+00:00`;
+    const row: EntryRow = {
+      id: `entry-${++this.ids}`,
+      ws_id: WS,
+      tracker_id: trackerId,
+      user_id: ME,
+      entry_kind: tracker?.tracking_mode ?? 'event_log',
+      entry_date: day,
+      occurred_at: at,
+      values: { [String(tracker?.primary_metric_key)]: value },
+      primary_value: typeof value === 'number' ? value : value ? 1 : 0,
+      note: null,
+      tags: [],
+      created_at: at,
+      updated_at: at,
+      ...extra,
+    };
+    this.entries.push(row);
+    return row;
+  }
+
+  readonly fetch: Fetch = async (url, init) => {
+    const request: HabitRequest = {
+      method: String(init.method),
+      path: url.replace(/^https:\/\/[^/]+/, ''),
+      body: init.body ? JSON.parse(String(init.body)) : {},
+      headers: new Headers(init.headers),
+    };
+    this.requests.push(request);
+    const next = () => this.handle(request);
+    const answer = this.rule ? await this.rule(request, next) : next();
+    return {
+      status: answer.status,
+      headers: headersOf(answer.headers),
+      text: async () => answer.body,
+    } as Response;
+  };
+
+  private handle({ method, path, body }: HabitRequest): FakeResponse {
+    const [, ws, id, entries, entryId] =
+      /^\/api\/v1\/workspaces\/([^/]+)\/habit-trackers(?:\/([^/?]+))?(\/entries)?(?:\/([^/?]+))?/.exec(
+        path
+      ) ?? [];
+    if (!this.enabled || ws !== WS) return json({ error: 'Not found' }, 404);
+    if (!id) {
+      return method === 'POST' ? this.createTracker(body) : this.list();
+    }
+    const tracker = this.active().find((row) => row.id === id);
+    if (!tracker) return json({ error: 'Habit tracker not found' }, 404);
+    if (!entries) {
+      if (method === 'GET') return this.detail(tracker);
+      if (method === 'DELETE') tracker.archived_at = this.stamp();
+      else Object.assign(tracker, body, { updated_at: this.stamp() });
+      return method === 'DELETE' ? json({ success: true }) : json({ tracker });
+    }
+    if (!entryId) return this.createEntry(tracker, body);
+    const mine = this.entries.find(
+      (row) => row.id === entryId && row.user_id === ME
+    );
+    if (method === 'DELETE') {
+      this.entries = this.entries.filter((row) => row !== mine);
+      return json({ success: true });
+    }
+    if (!mine) return json({ error: 'Habit tracker entry not found' }, 404);
+    if (!('primary_value' in body) || !/Z$/.test(String(body.occurred_at))) {
+      return json({ error: 'Internal server error' }, 500);
+    }
+    Object.assign(mine, body, { updated_at: this.stamp() });
+    return json({ entry: mine });
+  }
+
+  private createEntry(tracker: Row, body: Record<string, unknown>) {
+    const { idempotency_key, ...rest } = body;
+    const key = String(idempotency_key);
+    const text = JSON.stringify(rest);
+    const receipt = this.receipts.get(key);
+    if (receipt) {
+      const entry = this.entries.find(({ id }) => id === receipt.entry);
+      return receipt.body === text && entry
+        ? json({ entry, replayed: true })
+        : json({ error: 'This operation was already applied' }, 409);
+    }
+    const existing =
+      tracker.tracking_mode === 'daily_summary' &&
+      this.entries.find(
+        (row) =>
+          row.tracker_id === tracker.id &&
+          row.user_id === ME &&
+          row.entry_date === body.entry_date
+      );
+    const values = body.values as Record<string, unknown>;
+    const fields = {
+      values,
+      note: (body.note as string | undefined) ?? null,
+      tags: (body.tags as string[] | undefined) ?? [],
+      occurred_at: this.now.toISOString(),
+      updated_at: this.stamp(),
+    };
+    const entry = existing
+      ? Object.assign(existing, fields)
+      : this.entry(
+          tracker.id,
+          String(body.entry_date),
+          values[String(tracker.primary_metric_key)],
+          fields
+        );
+    this.receipts.set(key, { body: text, entry: entry.id });
+    return json({ entry, replayed: false }, 201);
+  }
+
+  private createTracker(body: Record<string, unknown>) {
+    const { creation_key, ...rest } = body;
+    const id = `habit-${String(creation_key)}`;
+    const known = this.active().find((row) => row.id === id);
+    if (known) return json({ tracker: known, created: false });
+    const tracker = this.habit(id, { ...rest, created_at: this.stamp() });
+    return json({ tracker, created: true }, 201);
+  }
+
+  private active = () => this.trackers.filter((row) => !row.archived_at);
+
+  /** Moves on by a moment, so that no two changes carry the same time. */
+  private stamp(): string {
+    this.now = new Date(this.now.getTime() + 1);
+    return this.now.toISOString();
+  }
+
+  private list(): FakeResponse {
+    return json({
+      trackers: this.active().map((row) => {
+        const { tracker, current_member, team } = this.summary(row);
+        return { tracker, current_member, team, leaderboard: [] };
+      }),
+      members: [member(ME), member(OTHER)],
+      scope: 'self',
+      scopeUserId: ME,
+      viewerUserId: ME,
+    });
+  }
+
+  private detail(row: Row): FakeResponse {
+    const latest = this.entries
+      .filter(({ tracker_id }) => tracker_id === row.id)
+      .sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at))
+      .slice(0, 50)
+      .map((entry) => ({ ...entry, member: member(entry.user_id) }));
+    return json({ ...this.summary(row), entries: latest });
+  }
+
+  private summary(row: Row) {
+    const tracker = parseHabitTracker(row);
+    const mine = this.entries.filter(
+      (entry) => entry.tracker_id === row.id && entry.user_id === ME
+    );
+    const { today } = getCurrentHabitPeriod('daily', this.now, 'UTC');
+    const step = tracker.targetPeriod === 'daily' ? 1 : 7;
+    const metrics = Array.from({ length: 12 }, (_, index) => {
+      const period = getHabitPeriodForDate(
+        tracker.targetPeriod,
+        addCalendarDays(today, (index - 11) * step)
+      );
+      const { total, entryCount } = aggregateHabitPeriodEntries(
+        tracker,
+        mine.map(parseHabitEntry),
+        period.startDate,
+        period.endDate
+      );
+      return {
+        period_start: period.periodStart,
+        period_end: period.periodEnd,
+        total,
+        success: isHabitTargetMet(
+          total,
+          tracker.targetValue,
+          tracker.targetOperator
+        ),
+        entry_count: entryCount,
+      };
+    });
+    const latest = [...mine].sort(
+      (a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at)
+    )[0];
+    return {
+      tracker: row,
+      team: null,
+      member_summaries: [],
+      leaderboard: [],
+      current_period_metrics: metrics,
+      current_member: latest && {
+        member: member(ME),
+        total: 0,
+        entry_count: mine.length,
+        current_period_total: metrics.at(-1)?.total,
+        latest_entry_date: latest.entry_date,
+        latest_occurred_at: latest.occurred_at,
+        streak: {
+          current_streak: metrics.filter(({ success }) => success).length,
+          best_streak: 9,
+          consistency_rate: 62.5,
+        },
+      },
+    };
+  }
+}

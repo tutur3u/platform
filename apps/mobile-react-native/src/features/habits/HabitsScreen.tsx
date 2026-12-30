@@ -5,7 +5,8 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { formatMessage, getMessages, type Locale } from '../../l10n';
 import {
   Badge,
@@ -42,6 +43,12 @@ export interface HabitItem {
   todayTotal: number;
   unit?: string;
   doneToday: boolean;
+  /** Replaces the target and total, for example "1 of 3 this week". */
+  progressLabel?: string;
+  /** Replaces the plain count. */
+  streakLabel?: string;
+  /** False when one tap cannot say everything the habit asks for. */
+  quickCheck?: boolean;
 }
 
 export interface HabitActivityItem {
@@ -58,7 +65,10 @@ export interface HabitsScreenProps {
   status: ScreenStatus;
   offline?: boolean;
   errorBanner?: string | null;
+  errorDescription?: string;
   locale?: Locale;
+  /** The tabs there is something to show in; a single one needs no bar. */
+  tabs?: readonly HabitsTab[];
   activeTab: HabitsTab;
   onTabChange: (tab: HabitsTab) => void;
   searchQuery: string;
@@ -68,22 +78,31 @@ export interface HabitsScreenProps {
   entryDateLabel?: string;
   onPressEntryDate?: () => void;
   onCreateHabit?: () => void;
-  onQuickCheck: (habit: HabitItem) => void | Promise<void>;
+  onOpenHabit?: (habit: HabitItem) => void;
+  onQuickCheck?: (habit: HabitItem) => void | Promise<void>;
   onQuickCheckError?: (error: unknown) => void;
-  onLogEntry: (draft: HabitLogDraft) => void | Promise<void>;
+  /** Opens a form of its own in place of the short one of this screen. */
+  onStartLog?: (habit: HabitItem) => void;
+  onLogEntry?: (draft: HabitLogDraft) => void | Promise<void>;
   onLogEntryError?: (error: unknown) => void;
   onArchiveHabit?: (habit: HabitItem) => void | Promise<void>;
   onArchiveError?: (error: unknown) => void;
+  refreshing?: boolean;
+  onRefresh?: () => void;
   onRetry?: () => void;
   onBack?: () => void;
 }
+
+const ALL_TABS: readonly HabitsTab[] = ['overview', 'activity', 'library'];
 
 export function HabitsScreen({
   privateHabits,
   status,
   offline = false,
   errorBanner,
+  errorDescription,
   locale = 'en',
+  tabs: shownTabs = ALL_TABS,
   activeTab,
   onTabChange,
   searchQuery,
@@ -93,12 +112,16 @@ export function HabitsScreen({
   entryDateLabel = '',
   onPressEntryDate,
   onCreateHabit,
+  onOpenHabit,
   onQuickCheck,
   onQuickCheckError,
+  onStartLog,
   onLogEntry,
   onLogEntryError,
   onArchiveHabit,
   onArchiveError,
+  refreshing = false,
+  onRefresh,
   onRetry,
   onBack,
 }: HabitsScreenProps) {
@@ -121,7 +144,7 @@ export function HabitsScreen({
 
   const handleQuickCheck = useCallback(
     (habit: HabitItem) => {
-      if (pendingCheckRef.current.has(habit.id)) return;
+      if (!onQuickCheck || pendingCheckRef.current.has(habit.id)) return;
       pendingCheckRef.current.add(habit.id);
       let result: void | Promise<void>;
       try {
@@ -155,11 +178,15 @@ export function HabitsScreen({
     [onQuickCheck, onQuickCheckError]
   );
 
-  const tabs: readonly TabItem<HabitsTab>[] = [
-    { key: 'overview', label: m.habitsOverviewLabel },
-    { key: 'activity', label: m.habitsActivityLabel },
-    { key: 'library', label: m.habitsLibraryLabel },
-  ];
+  const tabLabels: Record<HabitsTab, string> = {
+    overview: m.habitsOverviewLabel,
+    activity: m.habitsActivityLabel,
+    library: m.habitsLibraryLabel,
+  };
+  const tabs = shownTabs.map((key): TabItem<HabitsTab> => ({
+    key,
+    label: tabLabels[key],
+  }));
 
   const normalizedQuery = normalizeSearchText(searchQuery);
   const visibleHabits = useMemo(() => {
@@ -201,12 +228,14 @@ export function HabitsScreen({
         {privateHabits && activeTab === 'overview' ? (
           <PrivateHabitsButton controller={privateHabits} locale={locale} />
         ) : null}
-        <Tabs
-          items={tabs}
-          value={activeTab}
-          onChange={onTabChange}
-          testID="habits-tabs"
-        />
+        {tabs.length > 1 ? (
+          <Tabs
+            items={tabs}
+            value={activeTab}
+            onChange={onTabChange}
+            testID="habits-tabs"
+          />
+        ) : null}
         {activeTab === 'overview' ? (
           <SearchField
             value={searchQuery}
@@ -245,6 +274,7 @@ export function HabitsScreen({
               ? m.habitsCreateTrackerAction
               : undefined,
           errorTitle: m.commonSomethingWentWrong,
+          errorDescription,
           retryLabel: m.commonRetry,
           offlineTitle: m.screenOfflineTitle,
           offlineDescription: m.screenOfflineDescription,
@@ -283,6 +313,8 @@ export function HabitsScreen({
         ) : (
           <FlatList
             data={visibleHabits}
+            refreshing={refreshing}
+            onRefresh={onRefresh}
             ListHeaderComponent={
               privateHabits && visibleHabits.length > 0 ? (
                 <Text variant="small" tone="muted">
@@ -300,9 +332,32 @@ export function HabitsScreen({
               <Card>
                 <View style={{ gap: theme.space['2'] }}>
                   <View style={styles.rowBetween}>
-                    <Text variant="ui" style={styles.flex} numberOfLines={2}>
-                      {item.name}
-                    </Text>
+                    {onOpenHabit ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={item.name}
+                        onPress={() => onOpenHabit(item)}
+                        style={[styles.open, styles.rowBetween]}
+                        testID={`habit-open-${item.id}`}
+                      >
+                        <Text
+                          variant="ui"
+                          style={styles.flex}
+                          numberOfLines={2}
+                        >
+                          {item.name}
+                        </Text>
+                        <Ionicons
+                          name="chevron-forward"
+                          size={18}
+                          color={theme.colors.mutedForeground}
+                        />
+                      </Pressable>
+                    ) : (
+                      <Text variant="ui" style={styles.flex} numberOfLines={2}>
+                        {item.name}
+                      </Text>
+                    )}
                     {onArchiveHabit ? (
                       <IconButton
                         icon="archive-outline"
@@ -314,41 +369,60 @@ export function HabitsScreen({
 
                   <View style={[styles.chips, { gap: theme.space['2'] }]}>
                     <Badge
-                      label={formatMessage(m.habitsStreakChip, {
-                        count: item.streak,
-                      })}
+                      label={
+                        item.streakLabel ??
+                        formatMessage(m.habitsStreakChip, {
+                          count: item.streak,
+                        })
+                      }
                       tone="orange"
                     />
-                    <Badge
-                      label={formatMessage(m.habitsTargetChip, {
-                        count: item.target,
-                      })}
-                      tone="blue"
-                    />
-                    <Text variant="small" tone="muted">
-                      {`${m.habitsTodayTotalHint}: ${item.todayTotal}${item.unit ? ` ${item.unit}` : ''}`}
-                    </Text>
+                    {item.progressLabel ? (
+                      <Text variant="small" tone="muted">
+                        {item.progressLabel}
+                      </Text>
+                    ) : (
+                      <>
+                        <Badge
+                          label={formatMessage(m.habitsTargetChip, {
+                            count: item.target,
+                          })}
+                          tone="blue"
+                        />
+                        <Text variant="small" tone="muted">
+                          {`${m.habitsTodayTotalHint}: ${item.todayTotal}${item.unit ? ` ${item.unit}` : ''}`}
+                        </Text>
+                      </>
+                    )}
                   </View>
 
                   <View style={[styles.chips, { gap: theme.space['2'] }]}>
-                    <Button
-                      label={
-                        item.doneToday ? m.habitsMarkedDone : m.habitsMarkDone
-                      }
-                      variant={item.doneToday ? 'secondary' : 'primary'}
-                      size="sm"
-                      disabled={pendingCheckIds.includes(item.id)}
-                      loading={pendingCheckIds.includes(item.id)}
-                      onPress={() => handleQuickCheck(item)}
-                      testID={`habit-check-${item.id}`}
-                    />
-                    <Button
-                      label={m.habitsLogEntryAction}
-                      variant="outline"
-                      size="sm"
-                      onPress={() => setLoggingHabit(item)}
-                      testID={`habit-log-${item.id}`}
-                    />
+                    {onQuickCheck && item.quickCheck !== false ? (
+                      <Button
+                        label={
+                          item.doneToday ? m.habitsMarkedDone : m.habitsMarkDone
+                        }
+                        variant={item.doneToday ? 'secondary' : 'primary'}
+                        size="sm"
+                        disabled={pendingCheckIds.includes(item.id)}
+                        loading={pendingCheckIds.includes(item.id)}
+                        onPress={() => handleQuickCheck(item)}
+                        testID={`habit-check-${item.id}`}
+                      />
+                    ) : item.doneToday ? (
+                      <Badge label={m.habitsMetricMet} tone="green" />
+                    ) : null}
+                    {onStartLog || onLogEntry ? (
+                      <Button
+                        label={m.habitsLogEntryAction}
+                        variant="outline"
+                        size="sm"
+                        onPress={() =>
+                          onStartLog ? onStartLog(item) : setLoggingHabit(item)
+                        }
+                        testID={`habit-log-${item.id}`}
+                      />
+                    ) : null}
                   </View>
                 </View>
               </Card>
@@ -357,18 +431,20 @@ export function HabitsScreen({
         )}
       </ScreenStateGate>
 
-      <HabitLogSheet
-        visible={loggingHabit !== null}
-        habitId={loggingHabit?.id ?? null}
-        habitName={loggingHabit?.name ?? ''}
-        initialTotal={loggingHabit?.todayTotal ?? 0}
-        entryDateLabel={entryDateLabel}
-        locale={locale}
-        onPressEntryDate={onPressEntryDate}
-        onLogEntry={onLogEntry}
-        onLogEntryError={onLogEntryError}
-        onClose={() => setLoggingHabit(null)}
-      />
+      {onLogEntry ? (
+        <HabitLogSheet
+          visible={loggingHabit !== null}
+          habitId={loggingHabit?.id ?? null}
+          habitName={loggingHabit?.name ?? ''}
+          initialTotal={loggingHabit?.todayTotal ?? 0}
+          entryDateLabel={entryDateLabel}
+          locale={locale}
+          onPressEntryDate={onPressEntryDate}
+          onLogEntry={onLogEntry}
+          onLogEntryError={onLogEntryError}
+          onClose={() => setLoggingHabit(null)}
+        />
+      ) : null}
 
       <Dialog
         testID="habits-archive-dialog"
@@ -396,6 +472,10 @@ export function HabitsScreen({
 const styles = StyleSheet.create({
   flex: {
     flex: 1,
+  },
+  open: {
+    flex: 1,
+    minHeight: 44,
   },
   rowBetween: {
     flexDirection: 'row',

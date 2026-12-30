@@ -1,0 +1,19 @@
+export const viConnectedHabits = {
+  habitsNotEnabled: 'Không gian làm việc này chưa bật thói quen',
+  habitsProgressToday: 'Hôm nay {total}/{target}',
+  habitsProgressWeek: 'Tuần này {total}/{target}',
+  habitsDoneToday: 'Hôm nay đã làm',
+  habitsNotDoneToday: 'Hôm nay chưa làm',
+  habitsStreakDays:
+    '{count, plural, =0{Chưa có chuỗi} other{{count} ngày liên tiếp}}',
+  habitsStreakWeeks:
+    '{count, plural, =0{Chưa có chuỗi} other{{count} tuần liên tiếp}}',
+  habitsDays: '{count, plural, other{{count} ngày}}',
+  habitsWeeks: '{count, plural, other{{count} tuần}}',
+  habitsLatestOnly: 'Chỉ hiển thị {count} lượt nhập gần nhất.',
+  habitGone: 'Thói quen này đã được lưu trữ hoặc xóa.',
+  connectedNotConfirmed:
+    'Chưa xác nhận. Máy chủ không trả lời nên có thể đã lưu hoặc chưa.',
+  connectedGone: 'Mục này không còn nữa.',
+  connectedUnknownMember: 'Thành viên không rõ',
+} as const;

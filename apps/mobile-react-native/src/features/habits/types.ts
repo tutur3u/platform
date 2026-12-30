@@ -38,6 +38,10 @@ export interface HabitEntryItem {
   note?: string | null;
   tags?: readonly string[];
   syncPending?: boolean;
+  /** Whose entry it is, where that is not the person themselves. */
+  memberName?: string | null;
+  /** Another member's entry, which only they can change. */
+  readOnly?: boolean;
 }
 
 export interface HabitLeaderboardEntry {

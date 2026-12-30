@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
 import {
   Badge,
@@ -39,11 +39,16 @@ export interface HabitDetailScreenProps {
   onLogEntry?: () => void;
   onEditTracker?: () => void;
   onArchiveTracker?: (trackerId: string) => void | Promise<void>;
+  onEditEntry?: (entryId: string) => void;
   onDeleteEntry?: (entryId: string) => void | Promise<void>;
   onStreakAction?: (payload: HabitStreakActionPayload) => void | Promise<void>;
   onBack?: () => void;
+  refreshing?: boolean;
+  onRefresh?: () => void;
   onRetry?: () => void;
   errorDescription?: string;
+  /** Shown under the entries, for example that there are older ones. */
+  entriesNotice?: string | null;
 }
 
 function resolveErrorMessage(error: unknown, fallback: string): string {
@@ -65,11 +70,15 @@ export function HabitDetailScreen({
   onLogEntry,
   onEditTracker,
   onArchiveTracker,
+  onEditEntry,
   onDeleteEntry,
   onStreakAction,
   onBack,
+  refreshing = false,
+  onRefresh,
   onRetry,
   errorDescription,
+  entriesNotice,
 }: HabitDetailScreenProps) {
   const theme = useTheme();
   const m = getMessages(locale);
@@ -208,6 +217,11 @@ export function HabitDetailScreen({
       >
         {tracker ? (
           <ScrollView
+            refreshControl={
+              onRefresh ? (
+                <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+              ) : undefined
+            }
             contentContainerStyle={{
               paddingHorizontal: theme.mobile.gutter,
               paddingVertical: theme.space['4'],
@@ -362,6 +376,11 @@ export function HabitDetailScreen({
                             </Text>
                           </View>
                         </View>
+                        {entry.memberName ? (
+                          <Text variant="small" tone="muted">
+                            {entry.memberName}
+                          </Text>
+                        ) : null}
                         {entry.note ? (
                           <Text variant="body" tone="muted">
                             {entry.note}
@@ -382,24 +401,49 @@ export function HabitDetailScreen({
                             ))}
                           </View>
                         ) : null}
-                        {canManage && onDeleteEntry ? (
-                          <View style={styles.alignEnd}>
-                            <Button
-                              testID={`habit-entry-delete-${entry.id}`}
-                              label={m.habitsDeleteEntryAction}
-                              size="sm"
-                              variant="destructive"
-                              disabled={actionLock.isLocked}
-                              onPress={() => {
-                                setDialogError(null);
-                                setDeletingEntry(entry);
-                              }}
-                            />
+                        {canManage &&
+                        !entry.readOnly &&
+                        (onEditEntry || onDeleteEntry) ? (
+                          <View
+                            style={[
+                              styles.row,
+                              styles.actions,
+                              { gap: theme.space['2'] },
+                            ]}
+                          >
+                            {onEditEntry ? (
+                              <Button
+                                testID={`habit-entry-edit-${entry.id}`}
+                                label={m.commonEdit}
+                                size="sm"
+                                variant="outline"
+                                disabled={actionLock.isLocked}
+                                onPress={() => onEditEntry(entry.id)}
+                              />
+                            ) : null}
+                            {onDeleteEntry ? (
+                              <Button
+                                testID={`habit-entry-delete-${entry.id}`}
+                                label={m.habitsDeleteEntryAction}
+                                size="sm"
+                                variant="destructive"
+                                disabled={actionLock.isLocked}
+                                onPress={() => {
+                                  setDialogError(null);
+                                  setDeletingEntry(entry);
+                                }}
+                              />
+                            ) : null}
                           </View>
                         ) : null}
                       </View>
                     </Card>
                   ))}
+                  {entriesNotice ? (
+                    <Text variant="small" tone="muted">
+                      {entriesNotice}
+                    </Text>
+                  ) : null}
                 </View>
               )
             ) : null}
@@ -514,5 +558,5 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
   },
-  alignEnd: { alignItems: 'flex-end' },
+  actions: { justifyContent: 'flex-end' },
 });
