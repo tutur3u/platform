@@ -156,10 +156,11 @@ test('saving again changes what the form has just logged', async () => {
   expect(await entry.save(says(600))).toBe('saved');
   expect(stored(server, 'water')).toEqual([[TODAY, 600, null]]);
   // Also under another day, where a habit has one entry a day.
-  const daily = await form(server, 'weight');
+  const other = habits();
+  const daily = await form(other, 'weight');
   expect(await daily.save(says(70))).toBe('saved');
   expect(await daily.save(says(70, { entryDate: '2026-06-09' }))).toBe('saved');
-  expect(stored(server, 'weight')).toEqual([['2026-06-09', 70, null]]);
+  expect(stored(other, 'weight')).toEqual([['2026-06-09', 70, null]]);
 });
 
 test("logging for yesterday leaves today's entry alone", async () => {
@@ -352,8 +353,14 @@ test('an unexpected error while replacing leaves the form usable', async () => {
     failure: 'unconfirmed',
   });
   server.rule = null;
+  // Over anything newer than what the person chose to replace, it asks again.
+  Object.assign(server.entries[0] ?? {}, {
+    values: { value: 72 },
+    updated_at: '2026-06-10T06:00:00Z',
+  });
   expect(await entry.save(says(71))).toBe('conflict');
   expect(await entry.replaceTheirs()).toBe('saved');
+  expect(stored(server, 'weight')).toEqual([[TODAY, 71, null]]);
 });
 
 test("cannot open or delete someone else's entry", async () => {

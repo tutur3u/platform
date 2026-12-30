@@ -110,9 +110,11 @@ test('a repeat does not wipe out what someone changed meanwhile', async () => {
   expect(habit.getSnapshot().conflict?.targetValue).toBe(10);
   // Saving again after going back to the form asks again.
   habit.keepEditing();
-  expect(await habit.save(template('water'))).toBe('conflict');
+  expect(await habit.save(template('water', { targetValue: 6 }))).toBe(
+    'conflict'
+  );
   expect(await habit.replaceTheirs()).toBe('saved');
-  expect(server.trackers).toMatchObject([{ target_value: 8 }]);
+  expect(server.trackers).toMatchObject([{ target_value: 6 }]);
 });
 
 test('a second tap while saving sends nothing', async () => {
