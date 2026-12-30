@@ -5,10 +5,11 @@
 // hands PID click PATTERN [left] | hands PID menu NAME...
 // hands PID item NAME...
 // hands PID close | hands key CODE cmd | hands prompts
-// hands PID front | hands PID focus SECONDS PATTERN
+// hands PID front | hands PID focus SECONDS PATTERN | hands PID on SECONDS PATTERN
 // hands PID at PATTERN X Y | hands PID spot PART_OF_WIDTH PART_OF_HEIGHT
 // hands PID last TEXT quit|kill MILLISECONDS
 // hands PID only SECONDS THERE GONE | hands path
+// hands PID wide POINTS | hands PID scroll PATTERN
 import AppKit
 import ApplicationServices
 import Network
@@ -244,6 +245,14 @@ case "focus" where words.count == 4:
     Thread.sleep(forTimeInterval: 0.2)
   } while Date() < until
   end("something else has the keys", 1)
+// Like `focus`, but by any name of it, so also for a button.
+case "on" where words.count == 4:
+  let until = Date().addingTimeInterval(Double(words[2]) ?? 5)
+  repeat {
+    if let one = value(app, "AXFocusedUIElement"), names(one as! AXUIElement).contains(where: { $0.range(of: words[3], options: .regularExpression) != nil }) { end("has the keys", 0) }
+    Thread.sleep(forTimeInterval: 0.2)
+  } while Date() < until
+  end("something else has the keys", 1)
 // A point inside something without words of its own. A small tab can have the
 // name of the large table that it opens, so the largest one counts.
 case "at" where words.count == 5:
@@ -274,6 +283,22 @@ case "last" where words.count == 5 && ["quit", "kill"].contains(words[3]):
   let gap = (DispatchTime.now().uptimeNanoseconds - typed) / 1_000_000
   if words[3] == "quit" { press(12, .maskCommand) } else if kill(pid, SIGKILL) != 0 { end("not killed", 1) }
   end("gap \(gap) arrived \(hasArrived)", 0)
+// The window gets this width and keeps its height. macOS may refuse, so it reads it again.
+case "wide" where words.count == 3:
+  guard let window = ((value(app, "AXWindows") as? [AXUIElement]) ?? []).first, let place = frame(window), let width = Double(words[2]) else { end("no window", 1) }
+  var size = CGSize(width: width, height: place.height)
+  guard let new = AXValueCreate(.cgSize, &size) else { end("no size", 1) }
+  AXUIElementSetAttributeValue(window, "AXSize" as CFString, new)
+  Thread.sleep(forTimeInterval: 0.5)
+  let now = frame(window)?.width ?? 0
+  end("wide \(Int(now))", now == width ? 0 : 1)
+// Until the middle of it is inside the window, where a click can reach it.
+case "scroll" where words.count == 3:
+  guard let (e, name) = find(app, words[2], 6), let window = ((value(app, "AXWindows") as? [AXUIElement]) ?? []).first else { end("not there: \(words[2])", 1) }
+  AXUIElementPerformAction(e, "AXScrollToVisible" as CFString)
+  Thread.sleep(forTimeInterval: 0.5)
+  guard let all = frame(window), let one = frame(e), all.contains(CGPoint(x: one.midX, y: one.midY)) else { end("outside: \(name)", 1) }
+  end("inside \(name)", 0)
 case "close" where words.count == 2:
   let windows = (value(app, "AXWindows") as? [AXUIElement]) ?? []
   guard let button = windows.compactMap({ value($0, "AXCloseButton") }).first else { end("no window", 1) }

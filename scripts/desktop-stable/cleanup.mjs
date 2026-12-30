@@ -50,6 +50,12 @@ export function filesOf(run) {
         'upgrade',
       ])
     ),
+    ...Object.fromEntries(
+      ['draft', 'answer', 'clean'].map((one) => [
+        `stable-pictures-idle-${one}-${run}`,
+        'idle',
+      ])
+    ),
     [`stable-receipt-${run}`]: 'receipt',
   };
 }
