@@ -104,11 +104,11 @@ export function MobileProviderLoginSwitch() {
           }
         />
       </SettingItemTab>
-      <SettingsSectionMessage className="py-3">
+      <SettingsSectionMessage>
         <span role="status">{t(enabled ? 'on' : 'off', { time })}</span>
       </SettingsSectionMessage>
       {save.isError && (
-        <SettingsSectionMessage className="py-3" tone="error">
+        <SettingsSectionMessage tone="error">
           {t('save_error')}
         </SettingsSectionMessage>
       )}
