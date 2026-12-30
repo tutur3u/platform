@@ -42,7 +42,7 @@ export function MobileProviderLoginSwitch() {
     refetchOnMount: 'always',
   });
   const save = useMutation({
-    mutationFn: updateMobileProviderLogin,
+    mutationFn: (enabled: boolean) => updateMobileProviderLogin(enabled),
     onMutate: () => queryClient.cancelQueries({ queryKey: QUERY_KEY }),
     // The save may have gone through although its answer was lost.
     onError: () => queryClient.invalidateQueries({ queryKey: QUERY_KEY }),
