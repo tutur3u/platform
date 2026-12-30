@@ -533,6 +533,8 @@ appTest('the trial matches menu, planner, forms and upgrade text', () => {
       'utf8'
     ).includes("'Newest copy for 1.0'")
   );
+  // The app opens a tile only after a click that it saw itself.
+  assert.match(read('made-up.mjs'), /await started\.openApp\('Forms'\);/u);
   for (const source of [
     'made-up.mjs',
     '../desktop-canary/signed-use/mac.mjs',

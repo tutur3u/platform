@@ -16,6 +16,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { APP } from '../../lumen-packs/desktop.mjs';
 import { DATA_NAME, PRODUCT } from '../verify/app-info.mjs';
 import { judgeOff, wayBack } from './offline.mjs';
+import { tileWords } from './steps.mjs';
 import { NOT_TESTED, RED, Stop } from './words.mjs';
 
 const E = process.env;
@@ -238,6 +239,23 @@ export class Started {
       throw new Stop(NOT_TESTED, 'Could not leave Settings');
     picture('home');
     assertNoPrompt();
+  }
+  /**
+   * Finds an app on the page of all apps and clicks its tile. The app opens one
+   * only after a key or a press of the mouse that it saw itself, so pressing
+   * through accessibility leaves the page as it is.
+   */
+  async openApp(name) {
+    const could = (isDone, what) => {
+      if (!isDone) throw new Stop(NOT_TESTED, what);
+    };
+    could(this.hands('menu', 'Go', 'Apps'), 'Go > Apps');
+    await sleep(1000);
+    could(this.hands('click', '^Find an app$'), 'click Find an app');
+    could(this.hands('front'), 'The app is not in front');
+    run(PATHS.hands, 'type', name);
+    await sleep(1000);
+    could(this.hands('click', tileWords(name)), `click ${tileWords(name)}`);
   }
   /** Command-Q, as a person quits. */
   async quit() {

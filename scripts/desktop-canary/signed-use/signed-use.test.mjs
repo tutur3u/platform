@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { APPS } from './steps.mjs';
+import { APPS, tileWords } from './steps.mjs';
 import {
   judgeOff,
   LAST_SECONDS,
@@ -585,6 +585,47 @@ test('each part of a round has a job, steps and an output', () => {
   const table = read('./use.mjs').split('const VERBS = {')[1].split('\n};')[0];
   for (const verb of verbs)
     assert.match(table, new RegExp(`^  (?:async )?${verb}(?::|\\()`, 'mu'));
+});
+
+test('the words of a tile find the tile alone', () => {
+  const app = (path) => read(`../../../apps/desktop/app/${path}`);
+  const lines = app('src/shared/apps/tile-info.ts');
+  for (const [part, { name }] of Object.entries(APPS)) {
+    const words = new RegExp(tileWords(name), 'u');
+    const [, line] = lines.match(
+      new RegExp(`^  ${part}: both\\('([^']+)'`, 'mu')
+    );
+    assert.match(`${name} ${line}`, words);
+    // The search with its text, the mark, the pin and another app.
+    for (const other of [
+      name,
+      `${name} · Offline and online.`,
+      `Pin ${name} to the bar`,
+      `My ${name} ${line}`,
+    ])
+      assert.doesNotMatch(other, words);
+  }
+});
+
+test('a tile is clicked, because the app opens none without a click', () => {
+  const app = (path) => read(`../../../apps/desktop/app/${path}`);
+  const [, after] = app('src/shared/apps/calls.ts').match(
+    /AFTER_A_CLICK: readonly AppsCall\[\] = \[([^\]]+)\]/u
+  );
+  assert.match(after, /'openHere'/u);
+  assert.ok(
+    app('pages/src/ui/app/texts/apps.ts').includes(
+      "'apps.search': 'Find an app'"
+    )
+  );
+  const [, body] = read('./mac.mjs')
+    .split('  async openApp(name) {')[1]
+    .match(/^([\s\S]+?)\n {2}\}\n/u);
+  assert.deepEqual(
+    [...body.matchAll(/this\.hands\('(\w+)'/gu)].map(([, verb]) => verb),
+    ['menu', 'click', 'front', 'click']
+  );
+  assert.match(read('./use.mjs'), /await started\.openApp\(name\);/u);
 });
 
 test('the control reads the first text alone in its field', () => {

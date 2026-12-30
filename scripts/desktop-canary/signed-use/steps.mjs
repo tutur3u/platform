@@ -1,6 +1,15 @@
 // What a person does in each app, and what has to be there after the restart.
 // Every text is made up. The verbs are explained in `use.mjs`.
 
+/**
+ * How macOS reads the tile of an app: its name and its line, as "Forms Build
+ * forms". What a person types into the search has no line, and the mark beside
+ * the tile has a dot behind the name.
+ */
+export const tileWords = (name) => `^${name} (?!·)`;
+/** An entry in the sidebar, which has a second line only in some apps. */
+export const rowWords = (name) => `^${name}(?: |$)`;
+
 /** Behind the first text in the same field, right before the app quits. */
 const FIRST = 'first words 123';
 const SECOND = ' second words 456';
@@ -12,9 +21,14 @@ const GRID = '^Sheet 1$';
 const B1 = ['at', GRID, '190', '40'];
 const B2 = ['at', GRID, '190', '64'];
 
+/** Its second line tells the document in the sidebar from its own title. */
+const GUIDE = `^Guide one ${FIRST}`;
+/** At the end of an entry, which is 231 wide and 48 high. */
+const DOTS = ['at', GUIDE, '215', '24'];
+
 export const APPS = {
   forms: {
-    tile: '^Forms$',
+    name: 'Forms',
     isOpen: '^New form$',
     write: [
       ['press', '^New form$'],
@@ -28,8 +42,8 @@ export const APPS = {
     ],
     last: SECOND,
     find: [
-      ['see', '^Survey one$'],
-      ['press', '^Survey one$'],
+      ['see', rowWords('Survey one')],
+      ['press', rowWords('Survey one')],
     ],
     both: [['see', BOTH]],
     /** What the control has to read in this field: the first text alone. */
@@ -39,7 +53,7 @@ export const APPS = {
     ],
   },
   cms: {
-    tile: '^CMS$',
+    name: 'CMS',
     isOpen: '^New section$',
     write: [
       ['press', '^New section$'],
@@ -57,15 +71,15 @@ export const APPS = {
     ],
     last: SECOND,
     find: [
-      ['see', '^Tea$'],
-      ['press', '^Tea$'],
-      ['see', '^Tea one$'],
-      ['press', '^Tea one$'],
+      ['see', rowWords('Tea')],
+      ['press', rowWords('Tea')],
+      ['see', rowWords('Tea one')],
+      ['press', rowWords('Tea one')],
     ],
     both: [['see', BOTH]],
   },
   sheets: {
-    tile: '^Sheets$',
+    name: 'Sheets',
     isOpen: '^New sheet$',
     write: [
       ['press', '^New sheet$'],
@@ -82,8 +96,8 @@ export const APPS = {
     // Without Return, so the cell is still being written.
     last: 'second 456',
     find: [
-      ['see', '^Costs one$'],
-      ['press', '^Costs one$'],
+      ['see', rowWords('Costs one')],
+      ['press', rowWords('Costs one')],
     ],
     both: [
       B1,
@@ -95,27 +109,28 @@ export const APPS = {
     ],
   },
   slides: {
-    tile: '^Slides$',
+    name: 'Slides',
     isOpen: '^New slides$',
     write: [
       ['press', '^New slides$'],
       ['click', '^Title$'],
       ['type', 'Talk one'],
       ['wait', '^Talk one$'],
-      ['click', '^Text in Markdown$'],
+      // In a small window another part covers this field, but it gets the keys.
+      ['press', '^Write your slides in Markdown'],
       ['type', '# first 123'],
       SAVED,
       ['focus', '^# first 123$'],
     ],
     last: '\n\n---\n\n# second 456',
     find: [
-      ['see', '^Talk one$'],
-      ['press', '^Talk one$'],
+      ['see', rowWords('Talk one')],
+      ['press', rowWords('Talk one')],
     ],
     both: [['see', '^# first 123\\n\\n---\\n\\n# second 456$']],
   },
   whiteboards: {
-    tile: '^Whiteboards$',
+    name: 'Whiteboards',
     isOpen: '^New whiteboard$',
     write: [
       ['press', '^New whiteboard$'],
@@ -134,8 +149,8 @@ export const APPS = {
     ],
     last: 'second 456',
     find: [
-      ['see', '^Board one$'],
-      ['press', '^Board one$'],
+      ['see', rowWords('Board one')],
+      ['press', rowWords('Board one')],
       ['pause'],
       ['spot', '0.8', '0.5'],
     ],
@@ -143,7 +158,7 @@ export const APPS = {
     both: [['copied', 'first 123', 'second 456']],
   },
   docs: {
-    tile: '^Docs$',
+    name: 'Docs',
     isOpen: '^New document$',
     write: [
       ['press', '^New document$'],
@@ -153,14 +168,19 @@ export const APPS = {
       ['click', '^Text of the document$'],
       ['type', FIRST],
       SAVED,
-      ['press', '^More for Guide one$'],
-      ['press', '^New page inside$'],
+      // The dots come once the mouse is there. They open a menu of macOS, whose
+      // first line is "New page inside".
+      DOTS,
+      DOTS,
+      ['pause'],
+      ['key', 'down'],
+      ['key', 'enter'],
       ['pause'],
       ['click', '^Title$'],
       ['type', 'Inside one'],
       ['wait', '^Inside one$'],
       SAVED,
-      ['press', '^Guide one$'],
+      ['press', GUIDE],
       ['pause'],
       ['click', `^${FIRST}$`],
       ['key', 'end'],
@@ -168,10 +188,10 @@ export const APPS = {
     ],
     last: SECOND,
     find: [
-      ['see', '^Guide one$'],
-      ['unfold', '^Inside one$', '^Pages inside Guide one$'],
-      ['see', '^Inside one$'],
-      ['press', '^Guide one$'],
+      ['see', GUIDE],
+      ['unfold', rowWords('Inside one'), GUIDE],
+      ['see', rowWords('Inside one')],
+      ['press', GUIDE],
     ],
     both: [['see', BOTH]],
   },
