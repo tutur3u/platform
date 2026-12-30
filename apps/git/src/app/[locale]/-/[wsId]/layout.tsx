@@ -27,15 +27,9 @@ interface LayoutProps {
 // access, and user-specific sidebar state before rendering.
 export const instant = false;
 
-export default function Layout(props: LayoutProps) {
-  return (
-    <Suspense fallback={<WorkspaceLayoutSkeleton />}>
-      <WorkspaceLayoutContent {...props} />
-    </Suspense>
-  );
-}
-
-async function WorkspaceLayoutContent({ children, params }: LayoutProps) {
+// Access is settled before anything streams: a redirect inside a Suspense
+// boundary would only reach the error page.
+export default async function Layout({ children, params }: LayoutProps) {
   await connection();
   const [{ wsId }, user, cookieStore] = await Promise.all([
     params,
@@ -46,7 +40,8 @@ async function WorkspaceLayoutContent({ children, params }: LayoutProps) {
   if (!user?.id) redirect('/login');
 
   const workspace = await getWorkspace(wsId, { useAdmin: true, user });
-  if (!workspace?.joined || workspace.id !== ROOT_WORKSPACE_ID) {
+  if (!workspace?.joined) redirect('/tutur3u/platform');
+  if (workspace.id !== ROOT_WORKSPACE_ID) {
     redirect('/-/internal/repositories');
   }
 
@@ -103,27 +98,5 @@ async function WorkspaceLayoutContent({ children, params }: LayoutProps) {
         </Structure>
       </SidebarProvider>
     </WorkspaceVisibilityProvider>
-  );
-}
-
-function WorkspaceLayoutSkeleton() {
-  return (
-    <div className="grid min-h-screen grid-cols-[4rem_1fr] md:grid-cols-[18rem_1fr]">
-      <div className="border-r bg-foreground/[0.02] p-3" aria-hidden="true">
-        <div className="h-10 animate-pulse rounded-lg bg-foreground/10" />
-        <div className="mt-6 space-y-3">
-          {Array.from({ length: 4 }, (_, index) => (
-            <div
-              key={index}
-              className="h-9 animate-pulse rounded-lg bg-foreground/5"
-            />
-          ))}
-        </div>
-      </div>
-      <div className="space-y-4 p-4" aria-busy="true">
-        <div className="h-14 animate-pulse rounded-lg bg-foreground/5" />
-        <div className="h-80 animate-pulse rounded-lg bg-foreground/5" />
-      </div>
-    </div>
   );
 }

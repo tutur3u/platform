@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   client: vi.fn(() => null),
   createAdminClient: vi.fn(),
   permissions: vi.fn(),
+  eligible: vi.fn(),
   select: vi.fn(),
 }));
 
@@ -14,7 +15,16 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 vi.mock('@/lib/workspace', () => ({
   getContactsWorkspacePermissions: mocks.permissions,
 }));
-vi.mock('@/components/workspace-wrapper', () => ({ default: () => null }));
+vi.mock('@/components/workspace-wrapper', () => ({
+  default: async ({
+    children,
+    params,
+  }: {
+    children: (props: object) => Promise<ReactNode>;
+    params: Promise<object>;
+  }) =>
+    children({ ...(await params), workspace: { name: 'Synthetic Center' } }),
+}));
 vi.mock('./client', () => ({ default: mocks.client }));
 vi.mock('next-intl/server', () => ({
   getTranslations: async () => (key: string) => key,
@@ -80,39 +90,42 @@ function findClient(node: ReactNode): ReactElement | null {
   return findClient(node.props.children);
 }
 
+const open = () =>
+  Page({
+    params: Promise.resolve({ locale: 'en', userId: 'lead-1', wsId: 'ws-1' }),
+  });
+
 async function loadClientProps(...allowed: string[]) {
   mocks.permissions.mockResolvedValue({
     containsPermission: (permission: string) =>
       ['create_lead_generations', ...allowed].includes(permission),
   });
-  const wrapper = (await Page({
-    params: Promise.resolve({ locale: 'en', userId: 'lead-1', wsId: 'ws-1' }),
-  })) as ReactElement<{
-    children: (props: {
-      userId: string;
-      workspace: { name: string };
-      wsId: string;
-    }) => Promise<ReactNode>;
-  }>;
-  const tree = await wrapper.props.children({
-    userId: 'lead-1',
-    workspace: { name: 'Synthetic Center' },
-    wsId: 'ws-1',
-  });
-  return findClient(tree)?.props;
+  return findClient(await open())?.props;
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.eligible.mockReturnValue(true);
   lead = { email: EMAIL, full_name: 'Minh An', note: 'private note' };
   mocks.createAdminClient.mockResolvedValue({
     from: (table: string) =>
       table === 'workspace_users' ? leadQuery() : emptyQuery(),
-    rpc: async () => ({ data: { eligible: true }, error: null }),
+    rpc: async () => ({ data: { eligible: mocks.eligible() }, error: null }),
   });
 });
 
 describe('follow-up page', () => {
+  // A page that only throws while streaming would resolve here instead.
+  it('is not found for a person who is no guest lead', async () => {
+    mocks.eligible.mockReturnValue(false);
+    await expect(loadClientProps()).rejects.toThrow('not-found');
+  });
+
+  it('is not found without the permission', async () => {
+    mocks.permissions.mockResolvedValue({ containsPermission: () => false });
+    await expect(open()).rejects.toThrow('not-found');
+  });
+
   it('has the email and note with view_users_private_info', async () => {
     await expect(
       loadClientProps('view_users_private_info')
