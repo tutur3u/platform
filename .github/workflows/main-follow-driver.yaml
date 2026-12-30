@@ -116,7 +116,7 @@ jobs:
           // A previously idle queue says nothing about newly pushed commits.
           const due = env.GITHUB_EVENT_NAME === 'workflow_dispatch' ||
             state.hasDueWork || state.meta.lastEnqueuedSha !== env.GITHUB_SHA ||
-            state.apps.some(row => row.queued || row.inFlight ||
+            state.apps.some(row => row.queued || row.inFlight || row.exhaustedSha ||
               row.lastOutcome?.outcome === 'failed' || row.liveSha !== env.GITHUB_SHA);
           appendFileSync(env.GITHUB_OUTPUT, 'due=' + Boolean(due) + '\n');
           NODE

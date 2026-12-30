@@ -670,6 +670,8 @@ test('the hour after a quiet second check continues with the queued app or names
     released = 'roadmap',
     onEnqueue = () => {},
     recover,
+    app = recover ? 'roadmap' : '',
+    resolved,
   }) => {
     const queued = { sha: SHA_B, attempts: 0, infraRetries: 0 };
     const apps = ['roadmap', 'teach', 'admin'].map((app) => ({
@@ -678,10 +680,11 @@ test('the hour after a quiet second check continues with the queued app or names
       ...(app === queuedApp ? { queued, ...row } : {}),
     }));
     return runPlanAndEnqueue({
-      train: { app: recover ? 'roadmap' : '' },
+      train: { app },
       env: {
         GITHUB_EVENT_NAME: recover ? 'workflow_dispatch' : 'schedule',
         RECOVER_RUN: recover,
+        MAIN_FOLLOW_RESOLVED: resolved,
         GITHUB_SHA: SHA_C,
         DEPLOY_COORDINATOR_ORIGIN: 'https://deploy.test',
         ACTIONS_ID_TOKEN_REQUEST_URL: 'https://oidc.test/token',
@@ -777,6 +780,34 @@ test('the hour after a quiet second check continues with the queued app or names
     run({ recover: '42', row: { held: true } }),
     /Release the hold on roadmap/u
   );
+  // The failure of a held app is settled by its exact keys, with the recovery
+  // started for another app. The hold and the queued commit stay.
+  const keys = [`roadmap:${SHA_B}:failed:42`, `roadmap:${SHA_B}:retry:7:0`];
+  const settle = (resolved) =>
+    run({
+      ...others,
+      recover: '42',
+      app: 'teach',
+      resolved,
+      row: {
+        held: true,
+        lastOutcome: { outcome: 'failed', sha: SHA_B, finishedAt: 42 },
+        queued: {
+          sha: SHA_B,
+          attempts: 0,
+          infraRetries: 0,
+          enqueuedAt: 7,
+          lastError: 'ENV_DEPLOY_FAILED',
+        },
+      },
+    });
+  for (const partial of [undefined, ...keys])
+    await assert.rejects(settle(partial), /Resolve failed release roadmap/u);
+  after = undefined;
+  assert.equal((await settle(keys.join(','))).hasWork, true);
+  const roadmap = after.find((row) => row.app === 'roadmap');
+  assert.equal(roadmap.held, true);
+  assert.equal(roadmap.queued.sha, SHA_B);
   // A hold set while the run is on also stops the app it had just queued.
   assert.equal(
     (

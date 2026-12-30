@@ -61,9 +61,12 @@ Two independent switches gate execution.
   eligible hour can continue after the delay. Wait for a
   two-app failure window to expire first. For older records without a
   driver ID, use the exact incident key printed after `Resolve failed release`
-  in `MAIN_FOLLOW_RESOLVED`. Separate multiple keys with commas and remove
+  in `MAIN_FOLLOW_RESOLVED`. Use the keys also for an app that has to stay held,
+  see **Restore an earlier version of an app**. Separate multiple keys with commas and remove
   them after success. An exhausted publisher requires operator reconciliation
-  and release. Acknowledgment alone cannot clear it.
+  and release. Acknowledgment alone cannot clear it. Until then no
+  app is released: every hourly run fails, or ends with a warning while another
+  release is active.
 - App build workflows seal a production artifact on a release tag only after
   `scripts/ci/release-tag-trust.mjs <app>` verifies the run. `<app>` is the
   scope the publisher dispatches (`infrastructure-cloudflare.yaml` builds
@@ -170,15 +173,30 @@ Without the hold, the driver would publish the next green commit over the
 restored version.
 
 1. Hold the app, with the restore as the reason.
-2. Read `status`. Wait until `inFlight` of the app is empty and no publisher run
-   for it is queued or active.
+2. Read `status`. Wait until `inFlight` of the app is empty and no driver run
+   and no publisher run for it is queued or active. A driver run that meets the
+   new hold halfway puts its commit back into the queue with the error
+   `APP_HELD`, which step 5 has to settle.
 3. Restore the earlier version. Check the live version, its traffic and the page.
 4. Read `status` again and confirm that `held` is still `true` for the app.
 5. If the failed release has left an incident, the driver stops for every app.
-   Settle it as described in **Completion and drain flow**. For an exhausted
-   publisher this needs `release`, which also lifts the hold: disable the
-   driver workflow first, call `release`, hold the app again, confirm it in
-   `status`, and only then enable the workflow.
+   Settle it with the hold in place. Never release the hold only to settle an
+   incident.
+
+   - Take the keys of the app from `status` and put them into
+     `MAIN_FOLLOW_RESOLVED`: `<app>:<sha>:<outcome>:<finishedAt>` for a
+     `lastOutcome` that is `failed` or `cancelled`, and
+     `<app>:<sha>:retry:<enqueuedAt>:<attempts>` for a `queued` entry with a
+     `lastError`. Both can apply. Keep them until the app has been released
+     successfully again.
+   - If the last driver run failed, start the recovery for **another** admitted
+     app that is not held, with that run in `recover_run` and a
+     `recover_reason`. Leave `recover_publisher` empty. If that app is due, this
+     run releases it. A recovery for the held app itself is refused.
+   - Only an `exhaustedSha` needs `release`, which also lifts the hold. Disable
+     the driver workflow first and wait until no driver run is queued or active.
+     Call `release`, hold the app again, confirm `held` in `status`, and only
+     then enable the workflow.
 
 ### Release a held app after a restore
 
@@ -189,8 +207,11 @@ commit that was queued before the hold can start in the next driver run.
    green checks.
 2. Compare it with the queued commit in `status` and with the newest green
    commit on `main`. Both must contain the repair. If the queued commit does not,
-   publish the repair by hand first. Its success removes the queued commit.
-3. Call `release` and watch the next driver run and the live version.
+   publish the repair by hand first. Its success removes the queued commit once
+   the live commit has changed. Confirm in `status` that `queued` is empty.
+3. Wait until no driver run is queued or active. A release during a run can make
+   that run fail.
+4. Call `release` and watch the next driver run and the live version.
 
 ## Safety boundaries and CAS contract
 
