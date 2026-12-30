@@ -304,7 +304,9 @@ const CONTRACT_TESTS = [
   },
   {
     file: 'scripts/ci/web-e2e-input-cache.test.js',
-    inputs: [/^\.github\/workflows\/e2e-smoke-report-only\.yaml$/],
+    inputs: [
+      /^\.github\/workflows\/(?:e2e-smoke|mail-e2e|e2e-fixture-smoke|e2e-framework)-report-only\.yaml$/,
+    ],
   },
   {
     file: 'apps/database/scripts/public-schema-catalog.test.mjs',

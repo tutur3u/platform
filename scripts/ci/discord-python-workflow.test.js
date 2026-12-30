@@ -30,6 +30,10 @@ test('Python jobs pin immutable installers and preserve locked cache inputs', ()
     installerCount += 1;
     assert.match(installer.uses, /^astral-sh\/setup-uv@[0-9a-f]{40}$/);
     assert.equal(installer.with['enable-cache'], true);
+    assert.equal(
+      installer.with['save-cache'],
+      "${{ github.ref == 'refs/heads/main' }}"
+    );
     assert.equal(installer.with['prune-cache'], true);
     assert.equal(
       installer.with['cache-dependency-glob'],

@@ -64,7 +64,7 @@ test('checkout, Python setup, validator and hash-locked install precede both sui
       uses: 'actions/setup-python@<sha>',
       with: {
         'python-version': '3.13',
-        cache: 'pip',
+        cache: "${{ github.ref == 'refs/heads/main' && 'pip' || '' }}",
         'cache-dependency-path': 'plugins/tuturuuu/mcp/requirements.lock',
       },
     },
