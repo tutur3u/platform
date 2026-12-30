@@ -6,6 +6,7 @@ import type { Workspace } from '../../logic/workspace';
 import type { IconName } from '../../ui';
 import { CalendarFeature } from '../calendar/CalendarPage';
 import { HabitsFeature } from '../habits/HabitsFeature';
+import { NotesFeature } from '../notes/NotesFeature';
 import { TasksFeature } from '../tasks/TasksFeature';
 
 export interface FeatureProps {
@@ -54,6 +55,13 @@ export const connectedFeatures: readonly ConnectedFeature[] = [
     name: 'navHabits',
     icon: 'repeat-outline',
     component: HabitsFeature,
+    daily: true,
+  },
+  {
+    id: 'notes',
+    name: 'notesTitle',
+    icon: 'document-text-outline',
+    component: NotesFeature,
     daily: true,
   },
 ];

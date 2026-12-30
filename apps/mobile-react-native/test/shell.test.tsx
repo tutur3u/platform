@@ -57,7 +57,7 @@ const notes: ConnectedFeature = {
 const start = async (extra: ConnectedFeature = notes) => {
   const app = await renderApp({
     auth: signedIn(),
-    features: [...connectedFeatures, extra],
+    features: [...connectedFeatures.filter(({ id }) => id !== extra.id), extra],
   });
   await screen.findByText('Task t-mine');
   return app;

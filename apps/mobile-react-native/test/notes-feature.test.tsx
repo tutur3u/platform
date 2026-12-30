@@ -1,0 +1,201 @@
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Linking } from 'react-native';
+import { NotesFeature } from '../src/connected/notes/NotesFeature';
+import { goBack } from '../src/connected/shell/backSteps';
+import type { Locale } from '../src/l10n';
+import { parseWorkspace } from '../src/logic/workspace';
+import { ThemeProvider } from '../src/ui';
+import { json, workspaceJson } from './fakes';
+import { doc, node, NotesServer, paragraph, text, WS } from './notes-server';
+
+const workspace = parseWorkspace(workspaceJson(WS));
+
+const page = (server: NotesServer, locale: Locale = 'en') => (
+  <ThemeProvider mode="light" reducedMotion>
+    <NotesFeature
+      workspace={workspace}
+      api={server.access()}
+      locale={locale}
+      clock={() => ({ now: server.now, timeZone: 'Asia/Ho_Chi_Minh' })}
+    />
+  </ThemeProvider>
+);
+
+const press = (words: string) => fireEvent.press(screen.getByText(words));
+const search = (words: string) =>
+  fireEvent.changeText(screen.getByTestId('notes-search'), words);
+
+test("groups notes by the person's own days", async () => {
+  const server = new NotesServer();
+  // 00:30 on 10 June in Vietnam, still 9 June for the server.
+  server.note('new', { updated_at: '2026-06-09T17:30:00+00:00' });
+  server.note('old', { updated_at: '2026-06-09T16:30:00+00:00' });
+  await render(page(server));
+  expect(await screen.findByText('Today')).toBeTruthy();
+  expect(screen.getByText('Jun 10, 2026')).toBeTruthy();
+  expect(screen.getByText('Yesterday')).toBeTruthy();
+  expect(screen.getByText('Text of old')).toBeTruthy();
+});
+
+test('says the same in Vietnamese', async () => {
+  const server = new NotesServer();
+  server.note('a', { title: '' });
+  await render(page(server, 'vi'));
+  expect(await screen.findByText('Hôm nay')).toBeTruthy();
+  expect(screen.getByText('10 thg 6, 2026')).toBeTruthy();
+});
+
+test('finds words anywhere in a note, with or without accents', async () => {
+  const server = new NotesServer();
+  server.note('a', {
+    title: 'Shopping',
+    content: doc(paragraph('milk '.repeat(100)), paragraph('Cà phê sữa đá')),
+  });
+  server.note('b');
+  await render(page(server));
+  await screen.findByText('Shopping');
+  await search('ca phe');
+  expect(screen.getByText('Shopping')).toBeTruthy();
+  expect(screen.queryByText('Note b')).toBeNull();
+  await search('nothing like this');
+  expect(screen.queryByText('Shopping')).toBeNull();
+  expect(screen.queryByText(/No notes yet/)).toBeNull();
+});
+
+test('keeps archived notes apart', async () => {
+  const server = new NotesServer();
+  server.note('a');
+  server.note('b', { archived: true });
+  await render(page(server));
+  await screen.findByText('Note a');
+  expect(screen.queryByText('Note b')).toBeNull();
+  await fireEvent.press(screen.getByTestId('notes-tabs-archive'));
+  expect(screen.getByText('Note b')).toBeTruthy();
+  expect(screen.queryByText('Note a')).toBeNull();
+});
+
+test('opens a note, and Back leads to the same search', async () => {
+  const server = new NotesServer();
+  server.note('a', {
+    content: doc(
+      node('heading', [text('Plan')], { level: 1 }),
+      node('bulletList', [node('listItem', [paragraph('First')])])
+    ),
+  });
+  await render(page(server));
+  await screen.findByText('Note a');
+  await search('first');
+  await press('Note a');
+  expect(screen.getByText('Plan')).toBeTruthy();
+  expect(screen.getByText('First')).toBeTruthy();
+  await act(async () => {
+    expect(goBack()).toBe(true);
+  });
+  expect(screen.getByTestId('notes-search').props.value).toBe('first');
+});
+
+test('opens a link, and says when that fails', async () => {
+  const server = new NotesServer();
+  const link = (href: string) => ({ type: 'link', attrs: { href } });
+  server.note('a', {
+    content: doc(
+      node('paragraph', [
+        text('Page', link('https://example.test/a')),
+        text('Trap', link('javascript:alert(1)')),
+      ])
+    ),
+  });
+  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  await render(page(server));
+  await fireEvent.press(await screen.findByText('Note a'));
+  await press('Trap');
+  expect(openURL).not.toHaveBeenCalled();
+  await press('Page');
+  expect(openURL).toHaveBeenCalledWith('https://example.test/a');
+  openURL.mockRejectedValue(new Error('no browser'));
+  await press('Page');
+  expect(await screen.findByText("This link couldn't be opened.")).toBeTruthy();
+  openURL.mockRestore();
+});
+
+test('a locked note shows neither its title nor its text', async () => {
+  const server = new NotesServer();
+  server.note('a', {
+    title: 'Secret title',
+    content: {
+      ...doc(paragraph('Secret text')),
+      attrs: { tuturuuuLock: { version: 1, ciphertext: 'c2VjcmV0' } },
+    },
+  });
+  await render(page(server));
+  const locked = await screen.findByText('Locked note');
+  await search('secret');
+  expect(screen.queryByText('Locked note')).toBeNull();
+  await search('');
+  expect(locked).toBeTruthy();
+  await press('Locked note');
+  expect(screen.getByText(/can't unlock notes yet/)).toBeTruthy();
+  expect(screen.queryByText(/Secret|c2Vj/)).toBeNull();
+});
+
+test('a note in an unknown form is still listed and says so', async () => {
+  const server = new NotesServer();
+  server.note('a', { content: 'words' });
+  server.note('b', { content: null });
+  await render(page(server));
+  await fireEvent.press(await screen.findByText('Note a'));
+  expect(screen.getByText(/can't be shown here/)).toBeTruthy();
+  await act(async () => {
+    goBack();
+  });
+  await press('Note b');
+  expect(screen.getByText('This note is empty.')).toBeTruthy();
+});
+
+test('a note that was deleted elsewhere says so', async () => {
+  const server = new NotesServer();
+  server.note('a');
+  await render(page(server));
+  await fireEvent.press(await screen.findByText('Note a'));
+  server.rows = [];
+  await act(async () => {
+    screen
+      .getByTestId('note-read-blocks')
+      .props.refreshControl.props.onRefresh();
+  });
+  expect(await screen.findByText('This note was deleted.')).toBeTruthy();
+  expect(screen.queryByText('Text of a')).toBeNull();
+});
+
+test('a failed load offers to try again and is not an empty list', async () => {
+  const server = new NotesServer();
+  server.note('a');
+  server.rule = () => json({}, 503);
+  await render(page(server));
+  expect(
+    await screen.findByText(
+      'Tuturuuu is not available right now. Try again soon.'
+    )
+  ).toBeTruthy();
+  expect(screen.queryByText(/No notes yet/)).toBeNull();
+  server.rule = null;
+  await press('Retry');
+  expect(await screen.findByText('Note a')).toBeTruthy();
+});
+
+test('each other state has its own words', async () => {
+  await render(page(new NotesServer()));
+  expect(await screen.findByText(/^No notes yet/)).toBeTruthy();
+
+  const offline = new NotesServer();
+  offline.rule = () => {
+    throw new Error('no network');
+  };
+  await render(page(offline));
+  expect(await screen.findByText('You are offline')).toBeTruthy();
+
+  const denied = new NotesServer();
+  denied.rule = () => json({ error: 'Forbidden' }, 403);
+  await render(page(denied));
+  expect(await screen.findByText('No permission')).toBeTruthy();
+});
