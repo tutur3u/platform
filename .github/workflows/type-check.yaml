@@ -4,6 +4,8 @@ name: TypeScript Type Check
 # receive no secrets or remote-cache tokens, the planner verifies the range,
 # and every job stays on GitHub-hosted ubuntu-latest (the fork pull request
 # pool) with read-only permissions (scripts/ci/merge-group-workflow-policy.test.js).
+# Only write-shared-cache and stop-shared-cache, which run for main pushes
+# alone, may request a GitHub identity token. The cache Worker accepts no other workflow file.
 on:
   push:
     branches: [main, 'release-please--branches--**', 'land/**']
@@ -614,8 +616,10 @@ jobs:
     environment: turbo-cache-main
     outputs:
       signed: ${{ steps.save.outputs.artifact-id }}
+      results: ${{ steps.due.outputs.results }}
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
     timeout-minutes: 2
     continue-on-error: true
@@ -635,7 +639,9 @@ jobs:
             /scripts/ci/turbo-snapshot-pilot.js
             /scripts/ci/turbo-snapshot.js
             /scripts/ci/turbo-snapshot-archive.js
+            /scripts/ci/turbo-snapshot-store.js
             /scripts/ci/turbo-snapshot-transfer.js
+            /scripts/ci/turbo-snapshot-writer.js
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
@@ -673,6 +679,154 @@ jobs:
             echo '::warning title=Type Check results not stored::Signing or uploading failed.'
             echo 'Type Check results: not stored.' >> "$GITHUB_STEP_SUMMARY"
           fi
+      # Decides here, so that a run with nothing to write starts no further job.
+      - name: Check whether the shared cache is due
+        id: due
+        if: steps.save.outputs.artifact-id != '' && vars.TURBO_CACHE_WRITER == 'enabled' && vars.TURBO_PILOT_PUBLIC_KEY == ''
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SNAPSHOT_WRITER: ${{ vars.TURBO_CACHE_WRITER }}
+        run: node scripts/ci/turbo-snapshot-writer.js check
+
+  # Stores main's signed Type Check results in the shared cache, at most once an
+  # hour. It installs nothing, holds no signing key and never fails the run.
+  write-shared-cache:
+    needs: [publish-snapshots, watch-snapshots]
+    # See publish-snapshots for the status function. Our machines trust whatever
+    # is stored, so the run itself must have a good verdict.
+    if: >-
+      (!cancelled() &&
+      (github.event_name != 'pull_request' || github.event.pull_request.draft == false) &&
+      github.event_name != 'merge_group' &&
+      github.repository == 'tutur3u/platform' &&
+      github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      vars.TURBO_CACHE_WRITER == 'enabled' && vars.TURBO_PILOT_PUBLIC_KEY == '' &&
+      needs.publish-snapshots.result == 'success' && needs.publish-snapshots.outputs.results != '' &&
+      needs.watch-snapshots.outputs.verdict == 'turbo-watch-type-check-good') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    environment: turbo-cache-main
+    # One writer at a time, so that the second one sees the first one's marker.
+    # Waiting writers are kept: a cancelled job would turn its run red.
+    concurrency:
+      group: turbo-shared-cache-writer
+      cancel-in-progress: false
+      queue: max
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    timeout-minutes: 8
+    continue-on-error: true
+    env:
+      SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY }}
+      SNAPSHOT_WRITER: ${{ vars.TURBO_CACHE_WRITER }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/ci/turbo-snapshot.js
+            /scripts/ci/turbo-snapshot-archive.js
+            /scripts/ci/turbo-snapshot-artifact.js
+            /scripts/ci/turbo-snapshot-send.js
+            /scripts/ci/turbo-snapshot-store.js
+            /scripts/ci/turbo-snapshot-strict.js
+            /scripts/ci/turbo-snapshot-transfer.js
+            /scripts/ci/turbo-snapshot-watch.js
+            /scripts/ci/turbo-snapshot-writer.js
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: turbo-snapshot-type-check
+          path: .turbo/snapshot-main
+      # Another run may have written while this job waited.
+      - name: Check again whether the shared cache is due
+        id: due
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/turbo-snapshot-writer.js check
+      - name: Record the attempt
+        id: attempt
+        if: steps.due.outputs.results != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: turbo-cache-attempt
+          path: scripts/ci/turbo-snapshot-writer.js
+          retention-days: 1
+          if-no-files-found: error
+      - name: Write the signed results
+        id: send
+        if: steps.attempt.outputs.artifact-id != ''
+        # Room for each request before the write to run into its own time limit.
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SNAPSHOT_ACCESS_ID: ${{ github.event_name != 'merge_group' && secrets.TURBO_SNAPSHOT_ACCESS_ID || '' }}
+          SNAPSHOT_ACCESS_SECRET: ${{ github.event_name != 'merge_group' && secrets.TURBO_SNAPSHOT_ACCESS_SECRET || '' }}
+        run: node scripts/ci/turbo-snapshot-send.js
+      - name: Record the stored results
+        if: steps.send.outputs.stored == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: turbo-cache-stored-${{ steps.due.outputs.results }}
+          path: scripts/ci/turbo-snapshot-writer.js
+          retention-days: 1
+          if-no-files-found: error
+
+  # Ends all reads by our own machines after a contradiction. It does not depend
+  # on TURBO_CACHE_WRITER, because stored results outlive a disabled writer.
+  # Only an operator can clear the stop (turbo-remote-cache.mdx).
+  stop-shared-cache:
+    needs: watch-snapshots
+    if: >-
+      (!cancelled() &&
+      (github.event_name != 'pull_request' || github.event.pull_request.draft == false) &&
+      github.event_name != 'merge_group' &&
+      github.repository == 'tutur3u/platform' &&
+      github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      vars.TURBO_PILOT_PUBLIC_KEY == '' &&
+      needs.watch-snapshots.outputs.verdict == 'turbo-watch-type-check-stop') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    environment: turbo-cache-main
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/ci/turbo-snapshot.js
+            /scripts/ci/turbo-snapshot-archive.js
+            /scripts/ci/turbo-snapshot-store.js
+            /scripts/ci/turbo-snapshot-transfer.js
+            /scripts/ci/turbo-snapshot-writer.js
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Stop reads by our own machines
+        id: stop
+        timeout-minutes: 3
+        env:
+          SNAPSHOT_ACCESS_ID: ${{ github.event_name != 'merge_group' && secrets.TURBO_SNAPSHOT_ACCESS_ID || '' }}
+          SNAPSHOT_ACCESS_SECRET: ${{ github.event_name != 'merge_group' && secrets.TURBO_SNAPSHOT_ACCESS_SECRET || '' }}
+        run: node scripts/ci/turbo-snapshot-writer.js stop
 
   mirror-snapshots:
     needs: publish-snapshots
@@ -708,6 +862,7 @@ jobs:
             /scripts/ci/turbo-snapshot-pilot.js
             /scripts/ci/turbo-snapshot.js
             /scripts/ci/turbo-snapshot-archive.js
+            /scripts/ci/turbo-snapshot-store.js
             /scripts/ci/turbo-snapshot-transfer.js
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
@@ -808,9 +963,11 @@ jobs:
     permissions:
       contents: read
       actions: read
+    outputs:
+      verdict: ${{ steps.verdict.outputs.name }}
     runs-on: ubuntu-latest
     continue-on-error: true
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
       # Earlier commits are compared by Git tree, which needs no file contents.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -835,7 +992,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/turbo-snapshot-watch.js compare
       # A stop outlives every result that was stored before it.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Upload the verdict
+        id: upload
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.verdict.outputs.name }}
+          path: .turbo/watch/watch.json
+          include-hidden-files: true
+          retention-days: ${{ steps.verdict.outputs.name == 'turbo-watch-type-check-stop' && 7 || 3 }}
+          if-no-files-found: error
+      # Without its record a stop is lost to later runs. The same name cannot be
+      # stored twice in a run, and nothing here overwrites, so a second try
+      # neither doubles nor removes a record that did arrive.
+      - name: Upload the verdict again
+        if: steps.upload.outcome == 'failure'
+        timeout-minutes: 1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.verdict.outputs.name }}
           path: .turbo/watch/watch.json

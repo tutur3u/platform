@@ -1,7 +1,5 @@
-import type { TokenEntry } from './config';
-
-// Tokens are never stored: the registry holds SHA-256 digests and every
-// comparison runs over all entries in constant time per entry.
+// The operator token is never stored; only its SHA-256 digest is configured
+// and compared in constant time.
 const BEARER = /^Bearer ([\x21-\x7e]{32,512})$/;
 
 export async function sha256Hex(value: string) {
@@ -26,13 +24,4 @@ export function timingSafeEqualHex(left: string, right: string) {
 export async function bearerDigest(header: string | null) {
   const match = BEARER.exec(header ?? '');
   return match ? sha256Hex(match[1]) : null;
-}
-
-export function findToken(digest: string | null, tokens: TokenEntry[]) {
-  if (!digest) return null;
-  let found: TokenEntry | null = null;
-  for (const token of tokens) {
-    if (timingSafeEqualHex(digest, token.sha256) && !found) found = token;
-  }
-  return found;
 }
