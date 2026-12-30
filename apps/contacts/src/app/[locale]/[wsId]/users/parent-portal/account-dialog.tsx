@@ -72,7 +72,10 @@ export function AccountDialog({
   const typed = { name: name.trim(), email: email.trim() };
   const names = {
     child: student.name ?? t('unnamed_child'),
-    parent: parent?.name ?? parent?.email ?? t('unnamed_guardian'),
+    parent:
+      type === 'verify' && parent?.name && parent.email
+        ? `${parent.name} (${parent.email})`
+        : (parent?.name ?? parent?.email ?? t('unnamed_guardian')),
   };
   const change = useMutation({
     mutationFn: () => apply(wsId, request, typed),

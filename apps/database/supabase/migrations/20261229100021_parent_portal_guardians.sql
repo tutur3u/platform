@@ -151,6 +151,9 @@ language plpgsql security definer
 set search_path = pg_catalog, pg_temp
 as $$
 begin
+  update public.tulearn_parent_invites
+  set status = 'revoked', revoked_at = statement_timestamp(), updated_at = statement_timestamp()
+  where status = 'pending' and nullif(lower(btrim(old.email)), '') = lower(btrim(parent_email));
   perform private.parent_portal_close_parents(array[old.id]);
   return old;
 end;
@@ -368,6 +371,12 @@ begin
     raise exception 'parent_portal_student_missing' using errcode = 'P0002';
   end if;
   if p_actor is null or private.parent_portal_own_family(p_ws_id, p_contact_id, p_actor)
+     or exists (
+       select 1 from public.workspace_user_linked_users a
+       join auth.users u on u.id = a.platform_user_id
+       where a.ws_id = p_ws_id and a.virtual_user_id = p_contact_id
+         and lower(btrim(u.email)) = clean_email
+     )
      or exists (select 1 from auth.users u
        where u.id = p_actor and lower(btrim(u.email)) = clean_email) then
     raise exception 'parent_portal_self_verification' using errcode = '42501';

@@ -113,7 +113,11 @@ select throws_ok($$select pg_temp.invite(14, 'Lan', 'lan@example.com', 1)$$, 'P0
 select throws_ok($$select pg_temp.invite(12, 'Me', 'me@example.com', 1, null, null, 4)$$, '42501', null,
   'a student cannot invite their own parent as staff');
 select throws_ok($$select pg_temp.invite(12, 'Me', 'Staff@example.com', 1)$$, '42501', null, 'staff cannot invite themselves');
-select lives_ok($$select pg_temp.invite(11, ' Lan ', 'Lan@Example.com ', 1)$$, 'a student without an account can have a parent');
+select throws_ok($$select pg_temp.invite(12, 'Student', ' Student@Example.com ', 91)$$,
+  '42501', 'parent_portal_self_verification', 'an account of the student cannot be invited');
+update public.workspace_users set email = 'lan@example.com' where id = pg_temp.aid(11);
+select lives_ok($$select pg_temp.invite(11, ' Lan ', 'Lan@Example.com ', 1)$$,
+  'a student without an account can use a parent address on their contact');
 select is(pg_temp.parents(11) -> 0 ->> 'email', 'lan@example.com', 'the email is stored in one form');
 select is(pg_temp.status(11), 'invited', 'the parent waits to accept');
 select throws_ok($$select pg_temp.invite(11, 'Lan again', 'LAN@example.com', 2)$$, '23505', null, 'an email is invited once per student');
@@ -133,11 +137,29 @@ select is(pg_temp.accept(2, 3), null, 'another account cannot use the invite');
 update auth.users set email_confirmed_at = null where id = pg_temp.aid(2);
 select is(pg_temp.accept(2, 2), null, 'nor one that did not confirm its email');
 update auth.users set email_confirmed_at = now() where id = pg_temp.aid(2);
+insert into public.workspace_user_linked_users (ws_id, platform_user_id, virtual_user_id)
+values (pg_temp.aid(10), pg_temp.aid(2), pg_temp.aid(11));
+select is(pg_temp.accept(2, 2), null, 'a student account added after invitation cannot accept');
+insert into public.workspace_user_linked_users (ws_id, platform_user_id, virtual_user_id)
+values (pg_temp.aid(10), pg_temp.aid(6), pg_temp.aid(11));
+select is(pg_temp.accept(2, 2), null, 'the same rule holds with two accounts');
+select throws_ok($$select pg_temp.invite(11, 'Second', 'lan.new@example.com', 92)$$,
+  '42501', 'parent_portal_self_verification', 'the second account cannot be invited either');
+delete from public.workspace_user_linked_users where virtual_user_id = pg_temp.aid(11);
 select is(pg_temp.accept(2, 2, 31) ->> 'learn_access', 'false', 'the link does not open Learn');
 select is(pg_temp.accept(2, 2) ->> 'id', pg_temp.aid(31)::text, 'opening the invite again answers with the same link');
 select is(pg_temp.status(11), 'to_verify', 'an accepted parent waits for staff');
 select is(pg_temp.children(2), '[]'::jsonb, 'and reads nothing before that');
 select throws_ok($$select pg_temp.verify(31, 2)$$, '42501', null, 'a parent cannot verify themselves');
+insert into public.workspace_user_linked_users (ws_id, platform_user_id, virtual_user_id)
+values (pg_temp.aid(10), pg_temp.aid(2), pg_temp.aid(11));
+select throws_ok($$select pg_temp.verify(31, 1)$$, '42501', 'parent_portal_self_verification',
+  'staff cannot verify an account linked to the student since acceptance');
+insert into public.workspace_user_linked_users (ws_id, platform_user_id, virtual_user_id)
+values (pg_temp.aid(10), pg_temp.aid(6), pg_temp.aid(11));
+select throws_ok($$select pg_temp.verify(31, 1)$$, '42501', 'parent_portal_self_verification',
+  'staff cannot verify the parent when the student has two accounts either');
+delete from public.workspace_user_linked_users where virtual_user_id = pg_temp.aid(11);
 select lives_ok($$select pg_temp.verify(31, 1)$$, 'staff verify the parent');
 select is(pg_temp.status(11), 'verified', 'the parent is verified');
 select is(pg_temp.children(2) -> 0 ->> 'name', 'Bảo Ngọc', 'the parent sees the student');
@@ -231,7 +253,16 @@ insert into private.parent_portal_devices (partner, parent_id, token, platform, 
 select 'easy', pg_temp.aid(2), 'synthetic-device-token-1234', 'ios', 'vi';
 select ok(private.account_deletion_ends_parent_access(pg_temp.aid(2)), 'the deletion page can warn a parent');
 select ok(not private.account_deletion_ends_parent_access(pg_temp.aid(1)), 'and nobody else');
+insert into public.tulearn_parent_invites
+  (ws_id, student_workspace_user_id, parent_email, token_hash, expires_at, learn_access)
+values
+  (pg_temp.aid(10), pg_temp.aid(13), 'lan@example.com', pg_temp.token(93), now() + interval '1 day', false),
+  (pg_temp.aid(10), pg_temp.aid(13), 'someone@example.com', pg_temp.token(94), now() + interval '1 day', true);
 delete from auth.users where id = pg_temp.aid(2);
+select is((select status::text from public.tulearn_parent_invites where token_hash = pg_temp.token(93)),
+  'revoked', 'a pending invitation to the deleted address ends too');
+select is((select status::text from public.tulearn_parent_invites where token_hash = pg_temp.token(94)),
+  'pending', 'another address keeps its invitation');
 select is(pg_temp.status(11), 'account_deleted', 'staff see that the account is gone');
 select is(pg_temp.parents(11) -> 0 ->> 'name', 'Lan', 'the center keeps the parent it recorded');
 select is(pg_temp.children(2), '[]'::jsonb, 'nothing is shared with the deleted account');

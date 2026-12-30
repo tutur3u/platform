@@ -40,7 +40,7 @@ function patch(
   rows: Record<string, unknown>[],
   status: string,
   invites: Record<string, unknown>[] = [],
-  { failInviteRevoke = false } = {}
+  { failInviteRevoke = false, deleted = false } = {}
 ) {
   const admin = createFakeSupabase(
     { tulearn_parent_invites: invites, tulearn_parent_student_links: rows },
@@ -54,6 +54,14 @@ function patch(
       unique: { tulearn_parent_student_links: activeLinkUnique },
     }
   );
+  if (deleted) {
+    Object.assign(admin.auth.admin, {
+      getUserById: async () => ({
+        data: { user: null },
+        error: { code: 'user_not_found', status: 404 },
+      }),
+    });
+  }
   if (failInviteRevoke) {
     const from = admin.from;
     admin.from = (table: string) => {
@@ -159,6 +167,30 @@ it('revokes pending invites for the same parent and learner when revoking a link
     'other-student': 'pending',
     'same-parent': 'revoked',
   });
+});
+
+it('uses the accepted address when the parent account is gone', async () => {
+  const invite = {
+    parent_email: 'old@example.com',
+    student_workspace_user_id: 'student',
+    ws_id: 'workspace-a',
+  };
+  const { admin, response } = patch(
+    [link({ status: 'revoked' })],
+    'revoked',
+    [
+      { ...invite, id: 'past', parent_user_id: 'parent', status: 'accepted' },
+      { ...invite, id: 'again', status: 'pending' },
+      { ...invite, id: 'other', status: 'pending', ws_id: 'workspace-b' },
+    ],
+    { deleted: true }
+  );
+  expect((await response).status).toBe(200);
+  expect(admin.rows('tulearn_parent_invites').map((row) => row.status)).toEqual([
+    'accepted',
+    'revoked',
+    'pending',
+  ]);
 });
 
 it('reports a failure to revoke pending invites so the caller can retry', async () => {

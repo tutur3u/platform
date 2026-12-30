@@ -180,6 +180,11 @@ begin
     raise exception 'parent_portal_link_unavailable' using errcode = 'P0002';
   end if;
   if p_actor is null
+     or exists (
+       select 1 from public.workspace_user_linked_users a
+       where a.ws_id = p_ws_id and a.virtual_user_id = link.student_workspace_user_id
+         and a.platform_user_id = link.parent_user_id
+     )
      or private.parent_portal_own_family(p_ws_id, link.student_workspace_user_id, p_actor) then
     raise exception 'parent_portal_self_verification' using errcode = '42501';
   end if;
@@ -436,14 +441,22 @@ as $$
 declare
   invite public.tulearn_parent_invites%rowtype;
   link public.tulearn_parent_student_links%rowtype;
+  confirmed_email text;
 begin
+  -- Account deletion takes the account lock before closing invitations.
+  select lower(btrim(u.email)) into confirmed_email from auth.users u
+  where u.id = p_parent_id and u.email_confirmed_at is not null
+  for share;
+  if nullif(confirmed_email, '') is null then
+    return null;
+  end if;
   select * into invite from public.tulearn_parent_invites i
   where i.ws_id = p_ws_id and i.token_hash = p_token_hash and not i.learn_access
   for update;
-  if not found or not exists (
-    select 1 from auth.users u
-    where u.id = p_parent_id and u.email_confirmed_at is not null
-      and lower(btrim(u.email)) = lower(btrim(invite.parent_email))
+  if not found or confirmed_email is distinct from lower(btrim(invite.parent_email)) or exists (
+    select 1 from public.workspace_user_linked_users a
+    where a.ws_id = p_ws_id and a.virtual_user_id = invite.student_workspace_user_id
+      and a.platform_user_id = p_parent_id
   ) then
     return null;
   end if;
