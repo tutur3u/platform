@@ -108,8 +108,8 @@ export function TaskDetailPage({
   if (leaving && subtasks.busy) setLeaving(false);
   const close = () => {
     // Leaving would stop a change halfway.
-    if (subtasks.busy || detail.comments.adding) return;
-    if (subtasks.title.trim() || detail.comments.draft.trim()) setLeaving(true);
+    if (subtasks.busy || detail.comments.busy) return;
+    if (subtasks.title.trim() || detail.comments.unsaved) setLeaving(true);
     else onClose();
   };
   const closeRef = useRef(close);

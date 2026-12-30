@@ -165,3 +165,108 @@ test('nothing more is sent once another account is here', async () => {
   expect(server.writes).toHaveLength(1);
   expect(screen.queryByText('Looks good')).toBeNull();
 });
+
+describe('changing and deleting', () => {
+  const save = () =>
+    fireEvent.press(screen.getByTestId('task-comment-edit-save-c-1'));
+  const PATH = '/api/v1/workspaces/mine/tasks/t-1/comments/c-1';
+
+  async function mine() {
+    const server = new TasksServer();
+    server.comments.push({ id: 'c-1', task: 't-1', body: 'Mine', by: ME });
+    server.comments.push({ id: 'c-2', task: 't-1', body: 'Theirs', by: 'u-9' });
+    const app = await open(server);
+    await ready();
+    return app;
+  }
+  async function change(text: string) {
+    await fireEvent.press(screen.getByTestId('task-comment-edit-c-1'));
+    await fireEvent.changeText(
+      screen.getByTestId('task-comment-edit-input-c-1'),
+      text
+    );
+  }
+  async function remove() {
+    await fireEvent.press(screen.getByTestId('task-comment-delete-c-1'));
+    await fireEvent.press(screen.getByText('Delete'));
+  }
+
+  test('is offered for the person’s own comments only', async () => {
+    await mine();
+    expect(screen.getByTestId('task-comment-edit-c-1')).toBeOnTheScreen();
+    expect(screen.queryByTestId('task-comment-edit-c-2')).toBeNull();
+    expect(screen.queryByTestId('task-comment-delete-c-2')).toBeNull();
+  });
+
+  test('a changed comment is saved and shown', async () => {
+    const { server } = await mine();
+    await change('Better');
+    await save();
+    expect(await screen.findByText('Better')).toBeOnTheScreen();
+    expect(server.writes).toEqual([
+      { method: 'PATCH', path: PATH, body: { body: 'Better' } },
+    ]);
+  });
+
+  test('text from another device is replaced only by a second try', async () => {
+    const { server } = await mine();
+    await change('Better');
+    server.comments[0]!.body = 'From the laptop';
+    await save();
+    expect(await screen.findByText(/changed elsewhere/)).toBeOnTheScreen();
+    expect(server.writes).toEqual([]);
+    await save();
+    expect(await screen.findByText('Better')).toBeOnTheScreen();
+    expect(server.comments[0]!.body).toBe('Better');
+  });
+
+  test('a lost answer to a change that was made is no failure', async () => {
+    const { server } = await mine();
+    server.rule = loseAnswer('PATCH');
+    await change('Better');
+    await save();
+    expect(await screen.findByText('Better')).toBeOnTheScreen();
+    expect(server.writes).toHaveLength(1);
+  });
+
+  test('a refused change keeps its text, also below the form', async () => {
+    const { server } = await mine();
+    server.rule = refuse('PATCH', 403);
+    await change('Better');
+    await save();
+    expect(await screen.findByText(/^Not saved\./)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('task-detail-edit'));
+    await screen.findByTestId('task-form-title');
+    await act(async () => void goBack());
+    const input = await screen.findByTestId('task-comment-edit-input-c-1');
+    expect(input.props.value).toBe('Better');
+  });
+
+  test('a deleted comment goes away', async () => {
+    const { server } = await mine();
+    await remove();
+    await waitFor(() => expect(screen.queryByText('Mine')).toBeNull());
+    expect(server.comments.map(({ id }) => id)).toEqual(['c-2']);
+  });
+
+  test.each(['lost answer', 'deleted elsewhere'])(
+    'one that is gone counts as deleted (%s)',
+    async (what) => {
+      const { server } = await mine();
+      if (what === 'lost answer') server.rule = loseAnswer('DELETE');
+      else server.comments.shift();
+      await remove();
+      await waitFor(() => expect(screen.queryByText('Mine')).toBeNull());
+      expect(screen.queryByText(/^Not saved\./)).toBeNull();
+      expect(server.writes).toHaveLength(1);
+    }
+  );
+
+  test('a refused delete says so and keeps the comment', async () => {
+    const { server } = await mine();
+    server.rule = refuse('DELETE', 403);
+    await remove();
+    expect(await screen.findByText(/^Not saved\./)).toBeOnTheScreen();
+    expect(screen.getByText('Mine')).toBeOnTheScreen();
+  });
+});

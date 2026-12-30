@@ -50,6 +50,16 @@ export interface TaskCommentsSectionProps {
   /** The new comment's text, for a page that keeps it while it is closed. */
   initialDraft?: string;
   onDraftChange?: (draft: string) => void;
+  /** The same for a changed comment. */
+  initialEdit?: CommentEdit | null;
+  onEditChange?: (edit: CommentEdit | null) => void;
+}
+
+export interface CommentEdit {
+  readonly id: string;
+  /** What the comment said when the change began. */
+  readonly baseline: string;
+  readonly draft: string;
 }
 
 /**
@@ -82,6 +92,8 @@ function TaskCommentsSectionInner({
   onUnsavedChange,
   initialDraft = '',
   onDraftChange,
+  initialEdit = null,
+  onEditChange,
 }: TaskCommentsSectionProps) {
   const theme = useTheme();
   const m = getMessages(locale);
@@ -89,9 +101,13 @@ function TaskCommentsSectionInner({
   const [newDraft, setNewDraft] = useState(initialDraft);
   const [composerError, setComposerError] = useState<string | null>(null);
 
-  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
-  const [editDraft, setEditDraft] = useState('');
-  const [editingBaselineBody, setEditingBaselineBody] = useState('');
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(
+    initialEdit?.id ?? null
+  );
+  const [editDraft, setEditDraft] = useState(initialEdit?.draft ?? '');
+  const [editingBaselineBody, setEditingBaselineBody] = useState(
+    initialEdit?.baseline ?? ''
+  );
   const [editError, setEditError] = useState<string | null>(null);
 
   const [pendingDelete, setPendingDelete] = useState<TaskComment | null>(null);
@@ -169,6 +185,20 @@ function TaskCommentsSectionInner({
   useEffect(() => {
     onUnsavedChange?.(hasUnsaved);
   }, [hasUnsaved, onUnsavedChange]);
+
+  const latestEditChange = useRef(onEditChange);
+  latestEditChange.current = onEditChange;
+  useEffect(() => {
+    latestEditChange.current?.(
+      editingCommentId === null
+        ? null
+        : {
+            id: editingCommentId,
+            baseline: editingBaselineBody,
+            draft: editDraft,
+          }
+    );
+  }, [editingCommentId, editingBaselineBody, editDraft]);
 
   useEffect(() => {
     if (

@@ -4,6 +4,7 @@ import {
   type TaskFailure,
   type TaskService,
 } from '../data/task-api';
+import type { CommentEdit } from '../features/boards/TaskCommentsSection';
 import { Store } from './store';
 
 export interface CommentsState {
@@ -20,8 +21,11 @@ const failureOf = (error: unknown): TaskFailure =>
 export class CommentsController extends Store<CommentsState> {
   /** What is typed and not sent, also while another page is above the task. */
   draft = '';
-  /** A comment is on its way. */
-  adding = false;
+  /** A changed comment that is not saved, kept in the same way. */
+  edit: CommentEdit | null = null;
+  /** A change is on its way. */
+  busy = false;
+
   private run = 0;
   /** A comment without an answer, and the ones that were there before it. */
   private unanswered: { body: string; before: ReadonlySet<string> } | null =
@@ -33,7 +37,7 @@ export class CommentsController extends Store<CommentsState> {
       readonly id: string;
       readonly workspaceId: string;
     },
-    private readonly userId: string,
+    readonly userId: string,
     private readonly signal: AbortSignal,
     private readonly onSessionEnded: () => void
   ) {
@@ -66,13 +70,9 @@ export class CommentsController extends Store<CommentsState> {
    * Adds a comment; null once it is there. After a lost answer the comments are
    * read before the same text is sent again.
    */
-  readonly add = async (body: string): Promise<TaskFailure | null> => {
-    if (this.adding || this.signal.aborted) return 'stopped';
-    this.adding = true;
-    try {
-      if (this.unanswered?.body === body && (await this.hasArrived())) {
-        return null;
-      }
+  readonly add = (body: string): Promise<TaskFailure | null> =>
+    this.change(async () => {
+      if (this.unanswered?.body === body && (await this.hasArrived())) return;
       const { comments } = this.getSnapshot();
       const before = new Set(comments?.map(({ id }) => id));
       const { id, workspaceId } = this.task;
@@ -81,29 +81,91 @@ export class CommentsController extends Store<CommentsState> {
       } catch (error) {
         if (failureOf(error) !== 'unconfirmed') throw error;
         this.unanswered = { body, before };
-        if (await this.hasArrived().catch(() => false)) return null;
+        if (await this.hasArrived().catch(() => false)) return;
         throw error;
       }
       this.unanswered = null;
       await this.load();
-      return null;
+    });
+
+  /**
+   * Changes a comment. If it says something else by now than on this screen,
+   * the new text is shown first, and only another try replaces it.
+   */
+  readonly save = (
+    commentId: string,
+    body: string
+  ): Promise<TaskFailure | 'changed' | null> =>
+    this.change<'changed'>(async () => {
+      const shown = this.find(commentId)?.body;
+      await this.refresh();
+      const now = this.find(commentId);
+      if (!now) throw new TaskError('gone');
+      if (now.body === body) return;
+      if (now.body !== shown) return 'changed';
+      const { id, workspaceId } = this.task;
+      await this.service
+        .editComment(workspaceId, id, commentId, body, this.signal)
+        .catch(async (error: unknown) => {
+          if (failureOf(error) !== 'unconfirmed') throw error;
+          await this.refresh().catch(() => undefined);
+          if (this.find(commentId)?.body !== body) throw error;
+        });
+      await this.load();
+    });
+
+  /** Deletes a comment. One that is not there any more counts as deleted. */
+  readonly remove = (commentId: string): Promise<TaskFailure | null> =>
+    this.change(async () => {
+      const { id, workspaceId } = this.task;
+      await this.service
+        .deleteComment(workspaceId, id, commentId, this.signal)
+        .catch(async (error: unknown) => {
+          const failure = failureOf(error);
+          if (failure !== 'unconfirmed' && failure !== 'gone') throw error;
+          const read = await this.refresh().then(
+            () => true,
+            () => false
+          );
+          if (!read || this.find(commentId)) throw error;
+        });
+      await this.load();
+    });
+
+  /** Something is typed that leaving would lose. */
+  get unsaved(): boolean {
+    const { draft, edit } = this;
+    return (
+      draft.trim() !== '' || (edit !== null && edit.draft !== edit.baseline)
+    );
+  }
+
+  private find(id: string) {
+    return this.getSnapshot().comments?.find((comment) => comment.id === id);
+  }
+
+  /** One change at a time. Null once it is made. */
+  private async change<T = never>(
+    action: () => Promise<T | void>
+  ): Promise<TaskFailure | T | null> {
+    if (this.busy || this.signal.aborted) return 'stopped';
+    this.busy = true;
+    try {
+      const outcome = (await action()) as T | undefined;
+      return outcome ?? null;
     } catch (error) {
       const failure = failureOf(error);
       this.endSession(failure);
       return failure;
     } finally {
-      this.adding = false;
+      this.busy = false;
     }
-  };
+  }
 
   private async hasArrived(): Promise<boolean> {
     const { unanswered } = this;
     if (!unanswered) return false;
-    const run = ++this.run;
-    const comments = await this.read();
-    if (run === this.run) {
-      this.patch({ load: 'ready', failure: null, comments });
-    }
+    const comments = await this.refresh();
     const { body, before } = unanswered;
     const arrived = comments.some(
       (comment) =>
@@ -113,6 +175,15 @@ export class CommentsController extends Store<CommentsState> {
     );
     if (arrived) this.unanswered = null;
     return arrived;
+  }
+
+  private async refresh(): Promise<TaskComments> {
+    const run = ++this.run;
+    const comments = await this.read();
+    if (run === this.run) {
+      this.patch({ load: 'ready', failure: null, comments });
+    }
+    return comments;
   }
 
   private read(): Promise<TaskComments> {

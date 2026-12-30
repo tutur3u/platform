@@ -1,9 +1,29 @@
 import React, { useSyncExternalStore } from 'react';
 import { Linking } from 'react-native';
 import { TaskCommentsSection } from '../../features/boards/TaskCommentsSection';
+import type { TaskFailure } from '../../data/task-api';
+import type { TaskHistoryActionResult } from '../../features/boards/taskHistoryTypes';
 import { getMessages, type Locale } from '../../l10n';
 import type { TaskDetailController } from '../../state/task-detail-controller';
 import { taskProblem, taskReason } from '../taskMessages';
+
+/** What the section is told about a change. */
+function answer(
+  problem: TaskFailure | 'changed' | null,
+  locale: Locale,
+  unconfirmed?: string
+): TaskHistoryActionResult {
+  if (!problem) return { ok: true };
+  return {
+    ok: false,
+    reason: 'other',
+    message:
+      problem === 'changed'
+        ? getMessages(locale).taskCommentChanged
+        : (problem === 'unconfirmed' && unconfirmed) ||
+          taskProblem(problem, locale),
+  };
+}
 
 /** The comments below an open task. */
 export function Comments({
@@ -37,27 +57,32 @@ export function Comments({
         failure && comments && !offline ? taskReason(failure, locale) : null
       }
       comments={comments ?? []}
-      currentUserId={null}
+      currentUserId={controller.userId}
       canAddComment
-      canEditComment={false}
-      canDeleteComment={false}
+      canEditComment
+      canDeleteComment
       locale={locale}
       initialDraft={controller.draft}
       onDraftChange={(draft) => {
         controller.draft = draft;
       }}
-      onAddComment={async (body) => {
-        const problem = await controller.add(body);
-        if (!problem) return { ok: true };
-        return {
-          ok: false,
-          reason: 'other',
-          message:
-            problem === 'unconfirmed'
-              ? getMessages(locale).taskCommentUnconfirmed
-              : taskProblem(problem, locale),
-        };
+      initialEdit={controller.edit}
+      onEditChange={(edit) => {
+        controller.edit = edit;
       }}
+      onAddComment={async (body) =>
+        answer(
+          await controller.add(body),
+          locale,
+          getMessages(locale).taskCommentUnconfirmed
+        )
+      }
+      onEditComment={async (id, body) =>
+        answer(await controller.save(id, body), locale)
+      }
+      onDeleteComment={async (id) =>
+        answer(await controller.remove(id), locale)
+      }
       onOpenLink={(url) => void Linking.openURL(url).catch(() => undefined)}
       onRetry={() => void controller.load()}
     />

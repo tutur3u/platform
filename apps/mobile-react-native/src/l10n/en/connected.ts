@@ -89,6 +89,8 @@ export const enConnected = {
     'This description has formatting. Change it on tuturuuu.com.',
   taskCommentUnconfirmed:
     'The server did not confirm your comment. Try again. If it is there by then, it is not sent twice.',
+  taskCommentChanged:
+    'This comment was changed elsewhere and now shows the new text. Save again to replace it with yours.',
   taskMovedElsewhere: 'Not moved. Someone else moved this task first.',
   taskListClosed: 'Not moved. This list no longer accepts tasks.',
   taskSavingWait: 'Saving. One moment.',

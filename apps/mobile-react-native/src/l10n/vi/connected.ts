@@ -93,6 +93,8 @@ export const viConnected = {
     'Mô tả này có định dạng. Hãy chỉnh sửa trên tuturuuu.com.',
   taskCommentUnconfirmed:
     'Máy chủ chưa xác nhận bình luận của bạn. Hãy thử lại. Nếu bình luận đã có thì sẽ không được gửi hai lần.',
+  taskCommentChanged:
+    'Bình luận này đã được sửa ở nơi khác và hiện nội dung mới. Lưu lại để thay bằng nội dung của bạn.',
   taskMovedElsewhere: 'Chưa chuyển. Người khác đã chuyển công việc này trước.',
   taskListClosed: 'Chưa chuyển. Danh sách này không còn nhận công việc.',
   taskSavingWait: 'Đang lưu. Chờ một chút.',

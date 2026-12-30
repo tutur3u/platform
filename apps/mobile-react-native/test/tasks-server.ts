@@ -110,7 +110,10 @@ export class TasksServer extends FakeBackend {
       .map(({ path, init }) => ({
         method: String(init.method),
         path,
-        body: JSON.parse(String(init.body)) as Record<string, unknown>,
+        body: (init.body ? JSON.parse(String(init.body)) : {}) as Record<
+          string,
+          unknown
+        >,
       }));
   }
 
@@ -165,6 +168,8 @@ export class TasksServer extends FakeBackend {
     if (commented) {
       return this.commentsOf(commented, method, body, searchParams);
     }
+    const comment = /^tasks\/[^/]+\/comments\/([^/]+)$/.exec(rest)?.[1];
+    if (comment) return this.changeComment(comment, method, body);
     const family = /^tasks\/([^/]+)\/relationships$/.exec(rest)?.[1];
     if (family) return this.relationships(String(ws), family, method, body);
     const task = this.tasks.get(/^tasks\/([^/]+)$/.exec(rest)?.[1] ?? '');
@@ -198,6 +203,20 @@ export class TasksServer extends FakeBackend {
       comments: rows.slice(from, end).map(row),
       nextCursor: end < rows.length ? String(end) : null,
     });
+  }
+
+  private changeComment(
+    id: string,
+    method: string,
+    body: Record<string, unknown>
+  ): FakeResponse {
+    const index = this.comments.findIndex((comment) => comment.id === id);
+    const comment = this.comments[index];
+    if (!comment) return json({ error: 'x' }, 404);
+    if (comment.by !== ME) return json({ error: 'x' }, 403);
+    if (method === 'DELETE') this.comments.splice(index, 1);
+    else comment.body = String(body.body);
+    return json({ success: true });
   }
 
   /** What a person may do who is only a guest. */
