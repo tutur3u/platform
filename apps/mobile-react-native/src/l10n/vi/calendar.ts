@@ -116,4 +116,19 @@ export const viCalendar = {
   calendarGuestLimit: 'Đã đạt giới hạn lời mời',
   calendarGuestUnavailable: 'Thông tin khách mời chưa khả dụng',
   calendarGuestFailed: 'Không thể hoàn tất yêu cầu',
+  calendarUntitledEvent: '(Không có tiêu đề)',
+  calendarEncryptedEvent: 'Sự kiện đã mã hóa',
+  calendarEncryptedNotice: 'Nội dung sự kiện này được mã hóa và không mở được.',
+  calendarSomeUnread: 'Một số sự kiện không đọc được nên không hiện ở đây.',
+  calendarSourceGoogle: 'Google Calendar',
+  calendarSourceOutlook: 'Outlook',
+  calendarSourceOther: 'Lịch đã kết nối',
+  calendarLastSync: 'Lịch đã kết nối cập nhật lần cuối: {time}',
+  calendarLastSyncUnknown:
+    'Không rõ lịch đã kết nối được cập nhật lần cuối khi nào.',
+  calendarAllShown:
+    'Chưa kiểm tra được bạn đã tắt lịch nào nên tất cả đều được hiện.',
+  calendarNoPermission:
+    'Bạn cần quyền quản lý lịch của không gian làm việc này. Hãy hỏi quản trị viên.',
+  calendarNotRefreshed: 'Chưa làm mới được. {reason}',
 } as const satisfies Record<keyof typeof enCalendar, string>;

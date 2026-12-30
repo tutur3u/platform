@@ -114,4 +114,21 @@ export const enCalendar = {
   calendarGuestLimit: 'The invitation limit was reached',
   calendarGuestUnavailable: 'Guest information is unavailable',
   calendarGuestFailed: 'Could not complete the request',
+  calendarUntitledEvent: '(No title)',
+  calendarEncryptedEvent: 'Encrypted event',
+  calendarEncryptedNotice:
+    'The text of this event is encrypted and could not be opened.',
+  calendarSomeUnread:
+    'Some events could not be read, so they are missing here.',
+  calendarSourceGoogle: 'Google Calendar',
+  calendarSourceOutlook: 'Outlook',
+  calendarSourceOther: 'Connected calendar',
+  calendarLastSync: 'Connected calendars last updated: {time}',
+  calendarLastSyncUnknown:
+    'It is not known when connected calendars were last updated.',
+  calendarAllShown:
+    'Could not check which calendars you turned off, so all of them are shown.',
+  calendarNoPermission:
+    'You need permission to manage the calendar of this workspace. Ask one of its admins.',
+  calendarNotRefreshed: 'Could not refresh. {reason}',
 } as const;

@@ -13,7 +13,7 @@ A production build takes `MOBILE_BUILD_NAME` and `MOBILE_BUILD_NUMBER` from the
 release ledger, and these public values, which must equal the reviewed ones in
 `distribution/identity.json`: `NEXT_PUBLIC_SUPABASE_URL`,
 `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `API_BASE_URL`, `TURNSTILE_SITE_KEY` and
-`TURNSTILE_BASE_URL`. `TASKS_BASE_URL` is optional.
+`TURNSTILE_BASE_URL`. `TASKS_BASE_URL` and `CALENDAR_BASE_URL` are optional.
 
 ## Checks and internal builds
 
@@ -121,6 +121,29 @@ there.
   leaves out tasks due more than about a week ahead, and a team's tasks without
   an assignee. If the list lacks the task, the app says why, or that a task or a
   later due date the server never confirmed may have been saved.
+
+## Reading the calendar
+
+`src/data/calendar-api.ts` reads from the Calendar app on `CALENDAR_BASE_URL`.
+Preferences for the time zone and the first day of the week come from the
+platform origin.
+
+- Single events and events of connected calendars come from `calendar/events`.
+  The dates of Tuturuuu's own repeating events come expanded from
+  `calendar/series`. The app never works out a repeat rule itself.
+- Events of a connected calendar say which one. They are copies on the server, and
+  reading them again does not fetch from Google or Outlook. The screens say when
+  the server last copied them, or that this is not known.
+- The server also sends the events of calendars the person switched off. The app
+  leaves them out by the same rule as the website (`isCalendarOn`).
+- Events are kept in memory by month, for one account and workspace. Only the
+  months on screen, with a week on each side, are read.
+- A failed or empty answer leaves the events on screen. An event is taken away
+  when the server says that this one is gone, or that the person has no access.
+- Text that arrives still encrypted is never shown. The event keeps its time and
+  says that its text could not be opened.
+- `calendarOf` keeps what was read with the access of one account in one
+  workspace, so a change of either starts from nothing.
 
 ## Data of the Flutter app
 
