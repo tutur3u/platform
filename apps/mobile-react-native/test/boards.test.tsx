@@ -161,15 +161,25 @@ describe('reading', () => {
     expect(screen.queryByTestId('move-task-to-l-shut')).toBeNull();
   });
 
-  test('who may only look is offered no move', async () => {
+  test('who may only look is offered no change', async () => {
     const server = twoTasks();
     server.permission = 'view';
+    server.add('c-1', { name: 'Part', list_id: 'l-doing' });
+    server.parents.set('c-1', 't-1');
     await openBoard(server);
     expect(screen.getByText('Plan')).toBeOnTheScreen();
     expect(screen.queryByTestId('board-task-move-t-1')).toBeNull();
     await press('board-task-t-1');
     expect(await screen.findByText('No comments yet')).toBeOnTheScreen();
     expect(screen.queryByTestId('task-comment-input')).toBeNull();
+    expect(await screen.findByTestId('subtask-open-c-1')).toBeOnTheScreen();
+    for (const id of ['task-detail-edit', 'subtask-add', 'subtask-toggle-c-1'])
+      expect(screen.queryByTestId(id)).toBeNull();
+    // The same holds for a subtask opened from there.
+    await press('subtask-open-c-1');
+    expect(await screen.findByText('No subtasks')).toBeOnTheScreen();
+    for (const id of ['task-detail-edit', 'subtask-add'])
+      expect(screen.queryByTestId(id)).toBeNull();
   });
 });
 

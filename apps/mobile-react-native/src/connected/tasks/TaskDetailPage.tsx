@@ -51,7 +51,7 @@ const nothing = () => {};
 
 /** The subtasks as the screen takes them, once they were read. */
 function toSubtasks(
-  { subtasks }: TaskDetailController,
+  { subtasks, viewOnly }: TaskDetailController,
   { family, title, busy }: SubtasksState,
   task: TaskDetail
 ): SubtaskDetail | undefined {
@@ -59,19 +59,21 @@ function toSubtasks(
     (family && {
       ...family,
       taskId: task.id,
-      canEdit: () => true,
+      canEdit: () => !viewOnly,
       canDetach: false,
       onChange: async (change) => {
         if (change.action === 'complete') {
           await subtasks.complete(change.childId, change.completed);
         }
       },
-      create: {
-        title,
-        busy,
-        onChangeTitle: subtasks.type,
-        onSubmit: () => void subtasks.add(task),
-      },
+      create: viewOnly
+        ? undefined
+        : {
+            title,
+            busy,
+            onChangeTitle: subtasks.type,
+            onSubmit: () => void subtasks.add(task),
+          },
     }) ??
     undefined
   );
@@ -162,7 +164,11 @@ export function TaskDetailPage({
         comments={<Comments detail={detail} locale={locale} />}
         editsInForm
         // The form takes open tasks only.
-        onEdit={task && !task.completed ? () => leave(onEdit) : undefined}
+        onEdit={
+          task && !task.completed && !detail.viewOnly
+            ? () => leave(onEdit)
+            : undefined
+        }
         onChangeTitle={nothing}
         onChangeDescription={nothing}
         onChangeList={nothing}
