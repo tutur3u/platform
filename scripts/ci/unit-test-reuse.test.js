@@ -5,46 +5,27 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { client } = require('./unit-test-github');
-const {
-  assertGoodVerdict,
-  assertNotStopped,
-  lookBack,
-  storedResults,
-} = require('./unit-test-lookup');
-const { machines, missing } = require('./unit-test-plan');
+const { machines } = require('./unit-test-plan');
 const { publish } = require('./unit-test-publish');
+const {
+  apis,
+  cite,
+  commit,
+  entry,
+  github,
+  history,
+  key,
+  now,
+  one,
+  only,
+  publicKey,
+  result,
+  sealed,
+  two,
+} = require('./unit-test-reuse-test-helper');
 const { prepare, roleOf } = require('./unit-test-shard');
-const { lifetimeMs, open, seal } = require('./unit-test-store');
+const { lifetimeMs, open } = require('./unit-test-store');
 const { joinCandidates, joinEvidence, watch } = require('./unit-test-watch');
-
-const pair = generateKeyPairSync('ed25519');
-const key = pair.privateKey.export({ format: 'pem', type: 'pkcs8' });
-const publicKey = pair.publicKey.export({ format: 'pem', type: 'spki' });
-const now = Date.parse('2026-01-02T00:00:00Z');
-const commit = 'c'.repeat(40);
-const one = '1'.repeat(64);
-const two = '2'.repeat(64);
-const cite = 'packages/cite';
-const result = (digest = one, files = { 'clover.xml': '<x/>' }) => ({
-  task: 'test',
-  part: '1/1',
-  digest,
-  files,
-});
-const sealed = (changes = {}) =>
-  Buffer.from(
-    seal({
-      run: 50,
-      commit,
-      good: true,
-      reason: '',
-      results: { [cite]: result() },
-      key,
-      now,
-      ...changes,
-    })
-  );
 
 test('results need the right key, kind and age', () => {
   const read = (data, at = now, reader = publicKey) => open(data, reader, at);
@@ -73,179 +54,6 @@ test('only known coverage files and task names can be signed', () => {
     ['scripts/ci', result()],
   ])
     assert.throws(() => sealed({ results: { [dir]: bad } }), /Invalid|Missing/);
-});
-
-const entry = (id, changes = {}) => ({
-  id,
-  name: 'unit-test-results',
-  expired: false,
-  created_at: new Date(now).toISOString(),
-  workflow_run: {
-    id,
-    head_branch: 'main',
-    head_sha: commit,
-    repository_id: 1,
-    head_repository_id: 1,
-  },
-  ...changes,
-});
-const github = ({
-  stops = [],
-  results = [entry(50)],
-  finished = 50,
-  data,
-}) => ({
-  mainArtifacts: async (name) => ({
-    own: name === 'unit-test-stop' ? stops : results,
-    all: [],
-    complete: true,
-  }),
-  newestFinishedRun: async () => (finished ? { id: finished } : undefined),
-  download: async () => data ?? sealed(),
-});
-
-test('a pull request needs the newest verdict of main to be good', async () => {
-  const read = async (options) => {
-    const reader = { github: github(options), publicKey, now };
-    await assertNotStopped(reader.github);
-    await assertGoodVerdict(reader);
-  };
-  await read({});
-  // A newer run may already have signed while its last job still runs.
-  await read({ finished: 49 });
-  for (const [options, message] of [
-    [{ finished: 51 }, /left no verdict/],
-    [{ finished: 0 }, /No finished run/],
-    [{ results: [] }, /left no verdict/],
-    [{ stops: [entry(40)] }, /stopped/],
-    [{ data: sealed({ good: false, reason: 'x', results: {} }) }, /Watcher: x/],
-    [{ data: sealed({ run: 49 }) }, /another run/],
-    [{ data: sealed({ commit: 'd'.repeat(40) }) }, /another run/],
-    [{ data: sealed({ now: now - lifetimeMs }) }, /Expired/],
-  ])
-    await assert.rejects(read(options), message);
-});
-
-const apis = 'packages/apis';
-const hour = 60 * 60 * 1000;
-// Signed files of several runs, newest first: [run, age in hours, changes].
-function history(...runs) {
-  const files = new Map(
-    runs.map(([run, age, changes]) => [
-      run,
-      sealed({ run, now: now - age * hour, ...changes }),
-    ])
-  );
-  const opened = [];
-  return {
-    ...github({
-      results: runs.map(([run, age]) =>
-        entry(run, { created_at: new Date(now - age * hour).toISOString() })
-      ),
-    }),
-    opened,
-    download: async ({ id }) => {
-      opened.push(id);
-      return files.get(id);
-    },
-  };
-}
-const only = (dir, digest) => ({ results: { [dir]: result(digest) } });
-const digests = new Map([
-  [cite, { name: 'cite', digest: one }],
-  [apis, { name: 'apis', digest: one }],
-]);
-const toRecord = (source, at = now) =>
-  missing({ digests, github: source, publicKey, now: at, log: () => {} });
-
-test('an earlier result keeps its run, commit and age', async () => {
-  const source = history([50, 1, only(cite)], [40, 23, only(apis)]);
-  const files = await storedResults({ github: source, publicKey, now });
-  assert.deepEqual(
-    files.map(({ content }) => [content.run, content.expires - now]),
-    [
-      ['50', 23 * hour],
-      ['40', hour],
-    ]
-  );
-  assert.deepEqual(await toRecord(source), []);
-  // One hour later the older one is gone, and main records it again.
-  assert.deepEqual(await toRecord(source, now + hour), [apis]);
-});
-
-test('main records everything whose signed result cannot be read', async () => {
-  const both = { results: { [cite]: result(), [apis]: result() } };
-  assert.deepEqual(await toRecord(history([50, 1, both])), []);
-  const good = history([50, 1, both]);
-  const other = generateKeyPairSync('ed25519').privateKey;
-  const foreign = { ...both, key: other };
-  for (const [name, source] of Object.entries({
-    none: history(),
-    stopped: {
-      ...good,
-      mainArtifacts: async (kind) =>
-        kind === 'unit-test-stop'
-          ? { own: [entry(45)], complete: true }
-          : good.mainArtifacts(kind),
-    },
-    unreachable: {
-      ...good,
-      mainArtifacts: async () => Promise.reject(new Error('503')),
-    },
-    'one damaged file': {
-      ...good,
-      download: async () => Buffer.from('damaged'),
-    },
-    'signed by another key': history([50, 1, foreign]),
-    'from another run': { ...good, download: async () => sealed({ run: 7 }) },
-  }))
-    assert.deepEqual(await toRecord(source), [cite, apis], name);
-});
-
-test('nothing from before a stopped run is used after the stop', async () => {
-  const mark = { good: false, reason: 'x', results: {} };
-  const source = history(
-    [50, 1, only(cite)],
-    [45, 2, mark],
-    [40, 3, only(apis)]
-  );
-  assert.deepEqual(await toRecord(source), [apis]);
-  assert.deepEqual(source.opened, [50, 45]);
-});
-
-test('the newest result counts, and only a few files are opened', async () => {
-  // Main moved on and back: the older result fits again but is not used.
-  const moved = history([50, 1, only(cite, two)], [40, 2, only(cite)]);
-  assert.deepEqual(await toRecord(moved), [cite, apis]);
-  const many = Array.from({ length: lookBack }, (_, i) => [
-    90 - i,
-    1,
-    only(cite),
-  ]);
-  const long = history(...many, [10, 2, only(apis)]);
-  assert.deepEqual(await toRecord(long), [apis]);
-  assert.equal(long.opened.length, lookBack);
-});
-
-test('artifacts of forks and other branches are ignored', async () => {
-  const run = entry(1).workflow_run;
-  const artifacts = [
-    entry(50),
-    entry(60, { workflow_run: { ...run, id: 60, head_repository_id: 2 } }),
-    entry(61, { workflow_run: { ...run, id: 61, head_branch: 'feat/x' } }),
-    entry(62, { expired: true }),
-    entry(63, { name: 'unit-test-results-x' }),
-  ];
-  const send = async () =>
-    new Response(JSON.stringify({ artifacts, total_count: 200 }));
-  const list = await client('token', send).mainArtifacts('unit-test-results');
-  assert.deepEqual(
-    list.own.map(({ id }) => id),
-    [50]
-  );
-  assert.equal(list.complete, false);
-  const failing = async () => new Response('', { status: 403 });
-  await assert.rejects(client('t', failing).mainArtifacts('x'), /403/);
 });
 
 const evidence = (code, digest = one, role = 'main') => ({
@@ -309,7 +117,7 @@ test('up to two recording machines share what is missing', () => {
 });
 
 test('every fresh run is compared, also when nothing was recorded', async () => {
-  const source = history([50, 23, only(cite)]);
+  const source = history([[50, 23, only(cite)]]);
   const quiet = { candidate: joinCandidates([]), github: source };
   const passed = await watched(quiet);
   assert.equal(passed.good, true);
@@ -379,9 +187,9 @@ test('only the first attempt of a push to main signs', (t) => {
   for (const [value, files] of [
     [{ ...good, results: {} }, ['index.json']],
     [{ ...bad, results: {} }, ['index.json']],
-    [{ ...bad, stop: true, results: {} }, ['index.json', 'results.json']],
+    [{ ...bad, stop: true, results: {} }, ['index.json', 'mark.json']],
   ]) {
-    for (const name of ['index.json', 'results.json'])
+    for (const name of ['index.json', 'mark.json', 'results.json'])
       fs.rmSync(path.join(dir, name), { force: true });
     verdict(value);
     publish({ env, now, dir });

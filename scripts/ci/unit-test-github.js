@@ -58,14 +58,14 @@ function client(token, send = fetch) {
     return { own, all: artifacts, complete: total <= artifacts.length };
   }
 
-  async function newestFinishedRun() {
+  // The Test runs of pushes to main since a time, newest first, at most 100.
+  async function mainRuns(since) {
     const { workflow_runs: runs } = await json(
-      'workflows/turbo-unit-tests.yaml/runs?branch=main&event=push&status=completed&exclude_pull_requests=true&per_page=20'
+      'workflows/turbo-unit-tests.yaml/runs?branch=main&event=push&exclude_pull_requests=true&per_page=100&created=' +
+        encodeURIComponent('>=' + new Date(since).toISOString())
     );
-    // A run that was replaced while it waited never started.
-    return runs
-      .filter(({ conclusion }) => conclusion !== 'cancelled')
-      .sort((a, b) => b.id - a.id)[0];
+    if (!Array.isArray(runs)) throw new Error('Invalid run list');
+    return runs.sort((a, b) => b.id - a.id);
   }
 
   async function download(artifact, member) {
@@ -79,7 +79,7 @@ function client(token, send = fetch) {
       { input: data, maxBuffer: maxBytes + 1024, timeout: 30000 }
     );
   }
-  return { mainArtifacts, newestFinishedRun, download };
+  return { mainArtifacts, mainRuns, download };
 }
 
 module.exports = { client };

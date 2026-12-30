@@ -883,8 +883,16 @@ jobs:
           SNAPSHOT_SIGNING_KEY: ${{ github.event_name != 'merge_group' && secrets.TURBO_SNAPSHOT_SIGNING_KEY || '' }}
           UNIT_TEST_PUBLIC_KEY: ${{ vars.TURBO_UNIT_TEST_PUBLIC_KEY }}
         run: node scripts/ci/unit-test-publish.js
-      # The index comes first: results that the watcher cannot find must not
-      # reach a pull request.
+      # The order matters, because a failed upload ends the job. A run without an
+      # index counts as stopped, so the index must not exist without the mark.
+      # Results that the watcher cannot find must not reach a pull request.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-test-mark
+          path: .turbo/unit-tests/mark.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unit-test-index

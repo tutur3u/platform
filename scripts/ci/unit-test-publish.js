@@ -1,5 +1,6 @@
 // Runs in the signing job. Signs the watcher's verdict without files for every
-// run. Signs the results with their files if this run recorded any.
+// run, the results with their files if this run recorded any, and a mark if it
+// stopped reuse.
 const fs = require('node:fs');
 const path = require('node:path');
 const { maxBytes, open, seal } = require('./unit-test-store');
@@ -42,9 +43,8 @@ function publish({ env, now = Date.now(), dir = work }) {
     ])
   );
   const files = [['index.json', index]];
-  // After a stop an empty file marks that nothing before it counts any more.
-  if (stop || Object.keys(results).length)
-    files.push(['results.json', results]);
+  if (stop) files.push(['mark.json', {}]);
+  if (Object.keys(results).length) files.push(['results.json', results]);
   for (const [name, content] of files) {
     const sealed = seal({ ...common, results: content });
     // Proves that the public key of the readers belongs to this signing key.

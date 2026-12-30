@@ -176,8 +176,10 @@ with a recording of the same run. The code is in `scripts/ci/unit-test-*.js`.
 - Pull requests read results only if the watcher of the newest finished Test run
   on main reported no problem. The log and the summary name the run and commit
   of each result. Everything else means that the tests run.
-- A stopped run leaves a mark in the stored results. Nothing recorded before it
-  is used again, also after the stop is lifted.
+- A stopped run signs the artifact `unit-test-mark`. Every other run signs a
+  verdict, so a finished run without one counts like a mark. Results from before
+  either never count again, also after the stop is lifted. A cancelled run has
+  the same effect, and main then records everything once more.
 - Main, the merge queue, `land/**`, releases, forks and second attempts never
   take a stored result.
 
@@ -187,7 +189,8 @@ stored or read. With `compare`, pull requests still run every test and report
 which results would have been reused and whether one was wrong. With `reuse`,
 they skip those tasks and put back the coverage files.
 
-To switch off, delete `UNIT_TEST_REUSE`. After a stop, find the cause, take the
+To switch off, delete `UNIT_TEST_REUSE`. After a stop, wait until that run has
+finished, find the cause, take the
 workspace off the list or fix its test, and then delete the `unit-test-stop`
 artifacts. GitHub removes them after 90 days, so do not leave one unattended.
 
