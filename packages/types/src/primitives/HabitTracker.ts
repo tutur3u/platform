@@ -283,6 +283,8 @@ export interface HabitTrackerListResponse {
   scope: HabitTrackerScope;
   scopeUserId: string | null;
   viewerUserId: string;
+  /** Whether a habit can be marked as private. Older servers say nothing. */
+  supports_private?: boolean;
 }
 
 export interface HabitTrackerDetailResponse {

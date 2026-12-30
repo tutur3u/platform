@@ -11,6 +11,7 @@ import { getHabitTrackerDetail, listHabitTrackerCards } from './service';
 import { createHabitTracker } from './writes';
 
 type Row = Record<string, unknown>;
+type SupabaseTables = TypedSupabaseClient;
 type Failure = { code: string; message?: string };
 
 /** The tables in memory, with the filters that this code uses. */
@@ -20,6 +21,7 @@ class Query {
   private span: [number, number] = [0, 999];
   private changes?: Row;
   private added?: Row;
+  private broken = false;
 
   constructor(
     private rows: Row[],
@@ -30,7 +32,12 @@ class Query {
     this.tests.push(test);
     return this;
   }
-  select() {
+  select(_columns?: string) {
+    return this;
+  }
+  /** Reads fail too, as from a column that is not there. */
+  failing() {
+    this.broken = true;
     return this;
   }
   update(changes: Row) {
@@ -82,7 +89,9 @@ class Query {
   }
   private run() {
     const writes = this.changes ?? this.added;
-    if (writes && this.failure) return { data: null, error: this.failure };
+    if ((writes || this.broken) && this.failure) {
+      return { data: null, error: this.failure };
+    }
     if (this.added) {
       this.rows.push(this.added);
       return { data: [this.added], error: null };
@@ -335,6 +344,28 @@ describe('private habits', () => {
       { private: true }
     );
     expect(detail.tracker.is_private).toBe(true);
+  });
+});
+
+describe('an empty list', () => {
+  it('says whether a habit can be marked as private', async () => {
+    const list = (tables: SupabaseTables) =>
+      listHabitTrackerCards(tables, 'ws-1', 'me', 'self');
+    const ready = database(habits());
+    expect((await list(ready)).supports_private).toBe(true);
+    const old = {
+      ...ready,
+      from: (table: string) => {
+        const query = new Query([]);
+        const { select } = query;
+        query.select = (columns?: string) =>
+          columns === 'is_private' && table === 'workspace_habit_trackers'
+            ? new Query([], { code: '42703' }).failing()
+            : select.call(query);
+        return query;
+      },
+    } as unknown as SupabaseTables;
+    expect((await list(old)).supports_private).toBe(false);
   });
 });
 
