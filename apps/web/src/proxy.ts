@@ -83,6 +83,7 @@ import { guardApiCostAndCsrf } from './lib/security/api-request-guard';
 import { isVerifiedStaffCliSession } from './lib/staff-cli-session';
 import { expireSupabaseAuthCookies } from './lib/auth/expire-auth-cookies';
 import { proxyPublicPageRequest } from './lib/public-page-proxy';
+import { isDesktopCheckPath } from './lib/native-integrity/desktop-check';
 import { getRuntimePublicEnvValue, WEB_APP_URL } from './lib/web-app-origin';
 import { withWebProxyGuards } from './lib/web-proxy-guards';
 import {
@@ -785,7 +786,8 @@ async function webProxy(req: NextRequest): Promise<NextResponse> {
 
   if (
     req.nextUrl.pathname.startsWith('/api') ||
-    req.nextUrl.pathname === '/native-integrity/turnstile'
+    req.nextUrl.pathname === '/native-integrity/turnstile' ||
+    isDesktopCheckPath(req.nextUrl.pathname)
   ) {
     const versionedAsset = isVersionedExternalProjectAssetDeliveryRequest(
       req.method,
