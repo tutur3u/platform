@@ -181,15 +181,17 @@ function cut(
   const { wallStart } = event;
   if (!wallStart) return null;
   const wallEnd = event.wallEnd ?? wallStart;
+  const startsBefore = compareWallDateTimes(wallStart, first) < 0;
   if (
     compareWallDateTimes(wallStart, end) >= 0 ||
-    compareWallDateTimes(wallEnd, first) < 0
+    // Midnight belongs to the day before it.
+    (startsBefore && compareWallDateTimes(wallEnd, first) <= 0)
   ) {
     return null;
   }
   return {
     ...event,
-    wallStart: compareWallDateTimes(wallStart, first) < 0 ? first : wallStart,
+    wallStart: startsBefore ? first : wallStart,
     wallEnd: compareWallDateTimes(wallEnd, end) > 0 ? end : wallEnd,
   };
 }

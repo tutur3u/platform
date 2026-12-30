@@ -124,7 +124,8 @@ export function calendarEventOverlapsDay(
   const start = projected.wallStart;
   if (start === null) return false;
   const end = projected.wallEnd;
-  if (end === null || compareWallDateTimes(end, start) === 0) {
+  // When clocks go back, an event can end at an earlier wall time.
+  if (end === null || compareWallDateTimes(end, start) <= 0) {
     const dayStart = dayToWallStart(day);
     const nextDayStart = dayToWallStart(addDaysToCalendarDay(day, 1));
     return (
