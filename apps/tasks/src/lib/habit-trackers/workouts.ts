@@ -37,7 +37,7 @@ function factKeysOf(tracker: Pick<HabitTracker, 'input_schema'>) {
  */
 export function workoutValues(
   tracker: Pick<HabitTracker, 'input_schema'>,
-  given: HabitTrackerEntry['values'],
+  given: Record<string, unknown>,
   blocks: HabitTrackerExerciseBlock[]
 ): { values: HabitTrackerEntry['values'] } | { problem: string } {
   const parsed = workoutFactsSchema.safeParse(
