@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { readdirSync, readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const identity = require('./identity.json');
+const { claimedRights, googleScheme } = require('./provider-sign-in');
 
 function appId(flavor) {
   assert(Object.hasOwn(identity.flavors, flavor), 'Unknown flavor');
@@ -18,10 +19,28 @@ function checkEntitlements(entitlements, team, flavor) {
     'com.apple.developer.team-identifier': team,
     'get-task-allow': false,
     'beta-reports-active': true,
+    ...claimedRights(flavor),
   });
   // A store profile allows every group of the team, including other apps'.
   if (Object.hasOwn(entitlements, 'keychain-access-groups'))
     assert.deepEqual(groups, [`${team}.${id}`]);
+}
+
+/**
+ * The rights to put on the compiled app before Xcode exports it, or null when
+ * the flavor claims none. Xcode carries over only rights the app already has,
+ * and an app compiled without signing has none.
+ */
+function rightsToClaim(team, flavor, profile) {
+  const claimed = claimedRights(flavor);
+  if (Object.keys(claimed).length === 0) return null;
+  const rights = {
+    'application-identifier': `${team}.${appId(flavor)}`,
+    'com.apple.developer.team-identifier': team,
+    ...claimed,
+  };
+  checkGranted(rights, profile);
+  return rights;
 }
 
 /** Every signed right must be one the provisioning profile grants. */
@@ -57,11 +76,18 @@ function checkNoNestedApps(app) {
   }
 }
 
-function checkSchemes(found, flavor) {
+function checkSchemes(found, flavor, platform) {
   const id = appId(flavor);
+  const google = identity.flavors[flavor].googleClientIds;
   // The app id and the scheme expo-dev-client derives from the app slug.
   const schemes = [id, 'exp+tuturuuu-mobile'];
   assert(found.includes(id), 'The app scheme is missing');
+  // Android's Google sign-in needs no scheme.
+  if (platform === 'ios' && google) {
+    const scheme = googleScheme(google.ios);
+    assert(found.includes(scheme), 'The Google sign-in scheme is missing');
+    schemes.push(scheme);
+  }
   const extra = found.filter((scheme) => !schemes.includes(scheme));
   assert.deepEqual(extra, [], 'Unexpected URL scheme');
 }
@@ -75,14 +101,20 @@ if (require.main === module) {
     checkGranted(json(entitlements), json(granted));
     checkSchemes(
       json(urlTypes).flatMap((type) => type.CFBundleURLSchemes),
-      flavor
+      flavor,
+      platform
     );
     checkNoNestedApps(app);
+  } else if (platform === 'claim') {
+    const [team, granted] = args;
+    const rights = rightsToClaim(team, flavor, json(granted));
+    if (rights) process.stdout.write(JSON.stringify(rights));
   } else {
     assert.equal(platform, 'android');
     checkSchemes(
       readFileSync(args[0], 'utf8').split(/\s+/).filter(Boolean),
-      flavor
+      flavor,
+      platform
     );
   }
 }
@@ -91,4 +123,5 @@ module.exports = {
   checkGranted,
   checkNoNestedApps,
   checkSchemes,
+  rightsToClaim,
 };

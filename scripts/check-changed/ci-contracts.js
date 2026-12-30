@@ -110,6 +110,13 @@ const CONTRACT_TESTS = [
     ],
   },
   {
+    file: 'scripts/ci/mobile-rn-provider-sign-in.test.js',
+    inputs: [
+      /^apps\/mobile-react-native\/(?:distribution\/|modules\/provider-sign-in\/)/,
+      /^apps\/mobile\/(?:README\.md|ios\/Runner\/GoogleService-Info-production\.plist)$/,
+    ],
+  },
+  {
     file: 'scripts/mobile-account-check/account-check.test.mjs',
     inputs: [
       /^\.github\/workflows\/mobile-account-check\.yaml$/,

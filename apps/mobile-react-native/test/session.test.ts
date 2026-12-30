@@ -4,7 +4,13 @@ import { requiresAccountMfa } from '../src/auth/required-mfa-policy';
 import { boundedFetch, OfflineError } from '../src/data/request';
 import { AppSession } from '../src/state/app-session';
 import { TasksController } from '../src/state/tasks-controller';
-import { apiFor, FakeAuth, FakeBackend, twoWorkspaces } from './fakes';
+import {
+  apiFor,
+  FakeAuth,
+  FakeBackend,
+  FakeIdentity,
+  twoWorkspaces,
+} from './fakes';
 import {
   answer,
   build,
@@ -246,6 +252,8 @@ describe('cold start under required MFA', () => {
       apiBase: 'https://platform.example.test',
       locale: 'en',
       fetch: offline,
+      identity: new FakeIdentity(),
+      revoke: async () => undefined,
     });
     return { ...t, auth };
   };

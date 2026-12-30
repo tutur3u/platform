@@ -4,7 +4,11 @@ import { getLocales } from 'expo-localization';
 import { AppState, Platform, Settings } from 'react-native';
 import { TuturuuuAuthService } from './auth/auth-service';
 import { forgetEarlierInstall, type InstallMarker } from './auth/first-launch';
+import { nativeProviderSignIn } from './auth/native-provider-sign-in';
+import { ProviderAvailability } from './auth/provider-availability';
 import { providerFetch } from './auth/provider-fetch';
+import { NativeProviderIdentity } from './auth/provider-identity';
+import { revokeSession } from './auth/revoke-session';
 import { secureSessionStorage } from './auth/secure-session-storage';
 import {
   disabledSecurityChallenge,
@@ -60,17 +64,31 @@ export function createServices(): ConnectedServices {
     detectSessionInUrl: false,
     fetch: boundedFetch(providerFetch(authUrl, platformFetch)),
   });
+  const identity = new NativeProviderIdentity(nativeProviderSignIn(), {
+    ios: env.googleIosClientId,
+    web: env.googleWebClientId,
+  });
+  const providers = new ProviderAvailability({
+    supported: identity.providers,
+    apiBase: env.apiBaseUrl,
+    platform: Platform.OS === 'ios' ? 'ios' : 'android',
+    fetch: platformFetch,
+  });
   // Timers stop in the background, so refresh only while the app is active.
   AppState.addEventListener('change', (state) => {
-    if (state === 'active') void client.startAutoRefresh();
-    else void client.stopAutoRefresh();
+    if (state === 'active') {
+      void client.startAutoRefresh();
+      providers.resume();
+    } else void client.stopAutoRefresh();
   });
 
   const auth = new TuturuuuAuthService({
     session: new SupabaseSessionBackend(client, storage, STORAGE_KEY),
+    revoke: revokeSession(authUrl, env.supabasePublishableKey, platformFetch),
     apiBase: env.apiBaseUrl,
     locale,
     fetch: platformFetch,
+    identity,
   });
   const session = new AppSession(
     auth,
@@ -86,6 +104,7 @@ export function createServices(): ConnectedServices {
   return {
     auth,
     session,
+    providers,
     challenge: isTurnstileConfigured(env)
       ? new TurnstileChallenge({
           siteKey: env.turnstileSiteKey,
