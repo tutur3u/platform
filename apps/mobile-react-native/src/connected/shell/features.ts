@@ -4,6 +4,7 @@ import type { AppCategoryId } from '../../features/apps/AppListScreen';
 import type { Locale, MessageKey } from '../../l10n';
 import type { Workspace } from '../../logic/workspace';
 import type { IconName } from '../../ui';
+import { CalendarFeature } from '../calendar/CalendarPage';
 import { HabitsFeature } from '../habits/HabitsFeature';
 import { TasksFeature } from '../tasks/TasksFeature';
 
@@ -39,6 +40,13 @@ export const connectedFeatures: readonly ConnectedFeature[] = [
     name: 'navTasks',
     icon: 'checkbox-outline',
     component: TasksFeature,
+    daily: true,
+  },
+  {
+    id: 'calendar',
+    name: 'navCalendar',
+    icon: 'calendar-outline',
+    component: CalendarFeature,
     daily: true,
   },
   {
