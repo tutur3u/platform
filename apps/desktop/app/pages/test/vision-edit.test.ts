@@ -16,6 +16,7 @@ import {
   onBoard,
   placeFor,
   pulled,
+  pulledBy,
   redone,
   stepped,
   undone,
@@ -127,6 +128,32 @@ test('nothing leaves the board, however far it is pulled', () => {
   ] as const) {
     const next = pulled(box, dx, dy, 80 / 60);
     expect(next.w / next.h).toBeCloseTo(80 / 60, 1);
+    expect(onBoard(next)).toEqual(next);
+  }
+});
+
+test('pulled by any corner, the one across from it stays', () => {
+  const box = { x: 400, y: 300, w: 200, h: 100 };
+  const right = box.x + box.w;
+  const down = box.y + box.h;
+  expect(pulledBy('se', box, 30, 20)).toEqual({ ...box, w: 230, h: 120 });
+  expect(pulledBy('nw', box, -30, -20)).toEqual({
+    ...{ x: 370, y: 280, w: 230, h: 120 },
+  });
+  expect(pulledBy('ne', box, 30, -20)).toEqual({
+    ...{ x: 400, y: 280, w: 230, h: 120 },
+  });
+  expect(pulledBy('sw', box, -30, 20)).toEqual({
+    ...{ x: 370, y: 300, w: 230, h: 120 },
+  });
+  for (const [dx, dy] of [
+    [-9_999, -9_999],
+    [9_999, 9_999],
+    [-70, 5],
+  ] as const) {
+    const next = pulledBy('nw', box, dx, dy, 2);
+    expect([next.x + next.w, next.y + next.h]).toEqual([right, down]);
+    expect(next.w / next.h).toBeCloseTo(2, 1);
     expect(onBoard(next)).toEqual(next);
   }
 });

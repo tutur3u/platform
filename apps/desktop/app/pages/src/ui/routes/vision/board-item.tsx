@@ -1,3 +1,4 @@
+import { GripHorizontal } from '@tuturuuu/icons/lucide';
 import {
   type KeyboardEvent,
   type PointerEvent,
@@ -6,7 +7,7 @@ import {
   useState,
 } from 'react';
 import type { Box, Item } from '../../../../../src/shared/vision/board';
-import { onBoard, pulled } from './edit';
+import { type Corner, onBoard, pulledBy } from './edit';
 import { ItemCard, useItemName } from './item-card';
 import type { Look } from './use-view';
 
@@ -32,7 +33,12 @@ const boxOf = ({ x, y, w, h }: Box): Box => ({ x, y, w, h });
 /** A hand that shakes on a click moves nothing. */
 const SHAKE = 3;
 /** In points of the screen, however small the board is drawn. */
-const HANDLE = 16;
+const HANDLE = 12;
+/** So far around it, a handle can still be taken hold of. */
+const REACH = 6;
+const GRIP = { width: 44, height: 18, away: 12 };
+/** The lower right one comes first, as it is what most people pull. */
+const CORNERS: readonly Corner[] = ['se', 'sw', 'ne', 'nw'];
 /** The view sets its scale on the board, so that no item is drawn anew for it. */
 const points = (n: number) => `calc(${n}px / var(--vision-scale, 1))`;
 
@@ -54,7 +60,7 @@ export function BoardItem({
   const nameOf = useItemName();
   const [pull, setPull] = useState<Box>();
   const start = useRef<{
-    how: 'moved' | 'sized';
+    how: 'moved' | Corner;
     pointer: number;
     x: number;
     y: number;
@@ -71,7 +77,7 @@ export function BoardItem({
     [onPull]
   );
 
-  const begin = (how: 'moved' | 'sized') => (event: PointerEvent) => {
+  const begin = (how: 'moved' | Corner) => (event: PointerEvent) => {
     if (event.button !== 0 || start.current) return;
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -99,7 +105,8 @@ export function BoardItem({
     from.box =
       from.how === 'moved'
         ? onBoard({ ...boxOf(item), x: item.x + right, y: item.y + down })
-        : pulled(
+        : pulledBy(
+            from.how,
             item,
             right,
             down,
@@ -115,7 +122,8 @@ export function BoardItem({
     start.current = undefined;
     setPull(undefined);
     onPull(false);
-    if (isKept && from.box) onBox(from.box, from.how);
+    if (isKept && from.box)
+      onBox(from.box, from.how === 'moved' ? 'moved' : 'sized');
   };
   const follow = {
     onPointerMove: move,
@@ -123,55 +131,98 @@ export function BoardItem({
     onPointerCancel: (event: PointerEvent) => end(event, false),
     onLostPointerCapture: (event: PointerEvent) => end(event, false),
   };
+  const where = { left: box.x, top: box.y, width: box.w, height: box.h };
   return (
-    <li
-      className="absolute"
-      style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
-    >
-      <div
-        role="button"
-        tabIndex={0}
-        data-choice=""
-        data-vision-item={item.id}
-        aria-pressed={isChosen}
-        aria-label={`${nameOf(item)}. ${place}`}
-        aria-describedby={help}
-        className="relative size-full touch-none select-none rounded-2xl"
-        onFocus={({ currentTarget }) => {
-          onChoose();
-          onSeen(currentTarget);
-        }}
-        onDoubleClick={onOpen}
-        onKeyDown={onKey}
-        onPointerDown={begin('moved')}
-        {...follow}
-      >
-        <ItemCard item={item} data={data} />
-      </div>
-      {isChosen && (
-        <>
+    <>
+      <li className="group absolute" style={where}>
+        <div
+          role="button"
+          tabIndex={0}
+          data-choice=""
+          data-vision-item={item.id}
+          aria-pressed={isChosen}
+          aria-label={`${nameOf(item)}. ${place}`}
+          aria-describedby={help}
+          className="relative size-full cursor-move touch-none select-none rounded-2xl"
+          onFocus={({ currentTarget }) => {
+            onChoose();
+            onSeen(currentTarget);
+          }}
+          onDoubleClick={onOpen}
+          onKeyDown={onKey}
+          onPointerDown={begin('moved')}
+          {...follow}
+        >
+          <ItemCard item={item} data={data} />
+        </div>
+        {!isChosen && (
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute rounded-3xl border-primary border-solid"
+            className="pointer-events-none absolute rounded-3xl border-foreground/40 border-solid opacity-0 group-hover:opacity-100"
+            style={{ inset: points(-4), borderWidth: points(1) }}
+          />
+        )}
+      </li>
+      {/* Over everything else, so another item never lies on a handle. */}
+      {isChosen && (
+        <li
+          aria-hidden="true"
+          className="pointer-events-none absolute z-10"
+          style={where}
+          // The keyboard stays with the item, so the arrow keys still move it.
+          onMouseDown={(event) => event.preventDefault()}
+        >
+          <span
+            className="absolute rounded-3xl border-primary border-solid"
             style={{ inset: points(-4), borderWidth: points(2) }}
           />
           <span
-            aria-hidden="true"
-            data-vision-handle=""
-            className="absolute touch-none rounded-full border-background border-solid bg-primary"
+            data-vision-handle="move"
+            className="pointer-events-auto absolute left-1/2 flex -translate-x-1/2 cursor-move touch-none items-center justify-center bg-primary text-primary-foreground"
             style={{
-              width: points(HANDLE),
-              height: points(HANDLE),
-              right: points(-HANDLE / 2),
-              bottom: points(-HANDLE / 2),
-              borderWidth: points(2),
-              cursor: 'nwse-resize',
+              width: points(GRIP.width),
+              height: points(GRIP.height),
+              top: points(-GRIP.height - GRIP.away),
+              borderRadius: points(GRIP.height / 2),
             }}
-            onPointerDown={begin('sized')}
+            onPointerDown={begin('moved')}
             {...follow}
-          />
-        </>
+          >
+            <GripHorizontal style={{ width: points(16), height: points(16) }} />
+          </span>
+          {CORNERS.map((corner) => (
+            <span
+              key={corner}
+              data-vision-handle={corner}
+              className="pointer-events-auto absolute touch-none"
+              style={{
+                [corner.startsWith('n') ? 'top' : 'bottom']: points(
+                  -HANDLE / 2 - REACH
+                ),
+                [corner.endsWith('w') ? 'left' : 'right']: points(
+                  -HANDLE / 2 - REACH
+                ),
+                padding: points(REACH),
+                cursor:
+                  corner === 'se' || corner === 'nw'
+                    ? 'nwse-resize'
+                    : 'nesw-resize',
+              }}
+              onPointerDown={begin(corner)}
+              {...follow}
+            >
+              <span
+                className="block rounded-full border-primary border-solid bg-background"
+                style={{
+                  width: points(HANDLE),
+                  height: points(HANDLE),
+                  borderWidth: points(2),
+                }}
+              />
+            </span>
+          ))}
+        </li>
       )}
-    </li>
+    </>
   );
 }

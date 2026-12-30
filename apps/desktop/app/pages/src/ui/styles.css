@@ -355,6 +355,17 @@ body:has(.selection-bar) [data-sonner-toaster][data-y-position="bottom"] {
   }
 }
 
+/* On a vision board the tools float at the bottom. A message must not lie on them. */
+body:has([data-vision-view]):not(:has(.settings-surface)) [data-sonner-toaster][data-y-position="bottom"] {
+  bottom: 5rem !important;
+}
+/* Here they can take two rows. */
+@media (max-width: 56rem) {
+  body:has([data-vision-view]):not(:has(.settings-surface)) [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: 7.5rem !important;
+  }
+}
+
 /* One note, formatted as it is written. */
 .lumen-note {
   flex: 1;

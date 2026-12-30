@@ -246,6 +246,11 @@ test('a new goal opens its fields, and Undo takes it away', async () => {
   ]);
   await click(en['vision.colour.sky']);
   expect(all.at(-1)?.items[0]).toMatchObject({ colour: 'sky', v: 2 });
+  // The new one is chosen: it can be pulled by each corner, and moved.
+  const handles = [...document.querySelectorAll('[data-vision-handle]')].map(
+    (one) => one.getAttribute('data-vision-handle')
+  );
+  expect(handles.sort()).toEqual(['move', 'ne', 'nw', 'se', 'sw']);
   await click(en['vision.undo']);
   await click(en['vision.undo']);
   expect(all.at(-1)?.items).toEqual([]);

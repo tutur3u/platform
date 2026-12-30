@@ -51,13 +51,14 @@ export function ToolRow({
     label: string,
     Icon: LucideIcon,
     run?: () => void,
-    isOn?: boolean
+    isOn?: boolean,
+    more = ''
   ) => (
     <Button
       type="button"
       size="icon"
-      variant={isOn ? 'secondary' : 'ghost'}
-      className="size-8"
+      variant="ghost"
+      className={`size-8 ${isOn ? 'bg-foreground/10' : ''} ${more}`}
       aria-label={label}
       title={label}
       aria-pressed={isOn}
@@ -87,12 +88,17 @@ export function ToolRow({
       <span className="hidden lg:inline">{label}</span>
     </Button>
   );
-  const line = <span className="mx-1 h-5 border-l" aria-hidden="true" />;
+  const line = (
+    <span
+      className="mx-0.5 h-5 border-foreground/20 border-l sm:mx-1"
+      aria-hidden="true"
+    />
+  );
   return (
     <div
       role="group"
       aria-label={t('vision.tools')}
-      className="absolute bottom-4 left-1/2 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-0.5 rounded-2xl border bg-card p-1 text-card-foreground shadow-lg"
+      className="absolute bottom-4 left-1/2 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-0.5 rounded-2xl border border-foreground/20 bg-popover p-1 text-popover-foreground shadow-lg"
     >
       {add(
         t('vision.photo'),
@@ -125,7 +131,7 @@ export function ToolRow({
         type="button"
         size="sm"
         variant="ghost"
-        className="h-8 min-w-14 px-1 tabular-nums"
+        className="h-8 min-w-12 px-1 tabular-nums sm:min-w-14"
         aria-label={t('vision.full', { percent })}
         title={t('vision.full', { percent })}
         onClick={() => look.full()}
@@ -134,7 +140,14 @@ export function ToolRow({
       </Button>
       {icon(t('vision.closer'), ZoomIn, () => look.step(1))}
       {icon(t('vision.fit'), Maximize, () => look.fit())}
-      {icon(t('vision.dots'), Grip, onDots, hasDots)}
+      {/* In a narrow window all tools stay in one row without it. */}
+      {icon(
+        t('vision.dots'),
+        Grip,
+        onDots,
+        hasDots,
+        'hidden sm:inline-flex'
+      )}
       {line}
       {icon(t('vision.details'), SlidersHorizontal, onDetails)}
     </div>

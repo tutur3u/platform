@@ -70,6 +70,29 @@ export function pulled(box: Box, dx: number, dy: number, ratio?: number): Box {
   return { x: box.x, y: box.y, w, h };
 }
 
+export type Corner = 'nw' | 'ne' | 'sw' | 'se';
+
+/** A box pulled by one of its corners. The one across from it stays. */
+export function pulledBy(
+  corner: Corner,
+  box: Box,
+  dx: number,
+  dy: number,
+  ratio?: number
+): Box {
+  const [isTop, isLeft] = [corner.startsWith('n'), corner.endsWith('w')];
+  // Seen in a mirror, each corner is the lower right one.
+  const mirrored = ({ x, y, w, h }: Box): Box => ({
+    x: isLeft ? SPACE.width - x - w : x,
+    y: isTop ? SPACE.height - y - h : y,
+    w,
+    h,
+  });
+  return mirrored(
+    pulled(mirrored(box), isLeft ? -dx : dx, isTop ? -dy : dy, ratio)
+  );
+}
+
 /** A free corner for something new: a step beside what lies there already. */
 export function placeFor(
   items: readonly Box[],

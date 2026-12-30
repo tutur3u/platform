@@ -68,6 +68,7 @@ function Boards() {
       icon={Goal}
       editor={BoardEditor}
       blank={emptyBoard}
+      hasLine
       beside={<ToTrash />}
     />
   );

@@ -52,6 +52,8 @@ interface Props<Content> {
   tools?: ComponentType<{ draft: Draft<Content> }>;
   /** What else can be done while no item is open. */
   beside?: ReactNode;
+  /** A line under the title, for a page that goes up to its edge. */
+  hasLine?: boolean;
 }
 
 type Shown<Content> =
@@ -97,6 +99,7 @@ export function ItemPage<Content>({
   blank,
   tools,
   beside,
+  hasLine,
 }: Props<Content>) {
   const { t } = useI18n();
   const reason = useWhy();
@@ -211,6 +214,7 @@ export function ItemPage<Content>({
         saver={shown.saver}
         editor={editor}
         tools={tools}
+        hasLine={hasLine}
         onAddress={(id, before) => {
           if (history.location.pathname !== `/${app}/${before}`) return;
           // At once. Asked first, it would come after another item that the person has chosen by then.
@@ -293,6 +297,7 @@ function OpenItem<Content>({
   saver,
   editor: Editor,
   tools: Tools,
+  hasLine,
   onAddress,
   onClosed,
   onReload,
@@ -301,6 +306,7 @@ function OpenItem<Content>({
   saver: Saver<Content>;
   editor: ComponentType<EditorProps<Content>>;
   tools: Props<Content>['tools'];
+  hasLine: Props<Content>['hasLine'];
   /** The item has an ID now. `before` is the last part of the address it had. */
   onAddress: (id: string, before: string) => void;
   onClosed: () => void;
@@ -379,7 +385,9 @@ function OpenItem<Content>({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex min-h-12 items-center gap-2 px-4 pt-2">
+      <header
+        className={`flex min-h-12 shrink-0 items-center gap-2 px-4 ${hasLine ? 'border-b py-1.5' : 'pt-2'}`}
+      >
         <input
           data-saves-itself
           aria-label={t('office.title')}
