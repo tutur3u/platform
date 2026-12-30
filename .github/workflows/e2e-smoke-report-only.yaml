@@ -55,32 +55,15 @@ jobs:
         working-directory: apps/web
         run: bun x playwright install --with-deps chromium
       - name: Derive pinned E2E Supabase image identity
-        id: supabase-images-identity
         run: node scripts/ci/web-e2e-supabase-cache.js key
-      - name: Restore exact E2E Supabase images
-        id: supabase-images
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/web-e2e-supabase-images/images.tar
-          key: web-e2e-supabase-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.supabase-images-identity.outputs.digest }}
       - name: Authenticate official Supabase mirror
-        if: steps.supabase-images.outputs.cache-hit != 'true'
         env:
           GHCR_TOKEN: ${{ github.token }}
         run: node scripts/ci/web-e2e-supabase-cache.js login
       - name: Prepare pinned E2E Supabase images
-        id: supabase-images-prepare
         timeout-minutes: 11
-        env:
-          IMAGE_CACHE_HIT: ${{ steps.supabase-images.outputs.cache-hit }}
         run: node scripts/ci/web-e2e-supabase-cache.js prepare
-      - name: Save exact trusted E2E Supabase images
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') && github.actor != 'dependabot[bot]' && steps.supabase-images.outputs.cache-hit != 'true' && steps.supabase-images-prepare.outputs.archive-ready == 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/web-e2e-supabase-images/images.tar
-          key: web-e2e-supabase-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.supabase-images-identity.outputs.digest }}
-      - name: Remove owned image archive and registry credentials
+      - name: Remove registry credentials
         if: always()
         run: node scripts/ci/web-e2e-supabase-cache.js cleanup
       - name: Smoke (six-minute Playwright budget, excluding provisioning)

@@ -8,25 +8,14 @@ const {
   cacheKey,
   verifyLoadedImages,
   pullImage,
-  MAX_ARCHIVE_BYTES,
 } = require('./supabase-image-cache');
 const { catalogPin, tagPinned } = require('./supabase-image-cache-seed');
 const data = require('./supabase-image-cache-seed-data.json');
 
 const ROOT = path.resolve(__dirname, '../..');
 const REGISTRY = 'public.ecr.aws';
-const RESERVE = 512 * 1024 ** 2;
 function stop(code) {
   throw new Error(`E2E_IMAGES_${code}`);
-}
-function saveAllowed(env) {
-  return (
-    env.GITHUB_EVENT_NAME === 'push' &&
-    env.GITHUB_REF === 'refs/heads/main' &&
-    env.GITHUB_REPOSITORY === 'tutur3u/platform' &&
-    !!env.GITHUB_ACTOR &&
-    env.GITHUB_ACTOR !== 'dependabot[bot]'
-  );
 }
 function identity({ services, cliVersion, config, lock, platform, arch }) {
   const catalog = `cli-${cliVersion}`;
@@ -170,7 +159,6 @@ async function execute(mode, options, progress) {
     stop('TEMP');
   const directory = path.join(env.RUNNER_TEMP, 'web-e2e-supabase-images');
   const auth = path.join(env.RUNNER_TEMP, 'web-e2e-supabase-registry-auth');
-  const archive = path.join(directory, 'images.tar');
   const manifest = path.join(directory, 'metadata.json');
   const budget = env.GITHUB_EVENT_NAME === 'schedule' ? 120_000 : 600_000;
   const deadline = now() + budget;
@@ -198,7 +186,6 @@ async function execute(mode, options, progress) {
   };
   if (mode === 'cleanup') {
     progress.phase = 'cleanup';
-    unlink(archive);
     unlink(path.join(auth, 'config.json'));
     // Never recurse: unexpected files are retained and fail closed.
     if (io.existsSync(auth)) io.rmdirSync(auth);
@@ -270,7 +257,6 @@ async function execute(mode, options, progress) {
   progress.phase = 'metadata-validation';
   if (io.readFileSync(manifest, 'utf8') !== JSON.stringify(current))
     stop('METADATA');
-  output('archive-ready', 'false');
   const imageSpawn = (name, args, settings = {}) => {
     const detail = progress.phase === 'image-pull' && progress.imagePull;
     if (detail) {
@@ -306,18 +292,6 @@ async function execute(mode, options, progress) {
     return result;
   };
   const verifyOptions = { spawn: imageSpawn, deadline, now };
-  if (env.IMAGE_CACHE_HIT === 'true') {
-    progress.phase = 'archive-restore';
-    const size = io.statSync(archive).size;
-    try {
-      if (size <= 0 || size > MAX_ARCHIVE_BYTES) stop('ARCHIVE_SIZE');
-      command('docker', ['load', '--input', archive], 180_000);
-      verifyLoadedImages(current.images, current.catalog, verifyOptions);
-    } finally {
-      unlink(archive);
-    }
-    return;
-  }
   // No seedContext override: generic trust and budget admission remain unchanged.
   progress.phase = 'image-pull';
   for (const image of current.images) {
@@ -365,42 +339,6 @@ async function execute(mode, options, progress) {
   }
   progress.phase = 'image-verification';
   verifyLoadedImages(current.images, current.catalog, verifyOptions);
-  if (!saveAllowed(env)) return;
-  try {
-    progress.phase = 'archive-export';
-    const bytes = current.images.reduce(
-      (sum, image) =>
-        sum +
-        Number(
-          command('docker', [
-            'image',
-            'inspect',
-            '--format',
-            '{{.Size}}',
-            image,
-          ])
-        ),
-      0
-    );
-    if (!Number.isFinite(bytes) || bytes <= 0) stop('IMAGE_SIZE');
-    if (bytes > MAX_ARCHIVE_BYTES - RESERVE) return;
-    const disk = io.statfsSync(directory);
-    if (Number(disk.bavail) * Number(disk.bsize) < bytes + RESERVE) return;
-    command(
-      'docker',
-      ['save', '--output', archive, ...current.images],
-      180_000
-    );
-    const size = io.statSync(archive).size;
-    if (size <= 0 || size > MAX_ARCHIVE_BYTES) {
-      unlink(archive);
-      return;
-    }
-    remaining();
-    output('archive-ready', 'true');
-  } catch {
-    unlink(archive);
-  }
 }
 async function main(mode, options = {}) {
   const progress = { phase: 'admission' };
@@ -418,4 +356,4 @@ if (require.main === module)
     console.error(JSON.stringify(failureReport(error)));
     process.exitCode = 1;
   });
-module.exports = { main, identity, mirrorFor, saveAllowed, failureReport };
+module.exports = { main, identity, mirrorFor, failureReport };
