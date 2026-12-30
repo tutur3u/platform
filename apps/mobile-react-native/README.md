@@ -100,6 +100,9 @@ there.
   a team's task is assigned to its creator in a second request.
 - Before a change, the task is read again. A field that somebody else changed in
   the meantime is shown, and is replaced only when the person says so.
+- The app never sends a write again by itself after a lost answer; the person
+  does. `plugins/with-requests-sent-once.js` keeps Android's network layer from
+  doing it unseen.
 - A write can be refused with `x-abuse-challenge`. The app then runs its security
   check and repeats the request once with that check's token.
 - Signing out, or choosing another account or workspace, stops a save before its
