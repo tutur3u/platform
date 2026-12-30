@@ -25,6 +25,11 @@ export const INVENTORY_PATH = path.join(
   'apps/admin/src/lib/release-schedules/inventory.json'
 );
 const WEB_TIMER = 'main-follow-driver.yaml';
+/**
+ * Its releasing job. A run is red when one app failed; if this job still ended
+ * well, the timer goes on with the others. The next run looks at the same job.
+ */
+const WEB_TIMER_JOB = 'tag-and-dispatch';
 
 /** Timers that release nothing to anybody: checks, builds and clean-up. */
 export const NOT_RELEASES = new Set([
@@ -364,6 +369,15 @@ export function buildInventory({
 
   // The timer picks among the enrolled apps only, and a written hold stops it
   // there. Both come from where the driver reads them.
+  // With a `name:` of its own GitHub would report the job under that name.
+  const job = workflows
+    .get(WEB_TIMER)
+    ?.split(/^ {2}(?=\S)/mu)
+    .find((block) => block.startsWith(`${WEB_TIMER_JOB}:`));
+  assert.ok(
+    job && !/^ {4}name:/mu.test(job),
+    `${WEB_TIMER}: no job is called "${WEB_TIMER_JOB}"`
+  );
   const web = targets.map((target) => {
     const timed = target.autoDispatch && enrolled.includes(target.app);
     const onPurpose = BY_HAND_ON_PURPOSE.has(target.app);
@@ -377,6 +391,7 @@ export function buildInventory({
       start: timed ? 'timer' : 'hand',
       cron: timed ? cron(WEB_TIMER) : null,
       timer: timed ? WEB_TIMER : null,
+      step: timed ? `job:${WEB_TIMER_JOB}` : null,
       workflow: target.workflow,
       lane: target.app,
       follow: timed ? target.app : null,

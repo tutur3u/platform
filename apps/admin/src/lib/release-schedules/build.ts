@@ -58,7 +58,10 @@ export interface InventoryRow {
   /** Which runs of the workflow belong to this row. */
   runs: string | null;
   also?: FurtherRuns[];
-  /** The step that hands the release out; without it a run released nothing. */
+  /**
+   * The step that hands the release out; without it a run released nothing. In
+   * a web row, the web timer's releasing job as "job:<name>".
+   */
   step: string | null;
   /** The step that only runs started by the release clock have. */
   clockStep: string | null;
@@ -98,6 +101,8 @@ export interface Readings {
   npm: ReadonlyMap<string, Reading<string> | null>;
 }
 
+/** How the status file calls the web timer's runs, whatever their title. */
+const EVERY_RUN = '^';
 /** GitHub starts timers late and the release clock fills in after minutes. */
 export const MISSED_AFTER_MS = 45 * 60_000;
 /** A timer with several starts a day that still runs, only behind. */
@@ -362,14 +367,21 @@ function buildRow(
       if (entry.follow && entry.timer) {
         // A web app has no runs of its own, so the web timer's runs count. If
         // that timer fails early, the coordinator never hears of it.
-        listed = runsOf(entry.timer, null).all;
+        listed = runsOf(entry.timer, EVERY_RUN).mine;
         const ended = listed.filter(
           ({ outcome }) => outcome !== 'running' && outcome !== 'waiting'
         );
         const byTimer = ended.find(({ scheduled }) => scheduled);
-        timerFailed = [ended[0], byTimer].some(
-          (run) => run && run.outcome !== 'succeeded'
-        );
+        // A red run whose releasing job ended well only names an app that
+        // failed; the timer goes on with the others.
+        for (const run of [ended[0], byTimer]) {
+          if (!run || run.outcome === 'succeeded') continue;
+          // Only the newest runs have their jobs read; a skipped one has none.
+          if (run.steps === null && run.outcome !== 'skipped')
+            miss('source_unavailable');
+          else if (!entry.step || !run.steps?.includes(entry.step))
+            timerFailed = true;
+        }
         const starts = listed.flatMap((run) =>
           run.scheduled ? run.createdAt : []
         );

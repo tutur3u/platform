@@ -25546,6 +25546,7 @@
       },
       "rhythm": {
         "hourly": "Mỗi giờ, vào phút {minute}",
+        "every_minutes": "Mỗi {minutes} phút",
         "every_hours": "Mỗi {hours} giờ",
         "per_day": "{count} lần mỗi ngày",
         "daily": "Mỗi ngày một lần",

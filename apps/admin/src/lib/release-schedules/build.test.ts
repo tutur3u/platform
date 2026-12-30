@@ -71,14 +71,14 @@ const lanes = (
   runs: true,
   ...patch,
 });
-const PATTERNS = ['canary', 'stable', 'ios', '^sign ', '^publish '];
+const PATTERNS = ['^', 'canary', 'stable', 'ios', '^sign ', '^publish '];
 type Patch = Omit<Partial<Readings>, 'runs'> & {
   runs?: Map<string, Reading<WorkflowRun[]> | null>;
 };
 /** The web timer runs well unless a test puts its own runs in its place. */
 const withWebTimer = (runs: NonNullable<Patch['runs']>) =>
   new Map<string, Reading<WorkflowRun[]> | null>([
-    ['driver.yaml', read([run('2026-12-29T07:05:00Z')])],
+    ['driver.yaml', read([run('2026-12-29T07:05:00Z', { matches: ['^'] })])],
     ...runs,
   ]);
 const readings = ({ runs, ...patch }: Patch = {}): Readings => ({
@@ -128,6 +128,7 @@ const webRow = row({
   workflow: 'calendar.yaml',
   lane: 'calendar',
   follow: 'calendar',
+  step: 'job:go',
 });
 const webStates = (timer: WorkflowSwitch) =>
   read(
@@ -841,7 +842,12 @@ describe('release schedule rows', () => {
             stopped: false,
             apps: new Map([['calendar', free]]),
           }),
-          runs: new Map([['driver.yaml', read(runs)]]),
+          runs: new Map([
+            [
+              'driver.yaml',
+              read(runs.map((one) => ({ ...one, matches: ['^'] }))),
+            ],
+          ]),
         })
       );
     const good = run('2026-12-29T06:05:00Z');
@@ -854,14 +860,27 @@ describe('release schedule rows', () => {
     expect(
       show(run('2026-12-29T07:05:00Z', { outcome: 'running' }), good)
     ).toMatchObject(planned);
+    // Red because one app failed; the timer went on.
+    const oneAppFailed = run('2026-12-29T07:05:00Z', {
+      outcome: 'failed',
+      steps: ['job:go'],
+    });
+    expect(show(oneAppFailed, good)).toMatchObject(planned);
     // The newest start failed, was skipped, or a run by hand failed after it.
     for (const runs of [
-      [run('2026-12-29T07:05:00Z', { outcome: 'failed' }), good],
+      [run('2026-12-29T07:05:00Z', { outcome: 'failed', steps: [] }), good],
       [run('2026-12-29T07:05:00Z', { outcome: 'skipped' }), good],
-      [run('2026-12-29T07:05:00Z', { ...byHand, outcome: 'failed' }), good],
+      [
+        run('2026-12-29T07:05:00Z', {
+          ...byHand,
+          outcome: 'failed',
+          steps: [],
+        }),
+        good,
+      ],
       [
         run('2026-12-29T07:15:00Z', byHand),
-        run('2026-12-29T07:05:00Z', { outcome: 'failed' }),
+        run('2026-12-29T07:05:00Z', { outcome: 'failed', steps: [] }),
       ],
     ])
       expect(show(...runs)).toMatchObject({
@@ -869,6 +888,10 @@ describe('release schedule rows', () => {
         nextAt: null,
         reasons: ['shared_timer', 'driver_failed'],
       });
+    // Nobody looked at the jobs of the failed run, so nothing is claimed.
+    expect(
+      show(run('2026-12-29T07:05:00Z', { outcome: 'failed' }), good)
+    ).toMatchObject({ status: 'unknown', nextAt: null });
     // No start at all, only an old one, or the first one still running.
     for (const runs of [[], [run('2026-12-27T07:05:00Z')]])
       expect(show(...runs)).toMatchObject({

@@ -25546,6 +25546,7 @@
       },
       "rhythm": {
         "hourly": "Every hour at :{minute}",
+        "every_minutes": "Every {minutes} minutes",
         "every_hours": "Every {hours} hours",
         "per_day": "{count} times a day",
         "daily": "Once a day",

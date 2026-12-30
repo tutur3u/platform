@@ -134,15 +134,17 @@ export function ScheduleRow({
   const next = nextOf(row);
   const rhythm = row.cron ? rhythmOf(row.cron) : null;
   const rhythmText = rhythm
-    ? rhythm.kind === 'hourly'
-      ? t('rhythm.hourly', { minute: rhythm.minute })
-      : rhythm.kind === 'every_hours'
-        ? t('rhythm.every_hours', { hours: rhythm.hours })
-        : rhythm.kind === 'per_day'
-          ? t('rhythm.per_day', { count: rhythm.count })
-          : rhythm.kind === 'daily'
-            ? t('rhythm.daily')
-            : t('rhythm.custom', { cron: rhythm.cron })
+    ? rhythm.kind === 'every_minutes'
+      ? t('rhythm.every_minutes', { minutes: rhythm.minutes })
+      : rhythm.kind === 'hourly'
+        ? t('rhythm.hourly', { minute: rhythm.minute })
+        : rhythm.kind === 'every_hours'
+          ? t('rhythm.every_hours', { hours: rhythm.hours })
+          : rhythm.kind === 'per_day'
+            ? t('rhythm.per_day', { count: rhythm.count })
+            : rhythm.kind === 'daily'
+              ? t('rhythm.daily')
+              : t('rhythm.custom', { cron: rhythm.cron })
     : t(row.status === 'unknown' ? 'rhythm.unknown' : 'rhythm.none');
   const [lead, ...others] = row.packages;
   const lastText = row.last

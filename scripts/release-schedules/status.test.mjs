@@ -123,13 +123,13 @@ test('writes only times, results and the asked steps', async () => {
       },
       'web-timer.yaml': {
         state: 'disabled_manually',
-        patterns: [],
+        patterns: ['^'],
         // Nobody asked for steps here, so none were read.
         runs: [4, 3, 2].map((id) => ({
           id,
           ...times,
           outcome: id === 2 ? 'waiting' : 'succeeded',
-          matches: [],
+          matches: ['^'],
           steps: null,
         })),
       },
@@ -167,6 +167,45 @@ test('takes the end of a hold from an exact step name only', async () => {
     const [first] = (await status()).workflows['app.yaml'].runs;
     assert.equal(first.holdUntil, holdUntil);
     assert.deepEqual(first.steps, []);
+  }
+});
+
+test('tells a whole job that ended well from one that did not', async () => {
+  const timer = [
+    { timer: 'timer.yaml', workflow: 'web.yaml', lane: 'web', step: 'job:go' },
+  ];
+  for (const [conclusion, steps] of [
+    ['success', ['job:go']],
+    ['failure', []],
+    ['cancelled', []],
+    ['skipped', []],
+  ]) {
+    const get = async (path) => {
+      if (path.startsWith('/actions/workflows?'))
+        return {
+          total_count: 2,
+          workflows: ['timer.yaml', 'web.yaml'].map((file) => ({
+            path: `.github/workflows/${file}`,
+            state: 'active',
+          })),
+        };
+      if (path.includes('/jobs'))
+        return {
+          total_count: 1,
+          // A green step in a job that broke afterwards proves nothing.
+          jobs: [{ name: 'go', conclusion, steps: [step('job:other')] }],
+        };
+      return { workflow_runs: [run(1, { conclusion: 'failure' })] };
+    };
+    const document = await readStatus({
+      get,
+      rows: timer,
+      now: () => new Date('2026-12-29T07:30:00Z'),
+    });
+    assertPublic(document, timer);
+    const [first] = document.workflows['timer.yaml'].runs;
+    assert.equal(first.outcome, 'failed');
+    assert.deepEqual(first.steps, steps);
   }
 });
 
@@ -235,6 +274,21 @@ test('touches one file of one release and nothing else', async () => {
       release(),
       (method, url) => method === 'PATCH' && url.endsWith('/13')
     ),
+    /refused/u
+  );
+  assert.deepEqual(calls.at(-1), [
+    'PATCH',
+    `${at}/assets/11`,
+    { name: STATUS_FILE },
+  ]);
+  // The answer to the first rename is lost: the old name is asked for again.
+  let lost = false;
+  await assert.rejects(
+    publish(release(), (method) => {
+      const now = method === 'PATCH' && !lost;
+      lost ||= now;
+      return now;
+    }),
     /refused/u
   );
   assert.deepEqual(calls.at(-1), [

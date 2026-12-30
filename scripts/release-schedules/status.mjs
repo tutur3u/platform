@@ -33,6 +33,9 @@ const inventoryRows = () =>
     )
   ).rows;
 
+/** The web timer's runs all count, whatever their title. */
+const EVERY_RUN = '^';
+
 /** What has to be read: file -> title patterns, each with its steps. */
 export function wanted(rows) {
   const files = new Map();
@@ -47,7 +50,14 @@ export function wanted(rows) {
     // Web releases are read from the coordinator and the provider, but only
     // the timer's own runs show that it works.
     if (row.lane) {
-      if (row.timer) at(row.timer).runs = true;
+      if (row.timer) {
+        const timer = at(row.timer);
+        timer.runs = true;
+        timer.patterns.set(EVERY_RUN, {
+          steps: [row.step].filter(Boolean),
+          hold: false,
+        });
+      }
       continue;
     }
     own.runs = true;
@@ -135,8 +145,12 @@ async function readRuns(get, file, { patterns }) {
         Array.isArray(jobs?.jobs) && jobs.jobs.length === jobs.total_count,
         `${file}: the jobs of a run are incomplete`
       );
+      // "job:<name>" stands for a whole job that ended well.
       const done = jobs.jobs
-        .flatMap((job) => job.steps ?? [])
+        .flatMap((job) => [
+          ...(job.steps ?? []),
+          { name: `job:${job.name}`, conclusion: job.conclusion },
+        ])
         .filter((step) => step.conclusion === 'success')
         .map((step) => String(step.name));
       entry.steps = [...new Set(done.filter((name) => names.has(name)))];
@@ -297,11 +311,12 @@ export async function publishStatus({ call, document, rows }) {
     document
   );
   assert.equal(uploaded?.state, 'uploaded', 'the upload did not finish');
-  if (current) await rename(current, aside);
   try {
+    if (current) await rename(current, aside);
     await rename(uploaded, STATUS_FILE);
   } catch (error) {
-    if (current) await rename(current, STATUS_FILE);
+    // Also after a lost answer: the name may have changed all the same.
+    if (current) await rename(current, STATUS_FILE).catch(() => {});
     throw error;
   }
   if (current) await call('DELETE', url(current));

@@ -203,6 +203,11 @@ describe('scheduled releases view', () => {
       kind: 'per_day',
       count: 6,
     });
+    expect(rhythmOf('0,20,40 * * * *')).toEqual({
+      kind: 'every_minutes',
+      minutes: 20,
+    });
+    expect(rhythmOf('0,10,40 * * * *').kind).toBe('custom');
     expect(rhythmOf('0 0 * * *')).toEqual({ kind: 'daily' });
     expect(rhythmOf('0 0 * * 1').kind).toBe('custom');
   });

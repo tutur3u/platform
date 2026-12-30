@@ -253,7 +253,8 @@ get it. It starts, stops and changes no release.
   The status file adds what the repository variables say: whether the timer
   releases at all (`MAIN_FOLLOW_DRIVER`) and which apps it leaves out for now
   (`MAIN_FOLLOW_LEFT_OUT`). Both are public, so never write a reason there. An
-  app is on schedule only while the timer's own last runs ended well.
+  app is on schedule only while the timer itself worked in its last runs; a run
+  that is red only because one app failed counts as working.
 - **What cannot be read is named.** The row says which source is missing and
   plans no start. Nothing turns green without a reading.
 - **Timers are judged by their own starts.** When another start did the job of
