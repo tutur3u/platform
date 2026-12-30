@@ -173,6 +173,10 @@ everything runs. The `fetch-snapshots` job prints the run and commit whose
 results are used. The merge queue and `land/**` do not use this path.
 
 A stop shows as an error on the run and names the workspace and the other run.
+A failed upload of a verdict is tried once more under the same name. If that
+fails too, `watch-snapshots` ends with an error and the run has no verdict. After
+a contradiction, treat this as a stop by hand: without the record, results of
+later good runs are used again.
 It lasts seven days, longer than any result stored before it. To resume earlier,
 exclude the workspace by name or bring the missing input into its digest, then
 delete the stop artifact. Machines have a stop of their own, which needs an
@@ -293,6 +297,13 @@ and starts only if it is `turbo-watch-type-check-good`. It must be in
 `type-check.yaml`, the only workflow file the Worker accepts. Only it and
 `stop-shared-cache` have `id-token: write` there. It verifies the signature, run and commit,
 installs nothing, holds no signing key and sends one request without a retry.
+
+`scripts/ci/turbo-snapshot-send.js` sends that request. Directly before it, the
+script applies the rule for pull requests to the finished runs on main. A stop, a
+newest finished run without a good verdict, no finished run within a day or an
+unanswered request means no write, and the log names the reason. So the first
+run after a quiet day stores nothing, and the next one can. The current run does
+not count, because it is still going.
 
 Two artifacts with one day of retention carry the state:
 `turbo-cache-attempt` is uploaded before the request, so a failed write also

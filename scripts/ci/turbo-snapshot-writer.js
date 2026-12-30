@@ -26,6 +26,7 @@ const intervalMs = 60 * 60 * 1000;
 const attempt = 'turbo-cache-attempt';
 const stored = 'turbo-cache-stored-';
 const refreshMs = 12 * 60 * 60 * 1000;
+const snapshotFile = path.join('.turbo', 'snapshot-main', 'snapshot.json');
 // Uploaded by turbo-snapshot-watch.js after a contradiction, for seven days.
 const contradiction = 'turbo-watch-type-check-stop';
 const access = [
@@ -131,7 +132,8 @@ async function check(env, event, file, send = fetch, now = Date.now()) {
   return recent(known, refreshMs, now) ? null : results;
 }
 
-// One request and no retry: 'stored', 'older' or 'refused'.
+// One request and no retry: 'stored', 'older' or 'refused'. It does not look at
+// main's verdicts, so jobs call it through turbo-snapshot-send.js.
 async function write(env, event, file, send = fetch) {
   if (!allowed(env, event) || !access.every((name) => env[name]))
     return 'refused';
@@ -159,25 +161,19 @@ module.exports = {
   check,
   contradiction,
   resultsDigest,
+  snapshotFile,
   stop,
   write,
 };
 
 async function main(env, command) {
   const event = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
-  const file = path.join('.turbo', 'snapshot-main', 'snapshot.json');
   const output = (name, value) =>
     fs.appendFileSync(env.GITHUB_OUTPUT, name + '=' + value + '\n');
   if (command === 'check') {
-    const results = await check(env, event, file);
+    const results = await check(env, event, snapshotFile);
     if (results) output('results', results);
     console.log('Shared cache: ' + (results ? 'due.' : 'nothing to write.'));
-  } else if (command === 'write') {
-    const result = await write(env, event, file);
-    if (result === 'stored') output('stored', 'true');
-    if (result === 'refused')
-      console.log('::warning title=Shared cache::The write was refused.');
-    console.log('Shared cache: ' + result + '.');
   } else if (command === 'stop') {
     if (await stop(env, event)) {
       console.log('Shared cache: machines are stopped.');
