@@ -271,7 +271,8 @@ own, and the timer counts it for its period.
    `mobile-store-beta`. It does not replace `MOBILE_DEPLOYMENT_CI_TOKEN`.
 3. Set `mobile-rn-internal-delivery.yaml` to `true` in `tuturuuu.ci.ts` and in
    `scripts/ci/mobile-rn-internal-workflows.test.js`. Deliveries by hand work
-   from here on.
+   from here on. Run one before the next steps: the timer stops while this
+   workflow has no run, because an empty history can also be a wrong answer.
 4. Approve a commit that contains step 3, as below.
 5. Set the repository variable `MOBILE_RN_INTERNAL_TIMER` to exactly
    `upload-approved-app`. The timer works from here on.
@@ -317,13 +318,21 @@ be harmless:
   Neither is any other file.
 - A harmless file, old and new, may import only `react`, `react-native`,
   `@expo/vector-icons`, `react-native-safe-area-context`, `expo-status-bar` and
-  other harmless files that keep to the same packages. A test beside a screen
-  may also import `@testing-library/react-native`. `import()` and `require()`
-  always stop.
+  files of the app. From each package only the names listed in
+  `rn-timer/source.mjs` count, such as `View` or `Pressable`. `Image` is not
+  one of them, and of `Animated` only the listed parts are. A test beside a
+  screen may also import `@testing-library/react-native`. `import()` and
+  `require()` always stop.
+- The files it imports are followed to the last one. Each must be on the
+  harmless list and keep to the same packages. A picture part that is approved
+  already may be loaded. Files of `src/logic/shared` may be loaded when their
+  text names nothing from the next point.
 - A harmless file may not name sign-in, sessions, secret storage, requests, web
-  views, links, native modules, device settings, sharing, permissions or `uri`.
-  The search reads comments as well, so it also stops some changes that only
-  mention such a word.
+  views, links, native modules, device settings, sharing, permissions, `uri`,
+  `src`, `srcSet`, `prefetch`, `getSize` or `url(`. A file that is no test may
+  not hold an address such as `https:` either, because any part that loads
+  addresses could receive it. The search reads comments as well, so it also
+  stops some changes that only mention such a word.
 - Outside the app: every file the build and the upload use stops, listed in
   `rn-timer/paths.mjs`. `outside.test.js` follows the workflows, scripts and
   imports and fails when a used file is not on that list. For `bun.lock` only
@@ -342,7 +351,8 @@ same change takes it off the harmless list in `rn-timer/paths.mjs`.
   Vietnam day. `PERIOD_HOURS` in `rn-timer/facts.mjs` sets it. An upload counts
   as soon as it starts, by hand or by the timer, whatever its result.
 - Nothing is repeated. A failed or unclear start stops that platform until a
-  person has looked.
+  person has looked, however long that takes.
+- An empty history stops. So does a platform without any known upload.
 - Nothing starts while another delivery is queued or running, when the app has
   not changed since the last upload, or less than two and a half hours before
   midnight in Vietnam.
