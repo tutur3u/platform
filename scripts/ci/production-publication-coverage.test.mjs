@@ -48,6 +48,7 @@ function routesAt(root, apps) {
 
 // Each new automatic route needs a reviewed publisher.
 const AUTOMATIC_ROUTES = {
+  chat: 'main-dispatch',
   inventory: 'main-dispatch',
   marketing: 'main-dispatch',
   admin: 'serving-workers',
@@ -138,7 +139,6 @@ test('the serving Workers publish automatically; the planner apps wait on exempt
     'devbox-control',
     'forms',
     'workspace',
-    'chat',
     'nova',
   ]) {
     assert.equal(routes[app], null, app);
@@ -375,7 +375,7 @@ test('removing the planner changes no route or problem, driver on or off', (t) =
     const before = productionPublicationCoverage(root, undefined, {});
     const expectedProblems = driver
       ? []
-      : ['inventory', 'marketing'].map(
+      : ['chat', 'inventory', 'marketing'].map(
           (app) =>
             `${app}: excluded from production publication without an exemption (the main-follow driver is disabled; no automatic production publisher exists)`
         );

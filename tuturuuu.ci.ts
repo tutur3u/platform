@@ -599,13 +599,6 @@ export const productionPublicationExemptions = {
     approvedOn: '2026-12-30',
     source: 'none',
   },
-  chat: {
-    reason:
-      'Held until the app owner has read the unreleased changes; decide by 2027-01-05',
-    owner: 'vhpx',
-    approvedOn: '2026-12-30',
-    source: 'none',
-  },
   nova: {
     reason:
       'Held until the app owner has read the unreleased changes; decide by 2027-01-01',

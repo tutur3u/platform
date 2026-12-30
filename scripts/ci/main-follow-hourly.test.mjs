@@ -109,12 +109,12 @@ test('Pay stays outside scheduled and single-app driver runs', () => {
 });
 
 test('proven satellite publishers clear both policy holds; apps awaiting their owner stay held', () => {
-  for (const app of ['inventory', 'marketing']) {
+  for (const app of ['chat', 'inventory', 'marketing']) {
     const sharedWorkflow = CATALOG_BY_APP[app].workflow;
     const policy = checkAutomaticPublicationHold(app, { sharedWorkflow });
     assert.equal(policy.held, false, policy.reason);
   }
-  for (const app of ['chat', 'forms', 'nova', 'workspace']) {
+  for (const app of ['forms', 'nova', 'workspace']) {
     const sharedWorkflow = CATALOG_BY_APP[app].workflow;
     const policy = checkAutomaticPublicationHold(app, { sharedWorkflow });
     assert.equal(policy.held, true, app);

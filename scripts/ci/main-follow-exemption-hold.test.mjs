@@ -37,7 +37,6 @@ const EXEMPTED_APPS = Object.freeze([
   'git',
   'forms',
   'workspace',
-  'chat',
   'nova',
 ]);
 
