@@ -152,8 +152,16 @@ select throws_ok($$select pg_temp.comment('attempt', 72, repeat('x', 2001))$$, '
 select throws_ok($$select pg_temp.comment('attempt', 72, 'x', 4)$$, '42501', null, 'a student cannot comment on themself');
 select throws_ok($$select pg_temp.comment('attempt', 72, 'x', 2)$$, '42501', null, 'nor can the guardian');
 
--- Homework columns: shape limits, and a changed item is a new review revision.
+-- Comments on marks also work for a student without an account.
 reset role;
+update public.tulearn_parent_student_links set student_platform_user_id = null
+where id = (select link_id from private.parent_portal_verifications where id = pg_temp.fam());
+update private.parent_portal_verifications set student_id = null where id = pg_temp.fam();
+select isnt(pg_temp.staff_feedback(75), null, 'staff see the comment on the mark');
+select lives_ok($$select pg_temp.share('metric', 75, pg_temp.staff_feedback(75))$$, 'and share it');
+select is(pg_temp.parent_feedback() -> 0 #>> '{}', pg_temp.staff_feedback(75), 'the parent reads it');
+
+-- Homework columns: shape limits, and a changed item is a new review revision.
 insert into private.user_group_posts (id, group_id, title) values (pg_temp.pid(80), pg_temp.pid(50), 'Lesson');
 select throws_ok($$update private.user_group_posts set homework_content = '{}' where id = pg_temp.pid(80)$$,
   '23514', null, 'homework is a list');

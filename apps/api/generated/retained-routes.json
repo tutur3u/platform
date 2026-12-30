@@ -6100,6 +6100,16 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/v1/workspaces/{wsId}/parent-portal/accounts",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/accounts/route.ts",
+    "sourceSha256": "2c43e85f784bbbfaa4b5f764e5efc857461fdb0170e96322c28b646ed44dc2fd",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/v1/workspaces/{wsId}/parent-portal/announcements/{announcementId}/send",
     "sideEffects": "unknown",
     "shadow": "never",

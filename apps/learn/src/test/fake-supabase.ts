@@ -177,5 +177,6 @@ export const activeLinkUnique = (others: Row[], candidate: Row) =>
       row.status === 'active' &&
       row.ws_id === candidate.ws_id &&
       row.parent_user_id === candidate.parent_user_id &&
-      row.student_workspace_user_id === candidate.student_workspace_user_id
+      row.student_workspace_user_id === candidate.student_workspace_user_id &&
+      (row.learn_access ?? true) === (candidate.learn_access ?? true)
   );

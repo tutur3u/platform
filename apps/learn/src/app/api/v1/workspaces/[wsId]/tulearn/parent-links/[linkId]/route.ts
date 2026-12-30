@@ -109,6 +109,14 @@ export const PATCH = withSessionAuth<Params>(
         return NextResponse.json({ link: current });
       }
 
+      // A parent portal link comes back only through a new invite in Contacts.
+      if (current.learn_access === false) {
+        return NextResponse.json(
+          { message: 'Parent portal links are managed in Contacts' },
+          { status: 409 }
+        );
+      }
+
       const { active, pending } = await findOpenParentLinks(sbAdmin, {
         parentUserId: current.parent_user_id,
         studentWorkspaceUserId: current.student_workspace_user_id,

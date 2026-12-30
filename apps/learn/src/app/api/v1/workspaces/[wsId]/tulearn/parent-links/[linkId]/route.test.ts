@@ -182,3 +182,12 @@ it('reports a failure to revoke pending invites so the caller can retry', async 
   expect((await res.json()).link).toMatchObject({ status: 'revoked' });
   expect(admin.rows('tulearn_parent_student_links')[0]?.status).toBe('revoked');
 });
+
+it('does not reopen a parent portal link', async () => {
+  const { admin, response } = patch(
+    [link({ learn_access: false, status: 'revoked' })],
+    'pending'
+  );
+  expect((await response).status).toBe(409);
+  expect(admin.rows('tulearn_parent_student_links')[0]?.status).toBe('revoked');
+});

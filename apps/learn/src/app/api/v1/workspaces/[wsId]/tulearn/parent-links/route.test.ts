@@ -220,6 +220,14 @@ it('supersedes older pending invites for the same recipient after sending', asyn
         ws_id: 'workspace-a',
       },
       {
+        id: 'portal-invite',
+        learn_access: false,
+        parent_email: 'parent@example.com',
+        status: 'pending',
+        student_workspace_user_id: STUDENT_WS_USER,
+        ws_id: 'workspace-a',
+      },
+      {
         id: 'other-recipient',
         parent_email: 'someone@example.com',
         status: 'pending',
@@ -234,5 +242,6 @@ it('supersedes older pending invites for the same recipient after sending', asyn
     admin.rows('tulearn_parent_invites').map((row) => [row.id, row.status])
   );
   expect(statusById['old-invite']).toBe('revoked');
+  expect(statusById['portal-invite']).toBe('pending');
   expect(statusById['other-recipient']).toBe('pending');
 });
