@@ -61,9 +61,9 @@ export const SUCCESSOR = { version: '1.1.99', build: '10199' };
  * the deletion of files may come later, and it is red then.
  */
 export const LIMITS = {
-  make: '2026-12-30T11:00:00Z',
-  try: '2026-12-30T13:00:00Z',
-  close: '2026-12-30T14:00:00Z',
+  make: '2027-01-02T11:00:00Z',
+  try: '2027-01-02T13:00:00Z',
+  close: '2027-01-02T14:00:00Z',
 };
 /** The jobs that have to be green before there is a receipt. */
 export const CHECKS = [

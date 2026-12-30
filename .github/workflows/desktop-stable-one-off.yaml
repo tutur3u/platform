@@ -591,6 +591,19 @@ jobs:
         if: always()
         timeout-minutes: 3
         run: node tools/scripts/desktop-canary/signed-use/end.mjs network
+      # Why a case failed is only in there. The log says no more than its name.
+      - name: Lock the details
+        id: seal
+        if: always()
+        run: node tools/scripts/desktop-stable/transport.mjs pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.seal.outcome == 'success'
+        with:
+          name: stable-pictures-idle-${{ matrix.scenario }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/pictures.age
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
       - name: Remove test apps, data and the temporary keychain
         if: always()
         timeout-minutes: 3

@@ -61,6 +61,9 @@ test('the release and its receipt stay after a green run, and pictures', async (
     'stable-pictures-1.0.0-42',
     'stable-pictures-1.0.3-42',
     'stable-pictures-1.1.0-42',
+    'stable-pictures-idle-answer-42',
+    'stable-pictures-idle-clean-42',
+    'stable-pictures-idle-draft-42',
     'stable-receipt-42',
   ]);
 });

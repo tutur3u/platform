@@ -13,7 +13,7 @@ import {
   SUCCESSOR,
 } from './contract.mjs';
 import { engine } from './engine-pin.mjs';
-import { APP_TREE } from './source-pin.mjs';
+import { fixesNow } from './fixes.mjs';
 import { SEALED } from './transport.mjs';
 
 const SUM = /^[a-f0-9]{64}$/u;
@@ -34,7 +34,8 @@ export function receiptFrom(env) {
     schema: 1,
     app: PUBLIC.id,
     ...request,
-    appTree: APP_TREE,
+    // The commit in `source` with this patch is exactly this app.
+    fixes: fixesNow(),
     migrationCheck: 'skipped-desktop-no-server-database-change',
     run: env.GITHUB_RUN_ID,
     engine: {

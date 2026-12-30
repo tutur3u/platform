@@ -14,7 +14,14 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { appRoot, appTest } from './app-fixture.mjs';
 import { pathToFileURL } from 'node:url';
-import { APP_TREE, assertAppTree, assertProvenance } from './source-pin.mjs';
+import {
+  APP_TREE,
+  assertAppTree,
+  assertProvenance,
+  BASE_TREE,
+} from './source-pin.mjs';
+import { fixedApp } from './fixed-app.mjs';
+import { applyFixes, FIXES, treeOf } from './fixes.mjs';
 import { newsFor } from './changes.mjs';
 import { PUBLIC } from './contract.mjs';
 import { engine } from './engine-pin.mjs';
@@ -24,11 +31,12 @@ import { missingSafeguards, NEEDED, OFF } from './safeguards.mjs';
 const root = join(import.meta.dirname, '../..');
 const APP = 'apps/desktop/app';
 const SOURCE = 'c'.repeat(40);
+const ONE_FILE = '77c90b773bcdc8967fe0712c45319ee0ac6634a8';
 
 function aCopy(t) {
   const temp = mkdtempSync(join(tmpdir(), 'stable-test-'));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
-  const folder = copySource(appRoot, join(temp, 'copy'));
+  const folder = copySource(fixedApp(), join(temp, 'copy'));
   assert.deepEqual(missingSafeguards(folder), []);
   return { folder, source: SOURCE, version: '1.1.0' };
 }
@@ -178,7 +186,7 @@ appTest('bad preparation inputs leave the copy intact', async (t) => {
     await assert.rejects(makeStable({ ...given, ...other }));
   mkdirSync(join(given.folder, '.git'));
   await assert.rejects(makeStable(given), /not on a checkout/u);
-  assert.equal(reader(given.folder)(builder), reader(appRoot)(builder));
+  assert.equal(reader(given.folder)(builder), reader(fixedApp())(builder));
 });
 
 appTest('Stable refuses sources that require a launch pin', async (t) => {
@@ -199,6 +207,44 @@ test('a different source tree stops Stable before preparing the app', () => {
   assertAppTree(APP_TREE);
   assert.throws(() => assertAppTree('0'.repeat(40)), /app tree differs/);
   assert.throws(() => assertAppTree(undefined), /app tree differs/);
+});
+
+test('fixes go only onto the pinned app', (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'stable-fixes-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  mkdirSync(join(folder, APP), { recursive: true });
+  writeFileSync(join(folder, APP, 'one.txt'), 'one\n');
+  // What `git mktree` says for this one file.
+  assert.equal(treeOf(folder), ONE_FILE);
+  assert.throws(() => applyFixes(folder), /copied app differs/u);
+  assert.equal(readFileSync(join(folder, APP, 'one.txt'), 'utf8'), 'one\n');
+  // Only the code of the app and its tests: no package, lock or packaging file.
+  const names = readFileSync(FIXES, 'utf8').matchAll(/^diff --git (.+)$/gmu);
+  for (const [, both] of names)
+    assert.ok(
+      both
+        .split(' ')
+        .every((name) =>
+          /^[ab]\/apps\/desktop\/app\/(?:pages\/)?(?:src|test)\/[\w./-]+$/u.test(
+            name
+          )
+        ),
+      both
+    );
+});
+
+appTest('the fixes give exactly the reviewed app', (t) => {
+  const temp = mkdtempSync(join(tmpdir(), 'stable-fixes-'));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  assert.equal(treeOf(fixedApp()), APP_TREE);
+  const other = join(temp, 'other.patch');
+  const text = readFileSync(FIXES, 'utf8');
+  const changed = text.replace(/^\+(?!\+\+)(.+)$/mu, '+$1 ');
+  assert.notEqual(changed, text);
+  writeFileSync(other, changed);
+  const folder = copySource(appRoot, join(temp, 'app'));
+  assert.equal(treeOf(folder), BASE_TREE);
+  assert.throws(() => applyFixes(folder, other), /app tree differs/u);
 });
 
 test('the command rejects a different or dirty checkout before copying', (t) => {
@@ -237,7 +283,7 @@ esac
           PATH: temp,
           CHECKOUT: root,
           COMMIT: SOURCE,
-          TREE: APP_TREE,
+          TREE: BASE_TREE,
           RELEASE_CHANNEL: 'stable',
           RELEASE_PART: 'release',
           RELEASE_EXPECTED_SHA: SOURCE,
@@ -322,15 +368,15 @@ fi
         },
       }
     );
-  const later = run('', moved, APP_TREE);
+  const later = run('', moved, BASE_TREE);
   assert.equal(later.status, 0, later.stderr);
   assert.doesNotMatch(later.stdout, /read=/u);
   assert.match(later.stdout, /Requires the Stable/u);
-  assert.ok(run('', APP_TREE, moved).stdout.includes('read=' + temp));
-  const release = run('stable', moved, APP_TREE);
+  assert.ok(run('', BASE_TREE, moved).stdout.includes('read=' + temp));
+  const release = run('stable', moved, BASE_TREE);
   assert.equal(release.status, 0, release.stderr);
   assert.ok(release.stdout.includes('read=' + join(temp, 'source')));
-  const wrong = run('stable', APP_TREE, moved);
+  const wrong = run('stable', BASE_TREE, moved);
   assert.equal(wrong.status, 1);
   assert.match(wrong.stderr, /app tree differs/u);
 });

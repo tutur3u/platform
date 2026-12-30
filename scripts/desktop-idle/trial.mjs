@@ -8,6 +8,7 @@ import {
   assertNoPrompt,
   isThere,
   newKeychain,
+  note,
   PATHS,
   run,
   Started,
@@ -22,7 +23,14 @@ import { assertSignatures, TEAM } from '../desktop-nightly/signature.mjs';
 import { asked, traced, up } from '../desktop-stable/address.mjs';
 import { olderFrom, PUBLIC, requestFrom } from '../desktop-stable/contract.mjs';
 import { OTHER_LIST } from '../desktop-stable/feed.mjs';
-import { appNow, need, openNew, TARGET } from '../desktop-stable/made-up.mjs';
+import {
+  appNow,
+  LUMEN_ITEM,
+  need,
+  NEWER,
+  openNew,
+  TARGET,
+} from '../desktop-stable/made-up.mjs';
 import { isInstallingIn } from '../desktop-stable/proof.mjs';
 import { assertProvenance } from '../desktop-stable/source-pin.mjs';
 import { pathsIn } from '../desktop-stable/transport.mjs';
@@ -43,7 +51,7 @@ const temp = env.RUNNER_TEMP;
 const paths = pathsIn(temp);
 const which = env.IDLE_CASE;
 const now = () => performance.now();
-const field = '^Ask a question$';
+const { field } = NEWER;
 const draft = 'Buy rice on Friday';
 const menu = [PRODUCT, 'Updates'];
 const item = (app, name) => app.asked('item', ...menu, name);
@@ -137,12 +145,13 @@ async function prepare(app) {
   original(app);
   need(item(app, 'On next quit') === 'marked', 'Unexpected starting choice');
   // Start on this Mac never opens a web app. Leave the initial Settings
-  // overlay before going directly to native Chat. No account or web login.
+  // overlay before going directly to the private chat. Go > Chat would open the
+  // team chat of the website, which needs an account.
   if (app.shows('^AI models and keys$', 0))
     possible(app.hands('press', '^Close$'), 'Cannot leave Settings');
   if (app.shows('^Version 1\\.1\\.99 is ready$', 1))
     possible(app.hands('press', '^Later$'), 'Cannot hide the notice');
-  possible(app.hands('menu', 'Go', 'Chat'), 'Cannot open native Chat');
+  possible(app.hands('menu', ...LUMEN_ITEM), 'Cannot open the private chat');
   possible(app.shows(field, 60), 'Missing composer');
   page(app);
   return chatOf(app);
@@ -231,6 +240,7 @@ await stage('signed installation and local feed', async () => {
     assertProvenance(checked, env.RELEASE_SOURCE_SHA);
   }
   mkdirSync(PATHS.shown, { recursive: true });
+  note(`idle ${which}`);
   assertFresh(TARGET);
   possible(!isThere(PATHS.keychain), 'Existing test keychain');
   writeFileSync(join(PATHS.root, 'idle-owner'), env.GITHUB_RUN_ID, {
@@ -241,7 +251,7 @@ await stage('signed installation and local feed', async () => {
   await exact(from, 'inspected-release');
   await up(successor.version, paths.successor, from.list);
 });
-await stage('ready update and empty native Chat', async () => {
+await stage('ready update and empty private chat', async () => {
   app = await openNew();
   chat = await prepare(app);
 });

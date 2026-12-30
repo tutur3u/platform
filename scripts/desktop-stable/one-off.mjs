@@ -25,6 +25,7 @@ import {
   requestFrom,
   SUCCESSOR,
 } from './contract.mjs';
+import { fixesNow } from './fixes.mjs';
 
 const REPOSITORY = 'tutur3u/platform';
 const WORKFLOW = 'desktop-stable-one-off.yaml';
@@ -56,6 +57,7 @@ const wanted = (request) => ({
   successor: SUCCESSOR,
   source_sha: request.source,
   tools_sha: request.tools,
+  fixes: fixesNow(),
   claim_id: request.claim,
   sign: true,
   publish: false,
