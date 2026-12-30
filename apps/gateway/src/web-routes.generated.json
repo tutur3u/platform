@@ -3957,6 +3957,41 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/vision/boards/[boardId]/erase"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/vision/boards/[boardId]/restore"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/vision/boards/[boardId]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/vision/boards/[boardId]/trash"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/vision/boards"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/vision/photos/[photoId]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/vision/room"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/wallets/[[...segments]]"
     },
     {

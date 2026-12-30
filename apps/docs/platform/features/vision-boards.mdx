@@ -44,7 +44,7 @@ itself.
 
 ## The same request twice
 
-An app that lost an answer sends the same request again and gets a success. Nothing
+Every refusal has its code in `code`. An app that lost an answer sends the same request again and gets a success. Nothing
 is overwritten or brought back:
 
 | Status | Code | Meaning |
@@ -52,9 +52,9 @@ is overwritten or brought back:
 | 409 | `different` | The ID already has another content |
 | 409 | `newer` | The board was changed since that revision |
 | 409 | `in_trash`, `not_in_trash` | The step does not fit |
+| 409 | `full` | There is no room, and nothing was kept |
 | 410 | `erased` | The board is gone for good and keeps only its ID |
 | 422 | `photos_missing` | Lists the photos to send first |
-| 507 | `full` | Nothing was kept |
 | 503 | `not_ready`, `try_again` | Send the same request later |
 
 ## Photos and storage

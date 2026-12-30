@@ -7840,6 +7840,76 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/v1/workspaces/{wsId}/vision/boards/{boardId}/erase",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/vision/boards/[boardId]/erase/route.ts",
+    "sourceSha256": "99c2e939b6c2e768c7de07da9e9a3a2a3c56c039044011756828751c59588e7a",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/vision/boards/{boardId}/restore",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/vision/boards/[boardId]/restore/route.ts",
+    "sourceSha256": "09dd0179c2aec6693fe6e337aa1727e0975ce7d3106ae6f0e3074ee8de655b07",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/vision/boards/{boardId}",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/vision/boards/[boardId]/route.ts",
+    "sourceSha256": "7fbea13619fe5251793ab959328eacc41258d22270ece9d996eaaf4ec3e670e5",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/vision/boards/{boardId}/trash",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/vision/boards/[boardId]/trash/route.ts",
+    "sourceSha256": "b78739d0496513366f5f763d95a13fe72976f4666775ec591e9affc3cbd8f06b",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/vision/boards",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/vision/boards/route.ts",
+    "sourceSha256": "823edcd037f50307bae8afdc9a9ea8fb401e719005ed1ed25f717a14c1521b47",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/vision/photos/{photoId}",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/vision/photos/[photoId]/route.ts",
+    "sourceSha256": "37aa920418598471447d83ec2c180eaa676f9c015c8bcdecdf76d4d7bb61ebf7",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/vision/room",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/vision/room/route.ts",
+    "sourceSha256": "1746692d03aa9c54bfdf39bbdf58ec0f67bcecb0f88af46e3a847be6bff4ede4",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/v1/workspaces/{wsId}/wallets/{...segments?}",
     "sideEffects": "unknown",
     "shadow": "never",

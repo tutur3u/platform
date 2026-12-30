@@ -7966,6 +7966,62 @@
       "cronOwner": null
     },
     {
+      "pattern": "/api/v1/workspaces/[wsId]/vision/boards/[boardId]/erase",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/vision/boards/[boardId]/erase/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/vision/boards/[boardId]/restore",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/vision/boards/[boardId]/restore/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/vision/boards/[boardId]",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/vision/boards/[boardId]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/vision/boards/[boardId]/trash",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/vision/boards/[boardId]/trash/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/vision/boards",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/vision/boards/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/vision/photos/[photoId]",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/vision/photos/[photoId]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/vision/room",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/vision/room/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
       "pattern": "/api/v1/workspaces/[wsId]/wallets/[[...segments]]",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/wallets/[[...segments]]/route.ts",
       "category": "api",

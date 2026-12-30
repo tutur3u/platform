@@ -11,6 +11,7 @@ const STATUS = {
   in_trash: 409,
   not_in_trash: 409,
   newer: 409,
+  full: 409,
   erased: 410,
   too_large: 413,
   not_webp: 415,
@@ -19,11 +20,14 @@ const STATUS = {
   too_many_requests: 429,
   not_ready: 503,
   try_again: 503,
-  full: 507,
 } as const;
 export type VisionCode = keyof typeof STATUS;
 
-/** What the app may know of a refusal. The app has the words for the person. */
+/**
+ * What the app may know of a refusal. A 5xx has no clear answer, so the app looks
+ * again before it goes on. Everything else is a clear no.
+ * The app has the words for the person.
+ */
 export class VisionError extends Error {
   constructor(
     readonly code: VisionCode,
@@ -59,7 +63,7 @@ export function visionRefusal(error: unknown): NextResponse {
   }
   const { revision, photos, retryAfter } = refused.more;
   return NextResponse.json(
-    { error: refused.code, revision, photos },
+    { error: refused.code, code: refused.code, revision, photos },
     {
       status: STATUS[refused.code],
       headers: {

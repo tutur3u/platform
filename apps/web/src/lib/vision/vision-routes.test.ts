@@ -295,13 +295,28 @@ describe('who may use the boards', () => {
     expect(mocks.calls).toEqual([]);
   });
 
+  it('takes a change of the app, which sends no cookie and no origin', async () => {
+    const response = await PUT(
+      new NextRequest(`/boards/`, {
+        method: 'PUT',
+        body: boardBody(),
+        headers: { authorization: 'Bearer made-up' },
+      }),
+      { params: Promise.resolve(inside) }
+    );
+    expect(response.status).toBe(200);
+  });
+
   it('answers the same for a board of somebody else and for none', async () => {
     for (const name of Object.keys(mocks.answers))
       mocks.answers[name] = { data: { status: 'not_found' } };
     mocks.answers.vision_read_photo = { data: { status: 'not_found' } };
     for (const response of await Promise.all(all())) {
       expect(response.status).toBe(404);
-      expect(await response.json()).toEqual({ error: 'not_found' });
+      expect(await response.json()).toEqual({
+        error: 'not_found',
+        code: 'not_found',
+      });
     }
     // Nothing about the storage of that workspace was looked up.
     expect(mocks.asked).toEqual([]);
@@ -409,7 +424,7 @@ describe('boards', () => {
     ['in_trash', 409],
     ['erased', 410],
     ['photos_missing', 422],
-    ['full', 507],
+    ['full', 409],
   ])('passes on %s as %i', async (status, number) => {
     mocks.answers.vision_put_board = {
       data: { status, revision: 4, photos: [BOARD], secret: 'x' },
@@ -418,6 +433,7 @@ describe('boards', () => {
     expect(response.status).toBe(number);
     expect(await response.json()).toEqual({
       error: status,
+      code: status,
       revision: 4,
       photos: [BOARD],
     });
@@ -542,7 +558,7 @@ describe('photos', () => {
     mocks.answers.vision_reserve_photo = { data: { status: 'stored' } };
     expect((await putPhoto(samplePhoto())).status).toBe(200);
     mocks.answers.vision_reserve_photo = { data: { status: 'full' } };
-    expect(await said(await putPhoto(samplePhoto()))).toEqual([507, 'full']);
+    expect(await said(await putPhoto(samplePhoto()))).toEqual([409, 'full']);
     expect(mocks.files.size).toBe(0);
     expect(names()).not.toContain('vision_finish_photo');
   });
