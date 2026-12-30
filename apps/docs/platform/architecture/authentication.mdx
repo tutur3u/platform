@@ -503,6 +503,13 @@ remain admitted. The three session-clearing logout endpoints still require
 origin proof without a session cookie. Shared CSRF callers reject same-site
 requests by default; only an explicit adapter opt-in enables this exception.
 
+The desktop app sends its own sign-out and second-step requests outside of a
+page, so they have no origin. They carry the account action header instead, and
+`isDesktopAccountAction` refuses that header on any request that comes from a
+page. Each route still verifies the session. `POST /api/v1/auth/mfa/totp/complete`
+takes one authenticator code for the current browser session and answers
+`complete` only once the account's MFA check allows that session.
+
 Regression coverage lives in `apps/web/src/lib/security/csrf.test.ts` and
 `packages/auth/src/csrf.test.ts`. The dispatch probe in
 `apps/web/src/lib/security/csrf-dispatch.test.ts` exercises the installed Next

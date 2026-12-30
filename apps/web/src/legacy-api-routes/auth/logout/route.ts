@@ -1,3 +1,4 @@
+import { isDesktopAccountAction } from '@/lib/auth/desktop-account-action';
 import { finishWebIdentityChange } from '@/lib/auth/web-identity';
 import { MFA_MOBILE_APPROVAL_COOKIE_NAME } from '@tuturuuu/auth/mfa-mobile-approval';
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
@@ -13,7 +14,8 @@ export async function POST(request: Request) {
   const sameOriginWithoutOriginHeader =
     !request.headers.has('origin') &&
     request.headers.get('sec-fetch-site') === 'same-origin';
-  if (!sameOriginWithoutOriginHeader) {
+  // The desktop app also ends a session that never got past its second step.
+  if (!sameOriginWithoutOriginHeader && !isDesktopAccountAction(request)) {
     const rejected = guardAccountOrigin(request);
     if (rejected) return rejected;
   }

@@ -377,6 +377,34 @@ describe('guardWebApiCsrf', () => {
     }
   );
 
+  it('admits the desktop account actions on their own paths only', () => {
+    const action = {
+      cookie: SESSION_COOKIE,
+      'x-tuturuuu-account-action': '1',
+    };
+    const guard = (path: string, headers: Record<string, string>) =>
+      guardWebApiCsrf(request(path, headers), {
+        configuredOrigin: 'https://tuturuuu.com',
+        mode: 'enforce',
+      })?.status ?? 200;
+
+    for (const path of [
+      '/api/auth/logout',
+      '/api/v1/auth/mfa/totp/complete',
+    ]) {
+      expect(guard(path, action)).toBe(200);
+      expect(guard(path, { ...action, origin: 'https://evil.example' })).toBe(
+        403
+      );
+      expect(guard(path, { ...action, 'sec-fetch-site': 'cross-site' })).toBe(
+        403
+      );
+      expect(guard(path, { cookie: SESSION_COOKIE })).toBe(403);
+      expect(guard(`${path}/more`, action)).toBe(403);
+    }
+    expect(guard('/api/v1/workspaces/ws/tasks', action)).toBe(403);
+  });
+
   it('requires exact trusted proof for cookie-less logout from a satellite', () => {
     for (const path of [
       '/api/auth/logout',
