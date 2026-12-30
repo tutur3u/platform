@@ -63,6 +63,90 @@ interface RpcTaskRow {
   projects_data: Array<{ project: Record<string, unknown> | null }>;
 }
 
+/** How many tasks `view=glance` returns, and the most it may be asked for. */
+const GLANCE_LIMIT = { usual: 7, most: 20 };
+
+/**
+ * `view=glance` is the short list for an overview. Null without a `view`: the
+ * answer is then the full one, and a `limit` means nothing.
+ */
+function readGlance(params: URLSearchParams) {
+  const views = params.getAll('view');
+  if (views.length === 0) return null;
+  const limits = params.getAll('limit');
+  const [limit = String(GLANCE_LIMIT.usual)] = limits;
+  const isValid =
+    views.length === 1 &&
+    views[0] === 'glance' &&
+    limits.length <= 1 &&
+    /^[1-9]\d?$/.test(limit) &&
+    Number(limit) <= GLANCE_LIMIT.most;
+  return isValid ? { limit: Number(limit) } : ('invalid' as const);
+}
+
+/**
+ * Sample only the full answer's eligible rows. Compare instants so that equal
+ * deadlines with different UTC offsets have the same rank. Home sends no time
+ * zone, so the day ends at the same boundary as the full list.
+ */
+function glanceSample(
+  dated: TaskWithRelations[],
+  undated: TaskWithRelations[],
+  now: number,
+  todayEnd: number,
+  limit: number
+) {
+  type Entry = { task: TaskWithRelations; due: number };
+  const today: Entry[] = [];
+  const next: Entry[] = [];
+  const late: Entry[] = [];
+  for (const task of dated) {
+    const due = Date.parse(task.end_date!);
+    const group = due < now ? late : due <= todayEnd ? today : next;
+    group.push({ task, due });
+  }
+  const byId = (a: Entry, b: Entry) => a.task.id.localeCompare(b.task.id);
+  const nearest = (a: Entry, b: Entry) => a.due - b.due || byId(a, b);
+  today.sort(nearest);
+  next.sort(nearest);
+  late.sort((a, b) => b.due - a.due || byId(a, b));
+
+  // Take turns until the list is full (usually 3, 2, 2). Keep each group
+  // together in the answer, with undated tasks filling any spare places.
+  const groups = [today, next, late].map((rows) => ({ rows, take: 0 }));
+  let left = limit;
+  for (let round = 0; round < limit && left > 0; round++) {
+    for (const group of groups) {
+      if (left > 0 && group.take < group.rows.length) {
+        group.take++;
+        left--;
+      }
+    }
+  }
+  const chosen = groups.flatMap(({ rows, take }) =>
+    rows.slice(0, take).map(({ task }) => task)
+  );
+  return chosen.concat(undated.slice(0, left));
+}
+
+/** What an overview shows of a task, and what opening or finishing it takes. */
+function glanceTask(task: TaskWithRelations) {
+  const { list, overrides } = task;
+  const board = list?.board;
+  return {
+    id: task.id,
+    name: task.name,
+    end_date: task.end_date ?? null,
+    list_id: list?.id ?? null,
+    board_id: board?.id ?? null,
+    board_name: board?.name ?? null,
+    workspace_id: board?.ws_id ?? null,
+    workspace_name: board?.workspaces?.name ?? null,
+    personal_board_id: overrides?.personal_board_id ?? null,
+    personal_list_id: overrides?.personal_list_id ?? null,
+  };
+}
+
 type AssigneeUser = {
   id?: string | null;
   display_name?: string | null;
@@ -133,6 +217,13 @@ export const GET = withSessionAuth(
       const url = new URL(req.url);
       const wsId = url.searchParams.get('wsId');
       const isPersonal = url.searchParams.get('isPersonal') === 'true';
+      const glance = readGlance(url.searchParams);
+      if (glance === 'invalid') {
+        return NextResponse.json(
+          { error: 'Invalid view or limit' },
+          { status: 400 }
+        );
+      }
 
       const normalizedWsId =
         !isPersonal && wsId ? await normalizeWorkspaceId(wsId) : undefined;
@@ -161,7 +252,10 @@ export const GET = withSessionAuth(
           p_user_id: user.id,
           p_ws_id: normalizedWsId,
           p_include_deleted: false,
-          p_list_statuses: ['not_started', 'active', 'review', 'done'],
+          // Keep finished rows from using up the RPC row limit on Home.
+          p_list_statuses: glance
+            ? ['not_started', 'active']
+            : ['not_started', 'active', 'review', 'done'],
           p_exclude_personally_completed: false,
           p_exclude_personally_unassigned: false,
           p_filter_ws_ids: filterWsIds.length > 0 ? filterWsIds : undefined,
@@ -206,6 +300,9 @@ export const GET = withSessionAuth(
           : { ...row, labels_data: [], projects_data: [] }
       );
       if (rpcTasks.length === 0) {
+        if (glance) {
+          return NextResponse.json({ tasks: [], totalActiveTasks: 0 });
+        }
         return NextResponse.json({
           overdue: [],
           today: [],
@@ -364,6 +461,8 @@ export const GET = withSessionAuth(
         low: 1,
       };
 
+      const rank = (task: TaskWithRelations) =>
+        priorityOrder[task.priority || 'normal'] || 0;
       const noDueDate = tasksWithRelations
         .filter(
           (task) =>
@@ -372,6 +471,12 @@ export const GET = withSessionAuth(
             ['not_started', 'active'].includes(task.list.status)
         )
         .sort((a, b) => {
+          if (glance && rank(a) === rank(b)) {
+            return (
+              (b.created_at ?? '').localeCompare(a.created_at ?? '') ||
+              a.id.localeCompare(b.id)
+            );
+          }
           if (a.priority !== b.priority) {
             return (
               (priorityOrder[b.priority || 'normal'] || 0) -
@@ -384,6 +489,19 @@ export const GET = withSessionAuth(
       const upcoming = [...upcomingWithDate, ...noDueDate];
       const totalActiveTasks =
         overdue.length + todayTasks.length + upcoming.length;
+
+      if (glance) {
+        return NextResponse.json({
+          tasks: glanceSample(
+            [...overdue, ...todayTasks, ...upcomingWithDate],
+            noDueDate,
+            Date.parse(now),
+            Date.parse(todayEnd),
+            glance.limit
+          ).map(glanceTask),
+          totalActiveTasks,
+        });
+      }
 
       // Completed tasks: list-level review/done + personally hidden (completed/unassigned)
       const listDoneTasks = tasksWithRelations.filter(
