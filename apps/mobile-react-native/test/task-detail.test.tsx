@@ -195,6 +195,25 @@ test('an answer for the earlier account is dropped', async () => {
 
 const media = { image: 'Image', video: 'Video' };
 
+test('a picture inside a sentence is a word of its own', () => {
+  const stored = JSON.stringify({
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        content: [
+          { type: 'text', text: 'See' },
+          { type: 'image' },
+          { type: 'text', text: 'here' },
+          { type: 'image' },
+          { type: 'text', text: '.' },
+        ],
+      },
+    ],
+  });
+  expect(readableDescription(stored, media)).toBe('See Image here Image.');
+});
+
 test('reads damaged lists and names what is no text', () => {
   const text = (value: string) => ({
     type: 'paragraph',

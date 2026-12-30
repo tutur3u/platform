@@ -21,6 +21,15 @@ const mediaName = ({ type }: TipTapNode, names: MediaNames) =>
       ? names.video
       : null;
 
+function words(part: TipTapNode): string {
+  if (part.type === 'hardBreak') return '\n';
+  if (part.type === 'mention') {
+    const { label, displayName } = part.attrs ?? {};
+    return `@${String(label ?? displayName ?? '')}`;
+  }
+  return typeof part.text === 'string' ? part.text : '';
+}
+
 function lines(node: TipTapNode, names: MediaNames, depth = 0): string[] {
   const media = mediaName(node, names);
   if (media !== null) return [media];
@@ -50,17 +59,19 @@ function lines(node: TipTapNode, names: MediaNames, depth = 0): string[] {
   if (parts.length > 0 && !parts.some(isInline)) {
     return parts.flatMap((part) => lines(part, names, depth));
   }
-  const text = parts
-    .map((part) => {
-      if (part.type === 'hardBreak') return '\n';
-      if (part.type === 'mention') {
-        const { label, displayName } = part.attrs ?? {};
-        return `@${String(label ?? displayName ?? '')}`;
-      }
-      if (typeof part.text === 'string') return part.text;
-      return mediaName(part, names) ?? '';
-    })
-    .join('');
+  let text = '';
+  let afterMedia = false;
+  for (const part of parts) {
+    const media = mediaName(part, names);
+    const piece = media ?? words(part);
+    // A name in the middle of a sentence is a word of its own.
+    const touches =
+      (media !== null || afterMedia) &&
+      /\S$/.test(text) &&
+      /^[^\s.,;:!?)]/.test(piece);
+    text += touches ? ` ${piece}` : piece;
+    afterMedia = media !== null;
+  }
   return [text];
 }
 
