@@ -29,6 +29,7 @@ import { fixesNow } from './fixes.mjs';
 
 const REPOSITORY = 'tutur3u/platform';
 const WORKFLOW = 'desktop-stable-one-off.yaml';
+const RECHECK_WORKFLOW = 'desktop-stable-recheck.yaml';
 const ACTOR = 'vhpx';
 const ENVIRONMENTS = ['desktop-stable-approval', 'desktop-stable-check'];
 const HASH = /^[a-f0-9]{64}$/u;
@@ -38,7 +39,7 @@ const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u;
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
-function timeOf(text) {
+export function timeOf(text) {
   assert.match(text ?? '', TIME, 'Invalid time');
   const time = new Date(text);
   assert.ok(!Number.isNaN(time.getTime()), 'Invalid time');
@@ -63,22 +64,8 @@ const wanted = (request) => ({
   publish: false,
 });
 
-/**
- * The exact text is approved, so another space is another approval. Returns when
- * the part `limit` of the run ends.
- */
-export function assertApproval(text, request, limit, now = Date.now()) {
-  assert.ok(Object.hasOwn(LIMITS, limit ?? ''), 'Unknown limit');
-  assert.match(request.approval, HASH, 'Invalid approval');
-  assert.equal(sha256(text ?? ''), request.approval, 'Another approval');
-  assert.ok(!text.includes('\n'), 'The approval has to be one line');
-  const { reviews, valid_from: from, until, ...rest } = JSON.parse(text);
-  assert.deepEqual(rest, wanted(request), 'The approval is for something else');
-  assert.deepEqual(
-    Object.keys(until ?? {}),
-    Object.keys(LIMITS),
-    'The limits are missing'
-  );
+/** Two different people said yes to exactly these two commits. */
+export function assertReviews(reviews, request) {
   assert.ok(Array.isArray(reviews), 'The reviews are missing');
   assert.equal(reviews.length, 2, 'Two reviews are required');
   for (const { reviewer, ...review } of reviews) {
@@ -95,6 +82,25 @@ export function assertApproval(text, request, limit, now = Date.now()) {
   }
   const names = reviews.map(({ reviewer }) => reviewer.toLowerCase());
   assert.notEqual(names[0], names[1], 'Two different reviewers are required');
+}
+
+/**
+ * The exact text is approved, so another space is another approval. Returns when
+ * the part `limit` of the run ends.
+ */
+export function assertApproval(text, request, limit, now = Date.now()) {
+  assert.ok(Object.hasOwn(LIMITS, limit ?? ''), 'Unknown limit');
+  assert.match(request.approval, HASH, 'Invalid approval');
+  assert.equal(sha256(text ?? ''), request.approval, 'Another approval');
+  assert.ok(!text.includes('\n'), 'The approval has to be one line');
+  const { reviews, valid_from: from, until, ...rest } = JSON.parse(text);
+  assert.deepEqual(rest, wanted(request), 'The approval is for something else');
+  assert.deepEqual(
+    Object.keys(until ?? {}),
+    Object.keys(LIMITS),
+    'The limits are missing'
+  );
+  assertReviews(reviews, request);
   const times = [from, ...Object.values(until)].map(timeOf);
   assert.ok(
     times.every((time, index) => index === 0 || times[index - 1] <= time),
@@ -114,23 +120,28 @@ export const titleOf = ({ version, build, claim, source }) =>
  * numbers of the runs have no gaps, so one that is missing was deleted, and
  * nobody can say what it did.
  */
-export async function assertClaim(request, env, read) {
+export async function assertClaim(
+  request,
+  env,
+  read,
+  { workflow = WORKFLOW, title = titleOf(request) } = {}
+) {
   assert.match(request.claim, CLAIM, 'Invalid claim');
   const own = await read(`actions/runs/${env.GITHUB_RUN_ID}`);
   for (const [found, expected] of [
     [String(own.id), env.GITHUB_RUN_ID],
-    [own.path, `.github/workflows/${WORKFLOW}`],
+    [own.path, `.github/workflows/${workflow}`],
     [own.event, 'workflow_dispatch'],
     [own.head_branch, 'main'],
     [own.head_sha, env.GITHUB_SHA],
     [own.run_attempt, 1],
     [own.actor?.login, ACTOR],
     [own.triggering_actor?.login, ACTOR],
-    [own.display_title, titleOf(request)],
+    [own.display_title, title],
   ])
     assert.equal(found, expected, 'This run may not release');
   const { workflow_runs: runs, total_count: count } = await read(
-    `actions/workflows/${WORKFLOW}/runs?per_page=100`
+    `actions/workflows/${workflow}/runs?per_page=100`
   );
   assert.ok(Array.isArray(runs), 'The list of runs is incomplete');
   assert.equal(runs.length, count, 'The list of runs is incomplete');
@@ -150,6 +161,22 @@ export async function assertClaim(request, env, read) {
       !String(run.display_title).split(' ').includes(request.claim),
       'Another run had this claim'
     );
+  }
+}
+
+/**
+ * The run that signed stays red for good, also when a repetition of its checks
+ * passed. So that has to be looked at too, or the version could be made twice.
+ */
+async function assertNoRecheck(read) {
+  const { workflow_runs: runs, total_count: count } = await read(
+    `actions/workflows/${RECHECK_WORKFLOW}/runs?per_page=100`
+  );
+  assert.ok(Array.isArray(runs), 'The list of runs is incomplete');
+  assert.equal(runs.length, count, 'The list of runs is incomplete');
+  for (const run of runs) {
+    assert.equal(run.status, 'completed', 'A repetition is not finished');
+    assert.notEqual(run.conclusion, 'success', 'This version was made already');
   }
 }
 
@@ -174,7 +201,7 @@ export async function assertEnvironments(read) {
   }
 }
 
-async function get(path) {
+export async function get(path) {
   const response = await fetch(
     `https://api.github.com/repos/${REPOSITORY}/${path}`,
     {
@@ -212,6 +239,7 @@ export async function decide(
   if (mode === 'finish') assertPassed(env.JOB_RESULTS);
   await assertEnvironments(read);
   await assertClaim(request, env, read);
+  await assertNoRecheck(read);
   // GitHub may answer slowly, and only the time after that counts.
   look();
   return request;
