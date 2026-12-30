@@ -1,0 +1,111 @@
+name: Mobile Internal Upload Timer
+# Sends the React Native app to internal testers when main has a newer commit
+# that needs no new approval. Every 4 hours it looks at Android, then at iPhone,
+# and starts at most one upload for each.
+#
+# It is off until the repository variable MOBILE_RN_INTERNAL_TIMER holds the one
+# exact go value. The rules are in scripts/mobile-deployment/rn-timer and run
+# from the approved commit. This workflow has no key of its own.
+on:
+  schedule:
+    # 00:10, 04:10, 08:10, 12:10, 16:10 and 20:10 in Vietnam.
+    - cron: '10 1-21/4 * * *'
+
+permissions: {}
+
+# One decision at a time. A late run waits; it never cancels an upload.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  upload:
+    name: Upload ${{ matrix.platform }} when allowed
+    # Without a value the timer is off. Any other value is compared exactly and
+    # leaves a record.
+    if: >-
+      github.repository == 'tutur3u/platform' &&
+      github.event_name == 'schedule' &&
+      github.ref == 'refs/heads/main' &&
+      github.run_attempt == 1 &&
+      vars.MOBILE_RN_INTERNAL_TIMER != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      # A stop on one platform leaves the other alone.
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        platform: [android, ios]
+    permissions:
+      # Starts the delivery and the hold run. Neither gives this job a key.
+      actions: write
+      checks: read
+      contents: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HOLD: ${{ vars.MOBILE_RN_INTERNAL_TIMER }}
+      PLATFORM: ${{ matrix.platform }}
+      RECORD_FILE: ${{ github.workspace }}/.rn-timer/record.json
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Use Node.js 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Decide
+        id: decide
+        shell: bash
+        run: |
+          set -euo pipefail
+          STEP_STARTED="$(date +%s)"
+          export STEP_STARTED
+          stop() {
+            echo "Stopped for $PLATFORM: $1" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "::error title=Internal upload stopped::$1"
+            exit 1
+          }
+          # The check comes from the approved commit, never from the new one.
+          git fetch --quiet --no-tags origin +refs/heads/main:refs/remotes/origin/main || stop 'Main cannot be fetched.'
+          approved="$(git show "refs/remotes/origin/main:.github/mobile-rn-internal-approval/$PLATFORM" | sed -n '1s/^commit //p')" || stop 'No commit is approved for upload.'
+          [[ "$approved" =~ ^[0-9a-f]{40}$ ]] || stop 'The approval is unreadable.'
+          git merge-base --is-ancestor "$approved" refs/remotes/origin/main || stop 'The approved commit is not on main.'
+          check="$(mktemp -d "$RUNNER_TEMP/rn-timer.XXXXXXXX")"
+          git archive "$approved" scripts/mobile-deployment/rn-timer | tar -x -C "$check" || stop 'The approved commit has no check.'
+          echo "CHECK=$check/scripts/mobile-deployment/rn-timer/cli.mjs" >> "$GITHUB_ENV"
+          node "$check/scripts/mobile-deployment/rn-timer/cli.mjs" decide
+
+      # Stored before the start, so that a lost answer never leads to a second one.
+      - name: Record the start
+        if: steps.decide.outputs.record != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.decide.outputs.record }}
+          path: ${{ env.RECORD_FILE }}
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Start the delivery once
+        id: start
+        if: steps.decide.outputs.record != ''
+        env:
+          SOURCE: ${{ steps.decide.outputs.source }}
+        run: node "$CHECK" start
+
+      - name: Give the fresh go and note the result
+        if: steps.start.outputs.run != ''
+        env:
+          SOURCE: ${{ steps.decide.outputs.source }}
+          DELIVERY_RUN: ${{ steps.start.outputs.run }}
+        run: node "$CHECK" follow

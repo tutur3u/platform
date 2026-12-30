@@ -35,6 +35,17 @@ test('a delivery needs the store workflow on main, its own mode and an explicit 
   requireStoreDispatch(env);
   // Main may be ahead of the approved commit.
   requireStoreDispatch({ ...env, GITHUB_SHA: 'b'.repeat(40) });
+  const workflow = (file, ref = 'refs/heads/main') => ({
+    ...env,
+    GITHUB_WORKFLOW_REF: `tutur3u/platform/.github/workflows/${file}@${ref}`,
+  });
+  requireStoreDispatch(workflow('mobile-rn-internal-delivery.yaml'));
+  for (const [file, ref] of [
+    ['mobile-rn-internal-delivery.yaml', 'refs/heads/other'],
+    ['mobile-rn-internal-timer.yaml'],
+    ['mobile-internal.yaml'],
+  ])
+    assert.throws(() => requireStoreDispatch(workflow(file, ref)), file);
   for (const key of Object.keys(env))
     assert.throws(
       () => requireStoreDispatch({ ...env, [key]: undefined }),
@@ -341,6 +352,10 @@ test('the receipt says what happened and never claims an unconfirmed upload', ()
     'already-present'
   );
   assert.equal(result({ DELIVERY_RESULT: '' }), 'unconfirmed');
+  // The upload step did not run at all.
+  assert.equal(result({ DELIVERY_OUTCOME: 'skipped' }), 'stopped');
+  for (const DELIVERY_OUTCOME of ['failure', 'cancelled', 'success'])
+    assert.equal(result({ DELIVERY_OUTCOME }), 'unconfirmed');
   assert.equal(result({ MOBILE_RN_UPLOAD: 'false' }), 'prepared');
   assert.throws(() => result({ DELIVERY_RESULT: 'other' }));
   assert.throws(() => result({ MOBILE_RN_SIGNED_SHA256: '' }));

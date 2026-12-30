@@ -95,6 +95,23 @@ const CONTRACT_TESTS = [
       /^\.github\/workflows\/mobile-internal\.yaml$/,
     ],
   },
+  ...[
+    'scripts/ci/mobile-rn-internal-workflows.test.js',
+    'scripts/mobile-deployment/rn-timer/check.test.mjs',
+    'scripts/mobile-deployment/rn-timer/delivery.test.mjs',
+    'scripts/mobile-deployment/rn-timer/outside.test.js',
+    'scripts/mobile-deployment/rn-timer/timer.test.mjs',
+  ].map((file) => ({
+    file,
+    inputs: [
+      /^\.github\/(?:actions|mobile-rn-internal-approval)\//,
+      /^\.github\/workflows\/(?:ci-check\.yml|mobile-(?:deploy-stores|rn-internal-[a-z]+)\.yaml)$/,
+      /^apps\/mobile-react-native\/(?:distribution|plugins|modules)\//,
+      /^scripts\/(?:app-version|ci|mobile-deployment)\/[^/]+$/,
+      /^scripts\/mobile-deployment\/rn-timer\//,
+      /^tuturuuu\.ci\.ts$/,
+    ],
+  })),
   {
     file: 'scripts/ci/mobile-rn-store-workflow.test.js',
     inputs: [
