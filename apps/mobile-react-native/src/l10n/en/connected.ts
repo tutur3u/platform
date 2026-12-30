@@ -87,6 +87,8 @@ export const enConnected = {
   taskListsFailed: 'The lists of this board could not be loaded.',
   taskFormattedDescription:
     'This description has formatting. Change it on tuturuuu.com.',
+  taskCommentUnconfirmed:
+    'The server did not confirm your comment. Try again. If it is there by then, it is not sent twice.',
   taskMovedElsewhere:
     'Not moved. Someone else moved this task first. The board now shows where it is.',
   taskConflictTitle: 'Changed elsewhere',

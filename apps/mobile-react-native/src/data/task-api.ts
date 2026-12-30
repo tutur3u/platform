@@ -1,4 +1,5 @@
 import type { SecurityChallenge } from '../auth/security-check';
+import type { TaskComment } from '../features/boards/taskHistoryTypes';
 import type { LinkedTask, TaskFamily } from '../features/tasks/subtasks';
 import type { TaskPriority } from '../features/tasks/types';
 import {
@@ -103,6 +104,8 @@ export type BoardTask = Pick<
   'id' | 'title' | 'priority' | 'endDate' | 'listId' | 'assignees' | 'labels'
 >;
 
+export type TaskComments = readonly TaskComment[];
+
 /** Field names of the server's task routes. */
 export interface TaskChanges {
   readonly name?: string;
@@ -167,6 +170,19 @@ export interface TaskService {
     taskId: string,
     signal: AbortSignal
   ): Promise<TaskFamily>;
+  /** Oldest first. */
+  comments(
+    workspaceId: string,
+    taskId: string,
+    signal: AbortSignal
+  ): Promise<TaskComments>;
+  /** Only the person sends it again. */
+  addComment(
+    workspaceId: string,
+    taskId: string,
+    body: string,
+    signal: AbortSignal
+  ): Promise<void>;
   /** The server refuses a second link between the same two tasks. */
   linkSubtask(
     workspaceId: string,
@@ -185,6 +201,8 @@ export interface TaskService {
 const CHALLENGE_HEADER = 'x-abuse-challenge';
 const CHECK_TOKEN_HEADER = 'x-tuturuuu-turnstile-token';
 const BOARDS_PER_PAGE = 200;
+const COMMENTS_PER_PAGE = 100;
+const COMMENT_PAGES = 20;
 
 /**
  * Creates and changes tasks through the routes `apps/mobile` uses. A write
@@ -319,6 +337,38 @@ export class TaskApi implements TaskService {
         : null,
       childTasks: rowsOf(body, 'childTasks').map(linkedTask),
     };
+  }
+
+  async comments(workspaceId: string, taskId: string, signal: AbortSignal) {
+    const path = `${taskPath(workspaceId, taskId)}/comments?limit=${COMMENTS_PER_PAGE}`;
+    const comments: TaskComment[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < COMMENT_PAGES; page++) {
+      const body: JsonRecord = await this.read(
+        cursor ? `${path}&cursor=${encodeURIComponent(cursor)}` : path,
+        signal
+      );
+      comments.push(...rowsOf(body, 'comments').map(parseComment));
+      cursor = asNonEmptyTrimmedString(body.nextCursor);
+      if (!cursor) return comments;
+    }
+    // The newest are missing, so these must not pass for all of them.
+    throw new TaskError('unavailable');
+  }
+
+  async addComment(
+    workspaceId: string,
+    taskId: string,
+    text: string,
+    signal: AbortSignal
+  ) {
+    const { body } = await this.write(
+      'POST',
+      `${taskPath(workspaceId, taskId)}/comments`,
+      { body: text },
+      signal
+    );
+    if (!isRecord(body.comment)) throw new TaskError('unconfirmed');
   }
 
   async linkSubtask(
@@ -501,6 +551,25 @@ const linkedTask = (row: JsonRecord): LinkedTask => ({
     typeof row.display_number === 'number' ? row.display_number : null,
   ticket_prefix: asNonEmptyTrimmedString(row.ticket_prefix),
 });
+
+function parseComment(row: JsonRecord): TaskComment {
+  const author = isRecord(row.author) ? row.author : {};
+  const authorId = asNonEmptyTrimmedString(author.id);
+  return {
+    id: requiredId(row.id),
+    body: typeof row.body === 'string' ? row.body : '',
+    author: authorId
+      ? {
+          id: authorId,
+          displayName: asNonEmptyTrimmedString(author.display_name),
+          avatarUrl: asNonEmptyTrimmedString(author.avatar_url),
+        }
+      : null,
+    externalAuthor: asNonEmptyTrimmedString(row.external_author),
+    createdAt: asNonEmptyTrimmedString(row.created_at),
+    editedAt: asNonEmptyTrimmedString(row.edited_at),
+  };
+}
 
 function parseDetail(row: unknown, taskId: string): TaskDetail {
   if (!isRecord(row) || row.id !== taskId) throw new TaskError('malformed');

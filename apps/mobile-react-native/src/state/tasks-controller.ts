@@ -235,6 +235,7 @@ export class TasksController extends Store<TasksState> {
     const detail = new TaskDetailController(
       this.writer.service,
       { id: task.id, workspaceId: task.workspaceId ?? selected.id },
+      this.writer.userId,
       this.onSessionEnded
     );
     this.dismissNotice();

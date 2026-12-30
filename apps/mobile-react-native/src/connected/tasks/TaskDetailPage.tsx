@@ -15,6 +15,7 @@ import type { SubtasksState } from '../../state/subtasks-controller';
 import type { TaskDetailController } from '../../state/task-detail-controller';
 import { Dialog } from '../../ui';
 import { subtasksNotice, subtasksProblem, taskReason } from '../taskMessages';
+import { Comments } from './Comments';
 import { peopleAndLabels } from './taskLook';
 
 /** A day that a task starts or ends with needs no time beside it. */
@@ -107,8 +108,8 @@ export function TaskDetailPage({
   if (leaving && subtasks.busy) setLeaving(false);
   const close = () => {
     // Leaving would stop a change halfway.
-    if (subtasks.busy) return;
-    if (subtasks.title.trim()) setLeaving(true);
+    if (subtasks.busy || detail.comments.adding) return;
+    if (subtasks.title.trim() || detail.comments.draft.trim()) setLeaving(true);
     else onClose();
   };
   const closeRef = useRef(close);
@@ -155,6 +156,7 @@ export function TaskDetailPage({
         subtasks={task ? toSubtasks(detail, subtasks, task) : undefined}
         subtasksNotice={subtasksNotice(subtasks, locale, detail.subtasks.load)}
         onOpenRelatedTask={({ id }) => onOpen(id)}
+        comments={<Comments detail={detail} locale={locale} />}
         editsInForm
         // The form takes open tasks only.
         onEdit={task && !task.completed ? onEdit : undefined}

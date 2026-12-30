@@ -91,6 +91,8 @@ export const viConnected = {
   taskListsFailed: 'Không tải được danh sách của bảng này.',
   taskFormattedDescription:
     'Mô tả này có định dạng. Hãy chỉnh sửa trên tuturuuu.com.',
+  taskCommentUnconfirmed:
+    'Máy chủ chưa xác nhận bình luận của bạn. Hãy thử lại. Nếu bình luận đã có thì sẽ không được gửi hai lần.',
   taskMovedElsewhere:
     'Chưa chuyển. Người khác đã chuyển công việc này trước. Bảng hiện cho thấy vị trí mới.',
   taskConflictTitle: 'Đã thay đổi ở nơi khác',

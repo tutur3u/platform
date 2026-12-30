@@ -47,6 +47,9 @@ export interface TaskCommentsSectionProps {
   onDeleteComment?: (commentId: string) => TaskHistoryActionReturn;
   onOpenLink?: (url: string) => void;
   onUnsavedChange?: (hasUnsaved: boolean) => void;
+  /** The new comment's text, for a page that keeps it while it is closed. */
+  initialDraft?: string;
+  onDraftChange?: (draft: string) => void;
 }
 
 /**
@@ -77,11 +80,13 @@ function TaskCommentsSectionInner({
   onDeleteComment,
   onOpenLink,
   onUnsavedChange,
+  initialDraft = '',
+  onDraftChange,
 }: TaskCommentsSectionProps) {
   const theme = useTheme();
   const m = getMessages(locale);
 
-  const [newDraft, setNewDraft] = useState('');
+  const [newDraft, setNewDraft] = useState(initialDraft);
   const [composerError, setComposerError] = useState<string | null>(null);
 
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
@@ -94,6 +99,11 @@ function TaskCommentsSectionInner({
   const [confirmDiscardEdit, setConfirmDiscardEdit] = useState(false);
   const [pendingEditSwitch, setPendingEditSwitch] =
     useState<TaskComment | null>(null);
+
+  const changeDraft = (text: string) => {
+    setNewDraft(text);
+    onDraftChange?.(text);
+  };
 
   const mountedRef = useRef(true);
   const addLock = useSubmitLock();
@@ -205,7 +215,7 @@ function TaskCommentsSectionInner({
           setComposerError(failure);
           return;
         }
-        setNewDraft('');
+        changeDraft('');
         setComposerError(null);
       } catch (error: unknown) {
         if (!mountedRef.current) return;
@@ -432,7 +442,7 @@ function TaskCommentsSectionInner({
                 testID="task-comment-input"
                 value={newDraft}
                 onChangeText={(text) => {
-                  setNewDraft(text);
+                  changeDraft(text);
                   if (composerError) setComposerError(null);
                 }}
                 placeholder={m.taskCollabCommentPlaceholder}

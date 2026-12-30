@@ -61,6 +61,8 @@ export class TasksServer extends FakeBackend {
   readonly tasks = new Map<string, ServerTask>();
   /** Tasks each person hid as completed. */
   readonly overrides = new Set<string>();
+  readonly comments: { id: string; task: string; body: string; by: string }[] =
+    [];
   /** The parent of each subtask. */
   readonly parents = new Map<string, string>();
   rule: Rule | null = null;
@@ -149,12 +151,43 @@ export class TasksServer extends FakeBackend {
     if (rest === 'tasks' && method === 'POST') {
       return this.create(String(ws), body);
     }
+    const commented = /^tasks\/([^/]+)\/comments$/.exec(rest)?.[1];
+    if (commented) {
+      return this.commentsOf(commented, method, body, searchParams);
+    }
     const family = /^tasks\/([^/]+)\/relationships$/.exec(rest)?.[1];
     if (family) return this.relationships(String(ws), family, method, body);
     const task = this.tasks.get(/^tasks\/([^/]+)$/.exec(rest)?.[1] ?? '');
     if (!task || task.ws !== ws) return json({ error: 'x' }, 404);
     if (method === 'PUT') Object.assign(task, body);
     return json({ task: this.detail(task) });
+  }
+
+  private commentsOf(
+    task: string,
+    method: string,
+    body: Record<string, unknown>,
+    query: URLSearchParams
+  ): FakeResponse {
+    const row = (comment: (typeof this.comments)[number]) => ({
+      id: comment.id,
+      body: comment.body,
+      author: { id: comment.by, display_name: `Person ${comment.by}` },
+      created_at: '2026-12-01T00:00:00Z',
+    });
+    if (method === 'POST') {
+      const id = `c-${this.comments.length + 1}`;
+      const comment = { id, task, body: String(body.body), by: ME };
+      this.comments.push(comment);
+      return json({ comment: row(comment) }, 201);
+    }
+    const from = Number(query.get('cursor') ?? 0);
+    const end = from + this.pageSize;
+    const rows = this.comments.filter((comment) => comment.task === task);
+    return json({
+      comments: rows.slice(from, end).map(row),
+      nextCursor: end < rows.length ? String(end) : null,
+    });
   }
 
   /** How many tasks of a board the server sends at once. */
