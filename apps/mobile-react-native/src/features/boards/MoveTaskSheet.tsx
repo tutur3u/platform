@@ -18,7 +18,9 @@ export function MoveTaskSheet({
   readonly onClose: () => void;
 }) {
   const m = getMessages(locale);
-  const targets = lists.filter(({ id }) => id !== task?.listId);
+  const targets = lists.filter(
+    ({ id, archived }) => id !== task?.listId && !archived
+  );
   return (
     <Sheet
       testID="move-task-sheet"

@@ -50,6 +50,8 @@ export interface BoardDetailScreenProps {
   hasMore?: boolean;
   onLoadMore?: () => void;
   loadingMore?: boolean;
+  /** One line above the lists. */
+  note?: string | null;
   /** Pull to refresh; left out where the screen has none. */
   onRefresh?: () => void;
   refreshing?: boolean;
@@ -84,6 +86,7 @@ export function BoardDetailScreen({
   hasMore = false,
   onLoadMore,
   loadingMore = false,
+  note,
   onRefresh,
   refreshing = false,
   onBack,
@@ -195,6 +198,11 @@ export function BoardDetailScreen({
                   { key: 'list', label: m.taskBoardDetailListView },
                 ]}
               />
+              {note ? (
+                <Text variant="body-sm" tone="muted">
+                  {note}
+                </Text>
+              ) : null}
               {hasMore && onLoadMore ? (
                 <Button
                   testID="board-detail-load-more"
@@ -276,9 +284,11 @@ export function BoardDetailScreen({
                 renderSectionFooter={({ section }) =>
                   section.data.length === 0 ? (
                     <Text variant="body-sm" tone="muted">
-                      {query
-                        ? m.taskBoardDetailNoMatchingTasks
-                        : m.taskBoardDetailNoTasksInList}
+                      {hasMore
+                        ? m.taskNoneLoaded
+                        : query
+                          ? m.taskBoardDetailNoMatchingTasks
+                          : m.taskBoardDetailNoTasksInList}
                     </Text>
                   ) : null
                 }

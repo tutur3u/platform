@@ -23,6 +23,7 @@ export class BoardsController extends Store<BoardsState> {
   constructor(
     private readonly service: TaskService,
     private readonly workspaceId: string,
+    private readonly personal: boolean,
     private readonly onSessionEnded: () => void
   ) {
     super({ load: 'loading', failure: null, boards: null, open: null });
@@ -57,6 +58,7 @@ export class BoardsController extends Store<BoardsState> {
         this.service,
         this.workspaceId,
         board,
+        this.personal,
         this.onSessionEnded
       ),
     });

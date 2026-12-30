@@ -89,8 +89,11 @@ export const enConnected = {
     'This description has formatting. Change it on tuturuuu.com.',
   taskCommentUnconfirmed:
     'The server did not confirm your comment. Try again. If it is there by then, it is not sent twice.',
-  taskMovedElsewhere:
-    'Not moved. Someone else moved this task first. The board now shows where it is.',
+  taskMovedElsewhere: 'Not moved. Someone else moved this task first.',
+  taskListClosed: 'Not moved. This list no longer accepts tasks.',
+  taskSavingWait: 'Saving. One moment.',
+  taskNoneLoaded: 'None among the tasks loaded so far',
+  taskOtherWorkspaces: 'Tasks from other workspaces are not shown here.',
   taskConflictTitle: 'Changed elsewhere',
   taskConflictBody:
     'Someone changed the same task while you were editing. Nothing was saved yet. It now says:',

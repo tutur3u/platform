@@ -1,6 +1,7 @@
 import React, {
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
@@ -16,13 +17,15 @@ import { boardProblem, taskReason } from '../taskMessages';
 import { peopleAndLabels, toneOf } from './taskLook';
 
 function useBack(onBack: () => void) {
+  const latest = useRef(onBack);
+  latest.current = onBack;
   useEffect(() => {
     const step = BackHandler.addEventListener('hardwareBackPress', () => {
-      onBack();
+      latest.current();
       return true;
     });
     return () => step.remove();
-  }, [onBack]);
+  }, []);
 }
 
 /**
@@ -146,14 +149,20 @@ function BoardPage({
     controller.subscribe,
     controller.getSnapshot
   );
-  const { refreshing, refresh: reload } = useReload(controller.sync);
+  const { refreshing, refresh: reload } = useReload(controller.sync, {
+    onlyOnReturn: controller.isLarge,
+  });
   // The person asked for it, so what went wrong before is settled.
   const refresh = () => {
     controller.dismissProblem();
     reload();
   };
-  useBack(onBack);
-  const { load, failure, lists, tasks, problem } = state;
+  const { load, failure, lists, tasks, problem, moving } = state;
+  // Leaving would hide what came of a move.
+  const back = () => {
+    if (!moving) onBack();
+  };
+  useBack(back);
 
   const items = useMemo(() => {
     const day = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
@@ -196,10 +205,11 @@ function BoardPage({
       errorDescription={reason}
       locale={locale}
       boardName={controller.board.name}
-      lists={(lists ?? []).map(({ id, name, color }) => ({
+      lists={(lists ?? []).map(({ id, name, color, archived }) => ({
         id,
         name: name || m.taskBoardDetailUntitledList,
         tone: toneOf(color),
+        archived,
       }))}
       tasks={items}
       viewMode={mode}
@@ -207,12 +217,23 @@ function BoardPage({
       searchQuery={query}
       onSearchQueryChange={onQuery}
       onOpenTask={({ id }) => onOpenTask(id)}
-      onMoveTask={({ id }, listId) => void controller.move(id, listId)}
-      movingTaskId={state.moving}
+      onMoveTask={
+        controller.board.viewOnly
+          ? undefined
+          : ({ id }, listId) => void controller.move(id, listId)
+      }
+      movingTaskId={moving}
+      note={
+        moving
+          ? m.taskSavingWait
+          : controller.personal
+            ? m.taskOtherWorkspaces
+            : null
+      }
       hasMore={state.hasMore}
       onLoadMore={() => void controller.loadMore()}
       loadingMore={load === 'loading'}
-      onBack={onBack}
+      onBack={back}
       onRetry={refresh}
       refreshing={refreshing}
       onRefresh={refresh}

@@ -51,6 +51,8 @@ export class TaskError extends Error {
 export interface TaskBoard {
   readonly id: string;
   readonly name: string;
+  /** Shared with this person to look at only. */
+  readonly viewOnly: boolean;
 }
 
 export interface TaskList {
@@ -59,6 +61,9 @@ export interface TaskList {
   readonly status: string | null;
   /** A colour name, as in `BLUE`. */
   readonly color?: string | null;
+  readonly position?: number | null;
+  /** Its tasks can be seen, but it takes no others. */
+  readonly archived?: boolean;
 }
 
 export interface TaskPerson {
@@ -102,7 +107,12 @@ export interface TaskDetail {
 export type BoardTask = Pick<
   TaskDetail,
   'id' | 'title' | 'priority' | 'endDate' | 'listId' | 'assignees' | 'labels'
->;
+> & {
+  readonly sortKey: number | null;
+  readonly createdAt: Date | null;
+  readonly completedAt: Date | null;
+  readonly closedAt: Date | null;
+};
 
 export type TaskComments = readonly TaskComment[];
 
@@ -134,6 +144,12 @@ export interface TaskService {
   newId(): string;
   boards(workspaceId: string, signal: AbortSignal): Promise<TaskBoard[]>;
   lists(
+    workspaceId: string,
+    boardId: string,
+    signal: AbortSignal
+  ): Promise<TaskList[]>;
+  /** All lists of a board, with the archived ones. */
+  allLists(
     workspaceId: string,
     boardId: string,
     signal: AbortSignal
@@ -201,6 +217,7 @@ export interface TaskService {
 const CHALLENGE_HEADER = 'x-abuse-challenge';
 const CHECK_TOKEN_HEADER = 'x-tuturuuu-turnstile-token';
 const BOARDS_PER_PAGE = 200;
+const BOARD_PAGES = 10;
 const COMMENTS_PER_PAGE = 100;
 const COMMENT_PAGES = 20;
 
@@ -225,29 +242,47 @@ export class TaskApi implements TaskService {
   }
 
   async boards(workspaceId: string, signal: AbortSignal) {
-    const body = await this.read(
-      `${workspace(workspaceId)}/task-boards?page=1&pageSize=${BOARDS_PER_PAGE}&status=active`,
-      signal
-    );
-    return rowsOf(body, 'boards').map(({ id, name }) => ({
-      id: requiredId(id),
-      name: asNonEmptyTrimmedString(name) ?? '',
-    }));
+    const boards = new Map<string, TaskBoard>();
+    for (let page = 1; page <= BOARD_PAGES; page++) {
+      const body = await this.read(
+        `${workspace(workspaceId)}/task-boards?page=${page}&pageSize=${BOARDS_PER_PAGE}&status=active`,
+        signal
+      );
+      const rows = rowsOf(body, 'boards');
+      for (const row of rows) {
+        const id = requiredId(row.id);
+        boards.set(id, {
+          id,
+          name: asNonEmptyTrimmedString(row.name) ?? '',
+          viewOnly: row.guest_permission === 'view',
+        });
+      }
+      const seen = (page - 1) * BOARDS_PER_PAGE + rows.length;
+      const all = typeof body.count === 'number' ? body.count : seen;
+      if (rows.length === 0 || seen >= all) return [...boards.values()];
+    }
+    // Some are missing, so these must not pass for all of them.
+    throw new TaskError('unavailable');
   }
 
   async lists(workspaceId: string, boardId: string, signal: AbortSignal) {
+    const lists = await this.allLists(workspaceId, boardId, signal);
+    return lists.filter(({ archived }) => !archived);
+  }
+
+  async allLists(workspaceId: string, boardId: string, signal: AbortSignal) {
     const body = await this.read(
       `${workspace(workspaceId)}/task-boards/${encodeURIComponent(boardId)}/lists`,
       signal
     );
-    return rowsOf(body, 'lists')
-      .filter(({ archived }) => archived !== true)
-      .map(({ id, name, status, color }) => ({
-        id: requiredId(id),
-        name: asNonEmptyTrimmedString(name) ?? '',
-        status: asNonEmptyTrimmedString(status),
-        color: asNonEmptyTrimmedString(color),
-      }));
+    return rowsOf(body, 'lists').map((row) => ({
+      id: requiredId(row.id),
+      name: asNonEmptyTrimmedString(row.name) ?? '',
+      status: asNonEmptyTrimmedString(row.status),
+      color: asNonEmptyTrimmedString(row.color),
+      position: readNumber(row.position),
+      archived: row.archived === true,
+    }));
   }
 
   async boardTasks(
@@ -274,6 +309,10 @@ export class TaskApi implements TaskService {
         priority: readPriority(row.priority),
         endDate: readDate(row.end_date),
         listId: asNonEmptyTrimmedString(row.list_id),
+        sortKey: readNumber(row.sort_key),
+        createdAt: readDate(row.created_at),
+        completedAt: readDate(row.completed_at),
+        closedAt: readDate(row.closed_at),
         ...parsePeopleAndLabels(row),
       })),
       // The stages after the board's own tasks are tasks of other workspaces.
@@ -620,6 +659,9 @@ function namedRows(value: unknown): { id: string; row: JsonRecord }[] {
     return id ? [{ id, row }] : [];
   });
 }
+
+const readNumber = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) ? value : null;
 
 function readDate(value: unknown): Date | null {
   if (value === null || value === undefined) return null;

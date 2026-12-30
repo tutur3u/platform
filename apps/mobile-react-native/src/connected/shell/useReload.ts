@@ -4,7 +4,10 @@ import { AppState } from 'react-native';
 export const RELOAD_EVERY_MS = 60_000;
 
 export interface ReloadOptions {
-  /** Only when it opens and comes back to the front, not every minute. */
+  /**
+   * Only when it opens and comes back to the front, not every minute. It may
+   * change while the screen is open.
+   */
   readonly onlyOnReturn?: boolean;
   /** True where opening the screen has already loaded it. */
   readonly loaded?: boolean;
@@ -26,8 +29,8 @@ export function useReload(
   load: () => Promise<unknown>,
   { onlyOnReturn = false, loaded = false, paused = false }: ReloadOptions = {}
 ): { readonly refreshing: boolean; readonly refresh: () => void } {
-  const latest = useRef({ load, paused });
-  latest.current = { load, paused };
+  const latest = useRef({ load, paused, onlyOnReturn });
+  latest.current = { load, paused, onlyOnReturn };
   const running = useRef<Promise<void> | null>(null);
   const mounted = useRef(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -53,7 +56,9 @@ export function useReload(
     };
     const wait = () => {
       clearInterval(timer);
-      if (!onlyOnReturn) timer = setInterval(byItself, RELOAD_EVERY_MS);
+      timer = setInterval(() => {
+        if (!latest.current.onlyOnReturn) byItself();
+      }, RELOAD_EVERY_MS);
     };
     let away = AppState.currentState === 'background';
     if (!away) {
@@ -78,7 +83,7 @@ export function useReload(
     };
     // `loaded` counts at the first render only.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [run, onlyOnReturn]);
+  }, [run]);
 
   const refresh = useCallback(() => {
     setRefreshing(true);

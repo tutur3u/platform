@@ -32,6 +32,13 @@ const lists = [
   { id: 'l-doing', board_id: 'b-1', name: 'Doing', status: 'active' },
   { id: 'l-review', board_id: 'b-1', name: 'Review', status: 'review' },
   { id: 'l-done', board_id: 'b-1', name: 'Finished', status: 'done' },
+  {
+    id: 'l-shut',
+    board_id: 'b-1',
+    name: 'Shut',
+    status: 'closed',
+    archived: true,
+  },
   { id: 'l-single', board_id: 'b-2', name: 'Inbox', status: 'active' },
   {
     id: 'l-old',
@@ -139,7 +146,10 @@ export class TasksServer extends FakeBackend {
     const [, ws, rest = ''] =
       /^\/api\/v1\/workspaces\/([^/]+)\/(.+)$/.exec(pathname) ?? [];
     if (rest === 'task-boards') {
-      return json({ boards: boards.filter(({ ws_id }) => ws_id === ws) });
+      const mine = boards
+        .filter(({ ws_id }) => ws_id === ws)
+        .map((board) => ({ ...board, guest_permission: this.permission }));
+      return json({ boards: mine, count: mine.length });
     }
     const board = /^task-boards\/([^/]+)\/lists$/.exec(rest)?.[1];
     if (board) {
@@ -190,6 +200,8 @@ export class TasksServer extends FakeBackend {
     });
   }
 
+  /** What a person may do who is only a guest. */
+  permission: string | null = null;
   /** How many tasks of a board the server sends at once. */
   pageSize = 50;
 

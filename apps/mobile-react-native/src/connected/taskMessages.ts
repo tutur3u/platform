@@ -66,7 +66,9 @@ export const boardProblem = (
 ): string =>
   problem === 'movedElsewhere'
     ? getMessages(locale).taskMovedElsewhere
-    : taskProblem(problem, locale);
+    : problem === 'listClosed'
+      ? getMessages(locale).taskListClosed
+      : taskProblem(problem, locale);
 
 /** What became of a change to the subtasks. */
 export function subtasksProblem(
@@ -89,7 +91,7 @@ export function subtasksNotice(
 ) {
   const m = getMessages(locale);
   // Back does nothing during a change.
-  if (busy) return { text: subtaskMessages[locale].saving };
+  if (busy) return { text: m.taskSavingWait };
   if (load === 'loading' && !family) return { text: m.commonLoading };
   return load === 'failed' && failure
     ? {
@@ -99,6 +101,10 @@ export function subtasksNotice(
         onRetry: () => void onRetry(),
       }
     : left
-      ? { text: m.taskMaybeCreated }
+      ? {
+          text: left.created
+            ? formatMessage(subtaskMessages[locale].left, { title: left.title })
+            : m.taskMaybeCreated,
+        }
       : undefined;
 }

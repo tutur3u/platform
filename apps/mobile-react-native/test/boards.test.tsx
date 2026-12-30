@@ -107,13 +107,66 @@ describe('reading', () => {
     server.pageSize = 1;
     for (let i = 0; i < 4; i++) server.add(`m-${i}`, { name: `More ${i}` });
     await openBoard(server);
-    expect(column('l-todo').getByText('3+')).toBeOnTheScreen();
+    expect(await column('l-todo').findByText('3+')).toBeOnTheScreen();
+    expect(column('l-done').getByText(/loaded so far/)).toBeOnTheScreen();
+    await fireEvent.changeText(
+      screen.getByTestId('board-detail-search'),
+      'More 3'
+    );
+    expect(screen.queryByText('No tasks match your search.')).toBeNull();
+    await fireEvent.changeText(screen.getByTestId('board-detail-search'), '');
     expect(screen.queryByText('More 3')).toBeNull();
     expect(reads(server)).toHaveLength(4);
     await press('board-detail-load-more');
     expect(await screen.findByText('More 3')).toBeOnTheScreen();
     expect(screen.queryByTestId('board-detail-load-more')).toBeNull();
     expect(column('l-todo').getByText('5')).toBeOnTheScreen();
+    expect(screen.queryByText(/loaded so far/)).toBeNull();
+    // What was there already is not read a second time.
+    expect(reads(server)).toHaveLength(6);
+  });
+
+  test('a large board shows its first tasks before the rest', async () => {
+    const server = twoTasks();
+    server.pageSize = 1;
+    let release = () => {};
+    const wait = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.rule = async (request, next) => {
+      if (request.path.includes('cursor=board')) await wait;
+      return next();
+    };
+    await openBoard(server);
+    expect(column('l-todo').getByText('Plan')).toBeOnTheScreen();
+    expect(screen.queryByText('Draft')).toBeNull();
+    await act(async () => release());
+    expect(await screen.findByText('Draft')).toBeOnTheScreen();
+  });
+
+  test('says that tasks of other workspaces are missing', async () => {
+    await openBoard();
+    expect(
+      screen.getByText(/other workspaces are not shown/)
+    ).toBeOnTheScreen();
+  });
+
+  test('an archived list shows its tasks but takes no others', async () => {
+    const server = twoTasks();
+    server.add('t-4', { name: 'Kept', list_id: 'l-shut' });
+    await openBoard(server);
+    expect(column('l-shut').getByText('Kept')).toBeOnTheScreen();
+    await press('board-task-move-t-1');
+    expect(screen.getByTestId('move-task-to-l-doing')).toBeOnTheScreen();
+    expect(screen.queryByTestId('move-task-to-l-shut')).toBeNull();
+  });
+
+  test('who may only look is offered no move', async () => {
+    const server = twoTasks();
+    server.permission = 'view';
+    await openBoard(server);
+    expect(screen.getByText('Plan')).toBeOnTheScreen();
+    expect(screen.queryByTestId('board-task-move-t-1')).toBeNull();
   });
 });
 
@@ -124,6 +177,10 @@ describe('moving a task to another list', () => {
     server.rule = held.rule;
     await move('t-1', 'l-doing');
     expect(column('l-todo').getByText('Plan')).toBeOnTheScreen();
+    // Back waits, and the board says why.
+    await back();
+    expect(screen.getByText('Saving. One moment.')).toBeOnTheScreen();
+    expect(screen.getByTestId('kanban-column-l-todo')).toBeOnTheScreen();
     await act(async () => held.release());
     await waitFor(() =>
       expect(column('l-doing').getByText('Plan')).toBeOnTheScreen()
@@ -144,6 +201,16 @@ describe('moving a task to another list', () => {
     expect(await screen.findByText(/^Not saved\./)).toBeOnTheScreen();
     expect(column('l-todo').getByText('Plan')).toBeOnTheScreen();
     expect(server.writes).toHaveLength(1);
+  });
+
+  test('a list that was archived meanwhile is named as the reason', async () => {
+    const { server } = await openBoard();
+    server.rule = refuse('PUT', 400);
+    await move('t-1', 'l-doing');
+    expect(
+      await screen.findByText(/no longer accepts tasks/)
+    ).toBeOnTheScreen();
+    expect(column('l-todo').getByText('Plan')).toBeOnTheScreen();
   });
 
   test('a lost answer is said, not repeated, and the board is read', async () => {

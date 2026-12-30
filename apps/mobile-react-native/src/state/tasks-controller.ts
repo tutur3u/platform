@@ -74,8 +74,9 @@ export class TasksController extends Store<TasksState> {
   private toggling = new Set<string>();
   /** The task whose change is behind `problem`. */
   private failed: MyTask | null = null;
-  /** What to say if the list, once read again, lacks this task. */
-  private expected: TaskFormController['leftBehind'] = null;
+  /** What to say if the list, once read again, lacks one of these tasks. */
+  private expected: readonly NonNullable<TaskFormController['leftBehind']>[] =
+    [];
 
   constructor(
     private readonly api: AccountReads,
@@ -173,7 +174,7 @@ export class TasksController extends Store<TasksState> {
     this.stopChanges();
     this.changes = new AbortController();
     this.toggling = new Set();
-    this.expected = null;
+    this.expected = [];
     this.completedPage = 0;
     this.patch({
       selected: workspace,
@@ -216,6 +217,7 @@ export class TasksController extends Store<TasksState> {
       boards: new BoardsController(
         this.writer.service,
         selected.id,
+        selected.personal && !isSystemWorkspace(selected),
         this.onSessionEnded
       ),
       problem: null,
@@ -253,7 +255,7 @@ export class TasksController extends Store<TasksState> {
     if (!closed) return;
     closed.dispose();
     const { leftBehind, mayHaveChanged } = closed.subtasks;
-    this.expected = leftBehind ?? this.expected;
+    this.expected = [...this.expected, ...leftBehind];
     const left = details.slice(0, -1);
     this.patch({ details: left });
     void left.at(-1)?.load();
@@ -284,7 +286,7 @@ export class TasksController extends Store<TasksState> {
     const { form } = this.getSnapshot();
     if (!form) return;
     form.dispose();
-    this.expected = form.leftBehind ?? this.expected;
+    if (form.leftBehind) this.expected = [...this.expected, form.leftBehind];
     this.patch({ form: null });
     // The change can have been made although the server never confirmed it.
     if (!form.mayHaveChanged) return;
@@ -297,10 +299,9 @@ export class TasksController extends Store<TasksState> {
   /** What a new task would leave unsaid if this screen went away now. */
   get unfinished(): TaskNotice | null {
     const { form, notice, details } = this.getSnapshot();
-    const subtask = details.find((detail) => detail.subtasks.leftBehind);
+    const [subtask] = details.flatMap(({ subtasks }) => subtasks.leftBehind);
     const left =
-      (form?.leftBehind ?? subtask?.subtasks.leftBehind ?? this.expected)
-        ?.notice ?? notice;
+      (form?.leftBehind ?? subtask ?? this.expected[0])?.notice ?? notice;
     return left && !aboutDueDate(left) ? left : null;
   }
 
@@ -390,13 +391,12 @@ export class TasksController extends Store<TasksState> {
         hasMoreCompleted = answer.hasMoreCompleted;
       }
       this.completedPage = page - 1;
-      const { expected } = this;
-      this.expected = null;
+      const missing = this.expected.find(
+        (expected) => !tasks.some(({ id }) => id === expected.id)
+      );
+      this.expected = [];
       this.patch({
-        ...(expected &&
-          !tasks.some(({ id }) => id === expected.id) && {
-            notice: expected.notice,
-          }),
+        ...(missing && { notice: missing.notice }),
         tasks,
         tasksLoad: 'ready',
         tasksFailure: null,
@@ -407,10 +407,10 @@ export class TasksController extends Store<TasksState> {
       if (!current()) return;
       const failure = failureOf(error);
       // Without the list nobody can see whether the task is there.
-      const { expected } = this;
-      const unseen =
-        expected && !aboutDueDate(expected.notice) && expected.notice;
-      if (unseen) this.expected = null;
+      const unseen = this.expected.find(
+        ({ notice }) => !aboutDueDate(notice)
+      )?.notice;
+      if (unseen) this.expected = [];
       this.patch({
         ...(unseen && { notice: unseen }),
         // Tasks the person may no longer read do not stay on the screen.

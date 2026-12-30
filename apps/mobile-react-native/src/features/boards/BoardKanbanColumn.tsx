@@ -67,9 +67,11 @@ export function BoardKanbanColumn({
         contentContainerStyle={{ gap: theme.space['2'] }}
         ListEmptyComponent={
           <Text variant="body-sm" tone="muted" align="center">
-            {isFiltering
-              ? m.taskBoardDetailNoMatchingTasks
-              : m.taskBoardDetailNoTasksInList}
+            {partial
+              ? m.taskNoneLoaded
+              : isFiltering
+                ? m.taskBoardDetailNoMatchingTasks
+                : m.taskBoardDetailNoTasksInList}
           </Text>
         }
         renderItem={({ item }) => (
