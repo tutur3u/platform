@@ -383,7 +383,7 @@ test('startup, busy deferral, overdue wake, offline and final veto before a heal
     './receive.ts':
       'export const {receive}=receiverFixture, source=()=>({}), received=()=>true, cache=()=>null',
     './stage.ts':
-      "export const {slot,stage,verify,preferences,read}=receiverFixture, info=verify, directory=()=>{}, codeHash=()=> 'old', unmarked=async()=>{}, MarkedApp=class extends Error{}",
+      "export const {slot,stage,verify,preferences,read}=receiverFixture, info=verify, directory=()=>{}, codeHash=()=> 'old'",
     './helper.ts':
       'export const {prepare}=receiverFixture,receipt=null,STAYED="STAYED"',
   };

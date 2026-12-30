@@ -11,11 +11,7 @@ import {
   webContents,
 } from 'electron';
 import { CHANNEL } from '../../shared/news/entries.ts';
-import type {
-  UpdateDriver,
-  UpdateFault,
-  UpdateNews,
-} from '../../shared/updates.ts';
+import type { UpdateDriver, UpdateNews } from '../../shared/updates.ts';
 import { choice, selected } from './choices.ts';
 import type { AppWindow } from '../app-window.ts';
 import { BUNDLE_ID } from '../config.ts';
@@ -39,18 +35,16 @@ import {
 } from './settings.ts';
 import { awaitStartup } from './startup.ts';
 import { prepare, receipt, STAYED } from './helper.ts';
-import { awaitConfirmed, goBack, pendingSwap } from './recover.ts';
+import { awaitConfirmed, discardLeft, goBack, pendingSwap } from './recover.ts';
 import { compatible, ID, NAME, pin, type Pin, PRODUCT } from './policy.ts';
 import {
   codeHash,
   directory,
   info,
-  MarkedApp,
   preferences,
   read,
   slot,
   stage,
-  unmarked,
   verify,
 } from './stage.ts';
 
@@ -211,7 +205,6 @@ export function privateUpdates(plain: boolean, host: Host) {
   let notify: (() => void) | undefined;
   let step: NonNullable<UpdateNews['failed']> = 'check';
   let status: UpdateNews['is'] = 'idle';
-  let fault: UpdateFault = 'unknown';
   let currentBuild: string | null = null;
   let pendingSettings = '';
   let enrolled = false;
@@ -398,7 +391,6 @@ export function privateUpdates(plain: boolean, host: Host) {
               await verify(join(directoryPath, NAME), candidate),
               candidate
             );
-            await unmarked(join(directoryPath, NAME));
             if (!unchanged()) return;
             if (host.attach) await stillOffered(offer.authority);
             if (!unchanged() || offer.record.expires <= Date.now()) return;
@@ -534,13 +526,10 @@ export function privateUpdates(plain: boolean, host: Host) {
     const started = generation;
     try {
       return (await check(intent)) === true;
-    } catch (error) {
+    } catch {
       if (started === generation) {
-        // The mark stays until macOS or the person removes it.
-        const isMarked = error instanceof MarkedApp;
-        due = deadline(isMarked ? 360 : 15);
+        due = deadline(15);
         pending = undefined;
-        fault = isMarked ? 'marked' : 'unknown';
         status = 'failed';
       }
       return false;
@@ -567,7 +556,7 @@ export function privateUpdates(plain: boolean, host: Host) {
               : status,
           progress: null,
           failed: status === 'failed' ? step : null,
-          why: status === 'failed' ? fault : null,
+          why: status === 'failed' ? 'unknown' : null,
           canRetry: status === 'failed' && !error,
           current: currentBuild,
           available: valid && pending ? pending.record.pin.build : null,
@@ -632,6 +621,8 @@ export function privateUpdates(plain: boolean, host: Host) {
   refresh();
   setTimeout(
     () => {
+      // Not in the first start after an exchange, and not if this app stayed.
+      if (proven && !trial) void discardLeft(root, live);
       tick();
       setInterval(tick, 30_000).unref();
       powerMonitor.on('resume', tick);

@@ -12,7 +12,7 @@ import {
 import { ID, NAME, type Pin, requirement } from './policy.ts';
 
 // macOS system Ruby supplies the FFI for renamex_np(RENAME_SWAP). No shell, PATH
-// lookup, downloaded scripts, elevated privileges or quarantine changes.
+// lookup, downloaded scripts or elevated privileges.
 //
 // What the exchange guarantees: it is one step of the file system, so after a
 // power loss each place holds one whole app, the old or the new one. The helper
@@ -20,6 +20,11 @@ import { ID, NAME, type Pin, requirement } from './policy.ts';
 // checks the signature again in the final place, before anything starts there.
 // A program of the same person can change these folders at any time, with or
 // without an update. No check here can rule that out after the last one.
+//
+// macOS puts its download mark on everything that this app writes. It would then
+// question or move the new app, so the helper takes the mark off the one copy that
+// it has just verified. No other part of the app takes a mark away, and a build
+// that somebody downloads by hand keeps its own.
 const COMMON = String.raw`
 require 'fiddle'
 require 'digest/sha2'
@@ -174,11 +179,27 @@ begin
 ensure
   File.unlink(room) if File.exist?(room)
 end
-# macOS moves or questions an app that still has its download mark. Only macOS
-# and the person may take that mark away, so a marked app is never opened here.
+MARK = 'com.apple.quarantine'
 unmarked = lambda do |path|
-  found, _, status = Open3.capture3('/usr/bin/find', path, '-xattrname', 'com.apple.quarantine', '-print', '-quit')
+  found, _, status = Open3.capture3('/usr/bin/find', path, '-xattrname', MARK, '-print', '-quit')
   raise unless status.success? && found.empty?
+end
+remove = Fiddle::Function.new(Fiddle::Handle::DEFAULT['removexattr'],
+  [Fiddle::TYPE_VOIDP, Fiddle::TYPE_VOIDP, Fiddle::TYPE_INT], Fiddle::TYPE_INT)
+# Only this mark, only in this folder, and never through a link or a second name
+# of a file. The first thing that is not as expected ends it.
+unmark = lambda do |path|
+  device = File.lstat(path).dev
+  left = [path]
+  until left.empty?
+    one = left.pop
+    s = File.lstat(one)
+    raise unless s.owned? && s.dev == device
+    raise unless s.directory? || s.symlink? || (s.file? && s.nlink == 1)
+    # 1 is XATTR_NOFOLLOW, and 93 is ENOATTR: it had no mark.
+    raise unless remove.call(one, MARK, 1) == 0 || Fiddle.last_error == 93
+    left.concat(Dir.children(one).map { |name| File.join(one, name) }) if s.directory?
+  end
 end
 current = lambda { raise unless auth['expires'] > (Time.now.to_f * 1000).to_i }
 alone.call
@@ -204,17 +225,28 @@ begin
   record.call('attempted', JSON.generate({ v: 1, before: before, after: build,
     oldHash: old_rule[/cdhash H"([a-f0-9]{40})"/, 1],
     newHash: new_rule[/cdhash H"([a-f0-9]{40})"/, 1], sha256: checksum, original: original, candidate: candidate }))
-  Timeout.timeout(120) do
-    verify.call(live, old_rule, engine_rule)
-    verify.call(next_app, new_rule, engine_rule)
-    unmarked.call(next_app)
-    sealed.call(next_app, checksum)
-    current.call
-    # A withdrawal, replacement or unreachable repository leaves the old app intact.
+  genuine = lambda do
+    Timeout.timeout(60) do
+      verify.call(next_app, new_rule, engine_rule)
+      sealed.call(next_app, checksum)
+    end
+  end
+  Timeout.timeout(60) { verify.call(live, old_rule, engine_rule) }
+  genuine.call
+  current.call
+  # A withdrawal, replacement or unreachable repository leaves the old app intact,
+  # and the new one with its mark.
+  Timeout.timeout(30) do
     tip, _, status = Open3.capture3(*agent, auth.fetch('repository'),
       auth.fetch('hostKey'), 'tip', '', auth['tip'])
     raise unless status.success? && tip == auth['tip'] + "\n"
   end
+  # The last step before the exchange, and the checks start again after it.
+  raise unless identity.call(next_app) == candidate
+  Timeout.timeout(30) { unmark.call(next_app) }
+  raise unless identity.call(next_app) == candidate
+  Timeout.timeout(30) { unmarked.call(next_app) }
+  genuine.call
   # The person may have opened Canary again while we verified the offer.
   raise unless closed.call
   current.call
@@ -227,6 +259,7 @@ begin
   Timeout.timeout(120) do
     verify.call(live, new_rule, engine_rule)
     sealed.call(live, checksum)
+    unmarked.call(live)
   end
   pid = launch.call('TUTURUUU_UPDATE_TRIAL' => File.basename(folder) + ':' + nonce + ':' + build)
   polls = 0
@@ -322,6 +355,23 @@ launch.call(back ? {} : { '${STAYED}' => '1' }) unless opened.call
 if back && !File.exist?(File.join(folder, 'outcome.json'))
   record.call('outcome.json', JSON.generate({ before: before, after: build, outcome: 'rollback' }))
 end
+`;
+
+/**
+ * Deletes the new app of an exchange that ended with the last app in place. The
+ * mark may be off it, and its slot is never used again. The records stay.
+ */
+export const DISCARD =
+  COMMON +
+  String.raw`
+require 'fileutils'
+original, candidate, build, checksum = ARGV.drop(3)
+# A helper that still lives needs both apps.
+raise unless lock.flock(File::LOCK_EX | File::LOCK_NB) == 0
+raise unless identity.call(live) == original && identity.call(next_app) == candidate
+raise if original == candidate || confirmed.call(build, checksum)
+raise if inside.call.last.any? { |one| one[3].start_with?(next_app + '/') }
+FileUtils.rm_r(next_app)
 `;
 
 export async function prepare(

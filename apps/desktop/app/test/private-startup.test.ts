@@ -76,6 +76,9 @@ const fake = {
   pendingSwap: (): object | null => null,
   goBack: async (): Promise<object> => assert.fail('nothing to bring back'),
   awaitConfirmed: async () => true,
+  discardLeft: async () => {
+    fake.log.push('discard');
+  },
 };
 const call = (name: string) =>
   `${name}=(...given)=>startupFixture.${name}(...given)`;
@@ -94,10 +97,10 @@ const overrides: Record<string, string> = {
     "export const latest=()=>{startupFixture.log.push('latest');throw new Error('offline')}, stillOffered=null, ownerFeed=()=>({})",
   './receive.ts':
     'export const receive=null, source=null, received=null, cache=null',
-  './recover.ts': `export const ${['pendingSwap', 'goBack', 'awaitConfirmed'].map(call).join(',')}`,
+  './recover.ts': `export const ${['pendingSwap', 'goBack', 'awaitConfirmed', 'discardLeft'].map(call).join(',')}`,
   './helper.ts':
     "export const prepare=null, receipt=()=>startupFixture.log.push('receipt'), STAYED='STAYED'",
-  './stage.ts': `export const directory=()=>{}, read=()=>(${JSON.stringify(pin)}), info=async()=>({TuturuuuBuild:'48'}), verify=info, codeHash=async()=>'${HASH}', slot=(root)=>root+'/stage-${HASH}', preferences=()=>(${JSON.stringify({ ...OFF, autoDownload: true })}), stage=null, unmarked=null, MarkedApp=class extends Error{}`,
+  './stage.ts': `export const directory=()=>{}, read=()=>(${JSON.stringify(pin)}), info=async()=>({TuturuuuBuild:'48'}), verify=info, codeHash=async()=>'${HASH}', slot=(root)=>root+'/stage-${HASH}', preferences=()=>(${JSON.stringify({ ...OFF, autoDownload: true })}), stage=null`,
 };
 
 let starts = 0;
@@ -170,7 +173,10 @@ test('an app in its place starts and looks for updates', async (t) => {
   const { looks, returns, said, updates } = await startOf(t, {});
   assert.equal(await returns(), false);
   updates();
+  assert.deepEqual(fake.log, []);
   assert.equal(await looks(), true);
+  // The last app runs here, so a new one that was not taken can go.
+  assert.deepEqual(fake.log, ['discard', 'latest']);
   assert.deepEqual(said, []);
 });
 
@@ -230,6 +236,7 @@ test('an app that is told to stay does not quit again, and updates nothing', asy
   assert.equal(process.env.STAYED, undefined);
   updates();
   assert.equal(await looks(), false);
+  assert.deepEqual(fake.log, []);
 });
 
 test('a new build takes another one only after its own record is there', async (t) => {
