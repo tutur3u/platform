@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { AuthService } from '../auth/auth-service';
+import type { ProviderAvailability } from '../auth/provider-availability';
 import type { SecurityChallenge } from '../auth/security-check';
 import { getMessages, type Locale } from '../l10n';
 import type { AppSession } from '../state/app-session';
@@ -19,6 +20,7 @@ export interface ConnectedServices {
   readonly auth: AuthService;
   readonly session: AppSession;
   readonly challenge: SecurityChallenge;
+  readonly providers: ProviderAvailability;
   readonly missingConfig: readonly string[];
   readonly keptData: boolean;
   readonly locale: Locale;
@@ -77,6 +79,7 @@ function Root({ services }: { readonly services: ConnectedServices }) {
     <LoginScreen
       auth={services.auth}
       challenge={services.challenge}
+      providers={services.providers}
       missingConfig={services.missingConfig}
       notice={notice}
       keptData={services.keptData}

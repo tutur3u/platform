@@ -8,6 +8,12 @@ export const viConnected = {
   connectedSignInRefused:
     'Email hoặc mật khẩu không đúng. Nếu bạn thường dùng Google, Apple hoặc mã qua email, tài khoản có thể chưa có mật khẩu. Hãy đặt mật khẩu trên tuturuuu.com trước.',
   connectedSignInFailed: 'Không đăng nhập được. Vui lòng thử lại sau ít phút.',
+  connectedProviderUnavailable:
+    'Điện thoại này không đăng nhập được bằng {provider}. Hãy dùng email và mật khẩu.',
+  connectedProviderDisabled:
+    'Chưa thể đăng nhập bằng {provider}. Hãy dùng email và mật khẩu.',
+  connectedProviderRefused:
+    'Máy chủ đã từ chối lần đăng nhập này. Hãy dùng email và mật khẩu hoặc thử lại sau.',
   connectedMfaBody: 'Nhập mã 6 chữ số từ ứng dụng xác thực của {email}.',
   connectedMfaInvalid:
     'Mã không đúng. Nhập mã hiện tại trong ứng dụng xác thực.',

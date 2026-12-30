@@ -10,6 +10,7 @@ import { providerFetch } from '../src/auth/provider-fetch';
 import { SupabaseSessionBackend } from '../src/auth/session-backend';
 import { SessionStorage } from '../src/auth/session-storage';
 import { boundedFetch, type Fetch } from '../src/data/request';
+import { FakeIdentity } from './fakes';
 import { jwt, KEY, now, stored } from './session-fixtures';
 
 const authUrl = 'https://db.example.test/auth/v1';
@@ -65,6 +66,7 @@ function build(first: object | null, routes: Record<string, Answer>) {
     apiBase: 'https://platform.example.test',
     locale: 'en',
     fetch: server,
+    identity: new FakeIdentity(),
   });
   const users: (AccountUser | null)[] = [];
   auth.onUserChange((user) => users.push(user));
