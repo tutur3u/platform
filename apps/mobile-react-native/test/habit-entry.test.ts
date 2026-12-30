@@ -268,6 +268,25 @@ test('deletes an entry only once the server confirmed it', async () => {
   expect(server.entries).toEqual([]);
 });
 
+test('a delete the phone repeated by itself is a delete', async () => {
+  const server = habits();
+  const row = server.entry('water', TODAY, 1);
+  const entry = await form(server, 'water', row.id);
+  server.rule = ({ method }, next) => {
+    const answer = next();
+    return method === 'DELETE' ? json({ error: 'Not found' }, 404) : answer;
+  };
+  expect(await entry.remove()).toBe('saved');
+  expect(server.entries).toEqual([]);
+
+  // Still there after all.
+  const other = server.entry('water', TODAY, 2);
+  const kept = await form(server, 'water', other.id);
+  server.rule = ({ method }, next) =>
+    method === 'DELETE' ? json({ error: 'Not found' }, 404) : next();
+  expect(await kept.remove()).toBe('gone');
+});
+
 test("cannot open or delete someone else's entry", async () => {
   const server = habits();
   const row = server.entry('water', TODAY, 1, { user_id: OTHER });

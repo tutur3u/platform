@@ -56,6 +56,24 @@ export function progressText(
   });
 }
 
+/**
+ * The server ends days by UTC, so what a person logs early in their morning
+ * joins the streak only later. Until then it must not look like no streak.
+ */
+function streakText(
+  tracker: HabitTracker,
+  streak: number,
+  total: number,
+  locale: Locale,
+  text: (count: number) => string
+): string {
+  if (streak > 0 || !targetMet(tracker, total)) return text(streak);
+  const m = getMessages(locale);
+  return tracker.targetPeriod === 'daily'
+    ? m.habitsStreakStartsToday
+    : m.habitsStreakStartsWeek;
+}
+
 export function toHabitItem(
   { card: { tracker, currentMember }, total }: HabitRow,
   locale: Locale
@@ -66,11 +84,13 @@ export function toHabitItem(
     id: tracker.id,
     name: tracker.name,
     streak,
-    streakLabel: formatMessage(
-      tracker.targetPeriod === 'daily'
-        ? m.habitsStreakDays
-        : m.habitsStreakWeeks,
-      { count: streak }
+    streakLabel: streakText(tracker, streak, total, locale, (count) =>
+      formatMessage(
+        tracker.targetPeriod === 'daily'
+          ? m.habitsStreakDays
+          : m.habitsStreakWeeks,
+        { count }
+      )
     ),
     target: tracker.targetValue,
     todayTotal: total,
@@ -100,7 +120,13 @@ export function toHabitDetail(
     id: tracker.id,
     name: tracker.name,
     description: tracker.description,
-    currentStreakLabel: periods(streak?.currentStreak ?? 0),
+    currentStreakLabel: streakText(
+      tracker,
+      streak?.currentStreak ?? 0,
+      total,
+      locale,
+      periods
+    ),
     bestStreakLabel: periods(streak?.bestStreak ?? 0),
     consistencyLabel: `${numberText(streak?.consistencyRate ?? 0, locale)}%`,
     todayProgressLabel: progressText(tracker, total, locale),

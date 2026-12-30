@@ -180,3 +180,24 @@ test("changes and deletes only the person's own entries", async () => {
   expect(await screen.findByText('900 of 2,000 ml today')).toBeTruthy();
   expect(server.entries).toHaveLength(2);
 });
+
+test('an entry just after midnight counts at once and the streak stays', async () => {
+  const server = twoHabits();
+  server.entry('read', '2026-06-10', true);
+  server.habit('run', { name: 'Running', target_value: 1 });
+  // 00:30 on 11 June for the person, still 10 June for the server.
+  server.now = new Date('2026-06-10T17:30:00Z');
+  await render(page(server));
+  await fireEvent.press(await screen.findByTestId('habit-check-read'));
+  expect(await screen.findByText('Done today')).toBeTruthy();
+  expect(screen.getByText('1 day in a row')).toBeTruthy();
+
+  await fireEvent.press(screen.getByTestId('habit-log-run'));
+  await fireEvent.changeText(
+    await screen.findByTestId('habit-entry-sheet-primary-input'),
+    '1'
+  );
+  await fireEvent.press(screen.getByTestId('habit-entry-sheet-save'));
+  expect(await screen.findByText('1 of 1 today')).toBeTruthy();
+  expect(screen.getByText('Streak starts today')).toBeTruthy();
+});

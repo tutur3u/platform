@@ -8,6 +8,8 @@ export const viConnectedHabits = {
     '{count, plural, =0{Chưa có chuỗi} other{{count} ngày liên tiếp}}',
   habitsStreakWeeks:
     '{count, plural, =0{Chưa có chuỗi} other{{count} tuần liên tiếp}}',
+  habitsStreakStartsToday: 'Chuỗi bắt đầu hôm nay',
+  habitsStreakStartsWeek: 'Chuỗi bắt đầu tuần này',
   habitsDays: '{count, plural, other{{count} ngày}}',
   habitsWeeks: '{count, plural, other{{count} tuần}}',
   habitsLatestOnly: 'Chỉ hiển thị {count} lượt nhập gần nhất.',

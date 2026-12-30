@@ -132,13 +132,17 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   readonly remove = async (): Promise<HabitEntryOutcome> => {
     const { entry } = this.getSnapshot();
     if (!entry || this.saving) return 'stopped';
-    return this.run(() =>
-      this.options.api.deleteEntry(
-        this.options.workspaceId,
-        entry,
-        this.life.signal
-      )
-    );
+    const { api, workspaceId } = this.options;
+    return this.run(async () => {
+      try {
+        await api.deleteEntry(workspaceId, entry, this.life.signal);
+      } catch (error) {
+        if (requestFailureOf(error, this.life.signal) !== 'gone') throw error;
+        // A phone may repeat a delete by itself; the repeat finds nothing.
+        const left = this.own(await this.read());
+        if (left.some(({ id }) => id === entry.id)) throw error;
+      }
+    });
   };
 
   readonly dispose = (): void => this.life.abort();
