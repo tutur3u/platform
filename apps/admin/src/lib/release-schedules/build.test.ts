@@ -432,7 +432,7 @@ describe('release schedule rows', () => {
     expect(build(row({ runs: 'brand new' }))).toMatchObject({
       status: 'unknown',
       nextAt: null,
-      reasons: ['github_unread'],
+      reasons: ['github_unread', 'source_unavailable'],
     });
   });
 

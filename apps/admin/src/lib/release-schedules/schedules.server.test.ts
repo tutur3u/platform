@@ -19,6 +19,8 @@ let hold: { path: string; until: Promise<void> } | null = null;
 const worker = 'tuturuuu-teach';
 
 let writtenAt = '';
+const startedAt = () =>
+  new Date(Date.parse(writtenAt) - 50 * 60_000).toISOString();
 const statusFile = () => ({
   schema: 1,
   writtenAt,
@@ -49,8 +51,9 @@ const statusFile = () => ({
         runs: [
           {
             id: 1,
-            at: writtenAt,
-            created: writtenAt,
+            // 06:20 UTC: soon after the start of every timer read here.
+            at: startedAt(),
+            created: startedAt(),
             outcome: 'succeeded',
             scheduled: true,
             matches: ['^'],
@@ -329,7 +332,7 @@ describe('release schedules reader', () => {
         nextAt: null,
         stale: true,
         checkedAt: old,
-        reasons: ['github_unread'],
+        reasons: ['starts_packages', 'github_unread'],
       },
       sources: { github: { state: 'stale', checkedAt: old } },
     });
