@@ -232,26 +232,43 @@ get it. It starts, stops and changes no release.
   people can get" is read from the registry, download list, release record or
   Cloudflare. When a job succeeded and the public version is older, the row
   says so.
-- **Unknown stays unknown.** Schedules that exist only on the team's own
-  machines, unreadable release holds and sources that are down show as unknown.
-  A value older than 10 minutes is marked as old data.
-- **Timers are judged by their own starts.** A run by hand or by the release
-  clock does not make a quiet GitHub timer look healthy. When such a run did the
-  job of the current window, the row says so first and keeps the timer's state and
-  last start in the details.
+- **GitHub's side is a public file.** Admin has no GitHub key. The workflow
+  `release-schedule-status.yaml` writes `release-schedules.json` to the public
+  release `app-release-status` with GitHub's built-in token, about once an hour;
+  the timer starter fills in when GitHub's timer is late. The file holds workflow
+  switches, for each run its times, result and the named steps that succeeded,
+  and from two repository variables whether the web timer releases and which
+  apps it leaves out. The view shows its age, marks it as old after 90 minutes and
+  confirms nothing from it after three hours.
+- **A green run is not a release.** Where a run can end well without releasing
+  anything, the inventory names the step that hands the release out. Without
+  that step the row says "released nothing". Renaming such a step fails the
+  script tests.
+- **The release clock** runs on the team's machines and cannot be read. Its runs
+  have a step of their own, so a row counts as running on the clock only while
+  the newest such run is less than a day old. An EASY hold appears as the step
+  "On hold until", with its end.
+- **Web timer.** Only apps in `ENROLLED` (`scripts/ci/main-follow-hourly.mjs`)
+  have a planned start, and `checkAutomaticPublicationHold` marks the held ones.
+  The status file adds what the repository variables say: whether the timer
+  releases at all (`MAIN_FOLLOW_DRIVER`) and which apps it leaves out for now
+  (`MAIN_FOLLOW_LEFT_OUT`). Both are public, so never write a reason there. An
+  app is on schedule only while the timer's own last runs ended well.
+- **What cannot be read is named.** The row says which source is missing and
+  plans no start. Nothing turns green without a reading.
+- **Timers are judged by their own starts.** When another start did the job of
+  the current window, the row says so and keeps the timer's last start.
 
 `GET /api/v1/infrastructure/release-schedules` answers `private, no-store`.
 Upstream reads are GET-only with a 5-second deadline and a byte limit. Public
-facts (GitHub runs and workflow switches, npm, download lists, release records)
-are shared for two minutes; the coordinator is asked for each request. The view
-never reads a coordinator environment, because that read also settles expired
-queue entries and lapsed publishes. Web lanes come from Cloudflare, each with the time of
-its own read, and failures of shared publish jobs from the main-follow status.
-For Web apps started by hand through a shared job, the last attempt is the last
-one observed on Cloudflare.
-Coordinator hold notes never leave the server; the row shows a plain reason
-instead. When a reading fails or lacks the app, the row is unknown and plans no
-start.
+facts (the status file, npm, download lists) are shared for two minutes; the
+coordinator is asked for each request. The view never reads a coordinator
+environment, because that read also settles expired queue entries and lapsed
+publishes. Web lanes come from Cloudflare, each with the time of its own read,
+and failures of shared publish jobs from the main-follow status. For Web apps
+started by hand through a shared job, the last attempt is the last one observed
+on Cloudflare. Coordinator hold notes never leave the server; the row shows a
+plain reason instead.
 
 ### Timeline
 

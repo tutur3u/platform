@@ -753,6 +753,30 @@ test('an active hold exits cleanly before admission, planning or reservation', (
   }
 });
 
+test('an active hold hands on only its end for the named step', () => {
+  const { execFileSync } = require('node:child_process');
+  const folder = fs.mkdtempSync(
+    path.join(require('node:os').tmpdir(), 'easy-')
+  );
+  const output = path.join(folder, 'output');
+  const until = '9999-12-31T23:59:59Z';
+  try {
+    execFileSync(
+      process.execPath,
+      [path.join(root, APP, 'distribution/train.mjs'), '--current'],
+      {
+        env: {
+          EASY_RELEASE_HOLD: JSON.stringify({ until, reason: 'maintenance' }),
+          GITHUB_OUTPUT: output,
+        },
+      }
+    );
+    assert.equal(fs.readFileSync(output, 'utf8'), `hold=${until}\n`);
+  } finally {
+    fs.rmSync(folder, { recursive: true });
+  }
+});
+
 test('EASY receipt requires the correct main upload attempt and successful delivery step', async () => {
   const { receipt } = await train();
   const source = 'a'.repeat(40);

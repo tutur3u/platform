@@ -28,6 +28,12 @@ export function rhythmOf(cron: string): Rhythm {
     : custom;
 }
 
+/** Whether GitHub or a provider failed to say what happened here. */
+export const isUnread = (row: ReleaseScheduleRow) =>
+  row.status === 'unknown' ||
+  row.reasons.includes('github_unread') ||
+  row.reasons.includes('deployments_unread');
+
 export type NextText = 'planned' | 'none' | 'unknown';
 export function nextOf(row: ReleaseScheduleRow): NextText {
   if (row.nextAt !== null) return 'planned';
@@ -64,10 +70,11 @@ export const SCHEDULE_TONE: Record<ReleaseScheduleStatus, Tone> = {
   failed: 'danger',
   missed: 'danger',
   late: 'warning',
-  started_otherwise: 'success',
   blocked: 'warning',
   skipped: 'warning',
   off: 'warning',
+  no_timer: 'muted',
+  elsewhere: 'muted',
   not_released: 'muted',
   unknown: 'muted',
 };

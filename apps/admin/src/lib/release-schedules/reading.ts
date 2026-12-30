@@ -4,6 +4,8 @@ export interface Reading<T> {
   at: number;
   /** The newest attempt to read it again failed. */
   failed: boolean;
+  /** For so long it counts as fresh, if not for the usual time. */
+  freshMs?: number;
 }
 
 const MAX_KEEP_MS = 60 * 60_000;

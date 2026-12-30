@@ -173,6 +173,7 @@
   "release-please-transient-retry.yaml": ["always"],
   "release-please.yaml": ["always"],
   "release-realtime-package.yaml": ["always"],
+  "release-schedule-status.yaml": ["always"],
   "release-sdk-dev.yaml": ["always"],
   "release-sdk-package.yaml": ["always"],
   "release-supabase-package.yaml": ["always"],

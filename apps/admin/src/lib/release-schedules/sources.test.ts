@@ -1,35 +1,86 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createReadings } from './reading';
-import {
-  createReaders,
-  parseFollow,
-  parseLive,
-  parseRuns,
-  parseWorkflowStates,
-} from './sources';
+import { createReaders, parseFollow, parseLive, parseStatus } from './sources';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
 
 describe('release schedule sources', () => {
-  it('tells who switched a workflow off', () => {
-    const states = [
-      'active',
-      'disabled_manually',
-      'disabled_inactivity',
-      'disabled_fork',
-    ].map((state, index) => ({
-      path: `.github/workflows/w${index}.yaml`,
-      state,
-    }));
-    expect(
-      parseWorkflowStates({ total_count: 4, workflows: states })?.states
-    ).toEqual([
-      ['w0.yaml', 'on'],
-      ['w1.yaml', 'by_hand'],
-      ['w2.yaml', 'inactive'],
-      ['w3.yaml', 'off'],
+  const file = (patch: object = {}, run: object = {}) => ({
+    schema: 1,
+    writtenAt: '2026-12-29T07:30:00.000Z',
+    webTimer: { enabled: true, leftOut: ['admin'] },
+    workflows: {
+      'npm.yaml': {
+        state: 'active',
+        patterns: ['^Release'],
+        runs: [
+          {
+            id: 7,
+            at: '2026-12-29T07:20:00.000Z',
+            created: '2026-12-28T07:20:00.000Z',
+            outcome: 'succeeded',
+            scheduled: true,
+            matches: ['^Release'],
+            steps: ['Deliver'],
+            holdUntil: null,
+            title: 'not asked for',
+            ...run,
+          },
+        ],
+      },
+      'timer.yaml': { state: 'disabled_manually', patterns: [], runs: null },
+      ...patch,
+    },
+  });
+
+  it('reads the status file and builds the links itself', () => {
+    const status = parseStatus(
+      file({
+        'quiet.yaml': { state: 'disabled_inactivity', patterns: [], runs: [] },
+        'fork.yaml': { state: 'disabled_fork', patterns: [], runs: null },
+      })
+    );
+    expect(status?.writtenAt).toBe(Date.parse('2026-12-29T07:30:00Z'));
+    expect(status?.webTimer).toEqual({ enabled: true, leftOut: ['admin'] });
+    expect([...(status?.states ?? [])]).toEqual([
+      ['npm.yaml', 'on'],
+      ['timer.yaml', 'by_hand'],
+      ['quiet.yaml', 'inactive'],
+      ['fork.yaml', 'off'],
     ]);
+    expect(status?.runs.get('timer.yaml')).toBeUndefined();
+    expect(status?.runs.get('npm.yaml')).toEqual({
+      patterns: ['^Release'],
+      runs: [
+        {
+          at: Date.parse('2026-12-29T07:20:00Z'),
+          createdAt: Date.parse('2026-12-28T07:20:00Z'),
+          outcome: 'succeeded',
+          url: 'https://github.com/tutur3u/platform/actions/runs/7',
+          matches: ['^Release'],
+          scheduled: true,
+          steps: ['Deliver'],
+          holdUntil: null,
+        },
+      ],
+    });
+  });
+
+  it('takes the status file as a whole or not at all', () => {
+    for (const value of [
+      { ...file(), schema: 2 },
+      { ...file(), writtenAt: 'today' },
+      { ...file(), webTimer: undefined },
+      { ...file(), webTimer: { enabled: true, leftOut: 'admin' } },
+      file({ 'x.yaml': { state: 'active', runs: [] } }),
+      file({}, { outcome: 'great' }),
+      file({}, { steps: 'Deliver' }),
+      file({}, { at: null }),
+      { message: 'Not Found' },
+      null,
+    ])
+      expect(parseStatus(value)).toBeNull();
   });
 
   it('keeps no hold note, actor or unknown field from the coordinator', () => {
@@ -77,7 +128,6 @@ describe('release schedule sources', () => {
         apps: [{ app: 'calendar', held: false, blockedByEnv: false }],
       })
     ).toBeNull();
-    expect(parseRuns({ message: 'Not Found' })).toBeNull();
     expect(parseLive({ version: '<script>' })).toBeNull();
   });
 
@@ -94,73 +144,21 @@ describe('release schedule sources', () => {
     );
   });
 
-  it('counts only runs of main and builds their links itself', () => {
-    const runs = parseRuns(
-      {
-        workflow_runs: [
-          {
-            id: 7,
-            created_at: '2026-12-28T07:20:00Z',
-            run_started_at: '2026-12-29T07:20:00Z',
-            head_branch: 'main',
-            status: 'completed',
-            conclusion: 'success',
-            event: 'schedule',
-            display_title: 'Release',
-            html_url: 'https://elsewhere.example',
-          },
-          {
-            id: 8,
-            created_at: '2026-12-29T07:30:00Z',
-            head_branch: 'feature',
-            status: 'completed',
-            conclusion: 'success',
-          },
-        ],
-      },
-      ['^Release', '^Other']
+  it('reads public addresses only, without a key', async () => {
+    const fetcher = vi.fn(async (url: string, _init?: RequestInit) =>
+      json(
+        url.endsWith('/release-schedules.json')
+          ? file()
+          : { latest: '0.37.0', version: '1.0.0' }
+      )
     );
-    expect(runs).toHaveLength(1);
-    expect(runs?.[0]).toMatchObject({
-      at: Date.parse('2026-12-29T07:20:00Z'),
-      createdAt: Date.parse('2026-12-28T07:20:00Z'),
-      matches: ['^Release'],
-      outcome: 'succeeded',
-      scheduled: true,
-      url: 'https://github.com/tutur3u/platform/actions/runs/7',
-    });
-  });
-
-  it('answers null when part of the workflow list is missing', async () => {
-    const fetcher = vi.fn(async (url: string) =>
-      url.endsWith('page=1')
-        ? json({
-            total_count: 101,
-            workflows: Array.from({ length: 100 }, (_, index) => ({
-              path: `.github/workflows/w${index}.yaml`,
-              state: 'active',
-            })),
-          })
-        : json({}, 500)
-    );
-    const readers = createReaders({ fetcher, token: 'test-token' });
-    expect(await readers.workflowStates()).toBeNull();
-    expect(fetcher).toHaveBeenCalledTimes(2);
-  });
-
-  it('sends the GitHub token to GitHub only', async () => {
-    const fetcher = vi.fn(async (_url: string, _init?: RequestInit) =>
-      json({ latest: '0.37.0', version: '1.0.0', workflow_runs: [] })
-    );
-    const readers = createReaders({ fetcher, token: 'test-token' });
-    await readers.runs('npm.yaml', []);
+    const readers = createReaders({ fetcher });
+    expect((await readers.status())?.states.get('npm.yaml')).toBe('on');
     expect(await readers.npm('@scope/name')).toBe('0.37.0');
     await readers.live('desktop-stable');
-    const authorized = fetcher.mock.calls
-      .filter(([, init]) => new Headers(init?.headers).has('Authorization'))
-      .map(([url]) => new URL(url).host);
-    expect(authorized).toEqual(['api.github.com']);
     expect(fetcher).toHaveBeenCalledTimes(3);
+    for (const [, init] of fetcher.mock.calls)
+      expect(new Headers(init?.headers).has('Authorization')).toBe(false);
   });
 });
 

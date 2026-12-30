@@ -43,6 +43,7 @@ const base: ReleaseScheduleRow = {
     outcome: 'succeeded',
     url: 'https://github.com/tutur3u/platform/actions/runs/1',
   },
+  holdUntil: null,
   timerStartedAt: null,
   live: null,
   packages: [{ name: 'tuturuuu', version: '0.37.0' }],
@@ -72,7 +73,6 @@ const answer = (rows: ReleaseScheduleRow[]): Schedules => ({
     coordinator: { state: 'unavailable', checkedAt: null },
     deployments: ok,
     versions: ok,
-    clock: { state: 'unreadable', checkedAt: null },
   },
   rows,
 });
@@ -111,7 +111,7 @@ describe('scheduled releases view', () => {
     expect(npm?.getByText('Job succeeded')).toBeInTheDocument();
     expect(npm?.getByText('tuturuuu 0.37.0')).toBeInTheDocument();
     expect(desktop?.getByText('1.0.0')).toBeInTheDocument();
-    expect(desktop?.getByText('Started by hand')).toBeInTheDocument();
+    expect(desktop?.getByText('Released by hand')).toBeInTheDocument();
     expect(
       desktop?.getByText('The last job did not change what people can get')
     ).toBeInTheDocument();
@@ -126,7 +126,35 @@ describe('scheduled releases view', () => {
   it('reads in Vietnamese', async () => {
     open('vi');
     expect(await screen.findByText('Hôm nay 15:15')).toBeInTheDocument();
-    expect(screen.getAllByText('Chạy thủ công').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Phát hành thủ công').length).toBeGreaterThan(0);
+  });
+
+  it('says until when a release is held and what was not read', async () => {
+    read.mockResolvedValue(
+      answer([
+        {
+          ...base,
+          status: 'blocked',
+          reasons: ['on_hold'],
+          holdUntil: Date.parse('2026-12-29T13:30:00Z'),
+          last: { at: NOW, outcome: 'nothing', url: null },
+        },
+        {
+          ...stable,
+          status: 'unknown',
+          reasons: ['github_unread'],
+          last: null,
+        },
+      ])
+    );
+    open();
+    expect(await screen.findByText('Until Today 20:30')).toBeInTheDocument();
+    expect(screen.getByText('Job ran, released nothing')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'The timers and runs from GitHub could not be read, or are too old'
+      )
+    ).toBeInTheDocument();
   });
 
   it('filters from the address and says when nothing matches', async () => {

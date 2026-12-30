@@ -18,13 +18,46 @@ let servedAt = '';
 let hold: { path: string; until: Promise<void> } | null = null;
 const worker = 'tuturuuu-calendar';
 
-const files = [
-  ...new Set(
-    inventory.rows.flatMap((row) =>
-      [row.timer, row.workflow].flatMap((file) => file ?? [])
-    )
+let writtenAt = '';
+const statusFile = () => ({
+  schema: 1,
+  writtenAt,
+  webTimer: { enabled: true, leftOut: [] },
+  workflows: Object.fromEntries(
+    [
+      ...new Set(
+        inventory.rows.flatMap((row) =>
+          [
+            row.timer,
+            row.workflow,
+            ...(row.also ?? []).map(({ workflow }) => workflow),
+          ].flatMap((file) => file ?? [])
+        )
+      ),
+    ].map((file) => [
+      file,
+      {
+        state: 'active',
+        patterns: inventory.rows.flatMap((row) => [
+          ...(row.runs ? [row.runs] : []),
+          ...(row.also ?? []).map(({ runs }) => runs),
+        ]),
+        runs: [
+          {
+            id: 1,
+            at: writtenAt,
+            created: writtenAt,
+            outcome: 'succeeded',
+            scheduled: true,
+            matches: [],
+            steps: null,
+            holdUntil: null,
+          },
+        ],
+      },
+    ])
   ),
-];
+});
 
 function answer(url: URL): unknown {
   if (url.origin === 'https://api.cloudflare.com') {
@@ -92,28 +125,9 @@ function answer(url: URL): unknown {
       ),
     };
   }
-  if (url.pathname.endsWith('/actions/workflows'))
-    return {
-      total_count: files.length,
-      workflows: files.map((file) => ({
-        path: `.github/workflows/${file}`,
-        state: 'active',
-      })),
-    };
-  if (url.pathname.endsWith('/runs'))
-    return {
-      workflow_runs: [
-        {
-          id: 1,
-          created_at: new Date().toISOString(),
-          head_branch: 'main',
-          status: 'completed',
-          conclusion: 'success',
-          event: 'schedule',
-          display_title: 'private title',
-        },
-      ],
-    };
+  if (url.pathname.endsWith('/release-schedules.json')) return statusFile();
+  // The deployment feed's own reads.
+  if (url.pathname.endsWith('/runs')) return { workflow_runs: [] };
   return { version: '1.0.0', latest: '1.0.0' };
 }
 
@@ -134,6 +148,7 @@ describe('release schedules reader', () => {
     served = 'a'.repeat(40);
     vi.useFakeTimers({ toFake: ['Date'], now: START });
     servedAt = new Date(START - 3_600_000).toISOString();
+    writtenAt = new Date(START).toISOString();
     resetReleaseSchedules();
     resetDeploymentFeedCache();
     vi.stubEnv('DEPLOY_COORDINATOR_ORIGIN', COORDINATOR);
@@ -267,8 +282,8 @@ describe('release schedules reader', () => {
       false
     );
     // Without the catalog the publish runs are not read either.
-    expect(rows.find((row) => row.id === 'web-calendar')?.status).toBe(
-      'unknown'
+    expect(rows.find((row) => row.id === 'web-calendar')?.reasons).toContain(
+      'runs_unread'
     );
   });
 
@@ -279,18 +294,46 @@ describe('release schedules reader', () => {
       );
     expect((await calendar('viewer-1'))?.reasons).toContain('app_held');
     const publicReads = () =>
-      calls.filter(({ url }) => url.pathname.endsWith('/actions/workflows'))
-        .length;
+      calls.filter(({ url }) =>
+        url.pathname.endsWith('/release-schedules.json')
+      ).length;
     const before = publicReads();
     held = false;
     expect((await calendar('viewer-2'))?.reasons).not.toContain('app_held');
     expect(publicReads()).toBe(before);
   });
 
-  it('sends no hold note or run title on, and no key to another host', async () => {
+  it('needs no GitHub key and says how old the status file is', async () => {
+    vi.stubEnv('DEPLOYMENTS_GITHUB_READ_TOKEN', '');
+    vi.stubEnv('GITHUB_TOKEN', '');
+    const npm = async () => {
+      resetReleaseSchedules();
+      const { rows, sources } = await getReleaseSchedules('viewer-1');
+      return { row: rows.find(({ id }) => id === 'npm'), sources };
+    };
+    expect(await npm()).toMatchObject({
+      row: { status: 'on_schedule', stale: false },
+      sources: { github: { state: 'ok', checkedAt: START } },
+    });
+    expect(calls.some(({ url }) => url.host === 'api.github.com')).toBe(false);
+
+    const old = START - 4 * 3_600_000;
+    writtenAt = new Date(old).toISOString();
+    expect(await npm()).toMatchObject({
+      row: {
+        status: 'unknown',
+        nextAt: null,
+        stale: true,
+        checkedAt: old,
+        reasons: ['github_unread'],
+      },
+      sources: { github: { state: 'stale', checkedAt: old } },
+    });
+  });
+
+  it('sends no hold note on, and no key to another host', async () => {
     const body = JSON.stringify(await getReleaseSchedules('viewer-1'));
     expect(body).not.toContain(NOTE);
-    expect(body).not.toContain('private title');
     const hosts = new Set(
       calls
         .filter(({ headers }) => headers.has('Authorization'))
