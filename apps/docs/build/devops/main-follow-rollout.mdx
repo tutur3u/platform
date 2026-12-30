@@ -169,6 +169,8 @@ curl -sS -X POST https://deploy.tuturuuu.com/v1/main-follow/apps/calendar/releas
   `finally` is best-effort under `SIGKILL`.
 - Only `<app>:production`'s authoritative `currentSha` advances `liveSha`; a
   publisher run's exit code never sets `liveSha`.
+- `claim` takes an optional `app`. A caller that names its app receives that
+  release or none, never another ready one.
 - `claim`, `verify-stop`, `confirm`, and `fail` accept GitHub OIDC tokens bound
   to `main-follow-driver.yaml@refs/heads/main` and `environment: release-tagger`
   only (operator tokens are rejected).
