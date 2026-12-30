@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { observe } from './proof.mjs';
 import {
   checkChat,
   findingsOf,
@@ -18,7 +19,9 @@ const match = {
   overlap: true,
   visible: false,
 };
-const reading = { complete: true, fieldHit: true, matches: [match] };
+const field = { role: 'AXTextArea', field: true };
+const node = (role) => ({ role, field: false });
+const reading = { complete: true, hitPath: [field], matches: [match] };
 
 function input() {
   let value = '';
@@ -34,7 +37,7 @@ function input() {
   };
 }
 
-const behind = { complete: true, fieldHit: false, matches: [] };
+const behind = { complete: true, hitPath: [node('AXWebArea')], matches: [] };
 const uncertain = { ...match, visible: 'unknown' };
 
 function scene(...readings) {
@@ -90,7 +93,10 @@ test('a hidden match is captured before input and remains a distinct finding', a
       },
     });
     assert.deepEqual(trial.log, [
-      ['Chat accessibility', { elapsed_ms: 0, ...reading, matches }],
+      [
+        'Chat accessibility',
+        { elapsed_ms: 0, complete: true, fieldHit: true, matches },
+      ],
     ]);
     const report = findingsOf(previous);
     assert.equal(
@@ -109,6 +115,64 @@ test('a hidden match is captured before input and remains a distinct finding', a
   }
 });
 
+test('only the field itself or a proven descendant passes during idle', async () => {
+  const text = node('AXStaticText');
+  const group = node('AXGroup');
+  const page = node('AXWebArea');
+  const previous = [match];
+  const quiet = { preparing: false, previous, probe: null };
+  for (const hitPath of [[field], [text, field], [text, group, field]]) {
+    const trial = scene({ ...reading, hitPath });
+    assert.equal(await trial.run(quiet), previous);
+    assert.deepEqual(trial.limits, [undefined]);
+  }
+
+  for (const hitPath of [
+    [node('AXButton'), group, page],
+    [text, node('AXTextArea'), page],
+    [text, group],
+    [text, page, field],
+    [text, { role: 'AXGroup' }, field],
+    [node('AXUnknown'), field],
+    [node('AXUnrecognized'), field],
+    [null, field],
+    [...Array(64).fill(group), field],
+  ]) {
+    const trial = scene({ ...reading, hitPath }, reading);
+    await stops(trial, 'field covered', quiet);
+    assert.deepEqual(trial.limits, [undefined]);
+  }
+});
+
+test('a covered field logs only well-formed hit and parent roles', async () => {
+  const hitPath = [
+    { ...node('AXButton'), name: 'untrusted label' },
+    node('AXGroup'),
+    node('AXUnrecognized'),
+    node('AX' + 'a'.repeat(49)),
+    node('untrusted text'),
+    node('AXWebArea'),
+  ];
+  const trial = scene({ ...behind, hitPath });
+  await stops(trial, 'field covered', {
+    preparing: false,
+    previous: [],
+    probe: null,
+  });
+  assert.deepEqual(trial.log[0], [
+    'Chat accessibility',
+    {
+      elapsed_ms: 0,
+      complete: true,
+      fieldHit: false,
+      hitRole: 'AXButton',
+      parents: ['AXGroup', 'AXUnrecognized', 'unknown', 'unknown', 'AXWebArea'],
+      matches: [],
+    },
+  ]);
+  assert.doesNotMatch(JSON.stringify(trial.log), /untrusted/u);
+});
+
 test('only preparation can wait for Chat to come to the front', async () => {
   const early = { ...behind, matches: [uncertain] };
   const trial = scene(early, behind, reading);
@@ -118,7 +182,13 @@ test('only preparation can wait for Chat to come to the front', async () => {
     trial.log,
     [early, behind, reading].map((sample, index) => [
       'Chat accessibility',
-      { elapsed_ms: index * 200, ...sample },
+      {
+        elapsed_ms: index * 200,
+        complete: true,
+        fieldHit: index === 2,
+        ...(index < 2 ? { hitRole: 'AXWebArea', parents: [] } : {}),
+        matches: sample.matches,
+      },
     ])
   );
   assert.deepEqual(trial.pictures, [0, 400]);
@@ -156,6 +226,63 @@ test('the entire wait is bounded and stops without sending input', async () => {
   });
 });
 
+test('the two centre waits consume the preparation and incomplete budgets', async () => {
+  for (const preparing of [true, false]) {
+    let elapsed = 0;
+    const limits = [];
+    const trial = scene();
+    await stops(trial, preparing ? 'field covered' : 'incomplete reading', {
+      preparing,
+      previous: preparing ? undefined : [match],
+      probe: null,
+      now: () => elapsed,
+      sleep: (ms) => {
+        elapsed += ms;
+      },
+      read: (remaining) => {
+        limits.push(remaining);
+        if (limits.length === 1) {
+          elapsed += 600;
+          return preparing
+            ? behind
+            : { complete: false, hitPath: [], matches: [] };
+        }
+        elapsed += remaining;
+        return reading;
+      },
+    });
+    assert.deepEqual(limits, preparing ? [10000, 9200] : [undefined, 4800]);
+  }
+});
+
+test('the centre waits count towards the ten-second observation gap', async () => {
+  async function held(otherMs) {
+    let elapsed = 0;
+    const pause = (ms) => {
+      elapsed += ms;
+    };
+    const now = () => elapsed;
+    await observe(
+      () =>
+        scene().run({
+          preparing: false,
+          previous: [match],
+          probe: null,
+          now,
+          sleep: pause,
+          read: () => {
+            pause(otherMs + 600);
+            return reading;
+          },
+        }),
+      now,
+      pause
+    );
+  }
+  await held(7400);
+  await assert.rejects(held(7401), /Observation gap/u);
+});
+
 test('a visible match ends the wait immediately', async () => {
   for (const overlap of [false, true]) {
     const visible = {
@@ -172,7 +299,7 @@ test('a visible match ends the wait immediately', async () => {
 const unreadable = [
   null,
   { ...reading, complete: false },
-  { ...reading, fieldHit: null },
+  { ...reading, hitPath: null },
   { ...reading, matches: null },
   new Error('untrusted message'),
 ];

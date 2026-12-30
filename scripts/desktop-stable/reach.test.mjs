@@ -163,6 +163,48 @@ test('the helper knows every word that the scripts say to it', () => {
   );
 });
 
+test('a cached field followed by two cover hits must use the cover', () => {
+  const helper = codeOf(HELPER);
+  const confirm = helper.split('func confirmedHit(')[1].split('\n}')[0];
+  assert.deepEqual(
+    confirm
+      .split('\n')
+      .slice(1)
+      .map((line) => line.trim()),
+    [
+      '_ = hit()',
+      'Thread.sleep(forTimeInterval: 0.3)',
+      'let second = hit()',
+      'Thread.sleep(forTimeInterval: 0.3)',
+      'let third = hit()',
+      'guard let second, let third, CFEqual(second, third) else { return nil }',
+      'return third',
+    ]
+  );
+  const centre = 'let top = confirmedHit({ hit(box.midX, box.midY) }) {';
+  assert.ok(helper.includes(centre));
+  const [walk, missing] = helper.split(centre)[1].split('} else {');
+  assert.ok(walk.includes('var node = top'));
+  assert.match(missing, /^\s*complete = false/u);
+  assert.ok(helper.includes('points.compactMap { hit($0.0, $0.1) }'));
+});
+
+test('Chat reports identity along the parent chain of the third centre hit', () => {
+  const body = codeOf(HELPER)
+    .split('let top = confirmedHit({ hit(box.midX, box.midY) }) {')[1]
+    .split('} else {')[0];
+  assert.match(body, /var node = top\s+for _ in 0\.\.<64 \{/u);
+  assert.ok(body.includes('let same = CFEqual(node, composer)'));
+  assert.ok(body.includes('hitPath.append(["role": role, "field": same])'));
+  assert.deepEqual(found(body, /value\(node, "(\w+)"\)/gu), [
+    'AXRole',
+    'AXParent',
+  ]);
+  assert.ok(body.includes('node = parent as! AXUIElement'));
+  assert.doesNotMatch(body, /\b(?:names|focused|click|type|press|hit)\(/u);
+  assert.ok(codeOf(HELPER).includes('"hitPath": hitPath'));
+});
+
 test('the composer waits for a late value without sending input again', () => {
   const body = codeOf(HELPER)
     .split('case "composer" where words.count == 5:')[1]

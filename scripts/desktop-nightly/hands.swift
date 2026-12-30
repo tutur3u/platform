@@ -142,9 +142,31 @@ func focused(_ app: AXUIElement) -> String {
   return (value(one as! AXUIElement, "AXValue") as? String) ?? ""
 }
 
+func screenReader() -> (CGFloat, CGFloat) -> AXUIElement? {
+  let system = AXUIElementCreateSystemWide()
+  return { x, y in
+    var result: AXUIElement?
+    guard AXUIElementCopyElementAtPosition(system, Float(x), Float(y), &result) == .success else { return nil }
+    return result
+  }
+}
+
+// Chromium can answer from its last hit while resolving this point asynchronously.
+// Discard that first answer even when it is the field. Never choose between hits.
+func confirmedHit(_ hit: () -> AXUIElement?) -> AXUIElement? {
+  _ = hit()
+  Thread.sleep(forTimeInterval: 0.3)
+  let second = hit()
+  Thread.sleep(forTimeInterval: 0.3)
+  let third = hit()
+  guard let second, let third, CFEqual(second, third) else { return nil }
+  return third
+}
+
 // A single complete reading, retaining the elements for hit testing. Never
 // return arbitrary page text. The caller supplies the fixed labels to report.
-func chatReading(_ app: AXUIElement, _ field: String, _ labels: [String]) -> String? {
+func chatReading(_ app: AXUIElement, _ field: String, _ labels: [String],
+                 hit: (CGFloat, CGFloat) -> AXUIElement? = screenReader()) -> String? {
   var complete = true
   func read(_ e: AXUIElement, _ name: String) -> AnyObject? {
     var out: CFTypeRef?
@@ -185,12 +207,6 @@ func chatReading(_ app: AXUIElement, _ field: String, _ labels: [String]) -> Str
     }
     return nil
   }
-  let system = AXUIElementCreateSystemWide()
-  func hit(_ x: CGFloat, _ y: CGFloat) -> AXUIElement? {
-    var result: AXUIElement?
-    guard AXUIElementCopyElementAtPosition(system, Float(x), Float(y), &result) == .success else { return nil }
-    return result
-  }
   func valid(_ rect: CGRect) -> Bool {
     rect.size.width > 0 && rect.size.height > 0 &&
       [rect.minX, rect.minY, rect.maxX, rect.maxY].allSatisfy { $0.isFinite }
@@ -214,9 +230,21 @@ func chatReading(_ app: AXUIElement, _ field: String, _ labels: [String]) -> Str
   let composer = fields.count == 1 ? fields.first : nil
   let box = composer.flatMap(bounds)
   let chat = composer.flatMap(area)
-  var reachable = false
-  if let box, let composer, let top = hit(box.midX, box.midY) {
-    reachable = CFEqual(top, composer)
+  // Follow only the third hit. A text area on the same page need not be this field.
+  var hitPath: [[String: Any]] = []
+  if let box, let composer, let top = confirmedHit({ hit(box.midX, box.midY) }) {
+    var node = top
+    for _ in 0..<64 {
+      let role = value(node, "AXRole") as? String ?? "unknown"
+      let same = CFEqual(node, composer)
+      hitPath.append(["role": role, "field": same])
+      if same || ["AXWebArea", "AXWindow", "AXApplication", "AXUnknown", "unknown"].contains(role) {
+        break
+      }
+      guard let parent = value(node, "AXParent"),
+            CFGetTypeID(parent) == AXUIElementGetTypeID() else { break }
+      node = parent as! AXUIElement
+    }
   } else {
     // Only a successful hit on another element can mean Chat is still behind it.
     complete = false
@@ -256,7 +284,7 @@ func chatReading(_ app: AXUIElement, _ field: String, _ labels: [String]) -> Str
     } else if let chat, let other, !CFEqual(chat, other), pages.count == points.count,
               pages.allSatisfy({ CFEqual($0, chat) }) { row["visible"] = false }
   }
-  let result: [String: Any] = ["complete": complete, "fieldHit": reachable, "matches": rows]
+  let result: [String: Any] = ["complete": complete, "hitPath": hitPath, "matches": rows]
   guard let data = try? JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]) else { return nil }
   return String(data: data, encoding: .utf8)
 }
