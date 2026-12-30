@@ -36,6 +36,8 @@ jobs:
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 6
+    outputs:
+      busy: ${{ steps.interlock.outputs.busy }}
     permissions:
       contents: read
       actions: read
@@ -46,7 +48,8 @@ jobs:
           persist-credentials: false
           sparse-checkout: scripts/ci/main-follow-interlock.mjs
           sparse-checkout-cone-mode: false
-      - name: Require resolved GitHub history
+      - id: interlock
+        name: Require resolved GitHub history
         env:
           GH_TOKEN: ${{ github.token }}
           RECOVER_RUN: ${{ inputs.recover_run }}
@@ -57,6 +60,7 @@ jobs:
     needs: github-stop
     if: >-
       vars.MAIN_FOLLOW_DRIVER == 'enabled' &&
+      needs.github-stop.outputs.busy != 'true' &&
       github.repository == 'tutur3u/platform' &&
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
@@ -175,19 +179,23 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.0
-      - name: Recheck GitHub before claiming
+      - id: recheck
+        name: Recheck GitHub before claiming
         env:
+          APP_QUEUED: "true"
           GH_TOKEN: ${{ github.token }}
           RECOVER_RUN: ${{ inputs.recover_run }}
           RECOVER_REASON: ${{ inputs.recover_reason }}
         run: node scripts/ci/main-follow-interlock.mjs
       - id: claim-and-plan
+        if: steps.recheck.outputs.busy != 'true'
         name: Claim and validate catalog dispatches (no deploy key)
         env:
           DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           MAIN_FOLLOW_PLAN_FILE: ${{ runner.temp }}/mf-plan.json
         run: node scripts/ci/main-follow-tagger.mjs --step=claim
       - id: tag-and-dispatch-writes
+        if: steps.recheck.outputs.busy != 'true'
         name: Verify gates/stop/live, push SSH release tag, and dispatch workflow
         env:
           GH_TOKEN: ${{ github.token }}
@@ -211,6 +219,7 @@ jobs:
           MAIN_FOLLOW_RESULTS_FILE: ${{ runner.temp }}/mf-results.json
         run: node scripts/ci/main-follow-tagger.mjs --step=report
       - name: Verify publisher completion and production write state
+        if: steps.recheck.outputs.busy != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PUBLISHER_RUN: ${{ steps.confirm-or-fail.outputs.publisher_run }}

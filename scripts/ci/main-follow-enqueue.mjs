@@ -10,7 +10,6 @@ import {
 } from './main-follow-affected.mjs';
 import {
   checkFailureWindow,
-  isolated,
   retryAllowed,
   acknowledgedRows,
   finalRows,
@@ -22,6 +21,7 @@ import {
   assertNoFailure,
   checkedApps,
   executedGate,
+  longestWaiting,
   operationalHold,
   readTrain,
   trainCandidates,
@@ -478,6 +478,7 @@ export async function runPlanAndEnqueue({
       throw new Error('Resolve existing queue before changing release scope');
     }
     eligible = [];
+    let held = 'not admitted';
     for (const app of MAIN_FOLLOW_ADMITTED_APPS) {
       if (train.app && train.app !== app) continue;
       if (waiting.length && waiting[0].app !== app) continue;
@@ -486,7 +487,8 @@ export async function runPlanAndEnqueue({
       });
       const reason = operationalHold(train, app);
       if (reason || policy?.held !== false) {
-        log(`${app}: ${reason || policy?.reason || 'policy unavailable'}`);
+        held = reason || policy?.reason || 'policy unavailable';
+        log(`${app}: ${held}`);
         continue;
       }
       const live = await coordCall(fetchImpl, origin, token, '/live/' + app);
@@ -498,7 +500,8 @@ export async function runPlanAndEnqueue({
       )
         throw new Error('Malformed live evidence for ' + app);
       if (live.body.envStopped || live.body.currentSha === null) {
-        log('Held: no live source or stopped for ' + app);
+        held = 'no live source or stopped';
+        log(`Held: ${held} for ${app}`);
         continue;
       }
       const entry = appStates.find((row) => row.app === app);
@@ -507,6 +510,11 @@ export async function runPlanAndEnqueue({
       }
       eligible.push({ ...entry, app, liveSha: live.body.currentSha });
     }
+    // A queued app blocks every other app, so a green run would hide the stop.
+    if (waiting.length && !eligible.length)
+      throw new Error(
+        `Queued app ${waiting[0].app} cannot be released: ${held}`
+      );
     if (
       !eligible.length ||
       eligible.every((x) => x.liveSha === env.GITHUB_SHA)
@@ -534,22 +542,37 @@ export async function runPlanAndEnqueue({
 
   let selected;
   if (train && newestGreen) {
-    const candidates = trainCandidates({
-      states: eligible
-        .filter((row) => retryAllowed(row, newestGreen, git))
-        .sort((a, b) => Number(isolated(a)) - Number(isolated(b))),
-      sha: newestGreen,
-      git,
-      rootDir,
-      log,
-    });
-    selected = candidates[0];
+    selected = longestWaiting(
+      trainCandidates({
+        states: eligible.filter((row) => retryAllowed(row, newestGreen, git)),
+        sha: newestGreen,
+        git,
+        rootDir,
+        log,
+      }),
+      newestGreen,
+      git
+    )[0];
     if (selected) {
-      const marker = await verifyMigrations(newestGreen, git, migrationMarker);
+      let marker;
+      try {
+        marker = await verifyMigrations(newestGreen, git, migrationMarker);
+      } catch (error) {
+        // A quiet green run would drop the failure a recovery has to settle.
+        if (error?.pendingMigrations !== true || env.RECOVER_RUN) throw error;
+        log(`::warning::Nothing released in this run: ${error.message}`);
+        writeOutput(env, 'has_work', 'false');
+        return { status: 'ok', hasWork: false, sha: newestGreen };
+      }
       log('Migration tree matches ' + marker);
       log(`Selected ${selected.app} ${selected.liveSha} -> ${newestGreen}`);
     }
     if (!selected) {
+      const queued = eligible.find((row) => row.queued);
+      if (queued)
+        throw new Error(
+          `Queued app ${queued.app} cannot be released: see the lines above`
+        );
       return { status: 'ok', hasWork: false, sha: newestGreen };
     }
   }

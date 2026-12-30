@@ -497,3 +497,145 @@ test('hourly release resumes only for the acknowledged failure after reconciliat
   assert.equal((await nextHour()).hasWork, true);
   assert.equal(state.queued.sha, SHA_C);
 });
+
+test('a new migration that waits for production ends the run quietly, except in a recovery', async () => {
+  const logs = [];
+  const posts = [];
+  const run = ({ recovery = '', edited = false, hours = 1 }) =>
+    runPlanAndEnqueue({
+      train: { app: 'roadmap' },
+      env: {
+        GITHUB_EVENT_NAME: 'workflow_dispatch',
+        RECOVER_RUN: recovery,
+        GITHUB_SHA: SHA_C,
+        DEPLOY_COORDINATOR_ORIGIN: 'https://deploy.test',
+        ACTIONS_ID_TOKEN_REQUEST_URL: 'https://oidc.test/token',
+        ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'test',
+      },
+      migrationMarker: async () => SHA_A,
+      gh: ([, url]) =>
+        url.includes('/jobs')
+          ? { jobs: greenJobs() }
+          : { workflow_runs: [makeRun(SHA_C)] },
+      git: (args) => {
+        if (args[0] === 'merge-base') return args[1];
+        if (args[0] === 'show') return '{}';
+        if (args[0] === 'log')
+          return String(Math.floor(Date.now() / 1000) - hours * 3600);
+        if (args[0] !== 'diff') return SHA_C;
+        if (!args.includes('--')) return 'apps/roadmap/a.ts';
+        return args.includes('--diff-filter=a') && !edited ? '' : 'one.sql';
+      },
+      fetch: async (url, init) => {
+        const { hostname, pathname } = new URL(url);
+        if (hostname === 'oidc.test') return Response.json({ value: 'token' });
+        if (init.method === 'POST') posts.push(pathname);
+        if (pathname.endsWith('/live/roadmap'))
+          return Response.json({
+            app: 'roadmap',
+            currentSha: SHA_A,
+            envStopped: false,
+          });
+        return Response.json({
+          meta: { stopped: false },
+          apps: [{ app: 'roadmap', liveSha: SHA_A }],
+          readyCount: 0,
+        });
+      },
+      log: (line) => logs.push(line),
+    });
+
+  const quiet = await run({});
+  assert.deepEqual([quiet.status, quiet.hasWork], ['ok', false]);
+  assert.match(logs.at(-1), /^::warning::Nothing released.*one\.sql/u);
+  await assert.rejects(run({ recovery: '17' }), /migration difference/u);
+  await assert.rejects(run({ edited: true }), /migration difference/u);
+  await assert.rejects(run({ hours: 25 }), /one\.sql \(on main for 25 h.*limit is 24 hours/u);
+  assert.deepEqual(posts, []);
+});
+
+test('the hour after a quiet second check continues with the queued app or names why it cannot', async () => {
+  const run = ({
+    queuedApp = 'roadmap',
+    row = {},
+    stopped = false,
+    policy = { held: false },
+    changed = 'apps/roadmap/a.ts',
+  }) => {
+    const queued = { sha: SHA_B, attempts: 0, infraRetries: 0 };
+    const apps = ['roadmap', 'teach', 'admin'].map((app) => ({
+      app,
+      liveSha: SHA_A,
+      ...(app === queuedApp ? { queued, ...row } : {}),
+    }));
+    return runPlanAndEnqueue({
+      train: { app: '' },
+      env: {
+        GITHUB_EVENT_NAME: 'schedule',
+        GITHUB_SHA: SHA_C,
+        DEPLOY_COORDINATOR_ORIGIN: 'https://deploy.test',
+        ACTIONS_ID_TOKEN_REQUEST_URL: 'https://oidc.test/token',
+        ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'test',
+      },
+      checkHold: () => policy,
+      migrationMarker: async () => SHA_A,
+      gh: ([, url]) => {
+        if (url.includes('/compare/'))
+          return {
+            status: 'ahead',
+            ahead_by: 1,
+            behind_by: 0,
+            merge_base_commit: {
+              sha: url.includes('/compare/' + SHA_B + '...') ? SHA_B : SHA_A,
+            },
+          };
+        return url.includes('/jobs')
+          ? { jobs: greenJobs() }
+          : { workflow_runs: [makeRun(SHA_C)] };
+      },
+      git: (args) => {
+        if (args[0] === 'merge-base') return args[1];
+        if (args[0] === 'show') return '{}';
+        if (args[0] !== 'diff') return SHA_C;
+        return args.includes('--') ? '' : changed;
+      },
+      fetch: async (url, init) => {
+        const { hostname, pathname } = new URL(url);
+        if (hostname === 'oidc.test') return Response.json({ value: 'token' });
+        if (pathname.includes('/live/'))
+          return Response.json({
+            app: pathname.split('/').at(-1),
+            currentSha: SHA_A,
+            envStopped: stopped,
+          });
+        if (init.method === 'POST') {
+          const { items, sha } = JSON.parse(init.body);
+          assert.deepEqual(
+            items.map(({ app }) => app),
+            ['roadmap']
+          );
+          queued.sha = sha ?? SHA_C;
+        }
+        return Response.json({
+          meta: { stopped: false },
+          apps,
+          readyCount: 1,
+        });
+      },
+      log: () => {},
+    });
+  };
+
+  assert.equal((await run({})).hasWork, true);
+  await assert.rejects(
+    run({ policy: { held: true, reason: 'owner reads first' } }),
+    /Queued app roadmap cannot be released: owner reads first/u
+  );
+  await assert.rejects(run({ stopped: true }), /Queued app roadmap .*stopped/u);
+  await assert.rejects(run({ row: { held: true } }), /Queued app roadmap/u);
+  await assert.rejects(
+    run({ changed: 'apps/teach/a.ts' }),
+    /Queued app roadmap/u
+  );
+  await assert.rejects(run({ queuedApp: 'admin' }), /Resolve existing queue/u);
+});

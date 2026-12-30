@@ -187,3 +187,52 @@ ID in `recover_run` and a short explanation in `recover_reason`. Reconcile
 the previous publisher and live version first. A rerun cannot lift the stop.
 A missing publisher receipt, failed confirmation or unsuccessful publisher
 fails the driver even if the coordinator later clears its timeout state.
+
+While an app publisher, the website release or the production database run is
+queued or active, the driver releases nothing and ends successfully with a
+warning. The same applies when main has new migration files that production does
+not have yet. The next hour tries again. An edited or removed migration, an
+unreadable check and a recovery during active work still fail.
+
+The driver does not wait forever. It fails when one of these runs is active for
+four hours, or when a new migration is on main for 24 hours without its
+production run. The hourly releases then stay stopped until a person has
+resolved the cause and started a recovery.
+
+### Clear a waiting migration
+
+The message names every migration that production does not have, how long it has
+been on main and who holds it. The names come from `HELD_MIGRATIONS` in
+`scripts/ci/main-follow-hourly.mjs`. Add an entry in the pull request that lands
+a migration on hold, and remove it once the migration is applied. An entry only
+names the holder. It does not extend the 24 hours.
+
+1. Ask the holder whether the migration can go to production now. Without a
+   recorded holder, ask the author of the pull request that added it.
+2. When it can, get approval and start `supabase-production.yaml` by hand. Wait
+   until that run is green.
+3. Reconcile the failed driver run. Then start `main-follow-driver.yaml` by hand
+   for one app, with the failed run's ID in `recover_run` and a short
+   explanation in `recover_reason`. Once it is green, the hourly releases
+   continue.
+
+If the migration has to wait longer, the hourly releases stay stopped. Do not
+start a recovery: it fails while the migration is missing. An urgent app can
+still go out through its own release workflow, after checking that it works
+without the migration.
+
+This check runs before the driver plans and again before it claims an app. The
+website and database workflows do not wait for a release that the driver has
+already started, so disable the driver workflow before a planned database run.
+
+The production database workflow also runs after merges, where it only checks.
+Only its runs started by hand count as active.
+
+If other work starts after the driver has queued an app, an hourly run ends with
+the same warning and the next hour continues with that app. A run started by
+hand fails instead. A queued app that is held or stopped before its release
+fails the next run with the app's name, because no other app can go first.
+Lift the hold or the stop before the recovery.
+
+Each run releases one app. The app whose live version is the most commits
+behind goes first, and an app held after a failure goes last.

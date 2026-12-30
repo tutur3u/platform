@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { loadGraph } from './affected-apps.mjs';
 import { findLastSuccessfulDeploymentSha } from './github-deployment-markers.ts';
+import { isolated } from './main-follow-failure.mjs';
 import { runExecuted } from './release-relevant-ci.mjs';
 
 export function executedGate(workflow, payload) {
@@ -140,12 +141,23 @@ export function checkedApps(response) {
   return state.apps;
 }
 
+// New migrations may wait this long for their production run. After that the
+// driver fails, because it releases nothing while they wait.
+export const MIGRATION_WAIT_HOURS = 24;
+
+// Migrations that wait on purpose, so the driver can say who to ask. An entry
+// names the holder and does not extend the wait:
+//   '20270101000000_example.sql': 'Database owner',
+export const HELD_MIGRATIONS = Object.freeze({});
+
 // Compare complete trees, including edited, renamed and removed migrations.
 // Only the deployment marker is admissible, never a build or an env override.
 export async function verifyMigrations(
   sha,
   git,
-  marker = findLastSuccessfulDeploymentSha
+  marker = findLastSuccessfulDeploymentSha,
+  now = Date.now(),
+  holders = HELD_MIGRATIONS
 ) {
   assert.match(sha, SHA);
   const base = await marker({
@@ -154,22 +166,61 @@ export async function verifyMigrations(
     requireExplicitDeployment: true,
   });
   assert.match(base ?? '', SHA, 'Held: no production migration marker');
-  const paths = git([
-    'diff',
-    '--no-ext-diff',
-    '--no-textconv',
-    '--name-only',
-    '--no-renames',
-    '-z',
-    base,
-    sha,
-    '--',
-    migrations,
-  ])
-    .split('\0')
-    .filter(Boolean);
+  const changed = (...filter) =>
+    git([
+      'diff',
+      '--no-ext-diff',
+      '--no-textconv',
+      '--name-only',
+      '--no-renames',
+      ...filter,
+      '-z',
+      base,
+      sha,
+      '--',
+      migrations,
+    ])
+      .split('\0')
+      .filter(Boolean);
+  const paths = changed();
   if (paths.length) {
-    throw new Error('Held: migration difference ' + JSON.stringify(paths));
+    // Only new files can simply be waiting for their production run. An edited
+    // or removed migration needs a person.
+    if (changed('--diff-filter=a').length)
+      throw new Error('Held: migration difference ' + JSON.stringify(paths));
+    let late = false;
+    const waiting = paths.map((path) => {
+      const file = path.split('/').at(-1);
+      const landed = git([
+        'log',
+        '-1',
+        '--format=%ct',
+        '--diff-filter=A',
+        '--no-renames',
+        `${base}..${sha}`,
+        '--',
+        path,
+      ]).trim();
+      const hours = /^[0-9]+$/u.test(landed)
+        ? (now - Number(landed) * 1000) / 3_600_000
+        : null;
+      if (hours === null || hours >= MIGRATION_WAIT_HOURS) late = true;
+      const age =
+        hours === null ? 'age unreadable' : `on main for ${Math.floor(hours)} h`;
+      const holder = Object.hasOwn(holders, file)
+        ? 'held by ' + holders[file]
+        : 'no holder recorded';
+      return `${file} (${age}, ${holder})`;
+    });
+    throw Object.assign(
+      new Error(
+        `Held: migration difference, not in production: ${waiting.join('; ')}` +
+          (late
+            ? `. The limit is ${MIGRATION_WAIT_HOURS} hours; see "Clear a waiting migration" in main-follow-rollout.mdx`
+            : '')
+      ),
+      { pendingMigrations: !late }
+    );
   }
   return base;
 }
@@ -228,6 +279,24 @@ export function trainCandidates({ states, sha, git, rootDir, log }) {
     edges ??= candidateEdges(git, sha);
     return touchesApp(app, files, graph, edges) || skip('unchanged');
   });
+}
+
+// One app goes per run, so a fixed order would release the first app again and
+// again while shared code keeps changing. The app whose live version is the most
+// commits behind goes first; apps with a held failure still go last.
+export function longestWaiting(rows, sha, git) {
+  if (rows.length < 2) return rows;
+  const behind = new Map();
+  for (const { app, liveSha } of rows) {
+    const count = git(['rev-list', '--count', `${liveSha}..${sha}`]).trim();
+    assert.match(count, /^[0-9]+$/u, 'Unreadable distance for ' + app);
+    behind.set(app, Number(count));
+  }
+  return [...rows].sort(
+    (a, b) =>
+      Number(isolated(a)) - Number(isolated(b)) ||
+      behind.get(b.app) - behind.get(a.app)
+  );
 }
 
 export function matchesPlan(item, env) {
