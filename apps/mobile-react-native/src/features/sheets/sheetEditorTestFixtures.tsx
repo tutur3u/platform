@@ -1,5 +1,5 @@
 import React from 'react';
-import { render } from '@testing-library/react-native';
+import { fireEvent, render, type screen } from '@testing-library/react-native';
 import { ThemeProvider } from '../../ui';
 import type {
   SheetContentV1,
@@ -9,6 +9,26 @@ import type {
 
 export function wrap(ui: React.ReactElement) {
   return render(<ThemeProvider mode="light">{ui}</ThemeProvider>);
+}
+
+/**
+ * Taps one cell twice, `gapMs` apart on a clock the test holds. The grid times a
+ * double tap, so on the real clock the result would depend on the machine's speed.
+ */
+export async function tapCellTwice(
+  view: Pick<typeof screen, 'getByTestId'>,
+  cell: string,
+  gapMs = 100
+) {
+  const start = Date.now();
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(start);
+  try {
+    await fireEvent.press(view.getByTestId(`sheet-cell-${cell}`));
+    clock.mockReturnValue(start + gapMs);
+    await fireEvent.press(view.getByTestId(`sheet-cell-${cell}`));
+  } finally {
+    clock.mockRestore();
+  }
 }
 
 export const FULL_ACCESS: SheetEditorAccess = {
