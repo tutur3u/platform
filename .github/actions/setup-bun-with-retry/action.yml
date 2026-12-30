@@ -4,7 +4,7 @@ inputs:
   bun-version:
     description: Bun version to install.
     required: false
-    default: 1.4.4
+    default: 1.5.0
   cache-enabled:
     description: Restore or save Bun caches; disable on persistent PR runners.
     required: false

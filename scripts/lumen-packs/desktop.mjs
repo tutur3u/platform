@@ -25,6 +25,7 @@ const typeOf = (name) =>
 
 /** The list of updates that installed copies of the app read. */
 export const FEED = { ...LATEST, key: 'current/releases.json' };
+export const NATIVE_FEED = { ...LATEST, key: 'native/releases.json' };
 
 /** The version that latest.json names, or null when it names none. */
 export function newestVersion(text) {
@@ -47,12 +48,28 @@ export function newestFile(path) {
 export function describeDesktop(path) {
   if (path === 'latest.json') return LATEST;
   if (path === 'latest/releases.json') return FEED;
+  if (path === NATIVE_FEED.key) return NATIVE_FEED;
   const [version, name, ...rest] = path.split('/');
-  const type = typeOf(name);
+  const type = (version === '1.1.0' && sourceType(name)) || typeOf(name);
   if (rest.length || !isVersion(version) || !type) return null;
   return {
     key: `fixed/${path}`,
     type,
     cache: 'public, max-age=31536000, immutable, no-transform',
   };
+}
+
+// The immutable files referenced by the library kit and its supplement.
+function sourceType(name) {
+  if (name === 'webkit-source.json' || name === 'blink-source.json')
+    return 'application/json; charset=utf-8';
+  if (name === 'library-source.tar.gz' || name === 'ffmpeg-source.tar.gz')
+    return 'application/gzip';
+  if (
+    /^library-source\.part00[1-8]$/u.test(name) ||
+    /^webkit-source\.part00[1-4]$/u.test(name) ||
+    /^blink-source\.part0(?:0[1-9]|1[0-6])$/u.test(name)
+  )
+    return 'application/octet-stream';
+  return null;
 }

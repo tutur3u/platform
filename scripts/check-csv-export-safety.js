@@ -106,6 +106,7 @@ const MIRRORS = [
   'packages/realtime/src/meet/csv-cell.ts',
   'packages/office-sheets-core/file-csv.ts',
   'apps/lumen/app/src/domain/export.ts',
+  'apps/mobile-react-native/src/features/finance/transactionExportLogic.ts',
   'apps/desktop/app/pages/src/domain/export.ts',
 ];
 

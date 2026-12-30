@@ -241,8 +241,21 @@ export function buildDownloadOptions(
         : system === 'macosIntel'
           ? t('new_desktop.intel_processor', { version: item.minimumOs })
           : t(`${system}.requirements`, { version: item.minimumOs });
-    const important = said('lumen_samples', 'lumen_tar');
-    const texts = said('lumen_link');
+    const deliberate = limits.includes('native_gaps');
+    const base = file(platform, name, item.url);
+    const important = said('native_gaps', 'lumen_samples');
+    if (platform === 'macos' && item.version === '1.1.0') {
+      important.push(t('new_desktop.native_research_export'));
+    } else if (limits.includes('lumen_tar')) {
+      important.push(t('new_desktop.lumen_tar', { version: item.version }));
+    }
+    const texts = deliberate
+      ? [
+          t('new_desktop.native_details'),
+          t('new_desktop.native_library'),
+          ...said('lumen_link'),
+        ]
+      : said('lumen_link');
     const unsigned = limits.includes('unsigned')
       ? unsignedNote('unsigned', sha256)
       : undefined;
@@ -255,13 +268,30 @@ export function buildDownloadOptions(
             shortTitle: t('known_issues'),
             important,
             texts,
-            links: [],
+            links: deliberate && base.action ? [base.action] : [],
+            restore:
+              system === 'macos' && item.version === '1.1.0'
+                ? {
+                    steps: t('new_desktop.native_restore'),
+                    action: {
+                      href: '/desktop/download/1.0.0/Tuturuuu-macos-arm64.dmg',
+                      label: t('new_desktop.native_restore_download'),
+                      external: false,
+                    },
+                  }
+                : undefined,
           }
         : undefined;
-    const base = file(platform, name, item.url);
     const onMac = platform === 'macos';
     return {
       ...base,
+      action: deliberate
+        ? {
+            href: `#before-${system}`,
+            label: t('new_desktop.native_review'),
+            external: false,
+          }
+        : base.action,
       lead: limits.includes('sign_in')
         ? `${base.lead} ${t('lead.no_account')}`
         : base.lead,
@@ -289,7 +319,7 @@ export function buildDownloadOptions(
         older: [
           // Both Mac apps have the same file name.
           ...(onMac ? [t('new_desktop.replaces')] : []),
-          ...said('lumen_keep'),
+          ...(deliberate ? [] : said('lumen_keep')),
         ],
         lumen: said('lumen_data', 'lumen_cloud'),
       },

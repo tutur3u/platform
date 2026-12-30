@@ -56,6 +56,23 @@ export function withMindWorkspaceAuth<TParams extends { wsId: string }>(
   );
 }
 
+// Recovery opts in because a different tab can change the session cookie.
+// The header can only restrict the authenticated read, never select its actor.
+export function mindRecoveryScope(
+  request: NextRequest,
+  access: MindRouteAuthContext
+) {
+  const expected = request.headers.get('X-Mind-Recovery-Actor');
+  if (expected === null) return {};
+  if (expected !== access.user.id) return null;
+  return {
+    recoveryScope: {
+      actorId: access.user.id,
+      workspaceId: access.normalizedWsId,
+    },
+  };
+}
+
 export function privateMindJson(body: unknown, status = 200) {
   return NextResponse.json(body, {
     status,

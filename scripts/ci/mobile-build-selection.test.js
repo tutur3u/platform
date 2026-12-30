@@ -2,43 +2,34 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { getWorkflowDecision } = require('../../tuturuuu.ts');
 const { readWorkflow } = require('./workflow-yaml-test-helper');
-const platforms = ['android', 'ios', 'macos', 'linux', 'windows'];
+const platforms = ['android', 'ios'];
 const decision = (platform, files, eventName = 'pull_request', ciConfig) =>
   getWorkflowDecision({
     changedFiles: files,
     eventName,
     workflowName: `mobile-build-${platform}.yaml`,
-    ciConfig: ciConfig ?? { [`mobile-build-${platform}.yaml`]: true },
+    ciConfig,
   }).shouldRun;
 
-test('portable mobile PR changes retain Android and omit four platform builds', () => {
+test('portable RN changes retain Android, native inputs select both phones', () => {
+  for (const file of ['src/ui/app.tsx', 'test/config.test.ts', 'README.md']) {
+    const files = ['apps/mobile-react-native/' + file];
+    assert.equal(decision('android', files), true);
+    assert.equal(decision('ios', files), false);
+  }
   for (const file of [
-    'lib/main.dart',
-    'test/main_test.dart',
-    'assets/logo.png',
+    'app.config.ts',
+    'package.json',
+    'plugins/prebuild.js',
+    'assets/icon.png',
   ]) {
-    for (const platform of platforms) {
+    for (const platform of ['android', 'ios']) {
       assert.equal(
-        decision(platform, [`apps/mobile/${file}`]),
-        platform === 'android'
+        decision(platform, ['apps/mobile-react-native/' + file]),
+        true
       );
     }
   }
-});
-
-test('native PR edits retain their platform build and Android smoke', () => {
-  for (const changed of platforms) {
-    for (const platform of platforms) {
-      assert.equal(
-        decision(platform, [`apps/mobile/${changed}/native.conf`]),
-        platform === 'android' || platform === changed
-      );
-    }
-  }
-  assert.equal(
-    decision('ios', ['apps/mobile/lib/foo.dart', 'apps/mobile/ios/Podfile']),
-    true
-  );
 });
 
 test('unknown, dependency, workflow and shared build inputs fail open', () => {
@@ -67,7 +58,11 @@ test('main, production, manual and rerun-compatible event selection retain full 
   ]) {
     for (const platform of platforms) {
       assert.equal(
-        decision(platform, ['apps/mobile/lib/main.dart'], event || 'unknown'),
+        decision(
+          platform,
+          ['apps/mobile-react-native/src/ui/app.tsx'],
+          event || 'unknown'
+        ),
         true
       );
     }
@@ -76,7 +71,7 @@ test('main, production, manual and rerun-compatible event selection retain full 
 
 test('explicit switchboard disable remains authoritative', () => {
   assert.equal(
-    decision('ios', ['apps/mobile/ios/Podfile'], 'pull_request', {
+    decision('ios', ['apps/mobile-react-native/ios/Podfile'], 'pull_request', {
       'mobile-build-ios.yaml': false,
     }),
     false
@@ -114,7 +109,6 @@ test('mobile PR checks remain; expensive desktop and Apple builds use nightly/re
 
 test('the switchboard stops all Flutter builds and store jobs even on dispatch', () => {
   const names = [
-    'mobile.yaml',
     'mobile-golden-refresh.yaml',
     'mobile-e2e-framework-report-only.yaml',
     'mobile-store-release-trigger.yaml',
@@ -122,7 +116,9 @@ test('the switchboard stops all Flutter builds and store jobs even on dispatch',
     'mobile-testflight-review-queue.yaml',
     'desktop-beta.yaml',
     'desktop-store-draft.yaml',
-    ...platforms.map((platform) => `mobile-build-${platform}.yaml`),
+    ...['linux', 'macos', 'windows'].map(
+      (platform) => `mobile-build-${platform}.yaml`
+    ),
   ];
   for (const workflowName of names) {
     for (const eventName of [

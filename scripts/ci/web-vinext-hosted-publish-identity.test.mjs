@@ -99,6 +99,71 @@ test('release binds verified receipt bytes, distinct live revisions and canonica
   );
 });
 
+test('a proven cut-off stage passes the start check and never the final one', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'vinext-pin-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, 'sealed'));
+  writeFileSync(join(dir, 'sealed', 'receipt.json'), '{}');
+  const env = {
+    GITHUB_REF: 'refs/heads/main',
+    GITHUB_RUN_ID: '123',
+    GITHUB_RUN_ATTEMPT: '1',
+    GITHUB_EVENT_NAME: 'workflow_dispatch',
+    VINEXT_WORKFLOW_SHA: dispatch,
+  };
+  const plan = { sha: source, build: {} };
+  const state = {
+    before: { sha: live, deployment: { id: 'stage' }, version: { id: 'old' } },
+    target: { family: 'api-core' },
+    candidate: { id: 'next' },
+  };
+  const start = (id, shares) => {
+    const versions = Object.entries(shares).map(([version_id, percentage]) => ({
+      version_id,
+      percentage,
+    }));
+    const provider = { active: async () => ({ id, versions }) };
+    return startPins(
+      plan,
+      dir,
+      env,
+      [state],
+      provider,
+      ({ readCurrent }) => readCurrent(),
+      () => env.GITHUB_RUN_ID
+    );
+  };
+  assert.equal(
+    (await start('stage', { old: 100, cut: 0 })).get(live).live,
+    live
+  );
+  for (const [id, shares] of [
+    ['other', { old: 100, cut: 0 }],
+    ['stage', { old: 90, cut: 10 }],
+    ['stage', { old: 0, cut: 100 }],
+    ['stage', { old: 0 }],
+  ])
+    await assert.rejects(start(id, shares));
+  const receipt = {
+    ok: true,
+    app: 'web',
+    source,
+    liveBefore: live,
+    claimId: '123',
+    digest: '7'.repeat(64),
+  };
+  const finish = (versions) =>
+    finishPin(
+      receipt,
+      [source],
+      { active: async () => ({ id: 'promote', versions }) },
+      state
+    );
+  const next = { version_id: 'next', percentage: 100 };
+  assert.equal((await finish([next])).liveAfter, source);
+  await assert.rejects(finish([next, { version_id: 'cut', percentage: 0 }]));
+});
+
 test('only the active main workflow can retain the publication claim', () => {
   const repo = { full_name: 'tutur3u/platform' };
   const env = { GITHUB_RUN_ID: '123', VINEXT_WORKFLOW_SHA: dispatch };

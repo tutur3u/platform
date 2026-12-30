@@ -10,6 +10,7 @@ import {
 } from '@/components/feature-gate/workspace-feature-gate';
 import {
   canAccessStaffParentPortal,
+  canManageParentPortal,
   isEasyParentPortalEnabledForWorkspace,
 } from '@/lib/parent-portal-access';
 import { getContactsWorkspacePermissions } from '@/lib/workspace';
@@ -78,7 +79,10 @@ export default async function ParentPortalPage({ params }: PageProps) {
               </p>
             </div>
             <div className="mt-6">
-              <ParentPortalTabs wsId={wsId} />
+              <ParentPortalTabs
+                canManage={canManageParentPortal(permissions)}
+                wsId={wsId}
+              />
             </div>
           </div>
         );

@@ -1,0 +1,120 @@
+/** Runs AccountCheckTests.swift on a simulator and records its screen. */
+import { execFileSync, spawn } from 'node:child_process';
+import { readdirSync } from 'node:fs';
+import path from 'node:path';
+
+const APP = 'com.tuturuuu.app.mobile.dev';
+
+export function ios({ build }) {
+  const simctl = (args, timeout = 60_000) =>
+    execFileSync('xcrun', ['simctl', ...args], {
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 ** 2,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout,
+    });
+  const { devices } = JSON.parse(
+    simctl(['list', 'devices', 'available', '--json'])
+  );
+  const version = (runtime) =>
+    Number(/\.iOS-(\d+)-(\d+)/u.exec(runtime)?.slice(1).join('.') ?? 0);
+  const [phone] = Object.entries(devices)
+    .filter(([runtime]) => version(runtime) > 0)
+    .sort(([first], [second]) => version(second) - version(first))
+    .flatMap(([, list]) => list)
+    .filter(({ name }) => name.startsWith('iPhone'));
+  if (!phone) throw new Error('This machine has no iPhone simulator.');
+  const specs = readdirSync(build).filter((name) =>
+    name.endsWith('.xctestrun')
+  );
+  if (specs.length !== 1) throw new Error('Expected one test plan.');
+  console.log(`Simulator: ${phone.name} (${phone.udid})`);
+  const products = path.join(build, 'Release-iphonesimulator');
+  const apps = readdirSync(products).filter(
+    (name) => name.endsWith('.app') && !name.endsWith('-Runner.app')
+  );
+  if (apps.length !== 1) throw new Error('Expected one app.');
+  const install = () =>
+    simctl(['install', phone.udid, path.join(products, apps[0])], 300_000);
+  let output = '';
+
+  return {
+    async prepare() {
+      simctl(['bootstatus', phone.udid, '-b'], 600_000);
+      try {
+        simctl(['uninstall', phone.udid, APP], 300_000);
+      } catch {
+        // Not installed yet. A session that stayed would hide the sign-in
+        // screen, and the test would stop there.
+      }
+      simctl(['keychain', phone.udid, 'reset'], 300_000);
+      // A simulator that has just started can get stuck on its first install.
+      try {
+        install();
+      } catch (error) {
+        console.log(`Install again: ${error.message}`);
+        install();
+      }
+    },
+    async record(file) {
+      const recorder = spawn('xcrun', [
+        'simctl',
+        'io',
+        phone.udid,
+        'recordVideo',
+        '--codec=h264',
+        '--force',
+        file,
+      ]);
+      const ended = new Promise((resolve) => {
+        recorder.once('exit', resolve);
+      });
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error('The screen recording did not start')),
+          120_000
+        );
+        const read = (part) => {
+          if (!String(part).includes('Recording started')) return;
+          clearTimeout(timer);
+          resolve();
+        };
+        recorder.stdout.on('data', read);
+        recorder.stderr.on('data', read);
+      });
+      return async () => {
+        recorder.kill('SIGINT');
+        await ended;
+      };
+    },
+    async use() {
+      const test = spawn('xcodebuild', [
+        'test-without-building',
+        '-xctestrun',
+        path.join(build, specs[0]),
+        '-destination',
+        `platform=iOS Simulator,id=${phone.udid}`,
+        '-parallel-testing-enabled',
+        'NO',
+        '-collect-test-diagnostics',
+        'never',
+      ]);
+      output = '';
+      for (const stream of [test.stdout, test.stderr])
+        stream.on('data', (part) => {
+          output += part;
+        });
+      const timer = setTimeout(() => test.kill('SIGKILL'), 20 * 60_000);
+      const code = await new Promise((resolve) => {
+        test.once('exit', resolve);
+      });
+      clearTimeout(timer);
+      if (code !== 0) throw new Error(`The UI test ended with ${code}`);
+    },
+    log: () =>
+      output
+        .split('\n')
+        .filter((line) => !line.includes('Find the Target Application'))
+        .join('\n'),
+  };
+}

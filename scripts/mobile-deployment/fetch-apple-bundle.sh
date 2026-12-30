@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Fetch the Apple deployment bundle with the job's OIDC token and hydrate it.
+# Fetch the Apple deployment bundle (Android's with --platform android) with
+# the job's OIDC token and hydrate it.
 #
-# Usage: fetch-apple-bundle.sh <name> [--env-json <path>] [--mobile-root <dir>]
+# Usage: fetch-apple-bundle.sh <name> [--env-json <path>] [--mobile-root <dir>] [--platform <ios|android>]
 #
 # When --env-json is given, hydrated variables are written only to that 0600
 # JSON file (never GITHUB_ENV), and the raw bundle/OIDC files are removed right
@@ -13,6 +14,7 @@ name="${1:?name}"
 shift
 env_json=""
 mobile_root="$PWD"
+platform=ios
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --env-json)
@@ -21,6 +23,11 @@ while [ "$#" -gt 0 ]; do
       ;;
     --mobile-root)
       mobile_root="${2:?mobile-root path}"
+      shift 2
+      ;;
+    --platform)
+      platform="${2:?platform}"
+      [[ "$platform" =~ ^(android|ios)$ ]] || { echo "Unknown platform" >&2; exit 1; }
       shift 2
       ;;
     *)
@@ -55,12 +62,12 @@ bundle_status="$(curl -sS \
   -H "X-GitHub-OIDC-Token: ${oidc_token}" \
   -D "$bundle_path.headers" \
   -w '%{http_code}' \
-  "https://infrastructure.tuturuuu.com/api/v1/mobile-deployment/bundle?environment=production&platform=ios" \
+  "https://infrastructure.tuturuuu.com/api/v1/mobile-deployment/bundle?environment=production&platform=$platform" \
   -o "$bundle_path")"
 scripts="$(cd "$(dirname "$0")" && pwd)"
 node "$scripts/bundle-response.mjs" "$bundle_status" "$bundle_path.headers" "$bundle_path"
 hydrate_args=(
-  --platform ios
+  --platform "$platform"
   --bundle "$bundle_path"
   --mobile-root "$mobile_root"
 )

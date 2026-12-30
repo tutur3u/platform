@@ -119,6 +119,9 @@ const PUBLIC_ROUTE_ALLOWLIST = {
     also: [
       'apps/web/src/legacy-api-routes/v1/auth/accounts/cors.ts',
       'packages/utils/src/first-party-cors.ts',
+      'apps/web/src/lib/auth/multi-account/crypto.ts',
+      'apps/web/src/lib/auth/multi-account/device-cookies.ts',
+      'apps/web/src/lib/auth/multi-account/device-store.ts',
       'apps/web/src/lib/auth/multi-account/vault.ts',
       'apps/web/src/lib/auth/web-identity.ts',
       'apps/web/src/lib/auth/sign-out-credentials.ts',

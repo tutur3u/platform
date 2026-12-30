@@ -1,4 +1,4 @@
-import type { BaseWindow, WebContents } from 'electron';
+import type { BaseWindow, View, WebContents } from 'electron';
 import type { Mode } from '../shared/theme/look.ts';
 import type { BarItem } from './app-bar.ts';
 import type { BarFold } from './bar-fold.ts';
@@ -21,7 +21,20 @@ import type { ThisMac } from './this-mac/this-mac.ts';
 export type AppWindow = {
   window: BaseWindow;
   canQuitForUpdate?(): boolean;
-  quitForUpdate?(arm?: () => boolean): Promise<void>;
+  /** Without a person. With `install`, that ends the app instead of a quit. */
+  quitForUpdate?(arm?: () => boolean, install?: () => void): Promise<void>;
+  /**
+   * Because the person asked for it, so the window may ask about unsaved text.
+   * `install` runs once it has closed, and never if they stay.
+   */
+  closeForUpdate?(install: () => void): boolean;
+  /** A small view that lies over the pages and leaves the rest of them free. */
+  notices?: {
+    add(view: View): void;
+    remove(view: View): void;
+    /** Gives the keyboard back to the page. */
+    leave(): void;
+  };
   acceptsQuestions?(): boolean;
   recentLumen?(): boolean;
   open(url: string): void;
@@ -35,6 +48,8 @@ export type AppWindow = {
   apps: AppsWindow;
   /** Other apps are in the bar now, or in another order. */
   drawBar(): void;
+  /** Whether the planner behind the window answers. It brings nothing forward. */
+  planner?: Pick<Desk, 'ready' | 'healthy'>;
   /** The screens of this Mac; the menu brings them to the front first. */
   desk(): Desk;
   /** Lumen or the app's own pages have another state, or another view. */
@@ -69,7 +84,7 @@ export type AppWindowOptions = {
   /** Null in an app without it. */
   lumen: Lumen | null;
   /** False: something is still being written, and the person waits for it. */
-  mayClose?(unattended?: boolean): Promise<boolean>;
+  mayClose?(unattended?: boolean, isQuitting?: boolean): Promise<boolean>;
   /** The app's own pages. Null in an app without them. */
   pages: OwnPages | null;
   /** The list that the page in front gives to the sidebar. */

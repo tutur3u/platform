@@ -1,7 +1,7 @@
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Button } from 'react-native-paper';
+import { Button, Text } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useStrings } from '../l10n/context';
 import { SettingsAction, SettingsScreen } from './account-menu';
@@ -61,6 +61,12 @@ export function DemoLanding({
           >
             {t('openDemo')}
           </Button>
+          <Text
+            testID="sampleNotice"
+            style={[styles.notice, { color: colors.onHero }]}
+          >
+            {t('sampleNotice')}
+          </Text>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -80,4 +86,5 @@ const styles = StyleSheet.create({
   center: { width: '100%', maxWidth: 360, alignItems: 'center', gap: 40 },
   button: { minHeight: 52, paddingHorizontal: 10 },
   label: { fontSize: 16 },
+  notice: { fontSize: 16, lineHeight: 24, textAlign: 'center' },
 });

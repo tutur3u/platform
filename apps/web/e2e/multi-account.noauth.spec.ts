@@ -2,6 +2,7 @@ import {
   type APIRequestContext,
   expect,
   type Page,
+  request as playwrightRequest,
   test,
 } from '@playwright/test';
 import { openPasswordStage } from './helpers/auth';
@@ -303,6 +304,34 @@ async function expectVault(
   expect(vault.accounts.map(({ id }) => id).sort()).toEqual(stored.toSorted());
 }
 
+/**
+ * The last account signed out on the server while this browser kept its old
+ * cookies. That session is refused before any route runs, so the list is asked
+ * for with the device cookie alone.
+ */
+async function expectLastAccountEnded(page: Page) {
+  const cookies = await page.context().cookies(page.url());
+  const read = async (path: string, sent: typeof cookies) => {
+    const cookie = sent.map(({ name, value }) => `${name}=${value}`).join('; ');
+    const outside = await playwrightRequest.newContext({
+      baseURL: new URL(page.url()).origin,
+      extraHTTPHeaders: { cookie },
+    });
+    try {
+      const response = await outside.get(path);
+      return { status: response.status(), body: await response.json() };
+    } finally {
+      await outside.dispose();
+    }
+  };
+  expect((await read('/api/v1/users/me/profile', cookies)).status).toBe(401);
+  const device = cookies.filter(({ name }) => !name.startsWith('sb-'));
+  expect(await read(ACCOUNTS, device)).toEqual({
+    status: 200,
+    body: { accounts: [], activeAccountId: null },
+  });
+}
+
 async function openLogoutMenu(page: Page, withSecond: boolean) {
   const users = withSecond ? [SECOND_USER, TEST_USER] : [TEST_USER];
   for (const user of users) {
@@ -430,6 +459,10 @@ test.describe('Multi-account server vault', () => {
     }) => {
       const { calls, item } = await openLogoutMenu(page, withSecond);
       const saved = withSecond ? SECOND_USER.id : null;
+      const expectStored = () =>
+        saved
+          ? expectVault(page, saved, [saved])
+          : expectLastAccountEnded(page);
       const original = await browserSession(page);
       expect(original.length).toBeGreaterThan(0);
       const { held, release } = await holdFirstAnswer(page, request);
@@ -446,7 +479,7 @@ test.describe('Multi-account server vault', () => {
         expect(calls).toEqual([LOGOUT]);
         // Keep credentials out of assertion failures.
         expect((await browserSession(page)) === original).toBe(true);
-        await expectVault(page, saved, saved ? [saved] : []);
+        await expectStored();
       } finally {
         release();
       }
@@ -483,7 +516,7 @@ test.describe('Multi-account server vault', () => {
           page.getByPlaceholder('Enter your email or username')
         ).toBeVisible();
       }
-      await expectVault(page, saved, saved ? [saved] : []);
+      await expectStored();
       expect(calls).toEqual([LOGOUT]);
     });
   }

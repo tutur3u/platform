@@ -205,6 +205,7 @@ test('heavy jobs skip docs-only PRs while code, admission and summary contexts s
   assert.deepEqual(workflow.on.push.branches, [
     'main',
     'release-please--branches--**',
+    'land/**',
   ]);
   for (const id of ['test-shards-pr', 'coverage-upload']) {
     const job = workflow.jobs[id];
@@ -351,7 +352,7 @@ test('root script ratchets receive complete parent history', () => {
 
 test('the hosted root gate requires four matching successful receipts', () => {
   const shards = workflow.jobs['root-script-shards'];
-  assert.equal(shards.name, 'Root script shard (${{ matrix.shard }})');
+  assert.equal(shards.name, 'Root script shard');
   assert.deepEqual(shards.strategy.matrix, { shard: [0, 1, 2, 3] });
   assert.equal(shards.strategy['fail-fast'], false);
   assert.equal(shards.strategy['max-parallel'], 4);

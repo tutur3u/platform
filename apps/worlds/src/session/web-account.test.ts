@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { matchesWebAccount } from './web-account.ts';
 
 afterEach(() => vi.unstubAllGlobals());
-test.each([204, 200, 302, 401, 503])(
+test.each([204, 200, 302, 307, 401, 503])(
   'only an explicit Web match admits the actor (%i)',
   async (status) => {
     const call = vi.fn(
@@ -23,7 +23,7 @@ test.each([204, 200, 302, 401, 503])(
       new URL('https://tuturuuu.com/api/v1/auth/cross-app-return'),
       expect.objectContaining({
         method: 'HEAD',
-        redirect: 'error',
+        redirect: 'manual',
         cache: 'no-store',
         headers: {
           cookie:

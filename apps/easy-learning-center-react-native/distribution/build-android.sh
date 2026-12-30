@@ -5,9 +5,11 @@
 #   build-android.sh sign    <staging|production> <build number>
 #
 # Run both from the app folder with EASY_BUILD_DIR set to a private folder and
-# the public values listed in README.md. `compile` refuses credentials, so no
-# package's build code ever runs next to them. `sign` runs no package code and
-# must run in its own job, only on a GitHub-hosted runner. It takes:
+# the public values listed in README.md. EASY_ANDROID_SAMPLE=true compiles the
+# offline entry with made-up data, for internal testing only. `compile` refuses
+# credentials, so no package's build code ever runs next to them. `sign` runs no
+# package code and must run in its own job, only on a GitHub-hosted runner. It
+# takes:
 #   EASY_COMPILED_SHA256            SHA-256 of unsigned.aab from the compile job
 #   EASY_ANDROID_UPLOAD_KEY         EASY's upload key (PEM, secret)
 #   EASY_ANDROID_UPLOAD_CERTIFICATE its certificate (PEM, public)
@@ -23,6 +25,12 @@ unsigned="$out/unsigned.aab"
 compile() {
   refuse_credentials
   [ ! -e "$out" ] || fail "$out exists; use a new build number"
+  case "${EASY_ANDROID_SAMPLE:-false}" in
+    # Gradle resolves ENTRY_FILE against the app folder.
+    true) export ENTRY_FILE=internal.tsx ;;
+    false) unset ENTRY_FILE ;;
+    *) fail "EASY_ANDROID_SAMPLE must be true or false" ;;
+  esac
   mkdir -p "$out"
   export APP_VARIANT="$flavor" EASY_BUILD_NUMBER="$number" CI=1
   bun x --no-install expo prebuild --clean --platform android --no-install

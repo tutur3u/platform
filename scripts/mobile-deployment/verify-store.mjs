@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import {
+  betaGroupKind,
+  testFlightReady,
   internalTestFlightConfig,
   runInternalTestFlightGroupCheck,
   selectBetaGroups,
@@ -27,7 +29,7 @@ import {
   storeApiErrorDiagnostic,
 } from './store-api-diagnostic.mjs';
 
-export { storeApiErrorDiagnostic };
+export { storeApiErrorDiagnostic, testFlightReady };
 
 const APP_ID = 'com.tuturuuu.app.mobile';
 const APPLE_ORIGIN = 'https://api.appstoreconnect.apple.com';
@@ -91,15 +93,7 @@ export function playReleaseReady(track, buildNumber) {
   );
 }
 
-export function testFlightReady(build, betaDetail) {
-  return (
-    build?.attributes?.processingState === 'VALID' &&
-    build.attributes.expired !== true &&
-    betaDetail?.attributes?.internalBuildState === 'IN_BETA_TESTING'
-  );
-}
-
-async function listAppleResources(apple, path) {
+export async function listAppleResources(apple, path) {
   const resources = [];
   let next = path;
   while (next) {
@@ -119,13 +113,6 @@ async function assignedBetaGroupIds(apple, buildId) {
   if (!Array.isArray(relationships))
     throw new Error('App Store Connect omitted build beta group relationships');
   return new Set(relationships.map((group) => group.id));
-}
-
-// Logs name the group kind only; group ids and names stay out of CI output.
-function betaGroupKind(group) {
-  if (group.attributes?.isInternalGroup === true) return 'Internal';
-  if (group.attributes?.isInternalGroup === false) return 'External';
-  return 'Unclassified';
 }
 
 // App Store Connect attaches every processed build to an internal group that
@@ -525,7 +512,10 @@ export async function verifyPlay(buildNumber) {
   );
 }
 
-export async function connectApple() {
+export async function connectApple(bundleId = APP_ID) {
+  if (![APP_ID, 'com.tuturuuu.app.mobile.dev'].includes(bundleId)) {
+    throw new Error('Unsupported App Store Connect bundle');
+  }
   const key = await readFile(
     process.env.APP_STORE_CONNECT_PRIVATE_KEY_PATH,
     'utf8'
@@ -555,12 +545,15 @@ export async function connectApple() {
     });
   };
   const apps = await apple(
-    `/v1/apps?${new URLSearchParams({ 'filter[bundleId]': APP_ID, limit: '2' })}`
+    `/v1/apps?${new URLSearchParams({ 'filter[bundleId]': bundleId, limit: '2' })}`
   );
   if (apps.data?.length !== 1)
     throw new Error(
-      'Expected exactly one App Store Connect app with the production bundle id'
+      'Expected exactly one App Store Connect app with the requested bundle id'
     );
+  if (bundleId !== APP_ID && apps.data[0].attributes?.bundleId !== bundleId) {
+    throw new Error('Unexpected App Store Connect development identity');
+  }
   return { apple, appId: apps.data[0].id };
 }
 

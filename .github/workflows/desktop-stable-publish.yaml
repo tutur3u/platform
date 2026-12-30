@@ -1,0 +1,153 @@
+name: Publish Tuturuuu Stable 1.1.0
+run-name: stable-publication ${{ inputs.mode }} ${{ inputs.origin_run }} ${{ inputs.claim }}
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [publish, rollback]
+        required: true
+      origin_run:
+        description: Signing run to publish or publication run to roll back
+        type: string
+        required: true
+      claim:
+        description: Identifier in the protected decision
+        type: string
+        required: true
+      approval:
+        description: SHA-256 of the compact protected decision for this mode
+        type: string
+        required: true
+
+permissions: {}
+concurrency:
+  group: desktop-stable-publication
+  cancel-in-progress: false
+
+jobs:
+  publication:
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && github.actor == 'vhpx' && github.triggering_actor == 'vhpx'
+    runs-on: macos-15
+    timeout-minutes: 60
+    environment: desktop-stable-check
+    permissions:
+      actions: read
+      contents: read
+    env:
+      MODE: ${{ inputs.mode }}
+      CLAIM: ${{ inputs.claim }}
+      APPROVAL: ${{ inputs.approval }}
+      ORIGIN_RUN: ${{ inputs.origin_run }}
+    steps:
+      - name: Start the shared clock before checkout
+        run: echo "PUBLICATION_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check the protected decision and original run
+        env:
+          DESKTOP_PUBLICATION: ${{ secrets.DESKTOP_PUBLICATION }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/desktop-publish/run.mjs admit
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.mode == 'rollback'
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.origin_run }}
+          name: stable-rollback-${{ inputs.origin_run }}
+          path: ${{ runner.temp }}
+      - name: Restore the saved marker and leave a same-version list
+        if: inputs.mode == 'rollback'
+        env:
+          DESKTOP_PUBLICATION: ${{ secrets.DESKTOP_PUBLICATION }}
+          DESKTOP_DOWNLOADS_WRITER: ${{ secrets.DESKTOP_DOWNLOADS_WRITER }}
+        run: node scripts/desktop-publish/run.mjs restore
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.mode == 'publish'
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.origin_run }}
+          name: stable-receipt-${{ inputs.origin_run }}
+          path: ${{ runner.temp }}/receipt
+      - name: Match the receipt and read every public source file
+        if: inputs.mode == 'publish'
+        id: verify
+        env:
+          DESKTOP_PUBLICATION: ${{ secrets.DESKTOP_PUBLICATION }}
+        run: node scripts/desktop-publish/run.mjs verify
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.mode == 'publish'
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.origin_run }}
+          name: stable-candidate-release-${{ inputs.origin_run }}
+          path: ${{ runner.temp }}/incoming/release
+      - name: Fetch the pinned age tool
+        if: inputs.mode == 'publish'
+        run: node scripts/desktop-canary/ci-transport.mjs tool
+      - name: Open the approved release
+        if: inputs.mode == 'publish'
+        env:
+          DESKTOP_PUBLICATION: ${{ secrets.DESKTOP_PUBLICATION }}
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+          RELEASE_TAR_SHA256: ${{ steps.verify.outputs.tar }}
+          RELEASE_SEALED_SHA256: ${{ steps.verify.outputs.sealed }}
+        run: node scripts/desktop-publish/run.mjs open
+      - name: Inspect both apps and compare the signed files
+        if: inputs.mode == 'publish'
+        id: inspect
+        env:
+          DESKTOP_PUBLICATION: ${{ secrets.DESKTOP_PUBLICATION }}
+        run: node scripts/desktop-publish/run.mjs inspect
+      - name: Save current bytes, ETag and approved inventory
+        if: inputs.mode == 'publish'
+        env:
+          CHECKED: ${{ steps.inspect.outputs.approved }}
+          DESKTOP_PUBLICATION: ${{ secrets.DESKTOP_PUBLICATION }}
+          DESKTOP_DOWNLOADS_WRITER: ${{ secrets.DESKTOP_DOWNLOADS_WRITER }}
+        run: node scripts/desktop-publish/run.mjs snapshot
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.mode == 'publish'
+        id: saved
+        with:
+          name: stable-before-${{ github.run_id }}
+          path: ${{ runner.temp }}/journal
+          if-no-files-found: error
+          retention-days: 90
+      - name: Create the fixed files and read them back
+        if: inputs.mode == 'publish'
+        env:
+          CHECKED: ${{ steps.inspect.outputs.approved }}
+          DESKTOP_PUBLICATION: ${{ secrets.DESKTOP_PUBLICATION }}
+          DESKTOP_DOWNLOADS_WRITER: ${{ secrets.DESKTOP_DOWNLOADS_WRITER }}
+        run: node scripts/desktop-publish/run.mjs files
+      - name: Create and verify the native feed before advancing the website
+        if: inputs.mode == 'publish'
+        env:
+          CHECKED: ${{ steps.inspect.outputs.approved }}
+          DESKTOP_PUBLICATION: ${{ secrets.DESKTOP_PUBLICATION }}
+          DESKTOP_DOWNLOADS_WRITER: ${{ secrets.DESKTOP_DOWNLOADS_WRITER }}
+        run: |
+          set -euo pipefail
+          node scripts/desktop-publish/run.mjs feed
+          node scripts/desktop-publish/run.mjs latest
+      - name: Preserve ownership receipts even after a partial write
+        if: always() && steps.saved.outcome == 'success'
+        id: record
+        run: node scripts/desktop-publish/run.mjs record
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.record.outcome == 'success'
+        with:
+          name: stable-rollback-${{ github.run_id }}
+          path: ${{ runner.temp }}/record.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Confirm the approval still holds
+        env:
+          DESKTOP_PUBLICATION: ${{ secrets.DESKTOP_PUBLICATION }}
+        run: node scripts/desktop-publish/run.mjs complete

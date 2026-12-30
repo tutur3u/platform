@@ -1,14 +1,14 @@
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
-import { getMindAppOrigin } from '@/lib/mind-app-url';
 import { getWorldsMindUrl } from '@/lib/worlds-app-url';
 import { isWorldsConsolidationActive } from '@/lib/worlds-consolidation-flag';
+import { MindRecovery } from './mind-recovery';
 
 interface PageProps {
   params: Promise<{ wsId: string }>;
 }
 
-export default async function MindRedirectPage({ params }: PageProps) {
+export default async function MindPage({ params }: PageProps) {
   await connection();
   const { wsId } = await params;
 
@@ -16,5 +16,5 @@ export default async function MindRedirectPage({ params }: PageProps) {
     redirect(getWorldsMindUrl(wsId));
   }
 
-  redirect(`${getMindAppOrigin()}/${encodeURIComponent(wsId)}`);
+  return <MindRecovery wsId={wsId} />;
 }

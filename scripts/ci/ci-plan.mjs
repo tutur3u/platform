@@ -37,7 +37,7 @@ const NON_TYPECHECK = new Set([
 // Mobile's workflow already path-filters these directories. The planner uses
 // the same seeds so a catalog test can reject a new mobile path with no owner.
 export const MOBILE_DIRS = [
-  'apps/mobile',
+  'apps/mobile-react-native',
   'apps/meet-realtime',
   'packages/realtime',
 ];
@@ -395,7 +395,7 @@ export function planFromGit({
       files: buildFiles,
       graph: headGraph,
       extraEdges: edges,
-      ownership: ownership ?? loadOwnership(cwd),
+      ownership: ownership ?? loadOwnership(cwd, head),
     });
     // Match the app-build workflow's CODE_CHANGED pathspec. Repository
     // prose remains in the plan but does not count as a workspace change.
@@ -420,14 +420,29 @@ export function planFromGit({
   }
 }
 
-export function loadOwnership(cwd = process.cwd()) {
-  try {
-    return JSON.parse(
-      readFileSync(path.join(cwd, 'scripts/ci/ci-plan-catalog.json'), 'utf8')
-    );
-  } catch {
-    return {};
+export function loadOwnership(cwd = process.cwd(), ref) {
+  const file = 'scripts/ci/ci-plan-catalog.json';
+  const source = readFileSync(path.join(cwd, file), 'utf8');
+  if (ref && source !== git(cwd, ['show', `${ref}:${file}`])) {
+    throw new Error('ownership catalog differs from the selected commit');
   }
+  const catalog = JSON.parse(source);
+  if (
+    !catalog ||
+    typeof catalog !== 'object' ||
+    Array.isArray(catalog) ||
+    !Object.keys(catalog).length ||
+    Object.entries(catalog).some(
+      ([app, paths]) =>
+        !/^[a-z0-9_-]+$/u.test(app) ||
+        !Array.isArray(paths) ||
+        !paths.includes(`apps/${app}/`) ||
+        paths.some((pattern) => typeof pattern !== 'string' || !pattern.trim())
+    )
+  ) {
+    throw new Error('invalid ownership catalog');
+  }
+  return catalog;
 }
 
 export function affectedResult(plan) {
@@ -505,8 +520,10 @@ export function resolveBase(env, cwd) {
 
 export function planFromEnv(env = process.env, options = {}) {
   const cwd = options.cwd ?? process.cwd();
-  const ownership = options.ownership ?? loadOwnership(cwd);
+  let ownership = options.ownership ?? {};
   try {
+    if (options.ownership == null)
+      ownership = loadOwnership(cwd, env.HEAD_SHA || 'HEAD');
     const resolved = resolveBase(env, cwd);
     if (resolved.uncertain) return openPlan(resolved.reason, ownership);
     return planFromGit({

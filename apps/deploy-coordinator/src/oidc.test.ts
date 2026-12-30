@@ -126,14 +126,14 @@ describe('environment authorization', () => {
     actor: 'bot',
   };
 
-  it('admits the database only from its reviewed main workflow run', () => {
+  it('admits the database only from its first manual main dispatch', () => {
     const database = findProject('database')!;
     const workflow =
       'tutur3u/platform/.github/workflows/supabase-production.yaml@refs/heads/main';
     const claims = {
       ...base,
       ref: 'refs/heads/main',
-      event_name: 'workflow_run',
+      event_name: 'workflow_dispatch',
       environment: 'supabase-production-migrations',
       workflow_ref: workflow,
       job_workflow_ref: workflow,
@@ -145,9 +145,17 @@ describe('environment authorization', () => {
         'production'
       );
     expect(authorize({})).toBeNull();
+    const tag = 'tags/release/database/aaaaaaaaaaaa';
     const production = workflow.replace('heads/main', 'heads/production');
     for (const change of [
-      { event_name: 'workflow_dispatch' },
+      { event_name: 'workflow_run' },
+      { run_attempt: '2' },
+      { sha: 'a'.repeat(39) },
+      {
+        ref: 'refs/tags/release/database/aaaaaaaaaaaa',
+        workflow_ref: workflow.replace('heads/main', tag),
+        job_workflow_ref: workflow.replace('heads/main', tag),
+      },
       { event_name: 'push' },
       { environment: '' },
       { environment: undefined },

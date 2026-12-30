@@ -138,6 +138,26 @@ export function inputs(lock) {
   };
 }
 
+// Files outside the EASY workspace closure that build or admit a signed file.
+export const signingFiles = [
+  workflow,
+  '.github/actions/select-xcode-ios-sdk',
+  '.github/actions/setup-bun-with-retry',
+  '.node-version',
+  '.npmrc',
+  'bunfig.toml',
+  'package.json',
+  'scripts/ci/independent-release-ci.mjs',
+  'scripts/ci/lockfile-workspace-delta.ts',
+  'scripts/ci/release-relevant-ci.mjs',
+  'scripts/ci/run-with-backoff.sh',
+  'scripts/ci/setup-bun-with-backoff.sh',
+  'scripts/ci/vitest-release-inputs.mjs',
+  'scripts/ci/workflow-release-admission.mjs',
+  // Runs on every install.
+  'scripts/install-git-hooks.js',
+];
+
 // The compare endpoint truncates files at 300. Never treat a truncated list
 // as evidence that a path did not change.
 const admissionFiles = new Set([
@@ -289,6 +309,39 @@ export function inputsChanged(
   );
 }
 
+// A file-only build may cross a main commit that leaves every input of the
+// signed file alone. Any unreadable comparison throws and refuses the build.
+export function requireSameSigningInputs(
+  source,
+  main,
+  { readLock, read = get, gh = githubApi }
+) {
+  assert.match(source, sha);
+  assert.match(main, sha);
+  if (source === main) return;
+  assert.equal(
+    inputsChanged(source, main, readLock, read, gh),
+    false,
+    'EASY inputs changed on main after this commit'
+  );
+  assert.deepEqual(
+    treeDiff(signingFiles, source, main, read),
+    [],
+    'EASY signing files changed on main after this commit'
+  );
+}
+
+export async function lockReader(source) {
+  const { parseBunLock } =
+    await import('../../../scripts/ci/lockfile-workspace-delta.ts');
+  return (ref) => {
+    if (ref !== source) return remoteLock(ref, parseBunLock);
+    const lock = parseBunLock(git(['show', source + ':bun.lock']));
+    assert.ok(lock, 'Cannot read EASY workspace inputs');
+    return lock;
+  };
+}
+
 export function current(source, main, train) {
   assert.match(source, sha);
   assert.match(main, sha);
@@ -344,14 +397,7 @@ async function plan() {
   assert.equal(main.ref, 'refs/heads/main');
   const source = git(['rev-parse', 'HEAD']);
   assert.equal(source, env.GITHUB_SHA);
-  const { parseBunLock } =
-    await import('../../../scripts/ci/lockfile-workspace-delta.ts');
-  const readLock = (ref) => {
-    if (ref !== source) return remoteLock(ref, parseBunLock);
-    const lock = parseBunLock(git(['show', source + ':bun.lock']));
-    assert.ok(lock, 'Cannot read EASY workspace inputs');
-    return lock;
-  };
+  const readLock = await lockReader(source);
   const internal =
     env.GITHUB_EVENT_NAME !== 'workflow_dispatch' ||
     env.EASY_OFFLINE_DEMO === 'true';

@@ -93,6 +93,10 @@ must pass. They compare the ID, name, build number, signer, servers and public
 keys inside the finished file with what was meant to be built. No script uploads
 anything.
 
+`EASY_ANDROID_SAMPLE=true` compiles the offline app with one made-up family.
+`distribution/check-android-entry.sh` keeps it apart from the connected app.
+The sample app belongs in internal testing only.
+
 The expected servers and public keys are in `distribution/identity.json`, not in
 the variables the build uses. A changed variable therefore cannot point a store
 build at another server. Moving to another server or key needs a reviewed change

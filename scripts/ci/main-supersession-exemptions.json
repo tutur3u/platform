@@ -13,7 +13,7 @@
   "meet-cloudflare.yaml": "Production deployment and exact-SHA release admission share the workflow.",
   "mobile-build-android.yaml": "Path-filtered Android build evidence coalesces pending main pushes under main-ci-mobile-build-android and has no dispatch entry point.",
   "mobile-build-linux.yaml": "Path-filtered Linux build evidence coalesces pending main pushes under main-ci-mobile-build-linux and has no dispatch entry point.",
-  "mobile.yaml": "Path-filtered Flutter validation has no dispatch entry point.",
+  "mobile.yaml": "Path-filtered React Native validation has no dispatch entry point.",
   "public-schema-guard.yaml": "The schema audit checks the individual push against its original base.",
   "route-permissions.yaml": "The route check compares each push with its own base.",
   "rust-backend.yml": "The paused Rust and TanStack workflow contains Cloudflare deployment.",

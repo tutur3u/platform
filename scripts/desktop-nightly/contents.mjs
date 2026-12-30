@@ -15,6 +15,8 @@ const ALLOWED = [
   `${MODULE}/LICENSE`,
   `${MODULE}/lib/`,
 ];
+/** Opens the planner without our signature, for Tuturuuu (Dev) alone. */
+const ONLY_DEV = 'dist/main/dev/';
 const NEEDED = [
   'package.json',
   'dist/main/main.js',
@@ -120,6 +122,8 @@ export async function assertContents(app, module = DATABASE_MODULE) {
   );
   if (odd.length)
     throw new Error(`Unexpected files in the archive: ${odd.join(', ')}`);
+  if (inside.some((path) => path.toLowerCase().startsWith(ONLY_DEV)))
+    throw new Error('The archive holds what only Tuturuuu (Dev) may have');
   const missing = NEEDED.filter((path) => !inside.includes(path));
   if (missing.length)
     throw new Error(`Missing in the archive: ${missing.join(', ')}`);

@@ -13,7 +13,7 @@ function answering(answer: object) {
   return calls;
 }
 const codeOf = (work: Promise<unknown>) => work.then(() => 'done', (error: { code?: string }) => error.code);
-const question = { chat: CHAT, question: 'When is the bread ready?', provider: 'ollama', model: 'small', place: 'device', search: 'device', locale: 'en', seen: '0'.repeat(64) } as const;
+const question = { chat: CHAT, question: 'When is the bread ready?', resolve: true, picked: null, locale: 'en', seen: '0'.repeat(64) } as const;
 /** A client that has read the list of chats already. */
 function aClient() {
   const client = new QueryClient();
@@ -51,4 +51,19 @@ test('every other no means that nothing was done', async () => {
     expect(await codeOf(newChat(client))).toBe('not_done');
     expect(isOld()).toBe(false);
   }
+});
+
+test('an uncertain first send still offers review with no run or turn', async () => {
+  const { arrived, awaitingReview, rememberUnknown, unresolved } = await import('../src/ui/routes/chat/use-answer');
+  const { drafts } = await import('../src/ui/routes/chat/drafts');
+  const person = drafts.person();
+  rememberUnknown(CHAT, 'Bread?');
+  const pending = unresolved(CHAT, person);
+  expect(awaitingReview(pending)).toBe(true);
+  expect(arrived(pending, [], [])).toBe(false);
+  const answered = [{ id: 'one', question: 'Bread?' }];
+  expect(arrived(pending, answered, answered)).toBe(true);
+  expect(arrived({ question: 'Bread?' }, answered, answered)).toBe(false);
+  expect(unresolved(CHAT, person + 1)).toBeUndefined();
+  expect(unresolved('another', person)).toBeUndefined();
 });

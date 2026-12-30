@@ -211,7 +211,7 @@ test('nothing is sent when the search changes while the person reads', async (t)
 test('the address of a search is for the window and never for the page', async (t) => {
   const app = await aChatApp(t);
   app.say.index = SERVER;
-  const list = await app.call('models');
+  const list = await app.call('modelsWithClick');
   const { search } = (list?.value ?? {}) as { search?: object };
   assert.deepEqual(search, { place: 'network' });
   assert.ok(!JSON.stringify(list).includes('10.0.0.7'));

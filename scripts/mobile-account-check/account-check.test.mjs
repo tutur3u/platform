@@ -1,0 +1,278 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { afterEach, test } from 'node:test';
+import { judge, judgeRecordings } from './judge.mjs';
+import { pointToStandIn, REPLACED } from './point-to-stand-in.mjs';
+import { LISTS, PEOPLE, startStandIn } from './stand-in.mjs';
+import { startStandInThread } from './stand-in-thread.mjs';
+
+const { readWorkflow } = createRequire(import.meta.url)(
+  '../ci/workflow-yaml-test-helper'
+);
+const APP = 'apps/mobile-react-native';
+const HERE = 'scripts/mobile-account-check';
+const read = (file) => readFileSync(file, 'utf8');
+
+// A server that a failed test left open would keep the whole run waiting.
+const servers = [];
+const opened = (server) => {
+  servers.push(server);
+  return server;
+};
+afterEach(async () => {
+  for (const server of servers.splice(0)) await server.stop();
+});
+
+/** Plays the app; `keep` leaves the first list on screen during the wait. */
+async function play({ mixUp = false, keep = false } = {}) {
+  const server = opened(await startStandIn({ port: 0, mixUp, holdMs: 40 }));
+  const call = (path, { token, ...options } = {}) =>
+    fetch(`http://127.0.0.1:${server.port}${path}`, {
+      ...options,
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  const readings = { first: [], second: [], restart: [] };
+  const show = (phase, text) => readings[phase].push({ at: Date.now(), text });
+  const signIn = async ({ email }, captchaToken = 'stand-in-token') =>
+    call('/api/v1/auth/password-login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password: 'x', captchaToken }),
+    });
+  const lists = async (token) => {
+    const answers = await Promise.all(
+      LISTS.map((path) => call(path, { token }))
+    );
+    for (const answer of answers) {
+      assert.match(answer.headers.get('cache-control'), /max-age=60/);
+      assert.equal(answer.headers.get('vary'), null);
+    }
+    const [workspaces, tasks] = await Promise.all(answers.map((a) => a.json()));
+    return `${workspaces[0].name}\n${tasks.upcoming[0].name}`;
+  };
+
+  assert.equal((await signIn(PEOPLE.first, '')).status, 401);
+  const first = (await (await signIn(PEOPLE.first)).json()).session;
+  const firstList = await lists(first.access_token);
+  show('first', firstList);
+  await call('/auth/v1/logout?scope=local', {
+    method: 'POST',
+    token: first.access_token,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+
+  const second = (await (await signIn(PEOPLE.second)).json()).session;
+  assert.notEqual(second.user.id, first.user.id);
+  show('second', 'Email');
+  const waiting = lists(second.access_token);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  show('second', keep ? firstList : 'Loading');
+  show('second', await waiting);
+
+  const again = await call('/auth/v1/token?grant_type=refresh_token', {
+    method: 'POST',
+    body: JSON.stringify({ refresh_token: second.refresh_token }),
+  });
+  const refreshed = await again.json();
+  assert.equal(refreshed.user.id, second.user.id);
+  const restarted = await lists(refreshed.access_token);
+  for (const text of ['', 'Loading', restarted]) show('restart', text);
+  assert.equal((await call(LISTS[0])).status, 401);
+  return { log: server.log, readings };
+}
+
+test('two separate lists pass, and mixed-up or old lists are noticed', async () => {
+  const good = await play();
+  const verdict = judge(good);
+  assert.deepEqual(verdict.problems, []);
+  assert.deepEqual(verdict.unproven, []);
+  assert(verdict.seconds > 0 && verdict.seconds < 60);
+  assert(verdict.signInSeconds > 0);
+  assert(verdict.signInSeconds < verdict.seconds);
+
+  const mixedUp = judge(await play({ mixUp: true })).problems.join('\n');
+  for (const where of ['after signing in', 'after a restart'])
+    assert.match(
+      mixedUp,
+      new RegExp(
+        `first person's text was on the second person's screen ${where}`
+      )
+    );
+  // The last screen is right; only one reading in between is not.
+  assert.deepEqual(judge(await play({ keep: true })).problems, [
+    "The first person's text was on the second person's screen after signing in",
+  ]);
+});
+
+test('the server answers while the driver blocks its own thread', async () => {
+  const server = await startStandInThread({ port: 0 });
+  // Like adb in the Android driver, this lets nothing else run here.
+  const answer = execFileSync(
+    'curl',
+    ['-sS', '--max-time', '10', `http://127.0.0.1:${server.port}${LISTS[0]}`],
+    { encoding: 'utf8' }
+  );
+  assert.match(answer, /unknown/);
+  await server.stop();
+  assert.deepEqual(
+    server.log.map(({ route }) => route),
+    [`GET ${LISTS[0]}`]
+  );
+});
+
+test('each missing part of the proof is named', async () => {
+  const good = await play();
+  const changed = (change) => {
+    const copy = structuredClone(good);
+    change(copy);
+    const { problems, unproven } = judge(copy);
+    return [...problems, ...unproven].join('\n');
+  };
+  const isList = (person, path) => (entry) =>
+    entry.person === person && entry.route === `GET ${path}`;
+  for (const [person, { word }] of Object.entries(PEOPLE))
+    for (const path of LISTS)
+      assert.match(
+        changed((run) => {
+          run.log = run.log.filter((entry) => !isList(person, path)(entry));
+        }),
+        new RegExp(`no request for ${path} from ${word}`)
+      );
+  assert.match(
+    changed((run) => {
+      run.readings.first = [{ at: 0, text: 'Zebra team' }];
+    }),
+    /first person did not see/
+  );
+  assert.match(
+    changed((run) => {
+      run.readings.first[0].text += '\nMountain team';
+    }),
+    /first person did not see/
+  );
+  for (const phase of ['second', 'restart']) {
+    assert.match(
+      changed((run) => run.readings[phase].push({ at: 0, text: 'Sign in' })),
+      /did not see their own list/
+    );
+    assert.match(
+      changed((run) => run.readings[phase].splice(0, 1)),
+      /fewer than 3 times/
+    );
+  }
+  assert.match(
+    changed((run) => {
+      run.readings.second[1].at = 0;
+    }),
+    /not read while/
+  );
+  assert.match(
+    changed((run) => {
+      for (const entry of run.log)
+        if (entry.person === 'second') entry.at += 60_000;
+    }),
+    /within 60 seconds/
+  );
+  assert.match(
+    changed((run) => {
+      for (const entry of run.log) if (entry.scope) entry.scope = 'global';
+    }),
+    /not signed out/
+  );
+  assert.match(
+    changed((run) => {
+      for (const entry of run.log) if (entry.scope) entry.at += 60_000;
+    }),
+    /not signed out/
+  );
+  assert.notEqual(judge({ log: [], readings: {} }).problems.length, 0);
+});
+
+test('the recordings must show what they can show', () => {
+  const words = (...list) => ({ words: list });
+  const good = {
+    'normal-1': words('zebra'),
+    'normal-2': words('mountain'),
+    'mixed-up-2': words('mountain', 'zebra'),
+  };
+  assert.deepEqual(judgeRecordings(good), []);
+  for (const [name, found, problem] of [
+    ['normal-1', words(), /first person's list was not readable/],
+    ['normal-2', words(), /second person's list was not readable/],
+    ['normal-2', words('mountain', 'zebra'), /^Wrong/],
+    ['mixed-up-2', words('mountain'), /not noticed/],
+  ]) {
+    const problems = judgeRecordings({ ...good, [name]: found });
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], problem);
+  }
+  assert.equal(judgeRecordings({}).length, 3);
+});
+
+test('the app can be pointed to the stand-in as it is, only on GitHub', () => {
+  for (const change of REPLACED) {
+    const source = read(`${APP}/${change.file}`);
+    const changed = pointToStandIn(change, source);
+    assert(changed.includes(change.to));
+    assert.throws(() => pointToStandIn(change, changed), /Review/);
+  }
+  assert.equal(JSON.parse(read(`${APP}/package.json`)).main, 'index.tsx');
+  const env = { PATH: process.env.PATH };
+  for (const [command, args] of [
+    [process.execPath, [`../../${HERE}/point-to-stand-in.mjs`]],
+    ['bash', [`../../${HERE}/build.sh`, 'ios', '/nonexistent']],
+  ]) {
+    const run = spawnSync(command, args, { cwd: APP, encoding: 'utf8', env });
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /only on GitHub/);
+  }
+});
+
+test('both phones use IDs that the app has', () => {
+  const sources = readdirSync(`${APP}/src`, { recursive: true })
+    .filter((name) => /\.tsx?$/u.test(name))
+    .map((name) => read(`${APP}/src/${name}`))
+    .join('\n');
+  const drivers = [`${HERE}/android.mjs`, `${HERE}/AccountCheckTests.swift`];
+  for (const id of [
+    'emailField',
+    'passwordField',
+    'signInButton',
+    'openAccount',
+    'signOutItem',
+    'confirmSignOut',
+  ]) {
+    assert.match(sources, new RegExp(`testID="${id}"`, 'iu'), id);
+    for (const file of drivers) assert(read(file).includes(id), id);
+  }
+  // The UI test repeats these, because Swift cannot import them.
+  const swift = read(drivers[1]);
+  for (const { word, email } of Object.values(PEOPLE)) {
+    assert(swift.includes(`"${email}"`));
+    assert(swift.includes(`"${word} plan"`));
+  }
+});
+
+test('the workflow starts by hand only and keeps no app file', () => {
+  const workflow = readWorkflow('mobile-account-check.yaml', { raw: true });
+  assert.deepEqual(Object.keys(workflow.on), ['workflow_dispatch']);
+  assert.deepEqual(workflow.permissions, { contents: 'read' });
+  assert.doesNotMatch(
+    JSON.stringify(workflow),
+    /secrets[.[]|"environment"|id-token|continue-on-error|https?:/
+  );
+  for (const job of Object.values(workflow.jobs)) {
+    assert.equal(job.permissions, undefined);
+    for (const step of job.steps)
+      if (step.uses?.startsWith('actions/upload-artifact@'))
+        assert.equal(step.with.path, '${{ runner.temp }}/evidence');
+  }
+  for (const name of readdirSync('.github/workflows'))
+    if (name !== 'mobile-account-check.yaml')
+      assert.doesNotMatch(
+        read(`.github/workflows/${name}`),
+        /mobile-account-check\//,
+        name
+      );
+});

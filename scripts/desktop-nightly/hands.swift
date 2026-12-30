@@ -103,6 +103,8 @@ func item(_ app: AXUIElement, _ path: ArraySlice<String>) -> AXUIElement? {
   }
   return (value(here, "AXEnabled") as? Bool) == false ? nil : here
 }
+// A new event takes over the keys that macOS believes to be held. After a
+// Command-Q from here that is Command, so each event names its own.
 func send(_ down: CGEvent?, _ up: CGEvent?) {
   down?.post(tap: .cghidEventTap); Thread.sleep(forTimeInterval: 0.03)
   up?.post(tap: .cghidEventTap); Thread.sleep(forTimeInterval: 0.05)
@@ -111,7 +113,7 @@ func send(_ down: CGEvent?, _ up: CGEvent?) {
 func press(_ code: UInt16, _ flags: CGEventFlags = []) {
   let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true)
   let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false)
-  if !flags.isEmpty { down?.flags = flags; up?.flags = flags }
+  down?.flags = flags; up?.flags = flags
   send(down, up)
 }
 func type(_ line: String) {
@@ -122,11 +124,15 @@ func type(_ line: String) {
     let up = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false)
     down?.keyboardSetUnicodeString(stringLength: text.count, unicodeString: text)
     up?.keyboardSetUnicodeString(stringLength: text.count, unicodeString: text)
+    down?.flags = []; up?.flags = []
     send(down, up)
   }
 }
 func click(_ at: CGPoint) {
-  send(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: at, mouseButton: .left), CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: at, mouseButton: .left))
+  let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: at, mouseButton: .left)
+  let up = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: at, mouseButton: .left)
+  down?.flags = []; up?.flags = []
+  send(down, up)
 }
 // What the keys go to right now.
 func focused(_ app: AXUIElement) -> String {
@@ -188,6 +194,11 @@ let app = AXUIElementCreateApplication(pid)
 AXUIElementSetMessagingTimeout(app, 3)
 
 switch words[1] {
+case "windows" where words.count == 2:
+  guard let windows = value(app, "AXWindows") as? [AXUIElement] else { end("unavailable", 1) }
+  print("Windows: \(windows.count)")
+  for window in windows { print(names(window).joined(separator: " ")) }
+  exit(0)
 case "wait" where words.count == 4:
   if let (_, name) = find(app, words[3], Double(words[2]) ?? 5) { end(name, 0) }
   end("not there: \(words[3])", 1)

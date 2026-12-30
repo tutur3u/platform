@@ -1,9 +1,10 @@
 import type { BaseWindow, Rectangle, View } from 'electron';
 import type { Mode } from '../shared/theme/look.ts';
-import { barAddress } from './app-bar.ts';
+import { barAddress, EXPAND_ICON } from './app-bar.ts';
 import { BarFold, barWidth } from './bar-fold.ts';
 import { BarSlide, placesFor } from './bar-slide.ts';
 import { type BarState, type BarView, createBarView } from './bar-view.ts';
+import { maySignOut } from './chat/unsent-question.ts';
 import type { Identity } from './identity.ts';
 import type { Libraries } from './libraries/libraries.ts';
 import { type Library, libraryAddress } from './libraries/list.ts';
@@ -11,22 +12,29 @@ import { type LibraryChoice, showLibraries } from './library-menu.ts';
 import { isLocked } from './lock/state.ts';
 import { NEWS_PLACE } from './news/news-once.ts';
 import { createProfile, type ProfilePart } from './profile/profile.ts';
+import { ExpandView } from './side/expand-view.ts';
 import { SideFrame } from './side/frame.ts';
+import { HintView } from './side/hint-view.ts';
 import type { SideLists } from './side/lists.ts';
+import { setTitleRoom } from './side/title-room.ts';
 import { chosenRows, chosenTextSize } from './theme/theme.ts';
 import { TOP_ROOM } from './window-top.ts';
 
-/** From the top left of the library's button to its menu, in the usual size. */
+/** Until the sidebar says where the library's button is: from its top left. */
 const MENU = { open: 12, y: 44 };
+/** From the button to its menu. */
+const MENU_GAP = 4;
 
 /** What the sidebar shows, and what is open on the website. */
 type SidebarState = Omit<BarState, 'library'> & {
   open: { workspace: string | null; page: string | undefined };
+  /** The app itself draws the top bar of the page that is in front. */
+  hasOwnTop?: boolean;
 };
 
 type Options = Omit<
   Parameters<typeof createBarView>[0],
-  'press' | 'profile' | 'rows' | 'hasSearch'
+  'press' | 'profile' | 'rows' | 'hasSearch' | 'hint' | 'toOutside'
 > & {
   window: BaseWindow;
   stage: View;
@@ -64,6 +72,8 @@ export class Sidebar {
   readonly #fold: BarFold;
   readonly #profile: ProfilePart;
   readonly #side: SideFrame | null;
+  readonly #hint: HintView;
+  readonly #expand: ExpandView;
   readonly #stopNames: (() => void) | undefined;
   #state: SidebarState | null = null;
   #peek = false;
@@ -74,6 +84,24 @@ export class Sidebar {
     this.#options = options;
     this.#fold = options.fold ?? new BarFold(null);
     const { window, stage, choosing, moved, openOwn } = options;
+    this.#hint = new HintView(window, stage);
+    this.#expand = new ExpandView({
+      ...{ stage, icon: EXPAND_ICON, label: () => options.text.sidebar },
+      press: (byKey) => {
+        this.#turn(false);
+        if (byKey) this.#focusOn('fold');
+      },
+      hint: (button, byKey) =>
+        button
+          ? this.#hint.show(
+              options.text.sidebar,
+              { button, beside: null },
+              byKey
+            )
+          : this.#hint.hide(),
+      leave: (isBack) => (isBack ? options.focus() : this.#focusOn('library')),
+      lost: options.focus,
+    });
     this.#bar = createBarView({
       ...options,
       rows: chosenRows,
@@ -83,15 +111,26 @@ export class Sidebar {
         options.open(item);
       },
       profile: (at, byKey) => this.#profile.open(at, byKey),
-      press: (button) => {
+      hint: (text, at, byKey) => {
+        if (!at || this.#slide.share !== 1) return this.#hint.hide();
+        const { x, y, width } = this.#bar.view.getBounds();
+        const button = { ...at, x: at.x + x, y: at.y + y };
+        this.#hint.show(text, { button, beside: x + width }, byKey);
+      },
+      toOutside: () => this.#expand.focus(),
+      press: (button, at) => {
         if (isLocked()) return;
+        this.#hint.hide();
         if (button === 'fold') this.#turn();
         else if (button === 'auto') {
           this.#fold.toggleHover(this.#size.width);
           this.#peek = false;
           moved();
         } else if (button === 'back') this.#side?.back();
-        else if (button === 'library') this.#showLibraries();
+        else if (button === 'library')
+          this.#showLibraries(
+            at && { x: at.x, y: at.y + at.height + MENU_GAP }
+          );
         else if (options.search?.isOn()) options.search.open();
       },
     });
@@ -119,6 +158,7 @@ export class Sidebar {
       ...{ window, stage, bar: this.#bar.view },
       show: (member) => this.#bar.setProfile(member),
       openWeb: options.openPage,
+      maySignOut: () => maySignOut(window),
       openNews: openOwn && (() => openOwn(NEWS_PLACE)),
       openNotifications: openOwn && (() => openOwn('/notifications')),
       openSettings: options.hasPages ? () => options.open('settings') : null,
@@ -191,6 +231,7 @@ export class Sidebar {
     const others = stage.children.filter((child) => child !== content);
     const at = others.findIndex((child) => child === menu || child === overlay);
     stage.addChildView(content, at < 0 ? others.length : at);
+    this.#expand.raise(content);
   }
 
   #raiseOverlay(): void {
@@ -212,9 +253,21 @@ export class Sidebar {
     this.#bar.setFolded(this.#isFolded, auto, this.#effective, this.#maximum);
     this.#raiseOverlay();
     this.#bar.setFull(this.#options.window.isFullScreen());
+    this.#placeExpand();
     const { bar, page } = this.#places(this.#slide.share);
     this.#bar.view.setBounds(bar);
     return page;
+  }
+
+  /**
+   * The title of the page keeps its place while the sidebar lies over it. The
+   * bar of a website may have anything there, so the sidebar keeps the button.
+   */
+  #placeExpand(): void {
+    const hasTop = this.#state?.hasOwnTop === true && this.#slide.share === 1;
+    this.#bar.setOutside(hasTop);
+    setTitleRoom(hasTop && (this.#isFolded || this.#overlay));
+    this.#expand.place(hasTop && this.#isFolded ? this.width : null);
   }
 
   /** Where a page goes with this much of the sidebar beside it: 0 to 1. */
@@ -224,13 +277,15 @@ export class Sidebar {
 
   update(state: SidebarState): void {
     this.#state = state;
+    this.#hint.hide();
     this.#raiseOverlay();
+    this.#placeExpand();
     if (state.here !== this.#lastHere) {
       this.#lastHere = state.here;
       this.#options.onHere?.(state.here);
     }
     // The page of the sidebar gets the one name, and no address.
-    const { open: _open, ...shown } = state;
+    const { open: _open, hasOwnTop: _hasOwnTop, ...shown } = state;
     this.#bar.update({ ...shown, library: this.#name });
     // With this Mac chosen, the account hears nothing.
     if (state.signedIn && !state.here) this.#options.libraries?.shown();
@@ -270,13 +325,22 @@ export class Sidebar {
 
   draw(): void {
     this.#bar.draw();
+    this.#expand.draw();
   }
 
   focus(): void {
     this.#bar.view.webContents.focus();
   }
 
+  #focusOn(button: 'fold' | 'library'): void {
+    if (isLocked()) return;
+    this.focus();
+    this.#bar.view.webContents.send('bar:focus', button);
+  }
+
   close(): void {
+    this.#hint.close();
+    this.#expand.close();
     if (this.#lastHere !== true) {
       this.#lastHere = true;
       this.#options.onHere?.(true);
@@ -343,13 +407,16 @@ export class Sidebar {
   }
 
   /** Without a place, at the button of the library. */
-  #showLibraries(at?: { x: number; y: number }): void {
+  #showLibraries(at?: { x: number; y: number } | null): void {
     if (!this.#state) return;
     const { signedIn, here } = this.#state;
     const { window, text, libraries } = this.#options;
     libraries?.opened();
     const scale = this.#textSize / 100;
-    const top = TOP_ROOM;
+    const place = at ?? {
+      x: this.#isFolded ? this.width / 2 - 32 * scale : MENU.open * scale,
+      y: TOP_ROOM + MENU.y * scale,
+    };
     showLibraries({
       ...{ window, text, signedIn, isHere: here },
       online: libraries
@@ -362,12 +429,7 @@ export class Sidebar {
       isOffline: libraries?.isOffline ?? false,
       openHome: () => this.#openHome(),
       choose: (choice) => this.#choose(choice),
-      at: at ?? {
-        x: this.#isFolded
-          ? Math.round(this.width / 2 - 32 * scale)
-          : Math.round(MENU.open * scale),
-        y: Math.round(top + MENU.y * scale),
-      },
+      at: { x: Math.round(place.x), y: Math.round(place.y) },
     });
   }
 }

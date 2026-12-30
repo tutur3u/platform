@@ -6,6 +6,8 @@ import {
   WebContentsView,
 } from 'electron';
 import { isLocked, lockTurn } from '../lock/state.ts';
+import { onTitleRoom, pagesTitleRoom } from '../side/title-room.ts';
+import { keepColours } from '../theme/live-style.ts';
 import { isOutsideLink } from '../url-policy.ts';
 import {
   type Bridge,
@@ -126,6 +128,8 @@ export type PagesView = {
     channel: 'pages:go' | 'pages:change' | 'pages:clear',
     value?: string
   ): void;
+  /** Another project of Lumen opens now. The next question finds it anew. */
+  forgetProject(): void;
   /** Ends the document that is there and loads the same place once more. */
   loadAnew(): void;
   /** Something was done in the sidebar, or with null: it needs the list. */
@@ -196,6 +200,7 @@ export function createPagesView(options: {
   });
   view.setBackgroundColor(options.colour);
   const { webContents: contents } = view;
+  if (!isOver) keepColours(contents, pagesTitleRoom, onTitleRoom);
   own[kind] = contents;
   const bridge: Bridge = createBridge({
     ...options.bridge,
@@ -243,6 +248,9 @@ export function createPagesView(options: {
     const next: typeof page = {
       project,
       app: appIn(url),
+      get route() {
+        return route.signal;
+      },
       isCurrent: () =>
         page === next &&
         !contents.isDestroyed() &&
@@ -362,10 +370,21 @@ export function createPagesView(options: {
       const at = appIn(contents.mainFrame.url);
       if (!isInPlace() || !mayAsk(kind, asking.app, name, value, at))
         return refused;
+      if (
+        name === 'settings.startEngine' &&
+        (kind !== 'settings' ||
+          !/^\/settings\/(models|lumen-memory|projects|datasets|data|history|profile)(?:\/|$)/.test(
+            placeIn(contents.mainFrame.url)
+          ))
+      )
+        return refused;
       const turn = lockTurn();
       const lifetime = route.signal;
       let caller: Page = asking;
-      if (typeof name === 'string' && name.startsWith('val.')) {
+      if (
+        typeof name === 'string' &&
+        (name.startsWith('val.') || name === 'settings.startEngine')
+      ) {
         caller = {
           route: lifetime,
           project: asking.project,
@@ -373,10 +392,11 @@ export function createPagesView(options: {
             !lifetime.aborted && asking.isCurrent() && lockTurn() === turn,
         };
       } else if (isOver) {
+        // What a click does belongs to the project that the page shows.
         const pinned =
           kind === 'settings' &&
           typeof name === 'string' &&
-          name.startsWith('lumenSettings.');
+          (name.startsWith('lumenSettings.') || name.startsWith('lumenData.'));
         if (pinned && lumenPage?.isCurrent()) caller = lumenPage;
         else {
           const scoped: Page = {
@@ -395,6 +415,7 @@ export function createPagesView(options: {
         isBehind: () => isBehind,
         view: kind,
         page: caller,
+        isInPlace: () => !lifetime.aborted && lockTurn() === turn,
       });
       return asking.isCurrent() ? answer : refused;
     }
@@ -508,6 +529,9 @@ export function createPagesView(options: {
       if (contents.isDestroyed()) return;
       if (isAgain && channel === 'pages:go') later = value ?? null;
       else if (page) contents.send(channel, value);
+    },
+    forgetProject() {
+      lumenPage = undefined;
     },
     loadAnew() {
       if (!page || contents.isDestroyed()) return;

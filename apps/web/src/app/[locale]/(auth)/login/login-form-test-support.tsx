@@ -36,6 +36,8 @@ const mocks = vi.hoisted(() => ({
   sendOtpWithInternalApi: vi.fn(),
   signInWithOAuth: vi.fn(),
   signOut: vi.fn(),
+  savedAccounts: [] as NonNullable<InitialLoginView['savedAccounts']>,
+  logoutAll: vi.fn(),
   switchAccount: vi.fn(),
   verifyOtpWithInternalApi: vi.fn(),
 }));
@@ -144,7 +146,8 @@ vi.mock('@/constants/common', () => ({
 
 vi.mock('@/context/account-switcher-context', () => ({
   useAccountSwitcher: () => ({
-    accounts: [],
+    accounts: mocks.savedAccounts,
+    logoutAll: mocks.logoutAll,
     activeAccountId: 'user-1',
     isInitialized: true,
     switchAccount: mocks.switchAccount,

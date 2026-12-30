@@ -36,32 +36,31 @@ export const reportMark = z.strictObject({
   feedback: text,
 });
 
+/** One lesson of a report, or a daily report of its own. */
+export const reportLesson = z.strictObject({
+  date,
+  title: text,
+  summary: text,
+  status: z.enum(['PRESENT', 'LATE', 'ABSENT']).nullable(),
+  feedback: text,
+  homework: z.array(
+    z.strictObject({
+      title: z.string(),
+      description: text,
+      /** Null until a teacher has checked the item. */
+      completed: z.boolean().nullable(),
+      score: text,
+      /** Null when the item is not marked. */
+      maxScore: text,
+    })
+  ),
+  /** The lesson's single tick; a daily report always has it. */
+  homeworkCompleted: z.boolean().nullable(),
+});
+
 /** The class records of a report. Staff preview the same shape. */
 export const reportRecords = z.strictObject({
-  lessons: z
-    .array(
-      z.strictObject({
-        date,
-        title: text,
-        summary: text,
-        status: z.enum(['PRESENT', 'LATE', 'ABSENT']).nullable(),
-        feedback: text,
-        homework: z.array(
-          z.strictObject({
-            title: z.string(),
-            description: text,
-            /** Null until a teacher has checked the item. */
-            completed: z.boolean().nullable(),
-            score: text,
-            /** Null when the item is not marked. */
-            maxScore: text,
-          })
-        ),
-        /** The lesson's single tick, for homework without listed items. */
-        homeworkCompleted: z.boolean().nullable(),
-      })
-    )
-    .max(100),
+  lessons: z.array(reportLesson).max(100),
   /** Null when the publisher could not see scores. */
   marks: z.array(reportMark).max(100).nullable(),
 });
@@ -77,6 +76,27 @@ const single = z.strictObject({
     .nullable(),
 });
 const missing = z.strictObject({ child: z.null() });
+const dailyList = z.strictObject({
+  child,
+  daily: z
+    .array(
+      z.strictObject({
+        id: z.uuid(),
+        className: text,
+        publishedAt: z.iso.datetime({ offset: true }),
+        lesson: reportLesson,
+      })
+    )
+    .max(60),
+});
+
+/** The child's daily reports, as private.read_partner_parent_daily returns them. */
+export function parseParentDaily(data: unknown, childId: string) {
+  if (missing.safeParse(data).success) return null;
+  const body = dailyList.parse(data);
+  if (body.child.id !== childId) throw new Error('parent_daily_child');
+  return body.daily;
+}
 
 /**
  * The body to send, `null` when the child or report is not readable by this

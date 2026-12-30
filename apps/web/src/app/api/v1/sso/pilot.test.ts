@@ -380,7 +380,10 @@ describe('the signer Worker', () => {
     if (kind === 'request key') vi.stubEnv('SSO_SIGNER_REQUEST_KEY', 'short');
     if (kind === 'permit key') vi.stubEnv('SSO_SIGNER_PERMIT_KEY', '');
     if (kind === 'bad permit key')
-      vi.stubEnv('SSO_SIGNER_PERMIT_KEY', 'bm90LWEta2V5');
+      vi.stubEnv(
+        'SSO_SIGNER_PERMIT_KEY',
+        Buffer.from('not-a-key').toString('base64url')
+      );
     await refused(503, 'unavailable');
     expect(called('sso_record_consent')).toBe(false);
     expect(called('sso_consume_transaction')).toBe(false);

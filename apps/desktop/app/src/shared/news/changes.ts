@@ -10,13 +10,55 @@ import type { Change } from './entries.ts';
  */
 export const CHANGES: readonly Change[] = [
   {
-    id: 'local-search-open',
+    id: 'more-app-icons',
     about: 'tuturuuu',
-    kind: 'better',
-    channels: ['canary'],
+    kind: 'new',
+    channels: ['canary', 'nightly', 'dev'],
+    open: '/settings/appearance',
     text: {
-      en: 'Open a task, event or note on this Mac directly from search results.',
-      vi: 'Mở công việc, sự kiện hoặc ghi chú trên máy Mac này ngay từ kết quả tìm kiếm.',
+      en: 'Choose from 25 app icons, among them the usual one of each Tuturuuu app.',
+      vi: 'Chọn trong 25 biểu tượng ứng dụng, có cả biểu tượng mặc định của từng ứng dụng Tuturuuu.',
+    },
+  },
+  {
+    id: 'records-edit',
+    about: 'chat',
+    kind: 'new',
+    channels: ['canary', 'dev'],
+    text: {
+      en: 'Add, edit and delete records in Lumen. Undo brings a deleted record back.',
+      vi: 'Thêm, sửa và xóa bản ghi trong Lumen. Nút Hoàn tác khôi phục bản ghi vừa xóa.',
+    },
+  },
+  {
+    id: 'memories-edit',
+    about: 'chat',
+    kind: 'new',
+    channels: ['canary', 'dev'],
+    text: {
+      en: 'Add, edit and delete saved memories in Lumen. You can undo a delete for a short time.',
+      vi: 'Thêm, sửa và xóa ghi nhớ trong Lumen. Bạn có thể hoàn tác việc xóa trong thời gian ngắn.',
+    },
+  },
+  {
+    id: 'projects-manage',
+    about: 'tuturuuu',
+    kind: 'new',
+    channels: ['canary', 'dev'],
+    text: {
+      en: 'Create, rename, open and delete projects in Settings, and restore deleted ones.',
+      vi: 'Tạo, đổi tên, mở và xóa dự án trong Cài đặt, rồi khôi phục khi cần.',
+    },
+  },
+  {
+    id: 'dock-icon-same',
+    about: 'tuturuuu',
+    kind: 'fixed',
+    channels: ['canary', 'nightly'],
+    open: '/settings/appearance',
+    text: {
+      en: 'The Dock icon looks the same while the app is open and closed. The channel badge is now off; you can turn it on in Settings.',
+      vi: 'Biểu tượng trên Dock giống nhau khi ứng dụng mở và đóng. Huy hiệu của kênh hiện đã tắt; bạn có thể bật lại trong Cài đặt.',
     },
   },
   {
@@ -27,6 +69,16 @@ export const CHANGES: readonly Change[] = [
     text: {
       en: 'Choose a task list in the sidebar. In Calendar, the sidebar shows the next seven days.',
       vi: 'Chọn danh sách công việc ở thanh bên. Trong Lịch, thanh bên hiển thị bảy ngày tới.',
+    },
+  },
+  {
+    id: 'learning-answers',
+    about: 'chat',
+    kind: 'new',
+    channels: ['canary', 'dev'],
+    text: {
+      en: 'Let Lumen suggest what to remember from your questions. It is off until you turn it on, and you decide in Chat or Memory.',
+      vi: 'Để Lumen gợi ý những điều cần nhớ từ câu hỏi của bạn. Tính năng này tắt cho đến khi bạn bật, và bạn quyết định trong Trò chuyện hoặc Ghi nhớ.',
     },
   },
   {
@@ -47,6 +99,36 @@ export const CHANGES: readonly Change[] = [
     text: {
       en: 'See how the graph looked earlier, explore links between datasets or save a picture.',
       vi: 'Xem lại đồ thị ở thời điểm trước, tìm hiểu liên kết giữa các tập dữ liệu hoặc lưu ảnh.',
+    },
+  },
+  {
+    id: 'update-progress',
+    about: 'tuturuuu',
+    kind: 'better',
+    text: {
+      en: 'A small notice shows a new version and how far it is, while you keep working. If a step fails, you see why and can try again.',
+      vi: 'Một thông báo nhỏ cho biết phiên bản mới và tiến độ trong khi bạn vẫn làm việc. Nếu có bước nào lỗi, bạn sẽ thấy lý do và có thể thử lại.',
+    },
+  },
+  {
+    id: 'update-choices',
+    about: 'tuturuuu',
+    kind: 'new',
+    channels: ['stable', 'nightly'],
+    open: '/settings/updates',
+    text: {
+      en: 'Choose when updates are installed: after a minute without using Tuturuuu, after asking you, or the next time you quit.',
+      vi: 'Chọn thời điểm cài đặt bản cập nhật: sau một phút không dùng Tuturuuu, sau khi hỏi bạn hoặc khi bạn thoát ứng dụng.',
+    },
+  },
+  {
+    id: 'local-search-open',
+    about: 'tuturuuu',
+    kind: 'better',
+    channels: ['canary'],
+    text: {
+      en: 'Open a task, event or note on this Mac directly from search results.',
+      vi: 'Mở công việc, sự kiện hoặc ghi chú trên máy Mac này ngay từ kết quả tìm kiếm.',
     },
   },
   {

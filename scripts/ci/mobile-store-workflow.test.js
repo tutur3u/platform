@@ -407,6 +407,8 @@ test('mobile store event guards separate new releases from review retries', () =
     'retry_ios_review',
     'release_ios_internal',
     'macos_listing',
+    'rn_internal_android',
+    'rn_internal_ios',
   ]);
   const force = parsed.true.workflow_dispatch.inputs.force;
   assert.equal(force.required, false);

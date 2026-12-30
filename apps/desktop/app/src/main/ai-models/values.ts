@@ -32,6 +32,7 @@ const label = words(40, /^(?=.*\S)\P{C}+$/u);
 
 /** A field that is not named here is refused, so a page can't hand in a key. */
 export const FROM_PAGE = {
+  'models.local': exactly({}),
   'models.state': exactly({}),
   'models.turnOn': exactly({}),
   'models.choose': exactly({ chosen: orNull(exactly(modelName)) }),

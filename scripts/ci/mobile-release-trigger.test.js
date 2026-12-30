@@ -5,7 +5,7 @@ const { evaluateExpression } = require('./github-expression-test-helper');
 const { readWorkflow } = require('./workflow-yaml-test-helper');
 
 const platforms = ['windows', 'macos', 'ios'];
-const prefix = `${releaseConfig.packages['apps/mobile'].component}${releaseConfig['tag-separator']}v`;
+const mobile = releaseConfig.packages['apps/mobile-react-native'];
 
 function context(eventName, tag, pullRequest) {
   return {
@@ -20,6 +20,10 @@ function context(eventName, tag, pullRequest) {
 }
 
 for (const platform of platforms) {
+  const prefix =
+    platform === 'ios'
+      ? `${mobile.component}${releaseConfig['tag-separator']}v`
+      : 'mobile-v';
   const workflow = readWorkflow(`mobile-build-${platform}.yaml`, {
     raw: true,
   });
@@ -44,7 +48,10 @@ for (const platform of platforms) {
   });
 
   test(`${platform}: mobile releases, nightly and manual builds remain eligible`, () => {
-    assert.equal(prefix, 'mobile-v');
+    assert.equal(
+      prefix,
+      platform === 'ios' ? 'mobile-react-native-v' : 'mobile-v'
+    );
     assert.equal(releaseConfig['include-component-in-tag'], true);
     assert.equal(releaseConfig['include-v-in-tag'], true);
     for (const tag of [`${prefix}0.27.0`, `${prefix}0.28.0-beta.1`]) {

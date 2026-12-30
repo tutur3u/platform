@@ -1,3 +1,4 @@
+import { canViewTimeRequest } from '@/lib/time-tracking/request-access';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import {
   MAX_LONG_TEXT_LENGTH,
@@ -70,10 +71,10 @@ export async function POST(
     const { data: requestExists, error: requestError } = await sbAdmin
       .schema('private')
       .from('time_tracking_requests')
-      .select('id')
+      .select('id, user_id')
       .eq('id', requestId)
       .eq('workspace_id', resolvedWorkspaceId)
-      .single();
+      .maybeSingle();
 
     if (requestError) {
       return NextResponse.json(
@@ -82,7 +83,14 @@ export async function POST(
       );
     }
 
-    if (!requestExists) {
+    if (
+      !requestExists ||
+      !(await canViewTimeRequest(
+        user,
+        resolvedWorkspaceId,
+        requestExists.user_id
+      ))
+    ) {
       return NextResponse.json({ error: 'Request not found' }, { status: 404 });
     }
 
@@ -179,10 +187,10 @@ export async function GET(
     const { data: requestExists, error: requestError } = await sbAdmin
       .schema('private')
       .from('time_tracking_requests')
-      .select('id')
+      .select('id, user_id')
       .eq('id', requestId)
       .eq('workspace_id', resolvedWorkspaceId)
-      .single();
+      .maybeSingle();
 
     if (requestError) {
       return NextResponse.json(
@@ -191,7 +199,14 @@ export async function GET(
       );
     }
 
-    if (!requestExists) {
+    if (
+      !requestExists ||
+      !(await canViewTimeRequest(
+        user,
+        resolvedWorkspaceId,
+        requestExists.user_id
+      ))
+    ) {
       return NextResponse.json({ error: 'Request not found' }, { status: 404 });
     }
 

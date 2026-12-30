@@ -80,6 +80,7 @@ export function reportsJson(id: string, { empty = false } = {}) {
   return {
     child: { id, name: nameOf(id) },
     reports: empty ? [] : [report, older],
+    daily: empty ? [] : [dailyJson(), olderDailyJson()],
   };
 }
 
@@ -92,6 +93,44 @@ export const lessonJson = (change: object = {}) => ({
   homework: [] as object[],
   homeworkCompleted: null as boolean | null,
   ...change,
+});
+
+export const dailyId = '00000000-0000-4000-8000-000000000031';
+export const olderDailyId = '00000000-0000-4000-8000-000000000032';
+
+export const dailyJson = (lesson: object = {}) => ({
+  id: dailyId,
+  className: 'Reading',
+  publishedAt: '2025-12-18T02:00:00Z',
+  lesson: lessonJson({
+    date: '2025-12-17',
+    title: 'Unit 3 · Animals',
+    summary: 'Read a story about a farm.',
+    status: null,
+    feedback: 'Asked good questions.',
+    homework: [
+      {
+        title: 'Workbook page 12',
+        description: 'Exercises 1 to 4.',
+        completed: true,
+        score: null,
+        maxScore: null,
+      },
+    ],
+    homeworkCompleted: true,
+    ...lesson,
+  }),
+});
+
+const olderDailyJson = () => ({
+  ...dailyJson({
+    date: '2025-12-10',
+    title: null,
+    feedback: null,
+    homework: [],
+    homeworkCompleted: false,
+  }),
+  id: olderDailyId,
 });
 
 export const recordsJson = () => ({

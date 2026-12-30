@@ -26,23 +26,14 @@ test('mobile Apple workflows use stable generic build destinations', () => {
     path.join(repoRoot, '.github/workflows/mobile-build-ios.yaml'),
     'utf8'
   );
-  const macosSource = fs.readFileSync(
-    path.join(repoRoot, '.github/workflows/mobile-build-macos.yaml'),
+  assert.doesNotMatch(iosSource, /flutter|SIMULATOR_UDID|simctl boot/u);
+  assert.match(iosSource, /bash distribution\/smoke.sh ios/u);
+  const smoke = fs.readFileSync(
+    path.join(repoRoot, 'apps/mobile-react-native/distribution/smoke.sh'),
     'utf8'
   );
-
-  assert.doesNotMatch(iosSource, /SIMULATOR_UDID|simctl boot/u);
-  assert.match(
-    iosSource,
-    /flutter build ios .* --simulator\s*$/mu,
-    "iOS CI should target Flutter's generic simulator destination"
-  );
-  assert.match(
-    macosSource,
-    /find build\/macos\/Build\/Products -maxdepth 2 .* -name '\*\.app'/u,
-    'macOS CI should find flavor-specific Release-* product directories'
-  );
-  assert.doesNotMatch(macosSource, /Build\/Products\/Release -maxdepth/u);
+  assert.match(smoke, /generic\/platform=iOS Simulator/u);
+  assert.match(smoke, /main\.jsbundle/u);
 });
 
 function githubExpression(expression) {
@@ -64,7 +55,7 @@ function assertDeployControlScope(changedFiles) {
   }
   assertWorkflowDecision(
     { changedFiles, rootDir, workflowName: 'mobile.yaml' },
-    false
+    true
   );
 }
 

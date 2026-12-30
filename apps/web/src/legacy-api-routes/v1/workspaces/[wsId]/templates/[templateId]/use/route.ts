@@ -298,6 +298,7 @@ export async function POST(req: NextRequest, { params }: Params) {
           : 'active';
 
         return {
+          id: crypto.randomUUID(),
           name: list.name,
           board_id: newBoardId,
           creator_id: user.id,
@@ -309,26 +310,24 @@ export async function POST(req: NextRequest, { params }: Params) {
         };
       });
 
-      const { data: createdLists, error: listsError } = await supabase
+      const { count: listCount, error: listsError } = await supabase
         .from('task_lists')
-        .insert(listsToCreate)
-        .select('id, position');
-
-      if (listsError || !createdLists) {
-        console.error('List creation error:', listsError);
-        // Don't fail the whole operation, board is created
-      } else {
-        totalListsCreated = createdLists.length;
-
-        // Create a mapping from position to new list IDs
-        const listIdMap = new Map<number, string>();
-        createdLists.forEach((list) => {
-          if (list.position == null) return;
-
-          listIdMap.set(list.position, list.id);
+        .insert(listsToCreate, { count: 'exact' });
+      if (listsError || listCount !== listsToCreate.length) {
+        console.error('Template list insertion failed', {
+          code: listsError?.code,
+          expected: listsToCreate.length,
+          inserted: listCount,
         });
-
-        // Copy tasks for each list
+        return NextResponse.json(
+          {
+            error: 'Board created, but some template lists could not be saved',
+            boardId: newBoardId,
+          },
+          { status: 500 }
+        );
+      } else {
+        totalListsCreated = listCount;
         const allTasksToCreate: Array<{
           name: string;
           description: string | null;
@@ -346,10 +345,12 @@ export async function POST(req: NextRequest, { params }: Params) {
             continue;
           }
 
-          const newListId = listIdMap.get(i);
-          if (!newListId) {
-            continue;
-          }
+          const newListId = listsToCreate[i]?.id;
+          if (!newListId)
+            return NextResponse.json(
+              { error: 'Missing template list', boardId: newBoardId },
+              { status: 500 }
+            );
 
           const tasksToCreate = originalList.tasks.map((task) => ({
             name: task.name,
@@ -367,16 +368,25 @@ export async function POST(req: NextRequest, { params }: Params) {
 
         // Insert all tasks at once
         if (allTasksToCreate.length > 0) {
-          const { data: createdTasks, error: tasksError } = await supabase
+          const { count: taskCount, error: tasksError } = await supabase
             .from('tasks')
-            .insert(allTasksToCreate)
-            .select('id');
-
-          if (tasksError) {
-            console.error('Task insertion error:', tasksError);
-          } else {
-            totalTasksCreated = createdTasks?.length || 0;
+            .insert(allTasksToCreate, { count: 'exact' });
+          if (tasksError || taskCount !== allTasksToCreate.length) {
+            console.error('Template task insertion failed', {
+              code: tasksError?.code,
+              expected: allTasksToCreate.length,
+              inserted: taskCount,
+            });
+            return NextResponse.json(
+              {
+                error:
+                  'Board created, but some template tasks could not be saved',
+                boardId: newBoardId,
+              },
+              { status: 500 }
+            );
           }
+          totalTasksCreated = taskCount;
         }
       }
     }

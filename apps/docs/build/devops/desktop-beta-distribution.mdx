@@ -1,7 +1,7 @@
 ---
 title: "Desktop Beta Distribution"
 description: "Build, verify, and publish Windows, macOS, and Linux beta packages without exposing signing credentials."
-updatedAt: "2026-12-27"
+updatedAt: "2026-12-29"
 audience: developers
 ---
 
@@ -86,6 +86,19 @@ The earlier package stays linked in that row or in the fold with the install hel
 because `verify-download-page.mjs` and existing users need it. Both Mac apps are named `Tuturuuu.app`, so the new one
 replaces the earlier one in Applications. `#lumen` and `#lumen-title` open the fold
 for people who come from an older app or use the separate Lumen app.
+
+## Private desktop builds on the M3 Pro
+
+Private Tuturuuu (Dev) builds have standing permission on the M3 Pro. Check
+`ttr resources status --json` and queue the build with `ttr resources run`.
+Use a separate bundle identifier, profile and staging directory. An open Dev
+session can stay running during a background build. Before replacing the app,
+verify the staged bundle and confirm Dev has quit. If process detection fails,
+leave the candidate staged. Keep the last working bundle outside Applications
+for rollback.
+
+This exception covers local Dev builds only. Release channels still require
+their exact-commit CI checks and publication approvals.
 
 ## Release workflow
 
@@ -542,6 +555,24 @@ for version allocation, the notes template, and failed-draft recovery.
 ### Current provisioning prerequisites
 
 See [current provisioning prerequisites](/build/devops/desktop-release-versioning#current-provisioning-prerequisites).
+
+## Windows desktop installation check
+
+The Windows x64 diagnostic runs on a disposable hosted Windows runner with
+`desktop-diagnostic` before `ready-for-ci`. It builds the shared service from
+the checked-out source and verifies its manifest, x64 executables and native
+SQLite module. It packages two test versions through the shared MSIX tooling.
+Only temporary copies receive the local test signature. The job checks the
+installed package identity and window, checks offline collection persistence
+with the installed service across restart and an in-place AppX update, then
+removes the install and certificate. It has no upload or release step.
+
+The workflow pins the desktop source in a separate checkout for this check.
+The service test uses a synthetic profile in package LocalState. It does not
+establish a verified in-app launch or a Store-signed update. The installed
+package and local data checks are in `scripts/desktop-targets/windows/journey.ps1`
+and `scripts/desktop-targets/windows/service.mjs`. The mobile Store draft
+workflow below has separate activation and certification checks.
 
 ## Windows Store draft channel
 

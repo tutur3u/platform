@@ -14,6 +14,7 @@ export type Switches = {
   prompt: boolean;
   autoStage: boolean;
   autoInstall: boolean;
+  onQuit?: true;
 };
 export const OFF: Switches = {
   autoDownload: false,
@@ -23,8 +24,7 @@ export const OFF: Switches = {
 };
 
 export function switches(value: unknown): Switches {
-  if (!value || typeof value !== 'object' || Object.keys(value).length !== 4)
-    return OFF;
+  if (!value || typeof value !== 'object') return OFF;
   const { autoDownload, prompt, autoStage, autoInstall } =
     value as Partial<Switches>;
   if (
@@ -34,7 +34,19 @@ export function switches(value: unknown): Switches {
     typeof autoInstall !== 'boolean'
   )
     return OFF;
-  return { autoDownload, prompt, autoStage, autoInstall };
+  const prefs = { autoDownload, prompt, autoStage, autoInstall };
+  const keys = Object.keys(value).sort().join(' ');
+  if (keys === 'autoDownload autoInstall autoStage prompt') return prefs;
+  if (
+    keys === 'autoDownload autoInstall autoStage onQuit prompt' &&
+    (value as Partial<Switches>).onQuit === true &&
+    autoDownload &&
+    autoStage &&
+    !autoInstall &&
+    !prompt
+  )
+    return { ...prefs, onQuit: true };
+  return OFF;
 }
 
 export function build(value: unknown): string {

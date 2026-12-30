@@ -20,6 +20,8 @@ export const EXPIRED = Symbol('expired');
 export type ValProfile = string | null | typeof EXPIRED | undefined;
 
 export type PersonalOptions = {
+  /** This app takes no key and sends nothing. The agreement still works. */
+  isKeyless?: true;
   encryption: Encryption;
   prepare(folder: string): Promise<boolean>;
   allowed(): boolean;
@@ -125,7 +127,8 @@ export function personalVal(path: string, options: PersonalOptions) {
     expires = until;
     person = next;
     wait(now);
-    if (!extendsSession && !accountSlot.settle(next))
+    // To see whose key it is, the file would have to be read.
+    if (!options.isKeyless && !extendsSession && !accountSlot.settle(next))
       console.warn('[Val] Key removal could not be confirmed');
     return next;
   };
@@ -174,6 +177,7 @@ export function personalVal(path: string, options: PersonalOptions) {
       s === active && s.current() && options.encryption.isEncryptionAvailable(),
     async verify(session, signal) {
       const target = targetFor(person);
+      if (options.isKeyless) return false;
       if (!target || active !== session || !session.current() || signal.aborted)
         return false;
       const key = await target.slot.open(target.id);
@@ -183,11 +187,13 @@ export function personalVal(path: string, options: PersonalOptions) {
     },
     async readKeyStatus(s, signal) {
       const target = targetFor(person);
+      if (options.isKeyless) return 'elsewhere';
       return target && s === active && s.current() && !signal.aborted
         ? target.slot.state(target.id)
         : 'unknown';
     },
     async enrollNative({ parent, current, signal }) {
+      if (options.isKeyless) return 'failed';
       const owner = person;
       const target = targetFor(owner);
       if (!target || !current() || !(await options.admit()) || !current())
@@ -212,6 +218,7 @@ export function personalVal(path: string, options: PersonalOptions) {
       }
     },
     async exchange(action, proof, signal, progress) {
+      if (options.isKeyless) return { kind: 'not sent' };
       const owner = person;
       const target = targetFor(owner);
       const valid = () =>

@@ -48,6 +48,8 @@ const pretend = {
   Element: window.Element,
   Node: window.Node,
   HTMLIFrameElement: window.HTMLIFrameElement ?? class {},
+  // A choice on the Memory page asks whether it stands in a form.
+  HTMLFormElement: window.HTMLFormElement ?? class {},
 };
 const before = new Map<string, PropertyDescriptor | undefined>();
 beforeAll(() => {

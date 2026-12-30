@@ -14,6 +14,7 @@ import {
   isMobilePlatform,
   resolvePrimaryPlatform,
 } from '@/lib/download-platform';
+import { channelPicker, nightlyPanel } from './channel';
 import { type DownloadCopy, downloadCopy, messages } from './copy';
 import type {
   DownloadAction,
@@ -92,7 +93,7 @@ function pick(
       <p class="lead">${esc(lead)}</p>
       ${anchor(t, action, 'btn big pop', confetti())}
       <p class="dl-facts">${line(missing?.note ?? facts)}</p>
-      <div class="dl-ways"><a class="link" href="#devices">${others}</a>${note ? noteLink(note, note.title) : ''}</div>
+      <div class="dl-ways"><a class="link" href="#devices">${others}</a>${note && action.href !== `#before-${note.id}` ? noteLink(note, note.title) : ''}</div>
     </div>`;
 }
 
@@ -112,7 +113,7 @@ function row(
       )
     : `<span>${t('coming_soon')}</span>`;
   const more =
-    note && !isMobilePlatform(platform)
+    note && action?.href !== `#before-${note.id}` && !isMobilePlatform(platform)
       ? noteLink(note, note.shortTitle ?? note.title, about)
       : '';
   return `<li class="dl-row"${other ? '' : ` data-platform="${platform}"`}><div><h4>${esc(name)}</h4><p>${line(missing?.label ?? facts)}</p>${more}</div>${button}</li>`;
@@ -169,6 +170,7 @@ function before(t: Text, options: Options, primary: DownloadPlatform) {
       <h3>${esc(note.system)} · ${esc(note.title)}</h3>
       ${note.important.map((text) => `<p><strong>${esc(text)}</strong></p>`).join('')}${paragraphs(note.texts)}
       ${note.sha256 ? `<p>${t('checksum')}</p><code class="dl-sum">${note.sha256}</code>` : ''}${note.links.length ? links(t, note.links) : ''}
+      ${note.restore ? `<p>${esc(note.restore.steps)}</p>${links(t, [note.restore.action])}` : ''}
     </div>`
   );
   return `<section class="dl-know dl-before" aria-labelledby="before"><div class="wrap">
@@ -267,6 +269,13 @@ function goodToKnow(t: Text, locale: Locale, options: Options) {
   </div></section>`;
 }
 
+export function nightlyMain(locale: Locale, otherSystem: boolean) {
+  return `<main id="main" tabindex="-1"><section class="hero"><div class="wrap dl-top">
+    <div><h1>${esc(downloadCopy(locale)('title'))}</h1>${channelPicker(locale, true)}
+    ${nightlyPanel(locale, otherSystem)}</div>${picture(locale)}
+  </div></section></main>`;
+}
+
 export function downloadMain({
   locale,
   detected,
@@ -297,7 +306,7 @@ export function downloadMain({
 
   return `<main id="main" tabindex="-1" data-detected="${detected}" data-primary="${primary}" data-device="${device}" data-refine="${esc(JSON.stringify(refined))}">${inline(refineScript)}
   <section class="hero"><div class="wrap dl-top">
-    <div><h1>${t('title')}</h1>
+    <div><h1>${t('title')}</h1>${channelPicker(locale)}
       ${Array.from(picks, (platform) => pick(t, options[platform])).join('')}</div>
     ${picture(locale)}
   </div></section>

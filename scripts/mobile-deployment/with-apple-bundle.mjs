@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Runs one command with an ephemeral, step-scoped Apple deployment bundle.
-// Hydrated credentials never touch GITHUB_ENV and the .p8/.p12/profile files
-// are removed as soon as the command exits.
+// Runs one command with an ephemeral, step-scoped deployment bundle: Apple's by
+// default, or Android's with --platform android.
+// Hydrated credentials never touch GITHUB_ENV and the key and profile files are
+// removed as soon as the command exits.
 //
-//   with-apple-bundle.mjs <name> [--mobile-root <dir>] -- <cmd> [args...]
+//   with-apple-bundle.mjs <name> [--mobile-root <dir>] [--platform <ios|android>] -- <cmd> [args...]
 
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -18,21 +19,29 @@ export function parseArgs(argv) {
   const sep = argv.indexOf('--');
   if (sep < 1 || sep === argv.length - 1)
     throw new Error(
-      'Use: with-apple-bundle.mjs <name> [--mobile-root <dir>] -- <cmd> [args...]'
+      'Use: with-apple-bundle.mjs <name> [--mobile-root <dir>] [--platform <ios|android>] -- <cmd> [args...]'
     );
   const head = argv.slice(0, sep);
   const name = head[0];
   if (!/^[a-z0-9-]+$/u.test(name)) throw new Error('Invalid bundle name');
   let mobileRoot = null;
+  let platform = 'ios';
   for (let i = 1; i < head.length; i += 1) {
     if (head[i] === '--mobile-root' && head[i + 1]) {
       mobileRoot = resolve(head[i + 1]);
+      i += 1;
+    } else if (
+      head[i] === '--platform' &&
+      ['android', 'ios'].includes(head[i + 1])
+    ) {
+      platform = head[i + 1];
       i += 1;
     } else throw new Error(`Unknown option: ${head[i]}`);
   }
   return {
     name,
     mobileRoot,
+    platform,
     command: argv[sep + 1],
     args: argv.slice(sep + 2),
   };
@@ -90,7 +99,7 @@ export async function runWithAppleBundle(
   argv,
   { env = process.env, spawn = spawnSync, fetchScript = FETCH_SCRIPT } = {}
 ) {
-  const { name, mobileRoot, command, args } = parseArgs(argv);
+  const { name, mobileRoot, platform, command, args } = parseArgs(argv);
   if (!env.RUNNER_TEMP) throw new Error('RUNNER_TEMP is required');
   const stepDir = join(
     resolve(env.RUNNER_TEMP),
@@ -112,6 +121,7 @@ export async function runWithAppleBundle(
         envJson,
         '--mobile-root',
         targetMobileRoot,
+        ...(platform === 'ios' ? [] : ['--platform', platform]),
       ],
       { env: fetchEnv, stdio: 'inherit' }
     );

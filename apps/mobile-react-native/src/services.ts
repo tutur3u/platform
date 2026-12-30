@@ -1,0 +1,107 @@
+import { AuthClient } from '@supabase/auth-js';
+import Constants from 'expo-constants';
+import { getLocales } from 'expo-localization';
+import { AppState, Platform, Settings } from 'react-native';
+import { TuturuuuAuthService } from './auth/auth-service';
+import { forgetEarlierInstall, type InstallMarker } from './auth/first-launch';
+import { providerFetch } from './auth/provider-fetch';
+import { secureSessionStorage } from './auth/secure-session-storage';
+import {
+  disabledSecurityChallenge,
+  TurnstileChallenge,
+} from './auth/security-check';
+import { SupabaseSessionBackend } from './auth/session-backend';
+import { SessionStorage } from './auth/session-storage';
+import {
+  isTurnstileConfigured,
+  missingForRelease,
+  readEnv,
+} from './config/env';
+import type { ConnectedServices } from './connected/ConnectedApp';
+import { AccountApi } from './data/account-api';
+import { boundedFetch, type Fetch } from './data/request';
+import { hasKeptFlutterData } from './flutter-upgrade/kept-data';
+import type { Locale } from './l10n';
+import { AppSession } from './state/app-session';
+
+/** Its own entry; the Flutter app's sessions are neither read nor removed. */
+const STORAGE_KEY = 'tuturuuu-rn-session';
+const INSTALLED = 'tuturuuuRnInstalled';
+
+/** iOS deletes these settings with the app, unlike the keychain. */
+const installed: InstallMarker = {
+  isSet: () => Boolean(Settings.get(INSTALLED)),
+  set: () => Settings.set({ [INSTALLED]: 1 }),
+  clear: () => Settings.set({ [INSTALLED]: 0 }),
+};
+
+const platformFetch: Fetch = (url, init) => fetch(url, init);
+
+/** Builds the app's services and starts restoring the stored session. */
+export function createServices(): ConnectedServices {
+  const isRelease = !__DEV__;
+  const config = Constants.expoConfig;
+  const env = readEnv(config?.extra, isRelease);
+  const locale: Locale = getLocales()[0]?.languageCode === 'vi' ? 'vi' : 'en';
+
+  const storage = new SessionStorage(
+    Platform.OS === 'ios'
+      ? forgetEarlierInstall(secureSessionStorage, installed)
+      : secureSessionStorage
+  );
+  const authUrl = `${env.supabaseUrl || 'https://invalid.localhost'}/auth/v1`;
+  const client = new AuthClient({
+    url: authUrl,
+    headers: { apikey: env.supabasePublishableKey },
+    storage,
+    storageKey: STORAGE_KEY,
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: false,
+    fetch: boundedFetch(providerFetch(authUrl, platformFetch)),
+  });
+  // Timers stop in the background, so refresh only while the app is active.
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active') void client.startAutoRefresh();
+    else void client.stopAutoRefresh();
+  });
+
+  const auth = new TuturuuuAuthService({
+    session: new SupabaseSessionBackend(client, storage, STORAGE_KEY),
+    apiBase: env.apiBaseUrl,
+    locale,
+    fetch: platformFetch,
+  });
+  const session = new AppSession(
+    auth,
+    new AccountApi({
+      apiBase: env.apiBaseUrl,
+      tasksBase: env.tasksBaseUrl,
+      token: () => auth.accessToken(),
+      fetch: platformFetch,
+    })
+  );
+  void session.start();
+
+  return {
+    auth,
+    session,
+    challenge: isTurnstileConfigured(env)
+      ? new TurnstileChallenge({
+          siteKey: env.turnstileSiteKey,
+          baseUrl: env.turnstileBaseUrl,
+        })
+      : disabledSecurityChallenge,
+    missingConfig: isRelease ? missingForRelease(env) : [],
+    keptData: hasKeptFlutterData(),
+    locale,
+    version: {
+      name: config?.version ?? '',
+      build: String(
+        (Platform.OS === 'ios'
+          ? config?.ios?.buildNumber
+          : config?.android?.versionCode) ?? ''
+      ),
+    },
+  };
+}

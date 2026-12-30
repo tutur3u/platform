@@ -1,7 +1,7 @@
 ---
 title: "Turbo Remote Cache"
 description: "Self-hosted Turborepo remote cache on Cloudflare R2: trust model, configuration, cost bounds, cutover, and rollback."
-updatedAt: "2026-12-15"
+updatedAt: "2026-12-30"
 audience: developers
 ---
 
@@ -81,9 +81,11 @@ currently seed a baseline through a manual main run.
 
 The baseline travels as one artifact file. A job checks its signature before
 writing any of its content, and installs the cache only after every entry
-passes. A baseline expires after 72 hours. Every family requires an identical
-Git tree, including files outside the workspace that a helper may read. A new
-commit with the same tree remains eligible. There are no cross-tree exceptions.
+passes. A baseline expires after 72 hours. Results require an identical Git
+tree, including files outside the workspace that a helper may read. A new
+commit with the same tree remains eligible. The one exception is a pull request
+reading signed Type Check results, described in
+[Type Check reuse across commits](#type-check-reuse-across-commits).
 The mobile flag registry and generated Dart enum also participate in the
 feature flag test hash. Only newly computed tasks are published, so packing a
 later run cannot renew an older result. Archives with links, extended headers
@@ -91,9 +93,10 @@ or incomplete records are skipped. Linux runners atomically exchange existing
 cache directories using Python 3 and renameat2. If unavailable, the existing
 cache remains in place. Only a separate job running main's download helper has `actions: read` for
 snapshot retrieval. Task jobs consume a same-run bundle and verify it again.
-Without
-`TURBO_SNAPSHOT_PUBLIC_KEY`, Type Check and unit tests run uncached; they never
-restore an unsigned archive.
+Type Check
+reads its public key from `TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY`, unit tests and
+app builds from `TURBO_SNAPSHOT_PUBLIC_KEY`. Without its variable a family runs
+uncached; it never restores an unsigned archive.
 
 A same-repository pull request can read the signed baseline and add up to
 16 MiB of its own results within its pull request ref. Main archives hold up
@@ -101,6 +104,42 @@ to 64 MiB per family. Queue jobs read only signed main entries. Forks and
 Dependabot skip snapshots. Signing, packaging and release builds remain fresh.
 A missing, damaged or incompatible archive falls back to local execution.
 Turbo still decides every hit from the current task inputs.
+
+### Type Check reuse across commits
+
+Turbo's task hash covers declared inputs. A check can also read a workspace it
+does not declare, for example through a relative import, and such a read affects
+every dependent. `scripts/ci/turbo-snapshot-strict.js` therefore computes a
+second, strict digest per workspace from the Git objects of `HEAD`:
+
+- the workspace, its declared internal dependencies and every workspace reached
+  by relative or undeclared imports, tsconfig links and type check scripts, all
+  transitively. Links in tests, fixtures and scripts count for their own
+  workspace. Dependents do not start from those files;
+- every tracked file outside workspaces, except a short list of areas that no
+  check reads. An excluded file counts again for a workspace that refers to it;
+- Node, Bun, operating system, architecture and runner image. `bun.lock` fixes
+  the versions of Turbo and TypeScript.
+
+A pull request installs a stored entry only if the digest signed with it equals
+the digest of its own checkout. Turbo must then still match its task hash. All
+other entries are ignored and their tasks run. A workspace gets no digest, and
+always runs, if a path is open-ended or its script starts a program that is not
+listed. Listed programs are bound to a Git object id. After editing one, check
+that it still reads only its workspace, closure and shared files, then update
+the id in `programs`. Until then the affected workspaces are not reused.
+
+Main never restores Type Check results. Each of its runs compiles everything
+and publishes a complete baseline, so a baseline needs nothing from an earlier
+one. After a successful check on main, `scripts/ci/turbo-snapshot-audit.js`
+compares the files the compiler lists with each closure. A workspace that opens
+any other file is not stored, and neither are its dependents. The log names
+each one with its reason. A failed or late audit stores nothing.
+
+The merge queue keeps the identical tree rule. Release and production builds
+read no snapshots. Clearing `TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY` turns
+off saving, signing and reading for Type Check alone. `scripts/ci/turbo-snapshot-strict.test.js` covers these
+rules.
 
 ## Configuration names
 
@@ -130,7 +169,8 @@ Existing Cloudflare resources to verify before cutover
 
 ### Type Check comparison
 
-Keep the general `TURBO_SNAPSHOT_PUBLIC_KEY` unset. The comparison uses
+Keep `TURBO_SNAPSHOT_PUBLIC_KEY` and `TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY`
+unset. The comparison uses
 `TURBO_PILOT_PUBLIC_KEY` only. While it is set, regular snapshot jobs,
 PR restores, queue restores and the disabled probe stay off. Main runs the
 required Type Check without reading cached results. Only a successful first
@@ -281,3 +321,26 @@ on two successive restarts.
 - Stop affected clients and use local execution. Changing a repository
   variable cannot disable a hardcoded endpoint. Preserve signing controls
   and reconcile all unknown outcomes before considering another attempt.
+
+## Single-package domain comparison
+
+The manual domain trial runs only on the approved main commit and first run
+number in the protected main environment. Leave its selectors empty by default.
+Keep regular transfers off. Select the exact commit, run number and UTC start
+with `TURBO_DOMAIN_TRIAL_SHA`, `TURBO_DOMAIN_TRIAL_RUN` and
+`TURBO_DOMAIN_TRIAL_START`. Fresh, transfer and comparison jobs run sequentially on separate machines.
+Only the transfer job receives the service
+identity and a short-lived `TURBO_DOMAIN_TRIAL_TOKEN`. It stops initiating
+requests after 15 minutes. Never retry a spent slot.
+
+The trial checks one package with GitHub cache restores disabled. It signs a
+fresh result with an ephemeral key, checks rejection of missing and invalid
+credentials, writes and reads one snapshot, then verifies the returned bytes
+in a separate directory. Require the same task hash, exit code and diagnostic
+log on the hit. A changed TypeScript input must miss and match another fresh
+run. Match the recorded request identifiers to unsampled server events before
+counting a hit. A workflow pass alone is insufficient.
+
+Close the domain immediately after the comparison or on failure. Restore the
+disabled version, revoke the trial credential, remove selectors and verify the
+prior edge rules. Keep ordinary checks independent of trial results.

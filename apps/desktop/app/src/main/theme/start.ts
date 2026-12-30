@@ -28,7 +28,8 @@ export function startLook(window: () => BaseWindow | null): AppLook {
   const icon = createAppIcon({
     product: PRODUCT_NAME,
     platform: process.platform,
-    dock: app.dock,
+    // Electron takes null as well, but its types do not say so.
+    dock: app.dock as { setIcon(path: string | null): void } | undefined,
   });
   const listeners = new Set<() => void>();
   const show = () => {

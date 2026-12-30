@@ -1,17 +1,12 @@
 name: Test
 
-# Merge queue (merge_group) runs are untrusted candidate code: they receive no
-# secrets or remote-cache tokens, take their range from the queue base B,
+# Merge groups and land/** candidates use the untrusted variants. They
+# receive no secrets or remote-cache tokens, the planner verifies the range,
 # and every job stays on GitHub-hosted ubuntu-latest (the fork pull request
 # pool) with read-only permissions (scripts/ci/merge-group-workflow-policy.test.js).
 on:
   push:
-    branches: [main, 'release-please--branches--**']
-    paths-ignore:
-      - 'apps/docs/**'
-      - 'docs-internal/**'
-      - 'docs/**'
-      - 'apps/mobile/**'
+    branches: [main, 'release-please--branches--**', 'land/**']
   pull_request:
     # Opening with ready-for-ci emits both opened and labeled for one head.
     # Only the label event should start the first validation.
@@ -119,8 +114,10 @@ jobs:
       workflow_name: codecov.yaml
       check_release_only: true
 
+  # Actions appends (n) to static shard names only after matrix expansion.
+  # Skipped jobs display the unexpanded name, so keep all shard names literal.
   root-script-shards:
-    name: Root script shard (${{ matrix.shard }})
+    name: Root script shard
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -186,7 +183,7 @@ jobs:
       - name: Setup bun
         uses: ./.github/actions/setup-bun-with-retry
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
           node-version: 24
 
       - name: Lint self-hosted runner boundaries
@@ -364,9 +361,9 @@ jobs:
   # Pin the endpoint and team together. The cache writer is distinct from
   # the legacy hosted token. A missing writer or signing key stays local.
   test-shards:
-    name: Unit test shard (${{ matrix.shard }})
+    name: Unit test shard
     needs: [fetch-snapshots, changes, check-ci, coverage-check-ci, cache-gate]
-    if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.event_name != 'pull_request' && github.event_name != 'merge_group' && needs.changes.outputs.code == 'true' && !cancelled() && ((needs.check-ci.result == 'success' && needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true') || (needs.coverage-check-ci.result == 'success' && needs.coverage-check-ci.outputs.should_run == 'true' && needs.coverage-check-ci.outputs.run_checks == 'true'))))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.event_name != 'pull_request' && github.event_name != 'merge_group' && !startsWith(github.ref, 'refs/heads/land/') && needs.changes.outputs.code == 'true' && !cancelled() && ((needs.check-ci.result == 'success' && needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true') || (needs.coverage-check-ci.result == 'success' && needs.coverage-check-ci.outputs.should_run == 'true' && needs.coverage-check-ci.outputs.run_checks == 'true'))))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     timeout-minutes: 30
     runs-on: ubuntu-latest
     strategy:
@@ -403,7 +400,7 @@ jobs:
       - name: Setup bun
         uses: ./.github/actions/setup-bun-with-retry
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
           node-version: 24
           node-package-manager-cache: ${{ runner.environment != 'self-hosted' }}
 
@@ -460,9 +457,9 @@ jobs:
   test-shards-pr:
     permissions:
       contents: read
-    name: Unit test shard (${{ matrix.shard }})
+    name: Unit test shard
     needs: [fetch-snapshots, changes, check-ci, coverage-check-ci]
-    if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (((github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.changes.outputs.code == 'true' && !cancelled() && ((needs.check-ci.result == 'success' && needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true') || (needs.coverage-check-ci.result == 'success' && needs.coverage-check-ci.outputs.should_run == 'true' && needs.coverage-check-ci.outputs.run_checks == 'true'))))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((((github.event_name == 'pull_request' || github.event_name == 'merge_group') || startsWith(github.ref, 'refs/heads/land/')) && needs.changes.outputs.code == 'true' && !cancelled() && ((needs.check-ci.result == 'success' && needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true') || (needs.coverage-check-ci.result == 'success' && needs.coverage-check-ci.outputs.should_run == 'true' && needs.coverage-check-ci.outputs.run_checks == 'true'))))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     timeout-minutes: 30
     runs-on: ubuntu-latest
     strategy:
@@ -526,7 +523,7 @@ jobs:
       - name: Setup bun
         uses: ./.github/actions/setup-bun-with-retry
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
           cache-enabled: ${{ runner.environment != 'self-hosted' }}
           node-version: 24
           node-package-manager-cache: ${{ runner.environment != 'self-hosted' }}
@@ -650,8 +647,13 @@ jobs:
           fi
 
   queue-verdict:
-    name: 'Queue verdict: Test'
-    if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}
+    # Skips display the literal template. Only candidates expand this single
+    # matrix entry into the required name, with no extra runner work.
+    name: 'Queue verdict: ${{ matrix.test }}'
+    strategy:
+      matrix:
+        test: [Test]
+    if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false) || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/land/'))) }}
     needs: [plan, changes, check-ci, root-script-tests, test-shards-pr, build]
     runs-on: ubuntu-latest
     permissions: {}

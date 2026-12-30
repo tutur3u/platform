@@ -48,7 +48,7 @@ async function suppliers(app) {
   const cfPath = require.resolve('cf/package.json');
   const cf = JSON.parse(readFileSync(cfPath));
   const own = JSON.parse(readFileSync(join(app, 'package.json')));
-  assert.equal(own.devDependencies.cf, '1.0.0');
+  assert.equal(own.devDependencies.cf, '1.4.0');
   assert.equal(cf.version, own.devDependencies.cf);
   const api = {};
   const versions = { cf: cf.version };

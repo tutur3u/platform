@@ -23,6 +23,9 @@ const MAX_RUN_PAGES = 20;
 const NON_UPLOAD_TITLES = new Set([
   'Mobile Store Deployment (retry_ios_review)',
   'Mobile Store Deployment (release_ios_internal)',
+  // The React Native app has its own build and never carries the Flutter tree.
+  'Mobile Store Deployment (rn_internal_android)',
+  'Mobile Store Deployment (rn_internal_ios)',
 ]);
 
 async function* storeRuns(repo, token, request) {

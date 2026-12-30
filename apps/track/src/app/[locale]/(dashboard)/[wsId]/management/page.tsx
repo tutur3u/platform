@@ -1,7 +1,6 @@
 import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import { getVerifiedAuthUser } from '@tuturuuu/supabase/next/user';
-import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
+import { canOpenManagement } from '@/lib/management-access';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
@@ -35,23 +34,14 @@ export default async function TimeTrackerManagementPage({
   searchParams,
 }: Props) {
   await connection();
+  // Resolve access before returning the streamed workspace tree.
+  const user = await getSatelliteAppSessionUser('track');
+  if (!user || !(await canOpenManagement(user.id))) notFound();
 
   return (
     <WorkspaceWrapper params={params}>
       {async ({ wsId }) => {
         const searchParamsResolved = await searchParams;
-        const user = await getSatelliteAppSessionUser('track');
-        if (!user) notFound();
-
-        const isRootUser = isVerifiedTuturuuuStaffSession(
-          user &&
-            (await getVerifiedAuthUser(
-              await createAdminClient({ noCookie: true }),
-              user.id
-            )),
-          { allowXwf: true }
-        );
-        if (!isRootUser) notFound();
         const supabase = await createAdminClient({ noCookie: true });
 
         // Parse search parameters

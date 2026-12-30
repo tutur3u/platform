@@ -5,6 +5,11 @@ import { createAppSessionToken } from '@tuturuuu/auth/app-session';
 import { startRuntimeHeartbeat } from '../../../scripts/ci/e2e-runtime-heartbeat';
 import { prewarmProfileRoute } from '../../../scripts/ci/mail-profile-prewarm.mjs';
 import {
+  appliedMigrations,
+  localFixtureArgs,
+  migrationArgs,
+} from '../../lettin/scripts/d1-helpers.cjs';
+import {
   assertSafeE2EEnvironment,
   LOCAL_E2E_APP_COORDINATION_SECRET,
 } from './helpers/environment';
@@ -65,22 +70,9 @@ const draft = (title: string, kind = 'page') => ({
   links: [],
   content: { type: 'doc', content: [{ type: 'paragraph' }] },
 });
-function localSql(sql: string) {
+function localSql(...statements: string[]) {
   runLettinFixtureCommand(
-    [
-      '--no-install',
-      'wrangler',
-      'd1',
-      'execute',
-      'LETTIN_DB',
-      '--local',
-      '--config',
-      'cloudflare/d1-migrations.json',
-      '--persist-to',
-      '.void',
-      '--command',
-      sql,
-    ],
+    ['--no-install', 'cf', ...localFixtureArgs(statements)],
     appDirectory
   );
 }
@@ -113,24 +105,14 @@ test.describe.serial('Tulletin authenticated wiki and guest publishing', () => {
     creatorId = (await account.json()).id;
     expect(creatorId).toMatch(/^[0-9a-f-]{36}$/);
     // These commands and Lettin's E2E server share the D1 state in .void.
-    await lettinFixturePhase('apply D1 migrations', () =>
-      runLettinFixtureCommand(
-        [
-          '--no-install',
-          'wrangler',
-          'd1',
-          'migrations',
-          'apply',
-          'LETTIN_DB',
-          '--local',
-          '--config',
-          'cloudflare/d1-migrations.json',
-          '--persist-to',
-          '.void',
-        ],
+    await lettinFixturePhase('apply D1 migrations', () => {
+      const receipt = runLettinFixtureCommand(
+        ['--no-install', 'cf', ...migrationArgs(['--local'])],
         appDirectory
-      )
-    );
+      );
+      if (!Buffer.isBuffer(receipt)) throw new Error('Missing D1 receipt');
+      appliedMigrations(receipt.toString('utf8'));
+    });
     d1Ready = true;
     await lettinFixturePhase('seed D1 creator', () =>
       localSql(
@@ -166,7 +148,11 @@ test.describe.serial('Tulletin authenticated wiki and guest publishing', () => {
     if (d1Ready)
       await lettinFixturePhase('delete D1 fixtures', () =>
         localSql(
-          `DELETE FROM import_previews WHERE ws_id='${workspaceId}'; DELETE FROM creator_blacklist WHERE ws_id='${workspaceId}'; DELETE FROM worlds WHERE ws_id='${workspaceId}'; DELETE FROM creator_profiles WHERE user_id='${creatorId}'; DELETE FROM creators WHERE user_id='${creatorId}'`
+          `DELETE FROM import_previews WHERE ws_id='${workspaceId}'`,
+          `DELETE FROM creator_blacklist WHERE ws_id='${workspaceId}'`,
+          `DELETE FROM worlds WHERE ws_id='${workspaceId}'`,
+          `DELETE FROM creator_profiles WHERE user_id='${creatorId}'`,
+          `DELETE FROM creators WHERE user_id='${creatorId}'`
         )
       );
     await lettinFixturePhase('delete fixture workspace', () =>

@@ -57,6 +57,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const client of queryClients) client.clear();
   queryClients.clear();
+  mocks.savedAccounts = [];
 });
 
 describe('LoginForm saved-account chooser', () => {
@@ -65,6 +66,9 @@ describe('LoginForm saved-account chooser', () => {
 
     expect(screen.getByText('login.choose_account_title')).toBeInTheDocument();
     expect(screen.getByText('Saved Person')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'account_switcher.logout_all_remove' })
+    ).toBeInTheDocument();
     await waitFor(() => expect(mocks.getUser).toHaveBeenCalled());
     expect(mocks.signInWithOAuth).not.toHaveBeenCalled();
     expect(
@@ -113,6 +117,156 @@ describe('LoginForm saved-account chooser', () => {
     expect(
       screen.queryByText('login.choose_account_title')
     ).not.toBeInTheDocument();
+  });
+
+  it('waits for a click when another tab removes the last saved account', async () => {
+    const initialView = view();
+    const login = renderLoginFormSearch('?provider=google', { initialView });
+    await screen.findByText('Saved Person');
+    initialView.savedAccounts = [];
+    login.rerender();
+    await screen.findByText('account_switcher.no_accounts_found');
+    expect(mocks.signInWithOAuth).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'login.use_another_account' })
+    );
+    await waitFor(() => expect(mocks.signInWithOAuth).toHaveBeenCalledTimes(1));
+  });
+
+  it.each(['', '?provider=google'])(
+    'keeps retry available after a lost response on /login%s',
+    async (search) => {
+      const initialView = view({ providerHint: search ? 'google' : null });
+      mocks.savedAccounts = [savedAccount];
+      mocks.logoutAll
+        .mockRejectedValueOnce(new Error('lost response'))
+        .mockResolvedValueOnce(undefined);
+      const login = renderLoginFormSearch(search, { initialView });
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: 'account_switcher.logout_all_remove',
+        })
+      );
+      fireEvent.click(
+        screen.getByRole('button', { name: 'account_switcher.logout_all' })
+      );
+      await screen.findByText('account_switcher.logout_all_error');
+      initialView.savedAccounts = [];
+      mocks.savedAccounts = [];
+      login.rerender();
+      expect(
+        screen.getByText('account_switcher.logout_all_error')
+      ).toBeInTheDocument();
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'account_switcher.logout_all_retry',
+        })
+      );
+      expect(mocks.logoutAll).toHaveBeenCalledOnce();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'account_switcher.logout_all' })
+      );
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(mocks.logoutAll).toHaveBeenCalledTimes(2);
+      expect(mocks.signInWithOAuth).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['', '?provider=google'])(
+    'keeps retry after Escape and an empty refetch before rejection on /login%s',
+    async (search) => {
+      const initialView = view({ providerHint: search ? 'google' : null });
+      mocks.savedAccounts = [savedAccount];
+      const pending = Promise.withResolvers<void>();
+      mocks.logoutAll
+        .mockReturnValueOnce(pending.promise)
+        .mockResolvedValueOnce(undefined);
+      const login = renderLoginFormSearch(search, { initialView });
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: 'account_switcher.logout_all_remove',
+        })
+      );
+      fireEvent.click(
+        screen.getByRole('button', { name: 'account_switcher.logout_all' })
+      );
+      await waitFor(() => expect(mocks.logoutAll).toHaveBeenCalledOnce());
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.getByRole('alertdialog')).toBeVisible();
+      initialView.savedAccounts = [];
+      mocks.savedAccounts = [];
+      login.rerender();
+      expect(mocks.signInWithOAuth).not.toHaveBeenCalled();
+      await act(async () => {
+        pending.reject(new Error('lost response'));
+        await pending.promise.catch(() => {});
+      });
+      await screen.findByText('account_switcher.logout_all_error');
+      expect(
+        screen.getByText('account_switcher.logout_all_error')
+      ).toBeInTheDocument();
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'account_switcher.logout_all_retry',
+        })
+      );
+      expect(mocks.logoutAll).toHaveBeenCalledOnce();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'account_switcher.logout_all' })
+      );
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(mocks.logoutAll).toHaveBeenCalledTimes(2);
+      expect(mocks.signInWithOAuth).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    '',
+    'name',
+    'saved@@example.com',
+    'saved@example..com',
+    'saved@-example.com',
+    'saved@example.com extra',
+  ])(
+    'hides invalid identifiers and full names on ordinary login (%s)',
+    async (email) => {
+      mocks.savedAccounts = [{ ...savedAccount, email }];
+      renderLoginFormSearch('');
+      expect(
+        await screen.findByText('login.unknown_account')
+      ).toBeInTheDocument();
+      expect(document.body.innerHTML).not.toContain(
+        savedAccount.metadata.displayName
+      );
+      if (email.includes('@'))
+        expect(document.body.innerHTML).not.toContain(email);
+    }
+  );
+
+  it('shows the remaining saved accounts after partial cleanup on plain login', async () => {
+    mocks.savedAccounts = [
+      savedAccount,
+      { ...savedAccount, id: 'other', email: 'other@example.com' },
+    ];
+    mocks.logoutAll.mockImplementationOnce(async () => {
+      mocks.savedAccounts = [savedAccount];
+      throw new Error('incomplete');
+    });
+    const login = renderLoginFormSearch('');
+    expect(await screen.findByText('o•••@example.com')).toBeInTheDocument();
+    expect(document.body.innerHTML).not.toContain(savedAccount.email);
+    expect(document.body.innerHTML).not.toContain('other@example.com');
+    fireEvent.click(
+      screen.getByRole('button', { name: 'account_switcher.logout_all_remove' })
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'account_switcher.logout_all' })
+    );
+    await screen.findByText('account_switcher.logout_all_error');
+    login.rerender();
+    expect(screen.queryByText('o•••@example.com')).not.toBeInTheDocument();
+    expect(screen.getByText('s•••@example.com')).toBeInTheDocument();
+    expect(mocks.signInWithOAuth).not.toHaveBeenCalled();
   });
 
   it('keeps the plain sign-in form for a request without a hint or cross-app return', async () => {

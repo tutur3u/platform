@@ -45,7 +45,7 @@ export function ValKey() {
       <SettingsRow
         label={
           data.problem
-            ? t(data.problem === 'damaged' ? 'val.damaged' : 'val.unavailable')
+            ? t(`val.${data.problem}`)
             : on
               ? t('val.switchHint')
               : t('val.kept')

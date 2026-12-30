@@ -7,6 +7,7 @@ const {
   restore,
   replaceDirectory,
   codeDigest,
+  version,
 } = require('./turbo-snapshot');
 
 const maxBytes = 96 * 1024 * 1024;
@@ -95,7 +96,7 @@ function decode(buffer, tag, dir, family, publicKey) {
   if (
     manifest.family !== family ||
     manifest.scope !== 'main' ||
-    manifest.version !== 2 ||
+    manifest.version !== version ||
     !Array.isArray(files) ||
     files.length !== Object.keys(manifest.files).length
   )

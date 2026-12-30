@@ -1,5 +1,5 @@
 import { useHotkey } from '@tanstack/react-hotkeys';
-import { RefreshCw, Search } from '@tuturuuu/icons/lucide';
+import { Plus, RefreshCw, Search } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
 import {
@@ -11,13 +11,28 @@ import {
   useState,
 } from 'react';
 import { type Panel, useModuleChoice, usePanel } from '../chat/module-panel';
+import { ChangeNotice } from '../../components/change-notice';
 import { useI18n } from '../../i18n';
+import { type Notices, useNotices } from '../../lib/use-notices';
 import { onChange, onClear } from '../../this-mac';
-import { type Catalogue, listRecords } from './calls';
+import type { Collection } from '../../types';
+import {
+  bringBack,
+  type Catalogue,
+  listRecords,
+  type Tell,
+  type Undo,
+} from './calls';
+import { type Draft, recordDraft } from './draft';
+import { LostDraft, RecordForm } from './form';
 import { RecordList } from './list';
-import { words } from './words';
+import { words, wordsFor } from './words';
 
-/** No record, query or open panel survives a lock or an account change. */
+/** Lumen makes these by itself. Nobody adds a record to them by hand. */
+const OWN = new Set(['mind-library', 'mind-profile']);
+const isOpenTo = ({ id }: Collection) => !OWN.has(id);
+
+/** No record, query or open panel survives a lock or an account change. What is typed in the form survives a lock. */
 export function RecordsPage() {
   const [turn, setTurn] = useState(0);
   const [waiting, setWaiting] = useState(false);
@@ -33,24 +48,33 @@ export function RecordsPage() {
       changed();
     };
   }, [restart]);
-  return waiting ? null : <Records key={turn} restart={restart} />;
+  // Above the list, which is read anew after each change. Undo is still there after a lock.
+  const notices = useNotices<Undo>();
+  return waiting ? null : (
+    <Records key={turn} restart={restart} notices={notices} />
+  );
 }
 
 function Records({
   restart,
-  onAdd,
+  notices,
 }: {
   restart: () => void;
-  onAdd?: (collectionId: string) => void;
+  notices: Notices<Undo>;
 }) {
+  const { say } = notices;
   const { language, collectionName, t } = useI18n();
   const text = words[language];
   const input = useRef<HTMLInputElement>(null);
+  const [draft, setDraft] = useState<Draft | null>(recordDraft.kept);
+  const [isUndoing, setIsUndoing] = useState(false);
   const [query, search] = useModuleChoice('records-search', '');
   const [kind, choose] = useModuleChoice('records-kind', '');
   const [catalogue, setCatalogue] = useState<Catalogue | null>();
   const fail = useCallback(() => setCatalogue(null), []);
   useHotkey('Mod+F', () => input.current?.select(), { ignoreInputs: false });
+  /** In place, so an open form and what it says stay. */
+  const readAgain = () => void listRecords().then(setCatalogue, () => {});
   useEffect(() => {
     let here = true;
     void listRecords().then(
@@ -69,6 +93,60 @@ function Records({
   const active = catalogue?.collections.some((item) => item.id === kind)
     ? kind
     : '';
+  const addTo = catalogue?.collections.find((item) =>
+    active ? item.id === active && isOpenTo(item) : isOpenTo(item)
+  );
+  const add = useCallback(
+    (collectionId: string) => {
+      say(undefined);
+      setDraft({ collectionId, id: null, base: {}, typed: {} });
+    },
+    [say]
+  );
+  const opened = useRef(draft);
+  opened.current = draft;
+  const changed = (word?: 'added' | 'saved' | 'undone') => {
+    say(word && { text: text[word] });
+    // Someone may have opened a form meanwhile. It comes back with the list.
+    if (opened.current && !recordDraft.kept()) recordDraft.keep(opened.current);
+    restart();
+  };
+  const failed = (code: string) =>
+    say({ text: wordsFor(code, language), isProblem: true });
+  const onSend = (): Tell => {
+    const isSame = notices.begin();
+    return {
+      saved(word) {
+        if (!isSame()) return;
+        // Only its own success closes a form.
+        opened.current = null;
+        setDraft(null);
+        changed(word);
+      },
+      removed(undo) {
+        if (!isSame()) return;
+        notices.offer({ text: text.removed, undo });
+        changed();
+      },
+      failed: (code) => isSame() && failed(code),
+      unsure: () => isSame() && readAgain(),
+    };
+  };
+  const undo = async (deleted: Undo) => {
+    if (isUndoing) return;
+    setIsUndoing(true);
+    const isSame = notices.begin();
+    const code = await bringBack(deleted);
+    setIsUndoing(false);
+    // Another account is there by now.
+    if (!isSame()) return;
+    // Undo stays there, unless it worked or can never work.
+    const isOver = code === 'history_deleted_version' || code === 'not_found';
+    if (code === null || isOver) notices.drop(deleted);
+    if (code === null) changed('undone');
+    else if (code !== 'cancelled') failed(code);
+    if (code === 'unknown') readAgain();
+  };
   const panel = useMemo<Panel | undefined>(() => {
     if (!catalogue) return;
     const rows = catalogue.collections.map((item) => ({
@@ -78,13 +156,13 @@ function Records({
     }));
     return {
       part: 'records',
-      ...(onAdd && active
+      ...(addTo
         ? {
             create: {
               id: 'add-record',
-              text: language === 'vi' ? 'Thêm bản ghi' : 'Add record',
+              text: text.add,
             },
-            add: () => onAdd(active),
+            add: () => add(addTo.id),
           }
         : {}),
       groups: [
@@ -107,8 +185,13 @@ function Records({
         else if (rows.some((row) => row.id === id)) choose(id.slice(5));
       },
     };
-  }, [catalogue, active, onAdd, language, collectionName, t, text, choose]);
+  }, [catalogue, active, add, addTo, collectionName, t, text, choose]);
   usePanel(panel);
+  const target = catalogue?.collections.find(
+    (item) => item.id === draft?.collectionId
+  );
+  /** The form keeps what is typed, so it is still there without the form. */
+  const lost = draft && !target && catalogue ? recordDraft.kept() : null;
   const filtered = useMemo(() => {
     if (!active || !catalogue) return catalogue;
     return {
@@ -141,6 +224,17 @@ function Records({
             {t('graph.clearFilters')}
           </Button>
         )}
+        {addTo && (
+          <Button
+            type="button"
+            size="sm"
+            title={text.addTo.replace('{name}', collectionName(addTo))}
+            onClick={() => add(addTo.id)}
+          >
+            <Plus aria-hidden="true" className="size-4" />
+            {text.add}
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="icon"
@@ -151,6 +245,33 @@ function Records({
           <RefreshCw aria-hidden="true" className="size-4" />
         </Button>
       </header>
+      <ChangeNotice
+        notices={notices}
+        label={text.undo}
+        isBusy={isUndoing}
+        onUndo={(deleted) => void undo(deleted)}
+      />
+      {draft && target && catalogue && (
+        <RecordForm
+          key={`${draft.id}/${draft.collectionId}`}
+          first={draft}
+          collection={target}
+          collections={catalogue.collections.filter(isOpenTo)}
+          records={catalogue.records}
+          onCollection={add}
+          onSend={onSend}
+          onClose={() => setDraft(null)}
+        />
+      )}
+      {lost && (
+        <LostDraft
+          draft={lost}
+          onDiscard={() => {
+            recordDraft.keep(null);
+            setDraft(null);
+          }}
+        />
+      )}
       {catalogue === null ? (
         <div role="alert" className="space-y-3 text-sm">
           <p>{text.failed}</p>
@@ -181,6 +302,16 @@ function Records({
             q={q}
             catalogue={filtered}
             fail={fail}
+            onEdit={(item) => {
+              say(undefined);
+              setDraft({
+                collectionId: item.collectionId,
+                id: item.id,
+                base: item.data,
+                typed: {},
+              });
+            }}
+            onSend={onSend}
           />
         </>
       ) : (

@@ -22,7 +22,7 @@ import {
 } from '@/lib/mobile-store-listings.server';
 import { buildDownloadOptions } from './build-download-options';
 import { downloadCopy } from './copy';
-import { frame } from './document';
+import { frame, nightlyOpening } from './document';
 import {
   NEW_DESKTOP_SYSTEMS,
   type NewDesktopSystem,
@@ -31,7 +31,7 @@ import {
   systemFor,
 } from './new-desktop';
 import { getNewDesktop } from './new-desktop.server';
-import { downloadMain } from './sections';
+import { downloadMain, nightlyMain } from './sections';
 
 // A source that cannot be read leaves its rows without a download. The page
 // has started streaming by then, so a failure must not end the document.
@@ -187,25 +187,32 @@ export async function GET(
     request.headers.get('sec-ch-ua-arch'),
     request.headers.get('sec-ch-ua-bitness')
   );
-  const releases = readReleases(detected === 'macos', architecture);
-  const body = releases.then(({ mobile, betaStatus, newDesktops, desktop }) =>
-    downloadMain({
-      locale,
-      detected,
-      architecture,
-      options: buildDownloadOptions(
-        downloadCopy(locale),
-        desktop,
-        mobile,
-        betaStatus,
-        { detected, architecture },
-        newDesktops
-      ),
-    })
-  );
+  const nightly =
+    new URL(request.url).searchParams.get('channel') === 'nightly';
+  const body = nightly
+    ? Promise.resolve(
+        nightlyMain(locale, detected !== 'macos' || architecture === 'x64')
+      )
+    : readReleases(detected === 'macos', architecture).then(
+        ({ mobile, betaStatus, newDesktops, desktop }) =>
+          downloadMain({
+            locale,
+            detected,
+            architecture,
+            options: buildDownloadOptions(
+              downloadCopy(locale),
+              desktop,
+              mobile,
+              betaStatus,
+              { detected, architecture },
+              newDesktops
+            ),
+          })
+      );
 
   // The header and styles go out at once; the rest follows the release data.
-  const { opening, closing } = frame[locale];
+  const { closing } = frame[locale];
+  const opening = nightly ? nightlyOpening(locale) : frame[locale].opening;
   const encoder = new TextEncoder();
   let started = false;
   const stream = new ReadableStream<Uint8Array>({

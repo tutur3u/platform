@@ -75,3 +75,12 @@
   width: 0.875rem;
   height: 0.875rem;
 }
+
+/*
+  A button that can't be pressed for now but keeps the keyboard's place. It
+  looks like a disabled one, and the pointer goes past it as well.
+*/
+#data-actions [data-slot="button"][aria-disabled="true"] {
+  opacity: 0.5;
+  pointer-events: none;
+}

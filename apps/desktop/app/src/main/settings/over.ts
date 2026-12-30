@@ -53,6 +53,12 @@ export class Over {
     curtain.window.on('closed', stop);
   }
 
+  /** Over the window, but under Settings, the search box and the lock. */
+  addNotice(view: View): void {
+    const { stage } = this.#curtain;
+    stage.addChildView(view, stage.children.indexOf(this.stage) + 1);
+  }
+
   /** The one that is open. */
   get #front(): OverPages | null {
     if (this.#settings?.isOpen) return this.#settings;

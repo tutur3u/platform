@@ -1,0 +1,61 @@
+---
+title: 'Mobile Account Check'
+description: "Press the React Native app's real buttons as two people who share a phone, and prove that neither sees the other's list."
+updatedAt: '2026-12-30'
+audience: developers
+---
+
+**Mobile Account Check** (`.github/workflows/mobile-account-check.yaml`) uses the
+compiled app on an Android emulator and an iPhone simulator. The app starts from
+its normal entry, `index.tsx`. Two made-up people sign in one after the other
+against a stand-in server on the same machine.
+
+It uses no secrets and no real account, and keeps no app file. Screen
+recordings, screen readings and the server's log stay for seven days.
+
+## Run it
+
+Start the workflow by hand from GitHub and choose the branch. Run it after a
+change to sign-in, sign-out, stored sessions or the lists on the home screen.
+
+| Step                                                  | Must happen                                                            |
+| ----------------------------------------------------- | ---------------------------------------------------------------------- |
+| The first person signs in                             | They see their own workspace and task.                                 |
+| They sign out, the second person signs in             | The second list is asked for within 60 seconds of the first.           |
+| From that tap until five seconds after                | No screen reading and no recorded frame shows the first person's text. |
+| The app is closed fully and opened again              | Only the second person's list shows.                                   |
+| The server's log                                      | Both people asked for both lists; the first was signed out in between. |
+| The same again, with a server that mixes up the lists | The check notices the first person's text.                             |
+
+The stand-in holds the second person's lists for five seconds, so that anything
+left on the screen can be read. It allows the phone to reuse a list for 60
+seconds. "Proves nothing" in the summary means that the run could not have
+noticed a fault, for example because the screen was not read during that wait.
+
+macOS's text recognition reads every frame of the recordings. It must find the
+first person's text in their own recording and in the mixed-up one.
+
+## What differs from the store app
+
+`point-to-stand-in.mjs` changes a throwaway checkout, and only on GitHub. The
+run's summary lists each replacement:
+
+- `src/config/env.ts` accepts the stand-in's address, which has no `https`.
+- `src/auth/turnstile-page.ts` loads the security check's script from the
+  stand-in. That script approves at once, so the check says nothing about the
+  security check itself.
+- The server addresses and public keys are build settings that name the
+  stand-in.
+- Android allows plain `http`. The iPhone template allows it for local addresses.
+
+The store checks in `distribution/check-embedded-config.js` must refuse this app
+as either identity, or the build stops.
+
+On iPhone, `add-ui-test.rb` adds a UI test to the generated Xcode project. On
+Android, `scripts/mobile-upgrade/ui.mjs` finds the buttons. Both use the app's
+own test IDs.
+
+Regression coverage for the check itself:
+`scripts/mobile-account-check/account-check.test.mjs`. The
+[Mobile Request Check](/build/devops/mobile-request-check) covers what the phone
+stores.

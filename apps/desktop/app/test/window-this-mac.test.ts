@@ -1,3 +1,4 @@
+import { activity } from '../src/main/update-activity.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { OwnPages } from '../src/main/pages/own-pages.ts';
@@ -181,6 +182,22 @@ test('typing after a restart does not invalidate a responsive planner', async (t
   assert.equal(screens.unsaved, true);
 });
 
+test('looking whether the planner answers brings nothing forward', async (t) => {
+  const { app, front } = await openWindow(t);
+  await tick();
+  const before = front();
+  assert.notEqual(before, 'this mac');
+  for (let count = 0; count < 3; count += 1) {
+    app.planner?.ready();
+    await app.planner?.healthy();
+  }
+  assert.equal(front(), before);
+  // The menu does bring it forward.
+  app.desk();
+  await tick();
+  assert.equal(front(), 'this mac');
+});
+
 test('the window closes only once what was typed is saved', async (t) => {
   const { app, own } = await signedOut(t);
   const [screens] = own();
@@ -251,7 +268,7 @@ test('typing during the second save cancels an update and manual quit saves agai
   const update = app.quitForUpdate();
   await started.promise;
   screens.unsaved = true;
-  seen.idle = 0;
+  activity.used();
   saved.resolve(true);
   await update;
   assert.equal(app.window.isDestroyed(), false);
@@ -286,4 +303,40 @@ test('an update can be vetoed at the last moment without arming a later quit', a
   });
   assert.equal(calls, 2);
   assert.equal(app.window.isDestroyed(), true);
+});
+
+test('an update that somebody asked for runs only once the window has closed', async (t) => {
+  const { app, own } = await signedOut(t);
+  const [screens] = own();
+  assert.ok(screens && app.closeForUpdate);
+  let installs = 0;
+  const install = () => void (installs += 1);
+  screens.unsaved = true;
+  assert.equal(app.closeForUpdate(install), true);
+  await tick();
+  assert.equal(seen.boxes[0]?.message, 'Leave without saving?');
+  assert.equal(app.window.isDestroyed(), false);
+  assert.equal(installs, 0);
+  // They stayed, so closing the window later installs nothing.
+  screens.unsaved = false;
+  app.window.close();
+  await tick();
+  assert.equal(app.window.isDestroyed(), true);
+  assert.equal(installs, 0);
+});
+
+test('an idle update installs in place of a quit of its own', async (t) => {
+  const { app } = await signedOut(t);
+  assert.ok(app.quitForUpdate);
+  seen.idle = 120;
+  t.after(() => {
+    seen.idle = 0;
+  });
+  let installs = 0;
+  const install = () => void (installs += 1);
+  await app.quitForUpdate(() => false, install);
+  assert.equal(installs, 0);
+  await app.quitForUpdate(() => true, install);
+  assert.equal(app.window.isDestroyed(), true);
+  assert.equal(installs, 1);
 });

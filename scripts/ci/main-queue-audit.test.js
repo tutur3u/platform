@@ -1,4 +1,6 @@
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { resolve } = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const { readWorkflow } = require('./workflow-yaml-test-helper');
@@ -35,7 +37,11 @@ test('audit runs only inline on a hosted main push with read permissions', () =>
     'cancel-in-progress': false,
   });
   assert.doesNotMatch(
-    JSON.stringify(definition),
+    // These literal alternatives identify protected files in the path policy.
+    JSON.stringify(definition)
+      .replace('workspace-secrets)', '')
+      .replace('|secrets?|', '')
+      .replace('|checkouts?|', ''),
     /\$\{\{|checkout|artifact|secrets/
   );
 });
@@ -118,10 +124,14 @@ function fixture(clock = {}) {
       getContent: () => ({ data: { type: 'file', sha: before } }),
     },
     actions: {
-      listWorkflowRuns: ({ workflow_id }) =>
+      listWorkflowRuns: ({ workflow_id, branch, event }) =>
         page(
           'workflow_runs',
-          runs.filter((r) => r.path.endsWith('/' + workflow_id))
+          runs.filter(
+            (r) =>
+              r.path.endsWith('/' + workflow_id) &&
+              (event !== 'merge_group' || r.head_branch === branch)
+          )
         ),
       listJobsForWorkflowRunAttempt: ({ run_id }) =>
         page('jobs', [jobs[run_id - 1]]),
@@ -147,6 +157,7 @@ function fixture(clock = {}) {
         context: {
           payload,
           sha: after,
+          runId: 100,
           repo: { owner: 'tutur3u', repo: 'platform' },
         },
         github: { rest },
@@ -158,6 +169,261 @@ function fixture(clock = {}) {
 test('grouped squash uses the final tree despite distinct commit IDs', async () => {
   await fixture().audit();
 });
+
+function directLanding() {
+  const f = fixture();
+  const branch = 'land/' + before + '-' + after;
+  const writer = { id: 81307469, type: 'User', login: 'vhpx' };
+  f.payload.sender = { ...writer };
+  f.payload.repository = {
+    ...repository,
+    pushed_at: Date.parse('2026-01-03T00:00:00Z') / 1000,
+  };
+  f.rest.repos.compareCommitsWithBasehead = ({ basehead }) => {
+    const [base, id] = basehead.split('...');
+    assert.equal(f.commits.get(id).parents[0].sha, base);
+    return {
+      data: {
+        status: 'ahead',
+        ahead_by: 1,
+        behind_by: 0,
+        base_commit: { sha: base },
+        merge_base_commit: { sha: base },
+        total_commits: 1,
+        commits: [{ sha: id }],
+        files: [{ filename: 'apps/web/home.tsx', status: 'modified' }],
+      },
+    };
+  };
+  const auditRun = {
+    id: 100,
+    repository,
+    event: 'push',
+    head_branch: 'main',
+    head_sha: after,
+    path: '.github/workflows/main-queue-audit.yaml',
+    created_at: '2026-01-03T00:00:05Z',
+  };
+  f.rest.actions.getWorkflowRun = ({ run_id }) => {
+    assert.equal(run_id, auditRun.id);
+    return { data: auditRun };
+  };
+  const list = f.rest.actions.listWorkflowRuns;
+  f.rest.actions.listWorkflowRuns = (params) => {
+    assert.equal(params.branch, branch);
+    assert.equal(params.event, 'push');
+    assert.equal(params.head_sha, after);
+    return list(params);
+  };
+  f.rest.repos.listPullRequestsAssociatedWithCommit = () =>
+    assert.fail('Direct landings must stand on their own evidence');
+  for (const [i, run] of f.runs.entries()) {
+    Object.assign(run, {
+      actor: { ...writer },
+      event: 'push',
+      head_branch: branch,
+      head_sha: after,
+      updated_at: '2026-01-02T00:00:03Z',
+    });
+    f.checks[i].head_sha = after;
+    f.jobs[i].head_sha = after;
+    f.jobs[i].completed_at = f.checks[i].completed_at;
+  }
+  return { ...f, auditRun };
+}
+
+test('audit and local writer gate identical paths', () => {
+  const guard = readFileSync(
+    resolve(__dirname, '../../packages/sdk/src/cli/git-guard-landing.mjs'),
+    'utf8'
+  );
+  const policy = /const gated =\s*(\/[^;]+\/iu);/u;
+  const source = guard.match(policy)?.[1];
+  assert.ok(source);
+  assert.equal(step.with.script.match(policy)?.[1], source);
+});
+
+for (const [reason, override] of [
+  ['missing file list', { files: undefined }],
+  ['empty commit', { files: [] }],
+  ['truncation flag', { truncated: true }],
+  ['wrong count', { total_commits: 2 }],
+  ['wrong base', { base_commit: { sha: head } }],
+  ['wrong head', { commits: [{ sha: head }] }],
+  ['missing commit', { commits: [] }],
+  ['divergent range', { status: 'diverged' }],
+  ['file cap', { files: Array(300).fill({ filename: 'a', status: 'added' }) }],
+]) {
+  test('direct landing rejects comparison with ' + reason, async () => {
+    const f = directLanding();
+    const compare = f.rest.repos.compareCommitsWithBasehead;
+    f.rest.repos.compareCommitsWithBasehead = (params) => ({
+      data: { ...compare(params).data, ...override },
+    });
+    await assert.rejects(f.audit(), /Incomplete landing comparison/);
+  });
+}
+
+for (const file of [
+  { filename: 'scripts/ci/plan.js', status: 'added' },
+  { filename: '.github/actions/ci/action.yml', status: 'modified' },
+  { filename: 'package.json', status: 'removed' },
+  { filename: 'bun.lock', status: 'modified' },
+  { filename: 'apps/web/auth/login.tsx', status: 'added' },
+  { filename: 'docs/note.md', status: 'renamed', previous_filename: 'a.sql' },
+  { filename: 'docs/note.md', status: 'renamed' },
+  { status: 'removed' },
+]) {
+  test(
+    'direct landing checks intermediate paths ' + JSON.stringify(file),
+    async () => {
+      const f = directLanding();
+      const compare = f.rest.repos.compareCommitsWithBasehead;
+      f.rest.repos.compareCommitsWithBasehead = (params) => {
+        const result = compare(params);
+        if (params.basehead === before + '...' + first)
+          result.data.files = [file];
+        return result;
+      };
+      await assert.rejects(f.audit(), /Gated or missing landing path/);
+    }
+  );
+}
+
+test('accepts a linear batch with both prior verdicts on the exact head', async () => {
+  const f = directLanding();
+  await f.audit();
+  f.payload.repository.pushed_at = '2026-01-03T00:00:00Z';
+  f.payload.commits.shift();
+  f.commits.get(after).parents = [{ sha: before }];
+  await f.audit();
+});
+
+for (const file of [
+  'turbo-unit-tests.yaml',
+  'type-check.yaml',
+  'ci-plan.yaml',
+  'main-queue-audit.yaml',
+]) {
+  test('direct landing rejects a changed ' + file, async () => {
+    const f = directLanding();
+    f.rest.repos.getContent = ({ path, ref }) => ({
+      data: {
+        type: 'file',
+        sha:
+          path === '.github/workflows/' + file && ref === after
+            ? after
+            : before,
+      },
+    });
+    await assert.rejects(f.audit(), /Workflow changed/);
+  });
+}
+
+for (const [reason, change, diagnostic] of [
+  ['no evidence', (f) => f.runs.splice(0), /ambiguous landing run for turbo/],
+  ['no Types', (f) => f.runs.pop(), /ambiguous landing run for type-check/],
+  ['no Test verdict', (f) => f.checks.shift(), /duplicate Queue verdict: Test/],
+  ['no Types verdict', (f) => f.checks.pop(), /duplicate Queue verdict: Types/],
+  ['duplicate run', (f) => f.runs.push(f.runs[0]), /ambiguous landing/],
+  ['truncated batch', (f) => f.payload.commits.shift(), /Broken push/],
+  [
+    'oversized batch',
+    (f) => f.payload.commits.unshift(...Array(9).fill({ id: first })),
+    /oversized/,
+  ],
+  [
+    'merge commit',
+    (f) => f.commits.get(after).parents.push({ sha: before }),
+    /Expected squash history/,
+  ],
+  [
+    'force push',
+    (f) => Object.assign(f.payload, { forced: true }),
+    /Unsupported push/,
+  ],
+  [
+    'different sender with the same name',
+    (f) => Object.assign(f.payload.sender, { id: 7 }),
+    /Queue sender/,
+  ],
+  [
+    'different main audit head',
+    (f) => Object.assign(f.auditRun, { head_sha: first }),
+    /Invalid main audit/,
+  ],
+  [
+    'missing push time',
+    (f) => Object.assign(f.payload.repository, { pushed_at: null }),
+    /Missing main push time/,
+  ],
+  [
+    'run completed after the main push',
+    (f) => Object.assign(f.runs[0], { updated_at: '2026-01-03T00:00:02Z' }),
+    /Unproven landing run/,
+  ],
+  [
+    'completion after original audit creation',
+    (f) => Object.assign(f.auditRun, { created_at: '2026-01-01T00:00:00Z' }),
+    /Unproven landing run/,
+  ],
+  [
+    'skipped verdict in a green workflow',
+    (f) => Object.assign(f.checks[1], { conclusion: 'skipped' }),
+    /Unproven Queue/,
+  ],
+  [
+    'wrong job link',
+    (f) => Object.assign(f.jobs[0], { check_run_url: f.jobs[1].check_run_url }),
+    /Unproven Queue/,
+  ],
+  [
+    'late verdict',
+    (f) => Object.assign(f.checks[1], { completed_at: '2026-01-04T00:00:00Z' }),
+    /Unproven Queue/,
+  ],
+  [
+    'incomplete job',
+    (f) => Object.assign(f.jobs[0], { status: 'in_progress' }),
+    /Invalid landing job time/,
+  ],
+  [
+    'shared suite',
+    (f) =>
+      Object.assign(f.runs[0], { check_suite_id: f.runs[1].check_suite_id }),
+    /Duplicate landing/,
+  ],
+]) {
+  test('direct landing rejects ' + reason, async () => {
+    const f = directLanding();
+    change(f);
+    await assert.rejects(f.audit(), diagnostic);
+  });
+}
+
+for (const change of [
+  { actor: { id: 81307469, type: 'User', login: 'another' } },
+  { head_repository: { ...repository, id: 99 } },
+  { event: 'pull_request' },
+  { head_branch: 'main' },
+  { head_branch: 'land/' + first + '-' + after },
+  { head_sha: head },
+  { run_attempt: 2 },
+  { status: 'in_progress' },
+  { conclusion: 'failure' },
+]) {
+  test(
+    'direct landing rejects mismatched ' +
+      Object.keys(change)[0] +
+      ' ' +
+      JSON.stringify(change),
+    async () => {
+      const f = directLanding();
+      Object.assign(f.runs[0], change);
+      await assert.rejects(f.audit(), /Unproven landing run/);
+    }
+  );
+}
 
 function separateGroups(clock) {
   const f = fixture(clock);
@@ -465,3 +731,124 @@ test('recheck an early finisher after waiting for a second group', async () => {
   await assert.rejects(f.audit(), /Invalid queue run identity/);
   assert.deepEqual(f.delays, [20000, 20000]);
 });
+
+function pagedQueue(count, mutate = () => {}) {
+  const f = fixture();
+  const list = f.rest.actions.listWorkflowRuns;
+  const miss = '9'.repeat(40);
+  f.commits.set(miss, { sha: miss, tree: { sha: before } });
+  let calls = 0;
+  f.rest.actions.listWorkflowRuns = (params) => {
+    const { branch, page, per_page, workflow_id } = params;
+    assert.equal(params.event, 'merge_group');
+    assert.equal(per_page, 100);
+    assert.ok(
+      [before, first].some(
+        (base) => branch === 'gh-readonly-queue/main/pr-2-' + base
+      )
+    );
+    if (
+      branch !== f.runs[0].head_branch ||
+      workflow_id !== 'turbo-unit-tests.yaml'
+    )
+      return list(params);
+    const offset = (page - 1) * per_page;
+    const rows = Array.from(
+      { length: Math.min(per_page, count - offset) },
+      (_, i) =>
+        offset + i === count - 1
+          ? { ...f.runs[0] }
+          : { ...f.runs[0], id: 1000 + offset + i, head_sha: miss }
+    );
+    const response = {
+      data: { total_count: count, workflow_runs: rows },
+      headers: {},
+    };
+    mutate(response, page, ++calls);
+    return response;
+  };
+  return f;
+}
+
+for (const n of [99, 100, 101, 251, 500]) {
+  test(
+    'finds the only matching tree at the end of ' + n + ' runs',
+    async () => {
+      await pagedQueue(n).audit();
+    }
+  );
+}
+test('accepts a queue run that finishes between the two listings', async () => {
+  let unfinished = 0;
+  await pagedQueue(99, ({ data }, page, call) => {
+    if (call !== 1) return;
+    unfinished++;
+    Object.assign(data.workflow_runs[98], {
+      status: 'in_progress',
+      conclusion: null,
+    });
+  }).audit();
+  assert.equal(unfinished, 1);
+});
+for (const [reason, n, mutate, diagnostic] of [
+  ['no match', 0, undefined, /ambiguous queue/],
+  ['over limit', 501, undefined, /Incomplete queue/],
+  [
+    'count drift',
+    101,
+    ({ data }, p) => {
+      if (p === 2) data.total_count++;
+    },
+    /Incomplete queue/,
+  ],
+  [
+    'short page',
+    101,
+    ({ data }) => data.workflow_runs.pop(),
+    /Incomplete queue/,
+  ],
+  [
+    'extra page',
+    100,
+    ({ headers }) => {
+      headers.link = '<next>; rel="next"';
+    },
+    /Incomplete queue/,
+  ],
+  [
+    'duplicate ID',
+    101,
+    ({ data }, p) => {
+      if (p === 2) data.workflow_runs[0].id = 1000;
+    },
+    /duplicate run/,
+  ],
+  [
+    'two matches',
+    101,
+    ({ data }, p) => {
+      if (p === 1) data.workflow_runs[0].head_sha = head;
+    },
+    /ambiguous queue/,
+  ],
+  [
+    'same count replacement',
+    101,
+    ({ data }, p, call) => {
+      if (call === 3) data.workflow_runs[0].id = 777;
+    },
+    /listing changed/,
+  ],
+  [
+    'wrong branch',
+    99,
+    ({ data }) => {
+      data.workflow_runs[0].head_branch = 'main';
+    },
+    /Invalid queue branch/,
+  ],
+]) {
+  test('refuses queue pagination: ' + reason, async () => {
+    await assert.rejects(pagedQueue(n, mutate).audit(), diagnostic);
+  });
+}

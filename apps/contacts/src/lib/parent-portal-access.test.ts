@@ -3,14 +3,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   createAdminClient: vi.fn(),
+  extras: true,
 }));
 
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: mocks.createAdminClient,
 }));
 
+vi.mock('./education-extras', () => ({
+  get CONTACTS_EDUCATION_EXTRAS() {
+    return mocks.extras;
+  },
+}));
+
 import {
   canAccessStaffParentPortal,
+  canManageParentPortal,
   EASY_PARENT_PORTAL_PARTNER,
   ENABLE_EDUCATION_SECRET,
   isEasyParentPortalEnabledForWorkspace,
@@ -86,6 +94,38 @@ describe('canAccessStaffParentPortal', () => {
     }
     expect(canAccessStaffParentPortal(undefined)).toBe(false);
     expect(canAccessStaffParentPortal(null)).toBe(false);
+  });
+
+  it('admits staff who email reports, for a kind they can see', () => {
+    const teacher = makePermissions([
+      'send_user_group_report_emails',
+      'view_user_groups_reports',
+    ]);
+    expect(canAccessStaffParentPortal(teacher)).toBe(true);
+    expect(canManageParentPortal(teacher)).toBe(false);
+    expect(
+      canAccessStaffParentPortal(
+        makePermissions([
+          'send_user_group_post_emails',
+          'view_user_groups_posts',
+        ])
+      )
+    ).toBe(true);
+    // Emailing one kind gives no way to another, and seeing is not sending.
+    expect(
+      canAccessStaffParentPortal(
+        makePermissions([
+          'send_user_group_post_emails',
+          'view_user_groups_reports',
+        ])
+      )
+    ).toBe(false);
+    expect(
+      canAccessStaffParentPortal(makePermissions(['view_user_groups_reports']))
+    ).toBe(false);
+    mocks.extras = false;
+    expect(canAccessStaffParentPortal(teacher)).toBe(false);
+    mocks.extras = true;
   });
 });
 

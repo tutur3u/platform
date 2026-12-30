@@ -296,6 +296,7 @@ test('startup, busy deferral, overdue wake, offline and final veto before a heal
     },
   };
   const fake = {
+    quietFor: (seconds: number) => idle >= seconds,
     app: {
       isPackaged: true,
       commandLine: { hasSwitch: () => false },
@@ -306,7 +307,7 @@ test('startup, busy deferral, overdue wake, offline and final veto before a heal
     },
     BaseWindow: { getAllWindows: () => [window.window] },
     powerMonitor: {
-      getSystemIdleTime: () => idle,
+      getSystemIdleTime: () => 0,
       on(_event: string, fn: () => void) {
         resume = fn;
       },
@@ -367,6 +368,8 @@ test('startup, busy deferral, overdue wake, offline and final veto before a heal
   });
 
   const overrides: Record<string, string> = {
+    '../update-activity.ts':
+      'export const activity={quietFor:seconds=>receiverFixture.quietFor(seconds)}',
     electron:
       'export const {app, BaseWindow, powerMonitor, webContents, dialog}=receiverFixture',
     '../../shared/news/entries.ts': "export const CHANNEL='canary'",
@@ -380,8 +383,9 @@ test('startup, busy deferral, overdue wake, offline and final veto before a heal
     './receive.ts':
       'export const {receive}=receiverFixture, source=()=>({}), received=()=>true, cache=()=>null',
     './stage.ts':
-      "export const {slot,stage,verify,preferences,read}=receiverFixture, info=verify, directory=()=>{}, codeHash=()=> 'old'",
-    './helper.ts': 'export const {prepare}=receiverFixture,receipt=null',
+      "export const {slot,stage,verify,preferences,read}=receiverFixture, info=verify, directory=()=>{}, codeHash=()=> 'old', unmarked=async()=>{}, MarkedApp=class extends Error{}",
+    './helper.ts':
+      'export const {prepare}=receiverFixture,receipt=null,STAYED="STAYED"',
   };
   const hooks = registerHooks({
     resolve(specifier, context, next) {
@@ -645,4 +649,25 @@ test('a signed offer must still be the feed tip after verification', async (t) =
   assert.equal(secrets.length, 4);
   assert.ok(secrets.every((bytes) => bytes.every((byte) => byte === 0)));
   assert.deepEqual(readdirSync(root), []);
+});
+
+test('only explicit quit consent schedules an install on exit', async () => {
+  const { choice, selected } =
+    await import('../src/main/private-update/choices.ts');
+  for (const when of ['idle', 'ask', 'quit'] as const) {
+    const prefs = choice({ auto: true, when });
+    assert.equal(selected(switches(prefs)), when);
+    assert.deepEqual(choice({ auto: false, when }), OFF);
+  }
+  const staged = { ...OFF, autoDownload: true, autoStage: true };
+  assert.equal(selected(switches(staged)), null);
+  for (const invalid of [
+    { onQuit: false },
+    { onQuit: true, prompt: true },
+    { onQuit: true, autoDownload: false },
+    { onQuit: true, autoInstall: true },
+    { onQuit: true, unexpected: true },
+  ]) {
+    assert.deepEqual(switches({ ...staged, ...invalid }), OFF);
+  }
 });

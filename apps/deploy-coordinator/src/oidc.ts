@@ -247,6 +247,12 @@ export function authorizeForEnvironment(
     releaseTag !== null &&
     releaseTag.scope === project.id &&
     claims.sha.toLowerCase().startsWith(releaseTag.sha12);
+  // Database writes cannot use a release tag or replay an earlier approval.
+  if (project.id === 'database') {
+    if (claims.ref !== 'refs/heads/main') return 'BAD_REF';
+    if (claims.run_attempt !== '1') return 'BAD_EVENT';
+    if (!/^[0-9a-f]{40}$/.test(claims.sha)) return 'MALFORMED';
+  }
   const mainDispatch =
     !repository &&
     environment === 'production' &&

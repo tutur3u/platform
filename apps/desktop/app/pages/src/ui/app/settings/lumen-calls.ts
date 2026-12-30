@@ -10,8 +10,11 @@ export type LumenProjects = {
     name: string;
     projects: (LumenProject & { isSample: boolean })[];
   }[];
-  opens: string;
+  /** Null: the project that should open is gone. */
+  opens: string | null;
   start: 'first' | 'last' | 'chosen';
+  /** They can surely come back until then. Null: without an end. */
+  deleted: (LumenProject & { workspace: string; until: number | null })[];
 };
 export type LumenDatasets = {
   project: LumenProject;
@@ -55,9 +58,11 @@ export type LumenProfile = {
 type Answer<Value> = { value: Value } | { code: string };
 export async function askLumen<Value>(
   name: string,
-  values: object = {}
+  values: object = {},
+  /** A change may be made although its reply was lost. */
+  onLostReply: 'failed' | 'unknown' = 'failed'
 ): Promise<Answer<Value>> {
-  const answer = await call(name, values);
+  const answer = await call(name, values, onLostReply);
   return answer.ok
     ? (answer.value as Answer<Value>)
     : { code: answer.why === 'unknown' ? 'unknown' : 'failed' };
