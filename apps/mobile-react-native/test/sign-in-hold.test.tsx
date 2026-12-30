@@ -197,6 +197,31 @@ describe('in tasks', () => {
     expect(auth.signOuts).toBe(0);
   });
 
+  test('a form that cannot load its boards leads to the sign-in', async () => {
+    const server = new TasksServer();
+    await start(server);
+    await screen.findByTestId('my-tasks-create');
+    server.rule = ({ path }, next) =>
+      path.includes('/task-boards?') ? refusal() : next();
+    await press('my-tasks-create');
+    expect(await screen.findByTestId('loginScreen')).toBeOnTheScreen();
+  });
+
+  test('a board that cannot load its lists keeps the typed title', async () => {
+    const server = new TasksServer();
+    const { auth } = await start(server);
+    await fireEvent.press(await screen.findByTestId('my-tasks-create'));
+    await screen.findByTestId('task-form-title');
+    await type('task-form-title', 'Write');
+    server.rule = ({ path }, next) =>
+      path.endsWith('/lists') ? refusal() : next();
+    await press('task-form-board');
+    await fireEvent.press(screen.getByRole('radio', { name: 'Home' }));
+    await notice();
+    expect(value('task-form-title')).toBe('Write');
+    expect(auth.signOuts).toBe(0);
+  });
+
   test('a new comment stays, also below the form of its task', async () => {
     const { server, comeBack } = await openTask();
     await type('task-comment-input', 'Almost done');

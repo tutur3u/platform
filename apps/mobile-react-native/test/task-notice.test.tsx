@@ -310,7 +310,6 @@ describe('the app closes the form while a new task is on its way', () => {
     await save();
     await screen.findByText(/could not be assigned/);
     await act(async () => app.auth.emit(null));
-    await signInAgain();
     expect(screen.getByText(/session ended\. /i)).toBeOnTheScreen();
     expect(screen.queryByText(/new task/)).toBeNull();
   });

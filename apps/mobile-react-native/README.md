@@ -94,8 +94,8 @@ there.
 - A page with text that is not saved calls `useHoldSignIn(hasUnsavedText)` from
   `src/connected/shell/signInHold.ts`. An ended session then leaves the page
   open. The shell says that the person has to sign in again, and that the text
-  will be lost. Until then nothing loads by itself. Every page still calls
-  `api.sessionEnded()`, also with such text.
+  will be lost. Until then only a page that opens loads by itself, and only
+  once. Every page still calls `api.sessionEnded()`, also with such text.
 - A page inside a feature that Back should close registers with React Native's
   `BackHandler`. The shell runs the same step for the swipe on iPhone, and hides
   its bars while such a page is open.
