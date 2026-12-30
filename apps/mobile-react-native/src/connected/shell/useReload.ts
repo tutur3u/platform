@@ -14,8 +14,8 @@ export interface ReloadOptions {
 
 /**
  * Keeps a screen up to date with changes made elsewhere. It calls `load` when
- * the screen opens, when the app comes back to the front and once a minute
- * while it is there. `refresh` is for pull to refresh, and `refreshing` is true
+ * the screen opens, when the app comes back from the background and once a
+ * minute while it is in front. `refresh` is for pull to refresh, and `refreshing` is true
  * only for that. Two loads never run at once.
  *
  * `load` handles its own failures and may be another function on every render.
@@ -55,13 +55,21 @@ export function useReload(
       clearInterval(timer);
       if (!onlyOnReturn) timer = setInterval(byItself, RELOAD_EVERY_MS);
     };
-    if (!loaded) byItself();
-    wait();
+    let away = AppState.currentState === 'background';
+    if (!away) {
+      if (!loaded) byItself();
+      wait();
+    }
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
+      if (state === 'background') {
+        away = true;
+        clearInterval(timer);
+      } else if (state === 'active' && away) {
+        // Without `away`, closing the control centre would count as well.
+        away = false;
         byItself();
         wait();
-      } else if (state === 'background') clearInterval(timer);
+      }
     });
     return () => {
       mounted.current = false;

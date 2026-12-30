@@ -24,7 +24,7 @@ async function start(options?: ReloadOptions) {
     ...hook,
     load,
     done: () => act(async () => finish.splice(0).forEach((end) => end())),
-    become: (state: 'active' | 'background') =>
+    become: (state: 'active' | 'background' | 'inactive') =>
       act(async () =>
         calls.slice(earlier).forEach(([, listener]) => listener(state))
       ),
@@ -50,6 +50,7 @@ test('loads on opening, on return and once a minute in front', async () => {
 
 test('two loads never run at once, and a pull waits for the running one', async () => {
   const { load, result, done, become, wait } = await start();
+  await become('background');
   await become('active');
   await wait(RELOAD_EVERY_MS * 2);
   await act(async () => result.current.refresh());
@@ -57,6 +58,29 @@ test('two loads never run at once, and a pull waits for the running one', async 
   expect(result.current.refreshing).toBe(true);
   await done();
   expect(result.current.refreshing).toBe(false);
+});
+
+test('a moment behind a system panel is no return', async () => {
+  const { load, done, become, wait } = await start();
+  await done();
+  await become('inactive');
+  await become('active');
+  expect(load).toHaveBeenCalledTimes(1);
+  await wait(RELOAD_EVERY_MS);
+  expect(load).toHaveBeenCalledTimes(2);
+});
+
+test('a screen that opens in the background waits for the front', async () => {
+  const state = jest.replaceProperty(AppState, 'currentState', 'background');
+  try {
+    const { load, become, wait } = await start();
+    await wait(RELOAD_EVERY_MS * 2);
+    expect(load).not.toHaveBeenCalled();
+    await become('active');
+    expect(load).toHaveBeenCalledTimes(1);
+  } finally {
+    state.restore();
+  }
 });
 
 test('only a pull shows that it loads', async () => {

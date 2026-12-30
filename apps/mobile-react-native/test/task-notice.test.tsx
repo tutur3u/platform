@@ -205,7 +205,11 @@ describe('the notice', () => {
     const listeners = calls.slice(earlier).map(([, listener]) => listener);
     return {
       ...app,
-      comeBack: () => listeners.forEach((listener) => listener('active')),
+      comeBack: () =>
+        listeners.forEach((listener) => {
+          listener('background');
+          listener('active');
+        }),
     };
   }
 
