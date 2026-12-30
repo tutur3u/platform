@@ -17,12 +17,14 @@ const CODE_FOLDERS = [
 const NOT_HARMLESS = [
   // Connected screens that save or delete.
   /^src\/features\/(?:boards|tasks|habits)(?:[./]|$)/iu,
+  // Chooses the due dates of tasks and the days of habits.
+  /^src\/features\/calendar\/CalendarMonthStrip(?:[./]|$)/iu,
   /^src\/features\/workspace(?:[./]|$)/iu,
   /^src\/features\/notifications\/notificationRouting(?:[./]|$)/iu,
   // Makes an address out of a bare host name.
   /^src\/features\/documents\/documentEditHelpers(?:[./]|$)/iu,
   /^src\/ui\/app(?:[./]|$)/iu,
-  /^src\/logic\/(?:auth|workspace|shared)(?:[./]|$)/iu,
+  /^src\/logic\/(?:auth|habits|workspace|shared)(?:[./]|$)/iu,
   /(?:^|\/)__mocks__\//iu,
 ];
 const IMAGE = /^assets\/.+\.(?:png|jpe?g|gif|webp)$/u;
