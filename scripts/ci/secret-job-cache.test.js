@@ -91,17 +91,17 @@ function holdsCredentials(job, workflow = {}) {
 // fails here until someone reads it again and records the new digest.
 const REVIEWED_SNAPSHOT_JOBS = {
   'app-builds-affected.yaml publish-snapshots':
-    'd37462e9d89b92c9aff6cc4532a885d198740149721cb93d681a75b65e23d551',
+    'ec637fed830598b9127bb203f4508a5e16fda16b1aacd051dc176ca1165275a1',
   'turbo-cache-closed-check.yaml verify':
     '96854b547b5a23004b3414d50d421d2158119481ecee8304d6210a5665c79693',
   'turbo-cache-domain-trial.yaml transfer':
-    '495bd9dae0db7813c5f8470dcab4f37c81fed5499da274a69e766ac067881ccb',
+    '02210497eabdabf6a3c0690aba07d0ad1d65c02c9f138737a9a0e1707f1f4b3a',
   'turbo-unit-tests.yaml publish-snapshots':
-    '2f425746111a52ee8662ef901461e48fa9cb6df4f27fbdbada33c53866dcc6fa',
+    'a03d88c3609a3459cdb9205fa8a4078fcfb89344e9f281c8664407da189c5b57',
   'type-check.yaml mirror-snapshots':
-    'f781039c68f5738c31f6366a10995ce3f45c5d7d4ee9b5a57396a7b3612ada39',
+    '5e15afe1ed54ff9bcfa03453e3abcf0b73ce10edb74e53487b99e5c11a5eeb38',
   'type-check.yaml publish-snapshots':
-    '1e7025dbc0ba70a8b033aa07ad533b1976f4f699130b4682004f4e4f8d041593',
+    '45ef6b071903f3af6a1e9181fcb36787850cb39f98762a6d28e6db1b99dee5f1',
 };
 
 const sorted = (value) =>
