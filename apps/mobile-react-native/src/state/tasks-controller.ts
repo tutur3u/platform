@@ -281,7 +281,8 @@ export class TasksController extends Store<TasksState> {
         personal: selected.personal && !isSystemWorkspace(selected),
         taskId: task?.id ?? null,
       },
-      () => this.closeForm()
+      () => this.closeForm(),
+      this.onSessionEnded
     );
     this.closeForm();
     this.dismissNotice();

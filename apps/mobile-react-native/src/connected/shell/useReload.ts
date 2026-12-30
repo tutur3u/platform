@@ -21,7 +21,7 @@ export interface ReloadOptions {
  * the screen opens, when the app comes back from the background and once a
  * minute while it is in front. `refresh` is for pull to refresh, and `refreshing` is true
  * only for that. Two loads never run at once. After the server refused the
- * session, nothing loads by itself.
+ * session, only a screen that opens loads by itself, and only once.
  *
  * `load` handles its own failures and may be another function on every render.
  * It must not touch text that is being typed: keep that apart from what the
@@ -32,14 +32,16 @@ export function useReload(
   { onlyOnReturn = false, loaded = false, paused = false }: ReloadOptions = {}
 ): { readonly refreshing: boolean; readonly refresh: () => void } {
   const { refused } = useContext(SignInHoldContext);
-  const now = { load, paused: paused || refused, onlyOnReturn };
+  const now = { load, paused, refused, onlyOnReturn };
   const latest = useRef(now);
   latest.current = now;
   const running = useRef<Promise<void> | null>(null);
+  const started = useRef(loaded);
   const mounted = useRef(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const run = useCallback((): Promise<void> => {
+    started.current = true;
     running.current ??= latest.current
       .load()
       .then(
@@ -56,7 +58,8 @@ export function useReload(
     mounted.current = true;
     let timer: ReturnType<typeof setInterval> | undefined;
     const byItself = () => {
-      if (!latest.current.paused) void run();
+      const { paused: waits, refused: over } = latest.current;
+      if (!waits && !(over && started.current)) void run();
     };
     const wait = () => {
       clearInterval(timer);

@@ -111,7 +111,8 @@ export class TaskFormController extends Store<TaskFormState> {
   constructor(
     private readonly service: TaskService,
     private readonly target: TaskFormTarget,
-    private readonly onSaved: () => void
+    private readonly onSaved: () => void,
+    private readonly onSessionEnded: () => void
   ) {
     super({
       mode: target.taskId ? 'edit' : 'create',
@@ -284,7 +285,11 @@ export class TaskFormController extends Store<TaskFormState> {
       this.patch({ saving: false });
       if (saved) this.onSaved();
     } catch (error) {
-      this.patch({ saving: false, failure: errorOf(error) });
+      const failure = errorOf(error);
+      this.patch({ saving: false, failure });
+      if (failure === 'signInAgain' && !this.signal.aborted) {
+        this.onSessionEnded();
+      }
     }
   };
 

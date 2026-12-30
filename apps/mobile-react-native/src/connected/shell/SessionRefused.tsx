@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { AccessibilityInfo } from 'react-native';
 import { type Edge, SafeAreaView } from 'react-native-safe-area-context';
 import { getMessages, type Locale } from '../../l10n';
 import { Banner, Dialog, useTheme } from '../../ui';
@@ -19,6 +20,10 @@ export function SessionRefused({
   const theme = useTheme();
   const m = getMessages(locale);
   const [asking, setAsking] = useState(false);
+  const spoken = m.connectedSessionEnded;
+  useEffect(() => {
+    AccessibilityInfo.announceForAccessibility(spoken);
+  }, [spoken]);
   return (
     <SafeAreaView
       edges={atTop ? ['top', ...sides] : sides}

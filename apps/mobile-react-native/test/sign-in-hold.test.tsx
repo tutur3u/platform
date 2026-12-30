@@ -1,11 +1,11 @@
 // An ended session while a page has unsaved text, in the whole app.
 // Synthetic fixtures only. No real people, accounts or tasks.
-import { act, fireEvent, screen } from '@testing-library/react-native';
-import { AppState } from 'react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { AccessibilityInfo, AppState } from 'react-native';
 import { goBack } from '../src/connected/shell/backSteps';
 import { AccountServer } from './account-settings-server';
 import { FakeAuth, json, renderApp } from './fakes';
-import { ME, TasksServer } from './tasks-server';
+import { ME, refuse, TasksServer } from './tasks-server';
 
 const press = (id: string) => fireEvent.press(screen.getByTestId(id));
 const type = (id: string, text: string) =>
@@ -53,6 +53,8 @@ async function refusedProfile() {
 }
 
 test('typed text stays, and nothing loads by itself any more', async () => {
+  const spoken = jest.mocked(AccessibilityInfo.announceForAccessibility);
+  spoken.mockClear();
   const { auth, server, comeBack } = await refusedProfile();
   expect(value('profile-displayName')).toBe('Rob');
   expect(auth.signOuts).toBe(0);
@@ -60,6 +62,7 @@ test('typed text stays, and nothing loads by itself any more', async () => {
   await comeBack();
   await comeBack();
   expect(server.requests).toHaveLength(length);
+  expect(spoken).toHaveBeenCalledTimes(1);
 });
 
 test('the person is told that the text will be lost, and decides', async () => {
@@ -95,7 +98,9 @@ test.each([true, false])(
       expect(await screen.findByTestId('loginScreen')).toBeOnTheScreen();
       expect(server.requests).toHaveLength(length + 1);
     } else {
-      expect(screen.queryByTestId('session-refused')).toBeNull();
+      await waitFor(() =>
+        expect(screen.queryByTestId('session-refused')).toBeNull()
+      );
       expect(value('profile-displayName')).toBe('Robin');
     }
   }
@@ -121,6 +126,18 @@ test('a session the phone could not renew keeps the text as well', async () => {
   const { length } = server.requests;
   await comeBack();
   expect(server.requests).toHaveLength(length);
+});
+
+test('a session that could be renewed after all is used again', async () => {
+  const { auth, server, comeBack } = await refusedProfile();
+  server.rule = null;
+  await act(async () => auth.emit(auth.currentUser));
+  expect(screen.queryByTestId('session-refused')).toBeNull();
+  expect(value('profile-displayName')).toBe('Rob');
+  expect(auth.signOuts).toBe(0);
+  const { length } = server.requests;
+  await comeBack();
+  expect(server.requests.length).toBeGreaterThan(length);
 });
 
 test('signing out does not wait for typed text', async () => {
@@ -163,6 +180,21 @@ describe('in tasks', () => {
     await comeBack();
     await notice();
     expect(value('task-form-title')).toBe('Write');
+  });
+
+  test('a refused save of the form asks to sign in at once', async () => {
+    const server = new TasksServer();
+    server.add('t-1');
+    const { auth } = await start(server);
+    await fireEvent.press(await screen.findByTestId('my-task-card-t-1'));
+    await fireEvent.press(await screen.findByTestId('task-detail-edit'));
+    await screen.findByTestId('task-form-title');
+    await type('task-form-title', 'Write');
+    server.rule = refuse('PUT', 401);
+    await press('task-form-save');
+    await notice();
+    expect(value('task-form-title')).toBe('Write');
+    expect(auth.signOuts).toBe(0);
   });
 
   test('a new comment stays, also below the form of its task', async () => {
