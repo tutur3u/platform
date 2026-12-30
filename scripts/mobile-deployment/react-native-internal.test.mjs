@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { inspect } from 'node:util';
 import {
   publishAndroid,
   publishIos,
@@ -245,4 +246,305 @@ test('TestFlight requires internal-only, matching build, ready state and a confi
     /stale/
   );
   assert.deepEqual(stale.calls, ['upload', 'read']);
+});
+
+const automaticNumber = '1000047';
+const automaticVersion = '0.27.65';
+const automatic = { groupId, testers: 2 };
+const group = (attributes = {}, id = groupId) => ({
+  id,
+  attributes: {
+    isInternalGroup: true,
+    hasAccessToAllBuilds: true,
+    ...attributes,
+  },
+});
+const testers = (count) =>
+  Array.from({ length: count }, (_, id) => ({ id: `tester-${id}` }));
+
+/**
+ * App Store Connect with one automatic group. `at` changes the answers from the
+ * given reading of the groups on, `listed` is what the build shows as attached.
+ */
+function appStore({
+  groups = [group()],
+  people = testers(2),
+  listed = [],
+  state = 'IN_BETA_TESTING',
+  at,
+  uploadError,
+  present = false,
+} = {}) {
+  const calls = [];
+  let uploaded = present;
+  let readings = 0;
+  const now = () => (at && readings >= at.reading ? at : {});
+  const apple = async (path, options) => {
+    assert.equal(options, undefined, 'An automatic group is never written to');
+    if (path.startsWith('/v1/apps/app/betaGroups?')) {
+      readings++;
+      return { data: now().groups ?? groups };
+    }
+    if (path.includes('/betaTesters?')) {
+      assert.match(path, /fields\[betaTesters\]=inviteType&/);
+      return { data: now().people ?? people };
+    }
+    if (path === '/v1/builds/build?include=betaGroups')
+      return { data: { relationships: { betaGroups: { data: listed } } } };
+    assert(path.startsWith('/v1/builds?'), path);
+    const query = new URL(path, 'https://store.invalid').searchParams;
+    if (!uploaded || !query.has('filter[version]')) return { data: [] };
+    assert.equal(query.get('filter[version]'), automaticNumber);
+    return {
+      data: [
+        {
+          id: 'build',
+          attributes: {
+            version: automaticNumber,
+            processingState: 'VALID',
+            expired: false,
+            buildAudienceType: 'INTERNAL_ONLY',
+          },
+          relationships: {
+            buildBetaDetail: { data: { id: 'detail' } },
+            preReleaseVersion: { data: { id: 'version' } },
+          },
+        },
+      ],
+      included: [
+        {
+          id: 'detail',
+          type: 'buildBetaDetails',
+          attributes: { internalBuildState: state },
+        },
+        {
+          id: 'version',
+          type: 'preReleaseVersions',
+          attributes: { version: automaticVersion },
+        },
+      ],
+    };
+  };
+  return {
+    calls,
+    options: {
+      apple,
+      appId: 'app',
+      groupId,
+      number: automaticNumber,
+      automatic,
+      resume: true,
+      pause: async () => {},
+      recheck: () => {},
+      upload: async () => {
+        calls.push('upload');
+        if (uploadError) throw uploadError;
+        uploaded = true;
+      },
+    },
+  };
+}
+
+function useBuildName(t, name) {
+  const old = process.env.MOBILE_BUILD_NAME;
+  t.after(() => {
+    if (old === undefined) delete process.env.MOBILE_BUILD_NAME;
+    else process.env.MOBILE_BUILD_NAME = old;
+  });
+  process.env.MOBILE_BUILD_NAME = name;
+}
+
+test('the approved automatic group gets the build from the upload alone', async (t) => {
+  useBuildName(t, automaticVersion);
+  for (const [name, listed] of [
+    ['Apple lists the group on the build', [{ id: groupId }]],
+    ['Apple does not list the group on the build', []],
+  ]) {
+    const store = appStore({ listed });
+    assert.equal(await publishIos(store.options), 'uploaded', name);
+    assert.deepEqual(store.calls, ['upload'], name);
+  }
+  const rerun = appStore({ present: true });
+  assert.equal(await publishIos(rerun.options), 'already-present');
+  assert.deepEqual(rerun.calls, []);
+});
+
+test('nothing is uploaded to an audience that was not approved', async (t) => {
+  useBuildName(t, automaticVersion);
+  const other = 'bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee';
+  const external = group({ isInternalGroup: false }, other);
+  for (const [name, setup = {}, change = {}] of [
+    ['no approval for an automatic group', {}, { automatic: undefined }],
+    ['another ID', { groups: [group({}, other)] }, { groupId: other }],
+    ['no group', { groups: [] }],
+    ['no answer about the groups'],
+    ['external', { groups: [group({ isInternalGroup: false })] }],
+    ['unknown type', { groups: [group({ isInternalGroup: undefined })] }],
+    [
+      'no longer automatic',
+      { groups: [group({ hasAccessToAllBuilds: false })] },
+    ],
+    [
+      'unknown access',
+      { groups: [group({ hasAccessToAllBuilds: undefined })] },
+    ],
+    ['access as text', { groups: [group({ hasAccessToAllBuilds: 'true' })] }],
+    ['second automatic group', { groups: [group(), group({}, other)] }],
+    [
+      'second internal group',
+      { groups: [group(), group({ hasAccessToAllBuilds: false }, other)] },
+    ],
+    [
+      'other group of unknown type',
+      { groups: [group(), group({ isInternalGroup: undefined }, other)] },
+    ],
+    ['three testers', { people: testers(3) }],
+    ['one tester', { people: testers(1) }],
+    ['no testers', { people: [] }],
+  ]) {
+    const store = appStore(setup);
+    if (name === 'no answer about the groups') {
+      const { apple } = store.options;
+      store.options.apple = async (path) =>
+        path.includes('/betaGroups?') ? {} : apple(path);
+    }
+    await assert.rejects(
+      publishIos({ ...store.options, ...change }),
+      { name: 'AssertionError' },
+      name
+    );
+    assert.deepEqual(store.calls, [], name);
+  }
+  const store = appStore({ groups: [group(), external] });
+  assert.equal(await publishIos(store.options), 'uploaded');
+});
+
+test('an incomplete list from Apple stops the run', async (t) => {
+  useBuildName(t, automaticVersion);
+  const next = 'https://api.appstoreconnect.apple.com/v1/next';
+  for (const list of ['/betaGroups?', '/betaTesters?'])
+    for (const [name, first, second] of [
+      ['a second page without data', { links: { next } }, {}],
+      ['another total', { meta: { paging: { total: 3 } } }],
+      ['no data', { data: undefined }],
+      ['a repeated entry', { links: { next } }, 'repeat'],
+    ]) {
+      const store = appStore();
+      const { apple } = store.options;
+      let page;
+      store.options.apple = async (path, options) => {
+        if (path === '/v1/next') return second === 'repeat' ? page : second;
+        page = await apple(path, options);
+        return path.includes(list) ? { ...page, ...first } : page;
+      };
+      await assert.rejects(
+        publishIos(store.options),
+        /incomplete list/,
+        `${list} ${name}`
+      );
+      assert.deepEqual(store.calls, [], name);
+    }
+});
+
+test('no error names a group or tester ID', async (t) => {
+  useBuildName(t, automaticVersion);
+  const other = 'bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee';
+  const failing = appStore();
+  const { apple } = failing.options;
+  failing.options.apple = async (path, options) => {
+    if (path.includes('/betaTesters?')) throw Error(`failed (503, ${path})`);
+    return apple(path, options);
+  };
+  const wrong = appStore({ groups: [group({}, other)] });
+  const swapped = appStore({
+    at: { reading: 2, people: [{ id: 'tester-0' }, { id: 'new' }] },
+  });
+  for (const options of [
+    failing.options,
+    { ...wrong.options, groupId: other },
+    swapped.options,
+  ])
+    await assert.rejects(publishIos(options), (error) => {
+      assert.doesNotMatch(inspect(error), /-cccc-dddd-|tester-0/);
+      return true;
+    });
+});
+
+test('a rerun for a build that is present warns about a changed audience', async (t) => {
+  useBuildName(t, automaticVersion);
+  const store = appStore({ present: true, people: testers(3) });
+  await assert.rejects(
+    publishIos(store.options),
+    /^Error: Testers may already/
+  );
+  assert.deepEqual(store.calls, []);
+});
+
+test('the audience is read again directly before the upload', async (t) => {
+  useBuildName(t, automaticVersion);
+  const other = 'bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee';
+  for (const [name, change] of [
+    ['a third tester', { people: testers(3) }],
+    ['a swapped tester', { people: [{ id: 'tester-0' }, { id: 'new' }] }],
+    ['the setting', { groups: [group({ hasAccessToAllBuilds: false })] }],
+    ['a new automatic group', { groups: [group(), group({}, other)] }],
+    ['the group is gone', { groups: [] }],
+  ]) {
+    const store = appStore({ at: { reading: 2, ...change } });
+    await assert.rejects(
+      publishIos(store.options),
+      { name: 'AssertionError' },
+      name
+    );
+    assert.deepEqual(store.calls, [], name);
+  }
+});
+
+test('an unclear state after the upload fails and warns against another run', async (t) => {
+  useBuildName(t, automaticVersion);
+  const other = 'bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee';
+  for (const [name, setup, reason] of [
+    [
+      'another group on the build',
+      { listed: [{ id: groupId }, { id: other }] },
+      /Unexpected recipient group/,
+    ],
+    [
+      'only another group on the build',
+      { listed: [{ id: other }] },
+      /Unexpected recipient group/,
+    ],
+    ['no answer about the build', { listed: null }, /Missing TestFlight group/],
+    [
+      'a third tester',
+      { at: { reading: 3, people: testers(3) } },
+      /number of testers/,
+    ],
+    [
+      'never ready',
+      { state: 'READY_FOR_BETA_TESTING' },
+      /could not be verified/,
+    ],
+    [
+      'an upload without an answer',
+      { uploadError: Error('timed out') },
+      /timed out/,
+    ],
+  ]) {
+    const store = appStore(setup);
+    await assert.rejects(
+      publishIos(store.options),
+      (error) => {
+        assert.match(
+          error.message,
+          /^Testers may already have build 1000047\. Read TestFlight before/,
+          name
+        );
+        assert.match(error.message, reason, name);
+        return true;
+      },
+      name
+    );
+    assert.deepEqual(store.calls, ['upload'], name);
+  }
 });

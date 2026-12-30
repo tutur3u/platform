@@ -218,6 +218,11 @@ test('a delivery sends the checked file and stops for a newer Flutter build', as
   const calls = [];
   const note = (name, value) => async (options) => {
     calls.push(name);
+    if (name === 'publishIos')
+      assert.deepEqual(options.automatic, {
+        groupId: '490a5c7f-33f7-43c7-b10c-de5c94689c0a',
+        testers: 2,
+      });
     if (name.startsWith('publish')) assert.equal(options.number, '1000046');
     return value;
   };
@@ -271,6 +276,53 @@ test('a delivery sends the checked file and stops for a newer Flutter build', as
     /newer build/
   );
   assert.deepEqual(calls, []);
+});
+
+test('a group with the right name but another ID receives nothing', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'mobile-rn-group-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'signed');
+  writeFileSync(file, 'signed');
+  let uploads = 0;
+  await assert.rejects(
+    deliver(
+      {
+        ...env,
+        MOBILE_RN_SIGNED_SHA256: createHash('sha256')
+          .update('signed')
+          .digest('hex'),
+        TESTFLIGHT_INTERNAL_GROUP_NAME: 'Internal',
+      },
+      file,
+      {
+        recheckSource() {},
+        assertNewestIosBuild: async () => {},
+        publishIos,
+        uploadIpa: () => uploads++,
+        connectApple: async () => ({
+          appId: 'app',
+          apple: async (path) => ({
+            data: path.startsWith('/v1/builds?')
+              ? []
+              : path.includes('/betaTesters?')
+                ? [{ id: '1' }, { id: '2' }]
+                : [
+                    {
+                      id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+                      attributes: {
+                        name: 'Internal',
+                        isInternalGroup: true,
+                        hasAccessToAllBuilds: true,
+                      },
+                    },
+                  ],
+          }),
+        }),
+      }
+    ),
+    /not the approved TestFlight group/
+  );
+  assert.equal(uploads, 0);
 });
 
 test('the receipt says what happened and never claims an unconfirmed upload', () => {
