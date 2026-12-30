@@ -6,6 +6,11 @@ export const RELOAD_EVERY_MS = 60_000;
 export interface ReloadOptions {
   /** Only when it opens and comes back to the front, not every minute. */
   readonly onlyOnReturn?: boolean;
+  /**
+   * For what costs a lot to load: true while a return to the front needs no
+   * load yet.
+   */
+  readonly fresh?: () => boolean;
   /** True where opening the screen has already loaded it. */
   readonly loaded?: boolean;
   /** No reload by itself, for instance while a form is open over the list. */
@@ -24,10 +29,15 @@ export interface ReloadOptions {
  */
 export function useReload(
   load: () => Promise<unknown>,
-  { onlyOnReturn = false, loaded = false, paused = false }: ReloadOptions = {}
+  {
+    onlyOnReturn = false,
+    fresh,
+    loaded = false,
+    paused = false,
+  }: ReloadOptions = {}
 ): { readonly refreshing: boolean; readonly refresh: () => void } {
-  const latest = useRef({ load, paused });
-  latest.current = { load, paused };
+  const latest = useRef({ load, fresh, paused });
+  latest.current = { load, fresh, paused };
   const running = useRef<Promise<void> | null>(null);
   const mounted = useRef(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -67,7 +77,7 @@ export function useReload(
       } else if (state === 'active' && away) {
         // Without `away`, closing the control centre would count as well.
         away = false;
-        byItself();
+        if (!latest.current.fresh?.()) byItself();
         wait();
       }
     });

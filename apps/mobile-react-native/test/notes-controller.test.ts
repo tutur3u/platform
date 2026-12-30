@@ -89,6 +89,23 @@ test('a note without a date is no reason to refuse the list', async () => {
   expect(ids(notes)).toEqual(['b', 'a']);
 });
 
+test('is fresh for a minute after a load, and not after a failed one', async () => {
+  const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
+  const server = new NotesServer();
+  const notes = open(server);
+  expect(notes.isFresh()).toBe(false);
+  await notes.refresh();
+  now.mockReturnValue(1_059_999);
+  expect(notes.isFresh()).toBe(true);
+  now.mockReturnValue(1_060_000);
+  expect(notes.isFresh()).toBe(false);
+  await notes.refresh();
+  server.rule = () => json({}, 503);
+  await notes.refresh();
+  expect(notes.isFresh()).toBe(false);
+  now.mockRestore();
+});
+
 test('one half that fails leaves what was there', async () => {
   const server = new NotesServer();
   server.note('a');

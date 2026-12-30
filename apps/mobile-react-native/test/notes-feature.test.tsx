@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Linking } from 'react-native';
+import { AppState, Linking } from 'react-native';
 import { NotesFeature } from '../src/connected/notes/NotesFeature';
 import { goBack } from '../src/connected/shell/backSteps';
 import type { Locale } from '../src/l10n';
@@ -165,6 +165,31 @@ test('a note that was deleted elsewhere says so', async () => {
   });
   expect(await screen.findByText('This note was deleted.')).toBeTruthy();
   expect(screen.queryByText('Text of a')).toBeNull();
+});
+
+test('reads all notes again only when that is worth it', async () => {
+  const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
+  const { calls } = jest.mocked(AppState.addEventListener).mock;
+  const earlier = calls.length;
+  const server = new NotesServer();
+  server.note('a');
+  await render(page(server));
+  await screen.findByText('Note a');
+  // The inbox and the archive.
+  expect(server.urls).toHaveLength(2);
+  const comeBack = () =>
+    act(async () =>
+      calls.slice(earlier).forEach(([, listener]) => {
+        listener('background');
+        listener('active');
+      })
+    );
+  await comeBack();
+  expect(server.urls).toHaveLength(2);
+  now.mockReturnValue(1_060_000);
+  await comeBack();
+  expect(server.urls).toHaveLength(4);
+  now.mockRestore();
 });
 
 test('a failed load offers to try again and is not an empty list', async () => {

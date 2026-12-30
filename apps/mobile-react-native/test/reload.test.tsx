@@ -48,6 +48,24 @@ test('loads on opening, on return and once a minute in front', async () => {
   expect(load).toHaveBeenCalledTimes(3);
 });
 
+test('what costs a lot loads only on a return after it got old', async () => {
+  let fresh = true;
+  const { load, done, become, wait } = await start({
+    onlyOnReturn: true,
+    fresh: () => fresh,
+  });
+  expect(load).toHaveBeenCalledTimes(1);
+  await done();
+  await wait(RELOAD_EVERY_MS * 5);
+  await become('background');
+  await become('active');
+  expect(load).toHaveBeenCalledTimes(1);
+  fresh = false;
+  await become('background');
+  await become('active');
+  expect(load).toHaveBeenCalledTimes(2);
+});
+
 test('two loads never run at once, and a pull waits for the running one', async () => {
   const { load, result, done, become, wait } = await start();
   await become('background');

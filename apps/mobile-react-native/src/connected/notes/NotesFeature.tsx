@@ -60,7 +60,10 @@ export function NotesFeature({
     controller.start();
     return controller.dispose;
   }, [controller]);
-  const { refreshing, refresh } = useReload(controller.refresh);
+  const { refreshing, refresh } = useReload(controller.refresh, {
+    onlyOnReturn: true,
+    fresh: controller.isFresh,
+  });
 
   const isOpen = openId !== null;
   useEffect(() => {

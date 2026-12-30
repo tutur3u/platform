@@ -14,10 +14,13 @@ export interface NotesState {
   readonly openId: string | null;
 }
 
+const FRESH_MS = 60_000;
+
 /** One person's notes in one workspace. */
 export class NotesController extends Store<NotesState> {
   private life = new AbortController();
   private run = new AbortController();
+  private readAt = -Infinity;
 
   constructor(
     private readonly workspaceId: string,
@@ -42,6 +45,9 @@ export class NotesController extends Store<NotesState> {
 
   readonly closeNote = (): void => this.patch({ openId: null });
 
+  /** Reading all notes again so soon would show little new. */
+  readonly isFresh = (): boolean => Date.now() - this.readAt < FRESH_MS;
+
   /** The server has no route for one note, so this reads all of them. */
   readonly refresh = async (): Promise<void> => {
     if (this.life.signal.aborted) return;
@@ -53,6 +59,7 @@ export class NotesController extends Store<NotesState> {
         this.api.list(this.workspaceId, archived, run.signal);
       const [inbox, archive] = await Promise.all([read(false), read(true)]);
       if (run.signal.aborted) return;
+      this.readAt = Date.now();
       this.patch({
         load: 'ready',
         failure: null,
@@ -61,6 +68,7 @@ export class NotesController extends Store<NotesState> {
     } catch (error) {
       const failure = requestFailureOf(error, run.signal);
       run.abort();
+      this.readAt = -Infinity;
       if (failure === 'stopped') return;
       this.patch({
         load: 'failed',

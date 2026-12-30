@@ -85,7 +85,8 @@ there.
 - `useReload` from `src/connected/shell/useReload.ts` shows changes made
   elsewhere: it loads when the screen opens, when the app comes back to the
   front, once a minute while it is there, and on pull to refresh. Text that is
-  being typed is kept apart from what is loaded.
+  being typed is kept apart from what is loaded. `onlyOnReturn` and `fresh` keep a
+  feature that loads a lot, such as notes, from loading every minute.
 - A page inside a feature that Back should close registers with React Native's
   `BackHandler`. The shell runs the same step for the swipe on iPhone, and hides
   its bars while such a page is open.
