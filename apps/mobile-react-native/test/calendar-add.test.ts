@@ -85,6 +85,7 @@ test.each<[string, FakeResponse | 'none']>([
   ['another status', json({}, 500)],
   ['a missing route', json({}, 404)],
   ['a page instead of an answer', { status: 200, body: '<html>' }],
+  ['a page that refuses', { status: 403, body: '<html>' }],
   ['an answer without the event', json({ event: null })],
 ])(
   '%s is not confirmed, and is never sent again by itself',

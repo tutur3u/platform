@@ -199,5 +199,5 @@ export const enCalendar = {
   calendarAddNotKept:
     'This phone could not keep a copy of the event, so nothing was sent. Try again.',
   calendarAddMaybeMissing:
-    'An event may not have been added. Look in Google Calendar.',
+    'An event may not have been added. Look in Google Calendar. Its text has been deleted from this phone.',
 } as const;

@@ -197,6 +197,21 @@ test('Back asks before typed text is lost', async () => {
   expect(await screen.findByText('No upcoming events')).toBeOnTheScreen();
 });
 
+test('the note about an event that ended says that its text is deleted', async () => {
+  const server = await show();
+  server.rule = ({ method }) => (method === 'POST' ? json({}, 500) : null);
+  await press('calendar-agenda-create');
+  await fireEvent.changeText(screen.getByTestId('event-form-title'), 'Review');
+  await press('event-form-save');
+  await screen.findByTestId('event-add-change');
+  server.rule = ({ part }) =>
+    part === 'google-events' ? json({ error: 'text' }, 403) : null;
+  await press('event-add-again');
+  expect(await screen.findByTestId('event-add-notice')).toHaveTextContent(
+    /An event may not have been added\. Look in Google Calendar\. Its text has been deleted from this phone\./u
+  );
+});
+
 test('the form speaks Vietnamese', async () => {
   await show({ locale: 'vi' });
   await press('calendar-agenda-create');

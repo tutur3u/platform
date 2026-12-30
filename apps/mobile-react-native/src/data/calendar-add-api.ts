@@ -190,7 +190,8 @@ function calendarsOf(body: JsonRecord | null): GoogleCalendar[] {
 
 /** Whatever is not known for certain is unconfirmed. */
 function addAnswerOf(answer: RawResponse): AddAnswer {
-  const body = parseBody(answer.body) ?? {};
+  const json = parseBody(answer.body);
+  const body = json ?? {};
   if (answer.status === 200) {
     const event = savedEventOf(body.event);
     return event
@@ -209,8 +210,10 @@ function addAnswerOf(answer: RawResponse): AddAnswer {
   if ([401, 403, 429].includes(answer.status)) {
     const failure = failureOf(answer);
     switch (failure) {
-      case 'signInAgain':
       case 'forbidden':
+        // A page is not the server's own answer.
+        return json ? refused(failure) : { kind: 'unconfirmed' };
+      case 'signInAgain':
       case 'rateLimited':
         return refused(failure);
       default:
