@@ -260,9 +260,13 @@ jobs:
               const runs = [];
               for (const file of workflows) {
                 const rows = await queueRuns(file, branches, since);
-                const matching = [];
-                for (const row of rows) {
-                  if (branches.has(row.head_branch) && await matches(row.head_sha)) matching.push(row);
+                // A PR queued twice on one base leaves runs with equal trees. Main
+                // keeps the commit of the attempt that landed, so its runs win.
+                const matching = rows.filter(row => row.head_sha === landed.sha);
+                if (!matching.length) {
+                  for (const row of rows) {
+                    if (branches.has(row.head_branch) && await matches(row.head_sha)) matching.push(row);
+                  }
                 }
                 const run = one(matching, 'Missing or ambiguous queue run for ' + file);
                 requireProof(run.event === 'merge_group' && run.repository.full_name === full &&
