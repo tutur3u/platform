@@ -14,12 +14,20 @@ export const PATCH = withSessionAuth(
       const body = await req.json();
       const { full_name } = PatchFullNameSchema.parse(body);
 
-      const { error } = await supabase
+      // Auth creates this row for every account, and row security lets people
+      // update their own row but not insert one, so an upsert is refused.
+      const { data, error } = await supabase
         .from('user_private_details')
-        .upsert({ user_id: user.id, full_name }, { onConflict: 'user_id' });
+        .update({ full_name })
+        .eq('user_id', user.id)
+        .select('user_id')
+        .maybeSingle();
 
-      if (error) {
-        console.error('Error updating full name:', error);
+      if (error || !data) {
+        console.error(
+          'Error updating full name:',
+          error ?? 'the account has no private details row'
+        );
         return NextResponse.json(
           { message: 'Error updating full name' },
           { status: 500 }
