@@ -1,0 +1,167 @@
+name: Signed Canary update
+run-name: Signed Canary update
+
+# Replaces an older signed Canary by a newer one on a Mac that never had it, with
+# made-up entries. By hand only, and never a second start. The environment
+# canary-signature-check is limited to main and holds the key and the addresses.
+# This log and these inputs are public.
+on:
+  workflow_dispatch:
+    inputs:
+      main_sha:
+        description: Reviewed commit of main that this runs from
+        required: true
+        type: string
+      before_commit:
+        description: Full SHA that the older app was built from
+        required: true
+        type: string
+      before_build:
+        description: Build number of the older app
+        required: true
+        type: string
+      before_cipher_sha256:
+        description: SHA-256 of the older encrypted archive
+        required: true
+        type: string
+      before_zip_sha256:
+        description: SHA-256 of the older archive after it is opened
+        required: true
+        type: string
+      after_commit:
+        description: Full SHA that the newer app was built from
+        required: true
+        type: string
+      after_build:
+        description: Build number of the newer app
+        required: true
+        type: string
+      after_cipher_sha256:
+        description: SHA-256 of the newer encrypted archive
+        required: true
+        type: string
+      after_zip_sha256:
+        description: SHA-256 of the newer archive after it is opened
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-canary-update-use
+  cancel-in-progress: false
+
+jobs:
+  use:
+    name: ${{ matrix.part }}
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && github.sha == inputs.main_sha
+    runs-on: macos-26
+    timeout-minutes: 25
+    environment: canary-signature-check
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [update, control]
+    outputs:
+      update: ${{ steps.word.outputs.update }}
+      control: ${{ steps.word.outputs.control }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Get the pinned age
+        run: node scripts/desktop-canary/ci-transport.mjs tool
+      - name: Build the helper that reads and presses
+        run: node scripts/desktop-canary/signed-use/open.mjs hands
+      - name: Get the older encrypted archive
+        env:
+          CANARY_CHECK_BEFORE_URL: ${{ secrets.CANARY_CHECK_BEFORE_URL }}
+          BEFORE_CIPHER_SHA256: ${{ inputs.before_cipher_sha256 }}
+        run: node scripts/desktop-canary-update/open.mjs fetch before
+      - name: Get the newer encrypted archive
+        env:
+          CANARY_CHECK_APP_URL: ${{ secrets.CANARY_CHECK_APP_URL }}
+          AFTER_CIPHER_SHA256: ${{ inputs.after_cipher_sha256 }}
+        run: node scripts/desktop-canary-update/open.mjs fetch after
+      # The only step with the key. It starts age and nothing else.
+      - name: Open the archives
+        env:
+          CANARY_CHECK_AGE_KEY: ${{ secrets.CANARY_CHECK_AGE_KEY }}
+        run: node scripts/desktop-canary-update/open.mjs open
+      - name: Check signatures, builds and commits
+        env:
+          BEFORE_ZIP_SHA256: ${{ inputs.before_zip_sha256 }}
+          BEFORE_BUILD: ${{ inputs.before_build }}
+          BEFORE_COMMIT: ${{ inputs.before_commit }}
+          AFTER_ZIP_SHA256: ${{ inputs.after_zip_sha256 }}
+          AFTER_BUILD: ${{ inputs.after_build }}
+          AFTER_COMMIT: ${{ inputs.after_commit }}
+        run: node scripts/desktop-canary-update/open.mjs check
+      - name: Update
+        id: use
+        timeout-minutes: 15
+        env:
+          PART: ${{ matrix.part }}
+        run: node scripts/desktop-canary-update/update.mjs "$PART"
+      - name: Network is there
+        id: network
+        if: always()
+        timeout-minutes: 3
+        run: node scripts/desktop-canary/signed-use/end.mjs network
+      - name: Lock the pictures
+        id: seal
+        if: always() && steps.network.outcome == 'success'
+        run: node scripts/desktop-canary/signed-use/end.mjs seal
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.seal.outcome == 'success'
+        with:
+          name: canary-update-${{ matrix.part }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/signed-use.tar.age
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Remove the apps, the data, the archives and the keychain
+        id: gone
+        if: always()
+        run: node scripts/desktop-canary/signed-use/end.mjs remove
+      - name: Result
+        id: word
+        if: always()
+        env:
+          PART: ${{ matrix.part }}
+          USED: ${{ steps.use.outcome }}
+          NETWORK: ${{ steps.network.outcome }}
+          SEALED: ${{ steps.seal.outcome }}
+          GONE: ${{ steps.gone.outcome }}
+        run: node scripts/desktop-canary-update/verdict.mjs job "$PART"
+
+  verdict:
+    name: Verdict
+    needs: [use]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Judge both jobs
+        env:
+          UPDATE: ${{ needs.use.outputs.update }}
+          CONTROL: ${{ needs.use.outputs.control }}
+          JOBS: ${{ needs.use.result }}
+          ATTEMPT: ${{ github.run_attempt }}
+          BEFORE_BUILD: ${{ inputs.before_build }}
+          BEFORE_COMMIT: ${{ inputs.before_commit }}
+          AFTER_BUILD: ${{ inputs.after_build }}
+          AFTER_COMMIT: ${{ inputs.after_commit }}
+        run: node scripts/desktop-canary-update/verdict.mjs run
