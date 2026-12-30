@@ -4,6 +4,7 @@ import { act, fireEvent, render, within } from '@testing-library/react-native';
 import { getMessages } from '../../l10n';
 import { ThemeProvider } from '../../ui';
 import { HabitCustomFieldsEditor } from './HabitCustomFieldsEditor';
+import { finalizeFieldKey } from './habitFieldDrafts';
 import type { HabitFieldSchemaWithExtras } from './partsTypes';
 
 function renderWithTheme(ui: React.ReactElement) {
@@ -36,6 +37,13 @@ const INITIAL_SCHEMA: readonly HabitFieldSchemaWithExtras[] = [
 const id = (part: string) => `habit-custom-fields-editor-${part}`;
 
 describe('HabitCustomFieldsEditor', () => {
+  it('takes the underscores off both ends of a key', () => {
+    expect(finalizeFieldKey('__a__b__')).toBe('a__b');
+    expect(finalizeFieldKey('___')).toBe('');
+    const long = `a${'_'.repeat(200_000)}b`;
+    expect(finalizeFieldKey(long)).toBe(long);
+  });
+
   it('keeps counting the main field while another one is named', async () => {
     const onChange = jest.fn();
     const screen = await renderWithTheme(

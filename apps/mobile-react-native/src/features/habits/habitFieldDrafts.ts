@@ -118,7 +118,12 @@ export function normalizeManualFieldKeyInput(rawKey: string): string {
 }
 
 export function finalizeFieldKey(rawKey: string): string {
-  return normalizeManualFieldKeyInput(rawKey).replace(/^_+|_+$/g, '');
+  const key = normalizeManualFieldKeyInput(rawKey);
+  let start = 0;
+  let end = key.length;
+  while (key[start] === '_') start += 1;
+  while (end > start && key[end - 1] === '_') end -= 1;
+  return key.slice(start, end);
 }
 
 export function fieldDraftToSchema(
