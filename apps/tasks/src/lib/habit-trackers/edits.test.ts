@@ -215,12 +215,10 @@ describe('editing a habit', () => {
 
   it('refuses an edit made from an older copy', async () => {
     const row = { ...habit, updated_at: '2026-12-30T06:00:00.5+00:00' };
-    const edit = updateHabitTracker(
-      database(habits(row)),
-      'ws-1',
-      'habit-1',
-      { name: 'Tea', expected_updated_at: READ }
-    );
+    const edit = updateHabitTracker(database(habits(row)), 'ws-1', 'habit-1', {
+      name: 'Tea',
+      expected_updated_at: READ,
+    });
     await expect(edit).rejects.toMatchObject({ status: 409 });
     expect(row.name).toBe('Water');
   });
@@ -445,13 +443,11 @@ describe('entries', () => {
       after = page.next ?? undefined;
     } while (after);
     expect(seen).toEqual(['b', 'a', 'c', 'd']);
-    const some = await listOwnHabitTrackerEntries(
-      db,
-      'ws-1',
-      'habit-1',
-      'me',
-      { limit: 9, from: '2026-12-02', to: '2026-12-02' }
-    );
+    const some = await listOwnHabitTrackerEntries(db, 'ws-1', 'habit-1', 'me', {
+      limit: 9,
+      from: '2026-12-02',
+      to: '2026-12-02',
+    });
     expect(some.entries.map(({ id }) => id)).toEqual(['a', 'c']);
     expect(some.next).toBeNull();
   });
@@ -473,9 +469,8 @@ describe('entries', () => {
       workspace_habit_tracker_entries: [entry('a', '2026-12-31', 5)],
     });
     const total = async (today: string) =>
-      (
-        await listHabitTrackerCards(db, 'ws-1', 'me', 'self', null, { today })
-      ).trackers[0]?.current_member?.current_period_total;
+      (await listHabitTrackerCards(db, 'ws-1', 'me', 'self', null, { today }))
+        .trackers[0]?.current_member?.current_period_total;
     expect(await total('2026-12-31')).toBe(5);
     expect(await total('2026-12-30')).toBe(0);
   });

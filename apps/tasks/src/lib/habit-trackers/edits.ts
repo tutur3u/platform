@@ -267,8 +267,10 @@ export async function updateHabitTrackerEntry(
   trackerId: string,
   entryId: string,
   actorUserId: string,
-  { expected_updated_at: expected, ...input }: Partial<HabitTrackerEntryInput> &
-    Expected
+  {
+    expected_updated_at: expected,
+    ...input
+  }: Partial<HabitTrackerEntryInput> & Expected
 ) {
   const tracker = await getTrackerOrThrow(supabase, wsId, trackerId);
   const { data: existing, error: existingError } = await supabase

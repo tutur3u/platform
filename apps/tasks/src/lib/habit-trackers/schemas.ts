@@ -184,7 +184,8 @@ const ownDay = z
   .string()
   .date()
   .refine(
-    (day) => Math.abs(Date.parse(`${day}T12:00:00Z`) - Date.now()) <= 1.5 * 864e5
+    (day) =>
+      Math.abs(Date.parse(`${day}T12:00:00Z`) - Date.now()) <= 1.5 * 864e5
   );
 
 export const habitTrackerListQuerySchema = z.object({

@@ -140,7 +140,10 @@ describe('log_body_weight', () => {
       expect.anything()
     );
     for (const result of [logged, read]) {
-      expect(result).toMatchObject({ success: true, tracker: { private: true } });
+      expect(result).toMatchObject({
+        success: true,
+        tracker: { private: true },
+      });
       expect(JSON.stringify(result)).not.toContain(trackerFixture().name);
     }
   });
