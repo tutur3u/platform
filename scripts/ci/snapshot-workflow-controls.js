@@ -37,9 +37,9 @@ function assertCacheEnvironments(file, jobs) {
     assert.ok(job.if.includes("github.repository == 'tutur3u/platform'"));
     assert.ok(
       job.if.includes(
-        file === 'type-check.yaml'
-          ? "github.event_name == 'push'"
-          : "github.event_name == 'workflow_dispatch'"
+        file === 'app-builds-affected.yaml'
+          ? "github.event_name == 'workflow_dispatch'"
+          : "github.event_name == 'push'"
       )
     );
   }
@@ -56,7 +56,7 @@ function assertCoverageTask() {
     testJob,
     /command: node scripts\/ci\/run-test-shard\.js .* --coverage/u
   );
-  assert.match(testJob, /family: unit-tests/u);
+  assert.match(testJob, /UNIT_TEST_REUSE: /u);
   assert.match(testJob, /github\.event_name != 'pull_request'/u);
   assert.doesNotMatch(testJob, /secrets\.TURBO_/u);
   const publisher = readWorkflowJobBlock(

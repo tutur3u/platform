@@ -506,7 +506,6 @@ test('one variable controls the strict path, and only the listed workflows read 
     );
   assert.deepEqual(readers.sort(), [
     'app-builds-affected.yaml',
-    'turbo-unit-tests.yaml',
     'type-check.yaml',
   ]);
   // The Type Check switch must not reach the other families, nor theirs it.
@@ -566,7 +565,7 @@ test('one variable controls the strict path, and only the listed workflows read 
       assert.equal(log.startsWith('::warning '), !value);
     }
   // Unit tests pass no key, so they cannot store or reuse a result.
-  assert.deepEqual(keys('turbo-unit-tests.yaml'), Array(4).fill(undefined));
+  assert.deepEqual(keys('turbo-unit-tests.yaml'), []);
 });
 
 test('results saved and signed on main reach a pull request with other code', (t) => {

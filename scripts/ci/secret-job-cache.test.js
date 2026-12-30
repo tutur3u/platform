@@ -97,7 +97,7 @@ const REVIEWED_SNAPSHOT_JOBS = {
   'turbo-cache-domain-trial.yaml transfer':
     '02210497eabdabf6a3c0690aba07d0ad1d65c02c9f138737a9a0e1707f1f4b3a',
   'turbo-unit-tests.yaml publish-snapshots':
-    'a03d88c3609a3459cdb9205fa8a4078fcfb89344e9f281c8664407da189c5b57',
+    '5c0c2ef0c928e1b3501c4fc93f7b5526d5a1470aefb6a2ec27fb48bc520eb606',
   'type-check.yaml mirror-snapshots':
     '5e15afe1ed54ff9bcfa03453e3abcf0b73ce10edb74e53487b99e5c11a5eeb38',
   'type-check.yaml publish-snapshots':

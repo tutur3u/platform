@@ -32,6 +32,11 @@ console.log(
     ...shard,
   })
 );
+// Off unless the workflow sets the mode. See unit-test-shard.js.
+const reuse =
+  coverage && process.env.UNIT_TEST_REUSE
+    ? require('./unit-test-shard.js').prepare({ root, shard, env: process.env })
+    : undefined;
 if (shard.unmeasured?.length && Number(index) === 0)
   console.log(
     `::warning title=Long test suites without a stored time::${shard.unmeasured.join(', ')}. Shards may be uneven. Run scripts/ci/update-test-shard-durations.js with the job logs of recent main runs.`
@@ -101,13 +106,19 @@ if (mode !== '--plan') {
       if (!shard.lanes) return run(args, env, signal);
       // Wait for both lanes even if one cannot start: they share Redis.
       const results = await Promise.allSettled(
-        commandsForLanes(shard, coverage).map(async (command, lane) => {
-          const result = await run(command, env, signal, true);
-          const names = shard.split[lane];
-          if (result !== 0 || !names.length) return result;
-          const parts = commandForParts(names, shard.part, coverage);
-          return run(parts, env, signal, true);
-        })
+        commandsForLanes(reuse?.shard ?? shard, coverage).map(
+          async (command, lane) => {
+            // These run first, so that every one of them leaves a result.
+            const early = reuse?.commands[lane]
+              ? await run(reuse.commands[lane], reuse.env, signal, true)
+              : 0;
+            const result = await run(command, env, signal, true);
+            const names = shard.split[lane];
+            if (result !== 0 || !names.length) return early || result;
+            const parts = commandForParts(names, shard.part, coverage);
+            return early || (await run(parts, env, signal, true));
+          }
+        )
       );
       const broken = results.find(({ status }) => status === 'rejected');
       if (broken) throw broken.reason;
@@ -116,6 +127,7 @@ if (mode !== '--plan') {
   })
     .then((code) => {
       process.exitCode = code;
+      reuse?.finish();
       if (
         process.exitCode === 0 &&
         coverage &&
