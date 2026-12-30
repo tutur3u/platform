@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo } from 'react';
 import {
   Pressable,
@@ -26,6 +27,7 @@ export interface NoteListScreenProps {
   status: ScreenStatus;
   offline?: boolean;
   errorBanner?: string | null;
+  errorDescription?: string;
   locale?: Locale;
   activeTab: NoteFolderTab;
   onTabChange: (tab: NoteFolderTab) => void;
@@ -34,6 +36,8 @@ export interface NoteListScreenProps {
   notes: readonly NoteSummary[];
   onSelectNote: (note: NoteSummary) => void;
   onCreateNote?: () => void;
+  refreshing?: boolean;
+  onRefresh?: () => void;
   onRetry?: () => void;
   onBack?: () => void;
 }
@@ -56,6 +60,7 @@ export function NoteListScreen({
   status,
   offline = false,
   errorBanner,
+  errorDescription,
   locale = 'en',
   activeTab,
   onTabChange,
@@ -64,6 +69,8 @@ export function NoteListScreen({
   notes,
   onSelectNote,
   onCreateNote,
+  refreshing = false,
+  onRefresh,
   onRetry,
   onBack,
 }: NoteListScreenProps) {
@@ -83,7 +90,7 @@ export function NoteListScreen({
     );
     if (!normalizedQuery) return byTab;
     return byTab.filter((n) =>
-      matchesSearchQuery([n.title, n.preview], searchQuery)
+      matchesSearchQuery([n.title, n.searchText ?? n.preview], searchQuery)
     );
   }, [activeTab, normalizedQuery, notes, searchQuery]);
 
@@ -173,6 +180,7 @@ export function NoteListScreen({
           emptyActionLabel:
             !normalizedQuery && activeTab === 'inbox' ? m.notesNew : undefined,
           errorTitle: m.notesLoadError,
+          errorDescription,
           retryLabel: m.commonRetry,
           offlineTitle: m.screenOfflineTitle,
           offlineDescription: m.screenOfflineDescription,
@@ -184,6 +192,8 @@ export function NoteListScreen({
           sections={sections}
           keyExtractor={(item) => item.id}
           stickySectionHeadersEnabled={false}
+          refreshing={refreshing}
+          onRefresh={onRefresh}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{
             paddingHorizontal: theme.mobile.gutter,
@@ -202,7 +212,9 @@ export function NoteListScreen({
             </View>
           )}
           renderItem={({ item }) => {
-            const displayTitle = item.title.trim() || m.notesUntitled;
+            const displayTitle = item.locked
+              ? m.notesLocked
+              : item.title.trim() || m.notesUntitled;
             return (
               <Pressable
                 accessibilityRole="button"
@@ -224,6 +236,13 @@ export function NoteListScreen({
                 ]}
               >
                 <View style={styles.rowHeader}>
+                  {item.locked ? (
+                    <Ionicons
+                      name="lock-closed-outline"
+                      size={16}
+                      color={theme.colors.mutedForeground}
+                    />
+                  ) : null}
                   <Text variant="ui" style={styles.flex} numberOfLines={1}>
                     {displayTitle}
                   </Text>
