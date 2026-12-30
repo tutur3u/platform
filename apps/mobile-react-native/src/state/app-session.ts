@@ -3,6 +3,7 @@ import type { AccountReads } from '../data/account-api';
 import type { TaskService } from '../data/task-api';
 import { Store } from './store';
 import { TasksController } from './tasks-controller';
+import { UnsavedDrafts } from './unsaved-drafts';
 
 /** What a sign-out could not finish; also the text that tells the person. */
 export type SignOutProblem = 'signOutUnconfirmed' | 'signOutIncomplete';
@@ -34,6 +35,9 @@ export function signOutProblemOf(
 
 /** Owns the signed-in account and everything read for it. */
 export class AppSession extends Store<AppSessionState> {
+  /** They outlive an ended session, not a sign-out. */
+  readonly drafts = new UnsavedDrafts();
+
   constructor(
     private readonly auth: AuthService,
     private readonly api: AccountReads,
@@ -65,8 +69,10 @@ export class AppSession extends Store<AppSessionState> {
 
   private async end(reason: SignInNotice | null): Promise<void> {
     // Two requests can both learn that the session ended.
-    if (!this.getSnapshot().user) return;
+    const { user } = this.getSnapshot();
+    if (!user) return;
     this.close(reason);
+    if (!reason) this.drafts.forget(user.id);
     const problem = await signOutProblemOf(this.auth.signOut());
     const state = this.getSnapshot();
     // Someone may have signed in again while the server was slow. An ended

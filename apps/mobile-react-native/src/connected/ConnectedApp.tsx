@@ -19,6 +19,7 @@ import type { AppSession } from '../state/app-session';
 import { ThemeProvider, useTheme } from '../ui';
 import { LoginScreen } from './LoginScreen';
 import { SecurityCheckHost } from './SecurityCheckHost';
+import { DraftsProvider } from './shell/DraftsContext';
 import { type ConnectedFeature, connectedFeatures } from './shell/features';
 import { Shell } from './shell/Shell';
 
@@ -79,7 +80,7 @@ function Root({
   }
   if (user && controller) {
     return (
-      <>
+      <DraftsProvider value={session.drafts}>
         <Shell
           key={user.id}
           user={user}
@@ -99,7 +100,7 @@ function Root({
             body={getMessages(locale).taskCheckBody}
           />
         ) : null}
-      </>
+      </DraftsProvider>
     );
   }
   return (
