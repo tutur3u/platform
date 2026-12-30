@@ -9,10 +9,12 @@ import { buildDownloadOptions, type Visitor } from './build-download-options';
 import { downloadCopy, messages } from './copy';
 import { LUMEN_MAC_URL, LUMEN_RELEASES_URL } from './lumen';
 import {
+  limitsIn,
   limitsOf,
   NEW_DESKTOP,
   type NewDesktopPackage,
   type NewDesktops,
+  type NewDesktopSystem,
   NO_NEW_DESKTOP,
   parseNewest,
   systemFor,
@@ -36,6 +38,7 @@ const mac: NewDesktopPackage = {
   minimumOs: '13',
   limits: [
     'lumen_tar',
+    'no_account',
     'sign_in',
     'lumen_data',
     'lumen_link',
@@ -182,6 +185,32 @@ describe('the switch for the new desktop app', () => {
   });
 });
 
+describe('the limits a list names', () => {
+  const item = {
+    newest: true,
+    named: ['beta', 'sign_in', 'no_updates'],
+  } as const;
+
+  it('come in the order of the page', () => {
+    expect(limitsIn(item, { limits: ['no_updates', 'beta'] })).toEqual([
+      'beta',
+      'no_updates',
+    ]);
+    expect(limitsIn(item, { limits: [] })).toEqual([]);
+  });
+
+  it.each([
+    ['no field', {}],
+    ['text', { limits: 'beta' }],
+    ['a sentence of another system', { limits: ['beta', 'unsigned'] }],
+    ['an unknown name', { limits: ['toString'] }],
+    ['another value', { limits: [null] }],
+    ['a name twice', { limits: ['beta', 'beta'] }],
+  ])('are refused with %s', (_, value) => {
+    expect(() => limitsIn(item, value)).toThrow();
+  });
+});
+
 describe('the processor of a Mac', () => {
   it.each([
     [appleSilicon, mac.url],
@@ -258,6 +287,14 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
     'lumen_data',
     'lumen_cloud',
     'password_store',
+    'password_store_required',
+    'lumen_link_computer',
+    'earlier_beta',
+    'no_lumen',
+    'no_ai_keys',
+    'no_updates',
+    'no_tar_export',
+    'memories_read_only',
   ] as const;
 
   it('shows nothing of the new app while it is off', () => {
@@ -509,9 +546,10 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
     expect(main.querySelector(`a[href="${restorePath}"]`)).toBeNull();
     expect(main.textContent).not.toContain(app.native_restore);
     expect(main.querySelector('#before-macosIntel')?.textContent).toContain(
-      app.native_research_export
+      tar(version)
     );
-    expect(main.textContent?.split(app.native_research_export)).toHaveLength(2);
+    expect(main.textContent).not.toContain(app.native_research_export);
+    expect(main.textContent).not.toContain(app.native_memories);
   });
 
   it('keeps the cautious TAR warning on a 1.0.3 offer', () => {
@@ -524,31 +562,66 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
     expect(main.textContent).not.toContain(app.native_memories);
   });
 
+  const named = (system: Exclude<NewDesktopSystem, 'macos'>) => {
+    const item = NEW_DESKTOP[system];
+    return item && 'named' in item ? item.named : [];
+  };
+  it.each(['macosIntel', 'windows', 'linux'] as const)(
+    'shows every sentence the list of %s can name, once',
+    (system) => {
+      const detected = system === 'macosIntel' ? 'macos' : system;
+      const visitor: Visitor = { detected, architecture: 'x64' };
+      const own = {
+        beta: '9.8.7 beta',
+        no_account: copy.lead.no_account,
+        sign_in: copy.sign_in.title,
+        unsigned: copy.windows.unsigned,
+        lumen_tar: tar(mac.version),
+      };
+      for (const limit of named(system)) {
+        const text = own[limit as keyof typeof own] ?? app[limit as 'no_lumen'];
+        const shown = (limits: NewDesktopPackage['limits']) => {
+          apps = { ...apps, [system]: { ...packages[detected], limits } };
+          return read(visitor, locale).main.textContent;
+        };
+        expect(shown([limit]), limit).toContain(text);
+        expect(shown([]), limit).not.toContain(text);
+      }
+    }
+  );
+
   const mac100 = {
     open: ['lumen_tar', 'lumen_link'],
     older: ['lumen_keep', 'replaces'],
     data: ['lumen_data', 'lumen_cloud'],
   };
   it.each([
-    ['macos', '1.0.0', mac100],
+    ['macos', limitsOf(NEW_DESKTOP.macos!, '1.0.0'), mac100],
     [
       'macosIntel',
-      '1.0.0',
+      ['lumen_tar', 'lumen_data', 'lumen_link', 'lumen_cloud'],
       {
         open: ['lumen_tar', 'lumen_link'],
         older: ['replaces'],
         data: ['lumen_data', 'lumen_cloud'],
       },
     ],
-    ['windows', '1.0.0', { open: ['lumen_samples'] }],
-    ['linux', '1.0.0', { open: ['lumen_samples'], help: ['password_store'] }],
+    [
+      'windows',
+      ['unsigned', 'lumen_samples', 'earlier_beta'],
+      { open: ['lumen_samples'], older: ['earlier_beta'] },
+    ],
+    [
+      'linux',
+      ['lumen_samples', 'password_store'],
+      { open: ['lumen_samples'], help: ['password_store'] },
+    ],
   ] as const)(
-    'says for %s %s only what is true there, each in its place',
-    (system, version, expected) => {
+    'says for %s with %j only what is true there, each in its place',
+    (system, limits, expected) => {
+      const version = '1.0.0';
       const detected = system === 'macosIntel' ? 'macos' : system;
       const architecture = system === 'macos' ? 'arm64' : 'x64';
-      const item = NEW_DESKTOP[system];
-      const limits = item ? limitsOf(item, version) : [];
       apps = { ...apps, [system]: { ...packages[detected], version, limits } };
       const { main, texts } = read({ detected, architecture }, locale);
       const within = (el?: Element | null) =>
@@ -577,15 +650,19 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
   );
 
   it('says beside the version which one is a beta', () => {
-    const facts = (system: System) => {
-      const limits = NEW_DESKTOP[system]?.limits ?? [];
+    const facts = (
+      system: System,
+      limits: NewDesktopPackage['limits'] = []
+    ) => {
       apps = { ...apps, [system]: { ...packages[system], limits } };
       const visitor = { detected: system, architecture: null } as const;
       return optionsFor(visitor, locale)[system].facts;
     };
     expect(facts('macos')).toMatch(/^9\.8\.7 · /);
-    for (const system of ['windows', 'linux'] as const)
-      expect(facts(system)).toMatch(/^9\.8\.7 beta · /);
+    for (const system of ['windows', 'linux'] as const) {
+      expect(facts(system)).toMatch(/^9\.8\.7 · /);
+      expect(facts(system, ['beta'])).toMatch(/^9\.8\.7 beta · /);
+    }
   });
 
   it('keeps the places other pages link to', () => {

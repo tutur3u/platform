@@ -192,27 +192,16 @@ describe('each other system', () => {
     processor: 'x64',
     version,
     build,
+    limits: ['beta', 'no_updates'],
     files: { image: { ...latest.files.image, name: systems[system].file } },
   });
 
   /** Answers each address on its own; an address without an answer is 404. */
-  async function open(
-    answers: Record<string, () => Promise<Response>>,
-    offered: readonly System[] = names
-  ) {
+  async function open(answers: Record<string, () => Promise<Response>>) {
     vi.resetModules();
     request.mockImplementation(async (address) => {
       const list = String(address).split('/').at(-1) ?? '';
       return answers[list]?.() ?? new Response(null, { status: 404 });
-    });
-    const { NEW_DESKTOP, OFFERED_SYSTEMS } = await import('./new-desktop');
-    for (const system of offered) (OFFERED_SYSTEMS as Set<string>).add(system);
-    const newest = { newest: true, limits: [] };
-    Object.assign(NEW_DESKTOP, {
-      macos: newest,
-      macosIntel: newest,
-      windows: newest,
-      linux: newest,
     });
     return (await import('./new-desktop.server')).getNewDesktop;
   }
@@ -226,28 +215,26 @@ describe('each other system', () => {
       build: 90900,
       url: `https://tuturuuu.com/desktop/download/9.9.0/${file}`,
       minimumOs,
+      limits: ['beta', 'no_updates'],
     });
     for (const other of names)
       if (other !== system) expect(await get(other)).toBeNull();
     expect(await get('macos')).toBeNull();
   });
 
-  it('changes nothing for a system that may not be offered yet', async () => {
-    const get = await open(
-      {
-        'latest.json': json(latest),
-        ...Object.fromEntries(
-          names.map((system) => [
-            systems[system].list,
-            json(listOf(system, '9.9.0', 90900)),
-          ])
-        ),
-      },
-      []
-    );
-    for (const system of names) expect(await get(system)).toBeNull();
-    expect(request).not.toHaveBeenCalled();
-    expect(await get('macos')).toMatchObject({ version: '9.8.7' });
+  it.each(names)('is not offered for %s without its limits', async (s) => {
+    const list = listOf(s, '9.9.0', 90900);
+    for (const limits of [undefined, null, 'beta', ['beta', 'lumen_keep']]) {
+      const get = await open({ [systems[s].list]: json({ ...list, limits }) });
+      expect(await get(s)).toBeNull();
+    }
+  });
+
+  it('takes the limits of Apple silicon from the page alone', async () => {
+    const get = await open({ 'latest.json': json({ ...latest, limits: [] }) });
+    const limits = (await get('macos'))?.limits;
+    expect(limits).toContain('native_gaps');
+    expect(limits).toContain('sign_in');
   });
 
   it.each(names)(
