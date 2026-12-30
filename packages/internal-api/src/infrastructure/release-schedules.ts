@@ -78,6 +78,7 @@ export const RELEASE_SCHEDULE_REASONS = [
   'live_differs',
   'last_attempt_failed',
   'last_attempt_cancelled',
+  'waits_after_failure',
   'start_late',
   'started_otherwise',
   'start_missed',

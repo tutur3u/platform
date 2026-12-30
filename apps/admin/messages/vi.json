@@ -25637,6 +25637,7 @@
         "live_differs": "Bản đang chạy khác với bản phát hành gần nhất tại đây",
         "last_attempt_failed": "Tác vụ gần nhất thất bại",
         "last_attempt_cancelled": "Tác vụ gần nhất đã bị hủy",
+        "waits_after_failure": "Lịch web có thể bỏ qua ứng dụng này cho đến khi một lần phát hành thủ công thành công",
         "start_late": "GitHub chạy lịch này trễ hoặc bỏ qua vài lượt",
         "start_missed": "Lịch không khởi động tác vụ nào ở lượt gần nhất",
         "start_skipped": "Lượt gần nhất đã bị bỏ qua",

@@ -96,6 +96,7 @@ describe('release schedule sources', () => {
           blockedByEnv: false,
           liveDiverged: true,
           inFlight: null,
+          queued: { lastError: 'private note' },
           lastOutcome: {
             outcome: 'failed',
             reason: 'private note',
@@ -109,6 +110,7 @@ describe('release schedule sources', () => {
       held: true,
       stopped: false,
       differs: true,
+      stuck: true,
       attempt: {
         at: 5,
         outcome: 'failed',

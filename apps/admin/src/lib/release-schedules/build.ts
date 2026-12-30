@@ -399,6 +399,12 @@ function buildRow(
       }
       if (entry.workflow && states && !switchOf(entry.workflow))
         miss('github_unread');
+      // After some failures the web timer passes an app over until a release by
+      // hand succeeds. Which ones is its own decision, so promise no start.
+      const failed =
+        last?.outcome === 'failed' || last?.outcome === 'cancelled';
+      const waits = entry.follow !== null && (app?.stuck || failed);
+      if (waits) reasons.add('waits_after_failure');
       const blocks: [boolean | undefined, ReleaseScheduleReason][] = [
         [follow?.enabled === false || web?.enabled === false, 'driver_off'],
         [web?.leftOut?.includes(entry.follow ?? ''), 'left_out'],
@@ -408,6 +414,7 @@ function buildRow(
         [entry.note === 'policy_held', 'policy_held'],
         [app?.stopped, 'app_stopped'],
         [app?.differs, 'live_differs'],
+        [app?.stuck && !failed, 'waits_after_failure'],
         [holdUntil !== null, 'on_hold'],
       ];
       const blocked = blocks.filter(([yes]) => yes).map(([, reason]) => reason);
@@ -441,7 +448,7 @@ function buildRow(
             : timerStartedAt - slot(entry.cron, timerStartedAt + 1000, 'prev') >
               MISSED_AFTER_MS);
         // A hold can be extended, so its end promises no start either.
-        nextAt = missing || blocked.length ? null : next;
+        nextAt = missing || blocked.length || waits ? null : next;
         if (publisherOff()) {
           status = 'off';
           nextAt = null;

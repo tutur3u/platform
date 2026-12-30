@@ -464,7 +464,13 @@ describe('release schedule rows', () => {
             apps: new Map([
               [
                 'calendar',
-                { held: false, stopped: false, differs: false, attempt },
+                {
+                  held: false,
+                  stopped: false,
+                  differs: false,
+                  stuck: false,
+                  attempt,
+                },
               ],
             ]),
           }),
@@ -472,6 +478,9 @@ describe('release schedule rows', () => {
       )
     ).toMatchObject({
       status: 'failed',
+      // The web timer may not try this app again by itself.
+      nextAt: null,
+      reasons: expect.arrayContaining(['waits_after_failure']),
       last: attempt,
       live: { sha: 'a'.repeat(40) },
     });
@@ -776,7 +785,13 @@ describe('release schedule rows', () => {
         apps: new Map([
           [
             'calendar',
-            { held: true, stopped: false, differs: false, attempt: null },
+            {
+              held: true,
+              stopped: false,
+              differs: false,
+              stuck: false,
+              attempt: null,
+            },
           ],
         ]),
       }),
@@ -797,7 +812,13 @@ describe('release schedule rows', () => {
   });
 
   it('plans nothing while the web timer is off or leaves the app out', () => {
-    const free = { held: false, stopped: false, differs: false, attempt: null };
+    const free = {
+      held: false,
+      stopped: false,
+      differs: false,
+      stuck: false,
+      attempt: null,
+    };
     const show = (webTimer: Readings['webTimer']) =>
       build(
         webRow,
@@ -829,8 +850,42 @@ describe('release schedule rows', () => {
       expect(show(unclear)).toMatchObject({ status: 'unknown', nextAt: null });
   });
 
+  it('is not green while the web timer may pass the app over', () => {
+    const data = readings({
+      states: webStates('on'),
+      lanes: lanes([['calendar', liveLane]]),
+      follow: read({
+        enabled: true,
+        stopped: false,
+        apps: new Map([
+          [
+            'calendar',
+            {
+              held: false,
+              stopped: false,
+              differs: false,
+              stuck: true,
+              attempt: null,
+            },
+          ],
+        ]),
+      }),
+    });
+    expect(build(webRow, data)).toMatchObject({
+      status: 'blocked',
+      nextAt: null,
+      reasons: ['shared_timer', 'waits_after_failure'],
+    });
+  });
+
   it('is not green while the web timer itself does not run well', () => {
-    const free = { held: false, stopped: false, differs: false, attempt: null };
+    const free = {
+      held: false,
+      stopped: false,
+      differs: false,
+      stuck: false,
+      attempt: null,
+    };
     const show = (...runs: WorkflowRun[]) =>
       build(
         webRow,
@@ -906,7 +961,13 @@ describe('release schedule rows', () => {
 
   it('plans nothing for an app with a written hold', () => {
     const entry = { ...webRow, note: 'policy_held' as const };
-    const free = { held: false, stopped: false, differs: false, attempt: null };
+    const free = {
+      held: false,
+      stopped: false,
+      differs: false,
+      stuck: false,
+      attempt: null,
+    };
     const data = readings({
       states: webStates('on'),
       lanes: lanes([['calendar', liveLane]]),
@@ -935,7 +996,13 @@ describe('release schedule rows', () => {
         apps: new Map([
           [
             'calendar',
-            { held: false, stopped: false, differs: false, attempt: null },
+            {
+              held: false,
+              stopped: false,
+              differs: false,
+              stuck: false,
+              attempt: null,
+            },
           ],
         ]),
       }),

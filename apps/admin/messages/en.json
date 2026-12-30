@@ -25637,6 +25637,7 @@
         "live_differs": "The live version is not the one last released here",
         "last_attempt_failed": "The last job failed",
         "last_attempt_cancelled": "The last job was cancelled",
+        "waits_after_failure": "The web timer may pass this app over until a release by hand succeeds",
         "start_late": "GitHub starts this timer late or skips some starts",
         "start_missed": "The timer started no job at the last planned time",
         "start_skipped": "The last planned job was skipped",

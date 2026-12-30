@@ -149,6 +149,8 @@ export interface FollowApp {
   held: boolean;
   stopped: boolean;
   differs: boolean;
+  /** A release that failed for good, or one that waits to be tried again. */
+  stuck: boolean;
   /**
    * What the driver has running, or its last failure. A success is left out:
    * only the provider can say that a version is live.
@@ -199,6 +201,9 @@ export function parseFollow(value: unknown): FollowState | null {
       held: app.held,
       stopped: app.blockedByEnv,
       differs: app.liveDiverged,
+      stuck:
+        !record(app.inFlight) &&
+        (app.exhaustedSha != null || record(app.queued)?.lastError != null),
       attempt: followAttempt(app),
     });
   }
