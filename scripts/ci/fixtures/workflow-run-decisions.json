@@ -219,6 +219,7 @@
   "tasks-cloudflare.yaml": ["always"],
   "teach-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "time-tracker-control-contract.yaml": ["path-filters"],
+  "timer-starter.yaml": ["always"],
   "tools-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "topic-delivery-foundation-contract.yaml": ["path-filters"],
   "track-cloudflare.yaml": ["path-filters", "planner-affected-gate"],

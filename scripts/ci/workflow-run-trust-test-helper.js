@@ -41,7 +41,7 @@ function scopeFor(github, extra = {}) {
     steps: {},
     // Enable repo-var-gated workflow_run consumers so trust-boundary tests
     // exercise their trigger gates rather than short-circuiting on off-state vars.
-    vars: { MAIN_FOLLOW_DRIVER: 'enabled' },
+    vars: { MAIN_FOLLOW_DRIVER: 'enabled', TIMER_STARTER: 'on' },
     ...extra,
   };
 }

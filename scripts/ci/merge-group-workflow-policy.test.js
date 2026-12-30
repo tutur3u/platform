@@ -12,6 +12,7 @@ const vm = require('node:vm');
 const {
   assertReleaseTipKeeperCannotPublish,
 } = require('./release-tip-keeper-policy');
+const { assertTimerStarterCannotPublish } = require('./timer-starter-policy');
 const {
   assertMobileStoreReleaseTriggerCannotPublish,
 } = require('./mobile-store-release-trigger-policy');
@@ -120,6 +121,16 @@ test('no workflow_run consumer can be chained from a merge group run', () => {
         const planIf = String(workflow.jobs?.['plan-and-enqueue']?.if ?? '');
         assert.match(planIf, /workflow_run\.event == 'push'/, file);
         assert.doesNotMatch(planIf, /merge_group/, file);
+        continue;
+      }
+      if (file === 'timer-starter.yaml' && names.has(name)) {
+        assertTimerStarterCannotPublish(
+          workflow,
+          fs.readFileSync(
+            path.join(__dirname, '../../.github/workflows', file),
+            'utf8'
+          )
+        );
         continue;
       }
       if (file === 'release-tip-keeper.yaml' && names.has(name)) {
