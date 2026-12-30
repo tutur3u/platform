@@ -105,7 +105,7 @@ const REVIEWED_SNAPSHOT_JOBS = {
   'type-check.yaml stop-shared-cache':
     'a15617cdc3506fa39140a666241997493070952bb87b31e44afb2f5589e7bfd9',
   'type-check.yaml write-shared-cache':
-    '1eba30fca7bbb42707787af5b4d56d5a6c3b5e9c62bf52e0cc68d952493ab06a',
+    'e317d2c2429c2e5c2c2e19ca0c1128bbfbfb7944853bf8b6891ea7d2433915ed',
 };
 
 const sorted = (value) =>
