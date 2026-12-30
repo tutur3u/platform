@@ -24,6 +24,7 @@ import { type ReactNode, Suspense } from 'react';
 import { CalendarNavigationProvider } from '@/components/calendar-navigation-provider';
 import { SettingsDialogHost } from '@/components/settings/settings-dialog-host';
 import { SidebarProvider } from '@/context/sidebar-context';
+import { listVisibleConnectionsForPage } from '@tuturuuu/utils/calendar-visible-connections';
 import NavbarActions from '../../navbar-actions';
 import { UserNav } from '../../user-nav';
 import { getNavigationLinks } from './navigation';
@@ -72,11 +73,10 @@ export default async function Layout({ children, params }: LayoutProps) {
     sidebarBehavior
   );
   const sbAdmin = await createAdminClient({ noCookie: true });
-  const { data: calendarConnections } = await sbAdmin
-    .from('calendar_connections')
-    .select('*')
-    .eq('ws_id', wsId)
-    .order('created_at', { ascending: true });
+  const calendarConnections = await listVisibleConnectionsForPage(sbAdmin, {
+    userId: user.id,
+    wsId,
+  });
 
   return (
     <WorkspaceVisibilityProvider actorId={user.id}>
@@ -86,7 +86,9 @@ export default async function Layout({ children, params }: LayoutProps) {
       >
         <CalendarNavigationProvider>
           <CalendarSyncProvider
-            initialCalendarConnections={calendarConnections || []}
+            // Another workspace starts with its own connections.
+            key={wsId}
+            initialCalendarConnections={calendarConnections}
             wsId={wsId}
           >
             <Structure

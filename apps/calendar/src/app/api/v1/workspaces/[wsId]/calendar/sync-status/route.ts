@@ -1,3 +1,4 @@
+import type { VisibleCalendarConnection } from '@tuturuuu/internal-api/calendar';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { connection, type NextRequest, NextResponse } from 'next/server';
@@ -11,6 +12,10 @@ import {
   classifyCalendarSyncHealth,
   type SyncDashboardRecord,
 } from '@/lib/calendar/sync-health';
+import {
+  nameFailures,
+  readConnections,
+} from '@tuturuuu/utils/calendar-visible-connections';
 
 interface RouteParams {
   wsId: string;
@@ -25,29 +30,40 @@ interface OwnedAccount {
   is_active: boolean;
 }
 
-interface ConnectionRow {
-  id: string;
-  auth_token_id: string | null;
-  calendar_id: string;
-  calendar_name: string | null;
-  is_enabled: boolean;
-  sync_inbound_enabled: boolean | null;
-}
-
 type DashboardRow = SyncDashboardRecord & { error_stack_trace: string | null };
+
+type ConnectionsRead = Awaited<ReturnType<typeof readConnections>>;
 
 type StatusRead<Row> = {
   data: Row[] | null;
   error: { code: string } | null;
 };
 
+/** The part of a visible connection that belongs to the sync status. */
+function showSyncedConnection(shown: VisibleCalendarConnection) {
+  return {
+    id: shown.id,
+    auth_token_id: shown.auth_token_id ?? null,
+    calendar_id: shown.calendar_id,
+    calendar_name: shown.calendar_name,
+    is_enabled: shown.is_enabled,
+    name_hidden: shown.name_hidden,
+    owner: shown.owner,
+    sync_inbound_enabled: shown.sync_inbound_enabled,
+  };
+}
+
 async function readStatusSection<Row>(
   read: () => PromiseLike<StatusRead<Row>>
 ): Promise<StatusRead<Row>> {
   try {
     return await read();
-  } catch {
-    return { data: null, error: { code: 'unknown' } };
+  } catch (error) {
+    const code = (error as { code?: unknown } | null)?.code;
+    return {
+      data: null,
+      error: { code: typeof code === 'string' ? code : 'unknown' },
+    };
   }
 }
 
@@ -92,6 +108,11 @@ export async function GET(
       );
     }
 
+    // Connections and sync history are read by the server. The workspace
+    // membership check above authorizes only what is sent below: the bounded
+    // history of this workspace, and of each connection what this person may
+    // see.
+    const admin = createAdminClient({ noCookie: true });
     const [accountsResult, connectionsResult, dashboardResult] =
       await Promise.all([
         readStatusSection<OwnedAccount>(() =>
@@ -104,28 +125,20 @@ export async function GET(
             .eq('user_id', user.id)
             .order('created_at', { ascending: true })
         ),
-        readStatusSection<ConnectionRow>(() =>
-          supabase
-            .from('calendar_connections')
-            .select(
-              'id, auth_token_id, calendar_id, calendar_name, is_enabled, sync_inbound_enabled'
-            )
-            .eq('ws_id', wsId)
-            .order('created_at', { ascending: true })
-        ),
-        readStatusSection<DashboardRow>(async () => {
-          // Sync history is server-owned. The workspace membership check above
-          // authorizes only the bounded projection for this workspace.
-          const history = await createAdminClient({ noCookie: true });
-          return history
+        readStatusSection<ConnectionsRead>(async () => ({
+          data: [await readConnections(await admin, { userId: user.id, wsId })],
+          error: null,
+        })),
+        readStatusSection<DashboardRow>(async () =>
+          (await admin)
             .from('calendar_sync_dashboard')
             .select(
               'status, start_time, end_time, error_message, error_type, error_stack_trace, cooldown_remaining_seconds'
             )
             .eq('ws_id', wsId)
             .order('start_time', { ascending: false })
-            .limit(10);
-        }),
+            .limit(10)
+        ),
       ]);
 
     const failedReads = [
@@ -164,18 +177,19 @@ export async function GET(
     const inactiveAccountIds = new Set(
       ownedAccounts.filter((account) => !account.is_active).map(({ id }) => id)
     );
-    const connections = connectionsResult.error
-      ? []
-      : (connectionsResult.data ?? []);
+    const { rows, visible } = connectionsResult.data?.[0] ?? {
+      rows: [],
+      visible: [],
+    };
     const recentRuns = dashboardResult.error
       ? []
       : (dashboardResult.data ?? []);
     const health = classifyCalendarSyncHealth({
-      hasEnabledConnections: connections.some(
+      hasEnabledConnections: rows.some(
         (connection) =>
           connection.is_enabled && connection.sync_inbound_enabled !== false
       ),
-      hasOrphanedConnections: connections.some(
+      hasOrphanedConnections: rows.some(
         (connection) =>
           connection.is_enabled &&
           connection.sync_inbound_enabled !== false &&
@@ -194,15 +208,16 @@ export async function GET(
         ? { ...health, state: 'degraded', reason: 'status_unavailable' }
         : health,
       unavailable,
-      failedCalendars: readSyncFailures(
-        recentRuns[0]?.error_stack_trace
-      ).filter((failure) =>
-        connections.some(
-          (connection) =>
-            connection.id === failure.connectionId &&
-            connection.is_enabled &&
-            connection.sync_inbound_enabled !== false
-        )
+      failedCalendars: nameFailures(
+        readSyncFailures(recentRuns[0]?.error_stack_trace).filter((failure) =>
+          rows.some(
+            (connection) =>
+              connection.id === failure.connectionId &&
+              connection.is_enabled &&
+              connection.sync_inbound_enabled !== false
+          )
+        ),
+        visible
       ),
       accountsSummary: {
         total: accounts.length,
@@ -213,12 +228,11 @@ export async function GET(
         ).length,
       },
       connectionsSummary: {
-        total: connections.length,
-        enabled: connections.filter((connection) => connection.is_enabled)
-          .length,
+        total: rows.length,
+        enabled: rows.filter((connection) => connection.is_enabled).length,
       },
       accounts,
-      connections,
+      connections: visible.map(showSyncedConnection),
       recentRuns: recentRuns.map(
         ({ error_stack_trace: _, error_message, ...run }) => ({
           ...run,

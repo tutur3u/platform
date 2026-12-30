@@ -71,6 +71,11 @@ vi.mock('@/lib/workspace-encryption', () => ({
   getWorkspaceKeyForWrite: mocks.getWorkspaceKey,
 }));
 
+// Which events are shown has its own test, ../shown-events.test.ts.
+vi.mock('@tuturuuu/utils/calendar-shown-events', () => ({
+  createShownEventsFilter: () => async (events: unknown[]) => events,
+}));
+
 const invitationMocks = vi.hoisted(() => ({ cancel: vi.fn() }));
 vi.mock('@/lib/calendar/invitations/route-support', () => ({
   cancelGuestInvitationsBeforeDelete: invitationMocks.cancel,
@@ -115,9 +120,12 @@ describe('workspace calendar event item authorization', () => {
   it.each(['PUT', 'DELETE'])(
     'blocks unsupported provider %s before local/provider mutation',
     async (method) => {
-      const from = vi.fn();
+      const existing = chainResult({
+        data: { id: EVENT_ID, provider: 'google' },
+        error: null,
+      });
       mocks.authorize.mockResolvedValue({
-        sbAdmin: { from },
+        sbAdmin: { from: () => existing },
         wsId: WS_ID,
         userId: 'actor',
       });
@@ -129,7 +137,8 @@ describe('workspace calendar event item authorization', () => {
         params()
       );
       expect(response.status).toBe(422);
-      expect(from).not.toHaveBeenCalled();
+      expect(existing.update).not.toHaveBeenCalled();
+      expect(existing.delete).not.toHaveBeenCalled();
       expect(mocks.updateProvider).not.toHaveBeenCalled();
       expect(mocks.deleteProviderEvent).not.toHaveBeenCalled();
     }
@@ -359,9 +368,12 @@ describe('recurring series delete scope', () => {
   });
 
   it('refuses a read-only provider series before the series handler', async () => {
-    const from = vi.fn();
+    const existing = chainResult({
+      data: { id: EVENT_ID, provider: 'google' },
+      error: null,
+    });
     mocks.authorize.mockResolvedValue({
-      sbAdmin: { from },
+      sbAdmin: { from: () => existing },
       userId: 'user-1',
       wsId: WS_ID,
     });
@@ -376,7 +388,7 @@ describe('recurring series delete scope', () => {
     );
     expect(response.status).toBe(422);
     expect(mocks.seriesDelete).not.toHaveBeenCalled();
-    expect(from).not.toHaveBeenCalled();
+    expect(existing.delete).not.toHaveBeenCalled();
   });
 
   it('rejects an invalid scope without deleting anything', async () => {
@@ -482,9 +494,12 @@ it.each([
   'DELETE fails closed for retained guard %s before any provider/key/event effects',
   async (reason, status) => {
     vi.clearAllMocks();
-    const from = vi.fn();
+    const existing = chainResult({
+      data: { id: EVENT_ID, provider: 'google' },
+      error: null,
+    });
     mocks.authorize.mockResolvedValue({
-      sbAdmin: { from },
+      sbAdmin: { from: () => existing },
       wsId: WS_ID,
       userId: 'actor',
     });
@@ -494,7 +509,7 @@ it.each([
     const response = await DELETE(request('DELETE'), params());
     expect(response.status).toBe(status);
     expect(JSON.stringify(await response.json())).not.toContain('sensitive');
-    expect(from).not.toHaveBeenCalled();
+    expect(existing.delete).not.toHaveBeenCalled();
     expect(mocks.deleteProviderEvent).not.toHaveBeenCalled();
     expect(mocks.getWorkspaceKey).not.toHaveBeenCalled();
     expect(mocks.decryptEvent).not.toHaveBeenCalled();

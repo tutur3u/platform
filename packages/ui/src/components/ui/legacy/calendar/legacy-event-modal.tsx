@@ -531,7 +531,8 @@ export function LegacyEventModal() {
             <EventDialogHeader
               event={event}
               isEditing={isEditing}
-              showModeTabs={!isEditing}
+              // The AI tab stays hidden until its entry works again.
+              showModeTabs={false}
             />
             <TabsContent
               value="manual"

@@ -19,6 +19,7 @@ import {
   resolveGoogleCalendarOAuthRedirectUri,
   resolveMountedGoogleCalendarOrigin,
 } from '@/lib/calendar/google-oauth-urls';
+import { isKnownPersonalWorkspace } from '@/lib/calendar/known-personal-workspace';
 import {
   calendarOAuthDebug,
   calendarOAuthError,
@@ -375,62 +376,67 @@ export async function GET(request: Request) {
       calendarOAuthDebug('✅ [DEBUG] Token inserted successfully');
     }
 
-    // Perform full sync after successful authentication
-    try {
-      calendarOAuthDebug(
-        `[${wsId}] Starting full sync after Google Calendar connection...`
-      );
+    // A team gets events only from calendars somebody switches on there, so
+    // the first full sync is for personal workspaces
+    const isPersonal = await isKnownPersonalWorkspace(supabase, wsId);
+    if (isPersonal) {
+      try {
+        calendarOAuthDebug(
+          `[${wsId}] Starting full sync after Google Calendar connection...`
+        );
 
-      const performFullSyncForWorkspace =
-        await loadPerformFullSyncForWorkspace();
+        const performFullSyncForWorkspace =
+          await loadPerformFullSyncForWorkspace();
 
-      // Test if the function is available
-      calendarOAuthDebug(
-        '🔍 [DEBUG] Testing performFullSyncForWorkspace availability:',
-        {
-          functionType: typeof performFullSyncForWorkspace,
-          isFunction: typeof performFullSyncForWorkspace === 'function',
-        }
-      );
+        // Test if the function is available
+        calendarOAuthDebug(
+          '🔍 [DEBUG] Testing performFullSyncForWorkspace availability:',
+          {
+            functionType: typeof performFullSyncForWorkspace,
+            isFunction: typeof performFullSyncForWorkspace === 'function',
+          }
+        );
 
-      // Test Google Calendar API credentials
-      calendarOAuthDebug(
-        '🔍 [DEBUG] Testing Google Calendar API credentials:',
-        {
-          hasClientId: !!process.env.GOOGLE_CLIENT_ID,
-          hasClientSecret: !!process.env.GOOGLE_CLIENT_SECRET,
-          hasRedirectUri: !!process.env.GOOGLE_REDIRECT_URI,
-          accessTokenLength: tokens.access_token?.length || 0,
-          refreshTokenLength: refreshToken?.length || 0,
-        }
-      );
+        // Test Google Calendar API credentials
+        calendarOAuthDebug(
+          '🔍 [DEBUG] Testing Google Calendar API credentials:',
+          {
+            hasClientId: !!process.env.GOOGLE_CLIENT_ID,
+            hasClientSecret: !!process.env.GOOGLE_CLIENT_SECRET,
+            hasRedirectUri: !!process.env.GOOGLE_REDIRECT_URI,
+            accessTokenLength: tokens.access_token?.length || 0,
+            refreshTokenLength: refreshToken?.length || 0,
+          }
+        );
 
-      const events = await performFullSyncForWorkspace(
-        'primary',
-        wsId,
-        tokens.access_token,
-        refreshToken
-      );
-      calendarOAuthDebug(
-        'Full sync completed successfully after Google Calendar connection',
-        { wsId, eventCount: events.length }
-      );
-    } catch (syncError) {
-      calendarOAuthError(
-        'Error performing full sync after Google Calendar connection',
-        {
+        const events = await performFullSyncForWorkspace(
+          'primary',
           wsId,
-          error:
-            syncError instanceof Error ? syncError.message : 'Unknown error',
-          stack: syncError instanceof Error ? syncError.stack : undefined,
-          hasAccessToken: !!tokens.access_token,
-          hasRefreshToken: !!refreshToken,
-        }
-      );
-      // Don't fail the authentication flow if sync fails
+          tokens.access_token,
+          refreshToken
+        );
+        calendarOAuthDebug(
+          'Full sync completed successfully after Google Calendar connection',
+          { wsId, eventCount: events.length }
+        );
+      } catch (syncError) {
+        calendarOAuthError(
+          'Error performing full sync after Google Calendar connection',
+          {
+            wsId,
+            error:
+              syncError instanceof Error ? syncError.message : 'Unknown error',
+            stack: syncError instanceof Error ? syncError.stack : undefined,
+            hasAccessToken: !!tokens.access_token,
+            hasRefreshToken: !!refreshToken,
+          }
+        );
+        // Don't fail the authentication flow if sync fails
+      }
     }
 
-    // Auto-add all calendars to calendar_connections after successful authentication
+    // Auto-add all calendars to calendar_connections after successful
+    // authentication; in a team the person switches them on one by one
     try {
       calendarOAuthDebug('🔍 [DEBUG] Fetching user calendars to auto-add...');
 
@@ -451,7 +457,7 @@ export async function GET(request: Request) {
 
       const { data: tokenRecord } = await tokenQuery.single();
 
-      if (tokenRecord?.id) {
+      if (isPersonal && tokenRecord?.id) {
         // Create calendar client with the new tokens
         auth.setCredentials(oauthCredentials);
         const calendar = google.calendar({ version: 'v3', auth });

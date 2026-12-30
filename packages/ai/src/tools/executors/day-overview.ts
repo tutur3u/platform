@@ -6,6 +6,7 @@ import type {
   HabitTracker,
   HabitTrackerEntry,
 } from '@tuturuuu/types/primitives/HabitTracker';
+import { readShownEvents } from '@tuturuuu/utils/calendar-shown-events';
 import { Effect } from '@tuturuuu/utils/effect';
 import { z } from 'zod';
 import type { MiraToolContext } from '../mira-tool-types';
@@ -24,6 +25,7 @@ import {
   toDateKey,
 } from './habit-helpers';
 import { decryptEventsForTools } from './helpers/encryption';
+import { resolveToolAdminClient } from './helpers/tool-admin-client';
 import { executeGetMyTasks } from './tasks';
 
 export const DAY_OVERVIEW_LIMITS = {
@@ -126,14 +128,22 @@ async function loadCalendar({ ctx, wsId, timezone, start, end }: DayContext) {
     throw new Error('Calendar access could not be verified in this session.');
   if (!(await ctx.authorizeWorkspaceTools(wsId, ['manage_calendar'])))
     throw new Error('The current workspace does not grant calendar access.');
-  const { data, error } = await ctx.supabase
-    .from('workspace_calendar_events')
-    .select('id, title, start_at, end_at, location, is_encrypted, locked')
-    .eq('ws_id', wsId)
-    .lt('start_at', end.toISOString())
-    .gt('end_at', start.toISOString())
-    .order('start_at', { ascending: true })
-    .limit(DAY_OVERVIEW_LIMITS.events + 1);
+  const { data, error } = await readShownEvents(
+    () => resolveToolAdminClient(ctx),
+    { limit: DAY_OVERVIEW_LIMITS.events + 1, wsId },
+    (from, to) =>
+      ctx.supabase
+        .from('workspace_calendar_events')
+        .select(
+          'id, title, start_at, end_at, location, is_encrypted, locked, provider, external_calendar_id, google_calendar_id, scheduling_metadata'
+        )
+        .eq('ws_id', wsId)
+        .lt('start_at', end.toISOString())
+        .gt('end_at', start.toISOString())
+        .order('start_at', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, to)
+  );
   if (error) throw new Error(error.message);
   const rows = data ?? [];
   const events = await decryptEventsForTools(

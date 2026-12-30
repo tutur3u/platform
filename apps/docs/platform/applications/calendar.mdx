@@ -443,7 +443,23 @@ and in `apps/calendar/src/lib/calendar/calendar-oauth-*.test.ts`):
 - A connection belongs to the person whose calendar account it uses. Only they
   can switch it on or change its settings. Someone with `manage_calendar` can
   switch off (`isEnabled: false`, sent alone) or remove any connection, and
-  manage a connection that has no account. Everyone else gets `403`.
+  manage a connection that has no account. Everyone else gets `403`, or `404`
+  for a connection they can't read.
+- `GET` on `/api/v1/calendar/connections`, the sync status and the pages answer
+  through `packages/utils/src/calendar-visible-connections.ts`. A member gets
+  their own connections in full. Of every other connection they get its id,
+  workspace calendar, color and state. `calendar_name` then holds `Calendar`
+  with `name_hidden: true`, and `calendar_id` holds the connection's own id,
+  which the route refuses as a calendar to connect. Someone with
+  `manage_calendar` also gets the name, provider and provider calendar id. The
+  account id of someone else's connection is never sent. Read connections for an
+  answer through that file.
+- A team shows its own events and those of Google and Microsoft calendars that
+  are connected there and switched on. `@tuturuuu/utils/calendar-shown-events`
+  decides this for Calendar's events API and schedule preview, Mira, Meet's
+  picker and the phone's activity list. Use it for new reads of
+  `workspace_calendar_events` that return events. Both the events list and
+  `/api/v1/mira/calendar` need `manage_calendar`.
 - `POST` on `/api/v1/calendar/auth/import-calendars` connects the calendars of
   the caller's own active Google account and stores that account on each
   connection.
@@ -474,10 +490,10 @@ before saving an active Google connection because provider sync cannot refresh
 offline.
 
 Standalone `apps/calendar` also exposes the shared Calendar connections manager
-inside its settings dialog under Calendar -> Integrations. It should fetch the
-initial connection state through `@tuturuuu/internal-api/calendar` and render the
-shared Calendar connections UI inside `CalendarSyncProvider` rather than
-forking host-local connection controls.
+inside its settings dialog under Calendar -> Integrations. The dialog uses the
+page's `CalendarSyncProvider`, so it and the sidebar share one list of
+connections. Don't mount a second provider there or fork host-local connection
+controls.
 
 ## CI And Deployment
 
@@ -757,7 +773,8 @@ The sync handler stores sanitized version-1 `failedCalendars` diagnostics in the
 existing `calendar_sync_dashboard.error_stack_trace` text field. Each entry has
 only `connectionId`, `calendarName`, and a classified `code`. Never store OAuth
 credentials, provider response payloads, or headers there. The status API parses
-this format, filters disabled/paused connections, and returns `failedCalendars`;
+this format, filters disabled/paused connections, and returns `failedCalendars`,
+each with the name the caller may see;
 it never returns the raw diagnostic field. Older unstructured errors still show
 an aggregate warning and gain calendar-specific details on the next attempt.
 

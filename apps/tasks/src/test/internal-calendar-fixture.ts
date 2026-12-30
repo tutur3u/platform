@@ -1,6 +1,7 @@
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 
 export const actorId = '10000000-0000-4000-8000-000000000001';
+export const colleagueAccountId = '40000000-0000-4000-8000-000000000001';
 const workspace = {
   id: ROOT_WORKSPACE_ID,
   name: 'Root fixture',
@@ -93,11 +94,13 @@ export function internalCalendarFixture({
     if (path === 'workspace_active_role_permissions')
       return json(allowCalendar ? ['manage_calendar'] : []);
     if (path === 'workspace_default_permissions') return json([]);
+    if (path === 'has_workspace_permission') return json(allowCalendar);
     if (path === 'calendar_auth_tokens') return json([]);
     if (path === 'calendar_connections')
       return json(
         Array.from({ length: rows }, (_, i) => ({
           id: String(i),
+          auth_token_id: colleagueAccountId,
           calendar_id: String(i),
           ws_id: ROOT_WORKSPACE_ID,
           is_enabled: true,

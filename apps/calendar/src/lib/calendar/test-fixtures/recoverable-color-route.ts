@@ -182,7 +182,10 @@ export function recoverableColorRouteFixture() {
           rowWrites('delete');
           return chain;
         },
-        single: async () => ({ data: copy(event), error: null }),
+        single: async () => ({
+          data: table === 'workspaces' ? { personal: true } : copy(event),
+          error: null,
+        }),
         maybeSingle: async () => ({
           data:
             table === 'workspace_calendar_events'
