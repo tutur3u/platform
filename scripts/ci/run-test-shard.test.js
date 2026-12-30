@@ -29,12 +29,13 @@ const wait = () => new Promise((resolve) => setTimeout(resolve, 60));
     await wait();
     process.stdout.write('last ' + name + '\\n::endgroup::\\n');
   }
+  if (process.env.OUTSIDE) await fetch(process.env.OUTSIDE).catch(() => {});
   note('end');
   if (names.includes(process.env.FAILING)) process.exitCode = 3;
 })();
 `;
 
-function runShard(t, failing = '') {
+function runShard(t, failing = '', outside = '') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'run-test-shard-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const scripts = path.join(root, 'scripts/ci');
@@ -44,6 +45,7 @@ function runShard(t, failing = '') {
     'run-test-shard.js',
     'test-shards.js',
     'disposable-redis.js',
+    'refuse-outside-connections.cjs',
   ])
     fs.copyFileSync(path.join(__dirname, name), path.join(scripts, name));
   const times = {
@@ -82,12 +84,14 @@ function runShard(t, failing = '') {
         HOME: root,
         EVENTS: events,
         FAILING: failing,
+        OUTSIDE: outside,
       },
     }
   );
   const [plan, ...output] = result.stdout.trim().split('\n');
   return {
     status: result.status,
+    stderr: result.stderr,
     output,
     plan: JSON.parse(plan),
     events: fs
@@ -156,6 +160,15 @@ test('a failure in either lane fails the shard', (t) => {
     assert.ok(parts[0].args.includes(`--filter=${split[1 - lane][0]}`));
     assert.equal(runShard(t, split[lane][0]).status, 3);
   }
+});
+
+test('a swallowed outside connection fails a shard whose tests all pass', (t) => {
+  const { status, stderr } = runShard(t, '', 'https://service.invalid/rest');
+  assert.equal(status, 1);
+  assert.match(
+    stderr,
+    /^Refused a connection to service\.invalid from .*bun$/mu
+  );
 });
 
 test('durations come from the start of the tests to the end of the task', () => {

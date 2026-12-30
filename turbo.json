@@ -251,7 +251,11 @@
       "dependsOn": ["transit"],
       "env": ["CHECK_DETAILS", "CI", "TUTURUUU_NATIVE_TOOLCHAIN"],
       "outputs": ["coverage/**"],
-      "inputs": ["$TURBO_DEFAULT$", ".env*"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        ".env*",
+        "$TURBO_ROOT$/scripts/ci/refuse-outside-connections.cjs"
+      ]
     },
     "test:e2e": {
       "cache": false

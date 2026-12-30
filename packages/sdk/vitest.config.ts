@@ -60,6 +60,8 @@ export default defineConfig({
       TTR_RESOURCES_IGNORE_DISK: '',
       // Never touch this machine's real git guard (hook, shim, log).
       TTR_GIT_GUARD_HOME: resolve(tmpdir(), 'ttr-sdk-test-git-guard'),
+      // A CLI child would ask the npm registry for a newer version.
+      TUTURUUU_DISABLE_UPDATE_CHECK: '1',
     },
     coverage: {
       provider: 'v8',

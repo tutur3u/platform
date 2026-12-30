@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 const { spawn, spawnSync } = require('node:child_process');
+const fs = require('node:fs');
 const path = require('node:path');
 const { createInterface } = require('node:readline');
 const { withDisposableRedis } = require('./disposable-redis.js');
@@ -41,7 +42,26 @@ if (shard.unmeasured?.length && Number(index) === 0)
   console.log(
     `::warning title=Long test suites without a stored time::${shard.unmeasured.join(', ')}. Shards may be uneven. Run scripts/ci/update-test-shard-durations.js with the job logs of recent main runs.`
   );
+// Unit tests may not leave this computer; see refuse-outside-connections.cjs.
+const outside = path.join(root, '.turbo/outside-connections');
+function readOutsideConnections() {
+  if (!fs.existsSync(outside)) return [];
+  const lines = fs
+    .readdirSync(outside)
+    .flatMap((file) =>
+      fs.readFileSync(path.join(outside, file), 'utf8').trim().split('\n')
+    );
+  return [...new Set(lines)].map((line) => JSON.parse(line));
+}
 if (mode !== '--plan') {
+  fs.rmSync(outside, { recursive: true, force: true });
+  const guard = path.join(__dirname, 'refuse-outside-connections.cjs');
+  process.env.NODE_OPTIONS = [
+    process.env.NODE_OPTIONS,
+    `--require=${JSON.stringify(guard)}`,
+  ]
+    .filter(Boolean)
+    .join(' ');
   // Lanes write to one log. Print each grouped task as a whole, so that two
   // finished tasks do not mix. Turbo prints a failed task without a group, so
   // its lines pass through one by one.
@@ -159,6 +179,10 @@ if (mode !== '--plan') {
         );
         if (focused.error) throw focused.error;
         process.exitCode = focused.status ?? 1;
+      }
+      for (const { host, test } of readOutsideConnections()) {
+        console.error(`Refused a connection to ${host} from ${test}`);
+        process.exitCode ||= 1;
       }
     })
     .catch((error) => {
