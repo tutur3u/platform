@@ -93,6 +93,7 @@ export function CalendarAgendaScreen({
   onViewModeChange,
   onSelectDay,
   onChooseCalendars,
+  onSearch,
   onOpenEvent,
   onPressToday,
   onCreateEvent,
@@ -191,6 +192,7 @@ export function CalendarAgendaScreen({
           <View style={[styles.headerActions, { gap: theme.space['1'] }]}>
             <CalendarHeaderTools
               onChooseCalendars={onChooseCalendars}
+              onSearch={onSearch}
               locale={locale}
             />
             {onPressToday ? (

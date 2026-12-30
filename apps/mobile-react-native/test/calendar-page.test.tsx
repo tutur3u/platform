@@ -428,6 +428,55 @@ test('a week in two months is not shown before both were read', async () => {
   expect(screen.queryByTestId(/^multiday-column-/)).toBeNull();
 });
 
+test('search finds loaded events only, and says which months those are', async () => {
+  const server = new CalendarServer();
+  const on = (day: string) => [`${day}T10:00:00Z`, `${day}T11:00:00Z`] as const;
+  server.calendars = [{ id: 'c-off', name: 'Habits', is_enabled: false }];
+  server.events = [
+    standup,
+    eventRow('early', ...on('2026-12-03'), { title: 'Họp nhóm' }),
+    eventRow('late', ...on('2027-01-20'), {
+      title: 'Call',
+      description: 'Về cuộc họp',
+      provider: 'google',
+    }),
+    eventRow('off', ...on('2026-12-31'), {
+      title: 'Họp kín',
+      source_calendar_id: 'c-off',
+    }),
+    eventRow('far', ...on('2027-08-01'), { title: 'Họp năm' }),
+  ];
+  await show(server);
+  await fireEvent.press(await screen.findByTestId('calendar-search'));
+  expect(screen.getByTestId('calendar-search-scope')).toHaveTextContent(
+    'Only the events loaded on this phone are searched: Dec 2026 – Feb 2027.'
+  );
+  // Before anything is typed there is nothing to find, or to miss.
+  expect(screen.queryByTestId('calendar-search-empty')).toBeNull();
+
+  const input = screen.getByTestId('calendar-search-input');
+  await fireEvent.changeText(input, 'hop');
+  expect(screen.getByText('Họp nhóm')).toBeOnTheScreen();
+  expect(
+    screen.getByText('Jan 20, 2027 · 17:00 – 18:00 · Google Calendar')
+  ).toBeOnTheScreen();
+  expect(screen.queryByText('Họp kín')).toBeNull();
+  expect(screen.queryByText('Họp năm')).toBeNull();
+
+  // Back from an event the search is as it was.
+  await fireEvent.press(screen.getByTestId('calendar-search-result-early'));
+  await fireEvent.press(await screen.findByLabelText('Back'));
+  expect(await screen.findByText('Họp nhóm')).toBeOnTheScreen();
+
+  await fireEvent.changeText(
+    screen.getByTestId('calendar-search-input'),
+    'nothing like this'
+  );
+  expect(screen.getByTestId('calendar-search-empty')).toBeOnTheScreen();
+  await fireEvent.press(screen.getByLabelText('Back'));
+  expect(await screen.findByText('Standup')).toBeOnTheScreen();
+});
+
 test('the month shows events, and a month that was never read is not empty', async () => {
   const server = new CalendarServer();
   server.events = [standup];

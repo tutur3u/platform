@@ -27,7 +27,11 @@ import {
   type CalendarController,
   calendarOf,
 } from '../../state/calendar-controller';
-import { type MonthRange, monthOf } from '../../state/calendar-pages';
+import {
+  allMonths,
+  type MonthRange,
+  monthOf,
+} from '../../state/calendar-pages';
 import type { FeatureProps } from '../shell/features';
 import { useReload } from '../shell/useReload';
 import { CalendarChoicePage } from './CalendarChoicePage';
@@ -52,6 +56,7 @@ import {
   shownDays,
   shownEvents,
 } from './calendarView';
+import { CalendarSearchPage } from './CalendarSearchPage';
 import { EventPage } from './EventPage';
 
 /** The calendar of one workspace. */
@@ -118,6 +123,8 @@ function CalendarPage({
   const [extraMonths, setExtraMonths] = useState(0);
   const [opened, setOpened] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
+  /** What is searched for; null while the search is closed. */
+  const [query, setQuery] = useState<string | null>(null);
   const day = chosenDay ?? today;
 
   const shown = shownDays(mode, day, firstDay, extraMonths);
@@ -154,6 +161,16 @@ function CalendarPage({
     [state, months, timeZone]
   );
 
+  // A search looks at everything that was read, also outside of the view.
+  const searching = query !== null;
+  const everything = useMemo(
+    () =>
+      searching
+        ? shownEvents(state, allMonths(state.events), timeZone)
+        : { events, occurrences },
+    [searching, state, timeZone, events, occurrences]
+  );
+
   // Copies can be old, so their time is said to those who connected an account
   // and wherever copies can be seen.
   const connected =
@@ -170,15 +187,18 @@ function CalendarPage({
   }, []);
   const close = useCallback(() => setOpened(null), []);
   const closeChoice = useCallback(() => setChoosing(false), []);
+  const closeSearch = useCallback(() => setQuery(null), []);
   const open = ({ id }: CalendarEventItem) => {
     setOpened(id);
-    const found = events.find(({ event }) => event.id === id);
+    const found = everything.events.find(({ event }) => event.id === id);
     if (found) void controller.check(found.event);
   };
 
   if (opened) {
-    const projected = events.find(({ event }) => event.id === opened);
-    const occurrence = occurrences.get(opened);
+    const projected = everything.events.find(
+      ({ event }) => event.id === opened
+    );
+    const occurrence = everything.occurrences.get(opened);
     const item = projected && toOpenedItem(projected, now, locale);
     return (
       <EventPage
@@ -218,7 +238,7 @@ function CalendarPage({
     mode === 'agenda'
       ? toAgendaDays(events, shown.start, shown.end, now, locale)
       : [];
-  const { status, offline, banner, reason } = calendarStatus(
+  const view = calendarStatus(
     state,
     mode === 'agenda' && agenda.length === 0
       ? // Without rows it says that nothing is planned in all these months.
@@ -228,6 +248,24 @@ function CalendarPage({
     mode !== 'agenda' || agenda.length > 0,
     locale
   );
+  const { status, offline, banner, reason } = view;
+  if (query !== null) {
+    return (
+      <CalendarSearchPage
+        state={state}
+        events={everything.events}
+        now={now}
+        view={view}
+        query={query}
+        locale={locale}
+        onQueryChange={setQuery}
+        onOpenEvent={open}
+        onRetry={refresh}
+        onBack={closeSearch}
+      />
+    );
+  }
+
   const shared = {
     status,
     offline,
@@ -240,6 +278,7 @@ function CalendarPage({
     onPressToday: () => goTo(null),
     onOpenEvent: open,
     onChooseCalendars: () => setChoosing(true),
+    onSearch: () => setQuery(''),
     refreshing,
     onRefresh: refresh,
     onRetry: refresh,

@@ -151,4 +151,6 @@ export const enCalendar = {
   calendarSwitchGone: 'Not saved. This calendar no longer exists.',
   calendarSwitchUnconfirmed:
     'Not confirmed. It may or may not be saved. Check your connection and try again.',
+  calendarSearchScope:
+    'Only the events loaded on this phone are searched: {months}.',
 } as const;

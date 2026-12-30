@@ -12,6 +12,7 @@ import type {
   CalendarTimedEvent,
 } from '../../features/calendar/types';
 import type { CalendarCopies } from '../../data/calendar-api';
+import type { CalendarSearchItem } from '../../features/calendar/partsTypes';
 import { formatMessage, getMessages, type Locale } from '../../l10n';
 import {
   addDaysToCalendarDay,
@@ -34,10 +35,19 @@ import {
   type WallDateTime,
   wallDateTimeInZone,
   wallToEpochPseudoMs,
+  MAX_DESCRIPTION_LENGTH,
 } from '../../logic/calendar';
 import { formatDateKey } from '../../logic/shared/zonedTime';
+import type { MonthRange } from '../../state/calendar-pages';
 
-type DateStyle = 'time' | 'date' | 'full' | 'weekday' | 'month' | 'day';
+type DateStyle =
+  | 'time'
+  | 'date'
+  | 'full'
+  | 'weekday'
+  | 'month'
+  | 'shortMonth'
+  | 'day';
 
 const styles: Record<DateStyle, Intl.DateTimeFormatOptions> = {
   time: { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' },
@@ -45,6 +55,7 @@ const styles: Record<DateStyle, Intl.DateTimeFormatOptions> = {
   full: { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' },
   weekday: { weekday: 'short' },
   month: { month: 'long', year: 'numeric' },
+  shortMonth: { month: 'short', year: 'numeric' },
   day: { weekday: 'long' },
 };
 const formatters = new Map<string, Intl.DateTimeFormat>();
@@ -330,6 +341,47 @@ export const rangeHeading = (
     writeDay(start, 'date', locale),
     writeDay(addDaysToCalendarDay(end, -1), 'date', locale)
   );
+
+export const toSearchItems = (
+  events: readonly ProjectedCalendarEvent[],
+  now: WallDateTime,
+  locale: Locale
+): CalendarSearchItem[] =>
+  events.flatMap((projected) => {
+    if (!projected.wallStart) return [];
+    const event = toEventItem(projected, now, locale);
+    return {
+      // Searched as it was sent; only an opened event is made readable.
+      event: {
+        ...event,
+        description: projected.event.description?.slice(
+          0,
+          MAX_DESCRIPTION_LENGTH
+        ),
+      },
+      dateText: event.dateLabel,
+      timeText: event.timeRangeLabel,
+      sortKey: wallToEpochPseudoMs(projected.wallStart),
+    };
+  });
+
+/** Ranges of months in words, such as "Dec 2026 – Feb 2027". */
+export const monthsText = (
+  ranges: readonly MonthRange[],
+  locale: Locale
+): string =>
+  ranges
+    .map((range) => {
+      const [first, last] = range.map((month) =>
+        writeDay(
+          { year: Math.floor(month / 12), month: (month % 12) + 1, day: 1 },
+          'shortMonth',
+          locale
+        )
+      );
+      return span(first ?? '', last ?? '');
+    })
+    .join(', ');
 
 export function minutesOfDay(wall: WallDateTime): number {
   return wall.hour * 60 + wall.minute;

@@ -89,6 +89,7 @@ export function CalendarMonthScreen({
   onPressToday,
   onSelectDay,
   onChooseCalendars,
+  onSearch,
   onOpenEvent,
   onCreateEvent,
   onBack,
@@ -146,6 +147,7 @@ export function CalendarMonthScreen({
           <View style={[styles.headerActions, { gap: theme.space['1'] }]}>
             <CalendarHeaderTools
               onChooseCalendars={onChooseCalendars}
+              onSearch={onSearch}
               locale={locale}
             />
             {onPressToday ? (

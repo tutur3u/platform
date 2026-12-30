@@ -101,6 +101,7 @@ export function CalendarDayScreen({
   onNextDay,
   onPressToday,
   onChooseCalendars,
+  onSearch,
   onOpenEvent,
   onCreateAtHour,
   onCreateEvent,
@@ -133,6 +134,7 @@ export function CalendarDayScreen({
         <View style={[styles.headerActions, { gap: theme.space['1'] }]}>
           <CalendarHeaderTools
             onChooseCalendars={onChooseCalendars}
+            onSearch={onSearch}
             locale={locale}
           />
           {onPressToday ? (

@@ -151,4 +151,6 @@ export const viCalendar = {
   calendarSwitchGone: 'Chưa lưu. Lịch này không còn nữa.',
   calendarSwitchUnconfirmed:
     'Chưa xác nhận được. Thay đổi có thể đã lưu hoặc chưa. Hãy kiểm tra kết nối rồi thử lại.',
+  calendarSearchScope:
+    'Chỉ tìm trong các sự kiện đã tải trên điện thoại này: {months}.',
 } as const satisfies Record<keyof typeof enCalendar, string>;

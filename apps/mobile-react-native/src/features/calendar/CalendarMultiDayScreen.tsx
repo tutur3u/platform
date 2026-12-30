@@ -146,6 +146,7 @@ export function CalendarMultiDayScreen({
   onSelectDay,
   onOpenEvent,
   onChooseCalendars,
+  onSearch,
   onCreateAtSlot,
   onCreateEvent,
   onBack,
@@ -293,6 +294,7 @@ export function CalendarMultiDayScreen({
           <View style={[styles.headerActions, { gap: theme.space['1'] }]}>
             <CalendarHeaderTools
               onChooseCalendars={onChooseCalendars}
+              onSearch={onSearch}
               locale={locale}
             />
             {onPressToday ? (

@@ -6,6 +6,7 @@ import {
 import {
   groupMonths,
   itemsOf,
+  loadedMonths,
   type MonthRange,
   monthOf,
   statusOf,
@@ -201,6 +202,30 @@ test('a year at most is asked for at once', () => {
   expect(groupMonths(months)).toEqual([
     [0, 11],
     [12, 13],
+  ]);
+});
+
+test('the months that were read are told as ranges', () => {
+  const pages = (...months: [number, number | null][]) =>
+    new Map(
+      months.map(([month, loadedAt]) => [
+        month,
+        {
+          items: [],
+          loadedAt,
+          failure: null,
+          unread: false,
+          loading: false,
+          run: 1,
+        },
+      ])
+    );
+  const events = pages([5, 1], [3, 1], [4, 1], [9, 1], [10, 1]);
+  const series = pages([3, 1], [4, 1], [5, 1], [9, 1], [10, null]);
+  // Not the month whose repeating events are missing.
+  expect(loadedMonths(events, series)).toEqual([
+    [3, 5],
+    [9, 9],
   ]);
 });
 

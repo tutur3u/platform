@@ -144,6 +144,8 @@ platform origin.
   the server, so they count for everyone in the workspace. A switch moves once
   the server confirmed it. A change is sent once: after a lost answer the app
   only reads the switches again, and the person decides whether to try again.
+- The server has no search. The search looks at the events in memory and says
+  which months those are.
 - Events are kept in memory by month, for one account and workspace. Only the
   months on screen, with a week on each side, are read.
 - An answer replaces the events of its months, also when it is empty. A failed
