@@ -17,6 +17,34 @@ export const MOBILE_DEPLOYMENT_WORKFLOW_REF =
 /** The signing job runs inline in the workflow, so both refs are identical. */
 export const MOBILE_DEPLOYMENT_JOB_WORKFLOW_REF =
   MOBILE_DEPLOYMENT_WORKFLOW_REF;
+/**
+ * The workflow that delivers the React Native app to internal testers only. It
+ * gets the bundle when it presents a CI token with the name below, and that
+ * token serves no other workflow. No such token exists by default, so this
+ * workflow is off; revoking the token turns it off again at once.
+ */
+export const MOBILE_INTERNAL_DELIVERY_WORKFLOW_FILE =
+  '.github/workflows/mobile-rn-internal-delivery.yaml' as const;
+export const MOBILE_INTERNAL_DELIVERY_WORKFLOW_REF =
+  `${MOBILE_DEPLOYMENT_REPOSITORY}/${MOBILE_INTERNAL_DELIVERY_WORKFLOW_FILE}@${MOBILE_DEPLOYMENT_REF}` as const;
+export const MOBILE_INTERNAL_DELIVERY_TOKEN_NAME =
+  'React Native internal delivery' as const;
+/**
+ * The only workflows that get the bundle. A request must match both refs of one
+ * entry; refs of two entries never combine.
+ */
+export const MOBILE_DEPLOYMENT_WORKFLOWS = [
+  {
+    firstAttemptOnly: false,
+    jobWorkflowRef: MOBILE_DEPLOYMENT_JOB_WORKFLOW_REF,
+    workflowRef: MOBILE_DEPLOYMENT_WORKFLOW_REF,
+  },
+  {
+    firstAttemptOnly: true,
+    jobWorkflowRef: MOBILE_INTERNAL_DELIVERY_WORKFLOW_REF,
+    workflowRef: MOBILE_INTERNAL_DELIVERY_WORKFLOW_REF,
+  },
+] as const;
 /** Immutable GitHub numeric ids; a renamed or recreated repository changes them. */
 export const MOBILE_DEPLOYMENT_REPOSITORY_ID = '536896722' as const;
 export const MOBILE_DEPLOYMENT_REPOSITORY_OWNER_ID = '107694301' as const;
