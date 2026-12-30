@@ -1,6 +1,12 @@
 // The comments of one task in the whole app, over an in-memory server.
 // Synthetic fixtures only. No real people, accounts or tasks.
-import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react-native';
 import { goBack } from '../src/connected/shell/backSteps';
 import { FakeAuth, json, renderApp } from './fakes';
 import { hold, loseAnswer, ME, refuse, TasksServer } from './tasks-server';
@@ -259,6 +265,62 @@ describe('changing and deleting', () => {
     await save();
     expect(await screen.findByText('Better')).toBeOnTheScreen();
     expect(server.comments[0]!.body).toBe('Better');
+  });
+
+  /** The screen reads the task again while the change is still open. */
+  const reload = (session: Awaited<ReturnType<typeof open>>['session']) =>
+    act(async () => {
+      const { controller } = session.getSnapshot();
+      await controller!.getSnapshot().details.at(-1)!.comments.load();
+    });
+
+  test('a reload meanwhile does not hide that the text is newer', async () => {
+    const { server, session } = await mine();
+    await change('Better');
+    expect(screen.queryByTestId('task-comment-changed-c-1')).toBeNull();
+    server.comments[0]!.body = 'From the laptop';
+    await reload(session);
+    // What would be replaced stands above the box, before any try.
+    const newer = within(screen.getByTestId('task-comment-changed-c-1'));
+    expect(newer.getByText('From the laptop')).toBeOnTheScreen();
+    await save();
+    expect(await screen.findByText(/changed elsewhere/)).toBeOnTheScreen();
+    expect(server.writes).toEqual([]);
+    // Text that is newer still is named as well.
+    server.comments[0]!.body = 'From the tablet';
+    await save();
+    expect(await screen.findByText('From the tablet')).toBeOnTheScreen();
+    expect(server.writes).toEqual([]);
+    await save();
+    expect(await screen.findByText('Better')).toBeOnTheScreen();
+    expect(server.writes).toHaveLength(1);
+  });
+
+  test('typed text outlives its comment until it is discarded', async () => {
+    const { server, session } = await mine();
+    await change('Better');
+    server.comments.shift();
+    await reload(session);
+    expect(screen.getByText(/was deleted elsewhere/)).toBeOnTheScreen();
+    const input = () => screen.queryByTestId('task-comment-edit-input-c-1');
+    expect(input()!.props.value).toBe('Better');
+    await save();
+    expect(server.writes).toEqual([]);
+    await act(async () => void goBack());
+    expect(screen.getByText('Discard changes?')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('Keep editing'));
+    await fireEvent.press(screen.getByTestId('task-comment-edit-cancel-c-1'));
+    await fireEvent.press(screen.getByText('Discard'));
+    expect(input()).toBeNull();
+    expect(screen.getByText('Theirs')).toBeOnTheScreen();
+  });
+
+  test('an unchanged box closes with its deleted comment', async () => {
+    const { server, session } = await mine();
+    await fireEvent.press(screen.getByTestId('task-comment-edit-c-1'));
+    server.comments.shift();
+    await reload(session);
+    expect(screen.queryByTestId('task-comment-edit-input-c-1')).toBeNull();
   });
 
   test('a lost answer to a change that was made is no failure', async () => {

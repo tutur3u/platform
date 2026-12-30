@@ -237,6 +237,9 @@ export const viTasks2 = {
   taskCollabCommentPlaceholder: 'Viết bình luận bằng Markdown',
   taskCollabComment: 'Bình luận',
   taskCollabCommentFailed: 'Không thể lưu bình luận',
+  taskCollabCommentChangedTo: 'Đã được sửa ở nơi khác thành:',
+  taskCollabCommentGone:
+    'Bình luận này đã bị xóa ở nơi khác nên không thể lưu nội dung của bạn. Bạn vẫn có thể sao chép.',
   taskCollabEdited: 'đã sửa',
   taskCollabDeleteCommentTitle: 'Xóa bình luận này?',
   taskCollabDeleteCommentDescription:

@@ -29,6 +29,10 @@ export interface TaskCommentItemProps {
   showDeleteButton: boolean;
   isEditing: boolean;
   isBusy: boolean;
+  /** It was deleted elsewhere, and only the typed text is left. */
+  isGone: boolean;
+  /** Its newer text, while an older one is being changed. */
+  changedBody: string | null;
   editDraft: string;
   editError: string | null;
   editLocked: boolean;
@@ -50,6 +54,8 @@ export function TaskCommentItem({
   showDeleteButton,
   isEditing,
   isBusy,
+  isGone,
+  changedBody,
   editDraft,
   editError,
   editLocked,
@@ -120,11 +126,27 @@ export function TaskCommentItem({
 
       {isEditing ? (
         <View style={{ gap: theme.space['2'] }}>
-          {editError ? (
+          {changedBody !== null ? (
+            <View
+              testID={`task-comment-changed-${comment.id}`}
+              style={{ gap: theme.space['1'] }}
+            >
+              <Text variant="small" tone="muted">
+                {m.taskCollabCommentChangedTo}
+              </Text>
+              <TaskCommentBody
+                body={changedBody}
+                locale={locale}
+                commentId={comment.id}
+                onOpenLink={onOpenLink}
+              />
+            </View>
+          ) : null}
+          {isGone || editError ? (
             <Banner
               testID={`task-comment-edit-error-${comment.id}`}
               tone="error"
-              title={editError}
+              title={isGone ? m.taskCollabCommentGone : (editError ?? '')}
             />
           ) : null}
           <TextArea
@@ -153,6 +175,7 @@ export function TaskCommentItem({
               disabled={
                 !enabled ||
                 offline ||
+                isGone ||
                 editLocked ||
                 editDraft.trim().length === 0
               }

@@ -104,15 +104,15 @@ export class CommentsController extends Store<CommentsState> {
     });
 
   /**
-   * Changes a comment. If it says something else by now than on this screen,
-   * the new text is shown first, and only another try replaces it.
+   * Changes a comment. If it says something else by now than when the change
+   * began, the answer is that text, and only a try that knows it replaces it.
    */
   readonly save = (
     commentId: string,
     body: string
-  ): Promise<TaskFailure | 'changed' | null> =>
-    this.change<'changed'>(async () => {
-      const shown = this.find(commentId)?.body;
+  ): Promise<TaskFailure | { readonly changedTo: string } | null> =>
+    this.change<{ readonly changedTo: string }>(async () => {
+      const known = this.edit?.baseline;
       await this.refresh();
       const now = this.find(commentId);
       if (!now) throw new TaskError('gone');
@@ -120,7 +120,7 @@ export class CommentsController extends Store<CommentsState> {
         this.edit = null;
         return;
       }
-      if (now.body !== shown) return 'changed';
+      if (now.body !== known) return { changedTo: now.body };
       const { id, workspaceId } = this.task;
       await this.service
         .editComment(workspaceId, id, commentId, body, this.signal)
@@ -156,7 +156,7 @@ export class CommentsController extends Store<CommentsState> {
     const { edit } = this;
     const { draft } = this.getSnapshot();
     return (
-      draft.trim() !== '' || (edit !== null && edit.draft !== edit.baseline)
+      draft.trim() !== '' || (edit !== null && edit.draft !== edit.comment.body)
     );
   }
 

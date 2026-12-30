@@ -9,19 +9,25 @@ import { taskProblem, taskReason } from '../taskMessages';
 
 /** What the section is told about a change. */
 function answer(
-  problem: TaskFailure | 'changed' | null,
+  problem: TaskFailure | { readonly changedTo: string } | null,
   locale: Locale,
   unconfirmed?: string
 ): TaskHistoryActionResult {
   if (!problem) return { ok: true };
+  if (typeof problem === 'object') {
+    return {
+      ok: false,
+      reason: 'other',
+      message: getMessages(locale).taskCommentChanged,
+      currentBody: problem.changedTo,
+    };
+  }
   return {
     ok: false,
     reason: 'other',
     message:
-      problem === 'changed'
-        ? getMessages(locale).taskCommentChanged
-        : (problem === 'unconfirmed' && unconfirmed) ||
-          taskProblem(problem, locale),
+      (problem === 'unconfirmed' && unconfirmed) ||
+      taskProblem(problem, locale),
   };
 }
 
