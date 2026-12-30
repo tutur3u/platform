@@ -7740,7 +7740,7 @@
       "memories_read_only": "You can read existing memories, but you can’t add, change or delete them yet.",
       "native_ai_keys": "You also can’t add, change or remove AI keys in 1.1.0. Keys you saved in 1.0 stay on your Mac. Without a saved key or a model on your Mac, Chat can’t answer yet.",
       "native_details": "You can chat and browse existing projects, records and memories. You can’t yet create, rename or delete projects, edit records or memories, import or export a library, add files as sources, or create or restore a library backup here.",
-      "native_gaps": "If you use 1.0.0, you can stay on it. It won’t update automatically to 1.1.0.",
+      "native_gaps": "If you have 1.0, update by hand this once: quit Tuturuuu, download this version and replace the app in your Applications folder. What you saved in 1.0 stays on your Mac.",
       "native_library": "You also can’t manage datasets or profiles, review learning, run Autopilot in the background, use skills or install local models. You don’t need the separate Lumen app. Its data isn’t imported automatically.",
       "native_memories": "In 1.1.0 you can read your existing memories, but you can’t add, change or delete them yet. If you need that, stay on the version you have.",
       "native_research_export": "Tuturuuu 1.1.0 can’t export research as a TAR file. TAR files saved in 1.0.0 may be empty or incomplete, so keep your originals. Your research stays on your Mac.",
