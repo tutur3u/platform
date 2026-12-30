@@ -131,7 +131,9 @@ test.each(['workspace', 'account'] as const)(
     await change[what](auth);
     const before = backend.requests.length;
     expect(
-      await authorized(old, 'https://x.example.test/old', { method: 'GET' })
+      await authorized(old, 'https://platform.example.test/old', {
+        method: 'GET',
+      })
     ).toBeNull();
     expect(backend.requests).toHaveLength(before);
     old.sessionEnded();
@@ -149,9 +151,50 @@ test('an answer that comes after the switch is dropped', async () => {
   const old = access;
   await act(async () => {
     await expect(
-      authorized(old, 'https://x.example.test/late', { method: 'GET' })
+      authorized(old, 'https://platform.example.test/late', { method: 'GET' })
     ).rejects.toThrow('offline');
   });
+});
+
+test('a body that is complete only after the switch is dropped', async () => {
+  const { auth, backend } = await start();
+  await openNotes();
+  const old = access;
+  const slow = jest.fn(async () => {
+    auth.emit({ id: 'user-2', email: 'q@example.test' });
+    return '{"secret":true}';
+  });
+  backend.bodies['/slow'] = slow;
+  const url = 'https://platform.example.test/slow';
+  await act(async () => {
+    await expect(authorized(old, url, { method: 'GET' })).rejects.toThrow(
+      'offline'
+    );
+  });
+  expect(slow).toHaveBeenCalledTimes(1);
+});
+
+test('only the servers of the app are sent the token', async () => {
+  const { backend } = await start();
+  await openNotes();
+  const before = backend.requests.length;
+  for (const url of [
+    'https://other.example.test/a',
+    'https://platform.example.test.other.test/a',
+    'https://platform.example.test@other.test/a',
+    'http://platform.example.test/a',
+  ]) {
+    await expect(authorized(access, url, { method: 'GET' })).rejects.toThrow(
+      'offline'
+    );
+    await expect(
+      access.fetch(url, { headers: { authorization: 'Bearer token-1' } })
+    ).rejects.toThrow('may not be sent a token');
+  }
+  expect(backend.requests).toHaveLength(before);
+  await access.fetch('https://files.example.test/a', { method: 'PUT' });
+  await authorized(access, 'https://tasks.example.test/a', { method: 'GET' });
+  expect(backend.requests).toHaveLength(before + 2);
 });
 
 test('a failed list of workspaces is no empty feature', async () => {

@@ -45,6 +45,9 @@ export const headersOf = (values: Record<string, string> = {}) =>
 export class FakeBackend {
   readonly requests: { path: string; url: string; init: RequestInit }[] = [];
 
+  /** Bodies that need their own time, keyed by path. */
+  readonly bodies: Record<string, () => Promise<string>> = {};
+
   constructor(readonly routes: Record<string, Route>) {}
 
   readonly fetch: Fetch = async (url, init) => {
@@ -54,7 +57,7 @@ export class FakeBackend {
     return {
       status: answer.status,
       headers: headersOf(answer.headers),
-      text: async () => answer.body,
+      text: this.bodies[path] ?? (async () => answer.body),
     } as Response;
   };
 }
