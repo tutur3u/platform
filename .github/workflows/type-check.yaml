@@ -40,6 +40,7 @@ jobs:
     outputs:
       candidate: ${{ steps.pilot_upload.outputs.artifact-id }}
       audited: ${{ steps.audit.outputs.ready }}
+      staged: ${{ steps.snapshot_save.outputs.staged }}
       inventory: ${{ steps.pilot.outputs.inventory }}
       elapsed: ${{ steps.pilot.outputs.elapsed }}
     needs: [fetch-snapshots, plan]
@@ -142,6 +143,7 @@ jobs:
         with:
           family: type-check
           phase: restore
+          public-key: ${{ vars.TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY }}
 
       - name: Install dependencies
         if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true'
@@ -208,6 +210,7 @@ jobs:
         run: node scripts/ci/turbo-snapshot-audit.js
 
       - name: Save Turbo task snapshot
+        id: snapshot_save
         if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true' && vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY != ''
         continue-on-error: true
         timeout-minutes: 3
@@ -215,6 +218,20 @@ jobs:
         with:
           family: type-check
           phase: save
+          public-key: ${{ vars.TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY }}
+
+      # Storing may fail without failing the check, so its result must be visible.
+      - name: Report staged Type Check results
+        if: steps.compile.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY != ''
+        env:
+          STAGED: ${{ steps.snapshot_save.outputs.staged }}
+        run: |
+          if [[ -n "$STAGED" ]]; then
+            echo 'Type Check results: handed to the signing job.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo '::warning title=Type Check results not stored::The audit or the save step produced nothing to sign.'
+            echo 'Type Check results: not stored.' >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Stage the fresh Type Check for comparison
         id: pilot
@@ -386,6 +403,7 @@ jobs:
         with:
           family: type-check
           phase: restore
+          public-key: ${{ vars.TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY }}
 
       - name: Install dependencies
         if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true'
@@ -452,6 +470,7 @@ jobs:
         run: node scripts/ci/turbo-snapshot-audit.js
 
       - name: Save Turbo task snapshot
+        id: snapshot_save
         if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true' && vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY != ''
         continue-on-error: true
         timeout-minutes: 3
@@ -459,6 +478,20 @@ jobs:
         with:
           family: type-check
           phase: save
+          public-key: ${{ vars.TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY }}
+
+      # Storing may fail without failing the check, so its result must be visible.
+      - name: Report staged Type Check results
+        if: steps.compile.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY != ''
+        env:
+          STAGED: ${{ steps.snapshot_save.outputs.staged }}
+        run: |
+          if [[ -n "$STAGED" ]]; then
+            echo 'Type Check results: handed to the signing job.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo '::warning title=Type Check results not stored::The audit or the save step produced nothing to sign.'
+            echo 'Type Check results: not stored.' >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Stage the fresh Type Check for comparison
         id: pilot
@@ -519,15 +552,18 @@ jobs:
 
   publish-snapshots:
     needs: type-check
+    # `plan` is skipped on main. Without a status function GitHub would then skip
+    # this job too, although type-check itself succeeded.
     if: >-
-      ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) &&
+      (!cancelled() &&
+      (github.event_name != 'pull_request' || github.event.pull_request.draft == false) &&
       github.event_name != 'merge_group' &&
       github.repository == 'tutur3u/platform' &&
       github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' &&
       github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
       needs.type-check.result == 'success' &&
       ((vars.TURBO_PILOT_PUBLIC_KEY != '' && vars.TURBO_SNAPSHOT_TRANSFER == 'enabled' && needs.type-check.outputs.candidate != '') ||
-       (vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY != '' && needs.type-check.outputs.audited == 'true'))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+       (vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY != '' && needs.type-check.outputs.audited == 'true' && needs.type-check.outputs.staged != ''))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     environment: turbo-cache-main
     outputs:
       signed: ${{ steps.save.outputs.artifact-id }}
@@ -579,6 +615,17 @@ jobs:
           include-hidden-files: true
           retention-days: ${{ vars.TURBO_PILOT_PUBLIC_KEY != '' && 1 || 3 }}
           if-no-files-found: error
+      - name: Report stored Type Check results
+        if: always() && vars.TURBO_PILOT_PUBLIC_KEY == ''
+        env:
+          STORED: ${{ steps.save.outputs.artifact-id }}
+        run: |
+          if [[ -n "$STORED" ]]; then
+            echo 'Type Check results: stored.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo '::warning title=Type Check results not stored::Signing or uploading failed.'
+            echo 'Type Check results: not stored.' >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   mirror-snapshots:
     needs: publish-snapshots

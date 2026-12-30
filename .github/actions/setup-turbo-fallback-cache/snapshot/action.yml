@@ -7,13 +7,22 @@ inputs:
   phase:
     description: restore before tasks or save after successful tasks
     required: true
+  public-key:
+    description: >-
+      Public half of the signing key, from the caller's repository variable. Composite actions cannot read `vars`
+      themselves. Empty turns snapshots off.
+    default: ''
+outputs:
+  staged:
+    description: Artifact id of the results handed to the signing job, or empty
+    value: ${{ steps.stage.outputs.artifact-id }}
 runs:
   using: composite
   steps:
     - id: plan
       shell: bash
       env:
-        SNAPSHOT_PUBLIC_KEY: ${{ inputs.family == 'type-check' && (vars.TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY || 'off') || vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
+        SNAPSHOT_PUBLIC_KEY: ${{ inputs.public-key }}
         SNAPSHOT_FAMILY: ${{ inputs.family }}
         SNAPSHOT_PHASE: plan
       run: node scripts/ci/turbo-snapshot.js
@@ -37,11 +46,12 @@ runs:
       if: steps.plan.outputs.scope != ''
       shell: bash
       env:
-        SNAPSHOT_PUBLIC_KEY: ${{ inputs.family == 'type-check' && (vars.TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY || 'off') || vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
+        SNAPSHOT_PUBLIC_KEY: ${{ inputs.public-key }}
         SNAPSHOT_FAMILY: ${{ inputs.family }}
         SNAPSHOT_PHASE: ${{ inputs.phase }}
       run: node scripts/ci/turbo-snapshot-task.js
     - name: Stage new main results for the isolated signing job
+      id: stage
       if: inputs.phase == 'save' && steps.plan.outputs.scope == 'main' && steps.snapshot.outputs.ready == 'true'
       continue-on-error: true
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

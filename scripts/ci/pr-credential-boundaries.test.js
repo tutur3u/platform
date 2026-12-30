@@ -149,7 +149,7 @@ for (const row of cases) {
     for (const name of ['PROXY_API_KEY', 'NEXT_PUBLIC_PROXY_API_KEY']) {
       assert.equal(
         credential(unit.jobs['test-shards'].env[name], context),
-        row.allowed ? credentials[name] : '',
+        '',
         `unit shard: ${name}`
       );
     }

@@ -445,7 +445,7 @@ test('strict reuse is refused for other families and for unsigned results', (t) 
   assert.throws(() => load(current, { scope: 'pr-7' }), /limited/);
 });
 
-test('one variable controls the strict path, and only the listed workflows read snapshots', () => {
+test('one variable controls the strict path, and only the listed workflows read snapshots', (t) => {
   const { readWorkflow } = require('./workflow-yaml-test-helper');
   const { evaluateExpression } = require('./github-expression-test-helper');
   const { jobs } = readWorkflow('type-check.yaml');
@@ -460,8 +460,14 @@ test('one variable controls the strict path, and only the listed workflows read 
   };
   const steps = { compile: { outcome: 'success' } };
   const needs = {
-    'type-check': { result: 'success', outputs: { audited: 'true' } },
+    'type-check': {
+      result: 'success',
+      outputs: { audited: 'true', staged: '1' },
+    },
   };
+  // Main skips `plan`, an ancestor of this job. GitHub adds success() to a
+  // condition without a status function, and that is false after a skipped job.
+  assert.match(jobs['publish-snapshots'].if, /^!cancelled\(\) && /);
   const step = jobs['type-check'].steps.find(({ id }) => id === 'audit');
   const active = (key, changes = {}, general = '') => {
     const vars = {
@@ -479,6 +485,17 @@ test('one variable controls the strict path, and only the listed workflows read 
   assert.deepEqual(active('', {}, 'general'), [false, false]);
   assert.deepEqual(active('key', { run_attempt: 2 }), [false, false]);
   assert.deepEqual(active('key', { ref: 'refs/heads/land/x' }), [false, false]);
+  const { outputs } = needs['type-check'];
+  for (const name of ['audited', 'staged']) {
+    const value = outputs[name];
+    outputs[name] = '';
+    assert.deepEqual(active('key'), [true, false]);
+    outputs[name] = value;
+  }
+  for (const result of ['failure', 'cancelled', 'skipped']) {
+    needs['type-check'].result = result;
+    assert.deepEqual(active('key'), [true, false]);
+  }
   const workflows = path.resolve(__dirname, '../../.github/workflows');
   const readers = fs
     .readdirSync(workflows)
@@ -509,26 +526,46 @@ test('one variable controls the strict path, and only the listed workflows read 
     ),
     'utf8'
   );
-  const [first, second, ...more] = [
-    ...action.matchAll(/SNAPSHOT_PUBLIC_KEY: \$\{\{ (.+) \}\}/g),
-  ].map(([, expression]) => expression);
-  assert.equal(first, second);
-  assert.deepEqual(more, []);
-  const key = (family, vars) =>
-    evaluateExpression(first, { inputs: { family }, vars });
-  const both = {
-    TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY: 'types',
-    TURBO_SNAPSHOT_PUBLIC_KEY: 'general',
-  };
-  assert.equal(key('type-check', both), 'types');
-  assert.equal(key('unit-tests-0', both), 'general');
-  assert.equal(
-    key('type-check', { TURBO_SNAPSHOT_PUBLIC_KEY: 'general' }),
-    'off'
+  assert.deepEqual(
+    [...action.matchAll(/SNAPSHOT_PUBLIC_KEY: (.+)/g)].map(([, key]) => key),
+    Array(2).fill('${{ inputs.public-key }}')
   );
-  assert.ok(
-    !key('unit-tests-0', { TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY: 'types' })
+  const keys = (file) =>
+    Object.values(readWorkflow(file).jobs)
+      .flatMap(({ steps = [] }) => steps)
+      .filter(({ uses }) => uses?.endsWith('/snapshot'))
+      .map((step) => step.with['public-key']);
+  assert.deepEqual(
+    keys('type-check.yaml'),
+    Array(4).fill('${{ vars.TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY }}')
   );
+  assert.deepEqual(
+    keys('app-builds-affected.yaml'),
+    Array(2).fill('${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY }}')
+  );
+  // Storing may fail quietly, so both jobs say in the summary what happened.
+  const reports = ['type-check', 'publish-snapshots'].map(
+    (id) => jobs[id].steps.find(({ name }) => /^Report st/.test(name)).run
+  );
+  for (const [i, [id, good]] of [
+    ['STAGED', 'handed to the signing job.'],
+    ['STORED', 'stored.'],
+  ].entries())
+    for (const value of ['7', '']) {
+      const { cwd } = repository(t);
+      const file = path.join(cwd, 'summary');
+      const log = execFileSync('bash', ['-euo', 'pipefail', '-c', reports[i]], {
+        env: { ...process.env, [id]: value, GITHUB_STEP_SUMMARY: file },
+        encoding: 'utf8',
+      });
+      assert.equal(
+        fs.readFileSync(file, 'utf8'),
+        'Type Check results: ' + (value ? good : 'not stored.') + '\n'
+      );
+      assert.equal(log.startsWith('::warning '), !value);
+    }
+  // Unit tests pass no key, so they cannot store or reuse a result.
+  assert.deepEqual(keys('turbo-unit-tests.yaml'), Array(4).fill(undefined));
 });
 
 test('results saved and signed on main reach a pull request with other code', (t) => {
