@@ -1,8 +1,11 @@
 import type { Note, NotesService } from '../data/notes-api';
 import {
+  RequestError,
   type RequestFailure,
   requestFailureOf,
 } from '../data/workspace-requests';
+import { NoteFormController } from './note-form-controller';
+import { newestOfEach, readNotes, sameNote } from './notes-read';
 import { Store } from './store';
 import type { LoadState } from './tasks-controller';
 
@@ -12,6 +15,7 @@ export interface NotesState {
   /** Null until the notes were read once; the archived ones are among them. */
   readonly notes: readonly Note[] | null;
   readonly openId: string | null;
+  readonly form: NoteFormController | null;
 }
 
 const FRESH_MS = 60_000;
@@ -25,9 +29,16 @@ export class NotesController extends Store<NotesState> {
   constructor(
     private readonly workspaceId: string,
     private readonly api: NotesService,
+    private readonly newId: () => string,
     private readonly onSessionEnded: () => void
   ) {
-    super({ load: 'loading', failure: null, notes: null, openId: null });
+    super({
+      load: 'loading',
+      failure: null,
+      notes: null,
+      openId: null,
+      form: null,
+    });
   }
 
   /** Before the first `refresh`. */
@@ -39,11 +50,67 @@ export class NotesController extends Store<NotesState> {
   readonly dispose = (): void => {
     this.life.abort();
     this.run.abort();
+    this.getSnapshot().form?.dispose();
   };
 
   readonly openNote = (id: string): void => this.patch({ openId: id });
 
   readonly closeNote = (): void => this.patch({ openId: null });
+
+  /** Writes a new note, or changes `note`. */
+  readonly openForm = (note: Note | null): void => {
+    this.getSnapshot().form?.dispose();
+    const form = new NoteFormController({
+      workspaceId: this.workspaceId,
+      note,
+      api: this.api,
+      newId: this.newId,
+      onSaved: (saved) => {
+        this.show(saved);
+        // The person's text may have become another note than the open one.
+        if (note) this.openNote(saved.id);
+      },
+    });
+    this.patch({ form });
+  };
+
+  /** Also after an unconfirmed save: the list then shows what became of it. */
+  readonly closeForm = (): void => {
+    const { form } = this.getSnapshot();
+    if (!form) return;
+    form.dispose();
+    this.patch({ form: null });
+    if (form.needsReload) void this.refresh();
+  };
+
+  /** Null once the server confirmed it. */
+  readonly setArchived = (
+    { id }: Note,
+    archived: boolean
+  ): Promise<RequestFailure | null> =>
+    this.write(async (signal) => {
+      this.show(
+        await this.api.update(this.workspaceId, id, { archived }, signal)
+      );
+    });
+
+  /**
+   * Null once the note is gone. `conflict` when it is not what the person saw:
+   * deleting cannot be undone.
+   */
+  readonly remove = (note: Note): Promise<RequestFailure | null> =>
+    this.write(async (signal) => {
+      const { api, workspaceId } = this;
+      const notes = await readNotes(api, workspaceId, signal);
+      const current = notes.find(({ id }) => id === note.id);
+      if (current && !sameNote(current, note)) {
+        this.replace(notes);
+        throw new RequestError('conflict');
+      }
+      if (current) await api.remove(workspaceId, note.id, signal);
+      if (this.getSnapshot().openId === note.id) this.closeNote();
+      this.replace(notes.filter(({ id }) => id !== note.id));
+    });
 
   /** Reading all notes again so soon would show little new. */
   readonly isFresh = (): boolean => Date.now() - this.readAt < FRESH_MS;
@@ -55,15 +122,13 @@ export class NotesController extends Store<NotesState> {
     const run = (this.run = new AbortController());
     this.patch({ load: 'loading' });
     try {
-      const read = (archived: boolean) =>
-        this.api.list(this.workspaceId, archived, run.signal);
-      const [inbox, archive] = await Promise.all([read(false), read(true)]);
+      const notes = await readNotes(this.api, this.workspaceId, run.signal);
       if (run.signal.aborted) return;
       this.readAt = Date.now();
       this.patch({
         load: 'ready',
         failure: null,
-        notes: newestOfEach([...inbox, ...archive]),
+        notes,
       });
     } catch (error) {
       const failure = requestFailureOf(error, run.signal);
@@ -80,20 +145,38 @@ export class NotesController extends Store<NotesState> {
     }
   };
 
+  private async write(
+    run: (signal: AbortSignal) => Promise<void>
+  ): Promise<RequestFailure | null> {
+    const { signal } = this.life;
+    try {
+      await run(signal);
+      return null;
+    } catch (error) {
+      const failure = requestFailureOf(error, signal);
+      if (failure === 'signInAgain') this.onSessionEnded();
+      // The list then shows what became of it.
+      if (failure === 'unconfirmed' || failure === 'gone') void this.refresh();
+      return failure;
+    }
+  }
+
+  /** A note the server just confirmed. */
+  private show(note: Note): void {
+    const others = this.getSnapshot().notes ?? [];
+    this.replace(
+      newestOfEach([...others.filter(({ id }) => id !== note.id), note])
+    );
+  }
+
+  /** Newer than what a load that is still running will say. */
+  private replace(notes: readonly Note[]): void {
+    this.run.abort();
+    this.patch({ load: 'ready', failure: null, notes });
+  }
+
   private patch(change: Partial<NotesState>): void {
     if (this.life.signal.aborted) return;
     this.set({ ...this.getSnapshot(), ...change });
   }
 }
-
-/** A note archived between the two reads is in both lists. */
-function newestOfEach(notes: readonly Note[]): Note[] {
-  const newest = new Map<string, Note>();
-  for (const note of notes) {
-    const other = newest.get(note.id);
-    if (!other || changedAt(note) > changedAt(other)) newest.set(note.id, note);
-  }
-  return [...newest.values()].sort((a, b) => changedAt(b) - changedAt(a));
-}
-
-const changedAt = ({ updatedAt }: Note) => Date.parse(updatedAt) || 0;

@@ -45,6 +45,7 @@ export function NotesFeature({
           new WorkspaceRequests({ ...api, base: api.apiBase }),
           api.userId
         ),
+        () => api.newId().toLowerCase(),
         api.sessionEnded
       )
   );

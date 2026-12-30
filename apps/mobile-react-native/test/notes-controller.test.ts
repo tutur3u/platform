@@ -12,6 +12,7 @@ function open(server: NotesServer) {
       new WorkspaceRequests({ ...access, base: access.apiBase }),
       access.userId
     ),
+    access.newId,
     access.sessionEnded
   );
   controller.start();
