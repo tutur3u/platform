@@ -65,6 +65,7 @@ export interface TaskWriter {
  */
 export class TasksController extends Store<TasksState> {
   private disposed = false;
+  private readonly account = new AbortController();
   private workspacesRun = 0;
   private tasksRun = 0;
   private completedPage = 0;
@@ -99,6 +100,11 @@ export class TasksController extends Store<TasksState> {
       pending: [],
     });
     this.completion = new TaskCompletion(writer.service);
+  }
+
+  /** Aborted once the account left. */
+  get accountSignal(): AbortSignal {
+    return this.account.signal;
   }
 
   /** Aborted once `selection` is not the one on screen, or the account left. */
@@ -360,6 +366,7 @@ export class TasksController extends Store<TasksState> {
 
   dispose(): void {
     this.disposed = true;
+    this.account.abort();
     this.stopChanges();
   }
 
