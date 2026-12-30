@@ -170,6 +170,18 @@ describe('done and not done', () => {
     expect(screen.getByLabelText(not)).toBeOnTheScreen();
   });
 
+  test('uses the closed list where the board has no done list', async () => {
+    const server = new TasksServer();
+    server.add('t-1', { list_id: 'l-team' });
+    await open(server);
+    await check();
+    await waitFor(() =>
+      expect(server.tasks.get('t-1')?.list_id).toBe('l-shelf')
+    );
+    expect(server.overrides.size).toBe(0);
+    await waitFor(() => expect(screen.queryByText('Task t-1')).toBeNull());
+  });
+
   test('is personal on a board without a done list', async () => {
     const server = new TasksServer();
     server.add('t-1', { list_id: 'l-single' });
