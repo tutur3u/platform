@@ -30,9 +30,13 @@ async function writing() {
   await press('tab-notes');
   await fireEvent.press(await screen.findByTestId('notes-create'));
   await fireEvent.changeText(screen.getByTestId('note-body-input'), 'Mine');
-  const signIn = async (user: typeof person) => {
+  const signIn = async (
+    user: typeof person,
+    onTasks: () => Promise<void> = async () => {}
+  ) => {
     await act(async () => auth.emit(user));
     await screen.findByText('Task t-mine');
+    await onTasks();
     await press('tab-notes');
     await screen.findByTestId(
       user === person ? 'note-body-input' : 'notes-tabs'
@@ -45,11 +49,17 @@ test('text outlives an ended session, for the same account only', async () => {
   const { session, signIn } = await writing();
   await act(async () => session.expire());
   expect(await screen.findByText(/Your session ended/)).toBeOnTheScreen();
-  await signIn(other);
+  await signIn(other, async () => {
+    expect(screen.queryByTestId('unsaved-note')).toBeNull();
+  });
   expect(typed()).toBeUndefined();
   // Signing out as somebody else does not touch it.
   await act(async () => session.signOut());
-  await signIn(person);
+  await signIn(person, async () => {
+    expect(
+      screen.getByText('Notes has unsaved text in Personal.')
+    ).toBeOnTheScreen();
+  });
   expect(typed()).toBe('Mine');
   expect(screen.getByText(/not been confirmed as saved/)).toBeOnTheScreen();
 });
@@ -69,6 +79,9 @@ test('discarding the text ends it', async () => {
   await signIn(person);
   await fireEvent.press(screen.getByLabelText('Back'));
   await fireEvent.press(screen.getByText('Discard'));
+  await press('tab-tasks');
+  expect(screen.queryByTestId('unsaved-note')).toBeNull();
+  await press('tab-notes');
   expect(session.drafts.place('user-1', 'mine', 'notes').read()).toBeNull();
   expect(await screen.findByTestId('notes-tabs')).toBeOnTheScreen();
 });
@@ -105,4 +118,7 @@ test('each account, workspace and feature has its own place', () => {
   expect(drafts.place('b', 'w', 'notes').read()).toBeNull();
   expect(drafts.place('a', 'x', 'notes').read()).toBeNull();
   expect(drafts.place('a', 'w', 'tasks').read()).toBeNull();
+  expect(drafts.workspacesOf('a', 'notes')).toEqual(['w']);
+  expect(drafts.workspacesOf('a', 'tasks')).toEqual([]);
+  expect(drafts.workspacesOf('b', 'notes')).toEqual([]);
 });

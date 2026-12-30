@@ -167,8 +167,9 @@ the form until the server confirmed it.
 - Deleting compares the note with what is on the screen and stops at a
   difference.
 - When the session ends or the workspace leaves the list, `UnsavedDrafts` keeps
-  the text in memory. Notes opens it again, only for the same account in the same
-  workspace. Saving, discarding and signing out clear it.
+  the text in memory. My Tasks says that it is waiting, and Notes opens it
+  again, only for the same account in the same workspace. Saving, discarding and
+  signing out clear it.
 - Text with formatting can be read here, not changed. Its title can.
 
 ## Creating and changing habits

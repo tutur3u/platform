@@ -2,6 +2,7 @@ import React, { useMemo, useState, useSyncExternalStore } from 'react';
 import { MyTasksScreen } from '../../features/tasks/MyTasksScreen';
 import type { MyTaskSectionId, TaskPriority } from '../../features/tasks/types';
 import { failureLine, screenStatus } from '../loadStatus';
+import { UnsavedNoteNotice } from '../notes/UnsavedNoteNotice';
 import type { FeatureProps } from '../shell/features';
 import { useReload } from '../shell/useReload';
 import { TaskFormPage } from '../TaskFormPage';
@@ -11,7 +12,7 @@ import { TaskDetailPage } from './TaskDetailPage';
 import { TaskNotices, useAccountTasks } from './TasksContext';
 
 /** My Tasks of one workspace. */
-export function TasksFeature({ locale, onBack }: FeatureProps) {
+export function TasksFeature({ api, locale, onBack }: FeatureProps) {
   const { controller } = useAccountTasks();
   const state = useSyncExternalStore(
     controller.subscribe,
@@ -78,7 +79,16 @@ export function TasksFeature({ locale, onBack }: FeatureProps) {
       errorDescription={failureLine(failure, locale)}
       locale={locale}
       onBack={onBack}
-      notice={<TaskNotices notice={state.notice} locale={locale} />}
+      notice={
+        <>
+          <UnsavedNoteNotice
+            userId={api.userId}
+            workspaces={state.workspaces}
+            locale={locale}
+          />
+          <TaskNotices notice={state.notice} locale={locale} />
+        </>
+      }
       tasks={items}
       searchQuery={query}
       onSearchQueryChange={setQuery}
