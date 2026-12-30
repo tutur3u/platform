@@ -11,8 +11,10 @@ const { readWorkflow } = require('./workflow-yaml-test-helper');
 const main = { head_branch: 'main', head_repository_id: 1, repository_id: 1 };
 const earlier = runId - 1;
 const lists = [names.stop, names.good, 'runs'];
+// Keep the relative order independent of how long fixture construction takes.
+const baseTime = Date.now() - 60_000;
 const run = (id, changes = {}) => {
-  const created_at = new Date(Date.now() - 60_000).toISOString();
+  const created_at = new Date(baseTime - (runId - id) * 1000).toISOString();
   return {
     id,
     event: 'push',
@@ -74,6 +76,21 @@ test('a run that is still going stores its results after good earlier runs', asy
     'identity',
     'PUT /v1/snapshots/type-check',
   ]);
+});
+
+test('a lower run ID can start later and carry the newest verdict', async (t) => {
+  const { env, file } = fixture(t);
+  const hub = services({
+    verdicts: { [names.good]: [earlier - 1] },
+    runs: [
+      current,
+      run(earlier),
+      run(earlier - 1, {
+        run_started_at: new Date(baseTime - 500).toISOString(),
+      }),
+    ],
+  });
+  assert.equal((await send(env, event, file, hub.request)).result, 'stored');
 });
 
 test('nothing is written while main leaves a doubt', async (t) => {
