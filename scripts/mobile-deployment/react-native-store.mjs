@@ -29,6 +29,15 @@ import {
 import { connectApple, listAppleResources } from './verify-store.mjs';
 
 export const STORE_PACKAGE = 'com.tuturuuu.app.mobile';
+/**
+ * The approved TestFlight audience. The group receives every build from the
+ * upload itself, a setting App Store Connect fixes when a group is created.
+ * Another group, or another number of testers, needs a reviewed change here.
+ */
+export const APPROVED_TESTFLIGHT_GROUP = Object.freeze({
+  groupId: '490a5c7f-33f7-43c7-b10c-de5c94689c0a',
+  testers: 2,
+});
 const WORKFLOW =
   'tutur3u/platform/.github/workflows/mobile-deploy-stores.yaml@refs/heads/main';
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -163,6 +172,7 @@ export async function deliver(env, path, stores = STORES) {
     apple,
     appId,
     groupId,
+    automatic: APPROVED_TESTFLIGHT_GROUP,
     upload: () => stores.uploadIpa(file),
   });
 }

@@ -29,9 +29,49 @@ export function requireDispatch(env, mainHead) {
   assert.match(env.MOBILE_PLATFORM ?? '', /^(android|ios)$/);
 }
 
-export async function requireGroup(apple, appId, groupId) {
+/**
+ * Lists every item or fails. A page without data, or another total than Apple
+ * reports, could hide a group or a tester. Errors name no Apple ID, because the
+ * log is public.
+ */
+async function listComplete(apple, path) {
+  let total;
+  const items = await listAppleResources(async (next) => {
+    let page;
+    try {
+      page = await apple(next);
+    } catch (error) {
+      throw new Error(
+        error.message.replace(
+          /[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/gi,
+          'ID'
+        )
+      );
+    }
+    assert(Array.isArray(page?.data), 'Apple sent an incomplete list');
+    total ??= page.meta?.paging?.total;
+    return page;
+  }, path);
+  assert(
+    (total === undefined || total === items.length) &&
+      new Set(items.map(({ id }) => id)).size === items.length &&
+      items.every(({ id }) => id),
+    'Apple sent an incomplete list'
+  );
+  return items;
+}
+
+/**
+ * Requires the one configured internal group and refuses every other audience.
+ *
+ * A group that receives every build gets it from the upload itself, so nothing
+ * can be held back afterwards. Only `automatic` allows such a group: it names
+ * the approved group and its approved number of testers. The result then also
+ * holds the tester IDs, to compare two readings.
+ */
+export async function requireGroup(apple, appId, groupId, automatic) {
   assert.match(groupId ?? '', /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i);
-  const groups = await listAppleResources(
+  const groups = await listComplete(
     apple,
     `/v1/apps/${appId}/betaGroups?limit=200`
   );
@@ -46,11 +86,29 @@ export async function requireGroup(apple, appId, groupId) {
   );
   const selected = internal.find((group) => group.id === groupId);
   assert(selected, 'Expected one configured internal TestFlight group');
-  assert.equal(
-    selected.attributes.hasAccessToAllBuilds,
-    false,
-    'TestFlight must wait for explicit assignment'
-  );
+  if (automatic) {
+    // assert.equal would print both IDs.
+    assert(
+      groupId === automatic.groupId,
+      'This is not the approved TestFlight group'
+    );
+    assert.equal(
+      selected.attributes.hasAccessToAllBuilds,
+      true,
+      'The approved TestFlight group no longer receives every build'
+    );
+    assert.equal(
+      internal.length,
+      1,
+      'The app has an internal TestFlight group that was not approved'
+    );
+  } else {
+    assert.equal(
+      selected.attributes.hasAccessToAllBuilds,
+      false,
+      'TestFlight must wait for explicit assignment'
+    );
+  }
   assert(
     !internal.some(
       (group) =>
@@ -58,6 +116,19 @@ export async function requireGroup(apple, appId, groupId) {
     ),
     'Another group could receive every upload'
   );
+  if (automatic) {
+    // Counting needs no name or address, so none is requested.
+    const testers = await listComplete(
+      apple,
+      `/v1/betaGroups/${groupId}/betaTesters?fields[betaTesters]=inviteType&limit=200`
+    );
+    assert.equal(
+      testers.length,
+      automatic.testers,
+      'The approved TestFlight group has another number of testers'
+    );
+    return { ...selected, testers: testers.map(({ id }) => id).sort() };
+  }
   const testers = await apple(`/v1/betaGroups/${groupId}/betaTesters?limit=1`);
   assert.equal(
     testers.data?.length,
@@ -106,41 +177,72 @@ export async function publishIos({
   recheck,
   pause = delay,
   resume = false,
+  automatic,
 }) {
-  await requireGroup(apple, appId, groupId);
   await assertNewestIosBuild(apple, appId, number, true);
   // With resume, a rerun continues with the build an earlier attempt uploaded.
   // Only callers whose number belongs to one commit may do that.
   const uploaded = Boolean(await findBuild(apple, appId, number));
   assert(resume || !uploaded, 'Use a fresh TestFlight build number');
+  let testers;
+  if (!uploaded) await requireAudience();
   recheck();
-  if (!uploaded) await upload();
-  let assigned = false;
-  for (let attempt = 0; attempt < 60; attempt++) {
-    if (attempt) await pause(30000);
-    const result = await findBuild(apple, appId, number);
-    if (!result) continue;
-    const { build, detail } = result;
-    const ready = testFlightReady(build, detail);
-    if (!ready && !internalTestFlightCanAssign(build, detail)) continue;
-    const group = await requireGroup(apple, appId, groupId);
-    await assertNewestIosBuild(apple, appId, number, true);
-    const membership = await apple(`/v1/builds/${build.id}?include=betaGroups`);
-    const attached = membership.data?.relationships?.betaGroups?.data;
-    assert(Array.isArray(attached), 'Missing TestFlight group membership');
-    assert(
-      attached.every((item) => item.id === groupId),
-      'Unexpected recipient group'
+  // The last reading before the upload: an automatic group has the build from
+  // then on.
+  if (!uploaded) await requireAudience();
+  try {
+    // A failed upload can still have reached Apple, for example after a timeout.
+    if (!uploaded) await upload();
+    await confirmDelivery();
+  } catch (error) {
+    throw new Error(
+      `Testers may already have build ${number}. Read TestFlight before anyone starts another run. ${error.message}`,
+      { cause: error }
     );
-    if (attached.length && ready)
-      return uploaded ? 'already-present' : 'uploaded';
-    if (!assigned && !attached.length) {
-      recheck();
-      await assignBetaGroup(apple, build.id, group);
-      assigned = true;
-    }
   }
-  throw new Error('Internal TestFlight availability could not be verified');
+  return uploaded ? 'already-present' : 'uploaded';
+
+  async function requireAudience() {
+    const group = await requireGroup(apple, appId, groupId, automatic);
+    testers ??= group.testers;
+    assert(
+      String(group.testers) === String(testers),
+      'The testers of the approved TestFlight group changed during this run'
+    );
+    return group;
+  }
+
+  async function confirmDelivery() {
+    let assigned = false;
+    for (let attempt = 0; attempt < 60; attempt++) {
+      if (attempt) await pause(30000);
+      const result = await findBuild(apple, appId, number);
+      if (!result) continue;
+      const { build, detail } = result;
+      const ready = testFlightReady(build, detail);
+      if (!ready && !internalTestFlightCanAssign(build, detail)) continue;
+      const group = await requireAudience();
+      await assertNewestIosBuild(apple, appId, number, true);
+      const membership = await apple(
+        `/v1/builds/${build.id}?include=betaGroups`
+      );
+      const attached = membership.data?.relationships?.betaGroups?.data;
+      assert(Array.isArray(attached), 'Missing TestFlight group membership');
+      assert(
+        attached.every((item) => item.id === groupId),
+        'Unexpected recipient group'
+      );
+      // Apple attaches an automatic group itself, so it is never assigned here
+      // and its build counts as delivered even while Apple does not list it.
+      if (ready && (automatic || attached.length)) return;
+      if (!automatic && !assigned && !attached.length) {
+        recheck();
+        await assignBetaGroup(apple, build.id, group);
+        assigned = true;
+      }
+    }
+    throw new Error('Internal TestFlight availability could not be verified');
+  }
 }
 
 export async function publishAndroid({
