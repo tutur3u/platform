@@ -1,7 +1,10 @@
 import { KeptAdds } from '../src/data/kept-adds';
+import type { AccountReads } from '../src/data/account-api';
+import type { TaskService } from '../src/data/task-api';
+import { AppSession } from '../src/state/app-session';
 import { calendarAddOf } from '../src/state/calendar-add-controller';
 import { accessTo, CalendarServer } from './calendar-server';
-import { json } from './fakes';
+import { FakeAuth, json } from './fakes';
 import { FakeEntry } from './kept-entry';
 
 const day = { year: 2027, month: 1, day: 4 };
@@ -180,6 +183,41 @@ test('another account never sees it, and it is deleted', async () => {
   expect(entry.value).toBeNull();
 });
 
+/** An open app with nobody signed in, on the same phone. */
+async function openApp() {
+  const auth = new FakeAuth();
+  const keptAdds = new KeptAdds(entry);
+  const waiting = () => new Promise<never>(() => {});
+  const reads: AccountReads = { workspaces: waiting, myTasks: waiting };
+  const app = new AppSession(auth, reads, {} as TaskService, keptAdds);
+  await app.start();
+  return { auth, settled: () => keptAdds.tidy() };
+}
+
+test('it is deleted as soon as another account signs in', async () => {
+  lose = { saved: false };
+  await saveNew(await start());
+  const { auth, settled } = await openApp();
+  // Its own account comes back after the session ended.
+  auth.emit({ id: 'user-1', email: 'one@example.test' });
+  auth.emit(null);
+  await settled();
+  expect(entry.value).toContain('Review');
+  auth.emit({ id: 'user-2', email: 'two@example.test' });
+  await settled();
+  expect(entry.value).toBeNull();
+  expect((await start()).state().form).toBeNull();
+  expect(posts()).toHaveLength(1);
+});
+
+test('what cannot be deleted for another account is overwritten', async () => {
+  lose = { saved: false };
+  await saveNew(await start());
+  jest.spyOn(entry, 'remove').mockRejectedValue(new Error('storage'));
+  await new KeptAdds(entry).keepOnlyFor('user-2');
+  expect(entry.value).toBe('{}');
+});
+
 test('a request that does not fit its calendar or workspace is never sent', async () => {
   lose = { saved: false };
   await saveNew(await start());
@@ -221,8 +259,12 @@ test('after seven days only a note without text is left', async () => {
   expect((await start()).state().form?.unconfirmed).toBeTruthy();
   now += 1;
   await new KeptAdds(entry).tidy();
-  expect(entry.value).not.toContain('Review');
-  expect(entry.value).not.toContain('example.test');
+  // Only whose note it is, and where.
+  expect(JSON.parse(String(entry.value))).toEqual({
+    version: 1,
+    userId: 'user-1',
+    adds: { mine: { note: true } },
+  });
 
   const { add, settled, state } = await start();
   expect(state()).toMatchObject({

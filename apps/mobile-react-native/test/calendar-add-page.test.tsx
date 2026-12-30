@@ -147,7 +147,11 @@ test('changing an unconfirmed event warns about the earlier one', async () => {
   await fireEvent.changeText(screen.getByTestId('event-form-title'), 'Review');
   await press('event-form-save');
   await press('event-add-change');
-  expect(screen.getByText(/saving adds another event/u)).toBeOnTheScreen();
+  expect(
+    screen.getByText(
+      'The first event may already be in Google Calendar. If you change it and save, there could be two.'
+    )
+  ).toBeOnTheScreen();
   await press('event-add-confirm');
   expect(await screen.findByTestId('event-form-save')).toBeOnTheScreen();
   expect(posts(server)).toHaveLength(1);

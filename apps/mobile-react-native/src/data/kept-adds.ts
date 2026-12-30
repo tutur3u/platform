@@ -79,7 +79,7 @@ type Kept = { readonly userId: string; readonly adds: JsonRecord };
 /**
  * Keeps requests that are not confirmed while the app is closed. The phone has
  * a single entry for them, which belongs to one account and is deleted when
- * another one uses it, and at sign-out. Its steps run one after the other.
+ * another one signs in, and at sign-out. Its steps run one after the other.
  */
 export class KeptAdds {
   private last: Promise<unknown> = Promise.resolve();
@@ -134,10 +134,18 @@ export class KeptAdds {
 
   /** Deletes everything. Called at sign-out. */
   readonly forget = (): Promise<void> =>
-    this.next(() => this.entry.remove()).catch(() =>
-      // An entry that cannot be deleted can often still be overwritten.
-      this.next(() => this.entry.set('{}')).catch(() => {})
-    );
+    this.next(() => this.clear()).catch(() => {});
+
+  /** Deletes what another account left. Called once `userId` is signed in. */
+  readonly keepOnlyFor = (userId: string): Promise<void> =>
+    this.next(async () => {
+      await this.load(userId);
+    }).catch(() => {});
+
+  private clear(): Promise<void> {
+    // An entry that cannot be deleted can often still be overwritten.
+    return this.entry.remove().catch(() => this.entry.set('{}'));
+  }
 
   private next<T>(step: () => Promise<T>): Promise<T> {
     const result = this.last.then(step);
@@ -155,7 +163,7 @@ export class KeptAdds {
       value.userId !== userId ||
       !isRecord(value.adds)
     ) {
-      await this.entry.remove();
+      await this.clear();
       return null;
     }
     const adds: JsonRecord = {};

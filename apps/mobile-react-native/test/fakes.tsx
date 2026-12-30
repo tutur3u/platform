@@ -353,7 +353,7 @@ export async function renderApp<Auth extends AuthService = FakeAuth>(
     auth,
     apiFor(backend, token),
     tasksFor(backend, token, challenge),
-    keptAdds.forget
+    keptAdds
   );
   await session.start();
   await render(

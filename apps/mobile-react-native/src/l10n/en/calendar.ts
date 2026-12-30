@@ -186,7 +186,7 @@ export const enCalendar = {
   calendarAddLeaveBody: 'This event has not been saved.',
   calendarAddChangeTitle: 'Save it as a new event?',
   calendarAddChangeBody:
-    'The earlier version may already be in Google Calendar. Once you change it, saving adds another event.',
+    'The first event may already be in Google Calendar. If you change it and save, there could be two.',
   calendarAddDiscardTitle: 'Discard this event?',
   calendarAddDiscardBody:
     'It may already be in Google Calendar. If it is, it stays there.',

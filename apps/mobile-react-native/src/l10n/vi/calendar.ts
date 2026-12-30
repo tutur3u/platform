@@ -185,7 +185,7 @@ export const viCalendar = {
   calendarAddLeaveBody: 'Sự kiện này chưa được lưu.',
   calendarAddChangeTitle: 'Lưu thành sự kiện mới?',
   calendarAddChangeBody:
-    'Bản trước có thể đã có trong Google Calendar. Nếu bạn sửa, khi lưu sẽ có thêm một sự kiện nữa.',
+    'Sự kiện đầu tiên có thể đã có trong Google Calendar. Nếu bạn sửa rồi lưu, có thể sẽ có hai sự kiện.',
   calendarAddDiscardTitle: 'Bỏ sự kiện này?',
   calendarAddDiscardBody:
     'Sự kiện có thể đã có trong Google Calendar. Nếu có, nó vẫn ở đó.',

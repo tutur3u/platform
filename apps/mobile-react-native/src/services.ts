@@ -119,7 +119,7 @@ export function createServices(): ConnectedServices {
     auth,
     new AccountApi(server),
     new TaskApi(server),
-    server.keptAdds.forget
+    server.keptAdds
   );
   void session.start();
   void server.keptAdds.tidy();
