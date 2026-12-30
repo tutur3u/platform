@@ -16,4 +16,12 @@ export const viConnectedHabits = {
     'Chưa xác nhận. Máy chủ không trả lời nên có thể đã lưu hoặc chưa.',
   connectedGone: 'Mục này không còn nữa.',
   connectedUnknownMember: 'Thành viên không rõ',
+  habitEntryGone: 'Lượt nhập hoặc thói quen này đã bị xóa.',
+  habitsEntryWaits: 'Ngày này đã có một lượt nhập khác.',
+  habitsDayTaken: 'Ngày đó đã có lượt nhập. Hãy sửa lượt nhập đó.',
+  habitsEntryChangedBody:
+    'Máy chủ có một lượt nhập bạn chưa thấy. Chưa có gì được lưu. Nội dung hiện tại:',
+  habitsMaybeLoggedTitle: 'Thay thế ngày đó?',
+  habitsMaybeLoggedBody:
+    'Ngày này có thể đã có lượt nhập quá cũ để hiển thị ở đây. Lưu sẽ thay thế lượt nhập đó.',
 } as const;

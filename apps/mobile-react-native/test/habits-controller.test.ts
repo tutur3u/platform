@@ -12,10 +12,12 @@ function open(
   options: { api?: HabitsService; ws?: string } = {}
 ) {
   const ended = jest.fn();
+  let ids = 0;
   const controller = new HabitsController(
     options.ws ?? WS,
     options.api ?? server.api(),
     () => ({ now: server.now, timeZone: VN }),
+    () => `operation-${++ids}`,
     ended
   );
   controller.start();

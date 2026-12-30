@@ -1,15 +1,25 @@
 import {
+  buildHabitEntryBody,
   type HabitDetailResponse,
+  type HabitEntry,
   type HabitListResponse,
   parseHabitDetailResponse,
+  parseHabitEntry,
   parseHabitListResponse,
 } from '../logic/habits';
 import type { JsonRecord } from '../logic/shared/json';
+import { parseTimestamp } from '../logic/shared/timestamp';
 import {
   RequestError,
   workspacePath,
   type WorkspaceRequests,
 } from './workspace-requests';
+
+/** What a person can say in an entry. */
+export type HabitEntryContent = Pick<
+  HabitEntry,
+  'entryDate' | 'values' | 'note' | 'tags'
+>;
 
 /** Every call stops with `stopped` once `signal` is aborted. */
 export interface HabitsService {
@@ -21,6 +31,31 @@ export interface HabitsService {
     habitId: string,
     signal: AbortSignal
   ): Promise<HabitDetailResponse>;
+  /**
+   * Adds an entry, or replaces the day's one where a habit has one a day. The
+   * server applies one `key` once: a repeat returns the first entry, and fails
+   * with `conflict` when that entry was deleted since.
+   */
+  createEntry(
+    workspaceId: string,
+    habitId: string,
+    key: string,
+    entry: HabitEntryContent,
+    signal: AbortSignal
+  ): Promise<HabitEntry>;
+  /** Only the person's own entries can be changed. */
+  updateEntry(
+    workspaceId: string,
+    entry: HabitEntry,
+    content: HabitEntryContent,
+    primaryMetricKey: string,
+    signal: AbortSignal
+  ): Promise<HabitEntry>;
+  deleteEntry(
+    workspaceId: string,
+    entry: HabitEntry,
+    signal: AbortSignal
+  ): Promise<void>;
 }
 
 /** Habits through the routes `apps/mobile` uses. */
@@ -50,12 +85,88 @@ export class HabitsApi implements HabitsService {
     if (detail.tracker.id !== habitId) throw new RequestError('malformed');
     return detail;
   }
+
+  async createEntry(
+    workspaceId: string,
+    habitId: string,
+    key: string,
+    entry: HabitEntryContent,
+    signal: AbortSignal
+  ) {
+    const { body } = await this.requests.write(
+      'POST',
+      `${habitPath(workspaceId, habitId)}/entries`,
+      { ...buildHabitEntryBody(entry), idempotency_key: key },
+      signal
+    );
+    return savedEntry(body, habitId);
+  }
+
+  async updateEntry(
+    workspaceId: string,
+    entry: HabitEntry,
+    content: HabitEntryContent,
+    primaryMetricKey: string,
+    signal: AbortSignal
+  ) {
+    const primary = content.values[primaryMetricKey];
+    const { body } = await this.requests.write(
+      'PATCH',
+      entryPath(workspaceId, entry),
+      {
+        ...buildHabitEntryBody(content),
+        // Whatever is left out keeps its old value on the server.
+        occurred_at: (
+          parseTimestamp(entry.occurredAt) ?? new Date()
+        ).toISOString(),
+        primary_value:
+          typeof primary === 'boolean'
+            ? Number(primary)
+            : typeof primary === 'number'
+              ? primary
+              : null,
+        note: content.note,
+        tags: content.tags,
+      },
+      signal
+    );
+    const saved = savedEntry(body, entry.trackerId);
+    if (saved.id !== entry.id) throw new RequestError('unconfirmed');
+    return saved;
+  }
+
+  async deleteEntry(
+    workspaceId: string,
+    entry: HabitEntry,
+    signal: AbortSignal
+  ) {
+    await this.requests.write(
+      'DELETE',
+      entryPath(workspaceId, entry),
+      undefined,
+      signal
+    );
+  }
 }
 
 const habitsPath = (workspaceId: string) =>
   `${workspacePath(workspaceId)}/habit-trackers`;
 const habitPath = (workspaceId: string, habitId: string) =>
   `${habitsPath(workspaceId)}/${encodeURIComponent(habitId)}`;
+
+const entryPath = (workspaceId: string, { id, trackerId }: HabitEntry) =>
+  `${habitPath(workspaceId, trackerId)}/entries/${encodeURIComponent(id)}`;
+
+/** The server's answer to a write proves it only when it shows the entry. */
+function savedEntry(body: JsonRecord, habitId: string): HabitEntry {
+  try {
+    const entry = parseHabitEntry(body.entry);
+    if (entry.trackerId === habitId) return entry;
+  } catch {
+    // Reported below.
+  }
+  throw new RequestError('unconfirmed');
+}
 
 /** The parsers read a missing list as an empty one, which would hide habits. */
 function readable<T>(

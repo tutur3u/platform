@@ -9,6 +9,7 @@ import type {
 } from '../../features/habits/types';
 import { formatMessage, getMessages, type Locale } from '../../l10n';
 import {
+  canQuickLogHabit,
   type HabitDetailResponse,
   type HabitEntry,
   type HabitFieldSchema,
@@ -22,9 +23,6 @@ import {
   parseTimestamp,
 } from '../../logic/shared/zonedTime';
 import type { HabitRow } from '../../state/habits-controller';
-
-/** The server returns at most this many entries of a habit. */
-export const LATEST_ENTRIES = 50;
 
 const numberText = (value: number, locale: Locale) =>
   new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
@@ -78,6 +76,7 @@ export function toHabitItem(
     todayTotal: total,
     progressLabel: progressText(tracker, total, locale),
     doneToday: targetMet(tracker, total),
+    quickCheck: !targetMet(tracker, total) && canQuickLogHabit(tracker, 'self'),
   };
 }
 

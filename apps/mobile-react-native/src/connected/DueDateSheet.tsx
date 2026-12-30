@@ -16,6 +16,7 @@ export interface DueDateSheetProps {
   readonly value: CalendarDate | null;
   readonly today: CalendarDate;
   readonly locale: Locale;
+  readonly title?: string;
   readonly onSelect: (day: CalendarDate) => void;
   readonly onClose: () => void;
 }
@@ -31,6 +32,7 @@ export function DueDateSheet({
   value,
   today,
   locale,
+  title,
   onSelect,
   onClose,
 }: DueDateSheetProps) {
@@ -73,7 +75,7 @@ export function DueDateSheet({
     <Sheet
       testID="due-date-sheet"
       visible
-      title={m.taskBoardDetailSetDueDate}
+      title={title ?? m.taskBoardDetailSetDueDate}
       closeLabel={m.commonClose}
       onClose={onClose}
     >

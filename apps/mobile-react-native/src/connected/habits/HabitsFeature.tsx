@@ -12,6 +12,7 @@ import { HabitDetailScreen } from '../../features/habits/HabitDetailScreen';
 import { HabitsScreen } from '../../features/habits/HabitsScreen';
 import { formatMessage, getMessages, type Locale } from '../../l10n';
 import type { HabitClock } from '../../logic/habits';
+import { LISTED_ENTRIES } from '../../state/habit-entry-controller';
 import {
   HabitsController,
   type OpenHabit,
@@ -20,7 +21,9 @@ import { EmptyState, Screen } from '../../ui';
 import { readProblem, screenStatus } from '../requestMessages';
 import type { FeatureProps } from '../shell/features';
 import { useReload } from '../shell/useReload';
-import { LATEST_ENTRIES, toHabitDetail, toHabitItem } from './habitItems';
+import { HabitEntryPage } from './HabitEntryPage';
+import { toHabitDetail, toHabitItem } from './habitItems';
+import { entryChangeProblem, habitReadProblem } from './habitMessages';
 
 const phoneClock = (): HabitClock => ({
   now: new Date(),
@@ -42,6 +45,7 @@ export function HabitsFeature({
         workspace.id,
         new HabitsApi(new WorkspaceRequests({ ...api, base: api.tasksBase })),
         clock,
+        () => api.newId().toLowerCase(),
         api.sessionEnded
       )
   );
@@ -50,13 +54,15 @@ export function HabitsFeature({
     controller.getSnapshot
   );
   const [query, setQuery] = useState('');
-  const { load, failure, habits, userId, open } = state;
+  const { load, failure, habits, userId, open, form, problem } = state;
 
   useEffect(() => {
     controller.start();
     return controller.dispose;
   }, [controller]);
-  const { refreshing, refresh } = useReload(controller.refresh);
+  const { refreshing, refresh } = useReload(controller.refresh, {
+    paused: form !== null,
+  });
 
   const isOpen = open !== null;
   useEffect(() => {
@@ -76,6 +82,19 @@ export function HabitsFeature({
     [habits, locale]
   );
 
+  if (form) {
+    return (
+      <HabitEntryPage
+        form={form}
+        scopeKey={workspace.id}
+        clock={clock}
+        locale={locale}
+        watch={controller.watch}
+        onClose={controller.closeForm}
+      />
+    );
+  }
+
   if (open) {
     return (
       <HabitPage
@@ -85,6 +104,12 @@ export function HabitsFeature({
         timeZone={clock().timeZone}
         locale={locale}
         onBack={controller.closeHabit}
+        onLogEntry={() => controller.openForm(open.id)}
+        onEditEntry={(id) => controller.openForm(open.id, id)}
+        onDeleteEntry={async (id) => {
+          const left = await controller.deleteEntry(open.id, id);
+          if (left) throw new Error(entryChangeProblem(left, locale));
+        }}
         refreshing={refreshing}
         onRefresh={refresh}
       />
@@ -109,9 +134,11 @@ export function HabitsFeature({
       status={screenStatus(load, failure, habits !== null)}
       offline={failure === 'offline'}
       errorBanner={
-        habits && failure && failure !== 'offline'
-          ? readProblem(failure, locale)
-          : null
+        problem
+          ? entryChangeProblem(problem, locale)
+          : habits && failure && failure !== 'offline'
+            ? readProblem(failure, locale)
+            : null
       }
       errorDescription={failure ? readProblem(failure, locale) : undefined}
       locale={locale}
@@ -121,16 +148,19 @@ export function HabitsFeature({
       searchQuery={query}
       onSearchChange={setQuery}
       habits={items}
+      onQuickCheck={({ id }) => controller.checkOff(id)}
+      onStartLog={({ id }) => controller.openForm(id)}
       onOpenHabit={({ id }) => controller.openHabit(id)}
       refreshing={refreshing}
       onRefresh={refresh}
-      onRetry={refresh}
+      onRetry={() => {
+        controller.dismissProblem();
+        refresh();
+      }}
       onBack={onBack}
     />
   );
 }
-
-const gone = { gone: 'habitGone' } as const;
 
 function HabitPage({
   open,
@@ -139,6 +169,9 @@ function HabitPage({
   timeZone,
   locale,
   onBack,
+  onLogEntry,
+  onEditEntry,
+  onDeleteEntry,
   refreshing,
   onRefresh,
 }: {
@@ -148,6 +181,9 @@ function HabitPage({
   readonly timeZone: string;
   readonly locale: Locale;
   readonly onBack: () => void;
+  readonly onLogEntry: () => void;
+  readonly onEditEntry: (id: string) => void;
+  readonly onDeleteEntry: (id: string) => Promise<void>;
   readonly refreshing: boolean;
   readonly onRefresh: () => void;
 }) {
@@ -157,7 +193,7 @@ function HabitPage({
     () => detail && toHabitDetail(detail, total, userId, timeZone, locale),
     [detail, total, userId, timeZone, locale]
   );
-  const problem = failure ? readProblem(failure, locale, gone) : undefined;
+  const problem = failure ? habitReadProblem(failure, locale) : undefined;
   return (
     <HabitDetailScreen
       status={screenStatus(load, failure, detail !== null)}
@@ -169,11 +205,14 @@ function HabitPage({
       tracker={tracker}
       isPersonalWorkspace={workspace.personal}
       entriesNotice={
-        detail && detail.entries.length >= LATEST_ENTRIES
-          ? formatMessage(m.habitsLatestOnly, { count: LATEST_ENTRIES })
+        detail && detail.entries.length >= LISTED_ENTRIES
+          ? formatMessage(m.habitsLatestOnly, { count: LISTED_ENTRIES })
           : null
       }
       onBack={onBack}
+      onLogEntry={onLogEntry}
+      onEditEntry={onEditEntry}
+      onDeleteEntry={onDeleteEntry}
       refreshing={refreshing}
       onRefresh={onRefresh}
       onRetry={onRefresh}

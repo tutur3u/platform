@@ -16,4 +16,12 @@ export const enConnectedHabits = {
     'Not confirmed. The server did not answer, so this may or may not be saved.',
   connectedGone: 'This is not there any more.',
   connectedUnknownMember: 'Unknown member',
+  habitEntryGone: 'This entry or habit was deleted.',
+  habitsEntryWaits: 'There is another entry for this day.',
+  habitsDayTaken: 'That day already has an entry. Change that one instead.',
+  habitsEntryChangedBody:
+    'The server has an entry you have not seen. Nothing was saved yet. It says:',
+  habitsMaybeLoggedTitle: 'Replace that day?',
+  habitsMaybeLoggedBody:
+    'This day may already have an entry that is too old to show here. Saving would replace it.',
 } as const;

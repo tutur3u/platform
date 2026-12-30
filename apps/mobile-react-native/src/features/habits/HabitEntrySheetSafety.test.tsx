@@ -19,7 +19,7 @@ function makeTracker(overrides: Partial<HabitTracker> = {}): HabitTracker {
     description: null,
     color: 'CYAN',
     icon: 'Droplets',
-    trackingMode: 'event_log',
+    trackingMode: 'daily_summary',
     targetPeriod: 'daily',
     targetOperator: 'gte',
     targetValue: 8,

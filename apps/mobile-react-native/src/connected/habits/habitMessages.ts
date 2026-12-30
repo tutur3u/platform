@@ -1,0 +1,29 @@
+import { formatMessage, getMessages, type Locale } from '../../l10n';
+import type { HabitEntryFailure } from '../../state/habit-entry-controller';
+import { changeProblem, readProblem } from '../requestMessages';
+
+const read = { gone: 'habitGone' } as const;
+const change = {
+  gone: 'habitEntryGone',
+  conflict: 'habitsEntryWaits',
+} as const;
+
+export function habitReadProblem(
+  failure: HabitEntryFailure,
+  locale: Locale
+): string {
+  return failure === 'dayTaken'
+    ? getMessages(locale).habitsDayTaken
+    : readProblem(failure, locale, read);
+}
+
+/** What became of an entry that was not saved. */
+export function entryChangeProblem(
+  failure: HabitEntryFailure,
+  locale: Locale
+): string {
+  const m = getMessages(locale);
+  return failure === 'dayTaken'
+    ? formatMessage(m.taskNotSaved, { reason: m.habitsDayTaken })
+    : changeProblem(failure, locale, change);
+}

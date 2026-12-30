@@ -113,3 +113,70 @@ test('each other state has its own words', async () => {
   await render(page(denied));
   expect(await screen.findByText('No permission')).toBeTruthy();
 });
+
+test('logs an amount and shows it once it is saved', async () => {
+  const server = twoHabits();
+  await render(page(server));
+  await fireEvent.press(await screen.findByTestId('habit-log-water'));
+  await fireEvent.changeText(
+    await screen.findByTestId('habit-entry-sheet-primary-input'),
+    '500'
+  );
+  server.rule = ({ method }, next) =>
+    method === 'GET' ? next() : json({}, 429);
+  await fireEvent.press(screen.getByTestId('habit-entry-sheet-save'));
+  expect(
+    await screen.findByText(/^Not saved\. Too many requests/)
+  ).toBeTruthy();
+  // What was typed is still there.
+  expect(
+    screen.getByTestId('habit-entry-sheet-primary-input').props.value
+  ).toBe('500');
+  server.rule = null;
+  await fireEvent.press(screen.getByTestId('habit-entry-sheet-save'));
+  expect(await screen.findByText('500 of 2,000 ml today')).toBeTruthy();
+});
+
+test('shows the entry from elsewhere before it is replaced', async () => {
+  const server = new HabitsServer();
+  server.habit('weight', { tracking_mode: 'daily_summary' });
+  await render(page(server));
+  await fireEvent.press(await screen.findByTestId('habit-log-weight'));
+  await fireEvent.changeText(
+    await screen.findByTestId('habit-entry-sheet-primary-input'),
+    '71'
+  );
+  server.entry('weight', '2026-06-10', 70, { note: 'From the tablet' });
+  await fireEvent.press(screen.getByTestId('habit-entry-sheet-save'));
+  expect(await screen.findByText(/From the tablet/)).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('habit-entry-conflict-replace'));
+  expect(await screen.findByText('71 of 3 today')).toBeTruthy();
+});
+
+test('marks a habit as done with one tap', async () => {
+  const server = twoHabits();
+  await render(page(server));
+  await fireEvent.press(await screen.findByTestId('habit-check-read'));
+  expect(await screen.findByText('Done today')).toBeTruthy();
+  expect(screen.queryByTestId('habit-check-read')).toBeNull();
+});
+
+test("changes and deletes only the person's own entries", async () => {
+  const server = twoHabits();
+  const mine = server.entry('water', '2026-06-10', 1500);
+  const theirs = server.entry('water', '2026-06-10', 250, { user_id: OTHER });
+  await render(page(server));
+  await fireEvent.press(await screen.findByTestId('habit-open-water'));
+  await fireEvent.press(await screen.findByTestId('habit-detail-tabs-entries'));
+  expect(screen.queryByTestId(`habit-entry-edit-${theirs.id}`)).toBeNull();
+  expect(screen.queryByTestId(`habit-entry-delete-${theirs.id}`)).toBeNull();
+
+  await fireEvent.press(screen.getByTestId(`habit-entry-edit-${mine.id}`));
+  await fireEvent.changeText(
+    await screen.findByTestId('habit-entry-sheet-primary-input'),
+    '900'
+  );
+  await fireEvent.press(screen.getByTestId('habit-entry-sheet-save'));
+  expect(await screen.findByText('900 of 2,000 ml today')).toBeTruthy();
+  expect(server.entries).toHaveLength(2);
+});
