@@ -95,7 +95,6 @@ describe('HabitCustomFieldsEditor', () => {
   });
 
   it('keeps the stored value of a renamed option', async () => {
-    const en = getMessages('en');
     const onChange = jest.fn();
     const screen = await renderWithTheme(
       <HabitCustomFieldsEditor
@@ -118,12 +117,16 @@ describe('HabitCustomFieldsEditor', () => {
       { label: 'Hard', value: 'hard' },
       { label: 'Brutal', value: 'brutal' },
     ]);
-    expect(screen.queryByText(en.habitsOptionRenameExistingEntries)).toBeNull();
+    expect(screen.queryByText(/^Old entries/)).toBeNull();
     expect(await options('Light, Hard')).toEqual([
       { label: 'Light', value: 'easy' },
       { label: 'Hard', value: 'hard' },
     ]);
-    expect(screen.getByText(en.habitsOptionRenameExistingEntries)).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Old entries with "Easy" will now show "Light". For a different choice, add it at the end and keep "Easy".'
+      )
+    ).toBeTruthy();
     expect(await options('Hard')).toEqual([{ label: 'Hard', value: 'hard' }]);
   });
 

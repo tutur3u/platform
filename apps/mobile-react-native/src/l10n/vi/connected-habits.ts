@@ -45,5 +45,5 @@ export const viConnectedHabits = {
   habitsUnitChangeExistingEntries:
     'Các số đã ghi được giữ nguyên và sẽ hiển thị với đơn vị mới.',
   habitsOptionRenameExistingEntries:
-    'Các lượt nhập có tùy chọn được đổi tên sẽ hiển thị tên mới.',
+    'Các lượt nhập cũ có "{before}" sẽ hiển thị "{after}". Nếu là lựa chọn khác, hãy thêm vào cuối và giữ lại "{before}".',
 } as const;

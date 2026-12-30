@@ -76,7 +76,11 @@ export function normalizeSelectOptions(
 function draftOptions({
   optionsText,
   originalOptions = [],
-}: HabitFieldDraft): readonly { option: HabitFieldOption; renamed: boolean }[] {
+}: HabitFieldDraft): readonly {
+  readonly option: HabitFieldOption;
+  /** Its name before, where it changed. */
+  readonly before?: string;
+}[] {
   const typed = normalizeSelectOptions(optionsText).map((option) => ({
     option,
     known: originalOptions.find(
@@ -86,14 +90,17 @@ function draftOptions({
   const used = new Set(typed.flatMap(({ known }) => known?.value ?? []));
   const stored = new Set(originalOptions.map(({ value }) => value));
   const matched = typed.map(({ option, known }, index) => {
-    if (known) return { option: known, renamed: false };
+    if (known) return { option: known };
     const before = originalOptions[index];
-    if (!before || used.has(before.value)) return { option, renamed: false };
+    if (!before || used.has(before.value)) return { option };
     used.add(before.value);
-    return { option: { ...option, value: before.value }, renamed: true };
+    return {
+      option: { ...option, value: before.value },
+      before: optionLabel(before).trim(),
+    };
   });
   return matched.map((item, index) => {
-    if (item.renamed || typed[index]?.known) return item;
+    if (item.before !== undefined || typed[index]?.known) return item;
     const value = uniqueName(item.option.value, stored);
     return { ...item, option: { ...item.option, value } };
   });
@@ -223,12 +230,16 @@ export function getFieldChangeWarnings(
   ) {
     warnings.push(m.habitsUnitChangeExistingEntries);
   }
-  if (
-    hasExistingEntries &&
-    draft.type === 'select' &&
-    draftOptions(draft).some(({ renamed }) => renamed)
-  ) {
-    warnings.push(m.habitsOptionRenameExistingEntries);
+  if (hasExistingEntries && draft.type === 'select') {
+    for (const { option, before } of draftOptions(draft)) {
+      if (before === undefined) continue;
+      warnings.push(
+        formatMessage(m.habitsOptionRenameExistingEntries, {
+          before,
+          after: option.label,
+        })
+      );
+    }
   }
   return warnings;
 }

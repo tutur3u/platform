@@ -45,5 +45,5 @@ export const enConnectedHabits = {
   habitsUnitChangeExistingEntries:
     'Numbers already logged stay the same and will show the new unit.',
   habitsOptionRenameExistingEntries:
-    'Entries with a renamed option will show its new name.',
+    'Old entries with "{before}" will now show "{after}". For a different choice, add it at the end and keep "{before}".',
 } as const;

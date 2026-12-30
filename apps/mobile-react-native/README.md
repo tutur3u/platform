@@ -147,6 +147,17 @@ platform origin.
 - `calendarOf` keeps what was read with the access of one account in one
   workspace, so a change of either starts from nothing.
 
+## Creating and changing habits
+
+`src/data/habits-api.ts` uses the routes of `apps/mobile` on `TASKS_BASE_URL`.
+
+- A habit or an entry counts as saved only after the server confirmed it, and is
+  sent again only when the person asks. A repeat uses the same key and creates
+  nothing twice.
+- Before a change, the habit is read again. Only what the person changed is sent,
+  together with four composer settings that every change includes.
+- The warnings about fields that have entries know only the latest 50 entries.
+
 ## Data of the Flutter app
 
 `src/flutter-upgrade` reads what the Flutter app stored on the phone. It never
