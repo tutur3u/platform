@@ -133,6 +133,7 @@ export const OUTSIDE_FILES = new Set([
   'scripts/ci/mobile-rn-artifacts.mjs',
   'scripts/ci/mobile-rn-artifacts.test.mjs',
   'scripts/ci/mobile-rn-internal-workflows.test.js',
+  'scripts/ci/mobile-rn-provider-sign-in.test.js',
   'scripts/ci/mobile-rn-store-scripts.test.js',
   'scripts/ci/mobile-rn-store-workflow.test.js',
   'scripts/ci/normalize-release-notes.js',

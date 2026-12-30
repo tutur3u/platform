@@ -204,7 +204,7 @@ jobs:
         run: bun check:mobile
 
       - name: Exercise the delivery guards without credentials
-        run: node --test scripts/ci/mobile-internal.test.js scripts/ci/mobile-rn-store-workflow.test.js scripts/ci/mobile-rn-internal-workflows.test.js scripts/mobile-deployment/rn-timer/*.test.*js scripts/ci/mobile-rn-store-scripts.test.js scripts/ci/mobile-rn-artifacts.test.mjs scripts/mobile-deployment/react-native-internal.test.mjs scripts/mobile-deployment/react-native-store.test.mjs scripts/app-version/react-native-ledger.test.mjs
+        run: node --test scripts/ci/mobile-internal.test.js scripts/ci/mobile-rn-store-workflow.test.js scripts/ci/mobile-rn-internal-workflows.test.js scripts/mobile-deployment/rn-timer/*.test.*js scripts/ci/mobile-rn-store-scripts.test.js scripts/ci/mobile-rn-provider-sign-in.test.js scripts/ci/mobile-rn-artifacts.test.mjs scripts/mobile-deployment/react-native-internal.test.mjs scripts/mobile-deployment/react-native-store.test.mjs scripts/app-version/react-native-ledger.test.mjs
 
   # Package code runs while the app compiles, so this job has no secret, no
   # environment and no identity token.
