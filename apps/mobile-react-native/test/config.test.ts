@@ -1,4 +1,7 @@
 import type { ExpoConfig } from 'expo/config';
+import identity from '../distribution/identity.json';
+
+const google = identity.flavors.production.googleClientIds;
 
 const variables = [
   'APP_VARIANT',
@@ -10,6 +13,7 @@ const variables = [
   'TURNSTILE_SITE_KEY',
   'TURNSTILE_BASE_URL',
   'TASKS_BASE_URL',
+  'CALENDAR_BASE_URL',
 ] as const;
 
 function load(env: Partial<Record<(typeof variables)[number], string>>) {
@@ -53,14 +57,35 @@ test('builds the store app with the version and servers it is given', () => {
     apiBaseUrl: 'https://api.example',
     turnstileSiteKey: 'site',
     turnstileBaseUrl: 'https://turnstile.example',
+    googleIosClientId: google.ios,
+    googleWebClientId: google.web,
   });
 });
 
-test('embeds the optional tasks server only when it is given', () => {
-  expect(load({}).extra).not.toHaveProperty('tasksBaseUrl');
-  expect(load({ TASKS_BASE_URL: 'https://tasks.example' }).extra).toMatchObject(
-    { tasksBaseUrl: 'https://tasks.example' }
-  );
+test('only the store app gets Google and Apple sign-in', () => {
+  const store = load({ APP_VARIANT: 'production', MOBILE_BUILD_NAME: '1.0.0' });
+  expect(store.ios).toMatchObject({
+    usesAppleSignIn: true,
+    scheme: 'com.googleusercontent.apps.' + google.ios.split('.')[0],
+  });
+  // Android's Google sign-in returns inside the app.
+  expect(store.scheme).toBe('com.tuturuuu.app.mobile');
+  expect(store.android).not.toHaveProperty('scheme');
+
+  const sample = load({});
+  expect(sample.ios).not.toHaveProperty('usesAppleSignIn');
+  expect(sample.ios).not.toHaveProperty('scheme');
+  expect(JSON.stringify(sample)).not.toContain('googleusercontent');
+});
+
+test.each([
+  ['TASKS_BASE_URL', 'tasksBaseUrl'],
+  ['CALENDAR_BASE_URL', 'calendarBaseUrl'],
+])('embeds the optional %s only when it is given', (variable, name) => {
+  expect(load({}).extra).not.toHaveProperty(name);
+  expect(load({ [variable]: 'https://app.example' }).extra).toMatchObject({
+    [name]: 'https://app.example',
+  });
 });
 
 test.each([undefined, '', '0.27', 'v0.27.64'])(

@@ -7,9 +7,9 @@ audience: developers
 
 The app keeps no answer on the phone, whatever the server allows, because an
 answer belongs to one account. `src/data/request.ts` asks for that in every
-request and refuses redirects, and
-`plugins/with-uncached-requests.js` gives iPhone requests a session without a
-cache.
+request and refuses redirects. `plugins/with-uncached-requests.js` gives iPhone
+requests a session without a cache, and `plugins/with-requests-sent-once.js`
+gives the clients that React Native makes on Android none.
 
 **Mobile Request Check** (`.github/workflows/mobile-request-check.yaml`) checks
 the compiled app. It uses no secrets and no account, and keeps no app file.
@@ -17,22 +17,34 @@ the compiled app. It uses no secrets and no account, and keeps no app file.
 ## Run it
 
 Start the workflow by hand from GitHub and choose the branch. Run it after a
-change to those two files, or to the version of Expo or React Native.
+change to those three files, or to the version of Expo or React Native.
 
-With `without_protection`, the run removes the protection from its own copy
-first. That run must fail.
+Run the same commit once more with `without_protection`. The scripts are the
+same; the run only removes the protection from its own copy first, and the
+summary lists what was removed. That run is red as well, so read its summary:
+only "Fails as expected", with the names of the failed lines, shows that the
+check notices a missing protection. "Not the expected failure" means that a line
+did not fail, or that another one did. "Did not finish", or no summary at all,
+means a build error, a crash or a missing report, and proves nothing.
 
-| Check                  | Must happen                                                                                    |
-| ---------------------- | ---------------------------------------------------------------------------------------------- |
-| Two accounts, one list | Both requests reach the server, and each account gets the text made for it.                    |
-| Redirect               | The app refuses it, and the server never sees a request for the new address.                   |
-| Answer already cached  | The app asks the server again and does not use it.                                             |
-| Files on the phone     | No protected answer is in any of the app's files, its cache folder included.                   |
-| Unprotected request    | The second account gets the first one's answer, the answer is found on disk, a redirect works. |
+| Check                        | Must happen                                                                       |
+| ---------------------------- | --------------------------------------------------------------------------------- |
+| Two accounts, one list       | Both requests reach the server, and each account gets the text made for it.       |
+| Redirect                     | The app refuses it, and the server never sees a request for the new address.      |
+| Same address again           | The app asks the server again and uses no older answer.                           |
+| Files on the phone           | No protected answer is in any of the app's files, its cache folder included.      |
+| Unprotected request, Android | The server counts two requests with an answer each, and neither is on the phone.  |
+| Unprotected request, iPhone  | The second account gets the first one's answer, and that answer is found on disk. |
+| Unprotected redirect         | It works.                                                                         |
+| Search, Android              | It finds a random text planted in `cache/http-cache`, OkHttp's cache folder.      |
 
-The last row shows that the phone does cache and that the search works. If it
-fails, the summary says "Proves nothing". On iPhone this request uses
-`XMLHttpRequest`, because the plugin protects every `fetch`.
+The server allows every answer to be cached. On iPhone the unprotected request
+shows that the phone does cache and that the search works; it uses
+`XMLHttpRequest`, because the plugin protects every `fetch`. On Android the
+client behind `fetch` has no cache, so an answer from one is a fault. There the planted text
+shows that the search works, and the run without protection shows the cache
+answering and its file on disk. If a search or the iPhone's cache shows nothing,
+the summary says "Proves nothing".
 
 ## What is tested
 

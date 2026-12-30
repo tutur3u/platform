@@ -292,11 +292,25 @@ export function HabitExerciseBlocksEditor({
     }
   }, [identity, isReady, resetDraft, setDraftValues, source]);
 
+  const saveLock = useSubmitLock({
+    onError: (error) => {
+      if (lastSaveIdentityRef.current !== identityRef.current) return;
+      const message =
+        error instanceof Error && error.message.trim().length > 0
+          ? error.message.trim()
+          : m.commonSomethingWentWrong;
+      setFormError(message);
+    },
+  });
+  const isSaving = saveLock.isLocked;
+  const canEdit = canManage && !isSaving;
+
   useEffect(() => {
     if (!onBack) return;
     const subscription = BackHandler.addEventListener(
       'hardwareBackPress',
       () => {
+        if (isSaving) return true;
         if (confirmDiscardOpen) {
           setConfirmDiscardOpen(false);
           return true;
@@ -310,18 +324,7 @@ export function HabitExerciseBlocksEditor({
       }
     );
     return () => subscription.remove();
-  }, [confirmDiscardOpen, isDirty, onBack]);
-
-  const saveLock = useSubmitLock({
-    onError: (error) => {
-      if (lastSaveIdentityRef.current !== identityRef.current) return;
-      const message =
-        error instanceof Error && error.message.trim().length > 0
-          ? error.message.trim()
-          : m.commonSomethingWentWrong;
-      setFormError(message);
-    },
-  });
+  }, [confirmDiscardOpen, isDirty, isSaving, onBack]);
 
   const totals = useMemo(
     () => computeWorkoutBlockTotals(draft.values.blocks, locale),
@@ -349,7 +352,7 @@ export function HabitExerciseBlocksEditor({
   };
 
   const handleAddBlock = () => {
-    if (!canManage) return;
+    if (!canEdit) return;
     touchedKeysRef.current.add('blocks');
     const seq = nextBlockSeqRef.current;
     nextBlockSeqRef.current += 1;
@@ -369,7 +372,7 @@ export function HabitExerciseBlocksEditor({
   };
 
   const handleRemoveBlock = (blockId: string) => {
-    if (!canManage || draft.values.blocks.length <= 1) return;
+    if (!canEdit || draft.values.blocks.length <= 1) return;
     touchedKeysRef.current.add('blocks');
     setFormError(null);
     setBlockErrors((prev) => {
@@ -389,7 +392,7 @@ export function HabitExerciseBlocksEditor({
   };
 
   const handleSave = () => {
-    if (!canManage || !onSave || !isReady) return;
+    if (!canEdit || !onSave || !isReady) return;
     const submitted = latestRef.current;
     const result = validateAndBuildWorkoutBlocksPayload({
       submitted,
@@ -424,7 +427,7 @@ export function HabitExerciseBlocksEditor({
   };
 
   const handleBack = () => {
-    if (!onBack) return;
+    if (!onBack || isSaving) return;
     if (isDirty) {
       setConfirmDiscardOpen(true);
       return;
@@ -474,8 +477,8 @@ export function HabitExerciseBlocksEditor({
           key={block.id}
           block={block}
           index={index}
-          canManage={canManage}
-          canRemove={canManage && draft.values.blocks.length > 1}
+          canManage={canEdit}
+          canRemove={canEdit && draft.values.blocks.length > 1}
           unitOptions={unitOptions}
           errors={blockErrors[block.id]}
           messages={m}
@@ -490,6 +493,7 @@ export function HabitExerciseBlocksEditor({
           testID={`${testID}-add`}
           label={m.habitsAddExerciseBlock}
           variant="secondary"
+          disabled={isSaving}
           onPress={handleAddBlock}
           fullWidth
         />
@@ -499,7 +503,7 @@ export function HabitExerciseBlocksEditor({
         testID={`${testID}-date`}
         label={m.habitsEntryDateLabel}
         placeholder={m.inputPlaceholderDate}
-        disabled={!canManage || !onPickEntryDate}
+        disabled={!canEdit || !onPickEntryDate}
         value={draft.values.entryDate}
         onPress={async () => {
           if (!onPickEntryDate) return;
@@ -520,7 +524,7 @@ export function HabitExerciseBlocksEditor({
         testID={`${testID}-note`}
         label={m.habitsEntryNoteLabel}
         placeholder={m.inputPlaceholderNote}
-        editable={canManage}
+        editable={canEdit}
         value={draft.values.note}
         errorText={noteError ?? undefined}
         onChangeText={(next) => {
@@ -535,7 +539,7 @@ export function HabitExerciseBlocksEditor({
         testID={`${testID}-tags`}
         label={m.habitsEntryTagsLabel}
         placeholder={m.habitsEntryTagsHint}
-        editable={canManage}
+        editable={canEdit}
         value={draft.values.tagsText}
         errorText={tagsError ?? undefined}
         onChangeText={(next) => {
@@ -551,8 +555,8 @@ export function HabitExerciseBlocksEditor({
           testID={`${testID}-save`}
           label={m.habitsSaveEntry}
           variant="primary"
-          loading={saveLock.isLocked}
-          disabled={saveLock.isLocked}
+          loading={isSaving}
+          disabled={isSaving}
           onPress={handleSave}
           fullWidth
         />

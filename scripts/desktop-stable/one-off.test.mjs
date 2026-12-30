@@ -6,13 +6,14 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { CHECKS, LIMITS } from './contract.mjs';
+import { fixesNow } from './fixes.mjs';
 import { assertApproval, decide, runUntil, titleOf } from './one-off.mjs';
 
 import { assertCleanupTime } from './cleanup.mjs';
 const source = 'b'.repeat(40);
 const tools = 'a'.repeat(40);
 const head = 'c'.repeat(40);
-const NOW = Date.parse('2026-12-30T03:00:00Z');
+const NOW = Date.parse('2027-01-02T03:00:00Z');
 const review = (reviewer) => ({
   reviewer,
   source_sha: source,
@@ -29,11 +30,12 @@ const right = {
   successor: { version: '1.1.99', build: '10199' },
   source_sha: source,
   tools_sha: tools,
+  fixes: fixesNow(),
   claim_id: 'stable-110-a',
   sign: true,
   publish: false,
   reviews: [review('Reader one'), review('Reader two')],
-  valid_from: '2026-12-30T02:00:00Z',
+  valid_from: '2027-01-02T02:00:00Z',
   until: { ...LIMITS },
 };
 const sum = (text) => createHash('sha256').update(text).digest('hex');
@@ -181,11 +183,11 @@ test('each part of the run has a limit, and an approval only shortens it', () =>
     };
     return () => assertApproval(text, request, limit, Date.parse(now));
   };
-  assert.throws(at('2026-12-30T01:59:59Z', 'make'), /not hold yet/u);
+  assert.throws(at('2027-01-02T01:59:59Z', 'make'), /not hold yet/u);
   const deadlines = {
-    make: '2026-12-30T18:00:00+07:00',
-    try: '2026-12-30T20:00:00+07:00',
-    close: '2026-12-30T21:00:00+07:00',
+    make: '2027-01-02T18:00:00+07:00',
+    try: '2027-01-02T20:00:00+07:00',
+    close: '2027-01-02T21:00:00+07:00',
   };
   for (const [limit, last] of Object.entries(deadlines)) {
     const after = new Date(Date.parse(last) + 1000).toISOString();
@@ -194,14 +196,14 @@ test('each part of the run has a limit, and an approval only shortens it', () =>
     assert.throws(at(last, limit), /has ended/u);
     assert.throws(at(after, limit), /has ended/u);
     const later = Object.fromEntries(
-      Object.keys(LIMITS).map((name) => [name, '2026-12-30T16:59:00Z'])
+      Object.keys(LIMITS).map((name) => [name, '2027-01-02T16:59:00Z'])
     );
     assert.throws(at(last, limit, { until: later }), /has ended/u);
   }
   // Signing is over, and the sealed files may still be tried.
-  assert.throws(at('2026-12-30T11:15:00Z', 'make'), /has ended/u);
-  assert.doesNotThrow(at('2026-12-30T11:15:00Z', 'try'));
-  const early = { ...LIMITS, make: '2026-12-30T03:00:00Z' };
+  assert.throws(at('2027-01-02T11:15:00Z', 'make'), /has ended/u);
+  assert.doesNotThrow(at('2027-01-02T11:15:00Z', 'try'));
+  const early = { ...LIMITS, make: '2027-01-02T03:00:00Z' };
   assert.throws(at(early.make, 'make', { until: early }), /has ended/u);
   assert.doesNotThrow(at(early.make, 'try', { until: early }));
   for (const until of [
@@ -209,11 +211,11 @@ test('each part of the run has a limit, and an approval only shortens it', () =>
     {},
     { ...LIMITS, more: LIMITS.close },
     { ...LIMITS, try: undefined },
-    { ...LIMITS, make: '2026-12-30' },
+    { ...LIMITS, make: '2027-01-02' },
     { ...LIMITS, close: '2026-13-30T14:00:00Z' },
     { ...LIMITS, make: LIMITS.close },
   ])
-    assert.throws(at('2026-12-30T03:00:00Z', 'make', { until }));
+    assert.throws(at('2027-01-02T03:00:00Z', 'make', { until }));
 });
 
 test('a slow answer of GitHub does not stretch the time', async () => {
@@ -354,7 +356,7 @@ test('both environments have to be limited to main', async () => {
 
 test('cleanup must finish before 21:00 in Vietnam', () => {
   const env = envFor(JSON.stringify(right));
-  const cutoff = Date.parse('2026-12-30T21:00:00+07:00');
+  const cutoff = Date.parse('2027-01-02T21:00:00+07:00');
   assertCleanupTime(env, cutoff - 1000);
   for (const time of [cutoff, cutoff + 1000])
     assert.throws(() => assertCleanupTime(env, time), /approval has ended/u);
@@ -364,12 +366,12 @@ test('deletion after a shortened approval is late even if the receipt was on tim
   const env = envFor(
     JSON.stringify({
       ...right,
-      until: { ...LIMITS, close: '2026-12-30T13:30:00Z' },
+      until: { ...LIMITS, close: '2027-01-02T13:30:00Z' },
     })
   );
-  assertCleanupTime(env, Date.parse('2026-12-30T13:29:59Z'));
+  assertCleanupTime(env, Date.parse('2027-01-02T13:29:59Z'));
   assert.throws(
-    () => assertCleanupTime(env, Date.parse('2026-12-30T13:30:01Z')),
+    () => assertCleanupTime(env, Date.parse('2027-01-02T13:30:01Z')),
     /approval has ended/u
   );
   assert.throws(() =>

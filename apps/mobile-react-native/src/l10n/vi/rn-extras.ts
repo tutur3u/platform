@@ -40,6 +40,8 @@ export const viRnExtras = {
     'Hãy dùng địa chỉ https của cửa hàng cho nền tảng này.',
   taskBoardDetailListRequired: 'Chọn một danh sách.',
   taskCompleteAction: 'Đánh dấu hoàn thành',
+  taskMarkDone: 'Đánh dấu “{title}” là đã xong',
+  taskMarkNotDone: 'Đánh dấu “{title}” là chưa xong',
   taskDetailEmptyDescription: 'Công việc này có thể đã bị xóa.',
   taskDetailEmptyTitle: 'Không tìm thấy công việc',
   taskSnoozeAction: 'Hoãn đến ngày mai',

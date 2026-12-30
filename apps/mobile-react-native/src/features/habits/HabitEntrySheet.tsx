@@ -481,7 +481,7 @@ export function HabitEntrySheet({
         latestValue={latestValue}
         fieldErrors={fieldErrors.fields}
         canManage={canManage}
-        disabled={deleteLock.isLocked}
+        disabled={isBusy}
         messages={m}
         onCheckToggle={handleCheckToggle}
         onQuickIncrement={handleQuickIncrement}
@@ -499,7 +499,7 @@ export function HabitEntrySheet({
         noteError={fieldErrors.note}
         tagsError={fieldErrors.tags}
         canManage={canManage}
-        disabled={deleteLock.isLocked}
+        disabled={isBusy}
         canPickDate={Boolean(onPickEntryDate)}
         messages={m}
         onPickDate={handlePickDate}

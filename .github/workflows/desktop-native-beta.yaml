@@ -1,0 +1,166 @@
+name: Desktop native Beta
+run-name: Desktop Beta ${{ inputs.target }} ${{ inputs.expected_sha }} ${{ inputs.mode }}
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Full reviewed commit at the selected branch tip
+        type: string
+        required: true
+      target:
+        description: Hosted x64 platform
+        type: choice
+        options: [windows, linux, both]
+        required: true
+      mode:
+        description: Test only, or retain an approved encrypted installer
+        type: choice
+        options: [test, encrypted]
+        default: test
+        required: true
+      engine:
+        description: Desktop service or planner-only fallback
+        type: choice
+        options: [included, omitted]
+        default: included
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-native-beta
+  cancel-in-progress: false
+
+env:
+  EXPECTED_SHA: ${{ inputs.expected_sha }}
+  BETA_ENGINE: ${{ inputs.engine }}
+  CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+jobs:
+  windows:
+    if: >-
+      github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' &&
+      github.ref_type == 'branch' && github.run_attempt == 1 && inputs.expected_sha == github.sha &&
+      (inputs.target == 'windows' || inputs.target == 'both')
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - name: Verify the requested revision before checkout
+        shell: bash
+        env:
+          HOST_TYPE: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          [[ "$HOST_TYPE" == github-hosted && "$RUNNER_ARCH" == X64 ]]
+          [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ && "$EXPECTED_SHA" == "$GITHUB_SHA" ]]
+          [[ "$BETA_ENGINE" == included || "$BETA_ENGINE" == omitted ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Build and verify the installed app
+        shell: bash
+        env:
+          HOST_TYPE: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" ]]
+          [[ "$(git rev-parse HEAD:scripts/desktop-canary/return.agepub)" == 906782057f06a94a13141ebc980f4c00554ca49b ]]
+          unset ACTIONS_RUNTIME_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN
+          node scripts/desktop-targets/beta/build.mjs windows
+      - name: Seal the verified installer
+        if: inputs.mode == 'encrypted'
+        shell: bash
+        run: |
+          set -euo pipefail
+          recipient=scripts/desktop-canary/return.agepub
+          echo "66c215d494b2b14e5df11a4b7cd972ba03ee52fe7d6ceeedb2a93ec17bfe2253  $recipient" | sha256sum -c -
+          file="Tuturuuu-windows-x64-setup.exe"
+          mkdir "$RUNNER_TEMP/sealed"
+          cd "$RUNNER_TEMP/verified"
+          [[ -s "$file" && ! -L "$file" ]]
+          sha256sum "$file"
+          mkdir ../age-tool
+          cd ../age-tool
+          archive=age-v1.4.0-windows-amd64.zip
+          curl -qfsSL --proto '=https' --proto-redir '=https' --max-time 120 -o "$archive" "https://github.com/FiloSottile/age/releases/download/v1.4.0/$archive"
+          echo "127128b0b996b289f83515cf623665c720260cbfbb3546fbf5954e5f50b7b45f  $archive" | sha256sum -c -
+          unzip -q "$archive" age/age.exe
+          ./age/age.exe -R "$GITHUB_WORKSPACE/$recipient" -o "../sealed/$file.age" "../verified/$file"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.mode == 'encrypted'
+        with:
+          name: desktop-beta-windows-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/sealed/Tuturuuu-windows-x64-setup.exe.age
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+  linux:
+    if: >-
+      github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' &&
+      github.ref_type == 'branch' && github.run_attempt == 1 && inputs.expected_sha == github.sha &&
+      (inputs.target == 'linux' || inputs.target == 'both')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Verify the requested revision before checkout
+        shell: bash
+        env:
+          HOST_TYPE: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          [[ "$HOST_TYPE" == github-hosted && "$RUNNER_ARCH" == X64 ]]
+          [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ && "$EXPECTED_SHA" == "$GITHUB_SHA" ]]
+          [[ "$BETA_ENGINE" == included || "$BETA_ENGINE" == omitted ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Build and verify the installed app
+        shell: bash
+        env:
+          HOST_TYPE: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" ]]
+          [[ "$(git rev-parse HEAD:scripts/desktop-canary/return.agepub)" == 906782057f06a94a13141ebc980f4c00554ca49b ]]
+          unset ACTIONS_RUNTIME_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN
+          node scripts/desktop-targets/beta/build.mjs linux
+      - name: Seal the verified installer
+        if: inputs.mode == 'encrypted'
+        shell: bash
+        run: |
+          set -euo pipefail
+          recipient=scripts/desktop-canary/return.agepub
+          echo "66c215d494b2b14e5df11a4b7cd972ba03ee52fe7d6ceeedb2a93ec17bfe2253  $recipient" | sha256sum -c -
+          file="Tuturuuu-linux-x64.deb"
+          mkdir "$RUNNER_TEMP/sealed"
+          cd "$RUNNER_TEMP/verified"
+          [[ -s "$file" && ! -L "$file" ]]
+          sha256sum "$file"
+          mkdir ../age-tool
+          cd ../age-tool
+          archive=age-v1.4.0-linux-amd64.tar.gz
+          curl -qfsSL --proto '=https' --proto-redir '=https' --max-time 120 -o "$archive" "https://github.com/FiloSottile/age/releases/download/v1.4.0/$archive"
+          echo "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  $archive" | sha256sum -c -
+          tar -xzf "$archive" age/age
+          ./age/age -R "$GITHUB_WORKSPACE/$recipient" -o "../sealed/$file.age" "../verified/$file"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.mode == 'encrypted'
+        with:
+          name: desktop-beta-linux-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/sealed/Tuturuuu-linux-x64.deb.age
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0

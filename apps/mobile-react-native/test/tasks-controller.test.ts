@@ -7,6 +7,7 @@ import {
 } from '../src/data/account-api';
 import type { Workspace } from '../src/logic/workspace';
 import { TasksController } from '../src/state/tasks-controller';
+import { FakeBackend, tasksFor } from './fakes';
 
 const workspace = (id: string, personal = false): Workspace => ({
   id,
@@ -28,7 +29,9 @@ const task = (id: string, completed = false): MyTask => ({
   completed,
   boardId: null,
   boardName: null,
+  listId: null,
   listName: null,
+  workspaceId: null,
 });
 const page = (ids: string[], hasMoreCompleted = false): MyTasksPage => ({
   tasks: ids.map((id) => task(id)),
@@ -42,7 +45,10 @@ function build(reads: Partial<AccountReads> = {}) {
     myTasks: jest.fn(async ({ id }: Workspace) => page([`t-${id}`])),
     ...reads,
   };
-  const controller = new TasksController(api, ended);
+  const controller = new TasksController(api, ended, {
+    userId: 'user-1',
+    service: tasksFor(new FakeBackend({})),
+  });
   const ids = () => controller.getSnapshot().tasks.map(({ id }) => id);
   return { api, controller, ended, ids };
 }

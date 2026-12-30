@@ -202,6 +202,33 @@ export async function answersFromIt(session) {
   }
 }
 
+/**
+ * The same, but `send` asks on the page of the app, as the person does. The app
+ * makes the chat then, and chooses this model because it is the only one.
+ */
+export async function answersOnPage(session, send) {
+  const model = await aModel();
+  try {
+    await call(session, 'PUT', 'local-providers/ollama', {
+      baseURL: `${model.at}/v1`,
+    });
+    await send();
+    for (let tries = 0; tries < 150; tries += 1) {
+      const { value: chats } = await call(session, 'GET', 'chat');
+      if (chats?.length === 1) {
+        const { value } = await call(session, 'GET', `chat/${chats[0].id}`);
+        if (JSON.stringify(value?.turns?.at(-1) ?? '').includes(ANSWER))
+          return model.heard.some((it) => it.includes(RECORD));
+      }
+      await sleep(200);
+    }
+    return false;
+  } finally {
+    model.server.closeAllConnections();
+    model.server.close();
+  }
+}
+
 /** Whoever has no secret, or comes from a page or a name elsewhere. */
 export async function refusesOthers({ origin, secret }) {
   const statuses = [];

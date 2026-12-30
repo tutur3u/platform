@@ -29,8 +29,8 @@ const OWN = [
     about: 'chat',
     kind: 'new',
     text: {
-      en: 'Chat has a page here. Choose an available model or open Mira on the web. Chat can turn off web search for your project.',
-      vi: 'Trò chuyện có trang riêng ở đây. Chọn một mô hình có sẵn hoặc mở Mira trên web. Bạn có thể tắt tìm kiếm trên web cho dự án trong Trò chuyện.',
+      en: 'Chat has a page here. It answers with an AI model on this Mac or with a key you saved earlier, and shows you how to get a model if there is none. Chat can turn off web search for your project.',
+      vi: 'Trò chuyện có trang riêng ở đây. Trò chuyện trả lời bằng một mô hình AI trên máy Mac này hoặc bằng khóa bạn đã lưu trước đây, và chỉ cách tải mô hình nếu máy chưa có. Bạn có thể tắt tìm kiếm trên web cho dự án trong Trò chuyện.',
     },
     open: 'app',
   },
@@ -58,8 +58,8 @@ const OWN = [
     about: 'tuturuuu',
     kind: 'better',
     text: {
-      en: 'Removing a key affects all projects using it. You can’t add it back in this version.',
-      vi: 'Gỡ khóa ảnh hưởng đến mọi dự án dùng khóa đó. Bạn không thể thêm lại khóa trong phiên bản này.',
+      en: 'Saving, changing and removing AI keys isn’t available in this version. Keys you saved earlier still work. To stop using an old key, cancel it at the service.',
+      vi: 'Phiên bản này chưa có tính năng lưu, thay đổi và gỡ khóa AI. Các khóa bạn đã lưu trước đây vẫn dùng được. Để ngừng dùng một khóa cũ, hãy hủy khóa đó tại dịch vụ đã cấp.',
     },
     open: '/settings/models',
   },
