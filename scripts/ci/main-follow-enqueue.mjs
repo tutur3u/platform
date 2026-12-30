@@ -240,6 +240,8 @@ export async function findNewestGreenMainSha({
  * H5: Unambiguously matches a dispatched run on shared workflows by requiring
  * head_branch === `release/<app>/<sha12>` + event === `workflow_dispatch` +
  * head_sha === sha + created_at >= dispatchedAt - 120s (2m clock skew).
+ * The driver starts publishers with the workflow token, so a person's run on
+ * the same release tag is never its own.
  */
 export function matchInFlightWorkflowRun(runs, { app, sha, dispatchedAt }) {
   if (!Array.isArray(runs) || !SHA.test(sha ?? '')) return null;
@@ -253,6 +255,7 @@ export function matchInFlightWorkflowRun(runs, { app, sha, dispatchedAt }) {
           run.event === 'workflow_dispatch' &&
           run.head_sha === sha &&
           run.head_branch === expectedTagBranch &&
+          run.actor?.login === 'github-actions[bot]' &&
           run.repository?.full_name === REPOSITORY &&
           typeof run.id === 'number' &&
           typeof run.created_at === 'string' &&

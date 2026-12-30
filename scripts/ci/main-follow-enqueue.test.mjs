@@ -128,6 +128,7 @@ test('H5: matches shared-workflow runs strictly by head_branch == release/<app>/
       event: 'workflow_dispatch',
       head_branch: `release/learn/${SHA_C.slice(0, 12)}`,
       created_at: '2026-12-16T08:00:05Z',
+      actor: { login: 'github-actions[bot]' },
     }),
     // Exact matching app tag ref!
     makeRun(SHA_C, {
@@ -135,6 +136,15 @@ test('H5: matches shared-workflow runs strictly by head_branch == release/<app>/
       event: 'workflow_dispatch',
       head_branch: `release/roadmap/${SHA_C.slice(0, 12)}`,
       created_at: '2026-12-16T08:00:10Z',
+      actor: { login: 'github-actions[bot]' },
+    }),
+    // A person started the same commit on the same tag a little later.
+    makeRun(SHA_C, {
+      id: 503,
+      event: 'workflow_dispatch',
+      head_branch: `release/roadmap/${SHA_C.slice(0, 12)}`,
+      created_at: '2026-12-16T08:00:20Z',
+      actor: { login: 'release-owner' },
     }),
   ];
   const matched = matchInFlightWorkflowRun(runs, {
@@ -143,6 +153,14 @@ test('H5: matches shared-workflow runs strictly by head_branch == release/<app>/
     dispatchedAt,
   });
   assert.equal(matched?.id, 502);
+  assert.equal(
+    matchInFlightWorkflowRun(runs.slice(2), {
+      app: 'roadmap',
+      sha: SHA_C,
+      dispatchedAt,
+    }),
+    null
+  );
 });
 
 test('LOW 1 & LOW 3: requests dedicated tuturuuu-main-follow OIDC audience and exits cleanly on 503 MAIN_FOLLOW_OFF', async () => {

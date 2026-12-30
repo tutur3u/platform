@@ -163,8 +163,9 @@ held app fails until the hold is released.
 
 A hold lasts until `release` is called for that app. A changed live version, a
 resumed environment, a resumed fleet or a restart does not lift it. It covers
-only the driver: a publisher started by hand from `main` does not read it. It
-does not cancel a publisher that is already running either.
+only the driver: a publisher started by hand, from `main` or on a release tag,
+does not read it. It does not cancel a publisher that is already running
+either.
 
 ### Restore an earlier version of an app
 
