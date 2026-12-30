@@ -16,6 +16,7 @@ function createSelectBuilder({
     in: vi.fn(() => builder),
     is: vi.fn(() => builder),
     order: vi.fn(() => builder),
+    limit: vi.fn(() => builder),
     range: vi.fn(async (from: number, to: number) => ({
       data: (resolved as unknown[]).slice(from, to + 1),
       error: null,

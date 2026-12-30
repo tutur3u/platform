@@ -17,7 +17,7 @@ import {
 } from './client';
 
 /** What a list or one habit may also hold, and which day counts as today. */
-export interface HabitTrackerQuery {
+export type HabitTrackerQuery = {
   scope?: HabitTrackerScope;
   userId?: string;
   archived?: 'include';
@@ -25,7 +25,7 @@ export interface HabitTrackerQuery {
   private?: 'include';
   /** The person's own day, such as 2026-12-31. Without it: the day in UTC. */
   today?: string;
-}
+};
 
 function getTaskApiClient(options?: InternalApiClientOptions) {
   return getInternalApiClient(withTaskApiBaseUrl(options));

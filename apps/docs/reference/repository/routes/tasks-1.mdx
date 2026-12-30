@@ -74,8 +74,9 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/workspaces/[wsId]/boards-with-lists` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/tasks/src/app/api/v1/workspaces/%5BwsId%5D/boards-with-lists/route.ts) |
 | `/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/entries/[entryId]` | DELETE, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/tasks/src/app/api/v1/workspaces/%5BwsId%5D/habit-trackers/%5BtrackerId%5D/entries/%5BentryId%5D/route.ts) |
 | `/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/entries` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/tasks/src/app/api/v1/workspaces/%5BwsId%5D/habit-trackers/%5BtrackerId%5D/entries/route.ts) |
+| `/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/restore` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/tasks/src/app/api/v1/workspaces/%5BwsId%5D/habit-trackers/%5BtrackerId%5D/restore/route.ts) |
 | `/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]` | DELETE, GET, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/tasks/src/app/api/v1/workspaces/%5BwsId%5D/habit-trackers/%5BtrackerId%5D/route.ts) |
-| `/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/streak-actions` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/tasks/src/app/api/v1/workspaces/%5BwsId%5D/habit-trackers/%5BtrackerId%5D/streak-actions/route.ts) |
+| `/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/streak-actions` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/tasks/src/app/api/v1/workspaces/%5BwsId%5D/habit-trackers/%5BtrackerId%5D/streak-actions/route.ts) |
 | `/api/v1/workspaces/[wsId]/habit-trackers` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/tasks/src/app/api/v1/workspaces/%5BwsId%5D/habit-trackers/route.ts) |
 | `/api/v1/workspaces/[wsId]/habits/[habitId]/complete` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/tasks/src/app/api/v1/workspaces/%5BwsId%5D/habits/%5BhabitId%5D/complete/route.ts) |
 | `/api/v1/workspaces/[wsId]/habits/[habitId]` | DELETE, GET, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/tasks/src/app/api/v1/workspaces/%5BwsId%5D/habits/%5BhabitId%5D/route.ts) |
@@ -193,6 +194,5 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/workspaces/[wsId]/templates/[templateId]/background-url` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/tasks/src/app/api/v1/workspaces/%5BwsId%5D/templates/%5BtemplateId%5D/background-url/route.ts) |
 | `/api/v1/workspaces/[wsId]/templates/[templateId]` | DELETE, GET, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/tasks/src/app/api/v1/workspaces/%5BwsId%5D/templates/%5BtemplateId%5D/route.ts) |
 | `/api/v1/workspaces/[wsId]/templates/[templateId]/shares` | DELETE, GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/tasks/src/app/api/v1/workspaces/%5BwsId%5D/templates/%5BtemplateId%5D/shares/route.ts) |
-| `/api/v1/workspaces/[wsId]/templates/[templateId]/use` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/tasks/src/app/api/v1/workspaces/%5BwsId%5D/templates/%5BtemplateId%5D/use/route.ts) |
 
 [All apps and services](/reference/repository/catalog). [Versions](/reference/repository/versions).
