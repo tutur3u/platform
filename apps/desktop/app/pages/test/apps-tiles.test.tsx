@@ -11,6 +11,7 @@ import {
   isAnotherHere,
   PART_IDS,
 } from '../../src/shared/apps/list';
+import { isInBuild } from '../../src/shared/apps/only-in-dev';
 import { findApps, findTiles } from '../../src/shared/apps/search';
 import { tileInfo } from '../../src/shared/apps/tile-info';
 import { appName, nameHere } from '../../src/shared/apps/words';
@@ -301,7 +302,9 @@ test('every offline claim has a local destination in this build', () => {
     'lms',
     'storefront',
   ];
-  expect(APP_PAGES.map(({ app }) => app).sort()).toEqual(pages.sort());
+  expect(APP_PAGES.map(({ app }) => app).sort()).toEqual(
+    pages.filter((app) => isInBuild(app)).sort()
+  );
   const both = new Set<string>(['tasks', 'calendar', ...editors]);
   for (const app of APP_IDS) {
     for (const here of [true, false]) {
@@ -314,7 +317,7 @@ test('every offline claim has a local destination in this build', () => {
       expect(info.connection).toBe(
         app === 'tools' || app === 'habits'
           ? 'offline'
-          : both.has(app) || app === 'lumen'
+          : (both.has(app) && isInBuild(app)) || app === 'lumen'
             ? 'both'
             : 'online'
       );

@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import type { AppId } from '../../../../src/shared/apps/list';
+import { isInBuild } from '../../../../src/shared/apps/only-in-dev.ts';
 
 /**
  * Every app that has a page here. To add one, add its line; nothing else needs a change:
@@ -8,7 +9,7 @@ import type { AppId } from '../../../../src/shared/apps/list';
  *
  * Its address is `/tools`, and what stands behind it, such as `/tools/qr`, is for the page itself: see `usePlace`. The
  * bar opens the page for somebody who is not signed in. The build reads this list too, so nothing here may load a page
- * before it is opened.
+ * before it is opened. A page that only Tuturuuu (Dev) may have so far also gets a line in `only-in-dev.ts`.
  */
 export interface AppPage {
   app: AppId;
@@ -24,7 +25,7 @@ export interface ColumnProps {
   onOpened: () => void;
 }
 
-export const APP_PAGES: readonly AppPage[] = [
+const PAGES: readonly AppPage[] = [
   {
     app: 'notes',
     page: () => import('../routes/own-notes').then((it) => it.OwnNotesView),
@@ -90,3 +91,6 @@ export const APP_PAGES: readonly AppPage[] = [
     page: () => import('../routes/storefront').then((it) => it.StorefrontView),
   },
 ];
+
+/** The pages of this version. */
+export const APP_PAGES = PAGES.filter(({ app }) => isInBuild(app));
