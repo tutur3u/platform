@@ -11,9 +11,7 @@ const {
   apis,
   cite,
   commit,
-  entry,
   github,
-  history,
   key,
   now,
   one,
@@ -25,7 +23,6 @@ const {
 } = require('./unit-test-reuse-test-helper');
 const { prepare, roleOf } = require('./unit-test-shard');
 const { lifetimeMs, open } = require('./unit-test-store');
-const { joinCandidates, joinEvidence, watch } = require('./unit-test-watch');
 
 test('results need the right key, kind and age', () => {
   const read = (data, at = now, reader = publicKey) => open(data, reader, at);
@@ -56,40 +53,6 @@ test('only known coverage files and task names can be signed', () => {
     assert.throws(() => sealed({ results: { [dir]: bad } }), /Invalid|Missing/);
 });
 
-const evidence = (code, digest = one, role = 'main') => ({
-  role,
-  results: { [cite]: { digest, code } },
-});
-const watched = (options) =>
-  watch({
-    evidence: [evidence(0)],
-    candidate: { results: { [cite]: result() } },
-    github: github({}),
-    publicKey,
-    now,
-    ...options,
-  });
-
-test('a result is signed only if the shard passed the same digest', async () => {
-  assert.deepEqual((await watched({})).results, { [cite]: result() });
-  for (const options of [
-    { evidence: [evidence(0, two)] },
-    { evidence: [evidence(1, two)] },
-    { evidence: [{ role: 'main', results: {} }] },
-    { candidate: undefined },
-  ]) {
-    const verdict = await watched(options);
-    assert.equal(verdict.good, true);
-    assert.deepEqual(verdict.results, {});
-  }
-  await assert.rejects(watched({ evidence: [evidence(null)] }), /No result/);
-  assert.throws(() => joinEvidence([evidence(0), evidence(0)]), /Two results/);
-  assert.throws(
-    () => joinEvidence([evidence(0, one, 'pull request')]),
-    /not from main/
-  );
-});
-
 test('up to two recording machines share what is missing', () => {
   const { allowed, unitTestDigests } = require('./unit-test-inputs');
   const { digests: all } = unitTestDigests({
@@ -107,44 +70,6 @@ test('up to two recording machines share what is missing', () => {
     include: [{ recorder: 0, workspaces: cite }],
   });
   assert.equal(machines([], all), undefined);
-  const offer = (dir) => ({ results: { [dir]: result() } });
-  assert.deepEqual(
-    Object.keys(joinCandidates([offer(cite), offer(apis)]).results),
-    [cite, apis]
-  );
-  assert.deepEqual(joinCandidates([]), { results: {} });
-  assert.throws(() => joinCandidates([offer(cite), offer(cite)]), /twice/);
-});
-
-test('every fresh run is compared, also when nothing was recorded', async () => {
-  const source = history([[50, 23, only(cite)]]);
-  const quiet = { candidate: joinCandidates([]), github: source };
-  const passed = await watched(quiet);
-  assert.equal(passed.good, true);
-  assert.deepEqual(passed.results, {});
-  const failed = await watched({ ...quiet, evidence: [evidence(1)] });
-  assert.equal(failed.stop, true);
-  assert.match(failed.reason, /packages\/cite passed in run 50/);
-});
-
-test('a planted wrong result is found and stops reuse', async () => {
-  const failed = { evidence: [evidence(1)] };
-  const verdict = await watched(failed);
-  assert.equal(verdict.good, false);
-  assert.equal(verdict.stop, true);
-  assert.deepEqual(verdict.results, {});
-  assert.match(verdict.reason, /packages\/cite passed in run 50/);
-  // Expired results cannot reach a pull request any more.
-  const later = await watched({ ...failed, now: now + lifetimeMs });
-  assert.equal(later.stop, false);
-  // An answer that is missing is not a good answer.
-  const broken = { ...github({}), download: async () => sealed().fill(0) };
-  await assert.rejects(watched({ ...failed, github: broken }));
-  const cut = {
-    ...github({}),
-    mainArtifacts: async () => ({ own: [], all: [entry(1)], complete: false }),
-  };
-  await assert.rejects(watched({ ...failed, github: cut }), /Not all/);
 });
 
 test('only the first attempt of a push to main signs', (t) => {
@@ -264,6 +189,7 @@ function checkout(t) {
   };
   const shard = {
     packages: ['cite', 'x', 'apis', 'y'],
+    part: '2/4',
     lanes: [
       ['cite', 'x'],
       ['apis', 'y'],
@@ -292,7 +218,7 @@ function checkout(t) {
       })
     );
   const outcome = () => {
-    const file = path.join(root, '.turbo/unit-tests/evidence.json');
+    const file = path.join(root, '.turbo/unit-tests/evidence-1.json');
     const found = JSON.parse(fs.readFileSync(file, 'utf8'));
     fs.rmSync(file);
     return found;

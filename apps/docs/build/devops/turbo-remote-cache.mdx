@@ -159,13 +159,19 @@ with a recording of the same run. The code is in `scripts/ci/unit-test-*.js`.
   lookup would try. To allow a workspace, record it, list what the record names,
   and add it to both files.
 - On main, every shard runs its allowed tasks itself, in a fixed environment.
-  Up to two more machines repeat under `strace` those without a signed result
-  that pull requests can still find. If the stored results cannot be read, or
-  after a stop, that is all of them. A result is offered only if every
-  file read, listed, checked or missing is part of the digest, and the task
-  used no network, no `.git` and changed no tracked file. A package that starts
-  to read something else drops out by itself. The job log names the reason.
-- A watcher runs after every first attempt on main, also a failed one. It lets
+- One of four runs on main also records: up to two more machines repeat under
+  `strace` those allowed tasks without a signed result that pull requests can
+  still find. If the stored results cannot be read, or after a stop, that is all
+  of them. The number is `recordEvery` in `unit-test-turn.js`. No run records
+  while a job of the merge queue, a landing or a release waits for an Ubuntu
+  machine, or if that cannot be found out.
+- A result is offered only if every file read, listed, checked or missing is
+  part of the digest, and the task used no network, no `.git` and changed no
+  tracked file. A package that starts to read something else drops out by
+  itself. The job log names the reason.
+- A watcher runs after every first attempt on main, also a failed one or one
+  that recorded nothing. It compares first and then reads the recordings. Its
+  summary tells a recording that was left out on purpose from one that failed. It lets
   a result be signed only if shard and recording passed with the same digest. If
   a task failed although an unexpired signed result has its digest, it uploads
   the artifact `unit-test-stop`.
@@ -190,9 +196,8 @@ which results would have been reused and whether one was wrong. With `reuse`,
 they skip those tasks and put back the coverage files.
 
 To switch off, delete `UNIT_TEST_REUSE`. After a stop, wait until that run has
-finished, find the cause, take the
-workspace off the list or fix its test, and then delete the `unit-test-stop`
-artifacts. GitHub removes them after 90 days, so do not leave one unattended.
+finished, find the cause, take the workspace off the list or fix its test, and
+then delete the `unit-test-stop` artifacts. GitHub removes them after 90 days, so do not leave one unattended.
 
 ## Configuration names
 

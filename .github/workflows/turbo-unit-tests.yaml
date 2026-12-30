@@ -455,7 +455,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unit-test-evidence-${{ matrix.shard }}
-          path: .turbo/unit-tests/evidence.json
+          path: .turbo/unit-tests/evidence-${{ matrix.shard }}.json
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 1
@@ -584,7 +584,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unit-test-evidence-${{ matrix.shard }}
-          path: .turbo/unit-tests/evidence.json
+          path: .turbo/unit-tests/evidence-${{ matrix.shard }}.json
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
@@ -713,16 +713,23 @@ jobs:
       actions: read
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      note: ${{ steps.turn.outputs.note || steps.plan.outputs.note }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - id: turn
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/unit-test-turn.js
       - uses: ./.github/actions/setup-bun-with-retry
+        if: steps.turn.outputs.record == 'true'
         with:
           bun-version: 1.5.0
           cache-enabled: 'false'
           node-version: 24
       - id: plan
+        if: steps.turn.outputs.record == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           UNIT_TEST_PUBLIC_KEY: ${{ vars.TURBO_UNIT_TEST_PUBLIC_KEY }}
@@ -768,12 +775,13 @@ jobs:
       - name: Repeat the allowed tasks under strace
         timeout-minutes: 18
         env:
+          RECORDER: ${{ matrix.recorder }}
           WORKSPACES: ${{ matrix.workspaces }}
         run: node scripts/ci/unit-test-record.js
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unit-test-candidate-${{ matrix.recorder }}
-          path: .turbo/unit-tests/candidate.json
+          path: .turbo/unit-tests/candidate-${{ matrix.recorder }}.json
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 1
@@ -781,7 +789,7 @@ jobs:
   # Also after failed tests: a failure may show that a stored result is wrong.
   watch-unit-tests:
     name: Watch reusable unit tests
-    needs: [changes, test-shards, record-unit-tests]
+    needs: [changes, test-shards, plan-unit-tests, record-unit-tests]
     if: >-
       (!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) &&
       github.event_name != 'merge_group' &&
@@ -813,14 +821,19 @@ jobs:
         with:
           pattern: unit-test-evidence-*
           path: .turbo/unit-tests/evidence
+          # Without this, a single artifact would get no folder of its own.
+          merge-multiple: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
           pattern: unit-test-candidate-*
           path: .turbo/unit-tests/candidate
+          merge-multiple: true
       - id: watch
         env:
           GH_TOKEN: ${{ github.token }}
+          PLAN_MATRIX: ${{ needs.plan-unit-tests.outputs.matrix }}
+          PLAN_NOTE: ${{ needs.plan-unit-tests.outputs.note }}
           SHARDS: ${{ needs.changes.outputs.test_shard_count }}
           UNIT_TEST_PUBLIC_KEY: ${{ vars.TURBO_UNIT_TEST_PUBLIC_KEY }}
         run: node scripts/ci/unit-test-watch.js

@@ -68,6 +68,28 @@ function client(token, send = fetch) {
     return runs.sort((a, b) => b.id - a.id);
   }
 
+  // All runs that wait for a machine or have started, of every workflow.
+  async function openRuns() {
+    const lists = await Promise.all(
+      ['queued', 'in_progress'].map((status) =>
+        json('runs?exclude_pull_requests=true&per_page=100&status=' + status)
+      )
+    );
+    for (const { workflow_runs: runs, total_count: total } of lists)
+      if (!Array.isArray(runs) || !(total <= runs.length))
+        throw new Error('Not all open runs can be listed');
+    return lists.flatMap(({ workflow_runs: runs }) => runs);
+  }
+
+  async function jobs(run) {
+    const { jobs: found, total_count: total } = await json(
+      'runs/' + Number(run) + '/jobs?per_page=100'
+    );
+    if (!Array.isArray(found) || !(total <= found.length))
+      throw new Error('Not all jobs can be listed');
+    return found;
+  }
+
   async function download(artifact, member) {
     const data = await get(
       'artifacts/' + Number(artifact.id) + '/zip',
@@ -79,7 +101,7 @@ function client(token, send = fetch) {
       { input: data, maxBuffer: maxBytes + 1024, timeout: 30000 }
     );
   }
-  return { mainArtifacts, mainRuns, download };
+  return { mainArtifacts, mainRuns, openRuns, jobs, download };
 }
 
 module.exports = { client };

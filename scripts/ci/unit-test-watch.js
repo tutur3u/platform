@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { verdictName } = require('./unit-test-lookup');
 const { client } = require('./unit-test-github');
-const { lifetimeMs, open } = require('./unit-test-store');
+const { checkOffer, lifetimeMs, open } = require('./unit-test-store');
 const { work } = require('./unit-test-tasks');
 
 // Joins the evidence of all shards. Each task belongs to exactly one shard.
@@ -47,7 +47,9 @@ async function contradictions({ failed, github, publicKey, now }) {
   return found;
 }
 
-async function watch({ evidence, candidate, github, publicKey, now }) {
+// Compares the fresh results of this run with all signed ones. It needs nothing
+// from the recording machines.
+async function watch({ evidence, github, publicKey, now }) {
   const all = joinEvidence(evidence);
   for (const [dir, { code }] of all)
     if (!Number.isInteger(code)) throw new Error('No result for ' + dir);
@@ -57,14 +59,20 @@ async function watch({ evidence, candidate, github, publicKey, now }) {
   const wrong = await contradictions({ failed, github, publicKey, now });
   if (wrong.length)
     return { good: false, stop: true, reason: wrong.join('; '), results: {} };
-  // A new result needs both runs of this commit: fresh in a shard and recorded.
+  return { good: true, stop: false, reason: '', results: {} };
+}
+
+// A new result needs both runs of this commit: fresh in a shard and recorded.
+function confirmed(evidence, candidate) {
+  const all = joinEvidence(evidence);
   const results = {};
-  for (const [dir, result] of Object.entries(candidate?.results ?? {})) {
+  for (const [dir, result] of Object.entries(candidate.results)) {
     const seen = all.get(dir);
     if (seen?.code === 0 && seen.digest === result.digest)
       results[dir] = result;
   }
-  return { good: true, stop: false, reason: '', results };
+  checkOffer(results);
+  return results;
 }
 
 // Joins what the recording machines offer. One that failed offers nothing.
@@ -78,41 +86,74 @@ function joinCandidates(list) {
   return { results: joined };
 }
 
-function readJson(file) {
-  return JSON.parse(fs.readFileSync(file, 'utf8'));
+// Reads `<kind>-<machine>.json` of all machines from one folder.
+function readAll(folder, kind) {
+  const dir = path.join(folder, kind);
+  if (!fs.existsSync(dir)) return [];
+  const name = new RegExp(`^${kind}-\\d+\\.json$`);
+  return fs
+    .readdirSync(dir)
+    .filter((file) => name.test(file))
+    .map((file) => JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')));
+}
+
+async function decide({ folder = work, shards, ...reader }) {
+  try {
+    const evidence = readAll(folder, 'evidence');
+    if (evidence.length !== shards)
+      throw new Error('Evidence of some shards is missing');
+    const verdict = await watch({ evidence, ...reader });
+    if (!verdict.good) return { verdict };
+    // The comparison is done. A broken recording only means that there is
+    // nothing new to sign.
+    try {
+      const candidates = readAll(folder, 'candidate');
+      verdict.results = confirmed(evidence, joinCandidates(candidates));
+      return { verdict, recorded: candidates.length };
+    } catch (error) {
+      return { verdict, problem: error.message };
+    }
+  } catch (error) {
+    const reason = error.message;
+    return { verdict: { good: false, stop: false, reason, results: {} } };
+  }
+}
+
+// Tells a recording that was left out on purpose from one that failed.
+function recording({ note, matrix, recorded, problem }) {
+  if (!note) return { failed: true, line: 'Planning the recording failed' };
+  if (!matrix) return { failed: false, line: note };
+  const machines = JSON.parse(matrix).include.length;
+  if (problem) return { failed: true, line: 'Recording failed: ' + problem };
+  if (recorded === undefined)
+    return { failed: false, line: 'Recordings were not read' };
+  const line = `${recorded} of ${machines} recording machines left results`;
+  return { failed: recorded !== machines, line };
 }
 
 async function main(env) {
-  let verdict;
-  try {
-    const all = (kind) => {
-      const folder = path.join(work, kind);
-      if (!fs.existsSync(folder)) return [];
-      return fs
-        .readdirSync(folder)
-        .map((name) => readJson(path.join(folder, name, kind + '.json')));
-    };
-    const evidence = all('evidence');
-    if (evidence.length !== Number(env.SHARDS))
-      throw new Error('Evidence of some shards is missing');
-    verdict = await watch({
-      evidence,
-      candidate: joinCandidates(all('candidate')),
-      github: client(env.GH_TOKEN),
-      publicKey: env.UNIT_TEST_PUBLIC_KEY,
-      now: Date.now(),
-    });
-  } catch (error) {
-    verdict = { good: false, stop: false, reason: error.message, results: {} };
-  }
+  const { verdict, recorded, problem } = await decide({
+    shards: Number(env.SHARDS),
+    github: client(env.GH_TOKEN),
+    publicKey: env.UNIT_TEST_PUBLIC_KEY,
+    now: Date.now(),
+  });
   const names = Object.keys(verdict.results).join(', ') || 'none';
   const line = verdict.good
     ? 'Unit test watcher: good. To be signed: ' + names
     : 'Unit test watcher: no reuse. ' + verdict.reason;
-  console.log(line);
+  const { failed, line: about } = recording({
+    note: env.PLAN_NOTE,
+    matrix: env.PLAN_MATRIX,
+    recorded,
+    problem,
+  });
+  console.log(line + '\n' + about);
   if (!verdict.good)
     console.log('::warning title=Unit test results are not reused::' + line);
-  fs.appendFileSync(env.GITHUB_STEP_SUMMARY, line + '\n');
+  if (failed)
+    console.log('::warning title=Unit tests were not recorded::' + about);
+  fs.appendFileSync(env.GITHUB_STEP_SUMMARY, line + '\n\n' + about + '\n');
   fs.appendFileSync(env.GITHUB_OUTPUT, 'stop=' + verdict.stop + '\n');
   fs.mkdirSync(work, { recursive: true });
   fs.writeFileSync(path.join(work, 'verdict.json'), JSON.stringify(verdict), {
@@ -120,7 +161,14 @@ async function main(env) {
   });
 }
 
-module.exports = { watch, joinCandidates, joinEvidence };
+module.exports = {
+  confirmed,
+  decide,
+  joinCandidates,
+  joinEvidence,
+  recording,
+  watch,
+};
 
 if (require.main === module)
   main(process.env).catch((error) => {

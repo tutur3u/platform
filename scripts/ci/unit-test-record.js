@@ -155,7 +155,8 @@ function main(env, root = path.resolve(__dirname, '../..')) {
     fs.appendFileSync(env.GITHUB_STEP_SUMMARY, lines.join('\n\n') + '\n');
   fs.mkdirSync(path.join(root, work), { recursive: true });
   fs.writeFileSync(
-    path.join(root, work, 'candidate.json'),
+    // One name per machine, so that the watcher can put them in one folder.
+    path.join(root, work, `candidate-${Number(env.RECORDER)}.json`),
     JSON.stringify({ results }),
     { flag: 'wx' }
   );

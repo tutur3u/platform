@@ -100,6 +100,17 @@ function newestPerWorkspace(contents) {
   return newest;
 }
 
+// Refuses results that the signing job could not sign. The body is text inside
+// text, which escapes its quotes twice.
+function checkOffer(results) {
+  checkResults(results);
+  if (Object.values(results).some(({ files }) => !files))
+    throw new Error('Missing coverage');
+  const sealed = JSON.stringify(JSON.stringify(results));
+  if (Buffer.byteLength(sealed) > maxBytes - 64 * 1024)
+    throw new Error('Results too large');
+}
+
 const coveragePath = (root, dir, name) =>
   path.join(root, dir, 'coverage', name);
 
@@ -107,6 +118,7 @@ module.exports = {
   seal,
   open,
   newestPerWorkspace,
+  checkOffer,
   coverageFiles,
   coveragePath,
   lifetimeMs,

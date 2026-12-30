@@ -8,6 +8,7 @@ const { assertNotStopped, storedResults } = require('./unit-test-lookup');
 const { client } = require('./unit-test-github');
 const { unitTestDigests } = require('./unit-test-inputs');
 const { newestPerWorkspace } = require('./unit-test-store');
+const { machinesNeeded } = require('./unit-test-turn');
 const durations = require('./test-shard-durations.json');
 const { planShards } = require('./test-shards');
 
@@ -53,17 +54,21 @@ async function main(env, root = path.resolve(__dirname, '../..')) {
   });
   for (const [dir, reason] of refused)
     console.log(`Not recorded: ${dir}: ${reason}`);
+  const github = client(env.GH_TOKEN);
   const dirs = await missing({
     digests,
-    github: client(env.GH_TOKEN),
+    github,
     publicKey: env.UNIT_TEST_PUBLIC_KEY,
     now: Date.now(),
   });
   const line = 'Unit tests to record: ' + (dirs.join(', ') || 'none');
-  console.log(line);
-  fs.appendFileSync(env.GITHUB_STEP_SUMMARY, line + '\n');
   const matrix = machines(dirs, digests);
-  if (matrix)
+  // Asked last, right before the recording machines could start.
+  const busy = matrix && (await machinesNeeded({ github }));
+  const note = busy ?? line;
+  console.log(note);
+  fs.appendFileSync(env.GITHUB_OUTPUT, 'note=' + note + '\n');
+  if (matrix && !busy)
     fs.appendFileSync(
       env.GITHUB_OUTPUT,
       'matrix=' + JSON.stringify(matrix) + '\n'

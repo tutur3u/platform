@@ -117,7 +117,7 @@ function plan({ root, shard, env, toolchain, now = Date.now(), log }) {
 }
 
 // Runs after the tests and never changes their outcome.
-function finish({ root, env, state, log }) {
+function finish({ root, shard, env, state, log }) {
   const { role, mine, known, reused } = state;
   const codes = taskResults(root);
   const results = {};
@@ -148,7 +148,9 @@ function finish({ root, env, state, log }) {
   }
   // The digest is only right if no test changed a tracked file.
   assertUnchanged(root);
-  const file = path.join(root, work, 'evidence.json');
+  // One name per shard, so that the watcher can put them in one folder.
+  const index = Number(shard.part.split('/')[0]) - 1;
+  const file = path.join(root, work, `evidence-${index}.json`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(
     file,
