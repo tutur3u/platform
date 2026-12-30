@@ -11,6 +11,7 @@ import {
   REQUIRED_WORKFLOWS,
   STUCK_RUN,
   Stop,
+  TIMER_FILE,
   WAIT_STEP,
 } from './facts.mjs';
 import { goTitle } from './go.mjs';
@@ -82,13 +83,14 @@ test('no start so late that the upload could cross midnight', async (t) => {
 
 test('a missing, failed or unreadable check stops that commit', async (t) => {
   const { repo, github, candidate, context } = createWorld(t);
+  const newest = repo.screen('Three');
   const names = [...REQUIRED_WORKFLOWS, 'Queue verdict: Test'];
   for (const name of names)
     for (const conclusion of [null, 'failure', 'cancelled', 'skipped']) {
-      github.results = { [`${candidate}:${name}`]: conclusion };
+      github.results = { [`${newest}:${name}`]: conclusion };
       const { source } = await decide(context());
       // The commit before it passed everything.
-      assert.equal(source, repo.run('rev-parse', `${candidate}^`), name);
+      assert.equal(source, candidate, name);
     }
   github.results = {};
   for (const commit of repo.run('log', '--format=%H').split('\n'))
@@ -176,7 +178,7 @@ test('a second upload in the same period stops, whoever started it', async (t) =
       await stops(decide(context()), /already started an upload/u);
       // The other platform has its own period.
       await decide(context({ platform: 'ios' }));
-      github.runs = [];
+      github.runs = github.runs.filter(({ id }) => id !== run.id);
       // An upload of the period before does not count.
       if (step === 'success') {
         github.addDelivery({ source, at: NOW - 21 * MINUTE, file });
@@ -303,6 +305,119 @@ test('a start that did not end in an upload stops that platform only', async (t)
   await decide(context());
 });
 
+test('an empty history stops', async (t) => {
+  const { github, context } = createWorld(t);
+  const { runs } = github;
+  for (const file of HISTORY_FILES) {
+    github.runs = runs.filter(({ path }) => path !== file);
+    await stops(decide(context()), /lists no run of/u);
+  }
+  // No upload of this platform is known, though the workflows did run.
+  const [upload] = runs;
+  assert(github.files[`${upload.id}/rn-receipt-android-1`]);
+  github.runs = runs.slice(1);
+  await stops(decide(context()), /No earlier upload for android/u);
+  await decide(context({ platform: 'ios' }));
+  // Without records the timer looks at its own runs, so they must be there.
+  github.runs = runs.filter(({ path }) => path !== TIMER_FILE);
+  await stops(decide(context()), /lists no run of/u);
+});
+
+test('a delivery without an upload stays open after its record is gone', async (t) => {
+  const { repo, github, context } = createWorld(t);
+  const at = NOW - 200 * 24 * HOUR;
+  const run = github.addDelivery({ at, step: null, by: BOT });
+  await stops(decide(context()), new RegExp(`run ${run.id}, did not`, 'u'));
+  await decide(context({ platform: 'ios' }));
+  github.tags = [
+    { name: `rn-store-read-android-${run.id}-absent`, sha: repo.start },
+  ];
+  await decide(context());
+});
+
+test('a start without a delivery stays open after its record is gone', async (t) => {
+  const { repo, github, context } = createWorld(t);
+  // Older runs have smaller numbers.
+  const { id } = github.addRun({
+    id: 900,
+    path: TIMER_FILE,
+    event: 'schedule',
+    created_at: new Date(NOW - 95 * 24 * HOUR).toISOString(),
+  });
+  const job = {
+    name: 'Upload android when allowed',
+    steps: [{ name: 'Record the start', conclusion: 'success' }],
+  };
+  github.jobs[id] = [job];
+  await stops(decide(context()), new RegExp(`run ${id}, did not`, 'u'));
+  await decide(context({ platform: 'ios' }));
+  job.steps[0].conclusion = 'skipped';
+  await decide(context());
+  job.steps[0].conclusion = 'failure';
+  await stops(decide(context()), new RegExp(`run ${id}, did not`, 'u'));
+  github.tags = [
+    { name: `rn-store-read-android-${id}-absent`, sha: repo.start },
+  ];
+  await decide(context());
+});
+
+test('a search for an old start ends, and a person can settle it', async (t) => {
+  const { repo, github, context } = createWorld(t);
+  const old = new Date(NOW - 100 * 24 * HOUR).toISOString();
+  for (let id = 900; id > 799; id--)
+    github.addRun({
+      id,
+      path: TIMER_FILE,
+      event: 'schedule',
+      created_at: old,
+    });
+  await stops(decide(context()), /too old to be found/u);
+  github.tags = [{ name: `rn-store-read-android-900-absent`, sha: repo.start }];
+  await decide(context());
+});
+
+test('the newest delivery of the timer counts without its record', async (t) => {
+  const { github, context } = createWorld(t);
+  github.addDelivery({ at: NOW - 5 * MINUTE, step: null, by: BOT });
+  await stops(decide(context()), /already has a start/u);
+});
+
+test('several runs from one start stop', async (t) => {
+  const { repo, github, context } = createWorld(t);
+  const at = NOW - 8 * HOUR;
+  github.addTimer({ source: repo.start, at });
+  for (const minutes of [1, 2])
+    github.addDelivery({
+      source: repo.start,
+      at: at + minutes * MINUTE,
+      by: BOT,
+    });
+  await stops(decide(context()), /led to several runs/u);
+});
+
+test('every attempt of a run counts', async (t) => {
+  const { repo, github, context } = createWorld(t);
+  const run = github.addDelivery({ source: repo.start, at: NOW - 30 * HOUR });
+  const [job] = github.jobs[run.id];
+  const [step] = job.steps;
+  const attempt = (number, conclusion) => ({
+    ...job,
+    run_attempt: number,
+    steps: [{ ...step, conclusion }],
+  });
+  // The last attempt did not reach the upload, an earlier one did.
+  github.jobs[run.id] = [attempt(1, 'failure'), attempt(2, 'skipped')];
+  await stops(decide(context()), /unclear result/u);
+});
+
+test('a required check counts only from its own app', async (t) => {
+  const { github, candidate, context } = createWorld(t);
+  github.app = 1;
+  await stops(decide(context()), /passed every required check/u);
+  github.app = 15368;
+  assert.equal((await decide(context())).source, candidate);
+});
+
 test('a period takes one start, even without an upload', async (t) => {
   const { repo, github, context } = createWorld(t);
   github.addTimer({ source: repo.start, at: NOW - 5 * MINUTE });
@@ -328,6 +443,10 @@ test('the start is asked for once, and only with the stored record', async (t) =
   const { id: runId } = github.addTimer({ source: candidate });
   await stops(run(), /only record/u);
   await stops(run({ runId, hold: 'no' }), /exact go value/u);
+  // A delivery that began after the decision.
+  const other = github.addDelivery({ step: null, status: 'queued' });
+  await stops(run({ runId }), /is not finished/u);
+  github.runs = github.runs.filter(({ id }) => id !== other.id);
   assert.equal(github.dispatches.length, 0);
 
   github.dispatchStatus = 500;

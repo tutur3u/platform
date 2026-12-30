@@ -6,11 +6,14 @@ import {
   BOT,
   HISTORY_FILES,
   periodOf,
+  RECORD_STEP,
   SHA,
   STUCK_RUN,
   Stop,
   stopUnless,
   TARGETS,
+  TIMER_FILE,
+  timerJob,
 } from './facts.mjs';
 import { fileName } from './github.mjs';
 
@@ -120,12 +123,25 @@ function receiptSource(github, run, platform, attempt) {
   return receipt.source;
 }
 
-/** The newest upload of one workflow, or null when it never uploaded. */
-async function lastUploadBy(github, file, platform, { period, ownRun }) {
+/**
+ * Reads the runs of a workflow, newest first. Each of these workflows has run
+ * before the timer does, so an empty list is a wrong answer.
+ */
+async function* runsBefore(github, file, event) {
+  let empty = true;
   for await (const run of github.each(
-    `${runsOf(file)}?event=workflow_dispatch`,
+    `${runsOf(file)}?event=${event}`,
     'workflow_runs'
   )) {
+    empty = false;
+    yield run;
+  }
+  stopUnless(!empty, `GitHub lists no run of ${fileName(file)}.`);
+}
+
+/** The newest upload of one workflow, or null when it never uploaded. */
+async function lastUploadBy(github, file, platform, { period, ownRun }) {
+  for await (const run of runsBefore(github, file, 'workflow_dispatch')) {
     if (run.id === ownRun || run.id === STUCK_RUN) continue;
     if (!deliversTo(run, platform)) continue;
     const upload = await uploadOf(github, run, platform);
@@ -152,9 +168,9 @@ async function lastUploadBy(github, file, platform, { period, ownRun }) {
 }
 
 /**
- * The commit the testers of a platform have, or null when no run ever uploaded.
- * Stops when an upload already started in this period, and when a result is
- * unclear and nobody has read the store.
+ * The commit the testers of a platform have. Stops when no upload is known,
+ * when one already started in this period, and when a result is unclear and
+ * nobody has read the store.
  */
 export async function lastUpload(github, platform, { now, ownRun }) {
   const found = [];
@@ -165,9 +181,11 @@ export async function lastUpload(github, platform, { now, ownRun }) {
         ownRun,
       })
     );
-  return (
-    found.filter(Boolean).sort((a, b) => b.startedAt - a.startedAt)[0] ?? null
-  );
+  const [last] = found
+    .filter(Boolean)
+    .sort((a, b) => b.startedAt - a.startedAt);
+  stopUnless(last, `No earlier upload for ${platform} is known.`);
+  return last;
 }
 
 /**
@@ -200,12 +218,74 @@ export async function timerDeliveries(github, platform, since) {
     `${runsOf(HISTORY_FILES[0])}?event=workflow_dispatch&created=${encodeURIComponent(`>=${time}`)}`,
     'workflow_runs'
   );
-  return runs.filter(
-    (run) =>
-      deliversTo(run, platform) &&
-      run.actor?.login === BOT &&
-      run.triggering_actor?.login === BOT
+  return runs.filter((run) => startedByTimer(run, platform));
+}
+
+const startedByTimer = (run, platform) =>
+  deliversTo(run, platform) &&
+  run.actor?.login === BOT &&
+  run.triggering_actor?.login === BOT;
+
+/** The newest run that the timer started for a platform, however old it is. */
+async function newestTimerDelivery(github, platform) {
+  for await (const run of runsBefore(
+    github,
+    HISTORY_FILES[0],
+    'workflow_dispatch'
+  ))
+    if (startedByTimer(run, platform)) return run;
+  return null;
+}
+
+/** Records are kept for 90 days. Younger timer runs without one had no start. */
+const RECORD_MS = 89 * 24 * 60 * 60_000;
+const MAX_OLD_RUNS = 100;
+
+/** The newest run of a platform that a person has looked at, or 0. */
+async function newestPersonRead(github, platform) {
+  const prefix = `rn-store-read-${platform}-`;
+  const refs = await github.get(`git/matching-refs/tags/${prefix}`);
+  stopUnless(Array.isArray(refs), 'The tags cannot be read.');
+  return Math.max(
+    0,
+    ...refs.map(({ ref }) =>
+      Number(/-(\d+)-(?:uploaded|absent)$/u.exec(ref)?.[1] ?? 0)
+    )
   );
+}
+
+/**
+ * The newest start whose record has expired, read from the steps of the timer
+ * runs. Those stay in the history. Run numbers only grow, so runs up to
+ * `settled` need no look.
+ */
+async function expiredAttempt(github, platform, now, settled) {
+  let read = 0;
+  for await (const run of runsBefore(github, TIMER_FILE, 'schedule')) {
+    const time = Date.parse(run.created_at);
+    stopUnless(Number.isFinite(time), `Run ${run.id} has no readable time.`);
+    if (run.id <= settled) return null;
+    if (run.head_branch !== 'main' || now - time < RECORD_MS) continue;
+    // The timer was off.
+    if (run.conclusion === 'skipped') continue;
+    stopUnless(
+      ++read <= MAX_OLD_RUNS,
+      `The last start for ${platform} is too old to be found. A person must look at run ${run.id} first.`
+    );
+    const jobs = await github.all(
+      `actions/runs/${run.id}/jobs?filter=all`,
+      'jobs'
+    );
+    const started = jobs.some(
+      (job) =>
+        job.name === timerJob(platform) &&
+        job.steps?.some(
+          (step) => step.name === RECORD_STEP && step.conclusion !== 'skipped'
+        )
+    );
+    if (started) return { run: run.id, time };
+  }
+  return null;
 }
 
 /**
@@ -218,7 +298,23 @@ export async function requireSettledAttempts(
   platform,
   { now, repositoryId }
 ) {
-  const [last] = await attemptsFor(github, platform, repositoryId);
+  const delivery = await newestTimerDelivery(github, platform);
+  if (delivery) {
+    if (Date.parse(delivery.created_at) >= periodOf(now).start)
+      throw new Stop(`This period already has a start for ${platform}.`, {
+        quiet: true,
+      });
+    await requireSettled(github, platform, delivery, delivery.id);
+  }
+  const [recorded] = await attemptsFor(github, platform, repositoryId);
+  const last =
+    recorded ??
+    (await expiredAttempt(
+      github,
+      platform,
+      now,
+      Math.max(delivery?.id ?? 0, await newestPersonRead(github, platform))
+    ));
   if (!last) return;
   if (last.time >= periodOf(now).start)
     throw new Stop(`This period already has a start for ${platform}.`, {
@@ -227,9 +323,13 @@ export async function requireSettledAttempts(
   const runs = await timerDeliveries(github, platform, last.time);
   stopUnless(runs.length < 2, `Timer run ${last.run} led to several runs.`);
   const [run] = runs;
+  await requireSettled(github, platform, run, run?.id ?? last.run);
+}
+
+/** A start is settled by its upload or by a person who has read the store. */
+async function requireSettled(github, platform, run, id) {
   if (run && (await uploadOf(github, run, platform)).state === 'uploaded')
     return;
-  const id = run?.id ?? last.run;
   stopUnless(
     await personRead(github, id, platform),
     `The last start for ${platform}, run ${id}, did not end in an upload. A person must look at it first.`

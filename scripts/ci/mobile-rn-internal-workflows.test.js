@@ -278,6 +278,14 @@ test('names and values in the workflows equal those the check uses', async () =>
   }
   for (const platform of platforms)
     named(jobs[`rn-deliver-${platform}`], WAIT_STEP);
+  // The timer finds its old starts by these names.
+  const { RECORD_STEP, timerJob } = known;
+  for (const platform of platforms)
+    assert.equal(
+      timer.jobs.upload.name.replace('${{ matrix.platform }}', platform),
+      timerJob(platform)
+    );
+  named(timer.jobs.upload, RECORD_STEP);
   assert(text(timer).includes(`vars.${HOLD_VARIABLE} != ''`));
   assert(code(hold.jobs.read).includes(`"$HOLD" != '${HOLD_GO}'`));
   assert.equal(

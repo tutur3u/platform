@@ -139,6 +139,7 @@ export function createGithub() {
     checks: [{ context: 'Queue verdict: Test', integration_id: 15368 }],
     /** `<commit>:<workflow or check>` that failed; null means it is missing. */
     results: {},
+    app: 15368,
     pulls: {},
     runs: [],
     jobs: {},
@@ -169,7 +170,7 @@ export function createGithub() {
     if ((match = /^commits\/(\w+)\/check-runs$/u.exec(path))) {
       const name = query.get('check_name');
       const conclusion = result(match[1], name);
-      const check = { name, head_sha: match[1], app: { id: 15368 } };
+      const check = { name, head_sha: match[1], app: { id: state.app } };
       return list('check_runs', [
         { ...check, status: 'completed', conclusion: 'skipped' },
         ...(conclusion ? [{ ...check, status: 'completed', conclusion }] : []),
@@ -223,7 +224,15 @@ export function createGithub() {
     if (path === `actions/workflows/${fileName(DELIVERY_FILE)}`)
       return state.workflow;
     if ((match = /^actions\/runs\/(\d+)\/jobs$/u.exec(path)))
-      return list('jobs', state.jobs[match[1]] ?? []);
+      return list(
+        'jobs',
+        (state.jobs[match[1]] ?? []).filter(
+          ({ run_attempt: attempt = 1 }, _, all) =>
+            query.get('filter') === 'all' ||
+            attempt ===
+              Math.max(...all.map(({ run_attempt: other = 1 }) => other))
+        )
+      );
     if ((match = /^actions\/runs\/(\d+)$/u.exec(path)))
       return state.runs.find((run) => run.id === Number(match[1]));
     if (path === 'actions/artifacts')
@@ -368,6 +377,22 @@ export function createWorld(t, platforms = ['android', 'ios']) {
   const github = createGithub();
   for (const platform of platforms) repo.approve(repo.start, platform);
   const candidate = repo.screen('Two');
+  // Both workflows ran before, and each platform has one earlier upload.
+  const old = NOW - 240 * HOUR;
+  for (const platform of ['android', 'ios'])
+    github.addDelivery({
+      platform,
+      source: repo.start,
+      at: old,
+      file: HISTORY_FILES[1],
+    });
+  github.addDelivery({ step: null, at: old });
+  github.addRun({
+    path: TIMER_FILE,
+    event: 'schedule',
+    created_at: seconds(old),
+    conclusion: 'skipped',
+  });
   const context = (values = {}) => ({
     git: repo.git,
     github: github.client,

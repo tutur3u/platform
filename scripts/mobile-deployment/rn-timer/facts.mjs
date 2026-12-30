@@ -44,6 +44,9 @@ export const TARGETS = Object.freeze({
   }),
 });
 export const PLATFORMS = Object.freeze(Object.keys(TARGETS));
+/** The job and the step of the timer that store a start. */
+export const timerJob = (platform) => `Upload ${platform} when allowed`;
+export const RECORD_STEP = 'Record the start';
 export const WAIT_STEP = 'Wait for the fresh go of the timer';
 
 /**

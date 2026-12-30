@@ -99,6 +99,7 @@ const CONTRACT_TESTS = [
     'scripts/ci/mobile-rn-internal-workflows.test.js',
     'scripts/mobile-deployment/rn-timer/check.test.mjs',
     'scripts/mobile-deployment/rn-timer/delivery.test.mjs',
+    'scripts/mobile-deployment/rn-timer/github.test.mjs',
     'scripts/mobile-deployment/rn-timer/outside.test.js',
     'scripts/mobile-deployment/rn-timer/timer.test.mjs',
   ].map((file) => ({

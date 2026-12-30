@@ -92,7 +92,6 @@ export async function decide(context) {
 
 /** The candidate must follow the last upload and bring testers something new. */
 export function requireNewer(git, last, candidate) {
-  if (!last) return;
   let follows = false;
   try {
     follows = git.isAncestor(last.source, candidate);

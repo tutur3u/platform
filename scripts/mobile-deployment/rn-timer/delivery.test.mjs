@@ -282,6 +282,54 @@ test('an approval that changes while the go is on its way stops', async (t) => {
   await stops(check({}, { upload: true }), /No commit is approved/u);
 });
 
+test('another approved commit while the go is on its way stops', async (t) => {
+  const { check, github, title, repo, candidate } = createDelivery(t);
+  github.addGo(title(1));
+  const { client } = github;
+  const { all } = client;
+  client.all = async (...request) => {
+    if (request[0].includes('internal-hold')) {
+      repo.commit(
+        { [approvalFile('android')]: repo.approval(candidate) },
+        { publish: false }
+      );
+    }
+    return all(...request);
+  };
+  await stops(check({}, { upload: true }), /approval changed during this run/u);
+});
+
+test('the delivery repeats the proof of the approval', async (t) => {
+  const { check, github, repo } = createDelivery(t);
+  const change = repo.run(
+    'log',
+    '-1',
+    '--format=%H',
+    '--',
+    approvalFile('android')
+  );
+  github.pulls[change] = [];
+  await stops(check(), /own merged pull request/u);
+});
+
+test('the delivery needs a commit that testers do not have', async (t) => {
+  const { check, github, candidate } = createDelivery(t);
+  github.addDelivery({ source: candidate, at: NOW - 30 * HOUR });
+  await stops(check(), /has not changed since/u);
+});
+
+test('a go of another workflow stops', async (t) => {
+  const { check, github, title } = createDelivery(t);
+  const go = github.addGo(title(1));
+  const { client } = github;
+  const { all } = client;
+  client.all = async (...request) =>
+    request[0].includes('internal-hold')
+      ? [{ ...go, path: '.github/workflows/other.yaml' }]
+      : all(...request);
+  await stops(check({}, { upload: true }), /not the go/u);
+});
+
 test('the stuck run does not block a delivery, a real one does', async (t) => {
   const { check, github } = createDelivery(t);
   const run = github.addRun({
