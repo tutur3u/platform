@@ -74,10 +74,15 @@ test('a store build carries the reviewed identity, version and servers', () => {
       () => checkConfig({ ...config, ...changed }, expected),
       JSON.stringify(changed)
     );
-  const tasks = (tasksBaseUrl) =>
-    checkConfig({ ...config, extra: { ...embedded, tasksBaseUrl } }, expected);
-  tasks('https://tasks.tuturuuu.com');
-  assert.throws(() => tasks('https://other.example'));
+  const optional = (extra) =>
+    checkConfig({ ...config, extra: { ...embedded, ...extra } }, expected);
+  for (const [name, url] of Object.entries({
+    tasksBaseUrl: 'https://tasks.tuturuuu.com',
+    calendarBaseUrl: 'https://calendar.tuturuuu.com',
+  })) {
+    optional({ [name]: url });
+    assert.throws(() => optional({ [name]: 'https://other.example' }), name);
+  }
   // Both apps talk to the same servers.
   const easy = require('../../apps/easy-learning-center-react-native/distribution/identity.json');
   assert.deepEqual(publicConfig, easy.flavors.production.publicConfig);
