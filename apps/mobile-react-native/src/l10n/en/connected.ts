@@ -74,6 +74,8 @@ export const enConnected = {
     'The server did not confirm your change. It may have been saved, and the task may now be due later than this list shows. Check its board.',
   taskIdUnavailable:
     'The server cannot confirm this task. It may already be on its board. Check there before you create it again.',
+  taskBoardChanged:
+    'Not saved. The task was moved to another board. Check its list, then save again.',
   taskDescriptionKept:
     'Your description was not saved, because the one on the server now has formatting. Everything else is saved. Copy your text and change the description on tuturuuu.com.',
   taskDiscardOnlyDescription:

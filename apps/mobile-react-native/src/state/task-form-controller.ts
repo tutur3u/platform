@@ -51,7 +51,8 @@ export interface TaskFormState {
   readonly lists: readonly TaskList[];
   readonly listsLoad: 'idle' | 'loading' | 'failed';
   readonly saving: boolean;
-  readonly failure: TaskFailure | 'descriptionKept' | null;
+  /** `boardChanged`: the chosen list was of a board the task has left. */
+  readonly failure: TaskFailure | 'descriptionKept' | 'boardChanged' | null;
   readonly conflict: TaskConflict | null;
 }
 
@@ -171,28 +172,48 @@ export class TaskFormController extends Store<TaskFormState> {
       this.patch({ load: 'failed', loadFailure: 'done' });
       return;
     }
-    const lists = task.boardId
-      ? await this.service.lists(workspaceId, task.boardId, this.signal)
-      : [];
-    const known = lists.some(({ id }) => id === task.listId);
+    const lists = await this.listsAround(task);
     this.base = task;
     this.start = draftOf(task);
     this.patch({
       load: 'ready',
       draft: this.start,
       dirty: false,
-      lists:
-        known || !task.listId
-          ? lists
-          : [
-              {
-                id: task.listId,
-                name: task.listName ?? '',
-                status: task.listStatus,
-              },
-              ...lists,
-            ],
+      lists,
     });
+  }
+
+  /** The lists of the task's board, with its own even if that is archived. */
+  private async listsAround(task: TaskDetail): Promise<readonly TaskList[]> {
+    const { boardId, listId, listName, listStatus } = task;
+    const lists = boardId
+      ? await this.service.lists(this.target.workspaceId, boardId, this.signal)
+      : [];
+    return !listId || lists.some(({ id }) => id === listId)
+      ? lists
+      : [{ id: listId, name: listName ?? '', status: listStatus }, ...lists];
+  }
+
+  /**
+   * Somebody moved the task to another board: takes over that board, its lists
+   * and the task's list there. False when the person had chosen a list of the
+   * earlier board, which they have to choose anew.
+   */
+  private async followBoard(
+    base: TaskDetail,
+    now: TaskDetail
+  ): Promise<boolean> {
+    const lists = await this.listsAround(now);
+    const { draft } = this.getSnapshot();
+    const { boardId, listId } = now;
+    this.base = { ...base, boardId, listId };
+    this.start = { ...this.start, boardId, listId };
+    this.patch({
+      lists,
+      listsLoad: 'idle',
+      ...this.unsaved({ ...draft, boardId, listId }),
+    });
+    return draft.listId === base.listId || draft.listId === listId;
   }
 
   readonly change = (draft: TaskDraft): void => {
@@ -356,6 +377,14 @@ export class TaskFormController extends Store<TaskFormState> {
     if (now.deleted) throw new TaskError('gone');
     base = withArrived(base, this.unanswered, now);
     this.base = base;
+    if (now.boardId !== base.boardId) {
+      const kept = await this.followBoard(base, now);
+      if (!kept) {
+        this.patch({ failure: 'boardChanged' });
+        return false;
+      }
+      base = this.base;
+    }
     const { draft } = this.getSnapshot();
     const { changes, conflicts, descriptionKept } = compare(base, draft, now);
     if (conflicts.length > 0) {

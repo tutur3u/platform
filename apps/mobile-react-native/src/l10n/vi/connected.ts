@@ -77,6 +77,8 @@ export const viConnected = {
     'Máy chủ chưa xác nhận thay đổi của bạn. Thay đổi có thể đã được lưu và công việc có thể đến hạn muộn hơn khoảng thời gian danh sách này hiển thị. Hãy kiểm tra trên bảng của công việc.',
   taskIdUnavailable:
     'Máy chủ không xác nhận được công việc này. Công việc có thể đã có trên bảng. Hãy kiểm tra ở đó trước khi tạo lại.',
+  taskBoardChanged:
+    'Chưa lưu. Công việc đã được chuyển sang bảng khác. Hãy kiểm tra danh sách rồi lưu lại.',
   taskDescriptionKept:
     'Mô tả của bạn chưa được lưu vì mô tả trên máy chủ hiện có định dạng. Mọi thay đổi khác đã được lưu. Hãy sao chép nội dung của bạn rồi sửa mô tả trên tuturuuu.com.',
   taskDiscardOnlyDescription:

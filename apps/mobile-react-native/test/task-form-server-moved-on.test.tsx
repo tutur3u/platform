@@ -101,3 +101,48 @@ describe('after a change whose answer was lost', () => {
     expect(task.end_date).toBeNull();
   });
 });
+
+describe('after somebody moved the task to another board', () => {
+  test('a list of the earlier board is not sent', async () => {
+    const { server, task } = await edit();
+    await type('task-form-title', 'Plan B');
+    await press('task-form-list');
+    await choose('Doing');
+    task.list_id = 'l-single';
+    await save();
+    expect(await screen.findByText(/moved to another board/)).toBeOnTheScreen();
+    expect(server.writes).toEqual([]);
+    expect(screen.getByTestId('task-form-title').props.value).toBe('Plan B');
+
+    // The form offers the lists of the board the task is on now.
+    await press('task-form-list');
+    expect(screen.getByRole('radio', { name: 'Inbox' })).toBeOnTheScreen();
+    expect(screen.queryByRole('radio', { name: 'Doing' })).toBeNull();
+    await choose('Inbox');
+    await save();
+    await closed();
+    expect(bodies(server)).toEqual([{ name: 'Plan B' }]);
+    expect(task.list_id).toBe('l-single');
+  });
+
+  test('other changes are saved and leave it there', async () => {
+    const { server, task } = await edit();
+    await type('task-form-title', 'Plan B');
+    task.list_id = 'l-single';
+    await save();
+    await closed();
+    expect(bodies(server)).toEqual([{ name: 'Plan B' }]);
+    expect(task.list_id).toBe('l-single');
+  });
+
+  test('a form that stays open has the lists of the new board', async () => {
+    const { task } = await edit();
+    await type('task-form-title', 'Mine');
+    Object.assign(task, { name: 'Theirs', list_id: 'l-single' });
+    await save();
+    await fireEvent.press(await screen.findByText('Keep editing'));
+    await press('task-form-list');
+    expect(screen.getByRole('radio', { name: 'Inbox' })).toBeOnTheScreen();
+    expect(screen.queryByRole('radio', { name: 'Doing' })).toBeNull();
+  });
+});

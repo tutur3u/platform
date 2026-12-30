@@ -12,6 +12,7 @@ const outcomes = {
   unconfirmed: 'taskUnconfirmed',
   idUnavailable: 'taskIdUnavailable',
   descriptionKept: 'taskDescriptionKept',
+  boardChanged: 'taskBoardChanged',
 } as const;
 
 const reasons: Record<
