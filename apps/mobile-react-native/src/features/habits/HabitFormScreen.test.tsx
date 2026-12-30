@@ -128,7 +128,7 @@ describe('HabitFormScreen', () => {
     );
   });
 
-  it('uses distinct labels for composer mode and primary metric and defaults startDate to today for new trackers', async () => {
+  it('offers no choice of composer and defaults startDate to today for new trackers', async () => {
     const en = getMessages('en');
     const onSave = jest.fn();
     const screen = await renderWithTheme(
@@ -154,12 +154,8 @@ describe('HabitFormScreen', () => {
       />
     );
 
-    expect(
-      screen.getByTestId('habit-form-composer').props.accessibilityLabel
-    ).toContain(en.habitsLibraryComposerChip);
-    expect(
-      screen.getByTestId('habit-form-composer').props.accessibilityLabel
-    ).not.toContain(en.habitsPrimaryMetricLabel);
+    // The template decides how the habit is logged.
+    expect(screen.queryByTestId('habit-form-composer')).toBeNull();
     expect(
       screen.getByTestId('habit-form-primary-metric').props.accessibilityLabel
     ).toContain(en.habitsPrimaryMetricLabel);

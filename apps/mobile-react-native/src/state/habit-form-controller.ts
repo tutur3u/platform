@@ -1,5 +1,7 @@
 import {
+  changedParts,
   type HabitContent,
+  type HabitPart,
   type HabitsService,
   sameHabit,
 } from '../data/habits-api';
@@ -17,10 +19,12 @@ export interface HabitFormState {
   readonly failure: RequestFailure | null;
   /** The habit being changed; null for a new one. */
   readonly habit: HabitTracker | null;
-  /** Keys of the fields that the latest entries have values for. */
+  /** Keys of the fields that the latest entries have values or a total for. */
   readonly loggedFields: readonly string[];
   /** The habit as someone else changed it. The person decides. */
   readonly conflict: HabitTracker | null;
+  /** What they changed in it. */
+  readonly theirParts: readonly HabitPart[];
 }
 
 /** Saved, or why not. `conflict` waits for `replaceTheirs`. */
@@ -47,6 +51,10 @@ export class HabitFormController extends Store<HabitFormState> {
   private pending: { key: string; content: HabitContent } | null = null;
   /** What the server last showed of the habit the next save changes. */
   private base: HabitTracker | null = null;
+  /** What the form showed before the person changed anything. */
+  private opened: HabitContent | null = null;
+  /** What the person changed in any save so far that is not confirmed. */
+  private readonly mine = new Set<HabitPart>();
   /** The last change sent, to know the person's own from someone else's. */
   private sent: HabitContent | null = null;
   private waiting: HabitContent | null = null;
@@ -59,6 +67,7 @@ export class HabitFormController extends Store<HabitFormState> {
       habit: null,
       loggedFields: [],
       conflict: null,
+      theirParts: [],
     });
     this.habitId = options.habitId;
   }
@@ -76,13 +85,19 @@ export class HabitFormController extends Store<HabitFormState> {
     try {
       const { tracker, entries } = await this.read(habitId);
       this.base = tracker;
+      this.opened = tracker;
       const logged = entries.flatMap(({ values }) =>
         Object.keys(values).filter((key) => values[key] !== null)
       );
       this.patch({
         load: 'ready',
         habit: tracker,
-        loggedFields: [...new Set(logged)],
+        loggedFields: [
+          // The server keeps the number that counts apart from the values.
+          ...new Set(
+            entries.length ? [tracker.primaryMetricKey, ...logged] : []
+          ),
+        ],
       });
     } catch (error) {
       this.patch({
@@ -99,7 +114,13 @@ export class HabitFormController extends Store<HabitFormState> {
   readonly replaceTheirs = async (): Promise<HabitFormOutcome> => {
     const { conflict } = this.getSnapshot();
     if (!this.waiting || !conflict) return 'stopped';
-    const outcome = await this.submit(this.waiting, conflict);
+    let outcome: HabitFormOutcome;
+    try {
+      outcome = await this.submit(this.waiting, conflict);
+    } catch {
+      // Whatever broke, nobody knows how far the change got.
+      outcome = 'unconfirmed';
+    }
     if (outcome === 'saved') this.patch({ conflict: null });
     else if (outcome !== 'conflict' && outcome !== 'stopped') {
       this.patch({ conflict: null, failure: outcome });
@@ -157,10 +178,12 @@ export class HabitFormController extends Store<HabitFormState> {
     }
     this.pending = null;
     this.sent = first;
+    this.opened = first;
     this.confirmed(habit);
-    if (!repeated || sameHabit(habit, content)) return;
-    this.compare(habit, first, null);
-    await this.send(habit, content);
+    if (!repeated) return;
+    // Someone may have changed it since, which the person has not seen.
+    this.base = { ...habit, ...first };
+    await this.apply(habit, first, content, null);
   }
 
   private async change(
@@ -168,12 +191,33 @@ export class HabitFormController extends Store<HabitFormState> {
     content: HabitContent,
     accepted: HabitTracker | null
   ): Promise<void> {
-    // The server replaces a habit without looking, so look first.
+    // The server changes a habit without looking, so look first.
     const { tracker: theirs } = await this.read(base.id);
-    if (!sameHabit(theirs, content)) {
-      this.compare(theirs, base, accepted);
-      await this.send(theirs, content);
+    await this.apply(theirs, base, content, accepted);
+  }
+
+  /** Changes what the person changed, and leaves the rest as the server has it. */
+  private async apply(
+    theirs: HabitTracker,
+    known: HabitContent,
+    content: HabitContent,
+    accepted: HabitTracker | null
+  ): Promise<void> {
+    for (const part of changedParts(this.opened ?? known, content)) {
+      this.mine.add(part);
     }
+    const wanted: HabitContent = {
+      ...theirs,
+      ...Object.fromEntries(
+        [...this.mine].map((part) => [part, content[part]])
+      ),
+    };
+    if (!sameHabit(theirs, wanted)) {
+      this.compare(theirs, known, accepted);
+      await this.send(theirs, wanted);
+    }
+    this.opened = content;
+    this.mine.clear();
   }
 
   private async send(
@@ -184,7 +228,7 @@ export class HabitFormController extends Store<HabitFormState> {
     this.base = habit;
     this.sent = content;
     this.confirmed(
-      await api.updateHabit(workspaceId, habit.id, content, this.life.signal)
+      await api.updateHabit(workspaceId, habit, content, this.life.signal)
     );
   }
 
@@ -206,7 +250,13 @@ export class HabitFormController extends Store<HabitFormState> {
     ) {
       return;
     }
-    this.patch({ conflict: theirs });
+    const { opened, sent } = this;
+    this.patch({
+      conflict: theirs,
+      theirParts: changedParts(opened ?? known, theirs).filter(
+        (part) => !sent || changedParts(sent, theirs).includes(part)
+      ),
+    });
     throw new RequestError('conflict');
   }
 

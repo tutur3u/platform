@@ -50,10 +50,10 @@ export interface HabitsService {
     content: HabitContent,
     signal: AbortSignal
   ): Promise<{ readonly habit: HabitTracker; readonly created: boolean }>;
-  /** Replaces everything a person sets for the habit. */
+  /** Sends only where `content` differs from `habit`, as the server has it. */
   updateHabit(
     workspaceId: string,
-    habitId: string,
+    habit: HabitTracker,
     content: HabitContent,
     signal: AbortSignal
   ): Promise<HabitTracker>;
@@ -134,18 +134,23 @@ export class HabitsApi implements HabitsService {
 
   async updateHabit(
     workspaceId: string,
-    habitId: string,
+    habit: HabitTracker,
     content: HabitContent,
     signal: AbortSignal
   ) {
+    const changed = changedKeys(habit, content);
     const { body } = await this.requests.write(
       'PATCH',
-      habitPath(workspaceId, habitId),
-      habitBody(content),
+      habitPath(workspaceId, habit.id),
+      Object.fromEntries(
+        Object.entries(habitBody(content)).filter(
+          ([key]) => changed.includes(key) || ALWAYS_SENT.has(key)
+        )
+      ),
       signal
     );
     const saved = savedHabit(body);
-    if (saved.id !== habitId) throw new RequestError('unconfirmed');
+    if (saved.id !== habit.id) throw new RequestError('unconfirmed');
     return saved;
   }
 
@@ -225,15 +230,45 @@ export class HabitsApi implements HabitsService {
   }
 }
 
-/** Whatever is left out keeps its old value on the server. */
+/** Every change includes these, also when they stay as they are. */
+const ALWAYS_SENT: ReadonlySet<string> = new Set([
+  'use_case',
+  'template_category',
+  'composer_mode',
+  'composer_config',
+]);
+
+/** Whatever else is left out keeps its old value on the server. */
 const habitBody = (content: HabitContent): Record<string, unknown> => ({
   ...buildHabitTrackerBody(content),
   description: content.description?.trim() || null,
   quick_add_values: [...content.quickAddValues],
 });
 
+function changedKeys(from: HabitContent, to: HabitContent): string[] {
+  const before = habitBody(from);
+  const after = habitBody(to);
+  return Object.keys({ ...before, ...after }).filter(
+    (key) => JSON.stringify(before[key]) !== JSON.stringify(after[key])
+  );
+}
+
+export type HabitPart = keyof HabitContent;
+
+/** What a person would see change from one to the other. */
+export const changedParts = (
+  from: HabitContent,
+  to: HabitContent
+): HabitPart[] =>
+  changedKeys(from, to).map(
+    (key) =>
+      key.replace(/_(\w)/g, (_, letter: string) =>
+        letter.toUpperCase()
+      ) as HabitPart
+  );
+
 export const sameHabit = (a: HabitContent, b: HabitContent): boolean =>
-  JSON.stringify(habitBody(a)) === JSON.stringify(habitBody(b));
+  changedKeys(a, b).length === 0;
 
 const habitsPath = (workspaceId: string) =>
   `${workspacePath(workspaceId)}/habit-trackers`;

@@ -40,6 +40,5 @@ export const enConnectedHabits = {
   habitsIconSnowflake: 'Snowflake',
   habitChangedElsewhere: 'This habit was changed elsewhere.',
   habitChangedBody:
-    'Someone changed this habit after you opened it. Nothing was saved yet. It now says:',
-  habitPaused: 'Not active',
+    'Someone changed this habit after you opened it. Nothing was saved yet. With yours, only what you changed is replaced. They changed:',
 } as const;

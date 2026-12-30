@@ -9,7 +9,6 @@ import {
   Screen,
   ScreenStateGate,
   Select,
-  Switch,
   TextArea,
   TextField,
   useHydratedDraft,
@@ -32,7 +31,6 @@ import { HabitCustomFieldsEditor } from './HabitCustomFieldsEditor';
 import { getTodayIsoDate } from './habitNumbers';
 import type {
   HabitAggregation,
-  HabitComposerMode,
   HabitFormInitialValues,
   HabitFormSavePayload,
   HabitTargetOperator,
@@ -330,17 +328,6 @@ export function HabitFormScreen({
             }}
           />
 
-          <Select<HabitComposerMode>
-            testID="habit-form-composer"
-            label={m.habitsLibraryComposerChip}
-            placeholder={m.habitsLibraryComposerChip}
-            closeLabel={m.commonClose}
-            disabled={!canEdit}
-            value={draft.values.composerMode}
-            options={options.composerOptions}
-            onChange={(next) => updateField('composerMode', next)}
-          />
-
           {!editFields && primaryMetricOptions.length > 0 ? (
             <Select<string>
               testID="habit-form-primary-metric"
@@ -513,16 +500,6 @@ export function HabitFormScreen({
                 updateField('inputSchema', inputSchema);
                 updateField('primaryMetricKey', primaryMetricKey);
               }}
-            />
-          ) : null}
-
-          {isEditing ? (
-            <Switch
-              testID="habit-form-active"
-              label={m.habitsActiveLabel}
-              disabled={!canEdit}
-              value={draft.values.isActive}
-              onValueChange={(next) => updateField('isActive', next)}
             />
           ) : null}
 

@@ -9,11 +9,7 @@ import { HabitFormScreen } from '../../features/habits/HabitFormScreen';
 import { HabitTemplateChooser } from '../../features/habits/HabitTemplateChooser';
 import type { HabitTemplateDefinition } from '../../features/habits/partsTypes';
 import { getMessages, type Locale } from '../../l10n';
-import {
-  type HabitClock,
-  habitToday,
-  type HabitTracker,
-} from '../../logic/habits';
+import { type HabitClock, habitToday } from '../../logic/habits';
 import type {
   HabitFormController,
   HabitFormOutcome,
@@ -27,8 +23,8 @@ import {
   templateToFormValues,
   toHabitContent,
 } from './habitFormValues';
-import { targetText } from './habitItems';
 import { habitChangeProblem, habitReadProblem } from './habitMessages';
+import { habitPartsText } from './habitParts';
 
 export interface HabitFormPageProps {
   readonly form: HabitFormController;
@@ -52,10 +48,8 @@ export function HabitFormPage({
   onClose,
 }: HabitFormPageProps) {
   const m = getMessages(locale);
-  const { load, failure, habit, loggedFields, conflict } = useSyncExternalStore(
-    form.subscribe,
-    form.getSnapshot
-  );
+  const { load, failure, habit, loggedFields, conflict, theirParts } =
+    useSyncExternalStore(form.subscribe, form.getSnapshot);
   const [template, setTemplate] = useState<HabitTemplateDefinition | null>(
     null
   );
@@ -77,6 +71,16 @@ export function HabitFormPage({
     );
   }
 
+  const replace = async () => {
+    setReplacing(true);
+    try {
+      if ((await watch(form.replaceTheirs())) === 'saved') onClose();
+    } catch {
+      form.keepEditing();
+    } finally {
+      setReplacing(false);
+    }
+  };
   const reload = () =>
     void watch(form.load().then(() => form.getSnapshot().failure ?? 'saved'));
   return (
@@ -124,35 +128,17 @@ export function HabitFormPage({
         cancelLabel={m.taskDetailKeepEditing}
         destructive
         confirmLoading={replacing}
-        onConfirm={() => {
-          setReplacing(true);
-          void watch(form.replaceTheirs()).then((outcome) => {
-            setReplacing(false);
-            if (outcome === 'saved') onClose();
-          });
-        }}
+        onConfirm={() => void replace()}
         onCancel={form.keepEditing}
       >
         {conflict ? (
-          <Text variant="body-sm">{habitText(conflict, locale)}</Text>
+          <Text variant="body-sm">
+            {habitPartsText(conflict, theirParts, locale)}
+          </Text>
         ) : null}
       </Dialog>
     </>
   );
-}
-
-function habitText(habit: HabitTracker, locale: Locale): string {
-  const m = getMessages(locale);
-  const period =
-    habit.targetPeriod === 'daily' ? m.habitsPeriodDaily : m.habitsPeriodWeekly;
-  return [
-    habit.name,
-    habit.description,
-    `${targetText(habit, locale)} · ${period}`,
-    !habit.isActive && m.habitPaused,
-  ]
-    .filter(Boolean)
-    .join('\n');
 }
 
 function TemplatePage({

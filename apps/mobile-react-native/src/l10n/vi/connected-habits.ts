@@ -40,6 +40,5 @@ export const viConnectedHabits = {
   habitsIconSnowflake: 'Bông tuyết',
   habitChangedElsewhere: 'Thói quen này đã được thay đổi ở nơi khác.',
   habitChangedBody:
-    'Có người đã thay đổi thói quen này sau khi bạn mở. Chưa có gì được lưu. Nội dung hiện tại:',
-  habitPaused: 'Không hoạt động',
+    'Có người đã thay đổi thói quen này sau khi bạn mở. Chưa có gì được lưu. Nếu dùng bản của bạn, chỉ những phần bạn đã sửa được thay thế. Họ đã đổi:',
 } as const;

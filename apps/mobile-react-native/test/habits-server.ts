@@ -201,7 +201,20 @@ export class HabitsServer {
     if (!entries) {
       if (method === 'GET') return this.detail(tracker);
       if (method === 'DELETE') tracker.archived_at = this.stamp();
-      else Object.assign(tracker, body, { updated_at: this.stamp() });
+      else {
+        Object.assign(
+          tracker,
+          // Like the real server, for what a change leaves out.
+          {
+            use_case: 'generic',
+            template_category: 'custom',
+            composer_mode: 'advanced_custom',
+            composer_config: {},
+          },
+          body,
+          { updated_at: this.stamp() }
+        );
+      }
       return method === 'DELETE' ? json({ success: true }) : json({ tracker });
     }
     if (!entryId) return this.createEntry(tracker, body);

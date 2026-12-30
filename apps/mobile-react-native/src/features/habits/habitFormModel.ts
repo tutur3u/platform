@@ -141,7 +141,6 @@ export function habitFormDraftEquals(
 }
 
 export interface HabitFormOptions {
-  composerOptions: readonly SelectOption<HabitComposerMode>[];
   trackingOptions: readonly SelectOption<HabitTrackingMode>[];
   aggregationOptions: readonly SelectOption<HabitAggregation>[];
   periodOptions: readonly SelectOption<HabitTargetPeriod>[];
@@ -184,13 +183,6 @@ export function buildHabitFormOptions(m: Messages): HabitFormOptions {
   };
 
   return {
-    composerOptions: [
-      { value: 'quick_check', label: m.habitsComposerQuickCheck },
-      { value: 'quick_increment', label: m.habitsComposerQuickIncrement },
-      { value: 'measurement', label: m.habitsComposerMeasurement },
-      { value: 'workout_session', label: m.habitsComposerWorkoutSession },
-      { value: 'advanced_custom', label: m.habitsComposerAdvancedCustom },
-    ],
     trackingOptions: [
       { value: 'daily_summary', label: m.habitsModeDailySummary },
       { value: 'event_log', label: m.habitsModeEventLog },
@@ -350,7 +342,7 @@ export function validateAndBuildHabitFormPayload(
       description: description || null,
       color: submitted.color,
       icon: submitted.icon,
-      composerMode: submitted.composerMode,
+      composerMode: composerModeFor(submitted, source),
       trackingMode: submitted.trackingMode,
       aggregation: submitted.aggregation,
       targetPeriod: submitted.targetPeriod,
@@ -374,6 +366,24 @@ export function validateAndBuildHabitFormPayload(
   };
 }
 
+const mainFieldIn = ({ inputSchema, primaryMetricKey }: HabitFormDraft) =>
+  inputSchema.find(({ key }) => key === primaryMetricKey);
+
+/**
+ * The template decides how the habit is logged. Its form fits the kind of
+ * metric it came with; for another kind only the one with all fields does.
+ */
+function composerModeFor(
+  submitted: HabitFormDraft,
+  source: HabitFormDraft
+): HabitComposerMode {
+  const { composerMode } = submitted;
+  const sameKind = mainFieldIn(submitted)?.type === mainFieldIn(source)?.type;
+  return sameKind || composerMode === 'workout_session'
+    ? composerMode
+    : 'advanced_custom';
+}
+
 /**
  * Logging reads the unit and the quick amounts from the composer settings, so
  * these follow what the person changed in the form.
@@ -384,8 +394,7 @@ function composerConfigFor(
   source: HabitFormDraft
 ): HabitComposerConfig {
   const config = submitted.composerConfig;
-  const unitOf = ({ inputSchema, primaryMetricKey }: HabitFormDraft) =>
-    inputSchema.find(({ key }) => key === primaryMetricKey)?.unit ?? null;
+  const unitOf = (draft: HabitFormDraft) => mainFieldIn(draft)?.unit ?? null;
   const unit = unitOf(submitted);
   const unitChanged = unit !== unitOf(source);
   const amountsChanged = submitted.quickAddValues !== source.quickAddValues;

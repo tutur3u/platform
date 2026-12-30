@@ -26,7 +26,7 @@ import {
 } from '../../logic/shared/zonedTime';
 import type { HabitRow } from '../../state/habits-controller';
 
-const numberText = (value: number, locale: Locale) =>
+export const numberText = (value: number, locale: Locale) =>
   new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
 
 const unitOf = (tracker: HabitTracker) =>
