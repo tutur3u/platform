@@ -4,7 +4,10 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const root = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../..'
+);
 const read = (app, name) =>
   readFileSync(path.join(root, 'apps', app, 'src/start-bridge', name), 'utf8');
 const found = (text, pattern) =>
