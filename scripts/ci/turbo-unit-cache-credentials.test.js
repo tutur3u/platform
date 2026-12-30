@@ -92,7 +92,7 @@ test('only isolated main jobs can sign task snapshots', () => {
         );
         assert.deepEqual(
           holders.map((s) => s.id),
-          ['write']
+          ['send']
         );
         continue;
       }
