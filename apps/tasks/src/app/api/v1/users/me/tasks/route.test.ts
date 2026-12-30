@@ -67,11 +67,11 @@ vi.mock('@/lib/api-auth', () => ({
       handler(request, { supabase: mocks.supabase, user: { id: USER_ID } }),
 }));
 
-async function readDashboard(wsId = WS_ID) {
+async function readDashboard(wsId = WS_ID, query = '') {
   const { GET } = await import('./route');
   return GET(
     new Request(
-      `http://localhost/api/v1/users/me/tasks?wsId=${wsId}&isPersonal=false`
+      `http://localhost/api/v1/users/me/tasks?wsId=${wsId}&isPersonal=false${query}`
     ) as NextRequest
   );
 }
@@ -304,14 +304,24 @@ describe('GET /api/v1/users/me/tasks', () => {
         const finished = due('finished', 30);
         finished.list_data.status = 'done';
         mocks.rpc.mockResolvedValue({
-          data: [due('far', 60), moved, finished, due('soon', 3), due('near', 20)],
+          data: [
+            due('far', 60),
+            moved,
+            finished,
+            due('soon', 3),
+            due('near', 20),
+          ],
           error: null,
         });
 
         const plain = await read();
         const body = await read('&include=later');
 
-        expect(ids(body.later)).toEqual(['task-near', 'task-moved', 'task-far']);
+        expect(ids(body.later)).toEqual([
+          'task-near',
+          'task-moved',
+          'task-far',
+        ]);
         expect(body.totalLaterTasks).toBe(3);
         expect(ids(body.upcoming)).toEqual(['task-soon']);
         expect(body.totalActiveTasks).toBe(1);
@@ -490,6 +500,122 @@ describe('GET /api/v1/users/me/tasks', () => {
           totalFinishedTasks: 0,
           finishedSince: start,
         });
+      });
+    });
+
+    describe('both extras together', () => {
+      const DAY = 24 * 60 * 60 * 1000;
+      const inDays = (days: number) =>
+        new Date(Date.now() + days * DAY).toISOString();
+      const both = `&include=later&finishedSince=${inDays(-7)}`;
+      const later = (name: string, wsId: string) => ({
+        ...row(name, wsId),
+        task_end_date: inDays(20),
+        labels_data: [{ label: { id: 'label-1' } }],
+        projects_data: [{ project: { id: 'project-1' } }],
+      });
+      const finished = (name: string, wsId: string) => {
+        const task = { ...row(name, wsId), task_completed_at: inDays(-1) };
+        task.list_data.status = 'done';
+        return task;
+      };
+
+      it('keeps to the workspace that was asked for', async () => {
+        mocks.rpc.mockResolvedValue({
+          data: [
+            later('open', WS_ID),
+            finished('done', WS_ID),
+            later('former-open', OTHER_TEAM_WS_ID),
+            finished('former-done', OTHER_TEAM_WS_ID),
+          ],
+          error: null,
+        });
+
+        const body = await (await readDashboard(WS_ID, both)).json();
+
+        expect(mocks.rpc).toHaveBeenCalledWith(
+          'get_user_tasks_with_relations',
+          expect.objectContaining({ p_user_id: USER_ID, p_ws_id: WS_ID })
+        );
+        expect(body.later).toMatchObject([{ id: 'task-open' }]);
+        expect(body.totalLaterTasks).toBe(1);
+        expect(body.finished).toMatchObject([{ id: 'task-done' }]);
+        expect(body.totalFinishedTasks).toBe(1);
+      });
+
+      it('refuses a workspace the caller does not belong to', async () => {
+        const response = await readDashboard(OTHER_TEAM_WS_ID, both);
+
+        expect(response.status).toBe(403);
+        await expect(response.json()).resolves.toEqual({ error: 'Forbidden' });
+        expect(mocks.rpc).not.toHaveBeenCalled();
+      });
+
+      it('includes a shared board without its labels and projects', async () => {
+        mocks.rpc.mockResolvedValue({
+          data: [
+            later('shared', OTHER_TEAM_WS_ID),
+            finished('shared-done', OTHER_TEAM_WS_ID),
+            later('unshared', OTHER_TEAM_WS_ID),
+            finished('unshared-done', OTHER_TEAM_WS_ID),
+          ],
+          error: null,
+        });
+        mocks.admin = createWorkspaceAccessClient({
+          ...STORE,
+          shares: ['board-shared', 'board-shared-done'].map((board_id) => ({
+            board_id,
+            permission: 'view',
+            shared_with_user_id: USER_ID,
+          })),
+        });
+
+        const body = await (await readPersonalDashboard(both)).json();
+
+        expect(body.later).toMatchObject([
+          { id: 'task-shared', labels: [], projects: [] },
+        ]);
+        expect(body.totalLaterTasks).toBe(1);
+        expect(body.finished).toMatchObject([{ id: 'task-shared-done' }]);
+        expect(body.totalFinishedTasks).toBe(1);
+      });
+
+      it('changes nothing for view=glance', async () => {
+        mocks.rpc.mockResolvedValue({
+          data: [
+            row('open', WS_ID),
+            later('later', WS_ID),
+            finished('done', WS_ID),
+          ],
+          error: null,
+        });
+
+        const plain = await readPersonalDashboard('&view=glance');
+        const asked = await readPersonalDashboard(`&view=glance${both}`);
+
+        expect(asked.status).toBe(200);
+        const body = await asked.json();
+        expect(body).toEqual(await plain.json());
+        expect(body.tasks).toMatchObject([{ id: 'task-open' }]);
+      });
+
+      it("counts a task from its own time before the person's own", async () => {
+        const [team, person] = [inDays(-1), inDays(-3)];
+        mocks.rpc.mockResolvedValue({
+          data: [
+            {
+              ...finished('both', WS_ID),
+              task_completed_at: team,
+              override_self_managed: true,
+              override_completed_at: person,
+            },
+          ],
+          error: null,
+        });
+
+        const body = await (await readPersonalDashboard(both)).json();
+
+        expect(body.finished).toEqual([{ id: 'task-both', finished_at: team }]);
       });
     });
   });

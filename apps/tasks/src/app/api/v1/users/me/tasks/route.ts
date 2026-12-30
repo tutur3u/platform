@@ -39,6 +39,9 @@ function readFinishedSince(value: string): number | null {
   return Math.max(asked, Date.now() - FINISHED_DAYS_LIMIT * 86_400_000);
 }
 
+/** The mapped rows carry it, but `TaskWithRelations` does not name it. */
+type CompletionTime = { completed_at?: string | null };
+
 /** Row shape returned by get_user_tasks_with_relations RPC */
 interface RpcTaskRow {
   task_id: string;
@@ -569,7 +572,7 @@ export const GET = withSessionAuth(
         finishedSince === undefined
           ? []
           : completedTasks
-              .flatMap((task) => {
+              .flatMap((task: TaskWithRelations & CompletionTime) => {
                 const at = task.completed_at ?? task.overrides?.completed_at;
                 const time = at ? Date.parse(at) : Number.NaN;
                 return time >= finishedSince ? [{ id: task.id, time }] : [];
