@@ -16,6 +16,14 @@ import {
   type ScreenStatus,
   type SelectOption,
 } from '../../ui';
+import {
+  type CustomFieldsEditorDraft,
+  draftsEqual,
+  EMPTY_DRAFT,
+  mainFieldOf,
+  mergeUntouchedCustomFieldsDraft,
+  withFieldAt,
+} from './customFieldsDraft';
 import { HabitCustomFieldCard } from './HabitCustomFieldCard';
 import {
   createNextCustomFieldDraft,
@@ -28,18 +36,8 @@ import {
 import type {
   HabitCustomFieldsSavePayload,
   HabitFieldDraft,
-  HabitFieldSchemaWithExtras,
 } from './partsTypes';
-
-interface CustomFieldsEditorDraft {
-  readonly primaryMetricKey: string;
-  readonly fields: readonly HabitFieldDraft[];
-}
-
-const EMPTY_DRAFT: CustomFieldsEditorDraft = {
-  primaryMetricKey: '',
-  fields: [],
-};
+import type { HabitFieldSchema } from './types';
 
 export interface HabitCustomFieldsEditorProps {
   /** Account and workspace scope key; changing it drops drafts, dialogs, and errors. */
@@ -52,12 +50,17 @@ export interface HabitCustomFieldsEditorProps {
   offline?: boolean;
   errorBanner?: string | null;
   locale?: Locale;
-  initialSchema: readonly HabitFieldSchemaWithExtras[];
+  initialSchema: readonly HabitFieldSchema[];
   initialPrimaryMetricKey: string;
   /** Whether the field cards start expanded (Flutter expands on edit or custom template). */
   defaultExpanded?: boolean;
-  /** Keys of existing fields that already have logged entries on the server. */
+  /**
+   * Keys of existing fields that already have logged entries on the server. With
+   * the main one among them, the habit keeps counting that field.
+   */
   fieldKeysWithEntries?: readonly string[];
+  /** False where the entry form shows none of these fields. */
+  canRequireFields?: boolean;
   /** Preserved unknown fields from the enclosing record, carried through on save. */
   preservedFields?: Readonly<Record<string, unknown>>;
   canManage?: boolean;
@@ -68,73 +71,6 @@ export interface HabitCustomFieldsEditorProps {
   onRetry?: () => void;
   errorDescription?: string;
   testID?: string;
-}
-
-function draftsEqual(
-  a: CustomFieldsEditorDraft,
-  b: CustomFieldsEditorDraft
-): boolean {
-  if (a.primaryMetricKey !== b.primaryMetricKey) return false;
-  if (a.fields.length !== b.fields.length) return false;
-  for (let i = 0; i < a.fields.length; i += 1) {
-    const left = a.fields[i];
-    const right = b.fields[i];
-    if (!left || !right) return false;
-    if (
-      left.label !== right.label ||
-      left.key !== right.key ||
-      left.type !== right.type ||
-      left.unit !== right.unit ||
-      left.required !== right.required ||
-      left.optionsText !== right.optionsText
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function mergeUntouchedCustomFieldsDraft(
-  current: CustomFieldsEditorDraft,
-  incoming: CustomFieldsEditorDraft,
-  touched: ReadonlySet<string>
-): CustomFieldsEditorDraft {
-  const nextPrimary = touched.has('primaryMetricKey')
-    ? current.primaryMetricKey
-    : incoming.primaryMetricKey;
-
-  if (touched.has('fieldsStructure')) {
-    return { primaryMetricKey: nextPrimary, fields: current.fields };
-  }
-
-  const byKey = new Map<string, HabitFieldDraft>();
-  for (const existing of current.fields) {
-    byKey.set(existing.originalKey ?? existing.id, existing);
-  }
-
-  const mergedFields = incoming.fields.map((incField) => {
-    const token = incField.originalKey ?? incField.id;
-    const prev = byKey.get(token);
-    if (!prev) return incField;
-    return {
-      ...incField,
-      label: touched.has(`${token}:label`) ? prev.label : incField.label,
-      key: touched.has(`${token}:key`) ? prev.key : incField.key,
-      manualKey: touched.has(`${token}:key`)
-        ? prev.manualKey
-        : incField.manualKey,
-      type: touched.has(`${token}:type`) ? prev.type : incField.type,
-      unit: touched.has(`${token}:unit`) ? prev.unit : incField.unit,
-      required: touched.has(`${token}:required`)
-        ? prev.required
-        : incField.required,
-      optionsText: touched.has(`${token}:optionsText`)
-        ? prev.optionsText
-        : incField.optionsText,
-    };
-  });
-
-  return { primaryMetricKey: nextPrimary, fields: mergedFields };
 }
 
 export function HabitCustomFieldsEditor({
@@ -149,6 +85,7 @@ export function HabitCustomFieldsEditor({
   initialPrimaryMetricKey,
   defaultExpanded,
   fieldKeysWithEntries = [],
+  canRequireFields = true,
   preservedFields,
   canManage = false,
   standalone = false,
@@ -187,14 +124,15 @@ export function HabitCustomFieldsEditor({
 
   const source = useMemo<CustomFieldsEditorDraft>(() => {
     const fields = initialSchema.map((schema, index) =>
-      fieldSchemaToDraft(schema, index)
+      // The entries of a saved habit are stored under its field keys.
+      fieldSchemaToDraft(schema, index, effectiveHabitId !== null)
     );
     const primaryMetricKey =
       initialPrimaryMetricKey.trim().length > 0
         ? initialPrimaryMetricKey
         : (fields[0]?.key ?? '');
     return { primaryMetricKey, fields };
-  }, [initialPrimaryMetricKey, initialSchema]);
+  }, [effectiveHabitId, initialPrimaryMetricKey, initialSchema]);
 
   const draft = useHydratedDraft<CustomFieldsEditorDraft>({
     source,
@@ -206,6 +144,7 @@ export function HabitCustomFieldsEditor({
   const latestRef = useRef(draft.values);
   latestRef.current = draft.values;
   const touchedKeysRef = useRef<Set<string>>(new Set());
+  const mainIdRef = useRef<string | null>(null);
   const lastReadySourceRef = useRef<CustomFieldsEditorDraft>(source);
   const prevSourceRef = useRef({ identity, source });
 
@@ -235,6 +174,7 @@ export function HabitCustomFieldsEditor({
 
   useEffect(() => {
     touchedKeysRef.current.clear();
+    mainIdRef.current = null;
     setExpanded(resolvedDefaultExpanded);
     setRemovingIndex(null);
     setConfirmDiscardOpen(false);
@@ -260,6 +200,7 @@ export function HabitCustomFieldsEditor({
     }
     if (draftsEqual(prev.source, source)) return;
     lastReadySourceRef.current = source;
+    mainIdRef.current = null;
     if (touchedKeysRef.current.size === 0) {
       resetDraft(source);
     } else {
@@ -373,21 +314,8 @@ export function HabitCustomFieldsEditor({
         touchedKeysRef.current.add(`${token}:required`);
       if (updated.optionsText !== target.optionsText)
         touchedKeysRef.current.add(`${token}:optionsText`);
-      const nextFields = current.fields.map((item, idx) =>
-        idx === index ? updated : item
-      );
-      const oldFinalKey = finalizeFieldKey(target.key);
-      const newFinalKey = finalizeFieldKey(updated.key);
-      const currentPrimaryFinal = finalizeFieldKey(current.primaryMetricKey);
-      let nextPrimary = current.primaryMetricKey;
-      if (currentPrimaryFinal === oldFinalKey && newFinalKey.length > 0) {
-        nextPrimary = newFinalKey;
-      } else if (
-        !nextFields.some((f) => finalizeFieldKey(f.key) === currentPrimaryFinal)
-      ) {
-        nextPrimary = newFinalKey || finalizeFieldKey(nextFields[0]?.key ?? '');
-      }
-      return { primaryMetricKey: nextPrimary, fields: nextFields };
+      mainIdRef.current = mainFieldOf(current, mainIdRef.current)?.id ?? null;
+      return withFieldAt(current, index, updated, mainIdRef.current);
     });
   };
 
@@ -395,14 +323,16 @@ export function HabitCustomFieldsEditor({
     touchedKeysRef.current.add('fieldsStructure');
     applyDraftUpdate((current) => {
       if (current.fields.length <= 1) return current;
-      const removed = current.fields[index];
       const nextFields = current.fields.filter((_, idx) => idx !== index);
-      const removedKey = removed ? finalizeFieldKey(removed.key) : '';
-      const nextPrimary =
-        finalizeFieldKey(current.primaryMetricKey) === removedKey
-          ? finalizeFieldKey(nextFields[0]?.key ?? '')
-          : current.primaryMetricKey;
-      return { primaryMetricKey: nextPrimary, fields: nextFields };
+      const main = mainFieldOf(current, mainIdRef.current);
+      const mainStays = main !== null && nextFields.includes(main);
+      mainIdRef.current = mainStays ? main.id : null;
+      return {
+        primaryMetricKey: mainStays
+          ? current.primaryMetricKey
+          : finalizeFieldKey(nextFields[0]?.key ?? ''),
+        fields: nextFields,
+      };
     });
   };
 
@@ -414,10 +344,18 @@ export function HabitCustomFieldsEditor({
     return finalKey.length > 0 && entryFieldKeySet.has(finalKey);
   };
 
+  const mainField = mainFieldOf(draft.values, mainIdRef.current);
+  // Entries keep the number they were stored with, so counting another field
+  // would mix two meanings.
+  const mainLocked =
+    effectiveHabitId !== null &&
+    mainField !== null &&
+    fieldHasExistingEntries(mainField);
+
   const handleRequestRemoveField = (index: number) => {
     if (!canManage || draft.values.fields.length <= 1) return;
     const field = draft.values.fields[index];
-    if (!field) return;
+    if (!field || (mainLocked && field === mainField)) return;
     if (fieldHasExistingEntries(field)) {
       setRemovingIndex(index);
       return;
@@ -431,7 +369,7 @@ export function HabitCustomFieldsEditor({
     }
     touchedKeysRef.current.add('fieldsStructure');
     applyDraftUpdate((current) => {
-      const nextField = createNextCustomFieldDraft(current.fields);
+      const nextField = createNextCustomFieldDraft(current.fields, m);
       const nextFields = [...current.fields, nextField];
       const nextPrimary =
         current.primaryMetricKey.trim().length > 0
@@ -534,7 +472,8 @@ export function HabitCustomFieldsEditor({
               label={m.habitsPrimaryMetricLabel}
               placeholder={m.habitsPrimaryMetricRequired}
               closeLabel={m.commonClose}
-              disabled={!canManage}
+              disabled={!canManage || mainLocked}
+              helperText={mainLocked ? m.habitsMetricLocked : undefined}
               value={finalizeFieldKey(draft.values.primaryMetricKey) || null}
               options={primaryMetricOptions}
               errorText={
@@ -544,6 +483,7 @@ export function HabitCustomFieldsEditor({
               }
               onChange={(next) => {
                 touchedKeysRef.current.add('primaryMetricKey');
+                mainIdRef.current = null;
                 applyDraftUpdate((current) => ({
                   ...current,
                   primaryMetricKey: next,
@@ -560,8 +500,18 @@ export function HabitCustomFieldsEditor({
                   field={field}
                   index={index}
                   canManage={canManage}
-                  canRemove={canManage && draft.values.fields.length > 1}
+                  canRemove={
+                    canManage &&
+                    draft.values.fields.length > 1 &&
+                    !(mainLocked && field === mainField)
+                  }
+                  canRequire={canRequireFields}
+                  keepsType={mainLocked && field === mainField}
+                  otherKeys={draft.values.fields
+                    .filter((item) => item !== field)
+                    .map(({ key }) => finalizeFieldKey(key))}
                   hasExistingEntries={fieldHasExistingEntries(field)}
+                  keepsKey={effectiveHabitId !== null && !!field.originalKey}
                   fieldTypeOptions={fieldTypeOptions}
                   fieldError={fieldError?.index === index ? fieldError : null}
                   messages={m}

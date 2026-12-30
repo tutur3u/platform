@@ -85,6 +85,7 @@ const config: ExpoConfig = {
     './plugins/with-unsigned-release.js',
     './plugins/with-ios-scene.js',
     './plugins/with-uncached-requests.js',
+    './plugins/with-requests-sent-once.js',
     './plugins/with-no-backup.js',
   ],
   // Public client values only. distribution/check-embedded-config.js compares
@@ -96,9 +97,12 @@ const config: ExpoConfig = {
     apiBaseUrl: process.env.API_BASE_URL ?? '',
     turnstileSiteKey: process.env.TURNSTILE_SITE_KEY ?? '',
     turnstileBaseUrl: process.env.TURNSTILE_BASE_URL ?? '',
-    // The app has its own default for this one.
+    // The app has its own defaults for these.
     ...(process.env.TASKS_BASE_URL && {
       tasksBaseUrl: process.env.TASKS_BASE_URL,
+    }),
+    ...(process.env.CALENDAR_BASE_URL && {
+      calendarBaseUrl: process.env.CALENDAR_BASE_URL,
     }),
     ...(google && {
       googleIosClientId: google.ios,

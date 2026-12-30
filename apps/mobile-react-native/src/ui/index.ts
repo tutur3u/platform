@@ -20,6 +20,7 @@ export {
   type IconButtonVariant,
 } from './IconButton';
 export { ListRow, type ListRowProps } from './ListRow';
+export { isModalOpen, Modal } from './Modal';
 export { assertPlaceholder, buildFieldAccessibilityLabel } from './placeholder';
 export { Screen, type ScreenProps } from './Screen';
 export {

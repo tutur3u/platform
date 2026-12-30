@@ -16,8 +16,11 @@ import type {
 } from '../src/auth/provider-identity';
 import type { SecurityChallenge } from '../src/auth/security-check';
 import { ConnectedApp } from '../src/connected/ConnectedApp';
+import type { ConnectedFeature } from '../src/connected/shell/features';
 import { AccountApi } from '../src/data/account-api';
 import type { Fetch } from '../src/data/request';
+import { TaskApi, type TaskService } from '../src/data/task-api';
+import type { ServerAccess } from '../src/data/workspace-access';
 import type { Locale } from '../src/l10n';
 import { AppSession } from '../src/state/app-session';
 
@@ -42,6 +45,9 @@ export const headersOf = (values: Record<string, string> = {}) =>
 export class FakeBackend {
   readonly requests: { path: string; url: string; init: RequestInit }[] = [];
 
+  /** Bodies that need their own time, keyed by path. */
+  readonly bodies: Record<string, () => Promise<string>> = {};
+
   constructor(readonly routes: Record<string, Route>) {}
 
   readonly fetch: Fetch = async (url, init) => {
@@ -51,7 +57,7 @@ export class FakeBackend {
     return {
       status: answer.status,
       headers: headersOf(answer.headers),
-      text: async () => answer.body,
+      text: this.bodies[path] ?? (async () => answer.body),
     } as Response;
   };
 }
@@ -111,6 +117,22 @@ export const apiFor = (
     token,
     fetch: backend.fetch,
   });
+
+/** The task routes over the same fake server, with predictable new IDs. */
+export const tasksFor = (
+  backend: FakeBackend,
+  token: () => Promise<string | null> = async () => 'token-1',
+  challenge: SecurityChallenge = new FakeChallenge()
+): TaskService => {
+  let ids = 0;
+  return new TaskApi({
+    tasksBase: 'https://tasks.example.test/',
+    token,
+    fetch: backend.fetch,
+    challenge,
+    newId: () => `new-${++ids}`,
+  });
+};
 
 /** Answers with `next`, or holds each request until `answer` is called. */
 export class FakeIdentity implements ProviderIdentity {
@@ -301,21 +323,36 @@ export async function renderApp(
     locale?: Locale;
     missingConfig?: string[];
     keptData?: boolean;
+    features?: readonly ConnectedFeature[];
   } = {}
 ) {
   const auth = options.auth ?? new FakeAuth();
   const backend = options.backend ?? twoWorkspaces();
+  const token = () => auth.accessToken();
+  const challenge = options.challenge ?? new FakeChallenge();
+  const server: ServerAccess = {
+    apiBase: 'https://platform.example.test',
+    tasksBase: 'https://tasks.example.test/',
+    calendarBase: 'https://calendar.example.test/',
+    token,
+    fetch: backend.fetch,
+    challenge,
+    newId: () => 'feature-new',
+  };
   const session = new AppSession(
     auth,
-    apiFor(backend, () => auth.accessToken())
+    apiFor(backend, token),
+    tasksFor(backend, token, challenge)
   );
   await session.start();
   await render(
     <ConnectedApp
+      features={options.features}
       services={{
         auth,
         session,
-        challenge: options.challenge ?? new FakeChallenge(),
+        server,
+        challenge,
         providers:
           options.providers ??
           availabilityFor(() => json({ otpEnabled: false })).availability,

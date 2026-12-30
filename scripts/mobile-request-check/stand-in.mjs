@@ -98,24 +98,33 @@ export function textsOf(log) {
 }
 
 /**
- * `found` maps each text to the files that hold it. Returns what is wrong with
- * the app, and what keeps this run from proving anything.
+ * `found` maps each text to the files that hold it, and `planted` is the file
+ * that Android's search had to find. Returns what is wrong with the app, what
+ * keeps this run from proving anything, and the names of the failed lines.
  */
-export function judge({ log, report, found }) {
+export function judge({ platform, log, report, found, planted }) {
   const problems = [];
   const unproven = [];
-  const expect = (list, condition, text) => condition || list.push(text);
+  const failed = new Set();
+  const expect = (list, condition, name, text) => {
+    if (condition) return;
+    failed.add(name);
+    list.push(`${text} [${name}]`);
+  };
   const at = (path) => log.filter((entry) => entry.path === path);
   const accounts = (path) =>
     at(path)
       .map(({ account }) => account)
       .join();
-  if (!report || report.problem)
-    return { problems: [report?.problem ?? 'No report'], unproven };
+  if (!report || report.problem) {
+    expect(problems, false, 'no-report', report?.problem ?? 'No report');
+    return { problems, unproven, failed: [...failed] };
+  }
 
   expect(
     problems,
     accounts(LISTS) === 'account-a,account-b',
+    'two-accounts',
     `Both accounts must reach the server; it saw: ${accounts(LISTS) || 'none'}`
   );
   const lists = at(LISTS).map(({ text }) => text);
@@ -124,6 +133,7 @@ export function judge({ log, report, found }) {
     lists.length === 2 &&
       report.lists?.length === 2 &&
       report.lists.every((name, index) => name === lists[index]),
+    'own-list',
     'An account did not get its own list'
   );
   expect(
@@ -131,6 +141,7 @@ export function judge({ log, report, found }) {
     accounts('/redirect') === 'account-a' &&
       report.redirect === 'OfflineError' &&
       at('/redirect-target').length === 0,
+    'redirect',
     'A redirect was followed, or was not refused by the app'
   );
   const control = at('/control');
@@ -138,32 +149,80 @@ export function judge({ log, report, found }) {
     problems,
     control.at(-1)?.account === 'account-b' &&
       control.at(-1).text === report.afterControl,
+    'already-cached',
     'The app used an answer that the shared cache already held'
   );
   const { protectedTexts, controlText } = textsOf(log);
   for (const text of protectedTexts)
     for (const file of found[text] ?? [])
-      problems.push(`An answer stayed on the phone in ${file}`);
+      expect(
+        problems,
+        false,
+        'answer-on-phone',
+        `An answer stayed on the phone in ${file}`
+      );
 
-  // Without these the checks above would pass on a phone that never caches.
-  expect(
-    unproven,
-    // Every answer has its own text, so the same text twice came from a cache.
-    // Without protection, no request for the second account may follow either.
-    at('/control')[0]?.account === 'account-a' &&
-      report.control?.length === 2 &&
-      report.control.every((text) => text === controlText),
-    'The unprotected request did not show the shared cache answering'
-  );
-  expect(
-    unproven,
-    (found[controlText] ?? []).length > 0,
-    'The search did not find the answer that the shared cache stored'
-  );
+  // Every answer has its own text, so the same text twice came from a cache.
+  // Without protection, no request for the second account may follow either.
+  const cacheAnswered =
+    control[0]?.account === 'account-a' &&
+    report.control?.length === 2 &&
+    report.control.every((text) => text === controlText);
+  if (platform === 'android') {
+    // The client behind `fetch` has no cache, not even for a request that
+    // does not ask for a fresh answer.
+    expect(
+      problems,
+      !cacheAnswered,
+      'shared-cache',
+      'A shared cache answered the unprotected request'
+    );
+    expect(
+      problems,
+      cacheAnswered ||
+        (report.control?.length === 2 &&
+          ['account-a', 'account-b'].every(
+            (account, index) =>
+              control[index]?.account === account &&
+              control[index].text === report.control[index]
+          )),
+      'control-request',
+      'The server did not count two unprotected requests with their own answers'
+    );
+    for (const file of found[controlText] ?? [])
+      expect(
+        problems,
+        false,
+        'control-on-phone',
+        `The unprotected answer stayed on the phone in ${file}`
+      );
+    // Without this the search could have missed everything.
+    expect(
+      unproven,
+      Boolean(planted?.file) && planted.found.includes(planted.file),
+      'search',
+      'The search did not find the text planted in the cache folder'
+    );
+  } else {
+    // Without these the checks above would pass on a phone that never caches.
+    expect(
+      unproven,
+      cacheAnswered,
+      'shared-cache',
+      'The unprotected request did not show the shared cache answering'
+    );
+    expect(
+      unproven,
+      (found[controlText] ?? []).length > 0,
+      'search',
+      'The search did not find the answer that the shared cache stored'
+    );
+  }
   expect(
     unproven,
     report.controlRedirect === 'answered' && at('/control-target').length === 1,
+    'control-redirect',
     'The unprotected request did not follow its redirect'
   );
-  return { problems, unproven };
+  return { problems, unproven, failed: [...failed] };
 }

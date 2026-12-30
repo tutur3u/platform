@@ -3,17 +3,29 @@ import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { PROTECTION, withoutProtection } from './remove-protection.mjs';
+import {
+  PROTECTION,
+  removedProtection,
+  withoutProtection,
+} from './remove-protection.mjs';
 import { judge, startStandIn, textsOf } from './stand-in.mjs';
+import { conclude, EXPECTED } from './verdict.mjs';
 
 const { readWorkflow } = createRequire(import.meta.url)(
   '../ci/workflow-yaml-test-helper'
 );
 const APP = 'apps/mobile-react-native';
 const LISTS = '/api/v1/workspaces';
+const CACHE_FILE = 'cache/answers';
 
-/** Plays the app against the real stand-in; `cache` answers by address only. */
-async function play({ cached = false, follow = false } = {}) {
+/**
+ * Plays the app against the real stand-in; `cache` answers by address only.
+ * `shared` is a cache for unprotected requests: iPhone has one, Android none.
+ */
+async function play(
+  platform,
+  { cached = false, follow = false, shared = platform === 'ios' } = {}
+) {
   const server = await startStandIn({ port: 0 });
   const cache = new Map();
   const get = async (path, account, { useCache, redirect }) => {
@@ -35,7 +47,7 @@ async function play({ cached = false, follow = false } = {}) {
     useCache: cached,
     redirect: follow ? 'follow' : 'error',
   };
-  const plain = { useCache: true, redirect: 'follow' };
+  const plain = { useCache: shared, redirect: 'follow' };
   const list = async (account) =>
     JSON.parse(await get(LISTS, account, app))[0].name;
   const report = {
@@ -60,74 +72,127 @@ async function play({ cached = false, follow = false } = {}) {
   assert.deepEqual(await server.report, report);
   await server.stop();
   const { protectedTexts, controlText } = textsOf(server.log);
-  const found = {
-    ...Object.fromEntries(protectedTexts.map((text) => [text, []])),
-    [controlText]: ['Caches/Cache.db'],
+  const stored = [...cache.values()].join();
+  const found = Object.fromEntries(
+    [...protectedTexts, controlText].map((text) => [
+      text,
+      stored.includes(text) ? [CACHE_FILE] : [],
+    ])
+  );
+  const file = 'cache/http-cache/planted';
+  return {
+    platform,
+    log: server.log,
+    report,
+    found,
+    planted: platform === 'android' ? { file, found: [file] } : undefined,
   };
-  return { log: server.log, report, found };
 }
 
-test('a protected app passes, and each missing protection is named', async () => {
-  const good = await play();
-  // The unprotected request for the second account never reaches the server.
-  assert.deepEqual(
-    good.log.map(({ path, account }) => `${path} ${account}`),
-    [
-      `${LISTS} account-a`,
-      `${LISTS} account-b`,
-      '/redirect account-a',
-      '/control account-a',
-      '/control account-b',
-      '/control-redirect account-a',
-      '/control-target account-a',
-    ]
-  );
-  assert.deepEqual(judge(good), { problems: [], unproven: [] });
+const ALL = { cached: true, follow: true, shared: true };
+const REMOVED = ['app.config.ts: a plugin'];
+const PASSES = { problems: [], unproven: [], failed: [] };
 
-  const shared = judge(await play({ cached: true })).problems.join('\n');
-  assert.match(shared, /Both accounts must reach the server/);
-  assert.match(shared, /did not get its own list/);
-  assert.match(shared, /already held/);
-  assert.match(
-    judge(await play({ follow: true })).problems.join('\n'),
-    /redirect was followed/
-  );
+test('on both phones a protected app passes, and each fault is named', async () => {
+  for (const platform of ['android', 'ios']) {
+    const good = await play(platform);
+    assert.deepEqual(
+      good.log.map(({ path, account }) => `${path} ${account}`),
+      [
+        `${LISTS} account-a`,
+        `${LISTS} account-b`,
+        '/redirect account-a',
+        '/control account-a',
+        // On iPhone the cache answers this one, so the server never sees it.
+        ...(platform === 'android' ? ['/control account-b'] : []),
+        '/control account-b',
+        '/control-redirect account-a',
+        '/control-target account-a',
+      ]
+    );
+    assert.deepEqual(judge(good), PASSES);
 
-  const [text] = textsOf(good.log).protectedTexts;
-  const stored = { ...good.found, [text]: ['cache/http-cache/1.1'] };
-  assert.deepEqual(judge({ ...good, found: stored }).problems, [
-    'An answer stayed on the phone in cache/http-cache/1.1',
+    const cached = judge(
+      await play(platform, { cached: true, shared: true })
+    ).failed;
+    for (const name of ['two-accounts', 'own-list', 'already-cached'])
+      assert(cached.includes(name), name);
+    assert.deepEqual(judge(await play(platform, { follow: true })).failed, [
+      'redirect',
+    ]);
+
+    const [text] = textsOf(good.log).protectedTexts;
+    const stored = { ...good.found, [text]: ['cache/http-cache/1.1'] };
+    assert.deepEqual(judge({ ...good, found: stored }).problems, [
+      'An answer stayed on the phone in cache/http-cache/1.1 [answer-on-phone]',
+    ]);
+    const swapped = structuredClone(good);
+    swapped.report.lists.reverse();
+    assert.deepEqual(judge(swapped).failed, ['own-list']);
+    // The server's own record counts, not only what the app reports.
+    const target = {
+      path: '/redirect-target',
+      account: 'account-a',
+      text: 'x',
+    };
+    assert.deepEqual(judge({ ...good, log: [...good.log, target] }).failed, [
+      'redirect',
+    ]);
+    const old = structuredClone(good);
+    old.report.afterControl = old.report.control[0];
+    assert.deepEqual(judge(old).failed, ['already-cached']);
+    const refused = structuredClone(good);
+    refused.report.controlRedirect = 'TypeError';
+    assert.match(judge(refused).unproven[0], /follow its redirect/);
+    for (const report of [undefined, { problem: 'No answer' }, {}])
+      assert.notEqual(judge({ ...good, report }).problems.length, 0);
+  }
+});
+
+test('on Android a cache that comes back is a fault', async () => {
+  const back = judge(await play('android', { shared: true }));
+  assert.deepEqual(back.failed, ['shared-cache', 'control-on-phone']);
+  assert.equal(back.problems.length, 2);
+
+  const good = await play('android');
+  // Stored but not used, or used but not stored, is one as well.
+  const { controlText } = textsOf(good.log);
+  const stored = { ...good.found, [controlText]: [CACHE_FILE] };
+  assert.deepEqual(judge({ ...good, found: stored }).failed, [
+    'control-on-phone',
   ]);
+  const used = structuredClone(good);
+  used.report.control[1] = used.report.control[0];
+  assert.deepEqual(judge(used).failed, ['shared-cache']);
+
+  // The server has to count both requests, each with its own answer.
+  const [, second] = good.log.filter(({ path }) => path === '/control');
+  const once = good.log.filter((entry) => entry !== second);
   const swapped = structuredClone(good);
-  swapped.report.lists.reverse();
-  assert.match(judge(swapped).problems.join(), /its own list/);
-  // The server's own record counts, not only what the app reports.
-  const target = { path: '/redirect-target', account: 'account-a', text: 'x' };
-  assert.match(
-    judge({ ...good, log: [...good.log, target] }).problems.join(),
-    /redirect was followed/
-  );
-  const old = structuredClone(good);
-  old.report.afterControl = old.report.control[0];
-  assert.match(judge(old).problems.join(), /already held/);
+  swapped.report.control.reverse();
+  for (const run of [{ ...good, log: once }, swapped]) {
+    const { failed, problems } = judge(run);
+    assert.deepEqual(failed, ['control-request']);
+    assert.match(problems[0], /did not count two unprotected requests/);
+  }
 });
 
-test('an app without any protection fails, and the run still counts', async () => {
-  const run = await play({ cached: true, follow: true });
-  assert.deepEqual(
-    run.log
-      .filter(({ path }) => path === '/control')
-      .map(({ account }) => account),
-    ['account-a']
-  );
-  const { problems, unproven } = judge(run);
-  assert.match(problems.join(), /Both accounts must reach the server/);
-  assert.match(problems.join(), /redirect was followed/);
-  assert.deepEqual(unproven, []);
+test('a search that misses the planted text proves nothing', async () => {
+  const good = await play('android');
+  const { file } = good.planted;
+  for (const planted of [
+    undefined,
+    { file, found: [] },
+    { file, found: ['x'] },
+  ]) {
+    const { problems, unproven } = judge({ ...good, planted });
+    assert.deepEqual(problems, []);
+    assert.match(unproven[0], /did not find the text planted/);
+  }
 });
 
-test('a run that shows no caching proves nothing and fails', async () => {
-  const good = await play();
+test('an iPhone run that shows no caching proves nothing and fails', async () => {
+  const good = await play('ios');
   const { controlText } = textsOf(good.log);
   assert.match(
     judge({ ...good, found: { ...good.found, [controlText]: [] } }).unproven[0],
@@ -136,11 +201,64 @@ test('a run that shows no caching proves nothing and fails', async () => {
   const fresh = structuredClone(good);
   fresh.report.control[1] = 'answer-other';
   assert.match(judge(fresh).unproven[0], /shared cache answering/);
-  const refused = structuredClone(good);
-  refused.report.controlRedirect = 'TypeError';
-  assert.match(judge(refused).unproven[0], /follow its redirect/);
-  for (const report of [undefined, { problem: 'The app sent no report' }, {}])
-    assert.notEqual(judge({ ...good, report }).problems.length, 0);
+});
+
+test('only the exact failure without protection counts as expected', async () => {
+  for (const platform of ['android', 'ios']) {
+    const good = judge(await play(platform));
+    const bare = judge(await play(platform, ALL));
+    assert.deepEqual(bare.failed.toSorted(), EXPECTED[platform].toSorted());
+    assert.deepEqual(bare.unproven, []);
+    const says = (judged, removed = REMOVED) =>
+      conclude({ platform, removed, judged });
+
+    const expected = says(bare);
+    assert.equal(expected.failed, true);
+    assert.match(expected.summary, /: failed as expected\n/);
+    assert(
+      expected.summary.includes(
+        `- Fails as expected: ${EXPECTED[platform].join(', ')}\n`
+      )
+    );
+    assert.match(expected.summary, /- Removed: `app\.config\.ts: a plugin`/);
+
+    const without = (name) => ({
+      ...bare,
+      failed: bare.failed.filter((other) => other !== name),
+    });
+    const others = [
+      ...EXPECTED[platform].map((name) => [
+        without(name),
+        `Did not fail: ${name}`,
+      ]),
+      [
+        { ...bare, failed: [...bare.failed, 'search'] },
+        'Failed as well: search',
+      ],
+      [good, 'Did not fail: two-accounts'],
+      [
+        judge({
+          platform,
+          log: [],
+          report: { problem: 'No answer' },
+          found: {},
+        }),
+        'did not finish',
+      ],
+    ];
+    for (const [judged, text] of others) {
+      const { failed, summary } = says(judged);
+      assert.equal(failed, true);
+      assert(summary.includes(text), summary);
+      assert.doesNotMatch(summary, /as expected/i);
+    }
+
+    assert.equal(says(good, []).failed, false);
+    assert.match(says(good, []).summary, /: passed\n/);
+    // With its protection the same failure is never expected.
+    assert.equal(says(bare, []).failed, true);
+    assert.doesNotMatch(says(bare, []).summary, /as expected/i);
+  }
 });
 
 test('the protection can be removed from the sources as they are', () => {
@@ -150,6 +268,25 @@ test('the protection can be removed from the sources as they are', () => {
     assert.notEqual(changed, source);
     assert.throws(() => withoutProtection(file, changed), /no longer protects/);
   }
+  const read = (file) => readFileSync(`${APP}/${file}`, 'utf8');
+  const bare = (file) => withoutProtection(file, read(file));
+  assert.deepEqual(removedProtection(read), []);
+  const removed = removedProtection(bare).join('\n');
+  assert.equal(removed.split('\n').length, PROTECTION.length);
+  for (const name of [
+    'Cache-Control',
+    "redirect: 'error'",
+    'with-uncached-requests',
+    'with-requests-sent-once',
+  ])
+    assert(removed.includes(name), name);
+  assert.throws(
+    () =>
+      removedProtection((file) =>
+        file === 'app.config.ts' ? bare(file) : read(file)
+      ),
+    /Only a part/
+  );
 });
 
 test('the workflow starts by hand only and has nothing to leak', () => {
@@ -189,19 +326,31 @@ test('nothing that builds for a store can choose the check', () => {
     if (name !== 'mobile-request-check.yaml')
       assert.doesNotMatch(
         readFileSync(`.github/workflows/${name}`, 'utf8'),
-        /index\.request-check|request-check\/build\.sh/,
+        /index\.request-check|request-check\/build\.sh|remove-protection/,
         name
       );
+  for (const name of readdirSync('scripts/mobile-deployment'))
+    assert.doesNotMatch(
+      readFileSync(`scripts/mobile-deployment/${name}`, 'utf8'),
+      /request-check|remove-protection/,
+      name
+    );
   for (const name of ['index.tsx', 'index.preview.tsx'])
     assert.doesNotMatch(
       readFileSync(`${APP}/${name}`, 'utf8'),
       /request-check/
     );
-  const elsewhere = spawnSync(
-    'bash',
-    ['../../scripts/mobile-request-check/build.sh', 'ios', '/nonexistent'],
-    { cwd: APP, encoding: 'utf8', env: { PATH: process.env.PATH } }
-  );
-  assert.equal(elsewhere.status, 1);
-  assert.match(elsewhere.stderr, /only on GitHub/);
+  for (const [command, ...args] of [
+    ['bash', 'build.sh', 'ios', '/nonexistent'],
+    ['node', 'remove-protection.mjs'],
+  ]) {
+    args[0] = `../../scripts/mobile-request-check/${args[0]}`;
+    const elsewhere = spawnSync(command, args, {
+      cwd: APP,
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH },
+    });
+    assert.equal(elsewhere.status, 1);
+    assert.match(elsewhere.stderr, /only on GitHub/);
+  }
 });

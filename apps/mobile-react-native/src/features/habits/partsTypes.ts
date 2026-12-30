@@ -48,9 +48,12 @@ export interface HabitFieldDraft {
   readonly key: string;
   readonly type: HabitFieldType;
   readonly unit: string;
+  readonly originalUnit?: string;
   readonly required: boolean;
   readonly optionsText: string;
   readonly manualKey: boolean;
+  /** Entries store an option's value, which its label does not always show. */
+  readonly originalOptions?: HabitFieldSchema['options'];
   /** Preserved unknown properties that the custom field editor does not render. */
   readonly unknownFields?: Readonly<Record<string, unknown>>;
 }

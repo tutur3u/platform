@@ -228,6 +228,8 @@ describe('habits/evaluation', () => {
     expect(canQuickLogHabit(quickBool, 'team')).toBe(false);
     expect(canQuickLogHabit(withExtraRequired, 'self')).toBe(false);
     expect(slugifyHabitFieldKey('  Số lần tập  ')).toBe('s_l_n_t_p');
+    expect(slugifyHabitFieldKey('Đường')).toBe('d_ng');
+    expect(slugifyHabitFieldKey(' ', 'field_2')).toBe('field_2');
     expect(normalizeQuickAddValues([10, -5, 0, 2.5, 10, 2.5])).toEqual([
       2.5, 10,
     ]);
