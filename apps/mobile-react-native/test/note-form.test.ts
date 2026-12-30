@@ -297,6 +297,23 @@ test('another title is shown, and replaced by saving once more', async () => {
   expect(row.title).toBe('Mine');
 });
 
+test('going back to the first title or text is a choice once another was seen', async () => {
+  const server = new NotesServer();
+  const row = server.note('a');
+  const form = open(await start(server), 'a');
+  row.title = 'Theirs';
+  expect(await form.save(draft('Mine', 'Text of a'))).toBe('conflict');
+  expect(await form.save(draft('Note a', 'Text of a'))).toBe('saved');
+  expect(row.title).toBe('Note a');
+
+  row.content = doc(paragraph('Theirs'));
+  expect(await form.save(draft('Note a', 'Mine'))).toBe('conflict');
+  form.keepEditing();
+  expect(await form.save(draft('Note a', 'Text of a'))).toBe('conflict');
+  expect(clash(form)).toEqual({ kind: 'changed' });
+  expect(wordsOf(row)).toEqual(['Theirs']);
+});
+
 test('a change whose answer was lost is no clash, and can be taken back', async () => {
   const server = new NotesServer();
   const row = server.note('a');

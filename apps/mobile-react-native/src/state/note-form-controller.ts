@@ -37,6 +37,8 @@ interface NoteFormMemory {
   sent: Partial<NoteDraft>[];
   /** A title from elsewhere that the person has seen. */
   seenTitle: string | null;
+  /** True once the person was told of another text. */
+  seenText: boolean;
 }
 
 /** All a new form needs to go on where an earlier one was cut off. */
@@ -95,6 +97,7 @@ export class NoteFormController extends Store<NoteFormState> {
       pending: null,
       sent: [],
       seenTitle: null,
+      seenText: false,
     };
   }
 
@@ -134,6 +137,8 @@ export class NoteFormController extends Store<NoteFormState> {
     this.patch({ clash: null });
     if (!this.memory.pending) this.memory.sent = [];
     this.memory.base = null;
+    this.memory.seenTitle = null;
+    this.memory.seenText = false;
     return this.submit(draft, () => this.create(draft, true));
   };
 
@@ -214,9 +219,13 @@ export class NoteFormController extends Store<NoteFormState> {
     const { title, body } = draft;
     const titles = this.memory.sent.flatMap((item) => item.title ?? []);
     const bodies = this.memory.sent.flatMap((item) => item.body ?? []);
-    const titleIsMine = titles.length > 0 || title !== base.title.trim();
+    // Going back to the first one is a choice, too, once another was seen.
+    const { seenTitle, seenText } = this.memory;
+    const titleIsMine =
+      titles.length > 0 || seenTitle !== null || title !== base.title.trim();
     const bodyIsMine =
-      body !== null && (bodies.length > 0 || body !== plainBodyOf(base));
+      body !== null &&
+      (bodies.length > 0 || seenText || body !== plainBodyOf(base));
     if (!titleIsMine && !bodyIsMine) return;
 
     // Compare with the latest note before sending.
@@ -229,6 +238,7 @@ export class NoteFormController extends Store<NoteFormState> {
       !sameContent(theirs, base) &&
       (theirBody === null || ![...bodies, body].includes(theirBody))
     ) {
+      this.memory.seenText = true;
       throw this.clash({ kind: 'changed' });
     }
     const theirTitle = theirs.title.trim();
@@ -288,6 +298,7 @@ export class NoteFormController extends Store<NoteFormState> {
     this.memory.base = note;
     this.memory.sent = [];
     this.memory.seenTitle = null;
+    this.memory.seenText = false;
     this.unsettled = false;
     if (!this.life.signal.aborted) this.options.onSaved(note);
   }
