@@ -4,7 +4,11 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   BUSY_WORKFLOWS,
+  HISTORY_LIMIT,
   interlock,
+  READ_WAITS_MS,
+  repeatRead,
+  repeatReadAsync,
   STUCK_AFTER_HOURS,
 } from './main-follow-interlock.mjs';
 
@@ -21,7 +25,16 @@ const recover = {
   RECOVER_REASON: 'Verified publisher stopped',
 };
 const STATUSES = ['in_progress', 'queued', 'waiting', 'pending', 'requested'];
+const CLAIM = 'Claim and validate catalog dispatches (no deploy key)';
+const tagJob = (conclusion, claim) => ({
+  name: 'tag-and-dispatch',
+  status: 'completed',
+  conclusion,
+  steps: claim ? [{ name: CLAIM, conclusion: claim }] : [],
+});
+const started = tagJob('failure', 'success');
 const history = (conclusion, busy, file) => (url) => {
+  if (url.includes('/jobs?')) return { jobs: [started], total_count: 1 };
   const runs = url.includes('main-follow-driver')
     ? [{ id: 17, status: 'completed', head_branch: 'main', conclusion }]
     : busy &&
@@ -51,6 +64,92 @@ test('failure survives coordinator cleanup and only the exact manual recovery op
     interlock({ ...env, GITHUB_RUN_ATTEMPT: '2' }, history('success'))
   );
   assert.equal(interlock(env, history('success')), null);
+});
+
+test('only a failed run that started nothing lets the next hour continue', () => {
+  const plan = { name: 'plan-and-enqueue', status: 'completed' };
+  // Newest first: a list of [conclusion, jobs of that run].
+  const read = (list) => (url) => {
+    const runs = list.map(([conclusion], index) => ({
+      id: 100 - index,
+      status: 'completed',
+      head_branch: 'main',
+      conclusion,
+    }));
+    const id = /runs\/(\d+)\/jobs\?filter=all/u.exec(url)?.[1];
+    if (id) {
+      const jobs = list[100 - Number(id)][1];
+      return { jobs, total_count: jobs.length };
+    }
+    const found = url.includes('main-follow-driver') ? runs : [];
+    return { workflow_runs: found, total_count: found.length };
+  };
+  const nothing = ['failure', [plan, tagJob('skipped')]];
+  const beforeClaim = ['failure', [tagJob('failure', 'skipped')]];
+  const good = ['success', []];
+  for (const list of [
+    [nothing, good],
+    [beforeClaim, good],
+    [nothing, beforeClaim, nothing, good, ['failure', [started]]],
+    [nothing],
+  ])
+    for (const start of [env, manual])
+      assert.equal(interlock(start, read(list)), null);
+
+  for (const jobs of [
+    [started],
+    [tagJob('failure', 'failure')],
+    [tagJob('cancelled')],
+    [{ ...tagJob('skipped'), status: 'in_progress' }],
+    // An earlier attempt of the same run counts too.
+    [tagJob('skipped'), started],
+    [plan],
+    [],
+  ])
+    for (const list of [
+      [['failure', jobs], good],
+      [nothing, nothing, ['failure', jobs], good],
+    ]) {
+      assert.throws(
+        () => interlock(env, read(list)),
+        /Reconcile and acknowledge driver run 100/u
+      );
+      const exact = { ...recover, RECOVER_RUN: '100' };
+      assert.equal(interlock(exact, read(list)), null);
+    }
+
+  // Without a known good end the search does not guess.
+  const many = Array(HISTORY_LIMIT).fill(nothing);
+  assert.throws(() => interlock(env, read(many)), /Reconcile/u);
+  assert.throws(() =>
+    interlock(env, (url) =>
+      url.includes('/jobs?') ? { message: 'x' } : read([nothing, good])(url)
+    )
+  );
+});
+
+test('a read is tried three times over three minutes', async () => {
+  assert.deepEqual(READ_WAITS_MS, [60_000, 120_000]);
+  for (const repeat of [repeatRead, repeatReadAsync])
+    for (const failures of [0, 1, 2, 3]) {
+      const waits = [];
+      let tries = 0;
+      const run = async () =>
+        repeat(
+          () => {
+            tries += 1;
+            if (tries <= failures) throw new Error('no answer ' + tries);
+            return 'read';
+          },
+          (ms) => {
+            waits.push(ms);
+          }
+        );
+      if (failures === 3) await assert.rejects(run(), /no answer 3/u);
+      else assert.equal(await run(), 'read');
+      assert.equal(tries, Math.min(failures + 1, 3));
+      assert.deepEqual(waits, READ_WAITS_MS.slice(0, failures));
+    }
 });
 
 test('an active app, website or database run makes a start wait without failing', () => {
@@ -188,6 +287,9 @@ test('the workflow does nothing after a busy answer', () => {
     .split(/\n(?= {6}- )/u);
   assert.equal(steps.length, 5);
   assert.match(steps[0], /APP_QUEUED: "true"/u);
+  // The search for a started release depends on these two names.
+  assert.match(yaml, /^ {2}tag-and-dispatch:$/mu);
+  assert.ok(steps[1].includes('name: ' + CLAIM + '\n'));
   assert.equal(yaml.split('APP_QUEUED').length, 2);
   for (const step of steps.slice(1))
     assert.match(

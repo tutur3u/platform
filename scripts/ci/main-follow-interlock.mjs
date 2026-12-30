@@ -19,14 +19,90 @@ const writesOnlyByHand = new Set(['supabase-production.yaml']);
 // that never ends would stop every release without anybody noticing.
 export const STUCK_AFTER_HOURS = 4;
 
+// One failed read must not stop the releases, so a read is tried three times
+// over three minutes before the run fails.
+export const READ_WAITS_MS = Object.freeze([60_000, 120_000]);
+const pause = (ms) =>
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+function waitAfter(error, attempt) {
+  if (attempt >= READ_WAITS_MS.length) throw error;
+  const ms = READ_WAITS_MS[attempt];
+  console.log(`::warning::A read failed. Next try in ${ms / 1000} seconds.`);
+  return ms;
+}
+
+// Only for reads: a repeated write could act twice.
+export function repeatRead(read, sleep = pause) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return read();
+    } catch (error) {
+      sleep(waitAfter(error, attempt));
+    }
+  }
+}
+
+export async function repeatReadAsync(
+  read,
+  sleep = (ms) => new Promise((done) => setTimeout(done, ms))
+) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await read();
+    } catch (error) {
+      await sleep(waitAfter(error, attempt));
+    }
+  }
+}
+
 function request(path) {
-  return JSON.parse(
-    execFileSync('gh', ['api', path], {
-      encoding: 'utf8',
-      timeout: 15000,
-      stdio: ['ignore', 'pipe', 'ignore'],
+  return repeatRead(() =>
+    JSON.parse(
+      execFileSync('gh', ['api', path], {
+        encoding: 'utf8',
+        timeout: 15000,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      })
+    )
+  );
+}
+
+// How many finished driver runs are searched for one that started a release.
+export const HISTORY_LIMIT = 48;
+const TAG_JOB = 'tag-and-dispatch';
+const CLAIM_STEP = 'Claim and validate catalog dispatches (no deploy key)';
+
+// True only if GitHub's record shows that no attempt of this run came as far as
+// claiming an app. Anything else counts as started.
+function startedNothing(run, read) {
+  const data = read(
+    `repos/${repo}/actions/runs/${run.id}/jobs?filter=all&per_page=100`
+  );
+  assert.ok(Array.isArray(data?.jobs), 'Unreadable jobs of run ' + run.id);
+  assert.equal(data.jobs.length, data.total_count);
+  const jobs = data.jobs.filter((job) => job.name === TAG_JOB);
+  return (
+    jobs.length > 0 &&
+    jobs.every((job) => {
+      if (job.status !== 'completed') return false;
+      if (job.conclusion === 'skipped') return true;
+      const claims = (job.steps ?? []).filter(
+        ({ name }) => name === CLAIM_STEP
+      );
+      return claims.length === 1 && claims[0].conclusion === 'skipped';
     })
   );
+}
+
+// A failed run that started nothing leaves nothing to settle. An older one may:
+// look back to the last success or the last run that did start a release.
+function needsPerson(history, read) {
+  for (const run of history) {
+    if (run.conclusion === 'success') return false;
+    if (!startedNothing(run, read)) return true;
+  }
+  return history.length >= HISTORY_LIMIT;
 }
 
 // Returns the active workflow that this start has to wait for, or null. A
@@ -47,19 +123,24 @@ export function interlock(env, read = request, now = Date.now()) {
     assert.equal(data.workflow_runs.length, Math.min(data.total_count, limit));
     return data.workflow_runs;
   };
-  const [last] = runs(
+  const finished = runs(
     'main-follow-driver.yaml',
     'branch=main&status=completed',
-    1
+    HISTORY_LIMIT
   );
+  const [last] = finished;
   const id = env.RECOVER_RUN || '';
   const reason = (env.RECOVER_REASON || '').trim();
-  if (last) {
-    assert.equal(last.status, 'completed');
-    assert.equal(last.head_branch, 'main');
-    assert.ok(Number.isSafeInteger(last.id) && last.id > 0);
+  for (const run of finished) {
+    assert.equal(run.status, 'completed');
+    assert.equal(run.head_branch, 'main');
+    assert.ok(Number.isSafeInteger(run.id) && run.id > 0);
   }
-  const recovering = Boolean(last && last.conclusion !== 'success');
+  const recovering = Boolean(
+    last &&
+    last.conclusion !== 'success' &&
+    (id || reason || needsPerson(finished, read))
+  );
   if (recovering) {
     assert.ok(
       env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&

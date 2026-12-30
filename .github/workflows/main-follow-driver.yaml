@@ -35,7 +35,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 15
     outputs:
       busy: ${{ steps.interlock.outputs.busy }}
     permissions:
@@ -65,7 +65,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 10
     permissions:
       id-token: write
     outputs:
@@ -84,7 +84,7 @@ jobs:
           assert.equal(env.GITHUB_REPOSITORY, 'tutur3u/platform');
           assert.equal(env.GITHUB_REF, 'refs/heads/main');
           assert.ok(['schedule', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME));
-          const get = async (url, bearer) => {
+          const once = async (url, bearer) => {
             const res = await fetch(url, {
               headers: { Authorization: 'Bearer ' + bearer },
               signal: AbortSignal.timeout(10000),
@@ -92,6 +92,18 @@ jobs:
             });
             assert.ok(res.ok, 'Probe failed: ' + res.status);
             return res.json();
+          };
+          // Three tries over three minutes, like the other reads.
+          const get = async (url, bearer) => {
+            for (const seconds of [60, 120]) {
+              try {
+                return await once(url, bearer);
+              } catch {
+                console.log('::warning::A read failed. Next try in ' + seconds + ' seconds.');
+                await new Promise((done) => setTimeout(done, seconds * 1000));
+              }
+            }
+            return once(url, bearer);
           };
           const url = new URL(env.ACTIONS_ID_TOKEN_REQUEST_URL);
           url.searchParams.set('audience', 'tuturuuu-main-follow');
@@ -116,7 +128,7 @@ jobs:
       needs.check-due.outputs.due == 'true' &&
       github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 20
     permissions:
       actions: read
       deployments: read

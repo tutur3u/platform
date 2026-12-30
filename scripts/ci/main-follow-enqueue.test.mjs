@@ -5,6 +5,7 @@ import {
   checkExactShaGates,
   findNewestGreenMainSha,
   matchInFlightWorkflowRun,
+  repeatingFetch,
   REQUIRED_GATE_WORKFLOWS,
   runPlanAndEnqueue,
   runScheduleFastExit,
@@ -262,6 +263,7 @@ test('hourly release resumes only for the acknowledged failure after reconciliat
   ) =>
     runPlanAndEnqueue({
       train: scheduled ? readTrain(scheduled) : { app },
+      sleep: async () => {},
       diffRange: () => [],
       env: {
         MAIN_FOLLOW_RESOLVED: resolved,
@@ -576,18 +578,62 @@ test('a new migration that waits for production ends the run quietly, except in 
   assert.deepEqual(posts, []);
 
   // Without a green commit nothing can go out, so the run must not be green.
-  const none = [
-    () => ({ workflow_runs: [makeRun(SHA_C, { conclusion: 'failure' })] }),
-    () => {
-      throw new Error('unreadable checks');
-    },
-  ];
-  for (const checks of none)
-    await assert.rejects(run({ checks }), /No green commit among the last 30/u);
+  const failed = [makeRun(SHA_C, { conclusion: 'failure' })];
+  await assert.rejects(
+    run({ checks: () => ({ workflow_runs: failed }) }),
+    /No green commit among the last 30/u
+  );
   assert.deepEqual(
     posts.map((path) => path.split('/').at(-1)),
-    ['enqueue', 'enqueue']
+    ['enqueue']
   );
+  // Unreadable checks are named as such.
+  await assert.rejects(
+    run({
+      checks: () => {
+        throw new Error('no answer');
+      },
+    }),
+    /no answer/u
+  );
+  await assert.rejects(
+    run({ checks: () => ({ message: 'x' }) }),
+    /Unreadable checks of turbo-unit-tests/u
+  );
+  assert.equal(posts.length, 1);
+});
+
+test('reads are repeated after no answer or a server error, writes never', async () => {
+  const send = async (answers, init) => {
+    let calls = 0;
+    const waits = [];
+    const fetch = repeatingFetch(
+      async () => {
+        const answer = answers[calls++];
+        if (answer === 'lost') throw new TypeError('no answer');
+        return answer === 'off'
+          ? Response.json({ error: 'MAIN_FOLLOW_OFF' }, { status: 503 })
+          : new Response('{}', { status: answer });
+      },
+      async (ms) => {
+        waits.push(ms);
+      }
+    );
+    const result = await fetch('https://deploy.test/state', init).then(
+      (response) => response.status,
+      (error) => error.message
+    );
+    return [result, calls, waits.length];
+  };
+  assert.deepEqual(await send([200]), [200, 1, 0]);
+  assert.deepEqual(await send([503, 'lost', 200]), [200, 3, 2]);
+  assert.deepEqual(await send([429, 200]), [200, 2, 1]);
+  assert.deepEqual(await send(['lost', 500, 503]), [503, 3, 2]);
+  assert.deepEqual(await send([503, 503, 'lost']), ['no answer', 3, 2]);
+  assert.deepEqual(await send([401]), [401, 1, 0]);
+  assert.deepEqual(await send(['off']), [503, 1, 0]);
+  for (const answer of [503, 'lost'])
+    assert.equal((await send([answer, 200], { method: 'POST' }))[1], 1);
 });
 
 test('the hour after a quiet second check continues with the queued app or names why it cannot', async () => {

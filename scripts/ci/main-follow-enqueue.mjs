@@ -28,6 +28,7 @@ import {
   verifyMigrations,
 } from './main-follow-hourly.mjs';
 import { latestRun } from './independent-release-ci.mjs';
+import { repeatRead, repeatReadAsync } from './main-follow-interlock.mjs';
 
 const REPOSITORY = 'tutur3u/platform';
 const SHA = /^[0-9a-f]{40}$/u;
@@ -51,18 +52,49 @@ const INFRA_CONCLUSIONS = new Set(['timed_out', 'stale', 'startup_failure']);
 const LOOKBACK_LIMIT = 30;
 
 export function defaultGh(args) {
-  return JSON.parse(
-    execFileSync('gh', args, {
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-      timeout: 20_000,
-      stdio: ['ignore', 'pipe', 'ignore'],
-      env: {
-        PATH: process.env.PATH,
-        GH_TOKEN: process.env.GH_TOKEN || process.env.GITHUB_TOKEN,
-      },
-    })
+  return repeatRead(() =>
+    JSON.parse(
+      execFileSync('gh', args, {
+        encoding: 'utf8',
+        maxBuffer: 64 * 1024 * 1024,
+        timeout: 20_000,
+        stdio: ['ignore', 'pipe', 'ignore'],
+        env: {
+          PATH: process.env.PATH,
+          GH_TOKEN: process.env.GH_TOKEN || process.env.GITHUB_TOKEN,
+        },
+      })
+    )
   );
+}
+
+// Repeats reads that got no answer, 429 or a server error. The last answer
+// goes back to the caller, which names the failure. Writes are sent once.
+export function repeatingFetch(fetchImpl, sleep) {
+  return async (url, init = {}) => {
+    if ((init.method ?? 'GET') !== 'GET') return fetchImpl(url, init);
+    let answer;
+    try {
+      return await repeatReadAsync(async () => {
+        answer = undefined;
+        answer = await fetchImpl(url, {
+          ...init,
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (answer.status !== 429 && answer.status < 500) return answer;
+        // A coordinator that is switched off has given its answer.
+        const body = await answer
+          .clone()
+          .json()
+          .catch(() => null);
+        if (FINAL_STOP_ERRORS.has(body?.error)) return answer;
+        throw new Error('HTTP ' + answer.status);
+      }, sleep);
+    } catch (error) {
+      if (answer) return answer;
+      throw error;
+    }
+  };
 }
 
 export function defaultGit(rootDir) {
@@ -167,22 +199,18 @@ export async function findNewestGreenMainSha({
 
   for (let attempt = 1; attempt <= recheckAttempts; attempt += 1) {
     const greenSets = REQUIRED_GATE_WORKFLOWS.map((workflow) => {
-      try {
-        const payload = gh([
-          'api',
-          `repos/${REPOSITORY}/actions/workflows/${workflow}/runs?branch=main&event=push&status=completed&per_page=${LOOKBACK_LIMIT}`,
-        ]);
-        const runs = Array.isArray(payload?.workflow_runs)
-          ? payload.workflow_runs
-          : [];
-        return new Set(
-          runs
-            .filter((r) => isMainPushSuccess(r, r.head_sha))
-            .map((r) => r.head_sha)
-        );
-      } catch {
-        return new Set();
-      }
+      const payload = gh([
+        'api',
+        `repos/${REPOSITORY}/actions/workflows/${workflow}/runs?branch=main&event=push&status=completed&per_page=${LOOKBACK_LIMIT}`,
+      ]);
+      // Unreadable checks are not the same as no green commit.
+      if (!Array.isArray(payload?.workflow_runs))
+        throw new Error('Unreadable checks of ' + workflow);
+      return new Set(
+        payload.workflow_runs
+          .filter((r) => isMainPushSuccess(r, r.head_sha))
+          .map((r) => r.head_sha)
+      );
     });
 
     for (const sha of bounded) {
@@ -350,7 +378,7 @@ export async function runPlanAndEnqueue({
   train,
   migrationMarker,
   env = process.env,
-  fetch: fetchImpl = globalThis.fetch,
+  fetch: singleFetch = globalThis.fetch,
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   gh = defaultGh,
   git = defaultGit(process.cwd()),
@@ -358,6 +386,7 @@ export async function runPlanAndEnqueue({
   checkHold = checkAutomaticPublicationHold,
   log = console.log,
 } = {}) {
+  const fetchImpl = repeatingFetch(singleFetch, sleep);
   const origin = (env.DEPLOY_COORDINATOR_ORIGIN ?? '').replace(/\/+$/u, '');
   if (!/^https:\/\/[^/]+$/u.test(origin)) {
     log('DEPLOY_COORDINATOR_ORIGIN is not an HTTPS origin.');
@@ -705,10 +734,7 @@ export async function runPlanAndEnqueue({
     await coordCall(fetchImpl, origin, token, '/enqueue', {
       noGreenSha: true,
     });
-    // Nothing can be released, and unreadable checks look the same from here.
-    throw new Error(
-      `No green commit among the last ${LOOKBACK_LIMIT} on main, or its checks are unreadable`
-    );
+    throw new Error(`No green commit among the last ${LOOKBACK_LIMIT} on main`);
   }
 
   // 5. Re-read state (0 budget charge) to decide whether Job 2 has ready work.

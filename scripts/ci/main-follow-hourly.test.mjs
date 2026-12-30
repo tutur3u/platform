@@ -7,6 +7,7 @@ import {
   longestWaiting,
   matchesPlan,
   operationalHold,
+  readMigrationMarker,
   readTrain,
   touchesApp,
   trainCandidates,
@@ -155,6 +156,24 @@ test('migration comparison requires a successful production marker and identical
     ),
     /unreadable tree/u
   );
+});
+
+test('a missing production marker is read three times', async () => {
+  const read = async (answers) => {
+    const waits = [];
+    const found = await readMigrationMarker(
+      {},
+      async () => answers.shift(),
+      async (ms) => {
+        waits.push(ms);
+      }
+    ).catch((error) => error.message);
+    return [found, waits.length];
+  };
+  assert.deepEqual(await read([null, null, base]), [base, 2]);
+  const [message, waits] = await read([null, null, null, base]);
+  assert.match(message, /no production migration marker/u);
+  assert.equal(waits, 2);
 });
 
 test('only new migration files count as waiting for production', async () => {

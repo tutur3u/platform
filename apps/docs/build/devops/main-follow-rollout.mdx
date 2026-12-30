@@ -182,9 +182,10 @@ curl -sS -X POST https://deploy.tuturuuu.com/v1/main-follow/apps/calendar/releas
 
 Before reading coordinator state and again before claiming, the driver checks
 the previous completed driver run on main and active publisher workflows.
-A failed run requires a new manual dispatch with the latest failed driver
-ID in `recover_run` and a short explanation in `recover_reason`. Reconcile
-the previous publisher and live version first. A rerun cannot lift the stop.
+A failed run that had claimed an app requires a new manual dispatch with the
+latest failed driver ID in `recover_run` and a short explanation in
+`recover_reason`. Reconcile the previous publisher and live version first. A
+rerun cannot lift the stop.
 A missing publisher receipt, failed confirmation or unsuccessful publisher
 fails the driver even if the coordinator later clears its timeout state.
 
@@ -198,15 +199,22 @@ unreadable check and a recovery during active work still fail.
 The driver does not wait forever. It fails when one of these runs is active for
 four hours, or when production and the newest green commit still differ in a
 migration that has been on main for 24 hours. It also fails when none of the
-last 30 commits on main is green or their checks are unreadable. The hourly
-releases then stay stopped until a person has resolved the cause and started a
-recovery.
+last 30 commits on main is green.
+
+A read from GitHub or the coordinator that fails is tried three times over three
+minutes before the run fails.
+
+A failed run that never came to claiming an app has started nothing. The next
+hour then checks everything again and continues by itself once the cause is
+gone. If the cause remains, every hour fails. Once a run has claimed an app, its
+failure stops all later releases until a person has settled it and started a
+recovery, even when newer runs failed before they started anything.
 
 ### Clear a waiting migration
 
 The message names every migration that differs and how long it has been on main.
 When it says that production is ahead of the newest green commit, the migration
-is already applied: get a commit on main green and continue with step 3.
+is already applied: only step 3 is needed.
 
 Otherwise it also names who holds the migration. The names come from
 `HELD_MIGRATIONS` in `scripts/ci/main-follow-hourly.mjs`. Add an entry in the
@@ -219,13 +227,12 @@ applied. An entry only names the holder. It does not extend the 24 hours.
    until that run is green.
 3. Wait until the commit that added the migration, or a later one, is green on
    main. The hourly run waits for this too.
-4. Reconcile the failed driver run. Then start `main-follow-driver.yaml` by hand
-   for one app. Choose an app that is behind main and not held. Put the failed
-   run's ID in `recover_run` and a short explanation in `recover_reason`. Once
-   it is green, the hourly releases continue.
 
-If the migration has to wait longer, the hourly releases stay stopped. Do not
-start a recovery: it fails while the migration is missing. An urgent app can
+The next hourly run then continues by itself. If an earlier run had claimed an
+app and failed, settle that first, as described under GitHub recovery.
+
+If the migration has to wait longer, every hourly run fails and releases
+nothing. A recovery fails too while the migration is missing. An urgent app can
 still go out through its own release workflow, after checking that it works
 without the migration.
 
@@ -240,7 +247,7 @@ If other work starts after the driver has queued an app, an hourly run ends with
 the same warning and the next hour continues with that app. A run started by
 hand fails instead. A queued app that is held or stopped before its release
 fails the next run with the app's name, because no other app can go first.
-Lift the hold or the stop before the recovery.
+Once the hold or the stop is lifted, the next hour continues with it.
 
 Each run releases one app. The app whose live version is the most commits
 behind goes first, and an app held after a failure goes last.

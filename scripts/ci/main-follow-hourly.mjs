@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { loadGraph } from './affected-apps.mjs';
 import { findLastSuccessfulDeploymentSha } from './github-deployment-markers.ts';
 import { isolated } from './main-follow-failure.mjs';
+import { repeatReadAsync } from './main-follow-interlock.mjs';
 import { runExecuted } from './release-relevant-ci.mjs';
 
 export function executedGate(workflow, payload) {
@@ -150,12 +151,25 @@ export const MIGRATION_WAIT_HOURS = 24;
 //   '20270101000000_example.sql': 'Database owner',
 export const HELD_MIGRATIONS = Object.freeze({});
 
+// The marker reader answers a failed read with null, like a missing marker.
+export async function readMigrationMarker(
+  options,
+  read = findLastSuccessfulDeploymentSha,
+  sleep = undefined
+) {
+  return repeatReadAsync(async () => {
+    const found = await read(options);
+    assert.match(found ?? '', SHA, 'Held: no production migration marker');
+    return found;
+  }, sleep);
+}
+
 // Compare complete trees, including edited, renamed and removed migrations.
 // Only the deployment marker is admissible, never a build or an env override.
 export async function verifyMigrations(
   sha,
   git,
-  marker = findLastSuccessfulDeploymentSha,
+  marker = readMigrationMarker,
   now = Date.now(),
   holders = HELD_MIGRATIONS
 ) {
