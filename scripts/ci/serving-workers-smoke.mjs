@@ -37,7 +37,7 @@ export const CLOUDFLARE_INJECTED = [
 export const SMOKE_TIMING = {
   reach: { streak: 3, attempts: 18, missMs: 5000, hitMs: 1000 },
   page: { attempts: 6, delayMs: 5000 },
-  asset: { attempts: 3, delayMs: 3000 },
+  asset: { attempts: 3, laggingAttempts: 12, delayMs: 3000 },
 };
 
 /** Same-origin script and stylesheet references a page's HTML loads. */
@@ -226,12 +226,17 @@ async function candidatePage({
   }
 }
 
-/** Re-read an asset until it answers 200 from the candidate. */
+/**
+ * Re-read an asset until it answers 200 from the candidate. A machine that
+ * still answers as the serving version gets the longer `laggingAttempts`
+ * bound; any other wrong answer fails after `attempts` reads.
+ */
 async function candidateAsset({
   get,
   url,
   override,
   stamp,
+  servingStamp,
   sleep,
   timing,
   isolate,
@@ -242,8 +247,14 @@ async function candidateAsset({
       override
     );
     const ok = asset.status === 200 && fromCandidate(asset, stamp);
-    if (ok || attempt >= timing.attempts)
-      return { asset, ok, attempts: attempt };
+    const lagging =
+      Boolean(servingStamp) &&
+      servingStamp !== stamp &&
+      asset.build === servingStamp;
+    const bound = lagging
+      ? (timing.laggingAttempts ?? timing.attempts)
+      : timing.attempts;
+    if (ok || attempt >= bound) return { asset, ok, attempts: attempt };
     await sleep(timing.delayMs);
   }
 }
@@ -261,8 +272,9 @@ function pageFailure(target, { page, foreign, attempts }, stamp) {
 /**
  * Smoke the staged candidate through the override header. `stamp` is the
  * `<worker>@<version>` identity every accepted response must carry;
- * `servingStamp` is the serving version's, the only stale build-info answer
- * that is re-read rather than failed at once. Returns
+ * `servingStamp` is the serving version's: the only stale build-info answer
+ * that is re-read rather than failed at once, and the one asset answer that
+ * is re-read for longer. Returns
  * the raw candidate build-info body, the failures, and the re-reads the edge
  * needed. Throws when there is no seal, when the override never reaches the
  * candidate steadily, and a DeadlineError once the window closes.
@@ -370,6 +382,7 @@ export async function smokeCandidate({
           url,
           override,
           stamp,
+          servingStamp,
           sleep,
           timing: timing.asset,
           isolate: Boolean(queueAsset),
