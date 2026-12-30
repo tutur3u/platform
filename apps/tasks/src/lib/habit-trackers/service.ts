@@ -1020,6 +1020,7 @@ export async function updateHabitTracker(
     ...parsed,
     input_schema: parsed.input_schema ?? current.input_schema,
     quick_add_values: parsed.quick_add_values ?? current.quick_add_values,
+    composer_config: parsed.composer_config ?? current.composer_config ?? {},
   });
   const updatePayload: HabitTrackerUpdate = {
     name: payload.name,

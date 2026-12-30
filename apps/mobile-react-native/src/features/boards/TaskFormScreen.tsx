@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
 import {
   Avatar,
@@ -7,6 +7,7 @@ import {
   Button,
   Checkbox,
   DateField,
+  IconButton,
   Dialog,
   Screen,
   ScreenStateGate,
@@ -40,17 +41,32 @@ export interface TaskFormScreenProps {
   mode: 'create' | 'edit';
   values: TaskFormValues;
   lists: readonly BoardListColumn[];
-  members: readonly BoardAssignee[];
+  /** Left out where the board cannot be chosen. */
+  boards?: readonly { id: string; name: string }[];
+  boardId?: string | null;
+  onSelectBoard?: (boardId: string) => void;
+  listsLoading?: boolean;
+  /** Shown in place of a description that cannot be edited here. */
+  descriptionNotice?: string;
+  titleMaxLength?: number;
+  /** Left out where people cannot be assigned. */
+  members?: readonly BoardAssignee[];
   dateRangeError?: string | null;
   isDirty?: boolean;
+  /** What closing without saving loses, if it is not every change. */
+  discardDescription?: string;
   saving?: boolean;
   onChange: (next: TaskFormValues) => void;
-  onPressStartDate: () => void;
+  /** Left out where only the end date can be set. */
+  onPressStartDate?: () => void;
   onPressEndDate: () => void;
+  onClearEndDate?: () => void;
   onSave: (values: TaskFormValues) => void | Promise<void>;
   onSaveError?: (error: unknown) => void;
   onBack?: () => void;
   onRetry?: () => void;
+  emptyTitle?: string;
+  errorTitle?: string;
   errorDescription?: string;
 }
 
@@ -62,17 +78,27 @@ export function TaskFormScreen({
   mode,
   values,
   lists,
+  boards,
+  boardId = null,
+  onSelectBoard,
+  listsLoading = false,
+  descriptionNotice,
+  titleMaxLength,
   members,
   dateRangeError,
   isDirty = false,
+  discardDescription,
   saving = false,
   onChange,
   onPressStartDate,
   onPressEndDate,
+  onClearEndDate,
   onSave,
   onSaveError,
   onBack,
   onRetry,
+  emptyTitle,
+  errorTitle,
   errorDescription,
 }: TaskFormScreenProps) {
   const theme = useTheme();
@@ -138,6 +164,21 @@ export function TaskFormScreen({
     }
   };
 
+  const backRef = useRef(handleBack);
+  backRef.current = handleBack;
+  const canGoBack = onBack !== undefined;
+  useEffect(() => {
+    if (!canGoBack) return;
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => {
+        backRef.current();
+        return true;
+      }
+    );
+    return () => subscription.remove();
+  }, [canGoBack]);
+
   const handleSave = () => {
     setTitleTouched(true);
     setListTouched(true);
@@ -165,8 +206,8 @@ export function TaskFormScreen({
         onRetry={onRetry}
         labels={{
           loading: m.commonLoading,
-          emptyTitle: m.taskBoardDetailNoListsTitle,
-          errorTitle: m.taskBoardDetailLoadError,
+          emptyTitle: emptyTitle ?? m.taskBoardDetailNoListsTitle,
+          errorTitle: errorTitle ?? m.taskBoardDetailLoadError,
           errorDescription,
           retryLabel: m.commonRetry,
           offlineTitle: m.screenOfflineTitle,
@@ -202,27 +243,59 @@ export function TaskFormScreen({
             }}
             placeholder={m.taskBoardDetailTaskTitleHint}
             errorText={titleError}
+            maxLength={titleMaxLength}
             editable={!isLocked}
           />
 
-          <TextArea
-            testID="task-form-description"
-            label={m.taskBoardDetailTaskDescriptionLabel}
-            value={values.description}
-            onChangeText={(description) => onChange({ ...values, description })}
-            placeholder={m.taskBoardDetailTaskDescriptionHint}
-            editable={!isLocked}
-          />
+          {descriptionNotice ? (
+            <Section
+              title={m.taskBoardDetailTaskDescriptionLabel}
+              grouped={false}
+            >
+              <Text variant="body-sm" tone="muted">
+                {descriptionNotice}
+              </Text>
+            </Section>
+          ) : (
+            <TextArea
+              testID="task-form-description"
+              label={m.taskBoardDetailTaskDescriptionLabel}
+              value={values.description}
+              onChangeText={(description) =>
+                onChange({ ...values, description })
+              }
+              placeholder={m.taskBoardDetailTaskDescriptionHint}
+              editable={!isLocked}
+            />
+          )}
+
+          {boards && onSelectBoard ? (
+            <Select
+              testID="task-form-board"
+              label={m.taskFormBoard}
+              value={boardId}
+              options={boards.map(({ id, name }) => ({
+                value: id,
+                label: name || m.taskBoardDetailUntitledBoard,
+              }))}
+              placeholder={m.tasksChooseBoard}
+              closeLabel={m.commonClose}
+              disabled={isLocked}
+              onChange={onSelectBoard}
+            />
+          ) : null}
 
           <Select
             testID="task-form-list"
             label={m.taskBoardDetailTaskListLabel}
             value={values.listId}
             options={listOptions}
-            placeholder={m.taskBoardDetailTaskListSelect}
+            placeholder={
+              listsLoading ? m.commonLoading : m.taskBoardDetailTaskListSelect
+            }
             errorText={listError}
             closeLabel={m.commonClose}
-            disabled={isLocked}
+            disabled={isLocked || listsLoading || lists.length === 0}
             onChange={(listId) => {
               setListTouched(true);
               onChange({ ...values, listId });
@@ -247,15 +320,17 @@ export function TaskFormScreen({
 
           <Section title={m.taskBoardDetailTaskDates} grouped={false}>
             <View style={[styles.row, { gap: theme.space['3'] }]}>
-              <DateField
-                testID="task-form-start-date"
-                style={styles.flex}
-                label={m.taskBoardDetailTaskStartDate}
-                value={values.startDateLabel}
-                placeholder={m.placeholderSelectDate}
-                disabled={isLocked}
-                onPress={onPressStartDate}
-              />
+              {onPressStartDate ? (
+                <DateField
+                  testID="task-form-start-date"
+                  style={styles.flex}
+                  label={m.taskBoardDetailTaskStartDate}
+                  value={values.startDateLabel}
+                  placeholder={m.placeholderSelectDate}
+                  disabled={isLocked}
+                  onPress={onPressStartDate}
+                />
+              ) : null}
               <DateField
                 testID="task-form-end-date"
                 style={styles.flex}
@@ -265,55 +340,67 @@ export function TaskFormScreen({
                 disabled={isLocked}
                 onPress={onPressEndDate}
               />
+              {onClearEndDate && values.endDateLabel ? (
+                <IconButton
+                  testID="task-form-end-date-clear"
+                  style={styles.clear}
+                  icon="close"
+                  accessibilityLabel={m.taskBoardDetailRemoveDueDate}
+                  disabled={isLocked}
+                  onPress={onClearEndDate}
+                />
+              ) : null}
             </View>
           </Section>
 
-          <Section title={m.taskBoardDetailTaskAssignees}>
-            {members.length === 0 ? (
-              <View style={{ padding: theme.space['4'] }}>
-                <Text variant="body-sm" tone="muted">
-                  {m.placeholderSelectAssignee}
-                </Text>
-              </View>
-            ) : (
-              members.map((member, idx) => {
-                const checked = values.assigneeIds.includes(member.id);
-                return (
-                  <View
-                    key={member.id}
-                    style={[
-                      styles.memberRow,
-                      {
-                        paddingHorizontal: theme.space['4'],
-                        paddingVertical: theme.space['2'],
-                        borderBottomWidth:
-                          idx < members.length - 1
-                            ? StyleSheet.hairlineWidth
-                            : 0,
-                        borderBottomColor: theme.colors.border,
-                        gap: theme.space['3'],
-                      },
-                    ]}
-                  >
-                    <Avatar
-                      name={member.name}
-                      uri={member.avatarUrl}
-                      size={30}
-                    />
-                    <View style={styles.flex}>
-                      <Checkbox
-                        testID={`task-form-assignee-${member.id}`}
-                        checked={checked}
-                        label={member.name}
-                        disabled={isLocked}
-                        onChange={() => toggleAssignee(member.id)}
+          {members ? (
+            <Section title={m.taskBoardDetailTaskAssignees}>
+              {members.length === 0 ? (
+                <View style={{ padding: theme.space['4'] }}>
+                  <Text variant="body-sm" tone="muted">
+                    {m.placeholderSelectAssignee}
+                  </Text>
+                </View>
+              ) : (
+                members.map((member, idx) => {
+                  const checked = values.assigneeIds.includes(member.id);
+                  return (
+                    <View
+                      key={member.id}
+                      style={[
+                        styles.memberRow,
+                        {
+                          paddingHorizontal: theme.space['4'],
+                          paddingVertical: theme.space['2'],
+                          borderBottomWidth:
+                            idx < members.length - 1
+                              ? StyleSheet.hairlineWidth
+                              : 0,
+                          borderBottomColor: theme.colors.border,
+                          gap: theme.space['3'],
+                        },
+                      ]}
+                    >
+                      <Avatar
+                        name={member.name}
+                        uri={member.avatarUrl}
+                        size={30}
                       />
+                      <View style={styles.flex}>
+                        <Checkbox
+                          testID={`task-form-assignee-${member.id}`}
+                          checked={checked}
+                          label={member.name}
+                          disabled={isLocked}
+                          onChange={() => toggleAssignee(member.id)}
+                        />
+                      </View>
                     </View>
-                  </View>
-                );
-              })
-            )}
-          </Section>
+                  );
+                })
+              )}
+            </Section>
+          ) : null}
 
           <Button
             testID="task-form-save"
@@ -332,7 +419,7 @@ export function TaskFormScreen({
           testID="task-form-discard-dialog"
           visible={confirmDiscard}
           title={m.taskDetailDiscardTitle}
-          description={m.taskDetailDiscardDescription}
+          description={discardDescription ?? m.taskDetailDiscardDescription}
           confirmLabel={m.taskDetailDiscardAction}
           cancelLabel={m.taskDetailKeepEditing}
           destructive
@@ -350,5 +437,6 @@ export function TaskFormScreen({
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   row: { flexDirection: 'row' },
+  clear: { alignSelf: 'flex-end' },
   memberRow: { flexDirection: 'row', alignItems: 'center' },
 });

@@ -8,6 +8,7 @@ import {
   assertLegacyCalendarWriteAllowed,
   LegacyCalendarWriteError,
 } from '@/lib/calendar/legacy-provider-generation-guard';
+import { readShownEvent } from '@/lib/calendar/shown-event';
 import { resolveCalendarSourceForEvent } from '@/lib/calendar/source-resolver';
 import { authorizeCalendarEventManagement } from '@/lib/calendar-event-permission';
 import { checkRateLimit } from '@/lib/rate-limit';
@@ -38,22 +39,14 @@ export async function GET(
       { windowMs: 60_000, maxRequests: 10 }
     );
     if (!('allowed' in quota)) return quota;
+    const event = await readShownEvent(sbAdmin, { eventId, wsId });
+    if (!event) throw new AttendeeSnapshotError(404);
     await assertLegacyCalendarWriteAllowed({
       ...access,
       eventIds: [eventId],
       blockCandidate:
         process.env.CALENDAR_GOOGLE_COLOR_OPERATIONS_ENABLED === 'true',
     });
-    const { data: event, error } = await sbAdmin
-      .from('workspace_calendar_events')
-      .select(
-        'id, provider, source_calendar_id, external_calendar_id, external_event_id, scheduling_metadata'
-      )
-      .eq('id', eventId)
-      .eq('ws_id', wsId)
-      .maybeSingle();
-    if (error) throw new AttendeeSnapshotError(503);
-    if (!event) throw new AttendeeSnapshotError(404);
     const meta = z
       .record(z.string(), z.unknown())
       .nullable()

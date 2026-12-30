@@ -30,9 +30,13 @@ const SUM = /^[a-f0-9]{64}$/u;
 /** The encrypted copy of the finished files. */
 export const SEALED = 'Tuturuuu.release.age';
 
-/** The private successor is for the check alone. */
+/**
+ * The private successor is for the check alone. The pictures show made-up
+ * entries only. Whoever keeps the release has to be able to see why a check
+ * failed, and GitHub gives its key to nobody.
+ */
 export const recipientsFor = (part) =>
-  part === 'release'
+  ['release', 'pictures'].includes(part)
     ? [checkRecipient(), handoverRecipient()]
     : [checkRecipient()];
 const read = (path) => recipient(readFileSync(path, 'utf8'));
@@ -221,7 +225,7 @@ const MODES = {
     if (!readdirSync(paths.shown).length) throw new Error('Nothing to keep');
     const { shown, shownTar } = paths;
     execFileSync('/usr/bin/tar', ['-cf', shownTar, '-C', shown, '.']);
-    age.lock([checkRecipient()], paths.shownTar, paths.pictures);
+    age.lock(recipientsFor('pictures'), paths.shownTar, paths.pictures);
   },
 };
 

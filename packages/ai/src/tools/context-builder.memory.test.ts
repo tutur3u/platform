@@ -41,7 +41,15 @@ function emptyQuery(): unknown {
   const builder = Object.assign(Promise.resolve(result), {
     maybeSingle: async () => result,
   });
-  for (const method of ['select', 'eq', 'gte', 'lte', 'order', 'limit']) {
+  for (const method of [
+    'select',
+    'eq',
+    'gte',
+    'lte',
+    'order',
+    'limit',
+    'range',
+  ]) {
     Object.assign(builder, { [method]: () => builder });
   }
   return builder;

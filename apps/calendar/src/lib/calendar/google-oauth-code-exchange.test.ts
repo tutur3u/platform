@@ -100,3 +100,20 @@ describe('Google Calendar code exchange', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
+
+it('rejects a redirect even if the response looks like a token', async () => {
+  const fetch = vi.fn().mockResolvedValue(
+    Response.json(completeToken, {
+      status: 307,
+      headers: { location: 'https://redirect.invalid/' },
+    })
+  );
+  vi.stubGlobal('fetch', fetch);
+  await expect(exchangeGoogleCalendarCode(input)).resolves.toMatchObject({
+    ok: false,
+  });
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(
+    expect.anything(),
+    expect.objectContaining({ redirect: 'manual' })
+  );
+});

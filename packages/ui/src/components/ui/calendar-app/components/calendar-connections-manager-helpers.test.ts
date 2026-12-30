@@ -37,6 +37,18 @@ describe('pausing a failing calendar', () => {
     });
   });
 
+  it.each([
+    ['you', 'self'],
+    ['colleague', 'other'],
+    ['nobody', 'none'],
+  ] as const)('trusts the server about the owner (%s)', (owner, expected) => {
+    // The account of a colleague never arrives, so it can't tell them apart.
+    const shown = [{ id: 'shown', auth_token_id: null, owner }];
+    expect(pauseCalendarChange('shown', shown, undefined)?.owner).toBe(
+      expected
+    );
+  });
+
   it('changes nothing while it is not known whose calendar it is', () => {
     expect(pauseCalendarChange('own', connections, undefined)).toBeNull();
     expect(change('unknown')).toBeNull();

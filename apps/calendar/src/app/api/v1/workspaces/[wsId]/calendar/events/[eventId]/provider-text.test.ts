@@ -36,6 +36,9 @@ vi.mock(
   '@/lib/calendar/google-color-operations/native-generation-routes',
   () => ({ handleRetainedNativeMutation: mocks.nativePut })
 );
+vi.mock('@tuturuuu/utils/calendar-shown-events', () => ({
+  createShownEventsFilter: () => async (events: unknown[]) => events,
+}));
 vi.mock('@/lib/calendar-event-permission', () => ({
   authorizeCalendarEventManagement: mocks.authorize,
 }));
@@ -101,6 +104,7 @@ const unreadable = [
 function put(body: unknown, row: Record<string, unknown> = stored) {
   const update = vi.fn();
   const query: Record<string, unknown> = {
+    maybeSingle: async () => ({ data: row, error: null }),
     single: async () => ({ data: row, error: null }),
   };
   for (const method of ['select', 'eq']) query[method] = () => query;

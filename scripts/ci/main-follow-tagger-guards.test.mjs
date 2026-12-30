@@ -246,6 +246,7 @@ test('N3: runPlanAndEnqueue refreshes /state after Step 2 /report so Step 4 uses
             event: 'workflow_dispatch',
             head_sha: S1,
             head_branch: `release/roadmap/${S1.slice(0, 12)}`,
+            actor: { login: 'github-actions[bot]' },
             repository: { full_name: 'tutur3u/platform' },
             status: 'completed',
             conclusion: 'failure',

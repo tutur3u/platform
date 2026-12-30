@@ -11,6 +11,7 @@ import { renderToReadableStream } from 'react-dom/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
   actorId,
+  colleagueAccountId,
   internalCalendarFixture,
 } from '../test/internal-calendar-fixture';
 import { getRouter } from '../router';
@@ -118,6 +119,10 @@ async function openCalendar(
         expect(model.page.page.calendarConnections).toHaveLength(
           expectedConnections
         );
+        // Nobody gets the account behind a colleague's connection.
+        expect(
+          JSON.stringify(model.page.page.calendarConnections)
+        ).not.toContain(colleagueAccountId);
         const errors: unknown[] = [];
         const stream = await renderToReadableStream(
           <QueryClientProvider client={new QueryClient()}>

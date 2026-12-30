@@ -32,6 +32,7 @@ import {
   wrapDirectClientForProxyOnlyTables,
   wrapRequestClientForProxyOnlyTables,
 } from './protected-tables';
+import { hasMovedToAnotherAccount } from './moved-account';
 import { sessionUserAgentHeaders } from './session-user-agent';
 
 const SUPABASE_SESSION_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 400;
@@ -39,10 +40,11 @@ const SUPABASE_SESSION_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 400;
 function createCookieHandler(
   cookieStore: ReadonlyRequestCookies,
   url: string,
-  cookieOptions: ReturnType<typeof getSupabaseCookieOptions>
+  cookieOptions: ReturnType<typeof getSupabaseCookieOptions>,
+  signingOut: () => boolean
 ): {
   getAll(): RequestCookie[];
-  setAll(cookiesToSet: SupabaseCookie[]): void;
+  setAll(cookiesToSet: SupabaseCookie[]): Promise<void>;
 } {
   const authCookieUrls = getSupabaseAuthCookieUrls(url);
   const mirrorCookieOptions = {
@@ -80,7 +82,20 @@ function createCookieHandler(
         }
       );
     },
-    setAll(cookiesToSet: SupabaseCookie[]) {
+    async setAll(cookiesToSet: SupabaseCookie[]) {
+      // The client found that its session is over. When the browser has moved
+      // to another account meanwhile, this late answer must not remove the
+      // cookie by name: it now holds the other account's session.
+      if (
+        !signingOut() &&
+        cookiesToSet.every(({ value }) => !value) &&
+        (await hasMovedToAnotherAccount(
+          cookieStore.getAll(),
+          authCookieUrls,
+          () => createAdminClient({ noCookie: true })
+        ))
+      )
+        return;
       try {
         withoutAccessOnlySession(
           cookiesToSet,
@@ -213,11 +228,27 @@ async function createGenericClient<T = Database>(
   const resolvedRequestUrl = requestUrl ?? (await getRequestUrlFromHeaders());
   const cookieOptions = getSupabaseCookieOptions(url, resolvedRequestUrl);
   const sessionHeaders = sessionUserAgentHeaders(incomingHeaders);
+  let signOuts = 0;
   const client = createServerClient<T>(url, key, {
     ...(sessionHeaders ? { global: { headers: sessionHeaders } } : {}),
     cookieOptions,
-    cookies: createCookieHandler(cookieStore, url, cookieOptions),
+    cookies: createCookieHandler(
+      cookieStore,
+      url,
+      cookieOptions,
+      () => signOuts > 0
+    ),
   });
+  const signOut = client.auth?.signOut?.bind(client.auth);
+  if (signOut)
+    client.auth.signOut = async (options) => {
+      signOuts += 1;
+      try {
+        return await signOut(options);
+      } finally {
+        signOuts -= 1;
+      }
+    };
   recordEndedSessions(client.auth, {
     currentSession: () =>
       getSupabaseAuthCookieSession(
@@ -556,3 +587,5 @@ export {
   createAccountSwitchAuth,
   clearAccountSwitchSession,
 } from './account-switch-auth';
+
+export { endSessions, type SessionTokens } from './end-sessions';

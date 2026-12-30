@@ -67,6 +67,7 @@ export function decision(text, request, now) {
   assert.ok(instant(latest_start) < instant(until));
   const common = { mode, tools, claim, latest_start, until, worker };
   if (mode === 'rollback') {
+    assert.ok(!request.checked_run);
     valid(value.publication_run, id);
     valid(value.journal_sha256, hash);
     assert.equal(value.publication_run, request.run);
@@ -78,6 +79,11 @@ export function decision(text, request, now) {
     return value;
   }
   assert.equal(mode, 'publish');
+  if (request.checked_run) {
+    valid(request.checked_run, id);
+    assert.notEqual(request.checked_run, request.run);
+    assert.equal(value.checked_run, request.checked_run);
+  }
 
   const {
     licence,
@@ -101,6 +107,7 @@ export function decision(text, request, now) {
   valid(signing_claim, /^[a-z0-9-]{8,64}$/u);
   assert.deepEqual(value, {
     ...common,
+    ...(request.checked_run && { checked_run: request.checked_run }),
     keys: value.keys,
     previous_version: '1.0.0',
     source_completed_at,

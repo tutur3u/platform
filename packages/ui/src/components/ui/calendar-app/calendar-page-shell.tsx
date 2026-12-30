@@ -1,11 +1,11 @@
 import type {
-  CalendarConnection,
   Workspace,
   WorkspaceCalendarGoogleTokenClient,
 } from '@tuturuuu/types';
 import { CalendarSyncProvider } from '@tuturuuu/ui/hooks/use-calendar-sync';
 import { cn } from '@tuturuuu/utils/format';
 import type { ComponentType } from 'react';
+import type { CalendarConnection } from '../../../hooks/calendar-connection-types';
 import type { CalendarView } from '../../../hooks/use-view-transition';
 import type { ExtendedWorkspaceTask } from '../time-tracker/types';
 import {

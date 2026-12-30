@@ -1,5 +1,11 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { formatMessage, getMessages, type Locale } from '../../l10n';
 import {
   Badge,
@@ -14,7 +20,10 @@ import {
   useTheme,
   type ScreenStatus,
 } from '../../ui';
+import { SyncNote } from './SyncNote';
 import { resolveCalendarHue } from './scheduleLayout';
+import { eventTimingLabel } from './eventTiming';
+import { ALL_VIEW_MODES, calendarViewModeTabs } from './viewModeTabs';
 import type {
   CalendarEventItem,
   CalendarMonthDay,
@@ -34,6 +43,13 @@ export interface CalendarMonthScreenProps {
   days: readonly CalendarMonthDay[];
   selectedDateKey?: string | null;
   canManage?: boolean;
+  /** The views offered as tabs. */
+  viewModes?: readonly CalendarViewMode[];
+  refreshing?: boolean;
+  /** When the events of connected calendars were copied, in words. */
+  syncNote?: string | null;
+  /** Reads the calendar again when the person pulls down. */
+  onRefresh?: () => void;
   onViewModeChange?: (mode: CalendarViewMode) => void;
   onPreviousMonth: () => void;
   onNextMonth: () => void;
@@ -59,6 +75,10 @@ export function CalendarMonthScreen({
   days,
   selectedDateKey,
   canManage = true,
+  viewModes = ALL_VIEW_MODES,
+  refreshing = false,
+  syncNote,
+  onRefresh,
   onViewModeChange,
   onPreviousMonth,
   onNextMonth,
@@ -106,14 +126,8 @@ export function CalendarMonthScreen({
   }, [selectedDay]);
 
   const modeTabs = useMemo(
-    () => [
-      { key: 'agenda' as const, label: m.calendarAgendaView },
-      { key: 'day' as const, label: m.calendarDayView },
-      { key: 'threeDays' as const, label: m.calendarThreeDayView },
-      { key: 'week' as const, label: m.calendarWeekView },
-      { key: 'month' as const, label: m.calendarMonthView },
-    ],
-    [m]
+    () => calendarViewModeTabs(m, viewModes),
+    [m, viewModes]
   );
 
   return (
@@ -165,11 +179,16 @@ export function CalendarMonthScreen({
           offlineTitle: m.screenOfflineTitle,
           offlineDescription: m.screenOfflineDescription,
           noPermissionTitle: m.screenNoPermissionTitle,
-          noPermissionDescription: m.screenNoPermissionDescription,
+          noPermissionDescription: m.calendarNoPermission,
         }}
       >
         <ScrollView
           ref={scrollRef}
+          refreshControl={
+            onRefresh ? (
+              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+            ) : undefined
+          }
           contentContainerStyle={{
             paddingHorizontal: theme.mobile.gutter,
             paddingTop: theme.space['3'],
@@ -186,6 +205,7 @@ export function CalendarMonthScreen({
               items={modeTabs}
             />
           ) : null}
+          <SyncNote text={syncNote} />
 
           <View style={[styles.navBar, { gap: theme.space['2'] }]}>
             <IconButton
@@ -355,11 +375,7 @@ export function CalendarMonthScreen({
                     event.tone,
                     'teal'
                   );
-                  const timingLabel = event.isAllDay
-                    ? m.calendarAllDay
-                    : event.durationLabel
-                      ? `${event.timeRangeLabel} · ${event.durationLabel}`
-                      : event.timeRangeLabel;
+                  const timingLabel = eventTimingLabel(event, m);
 
                   return (
                     <Card

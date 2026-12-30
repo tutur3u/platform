@@ -4,6 +4,7 @@ import { getVerifiedAuthUser } from '@tuturuuu/supabase/next/user';
 import { TaskDialogWrapper } from '@tuturuuu/tasks-ui/tu-do/shared/task-dialog-wrapper';
 import { CalendarSyncProvider } from '@tuturuuu/ui/hooks/use-calendar-sync';
 import { fetchUserWorkspaceCalendarGoogleTokenForClient } from '@tuturuuu/utils/calendar-auth-token';
+import { listVisibleConnectionsForPage } from '@tuturuuu/utils/calendar-visible-connections';
 import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
 import { getPermissions, getWorkspace } from '@tuturuuu/utils/workspace-helper';
 import type { Metadata } from 'next';
@@ -51,16 +52,15 @@ export default async function CalendarLabPage({ params }: PageProps) {
 
   const sbAdmin = await createAdminClient({ noCookie: true });
 
-  const [googleToken, { data: calendarConnections }] = await Promise.all([
+  const [googleToken, calendarConnections] = await Promise.all([
     fetchUserWorkspaceCalendarGoogleTokenForClient(sbAdmin, {
       wsId: workspace.id,
       userId: user.id,
     }),
-    sbAdmin
-      .from('calendar_connections')
-      .select('*')
-      .eq('ws_id', workspace.id)
-      .order('created_at', { ascending: true }),
+    listVisibleConnectionsForPage(sbAdmin, {
+      userId: user.id,
+      wsId: workspace.id,
+    }),
   ]);
 
   const isPersonalWorkspace = workspace.id === user.id;
@@ -73,13 +73,13 @@ export default async function CalendarLabPage({ params }: PageProps) {
       <CalendarSyncProvider
         wsId={workspace.id}
         experimentalGoogleToken={googleToken}
-        initialCalendarConnections={calendarConnections || []}
+        initialCalendarConnections={calendarConnections}
       >
         <div className="flex h-[calc(100vh-2rem)] w-full flex-col">
           <CalendarLabClientPage
             workspace={workspace}
             googleToken={googleToken}
-            calendarConnections={calendarConnections || []}
+            calendarConnections={calendarConnections}
           />
         </div>
       </CalendarSyncProvider>

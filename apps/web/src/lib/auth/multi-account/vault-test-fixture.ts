@@ -2,6 +2,7 @@ import 'server-only';
 import type { NextRequest, NextResponse } from 'next/server';
 import { vi } from 'vitest';
 import { BASE_URL } from '@/constants/common';
+import { provider } from './__tests__/auth-provider';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/constants/common', () => ({ BASE_URL: 'https://tuturuuu.com' }));
@@ -270,6 +271,15 @@ vi.mock('next/headers', () => ({
   },
 }));
 
+const realSwitchAuth = vi.hoisted(
+  () => async (request: Request) =>
+    (
+      await vi.importActual<typeof import('@tuturuuu/supabase/next/server')>(
+        '@tuturuuu/supabase/next/server'
+      )
+    ).createAccountSwitchAuth(request)
+);
+
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: () =>
     Promise.resolve({
@@ -277,6 +287,15 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
       schema: () => ({ from: (table: string) => new FakeQuery(table) }),
     }),
   createClient: () => Promise.resolve({ auth, rpc }),
+  // The real code, talking to the stand-in for the auth server below.
+  endSessions: async (
+    sessions: { access_token: string; refresh_token: string }[]
+  ) => {
+    const real = await vi.importActual<
+      typeof import('@tuturuuu/supabase/next/server')
+    >('@tuturuuu/supabase/next/server');
+    return real.endSessions(sessions, provider.fetch);
+  },
   clearAccountSwitchSession: async (request: Request) => {
     if (store.cookies) {
       const server = await vi.importActual<
@@ -287,16 +306,20 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
     if (store.cookieFailure === 'session') throw new Error('session failed');
     cookieWrites.push('signed-out');
   },
-  createAccountSwitchAuth: () =>
+  createAccountSwitchAuth: (request: Request) =>
     Promise.resolve({
-      readOutgoing: () =>
-        auth
-          .getSession()
-          .then(
-            (result: {
-              data: { session: ReturnType<typeof session> | null };
-            }) => result.data.session
-          ),
+      // The real readers when a test sends real cookies.
+      readSessionToEnd: async () => {
+        if (store.cookies)
+          return (await realSwitchAuth(request)).readSessionToEnd();
+        const { data } = (await auth.getSession()) ?? { data: {} };
+        return { session: data.session ?? null, unreadable: false };
+      },
+      readOutgoing: async () => {
+        if (store.cookies)
+          return (await realSwitchAuth(request)).readOutgoing();
+        return (await auth.getSession())?.data.session ?? null;
+      },
       refreshTarget: (tokens: unknown) => auth.setSession(tokens),
       commit: () => {
         cookieWrites.push('installed');

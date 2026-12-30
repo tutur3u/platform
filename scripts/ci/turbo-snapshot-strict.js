@@ -34,6 +34,10 @@ const programs = {
     'e6a943e4f2d72091562a73930ed2450be11382e9',
 };
 
+// Never reused. `tsc --build` reports files missing from a project list in some
+// runs and not in others, so a pass does not prove that the next run passes.
+const excluded = new Set(['apps/meet']);
+
 const code = /\.[cm]?[jt]sx?$/;
 // Tests, fixtures and scripts, which dependents do not import. The compiler
 // starts from the files of the checked workspace only, so their links count for
@@ -380,6 +384,10 @@ function strictDigests({
   const inspected = new Map();
   for (const [dir, { manifest }] of state.workspaces) {
     if (!manifest.scripts?.['type-check']) continue;
+    if (excluded.has(dir)) {
+      refused.set(dir, 'excluded by name');
+      continue;
+    }
     try {
       const { dirs, shared, opaque } = closure(state, dir, inspected);
       const extra = [...shared].filter((file) => !counts(file));

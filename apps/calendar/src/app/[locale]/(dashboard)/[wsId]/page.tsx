@@ -13,6 +13,7 @@ import { cookies } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { CalendarWorkspacePage } from '@/components/calendar-workspace-page';
+import { readShownEvent } from '@/lib/calendar/shown-event';
 
 export const metadata: Metadata = {
   title: 'Calendar',
@@ -93,13 +94,10 @@ export default async function CalendarPage({
 
   let initialDate = navigationDateValue(requestedDate);
   if (!initialDate && eventId) {
-    const { data: linkedEvent, error: linkedEventError } = await sbAdmin
-      .from('workspace_calendar_events')
-      .select('start_at')
-      .eq('id', eventId)
-      .eq('ws_id', workspace.id)
-      .maybeSingle();
-    if (linkedEventError) throw linkedEventError;
+    const linkedEvent = await readShownEvent(sbAdmin, {
+      eventId,
+      wsId: workspace.id,
+    });
     // Stored event start_at is an instant, even when navigation has a date-only contract.
     const eventStart = linkedEvent?.start_at
       ? new Date(linkedEvent.start_at)

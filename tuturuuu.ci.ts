@@ -584,6 +584,28 @@ export const productionPublicationExemptions = {
     approvedOn: '2026-11-25',
     source: '600e795ff0',
   },
+  // Remove each record in the change that hands its app to the driver.
+  forms: {
+    reason:
+      'Held until the app owner has read the unreleased changes; decide by 2027-01-05',
+    owner: 'vhpx',
+    approvedOn: '2026-12-30',
+    source: 'none',
+  },
+  workspace: {
+    reason:
+      'Held until the app owner has read the unreleased changes; decide by 2027-01-05',
+    owner: 'vhpx',
+    approvedOn: '2026-12-30',
+    source: 'none',
+  },
+  nova: {
+    reason:
+      'Held until the app owner has read the unreleased changes; decide by 2027-01-01',
+    owner: 'vhpx',
+    approvedOn: '2026-12-30',
+    source: 'none',
+  },
   'docs-app': {
     reason: 'Hosted manual publisher; automatic promotion remains held',
     owner: 'vhpx',

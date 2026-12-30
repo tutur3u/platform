@@ -304,6 +304,7 @@ test('an app leaves a Mac only encrypted', () => {
     'unsigned.age',
     '${{ runner.temp }}/sealed/',
     '${{ runner.temp }}/pictures.age',
+    '${{ runner.temp }}/pictures.age',
     'stable-receipt.json',
   ]);
   assert.doesNotMatch(
@@ -351,6 +352,7 @@ test('the private successor is made once, checked and never kept for long', () =
     ...[...Object.keys(OLDER), RELEASE.version].map(
       (from) => `stable-pictures-${from}`
     ),
+    ...['draft', 'answer', 'clean'].map((one) => `stable-pictures-idle-${one}`),
     'stable-receipt',
   ].map((name) => `${name}-\${{ github.run_id }}`);
   assert.deepEqual([...names].sort(), made.sort());
@@ -400,7 +402,7 @@ test('fresh Macs check both signed files before each idle case', () => {
   assert.ok(jobs.idle.includes('IDLE_CASE: ${{ matrix.scenario }}'));
   assert.doesNotMatch(
     jobs.idle,
-    /run-id:|github-token:|continue-on-error|make\.mjs|sign\.mjs|upload-artifact/u
+    /run-id:|github-token:|continue-on-error|make\.mjs|sign\.mjs/u
   );
   const all = steps('idle');
   const downloads = all.filter((step) => step.includes('download-artifact@'));
@@ -441,6 +443,7 @@ test('fresh Macs check both signed files before each idle case', () => {
   for (const command of [
     'tools/scripts/desktop-stable/address.mjs down',
     'end.mjs network',
+    'tools/scripts/desktop-stable/transport.mjs pictures',
     'tools/scripts/desktop-idle/remove.mjs',
   ]) {
     const index = at('idle', command);

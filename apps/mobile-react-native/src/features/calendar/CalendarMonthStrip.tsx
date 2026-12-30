@@ -94,6 +94,8 @@ export interface CalendarMonthStripProps {
   monthDays: readonly (CalendarMonthStripDay | null)[];
   selectedDateKey?: string | null;
   defaultExpanded?: boolean;
+  /** False where the month is always shown in full. */
+  collapsible?: boolean;
   disabled?: boolean;
   onSelectDate: (dateKey: string) => void;
   onPrevious: () => void;
@@ -110,6 +112,7 @@ export function CalendarMonthStrip({
   monthDays,
   selectedDateKey = null,
   defaultExpanded = false,
+  collapsible = true,
   disabled = false,
   onSelectDate,
   onPrevious,
@@ -271,26 +274,28 @@ export function CalendarMonthStrip({
         </View>
       )}
 
-      <Pressable
-        testID="calendar-month-strip-toggle"
-        accessibilityRole="button"
-        accessibilityLabel={
-          expanded ? m.calendarCollapseMonth : m.calendarExpandMonth
-        }
-        accessibilityState={{ expanded }}
-        onPress={handleToggle}
-        style={[styles.handleButton, { minHeight: theme.mobile.touchTarget }]}
-      >
-        <View
-          style={[
-            styles.handleBar,
-            {
-              backgroundColor: theme.colors.borderStrong,
-              borderRadius: theme.radius.full,
-            },
-          ]}
-        />
-      </Pressable>
+      {collapsible ? (
+        <Pressable
+          testID="calendar-month-strip-toggle"
+          accessibilityRole="button"
+          accessibilityLabel={
+            expanded ? m.calendarCollapseMonth : m.calendarExpandMonth
+          }
+          accessibilityState={{ expanded }}
+          onPress={handleToggle}
+          style={[styles.handleButton, { minHeight: theme.mobile.touchTarget }]}
+        >
+          <View
+            style={[
+              styles.handleBar,
+              {
+                backgroundColor: theme.colors.borderStrong,
+                borderRadius: theme.radius.full,
+              },
+            ]}
+          />
+        </Pressable>
+      ) : null}
     </View>
   );
 }

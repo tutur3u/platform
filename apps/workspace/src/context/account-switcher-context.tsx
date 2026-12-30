@@ -15,13 +15,17 @@ import {
   switchWebAccountWithInternalApi,
   updateCurrentWebAccountWithInternalApi,
 } from '@tuturuuu/internal-api/auth';
-import { useTranslations } from 'next-intl';
+import {
+  carrySessionEndNotice,
+  showSessionEndNotice,
+} from '@tuturuuu/ui/custom/session-end-notice';
 import {
   announceLogoutRecovery,
   announceSessionEnding,
   announceSessionEndingToOtherWindows,
 } from '@tuturuuu/utils/session-events';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import {
   createContext,
   type JSX,
@@ -47,6 +51,7 @@ export interface AccountOperationResult {
   errorCode?: WebAccountMutationResponse['errorCode'];
   redirectTo?: string;
   requiresReauth?: boolean;
+  revocationUnconfirmed?: boolean;
   success: boolean;
 }
 
@@ -100,6 +105,7 @@ function toAccountOperationResult(
     errorCode: response.errorCode,
     redirectTo: response.redirectTo,
     requiresReauth: response.requiresReauth,
+    revocationUnconfirmed: response.revocationUnconfirmed,
     success: response.success,
   };
 }
@@ -110,11 +116,12 @@ function getRedirectTarget(response: AccountOperationResult) {
     : null;
 }
 
-async function retryDeviceLogout() {
-  await logoutAllWebAccountsWithInternalApi({
+async function retryDeviceLogout(unconfirmed: string) {
+  const response = await logoutAllWebAccountsWithInternalApi({
     signal: AbortSignal.timeout(ACCOUNT_LOGOUT_TIME_LIMIT_MS),
     maxRetries: 0,
   });
+  if (response.revocationUnconfirmed) carrySessionEndNotice(unconfirmed);
   window.location.reload();
 }
 
@@ -154,6 +161,10 @@ export function AccountSwitcherProvider({
     async (response: AccountOperationResult) => {
       await invalidateAccounts();
       const target = getRedirectTarget(response);
+      if (response.revocationUnconfirmed) {
+        const tell = target ? carrySessionEndNotice : showSessionEndNotice;
+        tell(t('account_switcher.session_end_unconfirmed'));
+      }
 
       if (target) {
         window.location.assign(target);
@@ -162,7 +173,7 @@ export function AccountSwitcherProvider({
 
       router.refresh();
     },
-    [invalidateAccounts, router]
+    [invalidateAccounts, router, t]
   );
 
   const saveCurrentMutation = useMutation({
@@ -339,6 +350,8 @@ export function AccountSwitcherProvider({
 
         if (result.success) {
           await navigateAfterMutation(result);
+        } else if (result.revocationUnconfirmed) {
+          showSessionEndNotice(t('account_switcher.session_end_unconfirmed'));
         }
 
         return result;
@@ -350,7 +363,12 @@ export function AccountSwitcherProvider({
         };
       }
     },
-    [accountsQuery.data?.activeAccountId, navigateAfterMutation, removeMutation]
+    [
+      accountsQuery.data?.activeAccountId,
+      navigateAfterMutation,
+      removeMutation,
+      t,
+    ]
   );
 
   const updateWorkspaceContext = useCallback(
@@ -367,10 +385,12 @@ export function AccountSwitcherProvider({
     announceSessionEndingToOtherWindows();
     const result = toAccountOperationResult(await logoutMutation.mutateAsync());
     const target = getRedirectTarget(result);
+    if (result.revocationUnconfirmed && (target || result.success))
+      carrySessionEndNotice(t('account_switcher.session_end_unconfirmed'));
     if (target) window.location.assign(target);
     else if (result.success) window.location.reload();
     else throw new Error(result.error ?? 'Failed to log out account');
-  }, [logoutMutation]);
+  }, [logoutMutation, t]);
 
   const logoutAll = useCallback(async () => {
     announceSessionEnding();
@@ -392,12 +412,17 @@ export function AccountSwitcherProvider({
           confirmLabel: t('account_switcher.logout_all'),
           cancelLabel: t('common.cancel'),
           pendingLabel: t('account_switcher.please_wait'),
-          retry: retryDeviceLogout,
+          retry: () =>
+            retryDeviceLogout(t('account_switcher.session_end_unconfirmed')),
         });
         throw error;
       });
     void invalidateAccounts().catch(() => {});
     const target = getRedirectTarget(toAccountOperationResult(response));
+    if (response.revocationUnconfirmed) {
+      const tell = target ? carrySessionEndNotice : showSessionEndNotice;
+      tell(t('account_switcher.session_end_unconfirmed'));
+    }
     if (target) window.location.assign(target);
     else router.refresh();
   }, [logoutAllMutation, invalidateAccounts, router, t]);

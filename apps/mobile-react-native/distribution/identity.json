@@ -23,7 +23,8 @@
         "web": "21140998358-islbgrnrvoqipmghnb3rq5cjg23rvr9m.apps.googleusercontent.com"
       },
       "optionalPublicConfig": {
-        "tasksBaseUrl": "https://tasks.tuturuuu.com"
+        "tasksBaseUrl": "https://tasks.tuturuuu.com",
+        "calendarBaseUrl": "https://calendar.tuturuuu.com"
       }
     }
   }

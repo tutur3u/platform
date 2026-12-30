@@ -138,6 +138,69 @@ describe('runAccountLogout', () => {
     expect(logout).toHaveBeenCalledOnce();
   });
 
+  describe('when the account list refuses the session', () => {
+    async function check(profile: (refused: Error) => void) {
+      const { InternalApiError } =
+        await import('@tuturuuu/internal-api/client');
+      const refused = new InternalApiError('Signed out', 401);
+      logout.mockRejectedValueOnce(new Error('Interrupted'));
+      await press();
+      mocks.list.mockRejectedValue(refused);
+      profile(refused);
+      await press();
+      expect(logout).toHaveBeenCalledOnce();
+      expect(mocks.switchTo).not.toHaveBeenCalled();
+    }
+
+    it('opens the sign-in page once the profile is refused too', async () => {
+      await check((refused) => mocks.profile.mockRejectedValue(refused));
+      expect(assign).toHaveBeenCalledExactlyOnceWith('/login');
+      expect(mocks.error).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ['cannot be reached', new TypeError('Failed to fetch')],
+      ['takes too long', new DOMException('Timeout', 'TimeoutError')],
+    ])('keeps the warning when the profile %s', async (_, failure) => {
+      await check(() => mocks.profile.mockRejectedValue(failure));
+      expect(assign).not.toHaveBeenCalled();
+      expect(mocks.error).toHaveBeenLastCalledWith(
+        copy.failed,
+        expect.objectContaining({
+          action: expect.objectContaining({ label: copy.retry }),
+        })
+      );
+    });
+
+    it('never says signed out while the profile still answers', async () => {
+      await check(() => mocks.profile.mockResolvedValue({ id: 'first' }));
+      expect(assign).not.toHaveBeenCalled();
+      expect(mocks.error).toHaveBeenLastCalledWith(
+        copy.signedIn,
+        expect.anything()
+      );
+    });
+  });
+
+  it.each([500, 503])(
+    'keeps the warning when the account list answers %s',
+    async (status) => {
+      const { InternalApiError } =
+        await import('@tuturuuu/internal-api/client');
+      logout.mockRejectedValueOnce(new Error('Interrupted'));
+      await press();
+      mocks.list.mockRejectedValue(new InternalApiError('Down', status));
+      mocks.profile.mockRejectedValue(new InternalApiError('Signed out', 401));
+      await press();
+      expect(assign).not.toHaveBeenCalled();
+      expect(mocks.profile).not.toHaveBeenCalled();
+      expect(mocks.error).toHaveBeenLastCalledWith(
+        copy.failed,
+        expect.anything()
+      );
+    }
+  );
+
   it('keeps the warning after a failed profile check and bounds the wait', async () => {
     const { InternalApiError } = await import('@tuturuuu/internal-api/client');
     const timeout = vi.spyOn(AbortSignal, 'timeout');

@@ -53,5 +53,47 @@ export const viConnected = {
   connectedUnreadable: 'Phiên bản này không đọc được câu trả lời của máy chủ.',
   connectedTooMany: 'Quá nhiều yêu cầu. Vui lòng đợi một lát rồi thử lại.',
   connectedUntitledTask: 'Công việc chưa có tên',
+  taskFormBoard: 'Bảng',
+  taskUnnamedPerson: 'Người chưa có tên',
+  taskNotSaved: 'Chưa lưu. {reason}',
+  taskOffline: 'Bạn đang ngoại tuyến. Hãy thử lại khi có mạng.',
+  taskUnconfirmed:
+    'Máy chủ chưa xác nhận đã lưu. Kiểm tra kết nối rồi thử lại. Không có gì bị lưu hai lần.',
+  taskForbidden:
+    'Bạn không có quyền làm việc này trong không gian làm việc này.',
+  taskCheckBody: 'Hoàn tất bước kiểm tra này để lưu thay đổi.',
+  taskCheckNeeded: 'Chưa hoàn tất kiểm tra bảo mật. Hãy thử lại.',
+  taskGone: 'Công việc, danh sách hoặc bảng này không còn tồn tại.',
+  taskFull: 'Không còn chỗ cho công việc mới ở đây.',
+  taskRefused: 'Máy chủ không chấp nhận. Hãy kiểm tra nội dung bạn đã nhập.',
+  taskNoOpenList: 'Bảng này không có danh sách cho công việc đang mở.',
+  taskNotAssigned:
+    'Đã tạo công việc nhưng không giao được cho bạn nên công việc không có trong danh sách này.',
+  taskMaybeCreated:
+    'Máy chủ chưa xác nhận công việc mới của bạn. Công việc có thể đã có trên bảng. Hãy kiểm tra ở đó trước khi tạo lại.',
+  taskDueLater:
+    'Đã lưu. Danh sách này chỉ hiện công việc đến hạn trong 7 ngày tới nên công việc này chưa có ở đây. Bạn có thể xem trên bảng của công việc.',
+  taskMaybeDueLater:
+    'Máy chủ chưa xác nhận thay đổi của bạn. Thay đổi có thể đã được lưu và công việc có thể đến hạn muộn hơn khoảng thời gian danh sách này hiển thị. Hãy kiểm tra trên bảng của công việc.',
+  taskIdUnavailable:
+    'Máy chủ không xác nhận được công việc này. Công việc có thể đã có trên bảng. Hãy kiểm tra ở đó trước khi tạo lại.',
+  taskBoardChanged:
+    'Chưa lưu. Công việc đã được chuyển sang bảng khác. Hãy kiểm tra danh sách rồi lưu lại.',
+  taskDescriptionKept:
+    'Mô tả của bạn chưa được lưu vì mô tả trên máy chủ hiện có định dạng. Mọi thay đổi khác đã được lưu. Hãy sao chép nội dung của bạn rồi sửa mô tả trên tuturuuu.com.',
+  taskDiscardOnlyDescription:
+    'Chỉ mô tả của bạn sẽ bị mất. Mọi thay đổi khác đã được lưu.',
+  connectedSessionEndedTask:
+    'Phiên đăng nhập kết thúc trước khi máy chủ xác nhận công việc mới của bạn. Sau khi đăng nhập, hãy kiểm tra bảng trước khi tạo lại.',
+  taskReopenFirst:
+    'Công việc này đã xong. Hãy đánh dấu chưa xong để chỉnh sửa.',
+  taskLoadFailed: 'Không mở được công việc này',
+  taskListsFailed: 'Không tải được danh sách của bảng này.',
+  taskFormattedDescription:
+    'Mô tả này có định dạng. Hãy chỉnh sửa trên tuturuuu.com.',
+  taskConflictTitle: 'Đã thay đổi ở nơi khác',
+  taskConflictBody:
+    'Có người đã sửa cùng công việc này trong lúc bạn chỉnh sửa. Chưa có gì được lưu. Nội dung hiện tại là:',
+  taskConflictReplace: 'Dùng bản của tôi',
   connectedVersion: 'Phiên bản {version} ({build})',
 } as const;

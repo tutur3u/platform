@@ -371,6 +371,7 @@
     "remove_account_title": "Remove Account?",
     "search_accounts": "Search accounts...",
     "select": "Select",
+    "session_end_unconfirmed": "Signed out here, but we could not confirm that the old session has ended. Sign in to that account and check Active Sessions in Settings.",
     "session_expired": "Account Session Expired",
     "session_expired_description": "This account has been removed. Please add it again to continue using it.",
     "switch": "Switch",

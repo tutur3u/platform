@@ -146,16 +146,10 @@ describe('second step', () => {
 describe('signed in', () => {
   const signedIn = () => new FakeAuth({ id: 'user-1', email });
 
-  test('tasks can be read but not changed', async () => {
+  test('opening the tasks changes nothing', async () => {
     const { backend } = await renderApp({ auth: signedIn() });
     expect(await screen.findByText('Task t-mine')).toBeOnTheScreen();
-    for (const id of [
-      'my-tasks-create',
-      'my-task-check-t-mine',
-      'my-task-snooze-t-mine',
-    ]) {
-      expect(screen.queryByTestId(id)).toBeNull();
-    }
+    expect(screen.queryByTestId('my-task-snooze-t-mine')).toBeNull();
     expect(backend.requests.map(({ init }) => init.method)).toEqual([
       'GET',
       'GET',

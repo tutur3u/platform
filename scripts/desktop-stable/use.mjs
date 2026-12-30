@@ -43,17 +43,20 @@ import { OTHER_LIST } from './feed.mjs';
 import { isInstallingIn, finishRecovery, offerState } from './proof.mjs';
 import {
   addForm,
+  addSlides,
   appNow,
   assertKept,
   assertShown,
   assertSettingsFirst,
   assertStopped,
+  declineOffer,
   fill,
-  FORM,
+  FORM_ROW,
   forms,
   libraryNow,
   need,
   NEWER,
+  NO_FORMS,
   openNew,
   TARGET,
 } from './made-up.mjs';
@@ -77,10 +80,15 @@ const candidate = join(
 const older = from.isRelease
   ? join(paths.release, UPDATE)
   : join(temp, 'older', UPDATE);
-/** Where the older version starts Lumen's engine, and which one that is. */
+/** What the older version shows of Lumen, and which engine it has. */
 const OLDER = from.isRelease
   ? NEWER
-  : { version: from.version, page: 'Lumen', engine: { version: from.engine } };
+  : {
+      version: from.version,
+      field: '^Explorer$',
+      onlyShowsMemories: false,
+      engine: { version: from.engine },
+    };
 /** The numbers of the made-up entries, for the start without a network. */
 const kept = join(PATHS.root, 'entries.json');
 /** This file says that the person has answered the question. */
@@ -190,15 +198,16 @@ async function answerQuestion(started, before) {
 
 /** The new version with what the older one had, and its first new entry. */
 async function lookAfter(started, entries) {
+  await step('no to the offer of the lock', () => declineOffer(started));
   await step(
-    'Chat uses the signed engine and reads the retained entries',
+    'Lumen uses the signed engine and reads the retained entries',
     async () => {
       await assertKept(started, entries, NEWER);
       picture('entries-after');
       assertNoPrompt();
     }
   );
-  await step('chat and project on the page', () =>
+  await step('chat, memory and project on the page', () =>
     assertShown(started, entries)
   );
   if (!from.isRelease)
@@ -206,6 +215,10 @@ async function lookAfter(started, entries) {
       await addForm(started);
       picture('form');
     });
+  await step('text in slides after a real click', async () => {
+    await addSlides(started);
+    picture('slides');
+  });
   await step('quit', () => started.quit());
 }
 
@@ -385,7 +398,7 @@ async function back() {
     started = await openNew();
     await started.home();
     await forms(started);
-    need(started.shows(`^${FORM}$`), 'The form is lost');
+    need(started.shows(FORM_ROW), 'The form is lost');
   });
   await step('go back to the copy for 1.0', async () => {
     const press = (words) =>
@@ -400,7 +413,9 @@ async function back() {
     press(COPY);
     await started.home();
     await forms(started);
-    need(started.hasOnly('^New form$', `^${FORM}$`), 'The form is still there');
+    // Its button is there before the list, so only an empty list says enough.
+    need(started.shows(NO_FORMS, 30), 'The list of forms is not empty');
+    need(started.hasOnly(NO_FORMS, FORM_ROW), 'The form is still there');
     await assertKept(started, entries, NEWER);
     picture('copy-in-the-new-version');
     await started.quit();

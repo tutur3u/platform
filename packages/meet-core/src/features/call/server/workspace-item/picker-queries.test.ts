@@ -8,6 +8,13 @@ vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => ({
     from: (table: string) => {
+      // Reads of a personal workspace, which shows every event.
+      const read = {
+        eq: async () => ({ data: [], error: null }),
+        single: async () => ({ data: { personal: true }, error: null }),
+      };
+      if (table === 'workspaces' || table === 'calendar_connections')
+        return { select: () => ({ eq: () => read }) };
       if (table !== 'workspace_calendar_events')
         throw new Error('Unexpected table');
       let rows = [...db.rows];

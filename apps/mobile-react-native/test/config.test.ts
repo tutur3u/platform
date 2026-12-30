@@ -13,6 +13,7 @@ const variables = [
   'TURNSTILE_SITE_KEY',
   'TURNSTILE_BASE_URL',
   'TASKS_BASE_URL',
+  'CALENDAR_BASE_URL',
 ] as const;
 
 function load(env: Partial<Record<(typeof variables)[number], string>>) {
@@ -77,11 +78,14 @@ test('only the store app gets Google and Apple sign-in', () => {
   expect(JSON.stringify(sample)).not.toContain('googleusercontent');
 });
 
-test('embeds the optional tasks server only when it is given', () => {
-  expect(load({}).extra).not.toHaveProperty('tasksBaseUrl');
-  expect(load({ TASKS_BASE_URL: 'https://tasks.example' }).extra).toMatchObject(
-    { tasksBaseUrl: 'https://tasks.example' }
-  );
+test.each([
+  ['TASKS_BASE_URL', 'tasksBaseUrl'],
+  ['CALENDAR_BASE_URL', 'calendarBaseUrl'],
+])('embeds the optional %s only when it is given', (variable, name) => {
+  expect(load({}).extra).not.toHaveProperty(name);
+  expect(load({ [variable]: 'https://app.example' }).extra).toMatchObject({
+    [name]: 'https://app.example',
+  });
 });
 
 test.each([undefined, '', '0.27', 'v0.27.64'])(

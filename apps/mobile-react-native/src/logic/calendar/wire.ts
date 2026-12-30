@@ -107,8 +107,52 @@ function parseWeekdayCode(raw: unknown): CalendarRecurrenceWeekday | null {
   }
 }
 
+const TEXT_FIELDS = ['title', 'description', 'location'] as const;
+/** The shortest stored text: one character with its nonce and tag. */
+const MIN_ENCRYPTED_LENGTH = 40;
+
+/** The stored form of encrypted text, by the same rule as the server's. */
+function looksEncrypted(value: unknown): boolean {
+  return (
+    typeof value === 'string' &&
+    value.length >= MIN_ENCRYPTED_LENGTH &&
+    value.length % 4 === 0 &&
+    /^[A-Za-z0-9+/]+={0,2}$/u.test(value)
+  );
+}
+
+/**
+ * An event is still marked as encrypted when the server had no key for it. A
+ * key that does not fit leaves the mark off and the stored text in the field.
+ */
+function hasUnreadableText(obj: Readonly<Record<string, unknown>>): boolean {
+  return (
+    obj['is_encrypted'] === true ||
+    TEXT_FIELDS.some((field) => looksEncrypted(obj[field]))
+  );
+}
+
+/** Any of these fields marks an event of a connected calendar. */
+function parseConnection(
+  obj: Readonly<Record<string, unknown>>
+): Pick<CalendarEvent, 'connectedTo' | 'externalCalendarId'> {
+  const provider = asNullableString(obj['provider']);
+  const google = asNullableString(obj['google_calendar_id']);
+  const externalCalendarId =
+    asNullableString(obj['external_calendar_id']) || google || null;
+  if (provider === 'google' || provider === 'microsoft') {
+    return { connectedTo: provider, externalCalendarId };
+  }
+  const connectedTo = google ? 'google' : externalCalendarId ? 'other' : null;
+  return { connectedTo, externalCalendarId };
+}
+
 export function parseCalendarEvent(raw: unknown): CalendarEvent {
-  const obj = expectRecord(raw, 'CalendarEvent.fromJson');
+  const source = expectRecord(raw, 'CalendarEvent.fromJson');
+  const textUnreadable = hasUnreadableText(source);
+  const obj = textUnreadable
+    ? { ...source, title: null, description: null, location: null }
+    : source;
   return {
     id: requireStringField(obj, 'id', 'CalendarEvent.fromJson'),
     title: asNullableString(obj['title']),
@@ -120,6 +164,7 @@ export function parseCalendarEvent(raw: unknown): CalendarEvent {
     sourceColor: asNullableString(obj['_calendarColor']),
     sourceCalendarId: asNullableString(obj['source_calendar_id']),
     provider: asNullableString(obj['provider']),
+    ...parseConnection(obj),
     schedulingMetadata: isRecord(obj['scheduling_metadata'])
       ? { ...obj['scheduling_metadata'] }
       : null,
@@ -129,6 +174,7 @@ export function parseCalendarEvent(raw: unknown): CalendarEvent {
       'CalendarEvent.created_at'
     ),
     isAllDayOverride: null,
+    ...(textUnreadable && { textUnreadable }),
   };
 }
 
