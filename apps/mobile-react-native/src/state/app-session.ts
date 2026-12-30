@@ -1,5 +1,6 @@
 import type { AccountUser, AuthService } from '../auth/auth-service';
 import type { AccountReads } from '../data/account-api';
+import type { TaskService } from '../data/task-api';
 import { Store } from './store';
 import { TasksController } from './tasks-controller';
 
@@ -31,7 +32,8 @@ export function signOutProblemOf(
 export class AppSession extends Store<AppSessionState> {
   constructor(
     private readonly auth: AuthService,
-    private readonly api: AccountReads
+    private readonly api: AccountReads,
+    private readonly tasks: TaskService
   ) {
     super({ ready: false, user: null, controller: null, notice: null });
   }
@@ -84,7 +86,10 @@ export class AppSession extends Store<AppSessionState> {
 
   private open(user: AccountUser | null) {
     if (!user) return { user: null, controller: null };
-    const controller = new TasksController(this.api, this.expire);
+    const controller = new TasksController(this.api, this.expire, {
+      userId: user.id,
+      service: this.tasks,
+    });
     void controller.refresh();
     return { user, controller, notice: null };
   }

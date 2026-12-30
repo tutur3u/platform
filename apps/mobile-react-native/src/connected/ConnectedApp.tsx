@@ -9,12 +9,16 @@ import {
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { AuthService } from '../auth/auth-service';
 import type { ProviderAvailability } from '../auth/provider-availability';
-import type { SecurityChallenge } from '../auth/security-check';
+import {
+  type SecurityChallenge,
+  TurnstileChallenge,
+} from '../auth/security-check';
 import { getMessages, type Locale } from '../l10n';
 import type { AppSession } from '../state/app-session';
 import { ThemeProvider, useTheme } from '../ui';
 import { HomeScreen } from './HomeScreen';
 import { LoginScreen } from './LoginScreen';
+import { SecurityCheckHost } from './SecurityCheckHost';
 
 export interface ConnectedServices {
   readonly auth: AuthService;
@@ -64,15 +68,24 @@ function Root({ services }: { readonly services: ConnectedServices }) {
   }
   if (user && controller) {
     return (
-      <HomeScreen
-        key={user.id}
-        user={user}
-        controller={controller}
-        keptData={services.keptData}
-        version={services.version}
-        locale={locale}
-        onSignOut={() => void session.signOut()}
-      />
+      <>
+        <HomeScreen
+          key={user.id}
+          user={user}
+          controller={controller}
+          keptData={services.keptData}
+          version={services.version}
+          locale={locale}
+          onSignOut={() => void session.signOut()}
+        />
+        {services.challenge instanceof TurnstileChallenge ? (
+          <SecurityCheckHost
+            challenge={services.challenge}
+            locale={locale}
+            body={getMessages(locale).taskCheckBody}
+          />
+        ) : null}
+      </>
     );
   }
   return (

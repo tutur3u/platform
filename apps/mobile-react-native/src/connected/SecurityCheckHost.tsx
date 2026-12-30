@@ -19,10 +19,12 @@ import { Button, Text, useTheme } from '../ui';
 interface HostProps {
   readonly challenge: TurnstileChallenge;
   readonly locale: Locale;
+  /** What the check is for; signing in when left out. */
+  readonly body?: string;
 }
 
 /** Renders whatever the running security check needs: nothing when idle. */
-export function SecurityCheckHost({ challenge, locale }: HostProps) {
+export function SecurityCheckHost({ challenge, locale, body }: HostProps) {
   const state = useSyncExternalStore(
     challenge.subscribe,
     challenge.getSnapshot
@@ -49,6 +51,7 @@ export function SecurityCheckHost({ challenge, locale }: HostProps) {
     <SecurityCheckDialog
       challenge={challenge}
       locale={locale}
+      body={body}
       attempt={state.attempt}
       failed={state.failed}
     />
@@ -58,6 +61,7 @@ export function SecurityCheckHost({ challenge, locale }: HostProps) {
 function SecurityCheckDialog({
   challenge,
   locale,
+  body,
   attempt,
   failed,
 }: HostProps & { readonly attempt: number; readonly failed: boolean }) {
@@ -99,7 +103,7 @@ function SecurityCheckDialog({
             contentContainerStyle={{ gap: theme.space['3'] }}
           >
             <Text variant="body-sm" tone="muted">
-              {m.connectedCheckBody}
+              {body ?? m.connectedCheckBody}
             </Text>
             <Widget key={attempt} challenge={challenge} attempt={attempt} />
             {failed ? (

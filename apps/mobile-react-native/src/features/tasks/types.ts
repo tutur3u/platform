@@ -28,6 +28,8 @@ export interface MyTaskItem {
   priority: TaskPriority;
   labels?: readonly MyTaskLabel[];
   completed?: boolean;
+  /** A change to it is on its way. */
+  pending?: boolean;
 }
 
 export function priorityLabel(priority: TaskPriority, locale: Locale): string {

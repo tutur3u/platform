@@ -23,6 +23,7 @@ import {
 } from './config/env';
 import type { ConnectedServices } from './connected/ConnectedApp';
 import { AccountApi } from './data/account-api';
+import { TaskApi } from './data/task-api';
 import { boundedFetch, type Fetch } from './data/request';
 import { hasKeptFlutterData } from './flutter-upgrade/kept-data';
 import type { Locale } from './l10n';
@@ -90,13 +91,24 @@ export function createServices(): ConnectedServices {
     fetch: platformFetch,
     identity,
   });
+  const challenge = isTurnstileConfigured(env)
+    ? new TurnstileChallenge({
+        siteKey: env.turnstileSiteKey,
+        baseUrl: env.turnstileBaseUrl,
+      })
+    : disabledSecurityChallenge;
+  const requests = {
+    tasksBase: env.tasksBaseUrl,
+    token: () => auth.accessToken(),
+    fetch: platformFetch,
+  };
   const session = new AppSession(
     auth,
-    new AccountApi({
-      apiBase: env.apiBaseUrl,
-      tasksBase: env.tasksBaseUrl,
-      token: () => auth.accessToken(),
-      fetch: platformFetch,
+    new AccountApi({ ...requests, apiBase: env.apiBaseUrl }),
+    new TaskApi({
+      ...requests,
+      challenge,
+      newId: () => globalThis.expo.uuidv4(),
     })
   );
   void session.start();
@@ -105,12 +117,7 @@ export function createServices(): ConnectedServices {
     auth,
     session,
     providers,
-    challenge: isTurnstileConfigured(env)
-      ? new TurnstileChallenge({
-          siteKey: env.turnstileSiteKey,
-          baseUrl: env.turnstileBaseUrl,
-        })
-      : disabledSecurityChallenge,
+    challenge,
     missingConfig: isRelease ? missingForRelease(env) : [],
     keptData: hasKeptFlutterData(),
     locale,

@@ -4,8 +4,15 @@ import {
   type ApiFailure,
   type MyTask,
 } from '../data/account-api';
-import type { Workspace } from '../logic/workspace';
+import {
+  TaskError,
+  type TaskFailure,
+  type TaskService,
+} from '../data/task-api';
+import { isSystemWorkspace, type Workspace } from '../logic/workspace';
 import { Store } from './store';
+import { TaskCompletion } from './task-completion';
+import { TaskFormController } from './task-form-controller';
 
 export type LoadState = 'loading' | 'ready' | 'failed';
 
@@ -20,6 +27,12 @@ export interface TasksState {
   /** When the shown tasks were read; null when none were. */
   readonly loadedAt: Date | null;
   readonly hasMoreCompleted: boolean;
+  /** The open form for a new or existing task. */
+  readonly form: TaskFormController | null;
+  /** Why the last change from the list did not work, or what it left open. */
+  readonly problem: TaskProblem | null;
+  /** Tasks whose change is still on its way. */
+  readonly pending: readonly string[];
 }
 
 const noTasks = {
@@ -29,19 +42,40 @@ const noTasks = {
   hasMoreCompleted: false,
 } as const;
 
+export type TaskProblem =
+  | TaskFailure
+  /** A team's new task exists, but is not this person's. */
+  | 'notAssigned'
+  /** The form was closed before a team's new task was confirmed. */
+  | 'maybeCreated';
+
+/** Whose tasks these are, and how they are changed. */
+export interface TaskWriter {
+  readonly userId: string;
+  readonly service: TaskService;
+}
+
 /**
  * One account's workspaces and the tasks of the selected one. Everything stays
- * in memory. An answer for an earlier selection, account or refresh is dropped.
+ * in memory. An answer for an earlier selection, account or refresh is dropped,
+ * and no change is sent once the workspace or account on screen is another one.
  */
 export class TasksController extends Store<TasksState> {
   private disposed = false;
   private workspacesRun = 0;
   private tasksRun = 0;
   private completedPage = 0;
+  private readonly completion: TaskCompletion;
+  /** Aborted when the workspace or account changes. */
+  private changes = new AbortController();
+  private toggling = new Set<string>();
+  /** The task whose change is behind `problem`. */
+  private failed: MyTask | null = null;
 
   constructor(
     private readonly api: AccountReads,
-    private readonly onSessionEnded: () => void
+    private readonly onSessionEnded: () => void,
+    private readonly writer: TaskWriter
   ) {
     super({
       workspaces: [],
@@ -50,13 +84,17 @@ export class TasksController extends Store<TasksState> {
       selected: null,
       tasksLoad: 'loading',
       ...noTasks,
+      form: null,
+      problem: null,
+      pending: [],
     });
+    this.completion = new TaskCompletion(writer.service);
   }
 
   readonly refresh = async (): Promise<void> => {
     const run = ++this.workspacesRun;
     const current = () => !this.disposed && run === this.workspacesRun;
-    this.patch({ workspacesLoad: 'loading' });
+    this.patch({ workspacesLoad: 'loading', problem: null });
     let workspaces: Workspace[];
     try {
       workspaces = await this.api.workspaces();
@@ -90,7 +128,17 @@ export class TasksController extends Store<TasksState> {
   /** Shows nothing of the earlier workspace while the new one loads. */
   readonly select = async (workspace: Workspace | null): Promise<void> => {
     this.tasksRun++;
-    this.patch({ selected: workspace, tasksLoad: 'loading', ...noTasks });
+    this.stopChanges();
+    this.changes = new AbortController();
+    this.toggling = new Set();
+    this.patch({
+      selected: workspace,
+      tasksLoad: 'loading',
+      ...noTasks,
+      form: null,
+      problem: null,
+      pending: [],
+    });
     if (workspace) await this.refreshTasks();
   };
 
@@ -110,8 +158,103 @@ export class TasksController extends Store<TasksState> {
     await this.load(selected, this.completedPage + 1, run);
   };
 
+  /** Opens the form for `task`, or for a new one. */
+  readonly openForm = (task: MyTask | null): void => {
+    const { selected } = this.getSnapshot();
+    if (!selected || this.disposed) return;
+    const form = new TaskFormController(
+      this.writer.service,
+      {
+        workspaceId: task?.workspaceId ?? selected.id,
+        userId: this.writer.userId,
+        personal: selected.personal && !isSystemWorkspace(selected),
+        taskId: task?.id ?? null,
+      },
+      ({ assigned }) => {
+        form.dispose();
+        this.patch({ form: null, problem: assigned ? null : 'notAssigned' });
+        void this.refreshTasks();
+      }
+    );
+    this.closeForm();
+    this.patch({ form, problem: null });
+    void form.load();
+  };
+
+  readonly closeForm = (): void => {
+    const { form } = this.getSnapshot();
+    if (!form) return;
+    form.dispose();
+    const { selected } = this.getSnapshot();
+    const listed = selected?.personal && !isSystemWorkspace(selected);
+    this.patch({
+      form: null,
+      // A team's list lacks a task that was not assigned yet.
+      problem: form.mayHaveCreated && !listed ? 'maybeCreated' : null,
+    });
+    // The change can have been made although the server never confirmed it.
+    if (form.mayHaveChanged) void this.refreshTasks();
+  };
+
+  /**
+   * Marks a task done or not done. The list changes only after the server
+   * confirmed it. Until the list shows the result the task is `pending`, and
+   * another tap on it does nothing.
+   */
+  readonly toggleCompleted = async (task: MyTask): Promise<void> => {
+    const { selected } = this.getSnapshot();
+    const { toggling } = this;
+    if (!selected || this.disposed || toggling.has(task.id)) return;
+    const { signal } = this.changes;
+    const setPending = (pending: boolean) => {
+      if (pending) toggling.add(task.id);
+      else toggling.delete(task.id);
+      if (!signal.aborted) this.patch({ pending: [...toggling] });
+    };
+    this.failed = null;
+    this.patch({ problem: null });
+    setPending(true);
+    try {
+      await this.completion.toggle(
+        task.workspaceId ?? selected.id,
+        task,
+        signal
+      );
+    } catch (error) {
+      if (signal.aborted) return;
+      this.failed = task;
+      this.patch({
+        problem: error instanceof TaskError ? error.failure : 'unavailable',
+      });
+      // Released first, so that it can be tried again at once.
+      setPending(false);
+      // A lost answer can hide a change that was made.
+      await this.refreshTasks();
+      return;
+    }
+    if (!signal.aborted) await this.refreshTasks();
+    setPending(false);
+  };
+
+  /** Tries a failed change again, unless it turned out to be made. */
+  readonly retry = async (): Promise<void> => {
+    const { problem, tasks } = this.getSnapshot();
+    const { failed } = this;
+    this.failed = null;
+    const task = problem && tasks.find(({ id }) => id === failed?.id);
+    if (task && task.completed === failed?.completed) {
+      await this.toggleCompleted(task);
+    } else await this.refresh();
+  };
+
   dispose(): void {
     this.disposed = true;
+    this.stopChanges();
+  }
+
+  private stopChanges(): void {
+    this.changes.abort();
+    this.getSnapshot().form?.dispose();
   }
 
   private async load(workspace: Workspace, page: number, run: number) {

@@ -65,6 +65,27 @@ app sends that token with the raw nonce to
 
 The Google logo in `assets` is the unmodified one from GoogleSignIn (Apache-2.0).
 
+## Creating and changing tasks
+
+`src/data/task-api.ts` uses the routes of `apps/mobile` on `TASKS_BASE_URL`.
+
+- A task counts as saved only after the server confirmed it. Until then the form
+  keeps what was typed. Nothing is stored for later while the phone is offline.
+- The app chooses a new task's ID and sends the same one on every try, so a
+  repeat creates nothing. The server takes no assignee together with an ID;
+  a team's task is assigned to its creator in a second request.
+- Before a change, the task is read again. A field that somebody else changed in
+  the meantime is shown, and is replaced only when the person says so.
+- A write can be refused with `x-abuse-challenge`. The app then runs its security
+  check and repeats the request once with that check's token.
+- Signing out, or choosing another account or workspace, stops a save before its
+  next request.
+- A description with formatting is not editable here, because plain text would
+  lose it.
+- If a new task was never confirmed and the form is closed, nothing more is sent.
+  The list is read again. A team's list cannot show a task without an assignee,
+  so the app says that the task may already be on its board.
+
 ## Data of the Flutter app
 
 `src/flutter-upgrade` reads what the Flutter app stored on the phone. It never

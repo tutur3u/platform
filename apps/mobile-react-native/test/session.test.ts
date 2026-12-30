@@ -10,6 +10,7 @@ import {
   FakeBackend,
   FakeIdentity,
   twoWorkspaces,
+  tasksFor,
 } from './fakes';
 import {
   answer,
@@ -408,7 +409,8 @@ test.each([
     const server = new FakeBackend({});
     const controller = new TasksController(
       apiFor(server, () => t.backend.freshAccessToken()),
-      lost
+      lost,
+      { userId: 'user-1', service: tasksFor(server) }
     );
     await controller.refresh();
     expect(controller.getSnapshot().workspacesFailure).toBe('offline');
@@ -423,7 +425,11 @@ test('a session that cannot be read opens at sign-in', async () => {
   auth.start = async () => {
     throw new Error('keystore unavailable');
   };
-  const session = new AppSession(auth, apiFor(twoWorkspaces()));
+  const session = new AppSession(
+    auth,
+    apiFor(twoWorkspaces()),
+    tasksFor(twoWorkspaces())
+  );
   await session.start();
   expect(session.getSnapshot()).toMatchObject({ ready: true, user: null });
 });

@@ -82,6 +82,7 @@ export function MyTaskCard({
           <Checkbox
             testID={`my-task-check-${task.id}`}
             checked={done}
+            disabled={task.pending}
             accessibilityLabel={m.taskCompleteAction}
             onChange={onComplete}
           />

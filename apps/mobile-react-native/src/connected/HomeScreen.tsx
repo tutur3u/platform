@@ -24,6 +24,8 @@ import type { LoadState, TasksController } from '../state/tasks-controller';
 import { IconButton, type ScreenStatus, useTheme } from '../ui';
 import { AccountScreen } from './AccountScreen';
 import { KeptDataNotice } from './KeptDataNotice';
+import { TaskFormPage } from './TaskFormPage';
+import { taskProblem } from './taskMessages';
 import { toTaskItems } from './taskItems';
 
 export interface HomeScreenProps {
@@ -55,7 +57,7 @@ function screenStatus(
   return load === 'failed' ? 'error' : 'ready';
 }
 
-/** My Tasks of one workspace, read only. */
+/** My Tasks of one workspace. */
 export function HomeScreen({
   user,
   controller,
@@ -98,10 +100,13 @@ export function HomeScreen({
     return () => subscription.remove();
   }, [page]);
 
-  const { selected, tasks, loadedAt } = state;
+  const { selected, tasks, loadedAt, pending } = state;
   const items = useMemo(
-    () => toTaskItems(tasks, locale, loadedAt ?? new Date()),
-    [tasks, locale, loadedAt]
+    () =>
+      toTaskItems(tasks, locale, loadedAt ?? new Date()).map((item) =>
+        pending.includes(item.id) ? { ...item, pending: true } : item
+      ),
+    [tasks, locale, loadedAt, pending]
   );
   const label = (workspace: Workspace) => {
     const name = getWorkspacePickerLabel(workspace);
@@ -109,6 +114,16 @@ export function HomeScreen({
   };
   const failureLine = (failure: ApiFailure | null) =>
     failure ? m[failureText[failure]] : undefined;
+
+  if (state.form) {
+    return (
+      <TaskFormPage
+        form={state.form}
+        locale={locale}
+        onClose={controller.closeForm}
+      />
+    );
+  }
 
   if (page === 'account') {
     return (
@@ -173,7 +188,11 @@ export function HomeScreen({
       status={screenStatus(load, failure, loadedAt !== null)}
       offline={failure === 'offline'}
       errorBanner={
-        loadedAt && failure !== 'offline' ? failureLine(failure) : null
+        state.problem
+          ? taskProblem(state.problem, locale)
+          : loadedAt && failure !== 'offline'
+            ? failureLine(failure)
+            : null
       }
       errorDescription={failureLine(failure)}
       locale={locale}
@@ -221,9 +240,18 @@ export function HomeScreen({
             : [...old, section]
         )
       }
+      onOpenTask={({ id }) => {
+        const task = tasks.find((item) => item.id === id);
+        if (task) controller.openForm(task);
+      }}
+      onCompleteTask={({ id }) => {
+        const task = tasks.find((item) => item.id === id);
+        if (task) void controller.toggleCompleted(task);
+      }}
+      onCreateTask={selected ? () => controller.openForm(null) : undefined}
       hasMoreCompleted={state.hasMoreCompleted}
       onLoadMoreCompleted={() => void controller.loadMoreCompleted()}
-      onRetry={() => void controller.refresh()}
+      onRetry={() => void controller.retry()}
     />
   );
 }

@@ -51,5 +51,30 @@ export const enConnected = {
   connectedUnreadable: 'The server sent an answer this version cannot read.',
   connectedTooMany: 'Too many requests. Wait a moment and try again.',
   connectedUntitledTask: 'Untitled task',
+  taskFormBoard: 'Board',
+  taskNotSaved: 'Not saved. {reason}',
+  taskOffline: 'You are offline. Try again when you are connected.',
+  taskUnconfirmed:
+    'The server did not confirm that this was saved. Check your connection and try again. Nothing is saved twice.',
+  taskForbidden: 'You do not have permission to do this in this workspace.',
+  taskCheckBody: 'Complete this check to save your change.',
+  taskCheckNeeded: 'The security check was not completed. Try again.',
+  taskGone: 'This task, list or board no longer exists.',
+  taskFull: 'There is no room for another task here.',
+  taskRefused: 'The server did not accept this. Check what you entered.',
+  taskNoOpenList: 'This board has no list for open tasks.',
+  taskNotAssigned:
+    'The task was created, but it could not be assigned to you, so it is not in this list.',
+  taskMaybeCreated:
+    'The server did not confirm your new task. It may already be on its board. Check there before you create it again.',
+  taskReopenFirst: 'This task is done. Mark it as not done to change it.',
+  taskLoadFailed: 'This task cannot be opened',
+  taskListsFailed: 'The lists of this board could not be loaded.',
+  taskFormattedDescription:
+    'This description has formatting. Change it on tuturuuu.com.',
+  taskConflictTitle: 'Changed elsewhere',
+  taskConflictBody:
+    'Someone changed the same task while you were editing. Nothing was saved yet. It now says:',
+  taskConflictReplace: 'Use mine',
   connectedVersion: 'Version {version} ({build})',
 } as const;
