@@ -1,12 +1,13 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
-import { Badge, Text, useTheme } from '../../ui';
+import { Badge, Button, Text, useTheme } from '../../ui';
 import {
   formatImagePlaceholder,
   parseCommentBlocks,
   type CommentInlineToken,
 } from './taskHistoryLogic';
+import { COMMENT_PARTS, firstParts } from './taskCommentParts';
 
 export interface TaskCommentBodyProps {
   body: string;
@@ -19,7 +20,7 @@ export interface TaskCommentBodyProps {
  * Renders a Markdown comment natively without executing HTML or loading
  * remote images. Valid http/https links show their host and open only
  * through `onOpenLink`; unsupported images, tables, links, and HTML are
- * explicitly named rather than dropped.
+ * explicitly named rather than dropped. A long comment is drawn in portions.
  */
 export function TaskCommentBody({
   body,
@@ -30,6 +31,11 @@ export function TaskCommentBody({
   const theme = useTheme();
   const m = getMessages(locale);
   const blocks = useMemo(() => parseCommentBlocks(body), [body]);
+  const [limit, setLimit] = useState(COMMENT_PARTS);
+  const { shown, more } = useMemo(
+    () => firstParts(blocks, limit),
+    [blocks, limit]
+  );
 
   if (blocks.length === 0) {
     return (
@@ -184,7 +190,7 @@ export function TaskCommentBody({
 
   return (
     <View style={{ gap: theme.space['1.5'] }}>
-      {blocks.map((block, blockIndex) => {
+      {shown.map((block, blockIndex) => {
         const keyPrefix = `b${blockIndex}`;
         switch (block.type) {
           case 'heading':
@@ -279,6 +285,16 @@ export function TaskCommentBody({
             );
         }
       })}
+      {more ? (
+        <Button
+          testID={`task-comment-more-${commentId}`}
+          label={m.commonShowMore}
+          variant="ghost"
+          size="sm"
+          style={styles.more}
+          onPress={() => setLimit((count) => count + COMMENT_PARTS)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -295,6 +311,9 @@ const styles = StyleSheet.create({
   },
   linkPressable: {
     justifyContent: 'center',
+    alignSelf: 'flex-start',
+  },
+  more: {
     alignSelf: 'flex-start',
   },
   quote: {

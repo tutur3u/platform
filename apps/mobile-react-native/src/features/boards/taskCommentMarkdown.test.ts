@@ -81,7 +81,7 @@ test('reads headings, quotes and lists', () => {
   ]);
 });
 
-/** The same tokens as one pattern, which is only fit for short lines. */
+/** The same tokens as one pattern. */
 const TOKEN =
   /!\[[^\]]*\]\([^)\s]+\)|\[[^\]]+\]\([^)\s]+\)|`[^`\n]+`|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|<\/?[a-zA-Z][^>\n]*>/g;
 
