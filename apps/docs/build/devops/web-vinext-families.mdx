@@ -273,8 +273,11 @@ ACKs and Gateway hold before approving the job. Bind the review to the
 `sha`, `seal_run_id` and explicit comma-separated `families` input. Hold other
 writers outside this workflow through the release and reconciliation. The
 workflow serializes its own attempts and runs selected families in parallel
-within each phase. The production ref, hosted seal build head and attested
-artifacts must all match the input SHA. Preparation verifies the receipt and
+within each phase. For a `production` publish, the
+production ref, the seal run's head and the attested artifacts must all match the
+input SHA. For an independent release, the seal names the product commit as its
+source, and its workflow commit and tooling digest must match the attestation and
+the current tooling. Preparation verifies the receipt and
 each sealed family before the Cloudflare credential is exposed to the publisher.
 The credential is stored in the environment and the workflow does not mint one.
 

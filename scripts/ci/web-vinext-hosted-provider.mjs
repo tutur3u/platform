@@ -91,6 +91,7 @@ export { matchesDigest } from './web-vinext-hosted-candidate.mjs';
 
 export function cloudflareProvider({
   checkClaim,
+  assertRef = assertProductionGitRef,
   token,
   pinBranch = 'production',
   wrangler = resolve('node_modules/wrangler/bin/wrangler.js'),
@@ -420,8 +421,7 @@ export function cloudflareProvider({
       'Active deployment changed before write'
     );
     assert.deepEqual(deploymentShares(current), deploymentShares(expected));
-    if (!rollback)
-      assertProductionGitRef(target.seal.sha, undefined, pinBranch);
+    if (!rollback) assertRef(target.seal.sha, undefined, pinBranch);
     if (!rollback) checkClaim?.();
     onSending?.();
     const accepted = await request(family, 'deployments', {

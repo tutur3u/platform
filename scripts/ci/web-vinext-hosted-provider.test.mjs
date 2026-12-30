@@ -232,6 +232,66 @@ test('an upload slipped in before the candidate fails closed', () => {
   }
 });
 
+test('a lost publication claim stops the upload before any version is sent', async (t) => {
+  let claims = 0;
+  const { provider, target, upload, uploadRan } = providerFixture(t, {
+    providerOptions: {
+      checkClaim: () => {
+        claims += 1;
+        throw new Error('claim lost');
+      },
+    },
+  });
+  const before = await provider.snapshot(target);
+  await assert.rejects(upload(before), /claim lost/u);
+  assert.equal(claims, 1);
+  assert.equal(uploadRan(), false);
+});
+
+test('a moved release branch stops a traffic change before it is sent', async (t) => {
+  const refs = [];
+  const { provider, target } = providerFixture(t, {
+    providerOptions: {
+      pinBranch: 'main',
+      assertRef: (sha, _exec, branch) => {
+        refs.push([sha, branch]);
+        throw new Error('branch moved');
+      },
+    },
+  });
+  await assert.rejects(
+    provider.assign(target, deployment, { [current.id]: 100 }, 'marker', {
+      onSending: () => assert.fail('sent'),
+    }),
+    /branch moved/u
+  );
+  assert.deepEqual(refs, [[NEXT, 'main']]);
+});
+
+test('a lost claim stops a traffic change and never a rollback', async (t) => {
+  let claims = 0;
+  const { provider, target } = providerFixture(t, {
+    providerOptions: {
+      assertRef: () => {},
+      checkClaim: () => {
+        claims += 1;
+        throw new Error('claim lost');
+      },
+    },
+  });
+  const sent = [];
+  const assign = (rollback) =>
+    provider.assign(target, deployment, { [current.id]: 100 }, 'marker', {
+      rollback,
+      onSending: () => sent.push(rollback),
+    });
+  await assert.rejects(assign(false), /claim lost/u);
+  assert.deepEqual([claims, sent], [1, []]);
+  // The fixture refuses every write, so the rollback ends at its own request.
+  await assert.rejects(assign(true), (error) => error.message !== 'claim lost');
+  assert.deepEqual([claims, sent], [1, [true]]);
+});
+
 test('snapshot rejects readback settings that disagree with the latest version', async (t) => {
   const { provider, target, beforeUpload } = providerFixture(t);
   beforeUpload.set('settings', settingsFor(leftover()));

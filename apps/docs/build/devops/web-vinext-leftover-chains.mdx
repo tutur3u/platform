@@ -79,7 +79,9 @@ the family. `INTERRUPTED_PUBLISHES` in
 `scripts/ci/web-vinext-hosted-interrupted.mjs` can list that one run. The list is
 empty in normal operation, and no workflow input names or widens an entry. A
 reviewed commit adds the entry after the run has ended and after the operator
-has read the provider twice with the same result.
+has read the provider twice with the same result. For independent releases the
+entry changes the release tooling digest, so no earlier seal can be published after
+it lands. Build a fresh seal from a newer product commit for the next publish.
 
 An entry holds the family, the publish run and its seal run, the commit and
 seal digest, both version IDs, every deployment ID since the preimage, a state
@@ -147,7 +149,9 @@ Name the whole chain, bottom to top, and the seal runs used to build it.
 When `leftover_seal_run_ids` is set, every named family is checked as a
 chain, including a chain of one. The prepare step reads each listed run's
 title for its sealed sha, downloads and verifies that seal through the same
-attestation check as `seal_run_id` (the run head must equal that sha), and
+attestation check as `seal_run_id`. The run head must equal that sha, or the run
+must be the first attempt on `main` with a head that contains it and a seal that
+names it as its source. It also
 requires that sha to be an ancestor of, or equal to, the production head
 being published. An expired or non-attesting artifact, a failed comparison,
 an unreadable `created_at` or two listed seals for the same sha stop the run.

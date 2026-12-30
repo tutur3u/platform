@@ -599,10 +599,7 @@ async function main(mode, env) {
       });
       renameSync(receipt + '.next', receipt);
     };
-    const provider = cloudflareProvider({
-      checkClaim: options.independent ? () => assertClaim(env) : undefined,
-      token,
-    });
+    const provider = cloudflareProvider({ token });
     return restoreWebVersion(
       plan,
       provider,

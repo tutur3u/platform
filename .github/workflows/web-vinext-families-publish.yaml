@@ -12,11 +12,11 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: Publish the selected Web families directly from the exact main tip
+        description: Publish the selected Web families from a sealed main commit, while main may advance
         type: boolean
         default: false
       source_sha:
-        description: Full main dispatch SHA for an independent release
+        description: Full product commit on main that the seal was built from, for an independent release
         type: string
         default: ''
       sha:
