@@ -17,6 +17,8 @@ const CODE_FOLDERS = [
 const NOT_HARMLESS = [
   /^src\/features\/workspace(?:[./]|$)/iu,
   /^src\/features\/notifications\/notificationRouting(?:[./]|$)/iu,
+  // Makes an address out of a bare host name.
+  /^src\/features\/documents\/documentEditHelpers(?:[./]|$)/iu,
   /^src\/ui\/app(?:[./]|$)/iu,
   /^src\/logic\/(?:auth|workspace|shared)(?:[./]|$)/iu,
   /(?:^|\/)__mocks__\//iu,

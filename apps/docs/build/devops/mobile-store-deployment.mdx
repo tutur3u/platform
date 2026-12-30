@@ -313,8 +313,9 @@ be harmless:
 
 - In the app: screens, texts and shared parts under `src/features`, `src/ui`,
   `src/l10n`, `src/logic` and `src/preview`, pictures under `assets`, and the
-  README. Workspace screens, `notificationRouting.ts`, `src/ui/app.tsx` and the
-  `auth`, `workspace` and `shared` folders of `src/logic` are not on the list.
+  README. Workspace screens, `notificationRouting.ts`, `documentEditHelpers.ts`,
+  `src/ui/app.tsx` and the `auth`, `workspace` and `shared` folders of
+  `src/logic` are not on the list.
   Neither is any other file.
 - A harmless file, old and new, may import only `react`, `react-native`,
   `@expo/vector-icons`, `react-native-safe-area-context`, `expo-status-bar` and
@@ -331,12 +332,17 @@ be harmless:
   views, links, native modules, device settings, sharing, permissions, `uri`,
   `src`, `srcSet`, `prefetch`, `getSize` or `url(`. A file that is no test may
   not hold an address such as `https:` either, because any part that loads
-  addresses could receive it. The search reads comments as well, so it also
-  stops some changes that only mention such a word.
+  addresses could receive it. Words in comments count too. When only a comment
+  stops a change, reword the comment. A change of the word list itself always
+  needs a review, because `rn-timer/source.mjs` is on the stop list.
 - Outside the app: every file the build and the upload use stops, listed in
   `rn-timer/paths.mjs`. `outside.test.js` follows the workflows, scripts and
   imports and fails when a used file is not on that list. For `bun.lock` only
   the packages of this app count.
+
+The check protects against changes that nobody noticed. It does not protect
+against somebody who hides an address on purpose, for example by putting it
+together from pieces. The review of each pull request has to find that.
 
 The check runs from the approved commit, so a new commit cannot change the rules
 that judge it. The delivery run repeats the whole check before any new code runs
@@ -401,7 +407,8 @@ git push origin "<commit>:refs/tags/rn-store-read-<platform>-<run>-uploaded"
 git push origin "<commit>:refs/tags/rn-store-read-<platform>-<run>-absent"
 ```
 
-`<run>` is the run number in the reason. Create only one of the two tags.
+`<run>` is the run number in the reason. Create only one of the two tags. A tag
+with any other number settles nothing.
 
 ### Renew the delivery token
 

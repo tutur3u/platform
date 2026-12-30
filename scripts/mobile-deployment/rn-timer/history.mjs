@@ -241,14 +241,13 @@ async function newestTimerDelivery(github, platform) {
 const RECORD_MS = 89 * 24 * 60 * 60_000;
 const MAX_OLD_RUNS = 100;
 
-/** The newest run of a platform that a person has looked at, or 0. */
-async function newestPersonRead(github, platform) {
+/** The run numbers of a platform that a person has tagged. */
+async function personReads(github, platform) {
   const prefix = `rn-store-read-${platform}-`;
   const refs = await github.get(`git/matching-refs/tags/${prefix}`);
   stopUnless(Array.isArray(refs), 'The tags cannot be read.');
-  return Math.max(
-    0,
-    ...refs.map(({ ref }) =>
+  return new Set(
+    refs.map(({ ref }) =>
       Number(/-(\d+)-(?:uploaded|absent)$/u.exec(ref)?.[1] ?? 0)
     )
   );
@@ -256,18 +255,21 @@ async function newestPersonRead(github, platform) {
 
 /**
  * The newest start whose record has expired, read from the steps of the timer
- * runs. Those stay in the history. Run numbers only grow, so runs up to
- * `settled` need no look.
+ * runs. Those stay in the history. Run numbers only grow, so runs up to the
+ * newest delivery need no look. Neither do runs behind one that a person tagged;
+ * a tag with a number that is not in this list settles nothing.
  */
-async function expiredAttempt(github, platform, now, settled) {
+async function expiredAttempt(github, platform, now, delivery) {
+  const reads = await personReads(github, platform);
   let read = 0;
   for await (const run of runsBefore(github, TIMER_FILE, 'schedule')) {
     const time = Date.parse(run.created_at);
     stopUnless(Number.isFinite(time), `Run ${run.id} has no readable time.`);
-    if (run.id <= settled) return null;
+    if (run.id <= delivery) return null;
     if (run.head_branch !== 'main' || now - time < RECORD_MS) continue;
     // The timer was off.
     if (run.conclusion === 'skipped') continue;
+    if (reads.has(run.id)) return null;
     stopUnless(
       ++read <= MAX_OLD_RUNS,
       `The last start for ${platform} is too old to be found. A person must look at run ${run.id} first.`
@@ -309,12 +311,7 @@ export async function requireSettledAttempts(
   const [recorded] = await attemptsFor(github, platform, repositoryId);
   const last =
     recorded ??
-    (await expiredAttempt(
-      github,
-      platform,
-      now,
-      Math.max(delivery?.id ?? 0, await newestPersonRead(github, platform))
-    ));
+    (await expiredAttempt(github, platform, now, delivery?.id ?? 0));
   if (!last) return;
   if (last.time >= periodOf(now).start)
     throw new Stop(`This period already has a start for ${platform}.`, {

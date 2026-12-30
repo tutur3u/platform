@@ -355,6 +355,19 @@ test('a start without a delivery stays open after its record is gone', async (t)
   await decide(context());
   job.steps[0].conclusion = 'failure';
   await stops(decide(context()), new RegExp(`run ${id}, did not`, 'u'));
+  // A tag settles only the run it names: not with a digit too many, not for a
+  // run that is not listed, that was off or that has another platform.
+  const off = github.runs.find(({ path }) => path === TIMER_FILE);
+  assert(off.id > id);
+  for (const name of [
+    `android-${id}0`,
+    `android-${id + 1}`,
+    `android-${off.id}`,
+    `ios-${id}`,
+  ]) {
+    github.tags = [{ name: `rn-store-read-${name}-absent`, sha: repo.start }];
+    await stops(decide(context()), new RegExp(`run ${id}, did not`, 'u'));
+  }
   github.tags = [
     { name: `rn-store-read-android-${id}-absent`, sha: repo.start },
   ];

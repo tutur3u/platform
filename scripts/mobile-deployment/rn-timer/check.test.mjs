@@ -9,7 +9,7 @@ import {
 } from './check.mjs';
 import { APP, approvalFile } from './facts.mjs';
 import { harmlessKind } from './paths.mjs';
-import { importReasons, readImports } from './source.mjs';
+import { importReasons, readImports, wordReasons } from './source.mjs';
 import {
   CHECK,
   createRepository,
@@ -168,6 +168,14 @@ test('stops: a screen that takes a connected neighbour', (t) => {
 const native = (names, use) =>
   `import { ${names} } from 'react-native';\n${use}\n`;
 const single = {
+  'its text names sign-in': [native('View', 'const a = signIn;')],
+  'its text names authentication': [native('View', 'const a = auth;')],
+  'its text names a sign-in secret': [native('View', 'const a = password;')],
+  'its text names a sign-in token': [native('View', 'const a = accessToken;')],
+  'its text names session': [native('View', 'const a = session;')],
+  'its text names secure storage': [native('View', 'const a = keychain;')],
+  'its text names the request layer': [native('View', 'const a = supabase;')],
+  'its text names a direct network call': [native('View', "fetch('/a');")],
   'its text names src': [
     native('View', '<View src={name} />'),
     native('View', '<View src/**/={name} />'),
@@ -201,6 +209,9 @@ const single = {
   'its text names hidden access': [
     native('View', "const a = globalThis['a'];"),
     native('View', "const a = eval('a');"),
+    native('View', "const a = self['a'];"),
+    native('View', 'const a = self'),
+    native('View', 'const a = self as unknown;'),
     native('View', "const a = part.constructor('a');"),
   ],
   'it uses Animated in an unlisted way': [
@@ -264,6 +275,11 @@ test('stops: every part of React Native that is not listed', () => {
   assert.deepEqual(reasons('Animated'), []);
 });
 
+test('passes: self as a part of a word or of a text', () => {
+  for (const text of ['selfUserId', "'u-self'", "'self-hosted'", "'self view'"])
+    assert.deepEqual(wordReasons(SCREEN, `const a = ${text};`), [], text);
+});
+
 test('passes: listed animations', () => {
   assert.deepEqual(
     importReasons(
@@ -290,12 +306,15 @@ test('a connection stops however many files away it is', (t) => {
   for (const [from, reason] of [
     ['../workspace/Switcher', /Switcher\.tsx: it is not on the harmless/u],
     ['../../ui/app', /app\.tsx: it is not on the harmless/u],
+    ['../documents/documentEditHelpers', /Helpers\.ts: it is not on the/u],
   ])
     assert.throws(
       judge(t, change, {
         before: {
           ...before,
           [`${APP}src/features/workspace/Switcher.tsx`]: 'export {};\n',
+          [`${APP}src/features/documents/documentEditHelpers.ts`]:
+            'export {};\n',
           [`${near}Row.tsx`]: `import { a } from '${from}';\n`,
         },
       }),
@@ -309,6 +328,29 @@ test('a connection stops however many files away it is', (t) => {
         [`${near}Row.tsx`]: `import { Image } from 'react-native';\nimport { Panel } from './Panel';\n`,
       },
     })
+  );
+});
+
+test('stops: a screen that takes a test, or a part that takes other data', (t) => {
+  const near = `${APP}src/features/finance/`;
+  const change = code(`import { Panel } from './Panel';`);
+  const part = (from) => ({
+    [`${near}Panel.tsx`]: `import values from '../../../../../${from}';\n`,
+  });
+  const colours = part('packages/ui/src/sorbet-tokens.json');
+  assert.doesNotThrow(judge(t, change, { before: colours }));
+  for (const from of ['packages/ui/src/other.json', 'metro.config.js'])
+    assert.throws(
+      judge(t, change, { before: part(from) }),
+      /it loads .*Panel\.tsx: it imports .* from outside the app/u
+    );
+  // Only a loaded part may use that data; a changed one may not.
+  assert.throws(judge(t, colours), /from outside the app/u);
+  assert.throws(
+    judge(t, code(`import { a } from './Panel.test';`), {
+      before: { [`${near}Panel.test.tsx`]: 'export const a = 1;\n' },
+    }),
+    /it imports the test file .*Panel\.test\.tsx/u
   );
 });
 
@@ -497,6 +539,7 @@ test('the harmless list holds screens, texts and pictures only', () => {
     'src/features/workspace/A.tsx',
     'src/features/Workspace/A.tsx',
     'src/features/notifications/notificationRouting.ts',
+    'src/features/documents/documentEditHelpers.ts',
     'src/ui/app.tsx',
     'src/ui/app/index.tsx',
     'src/logic/auth/a.ts',

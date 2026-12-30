@@ -1,8 +1,9 @@
 // Reads the text of a harmless file and lists why it may not ship without an
 // approval. Two nets: which files it may load, and which words it may hold.
 //
-// Both read the raw text, comments and strings included. An unusual spelling
-// stops the timer; it never passes as unknown.
+// Both read the raw text, comments and strings included, and stop on the unusual
+// spellings they know. This finds changes that nobody noticed. It does not hold
+// against somebody who hides an address on purpose, for example in pieces.
 import { APP } from './facts.mjs';
 import {
   harmlessKind,
@@ -281,7 +282,7 @@ const WORDS = [
   [ADDRESS, /https?\s*:|:\/\//iu],
   [
     'hidden access',
-    /\beval\b|\bFunction\s*\(|\bglobalThis\b|(?<![\w-])global(?=\s*(?:[.[?;,)=}]|as\b))|\bwindow\s*[.[]|\b__[rd]\b|_\$\$_|\bconstructor\s*[.[(]/u,
+    /\beval\b|\bFunction\s*\(|\bglobalThis\b|(?<![\w-])global(?=\s*(?:[.[?;,)=}]|as\b))|(?<![\w-])self(?![\w-]|[ \t]+(?!as\b|satisfies\b|in\b|instanceof\b)[a-z])|\bwindow\s*[.[]|\b__[rd]\b|_\$\$_|\bconstructor\s*[.[(]/u,
   ],
 ];
 
