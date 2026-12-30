@@ -1,8 +1,8 @@
 // Synthetic fixtures only. No real people or accounts.
-import { act, fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import React, { useEffect, useState } from 'react';
 import { BackHandler, Text } from 'react-native';
-import { beginsBackSwipe } from '../src/connected/shell/BackSwipe';
+import { BackSwipe, beginsBackSwipe } from '../src/connected/shell/BackSwipe';
 import { backSteps, goBack } from '../src/connected/shell/backSteps';
 import {
   type ConnectedFeature,
@@ -11,6 +11,7 @@ import {
 } from '../src/connected/shell/features';
 import { authorized } from '../src/data/authorized';
 import type { WorkspaceAccess } from '../src/data/workspace-access';
+import { Modal } from '../src/ui';
 import { FakeAuth, json, renderApp, twoWorkspaces } from './fakes';
 
 const email = 'p@example.test';
@@ -211,6 +212,43 @@ test('only a sideways movement from the left edge is a swipe back', () => {
   expect(beginsBackSwipe({ moveX: 40, dx: 30, dy: 25 })).toBe(false);
   expect(beginsBackSwipe({ moveX: 15, dx: 5, dy: 0 })).toBe(false);
 });
+
+test.each([
+  [false, true],
+  [true, false],
+])(
+  'an open sheet (%s) leaves the swipe to the page (%s)',
+  async (sheet, taken) => {
+    await render(
+      <BackSwipe enabled>
+        <Modal visible={sheet} />
+      </BackSwipe>
+    );
+    const touch = {
+      touchActive: true,
+      startPageX: 5,
+      previousPageX: 5,
+      currentPageX: 45,
+      startPageY: 100,
+      previousPageY: 100,
+      currentPageY: 100,
+      startTimeStamp: 1,
+      previousTimeStamp: 1,
+      currentTimeStamp: 2,
+    };
+    const touchHistory = {
+      touchBank: [touch],
+      numberActiveTouches: 1,
+      indexOfSingleActiveTouch: 0,
+      mostRecentTimeStamp: 2,
+    };
+    const { onMoveShouldSetResponderCapture: asks } =
+      screen.getByTestId('backSwipe').props;
+    expect(asks({ touchHistory, nativeEvent: { touches: [touch] } })).toBe(
+      taken
+    );
+  }
+);
 
 test('a page that lets Back pass leaves the step to the one below', () => {
   const below = jest.fn(() => true);

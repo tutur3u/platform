@@ -1,6 +1,5 @@
 import React, { useSyncExternalStore } from 'react';
 import {
-  Modal,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
@@ -14,7 +13,7 @@ import {
   turnstilePage,
 } from '../auth/turnstile-page';
 import { getMessages, type Locale } from '../l10n';
-import { Button, Text, useTheme } from '../ui';
+import { Button, Modal, Text, useTheme } from '../ui';
 
 interface HostProps {
   readonly challenge: TurnstileChallenge;
