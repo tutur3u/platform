@@ -153,35 +153,59 @@ describe('Markdown source helpers built on the scanners', () => {
     expect(safeWikiRenderHref('/en/ws/wiki/page', ['///'])).toBeNull();
   });
 
-  it('stays linear on pathological input', () => {
-    const size = 200_000;
-    const inputs = [
-      '<'.repeat(size),
-      '!['.repeat(size / 2),
-      '['.repeat(size),
-      '[a]'.repeat(size / 3),
-      '[a]('.repeat(size / 4),
-      '[[a|'.repeat(size / 4),
-      '[[a#'.repeat(size / 4),
-      '[[a|]x'.repeat(size / 6),
-      `# ${' '.repeat(size)} a`,
-      `# a${' '.repeat(size)}x`,
-      `\`\`\`${'`'.repeat(size)} `,
-      `${' '.repeat(size)}#`,
-      `${'-'.repeat(size)}a`,
-      `${'/'.repeat(size)}a`,
-      `- ${' '.repeat(size)}[x${' '.repeat(size)}`,
-    ];
-    const started = performance.now();
-    for (const input of inputs) {
-      headingText(input);
-      extractWikiHeadings(input);
-      markdownToPlainText(input);
-      slugifyWikiSegment(input);
-      stripAtxClosingSequence(input);
-      safeWikiRenderHref(`/x${input}`, [input]);
-    }
-    // Linear work here takes milliseconds; the old patterns took minutes.
-    expect(performance.now() - started).toBeLessThan(2_000);
+  const inputs = (size: number) => [
+    '<'.repeat(size),
+    '!['.repeat(size / 2),
+    '['.repeat(size),
+    '[a]'.repeat(size / 3),
+    '[a]('.repeat(size / 4),
+    '[[a|'.repeat(size / 4),
+    '[[a#'.repeat(size / 4),
+    '[[a|]x'.repeat(size / 6),
+    `# ${' '.repeat(size)}\u2028a`,
+    `# a${' '.repeat(size)}x`,
+    `\`\`\`${'`'.repeat(size)}\u2028`,
+    `${' '.repeat(size)}#`,
+    `${'-'.repeat(size)}a`,
+    `${'/'.repeat(size)}a`,
+    `- ${' '.repeat(size)}[x${' '.repeat(size)}`,
+  ];
+
+  const small = inputs(25_000);
+  inputs(200_000).forEach((large, index) => {
+    it(`stays linear on pathological input ${index + 1}`, () => {
+      // CPU time of this thread in microseconds, without waits on a busy
+      // runner. Linux may advance it only in whole milliseconds.
+      const measure = (input: string, times: number) => {
+        const start = process.threadCpuUsage();
+        for (let run = 0; run < times; run += 1) {
+          headingText(input);
+          extractWikiHeadings(input);
+          markdownToPlainText(input);
+          slugifyWikiSegment(input);
+          stripAtxClosingSequence(input);
+          safeWikiRenderHref(`/x${input}`, [input]);
+        }
+        const { user, system } = process.threadCpuUsage(start);
+        return user + system;
+      };
+
+      // Warm the small input, then repeat until a batch outlasts the clock step.
+      const baseline = small[index]!;
+      measure(baseline, 8);
+      let times = 1;
+      while (measure(large, times) < 20_000) times *= 2;
+
+      // Both batches scan the same number of characters, so linear work costs
+      // about 1x and quadratic work about 8x. The median drops one noisy pair.
+      // Limit of this check: it can miss quadratic work that adds less than
+      // about six times the linear cost at the large size.
+      const ratios = [];
+      for (let round = 0; round < 3; round += 1) {
+        ratios.push(measure(large, times) / measure(baseline, times * 8));
+      }
+      ratios.sort((a, b) => a - b);
+      expect(ratios[1]).toBeLessThan(4);
+    });
   });
 });
