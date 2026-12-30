@@ -7,7 +7,9 @@ import { openWindow, requestTimeout } from './serving-workers-deadline.mjs';
 // Use the browser's public route, even when build-info uses a direct origin.
 export const assetBases = new Map([
   ...[
+    'admin',
     'contacts',
+    'learn',
     'roadmap',
     'lms',
     'teach',
@@ -22,7 +24,9 @@ export const assetBases = new Map([
   ].map((app) => [app, 'https://tuturuuu.com/' + app]),
   ['docs-app', 'https://tuturuuu.com/docs'],
   ['marketing', 'https://tuturuuu.com'],
+  ['rewise', 'https://rewise.tuturuuu.com'],
   ['shortener', 'https://ttr.gg'],
+  ['track', 'https://track.tuturuuu.com'],
   ['workspace', 'https://workspace.tuturuuu.com'],
   ['inventory', 'https://inventory.tuturuuu.com'],
   ['pay', 'https://pay.tuturuuu.com'],
