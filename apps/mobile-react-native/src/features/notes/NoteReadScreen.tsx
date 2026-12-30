@@ -2,6 +2,7 @@ import React from 'react';
 import { FlatList, View } from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
 import {
+  Banner,
   EmptyState,
   Screen,
   ScreenStateGate,
@@ -23,7 +24,10 @@ export interface NoteReadScreenProps {
   readonly status: ScreenStatus;
   readonly offline?: boolean;
   readonly errorBanner?: string | null;
+  readonly errorTitle?: string;
   readonly errorDescription?: string;
+  /** What went wrong with the note on the screen. */
+  readonly problem?: string | null;
   readonly locale?: Locale;
   readonly title: string;
   readonly updatedLabel: string;
@@ -40,7 +44,9 @@ export function NoteReadScreen({
   status,
   offline = false,
   errorBanner,
+  errorTitle,
   errorDescription,
+  problem,
   locale = 'en',
   title,
   updatedLabel,
@@ -71,7 +77,7 @@ export function NoteReadScreen({
         labels={{
           loading: m.commonLoading,
           emptyTitle: m.notesEmpty,
-          errorTitle: m.notesLoadError,
+          errorTitle: errorTitle ?? m.notesLoadError,
           errorDescription,
           retryLabel: m.commonRetry,
           offlineTitle: m.screenOfflineTitle,
@@ -80,6 +86,16 @@ export function NoteReadScreen({
           noPermissionDescription: m.screenNoPermissionDescription,
         }}
       >
+        {problem ? (
+          <View
+            style={{
+              paddingHorizontal: theme.mobile.gutter,
+              paddingTop: theme.space['3'],
+            }}
+          >
+            <Banner tone="error" title={problem} />
+          </View>
+        ) : null}
         <FlatList
           testID="note-read-blocks"
           data={blocks}

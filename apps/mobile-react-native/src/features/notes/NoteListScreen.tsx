@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
 import {
+  EmptyState,
   IconButton,
   matchesSearchQuery,
   normalizeSearchText,
@@ -116,9 +117,10 @@ export function NoteListScreen({
     m.notesYesterday,
   ]);
 
-  const effectiveStatus: ScreenStatus =
-    status === 'ready' && filtered.length === 0 ? 'empty' : status;
+  const isEmpty = filtered.length === 0;
 
+  const canStart =
+    onCreateNote !== undefined && !normalizedQuery && activeTab === 'inbox';
   const emptyTitle = normalizedQuery
     ? m.commonNoSearchResults
     : activeTab === 'archive'
@@ -165,20 +167,15 @@ export function NoteListScreen({
       </View>
 
       <ScreenStateGate
-        status={effectiveStatus}
+        // Offline nobody knows whether there is nothing.
+        status={status === 'ready' && isEmpty && offline ? 'empty' : status}
         offline={offline}
         hasSavedContent={notes.length > 0}
         errorBanner={errorBanner}
-        emptyIcon="document-text-outline"
         onRetry={onRetry}
-        onEmptyAction={
-          !normalizedQuery && activeTab === 'inbox' ? onCreateNote : undefined
-        }
         labels={{
           loading: m.commonLoading,
           emptyTitle,
-          emptyActionLabel:
-            !normalizedQuery && activeTab === 'inbox' ? m.notesNew : undefined,
           errorTitle: m.notesLoadError,
           errorDescription,
           retryLabel: m.commonRetry,
@@ -189,6 +186,7 @@ export function NoteListScreen({
         }}
       >
         <SectionList<NoteSummary, NoteSection>
+          testID="notes-list"
           sections={sections}
           keyExtractor={(item) => item.id}
           stickySectionHeadersEnabled={false}
@@ -196,9 +194,23 @@ export function NoteListScreen({
           onRefresh={onRefresh}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{
+            flexGrow: 1,
             paddingHorizontal: theme.mobile.gutter,
             paddingBottom: theme.space['8'],
           }}
+          ListEmptyComponent={
+            // After a failed load nobody knows whether there is nothing.
+            errorBanner && !normalizedQuery ? null : (
+              <EmptyState
+                icon="document-text-outline"
+                tone="blue"
+                title={emptyTitle}
+                actionLabel={canStart ? m.notesNew : undefined}
+                onAction={canStart ? onCreateNote : undefined}
+                style={styles.empty}
+              />
+            )
+          }
           renderSectionHeader={({ section }) => (
             <View
               style={{
@@ -218,7 +230,11 @@ export function NoteListScreen({
             return (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={displayTitle}
+                accessibilityLabel={
+                  item.locked || !item.title.trim()
+                    ? `${displayTitle}, ${item.updatedLabel}`
+                    : displayTitle
+                }
                 onPress={() => onSelectNote(item)}
                 style={({ pressed }) => [
                   styles.card,
@@ -267,6 +283,10 @@ export function NoteListScreen({
 const styles = StyleSheet.create({
   flex: {
     flex: 1,
+  },
+  empty: {
+    flex: 1,
+    justifyContent: 'center',
   },
   card: {
     borderWidth: 1,

@@ -22,6 +22,10 @@ const page = (server: NotesServer, locale: Locale = 'en') => (
 );
 
 const press = (words: string) => fireEvent.press(screen.getByText(words));
+const pull = (id: string) =>
+  act(async () => {
+    screen.getByTestId(id).props.refreshControl.props.onRefresh();
+  });
 const search = (words: string) =>
   fireEvent.changeText(screen.getByTestId('notes-search'), words);
 
@@ -115,6 +119,12 @@ test('opens a link, and says when that fails', async () => {
   openURL.mockRejectedValue(new Error('no browser'));
   await press('Page');
   expect(await screen.findByText("This link couldn't be opened.")).toBeTruthy();
+  expect(screen.queryByText('Retry')).toBeNull();
+  // Neither hides the other.
+  server.rule = () => json({}, 503);
+  await pull('note-read-blocks');
+  expect(await screen.findByText('Retry')).toBeTruthy();
+  expect(screen.getByText("This link couldn't be opened.")).toBeTruthy();
   openURL.mockRestore();
 });
 
@@ -158,13 +168,10 @@ test('a note that was deleted elsewhere says so', async () => {
   await render(page(server));
   await fireEvent.press(await screen.findByText('Note a'));
   server.rows = [];
-  await act(async () => {
-    screen
-      .getByTestId('note-read-blocks')
-      .props.refreshControl.props.onRefresh();
-  });
+  await pull('note-read-blocks');
   expect(await screen.findByText('This note was deleted.')).toBeTruthy();
   expect(screen.queryByText('Text of a')).toBeNull();
+  expect(screen.queryByText(/Could not load/)).toBeNull();
 });
 
 test('reads all notes again only when that is worth it', async () => {
@@ -206,6 +213,43 @@ test('a failed load offers to try again and is not an empty list', async () => {
   server.rule = null;
   await press('Retry');
   expect(await screen.findByText('Note a')).toBeTruthy();
+});
+
+test('a failed load over an empty list does not say that it is empty', async () => {
+  const server = new NotesServer();
+  await render(page(server));
+  await screen.findByText(/^No notes yet/);
+  server.rule = () => json({}, 503);
+  await pull('notes-list');
+  expect(await screen.findByText(/not available right now/)).toBeTruthy();
+  expect(screen.queryByText(/^No notes yet/)).toBeNull();
+  server.rule = null;
+  await press('Retry');
+  expect(await screen.findByText(/^No notes yet/)).toBeTruthy();
+});
+
+test("never shows or finds another note's title", async () => {
+  const server = new NotesServer();
+  const mention = node('mention', [], {
+    displayName: 'Its title',
+    entityType: 'note',
+  });
+  server.note('a', {
+    content: doc(node('paragraph', [text('See '), mention])),
+  });
+  await render(page(server));
+  expect(await screen.findByText('See Linked note')).toBeTruthy();
+  await search('its title');
+  expect(screen.queryByText('Note a')).toBeNull();
+});
+
+test('tells notes without a title apart', async () => {
+  const server = new NotesServer();
+  server.note('a', { title: '' });
+  await render(page(server));
+  expect(
+    await screen.findByLabelText('Untitled note, Jun 10, 2026')
+  ).toBeTruthy();
 });
 
 test('each other state has its own words', async () => {

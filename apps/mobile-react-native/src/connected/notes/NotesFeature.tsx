@@ -102,8 +102,11 @@ export function NotesFeature({
         {...shared}
         // A note that is not in the list any more was deleted elsewhere.
         status={open ? 'ready' : 'error'}
-        errorBanner={linkFailed ? m.noteLinkFailed : banner}
-        errorDescription={m.noteGone}
+        offline={shared.offline && open !== null}
+        onRetry={open ? refresh : undefined}
+        errorBanner={banner}
+        errorTitle={m.noteGone}
+        problem={linkFailed ? m.noteLinkFailed : null}
         title={open?.title ?? m.notesTitle}
         updatedLabel={open ? changedLabel(open, clock(), locale) : ''}
         reading={reading}
