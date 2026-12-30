@@ -71,6 +71,23 @@ test('changes the name, and asks before typed text is lost', async () => {
   expect(screen.getByText('Rob')).toBeOnTheScreen();
 });
 
+test('says which name was not saved when the other one was', async () => {
+  const server = await open('openProfile');
+  await fireEvent.changeText(screen.getByTestId('profile-displayName'), 'Rob');
+  await fireEvent.changeText(screen.getByTestId('profile-fullName'), 'Rob E');
+  server.rule = (request, next) =>
+    request.path.endsWith('/full-name') ? json({}, 403) : next();
+  await press('profile-save');
+  expect(await screen.findByText(/^Full name: Not saved\./)).toBeOnTheScreen();
+  expect(server.profile.display_name).toBe('Rob');
+  expect(screen.getByTestId('profile-fullName').props.value).toBe('Rob E');
+
+  // Nothing else was saved this time, but it is the only one left.
+  await press('profile-save');
+  expect(await screen.findByText(/^Not saved\./)).toBeOnTheScreen();
+  expect(server.changes).toHaveLength(3);
+});
+
 test('a profile that cannot be read can be tried again', async () => {
   const server = await open('openProfile');
   await back();

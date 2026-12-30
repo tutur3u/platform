@@ -138,7 +138,7 @@ test('saves the names that changed, and says when the server takes the next', as
       : next();
   expect(
     await settings.saveNames({ displayName: 'Rob', fullName: 'Rob Example' })
-  ).toEqual({ failure: 'rateLimited', retryAfter: 90 });
+  ).toEqual({ failure: 'rateLimited', retryAfter: 90, name: 'fullName' });
   expect(server.changes).toEqual([
     { path: '/api/v1/users/me/profile', body: { display_name: 'Rob' } },
     { path: '/api/v1/users/me/full-name', body: { full_name: 'Rob Example' } },

@@ -74,8 +74,12 @@ export function ProfilePage({
   const save = async () => {
     setProblem(null);
     const failed = await onSave(changes);
-    if (failed) setProblem(accountChangeProblem(failed, locale));
-    else onClose();
+    if (!failed) {
+      onClose();
+      return;
+    }
+    const text = accountChangeProblem(failed, locale);
+    setProblem(failed.name ? `${texts[failed.name].label}: ${text}` : text);
   };
 
   const texts = {

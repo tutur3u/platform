@@ -30,6 +30,8 @@ export interface SaveProblem {
   readonly failure: RequestFailure;
   /** Seconds until the server takes it, when it said so. */
   readonly retryAfter: number | null;
+  /** The name that was not saved, when another one was. */
+  readonly name?: keyof ProfileNames;
 }
 
 export interface AccountSettingsOptions {
@@ -42,6 +44,8 @@ export interface AccountSettingsOptions {
 }
 
 type Part = 'dates' | 'profile';
+
+const nameOrder = ['displayName', 'fullName'] as const;
 
 const unread = { load: 'loading', failure: null, value: null } as const;
 
@@ -85,12 +89,13 @@ export class AccountSettingsController extends Store<AccountSettingsState> {
    * Saves the given names that differ from what the server holds, one after the
    * other. A name that was saved stays saved when the next one is refused.
    */
-  readonly saveNames = (
+  readonly saveNames = async (
     names: Partial<ProfileNames>
-  ): Promise<SaveProblem | null> =>
-    this.save(async () => {
+  ): Promise<SaveProblem | null> => {
+    const saved = new Set<keyof ProfileNames>();
+    const problem = await this.save(async () => {
       const { api, signal } = this.options;
-      for (const name of ['displayName', 'fullName'] as const) {
+      for (const name of nameOrder) {
         const wanted = names[name];
         const { value } = this.getSnapshot().profile;
         if (!value || wanted === undefined || value[name] === wanted) continue;
@@ -105,8 +110,15 @@ export class AccountSettingsController extends Store<AccountSettingsState> {
           );
         }
         this.confirm('profile', now);
+        saved.add(name);
       }
     });
+    if (!problem || saved.size === 0) return problem;
+    const name = nameOrder.find(
+      (item) => names[item] !== undefined && !saved.has(item)
+    );
+    return { ...problem, name };
+  };
 
   /** What the server holds, if a change without an answer did arrive. */
   private async afterLostAnswer<T extends object>(
