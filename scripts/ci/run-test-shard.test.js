@@ -179,6 +179,32 @@ test('durations come from the start of the tests to the end of the task', () => 
     ]
   );
   assert.equal(readLog(log('00:00:20', '23:59:50')).get('@test/app'), 30);
+  // Jest and node:test print the length of the run instead of its start.
+  const time = '2026-01-01T10:00:00.1234567Z ';
+  assert.deepEqual(
+    [
+      ...readLog(
+        [
+          time + '##[group]@test/jest:test',
+          time + 'Time:        200.934 s, estimated 210 s',
+          time + '##[endgroup]',
+          time + 'Time:        5 s',
+          time + '##[group]@test/node:test',
+          time + '\u2139 duration_ms 6659.537164',
+          time + '##[endgroup]',
+          time + '##[group]@test/both:test',
+          time + '\u2139 duration_ms 160.5',
+          time + '   Start at  09:58:27',
+          time + '##[endgroup]',
+        ].join('\n')
+      ),
+    ],
+    [
+      ['@test/jest', 201],
+      ['@test/node', 7],
+      ['@test/both', 93],
+    ]
+  );
   assert.deepEqual(
     durations(
       [
