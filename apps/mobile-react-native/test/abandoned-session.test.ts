@@ -139,6 +139,7 @@ test.each([
 test('a sign-in that nobody stopped ends no session', async () => {
   const t = setup();
   expect(await signIn(t, 'provider')).toEqual({ status: 'ok' });
+  t.session.access_token = jwt({ sub: 'user-1', session_id: 's-2' });
   expect(await signIn(t, 'password')).toEqual({ status: 'ok' });
   expect(t.revoked).toEqual([]);
 });
