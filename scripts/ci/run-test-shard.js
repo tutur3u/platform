@@ -37,6 +37,10 @@ const reuse =
   coverage && process.env.UNIT_TEST_REUSE
     ? require('./unit-test-shard.js').prepare({ root, shard, env: process.env })
     : undefined;
+if (shard.unmeasured?.length && Number(index) === 0)
+  console.log(
+    `::warning title=Long test suites without a stored time::${shard.unmeasured.join(', ')}. Shards may be uneven. Run scripts/ci/update-test-shard-durations.js with the job logs of recent main runs.`
+  );
 if (mode !== '--plan') {
   // Lanes write to one log. Print each grouped task as a whole, so that two
   // finished tasks do not mix. Turbo prints a failed task without a group, so

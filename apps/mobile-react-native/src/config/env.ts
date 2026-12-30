@@ -10,6 +10,12 @@ export type Env = {
   turnstileBaseUrl: string;
   /** Origin of the Tasks app, which owns `/api/v1/users/me/tasks`. */
   tasksBaseUrl: string;
+  /**
+   * Google's public OAuth client IDs. Empty outside the store app, which then
+   * offers no Google sign-in.
+   */
+  googleIosClientId: string;
+  googleWebClientId: string;
 };
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -34,6 +40,8 @@ export function readEnv(
     tasksBaseUrl:
       text(extra?.tasksBaseUrl) ||
       (isRelease ? 'https://tasks.tuturuuu.com' : 'http://127.0.0.1:7809'),
+    googleIosClientId: text(extra?.googleIosClientId),
+    googleWebClientId: text(extra?.googleWebClientId),
   };
 }
 

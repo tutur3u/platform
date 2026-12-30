@@ -33,9 +33,14 @@ export interface SessionBackend {
   onSessionChange(listener: (session: AuthSession | null) => void): void;
   /**
    * Ends any earlier session, then opens the one from a platform refresh token.
-   * Rejects, signed out, if the result is not `userId`'s session.
+   * Rejects, signed out, if the result is not `userId`'s session or `wanted`
+   * says that nobody waits for it any more.
    */
-  hydrate(refreshToken: string, userId: string): Promise<void>;
+  hydrate(
+    refreshToken: string,
+    userId: string,
+    wanted?: () => boolean
+  ): Promise<void>;
   /**
    * The current access token, refreshed when expired; null once the session
    * can't be refreshed. Throws OfflineError, keeping the session, if the
@@ -70,6 +75,8 @@ export class SupabaseSessionBackend implements SessionBackend {
   private ending: Promise<boolean> | null = null;
   /** While a new session is not yet known to be the right account's. */
   private opening = false;
+  /** The last `hydrate`, so that two never use the client's storage at once. */
+  private hydrating: Promise<void> = Promise.resolve();
   private readonly listeners = new Set<(s: AuthSession | null) => void>();
 
   constructor(
@@ -99,16 +106,40 @@ export class SupabaseSessionBackend implements SessionBackend {
     this.listeners.add(listener);
   }
 
-  async hydrate(refreshToken: string, userId: string): Promise<void> {
+  hydrate(
+    refreshToken: string,
+    userId: string,
+    wanted: () => boolean = () => true
+  ): Promise<void> {
+    const opened = this.hydrating.then(() =>
+      this.openSession(refreshToken, userId, wanted)
+    );
+    this.hydrating = opened.catch(() => undefined);
+    return opened;
+  }
+
+  private async openSession(
+    refreshToken: string,
+    userId: string,
+    wanted: () => boolean
+  ): Promise<void> {
+    if (!wanted()) throw new Error('The sign-in was stopped');
     // Signing out waits for a renewal of the earlier session. A sign-out still
     // in progress would remove the new one.
     if (this.session || this.ending) await this.signOut().catch(() => false);
     this.opening = true;
     try {
-      const session = await this.exchange(refreshToken);
-      if (session?.user.id !== userId) {
+      const session = await this.exchange(refreshToken, wanted);
+      const stopped = !wanted();
+      if (stopped || session?.user.id !== userId) {
+        // A sign-out that began before the exchange has not seen its session.
+        await this.ending?.catch(() => false);
         await this.signOut().catch(() => false);
-        throw new Error('The session belongs to another account');
+        throw new Error(
+          stopped
+            ? 'The sign-in was stopped'
+            : 'The session belongs to another account'
+        );
       }
       this.set(session);
     } finally {
@@ -116,12 +147,14 @@ export class SupabaseSessionBackend implements SessionBackend {
     }
   }
 
-  private async exchange(refreshToken: string) {
+  private async exchange(refreshToken: string, wanted: () => boolean) {
     const refresh = () =>
       this.auth.refreshSession({ refresh_token: refreshToken });
     let { data, error } = await refresh();
     // The answer to the earlier session's renewal, dropped by its sign-out.
-    if (isAuthRefreshDiscardedError(error)) ({ data, error } = await refresh());
+    if (isAuthRefreshDiscardedError(error) && wanted()) {
+      ({ data, error } = await refresh());
+    }
     if (error) throw error;
     return data.session;
   }

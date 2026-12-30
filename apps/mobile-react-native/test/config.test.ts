@@ -1,4 +1,7 @@
 import type { ExpoConfig } from 'expo/config';
+import identity from '../distribution/identity.json';
+
+const google = identity.flavors.production.googleClientIds;
 
 const variables = [
   'APP_VARIANT',
@@ -53,7 +56,25 @@ test('builds the store app with the version and servers it is given', () => {
     apiBaseUrl: 'https://api.example',
     turnstileSiteKey: 'site',
     turnstileBaseUrl: 'https://turnstile.example',
+    googleIosClientId: google.ios,
+    googleWebClientId: google.web,
   });
+});
+
+test('only the store app gets Google and Apple sign-in', () => {
+  const store = load({ APP_VARIANT: 'production', MOBILE_BUILD_NAME: '1.0.0' });
+  expect(store.ios).toMatchObject({
+    usesAppleSignIn: true,
+    scheme: 'com.googleusercontent.apps.' + google.ios.split('.')[0],
+  });
+  // Android's Google sign-in returns inside the app.
+  expect(store.scheme).toBe('com.tuturuuu.app.mobile');
+  expect(store.android).not.toHaveProperty('scheme');
+
+  const sample = load({});
+  expect(sample.ios).not.toHaveProperty('usesAppleSignIn');
+  expect(sample.ios).not.toHaveProperty('scheme');
+  expect(JSON.stringify(sample)).not.toContain('googleusercontent');
 });
 
 test('embeds the optional tasks server only when it is given', () => {

@@ -1,5 +1,6 @@
 import type { ExpoConfig } from 'expo/config';
 import identity from './distribution/identity.json';
+import { googleScheme } from './distribution/provider-sign-in.js';
 import { version as packageVersion } from './package.json';
 
 type Flavor = keyof typeof identity.flavors;
@@ -14,6 +15,9 @@ if (!Object.hasOwn(identity.flavors, flavor)) {
 }
 const { suffix, displayName } = identity.flavors[flavor];
 const applicationId = `${identity.baseId}${suffix}`;
+// Only the store app signs in. The test app shows sample data.
+const google =
+  flavor === 'production' ? identity.flavors.production.googleClientIds : null;
 
 // Both stores refuse a number they have seen, so release builds pass their own.
 const buildNumber = process.env.MOBILE_BUILD_NUMBER || '1';
@@ -44,6 +48,10 @@ const config: ExpoConfig = {
     bundleIdentifier: applicationId,
     buildNumber,
     supportsTablet: true,
+    ...(google && {
+      usesAppleSignIn: true,
+      scheme: googleScheme(google.ios),
+    }),
     infoPlist: { CFBundleAllowMixedLocalizations: true },
     config: { usesNonExemptEncryption: false },
   },
@@ -91,6 +99,10 @@ const config: ExpoConfig = {
     // The app has its own default for this one.
     ...(process.env.TASKS_BASE_URL && {
       tasksBaseUrl: process.env.TASKS_BASE_URL,
+    }),
+    ...(google && {
+      googleIosClientId: google.ios,
+      googleWebClientId: google.web,
     }),
   },
 };

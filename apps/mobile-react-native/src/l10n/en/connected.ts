@@ -8,6 +8,12 @@ export const enConnected = {
   connectedSignInRefused:
     'The email or password is not right. If you normally use Google, Apple or an email code, your account may have no password yet. Set one on tuturuuu.com first.',
   connectedSignInFailed: 'Sign-in did not work. Try again in a moment.',
+  connectedProviderUnavailable:
+    'This phone cannot sign in with {provider}. Use your email and password.',
+  connectedProviderDisabled:
+    'Sign-in with {provider} is not available yet. Use your email and password.',
+  connectedProviderRefused:
+    'The server refused this sign-in. Use your email and password, or try again later.',
   connectedMfaBody:
     'Enter the 6-digit code from the authenticator app for {email}.',
   connectedMfaInvalid:

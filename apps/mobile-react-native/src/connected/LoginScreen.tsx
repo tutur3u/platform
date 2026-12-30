@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useSyncExternalStore } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Linking,
   ScrollView,
@@ -8,6 +9,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { AuthService } from '../auth/auth-service';
+import type { ProviderAvailability } from '../auth/provider-availability';
 import {
   type SecurityChallenge,
   TurnstileChallenge,
@@ -16,12 +18,14 @@ import { formatMessage, getMessages, type Locale } from '../l10n';
 import type { SignInNotice } from '../state/app-session';
 import { Banner, Button, Text, TextField, useTheme } from '../ui';
 import { KeptDataNotice } from './KeptDataNotice';
+import { ProviderButtons } from './ProviderButtons';
 import { SecurityCheckHost } from './SecurityCheckHost';
 import { useLogin } from './useLogin';
 
 export interface LoginScreenProps {
   readonly auth: AuthService;
   readonly challenge: SecurityChallenge;
+  readonly providers: ProviderAvailability;
   /** Required configuration this build is missing. */
   readonly missingConfig: readonly string[];
   readonly notice: SignInNotice | null;
@@ -35,6 +39,7 @@ const legalUrl = (path: string, locale: Locale) =>
 export function LoginScreen({
   auth,
   challenge,
+  providers: availability,
   missingConfig,
   notice,
   keptData,
@@ -42,7 +47,11 @@ export function LoginScreen({
 }: LoginScreenProps) {
   const theme = useTheme();
   const m = getMessages(locale);
-  const login = useLogin(auth, challenge);
+  const login = useLogin(auth, challenge, availability);
+  const providers = useSyncExternalStore(
+    availability.watch,
+    availability.getSnapshot
+  );
   const { busy, checking, error, invalid } = login;
   const misconfigured = missingConfig.length > 0;
   const locked = misconfigured || busy;
@@ -148,7 +157,7 @@ export function LoginScreen({
               size="lg"
               fullWidth
               disabled={locked}
-              loading={busy}
+              loading={busy && !login.provider}
               onPress={() => void login.submit()}
             />
             {checking ? (
@@ -176,6 +185,28 @@ export function LoginScreen({
                 disabled={busy}
                 onPress={() => void login.cancelSecondFactor()}
               />
+            ) : (
+              <ProviderButtons
+                providers={providers}
+                running={login.provider}
+                disabled={locked}
+                locale={locale}
+                onPress={(provider) => void login.signInWith(provider)}
+              />
+            )}
+            {login.provider ? (
+              <>
+                <ActivityIndicator
+                  color={theme.colors.primary}
+                  accessibilityLabel={m.commonLoading}
+                />
+                <Button
+                  testID="cancelProvider"
+                  label={m.commonCancel}
+                  variant="ghost"
+                  onPress={login.cancelProvider}
+                />
+              </>
             ) : null}
             <View style={[styles.legal, { gap: theme.space['2'] }]}>
               <Button
