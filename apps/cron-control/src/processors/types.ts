@@ -38,6 +38,8 @@ export interface ProcessorEnv {
   SUPABASE_SECRET_KEY: string;
   SUPABASE_URL: string;
   TASKS_RECURRENCE_MODE?: string;
+  /** Exactly 'delete' runs the clean-up of vision board photos; any other value is off. */
+  VISION_PHOTO_CLEANUP_MODE?: string;
 }
 
 export interface ProcessorContext {

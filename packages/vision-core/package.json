@@ -1,0 +1,21 @@
+{
+  "name": "@tuturuuu/vision-core",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "sideEffects": false,
+  "exports": {
+    "./board": "./src/board.ts",
+    "./photo": "./src/photo.ts",
+    "./samples": "./src/samples.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "type-check": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

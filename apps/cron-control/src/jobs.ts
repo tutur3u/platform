@@ -50,7 +50,8 @@ export type WorkerProcessorId =
   | typeof RECONCILE_JOB
   | 'qa-test-user-cleanup'
   | 'storage-access-audit-retention'
-  | typeof TASKS_RECURRENCE_JOB;
+  | typeof TASKS_RECURRENCE_JOB
+  | 'vision-photo-cleanup';
 
 // Native database maintenance: the Worker calls this private RPC with the
 // service key; there is no legacy HTTP owner to opt in or fall back to.
@@ -91,6 +92,8 @@ export const DATABASE_MAINTENANCE_RPCS: Partial<
   'qa-test-user-cleanup': 'qa_test_list_expired',
   'storage-access-audit-retention': 'prune_storage_access_events',
   [TASKS_RECURRENCE_JOB]: 'task_recurrence_claim',
+  // Claims the names of vision board files to remove; the Worker removes them.
+  'vision-photo-cleanup': 'vision_claim_removals',
 };
 
 export interface CronJob {
@@ -228,6 +231,16 @@ export const CRON_JOBS: readonly CronJob[] = Object.freeze([
     '/rest/v1/rpc/claim_expired_form_respondent_uploads',
     'claim-fenced',
     { workerProcessor: 'forms-upload-cleanup', timeoutMs: 60_000 }
+  ),
+  // Every 30 minutes, at most four pages of 50 files of vision boards. Runs only
+  // while VISION_PHOTO_CLEANUP_MODE is 'delete'.
+  job(
+    'vision-photo-cleanup',
+    '*/30 * * * *',
+    'web',
+    '/rest/v1/rpc/vision_claim_removals',
+    'claim-fenced',
+    { workerProcessor: 'vision-photo-cleanup', timeoutMs: 60_000 }
   ),
   // Every 10 minutes. Erases room copies for confirmed attendance erasure
   // intents through the Meet realtime binding. Room claims carry a lease, so

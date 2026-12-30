@@ -46,7 +46,7 @@ export default defineConfig({
       // The meet-attendance-* jobs are no-ops until the database owner opens
       // private.meet_attendance_retention_control.
       CRON_CONTROL_ENABLED_JOBS: bindings.text(
-        'database-cron-history-retention,ai-studio-retention,web-notification-batches,web-post-email-queue,web-report-automation,web-topic-announcements,web-deadline-reminders,finance-exchange-rates,mastermind-ship,inventory-checkout-expiry,calendar-provider-sync,mobile-crashlytics-alerts,qa-test-user-cleanup,forms-upload-cleanup,meet-attendance-retention,meet-attendance-erasure,observability-retention,observability-slo-burn,observability-cloudflare,tasks-cleanup-media,pay-products,infrastructure-sync-trust-cache'
+        'database-cron-history-retention,ai-studio-retention,web-notification-batches,web-post-email-queue,web-report-automation,web-topic-announcements,web-deadline-reminders,finance-exchange-rates,mastermind-ship,inventory-checkout-expiry,calendar-provider-sync,mobile-crashlytics-alerts,qa-test-user-cleanup,forms-upload-cleanup,meet-attendance-retention,meet-attendance-erasure,observability-retention,observability-slo-burn,observability-cloudflare,tasks-cleanup-media,pay-products,infrastructure-sync-trust-cache,vision-photo-cleanup'
       ),
       // Cron Control schedules the five web-* jobs when set to 'active'.
       // 'off' stops only those jobs. finance-exchange-rates is not gated by it: drop its id above.
@@ -62,6 +62,9 @@ export default defineConfig({
         'inventory-checkout-expiry'
       ),
       TASKS_RECURRENCE_MODE: bindings.text('off'),
+      // Exactly 'delete' runs vision-photo-cleanup; any other value is the stop
+      // switch. Until the tables are there, a slot makes one call and ends.
+      VISION_PHOTO_CLEANUP_MODE: bindings.text('delete'),
       // Read by the observability-cloudflare collector with the optional
       // CLOUDFLARE_ANALYTICS_API_TOKEN secret (Account Analytics Read).
       CLOUDFLARE_ACCOUNT_ID: bindings.text('e8912e2867beecc673d171907bf09649'),

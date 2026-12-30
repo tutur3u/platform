@@ -2802,6 +2802,7 @@
         "@tuturuuu/users-core": "workspace:*",
         "@tuturuuu/users-ui": "workspace:*",
         "@tuturuuu/utils": "workspace:*",
+        "@tuturuuu/vision-core": "workspace:*",
         "@tuturuuu/whiteboard": "workspace:*",
         "@tuturuuu/wiki-core": "workspace:*",
         "@tuturuuu/worlds": "workspace:*",
@@ -4906,6 +4907,14 @@
       },
       "devDependencies": {
         "typescript": "7.0.2",
+      },
+    },
+    "packages/vision-core": {
+      "name": "@tuturuuu/vision-core",
+      "devDependencies": {
+        "@types/node": "^26.6.6",
+        "typescript": "7.0.2",
+        "vitest": "5.1.2",
       },
     },
     "packages/whiteboard": {
@@ -7599,6 +7608,8 @@
     "@tuturuuu/vault-crypto": ["@tuturuuu/vault-crypto@workspace:packages/vault-crypto"],
 
     "@tuturuuu/vault-witness": ["@tuturuuu/vault-witness@workspace:apps/vault-witness"],
+
+    "@tuturuuu/vision-core": ["@tuturuuu/vision-core@workspace:packages/vision-core"],
 
     "@tuturuuu/web": ["@tuturuuu/web@workspace:apps/web"],
 

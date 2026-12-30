@@ -34,6 +34,7 @@ import {
   TASKS_RECURRENCE_JOB,
 } from './tasks-recurrence';
 import type { ProcessorContext, ProcessorResult } from './types';
+import { cleanupVisionPhotos } from './vision-photo-cleanup';
 
 export const WORKER_PROCESSORS: Record<
   WorkerProcessorId,
@@ -68,4 +69,5 @@ export const WORKER_PROCESSORS: Record<
   'qa-test-user-cleanup': cleanupQaTestUsers,
   'storage-access-audit-retention': pruneStorageAccessEvents,
   [TASKS_RECURRENCE_JOB]: generateRecurringTasks,
+  'vision-photo-cleanup': cleanupVisionPhotos,
 };

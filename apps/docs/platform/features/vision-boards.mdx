@@ -1,0 +1,84 @@
+---
+title: Vision boards
+description: How the vision boards of the desktop app are kept in a personal workspace.
+---
+
+The desktop app keeps vision boards on the computer. A person can move them into
+their personal workspace. Web stores them there and serves them to the app. The
+website itself has no page for them.
+
+## Who can read a board
+
+Only the owner of the personal workspace: `personal` is true, and both the
+workspace's creator and the board's owner are the signed-in person. The functions
+in the `private` schema check this in the same transaction as each read or write.
+Everybody else gets the same 404 as for a board that does not exist.
+
+Sessions of other apps and temporary access for assistants are not accepted. An
+account with a second step needs a session that completed it, and a change with a
+cookie must come from the same origin.
+
+Boards are not end-to-end encrypted in a workspace. On the computer they are locked
+with a key that never leaves it. In the workspace the server can read them, as it
+can tasks. The app says so before a move.
+
+## Routes
+
+All of them are under `/api/v1/workspaces/{wsId}/vision` and take the workspace only
+by its ID.
+
+| Request | Result |
+| --- | --- |
+| `GET boards?after={id}` | 50 boards without their content, and `next` |
+| `GET boards/{id}` | One board with its content |
+| `PUT boards/{id}` | Creates it, or saves a change when `revision` is given |
+| `POST boards/{id}/trash`, `/restore`, `/erase` | Moves it on. Needs `revision`. |
+| `PUT photos/{id}` | Keeps one clean WebP photo |
+| `GET photos/{id}` | The exact bytes that were sent |
+| `GET room` | A hint of how much still fits |
+
+`@tuturuuu/vision-core` holds the strict readers for boards and photos. A board that
+would not be written the same way again is refused, and so is a photo with a place,
+camera data or anything else beside the picture. The photo IDs come from the board
+itself.
+
+## The same request twice
+
+An app that lost an answer sends the same request again and gets a success. Nothing
+is overwritten or brought back:
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| 409 | `different` | The ID already has another content |
+| 409 | `newer` | The board was changed since that revision |
+| 409 | `in_trash`, `not_in_trash` | The step does not fit |
+| 410 | `erased` | The board is gone for good and keeps only its ID |
+| 422 | `photos_missing` | Lists the photos to send first |
+| 507 | `full` | Nothing was kept |
+| 503 | `not_ready`, `try_again` | Send the same request later |
+
+## Photos and storage
+
+Photos lie in the private `workspaces` bucket under `.tuturuuu/vision/`. They have no
+public or signed address, and Drive does not show them. They count toward the storage
+of the workspace, so a person can run out of space without seeing the files in Drive.
+A storage move to another provider leaves them where they are.
+
+An upload first writes its row, then the file, then checks the file, and only then
+counts. Every attempt has a file name of its own.
+
+Cron Control's `vision-photo-cleanup` job runs every 30 minutes. It erases boards
+after 30 days in the trash, drops photos after 7 days without a board, and removes
+the files named in `private.vision_photo_removals`, at the earliest one hour after
+they were listed. It checks every name and removes nothing if one of them is wrong.
+`VISION_PHOTO_CLEANUP_MODE` other than `delete` stops it. Backups can hold an erased
+board until they expire.
+
+## Regression tests
+
+- `apps/database/supabase/tests/vision-boards.sql`
+- `apps/web/src/lib/vision/vision-routes.test.ts`
+- `apps/cron-control/src/vision-photo-cleanup.test.ts`
+- `packages/vision-core/src/samples.test.ts`
+- `packages/utils/src/__tests__/request-vision-bounds.test.ts`
+- `packages/storage-core/src/lib/workspace-storage-migration.test.ts`

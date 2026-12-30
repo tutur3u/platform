@@ -140,6 +140,7 @@
     "@tuturuuu/users-core": "workspace:*",
     "@tuturuuu/users-ui": "workspace:*",
     "@tuturuuu/utils": "workspace:*",
+    "@tuturuuu/vision-core": "workspace:*",
     "@tuturuuu/whiteboard": "workspace:*",
     "@tuturuuu/wiki-core": "workspace:*",
     "@tuturuuu/worlds": "workspace:*",

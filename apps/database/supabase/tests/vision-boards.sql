@@ -43,7 +43,7 @@ returns text language sql as $$
   select private.vision_step((select mine from place), pg_temp.person(p_actor), pg_temp.board(p_board), p_step, p_revision) ->> 'status'
 $$;
 create function pg_temp.reserve(p_photo text, p_try text, p_size integer default 1000,
-  p_actor text default '01', p_ws uuid default null, p_elsewhere bigint default 0)
+  p_actor text default '01', p_ws uuid default null, p_elsewhere bigint default null)
 returns text language sql as $$
   select private.vision_reserve_photo(coalesce(p_ws, (select mine from place)), pg_temp.person(p_actor),
     pg_temp.photo(p_photo), repeat('a', 64), p_size, 100, 100,
@@ -165,6 +165,18 @@ select is(pg_temp.step('11', 'erase', 2), 'ok', 'and is erased too');
 select ok(pg_temp.queued('01', 'b'), 'its photo goes at once');
 
 -- Limits ------------------------------------------------------------------------
+select is(
+  (private.vision_room((select mine from place), pg_temp.person('01'), null) ->> 'free_bytes')::bigint
+    + (select coalesce(sum(size), 0) from private.vision_photos where ws_id = (select mine from place)),
+  public.get_workspace_storage_limit((select mine from place)), 'an empty workspace has room for all but its photos');
+reset role;
+insert into storage.objects (bucket_id, name, metadata)
+select 'workspaces', mine || '/made-up.txt', '{"size": 5000}'::jsonb from place;
+set local role service_role;
+select is(
+  (private.vision_room((select mine from place), pg_temp.person('01'), 0) ->> 'free_bytes')::bigint
+    - (private.vision_room((select mine from place), pg_temp.person('01'), null) ->> 'free_bytes')::bigint,
+  5000::bigint, 'files of the workspace count, unless another provider has them');
 select is(pg_temp.reserve('03', 'a', p_elsewhere => public.get_workspace_storage_limit((select mine from place))),
   'full', 'a full workspace takes no photo');
 select is(pg_temp.reserve('03', 'a', 400000, p_elsewhere => public.get_workspace_storage_limit((select mine from place)) - 700000),

@@ -204,6 +204,10 @@ export function createWebNextConfig({
           headers: privateResponseHeaders,
         },
         {
+          source: '/api/v1/workspaces/:wsId/vision/:path*',
+          headers: privateResponseHeaders,
+        },
+        {
           source: '/.well-known/apple-app-site-association',
           headers: [{ key: 'Content-Type', value: 'application/json' }],
         },

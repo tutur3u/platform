@@ -141,7 +141,8 @@ begin
 end;
 $$;
 
--- What is taken and what is free. Files outside the bucket are counted by the caller.
+-- What is taken and what is free. A workspace that keeps its files with another
+-- provider has them counted by the caller. The photos are always in this bucket.
 create function private.vision_usage(p_ws_id uuid, p_elsewhere bigint)
 returns table (storage_limit bigint, used bigint, photo_bytes bigint, boards bigint, content_bytes bigint)
 language sql
@@ -164,7 +165,7 @@ as $$
     from private.vision_boards b where b.ws_id = p_ws_id and b.erased_at is null
   )
   select public.get_workspace_storage_limit(p_ws_id),
-    files.bytes + photos.bytes + greatest(coalesce(p_elsewhere, 0), 0),
+    case when p_elsewhere is null then files.bytes else greatest(p_elsewhere, 0) end + photos.bytes,
     photos.bytes, kept.boards, kept.bytes
   from photos, files, kept;
 $$;

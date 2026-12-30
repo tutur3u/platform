@@ -86,9 +86,9 @@ test('Cron Control passes cf schema and emits the exact reviewed cron set and co
     ...baseline.previousIdentity.vars,
     CRON_CONTROL_ENABLED_JOBS: [
       baseline.previousIdentity.vars.CRON_CONTROL_ENABLED_JOBS,
-      'pay-products',
-      'infrastructure-sync-trust-cache',
+      'vision-photo-cleanup',
     ].join(','),
+    VISION_PHOTO_CLEANUP_MODE: 'delete',
   });
   assert.equal(baseline.previousIdentity.vars.FORMS_UPLOAD_CLEANUP_MODE, 'off');
   assert.deepEqual(

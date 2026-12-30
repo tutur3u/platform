@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { officeContentRequestLimit } from './office-request-policy';
+import { visionBoardRequestLimit } from './vision-request-policy';
 import { whiteboardSaveByteLimit } from './whiteboard-request-policy';
 
 type RequestContentBody =
@@ -12,13 +13,18 @@ export async function readRequestContentBody(
 ): Promise<RequestContentBody | null> {
   const officeLimit = officeContentRequestLimit(request);
   const whiteboardLimit = whiteboardSaveByteLimit(request);
-  const maxBytes = officeLimit ?? whiteboardLimit ?? defaultMaxBytes;
-  const opaqueField =
+  const visionLimit = visionBoardRequestLimit(request);
+  const maxBytes =
+    officeLimit ?? whiteboardLimit ?? visionLimit ?? defaultMaxBytes;
+  // The route reads these fields with its own strict rules.
+  const opaqueFields =
     officeLimit !== undefined
-      ? 'content'
+      ? ['content']
       : whiteboardLimit !== undefined
-        ? 'snapshot'
-        : null;
+        ? ['snapshot']
+        : visionLimit !== undefined
+          ? ['content', 'title']
+          : [];
   try {
     const body = request.clone().body;
     if (!body) return null;
@@ -45,13 +51,13 @@ export async function readRequestContentBody(
 
     let value: unknown = JSON.parse(text);
     if (
-      opaqueField &&
+      opaqueFields.length &&
       value &&
       typeof value === 'object' &&
       !Array.isArray(value)
     ) {
       value = Object.fromEntries(
-        Object.entries(value).filter(([key]) => key !== opaqueField)
+        Object.entries(value).filter(([key]) => !opaqueFields.includes(key))
       );
     }
     return { kind: 'parsed', value };

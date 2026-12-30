@@ -3,6 +3,7 @@ import {
   isTrustedDocsServiceRequest,
   isTrustedRealtimeServiceRequest,
 } from '@tuturuuu/utils/realtime-service-ticket';
+import { visionBoardRequestLimit } from '@tuturuuu/utils/vision-request-policy';
 import {
   MAX_WIKI_ASSET_BYTES,
   MAX_WIKI_IMPORT_BYTES,
@@ -22,6 +23,8 @@ export function webProxyPayloadLimit(
     return 512 * 1024;
   const officeLimit = officeContentRequestLimit(req);
   if (officeLimit !== undefined) return officeLimit;
+  const visionLimit = visionBoardRequestLimit(req);
+  if (visionLimit !== undefined) return visionLimit;
   const wikiAction =
     /^\/api\/v1\/workspaces\/[^/]+\/wiki\/spaces\/[a-z0-9][a-z0-9-]{1,62}\/(pages|import|assets)\/?$/.exec(
       pathname

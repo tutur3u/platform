@@ -117,6 +117,13 @@ export async function getWorkspaceStorageRolloutState(
   };
 }
 
+/**
+ * The photos of vision boards always stay in the private Supabase bucket. Their rows
+ * name the files there, and the clean-up removes them only there, so a copy with
+ * another provider would never be removed.
+ */
+const STAYS = '.tuturuuu/vision/';
+
 export async function migrateWorkspaceStorageBetweenProviders(
   wsId: string,
   options: {
@@ -169,6 +176,11 @@ export async function migrateWorkspaceStorageBetweenProviders(
   let skipped = 0;
 
   for (const object of objects) {
+    if (object.path.startsWith(STAYS)) {
+      skipped += 1;
+      continue;
+    }
+
     if (object.isFolderPlaceholder) {
       const placeholderDir = posix.dirname(object.path);
 
