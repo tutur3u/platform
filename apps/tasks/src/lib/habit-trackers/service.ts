@@ -41,7 +41,7 @@ export interface HabitTrackerListResponse {
   scopeUserId: string | null;
   viewerUserId: string;
   /** Whether a habit can be marked as private here. */
-  supports_private: boolean;
+  supports_plan: boolean;
 }
 
 export { HabitTrackerError };
@@ -624,10 +624,10 @@ export async function listHabitTrackers(
 }
 
 /** Asks for the column itself, because an empty list has no row to look at. */
-async function supportsPrivate(supabase: TypedSupabaseClient, wsId: string) {
+async function supportsPlan(supabase: TypedSupabaseClient, wsId: string) {
   const { error } = await supabase
     .from('workspace_habit_trackers')
-    .select('is_private')
+    .select('weekly_days')
     .eq('ws_id', wsId)
     .limit(1);
   return !error;
@@ -862,10 +862,10 @@ export async function listHabitTrackerCards(
   requestedUserId?: string | null,
   options: HabitTrackerReadOptions = {}
 ): Promise<HabitTrackerListResponse> {
-  const [all, members, supports_private] = await Promise.all([
+  const [all, members, supports_plan] = await Promise.all([
     listHabitTrackers(supabase, wsId, options),
     listHabitTrackerMembers(supabase, wsId),
-    supportsPrivate(supabase, wsId),
+    supportsPlan(supabase, wsId),
   ]);
   const trackers = all.filter((tracker) => maySee(tracker, viewerId));
   const scopeUserId = resolveScopeUserId(
@@ -910,7 +910,7 @@ export async function listHabitTrackerCards(
     scope,
     scopeUserId,
     viewerUserId: viewerId,
-    supports_private,
+    supports_plan,
   };
 }
 

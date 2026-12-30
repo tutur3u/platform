@@ -7,9 +7,17 @@ import { readWorkspaceSecretValues } from '@tuturuuu/utils/workspace-secrets/rea
 import { HABITS_ENABLED_SECRET } from '@/lib/habits/constants';
 import { HabitTrackerError } from './errors';
 
+/**
+ * Private habits stay on the device of the person for now. Turn this on only
+ * together with the database change that belongs to it.
+ */
+const PRIVATE_HABITS_SYNC: boolean = false;
+
 export interface HabitTrackerAccess {
   isOn: boolean;
   isPersonal: boolean;
+  /** Whether a habit may be marked as private here. */
+  takesPrivate: boolean;
 }
 
 /**
@@ -30,7 +38,11 @@ export async function readHabitTrackerAccess(
   if (error) throw new HabitTrackerError('Failed to load the workspace', 500);
   const isPersonal = data?.personal === true;
   const [newest] = settings;
-  return { isPersonal, isOn: newest ? newest.value === 'true' : isPersonal };
+  return {
+    isPersonal,
+    isOn: newest ? newest.value === 'true' : isPersonal,
+    takesPrivate: isPersonal && PRIVATE_HABITS_SYNC,
+  };
 }
 
 /** A habit that is private is there for the person who made it, and no other. */
@@ -42,11 +54,13 @@ export const maySee = (
 /** A habit is private in the workspace of one person, never in a team. */
 export function assertMayBePrivate(
   input: Pick<HabitTrackerInput, 'is_private'>,
-  { isPersonal }: HabitTrackerAccess
+  { isPersonal, takesPrivate }: HabitTrackerAccess
 ) {
-  if (input.is_private && !isPersonal)
+  if (input.is_private && !takesPrivate)
     throw new HabitTrackerError(
-      'A private habit needs a personal workspace',
+      isPersonal
+        ? "Private habits can't sync yet. They stay on this device."
+        : 'A private habit needs a personal workspace',
       422
     );
 }

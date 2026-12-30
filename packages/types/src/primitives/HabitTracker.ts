@@ -285,6 +285,8 @@ export interface HabitTrackerListResponse {
   viewerUserId: string;
   /** Whether a habit can be marked as private. Older servers say nothing. */
   supports_private?: boolean;
+  /** Whether a habit can have days off and a number of days in a week. */
+  supports_plan?: boolean;
 }
 
 export interface HabitTrackerDetailResponse {

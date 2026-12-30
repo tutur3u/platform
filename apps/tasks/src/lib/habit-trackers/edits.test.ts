@@ -349,24 +349,24 @@ describe('private habits', () => {
 });
 
 describe('an empty list', () => {
-  it('says whether a habit can be marked as private', async () => {
+  it('says whether a habit can have days off and days in a week', async () => {
     const list = (tables: SupabaseTables) =>
       listHabitTrackerCards(tables, 'ws-1', 'me', 'self');
     const ready = database(habits());
-    expect((await list(ready)).supports_private).toBe(true);
+    expect((await list(ready)).supports_plan).toBe(true);
     const old = {
       ...ready,
       from: (table: string) => {
         const query = new Query([]);
         const { select } = query;
         query.select = (columns?: string) =>
-          columns === 'is_private' && table === 'workspace_habit_trackers'
+          columns === 'weekly_days' && table === 'workspace_habit_trackers'
             ? new Query([], { code: '42703' }).failing()
             : select.call(query);
         return query;
       },
     } as unknown as SupabaseTables;
-    expect((await list(old)).supports_private).toBe(false);
+    expect((await list(old)).supports_plan).toBe(false);
   });
 });
 

@@ -33,8 +33,7 @@ export async function GET(
 
     return NextResponse.json({
       ...response,
-      // A habit is private in the workspace of one person, never in a team.
-      supports_private: response.supports_private && access.isPersonal,
+      supports_private: response.supports_plan && access.takesPrivate,
     });
   } catch (error) {
     return habitTrackerErrorResponse(error);

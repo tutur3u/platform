@@ -205,7 +205,21 @@ describe('a private habit', () => {
     const fresh = { ...habit(OPEN), is_private: true };
     expect((await POST(asked('POST', fresh), at('team'))).status).toBe(422);
     expect(tables.workspace_habit_trackers?.[2]?.is_private).toBe(false);
+  });
+
+  it('stays on the device for now, and the answer says so', async () => {
     const own = await (await list(asked(), at('home'))).json();
-    expect(own.supports_private).toBe(true);
+    expect(own).toMatchObject({ supports_private: false, supports_plan: true });
+    const fresh = { ...habit(OPEN), is_private: true };
+    const answers = [
+      await PATCH(asked('PATCH', { is_private: true }), at('home', OPEN)),
+      await POST(asked('POST', fresh), at('home')),
+    ];
+    for (const answer of answers) {
+      expect(answer.status).toBe(422);
+      expect(await answer.text()).toContain("Private habits can't sync yet.");
+    }
+    expect(tables.workspace_habit_trackers).toHaveLength(3);
+    expect(tables.workspace_habit_trackers?.[0]?.is_private).toBe(false);
   });
 });
