@@ -1,8 +1,15 @@
-import React, { useMemo } from 'react';
-import { FlatList, SectionList, StyleSheet, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import {
+  FlatList,
+  RefreshControl,
+  SectionList,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
 import {
   Badge,
+  Button,
   EmptyState,
   IconButton,
   matchesSearchQuery,
@@ -17,6 +24,7 @@ import {
 } from '../../ui';
 import { BoardKanbanColumn } from './BoardKanbanColumn';
 import { BoardTaskCard } from './BoardTaskCard';
+import { MoveTaskSheet } from './MoveTaskSheet';
 import type { BoardListColumn, BoardTaskItem, BoardViewMode } from './types';
 
 export interface BoardDetailScreenProps {
@@ -35,6 +43,16 @@ export interface BoardDetailScreenProps {
   onToggleTaskComplete?: (task: BoardTaskItem) => void;
   onCreateTask?: (listId: string) => void;
   onCreateList?: () => void;
+  onMoveTask?: (task: BoardTaskItem, listId: string) => void;
+  /** The task that is being moved; no other can be until it is there. */
+  movingTaskId?: string | null;
+  /** `tasks` are not all of the board's. */
+  hasMore?: boolean;
+  onLoadMore?: () => void;
+  loadingMore?: boolean;
+  /** Pull to refresh; left out where the screen has none. */
+  onRefresh?: () => void;
+  refreshing?: boolean;
   onBack?: () => void;
   onRetry?: () => void;
   errorDescription?: string;
@@ -61,6 +79,13 @@ export function BoardDetailScreen({
   onToggleTaskComplete,
   onCreateTask,
   onCreateList,
+  onMoveTask,
+  movingTaskId = null,
+  hasMore = false,
+  onLoadMore,
+  loadingMore = false,
+  onRefresh,
+  refreshing = false,
   onBack,
   onRetry,
   errorDescription,
@@ -69,6 +94,10 @@ export function BoardDetailScreen({
   const m = getMessages(locale);
   const title = boardName?.trim() || m.taskBoardDetailUntitledBoard;
   const query = normalizeSearchText(searchQuery);
+  const [toMove, setToMove] = useState<BoardTaskItem | null>(null);
+  const refreshControl = onRefresh ? (
+    <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+  ) : undefined;
 
   const filteredTasks = useMemo(() => {
     if (!query) return tasks;
@@ -132,7 +161,9 @@ export function BoardDetailScreen({
             <EmptyState
               icon="albums-outline"
               title={m.taskBoardDetailNoListsTitle}
-              description={m.taskBoardDetailNoListsDescription}
+              description={
+                onCreateList ? m.taskBoardDetailNoListsDescription : undefined
+              }
               actionLabel={
                 onCreateList ? m.taskBoardDetailCreateList : undefined
               }
@@ -164,6 +195,15 @@ export function BoardDetailScreen({
                   { key: 'list', label: m.taskBoardDetailListView },
                 ]}
               />
+              {hasMore && onLoadMore ? (
+                <Button
+                  testID="board-detail-load-more"
+                  label={m.commonLoadMore}
+                  variant="outline"
+                  loading={loadingMore}
+                  onPress={onLoadMore}
+                />
+              ) : null}
             </View>
 
             {viewMode === 'kanban' ? (
@@ -186,12 +226,17 @@ export function BoardDetailScreen({
                     onOpenTask={onOpenTask}
                     onToggleTaskComplete={onToggleTaskComplete}
                     onCreateTask={onCreateTask}
+                    onMoveTask={onMoveTask ? setToMove : undefined}
+                    moveDisabled={movingTaskId !== null}
+                    partial={hasMore}
+                    refreshControl={refreshControl}
                   />
                 )}
               />
             ) : (
               <SectionList<BoardTaskItem, ListSection>
                 sections={sections}
+                refreshControl={refreshControl}
                 keyExtractor={(item) => item.id}
                 stickySectionHeadersEnabled={false}
                 contentContainerStyle={{
@@ -214,7 +259,7 @@ export function BoardDetailScreen({
                       {section.list.name}
                     </Text>
                     <Badge
-                      label={String(section.data.length)}
+                      label={`${section.data.length}${hasMore ? '+' : ''}`}
                       tone={section.list.tone ?? 'gray'}
                       calm
                     />
@@ -247,12 +292,23 @@ export function BoardDetailScreen({
                         ? () => onToggleTaskComplete(item)
                         : undefined
                     }
+                    onMove={onMoveTask ? () => setToMove(item) : undefined}
+                    moveDisabled={movingTaskId !== null}
                   />
                 )}
               />
             )}
           </View>
         )}
+        {onMoveTask ? (
+          <MoveTaskSheet
+            task={toMove}
+            lists={lists}
+            locale={locale}
+            onMove={onMoveTask}
+            onClose={() => setToMove(null)}
+          />
+        ) : null}
       </ScreenStateGate>
     </Screen>
   );

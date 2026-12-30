@@ -13,11 +13,9 @@ import { getMessages, type Locale } from '../../l10n';
 import { readableDescription } from '../../state/task-description';
 import type { SubtasksState } from '../../state/subtasks-controller';
 import type { TaskDetailController } from '../../state/task-detail-controller';
-import { Dialog, lightTheme, type SorbetHueName } from '../../ui';
+import { Dialog } from '../../ui';
 import { subtasksNotice, subtasksProblem, taskReason } from '../taskMessages';
-
-const isHue = (color: string | null): color is SorbetHueName =>
-  color !== null && Object.hasOwn(lightTheme.hues, color);
+import { peopleAndLabels } from './taskLook';
 
 /** A day that a task starts or ends with needs no time beside it. */
 function dateLabel(date: Date, locale: Locale): string {
@@ -43,16 +41,7 @@ export function toDetailItem(task: TaskDetail, locale: Locale): BoardTaskItem {
     startDateLabel: task.startDate && dateLabel(task.startDate, locale),
     endDateLabel: task.endDate && dateLabel(task.endDate, locale),
     completed: task.completed,
-    assignees: task.assignees.map(({ id, name, avatarUrl }) => ({
-      id,
-      name: name || m.taskUnnamedPerson,
-      avatarUrl,
-    })),
-    labels: task.labels.map(({ id, name, color }) => ({
-      id,
-      name,
-      tone: isHue(color) ? color : 'gray',
-    })),
+    ...peopleAndLabels(task, locale),
   };
 }
 

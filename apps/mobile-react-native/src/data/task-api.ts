@@ -56,6 +56,8 @@ export interface TaskList {
   readonly id: string;
   readonly name: string;
   readonly status: string | null;
+  /** A colour name, as in `BLUE`. */
+  readonly color?: string | null;
 }
 
 export interface TaskPerson {
@@ -95,6 +97,12 @@ export interface TaskDetail {
   readonly deleted: boolean;
 }
 
+/** A task as its board shows it. */
+export type BoardTask = Pick<
+  TaskDetail,
+  'id' | 'title' | 'priority' | 'endDate' | 'listId' | 'assignees' | 'labels'
+>;
+
 /** Field names of the server's task routes. */
 export interface TaskChanges {
   readonly name?: string;
@@ -127,6 +135,13 @@ export interface TaskService {
     boardId: string,
     signal: AbortSignal
   ): Promise<TaskList[]>;
+  /** One page of a board's tasks. `next` leads to the one after it. */
+  boardTasks(
+    workspaceId: string,
+    boardId: string,
+    cursor: string | null,
+    signal: AbortSignal
+  ): Promise<{ tasks: BoardTask[]; next: string | null }>;
   task(
     workspaceId: string,
     taskId: string,
@@ -209,11 +224,43 @@ export class TaskApi implements TaskService {
     );
     return rowsOf(body, 'lists')
       .filter(({ archived }) => archived !== true)
-      .map(({ id, name, status }) => ({
+      .map(({ id, name, status, color }) => ({
         id: requiredId(id),
         name: asNonEmptyTrimmedString(name) ?? '',
         status: asNonEmptyTrimmedString(status),
+        color: asNonEmptyTrimmedString(color),
       }));
+  }
+
+  async boardTasks(
+    workspaceId: string,
+    boardId: string,
+    cursor: string | null,
+    signal: AbortSignal
+  ) {
+    const board = encodeURIComponent(boardId);
+    const from = encodeURIComponent(cursor ?? 'start');
+    const body = await this.read(
+      `${workspace(workspaceId)}/tasks?boardId=${board}&cursor=${from}&includeRelationshipSummary=false`,
+      signal
+    );
+    const { nextCursor } = body;
+    // Without it nobody knows whether these are all.
+    if (nextCursor !== null && typeof nextCursor !== 'string') {
+      throw new TaskError('malformed');
+    }
+    return {
+      tasks: rowsOf(body, 'tasks').map((row) => ({
+        id: requiredId(row.id),
+        title: typeof row.name === 'string' ? row.name : '',
+        priority: readPriority(row.priority),
+        endDate: readDate(row.end_date),
+        listId: asNonEmptyTrimmedString(row.list_id),
+        ...parsePeopleAndLabels(row),
+      })),
+      // The stages after the board's own tasks are tasks of other workspaces.
+      next: nextCursor?.startsWith('board~') ? nextCursor : null,
+    };
   }
 
   async task(workspaceId: string, taskId: string, signal: AbortSignal) {
@@ -474,16 +521,7 @@ function parseDetail(row: unknown, taskId: string): TaskDetail {
     boardId: asNonEmptyTrimmedString(row.board_id),
     boardName: asNonEmptyTrimmedString(row.board_name),
     assigneeIds: asUniqueIdList(row.assignee_ids),
-    assignees: namedRows(row.assignees).map((person) => ({
-      id: person.id,
-      name: asNonEmptyTrimmedString(person.row.display_name) ?? '',
-      avatarUrl: asNonEmptyTrimmedString(person.row.avatar_url),
-    })),
-    labels: namedRows(row.labels).map((label) => ({
-      id: label.id,
-      name: asNonEmptyTrimmedString(label.row.name) ?? '',
-      color: asNonEmptyTrimmedString(label.row.color),
-    })),
+    ...parsePeopleAndLabels(row),
     completed:
       listStatus === 'review' ||
       listStatus === 'done' ||
@@ -491,6 +529,19 @@ function parseDetail(row: unknown, taskId: string): TaskDetail {
     deleted: Boolean(row.deleted_at),
   };
 }
+
+const parsePeopleAndLabels = (row: JsonRecord) => ({
+  assignees: namedRows(row.assignees).map((person) => ({
+    id: person.id,
+    name: asNonEmptyTrimmedString(person.row.display_name) ?? '',
+    avatarUrl: asNonEmptyTrimmedString(person.row.avatar_url),
+  })),
+  labels: namedRows(row.labels).map((label) => ({
+    id: label.id,
+    name: asNonEmptyTrimmedString(label.row.name) ?? '',
+    color: asNonEmptyTrimmedString(label.row.color),
+  })),
+});
 
 /** The rows with an ID. A deleted person or label leaves an empty one. */
 function namedRows(value: unknown): { id: string; row: JsonRecord }[] {

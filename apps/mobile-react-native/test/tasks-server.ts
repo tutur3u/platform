@@ -143,6 +143,9 @@ export class TasksServer extends FakeBackend {
     if (board) {
       return json({ lists: lists.filter((list) => list.board_id === board) });
     }
+    if (rest === 'tasks' && method === 'GET') {
+      return this.page(String(ws), searchParams);
+    }
     if (rest === 'tasks' && method === 'POST') {
       return this.create(String(ws), body);
     }
@@ -152,6 +155,29 @@ export class TasksServer extends FakeBackend {
     if (!task || task.ws !== ws) return json({ error: 'x' }, 404);
     if (method === 'PUT') Object.assign(task, body);
     return json({ task: this.detail(task) });
+  }
+
+  /** How many tasks of a board the server sends at once. */
+  pageSize = 50;
+
+  private page(ws: string, query: URLSearchParams): FakeResponse {
+    const cursor = query.get('cursor') ?? '';
+    const from = cursor === 'start' ? 0 : Number(cursor.split('~')[1]);
+    const rows = [...this.tasks.values()]
+      .filter((task) => task.ws === ws && !task.deleted_at)
+      .map((task) => this.detail(task))
+      .filter((task) => task.board_id === query.get('boardId'));
+    const end = from + this.pageSize;
+    return json({
+      tasks: rows.slice(from, end),
+      nextCursor:
+        end < rows.length
+          ? `board~${end}~null`
+          : // Tasks of other workspaces come after a person's own.
+            ws === 'mine'
+            ? 'placed~start'
+            : null,
+    });
   }
 
   private relationships(

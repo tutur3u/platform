@@ -1,5 +1,6 @@
 import type { TaskFailure } from '../data/task-api';
 import { subtaskMessages } from '../features/tasks/subtaskMessages';
+import type { BoardState } from '../state/board-controller';
 import type { SubtasksState } from '../state/subtasks-controller';
 import type { TaskFormState } from '../state/task-form-controller';
 import {
@@ -57,6 +58,15 @@ export function taskProblem(
     reason: taskReason(problem as TaskFailure, locale),
   });
 }
+
+/** Why a task did not move to another list. */
+export const boardProblem = (
+  problem: NonNullable<BoardState['problem']>,
+  locale: Locale
+): string =>
+  problem === 'movedElsewhere'
+    ? getMessages(locale).taskMovedElsewhere
+    : taskProblem(problem, locale);
 
 /** What became of a change to the subtasks. */
 export function subtasksProblem(

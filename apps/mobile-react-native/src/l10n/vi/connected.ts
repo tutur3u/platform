@@ -91,6 +91,8 @@ export const viConnected = {
   taskListsFailed: 'Không tải được danh sách của bảng này.',
   taskFormattedDescription:
     'Mô tả này có định dạng. Hãy chỉnh sửa trên tuturuuu.com.',
+  taskMovedElsewhere:
+    'Chưa chuyển. Người khác đã chuyển công việc này trước. Bảng hiện cho thấy vị trí mới.',
   taskConflictTitle: 'Đã thay đổi ở nơi khác',
   taskConflictBody:
     'Có người đã sửa cùng công việc này trong lúc bạn chỉnh sửa. Chưa có gì được lưu. Nội dung hiện tại là:',

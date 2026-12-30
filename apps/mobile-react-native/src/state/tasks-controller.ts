@@ -10,6 +10,7 @@ import {
   type TaskService,
 } from '../data/task-api';
 import { isSystemWorkspace, type Workspace } from '../logic/workspace';
+import { BoardsController } from './boards-controller';
 import { Store } from './store';
 import { TaskCompletion } from './task-completion';
 import { TaskDetailController, type TaskRef } from './task-detail-controller';
@@ -30,6 +31,8 @@ export interface TasksState {
   /** When the shown tasks were read; null when none were. */
   readonly loadedAt: Date | null;
   readonly hasMoreCompleted: boolean;
+  /** The boards, while they are open. Tasks and forms open above them. */
+  readonly boards: BoardsController | null;
   /** The open tasks, the one on the screen last. */
   readonly details: readonly TaskDetailController[];
   /** The open form for a new or existing task. */
@@ -87,6 +90,7 @@ export class TasksController extends Store<TasksState> {
       selection: 0,
       tasksLoad: 'loading',
       ...noTasks,
+      boards: null,
       details: [],
       form: null,
       problem: null,
@@ -176,6 +180,7 @@ export class TasksController extends Store<TasksState> {
       selection: this.getSnapshot().selection + 1,
       tasksLoad: 'loading',
       ...noTasks,
+      boards: null,
       details: [],
       form: null,
       problem: null,
@@ -201,6 +206,27 @@ export class TasksController extends Store<TasksState> {
     this.patch({ tasksLoad: 'loading' });
     const next = this.completedPage + 1;
     await this.load(selected, next, next, run);
+  };
+
+  readonly openBoards = (): void => {
+    const { selected, boards } = this.getSnapshot();
+    if (!selected || boards || this.disposed) return;
+    this.dismissNotice();
+    this.patch({
+      boards: new BoardsController(
+        this.writer.service,
+        selected.id,
+        this.onSessionEnded
+      ),
+      problem: null,
+    });
+  };
+
+  /** Back to My Tasks, which a move on a board can have changed. */
+  readonly closeBoards = (): void => {
+    this.getSnapshot().boards?.dispose();
+    this.patch({ boards: null });
+    void this.refreshTasks();
   };
 
   readonly openTask = (task: TaskRef): void => {
@@ -336,7 +362,8 @@ export class TasksController extends Store<TasksState> {
 
   private stopChanges(): void {
     this.changes.abort();
-    const { form, details } = this.getSnapshot();
+    const { form, details, boards } = this.getSnapshot();
+    boards?.dispose();
     form?.dispose();
     for (const detail of details) detail.dispose();
   }
