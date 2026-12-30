@@ -27,6 +27,18 @@ const TASKS_APP_SESSION_AUTH = {
 /** The most tasks that `include=later` returns; `totalLaterTasks` counts all. */
 const LATER_TASKS_LIMIT = 200;
 
+/** The most rows that `finishedSince` returns; `totalFinishedTasks` counts all. */
+const FINISHED_TASKS_LIMIT = 1000;
+const FINISHED_DAYS_LIMIT = 366;
+const UTC_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+
+/** Null: not a time. A time further back than the limit becomes the limit. */
+function readFinishedSince(value: string): number | null {
+  const asked = UTC_TIME.test(value) ? Date.parse(value) : Number.NaN;
+  if (Number.isNaN(asked)) return null;
+  return Math.max(asked, Date.now() - FINISHED_DAYS_LIMIT * 86_400_000);
+}
+
 /** Row shape returned by get_user_tasks_with_relations RPC */
 interface RpcTaskRow {
   task_id: string;
@@ -250,6 +262,15 @@ export const GET = withSessionAuth(
         url.searchParams.get('selfManagedOnly') === 'true';
       // Opt-in, so callers that do not ask get the same answer as before.
       const includeLater = url.searchParams.getAll('include').includes('later');
+      const finishedParam = url.searchParams.get('finishedSince');
+      const finishedSince =
+        finishedParam === null ? undefined : readFinishedSince(finishedParam);
+      if (finishedSince === null) {
+        return NextResponse.json(
+          { error: 'Invalid finishedSince' },
+          { status: 400 }
+        );
+      }
 
       // Single consolidated RPC call: tasks + all relations
       const [rpcResult, boardListOverridesResult] = await Promise.all([
@@ -314,6 +335,13 @@ export const GET = withSessionAuth(
           upcoming: [],
           totalActiveTasks: 0,
           ...(includeLater ? { later: [], totalLaterTasks: 0 } : {}),
+          ...(finishedSince === undefined
+            ? {}
+            : {
+                finished: [],
+                totalFinishedTasks: 0,
+                finishedSince: new Date(finishedSince).toISOString(),
+              }),
         });
       }
 
@@ -535,6 +563,19 @@ export const GET = withSessionAuth(
         }
       );
 
+      // When tasks were finished, newest first. `completed` is ordered by the
+      // time of creation, so a caller cannot find these without reading it all.
+      const finishedTasks =
+        finishedSince === undefined
+          ? []
+          : completedTasks
+              .flatMap((task) => {
+                const at = task.completed_at ?? task.overrides?.completed_at;
+                const time = at ? Date.parse(at) : Number.NaN;
+                return time >= finishedSince ? [{ id: task.id, time }] : [];
+              })
+              .sort((a, b) => b.time - a.time);
+
       // Pagination for completed tasks
       const completedPage = parseInt(
         url.searchParams.get('completedPage') || '0',
@@ -567,6 +608,18 @@ export const GET = withSessionAuth(
               totalLaterTasks: laterTasks.length,
             }
           : {}),
+        ...(finishedSince === undefined
+          ? {}
+          : {
+              finished: finishedTasks
+                .slice(0, FINISHED_TASKS_LIMIT)
+                .map(({ id, time }) => ({
+                  id,
+                  finished_at: new Date(time).toISOString(),
+                })),
+              totalFinishedTasks: finishedTasks.length,
+              finishedSince: new Date(finishedSince).toISOString(),
+            }),
       });
     } catch (error) {
       console.error('Error in /api/v1/users/me/tasks:', error);

@@ -361,5 +361,136 @@ describe('GET /api/v1/users/me/tasks', () => {
         expect(await read()).not.toHaveProperty('later');
       });
     });
+    // `finishedSince` is an extra too. It says when, and nothing else of a task.
+    describe('finishedSince', () => {
+      const daysAgo = (days: number) =>
+        new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+      const done = (name: string, at: string | null, wsId = WS_ID) => {
+        const task = { ...row(name, wsId), task_completed_at: at };
+        task.list_data.status = 'done';
+        return task;
+      };
+      const since = (value: string) =>
+        `&finishedSince=${encodeURIComponent(value)}`;
+
+      it('returns when tasks were finished, newest first', async () => {
+        const [recent, older, mine, start] = [2, 6, 4, 7].map(daysAgo);
+        const personal = {
+          ...row('personal', WS_ID),
+          override_self_managed: true,
+          override_completed_at: mine,
+        };
+        const review = done('review', null);
+        review.list_data.status = 'review';
+        mocks.rpc.mockResolvedValue({
+          data: [
+            done('older', older!),
+            row('open', WS_ID),
+            done('before', daysAgo(8)),
+            review,
+            personal,
+            done('recent', recent!),
+          ],
+          error: null,
+        });
+
+        const plain = await (await readPersonalDashboard()).json();
+        const body = await (await readPersonalDashboard(since(start!))).json();
+
+        expect(body.finished).toEqual([
+          { id: 'task-recent', finished_at: recent },
+          { id: 'task-personal', finished_at: mine },
+          { id: 'task-older', finished_at: older },
+        ]);
+        expect(body.totalFinishedTasks).toBe(3);
+
+        const {
+          finished: _finished,
+          totalFinishedTasks: _total,
+          finishedSince,
+          ...rest
+        } = body;
+        expect(finishedSince).toBe(start);
+        expect(rest).toEqual(plain);
+        for (const name of ['finished', 'totalFinishedTasks', 'finishedSince'])
+          expect(plain).not.toHaveProperty(name);
+      });
+
+      it('leaves out tasks the caller may not read', async () => {
+        mocks.rpc.mockResolvedValue({
+          data: [
+            done('guest', daysAgo(1)),
+            done('former', daysAgo(1), OTHER_TEAM_WS_ID),
+            done('other-personal', daysAgo(1), VICTIM_PERSONAL_WS_ID),
+          ],
+          error: null,
+        });
+
+        const body = await (
+          await readPersonalDashboard(since(daysAgo(7)))
+        ).json();
+
+        expect(body.finished.map(({ id }: { id: string }) => id)).toEqual([
+          'task-guest',
+        ]);
+        expect(body.totalFinishedTasks).toBe(1);
+      });
+
+      it('returns at most 1000 rows and counts all of them', async () => {
+        mocks.rpc.mockResolvedValue({
+          data: Array.from({ length: 1003 }, (_, i) =>
+            done(`${i}`, daysAgo(i / 100))
+          ),
+          error: null,
+        });
+
+        const body = await (
+          await readPersonalDashboard(since(daysAgo(30)))
+        ).json();
+
+        expect(body.finished).toHaveLength(1000);
+        expect(body.finished[0].id).toBe('task-0');
+        expect(body.totalFinishedTasks).toBe(1003);
+      });
+
+      it('goes back 366 days at most, and says from when it counted', async () => {
+        mocks.rpc.mockResolvedValue({
+          data: [done('inside', daysAgo(360)), done('outside', daysAgo(370))],
+          error: null,
+        });
+
+        const body = await (
+          await readPersonalDashboard(since(daysAgo(900)))
+        ).json();
+
+        expect(body.totalFinishedTasks).toBe(1);
+        const days = (Date.now() - Date.parse(body.finishedSince)) / 86_400_000;
+        expect(days).toBeGreaterThan(365.9);
+        expect(days).toBeLessThan(366.1);
+      });
+
+      it.each(['', 'yesterday', '2026-12-01', '2026-13-01T00:00:00Z'])(
+        'refuses %j before reading any task',
+        async (value) => {
+          const response = await readPersonalDashboard(since(value));
+
+          expect(response.status).toBe(400);
+          expect(mocks.rpc).not.toHaveBeenCalled();
+        }
+      );
+
+      it('returns an empty group when the caller has no tasks', async () => {
+        mocks.rpc.mockResolvedValue({ data: [], error: null });
+        const start = daysAgo(7);
+
+        expect(
+          await (await readPersonalDashboard(since(start))).json()
+        ).toMatchObject({
+          finished: [],
+          totalFinishedTasks: 0,
+          finishedSince: start,
+        });
+      });
+    });
   });
 });
