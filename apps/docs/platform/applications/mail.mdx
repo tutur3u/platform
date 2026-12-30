@@ -1421,6 +1421,20 @@ memberships and display name in one parallel stage, and writes only to repair a
 stale identity, a missing owner membership, or missing or renamed system labels.
 `bootstrap-personal.test.ts` and `use-mail-bootstrap.test.ts` cover these rules.
 
+### Reading without changing anything
+
+A client that only looks must not set up a mailbox. `GET
+/api/v1/workspaces/:wsId/mail/mailboxes` lists the managed mailboxes that the
+caller can open and never creates or repairs one. It leaves out mailboxes that
+are not active, and distribution groups while the caller has no active personal
+mailbox on the same domain. Opening a mailbox applies the same rule. Connected
+Gmail and Outlook accounts are not part of the list.
+
+`GET` and `HEAD` requests for a mailbox do not write its system labels. Bootstrap
+restores missing or renamed ones, and so does every request that changes
+something. `existing-mailboxes.test.ts` and `bootstrap-access.test.ts` cover
+these rules.
+
 ## Distribution groups
 
 A shared address can be provisioned as a distribution group by setting
