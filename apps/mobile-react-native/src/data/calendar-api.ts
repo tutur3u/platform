@@ -56,6 +56,14 @@ export interface CalendarPreference {
   readonly firstDay: FirstDayOfWeekPreference;
 }
 
+/** What the server knows about its copies of connected calendars. */
+export interface CalendarCopies {
+  /** When it last copied some of them; null when nobody knows. */
+  readonly updatedAt: Date | null;
+  /** Some calendars may be older than that, or it could not check them all. */
+  readonly behind: boolean;
+}
+
 /** Every call stops with `stopped` once `signal` is aborted. */
 export interface CalendarReads {
   /** Single events, and each date of a series that a provider sent expanded. */
@@ -77,8 +85,7 @@ export interface CalendarReads {
   ): Promise<CalendarEvent>;
   /** The calendars whose events are shown or left out. */
   sources(workspaceId: string, signal: AbortSignal): Promise<CalendarSources>;
-  /** When connected calendars were last copied; null when nobody knows. */
-  lastSync(workspaceId: string, signal: AbortSignal): Promise<Date | null>;
+  copies(workspaceId: string, signal: AbortSignal): Promise<CalendarCopies>;
   /** Null asks for the person's own preference. */
   preference(
     workspaceId: string | null,
@@ -171,14 +178,23 @@ export class CalendarApi implements CalendarReads {
     };
   }
 
-  async lastSync(workspaceId: string, signal: AbortSignal) {
+  async copies(workspaceId: string, signal: AbortSignal) {
     const body = await this.calendar(
       `${calendar(workspaceId)}/sync-status`,
       signal
     );
     const health = isRecord(body.health) ? body.health : {};
     const at = Date.parse(asNonEmptyTrimmedString(health.lastSuccessAt) ?? '');
-    return Number.isNaN(at) ? null : new Date(at);
+    const names = (value: unknown) => Array.isArray(value) && value.length > 0;
+    return {
+      updatedAt: Number.isNaN(at) ? null : new Date(at),
+      // One calendar that was copied is enough for a new time, so the time
+      // alone does not say that the others were.
+      behind:
+        !(health.state === 'healthy' || health.state === 'syncing') ||
+        names(body.failedCalendars) ||
+        names(body.unavailable),
+    };
   }
 
   async preference(workspaceId: string | null, signal: AbortSignal) {

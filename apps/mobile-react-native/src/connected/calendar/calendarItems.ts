@@ -8,6 +8,7 @@ import type {
   CalendarMonthDay,
   CalendarTimedEvent,
 } from '../../features/calendar/types';
+import type { CalendarCopies } from '../../data/calendar-api';
 import { formatMessage, getMessages, type Locale } from '../../l10n';
 import {
   addDaysToCalendarDay,
@@ -65,17 +66,21 @@ export const dayHeading = (day: CalendarDay, locale: Locale) =>
 export const timeLabel = (wall: WallDateTime, locale: Locale) =>
   write(wall, 'time', locale);
 
-/** Says when connected calendars were copied; null is a time nobody knows. */
-export function lastSyncText(
-  lastSync: Date | null,
+/** Says when connected calendars were copied, and whether some may be older. */
+export function copiesText(
+  copies: CalendarCopies | null,
   timeZone: string,
   locale: Locale
 ): string {
   const m = getMessages(locale);
-  if (!lastSync) return m.calendarLastSyncUnknown;
-  const wall = wallDateTimeInZone(lastSync, timeZone);
+  if (!copies?.updatedAt) return m.calendarLastSyncUnknown;
+  const wall = wallDateTimeInZone(copies.updatedAt, timeZone);
   const time = `${write(wall, 'date', locale)}, ${timeLabel(wall, locale)}`;
-  return formatMessage(m.calendarLastSync, { time }, locale);
+  return formatMessage(
+    copies.behind ? m.calendarSomeOutdated : m.calendarLastSync,
+    { time },
+    locale
+  );
 }
 
 const isSameDay = (a: CalendarDay, b: CalendarDay) =>

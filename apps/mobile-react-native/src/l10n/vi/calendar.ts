@@ -124,6 +124,8 @@ export const viCalendar = {
   calendarSourceOutlook: 'Outlook',
   calendarSourceOther: 'Lịch đã kết nối',
   calendarLastSync: 'Lịch đã kết nối cập nhật lần cuối: {time}',
+  calendarSomeOutdated:
+    'Một số lịch đã kết nối có thể chưa được cập nhật. Lần cập nhật thành công gần nhất: {time}',
   calendarLastSyncUnknown:
     'Không rõ lịch đã kết nối được cập nhật lần cuối khi nào.',
   calendarAllShown:

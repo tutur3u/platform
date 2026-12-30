@@ -67,6 +67,8 @@ export class CalendarServer {
   calendars: object[] = [];
   connections: object[] = [];
   lastSuccessAt: string | null = null;
+  sync: object = { state: 'healthy' };
+  failedCalendars: object[] = [];
   readonly requests: Request[] = [];
   /** Answers instead of the normal answer, or changes nothing. */
   rule: (
@@ -114,7 +116,11 @@ export class CalendarServer {
       case 'connections':
         return json({ connections: this.connections });
       case 'sync-status':
-        return json({ health: { lastSuccessAt: this.lastSuccessAt } });
+        return json({
+          health: { ...this.sync, lastSuccessAt: this.lastSuccessAt },
+          failedCalendars: this.failedCalendars,
+          unavailable: [],
+        });
       case 'preference':
         return json(
           this.preferences[url.pathname.includes('/users/') ? 'own' : 'ws'] ?? {

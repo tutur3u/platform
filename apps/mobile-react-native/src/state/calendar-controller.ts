@@ -1,5 +1,6 @@
 import {
   CalendarApi,
+  type CalendarCopies,
   type CalendarFailure,
   type CalendarPreference,
   type CalendarReads,
@@ -27,11 +28,8 @@ export interface CalendarState {
   /** Null until they were read once. */
   readonly sources: CalendarSources | null;
   readonly sourcesFailed: boolean;
-  /**
-   * When the server last copied the connected calendars. Null when that is not
-   * known, undefined before the first answer.
-   */
-  readonly lastSync: Date | null | undefined;
+  /** Null when it could not be read, undefined before the first answer. */
+  readonly copies: CalendarCopies | null | undefined;
   /** Null until it is known whether the person chose a zone. */
   readonly timeZone: string | null;
   readonly firstDay: FirstDayOfWeek;
@@ -50,7 +48,7 @@ export class CalendarController extends Store<CalendarState> {
   private readonly events: CalendarPart<CalendarEvent>;
   private readonly series: CalendarPart<CalendarSeriesOccurrence>;
   private readonly sources: CalendarDetail<CalendarSources>;
-  private readonly lastSync: CalendarDetail<Date | null>;
+  private readonly copies: CalendarDetail<CalendarCopies>;
   private preferences: 'needed' | 'loading' | 'done' = 'needed';
 
   constructor(
@@ -66,7 +64,7 @@ export class CalendarController extends Store<CalendarState> {
       series: new Map(),
       sources: null,
       sourcesFailed: false,
-      lastSync: undefined,
+      copies: undefined,
       timeZone: null,
       firstDay: resolveFirstDayOfWeek('auto', 'auto', device.locale),
     });
@@ -97,9 +95,9 @@ export class CalendarController extends Store<CalendarState> {
       failed,
       now,
     });
-    this.lastSync = new CalendarDetail({
-      read: () => api.lastSync(workspaceId, signal),
-      changed: (lastSync) => this.patch({ lastSync }),
+    this.copies = new CalendarDetail({
+      read: () => api.copies(workspaceId, signal),
+      changed: (copies) => this.patch({ copies }),
       failed,
       now,
     });
@@ -112,7 +110,7 @@ export class CalendarController extends Store<CalendarState> {
     await Promise.all([
       this.loadPreferences(force),
       this.sources.show(staleBefore, force),
-      this.lastSync.show(staleBefore, force),
+      this.copies.show(staleBefore, force),
       this.events.show(months, staleBefore, force),
       this.series.show(months, staleBefore, force),
     ]);

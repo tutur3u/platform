@@ -307,7 +307,7 @@ test('switches read before stay when they cannot be read again', async () => {
     sources,
     sourcesFailed: true,
     // An old time is not repeated as if it had just been checked.
-    lastSync: null,
+    copies: null,
   });
 });
 

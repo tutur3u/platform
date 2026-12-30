@@ -96,13 +96,38 @@ test('calendars are read whole or not at all', async () => {
 test('a time of the last copy that is missing or unreadable is not known', async () => {
   const server = new CalendarServer();
   const api = calendarFor(server);
-  expect(await api.lastSync('w', signal)).toBeNull();
+  expect((await api.copies('w', signal)).updatedAt).toBeNull();
   server.lastSuccessAt = START;
-  expect(await api.lastSync('w', signal)).toEqual(new Date(START));
+  expect(await api.copies('w', signal)).toEqual({
+    updatedAt: new Date(START),
+    behind: false,
+  });
   for (const body of [{}, { health: { lastSuccessAt: 'soon' } }]) {
     server.rule = () => json(body);
-    expect(await api.lastSync('w', signal)).toBeNull();
+    expect((await api.copies('w', signal)).updatedAt).toBeNull();
   }
+});
+
+test.each([
+  ['an account needs attention', { state: 'degraded' }, {}, true],
+  ['nothing is copied any more', { state: 'paused' }, {}, true],
+  ['one calendar failed', {}, { failedCalendars: [{ code: 'x' }] }, true],
+  ['a check failed', {}, { unavailable: ['connections'] }, true],
+  ['the server does not say', { state: undefined }, {}, true],
+  ['a copy is being made', { state: 'syncing' }, {}, false],
+])('copies: %s', async (_, health, rest, behind) => {
+  const server = new CalendarServer();
+  server.rule = () =>
+    json({
+      health: { state: 'healthy', lastSuccessAt: START, ...health },
+      failedCalendars: [],
+      unavailable: [],
+      ...rest,
+    });
+  expect(await calendarFor(server).copies('w', signal)).toEqual({
+    updatedAt: new Date(START),
+    behind,
+  });
 });
 
 test('a refusal is told apart from a fault', async () => {

@@ -124,6 +124,8 @@ export const enCalendar = {
   calendarSourceOutlook: 'Outlook',
   calendarSourceOther: 'Connected calendar',
   calendarLastSync: 'Connected calendars last updated: {time}',
+  calendarSomeOutdated:
+    'Some connected calendars may be out of date. Last successful update: {time}',
   calendarLastSyncUnknown:
     'It is not known when connected calendars were last updated.',
   calendarAllShown:

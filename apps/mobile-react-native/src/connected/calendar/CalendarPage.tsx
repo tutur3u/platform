@@ -31,7 +31,7 @@ import type { FeatureProps } from '../shell/features';
 import { useReload } from '../shell/useReload';
 import {
   dayHeading,
-  lastSyncText,
+  copiesText,
   minutesOfDay,
   monthHeading,
   recurrenceText,
@@ -140,8 +140,8 @@ function CalendarPage({
     (state.sources?.connections.length ?? 0) > 0 ||
     events.some(({ event }) => event.connectedTo);
   const syncNote =
-    connected && state.lastSync !== undefined
-      ? lastSyncText(state.lastSync, timeZone, locale)
+    connected && state.copies !== undefined
+      ? copiesText(state.copies, timeZone, locale)
       : null;
 
   const goTo = useCallback((next: CalendarDay | null) => {

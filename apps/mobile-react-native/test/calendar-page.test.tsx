@@ -198,6 +198,13 @@ test('it says when connected calendars were copied, or that nobody knows', async
   expect(
     await screen.findByText(/last updated: Dec 9, 2026, 03:30/)
   ).toBeOnTheScreen();
+  await screen.unmount();
+
+  server.sync = { state: 'degraded', reason: 'reconnect_required' };
+  await show(server);
+  expect(await screen.findByTestId('calendar-sync-note')).toHaveTextContent(
+    'Some connected calendars may be out of date. Last successful update: Dec 9, 2026, 03:30'
+  );
 });
 
 test('an event removed elsewhere says so once it is opened', async () => {

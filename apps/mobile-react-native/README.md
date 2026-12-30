@@ -133,7 +133,8 @@ platform origin.
   `calendar/series`. The app never works out a repeat rule itself.
 - Events of a connected calendar say which one. They are copies on the server, and
   reading them again does not fetch from Google or Outlook. The screens say when
-  the server last copied them, or that this is not known.
+  the server last copied them, that some may be out of date because a calendar
+  failed or its account needs attention, or that nobody knows.
 - The server also sends the events of calendars the person switched off. The app
   leaves them out by the same rule as the website (`isCalendarOn`).
 - Events are kept in memory by month, for one account and workspace. Only the
