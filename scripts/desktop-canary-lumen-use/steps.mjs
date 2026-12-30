@@ -1,5 +1,5 @@
 // Usage: steps.mjs unsent|library|control, on a hosted Mac only.
-// The steps of Gap owner A for the signed Canary 56. Every change is made with
+// The ten steps for the signed Canary 56. Every change is made with
 // a real click or key, because the app takes no other. All data is made up.
 import {
   mkdirSync,

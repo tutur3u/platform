@@ -1,4 +1,4 @@
-# Ten steps of Gap owner A for the signed Canary 56
+# Ten steps for Lumen in the signed Canary
 
 Hosted Mac only, started by hand from protected main
 (`.github/workflows/desktop-canary-lumen-use.yaml`). Three jobs, each with a new
