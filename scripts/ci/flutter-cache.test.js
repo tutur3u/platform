@@ -185,11 +185,12 @@ test('all caching mobile jobs use the wrapper, retain version pins and trigger o
           rootDir: createFixtureRoot(),
           workflowName: name,
         },
-        false
+        // The upgrade tests start only by hand, so no path decides about them.
+        name.startsWith('mobile-upgrade-test')
       );
     }
   }
-  assert.equal(adopted, 8);
+  assert.equal(adopted, 10);
 });
 
 test('release and employee workflows have no Flutter setup', () => {
