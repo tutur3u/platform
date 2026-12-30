@@ -333,6 +333,7 @@ export async function renderApp(
   const server: ServerAccess = {
     apiBase: 'https://platform.example.test',
     tasksBase: 'https://tasks.example.test/',
+    calendarBase: 'https://calendar.example.test/',
     token,
     fetch: backend.fetch,
     challenge,

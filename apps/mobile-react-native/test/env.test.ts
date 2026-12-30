@@ -9,10 +9,11 @@ const complete = {
   turnstileBaseUrl: 'https://check.example.test',
 };
 
-test('a complete release has its values and the Tasks default', () => {
+test('a complete release has its values and the defaults of the apps', () => {
   const env = readEnv(complete, true);
   expect(env).toMatchObject(complete);
   expect(env.tasksBaseUrl).toBe('https://tasks.tuturuuu.com');
+  expect(env.calendarBaseUrl).toBe('https://calendar.tuturuuu.com');
   expect(missingForRelease(env)).toEqual([]);
 });
 
@@ -28,14 +29,17 @@ test('a release never falls back to a local service', () => {
 
 test('unencrypted addresses are refused', () => {
   const insecure = Object.fromEntries(
-    Object.entries({ ...complete, tasksBaseUrl: 'https://t.example.test' }).map(
-      ([name, value]) => [name, value.replace('https:', 'http:')]
-    )
+    Object.entries({
+      ...complete,
+      tasksBaseUrl: 'https://t.example.test',
+      calendarBaseUrl: 'https://c.example.test',
+    }).map(([name, value]) => [name, value.replace('https:', 'http:')])
   );
   expect(missingForRelease(readEnv(insecure, true))).toEqual([
     'NEXT_PUBLIC_SUPABASE_URL',
     'API_BASE_URL',
     'TASKS_BASE_URL',
+    'CALENDAR_BASE_URL',
     'TURNSTILE_BASE_URL',
   ]);
 });

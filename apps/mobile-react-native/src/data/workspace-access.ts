@@ -9,6 +9,7 @@ import type { AuthorizedOptions } from './authorized';
 export interface ServerAccess extends AuthorizedOptions {
   readonly apiBase: string;
   readonly tasksBase: string;
+  readonly calendarBase: string;
   readonly challenge: SecurityChallenge;
   readonly newId: () => string;
 }

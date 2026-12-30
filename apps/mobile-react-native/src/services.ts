@@ -101,6 +101,7 @@ export function createServices(): ConnectedServices {
   const server: ServerAccess = {
     apiBase: env.apiBaseUrl,
     tasksBase: env.tasksBaseUrl,
+    calendarBase: env.calendarBaseUrl,
     token: () => auth.accessToken(),
     fetch: platformFetch,
     challenge,
