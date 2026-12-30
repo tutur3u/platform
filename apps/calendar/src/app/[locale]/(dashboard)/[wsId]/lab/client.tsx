@@ -16,7 +16,6 @@ import {
   Sparkles,
 } from '@tuturuuu/icons';
 import type {
-  CalendarConnection,
   Workspace,
   WorkspaceCalendarGoogleTokenClient,
 } from '@tuturuuu/types';
@@ -31,6 +30,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@tuturuuu/ui/card';
+import type { CalendarConnection } from '@tuturuuu/ui/hooks/calendar-connection-types';
 import { useCalendar } from '@tuturuuu/ui/hooks/use-calendar';
 import { useCalendarSync } from '@tuturuuu/ui/hooks/use-calendar-sync';
 import { SmartCalendar } from '@tuturuuu/ui/legacy/calendar/smart-calendar';

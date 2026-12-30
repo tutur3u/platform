@@ -15,6 +15,7 @@ import {
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { notFound, redirect } from 'next/navigation';
 import { connection } from 'next/server';
+import { readShownEvent } from '../lib/calendar/shown-event';
 import { schedulingTaskTransport } from './page-transport';
 import { cookies } from './request-context';
 
@@ -104,17 +105,9 @@ export async function calendarPageModel({
 
   let initialDate = navigationDateValue(requestedDate);
   if (!initialDate && eventId) {
-    const { data: linkedEvent, error: linkedEventError } = await timing.measure(
-      'linked-event',
-      async () =>
-        sbAdmin
-          .from('workspace_calendar_events')
-          .select('start_at')
-          .eq('id', eventId)
-          .eq('ws_id', workspace.id)
-          .maybeSingle()
+    const linkedEvent = await timing.measure('linked-event', () =>
+      readShownEvent(sbAdmin, { eventId, wsId: workspace.id })
     );
-    if (linkedEventError) throw linkedEventError;
     // Stored event start_at is an instant, even when navigation has a date-only contract.
     const eventStart = linkedEvent?.start_at
       ? new Date(linkedEvent.start_at)

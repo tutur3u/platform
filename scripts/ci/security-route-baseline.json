@@ -817,7 +817,7 @@
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/callback/route.ts",
-    "digest": "d338efd41be9f94a39c2e660e6e1dd191f9311720dbd8ee9fa202ca2390deed5"
+    "digest": "854e504833e2d6cf813a06aa4b8e6f02235efd793c4965c4ba78b6f38a922f14"
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/fetch/route.ts",
@@ -829,7 +829,7 @@
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/microsoft/callback/route.ts",
-    "digest": "b0557ba70d7cf6bc027f6d3e08a76530120192a72bf737dc80c0f90288d5e7ab"
+    "digest": "c69b639fc26f3afd7ee2ae3b6f9a6adad7eec03d03e4728518d27f229f73ab72"
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/sync-to-google/route.ts",
@@ -857,7 +857,7 @@
   },
   {
     "file": "apps/calendar/src/app/api/v1/mira/calendar/route.ts",
-    "digest": "e59acb84505ed7da7847f0d320eec03a596552ccfb5ccdafaab0054bbfdac4c0"
+    "digest": "6d16b04cf1db57f7ecf6ba7eb66dedcdbe72c7bd639b9a61f454e8013c7365b3"
   },
   {
     "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/ai/credits/route.ts",
@@ -885,7 +885,7 @@
   },
   {
     "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/events/route.ts",
-    "digest": "fbe8c54c522db6b99ec2d60e09571780dd0b44638833f00f8d28fb1fb41374fb"
+    "digest": "704792cbbec483762165e91886a3bd3a24da606c505be79143afa7e189d32038"
   },
   {
     "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/habit-events/route.ts",
@@ -901,7 +901,7 @@
   },
   {
     "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/sync/route.ts",
-    "digest": "9891694c95a7bf94eabf035c7d9efc0554164124d248375cd719113dc7d4c625"
+    "digest": "b7cfcbecb3f276549c75a02da9e8c9d362ea849172fc56faec14374ff8e68939"
   },
   {
     "file": "apps/calendar/src/app/api/workspaces/[wsId]/route.ts",

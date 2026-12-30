@@ -1,5 +1,6 @@
 import 'server-only';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { createShownEventsFilter } from '@tuturuuu/utils/calendar-shown-events';
 import { canReadWorkspaceTasks } from '@tuturuuu/utils/workspace-task-read-access';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import type {
@@ -165,11 +166,14 @@ export async function readCalendarEvents(wsId: string, ids: string[]) {
   const db = await admin();
   const { data, error } = await db
     .from('workspace_calendar_events')
-    .select('id, title, is_encrypted')
+    .select(
+      'id, title, is_encrypted, provider, external_calendar_id, google_calendar_id, scheduling_metadata'
+    )
     .eq('ws_id', wsId)
     .in('id', ids);
   if (error) fail(error);
-  return (data ?? []).map((row) => ({
+  const shown = await createShownEventsFilter(() => db, wsId)(data ?? []);
+  return shown.map((row) => ({
     id: row.id,
     title: row.is_encrypted ? null : row.title,
   }));

@@ -99,6 +99,7 @@ class ContextBuilderSupabaseMock {
           lte: () => makeBuilder(),
           order: () => makeBuilder(),
           limit: () => makeBuilder(),
+          range: () => makeBuilder(),
           maybeSingle: async () => {
             const result = await respond();
             return {

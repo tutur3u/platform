@@ -26,6 +26,10 @@ vi.mock(
     handleRecoverableGoogleResponse: mocks.recover,
   })
 );
+// Which events are shown has its own tests, ../../hidden-event.test.ts.
+vi.mock('@tuturuuu/utils/calendar-shown-events', () => ({
+  createShownEventsFilter: () => async (events: unknown[]) => events,
+}));
 vi.mock('@/lib/calendar-event-permission', () => ({
   authorizeCalendarEventManagement: mocks.authorize,
 }));

@@ -105,6 +105,23 @@ describe('CalendarListPanel', () => {
     );
   });
 
+  it('says how to go on while none of an account’s calendars is on', () => {
+    render(<CalendarListPanel state={panelState()} />);
+    expect(screen.getByText('none_on')).toBeVisible();
+    cleanup();
+
+    const calendars = [holidays, { ...holidays, id: 'main', is_enabled: true }];
+    for (const listed of [calendars, []]) {
+      render(
+        <CalendarListPanel
+          state={panelState({ calendarsByAccount: { [account.id]: listed } })}
+        />
+      );
+      expect(screen.queryByText('none_on')).toBeNull();
+      cleanup();
+    }
+  });
+
   it('toggles a workspace calendar with the calendar permission', () => {
     const state = panelState();
     render(<CalendarListPanel state={state} />);

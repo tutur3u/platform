@@ -185,6 +185,35 @@ describe('get_day_overview', () => {
     expect(cards.presentation).toBe(DAY_CARDS_PRESENTATION);
   });
 
+  it('leaves out events of calendars that a team has not connected', async () => {
+    const google = (id: string, calendarId: string) => ({
+      ...event(id, '2026-10-25T01:00:00Z', '2026-10-25T02:00:00Z'),
+      provider: 'google',
+      external_calendar_id: calendarId,
+    });
+    const result = (await executeGetDayOverview(
+      {},
+      context({
+        supabase: supabaseStub({
+          workspace_calendar_events: {
+            data: [google('shown', 'on'), google('hidden', 'primary')],
+            error: null,
+          },
+        }),
+        adminSupabase: supabaseStub({
+          workspaces: { data: { personal: false }, error: null },
+          calendar_connections: {
+            data: [{ calendar_id: 'on', provider: 'google' }],
+            error: null,
+          },
+        }),
+      })
+    )) as Record<string, any>;
+
+    expect(result.calendar.count).toBe(1);
+    expect(result.calendar.events[0].id).toBe('shown');
+  });
+
   it('returns partial results with per-section errors', async () => {
     mocks.getMyTasks.mockResolvedValue({ success: false, error: 'Tasks down' });
     mocks.listTrackers.mockRejectedValue(new Error('Habits down'));

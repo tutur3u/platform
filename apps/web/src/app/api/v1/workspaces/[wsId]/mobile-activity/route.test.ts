@@ -171,7 +171,7 @@ describe('mobile profile activity', () => {
       'workspace'
     );
     expect(tables.workspace_calendar_events.select).toHaveBeenCalledWith(
-      'id,created_at'
+      expect.stringMatching(/^id,created_at,provider,/)
     );
     expect(await response.json()).toMatchObject({
       partial: false,
@@ -183,6 +183,56 @@ describe('mobile profile activity', () => {
           scope: 'workspace',
         },
       ]),
+    });
+  });
+  it('leaves out events of calendars that a team has not connected', async () => {
+    const row = (id: string, calendarId: string) => ({
+      id,
+      created_at: '2026-09-28T08:00:00Z',
+      provider: 'google',
+      external_calendar_id: calendarId,
+    });
+    tables.workspace_calendar_events.range.mockResolvedValue({
+      data: [row('shown', 'on'), row('hidden', 'primary')],
+      error: null,
+    });
+    const admin = (connections: unknown) => ({
+      from: (name: string) => {
+        const eq: any = {
+          eq: () => eq,
+          single: async () => ({ data: { personal: false }, error: null }),
+          // biome-ignore lint/suspicious/noThenProperty: Supabase queries are awaited directly.
+          then: (resolve: (result: unknown) => void) => resolve(connections),
+        };
+        return name === 'workspaces' || name === 'calendar_connections'
+          ? { select: () => eq }
+          : adminFrom(name as keyof typeof tables);
+      },
+    });
+    const calendarIds = async (connections: unknown) => {
+      mocks.createAdminClient.mockResolvedValue(admin(connections));
+      const body = await (await GET(request(), params)).json();
+      return {
+        failed: body.failedSources,
+        ids: body.items
+          .filter((item: { type: string }) => item.type === 'calendar')
+          .map((item: { id: string }) => item.id),
+      };
+    };
+
+    await expect(
+      calendarIds({
+        data: [{ calendar_id: 'on', provider: 'google' }],
+        error: null,
+      })
+    ).resolves.toEqual({ failed: [], ids: ['shown'] });
+    await expect(
+      calendarIds({ data: null, error: { code: 'unavailable' } })
+    ).resolves.toEqual({ failed: ['events'], ids: [] });
+
+    tables.workspace_calendar_events.range.mockResolvedValue({
+      data: [],
+      error: null,
     });
   });
   it('omits Calendar metadata without permission or on failed verification', async () => {

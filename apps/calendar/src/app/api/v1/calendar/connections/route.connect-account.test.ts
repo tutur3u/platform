@@ -170,4 +170,35 @@ describe('connecting a calendar', () => {
       expect.objectContaining({ auth_token_id: null, ws_id: WS_ID })
     );
   });
+
+  describe('with the id of a connection as the calendar', () => {
+    const CONNECTION_ID = '9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+    const connectId = () =>
+      connect([account()], {
+        authTokenId: OWN_ACCOUNT,
+        calendarId: CONNECTION_ID,
+      });
+    const stored = (wsId: string) =>
+      mocks.createAdminClient.mockResolvedValue({
+        from: () =>
+          query([{ id: CONNECTION_ID, ws_id: wsId }], insertConnection),
+        schema: () => ({ from: () => query([], insertCalendar) }),
+      });
+
+    // A colleague's connection is listed with its own id in place of the
+    // provider's calendar id. That id is no calendar.
+    it('refuses it and saves nothing', async () => {
+      stored(WS_ID);
+
+      expect((await connectId()).status).toBe(400);
+      expect(insertCalendar).not.toHaveBeenCalled();
+      expect(insertConnection).not.toHaveBeenCalled();
+    });
+
+    it('says nothing about connections of another workspace', async () => {
+      stored(OTHER_WS_ID);
+
+      expect((await connectId()).status).toBe(201);
+    });
+  });
 });

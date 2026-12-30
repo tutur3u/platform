@@ -2309,6 +2309,7 @@
     "empty": "No calendars yet",
     "loading": "Loading calendars",
     "manage_required": "You need the Manage Calendar permission to change workspace calendars.",
+    "none_on": "None of these calendars is on. Switch on the ones you want to use in this workspace. In a team, other members will see their events too.",
     "open_settings": "Calendar settings",
     "read_only": "Read-only calendar",
     "reconnect": "Reconnect",

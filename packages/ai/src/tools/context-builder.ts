@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@tuturuuu/supabase';
 import type { PermissionId } from '@tuturuuu/types';
+import { readShownEvents } from '@tuturuuu/utils/calendar-shown-events';
 import { hideWalletBalances } from '@tuturuuu/utils/finance/hidden-balances';
 import { canReadWorkspaceTasks } from '@tuturuuu/utils/workspace-task-read-access';
 import type { MiraSoulConfig } from '../chat/mira-system-instruction';
@@ -7,6 +8,7 @@ import { buildAiMemoryContext, resolveAiMemoryScope } from '../memory';
 import { aiErrorName } from '../request-error-metadata';
 import { resolveMiraContextNeeds } from './context-builder-policy';
 import { decryptEventsForTools } from './executors/helpers/encryption';
+import { resolveToolAdminClient } from './executors/helpers/tool-admin-client';
 
 export {
   type MiraContextNeeds,
@@ -180,14 +182,22 @@ export async function buildMiraContext(
     // Calendar: next 7 days
     loadCalendar
       ? timeStage(timings, 'calendar', async () => {
-          const { data } = await supabase
-            .from('workspace_calendar_events')
-            .select('id, title, start_at, end_at, location, is_encrypted')
-            .eq('ws_id', wsId)
-            .gte('start_at', now.toISOString())
-            .lte('start_at', weekAhead.toISOString())
-            .order('start_at', { ascending: true })
-            .limit(15);
+          const { data } = await readShownEvents(
+            () => resolveToolAdminClient({}),
+            { limit: 15, wsId },
+            (from, to) =>
+              supabase
+                .from('workspace_calendar_events')
+                .select(
+                  'id, title, start_at, end_at, location, is_encrypted, provider, external_calendar_id, google_calendar_id, scheduling_metadata'
+                )
+                .eq('ws_id', wsId)
+                .gte('start_at', now.toISOString())
+                .lte('start_at', weekAhead.toISOString())
+                .order('start_at', { ascending: true })
+                .order('id', { ascending: true })
+                .range(from, to)
+          );
           return { data: await decryptEventsForTools(data ?? [], wsId) };
         })
       : SKIPPED,

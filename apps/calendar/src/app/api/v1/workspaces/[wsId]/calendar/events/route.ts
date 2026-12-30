@@ -1,3 +1,4 @@
+import { createShownEventsFilter } from '@tuturuuu/utils/calendar-shown-events';
 import {
   MAX_CALENDAR_EVENT_DESCRIPTION_LENGTH,
   MAX_CALENDAR_EVENT_TITLE_LENGTH,
@@ -128,12 +129,13 @@ async function get(request: Request, { params }: Params) {
         .order('id', { ascending: true });
 
     // Year views can exceed PostgREST's 1,000-row response limit.
+    const filterShown = createShownEventsFilter(() => sbAdmin, wsId);
     const events: NonNullable<Awaited<ReturnType<typeof query>>['data']> = [];
-    const pageSize = read.pageSize ?? 1000;
+    const { pageSize } = read;
+    const rowLimit =
+      pageSize === undefined ? 1000 : Math.max(pageSize + 1, 200);
     let cursor: { start_at: string | null; id: string } | undefined =
       read.cursor;
-    let hasMore = false;
-    let nextCursor: string | null = null;
     for (;;) {
       let page = query();
       if (cursor) {
@@ -143,23 +145,20 @@ async function get(request: Request, { params }: Params) {
           `start_at.gt.${start},and(start_at.eq.${start},id.gt.${id})`
         );
       }
-      const { data, error } = await page.limit(
-        pageSize + (read.pageSize === undefined ? 0 : 1)
-      );
+      const { data, error } = await page.limit(rowLimit);
       if (error) throw error;
-      if (read.pageSize !== undefined) {
-        hasMore = (data?.length ?? 0) > pageSize;
-        const rows = (data ?? []).slice(0, pageSize);
-        events.push(...rows);
-        const last = rows.at(-1);
-        if (hasMore && last) {
-          nextCursor = JSON.stringify({ start_at: last.start_at, id: last.id });
-        }
-        break;
-      }
-      events.push(...(data ?? []));
-      if (!data || data.length < pageSize) break;
+      events.push(...(await filterShown(data ?? [])));
+      if (!data || data.length < rowLimit) break;
+      if (pageSize !== undefined && events.length > pageSize) break;
       cursor = data.at(-1);
+    }
+
+    // A page is counted, cut and continued by the events it shows.
+    let nextCursor: string | null = null;
+    if (pageSize !== undefined && events.length > pageSize) {
+      events.length = pageSize;
+      const last = events[pageSize - 1]!;
+      nextCursor = JSON.stringify({ start_at: last.start_at, id: last.id });
     }
 
     // Decrypt encrypted events
@@ -192,7 +191,7 @@ async function get(request: Request, { params }: Params) {
       count: hydratedEvents.length,
       ...(read.pageSize === undefined
         ? {}
-        : { has_more: hasMore, next_cursor: nextCursor }),
+        : { has_more: nextCursor !== null, next_cursor: nextCursor }),
     });
   } catch (error) {
     logCalendarFailure('Calendar events API error', error, { wsId });

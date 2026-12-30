@@ -204,7 +204,7 @@ describe('Google Calendar OAuth callback route', () => {
     expect(response.headers.get('location')).toContain(`${origin}/workspace-1`);
     expect(tokenFetchMock).toHaveBeenCalledExactlyOnceWith(
       'https://oauth2.googleapis.com/token',
-      expect.objectContaining({ method: 'POST', redirect: 'error' })
+      expect.objectContaining({ method: 'POST', redirect: 'manual' })
     );
     const form = new URLSearchParams(
       String(tokenFetchMock.mock.calls[0]?.[1]?.body)

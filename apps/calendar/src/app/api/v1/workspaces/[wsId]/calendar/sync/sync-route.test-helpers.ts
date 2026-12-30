@@ -27,10 +27,14 @@ export function createSyncAdminSupabaseMock(
   {
     additionalGoogleConnections = [],
     completionFailure = false,
+    googleAccountOwner,
+    managesCalendar = false,
     recentRuns = [],
   }: {
     additionalGoogleConnections?: Array<Record<string, unknown>>;
     completionFailure?: boolean;
+    googleAccountOwner?: string;
+    managesCalendar?: boolean;
     recentRuns?: Array<Record<string, unknown>>;
   } = {}
 ) {
@@ -39,6 +43,7 @@ export function createSyncAdminSupabaseMock(
       id: 'google-token-id',
       provider: 'google',
       access_token: 'google-access-token',
+      user_id: googleAccountOwner,
       is_active: true,
       ws_id: WS_ID,
     },
@@ -100,6 +105,7 @@ export function createSyncAdminSupabaseMock(
         return query;
       },
       not: () => query,
+      order: () => query,
       select: () => query,
     };
 
@@ -107,6 +113,7 @@ export function createSyncAdminSupabaseMock(
   };
 
   return {
+    rpc: vi.fn(async () => ({ data: managesCalendar, error: null })),
     schema: vi.fn((schema: string) => ({
       from: vi.fn((table: string) => {
         if (
