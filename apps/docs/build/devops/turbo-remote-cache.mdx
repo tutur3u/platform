@@ -138,6 +138,29 @@ compares the files the compiler lists with each closure. A workspace that opens
 any other file is not stored, and neither are its dependents. The log names
 each one with its reason. A failed or late audit stores nothing.
 
+`apps/meet` is excluded by name. `tsc --build` reports a file missing from a
+project list in some runs and not in others, so a pass there proves little.
+
+`scripts/ci/turbo-snapshot-watch.js` looks for results that do not follow from
+their inputs. Every first run on main, also a failed one, records the digests it
+stores and those of the workspaces that failed. The `watch-snapshots` job
+compares them with earlier records. Passes are kept for three days, as long as
+signed results live, and failures for seven, as long as a stop. If one digest passed in one run and failed in another, the
+verdict is `turbo-watch-type-check-stop`, otherwise `turbo-watch-type-check-good`.
+
+Pull requests use signed results only if no stop exists, the newest finished run
+on main is less than a day old, and that run and every finished run back to the
+one that stored the results have a good verdict. Repeated attempts and failed
+runs started by hand have none. A missing verdict or an unanswered request means that
+everything runs. The `fetch-snapshots` job prints the run and commit whose
+results are used. The merge queue and `land/**` do not use this path.
+
+A stop shows as an error on the run and names the workspace and the other run.
+It lasts seven days, longer than any result stored before it. To resume earlier,
+exclude the workspace by name or bring the missing input into its digest, then
+delete the stop artifact. To switch reuse off by hand, delete the variable
+`TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY`. Runs that start afterwards run everything.
+
 The merge queue keeps the identical tree rule. Release and production builds
 read no snapshots. Clearing `TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY` turns
 off saving, signing and reading for Type Check alone. `scripts/ci/turbo-snapshot-strict.test.js` covers these

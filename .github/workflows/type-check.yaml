@@ -40,6 +40,7 @@ jobs:
     outputs:
       candidate: ${{ steps.pilot_upload.outputs.artifact-id }}
       audited: ${{ steps.audit.outputs.ready }}
+      recorded: ${{ steps.record_save.outputs.artifact-id }}
       staged: ${{ steps.snapshot_save.outputs.staged }}
       inventory: ${{ steps.pilot.outputs.inventory }}
       elapsed: ${{ steps.pilot.outputs.elapsed }}
@@ -155,7 +156,7 @@ jobs:
         if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true'
         timeout-minutes: 3
         run: |
-          node --test scripts/ci/turbo-snapshot.test.js scripts/ci/turbo-snapshot-io.test.js scripts/ci/turbo-snapshot-strict.test.js
+          node --test scripts/ci/turbo-snapshot.test.js scripts/ci/turbo-snapshot-io.test.js scripts/ci/turbo-snapshot-strict.test.js scripts/ci/turbo-snapshot-watch.test.js
           node scripts/ci/prove-turbo-snapshot.js
 
       # --frozen-lockfile accepts orphan entries that a plain install prunes,
@@ -208,6 +209,29 @@ jobs:
         continue-on-error: true
         timeout-minutes: 5
         run: node scripts/ci/turbo-snapshot-audit.js
+
+      # A failed check on main is compared too, so this also runs after a failure.
+      # A skipped check is recorded only if nothing before it failed.
+      - name: Record results for the reuse watch
+        id: record
+        if: ((success() && steps.compile.outcome == 'skipped') || (!cancelled() && (steps.compile.outcome == 'success' || steps.compile.outcome == 'failure'))) && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY != ''
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          COMPILED: ${{ steps.compile.outcome }}
+        run: node scripts/ci/turbo-snapshot-watch.js record
+      - name: Save the record for the reuse watch
+        id: record_save
+        if: "!cancelled() && steps.record.outputs.name != ''"
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.record.outputs.name }}
+          path: .turbo/watch/watch.json
+          include-hidden-files: true
+          retention-days: ${{ steps.record.outputs.name == 'turbo-record-type-check-failed' && 7 || 3 }}
+          if-no-files-found: error
 
       - name: Save Turbo task snapshot
         id: snapshot_save
@@ -415,7 +439,7 @@ jobs:
         if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true'
         timeout-minutes: 3
         run: |
-          node --test scripts/ci/turbo-snapshot.test.js scripts/ci/turbo-snapshot-io.test.js scripts/ci/turbo-snapshot-strict.test.js
+          node --test scripts/ci/turbo-snapshot.test.js scripts/ci/turbo-snapshot-io.test.js scripts/ci/turbo-snapshot-strict.test.js scripts/ci/turbo-snapshot-watch.test.js
           node scripts/ci/prove-turbo-snapshot.js
 
       # --frozen-lockfile accepts orphan entries that a plain install prunes,
@@ -468,6 +492,29 @@ jobs:
         continue-on-error: true
         timeout-minutes: 5
         run: node scripts/ci/turbo-snapshot-audit.js
+
+      # A failed check on main is compared too, so this also runs after a failure.
+      # A skipped check is recorded only if nothing before it failed.
+      - name: Record results for the reuse watch
+        id: record
+        if: ((success() && steps.compile.outcome == 'skipped') || (!cancelled() && (steps.compile.outcome == 'success' || steps.compile.outcome == 'failure'))) && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY != ''
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          COMPILED: ${{ steps.compile.outcome }}
+        run: node scripts/ci/turbo-snapshot-watch.js record
+      - name: Save the record for the reuse watch
+        id: record_save
+        if: "!cancelled() && steps.record.outputs.name != ''"
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.record.outputs.name }}
+          path: .turbo/watch/watch.json
+          include-hidden-files: true
+          retention-days: ${{ steps.record.outputs.name == 'turbo-record-type-check-failed' && 7 || 3 }}
+          if-no-files-found: error
 
       - name: Save Turbo task snapshot
         id: snapshot_save
@@ -746,6 +793,55 @@ jobs:
           FRESH_MS: ${{ needs.type-check.outputs.elapsed }}
           TRANSPORT_MS: ${{ needs.mirror-snapshots.outputs.elapsed }}
         run: node scripts/ci/turbo-snapshot-pilot.js compare
+
+  # Reuse needs a good verdict from the newest finished run on main. This job
+  # never affects the Type Check itself, which has already run everything.
+  watch-snapshots:
+    needs: type-check
+    if: >-
+      (!cancelled() &&
+      (github.event_name != 'pull_request' || github.event.pull_request.draft == false) &&
+      github.repository == 'tutur3u/platform' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY != '' &&
+      needs.type-check.outputs.recorded != '') &&
+      (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 5
+    steps:
+      # Earlier commits are compared by Git tree, which needs no file contents.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /scripts/ci/turbo-snapshot*.js
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.type-check.outputs.recorded }}
+          path: .turbo/watch
+      - name: Compare with earlier runs on main
+        id: verdict
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/turbo-snapshot-watch.js compare
+      # A stop outlives every result that was stored before it.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.verdict.outputs.name }}
+          path: .turbo/watch/watch.json
+          include-hidden-files: true
+          retention-days: ${{ steps.verdict.outputs.name == 'turbo-watch-type-check-stop' && 7 || 3 }}
+          if-no-files-found: error
 
   fetch-snapshots:
     if: >-
