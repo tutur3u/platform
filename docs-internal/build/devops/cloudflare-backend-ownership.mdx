@@ -1,7 +1,7 @@
 ---
 title: "Cloudflare backend ownership"
 description: "New schedules, queues and heavy background work run on Cloudflare; a shrink-only guard holds the legacy owners."
-updatedAt: '2026-10-26'
+updatedAt: '2026-12-30'
 ---
 
 ## Decision
@@ -44,6 +44,14 @@ Effective now. Existing usage keeps working; this list has no retirement dates.
   Supabase Storage buckets or new Auth providers.
 - No new Vercel crons and no Vercel edge or middleware-specific configuration.
 - No new direct Supabase calls from the mobile app. Go through the app API.
+  - **Exception:** builds of the React Native Tuturuuu app on the internal store
+    tracks may call Supabase Auth directly to refresh a session, to complete the
+    second sign-in step and to sign out. Everything else goes through the app
+    API. The API refuses data until the second step is done, and the app keeps
+    tokens only in the phone's secure storage. Each uploaded commit needs an
+    independent security review of its sign-in code. The exception ends when the
+    app API has its own mobile session routes, and in any case before a public
+    release of that app, which also needs Google and Apple sign-in.
 
 ## Choose the Cloudflare primitive
 
