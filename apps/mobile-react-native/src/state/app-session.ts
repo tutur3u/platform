@@ -7,7 +7,11 @@ import { TasksController } from './tasks-controller';
 /** What a sign-out could not finish; also the text that tells the person. */
 export type SignOutProblem = 'signOutUnconfirmed' | 'signOutIncomplete';
 
-export type SignInNotice = SignOutProblem | 'connectedSessionEnded';
+export type SignInNotice =
+  | SignOutProblem
+  | 'connectedSessionEnded'
+  /** The session ended before the server confirmed a new task. */
+  | 'connectedSessionEndedTask';
 
 export type AppSessionState = {
   /** False until the stored session has been read. */
@@ -97,7 +101,11 @@ export class AppSession extends Store<AppSessionState> {
   private close(notice: SignInNotice | null): void {
     const state = this.getSnapshot();
     if (!state.user) return;
-    this.set({ ...state, user: null, controller: null, notice });
+    const told =
+      notice === 'connectedSessionEnded' && state.controller?.unfinished
+        ? 'connectedSessionEndedTask'
+        : notice;
+    this.set({ ...state, user: null, controller: null, notice: told });
     state.controller?.dispose();
   }
 }

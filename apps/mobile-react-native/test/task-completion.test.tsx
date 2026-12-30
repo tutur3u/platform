@@ -6,9 +6,9 @@ import { hold, loseAnswer, ME, refuse, TasksServer } from './tasks-server';
 
 const press = (id: string) => fireEvent.press(screen.getByTestId(id));
 
-async function open(server: TasksServer) {
+async function open(server: TasksServer, locale: 'en' | 'vi' = 'en') {
   const auth = new FakeAuth({ id: ME, email: 'p@example.test' });
-  const app = await renderApp({ auth, backend: server });
+  const app = await renderApp({ auth, backend: server, locale });
   await screen.findByTestId('my-tasks-create');
   return { ...app, server };
 }
@@ -121,6 +121,50 @@ describe('done and not done', () => {
     await waitFor(() => expect(controller.getSnapshot().pending).toEqual([]));
     expect(puts).toBe(2);
     expect(server.tasks.get('t-1')?.list_id).toBe('l-done');
+  });
+
+  test('a task marked as completed in an open list is still open', async () => {
+    const server = new TasksServer();
+    server.add('t-1', { completed: true });
+    await open(server);
+    expect(checked()).toBe(false);
+    await press('my-task-card-t-1');
+    expect(await screen.findByTestId('task-form-title')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByLabelText('Back'));
+    await check();
+    await waitFor(() =>
+      expect(server.tasks.get('t-1')?.list_id).toBe('l-done')
+    );
+  });
+
+  test('a task in review counts as done, as in My Tasks', async () => {
+    const server = new TasksServer();
+    server.add('t-1');
+    await open(server);
+    // Somebody moves it while the list is on the screen.
+    server.tasks.get('t-1')!.list_id = 'l-review';
+    await check();
+    await waitFor(() => expect(screen.queryByText('Task t-1')).toBeNull());
+    expect(server.writes).toEqual([]);
+    await press('task-section-completed');
+    expect(checked()).toBe(true);
+  });
+
+  test.each([
+    ['en', 'Mark “Task t-1” as done', 'Mark “Task t-1” as not done'],
+    [
+      'vi',
+      'Đánh dấu “Task t-1” là đã xong',
+      'Đánh dấu “Task t-1” là chưa xong',
+    ],
+  ] as const)('the checkbox names its task (%s)', async (locale, done, not) => {
+    const server = new TasksServer();
+    server.add('t-1');
+    await open(server, locale);
+    await fireEvent.press(screen.getByLabelText(done));
+    await waitFor(() => expect(screen.queryByText('Task t-1')).toBeNull());
+    await press('task-section-completed');
+    expect(screen.getByLabelText(not)).toBeOnTheScreen();
   });
 
   test('is personal on a board without a done list', async () => {

@@ -26,6 +26,7 @@ import { AccountScreen } from './AccountScreen';
 import { KeptDataNotice } from './KeptDataNotice';
 import { TaskFormPage } from './TaskFormPage';
 import { taskProblem } from './taskMessages';
+import { TaskNoticeBanner } from './TaskNoticeBanner';
 import { toTaskItems } from './taskItems';
 
 export interface HomeScreenProps {
@@ -214,14 +215,22 @@ export function HomeScreen({
         </>
       }
       notice={
-        keptData ? (
+        keptData || state.notice ? (
           <View
             style={{
               paddingHorizontal: theme.mobile.gutter,
               paddingTop: theme.space['3'],
+              gap: theme.space['3'],
             }}
           >
-            <KeptDataNotice locale={locale} />
+            {state.notice ? (
+              <TaskNoticeBanner
+                notice={state.notice}
+                locale={locale}
+                onDismiss={controller.dismissNotice}
+              />
+            ) : null}
+            {keptData ? <KeptDataNotice locale={locale} /> : null}
           </View>
         ) : null
       }

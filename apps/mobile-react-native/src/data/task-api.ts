@@ -32,6 +32,8 @@ export type TaskFailure =
   /** The list or workspace takes no more tasks. */
   | 'full'
   | 'refused'
+  /** The new task's ID is in use, and the server does not say for what. */
+  | 'idUnavailable'
   /** The board has no list a task could move to. */
   | 'noList'
   /** The account or workspace on screen changed. Nobody waits for this. */
@@ -69,6 +71,10 @@ export interface TaskDetail {
   readonly boardId: string | null;
   readonly boardName: string | null;
   readonly assigneeIds: readonly string[];
+  /**
+   * As My Tasks sees it: by the list alone. A task can be marked as completed
+   * and still be in an open list, where it counts as open.
+   */
   readonly completed: boolean;
   readonly deleted: boolean;
 }
@@ -112,7 +118,9 @@ export interface TaskService {
   create(
     workspaceId: string,
     task: NewTask,
-    signal: AbortSignal
+    signal: AbortSignal,
+    /** True when the request leaves, false when it certainly did nothing. */
+    onSent?: (sent: boolean) => void
   ): Promise<{ id: string; repeated: boolean; deleted: boolean }>;
   update(
     workspaceId: string,
@@ -182,12 +190,18 @@ export class TaskApi implements TaskService {
     return parseDetail(body.task, taskId);
   }
 
-  async create(workspaceId: string, task: NewTask, signal: AbortSignal) {
+  async create(
+    workspaceId: string,
+    task: NewTask,
+    signal: AbortSignal,
+    onSent?: (sent: boolean) => void
+  ) {
     const { status, body } = await this.write(
       'POST',
       `${workspace(workspaceId)}/tasks`,
       task,
-      signal
+      signal,
+      onSent
     );
     const created = isRecord(body.task) ? body.task : {};
     const id = asNonEmptyTrimmedString(created.id);
@@ -242,18 +256,21 @@ export class TaskApi implements TaskService {
     method: 'POST' | 'PUT',
     path: string,
     payload: object,
-    signal: AbortSignal
+    signal: AbortSignal,
+    onSent?: (sent: boolean) => void
   ): Promise<{ status: number; body: JsonRecord }> {
     const text = JSON.stringify(payload);
-    let answer = await this.send(method, path, text, signal);
+    const leaving = () => onSent?.(true);
+    let answer = await this.send(method, path, text, signal, leaving);
     if (isChallenged(answer)) {
+      onSent?.(false);
       // The server asks before it does anything, so the repeat is the first
       // time the change is made.
       const token = await this.check(signal);
       if (!token) {
         throw new TaskError(signal.aborted ? 'stopped' : 'securityCheck');
       }
-      answer = await this.send(method, path, text, signal, {
+      answer = await this.send(method, path, text, signal, leaving, {
         [CHECK_TOKEN_HEADER]: token,
       });
     }
@@ -280,6 +297,7 @@ export class TaskApi implements TaskService {
     path: string,
     body: string | undefined,
     signal: AbortSignal,
+    leaving?: () => void,
     headers?: Record<string, string>
   ): Promise<RawResponse> {
     const goOn = () => {
@@ -292,7 +310,10 @@ export class TaskApi implements TaskService {
         this.options,
         joinUrl(this.options.tasksBase, path),
         { method, body, headers },
-        goOn
+        () => {
+          goOn();
+          leaving?.();
+        }
       );
     } catch (error) {
       goOn();
@@ -329,7 +350,7 @@ function failureOf(answer: RawResponse): TaskFailure | null {
     case 404:
       return 'gone';
     case 409:
-      return body.includes('TASK_ID_UNAVAILABLE') ? 'refused' : 'full';
+      return body.includes('TASK_ID_UNAVAILABLE') ? 'idUnavailable' : 'full';
     case 429:
       return 'rateLimited';
     default:
@@ -380,10 +401,9 @@ function parseDetail(row: unknown, taskId: string): TaskDetail {
     boardName: asNonEmptyTrimmedString(row.board_name),
     assigneeIds: asUniqueIdList(row.assignee_ids),
     completed:
+      listStatus === 'review' ||
       listStatus === 'done' ||
-      listStatus === 'closed' ||
-      row.completed === true ||
-      Boolean(row.closed_at),
+      listStatus === 'closed',
     deleted: Boolean(row.deleted_at),
   };
 }

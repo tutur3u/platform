@@ -23,11 +23,14 @@ export type ServerTask = {
   end_date: string | null;
   assignee_ids: string[];
   deleted_at: string | null;
+  /** The task's own mark, which My Tasks does not look at. */
+  completed: boolean;
 };
 
 const lists = [
   { id: 'l-todo', board_id: 'b-1', name: 'To do', status: 'not_started' },
   { id: 'l-doing', board_id: 'b-1', name: 'Doing', status: 'active' },
+  { id: 'l-review', board_id: 'b-1', name: 'Review', status: 'review' },
   { id: 'l-done', board_id: 'b-1', name: 'Finished', status: 'done' },
   { id: 'l-single', board_id: 'b-2', name: 'Inbox', status: 'active' },
   {
@@ -81,6 +84,7 @@ export class TasksServer extends FakeBackend {
       end_date: null,
       assignee_ids: [ME],
       deleted_at: null,
+      completed: false,
       ...extra,
     };
     this.tasks.set(id, task);
@@ -169,7 +173,7 @@ export class TasksServer extends FakeBackend {
       list_name: list?.name,
       list_status: list?.status,
       board_id: list?.board_id,
-      completed: list?.status === 'done',
+      completed: task.completed || list?.status === 'done',
     };
   }
 
@@ -189,11 +193,19 @@ export class TasksServer extends FakeBackend {
         return { ...task, list: { ...list, status, board } };
       });
     const done = (row: (typeof rows)[number]) =>
-      row.list.status === 'done' || this.overrides.has(row.id);
+      ['review', 'done'].includes(row.list.status ?? '') ||
+      this.overrides.has(row.id);
+    // The server looks ahead to the end of the seventh day.
+    const reach = new Date();
+    reach.setDate(reach.getDate() + 7);
+    reach.setHours(23, 59, 59, 999);
     return {
       overdue: [],
       today: [],
-      upcoming: rows.filter((row) => !done(row)),
+      upcoming: rows.filter(
+        (row) =>
+          !done(row) && (!row.end_date || new Date(row.end_date) <= reach)
+      ),
       completed: rows.filter(done),
       hasMoreCompleted: false,
     };

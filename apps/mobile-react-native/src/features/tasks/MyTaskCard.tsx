@@ -1,7 +1,7 @@
 import React from 'react';
 import { progressLabel } from './subtasks';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { getMessages, type Locale } from '../../l10n';
+import { formatMessage, getMessages, type Locale } from '../../l10n';
 import {
   Badge,
   Card,
@@ -83,7 +83,10 @@ export function MyTaskCard({
             testID={`my-task-check-${task.id}`}
             checked={done}
             disabled={task.pending}
-            accessibilityLabel={m.taskCompleteAction}
+            accessibilityLabel={formatMessage(
+              done ? m.taskMarkNotDone : m.taskMarkDone,
+              { title: task.title }
+            )}
             onChange={onComplete}
           />
         ) : null}

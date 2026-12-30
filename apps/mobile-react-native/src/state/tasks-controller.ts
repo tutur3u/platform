@@ -12,7 +12,7 @@ import {
 import { isSystemWorkspace, type Workspace } from '../logic/workspace';
 import { Store } from './store';
 import { TaskCompletion } from './task-completion';
-import { TaskFormController } from './task-form-controller';
+import { TaskFormController, type TaskNotice } from './task-form-controller';
 
 export type LoadState = 'loading' | 'ready' | 'failed';
 
@@ -29,8 +29,10 @@ export interface TasksState {
   readonly hasMoreCompleted: boolean;
   /** The open form for a new or existing task. */
   readonly form: TaskFormController | null;
-  /** Why the last change from the list did not work, or what it left open. */
-  readonly problem: TaskProblem | null;
+  /** Why the last change from the list did not work. */
+  readonly problem: TaskFailure | null;
+  /** Stays until the person dismisses it or starts something else. */
+  readonly notice: TaskNotice | null;
   /** Tasks whose change is still on its way. */
   readonly pending: readonly string[];
 }
@@ -41,13 +43,6 @@ const noTasks = {
   loadedAt: null,
   hasMoreCompleted: false,
 } as const;
-
-export type TaskProblem =
-  | TaskFailure
-  /** A team's new task exists, but is not this person's. */
-  | 'notAssigned'
-  /** The form was closed before a team's new task was confirmed. */
-  | 'maybeCreated';
 
 /** Whose tasks these are, and how they are changed. */
 export interface TaskWriter {
@@ -71,6 +66,8 @@ export class TasksController extends Store<TasksState> {
   private toggling = new Set<string>();
   /** The task whose change is behind `problem`. */
   private failed: MyTask | null = null;
+  /** What to say if the list, once read again, lacks this task. */
+  private expected: TaskFormController['leftBehind'] = null;
 
   constructor(
     private readonly api: AccountReads,
@@ -86,6 +83,7 @@ export class TasksController extends Store<TasksState> {
       ...noTasks,
       form: null,
       problem: null,
+      notice: null,
       pending: [],
     });
     this.completion = new TaskCompletion(writer.service);
@@ -121,26 +119,32 @@ export class TasksController extends Store<TasksState> {
       this.patch({ selected: next });
       await this.refreshTasks();
     } else {
-      await this.select(next);
+      // The person did not ask for this, so what it interrupted is said.
+      await this.show(next, this.unfinished);
     }
   };
 
+  readonly select = (workspace: Workspace | null): Promise<void> =>
+    this.show(workspace, null);
+
   /** Shows nothing of the earlier workspace while the new one loads. */
-  readonly select = async (workspace: Workspace | null): Promise<void> => {
+  private async show(workspace: Workspace | null, notice: TaskNotice | null) {
     this.tasksRun++;
     this.stopChanges();
     this.changes = new AbortController();
     this.toggling = new Set();
+    this.expected = null;
     this.patch({
       selected: workspace,
       tasksLoad: 'loading',
       ...noTasks,
       form: null,
       problem: null,
+      notice,
       pending: [],
     });
     if (workspace) await this.refreshTasks();
-  };
+  }
 
   readonly refreshTasks = async (): Promise<void> => {
     const { selected } = this.getSnapshot();
@@ -170,13 +174,10 @@ export class TasksController extends Store<TasksState> {
         personal: selected.personal && !isSystemWorkspace(selected),
         taskId: task?.id ?? null,
       },
-      ({ assigned }) => {
-        form.dispose();
-        this.patch({ form: null, problem: assigned ? null : 'notAssigned' });
-        void this.refreshTasks();
-      }
+      () => this.closeForm()
     );
     this.closeForm();
+    this.dismissNotice();
     this.patch({ form, problem: null });
     void form.load();
   };
@@ -185,16 +186,20 @@ export class TasksController extends Store<TasksState> {
     const { form } = this.getSnapshot();
     if (!form) return;
     form.dispose();
-    const { selected } = this.getSnapshot();
-    const listed = selected?.personal && !isSystemWorkspace(selected);
-    this.patch({
-      form: null,
-      // A team's list lacks a task that was not assigned yet.
-      problem: form.mayHaveCreated && !listed ? 'maybeCreated' : null,
-    });
+    this.expected = form.leftBehind ?? this.expected;
+    this.patch({ form: null });
     // The change can have been made although the server never confirmed it.
     if (form.mayHaveChanged) void this.refreshTasks();
   };
+
+  readonly dismissNotice = (): void => this.patch({ notice: null });
+
+  /** What a new task would leave unsaid if this screen went away now. */
+  get unfinished(): TaskNotice | null {
+    const { form, notice } = this.getSnapshot();
+    const left = (form?.leftBehind ?? this.expected)?.notice ?? notice;
+    return left === 'dueLater' ? null : left;
+  }
 
   /**
    * Marks a task done or not done. The list changes only after the server
@@ -212,6 +217,7 @@ export class TasksController extends Store<TasksState> {
       if (!signal.aborted) this.patch({ pending: [...toggling] });
     };
     this.failed = null;
+    this.dismissNotice();
     this.patch({ problem: null });
     setPending(true);
     try {
@@ -266,8 +272,18 @@ export class TasksController extends Store<TasksState> {
       const earlier = page > 0 ? this.getSnapshot().tasks : [];
       // Later pages repeat the open tasks, and a task can move between pages.
       const seen = new Set(earlier.map(({ id }) => id));
+      const tasks = [
+        ...earlier,
+        ...answer.tasks.filter(({ id }) => !seen.has(id)),
+      ];
+      const { expected } = this;
+      this.expected = null;
       this.patch({
-        tasks: [...earlier, ...answer.tasks.filter(({ id }) => !seen.has(id))],
+        ...(expected &&
+          !tasks.some(({ id }) => id === expected.id) && {
+            notice: expected.notice,
+          }),
+        tasks,
         tasksLoad: 'ready',
         tasksFailure: null,
         loadedAt: new Date(),
@@ -276,7 +292,12 @@ export class TasksController extends Store<TasksState> {
     } catch (error) {
       if (!current()) return;
       const failure = failureOf(error);
+      // Without the list nobody can see whether the task is there.
+      const { expected } = this;
+      const unseen = expected?.notice !== 'dueLater' && expected?.notice;
+      if (unseen) this.expected = null;
       this.patch({
+        ...(unseen && { notice: unseen }),
         // Tasks the person may no longer read do not stay on the screen.
         ...(failure === 'forbidden' ? noTasks : {}),
         tasksLoad: 'failed',

@@ -114,6 +114,21 @@ describe('the security check', () => {
   });
 });
 
+test('says when a new task is on its way and when it certainly is not', async () => {
+  const server = new TasksServer();
+  server.rule = challengeWrites;
+  const sent: boolean[] = [];
+  const note = (value: boolean) => sent.push(value);
+  await tasksFor(server).create('mine', newTask, live(), note);
+  expect(sent).toEqual([true, false, true]);
+  sent.length = 0;
+  const signedOut = tasksFor(server, async () => null);
+  await expect(
+    signedOut.create('mine', newTask, live(), note)
+  ).rejects.toMatchObject({ failure: 'signInAgain' });
+  expect(sent).toEqual([]);
+});
+
 describe('after the account or workspace changed', () => {
   test('a token that arrives late sends nothing', async () => {
     const server = new TasksServer();
@@ -153,7 +168,7 @@ test.each<[number, object, TaskFailure]>([
   [403, {}, 'forbidden'],
   [404, {}, 'gone'],
   [409, {}, 'full'],
-  [409, { code: 'TASK_ID_UNAVAILABLE' }, 'refused'],
+  [409, { code: 'TASK_ID_UNAVAILABLE' }, 'idUnavailable'],
   [400, {}, 'refused'],
   [429, {}, 'rateLimited'],
   // It may have failed after the change was made.

@@ -6,6 +6,7 @@ import {
   plainTipTapDocToPlainText,
 } from '../features/notes/noteModel';
 import type { TaskPriority } from '../features/tasks/types';
+import { isRecord } from '../logic/shared/json';
 import { type CalendarDate, formatDateKey } from '../logic/shared/zonedTime';
 
 /** What the person typed. Days are days of the phone's own time zone. */
@@ -63,6 +64,24 @@ export function storedDescription(text: string | null): string | null {
   return trimmed ? JSON.stringify(plainTextToTipTapDoc(trimmed)) : null;
 }
 
+/**
+ * The web editor writes every attribute a paragraph can have, and null where it
+ * is not set, as in `textAlign: null`. That is no formatting.
+ */
+function withoutUnsetAttributes(document: TipTapDocumentNode) {
+  if (!Array.isArray(document.content)) return document;
+  return {
+    ...document,
+    content: document.content.map((block) => {
+      if (!isRecord(block) || !isRecord(block.attrs)) return block;
+      const { attrs, ...rest } = block;
+      return Object.values(attrs).every((value) => value === null)
+        ? rest
+        : block;
+    }),
+  } as TipTapDocumentNode;
+}
+
 /** Null when the stored description has more than plain text. */
 function plainDescription(stored: string | null): string | null {
   const text = stored?.trim() ?? '';
@@ -74,9 +93,8 @@ function plainDescription(stored: string | null): string | null {
     return text;
   }
   if (document?.type !== 'doc') return text;
-  return isPlainTipTapDocument(document)
-    ? plainTipTapDocToPlainText(document)
-    : null;
+  const plain = withoutUnsetAttributes(document);
+  return isPlainTipTapDocument(plain) ? plainTipTapDocToPlainText(plain) : null;
 }
 
 export const draftOf = (task: TaskDetail): TaskDraft => ({
@@ -98,6 +116,27 @@ export const withDraft = (task: TaskDetail, draft: TaskDraft): TaskDetail => ({
   endDate: draft.dueDay && endOf(draft.dueDay),
 });
 
+/** The task after the server made these changes. */
+export const withChanges = (
+  task: TaskDetail,
+  changes: TaskChanges
+): TaskDetail => ({
+  ...task,
+  ...(changes.name !== undefined && { title: changes.name }),
+  ...(changes.description !== undefined && {
+    description: changes.description,
+  }),
+  ...(changes.list_id !== undefined && { listId: changes.list_id }),
+  ...(changes.priority !== undefined && { priority: changes.priority }),
+  ...(changes.start_date !== undefined && {
+    startDate:
+      changes.start_date === null ? null : new Date(changes.start_date),
+  }),
+  ...(changes.end_date !== undefined && {
+    endDate: changes.end_date === null ? null : new Date(changes.end_date),
+  }),
+});
+
 function comparable(draft: TaskDraft, field: TaskField): string | null {
   const value = draft[field];
   if (value === null) return null;
@@ -115,6 +154,8 @@ export interface Comparison {
   readonly changes: TaskChanges;
   /** Fields the person changed that someone else changed as well. */
   readonly conflicts: readonly TaskField[];
+  /** The typed description would remove formatting, so it is never sent. */
+  readonly descriptionKept: boolean;
 }
 
 /**
@@ -131,6 +172,8 @@ export function compare(
   const wanted = fields.filter(
     (field) => !same(draft, before, field) && !same(draft, current, field)
   );
+  const descriptionKept =
+    wanted.includes('description') && current.description === null;
   const due = wanted.includes('dueDay') ? dueChanges(draft, now) : {};
   const time = (date: Date | null) => date?.getTime();
   const conflicts = wanted.filter((field) => {
@@ -144,11 +187,13 @@ export function compare(
   });
   return {
     conflicts,
+    descriptionKept,
     changes: {
       ...(wanted.includes('title') && { name: draft.title.trim() }),
-      ...(wanted.includes('description') && {
-        description: storedDescription(draft.description),
-      }),
+      ...(wanted.includes('description') &&
+        !descriptionKept && {
+          description: storedDescription(draft.description),
+        }),
       ...(wanted.includes('listId') &&
         draft.listId && { list_id: draft.listId }),
       ...(wanted.includes('priority') && { priority: draft.priority }),

@@ -411,6 +411,43 @@ describe('changing', () => {
     expect(server.writes.map(({ body }) => body)).toEqual([{ name: 'Mine' }]);
   });
 
+  const formatted = JSON.stringify({
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        content: [{ type: 'text', text: 'Bold', marks: [{ type: 'bold' }] }],
+      },
+    ],
+  });
+
+  test('“Use mine” never replaces a description that has formatting', async () => {
+    const { server } = await open(withTask());
+    const task = server.tasks.get('t-1')!;
+    await startEdit();
+    await type('task-form-title', 'Mine');
+    await type('task-form-description', 'My text');
+    task.description = formatted;
+    await save();
+    await fireEvent.press(await screen.findByTestId('task-conflict-replace'));
+    expect(
+      await screen.findByText(/Your description was not saved/)
+    ).toBeOnTheScreen();
+    expect(server.writes.map(({ body }) => body)).toEqual([{ name: 'Mine' }]);
+    expect(value('task-form-description')).toBe('My text');
+
+    // What was saved is no conflict, and the text is still not sent.
+    await type('task-form-title', 'Mine again');
+    await save();
+    await screen.findByText(/Your description was not saved/);
+    expect(screen.queryByTestId('task-conflict')).toBeNull();
+    expect(server.writes.map(({ body }) => body)).toEqual([
+      { name: 'Mine' },
+      { name: 'Mine again' },
+    ]);
+    expect(task.description).toBe(formatted);
+  });
+
   test('a lost answer is not a conflict with oneself', async () => {
     const { server } = await open(withTask());
     await startEdit();

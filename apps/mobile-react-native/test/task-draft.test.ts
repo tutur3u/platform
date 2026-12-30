@@ -43,6 +43,7 @@ test('only what the person changed is sent', () => {
   const draft = { ...draftOf(base), title: ' Plan B ', priority: null };
   expect(compare(base, draft, base)).toEqual({
     conflicts: [],
+    descriptionKept: false,
     changes: { name: 'Plan B', priority: null },
   });
   expect(compare(base, draftOf(base), base).changes).toEqual({});
@@ -79,6 +80,7 @@ test('only a field that both changed is a conflict', () => {
   // Both typed the same.
   expect(compare(base, { ...draft, title: 'Theirs' }, now)).toEqual({
     conflicts: [],
+    descriptionKept: false,
     changes: { description: storedDescription('Text') },
   });
   // What the person left alone follows the other change.
@@ -130,4 +132,29 @@ test('a draft put into a task reads the same', () => {
     dueDay: { year: 2027, month: 2, day: 3 },
   };
   expect(draftOf(withDraft(task(), draft))).toEqual(draft);
+});
+
+/** What the web editor writes for plain paragraphs, one of them empty. */
+const fromWeb =
+  '{"type":"doc","content":[{"type":"paragraph","attrs":{"textAlign":null},"content":[{"type":"text","text":"First line"}]},{"type":"paragraph","attrs":{"textAlign":null}},{"type":"paragraph","attrs":{"textAlign":null},"content":[{"type":"text","text":"Last line"}]}]}';
+/** The same editor, with the first paragraph centred. */
+const centred =
+  '{"type":"doc","content":[{"type":"paragraph","attrs":{"textAlign":"center"},"content":[{"type":"text","text":"First line"}]}]}';
+
+test('plain text of the web editor can be edited, aligned text cannot', () => {
+  const base = task({ description: fromWeb });
+  const draft = draftOf(base);
+  expect(draft.description).toBe('First line\n\nLast line');
+  expect(compare(base, draft, base).changes).toEqual({});
+  expect(draftOf(task({ description: centred })).description).toBeNull();
+});
+
+test('typed text never replaces formatting, whatever the task was before', () => {
+  const now = task({ description: formatted });
+  const draft = { ...draftOf(task()), title: 'New', description: 'Mine' };
+  expect(compare(now, draft, now)).toEqual({
+    conflicts: [],
+    descriptionKept: true,
+    changes: { name: 'New' },
+  });
 });

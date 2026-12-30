@@ -17,6 +17,7 @@ import {
   storedDescription,
   type TaskDraft,
   type TaskField,
+  withChanges,
   withDraft,
 } from './task-draft';
 
@@ -46,9 +47,21 @@ export interface TaskFormState {
   readonly lists: readonly TaskList[];
   readonly listsLoad: 'idle' | 'loading' | 'failed';
   readonly saving: boolean;
-  readonly failure: TaskFailure | null;
+  readonly failure: TaskFailure | 'descriptionKept' | null;
   readonly conflict: TaskConflict | null;
 }
+
+/** What the person has to know about a task that the list does not show. */
+export type TaskNotice =
+  /** It exists, but is not this person's. */
+  | 'notAssigned'
+  /** It may exist: the server never confirmed it. */
+  | 'maybeCreated'
+  /** It is saved, but due later than My Tasks reaches. */
+  | 'dueLater';
+
+/** The least that My Tasks looks ahead: 7 days, to the end of the last one. */
+const LIST_REACH_MS = 7 * 24 * 60 * 60 * 1000;
 
 const errorOf = (error: unknown): TaskFailure =>
   error instanceof TaskError ? error.failure : 'unavailable';
@@ -72,13 +85,14 @@ export class TaskFormController extends Store<TaskFormState> {
   private start: TaskDraft = emptyDraft;
   private listsRun = 0;
   private saves = 0;
-  private createdUnconfirmed = false;
+  /** A request that creates the task has left, and has no answer yet. */
+  private creating = false;
+  private left: { id: string; notice: TaskNotice } | null = null;
 
   constructor(
     private readonly service: TaskService,
     private readonly target: TaskFormTarget,
-    /** `assigned` is false when the new task is not this person's. */
-    private readonly onSaved: (result: { assigned: boolean }) => void
+    private readonly onSaved: () => void
   ) {
     super({
       mode: target.taskId ? 'edit' : 'create',
@@ -100,9 +114,11 @@ export class TaskFormController extends Store<TaskFormState> {
     return this.saves > 0;
   }
 
-  /** The new task may exist although its creation was never completed. */
-  get mayHaveCreated(): boolean {
-    return this.createdUnconfirmed;
+  /** What to say once this form is closed, if the list lacks the task. */
+  get leftBehind(): { id: string; notice: TaskNotice } | null {
+    return this.creating && this.newId
+      ? { id: this.newId, notice: 'maybeCreated' }
+      : this.left;
   }
 
   private get signal(): AbortSignal {
@@ -206,12 +222,12 @@ export class TaskFormController extends Store<TaskFormState> {
     this.saves++;
     this.patch({ saving: true, failure: null });
     try {
-      const result = this.base
+      const saved = this.base
         ? await this.update(this.base)
         : await this.create();
       if (this.signal.aborted) return;
       this.patch({ saving: false });
-      if (result) this.onSaved(result);
+      if (saved) this.onSaved();
     } catch (error) {
       this.patch({ saving: false, failure: errorOf(error) });
     }
@@ -234,35 +250,48 @@ export class TaskFormController extends Store<TaskFormState> {
   private async create() {
     const { draft } = this.getSnapshot();
     if (!draft.listId) throw new TaskError('refused');
-    const { workspaceId } = this.target;
+    const { workspaceId, personal } = this.target;
     this.newId ??= this.service.newId();
+    const id = this.newId;
     this.sent.push(draft);
     const created = await this.service
       .create(
         workspaceId,
         {
-          id: this.newId,
+          id,
           listId: draft.listId,
           name: draft.title.trim(),
           description: storedDescription(draft.description),
           priority: draft.priority,
           end_date: dueDateOf(draft),
         },
-        this.signal
+        this.signal,
+        (sent) => {
+          this.creating = sent;
+        }
       )
       .catch((error: unknown) => {
-        if (errorOf(error) === 'unconfirmed') this.createdUnconfirmed = true;
+        const failure = errorOf(error);
+        if (failure === 'unconfirmed' || failure === 'idUnavailable') {
+          this.left = { id, notice: 'maybeCreated' };
+        }
         throw error;
+      })
+      .finally(() => {
+        this.creating = false;
       });
     if (created.deleted) {
       // Created by an earlier try and deleted since. Saving again is a new task.
       this.newId = null;
       this.sent = [];
-      this.createdUnconfirmed = false;
+      this.left = null;
       throw new TaskError('gone');
     }
+    // Until the rest is done, too.
+    this.left = { id, notice: personal ? 'maybeCreated' : 'notAssigned' };
     if (!created.repeated) {
-      return { assigned: await this.assign(created.id, []) };
+      this.finish(id, draft, await this.assign(id, []));
+      return true;
     }
     return this.finishRepeated(created.id);
   }
@@ -282,25 +311,36 @@ export class TaskFormController extends Store<TaskFormState> {
     return this.update(this.base, now);
   }
 
-  /** Null when the person has to decide about a conflict first. */
-  private async update(base: TaskDetail, read?: TaskDetail) {
+  private finish(id: string, draft: TaskDraft, assigned: boolean): void {
+    const due = dueDateOf(draft);
+    const late = due && new Date(due).getTime() > Date.now() + LIST_REACH_MS;
+    const notice = !assigned ? 'notAssigned' : late ? 'dueLater' : null;
+    this.left = notice && { id, notice };
+  }
+
+  /** False while something is left for the person to decide or to copy. */
+  private async update(base: TaskDetail, read?: TaskDetail): Promise<boolean> {
     const { workspaceId } = this.target;
     const now =
       read ?? (await this.service.task(workspaceId, base.id, this.signal));
     if (now.deleted) throw new TaskError('gone');
     const { draft } = this.getSnapshot();
-    const { changes, conflicts } = compare(base, draft, now);
+    const { changes, conflicts, descriptionKept } = compare(base, draft, now);
     if (conflicts.length > 0) {
       this.patch({ conflict: { fields: conflicts, now } });
-      return null;
+      return false;
     }
     if (Object.keys(changes).length > 0) {
       await this.service.update(workspaceId, base.id, changes, this.signal);
     }
-    return {
-      assigned:
-        this.newId === null || (await this.assign(base.id, now.assigneeIds)),
-    };
+    const assigned =
+      this.newId === null || (await this.assign(base.id, now.assigneeIds));
+    this.finish(base.id, draft, assigned);
+    if (!descriptionKept) return true;
+    // The rest is saved, and is no change to the task any more.
+    this.base = withChanges(now, changes);
+    this.patch({ failure: 'descriptionKept' });
+    return false;
   }
 
   /**

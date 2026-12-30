@@ -67,6 +67,14 @@ export const enConnected = {
     'The task was created, but it could not be assigned to you, so it is not in this list.',
   taskMaybeCreated:
     'The server did not confirm your new task. It may already be on its board. Check there before you create it again.',
+  taskDueLater:
+    'Saved. This list shows tasks due in the next 7 days, so this one is not here yet. You can find it on its board.',
+  taskIdUnavailable:
+    'The server cannot confirm this task. It may already be on its board. Check there before you create it again.',
+  taskDescriptionKept:
+    'Your description was not saved, because the one on the server now has formatting. Everything else is saved. Copy your text and change the description on tuturuuu.com.',
+  connectedSessionEndedTask:
+    'Your session ended before the server confirmed your new task. After you sign in, check its board before you create it again.',
   taskReopenFirst: 'This task is done. Mark it as not done to change it.',
   taskLoadFailed: 'This task cannot be opened',
   taskListsFailed: 'The lists of this board could not be loaded.',

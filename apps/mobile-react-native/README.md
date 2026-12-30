@@ -82,9 +82,14 @@ The Google logo in `assets` is the unmodified one from GoogleSignIn (Apache-2.0)
   next request.
 - A description with formatting is not editable here, because plain text would
   lose it.
-- If a new task was never confirmed and the form is closed, nothing more is sent.
-  The list is read again. A team's list cannot show a task without an assignee,
-  so the app says that the task may already be on its board.
+  If a description gets formatting while it is edited here, the typed text is
+  never sent. The other changes are saved and the text stays in the form.
+- A task is done when My Tasks shows it as done. That depends on its list, or on
+  the person's own mark, not on the task's `completed` field.
+- After the form closes, nothing more is sent and the list is read again. My Tasks
+  leaves out tasks due more than about a week ahead, and a team's tasks without
+  an assignee. If the list lacks the task, the app says why, or that a task the
+  server never confirmed may already be on its board.
 
 ## Data of the Flutter app
 

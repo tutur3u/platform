@@ -1,5 +1,5 @@
 import type { TaskFailure } from '../data/task-api';
-import type { TaskProblem } from '../state/tasks-controller';
+import type { TaskFormState } from '../state/task-form-controller';
 import {
   formatMessage,
   getMessages,
@@ -7,7 +7,17 @@ import {
   type MessageKey,
 } from '../l10n';
 
-const reasons: Record<Exclude<TaskFailure, 'unconfirmed'>, MessageKey> = {
+/** These say themselves what became of the change. */
+const outcomes = {
+  unconfirmed: 'taskUnconfirmed',
+  idUnavailable: 'taskIdUnavailable',
+  descriptionKept: 'taskDescriptionKept',
+} as const;
+
+const reasons: Record<
+  Exclude<TaskFailure, keyof typeof outcomes>,
+  MessageKey
+> = {
   signInAgain: 'connectedSessionEnded',
   forbidden: 'taskForbidden',
   rateLimited: 'connectedTooMany',
@@ -25,18 +35,22 @@ const reasons: Record<Exclude<TaskFailure, 'unconfirmed'>, MessageKey> = {
 
 /** Why a task could not be read. */
 export function taskReason(failure: TaskFailure, locale: Locale): string {
-  return getMessages(locale)[
-    failure === 'unconfirmed' ? 'taskUnconfirmed' : reasons[failure]
-  ];
+  const m = getMessages(locale);
+  return failure in outcomes
+    ? m[outcomes[failure as keyof typeof outcomes]]
+    : m[reasons[failure as keyof typeof reasons]];
 }
 
 /** What became of a change that did not go through as asked. */
-export function taskProblem(problem: TaskProblem, locale: Locale): string {
+export function taskProblem(
+  problem: NonNullable<TaskFormState['failure']>,
+  locale: Locale
+): string {
   const m = getMessages(locale);
-  if (problem === 'notAssigned') return m.taskNotAssigned;
-  if (problem === 'maybeCreated') return m.taskMaybeCreated;
-  if (problem === 'unconfirmed') return m.taskUnconfirmed;
+  if (problem in outcomes) {
+    return m[outcomes[problem as keyof typeof outcomes]];
+  }
   return formatMessage(m.taskNotSaved, {
-    reason: taskReason(problem, locale),
+    reason: taskReason(problem as TaskFailure, locale),
   });
 }
