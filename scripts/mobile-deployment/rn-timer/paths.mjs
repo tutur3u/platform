@@ -15,6 +15,8 @@ const CODE_FOLDERS = [
  * platform variant, because Metro prefers `app.ios.tsx` over `app.tsx`.
  */
 const NOT_HARMLESS = [
+  // Connected screens that save or delete.
+  /^src\/features\/(?:boards|tasks|habits)(?:[./]|$)/iu,
   /^src\/features\/workspace(?:[./]|$)/iu,
   /^src\/features\/notifications\/notificationRouting(?:[./]|$)/iu,
   // Makes an address out of a bare host name.
