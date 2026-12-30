@@ -997,7 +997,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 1
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: &verdict
+        with:
           name: ${{ steps.verdict.outputs.name }}
           path: .turbo/watch/watch.json
           include-hidden-files: true
@@ -1010,7 +1010,12 @@ jobs:
         if: steps.upload.outcome == 'failure'
         timeout-minutes: 1
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: *verdict
+        with:
+          name: ${{ steps.verdict.outputs.name }}
+          path: .turbo/watch/watch.json
+          include-hidden-files: true
+          retention-days: ${{ steps.verdict.outputs.name == 'turbo-watch-type-check-stop' && 7 || 3 }}
+          if-no-files-found: error
 
   fetch-snapshots:
     if: >-
