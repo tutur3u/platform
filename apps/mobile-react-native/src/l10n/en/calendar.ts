@@ -153,4 +153,44 @@ export const enCalendar = {
     'Not confirmed. It may or may not be saved. Check your connection and try again.',
   calendarSearchScope:
     'Only the events loaded on this phone are searched: {months}.',
+  calendarAddCalendar: 'Google calendar',
+  calendarAddChooseCalendar: 'Choose a calendar',
+  calendarAddDestination:
+    "Goes to the Google account {account}. Members who can see this workspace's calendar can see it too.",
+  calendarAddTimeZone: 'Times are in the time zone {zone}.',
+  calendarAddTime: 'Time',
+  calendarAddTimeHint: '24-hour time, for example 14:30',
+  calendarAddTimeWrong: 'Enter a time such as 14:30.',
+  calendarAddDone: 'Done',
+  calendarAddEndBeforeStart: 'The end must be after the start.',
+  calendarAddEventTooLong: 'An event can last up to 31 days.',
+  calendarAddStartSkipped:
+    'The clocks change that day and skip this start time. Choose another one.',
+  calendarAddEndSkipped:
+    'The clocks change that day and skip this end time. Choose another one.',
+  calendarAddNoCalendar: 'No Google calendar to add to',
+  calendarAddNoCalendarBody:
+    'Connect your Google account in the calendar on tuturuuu.com, then come back.',
+  calendarAddCalendarGone:
+    'This calendar can no longer be used. Choose another one.',
+  calendarAddTextTooLong: 'The text is too long. Shorten it.',
+  calendarAddGoogleRefused:
+    'Google did not accept the event. Your Google account may have to be connected again on tuturuuu.com.',
+  calendarAddUnconfirmed: "We couldn't confirm that this event was saved.",
+  calendarAddUnconfirmedBody:
+    'It may already be in Google Calendar. Trying again will not add it twice.',
+  calendarAddAgain: 'Try again',
+  calendarAddChange: 'Change it',
+  calendarAddDiscard: 'Discard',
+  calendarAddOpen: 'Open',
+  calendarAddLeaveBody: 'This event has not been saved.',
+  calendarAddChangeTitle: 'Save it as a new event?',
+  calendarAddChangeBody:
+    'The earlier version may already be in Google Calendar. Once you change it, saving adds another event.',
+  calendarAddDiscardTitle: 'Discard this event?',
+  calendarAddDiscardBody:
+    'It may already be in Google Calendar. If it is, it stays there.',
+  calendarAddSaved: 'Added to Google Calendar ({account}).',
+  calendarAddDeleted:
+    'This event was saved, but someone has deleted it since. It was not added again.',
 } as const;

@@ -132,7 +132,7 @@ export class CalendarApi implements CalendarService {
       end_at: range.end.toISOString(),
     });
     const body = await this.calendar(
-      `${calendar(workspaceId)}/events?${query}`,
+      `${calendarPath(workspaceId)}/events?${query}`,
       signal
     );
     return rowsOf(body, (row) => {
@@ -153,7 +153,7 @@ export class CalendarApi implements CalendarService {
       limit: String(OCCURRENCE_LIMIT),
     });
     const body = await this.calendar(
-      `${calendar(workspaceId)}/series?${query}`,
+      `${calendarPath(workspaceId)}/series?${query}`,
       signal
     );
     return rowsOf(body, (row) => {
@@ -165,7 +165,7 @@ export class CalendarApi implements CalendarService {
 
   async event(workspaceId: string, eventId: string, signal: AbortSignal) {
     const body = await this.calendar(
-      `${calendar(workspaceId)}/events/${encodeURIComponent(eventId)}`,
+      `${calendarPath(workspaceId)}/events/${encodeURIComponent(eventId)}`,
       signal
     );
     try {
@@ -242,7 +242,7 @@ export class CalendarApi implements CalendarService {
       // With any other field the server asks for more rights.
       own ? { id: key, is_enabled: enabled } : { id: key, isEnabled: enabled }
     );
-    const body = parse(answer.body) ?? {};
+    const body = parseBody(answer.body) ?? {};
     const row = own ? body : body.connection;
     if (!isRecord(row) || row.id !== key || row.is_enabled !== enabled) {
       throw new CalendarError('unconfirmed');
@@ -251,7 +251,7 @@ export class CalendarApi implements CalendarService {
 
   async copies(workspaceId: string, signal: AbortSignal) {
     const body = await this.calendar(
-      `${calendar(workspaceId)}/sync-status`,
+      `${calendarPath(workspaceId)}/sync-status`,
       signal
     );
     const health = isRecord(body.health) ? body.health : {};
@@ -291,7 +291,7 @@ export class CalendarApi implements CalendarService {
     path: string,
     signal: AbortSignal
   ): Promise<JsonRecord> {
-    const body = parse((await this.send(base, path, signal)).body);
+    const body = parseBody((await this.send(base, path, signal)).body);
     if (!body) throw new CalendarError('malformed');
     return body;
   }
@@ -340,7 +340,7 @@ const CONNECTIONS_PATH = '/api/v1/calendar/connections';
 const calendarsPath = (workspaceId: string) =>
   `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/calendars`;
 
-const calendar = (workspaceId: string) =>
+export const calendarPath = (workspaceId: string) =>
   `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/calendar`;
 
 const queryOf = (values: Readonly<Record<string, string>>) =>
@@ -355,7 +355,8 @@ const PROTECTION_HEADERS = [
   'x-vercel-mitigated',
 ];
 
-function failureOf({
+/** Why an answer is a refusal; null when it is none. */
+export function failureOf({
   status,
   headers,
   body,
@@ -380,7 +381,7 @@ function failureOf({
   }
 }
 
-function parse(body: string): JsonRecord | null {
+export function parseBody(body: string): JsonRecord | null {
   try {
     const value: unknown = JSON.parse(body);
     return isRecord(value) ? value : null;

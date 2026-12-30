@@ -32,6 +32,10 @@ import {
   type MonthRange,
   monthOf,
 } from '../../state/calendar-pages';
+import {
+  type CalendarAddController,
+  calendarAddOf,
+} from '../../state/calendar-add-controller';
 import type { FeatureProps } from '../shell/features';
 import { useReload } from '../shell/useReload';
 import { CalendarChoicePage } from './CalendarChoicePage';
@@ -57,7 +61,12 @@ import {
   shownEvents,
 } from './calendarView';
 import { CalendarSearchPage } from './CalendarSearchPage';
+import { EventAddNotice } from './EventAddNotice';
+import { EventAddPage } from './EventAddPage';
 import { EventPage } from './EventPage';
+
+/** Adding events is not offered yet. */
+const ADDING = false;
 
 /** The calendar of one workspace. */
 export function CalendarFeature({
@@ -65,13 +74,17 @@ export function CalendarFeature({
   workspace,
   locale,
   onBack,
+  adding = ADDING,
 }: Pick<FeatureProps, 'api' | 'locale' | 'onBack'> & {
   readonly workspace: { readonly id: string };
+  readonly adding?: boolean;
 }) {
   return (
     <CalendarPage
       key={workspace.id}
       controller={calendarOf(api, workspace.id)}
+      addController={calendarAddOf(api, workspace.id)}
+      adding={adding}
       locale={locale}
       onBack={onBack}
     />
@@ -99,16 +112,24 @@ function useNow(): Date {
 
 function CalendarPage({
   controller,
+  addController,
+  adding,
   locale,
   onBack,
 }: {
   readonly controller: CalendarController;
+  readonly addController: CalendarAddController;
+  readonly adding: boolean;
   readonly locale: Locale;
   readonly onBack?: () => void;
 }) {
   const state = useSyncExternalStore(
     controller.subscribe,
     controller.getSnapshot
+  );
+  const add = useSyncExternalStore(
+    addController.subscribe,
+    addController.getSnapshot
   );
   const { firstDay } = state;
   // Until the zone is known nothing is drawn that depends on it.
@@ -138,10 +159,12 @@ function CalendarPage({
     Promise.all([
       controller.show(months, true),
       controller.showAccounts(choosing),
+      adding && addController.show(),
     ])
   );
   const refresh = () => {
     void controller.showPreferences(true);
+    if (adding) void addController.show(true);
     reload();
   };
   // The zone of the phone can be another one after a while in the background.
@@ -193,6 +216,18 @@ function CalendarPage({
     const found = everything.events.find(({ event }) => event.id === id);
     if (found) void controller.check(found.event);
   };
+
+  if (add.open && add.form) {
+    return (
+      <EventAddPage
+        controller={addController}
+        state={add}
+        form={add.form}
+        today={today}
+        locale={locale}
+      />
+    );
+  }
 
   if (opened) {
     const projected = everything.events.find(
@@ -266,6 +301,13 @@ function CalendarPage({
     );
   }
 
+  // Without the right to read events there is none to add them either.
+  const canAdd =
+    adding &&
+    add.calendars !== null &&
+    state.timeZone !== null &&
+    status !== 'no-permission';
+  const openForm = () => addController.openForm(day, timeZone);
   const shared = {
     status,
     offline,
@@ -273,6 +315,15 @@ function CalendarPage({
     errorDescription: reason,
     locale,
     syncNote,
+    notice: (
+      <EventAddNotice
+        controller={addController}
+        state={add}
+        onOpen={openForm}
+        locale={locale}
+      />
+    ),
+    onCreateEvent: canAdd ? openForm : undefined,
     viewModes: ALL_VIEW_MODES,
     onViewModeChange: setMode,
     onPressToday: () => goTo(null),

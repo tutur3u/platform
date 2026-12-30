@@ -50,6 +50,8 @@ export interface CalendarAgendaScreenProps extends CalendarHeaderToolsProps {
   refreshing?: boolean;
   /** When the events of connected calendars were copied, in words. */
   syncNote?: string | null;
+  /** What the person has to know about an event they added. */
+  notice?: React.ReactNode;
   /** Reads the calendar again when the person pulls down. */
   onRefresh?: () => void;
   canManage?: boolean;
@@ -88,6 +90,7 @@ export function CalendarAgendaScreen({
   viewModes = ALL_VIEW_MODES,
   refreshing = false,
   syncNote,
+  notice,
   onRefresh,
   canManage = true,
   onViewModeChange,
@@ -268,6 +271,7 @@ export function CalendarAgendaScreen({
                   onChange={onViewModeChange}
                   items={modeTabs}
                 />
+                {notice}
                 <SyncNote text={syncNote} />
               </View>
             ) : null

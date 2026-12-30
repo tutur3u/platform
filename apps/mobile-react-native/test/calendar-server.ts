@@ -57,7 +57,8 @@ export type Part =
   | 'calendars'
   | 'connections'
   | 'accounts'
-  | 'sync-status';
+  | 'sync-status'
+  | 'google-events';
 
 type Request = {
   part: Part;
@@ -75,6 +76,8 @@ export class CalendarServer {
   /** Their row IDs are `row-0`, `row-1` and so on. */
   connections: Record<string, unknown>[] = [];
   accounts: object[] = [];
+  /** Null while the server does not have the route. */
+  googleCalendars: object[] | null = null;
   /** Set to what the calendar list says about the person's rights. */
   rights: object = { canManage: true };
   lastSuccessAt: string | null = null;
@@ -126,6 +129,21 @@ export class CalendarServer {
     const { part, url, body } = request;
     const query = (name: string) => String(url.searchParams.get(name));
     switch (part) {
+      case 'google-events': {
+        if (!this.googleCalendars) return json({}, 404);
+        if (!body) return json({ calendars: this.googleCalendars });
+        const id = `google-${String(body.requestId)}`;
+        const { title, start_at, end_at } = body;
+        const known = this.events.find((event) => event.id === id);
+        const row =
+          known ??
+          eventRow(id, String(start_at), String(end_at), {
+            title,
+            provider: 'google',
+          });
+        if (!known) this.events = [...this.events, row];
+        return json({ event: row, accountEmail: 'me@example.test' });
+      }
       case 'events':
         return json({
           data: within(this.events, query('start_at'), query('end_at')),
@@ -171,6 +189,7 @@ export class CalendarServer {
 }
 
 function partOf(path: string): Part {
+  if (path.endsWith('/calendar/google-events')) return 'google-events';
   if (path.endsWith('/calendar-settings')) return 'preference';
   if (path.endsWith('/calendar/series')) return 'series';
   if (path.endsWith('/calendars')) return 'calendars';
@@ -198,6 +217,8 @@ export const calendarFor = (
     fetch: server.fetch,
   });
 
+let ids = 0;
+
 /** What the shell gives a feature for one account in one workspace. */
 export const accessTo = (
   server: CalendarServer,
@@ -212,7 +233,7 @@ export const accessTo = (
       token: async () => 'token-1',
       fetch: server.fetch,
       challenge: new FakeChallenge(),
-      newId: () => 'new-id',
+      newId: () => `ID-${++ids}`,
     },
     { userId: 'user-1', signal, sessionEnded }
   );

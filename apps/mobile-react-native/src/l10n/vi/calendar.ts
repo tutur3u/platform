@@ -153,4 +153,43 @@ export const viCalendar = {
     'Chưa xác nhận được. Thay đổi có thể đã lưu hoặc chưa. Hãy kiểm tra kết nối rồi thử lại.',
   calendarSearchScope:
     'Chỉ tìm trong các sự kiện đã tải trên điện thoại này: {months}.',
+  calendarAddCalendar: 'Lịch Google',
+  calendarAddChooseCalendar: 'Chọn một lịch',
+  calendarAddDestination:
+    'Sự kiện được lưu vào tài khoản Google {account}. Thành viên xem được lịch của không gian làm việc này cũng sẽ thấy.',
+  calendarAddTimeZone: 'Giờ theo múi giờ {zone}.',
+  calendarAddTime: 'Giờ',
+  calendarAddTimeHint: 'Giờ theo dạng 24 giờ, ví dụ 14:30',
+  calendarAddTimeWrong: 'Nhập giờ, ví dụ 14:30.',
+  calendarAddDone: 'Xong',
+  calendarAddEndBeforeStart: 'Giờ kết thúc phải sau giờ bắt đầu.',
+  calendarAddEventTooLong: 'Một sự kiện kéo dài tối đa 31 ngày.',
+  calendarAddStartSkipped:
+    'Hôm đó đồng hồ đổi giờ và bỏ qua giờ bắt đầu này. Hãy chọn giờ khác.',
+  calendarAddEndSkipped:
+    'Hôm đó đồng hồ đổi giờ và bỏ qua giờ kết thúc này. Hãy chọn giờ khác.',
+  calendarAddNoCalendar: 'Chưa có lịch Google để thêm sự kiện',
+  calendarAddNoCalendarBody:
+    'Hãy kết nối tài khoản Google trong lịch trên tuturuuu.com rồi quay lại đây.',
+  calendarAddCalendarGone: 'Lịch này không còn dùng được. Hãy chọn lịch khác.',
+  calendarAddTextTooLong: 'Nội dung quá dài. Hãy rút ngắn lại.',
+  calendarAddGoogleRefused:
+    'Google không chấp nhận sự kiện này. Có thể bạn cần kết nối lại tài khoản Google trên tuturuuu.com.',
+  calendarAddUnconfirmed: 'Chưa xác nhận được sự kiện này đã lưu hay chưa.',
+  calendarAddUnconfirmedBody:
+    'Sự kiện có thể đã có trong Google Calendar. Thử lại sẽ không tạo thêm sự kiện trùng.',
+  calendarAddAgain: 'Thử lại',
+  calendarAddChange: 'Sửa sự kiện',
+  calendarAddDiscard: 'Bỏ',
+  calendarAddOpen: 'Mở',
+  calendarAddLeaveBody: 'Sự kiện này chưa được lưu.',
+  calendarAddChangeTitle: 'Lưu thành sự kiện mới?',
+  calendarAddChangeBody:
+    'Bản trước có thể đã có trong Google Calendar. Nếu bạn sửa, khi lưu sẽ có thêm một sự kiện nữa.',
+  calendarAddDiscardTitle: 'Bỏ sự kiện này?',
+  calendarAddDiscardBody:
+    'Sự kiện có thể đã có trong Google Calendar. Nếu có, nó vẫn ở đó.',
+  calendarAddSaved: 'Đã thêm vào Google Calendar ({account}).',
+  calendarAddDeleted:
+    'Sự kiện này đã được lưu nhưng sau đó có người xóa. Ứng dụng không thêm lại.',
 } as const satisfies Record<keyof typeof enCalendar, string>;

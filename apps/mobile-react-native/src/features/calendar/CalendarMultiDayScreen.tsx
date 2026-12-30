@@ -63,6 +63,8 @@ export interface CalendarMultiDayScreenProps extends CalendarHeaderToolsProps {
   refreshing?: boolean;
   /** When the events of connected calendars were copied, in words. */
   syncNote?: string | null;
+  /** What the person has to know about an event they added. */
+  notice?: React.ReactNode;
   /** Reads the calendar again when the person pulls down. */
   onRefresh?: () => void;
   /** The part of the day shown first. */
@@ -137,6 +139,7 @@ export function CalendarMultiDayScreen({
   viewModes = ALL_VIEW_MODES,
   refreshing = false,
   syncNote,
+  notice,
   onRefresh,
   startMinutes = 0,
   onViewModeChange,
@@ -358,6 +361,7 @@ export function CalendarMultiDayScreen({
                 items={modeTabs}
               />
             ) : null}
+            {notice}
             <SyncNote text={syncNote} />
 
             <View style={[styles.navBar, { gap: theme.space['2'] }]}>

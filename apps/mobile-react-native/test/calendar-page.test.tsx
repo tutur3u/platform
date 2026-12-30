@@ -509,3 +509,14 @@ test('it speaks Vietnamese', async () => {
   expect(await screen.findByText('(Không có tiêu đề)')).toBeOnTheScreen();
   expect(screen.getAllByText('Hôm nay')).toHaveLength(2);
 });
+
+test('a team whose connected calendars are all off looks empty, not broken', async () => {
+  const server = new CalendarServer();
+  server.connections = [
+    { calendar_id: 'work', calendar_name: 'Work', is_enabled: false },
+  ];
+  await show(server);
+  expect(await screen.findByText('No upcoming events')).toBeOnTheScreen();
+  expect(screen.queryByText('Retry')).toBeNull();
+  expect(screen.queryByText(/could not be read/)).toBeNull();
+});

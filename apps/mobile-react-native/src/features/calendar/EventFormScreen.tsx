@@ -11,6 +11,7 @@ import {
   Section,
   Select,
   Switch,
+  Text,
   TextArea,
   TextField,
   useSubmitLock,
@@ -53,6 +54,20 @@ export interface EventFormScreenProps {
   onBack?: () => void;
   onRetry?: () => void;
   errorDescription?: string;
+  /** Leaves out what not every calendar can save: all-day, repeats and colour. */
+  timedOnly?: boolean;
+  /** Nothing can be changed, for example while a save is not confirmed. */
+  readOnly?: boolean;
+  titleMaxLength?: number;
+  descriptionMaxLength?: number;
+  /** Below the times, for example their time zone. */
+  timeNote?: string;
+  /** Above the button, for example where the event is saved. */
+  destination?: React.ReactNode;
+  /** Instead of the save button. */
+  actions?: React.ReactNode;
+  emptyTitle?: string;
+  emptyDescription?: string;
 }
 
 const EVENT_TONES: readonly SorbetHueName[] = [
@@ -110,6 +125,15 @@ export function EventFormScreen({
   onBack,
   onRetry,
   errorDescription,
+  timedOnly = false,
+  readOnly = false,
+  titleMaxLength,
+  descriptionMaxLength,
+  timeNote,
+  destination,
+  actions,
+  emptyTitle,
+  emptyDescription,
 }: EventFormScreenProps) {
   const theme = useTheme();
   const m = getMessages(locale);
@@ -125,6 +149,8 @@ export function EventFormScreen({
     locked: saving,
     onError: onSaveError,
   });
+
+  const isFixed = isLocked || readOnly;
 
   const effectiveDirty =
     isDirty ??
@@ -175,7 +201,8 @@ export function EventFormScreen({
         onRetry={onRetry}
         labels={{
           loading: m.commonLoading,
-          emptyTitle: m.eventDetailEmptyTitle,
+          emptyTitle: emptyTitle ?? m.eventDetailEmptyTitle,
+          emptyDescription,
           errorTitle: m.calendarLoadError,
           errorDescription,
           retryLabel: m.commonRetry,
@@ -212,7 +239,8 @@ export function EventFormScreen({
             }}
             placeholder={m.calendarEventTitleHint}
             errorText={titleError}
-            editable={!isLocked}
+            maxLength={titleMaxLength}
+            editable={!isFixed}
           />
 
           <TextField
@@ -222,7 +250,7 @@ export function EventFormScreen({
             onChangeText={(location) => onChange({ ...values, location })}
             placeholder={m.calendarEventLocationHint}
             maxLength={EVENT_LOCATION_MAX_LENGTH}
-            editable={!isLocked}
+            editable={!isFixed}
           />
 
           <TextArea
@@ -231,93 +259,118 @@ export function EventFormScreen({
             value={values.description}
             onChangeText={(description) => onChange({ ...values, description })}
             placeholder={m.calendarEventDescriptionHint}
-            editable={!isLocked}
+            maxLength={descriptionMaxLength}
+            editable={!isFixed}
           />
 
-          <Section>
-            <View style={{ paddingHorizontal: theme.space['4'] }}>
-              <Switch
-                testID="event-form-all-day"
-                label={m.calendarEventAllDay}
-                value={values.isAllDay}
-                disabled={isLocked || occurrenceOnly}
-                onValueChange={(isAllDay) => onChange({ ...values, isAllDay })}
-              />
-            </View>
-          </Section>
+          {timedOnly ? null : (
+            <Section>
+              <View style={{ paddingHorizontal: theme.space['4'] }}>
+                <Switch
+                  testID="event-form-all-day"
+                  label={m.calendarEventAllDay}
+                  value={values.isAllDay}
+                  disabled={isLocked || occurrenceOnly}
+                  onValueChange={(isAllDay) =>
+                    onChange({ ...values, isAllDay })
+                  }
+                />
+              </View>
+            </Section>
+          )}
 
-          <View style={[styles.row, { gap: theme.space['3'] }]}>
+          <View
+            style={[
+              // A day with its time needs the whole width.
+              timedOnly ? null : styles.row,
+              { gap: theme.space['3'] },
+            ]}
+          >
             <DateField
               testID="event-form-start"
-              style={styles.flex}
+              style={timedOnly ? undefined : styles.flex}
               label={m.calendarEventStartDate}
               value={values.startLabel}
               placeholder={m.placeholderSelectDate}
-              disabled={isLocked}
+              disabled={isFixed}
               onPress={onPressStart}
             />
             <DateField
               testID="event-form-end"
-              style={styles.flex}
+              style={timedOnly ? undefined : styles.flex}
               label={m.calendarEventEndDate}
               value={values.endLabel}
               placeholder={m.placeholderSelectDate}
-              disabled={isLocked}
+              disabled={isFixed}
               onPress={onPressEnd}
             />
           </View>
 
-          <Select
-            testID="event-form-recurrence"
-            label={m.calendarRecurrenceRepeat}
-            value={values.recurrence}
-            options={options}
-            placeholder={m.placeholderSelectRecurrence}
-            closeLabel={m.commonClose}
-            disabled={isLocked || occurrenceOnly}
-            onChange={(recurrence) => onChange({ ...values, recurrence })}
-          />
+          {timeNote ? (
+            <Text testID="event-form-time-note" variant="small" tone="muted">
+              {timeNote}
+            </Text>
+          ) : null}
 
-          <Section title={m.calendarEventColor} grouped={false}>
-            <View style={[styles.colors, { gap: theme.space['2'] }]}>
-              {EVENT_TONES.map((tone) => {
-                const selected = values.tone === tone;
-                const hue = theme.hues[tone];
-                return (
-                  <Pressable
-                    key={tone}
-                    testID={`event-color-${tone}`}
-                    accessibilityRole="radio"
-                    accessibilityLabel={toneLabel(tone, m)}
-                    accessibilityState={{ selected, disabled: isLocked }}
-                    disabled={isLocked}
-                    onPress={() => onChange({ ...values, tone })}
-                    style={[
-                      styles.swatch,
-                      {
-                        minWidth: theme.mobile.touchTarget,
-                        minHeight: theme.mobile.touchTarget,
-                        borderRadius: theme.radius.full,
-                        backgroundColor: hue.fill,
-                        borderColor: selected ? theme.colors.ring : hue.ink,
-                        borderWidth: selected ? theme.focus.width : 1,
-                      },
-                    ]}
-                  />
-                );
-              })}
-            </View>
-          </Section>
+          {timedOnly ? null : (
+            <>
+              <Select
+                testID="event-form-recurrence"
+                label={m.calendarRecurrenceRepeat}
+                value={values.recurrence}
+                options={options}
+                placeholder={m.placeholderSelectRecurrence}
+                closeLabel={m.commonClose}
+                disabled={isLocked || occurrenceOnly}
+                onChange={(recurrence) => onChange({ ...values, recurrence })}
+              />
 
-          <Button
-            testID="event-form-save"
-            label={m.calendarEventSave}
-            variant="primary"
-            loading={isLocked}
-            disabled={isLocked}
-            onPress={handleSave}
-            fullWidth
-          />
+              <Section title={m.calendarEventColor} grouped={false}>
+                <View style={[styles.colors, { gap: theme.space['2'] }]}>
+                  {EVENT_TONES.map((tone) => {
+                    const selected = values.tone === tone;
+                    const hue = theme.hues[tone];
+                    return (
+                      <Pressable
+                        key={tone}
+                        testID={`event-color-${tone}`}
+                        accessibilityRole="radio"
+                        accessibilityLabel={toneLabel(tone, m)}
+                        accessibilityState={{ selected, disabled: isLocked }}
+                        disabled={isLocked}
+                        onPress={() => onChange({ ...values, tone })}
+                        style={[
+                          styles.swatch,
+                          {
+                            minWidth: theme.mobile.touchTarget,
+                            minHeight: theme.mobile.touchTarget,
+                            borderRadius: theme.radius.full,
+                            backgroundColor: hue.fill,
+                            borderColor: selected ? theme.colors.ring : hue.ink,
+                            borderWidth: selected ? theme.focus.width : 1,
+                          },
+                        ]}
+                      />
+                    );
+                  })}
+                </View>
+              </Section>
+            </>
+          )}
+
+          {destination}
+
+          {actions ?? (
+            <Button
+              testID="event-form-save"
+              label={m.calendarEventSave}
+              variant="primary"
+              loading={isLocked}
+              disabled={isLocked}
+              onPress={handleSave}
+              fullWidth
+            />
+          )}
         </ScrollView>
 
         <Dialog

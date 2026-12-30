@@ -53,6 +53,8 @@ export interface CalendarDayScreenProps extends CalendarHeaderToolsProps {
   refreshing?: boolean;
   /** When the events of connected calendars were copied, in words. */
   syncNote?: string | null;
+  /** What the person has to know about an event they added. */
+  notice?: React.ReactNode;
   /** Reads the calendar again when the person pulls down. */
   onRefresh?: () => void;
   /** Identifies the shown day; a new one scrolls to `startMinutes` again. */
@@ -93,6 +95,7 @@ export function CalendarDayScreen({
   viewModes = DAY_VIEW_MODES,
   refreshing = false,
   syncNote,
+  notice,
   onRefresh,
   dateKey,
   startMinutes = 0,
@@ -196,6 +199,7 @@ export function CalendarDayScreen({
               items={calendarViewModeTabs(m, viewModes)}
             />
           ) : null}
+          {notice}
           <SyncNote text={syncNote} />
 
           <View style={[styles.navBar, { gap: theme.space['2'] }]}>

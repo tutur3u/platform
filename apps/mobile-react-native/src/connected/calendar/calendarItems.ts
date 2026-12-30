@@ -80,6 +80,9 @@ export const dayHeading = (day: CalendarDay, locale: Locale) =>
 export const timeLabel = (wall: WallDateTime, locale: Locale) =>
   write(wall, 'time', locale);
 
+export const dateTimeLabel = (wall: WallDateTime, locale: Locale) =>
+  `${write(wall, 'date', locale)}, ${timeLabel(wall, locale)}`;
+
 /** Says when connected calendars were copied, and whether some may be older. */
 export function copiesText(
   copies: CalendarCopies | null,
@@ -89,7 +92,7 @@ export function copiesText(
   const m = getMessages(locale);
   if (!copies?.updatedAt) return m.calendarLastSyncUnknown;
   const wall = wallDateTimeInZone(copies.updatedAt, timeZone);
-  const time = `${write(wall, 'date', locale)}, ${timeLabel(wall, locale)}`;
+  const time = dateTimeLabel(wall, locale);
   return formatMessage(
     copies.behind ? m.calendarSomeOutdated : m.calendarLastSync,
     { time },
