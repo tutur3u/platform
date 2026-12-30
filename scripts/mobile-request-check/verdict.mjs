@@ -24,7 +24,7 @@ const CONTROL = {
   ios: 'The unprotected request got the other account’s answer, as expected.',
 };
 
-export function conclude({ platform, removed, judged }) {
+export function conclude({ platform, commit, removed, judged }) {
   const { problems, unproven, failed } = judged;
   const details = [
     ...problems.map((text) => `- Wrong: ${text}`),
@@ -35,6 +35,7 @@ export function conclude({ platform, removed, judged }) {
     summary: [
       `### Request check on ${platform}: ${outcome}`,
       '',
+      `- Commit: ${commit}`,
       ...removed.map((text) => `- Removed: \`${text}\``),
       ...lines,
       '',
