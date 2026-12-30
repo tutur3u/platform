@@ -39,6 +39,28 @@ bun run start     # later runs, when only TypeScript changed
 Rerun `bun run prebuild` after changing `app.config.ts`, a plugin or a native
 dependency.
 
+## Google and Apple sign-in
+
+`modules/provider-sign-in` is the app's own native module. It opens Google's
+sheet on both platforms and Apple's on iPhone, and returns an ID token once. The
+app sends that token with the raw nonce to
+`POST /api/v1/auth/mobile/provider-login` and never to the auth provider itself.
+
+- The buttons show only while `GET /api/v1/auth/otp/settings?client=mobile`
+  answers `providerLoginEnabled: true`.
+- Every attempt has a new nonce. Google and Apple get its SHA-256 only.
+- No provider token is stored. Google's library is signed out after each attempt
+  and when the person signs out.
+- Google's client IDs are the ones `apps/mobile` uses, so both apps open the same
+  account. They are public and belong in `distribution/identity.json`. Only the
+  `production` identity has them, and Sign in with Apple.
+- Android needs the SHA-1 of the installed app's signing certificate registered
+  for its package name in the same Google project.
+- GoogleSignIn 10.1.0 is the last version published to CocoaPods. A newer one
+  needs Swift Package Manager.
+
+The Google logo in `assets` is the unmodified one from GoogleSignIn (Apache-2.0).
+
 ## Data of the Flutter app
 
 `src/flutter-upgrade` reads what the Flutter app stored on the phone. It never

@@ -122,6 +122,9 @@ code, and runs wait for each other.
 - The profile lists exactly one certificate, the vault's distribution
   certificate. `distribution/identity.json` pins the team and the certificate's
   SHA-256. Renewing the certificate needs a reviewed change of that value.
+- The profile grants Sign in with Apple. The App ID has that capability, but a
+  profile made before it was added does not. Signing stops before it uses the key
+  when the profile lacks it.
 - The Android upload certificate is pinned there the same way, as
   `androidUploadCertificateSha256`. It is the certificate that signed Flutter
   build 1000045, which Play accepted. After an upload key reset, take the new
@@ -175,7 +178,18 @@ may contain the marker of the [request check](/build/devops/mobile-request-check
 On iPhone it also refuses, before using the key, a profile that has expired, is
 not an App Store profile, or belongs to another app or
 certificate. The app signs with fewer rights than the profile grants. Add a
-right to `check-app-rights.js` only together with the feature that uses it.
+right to `claimedRights` in `distribution/provider-sign-in.js` only together with
+the feature that uses it.
+
+Xcode's export keeps only rights the compiled app already claims, and
+`rn-compile` signs nothing. `claim-rights.sh` therefore puts the reviewed rights
+on the app in the delivery job, with a signature that has no certificate, before
+Xcode signs it with the real one. The final check reads the rights from the
+exported app and fails when one is missing or added.
+
+The iPhone app also answers to one Google URL scheme, the reversed iPhone client
+ID in `distribution/identity.json`. The Android app has none, and Google sign-in
+adds no Android permission.
 
 Anyone signed in to GitHub can download artifacts of this repository, so no app
 file is kept there. The signed app never becomes an artifact. The unsigned one
