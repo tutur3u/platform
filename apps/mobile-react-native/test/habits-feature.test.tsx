@@ -1,6 +1,11 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react-native';
 import { HabitsFeature } from '../src/connected/habits/HabitsFeature';
-import type { Locale } from '../src/l10n';
+import { en, type Locale } from '../src/l10n';
 import { parseWorkspace } from '../src/logic/workspace';
 import { ThemeProvider } from '../src/ui';
 import { json, workspaceJson } from './fakes';
@@ -93,8 +98,6 @@ test('each other state has its own words', async () => {
   const empty = new HabitsServer();
   await render(page(empty));
   expect(await screen.findByText('No habit trackers yet')).toBeTruthy();
-  // It offers only what can be done.
-  expect(screen.queryByText(/Create/)).toBeNull();
 
   const off = new HabitsServer();
   off.enabled = false;
@@ -213,4 +216,58 @@ test("never shows a member's email address", async () => {
   await fireEvent.press(screen.getByTestId('habit-detail-tabs-leaderboard'));
   expect(screen.getByText('#1 Member')).toBeTruthy();
   expect(screen.queryByText(/@/)).toBeNull();
+});
+
+test('creates a habit from a template', async () => {
+  const server = new HabitsServer();
+  await render(page(server));
+  await fireEvent.press(await screen.findByTestId('habits-create'));
+  await fireEvent.press(
+    await screen.findByTestId('habit-template-chooser-item-water')
+  );
+  // Going back shows the templates again.
+  await fireEvent.press(await screen.findByLabelText('Back'));
+  await fireEvent.press(
+    await screen.findByTestId('habit-template-chooser-item-water')
+  );
+  await fireEvent.changeText(
+    await screen.findByTestId('habit-form-name'),
+    'Tea'
+  );
+  server.rule = ({ method }, next) =>
+    method === 'GET' ? next() : json({}, 429);
+  await fireEvent.press(screen.getByTestId('habit-form-save'));
+  expect(
+    await screen.findByText(/^Not saved\. Too many requests/)
+  ).toBeTruthy();
+  expect(screen.getByTestId('habit-form-name').props.value).toBe('Tea');
+  server.rule = null;
+  await fireEvent.press(screen.getByTestId('habit-form-save'));
+  expect(await screen.findByText('Tea')).toBeTruthy();
+  expect(screen.getByText('0 of 8 glasses today')).toBeTruthy();
+});
+
+test('changes and archives a habit', async () => {
+  const server = twoHabits();
+  await render(page(server));
+  await fireEvent.press(await screen.findByTestId('habit-open-water'));
+  await fireEvent.press(await screen.findByTestId('habit-detail-edit'));
+  await fireEvent.changeText(
+    await screen.findByTestId('habit-form-target'),
+    '1500'
+  );
+  Object.assign(server.trackers[0] ?? {}, { description: 'From the tablet' });
+  await fireEvent.press(screen.getByTestId('habit-form-save'));
+  expect(await screen.findByText(/From the tablet/)).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('habit-form-conflict-replace'));
+  expect(await screen.findByText('0 of 1,500 ml today')).toBeTruthy();
+
+  await fireEvent.press(screen.getByTestId('habit-detail-archive'));
+  await fireEvent.press(
+    within(screen.getByTestId('habit-detail-archive-dialog')).getByText(
+      en.habitsArchiveTrackerAction
+    )
+  );
+  expect(await screen.findByText('Reading')).toBeTruthy();
+  expect(screen.queryByText('Water')).toBeNull();
 });

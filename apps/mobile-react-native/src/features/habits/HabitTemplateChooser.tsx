@@ -20,6 +20,8 @@ import type { HabitTemplateDefinition } from './partsTypes';
 export interface HabitTemplateChooserProps {
   selectedTemplateId: string;
   templates?: readonly HabitTemplateDefinition[];
+  /** False where the screen around it already has the title. */
+  titled?: boolean;
   onSelect?: (template: HabitTemplateDefinition) => void;
   locale?: Locale;
   disabled?: boolean;
@@ -34,6 +36,7 @@ export interface HabitTemplateChooserProps {
 export function HabitTemplateChooser({
   selectedTemplateId,
   templates = HABIT_TRACKER_TEMPLATES,
+  titled = true,
   onSelect,
   locale = 'en',
   disabled = false,
@@ -72,7 +75,10 @@ export function HabitTemplateChooser({
         }}
       >
         {!isNoPermission ? (
-          <Section title={m.habitsTemplateLabel} grouped={false}>
+          <Section
+            title={titled ? m.habitsTemplateLabel : undefined}
+            grouped={false}
+          >
             <View style={{ gap: theme.space['2'] }}>
               {templates.map((template) => {
                 const selected = template.id === selectedTemplateId;

@@ -1,4 +1,4 @@
-import type { Messages } from '../../l10n';
+import { formatMessage, type Messages } from '../../l10n';
 import {
   slugifyHabitFieldKey,
   type HabitFieldOption,
@@ -34,7 +34,8 @@ function extractUnknownFieldProps(
 
 export function fieldSchemaToDraft(
   schema: HabitFieldSchemaWithExtras,
-  index: number
+  index: number,
+  keepKey = false
 ): HabitFieldDraft {
   return {
     id: `field-${index}-${schema.key}`,
@@ -45,11 +46,14 @@ export function fieldSchemaToDraft(
     type: schema.type,
     unit: schema.unit ?? '',
     required: schema.required,
-    optionsText: schema.options.map((opt) => opt.label || opt.value).join(', '),
-    manualKey: false,
+    optionsText: schema.options.map(optionLabel).join(', '),
+    manualKey: keepKey,
+    originalOptions: schema.options,
     unknownFields: extractUnknownFieldProps(schema),
   };
 }
+
+const optionLabel = ({ label, value }: HabitFieldOption) => label || value;
 
 export function normalizeSelectOptions(
   optionsText: string
@@ -82,13 +86,21 @@ export function fieldDraftToSchema(
     unit: draft.unit.trim().length > 0 ? draft.unit.trim() : null,
     required: draft.required,
     options:
-      draft.type === 'select' ? normalizeSelectOptions(draft.optionsText) : [],
+      draft.type === 'select'
+        ? normalizeSelectOptions(draft.optionsText).map(
+            (option) =>
+              draft.originalOptions?.find(
+                (known) => optionLabel(known).trim() === option.label
+              ) ?? option
+          )
+        : [],
   };
   return { ...draft.unknownFields, ...base };
 }
 
 export function createNextCustomFieldDraft(
-  existing: readonly HabitFieldDraft[]
+  existing: readonly HabitFieldDraft[],
+  m: Messages
 ): HabitFieldDraft {
   const usedKeys = new Set(existing.map((item) => item.key.trim()));
   let index = existing.length + 1;
@@ -99,7 +111,7 @@ export function createNextCustomFieldDraft(
     id: `field-new-${index}-${existing.length}`,
     originalKey: null,
     originalType: null,
-    label: `Field ${index}`,
+    label: formatMessage(m.habitsFieldCardTitle, { count: index }),
     key: `field_${index}`,
     type: 'number',
     unit: '',

@@ -1,5 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
+import { en } from '../../l10n';
 import { ThemeProvider } from '../../ui';
 import { HabitsScreen, type HabitItem } from './HabitsScreen';
 
@@ -214,5 +215,26 @@ describe('HabitsScreen', () => {
     await fireEvent.changeText(getByTestId('habit-log-value'), '1,000');
     await fireEvent.press(getByTestId('habit-log-save'));
     expect(onLogEntry).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks for a first habit only where one can be created', async () => {
+    const screen = (onCreateHabit?: () => void) => (
+      <ThemeProvider mode="light">
+        <HabitsScreen
+          status="ready"
+          activeTab="overview"
+          onTabChange={jest.fn()}
+          searchQuery=""
+          onSearchChange={jest.fn()}
+          habits={[]}
+          onCreateHabit={onCreateHabit}
+        />
+      </ThemeProvider>
+    );
+    const view = await render(screen());
+    expect(view.getByText(en.habitsEmptyTitle)).toBeTruthy();
+    expect(view.queryByText(en.habitsEmptyDescription)).toBeNull();
+    await view.rerender(screen(jest.fn()));
+    expect(view.getByText(en.habitsEmptyDescription)).toBeTruthy();
   });
 });

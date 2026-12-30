@@ -22,8 +22,13 @@ import { readProblem, screenStatus } from '../requestMessages';
 import type { FeatureProps } from '../shell/features';
 import { useReload } from '../shell/useReload';
 import { HabitEntryPage } from './HabitEntryPage';
+import { HabitFormPage } from './HabitFormPage';
 import { toHabitDetail, toHabitItem } from './habitItems';
-import { entryChangeProblem, habitReadProblem } from './habitMessages';
+import {
+  entryChangeProblem,
+  habitChangeProblem,
+  habitReadProblem,
+} from './habitMessages';
 
 const phoneClock = (): HabitClock => ({
   now: new Date(),
@@ -54,14 +59,15 @@ export function HabitsFeature({
     controller.getSnapshot
   );
   const [query, setQuery] = useState('');
-  const { load, failure, habits, userId, open, form, problem } = state;
+  const { load, failure, habits, userId, open, form, habitForm, problem } =
+    state;
 
   useEffect(() => {
     controller.start();
     return controller.dispose;
   }, [controller]);
   const { refreshing, refresh } = useReload(controller.refresh, {
-    paused: form !== null,
+    paused: form !== null || habitForm !== null,
   });
 
   const isOpen = open !== null;
@@ -95,6 +101,19 @@ export function HabitsFeature({
     );
   }
 
+  if (habitForm) {
+    return (
+      <HabitFormPage
+        form={habitForm}
+        scopeKey={workspace.id}
+        clock={clock}
+        locale={locale}
+        watch={controller.watch}
+        onClose={controller.closeHabitForm}
+      />
+    );
+  }
+
   if (open) {
     return (
       <HabitPage
@@ -104,6 +123,11 @@ export function HabitsFeature({
         clock={clock}
         locale={locale}
         onBack={controller.closeHabit}
+        onEdit={() => controller.openHabitForm(open.id)}
+        onArchive={async () => {
+          const left = await controller.archiveHabit(open.id);
+          if (left) throw new Error(habitChangeProblem(left, locale));
+        }}
         onLogEntry={() => controller.openForm(open.id)}
         onEditEntry={(id) => controller.openForm(open.id, id)}
         onDeleteEntry={async (id) => {
@@ -148,6 +172,7 @@ export function HabitsFeature({
       searchQuery={query}
       onSearchChange={setQuery}
       habits={items}
+      onCreateHabit={habits ? () => controller.openHabitForm(null) : undefined}
       onQuickCheck={({ id }) => controller.checkOff(id)}
       onStartLog={({ id }) => controller.openForm(id)}
       onOpenHabit={({ id }) => controller.openHabit(id)}
@@ -169,6 +194,8 @@ function HabitPage({
   clock,
   locale,
   onBack,
+  onEdit,
+  onArchive,
   onLogEntry,
   onEditEntry,
   onDeleteEntry,
@@ -181,6 +208,8 @@ function HabitPage({
   readonly clock: () => HabitClock;
   readonly locale: Locale;
   readonly onBack: () => void;
+  readonly onEdit: () => void;
+  readonly onArchive: () => Promise<void>;
   readonly onLogEntry: () => void;
   readonly onEditEntry: (id: string) => void;
   readonly onDeleteEntry: (id: string) => Promise<void>;
@@ -210,6 +239,8 @@ function HabitPage({
           : null
       }
       onBack={onBack}
+      onEditTracker={onEdit}
+      onArchiveTracker={onArchive}
       onLogEntry={onLogEntry}
       onEditEntry={onEditEntry}
       onDeleteEntry={onDeleteEntry}

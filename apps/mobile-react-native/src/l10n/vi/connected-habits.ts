@@ -24,4 +24,22 @@ export const viConnectedHabits = {
   habitsMaybeLoggedTitle: 'Thay thế ngày đó?',
   habitsMaybeLoggedBody:
     'Ngày này có thể đã có lượt nhập quá cũ để hiển thị ở đây. Lưu sẽ thay thế lượt nhập đó.',
+  habitsUpTo: 'Tối đa {count}',
+  habitsUpToValues: 'Tối đa {count} giá trị',
+  habitsUpToCharacters: 'Tối đa {count} ký tự',
+  habitsCheckMarked: 'Hãy kiểm tra các ô được đánh dấu ở trên.',
+  habitsIconBook: 'Sách',
+  habitsIconCode: 'Mã lệnh',
+  habitsIconWater: 'Nước',
+  habitsIconDumbbell: 'Tạ tay',
+  habitsIconFlame: 'Ngọn lửa',
+  habitsIconSteps: 'Dấu chân',
+  habitsIconRepeat: 'Lặp lại',
+  habitsIconHealth: 'Sức khỏe',
+  habitsIconSliders: 'Thanh trượt',
+  habitsIconSnowflake: 'Bông tuyết',
+  habitChangedElsewhere: 'Thói quen này đã được thay đổi ở nơi khác.',
+  habitChangedBody:
+    'Có người đã thay đổi thói quen này sau khi bạn mở. Chưa có gì được lưu. Nội dung hiện tại:',
+  habitPaused: 'Không hoạt động',
 } as const;

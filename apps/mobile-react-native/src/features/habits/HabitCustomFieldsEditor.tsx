@@ -187,14 +187,15 @@ export function HabitCustomFieldsEditor({
 
   const source = useMemo<CustomFieldsEditorDraft>(() => {
     const fields = initialSchema.map((schema, index) =>
-      fieldSchemaToDraft(schema, index)
+      // The entries of a saved habit are stored under its field keys.
+      fieldSchemaToDraft(schema, index, effectiveHabitId !== null)
     );
     const primaryMetricKey =
       initialPrimaryMetricKey.trim().length > 0
         ? initialPrimaryMetricKey
         : (fields[0]?.key ?? '');
     return { primaryMetricKey, fields };
-  }, [initialPrimaryMetricKey, initialSchema]);
+  }, [effectiveHabitId, initialPrimaryMetricKey, initialSchema]);
 
   const draft = useHydratedDraft<CustomFieldsEditorDraft>({
     source,
@@ -431,7 +432,7 @@ export function HabitCustomFieldsEditor({
     }
     touchedKeysRef.current.add('fieldsStructure');
     applyDraftUpdate((current) => {
-      const nextField = createNextCustomFieldDraft(current.fields);
+      const nextField = createNextCustomFieldDraft(current.fields, m);
       const nextFields = [...current.fields, nextField];
       const nextPrimary =
         current.primaryMetricKey.trim().length > 0
@@ -562,6 +563,7 @@ export function HabitCustomFieldsEditor({
                   canManage={canManage}
                   canRemove={canManage && draft.values.fields.length > 1}
                   hasExistingEntries={fieldHasExistingEntries(field)}
+                  keepsKey={effectiveHabitId !== null && !!field.originalKey}
                   fieldTypeOptions={fieldTypeOptions}
                   fieldError={fieldError?.index === index ? fieldError : null}
                   messages={m}

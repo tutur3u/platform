@@ -1,11 +1,14 @@
 import {
   buildHabitEntryBody,
+  buildHabitTrackerBody,
   type HabitDetailResponse,
   type HabitEntry,
   type HabitListResponse,
+  type HabitTracker,
   parseHabitDetailResponse,
   parseHabitEntry,
   parseHabitListResponse,
+  parseHabitTracker,
 } from '../logic/habits';
 import type { JsonRecord } from '../logic/shared/json';
 import { parseTimestamp } from '../logic/shared/timestamp';
@@ -21,6 +24,12 @@ export type HabitEntryContent = Pick<
   'entryDate' | 'values' | 'note' | 'tags'
 >;
 
+/** What a person sets for a habit. */
+export type HabitContent = Omit<
+  HabitTracker,
+  'id' | 'wsId' | 'createdBy' | 'archivedAt' | 'createdAt' | 'updatedAt'
+>;
+
 /** Every call stops with `stopped` once `signal` is aborted. */
 export interface HabitsService {
   /** The person's own totals and streaks for every active habit. */
@@ -31,6 +40,28 @@ export interface HabitsService {
     habitId: string,
     signal: AbortSignal
   ): Promise<HabitDetailResponse>;
+  /**
+   * The server applies one `key` once: a repeat returns the first habit as it
+   * is now, whatever `content` says, with `created` false.
+   */
+  createHabit(
+    workspaceId: string,
+    key: string,
+    content: HabitContent,
+    signal: AbortSignal
+  ): Promise<{ readonly habit: HabitTracker; readonly created: boolean }>;
+  /** Replaces everything a person sets for the habit. */
+  updateHabit(
+    workspaceId: string,
+    habitId: string,
+    content: HabitContent,
+    signal: AbortSignal
+  ): Promise<HabitTracker>;
+  archiveHabit(
+    workspaceId: string,
+    habitId: string,
+    signal: AbortSignal
+  ): Promise<void>;
   /**
    * Adds an entry, or replaces the day's one where a habit has one a day. The
    * server applies one `key` once: a repeat returns the first entry, and fails
@@ -84,6 +115,51 @@ export class HabitsApi implements HabitsService {
     const detail = readable(body, ['entries'], parseHabitDetailResponse);
     if (detail.tracker.id !== habitId) throw new RequestError('malformed');
     return detail;
+  }
+
+  async createHabit(
+    workspaceId: string,
+    key: string,
+    content: HabitContent,
+    signal: AbortSignal
+  ) {
+    const { body } = await this.requests.write(
+      'POST',
+      habitsPath(workspaceId),
+      { ...habitBody(content), creation_key: key },
+      signal
+    );
+    return { habit: savedHabit(body), created: body.created !== false };
+  }
+
+  async updateHabit(
+    workspaceId: string,
+    habitId: string,
+    content: HabitContent,
+    signal: AbortSignal
+  ) {
+    const { body } = await this.requests.write(
+      'PATCH',
+      habitPath(workspaceId, habitId),
+      habitBody(content),
+      signal
+    );
+    const saved = savedHabit(body);
+    if (saved.id !== habitId) throw new RequestError('unconfirmed');
+    return saved;
+  }
+
+  async archiveHabit(
+    workspaceId: string,
+    habitId: string,
+    signal: AbortSignal
+  ) {
+    await this.requests.write(
+      'DELETE',
+      habitPath(workspaceId, habitId),
+      undefined,
+      signal
+    );
   }
 
   async createEntry(
@@ -149,6 +225,16 @@ export class HabitsApi implements HabitsService {
   }
 }
 
+/** Whatever is left out keeps its old value on the server. */
+const habitBody = (content: HabitContent): Record<string, unknown> => ({
+  ...buildHabitTrackerBody(content),
+  description: content.description?.trim() || null,
+  quick_add_values: [...content.quickAddValues],
+});
+
+export const sameHabit = (a: HabitContent, b: HabitContent): boolean =>
+  JSON.stringify(habitBody(a)) === JSON.stringify(habitBody(b));
+
 const habitsPath = (workspaceId: string) =>
   `${workspacePath(workspaceId)}/habit-trackers`;
 const habitPath = (workspaceId: string, habitId: string) =>
@@ -156,6 +242,14 @@ const habitPath = (workspaceId: string, habitId: string) =>
 
 const entryPath = (workspaceId: string, { id, trackerId }: HabitEntry) =>
   `${habitPath(workspaceId, trackerId)}/entries/${encodeURIComponent(id)}`;
+
+function savedHabit(body: JsonRecord): HabitTracker {
+  try {
+    return parseHabitTracker(body.tracker);
+  } catch {
+    throw new RequestError('unconfirmed');
+  }
+}
 
 /**
  * The server refuses a repeated key for two reasons: the entry was removed

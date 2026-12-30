@@ -36,6 +36,12 @@ const unitOf = (tracker: HabitTracker) =>
     tracker.composerConfig.unit
   );
 
+export function targetText(tracker: HabitTracker, locale: Locale): string {
+  const unit = unitOf(tracker);
+  const target = numberText(tracker.targetValue, locale);
+  return unit ? `${target} ${unit}` : target;
+}
+
 export function progressText(
   tracker: HabitTracker,
   total: number,
@@ -50,11 +56,9 @@ export function progressText(
   ) {
     return total >= 1 ? m.habitsDoneToday : m.habitsNotDoneToday;
   }
-  const unit = unitOf(tracker);
-  const target = numberText(tracker.targetValue, locale);
   return formatMessage(daily ? m.habitsProgressToday : m.habitsProgressWeek, {
     total: numberText(total, locale),
-    target: unit ? `${target} ${unit}` : target,
+    target: targetText(tracker, locale),
   });
 }
 

@@ -1,4 +1,4 @@
-import type { Locale, Messages } from '../../l10n';
+import { formatMessage, type Locale, type Messages } from '../../l10n';
 import { toAmountInputText } from '../../logic/finance/amountExpression';
 import { validateHabitTrackerForm } from '../../logic/habits';
 import type { SelectOption } from '../../ui';
@@ -29,6 +29,14 @@ import type {
   HabitTrackingMode,
   HabitUseCase,
 } from './types';
+
+/** What the server accepts at most. */
+export const HABIT_FORM_LIMITS = {
+  description: 400,
+  quickAddValues: 6,
+  freezeAllowance: 10,
+  recoveryWindow: 6,
+} as const;
 
 export interface HabitFormDraft {
   name: string;
@@ -159,6 +167,22 @@ export function buildHabitFormOptions(m: Messages): HabitFormOptions {
     YELLOW: m.taskBoardDetailColorYellow,
   };
 
+  const iconLabels: Record<
+    (typeof HABIT_TRACKER_ICON_OPTIONS)[number],
+    string
+  > = {
+    BookOpen: m.habitsIconBook,
+    Code2: m.habitsIconCode,
+    Droplets: m.habitsIconWater,
+    Dumbbell: m.habitsIconDumbbell,
+    Flame: m.habitsIconFlame,
+    Footprints: m.habitsIconSteps,
+    Repeat: m.habitsIconRepeat,
+    ShieldPlus: m.habitsIconHealth,
+    SlidersHorizontal: m.habitsIconSliders,
+    Snowflake: m.habitsIconSnowflake,
+  };
+
   return {
     composerOptions: [
       { value: 'quick_check', label: m.habitsComposerQuickCheck },
@@ -191,13 +215,14 @@ export function buildHabitFormOptions(m: Messages): HabitFormOptions {
     })),
     iconOptions: HABIT_TRACKER_ICON_OPTIONS.map((value) => ({
       value,
-      label: value,
+      label: iconLabels[value],
     })),
   };
 }
 
 export interface HabitFormFieldErrors {
   name: string | null;
+  description: string | null;
   target: string | null;
   quickAdd: string | null;
   freeze: string | null;
@@ -208,6 +233,7 @@ export interface HabitFormFieldErrors {
 
 export const EMPTY_HABIT_FORM_ERRORS: HabitFormFieldErrors = {
   name: null,
+  description: null,
   target: null,
   quickAdd: null,
   freeze: null,
@@ -220,11 +246,13 @@ export type HabitFormBuildResult =
   | { readonly ok: true; readonly payload: HabitFormSavePayload }
   | { readonly ok: false; readonly errors: HabitFormFieldErrors };
 
+/** `source` is what the form started from. */
 export function validateAndBuildHabitFormPayload(
   submitted: HabitFormDraft,
   id: string | undefined,
   locale: Locale,
-  m: Messages
+  m: Messages,
+  source: HabitFormDraft = submitted
 ): HabitFormBuildResult {
   const trimmedName = submitted.name.trim();
   const target = parseHabitPositiveDecimal(submitted.targetValue, locale);
@@ -239,19 +267,43 @@ export function validateAndBuildHabitFormPayload(
     submitted.recoveryWindow
   );
 
+  const description = submitted.description.trim();
+  const upTo = (value: number | null, count: number) =>
+    (value ?? 0) > count ? formatMessage(m.habitsUpTo, { count }) : null;
+
   const errors: HabitFormFieldErrors = {
     name: trimmedName.length === 0 ? m.habitsNameRequired : null,
+    description:
+      description.length > HABIT_FORM_LIMITS.description
+        ? formatMessage(m.habitsUpToCharacters, {
+            count: HABIT_FORM_LIMITS.description,
+          })
+        : null,
     target: target === null ? m.habitsTargetValueRequired : null,
-    quickAdd: quickAddResult.ok ? null : m.habitsFormInvalidNumber,
-    freeze: freezeResult.ok ? null : m.habitsFormInvalidNumber,
-    recovery: recoveryResult.ok ? null : m.habitsFormInvalidNumber,
+    quickAdd: !quickAddResult.ok
+      ? m.habitsFormInvalidNumber
+      : quickAddResult.values.length > HABIT_FORM_LIMITS.quickAddValues
+        ? formatMessage(m.habitsUpToValues, {
+            count: HABIT_FORM_LIMITS.quickAddValues,
+          })
+        : null,
+    freeze: freezeResult.ok
+      ? upTo(freezeResult.value, HABIT_FORM_LIMITS.freezeAllowance)
+      : m.habitsFormInvalidNumber,
+    recovery: recoveryResult.ok
+      ? upTo(recoveryResult.value, HABIT_FORM_LIMITS.recoveryWindow)
+      : m.habitsFormInvalidNumber,
     primaryMetric: null,
     form: null,
   };
 
   if (
     errors.name ||
+    errors.description ||
     errors.target ||
+    errors.quickAdd ||
+    errors.freeze ||
+    errors.recovery ||
     !quickAddResult.ok ||
     !freezeResult.ok ||
     !recoveryResult.ok ||
@@ -262,7 +314,7 @@ export function validateAndBuildHabitFormPayload(
 
   const schemaValidation = validateHabitTrackerForm({
     name: trimmedName,
-    targetValueText: String(target),
+    targetValueText: toAmountInputText(String(target), '.'),
     fields: submitted.inputSchema.map((field) => ({
       key: field.key,
       label: field.label,
@@ -295,7 +347,7 @@ export function validateAndBuildHabitFormPayload(
     payload: {
       id,
       name: trimmedName,
-      description: submitted.description.trim() || null,
+      description: description || null,
       color: submitted.color,
       icon: submitted.icon,
       composerMode: submitted.composerMode,
@@ -306,7 +358,11 @@ export function validateAndBuildHabitFormPayload(
       targetValue: schemaValidation.targetValue,
       primaryMetricKey: submitted.primaryMetricKey.trim(),
       inputSchema: submitted.inputSchema,
-      composerConfig: submitted.composerConfig,
+      composerConfig: composerConfigFor(
+        submitted,
+        quickAddResult.values,
+        source
+      ),
       useCase: submitted.useCase,
       templateCategory: submitted.templateCategory,
       startDate: submitted.startDate,
@@ -315,5 +371,31 @@ export function validateAndBuildHabitFormPayload(
       recoveryWindow: recoveryResult.value,
       isActive: submitted.isActive,
     },
+  };
+}
+
+/**
+ * Logging reads the unit and the quick amounts from the composer settings, so
+ * these follow what the person changed in the form.
+ */
+function composerConfigFor(
+  submitted: HabitFormDraft,
+  quickAddValues: readonly number[],
+  source: HabitFormDraft
+): HabitComposerConfig {
+  const config = submitted.composerConfig;
+  const unitOf = ({ inputSchema, primaryMetricKey }: HabitFormDraft) =>
+    inputSchema.find(({ key }) => key === primaryMetricKey)?.unit ?? null;
+  const unit = unitOf(submitted);
+  const unitChanged = unit !== unitOf(source);
+  const amountsChanged = submitted.quickAddValues !== source.quickAddValues;
+  if (!unitChanged && !amountsChanged) return config;
+  return {
+    ...config,
+    ...(unitChanged && { unit }),
+    ...(amountsChanged &&
+      config.suggestedIncrements.length > 0 && {
+        suggestedIncrements: quickAddValues,
+      }),
   };
 }

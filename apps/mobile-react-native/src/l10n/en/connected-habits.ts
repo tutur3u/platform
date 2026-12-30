@@ -24,4 +24,22 @@ export const enConnectedHabits = {
   habitsMaybeLoggedTitle: 'Replace that day?',
   habitsMaybeLoggedBody:
     'This day may already have an entry that is too old to show here. Saving would replace it.',
+  habitsUpTo: 'At most {count}',
+  habitsUpToValues: 'At most {count} values',
+  habitsUpToCharacters: 'At most {count} characters',
+  habitsCheckMarked: 'Check the marked fields above.',
+  habitsIconBook: 'Book',
+  habitsIconCode: 'Code',
+  habitsIconWater: 'Water',
+  habitsIconDumbbell: 'Dumbbell',
+  habitsIconFlame: 'Flame',
+  habitsIconSteps: 'Footprints',
+  habitsIconRepeat: 'Repeat',
+  habitsIconHealth: 'Health',
+  habitsIconSliders: 'Sliders',
+  habitsIconSnowflake: 'Snowflake',
+  habitChangedElsewhere: 'This habit was changed elsewhere.',
+  habitChangedBody:
+    'Someone changed this habit after you opened it. Nothing was saved yet. It now says:',
+  habitPaused: 'Not active',
 } as const;

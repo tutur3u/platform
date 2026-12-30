@@ -20,6 +20,7 @@ import {
   type HabitEntryFailure,
   type HabitEntryOutcome,
 } from './habit-entry-controller';
+import { HabitFormController } from './habit-form-controller';
 import { Store } from './store';
 import type { LoadState } from './tasks-controller';
 
@@ -48,6 +49,8 @@ export interface HabitsState {
   readonly open: OpenHabit | null;
   /** The open form for one entry. */
   readonly form: HabitEntryController | null;
+  /** The open form for one habit. */
+  readonly habitForm: HabitFormController | null;
   /** A change made without a form that did not go through. */
   readonly problem: HabitEntryFailure | null;
 }
@@ -78,6 +81,7 @@ export class HabitsController extends Store<HabitsState> {
       userId: '',
       open: null,
       form: null,
+      habitForm: null,
       problem: null,
     });
   }
@@ -93,6 +97,7 @@ export class HabitsController extends Store<HabitsState> {
     this.listRun.abort();
     this.openRun.abort();
     this.getSnapshot().form?.dispose();
+    this.getSnapshot().habitForm?.dispose();
     for (const check of this.checks.values()) check.dispose();
     this.checks.clear();
   };
@@ -134,6 +139,77 @@ export class HabitsController extends Store<HabitsState> {
     form.dispose();
     this.patch({ form: null });
     void this.refresh();
+  };
+
+  /** Creates a habit, or changes `habitId`. */
+  readonly openHabitForm = (habitId: string | null): void => {
+    this.getSnapshot().habitForm?.dispose();
+    const habitForm = new HabitFormController({
+      workspaceId: this.workspaceId,
+      habitId,
+      api: this.api,
+      newId: this.newId,
+      onSaved: this.showHabit,
+    });
+    this.patch({ habitForm, problem: null });
+    void this.watch(
+      habitForm.load().then(() => habitForm.getSnapshot().failure)
+    );
+  };
+
+  /** Also after an unconfirmed save: the list then shows what became of it. */
+  readonly closeHabitForm = (): void => {
+    const { habitForm } = this.getSnapshot();
+    if (!habitForm) return;
+    habitForm.dispose();
+    this.patch({ habitForm: null });
+    void this.refresh();
+  };
+
+  /** A habit that was created is in the list, even if reading it fails. */
+  private readonly showHabit = (tracker: HabitTracker): void => {
+    const { habits, open } = this.getSnapshot();
+    const known = habits?.some(({ card }) => card.tracker.id === tracker.id);
+    const created: HabitRow = {
+      card: { tracker, currentMember: null, team: null, leaderboard: [] },
+      total: 0,
+    };
+    this.patch({
+      habits: known
+        ? (habits?.map((row) =>
+            row.card.tracker.id === tracker.id
+              ? { ...row, card: { ...row.card, tracker } }
+              : row
+          ) ?? null)
+        : habits && [...habits, created],
+    });
+    if (open?.detail) {
+      this.patchOpen(tracker.id, { detail: { ...open.detail, tracker } });
+    }
+  };
+
+  /** Null once the server confirmed it. */
+  readonly archiveHabit = async (
+    habitId: string
+  ): Promise<RequestFailure | null> => {
+    const { signal } = this.life;
+    try {
+      await this.api.archiveHabit(this.workspaceId, habitId, signal);
+    } catch (error) {
+      const failure = requestFailureOf(error, signal);
+      // Gone means archived, by a repeated request or by someone else.
+      if (failure !== 'gone') {
+        if (failure === 'signInAgain') this.onSessionEnded();
+        return failure;
+      }
+    }
+    if (this.getSnapshot().open?.id === habitId) this.closeHabit();
+    const { habits } = this.getSnapshot();
+    this.patch({
+      habits: habits?.filter(({ card }) => card.tracker.id !== habitId) ?? null,
+    });
+    void this.refresh();
+    return null;
   };
 
   readonly dismissProblem = (): void => this.patch({ problem: null });

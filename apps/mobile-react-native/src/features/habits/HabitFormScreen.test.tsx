@@ -256,7 +256,7 @@ describe('HabitFormScreen', () => {
     );
   });
 
-  it('preserves edits typed while an async save is running and resets draft/errors on scopeKey change', async () => {
+  it('locks the form while it saves and resets draft/errors on scopeKey change', async () => {
     let resolveSave: (() => void) | undefined;
     const onSave = jest.fn(
       () =>
@@ -277,10 +277,7 @@ describe('HabitFormScreen', () => {
     await fireEvent.press(screen.getByTestId('habit-form-save'));
     expect(onSave).toHaveBeenCalledTimes(1);
 
-    await fireEvent.changeText(
-      screen.getByTestId('habit-form-name'),
-      'Typed During Save'
-    );
+    expect(screen.getByTestId('habit-form-name').props.editable).toBe(false);
 
     // Switch workspace while the first save is still in flight.
     await screen.rerender(
@@ -426,5 +423,98 @@ describe('HabitFormScreen', () => {
     );
     await fireEvent.press(screen.getByTestId('habit-form-save'));
     expect(onSave).toHaveBeenCalledTimes(callsBefore);
+  });
+
+  it('says what the server would not accept, next to the save button', async () => {
+    const onSave = jest.fn();
+    const screen = await renderWithTheme(
+      <HabitFormScreen
+        status="ready"
+        scopeKey="acct-1:ws-1"
+        initialValues={{
+          ...INITIAL_HABIT,
+          description: 'x'.repeat(401),
+          quickAddValues: '1; 2; 3; 4; 5; 6; 7',
+          freezeAllowance: '11',
+          recoveryWindow: '7',
+        }}
+        onSave={onSave}
+      />
+    );
+    await fireEvent.press(screen.getByTestId('habit-form-save'));
+    expect(onSave).not.toHaveBeenCalled();
+    for (const text of [
+      'At most 400 characters',
+      'At most 6 values',
+      'At most 10',
+      'At most 6',
+      'Check the marked fields above.',
+    ]) {
+      expect(screen.getByText(text)).toBeTruthy();
+    }
+  });
+
+  it('changes fields without losing what entries are stored under', async () => {
+    const onSave = jest.fn();
+    const screen = await renderWithTheme(
+      <HabitFormScreen
+        status="ready"
+        scopeKey="acct-1:ws-1"
+        editFields
+        initialValues={{
+          ...INITIAL_HABIT,
+          inputSchema: [
+            ...INITIAL_HABIT.inputSchema!,
+            {
+              key: 'mood',
+              label: 'Mood',
+              type: 'select',
+              unit: null,
+              required: false,
+              options: [{ label: 'Good', value: 'm1' }],
+            },
+          ],
+        }}
+        onSave={onSave}
+      />
+    );
+    const field = (name: string) =>
+      screen.getByTestId(`habit-custom-fields-editor-${name}`);
+    await fireEvent.press(field('toggle'));
+    await fireEvent.changeText(field('label-0'), 'Cups');
+    await fireEvent.changeText(field('unit-0'), 'cup');
+    await fireEvent.changeText(field('options-2'), 'Good, Bad');
+    await fireEvent.changeText(
+      screen.getByTestId('habit-form-quick-add'),
+      '3; 4'
+    );
+    expect(field('key-0').props.editable).toBe(false);
+    await fireEvent.press(screen.getByTestId('habit-form-save'));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        primaryMetricKey: 'glasses',
+        quickAddValues: [3, 4],
+        inputSchema: [
+          expect.objectContaining({
+            key: 'glasses',
+            label: 'Cups',
+            unit: 'cup',
+          }),
+          expect.objectContaining({ key: 'note' }),
+          expect.objectContaining({
+            key: 'mood',
+            options: [
+              { label: 'Good', value: 'm1' },
+              { label: 'Bad', value: 'bad' },
+            ],
+          }),
+        ],
+        composerConfig: {
+          ...INITIAL_HABIT.composerConfig,
+          unit: 'cup',
+          suggestedIncrements: [3, 4],
+        },
+      })
+    );
   });
 });

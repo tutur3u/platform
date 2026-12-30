@@ -1,5 +1,4 @@
-import React, { useRef, useState, useSyncExternalStore } from 'react';
-import { Keyboard } from 'react-native';
+import React, { useState, useSyncExternalStore } from 'react';
 import type { HabitEntryContent } from '../../data/habits-api';
 import { HabitEntrySheet } from '../../features/habits/HabitEntrySheet';
 import { HabitExerciseBlocksEditor } from '../../features/habits/HabitExerciseBlocksEditor';
@@ -10,14 +9,13 @@ import {
   type HabitExerciseBlock,
   habitToday,
 } from '../../logic/habits';
-import { parseDateKey } from '../../logic/shared/zonedTime';
 import type {
   HabitEntryController,
   HabitEntryOutcome,
 } from '../../state/habit-entry-controller';
 import { Dialog, Text } from '../../ui';
-import { DueDateSheet } from '../DueDateSheet';
 import { screenStatus } from '../requestMessages';
+import { useDayPicker } from '../useDayPicker';
 import { dayText, entryText } from './habitItems';
 import { entryChangeProblem, habitReadProblem } from './habitMessages';
 
@@ -33,8 +31,6 @@ export interface HabitEntryPageProps {
   readonly onClose: () => void;
 }
 
-const NOBODY = () => {};
-
 /** Logs or changes one entry of a habit. */
 export function HabitEntryPage({
   form,
@@ -47,10 +43,16 @@ export function HabitEntryPage({
   const m = getMessages(locale);
   const { load, failure, detail, entry, total, conflict } =
     useSyncExternalStore(form.subscribe, form.getSnapshot);
-  const [day, setDay] = useState<string | null>(null);
   const [replacing, setReplacing] = useState(false);
-  const answerDay = useRef<(day: string | null) => void>(NOBODY);
   const { timeZone } = clock();
+  const today = habitToday(clock());
+  const { pickDay, sheet: daySheet } = useDayPicker({
+    title: m.habitsEntryDateLabel,
+    today,
+    // Nothing can be done yet on a day to come.
+    last: today,
+    locale,
+  });
 
   const finish = async (work: Promise<HabitEntryOutcome>) => {
     const outcome = await watch(work);
@@ -77,25 +79,12 @@ export function HabitEntryPage({
     errorDescription: problem,
     locale,
     canManage: true,
-    onPickEntryDate: (current: string) => {
-      Keyboard.dismiss();
-      setDay(current);
-      return new Promise<string | null>((resolve) => {
-        answerDay.current = resolve;
-      });
-    },
+    onPickEntryDate: pickDay,
     onBack: onClose,
     onRetry: detail ? undefined : () => void watchLoad(),
   };
   const watchLoad = () =>
     watch(form.load().then(() => form.getSnapshot().failure ?? 'saved'));
-  const pickDay = (picked: string | null) => {
-    setDay(null);
-    answerDay.current(picked);
-    answerDay.current = NOBODY;
-  };
-
-  const today = habitToday(clock());
   const blocks = entry?.values.exercise_blocks;
   return (
     <>
@@ -142,22 +131,7 @@ export function HabitEntryPage({
           onDeleteEntry={entry ? () => finish(form.remove()) : undefined}
         />
       )}
-      {day ? (
-        <DueDateSheet
-          title={m.habitsEntryDateLabel}
-          value={parseDateKey(day)}
-          today={parseDateKey(today) ?? { year: 2026, month: 1, day: 1 }}
-          locale={locale}
-          onSelect={(picked) => {
-            const key = [picked.year, picked.month, picked.day]
-              .map((part) => String(part).padStart(2, '0'))
-              .join('-');
-            // Nothing can be done yet on a day to come.
-            if (key <= today) pickDay(key);
-          }}
-          onClose={() => pickDay(null)}
-        />
-      ) : null}
+      {daySheet}
       <Dialog
         testID="habit-entry-conflict"
         visible={conflict !== null}

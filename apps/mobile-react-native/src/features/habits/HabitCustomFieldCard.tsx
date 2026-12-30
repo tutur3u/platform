@@ -27,6 +27,8 @@ export interface HabitCustomFieldCardProps {
   canManage: boolean;
   canRemove: boolean;
   hasExistingEntries: boolean;
+  /** True where entries may be stored under the key. */
+  keepsKey?: boolean;
   fieldTypeOptions: readonly SelectOption<HabitFieldType>[];
   fieldError?: {
     readonly target?: 'label' | 'key' | 'options' | 'primary';
@@ -44,6 +46,7 @@ export function HabitCustomFieldCard({
   canManage,
   canRemove,
   hasExistingEntries,
+  keepsKey = false,
   fieldTypeOptions,
   fieldError,
   messages: m,
@@ -117,7 +120,7 @@ export function HabitCustomFieldCard({
           placeholder={m.inputPlaceholderFieldKey}
           autoCapitalize="none"
           autoCorrect={false}
-          editable={canManage}
+          editable={canManage && !keepsKey}
           value={field.key}
           errorText={
             fieldError?.target === 'key' ? fieldError.message : undefined
