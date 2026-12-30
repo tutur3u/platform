@@ -353,6 +353,70 @@ test('the day view places an event in the chosen zone and steps by a day', async
   expect(screen.getByTestId('day-event-standup')).toBeOnTheScreen();
 });
 
+test('the week and three days show the events and step by their length', async () => {
+  const server = new CalendarServer();
+  server.preferences = {
+    own: { timezone: 'UTC', first_day_of_week: 'monday' },
+  };
+  server.events = [
+    { ...standup, provider: 'google' },
+    eventRow('party', '2027-01-02T19:00:00Z', '2027-01-02T22:00:00Z', {
+      title: 'Party',
+    }),
+  ];
+  await show(server);
+  await fireEvent.press(await screen.findByText('Week'));
+  expect(
+    await screen.findByText('Dec 28, 2026 – Jan 3, 2027')
+  ).toBeOnTheScreen();
+  expect(screen.getByText('Party')).toBeOnTheScreen();
+  expect(
+    screen.getByLabelText('Standup, 04:00 – 04:30, Room 2, Google Calendar')
+  ).toBeOnTheScreen();
+  expect(screen.getByTestId('multiday-now-2026-12-30')).toBeOnTheScreen();
+  await fireEvent.press(screen.getByTestId('calendar-multiday-next'));
+  expect(
+    await screen.findByText('Jan 4, 2027 – Jan 10, 2027')
+  ).toBeOnTheScreen();
+  expect(screen.queryByText('Party')).toBeNull();
+  await fireEvent.press(screen.getByTestId('calendar-multiday-today'));
+
+  await fireEvent.press(screen.getByText('3 Days'));
+  expect(
+    await screen.findByText('Dec 30, 2026 – Jan 1, 2027')
+  ).toBeOnTheScreen();
+  expect(screen.queryByText('Party')).toBeNull();
+  await fireEvent.press(screen.getByTestId('calendar-multiday-next'));
+  expect(await screen.findByText('Party')).toBeOnTheScreen();
+
+  // A day opens on its own, and an event with its details.
+  await fireEvent.press(screen.getByTestId('multiday-header-2027-01-02'));
+  await fireEvent.press(await screen.findByTestId('day-event-party'));
+  expect(await screen.findByText('Jan 2, 2027')).toBeOnTheScreen();
+});
+
+test('a week in two months is not shown before both were read', async () => {
+  const server = new CalendarServer();
+  server.preferences = {
+    own: { timezone: 'UTC', first_day_of_week: 'monday' },
+  };
+  server.events = [standup];
+  await show(server);
+  await fireEvent.press(await screen.findByText('Week'));
+  await screen.findByText('Dec 28, 2026 – Jan 3, 2027');
+  server.rule = ({ part }) => (part === 'events' ? json({}, 500) : null);
+  // Far enough to leave the months that were read before.
+  for (let step = 0; step < 15; step++) {
+    await act(async () => {});
+    const next = screen.queryByTestId('calendar-multiday-next');
+    if (next) await fireEvent.press(next);
+  }
+  expect(
+    await screen.findByText("Couldn't load calendar events right now")
+  ).toBeOnTheScreen();
+  expect(screen.queryByTestId(/^multiday-column-/)).toBeNull();
+});
+
 test('the month shows events, and a month that was never read is not empty', async () => {
   const server = new CalendarServer();
   server.events = [standup];
@@ -362,7 +426,8 @@ test('the month shows events, and a month that was never read is not empty', asy
     await screen.findByLabelText(/December 30, 2026.*1 event/)
   ).toBeOnTheScreen();
   server.rule = ({ part }) => (part === 'events' ? json({}, 500) : null);
-  for (let step = 0; step < 3; step++) {
+  for (let step = 0; step < 15; step++) {
+    await act(async () => {});
     const next = screen.queryByTestId('calendar-month-next');
     if (next) await fireEvent.press(next);
   }

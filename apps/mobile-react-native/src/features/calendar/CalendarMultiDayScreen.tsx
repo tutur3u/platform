@@ -7,6 +7,7 @@ import React, {
 } from 'react';
 import {
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   View,
@@ -25,6 +26,10 @@ import {
   useTheme,
   type ScreenStatus,
 } from '../../ui';
+import {
+  CalendarHeaderTools,
+  type CalendarHeaderToolsProps,
+} from './CalendarHeaderTools';
 import { MultiDayAllDayRow } from './MultiDayAllDayRow';
 import { MultiDayTimelineColumn } from './MultiDayTimelineColumn';
 import {
@@ -32,6 +37,8 @@ import {
   calculateUnifiedDayEventLayout,
   DEFAULT_HOUR_HEIGHT,
 } from './scheduleLayout';
+import { SyncNote } from './SyncNote';
+import { ALL_VIEW_MODES, calendarViewModeTabs } from './viewModeTabs';
 import type {
   CalendarAllDayEntry,
   CalendarDayColumn,
@@ -39,7 +46,7 @@ import type {
   CalendarViewMode,
 } from './types';
 
-export interface CalendarMultiDayScreenProps {
+export interface CalendarMultiDayScreenProps extends CalendarHeaderToolsProps {
   scopeKey: string;
   status: ScreenStatus;
   offline?: boolean;
@@ -51,6 +58,15 @@ export interface CalendarMultiDayScreenProps {
   allDayEntries: readonly CalendarAllDayEntry[];
   hourHeight?: number;
   canManage?: boolean;
+  /** The views offered as tabs. */
+  viewModes?: readonly CalendarViewMode[];
+  refreshing?: boolean;
+  /** When the events of connected calendars were copied, in words. */
+  syncNote?: string | null;
+  /** Reads the calendar again when the person pulls down. */
+  onRefresh?: () => void;
+  /** The part of the day shown first. */
+  startMinutes?: number;
   onViewModeChange?: (mode: CalendarViewMode) => void;
   onPreviousRange: () => void;
   onNextRange: () => void;
@@ -118,12 +134,18 @@ export function CalendarMultiDayScreen({
   allDayEntries,
   hourHeight = DEFAULT_HOUR_HEIGHT,
   canManage = true,
+  viewModes = ALL_VIEW_MODES,
+  refreshing = false,
+  syncNote,
+  onRefresh,
+  startMinutes = 0,
   onViewModeChange,
   onPreviousRange,
   onNextRange,
   onPressToday,
   onSelectDay,
   onOpenEvent,
+  onChooseCalendars,
   onCreateAtSlot,
   onCreateEvent,
   onBack,
@@ -225,6 +247,18 @@ export function CalendarMultiDayScreen({
   );
   const totalColumnsWidth = dayColumnWidth * days.length;
 
+  // A week is wider than the phone, so it opens at the selected day.
+  const selectedIndex = days.findIndex(({ isSelected }) => isSelected);
+  const selectedLeft = useRef(0);
+  selectedLeft.current = Math.max(0, selectedIndex) * dayColumnWidth;
+  const measured = viewportWidth > 0;
+  useEffect(() => {
+    if (!measured || selectedLeft.current === 0) return;
+    for (const lane of ['header', 'allDay', 'grid'] as const) {
+      scrollLane(lane, selectedLeft.current);
+    }
+  }, [measured, scopeKey, rangeKey, scrollLane]);
+
   const axis = useMemo(() => buildUnifiedTimelineAxis(days), [days]);
   const timelineHeight = (axis.totalAxisMinutes / 60) * hourHeight;
 
@@ -244,14 +278,8 @@ export function CalendarMultiDayScreen({
   );
 
   const modeTabs = useMemo(
-    () => [
-      { key: 'agenda' as const, label: m.calendarAgendaView },
-      { key: 'day' as const, label: m.calendarDayView },
-      { key: 'threeDays' as const, label: m.calendarThreeDayView },
-      { key: 'week' as const, label: m.calendarWeekView },
-      { key: 'month' as const, label: m.calendarMonthView },
-    ],
-    [m]
+    () => calendarViewModeTabs(m, viewModes),
+    [m, viewModes]
   );
 
   return (
@@ -263,6 +291,10 @@ export function CalendarMultiDayScreen({
       headerRight={
         isNoPermission ? undefined : (
           <View style={[styles.headerActions, { gap: theme.space['1'] }]}>
+            <CalendarHeaderTools
+              onChooseCalendars={onChooseCalendars}
+              locale={locale}
+            />
             {onPressToday ? (
               <Button
                 testID="calendar-multiday-today"
@@ -303,7 +335,7 @@ export function CalendarMultiDayScreen({
           offlineTitle: m.screenOfflineTitle,
           offlineDescription: m.screenOfflineDescription,
           noPermissionTitle: m.screenNoPermissionTitle,
-          noPermissionDescription: m.screenNoPermissionDescription,
+          noPermissionDescription: m.calendarNoPermission,
         }}
       >
         <View style={styles.flex} onLayout={handleLayout}>
@@ -324,6 +356,7 @@ export function CalendarMultiDayScreen({
                 items={modeTabs}
               />
             ) : null}
+            <SyncNote text={syncNote} />
 
             <View style={[styles.navBar, { gap: theme.space['2'] }]}>
               <IconButton
@@ -436,6 +469,14 @@ export function CalendarMultiDayScreen({
           </View>
 
           <ScrollView
+            key={rangeKey}
+            testID="calendar-multiday-timeline"
+            contentOffset={{ x: 0, y: (startMinutes / 60) * hourHeight }}
+            refreshControl={
+              onRefresh ? (
+                <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+              ) : undefined
+            }
             contentContainerStyle={{
               paddingHorizontal: theme.mobile.gutter,
               paddingBottom: theme.space['6'],

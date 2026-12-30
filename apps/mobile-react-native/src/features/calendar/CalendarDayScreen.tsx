@@ -188,6 +188,7 @@ export function CalendarDayScreen({
           {onViewModeChange ? (
             <Tabs<CalendarViewMode>
               testID="calendar-day-mode-tabs"
+              scrollable
               value={viewMode}
               onChange={onViewModeChange}
               items={calendarViewModeTabs(m, viewModes)}

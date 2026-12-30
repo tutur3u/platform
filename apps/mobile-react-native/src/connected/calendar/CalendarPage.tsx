@@ -9,10 +9,12 @@ import { AppState } from 'react-native';
 import { CalendarAgendaScreen } from '../../features/calendar/CalendarAgendaScreen';
 import { CalendarDayScreen } from '../../features/calendar/CalendarDayScreen';
 import { CalendarMonthScreen } from '../../features/calendar/CalendarMonthScreen';
+import { CalendarMultiDayScreen } from '../../features/calendar/CalendarMultiDayScreen';
 import type {
   CalendarEventItem,
   CalendarViewMode,
 } from '../../features/calendar/types';
+import { ALL_VIEW_MODES } from '../../features/calendar/viewModeTabs';
 import type { Locale } from '../../l10n';
 import {
   addDaysToCalendarDay,
@@ -34,17 +36,19 @@ import {
   copiesText,
   minutesOfDay,
   monthHeading,
+  rangeHeading,
   recurrenceText,
   timeLabel,
   toAgendaDays,
+  toDayColumns,
   toDayEvents,
   toMonthDays,
   toOpenedItem,
 } from './calendarItems';
 import {
-  type CalendarMode,
   calendarStatus,
   monthsAround,
+  neededMonths,
   shownDays,
   shownEvents,
 } from './calendarView';
@@ -69,7 +73,6 @@ export function CalendarFeature({
   );
 }
 
-const MODES: readonly CalendarViewMode[] = ['agenda', 'day', 'month'];
 /** The day opens an hour before now, or in the morning of any other day. */
 const MORNING_MINUTES = 7 * 60;
 
@@ -109,7 +112,7 @@ function CalendarPage({
   const now = wallDateTimeInZone(instant, timeZone);
   const today: CalendarDay = { year: now.year, month: now.month, day: now.day };
 
-  const [mode, setMode] = useState<CalendarMode>('agenda');
+  const [mode, setMode] = useState<CalendarViewMode>('agenda');
   /** Null follows today, also past midnight. */
   const [chosenDay, setChosenDay] = useState<CalendarDay | null>(null);
   const [extraMonths, setExtraMonths] = useState(0);
@@ -118,7 +121,7 @@ function CalendarPage({
   const day = chosenDay ?? today;
 
   const shown = shownDays(mode, day, firstDay, extraMonths);
-  const [firstMonth, lastMonth] = monthsAround(shown);
+  const [firstMonth, lastMonth] = monthsAround(shown, mode);
   const months = useMemo<MonthRange>(
     () => [firstMonth, lastMonth],
     [firstMonth, lastMonth]
@@ -203,12 +206,12 @@ function CalendarPage({
     mode === 'agenda'
       ? toAgendaDays(events, shown.start, shown.end, now, locale)
       : [];
-  const focus = monthOf(day);
   const { status, offline, banner, reason } = calendarStatus(
     state,
-    // An agenda without rows says that nothing is planned, so all its months
-    // have to be known by then.
-    mode === 'agenda' && agenda.length === 0 ? months : [focus, focus],
+    mode === 'agenda' && agenda.length === 0
+      ? // Without rows it says that nothing is planned in all these months.
+        months
+      : neededMonths(state, mode, day, shown),
     months,
     mode !== 'agenda' || agenda.length > 0,
     locale
@@ -220,8 +223,8 @@ function CalendarPage({
     errorDescription: reason,
     locale,
     syncNote,
-    viewModes: MODES,
-    onViewModeChange: (next: CalendarViewMode) => setMode(next as CalendarMode),
+    viewModes: ALL_VIEW_MODES,
+    onViewModeChange: setMode,
     onPressToday: () => goTo(null),
     onOpenEvent: open,
     onChooseCalendars: () => setChoosing(true),
@@ -254,6 +257,33 @@ function CalendarPage({
   }
 
   const selectDay = (key: string) => goTo(parseDateKey(key));
+  const openDay = (key: string) => {
+    selectDay(key);
+    setMode('day');
+  };
+  if (mode === 'threeDays' || mode === 'week') {
+    const { days, allDay } = toDayColumns(events, shown, day, now, locale);
+    const step = (direction: 1 | -1) => () =>
+      goTo(addDaysToCalendarDay(day, direction * days.length));
+    return (
+      <CalendarMultiDayScreen
+        {...shared}
+        mode={mode}
+        scopeKey={controller.workspaceId}
+        rangeHeading={rangeHeading(shown, locale)}
+        days={days}
+        allDayEntries={allDay}
+        startMinutes={
+          days.some(({ isToday }) => isToday)
+            ? Math.max(0, minutesOfDay(now) - 60)
+            : MORNING_MINUTES
+        }
+        onPreviousRange={step(-1)}
+        onNextRange={step(1)}
+        onSelectDay={openDay}
+      />
+    );
+  }
   if (mode === 'month') {
     const { weekdays, days } = toMonthDays(
       events,
@@ -268,7 +298,7 @@ function CalendarPage({
     return (
       <CalendarMonthScreen
         {...shared}
-        scopeKey={`${controller.workspaceId}:${focus}`}
+        scopeKey={`${controller.workspaceId}:${monthOf(day)}`}
         monthHeading={monthHeading(day, locale)}
         weekdayHeaders={weekdays}
         // A month that was never read is not drawn as an empty one.
@@ -288,10 +318,7 @@ function CalendarPage({
       days={agenda}
       todayDateKey={formatDateKey(today)}
       nowTimeLabel={timeLabel(now, locale)}
-      onSelectDay={(key) => {
-        selectDay(key);
-        setMode('day');
-      }}
+      onSelectDay={openDay}
       hasMore
       onLoadMore={() => setExtraMonths((count) => count + 1)}
     />

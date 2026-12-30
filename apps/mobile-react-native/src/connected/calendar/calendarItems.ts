@@ -2,8 +2,11 @@ import {
   formatRecurrenceSummary,
   recurrencePatternFromRule,
 } from '../../features/calendar/recurrencePattern';
+import { createStandardDayHours } from '../../features/calendar/timelineAxis';
 import type {
   CalendarAgendaDay,
+  CalendarAllDayEntry,
+  CalendarDayColumn,
   CalendarEventItem,
   CalendarMonthDay,
   CalendarTimedEvent,
@@ -14,6 +17,7 @@ import {
   addDaysToCalendarDay,
   buildAgendaDayGroups,
   calendarDescriptionText,
+  calendarEventOverlapsDay,
   type CalendarDay,
   type CalendarRecurrenceRule,
   compareCalendarDays,
@@ -266,6 +270,66 @@ export function toDayEvents(
   }
   return { allDay, timed };
 }
+
+/** The columns of a week or of three days, and the bars above them. */
+export function toDayColumns(
+  events: readonly ProjectedCalendarEvent[],
+  { start, end }: { start: CalendarDay; end: CalendarDay },
+  selected: CalendarDay,
+  now: WallDateTime,
+  locale: Locale
+): { days: CalendarDayColumn[]; allDay: CalendarAllDayEntry[] } {
+  const shown: CalendarDay[] = [];
+  for (
+    let day = start;
+    compareCalendarDays(day, end) < 0;
+    day = addDaysToCalendarDay(day, 1)
+  ) {
+    shown.push(day);
+  }
+  const hours = createStandardDayHours();
+  const allDay = events
+    .filter(({ isAllDay }) => isAllDay)
+    .flatMap((event) => {
+      const isIn = (day: CalendarDay) => calendarEventOverlapsDay(event, day);
+      const startDayIndex = shown.findIndex(isIn);
+      if (startDayIndex < 0) return [];
+      return {
+        event: toEventItem(event, now, locale),
+        startDayIndex,
+        endDayIndex: shown.findLastIndex(isIn),
+        continuesBefore: isIn(addDaysToCalendarDay(start, -1)),
+        continuesAfter: isIn(end),
+      };
+    });
+  return {
+    allDay,
+    days: shown.map((day) => {
+      const isToday = isSameDay(day, now);
+      return {
+        dateKey: formatDateKey(day),
+        weekdayLabel: writeDay(day, 'weekday', locale),
+        dayNumber: String(day.day),
+        fullDateLabel: dayHeading(day, locale),
+        isToday,
+        isSelected: isSameDay(day, selected),
+        hours,
+        currentMinutes: isToday ? minutesOfDay(now) : null,
+        timedEvents: toDayEvents(events, day, now, locale).timed,
+      };
+    }),
+  };
+}
+
+/** The first and last of the shown days, in words. */
+export const rangeHeading = (
+  { start, end }: { start: CalendarDay; end: CalendarDay },
+  locale: Locale
+) =>
+  span(
+    writeDay(start, 'date', locale),
+    writeDay(addDaysToCalendarDay(end, -1), 'date', locale)
+  );
 
 export function minutesOfDay(wall: WallDateTime): number {
   return wall.hour * 60 + wall.minute;
