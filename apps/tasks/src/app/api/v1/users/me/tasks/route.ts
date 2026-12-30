@@ -24,6 +24,9 @@ const TASKS_APP_SESSION_AUTH = {
   targetApp: 'tasks',
 } as const;
 
+/** The most tasks that `include=later` returns; `totalLaterTasks` counts all. */
+const LATER_TASKS_LIMIT = 200;
+
 /** Row shape returned by get_user_tasks_with_relations RPC */
 interface RpcTaskRow {
   task_id: string;
@@ -245,6 +248,8 @@ export const GET = withSessionAuth(
       const filterProjectIds = url.searchParams.getAll('filterProjectId');
       const selfManagedOnly =
         url.searchParams.get('selfManagedOnly') === 'true';
+      // Opt-in, so callers that do not ask get the same answer as before.
+      const includeLater = url.searchParams.getAll('include').includes('later');
 
       // Single consolidated RPC call: tasks + all relations
       const [rpcResult, boardListOverridesResult] = await Promise.all([
@@ -308,6 +313,7 @@ export const GET = withSessionAuth(
           today: [],
           upcoming: [],
           totalActiveTasks: 0,
+          ...(includeLater ? { later: [], totalLaterTasks: 0 } : {}),
         });
       }
 
@@ -454,6 +460,20 @@ export const GET = withSessionAuth(
         )
         .sort((a, b) => (a.end_date! > b.end_date! ? 1 : -1));
 
+      // Open tasks due after the `upcoming` window. They stay out of `upcoming`
+      // and `totalActiveTasks`, which keep their meaning.
+      const laterTasks = includeLater
+        ? tasksWithRelations
+            .filter(
+              (task) =>
+                task.end_date &&
+                task.end_date > nextWeekEnd &&
+                task.list?.status &&
+                ['not_started', 'active'].includes(task.list.status)
+            )
+            .sort((a, b) => (a.end_date! > b.end_date! ? 1 : -1))
+        : [];
+
       const priorityOrder: Record<string, number> = {
         critical: 4,
         high: 3,
@@ -541,6 +561,12 @@ export const GET = withSessionAuth(
         totalCompletedTasks: completedTasks.length,
         hasMoreCompleted,
         completedPage,
+        ...(includeLater
+          ? {
+              later: laterTasks.slice(0, LATER_TASKS_LIMIT),
+              totalLaterTasks: laterTasks.length,
+            }
+          : {}),
       });
     } catch (error) {
       console.error('Error in /api/v1/users/me/tasks:', error);

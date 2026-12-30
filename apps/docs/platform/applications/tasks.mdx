@@ -389,6 +389,16 @@ picks the caller's personal one. Regression coverage:
 `packages/utils/src/workspace-task-read-access.oracle.test.ts` and the route
 and loader tests beside each surface.
 
+### Tasks due after the next 7 days
+
+`/api/v1/users/me/tasks` groups open tasks into `overdue`, `today` and
+`upcoming`, which holds the next 7 days and tasks without a due date. A task due
+after that is in none of them, nor in `totalActiveTasks`. A caller that wants
+those tasks adds `include=later`. The answer then also has `later`, the 200
+soonest in order of due date, and `totalLaterTasks`, the count of all of them.
+The same access rule applies. Without the parameter the answer has neither
+field, so read both as optional.
+
 ## Personal placement and template backgrounds
 
 Personal placement in Tasks requires current source-task access, including a

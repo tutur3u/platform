@@ -198,11 +198,11 @@ describe('GET /api/v1/users/me/tasks', () => {
       projects_data: [],
     });
 
-    async function readPersonalDashboard() {
+    async function readPersonalDashboard(query = '') {
       const { GET } = await import('./route');
       return GET(
         new Request(
-          'http://localhost/api/v1/users/me/tasks?isPersonal=true'
+          `http://localhost/api/v1/users/me/tasks?isPersonal=true${query}`
         ) as NextRequest
       );
     }
@@ -277,6 +277,89 @@ describe('GET /api/v1/users/me/tasks', () => {
       });
 
       expect((await readPersonalDashboard()).status).toBe(500);
+    });
+
+    // `include=later` is an extra: the groups older callers read stay the same.
+    describe('include=later', () => {
+      const inDays = (days: number) =>
+        new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+      const due = (name: string, days: number, wsId = WS_ID) => ({
+        ...row(name, wsId),
+        task_end_date: inDays(days),
+      });
+      const ids = (tasks: { id: string }[]) => tasks.map((task) => task.id);
+
+      async function read(query = '') {
+        const response = await readPersonalDashboard(query);
+        expect(response.status).toBe(200);
+        return response.json();
+      }
+
+      it('returns open tasks due after the upcoming window, soonest first', async () => {
+        const moved = {
+          ...due('moved', 2),
+          override_self_managed: true,
+          override_due_date_override: inDays(45),
+        };
+        const finished = due('finished', 30);
+        finished.list_data.status = 'done';
+        mocks.rpc.mockResolvedValue({
+          data: [due('far', 60), moved, finished, due('soon', 3), due('near', 20)],
+          error: null,
+        });
+
+        const plain = await read();
+        const body = await read('&include=later');
+
+        expect(ids(body.later)).toEqual(['task-near', 'task-moved', 'task-far']);
+        expect(body.totalLaterTasks).toBe(3);
+        expect(ids(body.upcoming)).toEqual(['task-soon']);
+        expect(body.totalActiveTasks).toBe(1);
+
+        const { later: _later, totalLaterTasks: _total, ...rest } = body;
+        expect(rest).toEqual(plain);
+        expect(plain).not.toHaveProperty('later');
+        expect(plain).not.toHaveProperty('totalLaterTasks');
+      });
+
+      it('leaves out tasks the caller may not read', async () => {
+        mocks.rpc.mockResolvedValue({
+          data: [
+            due('guest', 20),
+            due('former', 21, OTHER_TEAM_WS_ID),
+            due('other-personal', 22, VICTIM_PERSONAL_WS_ID),
+          ],
+          error: null,
+        });
+
+        const body = await read('&include=later');
+
+        expect(ids(body.later)).toEqual(['task-guest']);
+        expect(body.totalLaterTasks).toBe(1);
+      });
+
+      it('returns at most 200 tasks and counts all of them', async () => {
+        mocks.rpc.mockResolvedValue({
+          data: Array.from({ length: 205 }, (_, i) => due(`${i}`, 220 - i)),
+          error: null,
+        });
+
+        const body = await read('&include=later');
+
+        expect(body.later).toHaveLength(200);
+        expect(body.later[0].id).toBe('task-204');
+        expect(body.totalLaterTasks).toBe(205);
+      });
+
+      it('returns an empty group when the caller has no tasks', async () => {
+        mocks.rpc.mockResolvedValue({ data: [], error: null });
+
+        expect(await read('&include=later')).toMatchObject({
+          later: [],
+          totalLaterTasks: 0,
+        });
+        expect(await read()).not.toHaveProperty('later');
+      });
     });
   });
 });
