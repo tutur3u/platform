@@ -1,5 +1,5 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
-import type { Json, TablesUpdate } from '@tuturuuu/types';
+import type { Json } from '@tuturuuu/types';
 import type {
   HabitTracker,
   HabitTrackerCardSummary,
@@ -15,10 +15,11 @@ import type {
   HabitTrackerStreakActionInput,
 } from '@tuturuuu/types/primitives/HabitTracker';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
+import { HabitTrackerError } from './errors';
+import { mapPlan } from './plan';
 import {
   habitTrackerEntryInputSchema,
   habitTrackerInputSchema,
-  habitTrackerUpdateSchema,
 } from './schemas';
 import {
   aggregateMetricsForTeam,
@@ -39,17 +40,22 @@ export interface HabitTrackerListResponse {
   viewerUserId: string;
 }
 
-export class HabitTrackerError extends Error {
-  status: number;
+export { HabitTrackerError };
 
-  constructor(message: string, status = 400) {
-    super(message);
-    this.name = 'HabitTrackerError';
-    this.status = status;
-  }
+export interface HabitTrackerReadOptions {
+  /** Also archived habits. */
+  archived?: boolean;
+  /**
+   * Also private ones. An app that does not ask gets none of them, so an older
+   * app, or a place outside Habits, cannot show a private name by mistake.
+   */
+  private?: boolean;
+  /** The person's own day. Without it, the day in UTC counts as today. */
+  today?: string;
 }
 
-type HabitTrackerUpdate = TablesUpdate<'workspace_habit_trackers'>;
+/** The most rows one request to the database returns (`max_rows`). */
+const PAGE = 1000;
 
 type HabitTrackerLatestStatRow = {
   tracker_id: string;
@@ -310,6 +316,7 @@ export function mapTrackerRow(row: Record<string, unknown>): HabitTracker {
       typeof row.start_date === 'string'
         ? row.start_date
         : new Date().toISOString().slice(0, 10),
+    ...mapPlan(row),
     created_by: typeof row.created_by === 'string' ? row.created_by : null,
     is_active: row.is_active !== false,
     archived_at: typeof row.archived_at === 'string' ? row.archived_at : null,
@@ -612,22 +619,25 @@ export async function listHabitTrackerMembers(
 
 export async function listHabitTrackers(
   supabase: TypedSupabaseClient,
-  wsId: string
+  wsId: string,
+  options: HabitTrackerReadOptions = {}
 ) {
-  const { data, error } = await supabase
+  let query = supabase
     .from('workspace_habit_trackers')
     .select('*')
-    .eq('ws_id', wsId)
-    .is('archived_at', null)
-    .order('created_at', { ascending: false });
+    .eq('ws_id', wsId);
+  if (!options.archived) query = query.is('archived_at', null);
+  const { data, error } = await query.order('created_at', {
+    ascending: false,
+  });
 
   if (error) {
     throw new HabitTrackerError('Failed to load habit trackers', 500);
   }
 
-  return (data ?? []).map((row) =>
-    mapTrackerRow(row as Record<string, unknown>)
-  );
+  return (data ?? [])
+    .map((row) => mapTrackerRow(row as Record<string, unknown>))
+    .filter((tracker) => options.private || !tracker.is_private);
 }
 
 async function listTrackerEntries(
@@ -639,21 +649,30 @@ async function listTrackerEntries(
     return [];
   }
 
-  const { data, error } = await supabase
-    .from('workspace_habit_tracker_entries')
-    .select('*')
-    .eq('ws_id', wsId)
-    .in('tracker_id', trackerIds)
-    .order('entry_date', { ascending: false });
+  // The database cuts one answer at PAGE rows. Without the next ones, a long
+  // history would lose its oldest days and with them a streak.
+  const entries: HabitTrackerEntry[] = [];
+  for (;;) {
+    const { data, error } = await supabase
+      .from('workspace_habit_tracker_entries')
+      .select('*')
+      .eq('ws_id', wsId)
+      .in('tracker_id', trackerIds)
+      .order('entry_date', { ascending: false })
+      .order('id', { ascending: false })
+      .range(entries.length, entries.length + PAGE - 1);
 
-  if (error) {
-    throw new HabitTrackerError('Failed to load habit tracker entries', 500);
+    if (error) {
+      throw new HabitTrackerError('Failed to load habit tracker entries', 500);
+    }
+    for (const row of data ?? []) {
+      entries.push(mapEntryRow(row as Record<string, unknown>));
+    }
+    if ((data ?? []).length < PAGE) return entries;
   }
-
-  return (data ?? []).map((row) => mapEntryRow(row as Record<string, unknown>));
 }
 
-async function listTrackerStreakActions(
+export async function listTrackerStreakActions(
   supabase: TypedSupabaseClient,
   wsId: string,
   trackerIds: string[]
@@ -720,10 +739,9 @@ function groupEntriesByUser(entries: HabitTrackerEntry[]) {
   const entriesByUser: Record<string, HabitTrackerEntry[]> = {};
 
   for (const entry of entries) {
-    entriesByUser[entry.user_id] = [
-      ...(entriesByUser[entry.user_id] ?? []),
-      entry,
-    ];
+    const own = entriesByUser[entry.user_id];
+    if (own) own.push(entry);
+    else entriesByUser[entry.user_id] = [entry];
   }
 
   return entriesByUser;
@@ -766,7 +784,8 @@ function buildFallbackMemberSummary(
   scopeUserId: string | null,
   memberSummaries: ReturnType<typeof buildHabitTrackerMemberSummary>[],
   entriesByUser: Record<string, HabitTrackerEntry[]>,
-  actionsByUser: Record<string, HabitTrackerStreakAction[]>
+  actionsByUser: Record<string, HabitTrackerStreakAction[]>,
+  today?: string
 ) {
   if (!scopeUserId) {
     return undefined;
@@ -795,7 +814,8 @@ function buildFallbackMemberSummary(
       avatar_url: null,
     },
     memberEntries,
-    memberActions
+    memberActions,
+    today
   );
 }
 
@@ -806,7 +826,8 @@ function buildTrackerCardSummary(
   actions: HabitTrackerStreakAction[],
   scope: HabitTrackerScope,
   scopeUserId: string | null,
-  latestStat?: HabitTrackerLatestStatRow
+  latestStat?: HabitTrackerLatestStatRow,
+  today?: string
 ): HabitTrackerCardSummary {
   const entriesByUser = groupEntriesByUser(entries);
   const actionsByUser = groupActionsByUser(actions);
@@ -815,7 +836,8 @@ function buildTrackerCardSummary(
       tracker,
       member,
       entriesByUser[member.user_id] ?? [],
-      actionsByUser[member.user_id] ?? []
+      actionsByUser[member.user_id] ?? [],
+      today
     )
   );
   const leaderboard = buildHabitTrackerLeaderboard(memberSummaries).slice(0, 5);
@@ -825,7 +847,8 @@ function buildTrackerCardSummary(
       scopeUserId,
       memberSummaries,
       entriesByUser,
-      actionsByUser
+      actionsByUser,
+      today
     ),
     latestStat
   );
@@ -843,10 +866,11 @@ export async function listHabitTrackerCards(
   wsId: string,
   viewerId: string,
   scope: HabitTrackerScope,
-  requestedUserId?: string | null
+  requestedUserId?: string | null,
+  options: HabitTrackerReadOptions = {}
 ): Promise<HabitTrackerListResponse> {
   const [trackers, members] = await Promise.all([
-    listHabitTrackers(supabase, wsId),
+    listHabitTrackers(supabase, wsId, options),
     listHabitTrackerMembers(supabase, wsId),
   ]);
   const scopeUserId = resolveScopeUserId(
@@ -883,7 +907,8 @@ export async function listHabitTrackerCards(
         actions.filter((action) => action.tracker_id === tracker.id),
         scope,
         scopeUserId,
-        latestStatsByTracker.get(tracker.id)
+        latestStatsByTracker.get(tracker.id),
+        options.today
       )
     ),
     members,
@@ -899,30 +924,21 @@ export async function getHabitTrackerDetail(
   trackerId: string,
   viewerId: string,
   scope: HabitTrackerScope,
-  requestedUserId?: string | null
+  requestedUserId?: string | null,
+  options: HabitTrackerReadOptions = {}
 ): Promise<HabitTrackerDetailResponse> {
-  const [members, trackerResult, entries, actions] = await Promise.all([
+  const { today } = options;
+  const [members, tracker, entries, actions] = await Promise.all([
     listHabitTrackerMembers(supabase, wsId),
-    supabase
-      .from('workspace_habit_trackers')
-      .select('*')
-      .eq('ws_id', wsId)
-      .eq('id', trackerId)
-      .is('archived_at', null)
-      .maybeSingle(),
+    getTrackerOrThrow(supabase, wsId, trackerId, options),
     listTrackerEntries(supabase, wsId, [trackerId]),
     listTrackerStreakActions(supabase, wsId, [trackerId]),
   ]);
 
-  if (trackerResult.error) {
-    throw new HabitTrackerError('Failed to load habit tracker', 500);
-  }
-
-  if (!trackerResult.data) {
+  if (tracker.is_private && !options.private) {
     throw new HabitTrackerError('Habit tracker not found', 404);
   }
 
-  const tracker = mapTrackerRow(trackerResult.data as Record<string, unknown>);
   const scopeUserId = resolveScopeUserId(
     members,
     viewerId,
@@ -942,7 +958,8 @@ export async function getHabitTrackerDetail(
       tracker,
       member,
       entriesByUser[member.user_id] ?? [],
-      actionsByUser[member.user_id] ?? []
+      actionsByUser[member.user_id] ?? [],
+      today
     )
   );
   const leaderboard = buildHabitTrackerLeaderboard(memberSummaries);
@@ -952,7 +969,8 @@ export async function getHabitTrackerDetail(
       scopeUserId,
       memberSummaries,
       entriesByUser,
-      actionsByUser
+      actionsByUser,
+      today
     ),
     latestStatsByTracker.get(trackerId)
   );
@@ -978,124 +996,36 @@ export async function getHabitTrackerDetail(
     leaderboard,
     current_period_metrics:
       scope === 'team'
-        ? aggregateMetricsForTeam(tracker, entriesByUser, actionsByUser).slice(
-            -12
-          )
+        ? aggregateMetricsForTeam(
+            tracker,
+            entriesByUser,
+            actionsByUser,
+            today
+          ).slice(-12)
         : currentMemberSummary
           ? computeHabitTrackerStreakSummary(
               tracker,
               entriesByUser[currentMemberSummary.member.user_id] ?? [],
-              actionsByUser[currentMemberSummary.member.user_id] ?? []
+              actionsByUser[currentMemberSummary.member.user_id] ?? [],
+              today
             ).metrics.slice(-12)
           : [],
   };
 }
 
-export async function updateHabitTracker(
-  supabase: TypedSupabaseClient,
-  wsId: string,
-  trackerId: string,
-  input: Partial<HabitTrackerInput>
-) {
-  const { data: existing, error: existingError } = await supabase
-    .from('workspace_habit_trackers')
-    .select('*')
-    .eq('ws_id', wsId)
-    .eq('id', trackerId)
-    .is('archived_at', null)
-    .maybeSingle();
-
-  if (existingError) {
-    throw new HabitTrackerError('Failed to load habit tracker', 500);
-  }
-
-  if (!existing) {
-    throw new HabitTrackerError('Habit tracker not found', 404);
-  }
-
-  const current = mapTrackerRow(existing as Record<string, unknown>);
-  const parsed = habitTrackerUpdateSchema.parse(input);
-  const payload = sanitizeTrackerInput({
-    ...current,
-    ...parsed,
-    input_schema: parsed.input_schema ?? current.input_schema,
-    quick_add_values: parsed.quick_add_values ?? current.quick_add_values,
-    composer_config: parsed.composer_config ?? current.composer_config ?? {},
-  });
-  const updatePayload: HabitTrackerUpdate = {
-    name: payload.name,
-    description: payload.description ?? null,
-    color: payload.color,
-    icon: payload.icon,
-    tracking_mode: payload.tracking_mode,
-    target_period: payload.target_period,
-    target_operator: payload.target_operator,
-    target_value: payload.target_value,
-    primary_metric_key: payload.primary_metric_key,
-    aggregation_strategy: payload.aggregation_strategy,
-    input_schema: payload.input_schema as unknown as NonNullable<Json>,
-    quick_add_values: payload.quick_add_values as unknown as NonNullable<Json>,
-    freeze_allowance: payload.freeze_allowance ?? 0,
-    recovery_window_periods: payload.recovery_window_periods ?? 0,
-    use_case: payload.use_case ?? current.use_case ?? 'generic',
-    template_category:
-      payload.template_category ?? current.template_category ?? 'custom',
-    composer_mode:
-      payload.composer_mode ?? current.composer_mode ?? 'advanced_custom',
-    composer_config: (payload.composer_config ??
-      current.composer_config ??
-      {}) as unknown as NonNullable<Json>,
-    start_date: payload.start_date ?? current.start_date,
-    is_active: payload.is_active ?? true,
-  };
-
-  const { data, error } = await supabase
-    .from('workspace_habit_trackers')
-    .update(updatePayload)
-    .eq('ws_id', wsId)
-    .eq('id', trackerId)
-    .select('*')
-    .single();
-
-  if (error) {
-    throw new HabitTrackerError('Failed to update habit tracker', 500);
-  }
-
-  return mapTrackerRow(data as Record<string, unknown>);
-}
-
-export async function archiveHabitTracker(
-  supabase: TypedSupabaseClient,
-  wsId: string,
-  trackerId: string
-) {
-  const { error } = await supabase
-    .from('workspace_habit_trackers')
-    .update({
-      archived_at: new Date().toISOString(),
-      is_active: false,
-    })
-    .eq('ws_id', wsId)
-    .eq('id', trackerId)
-    .is('archived_at', null);
-
-  if (error) {
-    throw new HabitTrackerError('Failed to archive habit tracker', 500);
-  }
-}
-
 export async function getTrackerOrThrow(
   supabase: TypedSupabaseClient,
   wsId: string,
-  trackerId: string
+  trackerId: string,
+  options: Pick<HabitTrackerReadOptions, 'archived'> = {}
 ) {
-  const { data, error } = await supabase
+  let query = supabase
     .from('workspace_habit_trackers')
     .select('*')
     .eq('ws_id', wsId)
-    .eq('id', trackerId)
-    .is('archived_at', null)
-    .maybeSingle();
+    .eq('id', trackerId);
+  if (!options.archived) query = query.is('archived_at', null);
+  const { data, error } = await query.maybeSingle();
 
   if (error) {
     throw new HabitTrackerError('Failed to load habit tracker', 500);
@@ -1108,91 +1038,16 @@ export async function getTrackerOrThrow(
   return mapTrackerRow(data as Record<string, unknown>);
 }
 
-export async function updateHabitTrackerEntry(
-  supabase: TypedSupabaseClient,
-  wsId: string,
-  trackerId: string,
-  entryId: string,
-  actorUserId: string,
-  input: Partial<HabitTrackerEntryInput>
-) {
-  const tracker = await getTrackerOrThrow(supabase, wsId, trackerId);
-  const { data: existing, error: existingError } = await supabase
-    .from('workspace_habit_tracker_entries')
-    .select('*')
-    .eq('ws_id', wsId)
-    .eq('tracker_id', trackerId)
-    .eq('id', entryId)
-    .eq('user_id', actorUserId)
-    .maybeSingle();
-
-  if (existingError) {
-    throw new HabitTrackerError('Failed to load habit tracker entry', 500);
-  }
-
-  if (!existing) {
-    throw new HabitTrackerError('Habit tracker entry not found', 404);
-  }
-
-  const currentEntry = mapEntryRow(existing as Record<string, unknown>);
-  const sanitized = sanitizeEntryValues(tracker, {
-    ...currentEntry,
-    ...input,
-    entry_date: input.entry_date ?? currentEntry.entry_date,
-    values: input.values ?? currentEntry.values,
-    tags: input.tags ?? currentEntry.tags,
-  });
-
-  const { data, error } = await supabase
-    .from('workspace_habit_tracker_entries')
-    .update({
-      entry_date: sanitized.entry.entry_date,
-      occurred_at: sanitized.entry.occurred_at ?? currentEntry.occurred_at,
-      values: serializeEntryValues(sanitized.values),
-      primary_value: sanitized.primaryValue,
-      note: sanitized.entry.note ?? null,
-      tags: sanitized.entry.tags ?? [],
-    })
-    .eq('id', entryId)
-    .select('*')
-    .single();
-
-  if (error) {
-    throw new HabitTrackerError('Failed to update habit tracker entry', 500);
-  }
-
-  return mapEntryRow(data as Record<string, unknown>);
-}
-
-export async function deleteHabitTrackerEntry(
-  supabase: TypedSupabaseClient,
-  wsId: string,
-  trackerId: string,
-  entryId: string,
-  actorUserId: string
-) {
-  const { error } = await supabase
-    .from('workspace_habit_tracker_entries')
-    .delete()
-    .eq('ws_id', wsId)
-    .eq('tracker_id', trackerId)
-    .eq('id', entryId)
-    .eq('user_id', actorUserId);
-
-  if (error) {
-    throw new HabitTrackerError('Failed to delete habit tracker entry', 500);
-  }
-}
-
 export async function applyHabitTrackerStreakAction(
   supabase: TypedSupabaseClient,
   wsId: string,
   trackerId: string,
   actorUserId: string,
-  input: HabitTrackerStreakActionInput
+  input: HabitTrackerStreakActionInput,
+  today?: string
 ) {
   const tracker = await getTrackerOrThrow(supabase, wsId, trackerId);
-  const currentPeriod = getCurrentPeriodWindow(tracker.target_period);
+  const currentPeriod = getCurrentPeriodWindow(tracker.target_period, today);
   const parsed = {
     action_type: input.action_type,
     period_start: input.period_start,
@@ -1218,7 +1073,8 @@ export async function applyHabitTrackerStreakAction(
   const summary = computeHabitTrackerStreakSummary(
     tracker,
     currentEntries,
-    currentActions
+    currentActions,
+    today
   );
   const targetMetric = summary.metrics.find(
     (metric) => metric.period_start === parsed.period_start
@@ -1231,7 +1087,8 @@ export async function applyHabitTrackerStreakAction(
   if (
     targetMetric.success ||
     targetMetric.used_freeze ||
-    targetMetric.used_repair
+    targetMetric.used_repair ||
+    targetMetric.off
   ) {
     throw new HabitTrackerError('Selected streak period is already satisfied');
   }

@@ -118,6 +118,20 @@ export type HabitTrackerEntryValue =
   | null
   | HabitTrackerExerciseBlock[];
 
+/**
+ * Earlier plans, so a past day is judged by the goal it had, and the times in
+ * which the habit was archived. Days count from 1 January 2020.
+ */
+export type HabitTrackerPlanHistory =
+  | Record<string, never>
+  | {
+      v: 1;
+      /** Last day, goal, days off as bits (Sunday is 1), days in a week or 0. */
+      was: [number, number, number, number][];
+      /** First day without the habit, and the day it came back or 0. */
+      pauses: [number, number][];
+    };
+
 export interface HabitTracker {
   id: string;
   ws_id: string;
@@ -143,6 +157,16 @@ export interface HabitTracker {
   template_category?: HabitTrackerTemplateCategory;
   composer_mode?: HabitTrackerComposerMode;
   composer_config?: HabitTrackerComposerConfig | null;
+  /**
+   * Shown by name only on the pages of Habits. Missing, like the next three:
+   * the server cannot save it yet.
+   */
+  is_private?: boolean;
+  /** Weekdays off, 0 is Sunday. */
+  rest_days?: number[];
+  /** Days to reach in a week. Null: nobody has chosen any. */
+  weekly_days?: number | null;
+  plan_history?: HabitTrackerPlanHistory;
   created_at: string;
   updated_at: string;
 }
@@ -193,6 +217,8 @@ export interface HabitTrackerPeriodMetric {
   success: boolean;
   used_freeze: boolean;
   used_repair: boolean;
+  /** A day off, or one without the habit. It breaks no streak. */
+  off?: boolean;
   entry_count: number;
 }
 
@@ -294,6 +320,10 @@ export interface HabitTrackerInput {
   composer_config?: HabitTrackerComposerConfig | null;
   start_date?: string;
   is_active?: boolean;
+  is_private?: boolean;
+  rest_days?: number[];
+  weekly_days?: number | null;
+  plan_history?: HabitTrackerPlanHistory;
   /** Optional key that makes creation idempotent per workspace creator. */
   creation_key?: string;
 }

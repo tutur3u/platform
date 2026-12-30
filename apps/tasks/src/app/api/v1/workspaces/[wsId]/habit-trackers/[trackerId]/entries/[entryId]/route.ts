@@ -1,5 +1,8 @@
-import type { HabitTrackerEntryInput } from '@tuturuuu/types/primitives/HabitTracker';
 import { NextResponse } from 'next/server';
+import {
+  deleteHabitTrackerEntry,
+  updateHabitTrackerEntry,
+} from '@/lib/habit-trackers/edits';
 import {
   assertValidEntryId,
   assertValidTrackerId,
@@ -7,10 +10,6 @@ import {
   habitTrackerErrorResponse,
 } from '@/lib/habit-trackers/route-utils';
 import { habitTrackerEntryUpdateSchema } from '@/lib/habit-trackers/schemas';
-import {
-  deleteHabitTrackerEntry,
-  updateHabitTrackerEntry,
-} from '@/lib/habit-trackers/service';
 
 interface RouteParams {
   wsId: string;
@@ -32,7 +31,7 @@ export async function PATCH(
     );
     const body = habitTrackerEntryUpdateSchema.parse(
       await request.json()
-    ) as Partial<HabitTrackerEntryInput>;
+    ) as Parameters<typeof updateHabitTrackerEntry>[5];
     const entry = await updateHabitTrackerEntry(
       sbAdmin,
       wsId,

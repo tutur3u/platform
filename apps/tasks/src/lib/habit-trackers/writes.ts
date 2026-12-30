@@ -6,9 +6,17 @@ import type {
   HabitTrackerEntryInput,
   HabitTrackerInput,
 } from '@tuturuuu/types/primitives/HabitTracker';
+import { HabitTrackerError } from './errors';
+import {
+  chosenPlan,
+  isMissingColumn,
+  isPlanTooLong,
+  planColumns,
+  planNotReady,
+  planTooLong,
+} from './plan';
 import {
   getTrackerOrThrow,
-  HabitTrackerError,
   mapEntryRow,
   mapTrackerRow,
   sanitizeEntryValues,
@@ -36,8 +44,7 @@ const isUniqueViolation = (error: PostgrestError) => error?.code === '23505';
  * not exist. Keyed writes then fall back to the previous behaviour instead of
  * failing every request.
  */
-const isMissingKeyColumn = (error: PostgrestError) =>
-  error?.code === '42703' || error?.code === 'PGRST204';
+const isMissingKeyColumn = isMissingColumn;
 
 async function findTrackerByCreationKey(
   supabase: TypedSupabaseClient,
@@ -73,6 +80,7 @@ export async function createHabitTracker(
   input: KeyedTrackerInput
 ): Promise<{ tracker: HabitTracker; created: boolean }> {
   const payload: KeyedTrackerInput = sanitizeTrackerInput(input);
+  const plan = chosenPlan(planColumns(payload));
   let creationKey = payload.creation_key;
   if (creationKey) {
     const existing = await findTrackerByCreationKey(
@@ -109,6 +117,7 @@ export async function createHabitTracker(
     ws_id: wsId,
     created_by: actorUserId,
     ...(creationKey ? { creation_key: creationKey } : {}),
+    ...plan,
   };
   const { data, error } = await supabase
     .from('workspace_habit_trackers')
@@ -124,6 +133,10 @@ export async function createHabitTracker(
       creationKey
     );
     if (winner.row) return { tracker: winner.row, created: false };
+  }
+  if (isPlanTooLong(error, plan)) throw planTooLong();
+  if (Object.keys(plan).length > 0 && isMissingColumn(error)) {
+    throw planNotReady();
   }
   if (error) {
     throw new HabitTrackerError('Failed to create habit tracker', 500);

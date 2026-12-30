@@ -2,11 +2,9 @@ import { NextResponse } from 'next/server';
 import {
   createHabitTrackerRouteContext,
   habitTrackerErrorResponse,
+  readQuery,
 } from '@/lib/habit-trackers/route-utils';
-import {
-  habitTrackerInputSchema,
-  habitTrackerListQuerySchema,
-} from '@/lib/habit-trackers/schemas';
+import { habitTrackerInputSchema } from '@/lib/habit-trackers/schemas';
 import { listHabitTrackerCards } from '@/lib/habit-trackers/service';
 import { createHabitTracker } from '@/lib/habit-trackers/writes';
 
@@ -24,18 +22,14 @@ export async function GET(
       request,
       rawWsId
     );
-    const url = new URL(request.url);
-    const query = habitTrackerListQuerySchema.parse({
-      scope: url.searchParams.get('scope') ?? undefined,
-      userId: url.searchParams.get('userId') ?? undefined,
-    });
-    const scope = query.scope ?? 'self';
+    const { scope, userId, options } = readQuery(request);
     const response = await listHabitTrackerCards(
       sbAdmin,
       wsId,
       user.id,
       scope,
-      query.userId
+      userId,
+      options
     );
 
     return NextResponse.json(response);

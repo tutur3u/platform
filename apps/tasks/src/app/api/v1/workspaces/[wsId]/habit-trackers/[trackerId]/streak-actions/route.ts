@@ -3,13 +3,41 @@ import {
   assertValidTrackerId,
   createHabitTrackerRouteContext,
   habitTrackerErrorResponse,
+  readQuery,
 } from '@/lib/habit-trackers/route-utils';
 import { habitTrackerStreakActionInputSchema } from '@/lib/habit-trackers/schemas';
-import { applyHabitTrackerStreakAction } from '@/lib/habit-trackers/service';
+import {
+  applyHabitTrackerStreakAction,
+  getTrackerOrThrow,
+  listTrackerStreakActions,
+} from '@/lib/habit-trackers/service';
 
 interface RouteParams {
   wsId: string;
   trackerId: string;
+}
+
+/** The member's own saved days, which a second app needs to count a streak. */
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<RouteParams> }
+) {
+  try {
+    const { wsId: rawWsId, trackerId } = await params;
+    assertValidTrackerId(trackerId);
+    const { user, sbAdmin, wsId } = await createHabitTrackerRouteContext(
+      request,
+      rawWsId
+    );
+    await getTrackerOrThrow(sbAdmin, wsId, trackerId, { archived: true });
+    const actions = await listTrackerStreakActions(sbAdmin, wsId, [trackerId]);
+
+    return NextResponse.json({
+      actions: actions.filter((action) => action.user_id === user.id),
+    });
+  } catch (error) {
+    return habitTrackerErrorResponse(error);
+  }
 }
 
 export async function POST(
@@ -31,7 +59,8 @@ export async function POST(
       wsId,
       trackerId,
       user.id,
-      body
+      body,
+      readQuery(request).options.today
     );
 
     return NextResponse.json({ action }, { status: 201 });

@@ -128,6 +128,23 @@ describe('log_body_weight', () => {
     });
   });
 
+  it('uses a private tracker, and never says its name', async () => {
+    trackersIn({ 'team-ws': [trackerFixture({ is_private: true })] });
+    api.listEntries.mockResolvedValue([]);
+    const logged = await executeLogBodyWeight({ value: 70 }, context());
+    const read = await executeGetBodyWeightHistory({}, context());
+    expect(api.createTracker).not.toHaveBeenCalled();
+    expect(api.listTrackers).toHaveBeenCalledWith(
+      'team-ws',
+      { scope: 'self', private: 'include' },
+      expect.anything()
+    );
+    for (const result of [logged, read]) {
+      expect(result).toMatchObject({ success: true, tracker: { private: true } });
+      expect(JSON.stringify(result)).not.toContain(trackerFixture().name);
+    }
+  });
+
   it('creates a private tracker in the personal workspace, never the team one', async () => {
     trackersIn({});
     const result = await executeLogBodyWeight(

@@ -59,7 +59,8 @@ async function findBodyWeightTracker(
   try {
     const { trackers } = await listWorkspaceHabitTrackers(
       wsId,
-      { scope: 'self' },
+      // Also a private one, or a second tracker would be made beside it.
+      { scope: 'self', private: 'include' },
       options
     );
     return (
@@ -166,6 +167,15 @@ export async function createPrivateBodyWeightTracker(
   };
 }
 
+/** What Mira may say about the tracker: never the name of a private one. */
+function describeTracker({ tracker }: ResolvedTracker, unit: string) {
+  return {
+    id: tracker.id,
+    ...(tracker.is_private ? { private: true } : { name: tracker.name }),
+    unit,
+  };
+}
+
 function describeWorkspace(resolved: ResolvedTracker) {
   return {
     id: resolved.workspaceId,
@@ -266,11 +276,7 @@ export async function executeLogBodyWeight(
     return {
       success: true,
       trackerCreated: resolved.created,
-      tracker: {
-        id: resolved.tracker.id,
-        name: resolved.tracker.name,
-        unit: storedUnit,
-      },
+      tracker: describeTracker(resolved, storedUnit),
       workspace: describeWorkspace(resolved),
       entry: {
         id: written.entry.id,
@@ -347,7 +353,7 @@ export async function executeGetBodyWeightHistory(
     );
     return {
       success: true,
-      tracker: { id: resolved.tracker.id, name: resolved.tracker.name, unit },
+      tracker: describeTracker(resolved, unit),
       workspace: describeWorkspace(resolved),
       period: { days, from: startKey, to: todayKey },
       entries: entries.map((entry) => ({

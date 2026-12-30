@@ -1,18 +1,16 @@
 import { NextResponse } from 'next/server';
 import {
+  archiveHabitTracker,
+  updateHabitTracker,
+} from '@/lib/habit-trackers/edits';
+import {
   assertValidTrackerId,
   createHabitTrackerRouteContext,
   habitTrackerErrorResponse,
+  readQuery,
 } from '@/lib/habit-trackers/route-utils';
-import {
-  habitTrackerListQuerySchema,
-  habitTrackerUpdateSchema,
-} from '@/lib/habit-trackers/schemas';
-import {
-  archiveHabitTracker,
-  getHabitTrackerDetail,
-  updateHabitTracker,
-} from '@/lib/habit-trackers/service';
+import { habitTrackerUpdateSchema } from '@/lib/habit-trackers/schemas';
+import { getHabitTrackerDetail } from '@/lib/habit-trackers/service';
 
 interface RouteParams {
   wsId: string;
@@ -30,18 +28,15 @@ export async function GET(
       request,
       rawWsId
     );
-    const url = new URL(request.url);
-    const query = habitTrackerListQuerySchema.parse({
-      scope: url.searchParams.get('scope') ?? undefined,
-      userId: url.searchParams.get('userId') ?? undefined,
-    });
+    const { scope, userId, options } = readQuery(request);
     const detail = await getHabitTrackerDetail(
       sbAdmin,
       wsId,
       trackerId,
       user.id,
-      query.scope ?? 'self',
-      query.userId
+      scope,
+      userId,
+      options
     );
 
     return NextResponse.json(detail);

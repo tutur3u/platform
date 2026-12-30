@@ -1,11 +1,15 @@
 import type { HabitTrackerEntryInput } from '@tuturuuu/types/primitives/HabitTracker';
 import { NextResponse } from 'next/server';
+import { listOwnHabitTrackerEntries } from '@/lib/habit-trackers/edits';
 import {
   assertValidTrackerId,
   createHabitTrackerRouteContext,
   habitTrackerErrorResponse,
 } from '@/lib/habit-trackers/route-utils';
-import { habitTrackerEntryInputSchema } from '@/lib/habit-trackers/schemas';
+import {
+  habitTrackerEntryInputSchema,
+  habitTrackerEntryPageSchema,
+} from '@/lib/habit-trackers/schemas';
 import { getHabitTrackerDetail } from '@/lib/habit-trackers/service';
 import { createHabitTrackerEntry } from '@/lib/habit-trackers/writes';
 
@@ -25,12 +29,27 @@ export async function GET(
       request,
       rawWsId
     );
+    const query = Object.fromEntries(new URL(request.url).searchParams);
+    if (query.limit) {
+      return NextResponse.json(
+        await listOwnHabitTrackerEntries(
+          sbAdmin,
+          wsId,
+          trackerId,
+          user.id,
+          habitTrackerEntryPageSchema.parse(query)
+        )
+      );
+    }
+    // Without a limit: the 50 latest, as before. They name no habit.
     const detail = await getHabitTrackerDetail(
       sbAdmin,
       wsId,
       trackerId,
       user.id,
-      'self'
+      'self',
+      null,
+      { private: true }
     );
 
     return NextResponse.json({ entries: detail.entries });
