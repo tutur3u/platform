@@ -192,8 +192,7 @@ async function memoryIsThere() {
   see(row(MADE_UP.memory), MADE_UP.memory);
 }
 
-const newProject = () =>
-  only('newProject', { workspace: MADE_UP.workspace });
+const newProject = () => only('newProject', { workspace: MADE_UP.workspace });
 /** Every row but the one in use has its own button, named after it. */
 const openButton = (name) => only('openOne', { name });
 

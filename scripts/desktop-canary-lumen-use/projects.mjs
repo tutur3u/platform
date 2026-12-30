@@ -9,8 +9,7 @@ const must = (isDone, what) => {
   if (!isDone) throw new Stop(RED, what);
 };
 /** The list was read as a whole, as the button of the list is on it. */
-const newProject = () =>
-  only('newProject', { workspace: MADE_UP.workspace });
+const newProject = () => only('newProject', { workspace: MADE_UP.workspace });
 
 /** `name` is a project of the list, and not one that was deleted. */
 export function assertThere(app, name) {

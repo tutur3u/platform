@@ -83,9 +83,18 @@ test('templates are filled, and a pattern means only its word', () => {
     'x You are using this project now. Another one opens instead. y',
     new RegExp(within('inUseNow'), 'u')
   );
-  assert.match('Open Garden', new RegExp(only('openOne', { name: 'Garden' }), 'u'));
-  assert.doesNotMatch('Open Garden 2', new RegExp(only('openOne', { name: 'Garden' }), 'u'));
-  assert.match('New project in Personal', new RegExp(only('newProject', { workspace: 'Personal' }), 'u'));
+  assert.match(
+    'Open Garden',
+    new RegExp(only('openOne', { name: 'Garden' }), 'u')
+  );
+  assert.doesNotMatch(
+    'Open Garden 2',
+    new RegExp(only('openOne', { name: 'Garden' }), 'u')
+  );
+  assert.match(
+    'New project in Personal',
+    new RegExp(only('newProject', { workspace: 'Personal' }), 'u')
+  );
   assert.match('Tomatoes Notes', new RegExp(row('Tomatoes'), 'u'));
 });
 
