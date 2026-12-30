@@ -62,7 +62,7 @@ describe('HabitCustomFieldsEditor', () => {
       ['Đ', 'd'],
       ['Value', 'value_2'],
       ['Mood', 'mood'],
-    ]) {
+    ] as const) {
       await fireEvent.changeText(screen.getByTestId(id('label-1')), name);
       expect(screen.getByTestId(id('key-1')).props.value).toBe(key);
       expect(onChange.mock.lastCall[0].primaryMetricKey).toBe('value');

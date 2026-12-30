@@ -36,8 +36,8 @@ import {
 import type {
   HabitCustomFieldsSavePayload,
   HabitFieldDraft,
-  HabitFieldSchemaWithExtras,
 } from './partsTypes';
+import type { HabitFieldSchema } from './types';
 
 export interface HabitCustomFieldsEditorProps {
   /** Account and workspace scope key; changing it drops drafts, dialogs, and errors. */
@@ -50,7 +50,7 @@ export interface HabitCustomFieldsEditorProps {
   offline?: boolean;
   errorBanner?: string | null;
   locale?: Locale;
-  initialSchema: readonly HabitFieldSchemaWithExtras[];
+  initialSchema: readonly HabitFieldSchema[];
   initialPrimaryMetricKey: string;
   /** Whether the field cards start expanded (Flutter expands on edit or custom template). */
   defaultExpanded?: boolean;

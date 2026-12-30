@@ -19,7 +19,7 @@ const KNOWN_FIELD_SCHEMA_KEYS = new Set([
 ]);
 
 function extractUnknownFieldProps(
-  field: HabitFieldSchemaWithExtras
+  field: HabitFieldSchema
 ): Readonly<Record<string, unknown>> | undefined {
   const extras: Record<string, unknown> = {};
   let hasExtras = false;
@@ -33,7 +33,7 @@ function extractUnknownFieldProps(
 }
 
 export function fieldSchemaToDraft(
-  schema: HabitFieldSchemaWithExtras,
+  schema: HabitFieldSchema,
   index: number,
   keepKey = false
 ): HabitFieldDraft {

@@ -451,7 +451,7 @@ describe('HabitFormScreen', () => {
   });
 
   it('requires no field that the workout form does not show', async () => {
-    const [main, note] = INITIAL_HABIT.inputSchema;
+    const [main, note] = INITIAL_HABIT.inputSchema!;
     const screen = await renderWithTheme(
       <HabitFormScreen
         status="ready"

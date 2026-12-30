@@ -424,7 +424,7 @@ describe('HabitExerciseBlocksEditor', () => {
       () => new Promise<void>((resolve) => (finish = resolve))
     );
     const onBack = jest.fn();
-    const handlers: (() => boolean | null | undefined)[] = [];
+    const handlers: Parameters<typeof BackHandler.addEventListener>[1][] = [];
     const listen = jest
       .spyOn(BackHandler, 'addEventListener')
       .mockImplementation((_, handler) => {
@@ -453,7 +453,9 @@ describe('HabitExerciseBlocksEditor', () => {
       expect(onSave).toHaveBeenCalledTimes(1);
       await fireEvent.press(screen.getByLabelText('Back'));
       await act(async () => {
-        expect(handlers.at(-1)?.()).toBe(true);
+        expect(
+          handlers.at(-1)?.({ type: 'hardwareBackPress', timeStamp: 0 })
+        ).toBe(true);
       });
       expect(
         screen.queryByTestId('habit-workout-blocks-editor-discard-dialog')
