@@ -12,11 +12,11 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: Publish the selected Web families directly from the exact main tip
+        description: Publish the selected Web families from a sealed main commit, while main may advance
         type: boolean
         default: false
       source_sha:
-        description: Full main dispatch SHA for an independent release
+        description: Full product commit on main that the seal was built from, for an independent release
         type: string
         default: ''
       sha:
@@ -63,6 +63,7 @@ on:
 permissions:
   actions: read
   attestations: read
+  deployments: read
   contents: read
 
 concurrency:
@@ -250,6 +251,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VINEXT_PRODUCTION_SHA: ${{ needs.admission.outputs.sha }}
+          VINEXT_WORKFLOW_SHA: ${{ github.workflow_sha }}
           VINEXT_INDEPENDENT_RELEASE: ${{ needs.admission.outputs.independent_release }}
           VINEXT_SEAL_RUN_ID: ${{ needs.admission.outputs.seal_run_id }}
           VINEXT_FAMILIES: ${{ needs.admission.outputs.families }}
@@ -270,6 +272,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VINEXT_PRODUCTION_SHA: ${{ needs.admission.outputs.sha }}
+          VINEXT_WORKFLOW_SHA: ${{ github.workflow_sha }}
           VINEXT_INDEPENDENT_RELEASE: ${{ needs.admission.outputs.independent_release }}
           VINEXT_SEAL_RUN_ID: ${{ needs.admission.outputs.seal_run_id }}
           VINEXT_FAMILIES: ${{ needs.admission.outputs.families }}

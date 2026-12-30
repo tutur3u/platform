@@ -238,6 +238,7 @@ test('prepare verifies each leftover seal through attestation and requires an an
   assert.equal(seen[0].runId, LEFTOVER_RUN);
   assert.equal(seen[0].sha, SHA);
   assert.equal(seen[0].requireExactRunHead, true);
+  assert.equal(seen[0].historical, true);
   assert.equal(seen[0].outDir, join('/work', 'leftover-seals', LEFTOVER_RUN));
   assert.ok(calls.includes(`repos/tutur3u/platform/compare/${SHA}...${HEAD}`));
   assert.deepEqual(prepareLeftoverSeals([], { gh: assert.fail }), {});

@@ -1,4 +1,6 @@
+import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   mkdirSync,
   mkdtempSync,
@@ -10,12 +12,25 @@ import {
 import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { releaseTarget } from './local-release-targets.mjs';
 import trustedCli from '../trusted-ttr.js';
+import { assertGitHubAncestor } from './independent-release-ci.mjs';
+import { releaseTarget } from './local-release-targets.mjs';
+import { freshReleaseRead, requirePinnedSource } from './pinned-source.mjs';
+import {
+  readPublishReceipt,
+  rollbackPlan,
+} from './web-vinext-hosted-rollback.mjs';
+import { RECEIPT_SCHEMA } from './web-vinext-sealed-artifact.mjs';
+import {
+  checkArtifacts,
+  checkRun,
+  ghCli,
+  WORKFLOW_REF,
+} from './web-vinext-sealed-provenance.mjs';
 
 const REPO = 'tutur3u/platform';
 const REMOTE = `https://github.com/${REPO}.git`;
-const MAIN = 'refs/heads/main';
+const DIGEST = /^[0-9a-f]{64}$/u;
 const SHA = /^[0-9a-f]{40}$/u;
 const RUN = /^[1-9]\d{0,15}$/u;
 const BUILD_HOSTS = new Set([
@@ -65,17 +80,48 @@ export function assertBuildHost(host, available) {
 export function selectReleaseSource({
   head,
   dirty,
-  main,
+  pin,
   sha = head,
   override,
 }) {
-  if (!SHA.test(sha ?? '') || sha !== main)
-    throw new Error('The build source must match the current origin/main SHA');
-  if ((dirty || head !== sha) && !override)
+  if (!SHA.test(sha ?? '') || pin?.source !== sha || !SHA.test(pin.mainHead))
+    throw new Error('The build source must match the admitted main commit');
+  if ((dirty || (head !== sha && head !== pin.mainHead)) && !override)
     throw new Error(
-      'Use a clean checkout at the exact origin/main SHA or record an override'
+      'Use a clean checkout of the admitted source or main, or record an override'
     );
   return sha;
+}
+
+// Only publishers with a separate source contract can accept an older pin.
+// Other receivers still require source_sha === github.sha at dispatch.
+export function qualifySource(
+  target,
+  source,
+  previous,
+  gh = freshReleaseRead,
+  admit = requirePinnedSource
+) {
+  const ref = gh(['api', `repos/${REPO}/git/ref/heads/main`]);
+  assert.equal(ref.ref, 'refs/heads/main');
+  assert.equal(ref.object.type, 'commit');
+  const dispatch = ref.object.sha;
+  assert.match(dispatch, SHA);
+  if (!target.family && dispatch !== source)
+    throw new Error('This publisher still requires the main dispatch SHA');
+  const pin = admit({ app: target.name, source, dispatch, gh });
+  assert.equal(pin.source, source, 'Changed release source');
+  assert.match(pin.mainHead, SHA);
+  if (previous) {
+    assert.equal(previous.source, source, 'Changed release source');
+    assertGitHubAncestor(
+      previous.mainHead,
+      pin.mainHead,
+      gh,
+      'Main was rewritten'
+    );
+  }
+  return pin;
 }
 
 function allowedEnv(names) {
@@ -136,19 +182,6 @@ const git = (...args) =>
     { env: gitEnv() }
   );
 
-function mainTip() {
-  const [sha, ref] = git(
-    'ls-remote',
-    '--exit-code',
-    '--refs',
-    REMOTE,
-    MAIN
-  ).split(/\s+/u);
-  if (!SHA.test(sha) || ref !== MAIN)
-    throw new Error('Cannot prove the public origin main tip');
-  return sha;
-}
-
 export function dispatchRun(workflow, inputs) {
   const result = JSON.parse(
     command(
@@ -177,13 +210,9 @@ export function dispatchRun(workflow, inputs) {
   return { workflow, id, url: result.html_url };
 }
 
-function requireReleaseStep(run, stepName, source) {
+export function requireReleaseStep(run, target, source, gh = freshReleaseRead) {
   const get = (path) =>
-    JSON.parse(
-      command('gh', ['api', `repos/${REPO}/actions/runs/${run.id}${path}`], {
-        env: ghEnv(),
-      })
-    );
+    gh(['api', `repos/${REPO}/actions/runs/${run.id}${path}`]);
   const result = get('');
   const workflow = `.github/workflows/${run.workflow}`;
   if (
@@ -192,23 +221,125 @@ function requireReleaseStep(run, stepName, source) {
     !RUN.test(String(result.run_attempt)) ||
     result.event !== 'workflow_dispatch' ||
     result.head_branch !== 'main' ||
-    (source && result.head_sha !== source) ||
+    run.workflow !== target.workflow ||
+    !SHA.test(result.head_sha ?? '') ||
+    result.status !== 'completed' ||
+    (source && !target.family && result.head_sha !== source) ||
     result.repository?.full_name !== REPO ||
     result.head_repository?.full_name !== REPO ||
     result.conclusion !== 'success'
   )
     throw new Error('The release run did not confirm the requested dispatch');
-  const { jobs } = get(`/attempts/${result.run_attempt}/jobs?per_page=100`);
+  if (source) assertGitHubAncestor(source, result.head_sha, gh);
+  const { jobs, total_count } = get(
+    `/attempts/${result.run_attempt}/jobs?per_page=100`
+  );
+  const matches = jobs?.flatMap((job) =>
+    (job.steps ?? [])
+      .filter((step) => step.name === target.verifyStep)
+      .map((step) => ({ job, step }))
+  );
   if (
-    !jobs?.some(
-      (job) =>
-        job.conclusion === 'success' &&
-        job.steps?.some(
-          (step) => step.name === stepName && step.conclusion === 'success'
-        )
-    )
+    total_count !== jobs?.length ||
+    matches?.length !== 1 ||
+    String(matches[0].job.run_id) !== run.id ||
+    matches[0].job.head_sha !== result.head_sha ||
+    matches[0].job.conclusion !== 'success' ||
+    matches[0].step.conclusion !== 'success'
   )
     throw new Error('The workflow completed without verified publication');
+  return result;
+}
+
+// The hosted publisher verifies the complete attestation and sealed bundle.
+// Retain both GitHub zip digests and only download the small seal manifest here.
+export function webSeal(runId, source, family, gh = freshReleaseRead) {
+  const endpoint = `repos/${REPO}/actions/runs/${runId}`;
+  const run = checkRun(gh(['api', endpoint]), source);
+  assert.equal(String(run.id), runId);
+  assert.equal(run.head_branch, 'main');
+  assert.equal(run.run_attempt, 1);
+  assertGitHubAncestor(source, run.head_sha, gh);
+  const list = gh(['api', `${endpoint}/artifacts?per_page=100`]);
+  assert.equal(list.total_count, 2, 'Expected one family and its seal receipt');
+  const artifacts = checkArtifacts(list);
+  const artifact = artifacts[`web-vinext-sealed-${family}`];
+  const receipt = artifacts['web-vinext-sealed-receipt'];
+  for (const item of [artifact, receipt])
+    assert.ok(
+      Number.isSafeInteger(item?.id) && item.id > 0,
+      'Missing sealed artifact'
+    );
+  assert.notEqual(artifact.id, receipt.id);
+  assert.ok(list.artifacts.every((item) => item.expired === false));
+  const size = list.artifacts.find(
+    (item) => item.id === receipt.id
+  ).size_in_bytes;
+  assert.ok(Number.isSafeInteger(size) && size > 0 && size < 128 * 1024);
+  return { runId, workflowSha: run.head_sha, artifact, receipt };
+}
+
+export function sealDigest(seal, source, family, manifest) {
+  assert.equal(manifest.schema, RECEIPT_SCHEMA);
+  assert.equal(manifest.sha, source);
+  const { run } = manifest;
+  assert.equal(run.repository, REPO);
+  assert.equal(String(run.runId), seal.runId);
+  assert.equal(String(run.runAttempt), '1');
+  assert.equal(run.workflowRef, WORKFLOW_REF);
+  assert.equal(run.sourceSha, source);
+  assert.equal(run.workflowSha, seal.workflowSha);
+  assert.match(run.toolingSha256, DIGEST);
+  assert.deepEqual(Object.keys(manifest.families), [family]);
+  const { sealSha256 } = manifest.families[family];
+  assert.match(sealSha256, DIGEST);
+  return { sealSha256, toolingSha256: run.toolingSha256 };
+}
+
+function readManifest(directory, receipt) {
+  const bytes = ghCli(
+    ['api', `repos/${REPO}/actions/artifacts/${receipt.id}/zip`],
+    { raw: true }
+  );
+  assert.equal(
+    createHash('sha256').update(bytes).digest('hex'),
+    receipt.digest
+  );
+  const zip = join(directory, 'seal-receipt.zip');
+  writeFileSync(zip, bytes, { mode: 0o600, flag: 'wx' });
+  return JSON.parse(
+    command('unzip', ['-p', zip, 'receipt.json'], { env: processEnv() })
+  );
+}
+
+export function webProof(run, family, source, seal, digest, receipt) {
+  const evidence = receipt.families?.[family];
+  assert.equal(run.run_attempt, 1);
+  assert.equal(String(receipt.runIdentity), String(run.id));
+  assert.equal(String(receipt.sealRunId), seal.runId);
+  assert.equal(receipt.sha, source);
+  assert.equal(receipt.failed, undefined);
+  assert.deepEqual(Object.keys(receipt.families), [family]);
+  assert.ok(['live', 'no-op'].includes(evidence?.status));
+  assert.ok(evidence.preimage?.version && evidence.preimage.deployment);
+  assert.ok(Number.isFinite(Date.parse(evidence.verifiedAt)));
+  assert.ok(Number.isFinite(Date.parse(receipt.verifiedAt)));
+  assert.equal(
+    evidence.sealSha256,
+    digest.sealSha256,
+    'Published seal differs from the admitted build'
+  );
+  // Reuse the rollback reader's identity checks without issuing any writes.
+  const deployment =
+    evidence.status === 'live'
+      ? rollbackPlan(receipt, { family, runId: String(run.id) })
+          .activeDeployment
+      : evidence.preimage.deployment;
+  return {
+    sealSha256: evidence.sealSha256,
+    status: evidence.status,
+    deployment,
+  };
 }
 
 export function watchRelease(run) {
@@ -239,32 +370,43 @@ function record(path, value) {
   renameSync(next, path);
 }
 
-function localBuild(source, target, clone, cli) {
-  git(
-    'clone',
-    '--branch',
-    'main',
-    '--single-branch',
-    '--depth',
-    '1',
+export function prepareBuildCheckout({ source, mainHead }, clone, run = git) {
+  // The source checkout contains only the approved product. Read the build
+  // driver from the separately admitted main revision, even for an older pin.
+  const tools = join(clone, '..', 'tools');
+  mkdirSync(tools, { mode: 0o700 });
+  run('init', '--quiet', clone);
+  const inClone = (...args) => run('-C', clone, ...args);
+  inClone(
+    'fetch',
+    '--depth=1',
     '--no-tags',
     REMOTE,
-    clone
+    ...new Set([source, mainHead])
   );
-  if (git('-C', clone, 'rev-parse', 'HEAD') !== source)
-    throw new Error('Main advanced while the disposable clone was created');
+  inClone('checkout', '--detach', source);
+  assert.equal(inClone('rev-parse', 'HEAD'), source);
+  run(
+    '-C',
+    tools,
+    `--git-dir=${join(clone, '.git')}`,
+    `--work-tree=${tools}`,
+    'restore',
+    `--source=${mainHead}`,
+    '--worktree',
+    '--',
+    // The driver imports shared workspace modules outside scripts/.
+    '.'
+  );
+  return join(tools, 'scripts/ci/local-release-build.mjs');
+}
+
+function localBuild(pin, target, clone, cli) {
+  const driver = prepareBuildCheckout(pin, clone);
   const runtime = join(homedir(), '.bun', 'bin');
   command(
     cli,
-    [
-      'resources',
-      'run',
-      '--',
-      'node',
-      'scripts/ci/local-release-build.mjs',
-      target.name,
-      source,
-    ],
+    ['resources', 'run', '--', 'node', driver, target.name, pin.source],
     {
       cwd: clone,
       inherit: true,
@@ -281,10 +423,12 @@ function deploy(args) {
   mkdirSync(scratch, { recursive: true, mode: 0o700 });
   const fs = statfsSync(scratch, { bigint: true });
   assertBuildHost(host, fs.bavail * fs.bsize);
+  const head = git('rev-parse', 'HEAD');
+  const pin = qualifySource(settings.target, settings.sha ?? head);
   const source = selectReleaseSource({
-    head: git('rev-parse', 'HEAD'),
+    head,
     dirty: Boolean(git('status', '--porcelain=v1', '--untracked-files=all')),
-    main: mainTip(),
+    pin,
     sha: settings.sha,
     override: settings.override,
   });
@@ -296,6 +440,7 @@ function deploy(args) {
     app: settings.target.name,
     host,
     source,
+    admission: pin,
     override: settings.override ?? null,
     startedAt: new Date().toISOString(),
     status: 'building',
@@ -305,15 +450,15 @@ function deploy(args) {
   console.log(`Release receipt: ${receipt}`);
   save();
   try {
-    localBuild(source, settings.target, clone, cli);
+    const { target } = settings;
+    localBuild(pin, target, clone, cli);
     const request = {
       ...settings.target.inputs,
       release: true,
       source_sha: source,
     };
-    if (mainTip() !== source)
-      throw new Error('Main advanced after the local build');
-    if (settings.target.family) {
+    state.admission = qualifySource(target, source, pin);
+    if (target.family) {
       const seal = dispatchRun('web-vinext-families-build.yaml', {
         sha: source,
         families: settings.target.family,
@@ -322,8 +467,14 @@ function deploy(args) {
       state.status = 'sealing';
       save();
       watchRelease(seal);
-      if (mainTip() !== source)
-        throw new Error('Main advanced after the hosted seal');
+      state.seal = webSeal(seal.id, source, target.family);
+      state.digest = sealDigest(
+        state.seal,
+        source,
+        target.family,
+        readManifest(directory, state.seal.receipt)
+      );
+      state.admission = qualifySource(target, source, state.admission);
       request.seal_run_id = seal.id;
     }
     const release = dispatchRun(settings.target.workflow, request);
@@ -331,15 +482,33 @@ function deploy(args) {
     state.status = 'publishing';
     save();
     watchRelease(release);
-    requireReleaseStep(release, settings.target.verifyStep, source);
-    state.status = 'verified';
-    if (settings.target.family) state.rollbackRunId = release.id;
+    const run = requireReleaseStep(release, target, source);
+    if (target.family) {
+      assert.deepEqual(
+        webSeal(state.seal.runId, source, target.family),
+        state.seal
+      );
+      state.publication = webProof(
+        run,
+        target.family,
+        source,
+        state.seal,
+        state.digest,
+        readPublishReceipt(run, directory, (args, options) =>
+          options?.raw ? ghCli(args, options) : freshReleaseRead(args)
+        )
+      );
+    }
+    state.status =
+      state.publication?.status === 'no-op' ? 'unchanged' : 'verified';
+    if (state.publication?.status === 'live') state.rollbackRunId = release.id;
   } catch (error) {
     state.status = 'incomplete';
     throw error;
   } finally {
     save();
     rmSync(clone, { recursive: true, force: true });
+    rmSync(join(directory, 'tools'), { recursive: true, force: true });
   }
 }
 
@@ -364,7 +533,7 @@ function rollback(args) {
     rollback_run_id: runId,
   });
   watchRelease(run);
-  requireReleaseStep(run, target.verifyStep);
+  requireReleaseStep(run, target);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

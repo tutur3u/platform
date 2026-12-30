@@ -11,7 +11,7 @@
 # See apps/docs/build/devops/web-vinext-families.mdx#ci-sealed-builds.
 name: Web vinext Families Build
 # The run title names the pin; the provenance check requires it.
-run-name: Web vinext families ${{ inputs.sha || github.sha }}
+run-name: Web vinext families ${{ inputs.source_sha || inputs.sha || github.sha }}
 on:
   push:
     branches:
@@ -36,9 +36,13 @@ on:
       - '.github/workflows/web-vinext-families-build.yaml'
   workflow_dispatch:
     inputs:
+      source_sha:
+        description: Exact checked product commit on the first-parent history of main.
+        required: false
+        type: string
       sha:
-        description: Exact 40-hex SHA of this main dispatch (must equal github.sha).
-        required: true
+        description: Legacy alias for source_sha. Supply exactly one input.
+        required: false
         type: string
       families:
         description: Comma list of family ids; empty builds every enabled family.
@@ -48,7 +52,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: web-vinext-families-build-${{ inputs.sha || github.sha }}
+  group: web-vinext-families-build-${{ inputs.source_sha || inputs.sha || github.sha }}
   cancel-in-progress: false
 jobs:
   plan:
@@ -57,7 +61,10 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      actions: read
+      deployments: read
     outputs:
+      tooling: ${{ steps.trust.outputs.tooling }}
       sha: ${{ steps.pin.outputs.sha }}
       families: ${{ steps.plan.outputs.families }}
       families_csv: ${{ steps.plan.outputs.families_csv }}
@@ -65,18 +72,18 @@ jobs:
       - name: Validate the pin
         id: pin
         env:
-          INPUT_SHA: ${{ inputs.sha || github.sha }}
+          INPUT_SHA: ${{ inputs.source_sha || inputs.sha || (github.event_name == 'push' && github.sha) }}
+          BOTH: ${{ inputs.source_sha != '' && inputs.sha != '' }}
         run: |
           if [[ ! "$INPUT_SHA" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::sha must be an exact 40-character lowercase commit" >&2
             exit 1
           fi
-          # Jobs check out github.sha, the commit this run was triggered from,
-          # never an input-chosen commit: code from an arbitrary pin must not
-          # run with main's cache scope.
-          if [[ "$INPUT_SHA" != "$GITHUB_SHA" ]]; then
-            echo "::error::sha must equal the dispatched head $GITHUB_SHA" >&2
-            exit 1
+          test "$BOTH" = false
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            test "$INPUT_SHA" = "$GITHUB_SHA"
+          else
+            test "$GITHUB_RUN_ATTEMPT" = 1
           fi
           echo "sha=$INPUT_SHA" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -89,7 +96,10 @@ jobs:
         env:
           SHA: ${{ steps.pin.outputs.sha }}
         run: |
-          test "$(git rev-parse HEAD)" = "$SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            git rev-list --first-parent --max-count=256 HEAD | grep -Fx "$SHA"
+          fi
           git fetch --no-tags --filter=blob:none origin \
             +refs/heads/main:refs/remotes/origin/main
           if git ls-remote --exit-code --heads origin production >/dev/null 2>&1; then
@@ -107,6 +117,22 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
+      - name: Validate checked source and record trusted tooling
+        id: trust
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.pin.outputs.sha }}
+        run: |
+          node --input-type=module <<'JS'
+          import { toolingDigest } from './scripts/ci/web-vinext-tooling.mjs';
+          import { appendFileSync } from 'node:fs';
+          const { GITHUB_EVENT_NAME, GITHUB_SHA, GITHUB_OUTPUT, SHA } = process.env;
+          if (GITHUB_EVENT_NAME === 'workflow_dispatch') {
+            const { requirePinnedSource } = await import('./scripts/ci/pinned-source.mjs');
+            requirePinnedSource({app: 'web', source: SHA, dispatch: GITHUB_SHA});
+          }
+          appendFileSync(GITHUB_OUTPUT, 'tooling=' + toolingDigest(GITHUB_SHA) + '\n');
+          JS
       - name: Plan families
         id: plan
         env:
@@ -132,6 +158,7 @@ jobs:
         family: ${{ fromJSON(needs.plan.outputs.families) }}
     env:
       SHA: ${{ needs.plan.outputs.sha }}
+      VINEXT_TOOLING_SHA256: ${{ needs.plan.outputs.tooling }}
       FAMILY: ${{ matrix.family }}
       CF_SEND_TELEMETRY: "false"
       AI_BYOK_ENABLED: ${{ vars.AI_BYOK_ENABLED == 'true' && vars.AI_BYOK_COHORT_READY == 'true' && 'true' || 'false' }}
@@ -159,7 +186,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - name: Confirm the checkout is the pin
         run: test "$(git rev-parse HEAD)" = "$SHA"
@@ -196,13 +223,19 @@ jobs:
         run: bun run --silent scripts/ci/generate-build-metadata.ts
       - name: Build the family
         run: bash apps/web/cloudflare/vinext/build-family.sh "$FAMILY"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .vinext-tools
+          persist-credentials: false
+          sparse-checkout: scripts
       - name: Seal the family
         # The bundle check (build-family.sh) gated Redis, RSDW and size; the
         # seal adds the stamp, the module closure and the secret scan.
         run: |
-          node scripts/ci/web-vinext-seal.mjs seal --app apps/web \
+          node .vinext-tools/scripts/ci/web-vinext-seal.mjs seal --app apps/web \
             --family "$FAMILY" --sha "$SHA" --out "$RUNNER_TEMP/sealed/$FAMILY"
-          node scripts/ci/web-vinext-sealed-artifact.mjs \
+          node .vinext-tools/scripts/ci/web-vinext-sealed-artifact.mjs \
             "$RUNNER_TEMP/sealed/$FAMILY" "$SHA" --family "$FAMILY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -220,6 +253,7 @@ jobs:
       contents: read
     env:
       SHA: ${{ needs.plan.outputs.sha }}
+      VINEXT_TOOLING_SHA256: ${{ needs.plan.outputs.tooling }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

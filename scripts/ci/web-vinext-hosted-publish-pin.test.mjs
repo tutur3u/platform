@@ -131,6 +131,8 @@ test('main publish pin passes when candidate is an ancestor of main and not olde
         families: 'dashboard',
         directory: '/unused',
         independent: true,
+        env: { VINEXT_WORKFLOW_SHA: MAIN_TIP },
+        digest: () => '7'.repeat(64),
         gh,
         verify: () => ({ families: ['api-core'] }),
       }),

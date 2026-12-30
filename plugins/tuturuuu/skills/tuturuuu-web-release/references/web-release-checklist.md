@@ -10,6 +10,16 @@ use `$tuturuuu-rollout-recovery` and its
 Keep the current skill's release badge and source metadata contract; recovery guidance
 does not authorize promotion.
 
+## Independent Vinext builds
+
+Dispatch from main with the reviewed product commit in `source_sha`. Keep
+the build run ID, product SHA and workflow SHA distinct. Match the attested
+tooling hash before publication. Never rerun a failed publication.
+Start a new dispatch with the same seal. If tooling is missing or changed, rebuild. After a failed publication,
+choose a new qualified product commit for that rebuild.
+Verify canonical responses and provider readback for every selected family.
+See [independent release checks](../../../../../apps/docs/build/devops/web-vinext-families.mdx#independent-release-checks).
+
 ## Release Version
 
 - Do not manually bump `TUTURUUU_PLATFORM_VERSION` for ordinary authored

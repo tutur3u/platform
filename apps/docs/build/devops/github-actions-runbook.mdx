@@ -524,7 +524,7 @@ both captured versions together when the room protocol changed between them.
 
 ### Independent Web and hosted satellite releases
 
-Use the current protected `main` tip and pass the same full SHA as
+For hosted satellites, use the protected `main` tip and pass its full SHA as
 `source_sha` with `release=true`. The publish workflows refuse a different
 dispatch SHA and stop if the branch advances before a provider write.
 Security Checks must pass on the selected SHA. Shared test, type-check and
@@ -534,10 +534,12 @@ Test must pass on the selected SHA whenever Vitest setup dependencies
 cannot be resolved statically.
 
 - For a Web Vinext family, dispatch `web-vinext-families-build.yaml` on
-  `main` with `sha` set to the current `main` tip and the desired
-  `families`; the workflow refuses any other `sha`. Use the successful seal run
-  ID and the same explicit family list in
-  `web-vinext-families-publish.yaml`. The publisher verifies the sealed
+  `main` with the reviewed product commit in `source_sha` and the desired
+  `families`. The product may be a qualified first-parent ancestor of the
+  workflow commit. Main may advance if the source still qualifies and
+  the release tooling matches. Dispatch `web-vinext-families-publish.yaml`
+  with `release=true`, the same `source_sha` and family list, and the
+  successful build's `seal_run_id`. The publisher verifies the sealed
   artifact, stages it, and verifies public build identity and traffic
   after activation. Use its receipt to identify the prior Worker version.
 - For Chat, CMS, Pay, Forms or Inventory, dispatch
@@ -680,10 +682,25 @@ observed STOP for the release attempt and its reconciliation step.
 ### Trusted local build with hosted publication
 
 On an approved release build host, run `bun deploy:local <app>` from a
-clean checkout at the current `origin/main` tip. For a split Web target,
-use `bun deploy:local web/<family>`. Supply `--sha <full-sha>` to pin the
-expected main tip. `--override <reason>` records a locally dirty checkout
-or a different local HEAD when the explicit source SHA still matches main.
+clean checkout. For a split Web target, use `bun deploy:local web/<family>`.
+Use `--sha <full-sha>` to select a qualified main ancestor for Web. Other
+targets require the current main tip. The override only covers local checkout
+differences. Web records the product commit separately from the main workflow
+commit. The hosted publisher verifies the tooling digest. A moving main
+must retain the selected source and pass fresh checks. Publication verifies
+the serving version and live source.
+
+Never rerun a failed publication. A rerun removes the original receipt
+and skips publication. To retry, start a new dispatch of
+`web-vinext-families-publish.yaml` with `release=true` and the original
+`source_sha`, `seal_run_id` and `families`. Running `bun deploy:local`
+again would start a new hosted build.
+
+Recovery accepts only one seal run per product commit. If tooling changes,
+select a new qualified product commit and build it before retrying. Stop if
+two failed runs already have different seals for the same commit. Preserve
+both receipts for recovery review.
+
 The build always starts from a fresh canonical clone and runs through the
 host resource broker with at least 50 GiB free.
 

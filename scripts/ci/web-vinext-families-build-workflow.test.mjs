@@ -46,7 +46,7 @@ test('the workflow runs on production push and workflow_dispatch only', () => {
   );
   const inputs = topLevelBlock('on').join('\n');
   assert.match(inputs, /^ {4}branches:\n {6}- production$/mu);
-  assert.match(inputs, /^ {6}sha:\n(?: {8}.*\n)*? {8}required: true/mu);
+  assert.match(inputs, /^ {6}source_sha:\n(?: {8}.*\n)*? {8}required: false/mu);
   assert.match(inputs, /^ {6}families:\n(?: {8}.*\n)*? {8}required: false/mu);
 });
 
@@ -65,7 +65,12 @@ test('jobs that run pin code hold contents: read only', () => {
     topLevelBlock('permissions').map((line) => line.trim()),
     ['contents: read']
   );
-  for (const name of pinJobs) {
+  assert.deepEqual(permissionsOf(job('plan')), [
+    'actions: read',
+    'contents: read',
+    'deployments: read',
+  ]);
+  for (const name of pinJobs.filter((name) => name !== 'plan')) {
     assert.deepEqual(permissionsOf(job(name)), ['contents: read'], name);
     assert.doesNotMatch(job(name), /id-token|attestations|:\s*write\b/u, name);
   }
@@ -93,7 +98,7 @@ test('only the attest job signs, and it runs no pin code', () => {
   assert.equal(writers.length, 2);
   assert.match(
     workflow,
-    /^run-name: Web vinext families \$\{\{ inputs\.sha \|\| github\.sha \}\}$/mu
+    /^run-name: Web vinext families \$\{\{ inputs\.source_sha \|\| inputs\.sha \|\| github\.sha \}\}$/mu
   );
 });
 
@@ -184,14 +189,29 @@ test('the pin is validated and checked out exactly', () => {
     /git merge-base --is-ancestor "\$SHA" origin\/production/u
   );
   assert.match(workflow, /test "\$\(git rev-parse HEAD\)" = "\$SHA"/u);
-  // The pin is the run's own commit, and every checkout takes github.sha, so
-  // no job runs input-chosen code with main's cache scope.
-  assert.match(workflow, /if \[\[ "\$INPUT_SHA" != "\$GITHUB_SHA" \]\]; then/u);
+  assert.match(
+    job('plan'),
+    /git rev-list --first-parent --max-count=256 HEAD \| grep -Fx "\$SHA"/u
+  );
+  assert.match(
+    job('plan'),
+    /requirePinnedSource\(\{app: 'web', source: SHA, dispatch: GITHUB_SHA\}\)/u
+  );
+  assert.match(job('plan'), /test "\$BOTH" = false/u);
+  assert.match(job('plan'), /test "\$GITHUB_RUN_ATTEMPT" = 1/u);
   const refs = [...workflow.matchAll(/^ {10}ref: (.+)$/gmu)].map(
     (match) => match[1]
   );
-  assert.equal(refs.length, 3);
-  for (const ref of refs) assert.equal(ref, '${{ github.sha }}');
+  assert.deepEqual(refs, [
+    '${{ github.sha }}',
+    '${{ needs.plan.outputs.sha }}',
+    '${{ github.sha }}',
+    '${{ github.sha }}',
+  ]);
+  assert.match(
+    job('build'),
+    /node \.vinext-tools\/scripts\/ci\/web-vinext-seal\.mjs seal/u
+  );
   // Inputs reach shell through env, never by expression interpolation.
   for (const line of lines.filter((line) =>
     /^\s+(?:run: |[^:]*\$\(|echo)/u.test(line)

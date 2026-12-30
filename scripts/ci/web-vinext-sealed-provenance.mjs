@@ -178,15 +178,30 @@ export function checkAttestation(
 }
 
 /** Every seal and the receipt must name this run and workflow. */
-export function checkRunBinding(sealedRoot, runId, attempt, branch = 'main') {
+export function checkRunBinding(
+  sealedRoot,
+  runId,
+  attempt,
+  branch = 'main',
+  pin
+) {
   const E = PROVENANCE_EXIT;
   const expectedWorkflowRef = workflowRefForBranch(branch);
-  const matches = (identity) =>
-    identity?.repository === REPOSITORY &&
-    String(identity?.runId) === String(runId) &&
-    (attempt === undefined ||
-      String(identity?.runAttempt) === String(attempt)) &&
-    identity?.workflowRef === expectedWorkflowRef;
+  const matches = (identity) => {
+    if (pin && !identity?.toolingSha256)
+      fail(E.pin, 'Missing release tooling hash');
+    return (
+      (!pin ||
+        (identity?.sourceSha === pin.sourceSha &&
+          identity?.workflowSha === pin.workflowSha &&
+          identity?.toolingSha256 === pin.toolingSha256)) &&
+      identity?.repository === REPOSITORY &&
+      String(identity?.runId) === String(runId) &&
+      (attempt === undefined ||
+        String(identity?.runAttempt) === String(attempt)) &&
+      identity?.workflowRef === expectedWorkflowRef
+    );
+  };
   const receipt = JSON.parse(
     readFileSync(join(sealedRoot, 'receipt.json'), 'utf8')
   );
@@ -229,6 +244,8 @@ export function verifyProvenance({
   sha,
   outDir,
   requireExactRunHead = false,
+  checkedTooling,
+  historical = false,
   gh = ghCli,
   unzip = unzipCli,
 }) {
@@ -240,8 +257,23 @@ export function verifyProvenance({
   const api = `repos/${REPOSITORY}`;
 
   const run = checkRun(gh(['api', `${api}/actions/runs/${runId}`]), sha);
+  const historicalSplit = historical && run.head_sha !== sha;
+  if (historical && (!requireExactRunHead || checkedTooling !== undefined))
+    fail(E.pin, 'historical evidence must be checked separately');
+  if (historicalSplit && (run.head_branch !== 'main' || run.run_attempt !== 1))
+    fail(E.pin, 'historical pin requires the first main attempt');
   if (requireExactRunHead) {
-    if (run.head_sha !== sha)
+    if (checkedTooling !== undefined) {
+      if (
+        run.head_branch !== 'main' ||
+        run.run_attempt !== 1 ||
+        !/^[0-9a-f]{64}$/u.test(checkedTooling)
+      )
+        fail(
+          E.pin,
+          'expected the first checked main build and a tooling digest'
+        );
+    } else if (!historicalSplit && run.head_sha !== sha)
       fail(E.pin, 'seal run head differs from the requested sha');
     if (!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1) {
       fail(E.pin, 'seal run attempt is missing');
@@ -251,6 +283,11 @@ export function verifyProvenance({
   const branch = run.head_branch;
   const compare = (base, head) =>
     contains(gh(['api', `${api}/compare/${base}...${head}`]));
+  if (
+    (historicalSplit || checkedTooling !== undefined) &&
+    (!requireExactRunHead || !compare(sha, run.head_sha))
+  )
+    fail(E.pin, 'source is not contained in the workflow commit');
   if (!compare(run.head_sha, branch)) {
     fail(E.run, `workflow commit is not on ${branch}`);
   }
@@ -322,7 +359,32 @@ export function verifyProvenance({
       fail(E.artifact, `${name} did not extract cleanly`);
     }
   }
-  const dirs = checkRunBinding(sealedRoot, runId, attempt, branch);
+  // The archived receipt is attested by the old workflow. Require its
+  // original tooling across every family, even after tooling upgrades.
+  if (historicalSplit) {
+    const old = JSON.parse(
+      readFileSync(join(sealedRoot, 'receipt.json'), 'utf8')
+    );
+    checkedTooling = old.run?.toolingSha256;
+    if (
+      typeof checkedTooling !== 'string' ||
+      !/^[a-f0-9]{64}$/u.test(checkedTooling)
+    )
+      fail(E.pin, 'Missing historical tooling hash');
+  }
+  const dirs = checkRunBinding(
+    sealedRoot,
+    runId,
+    attempt,
+    branch,
+    checkedTooling === undefined
+      ? undefined
+      : {
+          sourceSha: sha,
+          workflowSha: run.head_sha,
+          toolingSha256: checkedTooling,
+        }
+  );
   const receipt = verifyReceipt(join(sealedRoot, 'receipt.json'), dirs, sha);
   const listed = Object.keys(receipt.families).sort().join(',');
   if (listed !== Object.keys(dirs).sort().join(',')) {

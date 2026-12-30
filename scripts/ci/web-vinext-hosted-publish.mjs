@@ -1,4 +1,13 @@
+import { readPublishPlan, selectFamilies } from './web-vinext-hosted-plan.mjs';
+import {
+  receiptHash,
+  startPins,
+  assertClaim,
+  finishPin,
+} from './web-vinext-release-pin.mjs';
+export { readPublishPlan, selectFamilies };
 import assert from 'node:assert/strict';
+import { toolingDigest, assertTooling } from './web-vinext-tooling.mjs';
 import {
   appendFileSync,
   mkdirSync,
@@ -8,10 +17,7 @@ import {
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  assertSha,
-  verifySealedFamily,
-} from './web-vinext-sealed-artifact.mjs';
+import { assertSha } from './web-vinext-sealed-artifact.mjs';
 import {
   assertGitHubAncestor,
   readObservedMainHead,
@@ -41,7 +47,6 @@ import {
 } from './web-vinext-hosted-rollback.mjs';
 import {
   checkRestoredWebMounts,
-  sealedPublishBindings,
   webMountPublicationCheck,
 } from './web-mount-publication.mjs';
 import {
@@ -59,24 +64,6 @@ import {
 export { assertLiveAncestor, assertPublishRef, UPLOAD_CONCURRENCY };
 export const ENVIRONMENT = 'web-vinext-production-publish';
 const REPO = 'repos/tutur3u/platform';
-const FAMILY_IDS = new Set(VINEXT_FAMILIES);
-
-export function selectFamilies(input) {
-  const names = String(input ?? '')
-    .split(',')
-    .map((name) => name.trim());
-  assert.ok(
-    names.every((name) => FAMILY_IDS.has(name)),
-    'Provide a nonempty comma-separated allowlist of Vinext families'
-  );
-  assert.equal(
-    new Set(names).size,
-    names.length,
-    'Duplicate family in allowlist'
-  );
-  return names;
-}
-
 export function assertProductionRef(sha, gh = ghCli) {
   assertPublishRef(sha, 'production', gh);
 }
@@ -221,6 +208,7 @@ export function preparePublish({
   directory,
   gh = ghCli,
   verify = verifyProvenance,
+  digest = toolingDigest,
   independent = false,
   env = process.env,
   previousMainHead,
@@ -242,6 +230,7 @@ export function preparePublish({
     sha,
     outDir: directory,
     requireExactRunHead: true,
+    ...(independent && { checkedTooling: digest(env.VINEXT_WORKFLOW_SHA) }),
     gh,
   });
   assert.ok(
@@ -267,6 +256,10 @@ export function preparePublish({
     sha,
     runId,
     mainPushObservedAt,
+    ...(independent && {
+      build: receipt.run,
+      receiptHash: receiptHash(directory),
+    }),
     families: Object.fromEntries(
       selected.map((name) => [name, receipt.families[name].sealSha256])
     ),
@@ -299,6 +292,7 @@ export async function publishFamilies(
     directory,
     receiptPath,
     checkPin,
+    pinWrites,
     runIdentity,
     checkLiveSource,
     checkMounts = async () => {},
@@ -309,6 +303,7 @@ export async function publishFamilies(
     sha: plan.sha,
     sealRunId: plan.runId,
     mainPushObservedAt: plan.mainPushObservedAt,
+    ...(plan.build && { build: plan.build }),
     runIdentity,
     startedAt: now(),
     families: {},
@@ -443,6 +438,7 @@ export async function publishFamilies(
     const writes = states.filter(({ evidence }) => evidence.status !== 'no-op');
     checkPin(liveShas);
     await checkMounts();
+    const pins = await pinWrites?.(writes);
     await boundedOrFail(
       writes,
       async (state) => {
@@ -485,7 +481,7 @@ export async function publishFamilies(
         state.stage,
         atVersion(state.candidate.id)
       );
-      await Promise.all([
+      const [observed] = await Promise.all([
         provider.smoke(state.target, state.before.sha),
         provider.verifyActive(
           state.target,
@@ -495,6 +491,13 @@ export async function publishFamilies(
         ),
       ]);
       state.evidence.verifiedAt = now();
+      if (pins)
+        state.evidence.pin = await finishPin(
+          pins.get(state.before.sha),
+          observed,
+          provider,
+          state
+        );
       status(state, 'live');
     });
     checkPin();
@@ -608,6 +611,13 @@ async function main(mode, env) {
   const token = hostedPublishToken(env);
   admitPublish({ ...options, env, previousMainHead: mainAnchor() });
   const plan = readPublishPlan(options);
+  if (options.independent) {
+    assertTooling(plan.build, env.VINEXT_WORKFLOW_SHA);
+    for (const target of plan.targets) {
+      assert.deepEqual(target.seal.build, plan.build, 'Seal identity changed');
+      assert.equal(target.seal.build.sourceSha, plan.sha);
+    }
+  }
   const directory = join(env.RUNNER_TEMP, 'vinext-publish-work');
   mkdirSync(directory, { mode: 0o700 });
   assert.match(env.GITHUB_RUN_ID ?? '', /^[1-9]\d{0,19}$/u);
@@ -618,6 +628,7 @@ async function main(mode, env) {
   );
   const leftoverSeals = chain.loadLeftoverSeals(plan, options.directory, env);
   const provider = cloudflareProvider({
+    checkClaim: options.independent ? () => assertClaim(env) : undefined,
     token,
     pinBranch,
     acceptLeftovers,
@@ -638,6 +649,9 @@ async function main(mode, env) {
     rollbackGuard: vinextRollbackGuard({ provider, token: env.GH_TOKEN }),
     directory,
     receiptPath: join(env.RUNNER_TEMP, 'vinext-publish-receipt.json'),
+    pinWrites: options.independent
+      ? (writes) => startPins(plan, options.directory, env, writes, provider)
+      : undefined,
     checkPin: (liveShas = []) =>
       assertPublishRef(options.sha, pinBranch, ghCli, {
         liveShas,
@@ -657,44 +671,13 @@ if (
   try {
     await main(mode, process.env);
     console.log(`Vinext ${mode} passed`);
-  } catch {
+  } catch (error) {
+    if (error.message === 'Missing release tooling hash')
+      console.error('Missing release tooling hash. Build a fresh seal.');
     // Provider responses and assertions can contain private settings.
     console.error(
       'Vinext publisher stopped. Consult the scoped, redacted phase receipt.'
     );
     process.exitCode = 1;
   }
-}
-
-export function readPublishPlan({ directory, sha, runId, families }) {
-  const plan = JSON.parse(readFileSync(join(directory, 'plan.json'), 'utf8'));
-  assert.equal(plan.sha, sha, 'Prepared production SHA changed');
-  assert.equal(plan.runId, runId, 'Prepared seal run changed');
-  const selected = selectFamilies(families);
-  assert.deepEqual(
-    Object.keys(plan.families),
-    selected,
-    'Prepared selection changed'
-  );
-  return {
-    ...plan,
-    targets: selected.map((family) => {
-      const dir = join(directory, 'sealed', family);
-      const { seal, sealSha256 } = verifySealedFamily(dir, sha, {
-        expectedFamily: family,
-      });
-      assert.equal(
-        sealSha256,
-        plan.families[family],
-        'Prepared seal digest changed'
-      );
-      return {
-        family,
-        dir,
-        seal,
-        digest: sealSha256,
-        ...sealedPublishBindings(family, dir),
-      };
-    }),
-  };
 }
