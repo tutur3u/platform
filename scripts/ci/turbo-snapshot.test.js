@@ -656,13 +656,13 @@ test('task jobs cannot read unrelated artifacts or retain checkout credentials',
     const fetchJob = jobs['fetch-snapshots'];
     assert.equal(fetchJob.permissions.actions, 'read');
     assert.equal(fetchJob.steps[0].with.ref, 'refs/heads/main');
-    // Type Check has its own switch, so that neither turns on the other.
-    assert.match(
-      fetchJob.if,
-      file === 'type-check.yaml'
-        ? /vars\.TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY != ''/
-        : /vars\.TURBO_SNAPSHOT_PUBLIC_KEY != ''/
-    );
+    // Each has its own switch, so that none turns on another.
+    const switches = {
+      'type-check.yaml': 'TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY',
+      'turbo-unit-tests.yaml': 'TURBO_UNIT_TEST_PUBLIC_KEY',
+    };
+    const name = switches[file] ?? 'TURBO_SNAPSHOT_PUBLIC_KEY';
+    assert.ok(fetchJob.if.includes(`vars.${name} != ''`));
   }
 });
 

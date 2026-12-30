@@ -417,15 +417,6 @@ jobs:
           node-version: 24
           node-package-manager-cache: ${{ runner.environment != 'self-hosted' }}
 
-      - name: Restore Turbo task snapshot
-        if: vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
-        continue-on-error: true
-        timeout-minutes: 3
-        uses: ./.github/actions/setup-turbo-fallback-cache/snapshot
-        with:
-          family: unit-tests-${{ matrix.shard }}
-          phase: restore
-
       - name: Install dependencies
         env:
           BUN_INSTALL_FLAGS: ${{ runner.environment == 'self-hosted' && '--ignore-scripts' || '' }}
@@ -441,18 +432,12 @@ jobs:
         # oversubscribe the runner's CPUs and starve the event loop, which is a
         # common source of flaky "Test timed out in 5000ms" failures in
         # otherwise-fast mocked unit tests during repository-wide test runs.
+        env:
+          UNIT_TEST_REUSE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && vars.UNIT_TEST_REUSE || '' }}
+          UNIT_TEST_PUBLIC_KEY: ${{ vars.TURBO_UNIT_TEST_PUBLIC_KEY }}
         uses: ./.github/actions/run-with-turbo-remote-cache
         with:
           command: node scripts/ci/run-test-shard.js ${{ matrix.shard }} ${{ needs.changes.outputs.test_shard_count }} --coverage
-
-      - name: Save Turbo task snapshot
-        if: vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
-        continue-on-error: true
-        timeout-minutes: 3
-        uses: ./.github/actions/setup-turbo-fallback-cache/snapshot
-        with:
-          family: unit-tests-${{ matrix.shard }}
-          phase: save
 
       - name: Preserve complete workspace coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -463,6 +448,17 @@ jobs:
             packages/*/coverage/**
           if-no-files-found: error
           retention-days: 2
+
+      - name: Keep the outcome of reusable unit tests
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && (vars.UNIT_TEST_REUSE == 'compare' || vars.UNIT_TEST_REUSE == 'reuse') }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-test-evidence-${{ matrix.shard }}
+          path: .turbo/unit-tests/evidence.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 1
 
   # Pull request variant: eligible for the PR runner pool, so it must never name a
   # secret (a guarded reference is still shipped to the runner). It shares the
@@ -541,14 +537,14 @@ jobs:
           node-version: 24
           node-package-manager-cache: ${{ runner.environment != 'self-hosted' }}
 
-      - name: Restore Turbo task snapshot
-        if: vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
+      - name: Take over the signed results of main
+        if: github.event_name == 'pull_request' && github.run_attempt == 1 && (vars.UNIT_TEST_REUSE == 'compare' || vars.UNIT_TEST_REUSE == 'reuse')
         continue-on-error: true
-        timeout-minutes: 3
-        uses: ./.github/actions/setup-turbo-fallback-cache/snapshot
+        timeout-minutes: 2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          family: unit-tests-${{ matrix.shard }}
-          phase: restore
+          name: unit-test-baseline
+          path: .turbo/unit-tests
 
       - name: Install dependencies
         env:
@@ -565,18 +561,12 @@ jobs:
         # oversubscribe the runner's CPUs and starve the event loop, which is a
         # common source of flaky "Test timed out in 5000ms" failures in
         # otherwise-fast mocked unit tests during repository-wide test runs.
+        env:
+          UNIT_TEST_REUSE: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 && vars.UNIT_TEST_REUSE || '' }}
+          UNIT_TEST_PUBLIC_KEY: ${{ vars.TURBO_UNIT_TEST_PUBLIC_KEY }}
         uses: ./.github/actions/run-with-turbo-remote-cache
         with:
           command: node scripts/ci/run-test-shard.js ${{ matrix.shard }} ${{ needs.changes.outputs.test_shard_count }} --coverage
-
-      - name: Save Turbo task snapshot
-        if: vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
-        continue-on-error: true
-        timeout-minutes: 3
-        uses: ./.github/actions/setup-turbo-fallback-cache/snapshot
-        with:
-          family: unit-tests-${{ matrix.shard }}
-          phase: save
 
       - name: Preserve complete workspace coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -587,6 +577,17 @@ jobs:
             packages/*/coverage/**
           if-no-files-found: error
           retention-days: 2
+
+      - name: Keep the outcome of reusable unit tests
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.run_attempt == 1 && (vars.UNIT_TEST_REUSE == 'compare' || vars.UNIT_TEST_REUSE == 'reuse') }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-test-evidence-${{ matrix.shard }}
+          path: .turbo/unit-tests/evidence.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
 
   coverage-upload:
     needs: [changes, coverage-check-ci, test-shards, test-shards-pr]
@@ -690,28 +691,135 @@ jobs:
             exit 1
           fi
 
-  publish-snapshots:
-    needs: test-shards
+  # Reuse of unit test results (scripts/ci/unit-test-*.js). Off unless the
+  # variable UNIT_TEST_REUSE is `compare` or `reuse` and the public key is set.
+  # Main never takes a result. Queue, landing and release runs do not take part.
+  record-unit-tests:
+    name: Record reusable unit tests
+    needs: [changes, check-ci]
     if: >-
-      (github.event_name != 'merge_group' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' &&
+      ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && needs.changes.outputs.code == 'true' &&
+      needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true' &&
+      github.event_name != 'merge_group' &&
+      github.repository == 'tutur3u/platform' &&
       github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' &&
-      github.run_attempt == 1 && vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != '' &&
-      needs.test-shards.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+      github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      vars.TURBO_UNIT_TEST_PUBLIC_KEY != '' && (vars.UNIT_TEST_REUSE == 'compare' || vars.UNIT_TEST_REUSE == 'reuse')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bun-with-retry
+        with:
+          bun-version: 1.5.0
+          cache-enabled: 'false'
+          node-version: 24
+      - name: Install strace
+        run: command -v strace || (sudo apt-get update && sudo apt-get install -y --no-install-recommends strace)
+      - name: Install dependencies
+        run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+      - name: Build workspace setup
+        uses: ./.github/actions/run-with-turbo-remote-cache
+        with:
+          command: bun turbo:local run build --concurrency=4 --filter=@tuturuuu/types --filter=@tuturuuu/supabase --filter=@tuturuuu/masonry --filter=@tuturuuu/internal-api --filter=tuturuuu
+      - name: Repeat the allowed tasks under strace
+        timeout-minutes: 18
+        run: node scripts/ci/unit-test-record.js
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-test-candidate
+          path: .turbo/unit-tests/candidate.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 1
+
+  # Also after failed tests: a failure may show that a stored result is wrong.
+  watch-unit-tests:
+    name: Watch reusable unit tests
+    needs: [changes, test-shards, record-unit-tests]
+    if: >-
+      (!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) &&
+      github.event_name != 'merge_group' &&
+      github.repository == 'tutur3u/platform' &&
+      github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      vars.TURBO_UNIT_TEST_PUBLIC_KEY != '' && (vars.UNIT_TEST_REUSE == 'compare' || vars.UNIT_TEST_REUSE == 'reuse')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      verdict: ${{ steps.verdict.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /scripts/ci/unit-test-*.js
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          pattern: unit-test-evidence-*
+          path: .turbo/unit-tests/evidence
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: unit-test-candidate
+          path: .turbo/unit-tests
+      - id: watch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHARDS: ${{ needs.changes.outputs.test_shard_count }}
+          UNIT_TEST_PUBLIC_KEY: ${{ vars.TURBO_UNIT_TEST_PUBLIC_KEY }}
+        run: node scripts/ci/unit-test-watch.js
+      # Every pull request reads nothing while this artifact exists. A person
+      # deletes it after the cause is fixed.
+      - name: Stop reuse
+        if: steps.watch.outputs.stop == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-test-stop
+          path: .turbo/unit-tests/verdict.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 90
+      - id: verdict
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-test-verdict
+          path: .turbo/unit-tests/verdict.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  publish-snapshots:
+    needs: watch-unit-tests
+    if: >-
+      (!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) &&
+      github.event_name != 'merge_group' &&
+      github.repository == 'tutur3u/platform' &&
+      github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      vars.TURBO_UNIT_TEST_PUBLIC_KEY != '' && (vars.UNIT_TEST_REUSE == 'compare' || vars.UNIT_TEST_REUSE == 'reuse') &&
+      needs.watch-unit-tests.outputs.verdict != '') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     runs-on: ubuntu-latest
     environment: turbo-cache-main
     permissions:
       contents: read
     timeout-minutes: 5
     continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3]
-    env:
-      SNAPSHOT_FAMILY: unit-tests-${{ matrix.shard }}
-      SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -719,78 +827,75 @@ jobs:
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
-            /scripts/ci/turbo-snapshot.js
-            /scripts/ci/turbo-snapshot-archive.js
-            /scripts/ci/turbo-snapshot-transfer.js
+            /scripts/ci/unit-test-publish.js
+            /scripts/ci/unit-test-store.js
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Download this run's candidate
-        id: candidate
-        continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: turbo-candidate-unit-tests-${{ matrix.shard }}-${{ github.run_attempt }}
-          path: .turbo/candidate-unit-tests-${{ matrix.shard }}
-      - name: Sign complete tasks
-        if: steps.candidate.outcome == 'success'
+          name: unit-test-verdict
+          path: .turbo/unit-tests
+      - name: Sign the verdict of the watcher
         id: signed
         env:
-          SNAPSHOT_PHASE: publish
           SNAPSHOT_SIGNING_KEY: ${{ github.event_name != 'merge_group' && secrets.TURBO_SNAPSHOT_SIGNING_KEY || '' }}
-        run: node scripts/ci/turbo-snapshot.js
-      - name: Save verified baseline for GitHub runners
-        if: >-
-          github.ref == 'refs/heads/main' &&
-          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-          steps.signed.outputs.ready == 'true'
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          UNIT_TEST_PUBLIC_KEY: ${{ vars.TURBO_UNIT_TEST_PUBLIC_KEY }}
+        run: node scripts/ci/unit-test-publish.js
+      # The index comes first: results that the watcher cannot find must not
+      # reach a pull request.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: turbo-snapshot-unit-tests-${{ matrix.shard }}
-          path: .turbo/snapshot-main/snapshot.json
-          retention-days: 3
+          name: unit-test-index
+          path: .turbo/unit-tests/index.json
           include-hidden-files: true
           if-no-files-found: error
+          retention-days: 2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-test-results
+          path: .turbo/unit-tests/results.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 2
 
   fetch-snapshots:
     needs: changes
     if: >-
-      (needs.changes.outputs.code == 'true' && vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != '' &&
-      github.repository == 'tutur3u/platform' &&
-      (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+      ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && needs.changes.outputs.code == 'true' &&
+      github.event_name == 'pull_request' && github.run_attempt == 1 &&
+      github.repository == 'tutur3u/platform' && github.event.pull_request.head.repo.full_name == github.repository &&
+      vars.TURBO_UNIT_TEST_PUBLIC_KEY != '' && (vars.UNIT_TEST_REUSE == 'compare' || vars.UNIT_TEST_REUSE == 'reuse')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     permissions:
       contents: read
       actions: read
     runs-on: ubuntu-latest
     continue-on-error: true
-    timeout-minutes: 5
-    strategy:
-      fail-fast: false
-      matrix:
-        family: [unit-tests-0, unit-tests-1, unit-tests-2, unit-tests-3]
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/heads/main
           persist-credentials: false
           sparse-checkout-cone-mode: false
-          sparse-checkout: /scripts/ci/turbo-snapshot*.js
+          sparse-checkout: |
+            /scripts/ci/unit-test-*.js
+            /scripts/ci/turbo-snapshot.js
+            /scripts/ci/turbo-snapshot-archive.js
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Retrieve signed main baseline
+      - name: Retrieve the signed results of main
         env:
           GH_TOKEN: ${{ github.token }}
-          SNAPSHOT_FAMILY: ${{ matrix.family }}
-          SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
-        run: node scripts/ci/turbo-snapshot-artifact.js
+          UNIT_TEST_PUBLIC_KEY: ${{ vars.TURBO_UNIT_TEST_PUBLIC_KEY }}
+        run: node scripts/ci/unit-test-fetch.js
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: turbo-baseline-${{ matrix.family }}-${{ github.run_attempt }}
-          path: .turbo/snapshot-main/snapshot.json
+          name: unit-test-baseline
+          path: .turbo/unit-tests/results.json
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: ignore

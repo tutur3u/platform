@@ -1,0 +1,116 @@
+// Runs after every first attempt of the Test workflow on main, also a failed
+// one. If a task failed although a signed result says that the same digest
+// passed, reuse stops. This job holds no secret. The signing job only signs
+// what is written here.
+const fs = require('node:fs');
+const path = require('node:path');
+const { client } = require('./unit-test-github');
+const { lifetimeMs, open } = require('./unit-test-store');
+const { work } = require('./unit-test-tasks');
+
+const indexName = 'unit-test-index';
+
+// Joins the evidence of all shards. Each task belongs to exactly one shard.
+function joinEvidence(list) {
+  const all = new Map();
+  for (const { role, results } of list) {
+    if (role !== 'main') throw new Error('Evidence is not from main');
+    for (const [dir, { digest, code }] of Object.entries(results)) {
+      if (all.has(dir)) throw new Error('Two results for ' + dir);
+      all.set(dir, { digest, code });
+    }
+  }
+  return all;
+}
+
+// Looks for unexpired signed results that a failure on main contradicts.
+async function contradictions({ failed, github, publicKey, now }) {
+  if (!failed.length) return [];
+  const { own, all, complete } = await github.mainArtifacts(indexName);
+  const age = (item) => now - Date.parse(item.created_at);
+  if (!complete && !all.some((item) => age(item) > lifetimeMs))
+    throw new Error('Not all signed results can be listed');
+  const found = [];
+  for (const item of own) {
+    // An index is uploaded shortly after it is signed.
+    if (age(item) > lifetimeMs) continue;
+    let content;
+    try {
+      content = open(await github.download(item, 'index.json'), publicKey, now);
+    } catch (error) {
+      if (error.message === 'Expired or invalid results') continue;
+      throw error;
+    }
+    for (const { dir, digest } of failed)
+      if (content.results[dir]?.digest === digest)
+        found.push(`${dir} passed in run ${content.run} with ${digest}`);
+  }
+  return found;
+}
+
+async function watch({ evidence, candidate, github, publicKey, now }) {
+  const all = joinEvidence(evidence);
+  for (const [dir, { code }] of all)
+    if (!Number.isInteger(code)) throw new Error('No result for ' + dir);
+  const failed = [...all]
+    .filter(([, { code }]) => code !== 0)
+    .map(([dir, { digest }]) => ({ dir, digest }));
+  const wrong = await contradictions({ failed, github, publicKey, now });
+  if (wrong.length)
+    return { good: false, stop: true, reason: wrong.join('; '), results: {} };
+  // A result needs both runs of this commit: fresh in a shard and recorded.
+  const results = {};
+  for (const [dir, result] of Object.entries(candidate?.results ?? {})) {
+    const seen = all.get(dir);
+    if (seen?.code === 0 && seen.digest === result.digest)
+      results[dir] = result;
+  }
+  return { good: true, stop: false, reason: '', results };
+}
+
+function readJson(file) {
+  return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+
+async function main(env) {
+  let verdict;
+  try {
+    const folder = path.join(work, 'evidence');
+    const evidence = fs
+      .readdirSync(folder)
+      .map((name) => readJson(path.join(folder, name, 'evidence.json')));
+    if (evidence.length !== Number(env.SHARDS))
+      throw new Error('Evidence of some shards is missing');
+    const offered = path.join(work, 'candidate.json');
+    verdict = await watch({
+      evidence,
+      candidate: fs.existsSync(offered) ? readJson(offered) : undefined,
+      github: client(env.GH_TOKEN),
+      publicKey: env.UNIT_TEST_PUBLIC_KEY,
+      now: Date.now(),
+    });
+  } catch (error) {
+    verdict = { good: false, stop: false, reason: error.message, results: {} };
+  }
+  const names = Object.keys(verdict.results).join(', ') || 'none';
+  const line = verdict.good
+    ? 'Unit test watcher: good. To be signed: ' + names
+    : 'Unit test watcher: no reuse. ' + verdict.reason;
+  console.log(line);
+  if (!verdict.good)
+    console.log('::warning title=Unit test results are not reused::' + line);
+  fs.appendFileSync(env.GITHUB_STEP_SUMMARY, line + '\n');
+  fs.appendFileSync(env.GITHUB_OUTPUT, 'stop=' + verdict.stop + '\n');
+  fs.mkdirSync(work, { recursive: true });
+  fs.writeFileSync(path.join(work, 'verdict.json'), JSON.stringify(verdict), {
+    flag: 'wx',
+  });
+}
+
+module.exports = { watch, joinEvidence };
+
+if (require.main === module)
+  main(process.env).catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });

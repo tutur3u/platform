@@ -72,7 +72,8 @@ are why live control writes are removed.
 
 ## Trust model
 
-Type Check and each unit test shard can publish a separate signed baseline.
+Type Check can publish a signed baseline. Unit tests store results in another
+form, described in [Unit test reuse](#unit-test-reuse).
 An isolated GitHub-hosted job on the first attempt of a trusted main run
 accepts only the current run's successful candidate. It signs an index of
 SHA-256 digests with Ed25519 in the protected `turbo-cache-main` environment.
@@ -94,11 +95,11 @@ cache directories using Python 3 and renameat2. If unavailable, the existing
 cache remains in place. Only a separate job running main's download helper has `actions: read` for
 snapshot retrieval. Task jobs consume a same-run bundle and verify it again.
 Type Check
-reads its public key from `TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY`, unit tests and
-app builds from `TURBO_SNAPSHOT_PUBLIC_KEY`. Without its variable a family runs
+reads its public key from `TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY`, app builds
+from `TURBO_SNAPSHOT_PUBLIC_KEY`. Without its variable a family runs
 uncached; it never restores an unsigned archive. The workflow passes the key to
 the snapshot action as `public-key`, because GitHub gives composite actions no
-`vars` context. The unit test jobs pass no key, so they store and restore nothing.
+`vars` context.
 
 A same-repository pull request can read the signed baseline and add up to
 16 MiB of its own results within its pull request ref. Main archives hold up
@@ -142,6 +143,42 @@ The merge queue keeps the identical tree rule. Release and production builds
 read no snapshots. Clearing `TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY` turns
 off saving, signing and reading for Type Check alone. `scripts/ci/turbo-snapshot-strict.test.js` covers these
 rules.
+
+### Unit test reuse
+
+A test can open any file, start programs and use the network, so its source
+does not show what it depends on. A unit test result is therefore stored only
+with a recording of the same run. The code is in `scripts/ci/unit-test-*.js`.
+
+- `unit-test-inputs.js` holds the short list of workspaces that may be reused,
+  and those that never may. The digest covers the workspace, all its internal
+  dependencies, a fixed list of files outside workspaces, the names in the root,
+  `apps` and `packages`, the command, Node, Bun and the runner image.
+- On main, every shard runs its allowed tasks itself, in a fixed environment.
+  A second job repeats them under `strace`. A result is offered only if every
+  file read, listed, checked or missing is part of the digest, and the task
+  used no network, no `.git` and changed no tracked file. A package that starts
+  to read something else drops out by itself. The job log names the reason.
+- A watcher runs after every first attempt on main, also a failed one. It lets
+  a result be signed only if shard and recording passed with the same digest. If
+  a task failed although an unexpired signed result has its digest, it uploads
+  the artifact `unit-test-stop`.
+- Results are signed in the `turbo-cache-main` environment and expire after 24
+  hours. Pull requests read the newest one only if it belongs to the newest
+  finished Test run on main and its watcher reported no problem. The log and the
+  summary name the run and commit. Everything else means that the tests run.
+- Main, the merge queue, `land/**`, releases, forks and second attempts never
+  take a stored result.
+
+The repository variable `UNIT_TEST_REUSE` selects the mode, and
+`TURBO_UNIT_TEST_PUBLIC_KEY` holds the public key. Unset, nothing is recorded,
+stored or read. With `compare`, pull requests still run every test and report
+which results would have been reused and whether one was wrong. With `reuse`,
+they skip those tasks and put back the coverage files.
+
+To switch off, delete `UNIT_TEST_REUSE`. After a stop, find the cause, take the
+workspace off the list or fix its test, and then delete the `unit-test-stop`
+artifacts. GitHub removes them after 90 days, so do not leave one unattended.
 
 ## Configuration names
 
