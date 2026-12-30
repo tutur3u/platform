@@ -263,6 +263,25 @@ test('reads damaged lists and names what is no text', () => {
   ]);
 });
 
+test.each(['blockquote', 'bulletList', 'tableRow'])(
+  'reads a description only down to a fixed depth (%s)',
+  (type) => {
+    const nested = (levels: number) => {
+      const item = type === 'bulletList' ? '{"content":[' : '';
+      const open = `{"type":"${type}","content":[${item}`;
+      const close = item ? ']}]}' : ']}';
+      const word =
+        '{"type":"paragraph","content":[{"type":"text","text":"Deep"}]}';
+      const content = open.repeat(levels) + word + close.repeat(levels);
+      return `{"type":"doc","content":[${content}]}`;
+    };
+    expect(readableDescription(nested(20), media)).toContain('Deep');
+    const cut = readableDescription(nested(2000), media);
+    expect(cut).toContain('…');
+    expect(cut).not.toContain('Deep');
+  }
+);
+
 test.each([
   [null, ''],
   [' plain ', 'plain'],

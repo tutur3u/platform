@@ -33,7 +33,17 @@ function words(part: TipTapNode, names: StandIns): string {
   return typeof part.text === 'string' ? part.text : '';
 }
 
-function lines(node: TipTapNode, names: StandIns, depth = 0): string[] {
+/** Far more levels than any description needs. */
+const MAX_LEVELS = 100;
+
+/** `depth` counts the lists around a node, and `level` everything around it. */
+function lines(
+  node: TipTapNode,
+  names: StandIns,
+  depth = 0,
+  level = 0
+): string[] {
+  if (level > MAX_LEVELS) return ['…'];
   const media = mediaName(node, names);
   if (media !== null) return [media];
   const parts = partsOf(node);
@@ -52,15 +62,24 @@ function lines(node: TipTapNode, names: StandIns, depth = 0): string[] {
                 : '[ ] '
               : '• ';
         const [first = '', ...rest] = partsOf(item).flatMap((part) =>
-          lines(part, names, String(part.type).endsWith('List') ? depth + 1 : 0)
+          lines(
+            part,
+            names,
+            String(part.type).endsWith('List') ? depth + 1 : 0,
+            level + 1
+          )
         );
         return [indent + mark + first, ...rest];
       });
     case 'tableRow':
-      return [parts.map((cell) => lines(cell, names).join(' ')).join(' | ')];
+      return [
+        parts
+          .map((cell) => lines(cell, names, 0, level + 1).join(' '))
+          .join(' | '),
+      ];
   }
   if (parts.length > 0 && !parts.some(isInline)) {
-    return parts.flatMap((part) => lines(part, names, depth));
+    return parts.flatMap((part) => lines(part, names, depth, level + 1));
   }
   let text = '';
   let afterMedia = false;
