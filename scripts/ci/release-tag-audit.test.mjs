@@ -11,6 +11,8 @@ import {
   CREATION_RULESET_ID,
   EXPECTED_DEPLOY_KEY_ID,
   IMMUTABLE_RULESET_ID,
+  MAIN_PULL_REQUEST_RULESET_ID,
+  MAIN_QUEUE_RULESET_ID,
   MAIN_UPDATE_RULESET_ID,
   sshKeyFingerprint,
 } from './release-tag-audit.mjs';
@@ -106,7 +108,7 @@ test('auditDeployKeys enforces exact single pinned key id and fingerprint', () =
   assert.ok(wrongFp.some((f) => f.code === 'UNEXPECTED_DEPLOY_KEY'));
 });
 
-test('auditRulesets enforces zero bypass on 29675810 and only the tag creation and main update exceptions', () => {
+test('auditRulesets enforces zero bypass on 29675810 and only the tag creation and landing key exceptions', () => {
   const healthy = [
     {
       id: IMMUTABLE_RULESET_ID,
@@ -140,16 +142,11 @@ test('auditRulesets enforces zero bypass on 29675810 and only the tag creation a
     {
       id: MAIN_UPDATE_RULESET_ID,
       target: 'branch',
-      enforcement: 'active',
+      enforcement: 'disabled',
       conditions: { ref_name: { include: ['refs/heads/main'], exclude: [] } },
       rules: [{ type: 'update' }],
       bypass_actors: [
-        { actor_type: 'DeployKey', actor_id: null, bypass_mode: 'always' },
-        {
-          actor_type: 'RepositoryRole',
-          actor_id: 5,
-          bypass_mode: 'pull_request',
-        },
+        { actor_type: 'User', actor_id: 81307469, bypass_mode: 'always' },
       ],
     },
     {
@@ -192,8 +189,78 @@ test('auditRulesets enforces zero bypass on 29675810 and only the tag creation a
       rules: [{ type: 'deletion' }, { type: 'non_fast_forward' }],
     }
   );
+  const landingKey = [
+    { actor_id: null, actor_type: 'DeployKey', bypass_mode: 'always' },
+  ];
+  healthy.push(
+    {
+      ...scope,
+      id: MAIN_QUEUE_RULESET_ID,
+      bypass_actors: landingKey,
+      rules: [
+        {
+          type: 'merge_queue',
+          parameters: {
+            check_response_timeout_minutes: 120,
+            grouping_strategy: 'ALLGREEN',
+            max_entries_to_build: 3,
+            max_entries_to_merge: 1,
+            merge_method: 'SQUASH',
+            min_entries_to_merge: 1,
+            min_entries_to_merge_wait_minutes: 2,
+          },
+        },
+        healthy.find((r) => r.id === 30776337).rules[0],
+      ],
+    },
+    {
+      ...scope,
+      id: MAIN_PULL_REQUEST_RULESET_ID,
+      bypass_actors: landingKey,
+      rules: [
+        {
+          type: 'pull_request',
+          parameters: {
+            allowed_merge_methods: ['squash'],
+            dismiss_stale_reviews_on_push: false,
+            dismissal_restriction: { allowed_actors: [], enabled: false },
+            require_code_owner_review: false,
+            require_extra_approval_for_unattributed_changes: true,
+            require_last_push_approval: false,
+            required_approving_review_count: 0,
+            required_review_thread_resolution: false,
+            required_reviewers: [],
+          },
+        },
+      ],
+    }
+  );
   assert.deepEqual(auditRulesets(healthy), []);
-  for (const id of [30776337, 29296243]) {
+  for (const id of [MAIN_QUEUE_RULESET_ID, MAIN_PULL_REQUEST_RULESET_ID]) {
+    for (const bypass_actors of [
+      [],
+      [{ ...landingKey[0], bypass_mode: 'exempt' }],
+      [{ ...landingKey[0], actor_id: 174847103 }],
+      [
+        ...landingKey,
+        { actor_id: 5, actor_type: 'RepositoryRole', bypass_mode: 'always' },
+      ],
+    ]) {
+      assert(
+        auditRulesets(
+          healthy.map((r) => (r.id === id ? { ...r, bypass_actors } : r))
+        ).some(
+          (f) => f.rulesetId === id && f.code === 'MAIN_PROTECTION_DRIFT'
+        )
+      );
+    }
+  }
+  for (const id of [
+    30776337,
+    29296243,
+    MAIN_QUEUE_RULESET_ID,
+    MAIN_PULL_REQUEST_RULESET_ID,
+  ]) {
     const without = healthy.filter((r) => r.id !== id);
     const rule = healthy.find((r) => r.id === id);
     for (const change of [
@@ -211,51 +278,43 @@ test('auditRulesets enforces zero bypass on 29675810 and only the tag creation a
       );
     }
   }
-  for (const i of [1, 2]) {
-    const rule = healthy[i];
-    for (const change of [
-      { target: 'other' },
-      { enforcement: 'disabled' },
-      {
-        conditions: {
-          ref_name: {
-            ...rule.conditions.ref_name,
-            exclude: ['~DEFAULT_BRANCH'],
-          },
+  const creation = healthy[1];
+  for (const change of [
+    { target: 'other' },
+    { enforcement: 'disabled' },
+    {
+      conditions: {
+        ref_name: {
+          ...creation.conditions.ref_name,
+          exclude: ['~DEFAULT_BRANCH'],
         },
       },
-      {
-        bypass_actors: rule.bypass_actors.map((a) => ({
-          ...a,
-          bypass_mode: 'exempt',
-        })),
-      },
-    ]) {
-      assert(
-        auditRulesets(
-          healthy.map((v, j) => (i === j ? { ...v, ...change } : v))
-        ).some((f) => f.rulesetId === rule.id)
-      );
-    }
-  }
-  const main = healthy[2];
-  for (const change of [
-    { enforcement: 'disabled' },
-    { rules: [] },
-    { conditions: { ref_name: { include: ['~ALL'], exclude: [] } } },
+    },
     {
-      bypass_actors: [
-        main.bypass_actors[0],
-        { ...main.bypass_actors[1], bypass_mode: 'always' },
-      ],
+      bypass_actors: creation.bypass_actors.map((a) => ({
+        ...a,
+        bypass_mode: 'exempt',
+      })),
     },
   ]) {
     assert(
-      auditRulesets([...healthy.slice(0, 2), { ...main, ...change }]).some(
-        (f) => f.code === 'MAIN_UPDATE_RULESET_DRIFT'
-      )
+      auditRulesets(
+        healthy.map((r) => (r === creation ? { ...r, ...change } : r))
+      ).some((f) => f.rulesetId === creation.id)
     );
   }
+  // The unused update rule may be off or gone, never on.
+  for (const enforcement of ['active', 'evaluate', undefined]) {
+    assert(
+      auditRulesets(
+        healthy.map((r, j) => (j === 2 ? { ...r, enforcement } : r))
+      ).some((f) => f.code === 'MAIN_UPDATE_RULESET_DRIFT')
+    );
+  }
+  assert.deepEqual(
+    auditRulesets(healthy.filter((r) => r.id !== MAIN_UPDATE_RULESET_ID)),
+    []
+  );
 
   // Emptied conditions or missing rules fail closed.
   const scopeDrift = auditRulesets([

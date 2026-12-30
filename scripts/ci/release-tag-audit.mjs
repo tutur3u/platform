@@ -12,6 +12,8 @@ export const EXPECTED_DEPLOY_KEY_FINGERPRINT =
   'SHA256:EgxDApMgLyEFgqtSc8A8i+29sD67nFJMo1cW1+L757A';
 export const IMMUTABLE_RULESET_ID = 29675810;
 export const MAIN_UPDATE_RULESET_ID = 29296247;
+export const MAIN_QUEUE_RULESET_ID = 30668872;
+export const MAIN_PULL_REQUEST_RULESET_ID = 30642562;
 export const CREATION_RULESET_ID = 29675811;
 
 const SHA = /^[a-f0-9]{40}$/u;
@@ -119,26 +121,66 @@ export function auditRulesets(rulesets) {
   }
   const byId = new Map(rulesets.map((r) => [r?.id, r]));
 
+  const verdicts = {
+    type: 'required_status_checks',
+    parameters: {
+      do_not_enforce_on_create: true,
+      strict_required_status_checks_policy: false,
+      required_status_checks: ['Test', 'Types'].map((label) => ({
+        context: 'Queue verdict: ' + label,
+        integration_id: 15368,
+      })),
+    },
+  };
+  // Only the landing key may pass the queue and pull request rules. The
+  // verdicts and the ref integrity rule bind every writer, the key included.
+  const landingKey = [
+    { actor_id: null, actor_type: 'DeployKey', bypass_mode: 'always' },
+  ];
   const protections = [
+    [30776337, [verdicts], []],
+    [29296243, [{ type: 'deletion' }, { type: 'non_fast_forward' }], []],
     [
-      30776337,
+      MAIN_QUEUE_RULESET_ID,
       [
         {
-          type: 'required_status_checks',
+          type: 'merge_queue',
           parameters: {
-            do_not_enforce_on_create: true,
-            strict_required_status_checks_policy: false,
-            required_status_checks: ['Test', 'Types'].map((label) => ({
-              context: 'Queue verdict: ' + label,
-              integration_id: 15368,
-            })),
+            check_response_timeout_minutes: 120,
+            grouping_strategy: 'ALLGREEN',
+            max_entries_to_build: 3,
+            max_entries_to_merge: 1,
+            merge_method: 'SQUASH',
+            min_entries_to_merge: 1,
+            min_entries_to_merge_wait_minutes: 2,
+          },
+        },
+        verdicts,
+      ],
+      landingKey,
+    ],
+    [
+      MAIN_PULL_REQUEST_RULESET_ID,
+      [
+        {
+          type: 'pull_request',
+          parameters: {
+            allowed_merge_methods: ['squash'],
+            dismiss_stale_reviews_on_push: false,
+            dismissal_restriction: { allowed_actors: [], enabled: false },
+            require_code_owner_review: false,
+            require_extra_approval_for_unattributed_changes: true,
+            require_last_push_approval: false,
+            required_approving_review_count: 0,
+            required_review_thread_resolution: false,
+            required_reviewers: [],
           },
         },
       ],
+      landingKey,
     ],
-    [29296243, [{ type: 'deletion' }, { type: 'non_fast_forward' }]],
   ];
-  for (const [id, rules] of protections) {
+  for (const [id, rules, bypass] of protections) {
     const rule = byId.get(id);
     if (
       rule?.target !== 'branch' ||
@@ -146,7 +188,7 @@ export function auditRulesets(rulesets) {
       !isDeepStrictEqual(rule.conditions, {
         ref_name: { include: ['refs/heads/main'], exclude: [] },
       }) ||
-      !isDeepStrictEqual(rule.bypass_actors, []) ||
+      !isDeepStrictEqual(rule.bypass_actors, bypass) ||
       !isDeepStrictEqual(rule.rules, rules)
     )
       findings.push({ code: 'MAIN_PROTECTION_DRIFT', rulesetId: id });
@@ -276,35 +318,9 @@ export function auditRulesets(rulesets) {
     }
   }
 
-  const main = byId.get(MAIN_UPDATE_RULESET_ID);
-  const scope = main?.conditions?.ref_name;
-  const actors = main?.bypass_actors;
-  if (
-    main?.target !== 'branch' ||
-    main.enforcement !== 'active' ||
-    !Array.isArray(scope?.include) ||
-    scope.include.length !== 1 ||
-    scope.include[0] !== 'refs/heads/main' ||
-    !Array.isArray(scope.exclude) ||
-    scope.exclude.length ||
-    !Array.isArray(main.rules) ||
-    main.rules.length !== 1 ||
-    main.rules[0]?.type !== 'update' ||
-    !Array.isArray(actors) ||
-    actors.length !== 2 ||
-    !actors.some(
-      (a) =>
-        a?.actor_type === 'DeployKey' &&
-        a.actor_id === null &&
-        a.bypass_mode === 'always'
-    ) ||
-    !actors.some(
-      (a) =>
-        a?.actor_type === 'RepositoryRole' &&
-        a.actor_id === 5 &&
-        a.bypass_mode === 'pull_request'
-    )
-  ) {
+  // An active update rule would also let admins merge around the queue.
+  const update = byId.get(MAIN_UPDATE_RULESET_ID);
+  if (update && update.enforcement !== 'disabled') {
     findings.push({
       code: 'MAIN_UPDATE_RULESET_DRIFT',
       rulesetId: MAIN_UPDATE_RULESET_ID,
@@ -312,8 +328,14 @@ export function auditRulesets(rulesets) {
   }
 
   for (const ruleset of rulesets) {
-    if (ruleset?.id === MAIN_UPDATE_RULESET_ID) continue;
-    if (ruleset?.id === CREATION_RULESET_ID) continue;
+    if (
+      [
+        CREATION_RULESET_ID,
+        MAIN_QUEUE_RULESET_ID,
+        MAIN_PULL_REQUEST_RULESET_ID,
+      ].includes(ruleset?.id)
+    )
+      continue;
     const actors = Array.isArray(ruleset?.bypass_actors)
       ? ruleset.bypass_actors
       : [];
