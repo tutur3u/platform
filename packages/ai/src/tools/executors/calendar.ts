@@ -1,4 +1,8 @@
 import type { TablesUpdate } from '@tuturuuu/types';
+import {
+  createShownEventsFilter,
+  readShownEvents,
+} from '@tuturuuu/utils/calendar-shown-events';
 import dayjs from 'dayjs';
 import timezone from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
@@ -13,9 +17,40 @@ import {
   isWorkspaceEncryptionUnavailableError,
   resolveWorkspaceKeyForTools,
 } from './helpers/encryption';
+import { resolveToolAdminClient } from './helpers/tool-admin-client';
 
 const ENCRYPTED_EVENTS_WITHHELD_NOTICE =
   'Some events are encrypted and encryption is unavailable on this server right now, so their title, description and location are withheld.';
+
+const EVENT_NOT_READ_MESSAGE =
+  'The event could not be read. No event changes were saved.';
+
+/** The refusal when the workspace has or shows no such event, else null. */
+async function refuseUnlessShown(
+  eventId: string,
+  workspaceId: string,
+  ctx: MiraToolContext
+) {
+  const { data: event, error } = await ctx.supabase
+    .from('workspace_calendar_events')
+    .select(
+      'id, provider, external_calendar_id, google_calendar_id, scheduling_metadata'
+    )
+    .eq('id', eventId)
+    .eq('ws_id', workspaceId)
+    .maybeSingle();
+  if (error) return { error: EVENT_NOT_READ_MESSAGE };
+  try {
+    const filterShown = createShownEventsFilter(
+      () => resolveToolAdminClient(ctx),
+      workspaceId
+    );
+    const shown = await filterShown(event ? [event] : []);
+    return shown.length ? null : { error: 'Event not found' };
+  } catch {
+    return { error: EVENT_NOT_READ_MESSAGE };
+  }
+}
 
 /** Encrypt event fields, or return a tool error when encryption is unavailable. */
 async function encryptOrRefuse(
@@ -65,16 +100,22 @@ export async function executeGetUpcomingEvents(
     rangeEnd = rangeStart.add(days, 'day').endOf('day');
   }
 
-  const { data: events, error } = await ctx.supabase
-    .from('workspace_calendar_events')
-    .select(
-      'id, title, description, start_at, end_at, location, is_encrypted, locked'
-    )
-    .eq('ws_id', workspaceId)
-    .gte('start_at', rangeStart.toISOString())
-    .lte('start_at', rangeEnd.toISOString())
-    .order('start_at', { ascending: true })
-    .limit(50);
+  const { data: events, error } = await readShownEvents(
+    () => resolveToolAdminClient(ctx),
+    { limit: 50, wsId: workspaceId },
+    (from, to) =>
+      ctx.supabase
+        .from('workspace_calendar_events')
+        .select(
+          'id, title, description, start_at, end_at, location, is_encrypted, locked, provider, external_calendar_id, google_calendar_id, scheduling_metadata'
+        )
+        .eq('ws_id', workspaceId)
+        .gte('start_at', rangeStart.toISOString())
+        .lte('start_at', rangeEnd.toISOString())
+        .order('start_at', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, to)
+  );
 
   if (error) return { error: error.message };
   if (!events?.length) return { count: 0, events: [] };
@@ -256,17 +297,8 @@ export async function executeUpdateEvent(
     }
   }
 
-  // Get existing event to check encryption status
-  const { data: existingEvent, error: fetchError } = await ctx.supabase
-    .from('workspace_calendar_events')
-    .select('is_encrypted')
-    .eq('id', eventId)
-    .eq('ws_id', workspaceId)
-    .single();
-
-  if (fetchError || !existingEvent) {
-    return { error: fetchError?.message || 'Event not found' };
-  }
+  const refusal = await refuseUnlessShown(eventId, workspaceId, ctx);
+  if (refusal) return refusal;
 
   const updates: TablesUpdate<'workspace_calendar_events'> = {};
   if (startAt) updates.start_at = startAt;
@@ -317,6 +349,9 @@ export async function executeDeleteEvent(
     return executeCalendarAutomation('delete_event', args, ctx);
   const workspaceId = getWorkspaceContextWorkspaceId(ctx);
   const eventId = args.eventId as string;
+
+  const refusal = await refuseUnlessShown(eventId, workspaceId, ctx);
+  if (refusal) return refusal;
 
   const { error } = await ctx.supabase
     .from('workspace_calendar_events')

@@ -4,6 +4,7 @@ import {
   MEET_CANONICAL_ORIGIN,
   MEET_LEGACY_ORIGIN,
 } from '@tuturuuu/utils/meet-url';
+import { readShownEvent } from '../shown-event';
 import type { InvitationSnapshot } from './snapshot';
 
 export type GuestRow =
@@ -95,13 +96,7 @@ export async function loadInvitationEvent(
   wsId: string,
   eventId: string
 ) {
-  const { data: event, error } = await sbAdmin
-    .from('workspace_calendar_events')
-    .select('*')
-    .eq('id', eventId)
-    .eq('ws_id', wsId)
-    .maybeSingle();
-  if (error) throw error;
+  const event = await readShownEvent(sbAdmin, { eventId, wsId });
   if (!event) throw new InvitationError('Event not found', 404, 'not_found');
   return event;
 }

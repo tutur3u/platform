@@ -26,7 +26,7 @@ export const stored = (
   extra: object = {},
   aal = 'aal1'
 ) => ({
-  access_token: jwt({ sub: 'user-1', exp: expiresAt, aal }),
+  access_token: jwt({ sub: 'user-1', session_id: 's-1', exp: expiresAt, aal }),
   refresh_token: 'refresh-1',
   token_type: 'bearer',
   expires_in: 3600,

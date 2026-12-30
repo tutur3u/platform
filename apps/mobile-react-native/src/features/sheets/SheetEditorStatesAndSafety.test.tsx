@@ -9,6 +9,7 @@ import {
   FULL_ACCESS,
   READ_ONLY_ACCESS,
   makeItem,
+  tapCellTwice,
   wrap,
 } from './sheetEditorTestFixtures';
 
@@ -112,8 +113,7 @@ describe('SheetEditorScreen states and safety', () => {
       );
 
       // Edit via cell editor sheet and confirm (sheet closes, workbook is dirty).
-      await fireEvent.press(screen.getByTestId('sheet-cell-B2'));
-      await fireEvent.press(screen.getByTestId('sheet-cell-B2'));
+      await tapCellTwice(screen, 'B2');
       await fireEvent.changeText(
         screen.getByTestId('sheet-cell-editor-input'),
         '1700'
@@ -208,8 +208,7 @@ describe('SheetEditorScreen states and safety', () => {
     expect(screen.getByTestId('sheet-editor-readonly-badge')).toBeTruthy();
     expect(screen.queryByTestId('sheet-save-button')).toBeNull();
     expect(screen.queryByTestId('sheet-add-tab-button')).toBeNull();
-    await fireEvent.press(screen.getByTestId('sheet-cell-B2'));
-    await fireEvent.press(screen.getByTestId('sheet-cell-B2'));
+    await tapCellTwice(screen, 'B2');
     expect(screen.queryByTestId('sheet-cell-editor-sheet')).toBeNull();
 
     // 4. Read-only on revision 0 even when canEdit is true.

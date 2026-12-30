@@ -4,7 +4,14 @@ import { requiresAccountMfa } from '../src/auth/required-mfa-policy';
 import { boundedFetch, OfflineError } from '../src/data/request';
 import { AppSession } from '../src/state/app-session';
 import { TasksController } from '../src/state/tasks-controller';
-import { apiFor, FakeAuth, FakeBackend, twoWorkspaces } from './fakes';
+import {
+  apiFor,
+  FakeAuth,
+  FakeBackend,
+  FakeIdentity,
+  twoWorkspaces,
+  tasksFor,
+} from './fakes';
 import {
   answer,
   build,
@@ -246,6 +253,8 @@ describe('cold start under required MFA', () => {
       apiBase: 'https://platform.example.test',
       locale: 'en',
       fetch: offline,
+      identity: new FakeIdentity(),
+      revoke: async () => undefined,
     });
     return { ...t, auth };
   };
@@ -400,7 +409,8 @@ test.each([
     const server = new FakeBackend({});
     const controller = new TasksController(
       apiFor(server, () => t.backend.freshAccessToken()),
-      lost
+      lost,
+      { userId: 'user-1', service: tasksFor(server) }
     );
     await controller.refresh();
     expect(controller.getSnapshot().workspacesFailure).toBe('offline');
@@ -415,7 +425,11 @@ test('a session that cannot be read opens at sign-in', async () => {
   auth.start = async () => {
     throw new Error('keystore unavailable');
   };
-  const session = new AppSession(auth, apiFor(twoWorkspaces()));
+  const session = new AppSession(
+    auth,
+    apiFor(twoWorkspaces()),
+    tasksFor(twoWorkspaces())
+  );
   await session.start();
   expect(session.getSnapshot()).toMatchObject({ ready: true, user: null });
 });

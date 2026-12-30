@@ -1,5 +1,6 @@
 // Usage: make.mjs SOURCE FOLDER
-// Copies the app of the checkout SOURCE to the new FOLDER and turns it into
+// Copies the app of the checkout SOURCE to the new FOLDER, applies the reviewed
+// fixes for this release and turns it into
 // Tuturuuu, the app for everybody. The version and the build come from the
 // request and are written into the copy only. Nothing is signed here, and Lumen's
 // engine is not in it: the signing job adds that.
@@ -23,6 +24,7 @@ import { APP_TREE, assertSource } from './source-pin.mjs';
 import { newsFor } from './changes.mjs';
 import { buildFor, LISTS, PUBLIC, requestFrom } from './contract.mjs';
 import { engine } from './engine-pin.mjs';
+import { applyFixes } from './fixes.mjs';
 import { startupFixtures } from './startup-fixtures.mjs';
 import { assertOff, assertSafeguards } from './safeguards.mjs';
 
@@ -264,6 +266,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const request = requestFrom(process.env);
   assertSource(source, request.source);
   const folder = copySource(source, destination);
+  applyFixes(folder);
   const { build } = await makeStable({ folder, ...request });
   console.log(`Made the source of Tuturuuu ${request.version}, build ${build}`);
 }

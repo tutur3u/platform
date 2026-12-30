@@ -104,6 +104,33 @@ describe('Nova proxy on the tuturuuu.com/nova mount', () => {
     expect(mocks.refreshAppSessionForRequest).not.toHaveBeenCalled();
   });
 
+  it('gives the challenge password check the signed-in user', async () => {
+    const signedIn = NextResponse.next();
+    mocks.resolveMountedNovaSession.mockResolvedValueOnce({
+      ok: true,
+      response: signedIn,
+    });
+
+    const response = await proxy(
+      based('/api/auth/challenges/verify-password', {
+        headers: { cookie: 'sb-test-auth-token=shared' },
+      })
+    );
+
+    expect(mocks.resolveMountedNovaSession).toHaveBeenCalledOnce();
+    expect(response).toBe(signedIn);
+  });
+
+  it.each(['logout', 'refresh-app-session', 'verify-app-token'])(
+    'leaves the session to the %s route itself',
+    async (route) => {
+      await proxy(based(`/api/auth/${route}`));
+
+      expect(mocks.resolveMountedNovaSession).not.toHaveBeenCalled();
+      expect(mocks.refreshAppSessionForRequest).not.toHaveBeenCalled();
+    }
+  );
+
   it('rejects a mounted API request whose shared session expired', async () => {
     mocks.resolveMountedNovaSession.mockResolvedValueOnce({
       ok: false,

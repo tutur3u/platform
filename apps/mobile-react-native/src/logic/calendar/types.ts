@@ -59,6 +59,8 @@ export interface CalendarDateRange {
   readonly end: CalendarDay;
 }
 
+export type CalendarConnectionKind = 'google' | 'microsoft' | 'other';
+
 export interface CalendarEvent {
   readonly id: string;
   readonly title: string | null;
@@ -70,10 +72,16 @@ export interface CalendarEvent {
   readonly sourceColor: string | null;
   readonly sourceCalendarId: string | null;
   readonly provider: string | null;
+  /** The account it was copied from; null for Tuturuuu's own events. */
+  readonly connectedTo?: CalendarConnectionKind | null;
+  /** The calendar's ID in that account. */
+  readonly externalCalendarId?: string | null;
   readonly schedulingMetadata: Readonly<Record<string, unknown>> | null;
   readonly wsId: string | null;
   readonly createdAt: Date | null;
   readonly isAllDayOverride: boolean | null;
+  /** The server sent this event's text still encrypted; the text is null. */
+  readonly textUnreadable?: boolean;
 }
 
 export interface ProjectedCalendarEvent {

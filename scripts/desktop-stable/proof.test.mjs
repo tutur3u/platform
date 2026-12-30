@@ -11,7 +11,9 @@ import { createServer, request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { appRoot, appTest } from './app-fixture.mjs';
+import { appTest } from './app-fixture.mjs';
+import { fixedApp } from './fixed-app.mjs';
+import { rowWords } from '../desktop-canary/signed-use/steps.mjs';
 import { createUnopened, remainsUnopened } from './empty-project.mjs';
 import { LISTS } from './contract.mjs';
 import { answerFrom, fileFor, isHere, nameAnswer } from './feed.mjs';
@@ -421,7 +423,7 @@ test('model settings come first and every page must load without an error', asyn
 
 appTest('the trial finds every English Settings control and row', async () => {
   const app = (path) =>
-    readFileSync(join(appRoot, 'apps/desktop/app', path), 'utf8');
+    readFileSync(join(fixedApp(), 'apps/desktop/app', path), 'utf8');
   const ui = (file) => app('pages/src/ui/' + file);
   const names = [
     ui('app/texts/frame.ts'),
@@ -486,13 +488,15 @@ appTest('the trial matches menu, planner, forms and upgrade text', () => {
   for (const [file, labels] of Object.entries({
     'src/main/strings.ts': [
       'Go',
-      'Chat',
+      'Lumen',
       'Apps',
       'Tasks',
       'Before you use this new version',
       'Quit',
       'Go on',
       'Settings…',
+      'Open this link in your browser?',
+      'Cancel',
     ],
     'src/main/this-mac/message-text.ts': [
       'Start on this Mac',
@@ -511,25 +515,49 @@ appTest('the trial matches menu, planner, forms and upgrade text', () => {
       'Saved on this Mac',
     ],
     'pages/src/ui/app/texts/lumen-rows.ts': ['Projects'],
+    'pages/src/ui/app/texts/chat.ts': [
+      'Ask a question',
+      'Chat needs an AI model on this Mac',
+      'Look again',
+      'Memory',
+      'Open its download page',
+      'Send',
+      'Show how',
+      'Still no model found',
+    ],
+    'pages/src/ui/app/texts/models.ts': ['In use'],
+    'pages/src/ui/routes/forms/side-texts.ts': ['No forms yet'],
     'pages/src/ui/i18n/en.ts': ['Close'],
   })) {
-    const text = readFileSync(join(appRoot, 'apps/desktop/app', file), 'utf8');
+    const text = readFileSync(
+      join(fixedApp(), 'apps/desktop/app', file),
+      'utf8'
+    );
     for (const label of labels) {
       assert.ok(trial.includes(label), label);
       assert.ok(
         text.includes(
           "'" +
             label.replace(/…$/u, '') +
-            (label === 'Nothing planned today' ? '.' : '') +
+            (['Nothing planned today', 'Still no model found'].includes(label)
+              ? '.'
+              : '') +
             "'"
         ),
         file + ' ' + label
       );
     }
   }
+  // Go > Lumen is the private chat. Go > Chat would open the team chat.
+  assert.match(read('made-up.mjs'), /LUMEN_ITEM = \['Go', 'Lumen'\]/u);
+  assert.doesNotMatch(trial, /'Go', 'Chat'/u);
+  assert.match(
+    readFileSync(join(fixedApp(), 'apps/desktop/app/src/main/menu.ts'), 'utf8'),
+    /label: text\.lumen,\s+enabled,\s+click: \(\) => actions\.open\('lumen'\)/u
+  );
   assert.ok(
     readFileSync(
-      join(appRoot, 'apps/desktop/app/src/main/this-mac/messages.ts'),
+      join(fixedApp(), 'apps/desktop/app/src/main/this-mac/messages.ts'),
       'utf8'
     ).includes("'Newest copy for 1.0'")
   );
@@ -541,6 +569,62 @@ appTest('the trial matches menu, planner, forms and upgrade text', () => {
   ]) {
     assert.ok(read(source).includes("hands('press', '^Close$')"));
   }
+});
+
+test('a form in the list is found by its name with the time behind it', () => {
+  const row = new RegExp(rowWords('Survey one'), 'u');
+  assert.match('Survey one Changed at 10:41 PM', row);
+  assert.match('Survey one', row);
+  assert.doesNotMatch('No forms yet', row);
+  const read = (name) => readFileSync(join(import.meta.dirname, name), 'utf8');
+  assert.match(read('made-up.mjs'), /FORM_ROW = rowWords\(FORM\);/u);
+  // Gone counts only in a list that has come and is empty.
+  const use = read('use.mjs');
+  assert.match(use, /shows\(FORM_ROW\), 'The form is lost'/u);
+  assert.match(
+    use,
+    /shows\(NO_FORMS, 30\)[^;]+;\s+need\(started\.hasOnly\(NO_FORMS, FORM_ROW\)/u
+  );
+});
+
+test('the question in 1.1.0 is sent with keys alone', () => {
+  const read = (name) => readFileSync(join(import.meta.dirname, name), 'utf8');
+  const source = read('made-up.mjs');
+  const keys = source.slice(
+    source.indexOf('function sendWithKeys('),
+    source.indexOf('function askWithoutModel(')
+  );
+  assert.match(keys, /'key', TAB\)[^]*'\^Send\$'[^]*'key', RETURN\)/u);
+  assert.doesNotMatch(keys, /'press'|'click'/u);
+  // The link and "Look again" too. The box itself is one of macOS.
+  const without = source.slice(
+    source.indexOf('function askWithoutModel('),
+    source.indexOf('async function askWithKeys(')
+  );
+  assert.match(
+    without,
+    /'\^Show how\$'[^]*'\^Look again\$'[^]*key\(TAB\)[^]*'\^Open its download page\$'[^]*key\(RETURN\)[^]*'\^Cancel\$'[^]*'\^Open its download page\$'[^]*key\(TAB\)[^]*'\^Look again\$'[^]*key\(RETURN\)/u
+  );
+  assert.deepEqual(
+    [...without.matchAll(/'(?:press|click)', '([^']+)'/gu)].map(([, it]) => it),
+    ['^Show how$', '^Cancel$']
+  );
+  // Without a model first, and before any key is saved.
+  const fill = source.slice(source.indexOf('export async function fill('));
+  const at = (words) => {
+    assert.ok(fill.includes(words), words);
+    return fill.indexOf(words);
+  };
+  assert.ok(
+    at('askWithoutModel(started)') < at('answersOnPage(session, send)')
+  );
+  assert.ok(
+    at('answersOnPage(session, send)') < fill.indexOf('await saveIt()')
+  );
+  assert.match(
+    source,
+    /const send = \(\) => askWithKeys\(started\);\s+need\(await answersOnPage\(session, send\)/u
+  );
 });
 
 test('an unopened project stays listed without getting a replacement database', async (t) => {

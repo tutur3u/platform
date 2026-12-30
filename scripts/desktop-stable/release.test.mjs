@@ -19,6 +19,7 @@ import {
 import { assertPin, engine, encrypted } from './engine-pin.mjs';
 import { assertArchive, assertList, sha256 } from './inspect.mjs';
 import { assertFeedIn } from './older.mjs';
+import { fixesNow } from './fixes.mjs';
 import { APP_TREE } from './source-pin.mjs';
 import { receiptFrom } from './receipt.mjs';
 import {
@@ -223,13 +224,14 @@ test('an archive of another channel or commit is refused', () => {
     );
 });
 
-test('the keeper can open the release, and only the check the successor', () => {
+test('the keeper can open the release and the pictures, and never the successor', () => {
   const calls = [];
   const age = withAge(pathsIn('/temp'), (program, args) => calls.push(args));
-  assert.deepEqual(recipientsFor('release'), [
-    checkRecipient(),
-    handoverRecipient(),
-  ]);
+  for (const part of ['release', 'pictures'])
+    assert.deepEqual(recipientsFor(part), [
+      checkRecipient(),
+      handoverRecipient(),
+    ]);
   assert.deepEqual(recipientsFor('successor'), [checkRecipient()]);
   for (const part of ['release', 'successor'])
     age.lock(recipientsFor(part), '/from', '/to');
@@ -301,7 +303,9 @@ test('a receipt needs every check and allows no publishing', () => {
   assert.equal(receipt.build, '10100');
   assert.equal(receipt.source, env.RELEASE_SOURCE_SHA);
   assert.equal(receipt.version, '1.1.0');
-  assert.equal(receipt.appTree, APP_TREE);
+  assert.deepEqual(receipt.fixes, fixesNow());
+  assert.equal(receipt.fixes.app_tree, APP_TREE);
+  assert.match(receipt.fixes.sha256, /^[a-f0-9]{64}$/u);
   assert.deepEqual(
     receipt.updated_from.map(({ version, by }) => [version, by]),
     [

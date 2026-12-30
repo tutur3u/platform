@@ -57,6 +57,30 @@ export function sourceInputFromOption(option: CalendarSourceOption) {
   };
 }
 
+type OwnedConnection = {
+  id: string;
+  auth_token_id?: string | null;
+  owner?: 'you' | 'colleague' | 'nobody';
+};
+
+/**
+ * Whose account a connection uses. The server says so. Connections from an
+ * older answer are compared with the person's own accounts instead; returns
+ * null while those are not loaded.
+ */
+function connectionOwner(
+  { auth_token_id: accountId, owner }: OwnedConnection,
+  accounts: readonly { id: string }[] | undefined
+) {
+  if (owner === 'you') return 'self' as const;
+  if (owner === 'colleague') return 'other' as const;
+  if (owner === 'nobody' || !accountId) return 'none' as const;
+  if (!accounts) return null;
+  return accounts.some(({ id }) => id === accountId)
+    ? ('self' as const)
+    : ('other' as const);
+}
+
 /**
  * How to pause a failing calendar. Your own calendar stops syncing and keeps
  * its saved events in view. Any other calendar can only be switched off as a
@@ -65,27 +89,27 @@ export function sourceInputFromOption(option: CalendarSourceOption) {
  */
 export function pauseCalendarChange(
   connectionId: string,
-  connections: readonly { id: string; auth_token_id?: string | null }[],
+  connections: readonly OwnedConnection[],
   accounts: readonly { id: string }[] | undefined
 ) {
   const connection = connections.find(({ id }) => id === connectionId);
-  if (!connection) return null;
-  const accountId = connection.auth_token_id;
-  if (accountId && !accounts) return null;
-  if (accountId && accounts?.some(({ id }) => id === accountId))
+  const owner = connection && connectionOwner(connection, accounts);
+  if (!owner) return null;
+  if (owner === 'self')
     return {
-      owner: 'self' as const,
+      owner,
       request: { syncInboundEnabled: false },
       connection: { sync_inbound_enabled: false },
       message: 'sync_recovery.calendar_paused' as const,
     };
   return {
-    owner: accountId ? ('other' as const) : ('none' as const),
+    owner,
     request: { isEnabled: false },
     connection: { is_enabled: false },
-    message: accountId
-      ? ('sync_recovery.calendar_switched_off' as const)
-      : ('calendar_disabled' as const),
+    message:
+      owner === 'other'
+        ? ('sync_recovery.calendar_switched_off' as const)
+        : ('calendar_disabled' as const),
   };
 }
 

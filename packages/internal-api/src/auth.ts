@@ -275,6 +275,8 @@ export interface WebAccountMutationResponse extends WebAccountsResponse {
   redirectTo?: string;
   /** The stored session is unusable; that account has to be signed into again. */
   requiresReauth?: boolean;
+  /** The browser is signed out, but the session may still be open. */
+  revocationUnconfirmed?: boolean;
   success: boolean;
 }
 

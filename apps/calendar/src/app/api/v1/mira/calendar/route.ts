@@ -3,11 +3,10 @@
  * GET /api/v1/mira/calendar - Get user's upcoming calendar events
  */
 
-import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { readShownEvents } from '@tuturuuu/utils/calendar-shown-events';
 import { isAllDayEvent } from '@tuturuuu/utils/calendar-utils';
-import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { connection, NextResponse } from 'next/server';
-import { resolveSessionAuthContext } from '@/lib/api-auth';
+import { authorizeCalendarEventManagement } from '@/lib/calendar-event-permission';
 import { decryptEventsFromStorage } from '@/lib/workspace-encryption';
 
 export async function GET(request: Request) {
@@ -15,48 +14,41 @@ export async function GET(request: Request) {
 
   try {
     const { searchParams } = new URL(request.url);
-    const wsId = searchParams.get('wsId');
+    const requestedWsId = searchParams.get('wsId');
 
-    if (!wsId) {
+    if (!requestedWsId) {
       return NextResponse.json(
         { error: 'Workspace ID is required' },
         { status: 400 }
       );
     }
 
-    const auth = await resolveSessionAuthContext(request, {
-      allowAppSessionAuth: true,
-    });
-
-    if (!auth.ok) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const sbAdmin = await createAdminClient();
-    const { supabase, user } = auth;
-
-    const membership = await verifyWorkspaceMembershipType({
-      wsId: wsId,
-      userId: user.id,
-      supabase: supabase,
-    });
-
-    if (membership.error || !membership) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    // The same people as for the events list.
+    const access = await authorizeCalendarEventManagement(
+      request,
+      requestedWsId
+    );
+    if ('error' in access) return access.error;
+    const { sbAdmin, wsId } = access;
 
     const now = new Date();
     const sevenDaysFromNow = new Date();
     sevenDaysFromNow.setDate(now.getDate() + 7);
 
-    const { data: allEvents, error } = await sbAdmin
-      .from('workspace_calendar_events')
-      .select('*')
-      .eq('ws_id', wsId)
-      .gte('start_at', now.toISOString())
-      .lte('start_at', sevenDaysFromNow.toISOString())
-      .order('start_at', { ascending: true })
-      .limit(25);
+    const { data: allEvents, error } = await readShownEvents(
+      () => sbAdmin,
+      { limit: 25, wsId },
+      (from, to) =>
+        sbAdmin
+          .from('workspace_calendar_events')
+          .select('*')
+          .eq('ws_id', wsId)
+          .gte('start_at', now.toISOString())
+          .lte('start_at', sevenDaysFromNow.toISOString())
+          .order('start_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to)
+    );
 
     if (error) {
       console.error('Error fetching upcoming events:', error);

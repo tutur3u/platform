@@ -18,8 +18,13 @@
         "turnstileSiteKey": "0x4AAAAAACFREAh7hBTozwxB",
         "turnstileBaseUrl": "https://tuturuuu.com"
       },
+      "googleClientIds": {
+        "ios": "21140998358-slkc76eli9ggd8d75osab1bq6rdqlnni.apps.googleusercontent.com",
+        "web": "21140998358-islbgrnrvoqipmghnb3rq5cjg23rvr9m.apps.googleusercontent.com"
+      },
       "optionalPublicConfig": {
-        "tasksBaseUrl": "https://tasks.tuturuuu.com"
+        "tasksBaseUrl": "https://tasks.tuturuuu.com",
+        "calendarBaseUrl": "https://calendar.tuturuuu.com"
       }
     }
   }

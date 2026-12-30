@@ -1,12 +1,17 @@
 import type { AccountUser, AuthService } from '../auth/auth-service';
 import type { AccountReads } from '../data/account-api';
+import type { TaskService } from '../data/task-api';
 import { Store } from './store';
 import { TasksController } from './tasks-controller';
 
 /** What a sign-out could not finish; also the text that tells the person. */
 export type SignOutProblem = 'signOutUnconfirmed' | 'signOutIncomplete';
 
-export type SignInNotice = SignOutProblem | 'connectedSessionEnded';
+export type SignInNotice =
+  | SignOutProblem
+  | 'connectedSessionEnded'
+  /** The session ended before the server confirmed a new task. */
+  | 'connectedSessionEndedTask';
 
 export type AppSessionState = {
   /** False until the stored session has been read. */
@@ -31,7 +36,8 @@ export function signOutProblemOf(
 export class AppSession extends Store<AppSessionState> {
   constructor(
     private readonly auth: AuthService,
-    private readonly api: AccountReads
+    private readonly api: AccountReads,
+    private readonly tasks: TaskService
   ) {
     super({ ready: false, user: null, controller: null, notice: null });
   }
@@ -53,7 +59,7 @@ export class AppSession extends Store<AppSessionState> {
   readonly signOut = (): Promise<void> => this.end(null);
 
   /** The server no longer accepts the session. */
-  private readonly expire = (): void => {
+  readonly expire = (): void => {
     void this.end('connectedSessionEnded');
   };
 
@@ -84,7 +90,10 @@ export class AppSession extends Store<AppSessionState> {
 
   private open(user: AccountUser | null) {
     if (!user) return { user: null, controller: null };
-    const controller = new TasksController(this.api, this.expire);
+    const controller = new TasksController(this.api, this.expire, {
+      userId: user.id,
+      service: this.tasks,
+    });
     void controller.refresh();
     return { user, controller, notice: null };
   }
@@ -92,7 +101,12 @@ export class AppSession extends Store<AppSessionState> {
   private close(notice: SignInNotice | null): void {
     const state = this.getSnapshot();
     if (!state.user) return;
-    this.set({ ...state, user: null, controller: null, notice });
+    const told =
+      notice === 'connectedSessionEnded' &&
+      state.controller?.unfinished === 'maybeCreated'
+        ? 'connectedSessionEndedTask'
+        : notice;
+    this.set({ ...state, user: null, controller: null, notice: told });
     state.controller?.dispose();
   }
 }

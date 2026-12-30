@@ -5,6 +5,7 @@
     "manage_accounts": "Manage Accounts",
     "please_wait": "Please wait...",
     "remove_account": "Remove account",
+    "session_end_unconfirmed": "Signed out here, but we could not confirm that the old session has ended. Sign in to that account and check Active Sessions in Settings.",
     "switch_account": "Switch Account",
     "switch_account_error": "Failed to switch account. Please try again.",
     "unknown_user": "Unknown User"

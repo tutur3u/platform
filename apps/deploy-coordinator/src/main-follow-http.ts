@@ -12,6 +12,7 @@ import { computeNextAlarmAt } from './main-follow-core';
 import {
   autoDispatchTargets,
   findMainFollowTarget,
+  MAIN_FOLLOW_TARGETS,
 } from './main-follow-targets';
 import {
   type AncestryRelation,
@@ -384,6 +385,14 @@ export async function handleMainFollow(
               : (() => {
                   throw new v.InvalidInput('Invalid maxCount');
                 })();
+        const only =
+          body.app === undefined
+            ? null
+            : typeof body.app === 'string' && findMainFollowTarget(body.app)
+              ? body.app
+              : (() => {
+                  throw new v.InvalidInput('Unknown app');
+                })();
         if (!env.mainFollowCall) return error(503, 'MAIN_FOLLOW_UNCONFIGURED');
         // HIGH-2: Refresh blockedByEnv & liveSha before claiming and exclude any
         // app whose <app>:production snapshot failed to load (fail closed).
@@ -391,7 +400,15 @@ export async function handleMainFollow(
         const result = await env.mainFollowCall({
           op: 'claim',
           maxCount,
-          excludeApps: unavailableApps,
+          // A caller that names its app never receives another ready one.
+          excludeApps: only
+            ? [
+                ...unavailableApps,
+                ...MAIN_FOLLOW_TARGETS.map((target) => target.app).filter(
+                  (app) => app !== only
+                ),
+              ]
+            : unavailableApps,
         });
         if (!result.ok) {
           if (result.code === 'BUDGET_EXHAUSTED')

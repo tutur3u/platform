@@ -1,5 +1,11 @@
 import React, { useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
 import {
   Badge,
@@ -13,11 +19,14 @@ import {
   useTheme,
   type ScreenStatus,
 } from '../../ui';
+import { SyncNote } from './SyncNote';
+import { eventTimingLabel } from './eventTiming';
 import {
   calculateDayEventLayout,
   DEFAULT_HOUR_HEIGHT,
   MINUTES_PER_DAY,
 } from './dayEventLayout';
+import { calendarViewModeTabs } from './viewModeTabs';
 import type {
   CalendarEventItem,
   CalendarTimedEvent,
@@ -35,6 +44,17 @@ export interface CalendarDayScreenProps {
   currentMinutes?: number | null;
   hourHeight?: number;
   viewMode?: CalendarViewMode;
+  /** The views offered as tabs. */
+  viewModes?: readonly CalendarViewMode[];
+  refreshing?: boolean;
+  /** When the events of connected calendars were copied, in words. */
+  syncNote?: string | null;
+  /** Reads the calendar again when the person pulls down. */
+  onRefresh?: () => void;
+  /** Identifies the shown day; a new one scrolls to `startMinutes` again. */
+  dateKey?: string;
+  /** The part of the day shown first. */
+  startMinutes?: number;
   onViewModeChange?: (mode: CalendarViewMode) => void;
   onPreviousDay: () => void;
   onNextDay: () => void;
@@ -46,6 +66,8 @@ export interface CalendarDayScreenProps {
   onRetry?: () => void;
   errorDescription?: string;
 }
+
+const DAY_VIEW_MODES: readonly CalendarViewMode[] = ['agenda', 'day'];
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 
@@ -64,6 +86,12 @@ export function CalendarDayScreen({
   currentMinutes = null,
   hourHeight = DEFAULT_HOUR_HEIGHT,
   viewMode = 'day',
+  viewModes = DAY_VIEW_MODES,
+  refreshing = false,
+  syncNote,
+  onRefresh,
+  dateKey,
+  startMinutes = 0,
   onViewModeChange,
   onPreviousDay,
   onNextDay,
@@ -137,7 +165,7 @@ export function CalendarDayScreen({
           offlineTitle: m.screenOfflineTitle,
           offlineDescription: m.screenOfflineDescription,
           noPermissionTitle: m.screenNoPermissionTitle,
-          noPermissionDescription: m.screenNoPermissionDescription,
+          noPermissionDescription: m.calendarNoPermission,
         }}
       >
         <View
@@ -153,12 +181,10 @@ export function CalendarDayScreen({
               testID="calendar-day-mode-tabs"
               value={viewMode}
               onChange={onViewModeChange}
-              items={[
-                { key: 'agenda', label: m.calendarAgendaView },
-                { key: 'day', label: m.calendarDayView },
-              ]}
+              items={calendarViewModeTabs(m, viewModes)}
             />
           ) : null}
+          <SyncNote text={syncNote} />
 
           <View style={[styles.navBar, { gap: theme.space['2'] }]}>
             <IconButton
@@ -192,16 +218,20 @@ export function CalendarDayScreen({
                     key={event.id}
                     testID={`day-all-day-${event.id}`}
                     onPress={() => onOpenEvent(event)}
-                    accessibilityLabel={`${event.title}, ${m.calendarAllDay}`}
+                    accessibilityLabel={`${event.title}, ${eventTimingLabel(event, m)}`}
                     style={{ backgroundColor: hue.calm, borderColor: hue.fill }}
                   >
                     <View style={styles.allDayRow}>
-                      <Text
-                        variant="ui-sm"
-                        style={[styles.flex, { color: hue.ink }]}
-                      >
-                        {event.title}
-                      </Text>
+                      <View style={styles.flex}>
+                        <Text variant="ui-sm" style={{ color: hue.ink }}>
+                          {event.title}
+                        </Text>
+                        {event.sourceLabel ? (
+                          <Text variant="small" tone="muted">
+                            {event.sourceLabel}
+                          </Text>
+                        ) : null}
+                      </View>
                       <Badge
                         label={m.calendarAllDay}
                         tone={event.tone ?? 'teal'}
@@ -215,6 +245,14 @@ export function CalendarDayScreen({
         </View>
 
         <ScrollView
+          key={dateKey}
+          testID="calendar-day-timeline"
+          contentOffset={{ x: 0, y: (startMinutes / 60) * hourHeight }}
+          refreshControl={
+            onRefresh ? (
+              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+            ) : undefined
+          }
           contentContainerStyle={{
             paddingHorizontal: theme.mobile.gutter,
             paddingBottom: theme.space['6'],
@@ -284,7 +322,7 @@ export function CalendarDayScreen({
                     accessibilityRole="button"
                     accessibilityLabel={[
                       item.event.title,
-                      item.event.timeRangeLabel,
+                      eventTimingLabel(item.event, m),
                       item.event.location,
                     ]
                       .filter(Boolean)
@@ -324,7 +362,7 @@ export function CalendarDayScreen({
                       </Text>
                       {showTime ? (
                         <Text variant="numeric" tone="muted" numberOfLines={1}>
-                          {item.event.timeRangeLabel}
+                          {eventTimingLabel(item.event, m)}
                         </Text>
                       ) : null}
                     </View>

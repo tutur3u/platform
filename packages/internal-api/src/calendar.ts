@@ -12,6 +12,7 @@ export type {
 import type {
   CalendarAccountDisconnectResponse,
   CalendarAccountsResponse,
+  VisibleCalendarConnection,
 } from './calendar-account-types';
 
 export * from './calendar-auth';
@@ -19,11 +20,7 @@ export * from './calendar-categories';
 export * from './calendar-link-preview';
 export * from './calendar-sync';
 
-import type {
-  CalendarConnection,
-  TaskWithScheduling,
-  WorkspaceCalendar,
-} from '@tuturuuu/types';
+import type { TaskWithScheduling, WorkspaceCalendar } from '@tuturuuu/types';
 import type { CalendarEvent } from '@tuturuuu/types/primitives/calendar-event';
 import type { InternalApiClientOptions, InternalApiQuery } from './client';
 import {
@@ -203,7 +200,7 @@ export interface HabitSkipPayload {
 }
 
 export interface CalendarConnectionsResponse {
-  connections: CalendarConnection[];
+  connections: VisibleCalendarConnection[];
 }
 
 export interface CalendarConnectionPayload {
@@ -224,7 +221,7 @@ export interface CalendarConnectionUpdatePayload extends Partial<CalendarConnect
 }
 
 export interface CalendarConnectionResponse {
-  connection: CalendarConnection;
+  connection: VisibleCalendarConnection;
 }
 
 export type {
@@ -232,6 +229,8 @@ export type {
   CalendarAccountDisconnectResponse,
   CalendarAccountNeedingReconnect,
   CalendarAccountsResponse,
+  CalendarConnectionOwner,
+  VisibleCalendarConnection,
 } from './calendar-account-types';
 
 export interface ProviderCalendar {

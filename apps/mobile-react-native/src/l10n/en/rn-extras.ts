@@ -40,6 +40,8 @@ export const enRnExtras = {
     "Use the https address of this platform's store.",
   taskBoardDetailListRequired: 'Select a list.',
   taskCompleteAction: 'Mark task complete',
+  taskMarkDone: 'Mark “{title}” as done',
+  taskMarkNotDone: 'Mark “{title}” as not done',
   taskDetailEmptyDescription: 'This task may have been removed.',
   taskDetailEmptyTitle: 'Task not found',
   taskSnoozeAction: 'Snooze to tomorrow',

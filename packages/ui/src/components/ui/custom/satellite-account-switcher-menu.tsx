@@ -28,6 +28,10 @@ import {
   ManageAccountsItem,
   RemoveAccountSubmenu,
 } from './account-switcher-items';
+import {
+  carrySessionEndNotice,
+  showSessionEndNotice,
+} from './session-end-notice';
 
 interface SatelliteAccountSwitcherMenuProps {
   /** The central web origin; empty when the menu runs inside the web app. */
@@ -41,6 +45,7 @@ interface SatelliteAccountSwitcherMenuProps {
       | 'manage_accounts'
       | 'please_wait'
       | 'remove_account'
+      | 'session_end_unconfirmed'
       | 'switch_account'
       | 'switch_account_error'
       | 'unknown_user'
@@ -137,6 +142,10 @@ export function SatelliteAccountSwitcherMenu({
             response.activeAccountId !== accountsQuery.data?.activeAccountId));
       if (changed) announceSessionEnding();
       await invalidateAccounts();
+      if (response.revocationUnconfirmed) {
+        const tell = changed ? carrySessionEndNotice : showSessionEndNotice;
+        tell(t('session_end_unconfirmed'));
+      }
       if (changed) onAccountChanged(response);
     },
   });

@@ -2,6 +2,7 @@
 import { defineConfig } from 'void/config';
 import {
   deploymentProfile,
+  deploymentVars,
   PROFILE_ENV,
 } from './cloudflare/deployment-profile.mjs';
 
@@ -20,7 +21,7 @@ export default defineConfig({
     compatibility_flags: ['nodejs_compat', 'global_fetch_strictly_public'],
     workers_dev: profile.workersDev,
     ...(profile.workersDev ? {} : { preview_urls: false }),
-    vars: profile.vars,
+    vars: deploymentVars(profile),
     assets: {
       binding: 'ASSETS',
       directory: './dist/client',

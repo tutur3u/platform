@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { APP_TREE, assertSource } from './source-pin.mjs';
+import { assertSource, BASE_TREE } from './source-pin.mjs';
 
 const root = join(import.meta.dirname, '../..');
 const release = process.env.RELEASE_CHANNEL === 'stable';
@@ -23,7 +23,7 @@ function hasFixture() {
     execFileSync('git', ['rev-parse', 'HEAD:apps/desktop/app'], {
       cwd: root,
       encoding: 'utf8',
-    }).trim() === APP_TREE
+    }).trim() === BASE_TREE
   );
 }
 

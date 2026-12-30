@@ -171,12 +171,35 @@ export interface CalendarConnectionUpdatePayload extends Partial<CalendarConnect
   wsId?: string;
 }
 
+type DrawnConnectionField =
+  | 'calendar_id'
+  | 'calendar_name'
+  | 'color'
+  | 'id'
+  | 'is_enabled'
+  | 'workspace_calendar_id'
+  | 'ws_id';
+
+/**
+ * A connection as the signed-in person may see it. Their own comes in full. Of
+ * a colleague's connection only the first fields arrive, never the account.
+ */
+export type VisibleCalendarConnection = Pick<
+  CalendarConnection,
+  DrawnConnectionField
+> &
+  Partial<Omit<CalendarConnection, DrawnConnectionField>> & {
+    /** True when `calendar_name` is a placeholder. */
+    name_hidden: boolean;
+    owner: 'you' | 'colleague' | 'nobody';
+  };
+
 export interface CalendarConnectionResponse {
-  connection: CalendarConnection;
+  connection: VisibleCalendarConnection;
 }
 
 export interface CalendarConnectionsResponse {
-  connections: CalendarConnection[];
+  connections: VisibleCalendarConnection[];
 }
 
 export interface CalendarAccount {

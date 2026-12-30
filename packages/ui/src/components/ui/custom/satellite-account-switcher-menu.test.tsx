@@ -12,11 +12,17 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SatelliteAccountSwitcherMenu } from './satellite-account-switcher-menu';
 
 const mocks = vi.hoisted(() => ({
+  carry: vi.fn(),
+  error: vi.fn(),
+  notice: vi.fn(),
   remove: vi.fn(),
   switchAccount: vi.fn(),
-  error: vi.fn(),
 }));
 vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { error: mocks.error } }));
+vi.mock('./session-end-notice', () => ({
+  carrySessionEndNotice: mocks.carry,
+  showSessionEndNotice: mocks.notice,
+}));
 vi.mock('@tuturuuu/internal-api/auth', () => ({
   listWebAccountsWithInternalApi: async () => ({
     activeAccountId: 'active',
@@ -191,3 +197,63 @@ it.each([true, false])(
     }
   }
 );
+
+it.each([
+  ['stays quiet when the session of a removed account ended', false],
+  ['says so when the session of a removed account may still be open', true],
+])('%s', async (_name, unconfirmed) => {
+  mocks.remove.mockResolvedValue({
+    activeAccountId: 'active',
+    success: true,
+    ...(unconfirmed ? { revocationUnconfirmed: true } : {}),
+  });
+  const queryClient = new QueryClient();
+  const refetched = vi.spyOn(queryClient, 'invalidateQueries');
+  render(
+    <QueryClientProvider client={queryClient}>
+      <SatelliteAccountSwitcherMenu
+        centralUrl="https://example.test"
+        t={(key) => key}
+      />
+    </QueryClientProvider>
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Fixture target' })
+  );
+  await waitFor(() => expect(refetched).toHaveBeenCalled());
+  await waitFor(() =>
+    expect(mocks.notice.mock.calls).toEqual(
+      unconfirmed ? [['session_end_unconfirmed']] : []
+    )
+  );
+  queryClient.clear();
+});
+
+it('opens the next page although the notice never closes', async () => {
+  // A notice that a caller waits for would hold this page open.
+  mocks.notice.mockReturnValue(new Promise(() => {}));
+  mocks.carry.mockReturnValue(new Promise(() => {}));
+  mocks.remove.mockResolvedValue({
+    accountId: 'next',
+    redirectTo: '/personal',
+    revocationUnconfirmed: true,
+    success: true,
+  });
+  const navigate = vi.fn();
+  const queryClient = new QueryClient();
+  render(
+    <QueryClientProvider client={queryClient}>
+      <SatelliteAccountSwitcherMenu
+        centralUrl="https://example.test"
+        t={(key) => key}
+        onAccountChanged={navigate}
+      />
+    </QueryClientProvider>
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Fixture target' })
+  );
+  await waitFor(() => expect(navigate).toHaveBeenCalledOnce());
+  expect(mocks.carry).toHaveBeenCalledWith('session_end_unconfirmed');
+  queryClient.clear();
+});

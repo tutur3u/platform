@@ -120,6 +120,8 @@ sign() {
   cmp -s "$work/allowed.cer" "$work/certificate.cer" || fail "the profile belongs to another certificate"
   ! plutil -extract DeveloperCertificates.1 raw -o /dev/null "$profile" > /dev/null 2>&1 ||
     fail "the profile accepts more than one certificate"
+  bash distribution/claim-rights.sh "$work/MOBILE_RN.xcarchive" "$flavor" "$MOBILE_RN_APPLE_TEAM_ID" "$profile" ||
+    fail "the app's rights could not be claimed from the profile"
   uuid="$(/usr/libexec/PlistBuddy -c 'Print UUID' "$profile")"
   [[ "$uuid" =~ ^[0-9A-Fa-f-]{36}$ ]] || fail "the profile has no valid UUID"
 

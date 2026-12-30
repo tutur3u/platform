@@ -13,7 +13,7 @@ A production build takes `MOBILE_BUILD_NAME` and `MOBILE_BUILD_NUMBER` from the
 release ledger, and these public values, which must equal the reviewed ones in
 `distribution/identity.json`: `NEXT_PUBLIC_SUPABASE_URL`,
 `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `API_BASE_URL`, `TURNSTILE_SITE_KEY` and
-`TURNSTILE_BASE_URL`. `TASKS_BASE_URL` is optional.
+`TURNSTILE_BASE_URL`. `TASKS_BASE_URL` and `CALENDAR_BASE_URL` are optional.
 
 ## Checks and internal builds
 
@@ -38,6 +38,125 @@ bun run start     # later runs, when only TypeScript changed
 
 Rerun `bun run prebuild` after changing `app.config.ts`, a plugin or a native
 dependency.
+
+## Google and Apple sign-in
+
+`modules/provider-sign-in` is the app's own native module. It opens Google's
+sheet on both platforms and Apple's on iPhone, and returns an ID token once. The
+app sends that token with the raw nonce to
+`POST /api/v1/auth/mobile/provider-login` and never to the auth provider itself.
+
+- The buttons show only while `GET /api/v1/auth/otp/settings?client=mobile`
+  answers `providerLoginEnabled: true`.
+- Every attempt has a new nonce. Google and Apple get its SHA-256 only.
+- No provider token is stored. On iPhone, Google's library is signed out after
+  each attempt and when the person signs out. On Android, its state is cleared
+  when the person signs out.
+- A sign-in that was stopped, or replaced by a newer one, opens nothing. If its
+  session arrives later, the app asks the auth server once, in the background, to
+  end that session only.
+- Google's client IDs are the ones `apps/mobile` uses, so both apps open the same
+  account. They are public and belong in `distribution/identity.json`. Only the
+  `production` identity has them, and Sign in with Apple.
+- Android needs the SHA-1 of the installed app's signing certificate registered
+  for its package name in the same Google project.
+- GoogleSignIn 10.1.0 is the last version published to CocoaPods. A newer one
+  needs Swift Package Manager.
+
+The Google logo in `assets` is the unmodified one from GoogleSignIn (Apache-2.0).
+
+## Adding a feature to the connected app
+
+`src/connected/shell/features.ts` lists every feature a signed-in person can
+open. One entry (`id`, `name`, `icon`, `component`) puts it in the apps list;
+`daily: true` gives it a place in the bar as well. Only working features belong
+there.
+
+- The component gets `workspace`, `api`, `locale` and, when it was opened from
+  the apps list, `onBack`. It starts again from nothing after a change of
+  workspace or account.
+- `api` holds the server addresses, the token and the fetch for requests through
+  `src/data/authorized.ts`. After a change of workspace or account it sends
+  nothing more and drops late answers. `api.signal` stops a longer job, and
+  `api.sessionEnded()` leads to signing in again.
+- `useReload` from `src/connected/shell/useReload.ts` shows changes made
+  elsewhere: it loads when the screen opens, when the app comes back to the
+  front, once a minute while it is there, and on pull to refresh. Text that is
+  being typed is kept apart from what is loaded.
+- A page inside a feature that Back should close registers with React Native's
+  `BackHandler`. The shell runs the same step for the swipe on iPhone, and hides
+  its bars while such a page is open.
+
+## Creating and changing tasks
+
+`src/data/task-api.ts` uses the routes of `apps/mobile` on `TASKS_BASE_URL`.
+
+- A task in My Tasks opens to read, with its dates, people and labels. Its form
+  changes it. The open task is read again together with the list.
+- A task counts as saved only after the server confirmed it. Until then the form
+  keeps what was typed. Nothing is stored for later while the phone is offline.
+- The app chooses a new task's ID and sends the same one on every try, so a
+  repeat creates nothing. The server takes no assignee together with an ID;
+  a team's task is assigned to its creator in a second request.
+- Before a change, the task is read again. A field that somebody else changed in
+  the meantime is shown, and is replaced only when the person says so.
+- The app never sends a write again by itself after a lost answer; the person
+  does. `plugins/with-requests-sent-once.js` keeps Android's network layer from
+  repeating one that has a body. A DELETE without a body is not covered, so after
+  a 404 the entry is read again before a failure is shown.
+- A write can be refused with `x-abuse-challenge`. The app then runs its security
+  check and repeats the request once with that check's token.
+- Signing out, or choosing another account or workspace, stops a save before its
+  next request.
+- A description with formatting is not editable here, because plain text would
+  lose it.
+  If a description gets formatting while it is edited here, the typed text is
+  never sent. The other changes are saved and the text stays in the form.
+- A task is done when My Tasks shows it as done. That depends on its list, or on
+  the person's own mark, not on the task's `completed` field.
+- A subtask is a task of its own, linked to its parent. The app creates it on the
+  parent's board under an ID of its own and links it in a second request. A link
+  whose answer was lost is looked up before it is sent again.
+- After the form closes, nothing more is sent and the list is read again. My Tasks
+  leaves out tasks due more than about a week ahead, and a team's tasks without
+  an assignee. If the list lacks the task, the app says why, or that a task or a
+  later due date the server never confirmed may have been saved.
+
+## Reading the calendar
+
+`src/data/calendar-api.ts` reads from the Calendar app on `CALENDAR_BASE_URL`.
+Preferences for the time zone and the first day of the week come from the
+platform origin.
+
+- Single events and events of connected calendars come from `calendar/events`.
+  The dates of Tuturuuu's own repeating events come expanded from
+  `calendar/series`. The app never works out a repeat rule itself.
+- Events of a connected calendar say which one. They are copies on the server, and
+  reading them again does not fetch from Google or Outlook. The screens say when
+  the server last copied them, that some may be out of date because a calendar
+  failed or its account needs attention, or that nobody knows.
+- The server also sends the events of calendars the person switched off. The app
+  leaves them out by the same rule as the website (`isCalendarOn`).
+- Events are kept in memory by month, for one account and workspace. Only the
+  months on screen, with a week on each side, are read.
+- An answer replaces the events of its months, also when it is empty. A failed
+  answer, or one whose rows cannot be read, leaves them on screen. Without access
+  to the workspace's calendar they are taken away.
+- Text that arrives still encrypted is never shown. The event keeps its time and
+  says that its text could not be opened.
+- `calendarOf` keeps what was read with the access of one account in one
+  workspace, so a change of either starts from nothing.
+
+## Creating and changing habits
+
+`src/data/habits-api.ts` uses the routes of `apps/mobile` on `TASKS_BASE_URL`.
+
+- A habit or an entry counts as saved only after the server confirmed it, and is
+  sent again only when the person asks. A repeat uses the same key and creates
+  nothing twice.
+- Before a change, the habit is read again. Only what the person changed is sent,
+  together with four composer settings that every change includes.
+- The warnings about fields that have entries know only the latest 50 entries.
 
 ## Data of the Flutter app
 

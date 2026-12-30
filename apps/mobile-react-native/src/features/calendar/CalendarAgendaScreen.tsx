@@ -1,5 +1,11 @@
 import React, { useMemo } from 'react';
-import { Pressable, SectionList, StyleSheet, View } from 'react-native';
+import {
+  Pressable,
+  RefreshControl,
+  SectionList,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
 import {
   Button,
@@ -12,7 +18,9 @@ import {
   useTheme,
   type ScreenStatus,
 } from '../../ui';
+import { SyncNote } from './SyncNote';
 import { AgendaEventCard } from './AgendaEventCard';
+import { ALL_VIEW_MODES, calendarViewModeTabs } from './viewModeTabs';
 import type {
   CalendarAgendaDay,
   CalendarEventItem,
@@ -33,6 +41,13 @@ export interface CalendarAgendaScreenProps {
   /** Alias for `nowTimeLabel` retained for callers passing a standalone label directly. */
   standaloneNowLabel?: string | null;
   viewMode?: CalendarViewMode;
+  /** The views offered as tabs. */
+  viewModes?: readonly CalendarViewMode[];
+  refreshing?: boolean;
+  /** When the events of connected calendars were copied, in words. */
+  syncNote?: string | null;
+  /** Reads the calendar again when the person pulls down. */
+  onRefresh?: () => void;
   canManage?: boolean;
   onViewModeChange?: (mode: CalendarViewMode) => void;
   onSelectDay: (dateKey: string) => void;
@@ -66,6 +81,10 @@ export function CalendarAgendaScreen({
   nowTimeLabel = null,
   standaloneNowLabel = null,
   viewMode = 'agenda',
+  viewModes = ALL_VIEW_MODES,
+  refreshing = false,
+  syncNote,
+  onRefresh,
   canManage = true,
   onViewModeChange,
   onSelectDay,
@@ -85,14 +104,8 @@ export function CalendarAgendaScreen({
   const effectiveNowLabel = nowTimeLabel ?? standaloneNowLabel;
 
   const modeTabs = useMemo(
-    () => [
-      { key: 'agenda' as const, label: m.calendarAgendaView },
-      { key: 'day' as const, label: m.calendarDayView },
-      { key: 'threeDays' as const, label: m.calendarThreeDayView },
-      { key: 'week' as const, label: m.calendarWeekView },
-      { key: 'month' as const, label: m.calendarMonthView },
-    ],
-    [m]
+    () => calendarViewModeTabs(m, viewModes),
+    [m, viewModes]
   );
 
   const sections = useMemo<readonly AgendaSection[]>(() => {
@@ -211,7 +224,7 @@ export function CalendarAgendaScreen({
           offlineTitle: m.screenOfflineTitle,
           offlineDescription: m.screenOfflineDescription,
           noPermissionTitle: m.screenNoPermissionTitle,
-          noPermissionDescription: m.screenNoPermissionDescription,
+          noPermissionDescription: m.calendarNoPermission,
         }}
       >
         <SectionList<AgendaRow, AgendaSection>
@@ -219,6 +232,11 @@ export function CalendarAgendaScreen({
           sections={sections}
           keyExtractor={(item) => item.key}
           stickySectionHeadersEnabled={false}
+          refreshControl={
+            onRefresh ? (
+              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+            ) : undefined
+          }
           contentContainerStyle={{
             paddingHorizontal: theme.mobile.gutter,
             paddingVertical: theme.space['4'],
@@ -226,7 +244,12 @@ export function CalendarAgendaScreen({
           }}
           ListHeaderComponent={
             onViewModeChange ? (
-              <View style={{ marginBottom: theme.space['2'] }}>
+              <View
+                style={{
+                  marginBottom: theme.space['2'],
+                  gap: theme.space['2'],
+                }}
+              >
                 <Tabs<CalendarViewMode>
                   testID="calendar-mode-tabs"
                   scrollable
@@ -234,6 +257,7 @@ export function CalendarAgendaScreen({
                   onChange={onViewModeChange}
                   items={modeTabs}
                 />
+                <SyncNote text={syncNote} />
               </View>
             ) : null
           }

@@ -6,4 +6,7 @@ export * from './ranges';
 export * from './projection';
 export * from './recurrence';
 export * from './search';
+export * from './sources';
+export * from './tone';
+export * from './description';
 export * from './wire';

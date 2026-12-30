@@ -2,17 +2,20 @@ import 'server-only';
 import { readBoundedResponseBytes } from '@tuturuuu/utils/read-bounded-response';
 import { cacheLife } from 'next/cache';
 import {
+  limitsIn,
   limitsOf,
   NEW_DESKTOP,
   NEWEST,
   NEWEST_DOWNLOADS,
   type NewDesktopPackage,
   type NewDesktopSystem,
-  OFFERED_SYSTEMS,
   parseNewest,
 } from './new-desktop';
 
-type Newest = ReturnType<typeof parseNewest>;
+type Newest =
+  | (NonNullable<ReturnType<typeof parseNewest>> &
+      Partial<Pick<NewDesktopPackage, 'limits'>>)
+  | null;
 
 // How long the last answer stays usable while newer reads fail. This is also
 // how long a cached answer lives.
@@ -44,7 +47,12 @@ async function readNewest(system: NewDesktopSystem): Promise<Newest> {
     signal,
     maxBytes: 16 * 1024,
   });
-  return parseNewest(system, JSON.parse(new TextDecoder().decode(bytes)));
+  const latest: unknown = JSON.parse(new TextDecoder().decode(bytes));
+  const app = parseNewest(system, latest);
+  const item = NEW_DESKTOP[system];
+  return app && item && 'named' in item
+    ? { ...app, limits: limitsIn(item, latest) }
+    : app;
 }
 
 // A failed read keeps the last answer, so the page does not go back and forth
@@ -71,9 +79,10 @@ async function newest(system: NewDesktopSystem): Promise<Newest> {
 export async function getNewDesktop(
   system: NewDesktopSystem
 ): Promise<NewDesktopPackage | null> {
-  if (!OFFERED_SYSTEMS.has(system)) return null;
   const item = NEW_DESKTOP[system];
   if (!item || !('newest' in item)) return item;
   const app = await newest(system);
-  return app && { ...app, limits: limitsOf(item, app.version) };
+  if (!app) return null;
+  const limits = 'named' in item ? app.limits : limitsOf(item, app.version);
+  return limits ? { ...app, limits } : null;
 }

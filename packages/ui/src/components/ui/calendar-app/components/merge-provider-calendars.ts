@@ -43,9 +43,13 @@ export function mergeProviderCalendarsByAccount({
       const liveByCalendarId = new Map(
         liveCalendars.map((calendar) => [calendar.id, calendar])
       );
+      // A calendar that was just switched on stays in its place.
       const calendarIds = new Set([
-        ...persistedConnections.map((connection) => connection.calendar_id),
+        ...persistedConnections
+          .filter((connection) => !connection.just_added)
+          .map((connection) => connection.calendar_id),
         ...liveCalendars.map((calendar) => calendar.id),
+        ...persistedConnections.map((connection) => connection.calendar_id),
       ]);
 
       result[account.id] = [...calendarIds].map((calendarId) => {

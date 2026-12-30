@@ -104,7 +104,11 @@ describe('calendar connections route', () => {
     listQuery.eq.mockReturnValue(listQuery);
     listQuery.order.mockReturnValue(listQuery);
 
-    const supabase = { from: vi.fn(() => listQuery) };
+    const supabase = { from: vi.fn() };
+    createAdminClientMock.mockResolvedValue({
+      from: () => listQuery,
+      rpc: async () => ({ data: false, error: null }),
+    });
     resolveSessionAuthContextMock.mockResolvedValue({
       ok: true,
       supabase,
@@ -124,6 +128,23 @@ describe('calendar connections route', () => {
       wsId: NORMALIZED_WS_ID,
     });
     expect(listQuery.eq).toHaveBeenCalledWith('ws_id', NORMALIZED_WS_ID);
+    expect(supabase.from).not.toHaveBeenCalled();
+  });
+
+  it('reads nothing for somebody outside the workspace', async () => {
+    verifyWorkspaceMembershipTypeMock.mockResolvedValue({ ok: false });
+    resolveSessionAuthContextMock.mockResolvedValue({
+      ok: true,
+      supabase: {},
+      user: { id: 'user-1' },
+    });
+
+    const response = await GET(
+      new Request('http://localhost/api/v1/calendar/connections?wsId=ws')
+    );
+
+    expect(response.status).toBe(403);
+    expect(createAdminClientMock).not.toHaveBeenCalled();
   });
 
   it('keeps validation failures out of caches', async () => {
