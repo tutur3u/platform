@@ -51,8 +51,10 @@ export type AddNotice =
 export interface CalendarAddState {
   /** Whether it is known what the phone kept. No event can be added before. */
   readonly restored: boolean;
-  /** Null while it is not known that the server offers adding. */
+  /** Null until they were read, and when the server does not offer adding. */
   readonly calendars: readonly GoogleCalendar[] | null;
+  /** The server answered that it does not offer adding to this person. */
+  readonly notOffered: boolean;
   readonly calendarsFailure: CalendarFailure | null;
   readonly form: AddForm | null;
   /** An unconfirmed event stays when its form is closed. */
@@ -71,7 +73,6 @@ const FRESH_MS = 5 * 60_000;
  */
 export class CalendarAddController extends Store<CalendarAddState> {
   private readonly calendars: CalendarDetail<readonly GoogleCalendar[] | null>;
-  private notOffered = false;
 
   constructor(
     readonly workspaceId: string,
@@ -87,6 +88,7 @@ export class CalendarAddController extends Store<CalendarAddState> {
     super({
       restored: false,
       calendars: null,
+      notOffered: false,
       calendarsFailure: null,
       form: null,
       open: false,
@@ -120,7 +122,7 @@ export class CalendarAddController extends Store<CalendarAddState> {
     if (form?.unconfirmed && isTooOld(form.unconfirmed, this.now())) {
       this.giveUp();
     }
-    if (this.notOffered) return;
+    if (this.getSnapshot().notOffered) return;
     await this.calendars.show(this.now() - FRESH_MS, force);
   };
 
@@ -342,8 +344,11 @@ export class CalendarAddController extends Store<CalendarAddState> {
   }
 
   private useCalendars(calendars: readonly GoogleCalendar[] | null): void {
-    this.notOffered = calendars === null;
-    this.patch({ calendars, calendarsFailure: null });
+    this.patch({
+      calendars,
+      notOffered: calendars === null,
+      calendarsFailure: null,
+    });
     const { form } = this.getSnapshot();
     if (form?.unconfirmed && !form.saving) {
       const offered = isOffered(form.unconfirmed.calendar, calendars);
@@ -418,8 +423,9 @@ const absenceOf = (calendars: readonly GoogleCalendar[] | null): AddProblem =>
   calendars ? 'calendarGone' : 'notOffered';
 
 /** Why it is not known that the calendar is offered. */
-function listProblemOf(failure: CalendarFailure): AddProblem {
+export function listProblemOf(failure: CalendarFailure): AddProblem {
   switch (failure) {
+    case 'forbidden':
     case 'offline':
     case 'rateLimited':
     case 'signInAgain':

@@ -131,9 +131,16 @@ test('a server that does not offer adding is asked again after a new start', asy
   const clock = jest.spyOn(Date, 'now').mockImplementation(() => now);
   try {
     const add = calendarAddOf(accessTo(server), 'mine');
-    await add.show();
+    const asking = add.show();
+    // Not known yet.
     expect(add.getSnapshot()).toMatchObject({
       calendars: null,
+      notOffered: false,
+    });
+    await asking;
+    expect(add.getSnapshot()).toMatchObject({
+      calendars: null,
+      notOffered: true,
       calendarsFailure: null,
       notice: null,
     });

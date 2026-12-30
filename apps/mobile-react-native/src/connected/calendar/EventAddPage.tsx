@@ -9,11 +9,12 @@ import {
   type MessageKey,
 } from '../../l10n';
 import type { CalendarDay } from '../../logic/calendar';
-import type {
-  AddForm,
-  AddProblem,
-  CalendarAddController,
-  CalendarAddState,
+import {
+  type AddForm,
+  type AddProblem,
+  type CalendarAddController,
+  type CalendarAddState,
+  listProblemOf,
 } from '../../state/calendar-add-controller';
 import {
   type DraftTimeProblem,
@@ -66,6 +67,20 @@ function reasonOf(problem: AddProblem, m: ReturnType<typeof getMessages>) {
   }
 }
 
+/** Why there is no calendar to choose. Nothing is said while that is unknown. */
+function noCalendarText(
+  { calendars, calendarsFailure, notOffered }: CalendarAddState,
+  m: ReturnType<typeof getMessages>
+): string | undefined {
+  if (notOffered) return m.calendarAddNotOffered;
+  if (calendars) {
+    return `${m.calendarAddNoCalendar}. ${m.calendarAddNoCalendarBody}`;
+  }
+  return calendarsFailure
+    ? m[refusals[listProblemOf(calendarsFailure)]]
+    : undefined;
+}
+
 type Question = 'leave' | 'change' | 'discard';
 
 const questions: Record<
@@ -108,7 +123,7 @@ export function EventAddPage({
   const calendars = unconfirmed
     ? [unconfirmed.calendar]
     : (state.calendars ?? []);
-  const notOffered = state.calendars === null && !state.calendarsFailure;
+  const { notOffered } = state;
   const [choosing, setChoosing] = useState<'start' | 'end' | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [tried, setTried] = useState(false);
@@ -187,11 +202,7 @@ export function EventAddPage({
             chosen={unconfirmed?.calendar.connectionId ?? draft.connectionId}
             error={
               calendars.length === 0
-                ? state.calendarsFailure === 'forbidden'
-                  ? m[refusals.forbidden]
-                  : notOffered
-                    ? m.calendarAddNotOffered
-                    : `${m.calendarAddNoCalendar}. ${m.calendarAddNoCalendarBody}`
+                ? noCalendarText(state, m)
                 : tried && !draft.connectionId
                   ? m.calendarAddChooseCalendar
                   : undefined

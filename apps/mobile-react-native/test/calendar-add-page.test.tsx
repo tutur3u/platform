@@ -1,10 +1,12 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { CalendarFeature } from '../src/connected/calendar/CalendarPage';
 import { goBack } from '../src/connected/shell/backSteps';
+import { KeptAdds } from '../src/data/kept-adds';
 import type { Locale } from '../src/l10n';
 import { ThemeProvider } from '../src/ui';
-import { accessTo, CalendarServer } from './calendar-server';
+import { accessTo, CalendarServer, holdPart } from './calendar-server';
 import { json } from './fakes';
+import { FakeEntry } from './kept-entry';
 
 beforeEach(() => {
   jest.useFakeTimers({
@@ -37,14 +39,15 @@ async function show({
   calendars = [work] as object[] | null,
   adding = true,
   locale = 'en' as Locale,
+  server = new CalendarServer(),
+  keptAdds = new KeptAdds(new FakeEntry()),
 } = {}) {
-  const server = new CalendarServer();
   server.preferences = { own: { timezone: 'Asia/Ho_Chi_Minh' } };
   server.googleCalendars = calendars;
   await render(
     <ThemeProvider mode="light">
       <CalendarFeature
-        api={accessTo(server)}
+        api={accessTo(server, undefined, undefined, { keptAdds })}
         workspace={{ id: 'mine' }}
         locale={locale}
         adding={adding}
@@ -206,6 +209,49 @@ test.each([
   await press('event-form-save');
   expect(posts(server)).toHaveLength(1);
 });
+
+test.each([
+  ['offers a calendar', [work], null],
+  [
+    'does not offer adding',
+    null,
+    'Adding to Google Calendar is not available right now.',
+  ],
+])(
+  'nothing is said about calendars before the server %s',
+  async (_name, calendars, words) => {
+    const keptAdds = new KeptAdds(new FakeEntry());
+    await keptAdds.for('user-1', 'mine').write({
+      body: JSON.stringify({
+        requestId: 'id-1',
+        connectionId: 'c-1',
+        title: 'Review',
+        description: '',
+        location: '',
+        start_at: '2027-01-04T02:00:00.000Z',
+        end_at: '2027-01-04T03:00:00.000Z',
+      }),
+      calendar: work,
+      timeZone: 'UTC',
+      sentAt: Date.now(),
+    });
+    const server = new CalendarServer();
+    const release = holdPart(server, 'google-events');
+    await show({ calendars, server, keptAdds });
+    await fireEvent.press(await screen.findByText('Open'));
+    await press('event-add-change');
+    await press('event-add-confirm');
+    expect(await screen.findByTestId('event-form-save')).toBeOnTheScreen();
+    expect(screen.queryByText(/not available/u)).toBeNull();
+    expect(screen.queryByText(/No Google calendar/u)).toBeNull();
+
+    await act(async () => release());
+    if (words) expect(await screen.findByText(words)).toBeOnTheScreen();
+    else expect(screen.queryByText(/not available/u)).toBeNull();
+    expect(screen.getByDisplayValue('Review')).toBeOnTheScreen();
+    expect(posts(server)).toHaveLength(0);
+  }
+);
 
 test('Back asks before typed text is lost', async () => {
   await show();
