@@ -49,6 +49,8 @@ import {
   useAccountSwitcher,
 } from './account-switcher-context';
 
+/** What this page leaves for the next one. */
+const carried = () => JSON.stringify({ ...window.sessionStorage });
 const LEGACY_KEY = 'tuturuuu_multi_session_store';
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -66,6 +68,7 @@ describe('AccountSwitcherProvider', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
+    window.sessionStorage.clear();
     mocks.list.mockResolvedValue({ accounts: [], activeAccountId: null });
     mocks.logoutAll.mockResolvedValue({ success: true });
   });
@@ -108,7 +111,10 @@ describe('AccountSwitcherProvider', () => {
 
   it('keeps logout recovery outside the retired Workspace page', async () => {
     const lost = Promise.withResolvers<never>();
-    const retry = Promise.withResolvers<{ success: boolean }>();
+    const retry = Promise.withResolvers<{
+      revocationUnconfirmed: boolean;
+      success: boolean;
+    }>();
     mocks.logoutAll
       .mockReturnValueOnce(lost.promise)
       .mockRejectedValueOnce(new Error('offline'))
@@ -160,12 +166,13 @@ describe('AccountSwitcherProvider', () => {
     await screen.findByText('account_switcher.please_wait');
     expect(mocks.logoutAll).toHaveBeenCalledTimes(3);
     await act(async () => {
-      retry.resolve({ success: true });
+      retry.resolve({ success: true, revocationUnconfirmed: true });
       await retry.promise;
     });
     await waitFor(() =>
       expect(screen.queryByText('account_switcher.logout_all_error')).toBeNull()
     );
+    expect(carried()).toContain('account_switcher.session_end_unconfirmed');
     expect(screen.queryByText('Private settings')).toBeNull();
     expect(mocks.refresh).not.toHaveBeenCalled();
     view.unmount();
@@ -207,6 +214,16 @@ describe('AccountSwitcherProvider', () => {
         timeout.mockRestore();
       }
     );
+
+    it('opens the next page although the notice never closes', async () => {
+      await logout({
+        success: true,
+        redirectTo: '/next',
+        revocationUnconfirmed: true,
+      });
+      expect(assign).toHaveBeenCalledExactlyOnceWith('/next');
+      expect(carried()).toContain('account_switcher.session_end_unconfirmed');
+    });
 
     it('loads the page again when no next page is named', async () => {
       await logout({ success: true });

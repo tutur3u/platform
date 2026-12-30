@@ -24,10 +24,20 @@ function reloadWhenRestored(event: PageTransitionEvent) {
   if (event.persisted) window.location.reload();
 }
 
+/** Refused as signed out. An unreachable sign-in server answers 503 instead. */
+function isRefused(error: unknown) {
+  return error instanceof InternalApiError && error.status === 401;
+}
+
 // The logout endpoint acts on whoever is active when it runs. A fresh list
 // cannot make a second call safe, even if the same account is still visible.
 async function checkOutcome(original: string | null) {
-  const active = await readActiveAccount();
+  // An ended session is refused before the list is read, so the saved account
+  // that is active now stays unknown. The profile below must be refused too.
+  const active = await readActiveAccount().catch((error: unknown) => {
+    if (isRefused(error)) return null;
+    throw error;
+  });
   if (active !== null && !active) throw new Error('Account list unavailable');
   const changed = active && original && active !== original;
 
@@ -40,8 +50,7 @@ async function checkOutcome(original: string | null) {
       return changed ? ('changed' as const) : ('unknown' as const);
     }
   } catch (error) {
-    if (!(error instanceof InternalApiError) || error.status !== 401)
-      throw error;
+    if (!isRefused(error)) throw error;
     if (active) return changed ? ('changed' as const) : ('unknown' as const);
     announceSessionEnding();
     window.location.assign('/login');
