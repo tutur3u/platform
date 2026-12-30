@@ -184,10 +184,12 @@ it('keeps a later change when an earlier one fails', async () => {
   await save({ micsLocked: true });
   await save({ camerasLocked: true });
   await settle(0, 'fail');
-  expect(hook.result.current.values).toMatchObject({
-    micsLocked: false,
-    camerasLocked: true,
-  });
+  await waitFor(() =>
+    expect(hook.result.current.values).toMatchObject({
+      micsLocked: false,
+      camerasLocked: true,
+    })
+  );
   await settle(1, 'finish');
   await waitFor(() =>
     expect(hook.result.current.stored.camerasLocked).toBe(true)
