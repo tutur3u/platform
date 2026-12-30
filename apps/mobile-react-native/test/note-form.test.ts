@@ -9,6 +9,7 @@ import { UnsavedDrafts } from '../src/state/unsaved-drafts';
 import { json } from './fakes';
 import {
   doc,
+  everyOffer,
   node,
   type NoteRow,
   NotesServer,
@@ -28,7 +29,8 @@ async function start(server: NotesServer, drafts = new UnsavedDrafts()) {
     WS,
     new NotesApi(
       new WorkspaceRequests({ ...access, base: access.apiBase }),
-      access.userId
+      access.userId,
+      everyOffer
     ),
     access.newId,
     access.sessionEnded,

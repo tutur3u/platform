@@ -29,6 +29,9 @@ export const viConnectedNotes = {
   noteMissingTitle: 'Không tìm thấy',
   noteClashMissing:
     'Ghi chú mới của bạn không có trên máy chủ. Có thể ghi chú chưa đến nơi hoặc đã bị xóa. Lưu thành ghi chú mới?',
+  noteSavedTitle: 'Đã được lưu',
+  noteClashSaved:
+    'Ghi chú này đã được lưu với tiêu đề hoặc nội dung khác. Lưu bản của bạn thành ghi chú mới? Cả hai đều được giữ.',
   noteTitleChanged:
     'Chưa lưu. Tiêu đề đã được đổi ở nơi khác thành "{title}". Lưu lại để dùng tiêu đề của bạn.',
   noteLockedElsewhere: 'Chưa lưu. Ghi chú này đã bị khóa ở nơi khác.',

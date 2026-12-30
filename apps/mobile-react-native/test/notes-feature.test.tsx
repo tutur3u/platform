@@ -8,7 +8,15 @@ import { parseWorkspace } from '../src/logic/workspace';
 import { UnsavedDrafts } from '../src/state/unsaved-drafts';
 import { ThemeProvider } from '../src/ui';
 import { json, workspaceJson } from './fakes';
-import { doc, node, NotesServer, paragraph, text, WS } from './notes-server';
+import {
+  doc,
+  everyOffer,
+  node,
+  NotesServer,
+  paragraph,
+  text,
+  WS,
+} from './notes-server';
 
 const workspace = parseWorkspace(workspaceJson(WS));
 
@@ -19,6 +27,7 @@ const page = (server: NotesServer, locale: Locale = 'en') => (
         workspace={workspace}
         api={server.access()}
         locale={locale}
+        offers={everyOffer}
         clock={() => ({ now: server.now, timeZone: 'Asia/Ho_Chi_Minh' })}
       />
     </DraftsProvider>
@@ -309,8 +318,14 @@ test('writes a note, and keeps the text while it is not saved', async () => {
   expect(screen.getByTestId('note-body-input').props.value).toBe('Milk');
   server.rule = null;
   await tap('note-save');
-  expect(await screen.findByText('Plan')).toBeTruthy();
+  // It opens for reading, and Back leads to the list.
+  expect(await screen.findByTestId('note-read-blocks')).toBeTruthy();
+  expect(screen.getByText('Milk')).toBeTruthy();
+  await act(async () => {
+    goBack();
+  });
   expect(screen.getByTestId('notes-tabs')).toBeTruthy();
+  expect(screen.getByText('Plan')).toBeTruthy();
 });
 
 test('Back asks before it drops text, and waits while a save is on its way', async () => {

@@ -29,6 +29,9 @@ export const enConnectedNotes = {
   noteMissingTitle: 'Not found',
   noteClashMissing:
     'Your new note is not on the server. It may not have arrived, or it was deleted since. Save it as a new note?',
+  noteSavedTitle: 'Already saved',
+  noteClashSaved:
+    'This note is already saved with another title or text. Save yours as a new note? Both are kept.',
   noteTitleChanged:
     'Not saved. The title was changed elsewhere to "{title}". Save again to use yours.',
   noteLockedElsewhere: 'Not saved. This note was locked elsewhere.',

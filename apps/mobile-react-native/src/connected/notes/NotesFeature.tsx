@@ -5,6 +5,7 @@ import React, {
   useSyncExternalStore,
 } from 'react';
 import { BackHandler, Linking } from 'react-native';
+import { type NoteOffers, noteOffers } from '../../data/note-offers';
 import { NotesApi } from '../../data/notes-api';
 import {
   type RequestFailure,
@@ -44,7 +45,11 @@ export function NotesFeature({
   locale,
   onBack,
   clock = phoneClock,
-}: FeatureProps & { readonly clock?: () => NoteClock }) {
+  offers = noteOffers,
+}: FeatureProps & {
+  readonly clock?: () => NoteClock;
+  readonly offers?: NoteOffers;
+}) {
   const m = getMessages(locale);
   const drafts = useDraftPlace<UnsavedNote>({ api, workspace }, 'notes');
   const [controller] = useState(
@@ -53,7 +58,8 @@ export function NotesFeature({
         workspace.id,
         new NotesApi(
           new WorkspaceRequests({ ...api, base: api.apiBase }),
-          api.userId
+          api.userId,
+          offers
         ),
         () => api.newId().toLowerCase(),
         api.sessionEnded,
@@ -135,19 +141,26 @@ export function NotesFeature({
     <NoteReadActions
       locale={locale}
       archived={note.archived}
-      onEdit={note.content ? () => controller.openForm(note) : undefined}
-      onToggleArchive={() =>
-        attempt(
-          note,
-          controller.setArchived(note, !note.archived),
-          noteChangeProblem
-        )
+      onEdit={
+        offers.change && note.content
+          ? () => controller.openForm(note)
+          : undefined
+      }
+      onToggleArchive={
+        offers.change
+          ? () =>
+              attempt(
+                note,
+                controller.setArchived(note, !note.archived),
+                noteChangeProblem
+              )
+          : undefined
       }
       // Nobody can see here which note a locked one is.
       onDelete={
-        note.locked
-          ? undefined
-          : () => attempt(note, controller.remove(note), noteDeleteProblem)
+        offers.remove && !note.locked
+          ? () => attempt(note, controller.remove(note), noteDeleteProblem)
+          : undefined
       }
     />
   );
@@ -184,7 +197,9 @@ export function NotesFeature({
         title={open?.title ?? m.notesTitle}
         updatedLabel={open ? changedLabel(open, clock(), locale) : ''}
         reading={reading}
-        actions={open ? actionsFor(open) : null}
+        actions={
+          open && (offers.change || offers.remove) ? actionsFor(open) : null
+        }
         onOpenLink={(url) => {
           setTrouble(null);
           Linking.openURL(url).catch(() =>

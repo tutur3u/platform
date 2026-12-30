@@ -2,6 +2,7 @@
 // Synthetic fixtures only. No real people, IDs or notes.
 import type { Fetch } from '../src/data/request';
 import type { WorkspaceAccess } from '../src/data/workspace-access';
+import type { NoteOffers } from '../src/data/note-offers';
 import { FakeChallenge, type FakeResponse, headersOf, json } from './fakes';
 
 export const ME = 'user-1';
@@ -18,6 +19,8 @@ export type NoteRequest = {
   readonly url: URL;
   readonly body: Record<string, unknown>;
 };
+/** For the tests of what is not offered yet. */
+export const everyOffer: NoteOffers = { change: true, remove: true };
 type Rule = (
   request: NoteRequest,
   next: () => FakeResponse

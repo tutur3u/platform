@@ -24,6 +24,8 @@ export type NoteClash =
   | { readonly kind: 'changed' | 'locked' | 'deleted' }
   /** A new note whose answer was lost and that is not on the server. */
   | { readonly kind: 'missing' }
+  /** A new note that is on the server with another title or text. */
+  | { readonly kind: 'saved' }
   /** Saving once more replaces this title. */
   | { readonly kind: 'title'; readonly title: string };
 
@@ -48,6 +50,21 @@ export interface UnsavedNote {
   readonly draft: NoteDraft;
   readonly memory: NoteFormMemory;
 }
+
+const startWith = (base: Note | null): NoteFormMemory => ({
+  base,
+  pending: null,
+  sent: [],
+  seenTitle: null,
+  seenText: false,
+});
+
+/** The same text as a new note, where its own cannot be changed. */
+export const asNewNote = ({ draft }: UnsavedNote): UnsavedNote => ({
+  note: null,
+  draft: { ...draft, body: draft.body ?? '' },
+  memory: startWith(null),
+});
 
 export interface NoteFormState {
   readonly clash: NoteClash | null;
@@ -92,13 +109,7 @@ export class NoteFormController extends Store<NoteFormState> {
     const { unsaved } = options;
     this.note = unsaved ? unsaved.note : options.note;
     this.unsaved = unsaved?.draft ?? null;
-    this.memory = unsaved?.memory ?? {
-      base: this.note,
-      pending: null,
-      sent: [],
-      seenTitle: null,
-      seenText: false,
-    };
+    this.memory = unsaved?.memory ?? startWith(this.note);
   }
 
   /** True when the server may have something else than the list shows. */
@@ -194,12 +205,22 @@ export class NoteFormController extends Store<NoteFormState> {
       if (settle(error) && !lost) this.memory.pending = null;
       throw error;
     }
+    if (!lost && !api.offers.change) return this.confirmed(note);
     // The server answers with an earlier try as it is.
     await this.adopt(note, draft);
   }
 
   /** Goes on with a new note that turned out to be on the server. */
   private async adopt(found: Note, draft: NoteDraft): Promise<void> {
+    if (!this.options.api.offers.change) {
+      if (
+        found.title.trim() !== draft.title ||
+        plainBodyOf(found) !== draft.body
+      ) {
+        throw this.clash({ kind: 'saved' });
+      }
+      return this.confirmed(found);
+    }
     this.memory.pending = null;
     const [first = draft] = this.memory.sent;
     this.memory.base = {
@@ -295,7 +316,8 @@ export class NoteFormController extends Store<NoteFormState> {
   }
 
   private confirmed(note: Note): void {
-    this.memory.base = note;
+    // Without a base the next save looks for the note instead of changing it.
+    if (this.options.api.offers.change) this.memory.base = note;
     this.memory.sent = [];
     this.memory.seenTitle = null;
     this.memory.seenText = false;

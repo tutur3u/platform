@@ -159,8 +159,14 @@ platform origin.
 `src/data/notes-api.ts` uses the notes routes on `API_BASE_URL`. A text stays in
 the form until the server confirmed it.
 
+Changing and deleting an existing note are not offered yet: `noteOffers` in
+`src/data/note-offers.ts` has a switch for each. While a switch is off, no button
+leads there and `NotesApi` sends no such request. What follows about changes and
+deleting applies with the switches on.
+
 - After a save without an answer, the next try looks for the note first. It
-  changes the note that is there, and asks before it creates one again.
+  changes the note that is there, and asks before it creates one again. With the
+  switch off, it offers to save other text as a new note instead.
 - A change sends only the title or the text the person changed. A text that was
   changed, locked or deleted elsewhere is not replaced; it can be saved as a new
   note. Another title is shown and replaced by saving once more.

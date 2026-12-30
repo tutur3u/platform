@@ -4,7 +4,11 @@ import {
   type RequestFailure,
   requestFailureOf,
 } from '../data/workspace-requests';
-import { NoteFormController, type UnsavedNote } from './note-form-controller';
+import {
+  asNewNote,
+  NoteFormController,
+  type UnsavedNote,
+} from './note-form-controller';
 import { newestOfEach, readNotes, sameNote } from './notes-read';
 import { Store } from './store';
 import type { LoadState } from './tasks-controller';
@@ -47,7 +51,9 @@ export class NotesController extends Store<NotesState> {
   start(): void {
     this.life = new AbortController();
     const unsaved = this.drafts.read();
-    if (unsaved) this.showForm(unsaved.note, unsaved);
+    if (!unsaved) return;
+    const asItWas = !unsaved.note || this.api.offers.change;
+    this.showForm(unsaved.note, asItWas ? unsaved : asNewNote(unsaved));
   }
 
   /** Stops every request; an answer that is still on its way is dropped. */
@@ -61,8 +67,10 @@ export class NotesController extends Store<NotesState> {
 
   readonly closeNote = (): void => this.patch({ openId: null });
 
-  /** Writes a new note, or changes `note`. */
-  readonly openForm = (note: Note | null): void => this.showForm(note, null);
+  /** Writes a new note, or changes `note` where that is offered. */
+  readonly openForm = (note: Note | null): void => {
+    if (!note || this.api.offers.change) this.showForm(note, null);
+  };
 
   private showForm(note: Note | null, unsaved: UnsavedNote | null): void {
     this.getSnapshot().form?.dispose();
@@ -76,8 +84,7 @@ export class NotesController extends Store<NotesState> {
       newId: this.newId,
       onSaved: (saved) => {
         this.show(saved);
-        // The person's text may have become another note than the open one.
-        if (note) this.openNote(saved.id);
+        this.openNote(saved.id);
       },
     });
     this.patch({ form });

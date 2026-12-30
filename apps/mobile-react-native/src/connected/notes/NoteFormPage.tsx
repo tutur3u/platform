@@ -60,6 +60,7 @@ export function NoteFormPage({ form, locale, onClose }: NoteFormPageProps) {
           locked: m.noteClashLocked,
           deleted: m.noteClashDeleted,
           missing: m.noteClashMissing,
+          saved: m.noteClashSaved,
         }[clash.kind]
       : null;
 
@@ -81,7 +82,11 @@ export function NoteFormPage({ form, locale, onClose }: NoteFormPageProps) {
         testID="note-form-clash"
         visible={question !== null}
         title={
-          clash?.kind === 'missing' ? m.noteMissingTitle : m.taskConflictTitle
+          clash?.kind === 'missing'
+            ? m.noteMissingTitle
+            : clash?.kind === 'saved'
+              ? m.noteSavedTitle
+              : m.taskConflictTitle
         }
         description={question ?? undefined}
         confirmLabel={m.noteSaveAsNew}
@@ -111,6 +116,7 @@ function problemText(
     case 'deleted':
       return noteChangeProblem('gone', locale);
     case 'missing':
+    case 'saved':
       return formatMessage(m.taskNotSaved, { reason: '' }).trim();
     default:
       return noteChangeProblem(failure, locale);

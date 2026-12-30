@@ -1,4 +1,5 @@
 import { isRecord, type JsonRecord } from '../logic/shared/json';
+import { type NoteOffers, noteOffers } from './note-offers';
 import {
   RequestError,
   workspacePath,
@@ -27,6 +28,7 @@ export interface NoteChange {
 }
 
 export interface NotesService {
+  readonly offers: NoteOffers;
   /** The person's own notes, with their whole content. */
   list(
     workspaceId: string,
@@ -58,7 +60,8 @@ export interface NotesService {
 export class NotesApi implements NotesService {
   constructor(
     private readonly requests: WorkspaceRequests,
-    private readonly userId: string
+    private readonly userId: string,
+    readonly offers: NoteOffers = noteOffers
   ) {}
 
   async list(workspaceId: string, archived: boolean, signal: AbortSignal) {
@@ -95,6 +98,7 @@ export class NotesApi implements NotesService {
     change: NoteChange,
     signal: AbortSignal
   ) {
+    if (!this.offers.change) throw new RequestError('refused');
     const { body } = await this.requests.write(
       'PUT',
       notePath(workspaceId, id),
@@ -105,6 +109,7 @@ export class NotesApi implements NotesService {
   }
 
   async remove(workspaceId: string, id: string, signal: AbortSignal) {
+    if (!this.offers.remove) throw new RequestError('refused');
     await this.requests.write(
       'DELETE',
       notePath(workspaceId, id),
