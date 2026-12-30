@@ -409,6 +409,10 @@ goes back 366 days at most, and `finishedSince` in the answer says from when it
 counted. A value that is not such a time is a 400. Without the parameter the
 answer has none of these fields.
 
+The counts cover the rows that the database call returned. A row limit on that
+call can leave tasks out, so do not present them as complete for a person with
+very many tasks.
+
 ## Personal placement and template backgrounds
 
 Personal placement in Tasks requires current source-task access, including a
