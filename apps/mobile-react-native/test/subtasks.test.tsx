@@ -87,11 +87,31 @@ describe('adding', () => {
     expect(server.writes).toHaveLength(1);
 
     server.rule = null;
-    await type('Final draft');
     await press('subtask-add');
-    await screen.findByText('Final draft');
+    await screen.findByTestId('subtask-open-new-1');
     expect(server.tasks.size).toBe(2);
-    expect(server.tasks.get('new-1')?.name).toBe('Final draft');
+    expect(screen.queryByText(/did not confirm/)).toBeNull();
+  });
+
+  test('another title is another task, and the first stays in mind', async () => {
+    const { server } = await open();
+    await type('First');
+    server.rule = loseAnswer('POST');
+    await press('subtask-add');
+    await screen.findByText(/did not confirm/);
+    server.rule = null;
+    await type('Second');
+    await press('subtask-add');
+    await screen.findByTestId('subtask-open-new-2');
+    expect(server.tasks.get('new-1')?.name).toBe('First');
+    expect(server.tasks.get('new-2')?.name).toBe('Second');
+    expect(screen.getByText(/did not confirm your new task/)).toBeOnTheScreen();
+    // The first title again takes up the first task.
+    await type('First');
+    await press('subtask-add');
+    await screen.findByTestId('subtask-open-new-1');
+    expect(server.tasks.size).toBe(3);
+    expect(screen.queryByText(/did not confirm/)).toBeNull();
   });
 
   test('a link whose answer was lost shows without another try', async () => {
@@ -221,8 +241,10 @@ describe('adding', () => {
     await back();
     expect(screen.queryByText('Discard changes?')).toBeNull();
     expect(screen.getByTestId('task-facts-title')).toBeOnTheScreen();
+    expect(screen.getByText('Saving. One moment.')).toBeOnTheScreen();
     await act(async () => held.release());
     await screen.findByTestId('subtask-open-new-1');
+    expect(screen.queryByText('Saving. One moment.')).toBeNull();
     expect(requests(server)).toEqual([`POST ${TASKS}`, LINK]);
     await back();
     expect(await screen.findByTestId('my-tasks-create')).toBeOnTheScreen();

@@ -25,13 +25,16 @@ export interface SubtasksState {
   readonly busy: boolean;
   /** Why the last change did not go through. */
   readonly problem: SubtasksProblem | null;
+  /** A subtask with another title than the typed one may exist unseen. */
+  readonly left: boolean;
 }
 
 /** A new subtask on its way. The server takes it in two steps. */
 interface NewSubtask {
   readonly id: string;
-  /** The title the server has, once it has the task. */
-  created: string | null;
+  readonly title: string;
+  /** The server has the task. */
+  created: boolean;
   linkSent: boolean;
 }
 
@@ -44,7 +47,8 @@ const failureOf = (error: unknown): TaskFailure =>
  */
 export class SubtasksController extends Store<SubtasksState> {
   private run = 0;
-  private next: NewSubtask | null = null;
+  /** The new subtasks that the server has not confirmed as such. */
+  private waiting: readonly NewSubtask[] = [];
   /** The list each subtask was in before this page marked it done. */
   private readonly movedFrom = new Map<string, string>();
   private sent = false;
@@ -65,6 +69,7 @@ export class SubtasksController extends Store<SubtasksState> {
       title: '',
       busy: false,
       problem: null,
+      left: false,
     });
   }
 
@@ -75,7 +80,8 @@ export class SubtasksController extends Store<SubtasksState> {
 
   /** A new task that may exist without being shown as a subtask. */
   get leftBehind(): { id: string; notice: 'maybeCreated' } | null {
-    return this.next && { id: this.next.id, notice: 'maybeCreated' };
+    const [first] = this.waiting;
+    return first ? { id: first.id, notice: 'maybeCreated' } : null;
   }
 
   readonly load = async (): Promise<void> => {
@@ -101,20 +107,27 @@ export class SubtasksController extends Store<SubtasksState> {
     }
   };
 
-  /**
-   * Whether the typed subtask turned out to be there although an answer was
-   * lost. If another title is typed by now, that one is a subtask of its own.
-   */
+  private waitingFor(title: string): NewSubtask | undefined {
+    return this.waiting.find((task) => task.title === title);
+  }
+
+  private forget(gone: (task: NewSubtask) => boolean): void {
+    this.waiting = this.waiting.filter((task) => !gone(task));
+  }
+
+  /** Whether the typed subtask turned out to be there after a lost answer. */
   private settle({ childTasks }: TaskFamily): boolean {
-    const { next } = this;
-    if (!next || !childTasks.some(({ id }) => id === next.id)) return false;
-    this.next = null;
     const { title, problem } = this.getSnapshot();
-    const added = next.created === title.trim();
-    this.patch({
-      title: added ? '' : title,
-      problem: problem?.unlinked ? null : problem,
-    });
+    const typed = this.waitingFor(title.trim());
+    const there = new Set(childTasks.map(({ id }) => id));
+    this.forget(({ id }) => there.has(id));
+    const added = typed !== undefined && there.has(typed.id);
+    this.patch(
+      added
+        ? { title: '', problem: problem?.unlinked ? null : problem }
+        : // `left` can have changed.
+          {}
+    );
     return added;
   }
 
@@ -123,33 +136,35 @@ export class SubtasksController extends Store<SubtasksState> {
   };
 
   /**
-   * Creates the typed subtask. The task keeps one ID however often it is tried,
-   * and a link that may exist is looked up before it is made again.
+   * Creates the typed subtask. A title that is tried again keeps its ID, and a
+   * link that may exist is looked up before it is made again. Another title is
+   * another subtask.
    */
   readonly add = (parent: TaskDetail): Promise<void> => {
     const title = this.getSnapshot().title.trim();
     if (!title) return Promise.resolve();
     return this.change(async () => {
-      if (this.next?.linkSent && this.settle(await this.read())) return;
-      await this.create(parent, title);
-      await this.link();
-      this.next = null;
+      if (this.waitingFor(title)?.linkSent && this.settle(await this.read())) {
+        return;
+      }
+      const next = await this.create(parent, title);
+      next.linkSent = true;
+      const { id, workspaceId } = this.parent;
+      await this.service.linkSubtask(workspaceId, id, next.id, this.signal);
+      this.forget((task) => task === next);
       this.patch({ title: '' });
     }, true);
   };
 
-  private async create(parent: TaskDetail, title: string): Promise<void> {
+  private async create(parent: TaskDetail, title: string): Promise<NewSubtask> {
     const { service, signal } = this;
-    const { workspaceId } = this.parent;
-    const known = this.next;
-    if (known?.created != null) {
-      if (known.created !== title) await this.rename(known, title);
-      return;
-    }
+    const known = this.waitingFor(title);
+    if (known?.created) return known;
     const listId = await this.listFor(parent);
     const next: NewSubtask = known ?? {
       id: service.newId(),
-      created: null,
+      title,
+      created: false,
       linkSent: false,
     };
     const task = {
@@ -160,9 +175,11 @@ export class SubtasksController extends Store<SubtasksState> {
       priority: null,
       end_date: null,
     };
-    const answer = await service
-      .create(workspaceId, task, signal, (sent) => {
-        if (sent) this.next = next;
+    const { deleted } = await service
+      .create(this.parent.workspaceId, task, signal, (sent) => {
+        if (sent && !this.waiting.includes(next)) {
+          this.waiting = [...this.waiting, next];
+        }
       })
       .catch((error: unknown) => {
         const failure = failureOf(error);
@@ -173,43 +190,17 @@ export class SubtasksController extends Store<SubtasksState> {
           failure !== 'idUnavailable' &&
           failure !== 'stopped'
         ) {
-          this.next = null;
+          this.forget((task) => task === next);
         }
         throw error;
       });
-    if (answer.deleted) {
+    if (deleted) {
       // Created by an earlier try and deleted since. The next try is a new one.
-      this.next = null;
+      this.forget((task) => task === next);
       throw new TaskError('gone');
     }
-    next.created = title;
-    if (!answer.repeated) return;
-    const now = await service
-      .task(workspaceId, next.id, signal)
-      .catch((error: unknown) => {
-        next.created = null;
-        throw error;
-      });
-    next.created = now.title;
-    if (now.title !== title) await this.rename(next, title);
-  }
-
-  private async rename(next: NewSubtask, title: string): Promise<void> {
-    await this.service.update(
-      this.parent.workspaceId,
-      next.id,
-      { name: title },
-      this.signal
-    );
-    next.created = title;
-  }
-
-  private async link(): Promise<void> {
-    const { next } = this;
-    if (!next) return;
-    next.linkSent = true;
-    const { id, workspaceId } = this.parent;
-    await this.service.linkSubtask(workspaceId, id, next.id, this.signal);
+    next.created = true;
+    return next;
   }
 
   /** New work goes to the parent's list, or to the first one for open work. */
@@ -278,8 +269,9 @@ export class SubtasksController extends Store<SubtasksState> {
       await action();
     } catch (error) {
       failure = failureOf(error);
+      const typed = this.waitingFor(this.getSnapshot().title.trim());
       this.patch({
-        problem: { failure, unlinked: adding && this.next?.created != null },
+        problem: { failure, unlinked: adding && typed?.created === true },
       });
     }
     this.patch({ busy: false });
@@ -294,6 +286,12 @@ export class SubtasksController extends Store<SubtasksState> {
   }
 
   private patch(change: Partial<SubtasksState>): void {
-    if (!this.signal.aborted) this.set({ ...this.getSnapshot(), ...change });
+    if (this.signal.aborted) return;
+    const next = { ...this.getSnapshot(), ...change };
+    const typed = next.title.trim();
+    this.set({
+      ...next,
+      left: this.waiting.some(({ title }) => title !== typed),
+    });
   }
 }

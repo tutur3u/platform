@@ -71,21 +71,24 @@ export function subtasksProblem(
     : taskProblem(problem.failure, locale);
 }
 
-/** Why the subtasks are not on the screen, or not up to date. */
+/** What to know about the subtasks besides what is on the screen. */
 export function subtasksNotice(
-  { load, failure, family }: SubtasksState,
+  { load, failure, family, busy, left }: SubtasksState,
   locale: Locale,
   onRetry: () => Promise<void>
 ) {
-  if (load === 'loading') {
-    return family ? undefined : { text: getMessages(locale).commonLoading };
-  }
-  return failure
+  const m = getMessages(locale);
+  // Back does nothing during a change.
+  if (busy) return { text: subtaskMessages[locale].saving };
+  if (load === 'loading' && !family) return { text: m.commonLoading };
+  return load === 'failed' && failure
     ? {
         text: formatMessage(subtaskMessages[locale].loadFailed, {
           reason: taskReason(failure, locale),
         }),
         onRetry: () => void onRetry(),
       }
-    : undefined;
+    : left
+      ? { text: m.taskMaybeCreated }
+      : undefined;
 }
