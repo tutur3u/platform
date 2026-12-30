@@ -157,6 +157,36 @@ test('changing an unconfirmed event warns about the earlier one', async () => {
   expect(posts(server)).toHaveLength(1);
 });
 
+test.each([
+  [
+    'the list becomes empty',
+    json({ calendars: [] }),
+    'No Google calendar to add to. Connect your Google account in the calendar on tuturuuu.com, then come back.',
+  ],
+  ['the server has no list', json({}, 404), /^No Google calendar to add to/u],
+  [
+    'the right is gone',
+    json({}, 403),
+    /^You need permission to manage the calendar/u,
+  ],
+])('typed text stays in sight when %s', async (_name, list, words) => {
+  const server = await show();
+  await press('calendar-agenda-create');
+  await fireEvent.changeText(screen.getByTestId('event-form-title'), 'Review');
+  server.rule = ({ part, method }) => {
+    if (part !== 'google-events') return null;
+    return method === 'POST'
+      ? json({ code: 'CALENDAR_UNAVAILABLE' }, 409)
+      : list;
+  };
+  await press('event-form-save');
+  expect(await screen.findByText(words)).toBeOnTheScreen();
+  expect(screen.getByDisplayValue('Review')).toBeOnTheScreen();
+  // Without a calendar nothing more is sent.
+  await press('event-form-save');
+  expect(posts(server)).toHaveLength(1);
+});
+
 test('Back asks before typed text is lost', async () => {
   await show();
   await press('calendar-agenda-create');

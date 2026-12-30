@@ -118,7 +118,8 @@ export function EventAddPage({
   return (
     <>
       <EventFormScreen
-        status={calendars.length > 0 ? 'ready' : 'empty'}
+        // Typed text stays in sight, also when no calendar is left.
+        status={calendars.length > 0 || dirty ? 'ready' : 'empty'}
         emptyTitle={m.calendarAddNoCalendar}
         emptyDescription={m.calendarAddNoCalendarBody}
         errorBanner={
@@ -164,7 +165,15 @@ export function EventAddPage({
           <Destination
             calendars={calendars}
             chosen={unconfirmed?.calendar.connectionId ?? draft.connectionId}
-            missing={tried && !draft.connectionId}
+            error={
+              calendars.length === 0
+                ? state.calendarsFailure === 'forbidden'
+                  ? m[refusals.forbidden]
+                  : `${m.calendarAddNoCalendar}. ${m.calendarAddNoCalendarBody}`
+                : tried && !draft.connectionId
+                  ? m.calendarAddChooseCalendar
+                  : undefined
+            }
             disabled={saving || unconfirmed !== null}
             locale={locale}
             onChoose={(connectionId) =>
@@ -235,14 +244,14 @@ export function EventAddPage({
 function Destination({
   calendars,
   chosen,
-  missing,
+  error,
   disabled,
   locale,
   onChoose,
 }: {
   readonly calendars: readonly GoogleCalendar[];
   readonly chosen: string | null;
-  readonly missing: boolean;
+  readonly error: string | undefined;
   readonly disabled: boolean;
   readonly locale: Locale;
   readonly onChoose: (connectionId: string) => void;
@@ -264,7 +273,7 @@ function Destination({
           description: accountEmail,
         }))}
         placeholder={m.calendarAddChooseCalendar}
-        errorText={missing ? m.calendarAddChooseCalendar : undefined}
+        errorText={error}
         closeLabel={m.commonClose}
         disabled={disabled}
         onChange={onChoose}
