@@ -13,16 +13,19 @@ import {
   type SecurityChallenge,
   TurnstileChallenge,
 } from '../auth/security-check';
+import type { ServerAccess } from '../data/workspace-access';
 import { getMessages, type Locale } from '../l10n';
 import type { AppSession } from '../state/app-session';
 import { ThemeProvider, useTheme } from '../ui';
-import { HomeScreen } from './HomeScreen';
 import { LoginScreen } from './LoginScreen';
 import { SecurityCheckHost } from './SecurityCheckHost';
+import { type ConnectedFeature, connectedFeatures } from './shell/features';
+import { Shell } from './shell/Shell';
 
 export interface ConnectedServices {
   readonly auth: AuthService;
   readonly session: AppSession;
+  readonly server: ServerAccess;
   readonly challenge: SecurityChallenge;
   readonly providers: ProviderAvailability;
   readonly missingConfig: readonly string[];
@@ -33,21 +36,29 @@ export interface ConnectedServices {
 
 export function ConnectedApp({
   services,
+  features = connectedFeatures,
 }: {
   readonly services: ConnectedServices;
+  readonly features?: readonly ConnectedFeature[];
 }) {
   const dark = useColorScheme() === 'dark';
   return (
     <SafeAreaProvider>
       <ThemeProvider mode={dark ? 'dark' : 'light'}>
         <StatusBar style={dark ? 'light' : 'dark'} />
-        <Root services={services} />
+        <Root services={services} features={features} />
       </ThemeProvider>
     </SafeAreaProvider>
   );
 }
 
-function Root({ services }: { readonly services: ConnectedServices }) {
+function Root({
+  services,
+  features,
+}: {
+  readonly services: ConnectedServices;
+  readonly features: readonly ConnectedFeature[];
+}) {
   const theme = useTheme();
   const { session, locale } = services;
   const { ready, user, controller, notice } = useSyncExternalStore(
@@ -69,13 +80,16 @@ function Root({ services }: { readonly services: ConnectedServices }) {
   if (user && controller) {
     return (
       <>
-        <HomeScreen
+        <Shell
           key={user.id}
           user={user}
           controller={controller}
+          server={services.server}
+          features={features}
           keptData={services.keptData}
           version={services.version}
           locale={locale}
+          onSessionEnded={session.expire}
           onSignOut={() => void session.signOut()}
         />
         {services.challenge instanceof TurnstileChallenge ? (

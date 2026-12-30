@@ -1,0 +1,181 @@
+// Synthetic fixtures only. No real people or accounts.
+import { act, fireEvent, screen } from '@testing-library/react-native';
+import React, { useEffect, useState } from 'react';
+import { BackHandler, Text } from 'react-native';
+import { beginsBackSwipe } from '../src/connected/shell/BackSwipe';
+import { backSteps, goBack } from '../src/connected/shell/backSteps';
+import {
+  type ConnectedFeature,
+  connectedFeatures,
+  type FeatureProps,
+} from '../src/connected/shell/features';
+import { authorized } from '../src/data/authorized';
+import type { WorkspaceAccess } from '../src/data/workspace-access';
+import { FakeAuth, json, renderApp, twoWorkspaces } from './fakes';
+
+const email = 'p@example.test';
+const signedIn = () => new FakeAuth({ id: 'user-1', email });
+const press = (id: string) => fireEvent.press(screen.getByTestId(id));
+const back = async () => {
+  let done = false;
+  await act(async () => {
+    done = goBack();
+  });
+  return done;
+};
+
+let access: WorkspaceAccess;
+
+/** A feature with a page of its own, as another helper would add it. */
+function Notes({ workspace, api, onBack }: FeatureProps) {
+  const [open, setOpen] = useState(false);
+  const [owner] = useState(workspace.id);
+  access = api;
+  useEffect(() => {
+    if (!open) return;
+    const step = BackHandler.addEventListener('hardwareBackPress', () => {
+      setOpen(false);
+      return true;
+    });
+    return () => step.remove();
+  }, [open]);
+  return (
+    <Text testID="notes" onPress={() => setOpen(true)}>
+      {`${open ? 'Page' : 'Notes'} of ${owner}, ${onBack ? 'apps' : 'bar'}`}
+    </Text>
+  );
+}
+
+const notes: ConnectedFeature = {
+  id: 'notes',
+  name: 'notesTitle',
+  icon: 'document-text-outline',
+  component: Notes,
+};
+
+const start = async (extra: ConnectedFeature = notes) => {
+  const app = await renderApp({
+    auth: signedIn(),
+    features: [...connectedFeatures, extra],
+  });
+  await screen.findByText('Task t-mine');
+  return app;
+};
+
+const openNotes = async () => {
+  await press('tab-apps');
+  await press('app-item-category-work-notes');
+};
+
+test('one entry puts a feature in the apps list, and daily in the bar', async () => {
+  await start();
+  expect(screen.queryByTestId('tab-notes')).toBeNull();
+  await openNotes();
+  expect(screen.getByText('Notes of mine, apps')).toBeOnTheScreen();
+  await screen.unmount();
+
+  await start({ ...notes, daily: true });
+  await press('tab-notes');
+  expect(screen.getByText('Notes of mine, bar')).toBeOnTheScreen();
+});
+
+test('back closes one thing at a time and leaves the app at the end', async () => {
+  await start();
+  await openNotes();
+  await press('notes');
+  expect(screen.getByText('Page of mine, apps')).toBeOnTheScreen();
+  expect(screen.queryByTestId('tab-apps')).toBeNull();
+  expect(await back()).toBe(true);
+  expect(screen.getByText('Notes of mine, apps')).toBeOnTheScreen();
+  expect(await back()).toBe(true);
+  expect(screen.getByTestId('app-item-category-work-notes')).toBeOnTheScreen();
+  expect(await back()).toBe(true);
+  expect(screen.getByText('Task t-mine')).toBeOnTheScreen();
+  expect(await back()).toBe(false);
+});
+
+test('back closes the account page and keeps the feature as it was', async () => {
+  await start();
+  await fireEvent.changeText(screen.getByTestId('my-tasks-search'), 'mine');
+  await press('openAccount');
+  expect(screen.getByText(email)).toBeOnTheScreen();
+  expect(await back()).toBe(true);
+  expect(screen.getByTestId('my-tasks-search').props.value).toBe('mine');
+});
+
+test('another workspace opens the feature from nothing', async () => {
+  await start();
+  await openNotes();
+  await press('switchWorkspace');
+  await press('workspace-row-team');
+  expect(screen.getByText('Notes of team, apps')).toBeOnTheScreen();
+  expect(screen.queryByText(/mine/)).toBeNull();
+});
+
+const change = {
+  workspace: async () => {
+    await press('switchWorkspace');
+    await press('workspace-row-team');
+  },
+  account: async (auth: FakeAuth) => {
+    await act(async () => auth.emit({ id: 'user-2', email: 'q@example.test' }));
+  },
+};
+
+test.each(['workspace', 'account'] as const)(
+  'after another %s an old request neither leaves nor ends the session',
+  async (what) => {
+    const { auth, backend } = await start();
+    await openNotes();
+    const old = access;
+    await change[what](auth);
+    const before = backend.requests.length;
+    expect(
+      await authorized(old, 'https://x.example.test/old', { method: 'GET' })
+    ).toBeNull();
+    expect(backend.requests).toHaveLength(before);
+    old.sessionEnded();
+    expect(auth.signOuts).toBe(0);
+  }
+);
+
+test('an answer that comes after the switch is dropped', async () => {
+  const { auth, backend } = await start();
+  await openNotes();
+  backend.routes['/late'] = () => {
+    auth.emit({ id: 'user-2', email: 'q@example.test' });
+    return json({ secret: true });
+  };
+  const old = access;
+  await act(async () => {
+    await expect(
+      authorized(old, 'https://x.example.test/late', { method: 'GET' })
+    ).rejects.toThrow('offline');
+  });
+});
+
+test('a failed list of workspaces is no empty feature', async () => {
+  const backend = twoWorkspaces();
+  backend.routes['/api/v1/workspaces'] = () => json({}, 500);
+  await renderApp({ auth: signedIn(), backend });
+  expect(await screen.findByText(/not available right now/)).toBeOnTheScreen();
+  expect(screen.queryByTestId('my-tasks-create')).toBeNull();
+});
+
+test('only a sideways movement from the left edge is a swipe back', () => {
+  expect(beginsBackSwipe({ moveX: 40, dx: 30, dy: 5 })).toBe(true);
+  expect(beginsBackSwipe({ moveX: 200, dx: 30, dy: 5 })).toBe(false);
+  expect(beginsBackSwipe({ moveX: 40, dx: 30, dy: 25 })).toBe(false);
+  expect(beginsBackSwipe({ moveX: 15, dx: 5, dy: 0 })).toBe(false);
+});
+
+test('a page that lets Back pass leaves the step to the one below', () => {
+  const below = jest.fn(() => true);
+  const first = backSteps.add(below);
+  const second = backSteps.add(() => false);
+  expect(backSteps.back()).toBe(true);
+  expect(below).toHaveBeenCalledTimes(1);
+  second.remove();
+  first.remove();
+  expect(backSteps.getSnapshot()).toBe(0);
+});

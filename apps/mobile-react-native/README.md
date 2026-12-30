@@ -65,6 +65,24 @@ app sends that token with the raw nonce to
 
 The Google logo in `assets` is the unmodified one from GoogleSignIn (Apache-2.0).
 
+## Adding a feature to the connected app
+
+`src/connected/shell/features.ts` lists every feature a signed-in person can
+open. One entry (`id`, `name`, `icon`, `component`) puts it in the apps list;
+`daily: true` gives it a place in the bar as well. Only working features belong
+there.
+
+- The component gets `workspace`, `api`, `locale` and, when it was opened from
+  the apps list, `onBack`. It starts again from nothing after a change of
+  workspace or account.
+- `api` holds the server addresses, the token and the fetch for requests through
+  `src/data/authorized.ts`. After a change of workspace or account it sends
+  nothing more and drops late answers. `api.signal` stops a longer job, and
+  `api.sessionEnded()` leads to signing in again.
+- A page inside a feature that Back should close registers with React Native's
+  `BackHandler`. The shell runs the same step for the swipe on iPhone, and hides
+  its bars while such a page is open.
+
 ## Creating and changing tasks
 
 `src/data/task-api.ts` uses the routes of `apps/mobile` on `TASKS_BASE_URL`.

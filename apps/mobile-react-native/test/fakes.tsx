@@ -16,9 +16,11 @@ import type {
 } from '../src/auth/provider-identity';
 import type { SecurityChallenge } from '../src/auth/security-check';
 import { ConnectedApp } from '../src/connected/ConnectedApp';
+import type { ConnectedFeature } from '../src/connected/shell/features';
 import { AccountApi } from '../src/data/account-api';
 import type { Fetch } from '../src/data/request';
 import { TaskApi, type TaskService } from '../src/data/task-api';
+import type { ServerAccess } from '../src/data/workspace-access';
 import type { Locale } from '../src/l10n';
 import { AppSession } from '../src/state/app-session';
 
@@ -318,12 +320,21 @@ export async function renderApp(
     locale?: Locale;
     missingConfig?: string[];
     keptData?: boolean;
+    features?: readonly ConnectedFeature[];
   } = {}
 ) {
   const auth = options.auth ?? new FakeAuth();
   const backend = options.backend ?? twoWorkspaces();
   const token = () => auth.accessToken();
   const challenge = options.challenge ?? new FakeChallenge();
+  const server: ServerAccess = {
+    apiBase: 'https://platform.example.test',
+    tasksBase: 'https://tasks.example.test/',
+    token,
+    fetch: backend.fetch,
+    challenge,
+    newId: () => 'feature-new',
+  };
   const session = new AppSession(
     auth,
     apiFor(backend, token),
@@ -332,9 +343,11 @@ export async function renderApp(
   await session.start();
   await render(
     <ConnectedApp
+      features={options.features}
       services={{
         auth,
         session,
+        server,
         challenge,
         providers:
           options.providers ??

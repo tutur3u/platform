@@ -21,6 +21,8 @@ export interface TasksState {
   readonly workspacesLoad: LoadState;
   readonly workspacesFailure: ApiFailure | null;
   readonly selected: Workspace | null;
+  /** Another number each time `selected` becomes another workspace. */
+  readonly selection: number;
   readonly tasks: readonly MyTask[];
   readonly tasksLoad: LoadState;
   readonly tasksFailure: ApiFailure | null;
@@ -79,6 +81,7 @@ export class TasksController extends Store<TasksState> {
       workspacesLoad: 'loading',
       workspacesFailure: null,
       selected: null,
+      selection: 0,
       tasksLoad: 'loading',
       ...noTasks,
       form: null,
@@ -87,6 +90,15 @@ export class TasksController extends Store<TasksState> {
       pending: [],
     });
     this.completion = new TaskCompletion(writer.service);
+  }
+
+  /** Aborted once `selection` is not the one on screen, or the account left. */
+  signalOf(selection: number): AbortSignal {
+    if (selection === this.getSnapshot().selection) return this.changes.signal;
+    // React Native has no `AbortSignal.abort()`.
+    const over = new AbortController();
+    over.abort();
+    return over.signal;
   }
 
   readonly refresh = async (): Promise<void> => {
@@ -136,6 +148,7 @@ export class TasksController extends Store<TasksState> {
     this.expected = null;
     this.patch({
       selected: workspace,
+      selection: this.getSnapshot().selection + 1,
       tasksLoad: 'loading',
       ...noTasks,
       form: null,

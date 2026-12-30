@@ -23,8 +23,9 @@ import {
 } from './config/env';
 import type { ConnectedServices } from './connected/ConnectedApp';
 import { AccountApi } from './data/account-api';
-import { TaskApi } from './data/task-api';
 import { boundedFetch, type Fetch } from './data/request';
+import { TaskApi } from './data/task-api';
+import type { ServerAccess } from './data/workspace-access';
 import { hasKeptFlutterData } from './flutter-upgrade/kept-data';
 import type { Locale } from './l10n';
 import { AppSession } from './state/app-session';
@@ -97,25 +98,25 @@ export function createServices(): ConnectedServices {
         baseUrl: env.turnstileBaseUrl,
       })
     : disabledSecurityChallenge;
-  const requests = {
+  const server: ServerAccess = {
+    apiBase: env.apiBaseUrl,
     tasksBase: env.tasksBaseUrl,
     token: () => auth.accessToken(),
     fetch: platformFetch,
+    challenge,
+    newId: () => globalThis.expo.uuidv4(),
   };
   const session = new AppSession(
     auth,
-    new AccountApi({ ...requests, apiBase: env.apiBaseUrl }),
-    new TaskApi({
-      ...requests,
-      challenge,
-      newId: () => globalThis.expo.uuidv4(),
-    })
+    new AccountApi(server),
+    new TaskApi(server)
   );
   void session.start();
 
   return {
     auth,
     session,
+    server,
     providers,
     challenge,
     missingConfig: isRelease ? missingForRelease(env) : [],

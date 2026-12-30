@@ -59,7 +59,7 @@ export class AppSession extends Store<AppSessionState> {
   readonly signOut = (): Promise<void> => this.end(null);
 
   /** The server no longer accepts the session. */
-  private readonly expire = (): void => {
+  readonly expire = (): void => {
     void this.end('connectedSessionEnded');
   };
 
