@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
-import { createHash, createHmac, randomUUID } from 'node:crypto';
+import {
+  createHash,
+  generateKeyPairSync,
+  randomUUID,
+  sign as signBytes,
+} from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -12,12 +17,37 @@ import { readBuildOutputConfig } from '../../../scripts/ci/cf-worker-parity.mjs'
 const root = fileURLToPath(new URL('..', import.meta.url));
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 
-// Only this disposable, module-local predecessor seeds KV. Neither Worker
-// build has an initialization route. Use the plugin's own Miniflare version
-// and persistence layout so that the real Worker can reopen the same object.
-async function seedPredecessor(operations = 19997, requests = 0) {
-  const parent = process.env.CF_VITE_TEST_PERSIST_PATH;
-  assert.ok(parent);
+const NAME = 'tuturuuu-turbo-cache';
+const COMPATIBILITY_DATE = '2026-09-28';
+const SNAPSHOT = '/v1/snapshots/type-check';
+const TAG = `${'A'.repeat(86)}==`;
+
+function loadMiniflare() {
+  return createRequire(import.meta.resolve('@cloudflare/vite-plugin'))(
+    'miniflare'
+  );
+}
+
+function runtimeOptions(persist) {
+  return {
+    host: '127.0.0.1',
+    port: 0,
+    cf: false,
+    enableDevRegistry: false,
+    telemetry: { enabled: false },
+    resourcePersistencePath: join(persist, 'v3'),
+    name: NAME,
+    compatibilityDate: COMPATIBILITY_DATE,
+    durableObjects: {
+      BUDGET: { className: 'TurboCacheBudget', useSQLite: true },
+    },
+  };
+}
+
+// Only this disposable, module-local predecessor seeds KV. Use the plugin's own
+// Miniflare version and persistence layout so that the real Worker can reopen
+// the same object.
+async function seedPredecessor(parent, spend = 0) {
   assert.equal(dirname(parent), resolve(tmpdir()));
   assert.match(basename(parent), /^cf-vite-worker-[a-zA-Z0-9]{6}$/);
   const fixture = mkdtempSync(join(parent, 'seeded-'));
@@ -31,23 +61,11 @@ async function seedPredecessor(operations = 19997, requests = 0) {
     monthlyClassA: 5,
     fence: { tripped: false },
   };
-  const { Miniflare, convertV4MiniflareOptions } = createRequire(
-    import.meta.resolve('@cloudflare/vite-plugin')
-  )('miniflare');
+  const { Miniflare, convertV4MiniflareOptions } = loadMiniflare();
   const predecessor = new Miniflare(
     convertV4MiniflareOptions({
-      host: '127.0.0.1',
-      port: 0,
-      cf: false,
-      enableDevRegistry: false,
-      telemetry: { enabled: false },
-      resourcePersistencePath: join(fixture, 'v3'),
-      name: 'tuturuuu-turbo-cache',
-      compatibilityDate: '2026-09-28',
+      ...runtimeOptions(fixture),
       modules: true,
-      durableObjects: {
-        BUDGET: { className: 'TurboCacheBudget', useSQLite: true },
-      },
       script: `
         export class TurboCacheBudget {
           constructor(ctx) { this.storage = ctx.storage }
@@ -55,8 +73,8 @@ async function seedPredecessor(operations = 19997, requests = 0) {
             if (await this.storage.get('budget-v2') !== undefined)
               throw new Error('fixture already exists')
             await this.storage.put('budget-v2', ${JSON.stringify(prior)})
-            await this.storage.put('snapshot-operations-v1', { month: '${prior.month}', count: ${operations} })
-            await this.storage.put('pilot-usage-v1', {requests: ${requests},writes:0,bytes:0})
+            await this.storage.put('snapshot-operations-v1', { month: '${prior.month}', count: 10 })
+            await this.storage.put('spend-v1', { month: '${prior.month}', nanos: ${spend} })
             return new Response(null, { status: 204 })
           }
         }
@@ -71,49 +89,31 @@ async function seedPredecessor(operations = 19997, requests = 0) {
   } finally {
     await predecessor.dispose();
   }
-  // restart() re-reads this environment. close() restores it and removes
-  // the parent tree, including the fixture. No concurrent access to KV.
-  process.env.CF_VITE_TEST_PERSIST_PATH = fixture;
-  return prior;
+  return { fixture, prior };
 }
 
 test(
-  'real Worker refuses initialization and retains an established budget and fence after restart',
-  {
-    timeout: 120_000,
-  },
+  'operator routes refuse a missing budget and keep a stop across restarts',
+  { timeout: 120_000 },
   async () => {
     const emitted = process.env.TURBO_CACHE_TEST_BUILD_OUTPUT === '1';
     const expected = process.env.TURBO_CACHE_EXPECTED_MODE ?? 'off';
-    const writable = expected === 'read-write';
-    assert.ok(expected === 'off' || (emitted && writable));
+    assert.ok(expected === 'off' || (emitted && expected === 'read-write'));
     if (emitted) {
       const binding = readBuildOutputConfig(root).worker.env.TURBO_CACHE_MODE;
       assert.equal(binding.type, 'text');
       assert.equal(binding.value, expected);
     }
     const admin = randomUUID() + randomUUID();
-    const token = randomUUID() + randomUUID();
     const worker = await startCfViteWorker({
       root,
       mode: emitted ? 'build-output' : 'source',
-      secrets: {
-        TURBO_CACHE_ADMIN_TOKEN_SHA256: digest(admin),
-        TURBO_CACHE_TOKENS: JSON.stringify([
-          {
-            id: 'runtime-fixture',
-            sha256: digest(token),
-            read: ['fixture'],
-            write: 'fixture',
-          },
-        ]),
-      },
+      secrets: { TURBO_CACHE_ADMIN_TOKEN_SHA256: digest(admin) },
     });
     const call = (path, { auth = admin, ...init } = {}) =>
       worker.fetch(path, {
         ...init,
         headers: {
-          ...init.headers,
           authorization: `Bearer ${auth}`,
           'content-type': 'application/json',
         },
@@ -124,344 +124,228 @@ test(
         method: 'POST',
         body: JSON.stringify({ action, expectedSha256 }),
       });
-    const checkStatus = async (status) => {
-      const response = await call('/v8/artifacts/status', { auth: token });
-      assert.equal(response.status, 200);
-      assert.deepEqual(await response.json(), { status });
-    };
-    const hash = '0123456789abcdef';
-    const body = 'fixture';
-    // Disposable client-side signature. The Worker requires and stores the tag.
-    const tag = createHmac('sha256', randomUUID())
-      .update(JSON.stringify({ hash, teamId: 'fixture' }))
-      .update(body)
-      .digest('base64');
-    const artifact = (method) =>
-      call('/v8/artifacts/' + hash, {
-        method,
-        auth: token,
-        ...(method === 'PUT'
-          ? { body, headers: { 'x-artifact-tag': tag } }
-          : {}),
-      });
-    const checkStopped = async () => {
-      for (const method of ['GET', 'PUT']) {
-        if (writable) {
-          const denied = await artifact(method);
-          const code = method === 'GET' ? 'not_found' : 'cache_paused';
-          assert.equal(denied.status, method === 'GET' ? 404 : 503);
-          assert.equal(denied.headers.get('x-turbo-cache-denied'), 'fenced');
-          assert.deepEqual(await denied.json(), {
-            error: { code, message: code },
-          });
-          continue;
-        }
-        const disabled = await call('/v8/artifacts/0123456789abcdef', {
-          method,
-          auth: token,
-          ...(method === 'PUT' ? { body: 'fixture' } : {}),
-        });
-        assert.equal(disabled.status, 503);
-        assert.deepEqual(await disabled.json(), {
-          error: { code: 'cache_disabled', message: 'cache_disabled' },
-        });
-      }
-    };
     try {
-      await checkStatus(writable ? 'paused' : 'disabled');
       for (const path of ['/admin/budget', '/admin/fence']) {
         const denied = await call(path, { auth: 'invalid-disposable-fixture' });
         assert.equal(denied.status, 401);
         await denied.arrayBuffer();
       }
+      // Snapshots answer only on their public address.
+      const elsewhere = await call(SNAPSHOT);
+      assert.equal(elsewhere.status, 404);
+      await elsewhere.arrayBuffer();
       const missing = await call('/admin/budget');
       assert.equal(missing.status, 503);
       assert.deepEqual(await missing.json(), { error: 'budget_unavailable' });
-
       for (const action of ['trip', 'reset']) {
         const refused = await fence(action);
         assert.equal(refused.status, 503);
         assert.deepEqual(await refused.json(), { error: 'budget_unavailable' });
       }
-      const prior = await seedPredecessor();
+
+      const { fixture, prior } = await seedPredecessor(
+        process.env.CF_VITE_TEST_PERSIST_PATH
+      );
+      // restart() re-reads this environment. close() restores it and removes
+      // the parent tree, including the fixture. No concurrent access to KV.
+      process.env.CF_VITE_TEST_PERSIST_PATH = fixture;
       await worker.restart();
       const initial = await call('/admin/budget');
       assert.equal(initial.status, 200);
       assert.deepEqual(await initial.json(), prior);
-      await checkStatus(writable ? 'enabled' : 'disabled');
-      if (writable) {
-        const unsigned = await call('/v8/artifacts/' + hash, {
-          method: 'PUT',
-          auth: token,
-          body,
-        });
-        assert.equal(unsigned.status, 400);
-        assert.equal((await unsigned.json()).error.code, 'signature_required');
-        const put = await artifact('PUT');
-        assert.equal(put.status, 202);
-        assert.deepEqual(await put.json(), { urls: ['fixture/' + hash] });
-        const get = await artifact('GET');
-        assert.equal(get.status, 200);
-        assert.equal(get.headers.get('x-artifact-tag'), tag);
-        assert.equal(await get.text(), body);
-      }
-      const charged = writable
-        ? {
-            ...prior,
-            dailyClassA: prior.dailyClassA + 1,
-            monthlyClassA: prior.monthlyClassA + 1,
-            dailyClassB: prior.dailyClassB + 1,
-            dailyWriteBytes: prior.dailyWriteBytes + Buffer.byteLength(body),
-          }
-        : prior;
-      const afterTraffic = await call('/admin/budget');
-      assert.equal(afterTraffic.status, 200);
-      assert.deepEqual(await afterTraffic.json(), charged);
-      const tripped = await fence('trip');
-      assert.equal(tripped.status, 200);
-      const stopped = await tripped.json();
-      assert.deepEqual(stopped, { ...charged, fence: stopped.fence });
-      assert.equal(stopped.fence.tripped, true);
-      assert.equal(stopped.fence.reason, 'operator');
-      const duplicate = await fence('trip');
-      assert.equal(duplicate.status, 200);
-      assert.deepEqual(await duplicate.json(), stopped);
 
-      await checkStatus(writable ? 'paused' : 'disabled');
-      await checkStopped();
+      const stopped = await (await fence('trip')).json();
+      assert.deepEqual(stopped, { ...prior, fence: stopped.fence });
+      assert.equal(stopped.fence.reason, 'operator');
+      assert.deepEqual(await (await fence('trip')).json(), stopped);
       await worker.restart();
-      await checkStatus(writable ? 'paused' : 'disabled');
       const restored = await call('/admin/budget');
-      assert.equal(restored.status, 200);
       assert.equal(restored.headers.get('cache-control'), 'no-store');
-      assert.deepEqual(await restored.json(), {
-        ...charged,
-        fence: stopped.fence,
-      });
-      await checkStopped();
-      const afterDenied = await call('/admin/budget');
-      assert.equal(afterDenied.status, 200);
-      assert.deepEqual(await afterDenied.json(), stopped);
-      const expectedSha256 = afterDenied.headers.get(
-        'x-budget-snapshot-sha256'
-      );
+      assert.deepEqual(await restored.json(), stopped);
+      const expectedSha256 = restored.headers.get('x-budget-snapshot-sha256');
       assert.match(expectedSha256, /^[a-f0-9]{64}$/);
-      const bare = await fence('reset');
-      assert.equal(bare.status, 400);
-      await bare.arrayBuffer();
-      const reset = await fence('reset', expectedSha256);
-      assert.equal(reset.status, 200);
-      assert.deepEqual(await reset.json(), {
-        ...stopped,
-        fence: { tripped: false },
-      });
-      const replay = await fence('reset', expectedSha256);
-      assert.equal(replay.status, 409);
-      await replay.arrayBuffer();
-      await checkStatus(writable ? 'enabled' : 'disabled');
-      if (writable) {
-        await worker.restart();
-        const last = await artifact('GET');
-        assert.equal(last.status, 200);
-        assert.equal(await last.text(), body);
-        await worker.restart();
-        await checkStatus('paused');
-        for (const method of ['GET', 'PUT']) {
-          const refused = await artifact(method);
-          assert.equal(refused.status, method === 'GET' ? 404 : 503);
-          assert.equal(
-            refused.headers.get('x-turbo-cache-denied'),
-            'monthly-operations'
-          );
-          await refused.arrayBuffer();
-        }
+      for (const [approval, status] of [
+        [undefined, 400],
+        [expectedSha256, 200],
+        [expectedSha256, 409],
+      ]) {
+        const reset = await fence('reset', approval);
+        assert.equal(reset.status, status);
+        await reset.arrayBuffer();
       }
+      assert.deepEqual(await (await call('/admin/budget')).json(), prior);
     } finally {
       await worker.close();
     }
   }
 );
 
-function assertPilotBatch(responses, method, expected) {
-  for (const response of responses) {
-    assert.match(response.headers.get('x-fixture-ops') ?? '', /^[01]$/);
-    if (!response.ok) {
-      assert.equal(response.status, method === 'PUT' ? 503 : 404);
-      assert.match(
-        response.headers.get('x-turbo-cache-denied') ?? '',
-        /^(duplicate|paused)$/
-      );
-    }
-  }
-  if (expected === 0) {
-    assert.ok(
-      responses.some(
-        (r) => r.headers.get('x-turbo-cache-denied') === 'duplicate'
-      ),
-      method + ' must reject a persisted duplicate'
-    );
-  }
-  assert.equal(
-    responses.filter((r) => r.ok).length,
-    expected,
-    method + ': ' + responses.map((r) => r.status)
-  );
-  assert.equal(
-    responses.reduce((n, r) => n + Number(r.headers.get('x-fixture-ops')), 0),
-    expected
-  );
-}
-
-test('replay proof rejects missing counters and an all-paused batch', () => {
-  const denied = (reason) =>
-    new Response(null, {
-      status: 404,
-      headers: { 'x-turbo-cache-denied': reason, 'x-fixture-ops': '0' },
-    });
-  const batch = Array.from({ length: 4 }, () => denied('paused'));
-  assert.throws(
-    () => assertPilotBatch(batch, 'GET', 0),
-    /must reject a persisted duplicate/
-  );
-  batch[0] = denied('duplicate');
-  assertPilotBatch(batch, 'GET', 0);
-  batch[1].headers.delete('x-fixture-ops');
-  assert.throws(() => assertPilotBatch(batch, 'GET', 0), {
-    code: 'ERR_ASSERTION',
-    operator: 'match',
-  });
+const { publicKey, privateKey } = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
 });
 
-for (const limited of [false, true])
+function token(runId, change = {}) {
+  const now = Math.floor(Date.now() / 1000);
+  const ref = 'refs/heads/main';
+  const workflow = `tutur3u/platform/.github/workflows/type-check.yaml@${ref}`;
+  const part = (value) =>
+    Buffer.from(JSON.stringify(value)).toString('base64url');
+  const input = `${part({ alg: 'RS256', kid: 'fixture' })}.${part({
+    iss: 'https://token.actions.githubusercontent.com',
+    aud: 'https://cache.tuturuuu.com',
+    repository: 'tutur3u/platform',
+    repository_id: '536896722',
+    repository_owner_id: '107694301',
+    runner_environment: 'github-hosted',
+    workflow_ref: workflow,
+    job_workflow_ref: workflow,
+    ref,
+    event_name: 'push',
+    run_id: String(runId),
+    run_attempt: '1',
+    environment: 'turbo-cache-main',
+    iat: now,
+    nbf: now,
+    exp: now + 300,
+    ...change,
+  })}`;
+  return `${input}.${signBytes('RSA-SHA256', Buffer.from(input), privateKey).toString('base64url')}`;
+}
+
+// The emitted bundle runs in workerd with its real R2 and Durable Object. Only
+// GitHub's key list is replaced, and every other outbound request fails.
+for (const nearStop of [false, true])
   test(
-    limited
-      ? 'emitted pilot stops both methods across restarts with two requests left'
-      : 'emitted pilot spends each operation once across concurrent requests and restart',
+    nearStop
+      ? 'emitted Worker stops reads and writes at the spending limit across restarts'
+      : 'emitted Worker stores each main run once and serves the newest',
     {
-      skip:
-        process.env.TURBO_CACHE_EXPECTED_MODE !== 'read-write' ||
-        process.env.TURBO_CACHE_TEST_BUILD_OUTPUT !== '1',
-      timeout: 60000,
+      skip: process.env.TURBO_CACHE_TEST_BUILD_OUTPUT !== '1',
+      timeout: 60_000,
     },
     async () => {
-      const { Miniflare, convertV4MiniflareOptions } = createRequire(
-        import.meta.resolve('@cloudflare/vite-plugin')
-      )('miniflare');
+      const { Miniflare, Response, convertV4MiniflareOptions } =
+        loadMiniflare();
       const parent = mkdtempSync(join(tmpdir(), 'cf-vite-worker-'));
-      const previous = process.env.CF_VITE_TEST_PERSIST_PATH;
-      process.env.CF_VITE_TEST_PERSIST_PATH = parent;
-      const token = randomUUID() + randomUUID();
-      const name = 'tuturuuu-turbo-cache';
-      const url =
-        'https://cache.tuturuuu.com/v8/artifacts/' +
-        digest('turbo-v3/Linux/X64/main/type-check');
       const artifact = join(
         root,
         '.cloudflare/output/v1/workers/default/bundle/index.js'
       );
+      let keyRequests = 0;
+      let worker;
       try {
-        await seedPredecessor(19996, limited ? 998 : 0);
-        const options = {
-          host: '127.0.0.1',
-          port: 0,
-          cf: false,
-          enableDevRegistry: false,
-          telemetry: { enabled: false },
-          resourcePersistencePath: join(
-            process.env.CF_VITE_TEST_PERSIST_PATH,
-            'v3'
-          ),
-          name,
-          compatibilityDate: '2026-09-28',
-          durableObjects: {
-            BUDGET: { className: 'TurboCacheBudget', useSQLite: true },
-          },
-          r2Buckets: ['ARTIFACTS'],
-          bindings: {
-            TURBO_CACHE_MODE: 'read-write',
-            TURBO_CACHE_REQUIRE_SIGNATURE: 'true',
-            TURBO_CACHE_TOKENS: JSON.stringify([
-              {
-                id: 'pilot-' + Math.floor(Date.now() / 1000),
-                sha256: digest(token),
-                read: ['pilot'],
-                write: 'pilot',
+        const { fixture } = await seedPredecessor(
+          parent,
+          nearStop ? 15_000_000_000 - 1 : 0
+        );
+        const start = () =>
+          new Miniflare(
+            convertV4MiniflareOptions({
+              ...runtimeOptions(fixture),
+              r2Buckets: ['ARTIFACTS'],
+              bindings: { TURBO_CACHE_MODE: 'read-write' },
+              modulesRoot: dirname(artifact),
+              modules: [{ type: 'ESModule', path: artifact }],
+              outboundService(request) {
+                assert.equal(
+                  request.url,
+                  'https://token.actions.githubusercontent.com/.well-known/jwks'
+                );
+                keyRequests += 1;
+                return Response.json({
+                  keys: [
+                    { ...publicKey.export({ format: 'jwk' }), kid: 'fixture' },
+                  ],
+                });
               },
-            ]),
-          },
-          modulesRoot: dirname(artifact),
-          modules: [
+            })
+          );
+        const send = async (auth, body, method) => {
+          const response = await worker.dispatchFetch(
+            `https://cache.tuturuuu.com${SNAPSHOT}`,
             {
-              type: 'ESModule',
-              path: join(dirname(artifact), 'instrument.mjs'),
-              contents: `
-          import worker from './index.js';
-          export { TurboCacheBudget } from './index.js';
-          export default { async fetch(req,env,ctx) {
-            let ops=0;
-            const bucket={};
-            for(const method of ['head','put','get']) bucket[method]=(...args)=>{ops++;return env.ARTIFACTS[method](...args)};
-            const result=await worker.fetch(req,{...env,ARTIFACTS:bucket},ctx);
-            const response=new Response(result.body,result);
-            response.headers.set('x-fixture-ops',String(ops));
-            return response;
-          }};
-        `,
-            },
-            { type: 'ESModule', path: artifact },
-          ],
-        };
-        for (const [slot, count, expected] of limited
-          ? [
-              ['0', 1, 1],
-              ['1', 1, -1],
-              ['2', 1, -1],
-            ]
-          : [
-              ['0', 4, 1],
-              ['0', 4, 0],
-              ['1', 1, 1],
-            ]) {
-          const worker = new Miniflare(convertV4MiniflareOptions(options));
-          try {
-            for (const method of ['PUT', 'GET']) {
-              const responses = await Promise.all(
-                Array.from({ length: count }, () =>
-                  worker.dispatchFetch(url, {
-                    method,
-                    headers: {
-                      authorization: 'Bearer ' + token,
-                      'x-snapshot-slot': slot,
-                      'x-artifact-tag': 'c2lnbmF0dXJl',
-                    },
-                    ...(method === 'PUT' ? { body: 'pilot' } : {}),
-                  })
-                )
-              );
-              if (expected === -1) {
-                for (const response of responses) {
-                  assert.equal(response.status, method === 'GET' ? 404 : 503);
-                  assert.equal(
-                    response.headers.get('x-turbo-cache-denied'),
-                    'fenced'
-                  );
-                  assert.equal(response.headers.get('x-fixture-ops'), '0');
-                }
-              } else assertPilotBatch(responses, method, expected);
-              for (const response of responses) {
-                if (response.ok && method === 'GET')
-                  assert.equal(await response.text(), 'pilot');
-                else await response.arrayBuffer();
-              }
+              method: method ?? (body ? 'PUT' : 'GET'),
+              headers: {
+                authorization: `Bearer ${auth}`,
+                'x-artifact-tag': TAG,
+              },
+              ...(body ? { body } : {}),
             }
-          } finally {
-            await worker.dispose();
+          );
+          return {
+            status: response.status,
+            denied: response.headers.get('x-turbo-cache-denied'),
+            tag: response.headers.get('x-artifact-tag'),
+            length: response.headers.get('content-length'),
+            text: await response.text(),
+          };
+        };
+        const put = (run, body) => send(token(run), body);
+        const get = () => send(token(900));
+
+        worker = start();
+        if (nearStop) {
+          assert.equal((await put(100, 'first')).denied, 'fenced');
+          await worker.dispose();
+          worker = start();
+          assert.equal((await put(101, 'first')).denied, 'fenced');
+          assert.equal((await get()).denied, 'fenced');
+        } else {
+          assert.equal((await get()).denied, 'empty');
+          const racing = await Promise.all([
+            put(100, 'first'),
+            put(100, 'first'),
+            put(100, 'first'),
+          ]);
+          assert.deepEqual(
+            racing.map(({ status }) => status).sort(),
+            [201, 409, 409]
+          );
+          await worker.dispose();
+          worker = start();
+          assert.equal((await put(100, 'again')).denied, 'not-newer');
+          {
+            const { status, text, tag, length } = await get();
+            assert.deepEqual(
+              [status, text, tag, length],
+              [200, 'first', TAG, '5']
+            );
           }
+          assert.equal((await put(102, 'newest')).status, 201);
+          assert.equal((await put(101, 'late')).denied, 'not-newer');
+          assert.equal((await get()).text, 'newest');
+
+          // R2 itself refuses a second object under the same name.
+          const bucket = await worker.getR2Bucket('ARTIFACTS');
+          await bucket.put('v2/type-check/103', 'kept');
+          assert.equal((await put(103, 'replaced')).status, 409);
+          assert.equal(
+            await (await bucket.get('v2/type-check/103')).text(),
+            'kept'
+          );
+          assert.equal((await get()).text, 'newest');
+
+          const valid = token(104);
+          const pull = { event_name: 'pull_request', ref: 'refs/pull/1/merge' };
+          for (const [auth, method, status] of [
+            [valid, 'DELETE', 405],
+            [token(104, pull), 'GET', 401],
+            [token(104, pull), 'PUT', 401],
+            [`${valid.slice(0, -8)}AAAAAAAA`, 'PUT', 401],
+            [token(104, { exp: 1 }), 'PUT', 401],
+            ['stored-token-'.repeat(4), 'PUT', 401],
+          ])
+            assert.equal(
+              (await send(auth, method === 'PUT' ? 'x' : undefined, method))
+                .status,
+              status,
+              method
+            );
         }
+        // One key list for each started instance, however many callers.
+        assert.equal(keyRequests, 2);
       } finally {
-        if (previous === undefined)
-          delete process.env.CF_VITE_TEST_PERSIST_PATH;
-        else process.env.CF_VITE_TEST_PERSIST_PATH = previous;
+        await worker?.dispose();
         rmSync(parent, { recursive: true, force: true });
       }
     }

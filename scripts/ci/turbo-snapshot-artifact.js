@@ -3,20 +3,10 @@
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const { decode, maxBytes } = require('./turbo-snapshot-transfer');
+const { maxBytes, readBounded } = require('./turbo-snapshot-store');
+const { decode } = require('./turbo-snapshot-transfer');
 
 const api = 'https://api.github.com/repos/tutur3u/platform/actions/artifacts';
-
-async function readBounded(response, limit) {
-  const chunks = [];
-  let bytes = 0;
-  for await (const part of response.body) {
-    bytes += part.byteLength;
-    if (bytes > limit) throw new Error('Snapshot response too large');
-    chunks.push(part);
-  }
-  return Buffer.concat(chunks, bytes);
-}
 
 async function download(env, dir, send = fetch, unzip = execFileSync) {
   const family = env.SNAPSHOT_FAMILY;
