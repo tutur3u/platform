@@ -1,0 +1,82 @@
+import { act, renderHook } from '@testing-library/react-native';
+import { AppState } from 'react-native';
+import {
+  RELOAD_EVERY_MS,
+  type ReloadOptions,
+  useReload,
+} from '../src/connected/shell/useReload';
+
+beforeEach(() => jest.useFakeTimers());
+afterEach(() => jest.useRealTimers());
+
+async function start(options?: ReloadOptions) {
+  const { calls } = jest.mocked(AppState.addEventListener).mock;
+  const earlier = calls.length;
+  const finish: (() => void)[] = [];
+  const load = jest.fn(
+    () => new Promise<void>((resolve) => finish.push(resolve))
+  );
+  const hook = await renderHook(
+    (props: ReloadOptions | undefined) => useReload(load, props),
+    { initialProps: options }
+  );
+  return {
+    ...hook,
+    load,
+    done: () => act(async () => finish.splice(0).forEach((end) => end())),
+    become: (state: 'active' | 'background') =>
+      act(async () =>
+        calls.slice(earlier).forEach(([, listener]) => listener(state))
+      ),
+    wait: (ms: number) => act(async () => void jest.advanceTimersByTime(ms)),
+  };
+}
+
+test('loads on opening, on return and once a minute in front', async () => {
+  const { load, done, become, wait } = await start();
+  expect(load).toHaveBeenCalledTimes(1);
+  await done();
+  await wait(RELOAD_EVERY_MS - 1);
+  expect(load).toHaveBeenCalledTimes(1);
+  await wait(1);
+  expect(load).toHaveBeenCalledTimes(2);
+  await done();
+  await become('background');
+  await wait(RELOAD_EVERY_MS * 5);
+  expect(load).toHaveBeenCalledTimes(2);
+  await become('active');
+  expect(load).toHaveBeenCalledTimes(3);
+});
+
+test('two loads never run at once, and a pull waits for the running one', async () => {
+  const { load, result, done, become, wait } = await start();
+  await become('active');
+  await wait(RELOAD_EVERY_MS * 2);
+  await act(async () => result.current.refresh());
+  expect(load).toHaveBeenCalledTimes(1);
+  expect(result.current.refreshing).toBe(true);
+  await done();
+  expect(result.current.refreshing).toBe(false);
+});
+
+test('only a pull shows that it loads', async () => {
+  const { result, done } = await start();
+  expect(result.current.refreshing).toBe(false);
+  await done();
+  await act(async () => result.current.refresh());
+  expect(result.current.refreshing).toBe(true);
+});
+
+test('waits while paused, and stops when the screen closes', async () => {
+  const { load, done, rerender, unmount, wait } = await start();
+  await done();
+  await rerender({ paused: true });
+  await wait(RELOAD_EVERY_MS);
+  expect(load).toHaveBeenCalledTimes(1);
+  await rerender({ paused: false });
+  await wait(RELOAD_EVERY_MS);
+  expect(load).toHaveBeenCalledTimes(2);
+  await unmount();
+  await wait(RELOAD_EVERY_MS * 3);
+  expect(load).toHaveBeenCalledTimes(2);
+});

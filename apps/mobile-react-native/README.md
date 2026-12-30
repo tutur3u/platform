@@ -79,6 +79,10 @@ there.
   `src/data/authorized.ts`. After a change of workspace or account it sends
   nothing more and drops late answers. `api.signal` stops a longer job, and
   `api.sessionEnded()` leads to signing in again.
+- `useReload` from `src/connected/shell/useReload.ts` shows changes made
+  elsewhere: it loads when the screen opens, when the app comes back to the
+  front, once a minute while it is there, and on pull to refresh. Text that is
+  being typed is kept apart from what is loaded.
 - A page inside a feature that Back should close registers with React Native's
   `BackHandler`. The shell runs the same step for the swipe on iPhone, and hides
   its bars while such a page is open.
