@@ -1,0 +1,138 @@
+import { NotesApi } from '../src/data/notes-api';
+import { WorkspaceRequests } from '../src/data/workspace-requests';
+import { NotesController } from '../src/state/notes-controller';
+import { json } from './fakes';
+import { NotesServer, OTHER, WS } from './notes-server';
+
+function open(server: NotesServer) {
+  const access = server.access();
+  const controller = new NotesController(
+    WS,
+    new NotesApi(
+      new WorkspaceRequests({ ...access, base: access.apiBase }),
+      access.userId
+    ),
+    access.sessionEnded
+  );
+  controller.start();
+  return controller;
+}
+
+const ids = (controller: NotesController) =>
+  controller.getSnapshot().notes?.map(({ id }) => id);
+
+test('reads the inbox and the archive, newest first', async () => {
+  const server = new NotesServer();
+  server.note('a', { updated_at: '2026-06-01T00:00:00+00:00' });
+  server.note('b');
+  server.note('c', { archived: true, updated_at: '2026-06-05T00:00:00+00:00' });
+  const notes = open(server);
+  await notes.refresh();
+  expect(ids(notes)).toEqual(['b', 'c', 'a']);
+  expect(notes.getSnapshot()).toMatchObject({ load: 'ready', failure: null });
+});
+
+test('a note archived between the two reads is there once, as it is now', async () => {
+  const server = new NotesServer();
+  const row = server.note('a');
+  const before = { ...row };
+  Object.assign(row, {
+    archived: true,
+    updated_at: '2026-06-10T04:30:00+00:00',
+  });
+  server.rule = (url, next) =>
+    url.searchParams.get('archived') === 'false' ? json([before]) : next();
+  const notes = open(server);
+  await notes.refresh();
+  expect(notes.getSnapshot().notes).toMatchObject([
+    { id: 'a', archived: true },
+  ]);
+});
+
+test.each([
+  ['of another person', { creator_id: OTHER }],
+  ['of another workspace', { ws_id: 'ws-2' }],
+  ['without an ID', { id: null }],
+])('a list with a note %s is not shown', async (_, change) => {
+  const server = new NotesServer();
+  server.note('a');
+  server.note('b', change);
+  const notes = open(server);
+  await notes.refresh();
+  expect(notes.getSnapshot()).toMatchObject({
+    load: 'failed',
+    failure: 'malformed',
+    notes: null,
+  });
+});
+
+test.each([
+  ['something else than a list', json({ notes: [] })],
+  ['a page of text', { status: 200, body: '<html>' }],
+])('%s is no empty list', async (_, answer) => {
+  const server = new NotesServer();
+  server.rule = () => answer;
+  const notes = open(server);
+  await notes.refresh();
+  expect(notes.getSnapshot()).toMatchObject({
+    failure: 'malformed',
+    notes: null,
+  });
+});
+
+test('one half that fails leaves what was there', async () => {
+  const server = new NotesServer();
+  server.note('a');
+  const notes = open(server);
+  await notes.refresh();
+  server.note('b');
+  server.rule = (url, next) =>
+    url.searchParams.get('archived') === 'true' ? json({}, 503) : next();
+  await notes.refresh();
+  expect(notes.getSnapshot().failure).toBe('unavailable');
+  expect(ids(notes)).toEqual(['a']);
+});
+
+test('without permission nothing stays on the screen', async () => {
+  const server = new NotesServer();
+  server.note('a');
+  const notes = open(server);
+  await notes.refresh();
+  notes.openNote('a');
+  server.rule = () => json({ error: 'Forbidden' }, 403);
+  await notes.refresh();
+  expect(notes.getSnapshot()).toMatchObject({
+    failure: 'forbidden',
+    notes: null,
+    openId: null,
+  });
+  expect(server.sessionEnded).not.toHaveBeenCalled();
+});
+
+test('a sign-in that ended leads to signing in again', async () => {
+  const server = new NotesServer();
+  server.rule = () => json({ error: 'MFA', code: 'MFA_REQUIRED' }, 403);
+  await open(server).refresh();
+  expect(server.sessionEnded).toHaveBeenCalledTimes(1);
+});
+
+test('an answer after leaving is dropped', async () => {
+  const server = new NotesServer();
+  server.note('a');
+  let answer = () => {};
+  server.rule = (_, next) =>
+    new Promise((resolve) => {
+      const before = answer;
+      answer = () => {
+        before();
+        resolve(next());
+      };
+    });
+  const notes = open(server);
+  const reading = notes.refresh();
+  await new Promise(setImmediate);
+  notes.dispose();
+  answer();
+  await reading;
+  expect(notes.getSnapshot().notes).toBeNull();
+});

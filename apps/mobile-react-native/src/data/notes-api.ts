@@ -1,0 +1,85 @@
+import { isRecord, type JsonRecord } from '../logic/shared/json';
+import {
+  RequestError,
+  workspacePath,
+  type WorkspaceRequests,
+} from './workspace-requests';
+
+/** What a note holds, as the server stores it: a TipTap document. */
+export type NoteContent = Readonly<Record<string, unknown>>;
+
+export interface Note {
+  readonly id: string;
+  readonly title: string;
+  /** Null when it is not a document this app knows. */
+  readonly content: NoteContent | null;
+  /** Encrypted elsewhere: neither title nor text can be read here. */
+  readonly locked: boolean;
+  readonly archived: boolean;
+  readonly updatedAt: string;
+}
+
+export interface NotesService {
+  /** The person's own notes, with their whole content. */
+  list(
+    workspaceId: string,
+    archived: boolean,
+    signal: AbortSignal
+  ): Promise<readonly Note[]>;
+}
+
+/** Notes through the routes `apps/mobile` uses. */
+export class NotesApi implements NotesService {
+  constructor(
+    private readonly requests: WorkspaceRequests,
+    private readonly userId: string
+  ) {}
+
+  async list(workspaceId: string, archived: boolean, signal: AbortSignal) {
+    const rows = await this.requests.readList(
+      `${workspacePath(workspaceId)}/notes?archived=${archived}`,
+      signal
+    );
+    return rows.map((row) => {
+      const note = isRecord(row) ? parseNote(row) : null;
+      // A list with something else in it is not this person's list of notes.
+      if (
+        !note ||
+        !isRecord(row) ||
+        row.ws_id !== workspaceId ||
+        row.creator_id !== this.userId ||
+        note.archived !== archived
+      ) {
+        throw new RequestError('malformed');
+      }
+      return note;
+    });
+  }
+}
+
+/** A note with content nobody can read still has its place in the list. */
+function parseNote(row: JsonRecord): Note | null {
+  const { id, title, content, archived, updated_at: updatedAt } = row;
+  if (typeof id !== 'string' || id === '' || typeof updatedAt !== 'string') {
+    return null;
+  }
+  const document = documentOf(content);
+  const locked =
+    isRecord(document?.attrs) && document.attrs.tuturuuuLock !== undefined;
+  return {
+    id,
+    title: typeof title === 'string' && !locked ? title : '',
+    content: locked ? null : document,
+    locked,
+    archived: archived === true,
+    updatedAt,
+  };
+}
+
+function documentOf(content: unknown): NoteContent | null {
+  // A note nobody has written in yet.
+  if (content === null || content === undefined) {
+    return { type: 'doc', content: [] };
+  }
+  return isRecord(content) && content.type === 'doc' ? content : null;
+}
