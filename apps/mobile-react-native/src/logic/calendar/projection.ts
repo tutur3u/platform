@@ -184,7 +184,11 @@ export function buildAgendaDayGroups(
       month: end.month,
       day: end.day,
     };
-    const lastDay = item.isAllDay ? addDaysToCalendarDay(rawEnd, -1) : rawEnd;
+    // Midnight belongs to the day before it, as in the day view.
+    const endsBeforeDay =
+      item.isAllDay ||
+      (isMidnight(end) && compareWallDateTimes(end, start) > 0);
+    const lastDay = endsBeforeDay ? addDaysToCalendarDay(rawEnd, -1) : rawEnd;
 
     while (compareCalendarDays(day, lastDay) <= 0) {
       if (compareCalendarDays(day, selectedDay) >= 0) {
