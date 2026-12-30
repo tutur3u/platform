@@ -374,7 +374,8 @@ stop setting to `disabled` and record the run and receipt for the release owner.
   page or asset response only with the candidate's
   `x-tuturuuu-worker-version` stamp,
   and re-reads anything else: a page up to 6 reads, 5 s apart, an asset up to
-  3 reads, 3 s apart. Each origin's build-info is re-read on the page bound
+  3 reads, 3 s apart, or up to 12 while the serving version still answers for
+  it. The stage window below bounds all of them. Each origin's build-info is re-read on the page bound
   only while it answers with the serving version's stamp; any other answer,
   including the candidate at the wrong commit, fails at once. Every script and stylesheet an accepted page references
   must also be a file of the sealed build output
