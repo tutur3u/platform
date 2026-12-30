@@ -239,6 +239,7 @@ async function api(request: Request): Promise<Response> {
 
 function setup(mode: 'direct' | 'gateway') {
   const render = vi.fn(() => new Response('manager workspace'));
+  const website = vi.fn(api);
   const gateway = createHandler({
     manifest,
     now: () => 0,
@@ -252,7 +253,7 @@ function setup(mode: 'direct' | 'gateway') {
   const env: Env = {
     PUBLIC_HOST: 'tuturuuu.com',
     GATEWAY_WEB_FAMILIES: 'api-core',
-    WEB_FAMILY_API_CORE: { fetch: api },
+    WEB_FAMILY_API_CORE: { fetch: website },
     WEB_FAMILY_WEB_REST: {
       fetch: async () => new Response(null, { status: 404 }),
     },
@@ -270,6 +271,7 @@ function setup(mode: 'direct' | 'gateway') {
   }
   return {
     render,
+    website,
     call: (path: string, method = 'GET') =>
       send(
         new Request('https://tuturuuu.com' + path, {
@@ -280,7 +282,7 @@ function setup(mode: 'direct' | 'gateway') {
   };
 }
 
-describe.each(['direct', 'gateway'] as const)('Labs via %s', (mode) => {
+describe('Labs routes called directly', () => {
   it.each([
     ['none', 401],
     ['ordinary', 403],
@@ -290,14 +292,12 @@ describe.each(['direct', 'gateway'] as const)('Labs via %s', (mode) => {
     ['admin', 200],
   ] as const)('checks every route and page for %s', async (role, status) => {
     stubAuth(role);
-    const { call, render } = setup(mode);
+    const { call, render } = setup('direct');
     for (const method of ['GET', 'HEAD']) {
       for (const path of apiRoutes.keys()) {
         const res = await call(path, method);
         expect(res.status).toBe(status);
         expect(res.headers.get('Cache-Control')).toBe('private, no-store');
-        if (mode === 'gateway')
-          expect(res.headers.get('x-gateway-family')).toBe('api-core');
         if (status !== 200)
           expect(await res.text()).not.toMatch(
             /Alpha|Run 1|systemPrompt|fixture error/
@@ -335,7 +335,7 @@ describe.each(['direct', 'gateway'] as const)('Labs via %s', (mode) => {
 
   it('does not offer writes, access requests or imports even to managers', async () => {
     stubAuth('admin');
-    const { call } = setup(mode);
+    const { call } = setup('direct');
     for (const path of apiRoutes.keys()) {
       const options = await call(path, 'OPTIONS');
       expect(options.status).toBe(204);
@@ -344,7 +344,7 @@ describe.each(['direct', 'gateway'] as const)('Labs via %s', (mode) => {
         expect((await call(path, method)).status).toBe(405);
     }
     // Only the generic API catch-all owns this path. No Web import handler
-    // should match even when the gateway forwards the request to api-core.
+    // should match even if a request reaches api-core.
     const importPath = snapshotPath + '/mind-simulations';
     expect(routeFamily(importPath, manifest.locales)).toBe('api-core');
     expect(
@@ -359,8 +359,6 @@ describe.each(['direct', 'gateway'] as const)('Labs via %s', (mode) => {
     ).toBe('api-catch-all');
     const refused = await call(importPath, 'POST');
     expect(refused.status).toBe(404);
-    if (mode === 'gateway')
-      expect(refused.headers.get('x-gateway-family')).toBe('api-core');
     for (const path of [
       serversPath + '/%00',
       serversPath + '/%zz',
@@ -372,6 +370,54 @@ describe.each(['direct', 'gateway'] as const)('Labs via %s', (mode) => {
     expect(mocks.listServers).not.toHaveBeenCalled();
     expect(mocks.getSnapshot).not.toHaveBeenCalled();
   });
+});
+
+describe('Labs behind the gateway', () => {
+  it.each([
+    'none',
+    'ordinary',
+    'member',
+    'disabled',
+    'lookup-error',
+    'admin',
+  ] as const)('answers 404 on every address for %s', async (role) => {
+    stubAuth(role);
+    const { call, website } = setup('gateway');
+    const paths = [...apiRoutes.keys(), snapshotPath + '/mind-simulations'];
+    for (const path of paths) {
+      for (const method of [
+        'GET',
+        'HEAD',
+        'OPTIONS',
+        'POST',
+        'PATCH',
+        'PUT',
+        'DELETE',
+      ]) {
+        const res = await call(path, method);
+        expect(res.status, `${method} ${path}`).toBe(404);
+        expect(await res.text(), `${method} ${path}`).toBe(
+          method === 'HEAD' ? '' : '{"error":"API family not found"}'
+        );
+      }
+    }
+    expect(website).not.toHaveBeenCalled();
+    expect(mocks.createClient).not.toHaveBeenCalled();
+    expect(mocks.createAdminClient).not.toHaveBeenCalled();
+  });
+
+  it.each(['GET', 'HEAD'])(
+    'keeps the Labs page closed to a manager for %s',
+    async (method) => {
+      stubAuth('admin');
+      const { call, render, website } = setup('gateway');
+      const page = await call('/worlds/labs', method);
+      expect(page.status).toBe(503);
+      expect(page.headers.get('Cache-Control')).toContain('no-store');
+      expect(render).not.toHaveBeenCalled();
+      expect(website).not.toHaveBeenCalled();
+    }
+  );
 });
 
 describe('Web Labs Hive routes — access boundaries', () => {
