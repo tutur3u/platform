@@ -237,7 +237,10 @@ mobile password login.
 - **Switch:** the route and the `providerLoginEnabled` field of
   `GET /api/v1/auth/otp/settings?client=mobile` follow the root workspace
   setting `MOBILE_PROVIDER_LOGIN_ENABLED`. It is off when the setting is
-  missing or cannot be read, and the app then hides the buttons.
+  missing or cannot be read, and the app then hides the buttons. People with
+  `manage_workspace_roles` in the root workspace turn it on and off on the
+  Mobile versions page in Admin, which shows the value read back after saving.
+  The general settings API refuses to change it.
 - **Checks:** Supabase verifies the signature, audience and expiry. The route
   itself requires the SHA-256 hex digest of the app's raw nonce in the token,
   the issuer of the named provider and an issue time within ten minutes,
