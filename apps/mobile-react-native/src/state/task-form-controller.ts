@@ -1,5 +1,6 @@
 import {
   type TaskBoard,
+  type TaskChanges,
   type TaskDetail,
   TaskError,
   type TaskFailure,
@@ -17,6 +18,7 @@ import {
   storedDescription,
   type TaskDraft,
   type TaskField,
+  withArrived,
   withChanges,
   withDraft,
 } from './task-draft';
@@ -90,6 +92,8 @@ export class TaskFormController extends Store<TaskFormState> {
   /** Every version of the new task that was sent under that ID. */
   private sent: TaskDraft[] = [];
   private start: TaskDraft = emptyDraft;
+  /** Changes that left without an answer, so each may have been made. */
+  private unanswered: TaskChanges[] = [];
   private listsRun = 0;
   private saves = 0;
   /** A request that creates the task has left, and has no answer yet. */
@@ -201,7 +205,8 @@ export class TaskFormController extends Store<TaskFormState> {
     const { description } = draft;
     return {
       draft,
-      dirty: isChanged(start, draft),
+      // The server may have a change that the draft has taken back.
+      dirty: this.unanswered.length > 0 || isChanged(start, draft),
       // Text over formatting exists only after the rest was saved.
       onlyDescription:
         start.description === null &&
@@ -349,6 +354,8 @@ export class TaskFormController extends Store<TaskFormState> {
     const now =
       read ?? (await this.service.task(workspaceId, base.id, this.signal));
     if (now.deleted) throw new TaskError('gone');
+    base = withArrived(base, this.unanswered, now);
+    this.base = base;
     const { draft } = this.getSnapshot();
     const { changes, conflicts, descriptionKept } = compare(base, draft, now);
     if (conflicts.length > 0) {
@@ -360,16 +367,16 @@ export class TaskFormController extends Store<TaskFormState> {
       await this.service
         .update(workspaceId, base.id, changes, this.signal)
         .catch((error: unknown) => {
-          if (
-            this.newId === null &&
-            errorOf(error) === 'unconfirmed' &&
-            isDueLater(saved.endDate)
-          ) {
-            this.left = { id: base.id, notice: 'maybeDueLater' };
+          if (errorOf(error) === 'unconfirmed') {
+            this.unanswered.push(changes);
+            if (this.newId === null && isDueLater(saved.endDate)) {
+              this.left = { id: base.id, notice: 'maybeDueLater' };
+            }
           }
           throw error;
         });
     }
+    this.unanswered = [];
     const assigned =
       this.newId === null || (await this.assign(base.id, now.assigneeIds));
     this.finish(base.id, saved.endDate, assigned);

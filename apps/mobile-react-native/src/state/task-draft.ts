@@ -219,6 +219,36 @@ function dueChanges(draft: TaskDraft, now: TaskDetail): TaskChanges {
   };
 }
 
+/**
+ * `base` with every field that one of the changes in `sent` set to what the
+ * server has `now`. Their answers were lost, so this is how they turn out to
+ * have been made: the person's own change is then no one else's.
+ */
+export function withArrived(
+  base: TaskDetail,
+  sent: readonly TaskChanges[],
+  now: TaskDetail
+): TaskDetail {
+  const before = draftOf(base);
+  const current = draftOf(now);
+  const arrived = (field: TaskField) =>
+    sent.some((changes) => {
+      const tried = draftOf(withChanges(base, changes));
+      return !same(tried, before, field) && same(tried, current, field);
+    });
+  return {
+    ...base,
+    ...(arrived('title') && { title: now.title }),
+    ...(arrived('description') && { description: now.description }),
+    ...(arrived('listId') && { listId: now.listId }),
+    ...(arrived('priority') && { priority: now.priority }),
+    ...(arrived('dueDay') && {
+      startDate: now.startDate,
+      endDate: now.endDate,
+    }),
+  };
+}
+
 /** Keeps what the person changed and takes everything else from `now`. */
 export function rebase(
   base: TaskDetail,

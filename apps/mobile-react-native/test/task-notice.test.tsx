@@ -162,7 +162,7 @@ describe('due later than the list reaches', () => {
       expect(await screen.findByText(maybeLater)).toBeOnTheScreen();
     });
 
-    test('counts also when the old day is chosen again', async () => {
+    test('is undone when the old day is chosen again', async () => {
       const app = await changed();
       app.server.rule = null;
       const form = formOf(app);
@@ -171,7 +171,10 @@ describe('due later than the list reaches', () => {
       );
       await save();
       await listShown();
-      expect(await screen.findByText(later)).toBeOnTheScreen();
+      expect(await screen.findByText('Task t-1')).toBeOnTheScreen();
+      expect(app.server.tasks.get('t-1')?.end_date).toBeNull();
+      expect(screen.queryByText(later)).toBeNull();
+      expect(screen.queryByText(maybeLater)).toBeNull();
     });
   });
 
