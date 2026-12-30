@@ -1,0 +1,72 @@
+name: Mobile Upgrade Test iPhone
+
+# Replaces the Flutter app with the React Native app on an iPhone simulator and
+# checks that nothing Flutter stored is changed or lost. It publishes nothing,
+# keeps no app file and uses no secrets and no account.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-upgrade-test-ios-${{ github.sha }}
+  cancel-in-progress: false
+
+env:
+  # Only for this test. Each app must have a higher number than the last one.
+  FLUTTER_NUMBER: "1000045"
+  REACT_NATIVE_NUMBER: "1000146"
+  NEXT_FLUTTER_NUMBER: "1000246"
+
+jobs:
+  way-back:
+    name: Flutter to React Native and back
+    runs-on: xcode-27
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/select-xcode-ios-sdk
+      # A mistake in the steps shows here, before the long builds.
+      - name: Compile the steps
+        run: bash scripts/mobile-upgrade/ios/build-tests.sh "$RUNNER_TEMP/tests"
+      - uses: ./.github/actions/setup-mobile-react-native
+      - name: Compile the React Native app
+        run: bash scripts/mobile-upgrade/ios/build-react-native.sh "$REACT_NATIVE_NUMBER" "$RUNNER_TEMP/apps/react-native.app"
+      # After React Native, whose compiler would otherwise read this checkout.
+      - name: Get the Flutter app from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: flutter-main
+          persist-credentials: false
+      - run: git -C flutter-main rev-parse HEAD HEAD:apps/mobile
+      - uses: ./.github/actions/setup-flutter-with-cache
+        with:
+          flutter-version: "3.50.0"
+          channel: stable
+      - name: Compile the Flutter app with placeholder settings
+        working-directory: flutter-main/apps/mobile
+        run: |
+          bash "$GITHUB_WORKSPACE/scripts/mobile-upgrade/ios/build-flutter.sh" \
+            "$FLUTTER_NUMBER" "$NEXT_FLUTTER_NUMBER" "$RUNNER_TEMP/apps"
+      - name: Run the test
+        run: |
+          node scripts/mobile-upgrade/ios/run.mjs --apps "$RUNNER_TEMP/apps" \
+            --tests "$RUNNER_TEMP/tests" --evidence "$RUNNER_TEMP/evidence"
+      - name: Show the result
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f "$RUNNER_TEMP/evidence/summary.md" ]; then
+            tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/evidence/summary.md"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: evidence-ios
+          # Recordings and screenshots only, never an app.
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: warn
+          retention-days: 7

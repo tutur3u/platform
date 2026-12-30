@@ -1,0 +1,122 @@
+name: Run the mobile upgrade test
+description: >-
+  Installs the released Flutter app on an offline emulator, gives it unsent
+  entries and a made-up session, and checks what later apps leave of them.
+inputs:
+  flutter-run:
+    description: Run that holds the released Flutter bundle
+    required: true
+  flutter-artifact:
+    description: Name of that artifact
+    required: true
+  flutter-sha256:
+    description: SHA-256 of the released bundle
+    required: true
+  react-native:
+    description: Whether bundles/react-native in the runner's temporary folder holds the React Native bundle
+    default: 'false'
+  sign-out:
+    description: Sign out of the React Native app before Flutter comes back
+    default: 'false'
+  next-flutter-artifact:
+    description: Artifact of this run with the higher-numbered Flutter bundle
+    default: ''
+  change-one-byte:
+    description: Damage one stored byte on purpose, so that the test fails
+    default: 'false'
+  evidence:
+    description: Name for the evidence artifact, different in every job
+    required: true
+  token:
+    description: Token that can read the released bundle
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Download the released Flutter bundle
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ inputs.flutter-artifact }}
+        run-id: ${{ inputs.flutter-run }}
+        github-token: ${{ inputs.token }}
+        path: ${{ runner.temp }}/bundles/flutter
+    - name: Verify the released Flutter bundle
+      shell: bash
+      env:
+        EXPECTED: ${{ inputs.flutter-sha256 }}
+      run: |
+        set -euo pipefail
+        test "$(cat "$RUNNER_TEMP"/bundles/flutter/*.aab | sha256sum | cut -d ' ' -f 1)" = "$EXPECTED"
+        echo "The released bundle is $EXPECTED."
+    - name: Download the higher-numbered Flutter bundle
+      if: inputs.next-flutter-artifact != ''
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ inputs.next-flutter-artifact }}
+        path: ${{ runner.temp }}/bundles/next-flutter
+    - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+      with:
+        distribution: temurin
+        java-version: 17
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: 24
+    - name: Start the emulator
+      shell: bash
+      run: bash scripts/mobile-upgrade/start-emulator.sh
+    - name: Sign every bundle with one throwaway key
+      shell: bash
+      run: |
+        set -euo pipefail
+        for name in flutter react-native next-flutter; do
+          folder="$RUNNER_TEMP/bundles/$name"
+          # The run has no artifact for an app that this job does not test.
+          [ -d "$folder" ] || continue
+          bundles=("$folder"/*.aab)
+          [ "${#bundles[@]}" = 1 ] && [ -f "${bundles[0]}" ]
+          bash scripts/mobile-upgrade/make-installable.sh "${bundles[0]}" "$RUNNER_TEMP/apks/$name"
+        done
+    - name: Prepare the stand-in sign-in services
+      if: inputs.react-native == 'true'
+      shell: bash
+      run: bash scripts/mobile-upgrade/trust-stand-in.sh
+    - name: Run the test
+      shell: bash
+      env:
+        CHANGE_ONE_BYTE: ${{ inputs.change-one-byte }}
+        SIGN_OUT: ${{ inputs.sign-out }}
+        HAS_REACT_NATIVE: ${{ inputs.react-native }}
+        HAS_NEXT_FLUTTER: ${{ inputs.next-flutter-artifact != '' }}
+      run: |
+        set -euo pipefail
+        options=(--flutter "$RUNNER_TEMP/apks/flutter" --evidence "$RUNNER_TEMP/evidence")
+        [ "$HAS_REACT_NATIVE" != true ] || options+=(--react-native "$RUNNER_TEMP/apks/react-native")
+        [ "$SIGN_OUT" != true ] || options+=(--sign-out)
+        [ "$HAS_NEXT_FLUTTER" != true ] || options+=(--next-flutter "$RUNNER_TEMP/apks/next-flutter")
+        [ "$CHANGE_ONE_BYTE" != true ] || options+=(--change-one-byte)
+        timeout 2400 node --no-warnings scripts/mobile-upgrade/run.mjs "${options[@]}"
+    - name: Read the backup rules of the finished React Native bundle
+      if: ${{ !cancelled() && inputs.react-native == 'true' }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p "$RUNNER_TEMP/evidence"
+        node --no-warnings scripts/mobile-upgrade/backup-rules.mjs "$RUNNER_TEMP"/bundles/react-native/react-native.aab |
+          tee "$RUNNER_TEMP/evidence/backup-rules.md"
+    - name: Write the summary
+      if: always()
+      shell: bash
+      run: |
+        for name in summary backup-rules; do
+          [ ! -f "$RUNNER_TEMP/evidence/$name.md" ] || cat "$RUNNER_TEMP/evidence/$name.md" >> "$GITHUB_STEP_SUMMARY"
+        done
+        mkdir -p "$RUNNER_TEMP/evidence"
+        cp "$RUNNER_TEMP/emulator.log" "$RUNNER_TEMP/evidence/" 2> /dev/null || true
+    - name: Keep the recordings and screenshots
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: evidence-${{ inputs.evidence }}-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/evidence
+        if-no-files-found: warn
+        retention-days: 14

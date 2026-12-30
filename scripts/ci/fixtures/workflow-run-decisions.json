@@ -124,6 +124,8 @@
   "mobile-request-check.yaml": ["always"],
   "mobile-store-release-trigger.yaml": ["always"],
   "mobile-testflight-review-queue.yaml": ["always"],
+  "mobile-upgrade-test-ios.yaml": ["always"],
+  "mobile-upgrade-test.yaml": ["always"],
   "mobile.yaml": ["path-filters"],
   "native-start-app.yaml": ["always"],
   "nova-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
