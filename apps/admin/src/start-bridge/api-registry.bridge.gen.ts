@@ -174,6 +174,7 @@ export const endpoints: readonly BridgeEndpoint[] = sortEndpoints([
   { pattern: "/api/v1/infrastructure/mira/global-stop", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/mira/global-stop/route'), ["GET","POST"]) },
   { pattern: "/api/v1/infrastructure/mira/tenants/[wsId]/stop", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/mira/tenants/[wsId]/stop/route'), ["POST"]) },
   { pattern: "/api/v1/infrastructure/mira/tenants", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/mira/tenants/route'), ["GET"]) },
+  { pattern: "/api/v1/infrastructure/mobile-provider-login", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/mobile-provider-login/route'), ["GET","PUT"]) },
   { pattern: "/api/v1/infrastructure/mobile-versions", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/mobile-versions/route'), ["GET","PUT"]) },
   { pattern: "/api/v1/infrastructure/monitoring/blue-green/deployment-pin", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/monitoring/blue-green/deployment-pin/route'), ["POST","DELETE"]) },
   { pattern: "/api/v1/infrastructure/monitoring/blue-green/deployment-revert", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/monitoring/blue-green/deployment-revert/route'), ["POST"]) },

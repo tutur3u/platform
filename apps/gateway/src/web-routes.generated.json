@@ -5297,6 +5297,11 @@
     {
       "family": "web-rest",
       "localized": false,
+      "pattern": "/native-integrity/desktop-check"
+    },
+    {
+      "family": "web-rest",
+      "localized": false,
       "pattern": "/native-integrity/turnstile"
     },
     {

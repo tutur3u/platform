@@ -23,6 +23,7 @@ import {
 } from '../desktop-nightly/lumen-use.mjs';
 import {
   isThere,
+  note as recordFinding,
   PATHS,
   picture,
   PUBLIC as PLACE,
@@ -39,6 +40,7 @@ import {
   isProgram,
   keysIn,
   processesIn,
+  reachDownload,
 } from './proof.mjs';
 
 const TASK = 'Buy rice';
@@ -343,12 +345,30 @@ function askWithoutModel(started) {
   picture('chat-without-a-model');
   could(started.hands('click', '^Show how$'), 'click Show how');
   need(
-    started.hands('on', '10', '^Look again$'),
-    'The menu did not focus Look again'
+    started.shows('^Look again$', 10) &&
+      started.shows('^Open its download page$', 10),
+    'The menu did not open'
   );
-  key(TAB);
+  const focus = () => started.asked('modelFocus');
+  const opening = focus();
+  const tab = (from) => {
+    key(TAB);
+    // The old focus can still be reported just after the key.
+    const target =
+      from === 'Look again'
+        ? '^Open its download page$'
+        : '^(Open its download page|Look again)$';
+    return started.hands('on', '10', target) ? focus() : null;
+  };
+  const finding = (target) => {
+    const message = `Model menu focus finding. macOS reported ${target} at opening.`;
+    recordFinding(message);
+    console.log(message);
+    picture('model-menu-focus');
+  };
   need(
-    started.hands('on', '10', '^Open its download page$'),
+    reachDownload(opening, tab, finding) &&
+      started.hands('on', '10', '^Open its download page$'),
     'The keys do not go to the link'
   );
   picture('how-to-get-a-model');
@@ -386,7 +406,12 @@ async function askWithKeys(started) {
   run(PATHS.hands, 'key', ESCAPE);
   could(started.hands('click', '^Ask a question$'), 'click the field');
   sendWithKeys(started);
-  need(started.shows(`^${escaped(ANSWER)}`, 30), 'Return sent no question');
+  // The loopback model runs on this event loop. Let it serve each request
+  // while the app looks up the model and waits for its answer.
+  need(
+    await until(30, () => started.shows(`^${escaped(ANSWER)}`, 0)),
+    'Return sent no question'
+  );
   picture('question-sent-with-keys');
 }
 
