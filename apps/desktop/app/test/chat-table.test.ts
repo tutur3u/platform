@@ -98,6 +98,25 @@ test('the app makes the requests, and only named fields come back', async (t) =>
   });
 });
 
+test('of an edited question only the ids of what it replaced come back', async (t) => {
+  const { call, say } = await aChatApp(t);
+  const usual = detail();
+  const prior = '77777777-7777-4777-8777-777777777777';
+  const shown = async (priorReceipts?: unknown) => {
+    say.detail = { ...usual, turns: [{ ...usual.turns[0], priorReceipts }] };
+    const open = await call('chat', { chat: CHAT });
+    assert.ok(open);
+    const { turns } = (open.value ?? {}) as {
+      turns?: Record<string, unknown>[];
+    };
+    return turns?.[0]?.priorReceipts;
+  };
+  assert.deepEqual(await shown([{ id: prior, createdAt: 4, private: 'x' }]), [
+    { id: prior },
+  ]);
+  assert.equal(await shown([{ id: '../x' }]), undefined);
+});
+
 test('pages of the web come back with their number, title, site and address only', async (t) => {
   const { call, say } = await aChatApp(t);
   const page = {

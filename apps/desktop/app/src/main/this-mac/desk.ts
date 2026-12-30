@@ -10,6 +10,7 @@ import {
 } from 'electron';
 import { localLayout } from '../home/layout.ts';
 import { exportBox, importBox } from './copy-dialogs.ts';
+import { whichCopy, whyNotImported } from './copy-pages.ts';
 import type { AppId } from '../../shared/apps/list.ts';
 import { whileOpen } from '../lock/state.ts';
 import { whileHere } from '../still-here.ts';
@@ -28,7 +29,6 @@ import { hitOf, OneHit } from './hit.ts';
 import { BadFile, type Choices, type Counts, type Incoming } from './import.ts';
 import { type MessageText, messageText } from './message-text.ts';
 import {
-  copies,
   importCheck,
   importFull,
   message,
@@ -533,28 +533,12 @@ export class Desk {
 
   /** Null: there may be copies, but nobody can see them now. */
   #askWhichCopy(found: Earlier[] | null): void {
-    const t = this.#t;
-    const earlier = found ?? [];
-    const some = earlier.length > 0;
-    // A file that can't be opened is kept, but this list doesn't show it.
-    const kept = this.#options.mac.store ? t.goBackKept : t.goBackKeptOnly;
+    const isOpen = this.#options.mac.store !== null;
     this.#ask({
-      body: message(
-        'book',
-        t.goBackTitle,
-        [
-          some
-            ? `${t.goBackText} ${kept}`
-            : found
-              ? t.goBackNone
-              : t.goBackLocked,
-        ],
-        copies(earlier, this.#said()),
-        [some ? ['cancel', t.cancel] : ['cancel', t.close, 'main']]
-      ),
+      body: whichCopy(this.#said(), found, isOpen),
       actions: {
         copy: (index) => {
-          const copy = earlier[index];
+          const copy = found?.[index];
           return copy && this.#use(copy);
         },
         cancel: () => this.#back(),
@@ -625,14 +609,8 @@ export class Desk {
   }
 
   async #notImported(error: unknown): Promise<void> {
-    const { importFailed, importBad, importError } = this.#t;
-    const why =
-      error instanceof BadFile
-        ? importBad[error.why]
-        : error instanceof StoreFull
-          ? importBad['too-large']
-          : importError;
-    await this.#boxes.tell(importFailed, why, 'error');
+    const why = whyNotImported(error, this.#t);
+    await this.#boxes.tell(this.#t.importFailed, why, 'error');
   }
 
   #help(title: string, texts: string[], restarts = false): void {

@@ -68,12 +68,19 @@ class PendingMutationRecord {
   /// from inbox actions, even when a settings write needs manual review.
   String get orderingFeature => isMailSettings ? 'mail_settings' : feature;
 
+  bool get isMailSend =>
+      feature == 'mail' && method == 'POST' && _matchesMailEndpoint('messages');
+
   bool get isMailSettings {
     if ((feature != 'mail' && feature != 'mail_settings') ||
         method != 'PATCH' ||
         workspaceId == null) {
       return false;
     }
+    return _matchesMailEndpoint('settings');
+  }
+
+  bool _matchesMailEndpoint(String endpoint) {
     final uri = Uri.tryParse(path);
     if (uri == null || uri.hasQuery || uri.hasFragment) return false;
     final segments = uri.pathSegments;
@@ -85,7 +92,7 @@ class PendingMutationRecord {
         segments[4] == 'mail' &&
         segments[5] == 'mailboxes' &&
         segments[6].isNotEmpty &&
-        segments[7] == 'settings';
+        segments[7] == endpoint;
   }
 
   bool get isSingleNotificationRead =>
@@ -133,6 +140,7 @@ class PendingMutationRecord {
   String? get entityId => optimisticPatch?['entityId'] as String?;
 
   PendingMutationRecord copyWith({
+    bool? replaySafe,
     int? attemptCount,
     String? lastError,
     PendingMutationStatus? status,
@@ -157,7 +165,7 @@ class PendingMutationRecord {
       attemptCount: attemptCount ?? this.attemptCount,
       lastError: lastError ?? this.lastError,
       status: status ?? this.status,
-      replaySafe: replaySafe,
+      replaySafe: replaySafe ?? this.replaySafe,
       requiredReferences: requiredReferences ?? this.requiredReferences,
       acknowledgedServerId: acknowledgedServerId ?? this.acknowledgedServerId,
       acknowledgedData: acknowledgedData ?? this.acknowledgedData,

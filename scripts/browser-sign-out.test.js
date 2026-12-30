@@ -15,6 +15,8 @@ const root = resolve(__dirname, '..');
 const ALLOWED = [
   'apps/easy-learning-center-react-native/src/auth/session-backend.ts',
   'apps/easy-learning-center-react-native/src/state/app-session.ts',
+  'apps/mobile-react-native/src/auth/session-backend.ts',
+  'apps/mobile-react-native/src/state/app-session.ts',
   'apps/web/src/app/api/auth/callback/route.ts',
   'apps/web/src/app/api/v1/auth/fleet-smoke/route.ts',
   'apps/web/src/legacy-api-routes/auth/logout/route.ts',

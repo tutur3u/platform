@@ -263,9 +263,8 @@ test('mobile aggregate retains quality and parity and requires applicable tests'
   );
   assert.match(guard.run, /test "\$QUALITY_RESULT" = success/);
   assert.match(guard.run, /test "\$REALTIME_RESULT" = success/);
-  assert.match(guard.run, /test "\$TEST_REQUIRED" = false/);
-  assert.match(guard.run, /test "\$TEST_RESULT" = skipped/);
-  assert.match(guard.env.TEST_REQUIRED, /run_attempt > 1/);
+  assert.match(guard.run, /test "\$TEST_RESULT" = success/);
+  assert.doesNotMatch(guard.run, /skipped|TEST_REQUIRED/);
 });
 
 test('nightly, release and manual Apple/Windows checks retain platform builds', () => {
@@ -282,7 +281,10 @@ test('nightly, release and manual Apple/Windows checks retain platform builds', 
     for (const event of ['schedule', 'release', 'workflow_dispatch']) {
       const scope = context(event);
       if (event === 'release')
-        scope.github.event.release = { tag_name: 'mobile-v0.9.2' };
+        scope.github.event.release = {
+          tag_name:
+            platform === 'ios' ? 'mobile-react-native-v0.1.1' : 'mobile-v0.9.2',
+        };
       assert.equal(
         admitted(workflow, `build-${platform}`, scope),
         true,

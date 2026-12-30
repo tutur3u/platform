@@ -139,6 +139,11 @@ apps and internal satellites (`/login?provider=google&returnUrl=…`).
   with no session and a device known to have no saved account. With saved
   accounts, a hint or a cross-app return shows the saved-account chooser
   first. Unknown saved accounts (view pending or failed) never auto-start.
+  If the last account disappears while the same sign-in request is open,
+  Web waits for a click before starting the provider. When device cleanup
+  fails, Web and Workspace refresh the account list while keeping the warning
+  and retry action visible. The login chooser and account-switcher context
+  tests cover an empty list after a failed request and a successful retry.
 - The return target survives the provider round trip: `returnUrl` and a
   well-formed S256 `code_challenge` pair travel through `/api/auth/callback`
   only for a registry-validated return target. An unregistered target falls
@@ -501,6 +506,12 @@ enforce their own workspace permissions.
 | `POST /accounts/logout` | Removes the active saved account when present. Ordinary local sign-out remains available without one. |
 | `POST /accounts/logout-all` | Signs out the local session, removes the current device's saved accounts and clears its device cookie. |
 
+A large session is stored in numbered cookies. A switch or sign-out removes
+every one of them, so the next account never inherits a piece of the previous
+session. Session cookies take their domain from the public host of the request,
+as sign-in does, because `request.url` can name an internal host behind a proxy.
+`account-switch-cookie-scope.test.ts` covers both rules.
+
 Mutation origin and JSON requirements apply before vault access, including
 logout requests. The account route suite covers origin and media-type
 refusals and dispatch to the vault. The vault switch suite covers concurrent
@@ -514,7 +525,10 @@ It offers **Reload page** only for a verified browser profile with a matching
 saved account or no active saved account. With no active saved account, a
 profile response of 401 opens sign-in. Cancelling navigation restores
 **Check sign-out** after five seconds.
-The separate logout page and sign-out of all accounts are unchanged. See
+The separate logout page is independent. Sign-out of all accounts clears app session
+and refresh cookies on success. A failed request offers a fresh confirmation
+before another attempt, since other tabs may have changed the saved accounts.
+The request has a ten-second deadline and failure reporting never waits for a list refresh. See
 `account-logout.test.tsx`, `account-logout-bridge.test.tsx` and
 `multi-account.noauth.spec.ts` for coverage.
 

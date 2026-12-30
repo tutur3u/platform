@@ -15,6 +15,12 @@ import {
   switchWebAccountWithInternalApi,
   updateCurrentWebAccountWithInternalApi,
 } from '@tuturuuu/internal-api/auth';
+import { useTranslations } from 'next-intl';
+import {
+  announceLogoutRecovery,
+  announceSessionEnding,
+  announceSessionEndingToOtherWindows,
+} from '@tuturuuu/utils/session-events';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   createContext,
@@ -104,9 +110,18 @@ function getRedirectTarget(response: AccountOperationResult) {
     : null;
 }
 
+async function retryDeviceLogout() {
+  await logoutAllWebAccountsWithInternalApi({
+    signal: AbortSignal.timeout(ACCOUNT_LOGOUT_TIME_LIMIT_MS),
+    maxRetries: 0,
+  });
+  window.location.reload();
+}
+
 export function AccountSwitcherProvider({
   children,
 }: AccountSwitcherProviderProps): JSX.Element {
+  const t = useTranslations();
   const queryClient = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
@@ -187,7 +202,17 @@ export function AccountSwitcherProvider({
       }),
   });
   const logoutAllMutation = useMutation({
-    mutationFn: () => logoutAllWebAccountsWithInternalApi(),
+    mutationFn: () =>
+      logoutAllWebAccountsWithInternalApi({
+        signal: AbortSignal.timeout(ACCOUNT_LOGOUT_TIME_LIMIT_MS),
+        maxRetries: 0,
+      }),
+    retry: false,
+    networkMode: 'always',
+    // Refresh the list without navigating away from the retry dialog.
+    onError: () => {
+      void invalidateAccounts().catch(() => {});
+    },
   });
 
   useEffect(() => {
@@ -276,6 +301,7 @@ export function AccountSwitcherProvider({
         const result = toAccountOperationResult(response);
 
         if (result.success) {
+          announceSessionEnding();
           await navigateAfterMutation(result);
         } else {
           // A switch usually fails because the stored session died, and the
@@ -300,7 +326,15 @@ export function AccountSwitcherProvider({
   const removeAccount = useCallback(
     async (accountId: string): Promise<AccountOperationResult> => {
       try {
+        const active = accountsQuery.data?.activeAccountId;
         const response = await removeMutation.mutateAsync(accountId);
+        if (
+          response.redirectTo === '/login' ||
+          (response.success &&
+            (response.accountId || active !== response.activeAccountId))
+        ) {
+          announceSessionEnding();
+        }
         const result = toAccountOperationResult(response);
 
         if (result.success) {
@@ -316,7 +350,7 @@ export function AccountSwitcherProvider({
         };
       }
     },
-    [navigateAfterMutation, removeMutation]
+    [accountsQuery.data?.activeAccountId, navigateAfterMutation, removeMutation]
   );
 
   const updateWorkspaceContext = useCallback(
@@ -330,6 +364,7 @@ export function AccountSwitcherProvider({
   );
 
   const logout = useCallback(async () => {
+    announceSessionEndingToOtherWindows();
     const result = toAccountOperationResult(await logoutMutation.mutateAsync());
     const target = getRedirectTarget(result);
     if (target) window.location.assign(target);
@@ -338,15 +373,34 @@ export function AccountSwitcherProvider({
   }, [logoutMutation]);
 
   const logoutAll = useCallback(async () => {
+    announceSessionEnding();
     try {
       window.localStorage.removeItem(LEGACY_MULTI_SESSION_STORAGE_KEY);
     } catch {
       // Storage can throw SecurityError. Server revocation still has to run.
     }
 
-    const response = await logoutAllMutation.mutateAsync();
-    await navigateAfterMutation(toAccountOperationResult(response));
-  }, [logoutAllMutation, navigateAfterMutation]);
+    const response = await logoutAllMutation
+      .mutateAsync()
+      .catch((error: unknown) => {
+        // The bridge has retired Settings. Keep only the recovery action in
+        // the document shell, without retaining the outgoing account list.
+        announceLogoutRecovery({
+          message: t('account_switcher.logout_all_error'),
+          retryLabel: t('account_switcher.logout_all_retry'),
+          confirmation: t('account_switcher.logout_all_confirm'),
+          confirmLabel: t('account_switcher.logout_all'),
+          cancelLabel: t('common.cancel'),
+          pendingLabel: t('account_switcher.please_wait'),
+          retry: retryDeviceLogout,
+        });
+        throw error;
+      });
+    void invalidateAccounts().catch(() => {});
+    const target = getRedirectTarget(toAccountOperationResult(response));
+    if (target) window.location.assign(target);
+    else router.refresh();
+  }, [logoutAllMutation, invalidateAccounts, router, t]);
 
   const refreshAccounts = useCallback(async () => {
     await invalidateAccounts();

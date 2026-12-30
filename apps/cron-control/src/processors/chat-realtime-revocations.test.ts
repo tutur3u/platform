@@ -61,6 +61,12 @@ function harness(
   };
 }
 
+it('stops on a redirected health check before reading the database', async () => {
+  const h = harness(() => Response.redirect('https://elsewhere.invalid', 307));
+  expect(await h.run()).toMatchObject([{ id: job, outcome: 'unknown' }]);
+  expect(h.fetch).toHaveBeenCalledTimes(1);
+  expect(h.fetch.mock.calls[0]?.[1]?.redirect).toBe('manual');
+});
 it('stays off by default and checks Worker health before any database read', async () => {
   const h = harness((url) => {
     expect(url.pathname).toBe('/health');

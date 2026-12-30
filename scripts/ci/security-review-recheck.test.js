@@ -348,13 +348,21 @@ test('revocation does not depend on the pull-request-owned relay', () => {
       if (!text.includes('scripts/ci/security-review-classification.js'))
         return false;
       const on = Object.keys(triggers(readWorkflow(file)));
-      // The pull request cannot change a scheduled workflow's definition.
-      return on.every((event) => event === 'schedule');
+      // The pull request cannot change or start these on main.
+      return on.every((event) =>
+        ['schedule', 'workflow_dispatch'].includes(event)
+      );
     });
     assert.deepEqual(trusted, ['security-review-sweep.yaml']);
   }
   const sweep = readWorkflow('security-review-sweep.yaml');
-  assert.deepEqual(Object.keys(triggers(sweep)), ['schedule']);
+  assert.deepEqual(Object.keys(triggers(sweep)), [
+    'schedule',
+    'workflow_dispatch',
+  ]);
+  // A manual start takes no input and runs only the code on main.
+  assert.equal(triggers(sweep).workflow_dispatch, null);
+  assert.equal(sweep.jobs.sweep.if, "github.ref == 'refs/heads/main'");
   assert.doesNotMatch(
     source('security-review-sweep.yaml'),
     /Recheck|workflow_run/u
@@ -369,11 +377,7 @@ test('revocation does not depend on the pull-request-owned relay', () => {
   const [checkout, setupNode, run, ...rest] = job.steps;
   assert.deepEqual(rest, []);
   assert.match(checkout.uses, /^actions\/checkout@[0-9a-f]{40}$/u);
-  assert.equal(
-    checkout.with.ref,
-    undefined,
-    'schedule runs the default branch'
-  );
+  assert.equal(checkout.with.ref, undefined, 'the job runs only on main');
   assert.equal(checkout.with['persist-credentials'], false);
   assert.match(setupNode.uses, /^actions\/setup-node@[0-9a-f]{40}$/u);
   assert.equal(run.run, 'node scripts/ci/security-review-sweep.js');

@@ -112,10 +112,24 @@ function runnerLabels(file, workflow, job, desktopPlatforms) {
     return Object.values(desktopPlatforms).map(({ runner }) => runner);
   }
   if (
+    file === 'mobile-deploy-stores.yaml' &&
+    route ===
+      "${{ inputs.mode == 'rn_internal_ios' && 'xcode-27' || 'ubuntu-latest' }}"
+  ) {
+    return ['xcode-27', 'ubuntu-latest'];
+  }
+  if (
     route ===
     "${{ github.event_name == 'workflow_dispatch' && inputs.target == 'ios' && 'macos-15' || 'ubuntu-latest' }}"
   ) {
     return ['macos-15', 'ubuntu-latest'];
+  }
+  if (
+    file === 'mobile-internal.yaml' &&
+    Object.keys(workflow.on ?? {}).join() === 'workflow_dispatch' &&
+    route === "${{ inputs.platform == 'ios' && 'xcode-27' || 'ubuntu-latest' }}"
+  ) {
+    return ['xcode-27', 'ubuntu-latest'];
   }
   // One of two hosted Macs, chosen when the release is started by hand.
   if (chosenMac.has(file) && route === '${{ inputs.runner }}') {

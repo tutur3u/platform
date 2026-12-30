@@ -69,6 +69,32 @@ test('Labs, Models and Chat have no Val controls after all three calls are refus
   );
 });
 
+test('an app that takes no key says where to add it, without a button', async () => {
+  await withBridge(
+    async () => ({ ok: false, why: 'failed' }),
+    async () => {
+      const client = new QueryClient();
+      client.setQueryData(['settings-mac', 'val-key'], {
+        on: true,
+        saved: false,
+        round: 1,
+        problem: 'elsewhere',
+      });
+      const html = renderToString(
+        <I18nProvider>
+          <QueryClientProvider client={client}>
+            <ValKey />
+          </QueryClientProvider>
+        </I18nProvider>
+      );
+      expect(html).toContain(en['val.elsewhere']);
+      expect(html).not.toContain('<button');
+      expect(vi['val.elsewhere']).toContain('Tuturuuu (Canary)');
+      client.clear();
+    }
+  );
+});
+
 test('loss of IPC after submission warns of uncertain delivery in both languages', async () => {
   let handed = false;
   await withBridge(

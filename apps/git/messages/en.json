@@ -1,12 +1,17 @@
 {
   "account_switcher": {
-    "switch_account_error": "Failed to switch account. Please try again.",
     "accounts": "Accounts",
     "current_account": "Current Account",
+    "logout_all": "Log out of all accounts",
+    "logout_all_confirm": "Sign out of all accounts and remove them from this browser?",
+    "logout_all_error": "Sign-out didn’t finish. Saved accounts may still be on this device.",
+    "logout_all_remove": "Remove all saved accounts from this browser",
+    "logout_all_retry": "Try again",
     "manage_accounts": "Manage Accounts",
     "please_wait": "Please wait...",
     "remove_account": "Remove account",
     "switch_account": "Switch Account",
+    "switch_account_error": "Failed to switch account. Please try again.",
     "unknown_user": "Unknown User"
   },
   "calendar": {

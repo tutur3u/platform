@@ -25395,6 +25395,7 @@
     },
     "tabs": {
       "all": "Tất cả lượt triển khai",
+      "schedules": "Lịch phát hành",
       "lanes": "Lane và phát hành",
       "timeline": "Dòng thời gian"
     },
@@ -25499,6 +25500,141 @@
           "failed": "Thất bại"
         },
         "clear": "Xóa bộ lọc"
+      }
+    },
+    "schedules": {
+      "timer_started": "Lịch chạy gần nhất: {time}",
+      "title": "Lịch phát hành",
+      "description": "Mọi ứng dụng và kênh phát hành, lần chạy sắp tới xếp trước. Giờ hiển thị là giờ Việt Nam. GitHub có thể chạy trễ hoặc bỏ qua một lượt.",
+      "loading": "Đang tải lịch phát hành",
+      "load_error": "Không tải được lịch phát hành.",
+      "refresh_error": "Không làm mới được. Đây là các giá trị đọc được gần nhất.",
+      "retry": "Thử lại",
+      "refresh": "Làm mới",
+      "empty": "Chưa có lịch phát hành nào",
+      "no_match": "Không có bản phát hành nào khớp bộ lọc",
+      "none": "Không có",
+      "unknown": "Chưa rõ",
+      "today": "Hôm nay {time}",
+      "on_date": "{time}, {date}",
+      "not_confirmed": "chưa xác nhận",
+      "not_active": "hiện không chạy",
+      "published_at": "Phát hành: {time}",
+      "checked_at": "Kiểm tra: {time}",
+      "read_at": "Dữ liệu đọc lúc: {time}",
+      "stale_since": "Dữ liệu cũ, đọc lần cuối: {time}",
+      "more_packages": "Thêm {count} gói",
+      "last_run": "Lần chạy gần nhất",
+      "evidence": "Nguồn",
+      "sources_label": "Nguồn dữ liệu",
+      "filters": {
+        "app": "Ứng dụng",
+        "all_apps": "Tất cả ứng dụng",
+        "channel": "Kênh",
+        "all_channels": "Tất cả kênh",
+        "status": "Trạng thái",
+        "all_statuses": "Tất cả trạng thái",
+        "clear": "Xóa bộ lọc"
+      },
+      "columns": {
+        "app": "Ứng dụng và kênh",
+        "next": "Lần chạy tới",
+        "last": "Lần chạy gần nhất",
+        "live": "Bản người dùng nhận được",
+        "status": "Trạng thái và nguồn"
+      },
+      "rhythm": {
+        "hourly": "Mỗi giờ, vào phút {minute}",
+        "every_hours": "Mỗi {hours} giờ",
+        "per_day": "{count} lần mỗi ngày",
+        "daily": "Mỗi ngày một lần",
+        "custom": "Lịch {cron} (UTC)",
+        "none": "Không có lịch tự động",
+        "unknown": "Chưa rõ lịch"
+      },
+      "channels": {
+        "web": "Web, bản chính thức",
+        "npm": "Kho npm công khai",
+        "stable": "Stable",
+        "nightly": "Nightly",
+        "canary": "Canary",
+        "beta": "Beta",
+        "dev": "Dev",
+        "testflight": "TestFlight, nội bộ",
+        "testflight_external": "TestFlight, bên ngoài",
+        "google_play": "Google Play",
+        "store": "Kho ứng dụng",
+        "changelog": "Phiên bản và nhật ký thay đổi"
+      },
+      "platforms": {
+        "macos-arm64": "Mac, chip Apple",
+        "macos": "Mac",
+        "windows": "Windows",
+        "linux": "Linux",
+        "ios": "iOS",
+        "android": "Android"
+      },
+      "statuses": {
+        "on_schedule": "Đúng lịch",
+        "running": "Đang chạy",
+        "failed": "Lần gần nhất thất bại",
+        "late": "Trễ lịch",
+        "started_otherwise": "Đã chạy, khởi động cách khác",
+        "missed": "Lỡ lịch",
+        "skipped": "Bị bỏ qua",
+        "blocked": "Đang bị chặn",
+        "off": "Đã tắt",
+        "by_hand": "Chạy thủ công",
+        "not_released": "Chưa phát hành",
+        "unknown": "Chưa rõ"
+      },
+      "outcomes": {
+        "succeeded": "Tác vụ thành công",
+        "failed": "Tác vụ thất bại",
+        "cancelled": "Tác vụ đã hủy",
+        "skipped": "Tác vụ bị bỏ qua",
+        "running": "Tác vụ đang chạy",
+        "unknown": "Chưa rõ kết quả"
+      },
+      "reasons": {
+        "shared_timer": "Một lịch chung kiểm tra mọi ứng dụng web; ứng dụng này chỉ phát hành khi có thay đổi",
+        "started_otherwise": "Lần chạy gần nhất do cách khác khởi động, không phải lịch này",
+        "timer_off": "Lịch tự động đã tắt trên GitHub",
+        "timer_off_by_hand": "Lịch tự động đã được tắt thủ công trên GitHub",
+        "timer_off_inactive": "GitHub đã tắt lịch vì kho mã không hoạt động",
+        "publisher_off": "Tác vụ phát hành đã tắt trên GitHub",
+        "channel_off": "Kênh này đang tắt phát hành",
+        "own_clock": "Đồng hồ phát hành riêng của đội có thể chạy kênh này; trang này không đọc được",
+        "hold_unreadable": "Trang này không đọc được lệnh tạm giữ phát hành",
+        "local_build": "Dựng theo yêu cầu trên máy của đội",
+        "other_repository": "Phát hành từ một kho mã khác",
+        "no_publisher": "Chưa đăng ký tác vụ phát hành",
+        "not_registered": "Chưa có trong danh mục phát hành",
+        "driver_stopped": "Phát hành web tự động đang dừng",
+        "driver_off": "Phát hành web tự động đã tắt",
+        "app_held": "Ứng dụng này đang được tạm giữ",
+        "app_stopped": "Ứng dụng này đang dừng phát hành",
+        "live_differs": "Bản đang chạy khác với bản phát hành gần nhất tại đây",
+        "last_attempt_failed": "Tác vụ gần nhất thất bại",
+        "start_late": "GitHub chạy lịch này trễ hoặc bỏ qua vài lượt",
+        "start_missed": "Lịch không khởi động tác vụ nào ở lượt gần nhất",
+        "start_skipped": "Lượt gần nhất đã bị bỏ qua",
+        "source_unavailable": "Có dữ liệu không đọc được",
+        "not_live_yet": "Tác vụ gần nhất chưa thay đổi bản người dùng nhận được"
+      },
+      "sources": {
+        "github": "GitHub",
+        "coordinator": "Bộ điều phối phát hành",
+        "deployments": "Lượt triển khai",
+        "versions": "Phiên bản công khai",
+        "clock": "Đồng hồ phát hành"
+      },
+      "source_states": {
+        "ok": "đã đọc · {time}",
+        "stale": "dữ liệu cũ · {time}",
+        "partial": "chỉ đọc được một phần · {time}",
+        "unavailable": "không đọc được",
+        "unreadable": "chưa rõ, chỉ có trên máy của đội"
       }
     }
   },

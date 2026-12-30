@@ -187,7 +187,22 @@ export function AccountSwitcherProvider({
       }),
   });
   const logoutAllMutation = useMutation({
-    mutationFn: () => logoutAllWebAccountsWithInternalApi(),
+    mutationFn: () =>
+      logoutAllWebAccountsWithInternalApi({
+        signal: AbortSignal.timeout(ACCOUNT_LOGOUT_TIME_LIMIT_MS),
+        maxRetries: 0,
+      }),
+    retry: false,
+    networkMode: 'always',
+    onSettled: () => {
+      void queryClient
+        .invalidateQueries({ queryKey: ['auth', 'login-view'] })
+        .catch(() => {});
+    },
+    // Refresh the list without navigating away from the retry dialog.
+    onError: () => {
+      void invalidateAccounts().catch(() => {});
+    },
   });
 
   useEffect(() => {
@@ -270,11 +285,18 @@ export function AccountSwitcherProvider({
 
       try {
         const outcome = await runSwitchIntent(
-          () => switchMutation.mutateAsync({ accountId, targetRoute }),
+          async () => {
+            const response = await switchMutation.mutateAsync({
+              accountId,
+              targetRoute,
+            });
+            // The request can change cookies even when a newer intent owns navigation.
+            if (response.success) announceSessionEnding();
+            return response;
+          },
           async (response, isCurrent) => {
             await invalidateAccounts();
             if (!isCurrent()) return;
-            announceSessionEnding();
             const result = toAccountOperationResult(response);
             if (!result.success) return;
             const target = getRedirectTarget(result);
@@ -299,7 +321,15 @@ export function AccountSwitcherProvider({
   const removeAccount = useCallback(
     async (accountId: string): Promise<AccountOperationResult> => {
       try {
+        const active = accountsQuery.data?.activeAccountId;
         const response = await removeMutation.mutateAsync(accountId);
+        if (
+          response.redirectTo === '/login' ||
+          (response.success &&
+            (response.accountId || active !== response.activeAccountId))
+        ) {
+          announceSessionEnding();
+        }
         const result = toAccountOperationResult(response);
 
         if (result.success) {
@@ -315,7 +345,7 @@ export function AccountSwitcherProvider({
         };
       }
     },
-    [navigateAfterMutation, removeMutation]
+    [accountsQuery.data?.activeAccountId, navigateAfterMutation, removeMutation]
   );
 
   const updateWorkspaceContext = useCallback(
@@ -346,8 +376,11 @@ export function AccountSwitcherProvider({
     }
 
     const response = await logoutAllMutation.mutateAsync();
-    await navigateAfterMutation(toAccountOperationResult(response));
-  }, [logoutAllMutation, navigateAfterMutation]);
+    void invalidateAccounts().catch(() => {});
+    const target = getRedirectTarget(toAccountOperationResult(response));
+    if (target) window.location.assign(target);
+    else router.refresh();
+  }, [logoutAllMutation, invalidateAccounts, router]);
 
   const refreshAccounts = useCallback(async () => {
     await invalidateAccounts();

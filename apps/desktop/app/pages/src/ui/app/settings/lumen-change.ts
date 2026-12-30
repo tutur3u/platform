@@ -4,9 +4,12 @@ import type { MessageKey } from '../../i18n/en';
 import { en } from '../texts/lumen-rows';
 import { askLumen, LUMEN_KEY, readWords } from './lumen-calls';
 
-/** The sentence for a change that failed, or null when the person said no. */
+/**
+ * The sentence for a change that failed. Null when the person said no, or when
+ * a box of the app has told already what became of it.
+ */
 export function changeWords(code: string): MessageKey | null {
-  if (code === 'cancelled') return null;
+  if (code === 'cancelled' || code === 'told') return null;
   const own = `lumenRows.change.${code}`;
   if (Object.hasOwn(en, own)) return own as MessageKey;
   // What holds for Lumen as a whole has its sentence. Any other code is about
@@ -33,6 +36,8 @@ export function useLumenChange() {
       /** When it isn't known whether it worked. */
       unknown?: MessageKey;
       done?: MessageKey;
+      /** After a no, which is no problem. */
+      cancelled?: MessageKey;
     } = {}
   ): Promise<boolean> {
     if (busy.current) return false;
@@ -40,12 +45,13 @@ export function useLumenChange() {
     setIsBusy(true);
     setProblem(null);
     setDone(null);
-    const answer = await askLumen(name, values);
+    const answer = await askLumen(name, values, 'unknown');
     const code = 'code' in answer ? answer.code : null;
     // Said before the list is read again, which may take long or fail.
     if (!code) setDone(words.done ?? null);
     else if (code === 'unknown')
       setProblem(words.unknown ?? 'lumenRows.change.unknown');
+    else if (code === 'cancelled') setDone(words.cancelled ?? null);
     else setProblem(changeWords(code));
     await client.invalidateQueries({ queryKey: LUMEN_KEY });
     busy.current = false;

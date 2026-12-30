@@ -821,11 +821,11 @@ Workflow dependency installs use `bun install --frozen-lockfile`, and the retry 
   validation-only workflow directly. Docs inventory, strict Mintlify
   validation, and the migration and docs-deletion gates remain required by
   their selected checks.
-- **mobile** starts on mobile and realtime source, the Sorbet CSS and
-  Mastermind Ask fixture consumed by Flutter tests, or explicit toolchain
-  inputs. A first-attempt diff limited to the Bun lockfile and known Node-only
-  package manifests may omit the Flutter matrix. Mobile analysis and native/web
-  parity still run. Other admitted changes and reruns require all eight shards.
+- **mobile** runs on React Native source, shared tokens, realtime, dependency
+  and workflow inputs. The aggregate requires analysis, all eight Jest shards
+  and local Worker parity. Android covers portable PR changes. iOS also runs
+  for native, dependency and unknown inputs. See the
+  [internal delivery runbook](/build/devops/mobile-store-deployment).
 
 ### Test and Type Check draft admission
 

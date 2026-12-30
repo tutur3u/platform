@@ -65,7 +65,7 @@ const runsInflight = new Map<string, Promise<RawRun[] | null>>();
 const runsFailedAt = new Map<string, number>();
 const commitInflight = new Map<string, Promise<CommitFacts | null>>();
 const commitFailedAt = new Map<string, number>();
-const cloudflareCache = createCloudflareCache();
+const cloudflareCache = createCloudflareCache(() => Date.now());
 /** Apps with a deployment in flight or not yet confirmed live. */
 let hotApps = new Set<string>();
 
@@ -273,6 +273,66 @@ export async function getDeploymentFeed(
     });
   inflight.set(actorKey, request);
   return request;
+}
+
+/**
+ * The feed from Cloudflare and GitHub only. Reading an environment from the
+ * coordinator also settles it: expired queue entries are cancelled and lapsed
+ * publishes closed. A view that must change nothing uses this instead. The
+ * catalog read has no such effect. Neither uses nor fills the snapshots.
+ */
+export async function getPassiveDeploymentFeed(actor: string): Promise<{
+  feed: DeploymentFeed;
+  /** Worker name to when it was really read; none without an answer. */
+  evidence: ReadonlyMap<string, { at: number; failed: boolean }>;
+  /** Whether the publish runs were read in full. */
+  runsRead: boolean;
+}> {
+  const coordinatorConfig = readCoordinatorConfig();
+  const cloudflareConfig = readCloudflareConfig();
+  const timings = providerTimings();
+  const client = coordinatorConfig
+    ? createCoordinatorClient(
+        coordinatorConfig,
+        actor,
+        timings.fetcher('coordinator')
+      )
+    : null;
+  const cloudflare = cloudflareConfig
+    ? cloudflareCache.wrap(
+        createCloudflareReader(cloudflareConfig, timings.fetcher('cloudflare')),
+        hotScript
+      )
+    : null;
+  let catalogRead = false;
+  const feed = await buildDeploymentFeed({
+    coordinator: client && {
+      projects: async () => {
+        const projects = await client.projects();
+        catalogRead = true;
+        return projects;
+      },
+      environment: () => Promise.reject(new Error('PASSIVE_READ')),
+    },
+    github: feedGitHub(timings),
+    cloudflare,
+    commitCache,
+    // Nothing here shows a commit, and without the catalog a Worker of
+    // another repository could not be told apart.
+    commits: false,
+    now: Date.now,
+  });
+  const evidence = new Map<string, { at: number; failed: boolean }>();
+  for (const { receipts } of feed.rows) {
+    const script = receipts.cloudflareScript;
+    const read = script ? cloudflare?.evidence(script) : null;
+    if (script && read) evidence.set(script, read);
+  }
+  return {
+    feed,
+    evidence,
+    runsRead: catalogRead && feed.sources.github === 'ok',
+  };
 }
 
 /**

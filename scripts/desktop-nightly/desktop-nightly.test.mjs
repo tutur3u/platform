@@ -483,6 +483,11 @@ test('the app holds our files, one database module and nothing else', async () =
     'package.json.map',
   ])
     await assert.rejects(checkContents([...packed, more], [DATABASE_MODULE]));
+  for (const path of ['dist/main/dev/planner.js', 'dist/main/Dev/key-file.js'])
+    await assert.rejects(
+      checkContents([...packed, path], [DATABASE_MODULE]),
+      /only Tuturuuu \(Dev\)/u
+    );
   for (const path of packed)
     await assert.rejects(
       checkContents(

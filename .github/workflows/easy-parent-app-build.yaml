@@ -19,13 +19,14 @@ on:
         options:
           - ship-now
           - android
+          - android-sample
           - ios
       build_number:
-        description: File only (ios or android) — unused store number
+        description: File only (ios, android or android-sample) — unused store number
         required: false
         type: string
       expected_sha:
-        description: File only (ios or android) — approved full main SHA
+        description: File only (ios, android or android-sample) — approved full main SHA
         required: false
         type: string
 
@@ -66,7 +67,7 @@ jobs:
       !cancelled() && github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' &&
       needs.check-ci.result == 'success' && needs.check-ci.outputs.should_run == 'true' &&
       (github.event_name == 'push' ||
-      (github.event_name == 'workflow_dispatch' && (inputs.platform == 'ios' || inputs.platform == 'android') && inputs.expected_sha == github.sha && inputs.build_number != '') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.platform == 'ios' || inputs.platform == 'android' || inputs.platform == 'android-sample') && inputs.expected_sha == github.sha && inputs.build_number != '') ||
       github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now' && inputs.expected_sha == '' && inputs.build_number == ''))
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -164,8 +165,9 @@ jobs:
     if: >-
       !cancelled() && needs.admit.result == 'success' &&
       ((needs.allocate.result == 'success' && needs.changes.result == 'success' && needs.changes.outputs.changed == 'true') ||
-      (github.event_name == 'workflow_dispatch' && inputs.platform == 'android'))
+      (github.event_name == 'workflow_dispatch' && (inputs.platform == 'android' || inputs.platform == 'android-sample')))
     env:
+      EASY_ANDROID_SAMPLE: ${{ inputs.platform == 'android-sample' }}
       BUILD_NUMBER: ${{ needs.allocate.outputs.number || inputs.build_number || github.run_number }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -404,7 +406,10 @@ jobs:
   # repository's scripts with Java or Apple's tools. Each sees one key, and only
   # in the step that signs.
   sign-android:
-    if: github.event_name == 'workflow_dispatch' && inputs.platform == 'android'
+    # File-only builds skip the Apple dependencies of compile-android.
+    if: >-
+      !cancelled() && needs.admit.result == 'success' && needs.compile-android.result == 'success' &&
+      github.event_name == 'workflow_dispatch' && (inputs.platform == 'android' || inputs.platform == 'android-sample')
     name: Sign Android
     needs: [admit, compile-android]
     runs-on: ubuntu-latest
@@ -522,8 +527,14 @@ jobs:
   # Checks the finished file on a fresh runner without any key. Only a file from
   # these jobs is meant for a store.
   check-android:
+    if: >-
+      !cancelled() && needs.sign-android.result == 'success' &&
+      github.event_name == 'workflow_dispatch' && (inputs.platform == 'android' || inputs.platform == 'android-sample')
     name: Check the signed Android bundle
     needs: [sign-android]
+    env:
+      # The two apps share an ID, so the file itself says which one it is.
+      FILE: ${{ inputs.platform == 'android-sample' && 'easy-sample' || 'easy' }}-${{ inputs.build_number }}.aab
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -547,6 +558,7 @@ jobs:
         env:
           BUNDLETOOL_SHA256: a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
           BUNDLETOOL_VERSION: 1.18.3
+          EASY_ANDROID_SAMPLE: ${{ inputs.platform == 'android-sample' }}
           EASY_ANDROID_UPLOAD_CERTIFICATE: ${{ vars.EASY_ANDROID_UPLOAD_CERTIFICATE }}
         run: |
           set -euo pipefail
@@ -554,14 +566,14 @@ jobs:
           curl -fsSL --retry 3 -o "$EASY_BUNDLETOOL_JAR" \
             "https://github.com/google/bundletool/releases/download/$BUNDLETOOL_VERSION/bundletool-all-$BUNDLETOOL_VERSION.jar"
           echo "$BUNDLETOOL_SHA256  $EASY_BUNDLETOOL_JAR" | shasum -a 256 -c -
-          file="$RUNNER_TEMP/easy/easy-$BUILD_NUMBER.aab"
+          file="$RUNNER_TEMP/easy/$FILE"
           mv "$RUNNER_TEMP/easy/signed.aab" "$file"
           bash distribution/verify-aab.sh "$file" production "$BUILD_NUMBER" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Keep the checked bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: easy-android-checked
-          path: ${{ runner.temp }}/easy/easy-${{ env.BUILD_NUMBER }}.aab
+          name: ${{ inputs.platform == 'android-sample' && 'easy-android-sample-checked' || 'easy-android-checked' }}
+          path: ${{ runner.temp }}/easy/${{ env.FILE }}
           if-no-files-found: error
           retention-days: 14
           compression-level: 0

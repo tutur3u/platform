@@ -31,6 +31,7 @@ import { replyDraft } from './reply';
 import { SearchLine } from './search-line';
 import { turnsShown } from './turns-shown';
 import type { Chosen, Source, Turn } from './types';
+import { LearnedUnder } from '../remembered/learned';
 import { arrived, awaitingReview, remember, rememberUnknown, useAnswer } from './use-answer';
 import { useWhy } from './why';
 import './chat.css';
@@ -414,6 +415,14 @@ export function Talk({
                       index === turns.length - 1 && canAsk ? again : undefined
                     }
                   />
+                  {!samples &&
+                    (index === turns.length - 1 || turn.hasLearningReceipt) && (
+                      <LearnedUnder turn={turn.id} />
+                    )}
+                  {!samples &&
+                    turn.priorReceipts?.map(({ id }) => (
+                      <LearnedUnder key={id} turn={id} isEarlier />
+                    ))}
                 </div>
               );
             })}

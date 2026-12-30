@@ -38,6 +38,13 @@ export type Unsent = {
   accounts: number;
 };
 
+/**
+ * `account`: of the one that is signed in, and maybe others too. `nobody`: typed
+ * without an account, and there is none now. `other`: only of somebody else, such
+ * as from before a sign-in. `unsure`: nobody can tell who is here.
+ */
+export type Whose = 'none' | 'account' | 'nobody' | 'other' | 'unsure';
+
 export type KeptHost = {
   /** Omitted in production. Only a trusted main process may supply it. */
   restart?: RestartFile;
@@ -69,6 +76,15 @@ export class KeptText {
   #accounts = 0;
   get hasUnsent(): boolean {
     return this.#texts.size !== 0;
+  }
+  /** Whose they are, seen from whoever is here now. */
+  get whoseUnsent(): Whose {
+    if (this.#texts.size === 0) return 'none';
+    const person = this.person();
+    if (person === undefined) return 'unsure';
+    const all = [...this.#texts.values()];
+    if (!all.some((one) => one.person === (person ?? ''))) return 'other';
+    return person === null ? 'nobody' : 'account';
   }
   #loaded = false;
   #aside = false;

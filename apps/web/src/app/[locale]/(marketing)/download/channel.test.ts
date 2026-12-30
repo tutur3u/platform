@@ -36,13 +36,13 @@ const image = {
 };
 const zip = { ...image, name: 'Tuturuuu-Nightly-macos-arm64.zip' };
 const record = {
-  version: '1.2.3',
-  build: 10203,
+  version: '1.1.26122901',
+  build: 26122901,
   app: 'com.tuturuuu.desktop.nightly',
   name: 'Tuturuuu (Nightly)',
   processor: 'arm64',
   macos: '13.0',
-  published: '2026-12-29T03:04:05Z',
+  published: '2026-12-30T03:04:05Z',
   commit: 'b'.repeat(40),
   files: { image, zip },
 };
@@ -92,11 +92,13 @@ describe.each(['en', 'vi'] as const)('%s desktop channels', (locale) => {
     expect(doc.querySelector('a[download][href]')).toBeNull();
     await render(doc, Response.json(record));
     expect(doc.querySelector('a[download]')?.getAttribute('href')).toBe(
-      '/desktop/nightly/1.2.3/' + image.name
+      '/desktop/nightly/1.1.26122901/' + image.name
     );
     expect(doc.querySelector('#nightly code')?.textContent).toBe(image.sha256);
     expect(doc.querySelector('#nightly [role=status]')?.textContent).toContain(
-      '1.2.3 (10203) · 2 MB · macOS 13.0+'
+      locale === 'en'
+        ? 'Nightly 1.1 · 29 Dec 2026 · build 26122901 · 2 MB · macOS 13.0+'
+        : 'Nightly 1.1 · 29 thg 12, 2026 · bản dựng 26122901 · 2 MB · macOS 13.0+'
     );
     expect(doc.querySelector('#nightly [hidden]')).toBeNull();
     expect(
@@ -124,6 +126,21 @@ describe.each(['en', 'vi'] as const)('%s desktop channels', (locale) => {
     expect(read).not.toHaveBeenCalled();
     expect(ipad.querySelector('[role=status]')?.textContent).toBe(copy.other);
   });
+  it('keeps the installer hidden when the listing times out', async () => {
+    const doc = await page(locale);
+    const read = vi
+      .fn()
+      .mockRejectedValue(new DOMException('Timeout', 'TimeoutError'));
+    await new Function('document', 'fetch', 'return ' + nightlyScript)(
+      doc,
+      read
+    );
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(doc.querySelector('#nightly [role=status]')?.textContent).toBe(
+      copy.missing
+    );
+    expect(doc.querySelector('a[download][href]')).toBeNull();
+  });
   it('keeps Stable selected by default', async () => {
     const doc = await page(locale, '');
     expect(doc.querySelector('.dl-channel [aria-current]')?.textContent).toBe(
@@ -142,6 +159,10 @@ describe.each(['en', 'vi'] as const)('%s desktop channels', (locale) => {
         { processor: 'x64' },
         { version: '../1.0.0' },
         { build: 0 },
+        { build: 26122902 },
+        { version: '1.1.26122900', build: 26122900 },
+        { version: '1.1.26022901', build: 26022901 },
+        { version: '1.1.26130101', build: 26130101 },
         { published: 'yesterday' },
         { commit: 'x' },
         { files: { image } },

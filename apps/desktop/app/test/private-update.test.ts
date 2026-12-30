@@ -29,7 +29,12 @@ import {
   requirement,
   switches,
 } from '../src/main/private-update/policy.ts';
-import { offer, preferences } from '../src/main/private-update/stage.ts';
+import {
+  MarkedApp,
+  offer,
+  preferences,
+  unmarked,
+} from '../src/main/private-update/stage.ts';
 
 const expected = pin(
   {
@@ -143,8 +148,20 @@ end
 def Open3.capture3(*args)
   if args.first == '/bin/ps'
     status = Object.new
-    def status.success?; ENV['CASE'] != 'inventory failed'; end
-    return [['reopened', 'offline reopened'].include?(ENV['CASE']) ? ARGV[0] + '/Contents/MacOS/Tuturuuu (Canary)' : 'other', '', status]
+    isWide = args.last != 'comm='
+    $isWide = isWide
+    def status.success?; $isWide || ENV['CASE'] != 'inventory failed'; end
+    # Before the app quits, only its own processes are there.
+    $looks = $looks.to_i + 1
+    app = ['reopened', 'offline reopened'].include?(ENV['CASE']) && $looks > 1
+    file = app ? ARGV[0] + '/Contents/MacOS/Tuturuuu (Canary)' : 'other'
+    return [isWide ? "9 1 #{Process.uid} #{file}\n" : file, '', status]
+  end
+  if args.first == '/usr/bin/find'
+    raise unless args[1] == ARGV[1] && args[2..3] == ['-xattrname', 'com.apple.quarantine']
+    status = Object.new
+    def status.success?; ENV['CASE'] != 'mark unknown'; end
+    return [ENV['CASE'] == 'marked' ? args[1] + "\n" : '', '', status]
   end
   if args.first == '/usr/bin/ssh-add'
     raise unless args[1..3] == ['-t', '240', '-'] && ENV['SSH_AUTH_SOCK']
@@ -171,15 +188,40 @@ end
 # Skip only the helper's polling delays. Timeout needs real sleep on its thread.
 def self.sleep(*); end
 def Process.kill(*); raise Errno::ESRCH; end
-def Process.waitpid(*); ENV['CASE'] == 'crash' ? 42 : nil; end
+# A hung trial runs for a while after the ninety seconds, and then ends. As long
+# as it runs, the files under it must be the ones it was started from.
+def Process.waitpid(*)
+  return 42 if ENV['CASE'] == 'crash'
+  $polls = $polls.to_i + 1
+  raise unless File.read(File.join(ARGV[0], 'marker')) == 'next'
+  if ENV['CASE'] == 'late' && $polls == 400
+    File.write(File.join(File.dirname(ARGV[1]), 'healthy-' + ARGV[3]), '42:101')
+  end
+  return nil if $polls < 500
+  system_true = ENV['CASE'] == 'timeout'
+  real = Process.fork { exit!(system_true ? 0 : 1) }
+  Process.wait(real)
+  42
+end
+# What macOS says about the file that runs as this process.
+module Located
+  def call(*args)
+    return super unless args.length == 3 && args[0] == 42
+    path = ENV['CASE'] == 'moved' ? '/private/var/folders/x/AppTranslocation/Tuturuuu' : ARGV[0] + '/Contents/MacOS/Tuturuuu (Canary)'
+    args[1][0, path.bytesize] = path
+    path.bytesize
+  end
+end
+require 'fiddle'
+Fiddle::Function.prepend(Located)
 def Process.spawn(env, *)
   if env.empty?
     File.write(File.join(File.dirname(ARGV[1]), 'fallback'), 'spawn')
     return 43
   end
   raise if ENV['CASE'] == 'launch'
-  if ['healthy', 'wrong pid'].include?(ENV['CASE'])
-    text = ENV['CASE'] == 'healthy' ? '42:101' : '43:101'
+  if ['healthy', 'moved', 'wrong pid'].include?(ENV['CASE'])
+    text = ENV['CASE'] == 'wrong pid' ? '43:101' : '42:101'
     File.write(File.join(File.dirname(ARGV[1]), 'healthy-' + ARGV[3]), text)
   end
   42
@@ -202,8 +244,13 @@ for (const outcome of [
   'crash',
   'timeout',
   'wrong pid',
+  'moved',
+  'marked',
+  'mark unknown',
+  'late',
   'healthy',
 ]) {
+  const isHealthy = outcome === 'healthy' || outcome === 'late';
   test(
     'private update exchange and recovery: ' + outcome,
     { skip: process.platform !== 'darwin' },
@@ -283,12 +330,19 @@ for (const outcome of [
           'withdrawn',
           'expired',
           'offline',
+          // The files stay as they are, and the person still gets the app.
+          'inventory failed',
           'crash',
+          'marked',
+          'mark unknown',
+          // It ended with a fault. After a clean end nothing opens again.
+          'wrong pid',
+          'moved',
         ].includes(outcome)
       );
       const confirmed = join(folder, 'installed.json');
-      assert.equal(existsSync(confirmed), outcome === 'healthy');
-      if (outcome === 'healthy') {
+      assert.equal(existsSync(confirmed), isHealthy);
+      if (isHealthy) {
         assert.deepEqual(JSON.parse(readFileSync(confirmed, 'utf8')), {
           build: '101',
           sha256: sha,
@@ -309,6 +363,8 @@ for (const outcome of [
           'offline reopened',
           'inventory failed',
           'reopened',
+          'marked',
+          'mark unknown',
         ].includes(outcome)
           ? 1
           : 0,
@@ -316,11 +372,11 @@ for (const outcome of [
       );
       assert.equal(
         readFileSync(join(live, 'marker'), 'utf8'),
-        outcome === 'healthy' ? 'next' : 'old'
+        isHealthy ? 'next' : 'old'
       );
       assert.equal(
         readFileSync(join(staged, 'marker'), 'utf8'),
-        outcome === 'healthy' ? 'old' : 'next'
+        isHealthy ? 'old' : 'next'
       );
       assert.equal(existsSync(join(folder, 'attempted')), outcome !== 'cancel');
       if (outcome !== 'cancel') {
@@ -329,12 +385,13 @@ for (const outcome of [
           {
             before: '99',
             after: '101',
-            outcome:
-              outcome === 'healthy'
-                ? 'healthy'
-                : ['launch', 'crash', 'timeout', 'wrong pid'].includes(outcome)
-                  ? 'rollback'
-                  : 'deferred',
+            outcome: isHealthy
+              ? 'healthy'
+              : ['launch', 'crash', 'timeout', 'wrong pid', 'moved'].includes(
+                    outcome
+                  )
+                ? 'rollback'
+                : 'deferred',
           }
         );
       }
@@ -342,29 +399,42 @@ for (const outcome of [
   );
 }
 
-test('startup retries within the original launch window and ignores late receipts', async () => {
-  let elapsed = 20_000;
+test('a download mark anywhere in the app holds it, and no answer is no proof', async () => {
+  const asked: string[][] = [];
+  const answers = (text: string) => async (file: string, args: string[]) => {
+    asked.push([file, ...args]);
+    return text;
+  };
+  await unmarked('/app', answers(''));
+  await assert.rejects(
+    unmarked('/app', answers('/app/Contents/MacOS/program\n')),
+    MarkedApp
+  );
+  // It only looks. Nothing here may write or take away a mark.
+  for (const call of asked)
+    assert.deepEqual(call, [
+      ...['/usr/bin/find', '/app', '-xattrname', 'com.apple.quarantine'],
+      ...['-print', '-quit'],
+    ]);
+  const fails = async () => {
+    throw new Error('no answer');
+  };
+  await assert.rejects(unmarked('/app', fails), /no answer/);
+});
+
+test('startup waits for as long as it takes, also behind a lock', async () => {
+  let elapsed = 0;
+  const pauses: number[] = [];
   const now = () => elapsed;
   const advance = async (ms: number) => {
+    pauses.push(ms);
     elapsed += ms;
   };
-  assert.equal(
-    await awaitStartup(async () => elapsed >= 56_000, now, advance),
-    true
-  );
-  assert.equal(elapsed, 56_000);
-  assert.equal(await awaitStartup(async () => false, now, advance), false);
-  assert.equal(elapsed, 85_000);
-  elapsed = 84_000;
-  assert.equal(
-    await awaitStartup(
-      async () => {
-        elapsed += 2000;
-        return true;
-      },
-      now,
-      advance
-    ),
-    false
-  );
+  const hour = 60 * 60_000;
+  const healthy = async () => elapsed >= hour;
+  assert.equal(await awaitStartup(healthy, now, advance), true);
+  assert.equal(pauses[0], 10_000);
+  assert.equal(pauses[1], 2_000);
+  assert.equal(pauses.at(-1), 10_000);
+  assert.ok(elapsed >= hour && elapsed < hour + 10_000);
 });

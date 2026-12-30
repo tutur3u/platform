@@ -1,6 +1,6 @@
 'use client';
 
-import { BridgeParamsContext } from '@tuturuuu/start-bridge/next/navigation';
+import { BridgeParamsContext } from '@tuturuuu/start-bridge/route-params';
 import { type ReactNode, useMemo } from 'react';
 
 // The Start catch-all supplies only _splat. Finance settings need the

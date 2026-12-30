@@ -378,15 +378,10 @@ test('Release Please workflow is production-scoped and prefers bot token', () =>
 });
 
 test('Release Please manifest tracks platform and workspace releases safely', () => {
-  const config = JSON.parse(
-    fs.readFileSync(path.join(repoRoot, 'release-please-config.json'), 'utf8')
-  );
-  const manifest = JSON.parse(
-    fs.readFileSync(
-      path.join(repoRoot, '.release-please-manifest.json'),
-      'utf8'
-    )
-  );
+  const readJson = (...parts) =>
+    JSON.parse(fs.readFileSync(path.join(repoRoot, ...parts), 'utf8'));
+  const config = readJson('release-please-config.json');
+  const manifest = readJson('.release-please-manifest.json');
   const platformVersion = fs
     .readFileSync(path.join(repoRoot, 'platform-version.txt'), 'utf8')
     .trim();
@@ -404,16 +399,10 @@ test('Release Please manifest tracks platform and workspace releases safely', ()
     )
     .sort();
   const workspaceVersions = new Map(
-    workspacePaths.map((workspacePath) => {
-      const packageJson = JSON.parse(
-        fs.readFileSync(
-          path.join(repoRoot, workspacePath, 'package.json'),
-          'utf8'
-        )
-      );
-
-      return [workspacePath, packageJson.version];
-    })
+    workspacePaths.map((workspacePath) => [
+      workspacePath,
+      readJson(workspacePath, 'package.json').version,
+    ])
   );
   const expectedReleasePaths = workspacePaths
     .filter((workspacePath) => {
@@ -450,6 +439,9 @@ test('Release Please manifest tracks platform and workspace releases safely', ()
     ]
   );
   assert.equal(config.packages['apps/mobile']['release-type'], 'dart');
+  const mobile = config.packages['apps/mobile-react-native'];
+  assert.equal(mobile['release-type'], 'node');
+  assert.equal(mobile.component, 'mobile-react-native');
   assert.equal(config.packages['apps/web'], undefined);
   assert.match(platformVersion, /^\d+\.\d+\.\d+$/);
   assert.equal(manifest['.'], platformVersion);

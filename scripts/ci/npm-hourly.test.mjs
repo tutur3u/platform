@@ -497,3 +497,100 @@ test('the thirtieth green candidate still verifies after two pending pushes', ()
   assert.equal(newestGreen(ref(3), api), source);
   assert.equal(verifySource(source, api, 'release-sdk-package.yaml'), true);
 });
+
+test('publishers accept fresh and full runs and skip a failed-only repeat', () => {
+  const dir = '.github/workflows/';
+  const source = readFileSync(dir + 'npm-source.yaml', 'utf8');
+  assert.ok(
+    source.includes('value: ${{ jobs.verify.outputs.verified_attempt }}')
+  );
+  assert.ok(
+    source.includes('verified_attempt: ${{ steps.proof.outputs.attempt }}')
+  );
+  assert.ok(
+    source.includes(`id: proof
+        if: steps.source.outputs.ready == 'true'
+        run: echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"`)
+  );
+  const files = workspaces.getReleaseWorkflowFiles(process.cwd());
+  assert.equal(files.length, 16);
+  for (const file of [...files, 'release-sdk-dev.yaml']) {
+    const job = file === 'release-sdk-dev.yaml' ? 'publish' : 'publish-npm';
+    const block = readFileSync(dir + file, 'utf8')
+      .split('\n  ' + job + ':\n')[1]
+      .split('\n    runs-on:')[0];
+    assert.match(block, /needs: \[[^\n\]]*prepare[^\n\]]*, verify-source\]/u);
+    const condition = block.split('\n    if: ')[1].trim().split(' && ').at(-1);
+    assert.equal(
+      condition,
+      'needs.verify-source.outputs.verified_attempt == github.run_attempt'
+    );
+    assert.ok(
+      block.includes(
+        condition +
+          " && '" +
+          job +
+          "' || 'Publication skipped - re-run all jobs to verify this attempt'"
+      )
+    );
+    for (const [verified, current, allowed] of [
+      ['1', '1', true],
+      ['1', '2', false],
+      ['', '2', false],
+      ['2', '2', true],
+    ]) {
+      const values = {
+        'needs.verify-source.outputs.verified_attempt': verified,
+        'github.run_attempt': current,
+      };
+      const [left, right] = condition.split(' == ');
+      assert.equal(values[left] === values[right], allowed, file);
+    }
+  }
+});
+
+test('a skipped partial repeat leaves the next hourly stable and dev dispatch eligible', async () => {
+  for (const file of ['release-sdk-package.yaml', 'release-sdk-dev.yaml']) {
+    const { options, sent } = fixture();
+    options.packages = new Map([
+      [
+        'tuturuuu',
+        {
+          name: 'tuturuuu',
+          version: '1.0.0',
+          workflowName: 'release-sdk-package.yaml',
+        },
+      ],
+    ]);
+    options.exists = async () => false;
+    delete options.history;
+    const base = options.api;
+    const run = {
+      id: 101,
+      status: 'completed',
+      head_sha: sha,
+      conclusion: 'success',
+    };
+    options.api = (path, ...args) => {
+      if (path.endsWith('.yaml'))
+        return {
+          state: path.endsWith('/' + file) ? 'active' : 'disabled_manually',
+        };
+      if (path.includes('/runs?branch=main'))
+        return { total_count: 1, workflow_runs: [run] };
+      if (path === 'actions/runs/101/jobs?per_page=100')
+        return {
+          total_count: 1,
+          jobs: [
+            {
+              name: 'Publication skipped - re-run all jobs to verify this attempt',
+              conclusion: 'skipped',
+            },
+          ],
+        };
+      return base(path, ...args);
+    };
+    await schedule(options);
+    assert.deepEqual(sent, [file]);
+  }
+});

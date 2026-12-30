@@ -19,7 +19,8 @@ const ADMIN = '11111111-1111-4111-8111-111111111111';
 const URL = 'https://tuturuuu.com/api/v1/cron-control/jobs';
 const RELAY_TOKEN = 'r'.repeat(40);
 const OPERATOR_TOKEN = 'o'.repeat(40);
-const JOB = 'calendar-provider-sync';
+const JOB = 'web-report-automation';
+const ON_HOLD = 'calendar-provider-sync';
 
 type Options = {
   rateLimit?: { maxRequests: number; windowMs: number };
@@ -135,12 +136,12 @@ vi.mock('@opennextjs/cloudflare/cloudflare-context', () => ({
 }));
 
 /** Cron Control behind the binding, with one job its failure budget stopped. */
-function cronControl() {
+function cronControl(jobId = JOB) {
   const core = new LedgerCore(memoryLedgerStore().store);
   for (let run = 0; run < MAX_CONSECUTIVE_FAILURES; run++) {
     const slot = `2026-11-22T06:0${run}:00.000Z`;
     const claim = core.claim({
-      jobId: JOB,
+      jobId,
       leaseMs: 500,
       maxConsecutiveFailures: MAX_CONSECUTIVE_FAILURES,
       now: run * 1000,
@@ -149,7 +150,7 @@ function cronControl() {
     if (!claim.granted) throw new Error('claim refused');
     core.complete({
       generation: claim.generation,
-      jobId: JOB,
+      jobId,
       maxConsecutiveFailures: MAX_CONSECUTIVE_FAILURES,
       now: run * 1000 + 1,
       outcome: 'failed',
@@ -168,7 +169,7 @@ function cronControl() {
       return (await handleControlRequest(
         request,
         {
-          CRON_CONTROL_ENABLED_JOBS: JOB,
+          CRON_CONTROL_ENABLED_JOBS: jobId,
           CRON_CONTROL_OPERATOR_TOKEN: OPERATOR_TOKEN,
           CRON_CONTROL_RELAY_TOKEN: RELAY_TOKEN,
         },
@@ -450,6 +451,21 @@ describe('cron control relay routes', () => {
     calls.length = 0;
     expect((await resume('Bad..Id')).status).toBe(404);
     expect(calls).toEqual([]);
+  });
+
+  it('refuses a job on hold before it reaches Cron Control', async () => {
+    const { binding, calls, core } = cronControl(ON_HOLD);
+    mocks.cronControl = binding;
+    const response = await resume(ON_HOLD);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: 'on_hold' });
+    expect(calls).toEqual([]);
+    expect(core.status()[ON_HOLD]?.stopped).toBe(true);
+    // The permission still comes first, and the listing still shows the job.
+    mocks.permissions = [];
+    expect((await resume(ON_HOLD)).status).toBe(403);
+    mocks.permissions = ['manage_workspace_secrets'];
+    expect((await list()).status).toBe(200);
   });
 
   it('answers 503 without the binding or the token', async () => {

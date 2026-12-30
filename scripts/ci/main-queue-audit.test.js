@@ -124,10 +124,14 @@ function fixture(clock = {}) {
       getContent: () => ({ data: { type: 'file', sha: before } }),
     },
     actions: {
-      listWorkflowRuns: ({ workflow_id }) =>
+      listWorkflowRuns: ({ workflow_id, branch, event }) =>
         page(
           'workflow_runs',
-          runs.filter((r) => r.path.endsWith('/' + workflow_id))
+          runs.filter(
+            (r) =>
+              r.path.endsWith('/' + workflow_id) &&
+              (event !== 'merge_group' || r.head_branch === branch)
+          )
         ),
       listJobsForWorkflowRunAttempt: ({ run_id }) =>
         page('jobs', [jobs[run_id - 1]]),
@@ -727,3 +731,124 @@ test('recheck an early finisher after waiting for a second group', async () => {
   await assert.rejects(f.audit(), /Invalid queue run identity/);
   assert.deepEqual(f.delays, [20000, 20000]);
 });
+
+function pagedQueue(count, mutate = () => {}) {
+  const f = fixture();
+  const list = f.rest.actions.listWorkflowRuns;
+  const miss = '9'.repeat(40);
+  f.commits.set(miss, { sha: miss, tree: { sha: before } });
+  let calls = 0;
+  f.rest.actions.listWorkflowRuns = (params) => {
+    const { branch, page, per_page, workflow_id } = params;
+    assert.equal(params.event, 'merge_group');
+    assert.equal(per_page, 100);
+    assert.ok(
+      [before, first].some(
+        (base) => branch === 'gh-readonly-queue/main/pr-2-' + base
+      )
+    );
+    if (
+      branch !== f.runs[0].head_branch ||
+      workflow_id !== 'turbo-unit-tests.yaml'
+    )
+      return list(params);
+    const offset = (page - 1) * per_page;
+    const rows = Array.from(
+      { length: Math.min(per_page, count - offset) },
+      (_, i) =>
+        offset + i === count - 1
+          ? { ...f.runs[0] }
+          : { ...f.runs[0], id: 1000 + offset + i, head_sha: miss }
+    );
+    const response = {
+      data: { total_count: count, workflow_runs: rows },
+      headers: {},
+    };
+    mutate(response, page, ++calls);
+    return response;
+  };
+  return f;
+}
+
+for (const n of [99, 100, 101, 251, 500]) {
+  test(
+    'finds the only matching tree at the end of ' + n + ' runs',
+    async () => {
+      await pagedQueue(n).audit();
+    }
+  );
+}
+test('accepts a queue run that finishes between the two listings', async () => {
+  let unfinished = 0;
+  await pagedQueue(99, ({ data }, page, call) => {
+    if (call !== 1) return;
+    unfinished++;
+    Object.assign(data.workflow_runs[98], {
+      status: 'in_progress',
+      conclusion: null,
+    });
+  }).audit();
+  assert.equal(unfinished, 1);
+});
+for (const [reason, n, mutate, diagnostic] of [
+  ['no match', 0, undefined, /ambiguous queue/],
+  ['over limit', 501, undefined, /Incomplete queue/],
+  [
+    'count drift',
+    101,
+    ({ data }, p) => {
+      if (p === 2) data.total_count++;
+    },
+    /Incomplete queue/,
+  ],
+  [
+    'short page',
+    101,
+    ({ data }) => data.workflow_runs.pop(),
+    /Incomplete queue/,
+  ],
+  [
+    'extra page',
+    100,
+    ({ headers }) => {
+      headers.link = '<next>; rel="next"';
+    },
+    /Incomplete queue/,
+  ],
+  [
+    'duplicate ID',
+    101,
+    ({ data }, p) => {
+      if (p === 2) data.workflow_runs[0].id = 1000;
+    },
+    /duplicate run/,
+  ],
+  [
+    'two matches',
+    101,
+    ({ data }, p) => {
+      if (p === 1) data.workflow_runs[0].head_sha = head;
+    },
+    /ambiguous queue/,
+  ],
+  [
+    'same count replacement',
+    101,
+    ({ data }, p, call) => {
+      if (call === 3) data.workflow_runs[0].id = 777;
+    },
+    /listing changed/,
+  ],
+  [
+    'wrong branch',
+    99,
+    ({ data }) => {
+      data.workflow_runs[0].head_branch = 'main';
+    },
+    /Invalid queue branch/,
+  ],
+]) {
+  test('refuses queue pagination: ' + reason, async () => {
+    await assert.rejects(pagedQueue(n, mutate).audit(), diagnostic);
+  });
+}

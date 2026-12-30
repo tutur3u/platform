@@ -1,7 +1,7 @@
 ---
 title: "Desktop Release Versioning"
 description: "Allocate desktop versions, recover failed drafts, and generate release notes."
-updatedAt: "2026-11-21"
+updatedAt: "2026-12-29"
 audience: developers
 ---
 
@@ -21,7 +21,47 @@ the signed upgrade and fallback.
 `/download?channel=nightly` reads `/desktop/nightly/latest.json` without
 cookies or caching. The Nightly preview uses separate data. A missing or
 invalid listing offers no installer. Test the record and channel separation
-with `channel.test.ts` in the Web download route.
+with `channel.test.ts` in the Web download route. The Nightly patch number
+must match the build number in `YYMMDDNN` format. Show the Vietnam build
+date and counter-bearing build number beside the major and minor version.
+Public counters run from 01 to 99. Reserve 00 for private rehearsals.
+
+## Publishing Stable 1.1.0 for Apple silicon
+
+Use `desktop-stable-publish.yaml` on protected main only. Signing and
+publication have separate approvals. Keep the decryption key in
+`desktop-stable-check`. Supply the bucket writer only during the approved
+window and revoke it after the run. The workflow accepts first attempts only.
+
+1. Verify the live Worker version and inventory, the source package and
+   the warnings on both download pages. Record the Worker UUID and sorted
+   object keys in the protected decision. The bucket writer cannot verify
+   the active Worker version. The workflow checks the public route, reads
+   all 17 source files and compares their sizes and hashes.
+2. Set `DESKTOP_PUBLICATION` to the compact decision specified in
+   `scripts/desktop-publish/approval.mjs`. Use UTC timestamps with milliseconds.
+   Bind the publication commit, signing workflow commit, tools commit, receipt,
+   package hashes, independent review, latest start and expiry.
+   Dispatch `publish` with
+   the signing run ID, claim and SHA-256 of those exact decision bytes.
+3. Check the saved prepublication record, both fixed downloads and their hashes.
+   The native list must be readable before the website marker
+   advances. Confirm both language pages against the public marker.
+4. For rollback, review the publication run's `record.json` and its SHA-256.
+   Issue a separate `rollback` decision for that run and Worker. Dispatch with
+   the publication run ID. The conditional writes restore the saved
+   1.0.0 marker and leave a valid 1.1.0 list with no newer version. Versioned
+   downloads remain available. The 1.0.x list stays absent.
+
+A lost write response, changed ETag or incomplete record requires inspection.
+Never infer pointer ownership from matching bytes. A fresh approval can resume
+with identical fixed files listed in the verified inventory while the native
+list is absent and the original website marker is unchanged. Reserve at least
+20 minutes for the first fixed write and 15 minutes for the native list.
+The workflow does not create a GitHub release or tag.
+The offline tests in `scripts/desktop-publish` and
+`scripts/lumen-packs/desktop.rollback.test.mjs` cover approval failures,
+interrupted writes and conflicting restores.
 
 ## Versions and release notes
 
@@ -108,6 +148,123 @@ environment-secret or explicit vault workflow path; do not copy a mobile CI
 token into desktop jobs or weaken that OIDC policy. A Microsoft Store developer
 account alone does not supply the Authenticode certificate used by this workflow.
 
+## Stable 1.1.0 for macOS
+
+`desktop-stable-one-off.yaml` builds, signs and tries version 1.1.0 of the public
+Mac app. It starts only by hand on protected `main` and publishes nothing. The
+repository keeps its own app version. The version and build exist only in the
+built copy.
+
+- `source_sha` is the app and `expected_sha` the release scripts. Both must be
+  commits of `main` that passed Security, TypeScript, Oxc and Unit Tests.
+  Before copying, `make.mjs` checks the source commit, the reviewed Git tree of
+  `apps/desktop/app` in `source-pin.mjs` and a clean app directory. Compare
+  `git rev-parse "$source_sha:apps/desktop/app"` with that pin during review.
+  The signed app check reads the commit, app tree and version from Info.plist
+  and checks the embedded commit and version in the app archive.
+- `RELEASE_ONE_OFF` in the `desktop-stable-approval` environment is the approval,
+  one line of JSON. `approval_id` is its SHA-256. It names both commits, two
+  reviews, the claim and the limits.
+- `LIMITS` in `scripts/desktop-stable/contract.mjs` has three limits, and an
+  approval can only shorten them. `make` covers the build, the signing, the
+  notarization and the arrival of the sealed files. `try` covers the checks of
+  exactly these files, and `close` the receipt. A signing or check that still
+  runs at its limit is ended. Deleting files has no limit, but a deletion that
+  ends after `close` is red.
+- The approval is read from its environment again before the signing, before the
+  checks and for the receipt. Taking it away stops the run at the next of these.
+  Cancel the run to stop it at once.
+- A failed run uses up its claim. Another run needs another approval. Do not
+  delete a run of this workflow: a gap in the run numbers refuses every later run.
+- Stable reads only `STABLE_ENGINE_URL` in `desktop-beta`. Pin the reviewed
+  engine commit, service version, data format, and the sizes and SHA-256
+  digests of both files in `scripts/desktop-stable/engine-pin.mjs`. Verify
+  the encrypted download before opening it and the unsigned engine before
+  signing. A missing address or pin stops the run. Never substitute Canary.
+- Before packaging, add the reviewed engine licences and source links to
+  the generated pages. Verify the packed licence module and its route. Match
+  the embedded notices and Bun section to their pins before and after signing.
+- Run each idle update trial on a fresh hosted Mac with the same signed pair.
+  An unsent draft and an answer in progress must each prevent a restart. A
+  clean session must restart into the successor. Use the same checkout to
+  start and stop the feed. The receipt requires these trials and the upgrade
+  and rollback checks to pass.
+- An unreleased app leaves a job only encrypted. `check.agepub` is the public
+  half of the key in `desktop-stable-check`. No other channel shares it. Until
+  the deletion, people who are signed in to GitHub can load the encrypted files.
+- The same source is also signed as 1.1.99, build 10199. It shows that 1.1.0 can
+  update itself. Every publishing step must call `assertPublishable` in
+  `scripts/desktop-stable/contract.mjs`, which refuses that number.
+
+Version 1.1.0 reads `native/releases.json` below the download address. Version
+1.0 reads `latest/releases.json`, which stays withdrawn: people come from 1.0 by
+downloading 1.1.0 on purpose. The checks answer with the older list only on the
+test Mac, to show what an automatic update would do.
+
+There are three new Macs. On the first, 1.0.0 is replaced as people do it: the
+disk image has the mark of a browser, Finder copies the app over the older one,
+and macOS may ask about the download. The process of the app exists while macOS
+asks, so the app counts as started only once it has a window and macOS asks
+nothing. No local address is used there. On the
+others, 1.0.3 updates to 1.1.0 when it quits, and 1.1.0 to 1.1.99 with
+**Updates > Install now**. Each has made-up tasks, projects, records,
+a chat, a file, a memory and a key. The library may not change before the person
+answers the question of 1.1.0. On both the empty 1.1.0 profile and the accepted 1.0.0 library, open
+**Settings > AI models and keys** before Chat or Lumen. Verify the signed engine
+and loaded content on every engine-backed Settings page. A stopped page or an
+unreadable window blocks publication. The new version also starts without a network. For
+the way back, 1.1.0 makes a form, returns to its newest copy for 1.0, and then
+the public version is installed again and has to open everything.
+
+`address.mjs` leads the website's name to the test Mac itself. The local server
+listens on the loopback addresses only, and this is checked before the app
+starts. The server also answers DNS for the name through `/etc/resolver`: the
+updater of macOS follows the HTTPS record of the name, which carries the public
+addresses and which `/etc/hosts` cannot replace. Root adds the certificate once,
+for TLS only. macOS 26 on hosted Macs refuses to change the authorization rule
+for trust settings, so the check leaves that rule alone.
+
+macOS keeps the public HTTPS record from an earlier question, and then the updater
+loads the zip from the website although every new answer is local. So the check
+empties the name cache once more after the local answer is there, and goes on only
+when macOS knows no such record. A firewall rule of its own also closes the public
+addresses of the name on the test Mac. Afterwards the server, the firewall rule,
+the DNS answer, the hosts file and the certificate are each removed or put back
+and looked at again. The trust setting may stay on the discarded Mac, without a
+certificate that it applies to.
+
+Before the signing, a made-up text is locked to the same keys as the finished
+files, so a wrong key shows before an app is signed. The release is locked to two
+keys: `check.agepub`, whose private half only GitHub has, and `handover.agepub`,
+whose private half its keeper has. The successor is locked to the first one alone.
+The keeper opens the release only after a green receipt and a green deletion, and
+compares its two sums with the receipt first. The jobs for 1.0.0 and 1.0.3 print
+the SHA-256 and size of the ZIP, the disk image, the checksum file and the signed
+engine, which an approval to publish names.
+
+The last job deletes the private files and is part of the proof. It checks the
+number of every upload, wants a complete list without them twice, and looks on
+the website for 1.1.99. With a receipt, the release and the receipt stay and 1.1.99
+goes. The receipt is worth nothing unless that job is green. If the job fails, run
+only the failed job again. That deletes the files, but publishing accepts only a
+first attempt with every job green.
+
+When both parts were signed in time and only a check failed, the locked release and
+the locked 1.1.99 stay, so that the checks can be repeated without another signing.
+This includes a receipt job that fails by itself. The log and the summary of the
+signing jobs name the sums of the kept files. There is no run for that repetition
+yet, and publishing refuses files without a receipt. A cancelled run keeps nothing.
+Delete what was kept after at most two days, and at once when the app is at fault,
+the approval was taken back or a new signing is due. The person who started the
+run does this and confirms it:
+
+```bash
+GH_TOKEN=$(gh auth token) GITHUB_RUN_ID=<run> node scripts/desktop-stable/cleanup.mjs kept
+```
+
+Publishing needs licence clearance and a separate decision.
+Coverage: the tests in `scripts/desktop-stable`.
+
 ## Failed-draft recovery
 
 After successful draft creation, the publisher records its exact tag as a step
@@ -128,6 +285,36 @@ creation. Coverage: `release-version.test.mjs`, `publish.test.mjs`,
 
 See [Desktop Beta Distribution](/build/devops/desktop-beta-distribution) for
 package verification and signing requirements.
+
+## Planner in Tuturuuu (Dev)
+
+The planner opens only in an app with our Developer ID signature. Tuturuuu (Dev)
+is built on one Mac and has none, so its staging script makes an exception
+at build time:
+
+- `src/main/main.ts` imports `./dev/planner.ts` instead of `./no-dev.ts`.
+- `packaging/electron-builder.json` leaves out `dist/main/no-dev.js` instead of
+  `dist/main/dev/**`.
+
+The exception also needs the channel `dev`, the product, the bundle ID and the
+data folder of Dev in a packaged macOS app. The app has to match its seal, and
+the seal has to name the bundle ID of Dev; only who signed it is left out. If one
+of these differs, the planner and Habits stay closed. No start argument,
+environment variable, file or setting opens them, and Dev still has to be started
+without a switch.
+
+Dev uses no Keychain for the planner and Habits. The key is in `dev-planner-key`
+in the data folder of Dev, readable only by the person who runs it. Dev says once
+that its data is for trying things out. It never opens or copies the data of
+another Tuturuuu app: before each step it looks for links and second names of
+files in its storage, and one of them closes both.
+
+Nightly, Canary, Trial and Stable keep the check for our signature. Their staging
+leaves the folder `dev` out, and the release checks refuse an archive that holds it. The
+[planner tests](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/dev-planner.test.ts)
+and the
+[staging tests](https://github.com/tutur3u/platform/blob/main/scripts/desktop-canary/prepare.test.mjs)
+cover these rules.
 
 ## Private Canary updates
 
@@ -269,3 +456,71 @@ artifact. Its own concurrency group keeps pending withdrawals and builds intact.
 Cleanup checks sibling signing inputs even if the trial directory is gone.
 The workflow test covers isolation and scheduling. Verify the packaged
 Electron module and the device's login Keychain separately before activation.
+
+## When a Canary exchange is interrupted
+
+The helper of a private Canary update waits for the trial to end before it brings
+the last build back, and never ends it. Before it lets the app quit, it checks that
+the disk takes a megabyte. It opens settings and proofs once, without following a
+link, and checks owner, mode and the number of names of the open file.
+
+- `attempted` is written to the disk before the exchange. It names both builds and
+  both app folders by device and number.
+- The exchange is one step of the file system: after a power loss each place holds
+  one whole app. The helper compares both folders right before and after it, and
+  checks the signature again in the final place before anything starts there. A
+  program of the same person can change these folders at any time, so this is no
+  protection against one.
+- Only `installed.json` on the disk confirms the new build. It has to be a private
+  file with exactly the build and checksum of the exchange. A folder, a link or
+  another build of that name counts for nothing. While the disk is full, the helper
+  tries again for as long as the new app runs. Until the record is there, the new
+  app takes no other update.
+- A helper that is gone leaves the new build in place without that file. The next
+  start sees it before anything opens, and starts the way back. That one takes the
+  lock of the slot, verifies the last build and says that it is ready. Only then
+  does the app quit. If the lock is taken, a check fails or no answer comes within
+  two minutes, the app stays, opens and updates nothing.
+- The app also stays if something outside it runs from one of the two folders, such
+  as an engine without its guardian or the app of another person on this Mac. The
+  next start of the engine ends the one that was left, so a later start of the app
+  can go back. If something appears there after the app has quit, nothing is
+  exchanged, and the verified app in place opens again. An update looks the same way
+  before it lets the app quit.
+- macOS may give the disk another number after a restart. So a start finds both
+  folders by their own number, and then compares them with the disk as it is now.
+- After the app has quit, the last build is exchanged. Whichever of the two builds
+  is in place then is compared and verified there before it opens. If it is neither
+  of the two, or its check fails, nothing opens.
+- If the exchange itself fails, the new build opens and updates nothing. The next
+  start tries again. The last build stays in the slot.
+- If the folder of the updates can't be read, or a record in it is damaged, the app
+  opens and updates nothing. Its log has one fixed line without a path.
+
+This needs a new build that gets as far as its own start. Two cases need a person:
+a new build that can't start after its helper is gone, and a start where nothing
+opens. The first update from a build without this record has no such way back
+either, because the helper belongs to the build that is replaced.
+
+### Put the last build back by hand
+
+No step of the way back deletes an app, so both builds are still there. One is in
+the normal place, and the other is `Updates/stage-<hash>/Tuturuuu (Canary).app` in
+the data of the app. Which one is where depends on how far the exchange got.
+
+1. Quit Canary. Leave everything in `Updates` as it is.
+2. Read `before` in `attempted` of that folder. This is the number of the last build.
+   Compare it with `TuturuuuBuild` in `Contents/Info.plist` of both apps.
+3. Check the app that has this number with `codesign --verify --deep --strict` and
+   `spctl --assess --type execute --verbose=4`. The second one has to say
+   `source=Notarized Developer ID`. If a check fails, don't open this app. Keep it,
+   and install a signed Canary again.
+4. If the last build is in `Updates`, rename the app in the normal place, and copy
+   the last build there with `ditto`. If it is in the normal place already, copy
+   nothing: the app in `Updates` is the new build then.
+5. Open it. Keep the renamed app and the folder until it works. Never take a
+   download mark off by hand.
+
+[Recovery tests](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/private-recover.test.ts)
+end the helper at each point and start small apps in place of the real ones. They
+need macOS.

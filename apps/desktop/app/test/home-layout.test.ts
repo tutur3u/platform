@@ -16,6 +16,7 @@ import {
   localLayout,
   type LayoutScope,
 } from '../src/main/home/layout.ts';
+import { openLayout } from '../src/main/home/open-layout.ts';
 import type { Page } from '../src/main/pages/bridge.ts';
 import {
   checkedLayout,
@@ -249,4 +250,21 @@ test('a first workspace projects the earlier encrypted preference without writin
     assert.equal((await read()).ok, false);
     assert.deepEqual(readFileSync(path), old);
   }
+});
+
+test('the open Home keeps its layout only for the person signed in', async (t) => {
+  const { folder, keys } = setup(t);
+  let person: string | null = 'B';
+  const table = openLayout(folder, keys, { person: () => person }, () => first);
+  const read = () =>
+    table.run('home.layout', { session: first.session }, yes, {} as Page);
+  assert.deepEqual(await read(), { ok: false, why: 'failed' });
+  person = null;
+  assert.deepEqual(await read(), { ok: false, why: 'failed' });
+  person = first.person;
+  assert.deepEqual(await read(), {
+    ok: true,
+    value: { revision: 'new', layout: defaults() },
+  });
+  assert.deepEqual(readdirSync(folder), []);
 });

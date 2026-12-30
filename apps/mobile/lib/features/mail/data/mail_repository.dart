@@ -27,7 +27,7 @@ class MailRepository extends MailSettingsRepository {
   }) : _api = apiClient ?? ApiClient(),
        _cache = cache ?? MailCache(),
        _mediaCache = mediaCache ?? MailMediaCache(),
-       _settingsQueue = settingsQueue ?? OfflineMutationQueue.instance,
+       _queue = settingsQueue ?? OfflineMutationQueue.instance,
        _settingsCurrentUserId = currentUserId ?? currentCacheUserId,
        _settingsUserId = (currentUserId ?? currentCacheUserId)() {
     _cache.accessRevoked.addListener(_onAccessRevoked);
@@ -37,8 +37,9 @@ class MailRepository extends MailSettingsRepository {
   ApiClient get _settingsApi => _api;
   @override
   MailCache get _settingsCache => _cache;
+  final OfflineMutationQueue _queue;
   @override
-  final OfflineMutationQueue _settingsQueue;
+  OfflineMutationQueue get _settingsQueue => _queue;
   @override
   final String? Function() _settingsCurrentUserId;
   @override
@@ -302,41 +303,21 @@ class MailRepository extends MailSettingsRepository {
       ...payload,
       if (payload['draftId'] == null) 'clientMessageId': id,
     };
-    if (await OfflineMutationQueue.instance.enqueueIfOffline(
+    if (await _queue.enqueueIfOffline(
       feature: 'mail',
       method: 'POST',
       path: path,
       workspaceId: wsId,
       payload: queuedPayload,
       entityId: id,
-      replaySafe: true,
     )) {
       return {
         'message': {'id': id, 'status': 'queued'},
       };
     }
-    try {
-      return await _cache.mutate(
-        wsId,
-        () => _api.postJson(path, queuedPayload),
-      );
-    } on ApiException catch (error) {
-      if (await OfflineMutationQueue.instance.enqueueAfterNetworkFailure(
-        error: error,
-        feature: 'mail',
-        method: 'POST',
-        path: path,
-        workspaceId: wsId,
-        payload: queuedPayload,
-        entityId: id,
-        replaySafe: true,
-      )) {
-        return {
-          'message': {'id': id, 'status': 'queued'},
-        };
-      }
-      rethrow;
-    }
+    // Once dispatched, a lost response may hide a successful delivery.
+    // Keep the draft open and require an explicit retry.
+    return await _cache.mutate(wsId, () => _api.postJson(path, queuedPayload));
   }
 
   Future<Map<String, dynamic>> uploadAttachment(

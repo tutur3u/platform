@@ -4,8 +4,17 @@ import {
   QueryClient,
   QueryClientProvider,
 } from '@tanstack/react-query';
-import { act, renderHook, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  renderHook,
+  waitFor,
+} from '@testing-library/react';
+import { type ReactNode, useSyncExternalStore } from 'react';
+import { pageLifetime } from '../../../../packages/start-bridge/src/start/page-lifetime';
+import { BridgeSessionNotice } from '../../../../packages/start-bridge/src/start/session-notice';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -95,6 +104,71 @@ describe('AccountSwitcherProvider', () => {
     expect(removeItem).toHaveBeenCalledWith(LEGACY_KEY);
     expect(mocks.logoutAll).toHaveBeenCalledTimes(1);
     removeItem.mockRestore();
+  });
+
+  it('keeps logout recovery outside the retired Workspace page', async () => {
+    const lost = Promise.withResolvers<never>();
+    const retry = Promise.withResolvers<{ success: boolean }>();
+    mocks.logoutAll
+      .mockReturnValueOnce(lost.promise)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockReturnValueOnce(retry.promise);
+    const lifetime = pageLifetime();
+    const generation = lifetime.snapshot();
+    function Settings() {
+      const { logoutAll } = useAccountSwitcher();
+      return (
+        <button type="button" onClick={() => void logoutAll().catch(() => {})}>
+          Private settings
+        </button>
+      );
+    }
+    function DocumentShell() {
+      const current = useSyncExternalStore(
+        lifetime.subscribe,
+        lifetime.snapshot
+      );
+      return (
+        <>
+          <BridgeSessionNotice />
+          {current === generation && (
+            <AccountSwitcherProvider>
+              <Settings />
+            </AccountSwitcherProvider>
+          )}
+        </>
+      );
+    }
+    const view = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <DocumentShell />
+      </QueryClientProvider>
+    );
+    fireEvent.click(screen.getByText('Private settings'));
+    await waitFor(() => expect(mocks.logoutAll).toHaveBeenCalledTimes(1));
+    expect(lifetime.retired()).toBe(true);
+    expect(screen.queryByText('Private settings')).toBeNull();
+    lost.reject(new Error('lost response'));
+    const label = 'account_switcher.logout_all_retry';
+    fireEvent.click(await screen.findByText(label));
+    expect(mocks.logoutAll).toHaveBeenCalledOnce();
+    fireEvent.click(await screen.findByText('account_switcher.logout_all'));
+    await waitFor(() => expect(mocks.logoutAll).toHaveBeenCalledTimes(2));
+    fireEvent.click(await screen.findByText(label));
+    expect(mocks.logoutAll).toHaveBeenCalledTimes(2);
+    fireEvent.click(await screen.findByText('account_switcher.logout_all'));
+    await screen.findByText('account_switcher.please_wait');
+    expect(mocks.logoutAll).toHaveBeenCalledTimes(3);
+    await act(async () => {
+      retry.resolve({ success: true });
+      await retry.promise;
+    });
+    await waitFor(() =>
+      expect(screen.queryByText('account_switcher.logout_all_error')).toBeNull()
+    );
+    expect(screen.queryByText('Private settings')).toBeNull();
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    view.unmount();
   });
 
   describe('logout', () => {

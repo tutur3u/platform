@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
 import test from 'node:test';
 import {
   APART_APPS,
@@ -10,147 +9,24 @@ import {
   SHARED_APPS,
 } from '../src/shared/apps/apart.ts';
 import { APP_IDS, PART_IDS } from '../src/shared/apps/list.ts';
-import type { Kind } from '../src/main/pages/view.ts';
-import { type FakeContents, own, seen, session } from './fake-electron.ts';
+import { type FakeContents, own, seen } from './fake-electron.ts';
+import { ITEM, MAY } from './page-permissions.ts';
+import {
+  allowed,
+  at,
+  cancelled,
+  KINDS,
+  OTHERS,
+  refused,
+  soon,
+  STORE,
+} from './pages-apart-help.ts';
 
-const fake = new URL('./fake-electron.ts', import.meta.url).href;
-registerHooks({
-  resolve: (specifier, context, next) =>
-    specifier === 'electron'
-      ? { url: fake, format: 'module-typescript', shortCircuit: true }
-      : next(specifier, context),
-});
-session.fromPartition = () => own;
-const { createPagesView } = await import('../src/main/pages/view.ts');
 const { PAGES_ORIGIN } = await import('../src/main/pages/files.ts');
 const { HOME, NOTIFICATIONS, SEARCH, SETTINGS } =
   await import('../src/main/pages/apart.ts');
 const { FORMATS } = await import('../src/main/this-mac/formats.ts');
-const { createOwnCalls, storeTable } =
-  await import('../src/main/pages/own-calls.ts');
-const { TABLE } = await import('../src/main/this-mac/store.ts');
 const { APPS } = await import('../src/main/this-mac/apps/list.ts');
-
-import { ITEM, MAY } from './page-permissions.ts';
-const NO_MAC = {} as Parameters<typeof storeTable>[0];
-const STORE = [...storeTable(NO_MAC).names];
-const OTHERS = [
-  ...new Set([...SETTINGS, ...SEARCH, ...NOTIFICATIONS, ...HOME]),
-  ...['apps.open', 'chat.chats', 'saveFile', 'signIn', 'worlds.booths'],
-  'apps.openShop',
-  'habits.read',
-  'habits.change',
-  ...['team.menu', 'team.deployments', 'team', 'team.later', 'Team.menu'],
-  ...['apps.team', 'apps.openTeam'],
-];
-const KINDS = [
-  ...Object.keys(TABLE),
-  ...APPS.flatMap(({ kinds }) => kinds.map(({ kind }) => kind)),
-];
-const refused = { ok: false, why: 'failed' };
-const cancelled = { ok: false, status: 0, code: 'cancelled' };
-const soon = () => new Promise((resolve) => setImmediate(resolve));
-
-/** The view at this place, and a page in it that can save or not. */
-async function at(
-  place: string,
-  kind: Kind = 'apps',
-  afterClick: string[] = []
-) {
-  const reached: string[] = [];
-  const page = { saves: true, asked: 0 };
-  const person = { leaves: true, lost: 0 };
-  const view = createPagesView({
-    kind,
-    colour: '#ffffff',
-    passing: false,
-    bridge: {
-      version: '0.6.5',
-      engine: () => null,
-      isOpen: () => true,
-      maySend: () => true,
-      mayLetOut: async () => false,
-    },
-    own: createOwnCalls(
-      [
-        {
-          names: [...STORE, ...OTHERS],
-          afterClick,
-          run(name) {
-            reached.push(name);
-            return { ok: true, value: name };
-          },
-        },
-      ],
-      () => true,
-      // The limit for a script gone wild is tested elsewhere.
-      (
-        (now) => () =>
-          (now += 1_000)
-      )(0)
-    ),
-    leaves: () => person.leaves,
-    openLink() {},
-    toOld() {},
-    moved() {},
-    lost() {
-      person.lost += 1;
-    },
-  });
-  const contents = seen.contents.at(-1) as FakeContents;
-  const send = contents.send.bind(contents);
-  contents.send = (channel, ...values) => {
-    send(channel, ...values);
-    if (channel !== 'pages:save') return;
-    page.asked += 1;
-    const from = { senderFrame: contents.mainFrame };
-    setImmediate(() =>
-      contents.ipc.emit('pages:saved', from, values[0], page.saves)
-    );
-  };
-  let loads = 0;
-  contents.reload = () => {
-    loads += 1;
-    contents.emit('did-start-navigation', { isMainFrame: true });
-    contents.emit('did-navigate', {}, contents.url);
-  };
-  await view.show(place);
-  return {
-    contents,
-    page,
-    reached,
-    view,
-    loads: () => loads,
-    lost: () => person.lost,
-    stay() {
-      person.leaves = false;
-    },
-    ask: (
-      name: string,
-      value: unknown = {},
-      frame: object = contents.mainFrame
-    ) =>
-      contents.ipc.handlers.get('pages:own')?.(
-        { senderFrame: frame },
-        name,
-        value
-      ),
-    lumen: () =>
-      contents.ipc.handlers.get('pages:call')?.(
-        { senderFrame: contents.mainFrame },
-        1,
-        'meta',
-        {}
-      ),
-    /** The page changes its own address, as a link or a script does. */
-    goes(to: string) {
-      contents.url = `${PAGES_ORIGIN}/#${to}`;
-      contents.mainFrame.url = contents.url;
-      contents.emit('did-navigate-in-page', {}, contents.url, true);
-    },
-  };
-}
-const allowed = (name: string) => ({ ok: true, value: name });
 
 test('each of these pages reaches its own calls and kinds, and nothing else', async () => {
   assert.deepEqual([...APART_APPS], Object.keys(MAY));
@@ -703,34 +579,4 @@ test('an app that loads as a new document is asked there whether it has drawn', 
   contents.last.delete('pages:draw');
   contents.emit('did-finish-load');
   assert.equal(asked(), undefined);
-});
-
-test('each fresh arrow on Home allows one layout write only', async () => {
-  const { ask, contents, view } = await at('/home', 'apps', [
-    'home.customize',
-    'home.open',
-  ]);
-  const arrow = () =>
-    contents.emit(
-      'before-input-event',
-      {},
-      {
-        type: 'keyDown',
-        key: 'ArrowDown',
-        isAutoRepeat: false,
-      }
-    );
-  assert.deepEqual(await ask('home.customize'), refused);
-  for (let n = 0; n < 2; n++) {
-    await new Promise((resolve) => setTimeout(resolve, 1050));
-    arrow();
-    assert.deepEqual(await ask('home.customize'), allowed('home.customize'));
-    assert.deepEqual(await ask('home.customize'), refused);
-  }
-  arrow();
-  assert.deepEqual(await ask('home.open'), refused);
-  arrow();
-  view.setBehind(true);
-  view.setBehind(false);
-  assert.deepEqual(await ask('home.customize'), refused);
 });

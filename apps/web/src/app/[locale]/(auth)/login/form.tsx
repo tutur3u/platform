@@ -90,7 +90,7 @@ import {
   FocusedSignInSkeleton,
 } from './focused-sign-in-card';
 import { type LoginMethod, rememberLoginMethod } from './last-login-method';
-import { SavedAccountChooser } from './saved-account-chooser';
+import { DeviceList, SavedAccountChooser } from './saved-account-chooser';
 import { IdentifyStep, type IdentifyStepTurnstile } from './identify-step';
 import { OtpStep } from './otp-step';
 import { PasswordStep } from './password-step';
@@ -167,9 +167,7 @@ export default function LoginForm({
   const emailModePreference = useRef(new LoginEmailModePreference());
   const emailSchema = z.string().transform(processEmailInput).pipe(z.email());
 
-  const emailFormSchema = z.object({
-    email: emailSchema,
-  });
+  const emailFormSchema = z.object({ email: emailSchema });
 
   const passwordFormSchema = z.object({
     email: emailSchema,
@@ -1646,6 +1644,7 @@ export default function LoginForm({
                   turnstile={turnstileSlot}
                   usePasswordAvailable={webOtpEnabled}
                 />
+                {initialized && !user && <DeviceList disabled={loading} />}
               </div>
             ) : authStage === 'otp' ? (
               <div key="otp-auth" className={authStageTransitionClassName}>

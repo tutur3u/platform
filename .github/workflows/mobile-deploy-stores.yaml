@@ -23,6 +23,13 @@ on:
           - retry_ios_review
           - release_ios_internal
           - macos_listing
+          - rn_internal_android
+          - rn_internal_ios
+      upload:
+        description: rn_internal modes only; off signs and checks a build, on also delivers it to internal testers
+        required: false
+        default: false
+        type: boolean
       apply_listing:
         description: Write the macOS App Store listing (macos_listing; off is a dry run)
         required: false
@@ -33,7 +40,7 @@ on:
         required: false
         type: string
       expected_sha:
-        description: Approved full main SHA (required for release_ios_internal)
+        description: Approved full main SHA (required for release_ios_internal and the rn_internal modes)
         type: string
         required: false
       internal_group:
@@ -51,8 +58,11 @@ permissions:
   contents: read
   deployments: read
 
+# The rn_internal modes ship the React Native app through the jobs named rn-*.
+# Every other mode ships the Flutter app. No job serves both.
 jobs:
   check-ci:
+    if: inputs.mode != 'rn_internal_android' && inputs.mode != 'rn_internal_ios'
     permissions:
       actions: read
       contents: read
@@ -64,7 +74,7 @@ jobs:
   release-admission:
     name: Admit main dispatch and Mobile release CI
     needs: [check-ci]
-    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.check-ci.outputs.should_run == 'true'
+    if: inputs.mode != 'rn_internal_android' && inputs.mode != 'rn_internal_ios' && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.check-ci.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -315,6 +325,13 @@ jobs:
       run:
         working-directory: apps/mobile
     steps:
+      # The root build:android script builds the React Native preview, never this app.
+      - name: Stop before building another app
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo "::error title=Android store release stopped::The root build:android script builds the React Native preview, not the public Flutter app. Follow 'Urgent fix for the public Flutter app' in apps/docs/build/devops/mobile-store-deployment.mdx."
+          exit 1
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1296,3 +1313,489 @@ jobs:
             exit 0
           fi
           gh api -X POST repos/tutur3u/platform/actions/workflows/mobile-deploy-stores.yaml/dispatches -f ref=main -f 'inputs[mode]=release' -f 'inputs[force]=true'
+
+  # mobile-internal.yaml in tuturuuu.ci.ts is the switch for React Native
+  # internal delivery, so these modes run while the Flutter release is off.
+  rn-check-ci:
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.mode == 'rn_internal_android' || inputs.mode == 'rn_internal_ios')
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+    uses: ./.github/workflows/ci-check.yml
+    with:
+      workflow_name: mobile-internal.yaml
+
+  rn-admission:
+    name: Admit the React Native commit
+    needs: [rn-check-ci]
+    if: needs.rn-check-ci.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      main_head: ${{ steps.admit.outputs.main_head }}
+    steps:
+      # GitHub sets both names; a rerun keeps the first and changes the second.
+      - name: Require a release account
+        shell: bash
+        run: |
+          for account in "${GITHUB_ACTOR:-}" "${GITHUB_TRIGGERING_ACTOR:-}"; do
+            case "$account" in
+              vhpx) ;;
+              *) echo "::error title=Not a release account::Only a release account may start this run."; exit 1 ;;
+            esac
+          done
+
+      - name: Require the approved commit and tester group
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ inputs.expected_sha }}
+          MOBILE_MODE: ${{ inputs.mode }}
+          MOBILE_RN_UPLOAD: ${{ inputs.upload }}
+          INTERNAL_GROUP: ${{ inputs.internal_group }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::expected_sha must be a full commit SHA"; exit 1; }
+          if [[ "$MOBILE_MODE" == rn_internal_ios && "$MOBILE_RN_UPLOAD" == true ]]; then
+            [[ -n "${INTERNAL_GROUP//[[:space:]]/}" && "${#INTERNAL_GROUP}" -le 100 ]] || { echo "::error::internal_group is required to deliver to TestFlight"; exit 1; }
+          fi
+
+      - name: Checkout the approved commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.expected_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Release checks of a fresh commit take a while. Wait for them, but stop at
+      # once for any other refusal.
+      - name: Require main and its passing release checks
+        id: admit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -uo pipefail
+          log="$RUNNER_TEMP/admission.log"
+          for attempt in {1..46}; do
+            if node scripts/ci/workflow-release-admission.mjs apps/mobile-react-native --require-explicit-source --source-on-main > "$log" 2>&1; then
+              cat "$log"
+              exit 0
+            fi
+            if [ "$attempt" = 46 ] || ! grep -q 'Release CI is still running' "$log"; then
+              cat "$log"
+              exit 1
+            fi
+            echo "Release checks are still running; attempt $attempt of 46."
+            sleep 60
+          done
+
+  rn-allocate:
+    name: Allocate the React Native build number
+    needs: [rn-admission]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # One release ledger tag. No other rn-* job can write to the repository.
+      contents: write
+    outputs:
+      version: ${{ steps.allocate.outputs.version }}
+      build: ${{ steps.allocate.outputs.build }}
+    steps:
+      - name: Checkout the approved commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.expected_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Allocate or reuse the ledger entry
+        id: allocate
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_APP: react-native
+          SOURCE_SHA: ${{ inputs.expected_sha }}
+        run: node scripts/app-version/allocate.mjs
+
+  rn-qualify:
+    name: Test the React Native app
+    needs: [rn-admission]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the approved commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.expected_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install the workspace
+        uses: ./.github/actions/setup-mobile-react-native
+
+      - name: Require the complete mobile suite
+        run: bun check:mobile
+
+      - name: Exercise the delivery guards without credentials
+        run: node --test scripts/ci/mobile-internal.test.js scripts/ci/mobile-rn-store-workflow.test.js scripts/ci/mobile-rn-store-scripts.test.js scripts/ci/mobile-rn-artifacts.test.mjs scripts/mobile-deployment/react-native-internal.test.mjs scripts/mobile-deployment/react-native-store.test.mjs scripts/app-version/react-native-ledger.test.mjs
+
+  # Package code runs while the app compiles, so this job has no secret, no
+  # environment and no identity token.
+  rn-compile:
+    name: Compile the React Native app
+    needs: [rn-admission, rn-allocate]
+    runs-on: ${{ inputs.mode == 'rn_internal_ios' && 'xcode-27' || 'ubuntu-latest' }}
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    env:
+      MOBILE_PLATFORM: ${{ inputs.mode == 'rn_internal_ios' && 'ios' || 'android' }}
+      MOBILE_BUILD_NAME: ${{ needs.rn-allocate.outputs.version }}
+      MOBILE_BUILD_NUMBER: ${{ needs.rn-allocate.outputs.build }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.PRODUCTION_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY }}
+      API_BASE_URL: https://tuturuuu.com
+      TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
+      TURNSTILE_BASE_URL: https://tuturuuu.com
+    outputs:
+      digest: ${{ steps.compile.outputs.digest }}
+      attempt: ${{ steps.compile.outputs.attempt }}
+      artifact: ${{ steps.unsigned.outputs.artifact-id }}
+    steps:
+      - name: Choose a private build folder
+        run: echo "MOBILE_RN_BUILD_DIR=$RUNNER_TEMP/mobile-rn-store" >> "$GITHUB_ENV"
+
+      - name: Checkout the approved commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.expected_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install the workspace
+        uses: ./.github/actions/setup-mobile-react-native
+
+      - name: Select Xcode with the iOS 27 SDK
+        if: inputs.mode == 'rn_internal_ios'
+        uses: ./.github/actions/select-xcode-ios-sdk
+
+      - name: Setup Java
+        if: inputs.mode == 'rn_internal_android'
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Compile without credentials
+        id: compile
+        working-directory: apps/mobile-react-native
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$MOBILE_PLATFORM" in
+            android) file=unsigned.aab ;;
+            ios) file=unsigned.tar.gz ;;
+            *) exit 1 ;;
+          esac
+          bash "distribution/build-$MOBILE_PLATFORM.sh" compile production "$MOBILE_BUILD_NUMBER"
+          output="$MOBILE_RN_BUILD_DIR/$MOBILE_PLATFORM-production-$MOBILE_BUILD_NUMBER/$file"
+          echo "digest=$(shasum -a 256 "$output" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+      # The only app file GitHub ever holds. rn-clean-up deletes it.
+      - name: Hand over the unsigned app
+        id: unsigned
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rn-unsigned-${{ inputs.mode == 'rn_internal_ios' && 'ios' || 'android' }}
+          path: ${{ runner.temp }}/mobile-rn-store/${{ inputs.mode == 'rn_internal_ios' && 'ios' || 'android' }}-production-${{ needs.rn-allocate.outputs.build }}/unsigned.*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
+
+  rn-deliver-android:
+    name: Sign React Native Android and deliver to Play internal
+    needs: [rn-admission, rn-allocate, rn-qualify, rn-compile]
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'rn_internal_android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: mobile-store-beta
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    env:
+      SOURCE_SHA: ${{ inputs.expected_sha }}
+      MOBILE_MODE: ${{ inputs.mode }}
+      MOBILE_PLATFORM: android
+      MOBILE_RN_UPLOAD: ${{ inputs.upload }}
+      MOBILE_BUILD_NAME: ${{ needs.rn-allocate.outputs.version }}
+      MOBILE_BUILD_NUMBER: ${{ needs.rn-allocate.outputs.build }}
+      MOBILE_RN_COMPILED_SHA256: ${{ needs.rn-compile.outputs.digest }}
+      OBSERVED_MAIN_HEAD: ${{ needs.rn-admission.outputs.main_head }}
+    # No step here installs packages or runs their code.
+    steps:
+      # GitHub sets both names; a rerun keeps the first and changes the second.
+      - name: Require a release account
+        shell: bash
+        run: |
+          for account in "${GITHUB_ACTOR:-}" "${GITHUB_TRIGGERING_ACTOR:-}"; do
+            case "$account" in
+              vhpx) ;;
+              *) echo "::error title=Not a release account::Only a release account may start this run."; exit 1 ;;
+            esac
+          done
+
+      # The compiled app is deleted when a run attempt ends, so a rerun of only the
+      # failed jobs has nothing to sign.
+      - name: Require the app compiled in this attempt
+        shell: bash
+        env:
+          COMPILED_ATTEMPT: ${{ needs.rn-compile.outputs.attempt }}
+        run: |
+          if [ "$COMPILED_ATTEMPT" != "$GITHUB_RUN_ATTEMPT" ]; then
+            echo "::error title=Re-run all jobs::The app compiled in attempt $COMPILED_ATTEMPT is deleted. Nothing was signed or uploaded. Choose 'Re-run all jobs'; the commit keeps its build number."
+            exit 1
+          fi
+
+      - name: Choose a private build folder
+        run: echo "MOBILE_RN_BUILD_DIR=$RUNNER_TEMP/mobile-rn-store" >> "$GITHUB_ENV"
+
+      - name: Checkout the approved commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.expected_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Main may have moved on since; the commit must still be part of it.
+      - name: Admit the exact commit again
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/workflow-release-admission.mjs apps/mobile-react-native --require-explicit-source --source-on-main
+
+      - name: Setup Java
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Get the pinned bundle checker
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bundletool.jar" https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $RUNNER_TEMP/bundletool.jar" | shasum -a 256 -c -
+
+      - name: Get the compiled app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rn-unsigned-android
+          path: ${{ runner.temp }}/mobile-rn-store/android-production-${{ needs.rn-allocate.outputs.build }}
+
+      - name: Sign the Android app
+        working-directory: apps/mobile-react-native
+        env:
+          MOBILE_DEPLOYMENT_CI_TOKEN: ${{ secrets.MOBILE_DEPLOYMENT_CI_TOKEN }}
+        run: node ../../scripts/mobile-deployment/with-apple-bundle.mjs rn-android-sign --platform android -- bash distribution/sign-store.sh android "$MOBILE_BUILD_NUMBER"
+
+      - name: Check the signed Android app
+        id: signed
+        working-directory: apps/mobile-react-native
+        shell: bash
+        run: |
+          set -euo pipefail
+          file="$MOBILE_RN_BUILD_DIR/android-production-$MOBILE_BUILD_NUMBER/signed.aab"
+          MOBILE_RN_ANDROID_UPLOAD_CERTIFICATE="$(cat "$MOBILE_RN_BUILD_DIR/upload-certificate.pem")"
+          export MOBILE_RN_ANDROID_UPLOAD_CERTIFICATE MOBILE_RN_BUNDLETOOL_JAR="$RUNNER_TEMP/bundletool.jar"
+          bash distribution/verify-aab.sh "$file" production "$MOBILE_BUILD_NUMBER"
+          certificate="$(cat "$MOBILE_RN_BUILD_DIR/certificate.sha256")"
+          digest="$(shasum -a 256 "$file" | cut -d ' ' -f 1)"
+          printf 'certificate=%s\ndigest=%s\n' "$certificate" "$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Deliver to Google Play internal
+        id: deliver
+        if: inputs.upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MOBILE_RN_SIGNED_SHA256: ${{ steps.signed.outputs.digest }}
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_PATH: ${{ runner.temp }}/mobile-rn-delivery/play.json
+        run: node scripts/mobile-deployment/react-native-store.mjs "$MOBILE_RN_BUILD_DIR/android-production-$MOBILE_BUILD_NUMBER/signed.aab"
+
+      - name: Remove the Play account
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/mobile-rn-delivery"
+
+      # The signed app itself never leaves this job except to the store.
+      - name: Write the receipt
+        id: receipt
+        if: always() && steps.signed.outcome == 'success'
+        env:
+          MOBILE_RN_SIGNED_SHA256: ${{ steps.signed.outputs.digest }}
+          MOBILE_RN_CERTIFICATE_SHA256: ${{ steps.signed.outputs.certificate }}
+          DELIVERY_RESULT: ${{ steps.deliver.outputs.result }}
+        run: node scripts/mobile-deployment/react-native-receipt.mjs "$RUNNER_TEMP/rn-receipt.json"
+
+      - name: Keep the receipt
+        if: always() && steps.receipt.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rn-receipt-android-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rn-receipt.json
+          if-no-files-found: error
+          retention-days: 90
+
+  rn-deliver-ios:
+    name: Sign React Native iOS and deliver to TestFlight
+    needs: [rn-admission, rn-allocate, rn-qualify, rn-compile]
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'rn_internal_ios'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    environment: mobile-store-beta
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    env:
+      SOURCE_SHA: ${{ inputs.expected_sha }}
+      MOBILE_MODE: ${{ inputs.mode }}
+      MOBILE_PLATFORM: ios
+      MOBILE_RN_UPLOAD: ${{ inputs.upload }}
+      MOBILE_BUILD_NAME: ${{ needs.rn-allocate.outputs.version }}
+      MOBILE_BUILD_NUMBER: ${{ needs.rn-allocate.outputs.build }}
+      MOBILE_RN_COMPILED_SHA256: ${{ needs.rn-compile.outputs.digest }}
+      OBSERVED_MAIN_HEAD: ${{ needs.rn-admission.outputs.main_head }}
+    # No step here installs packages or runs their code.
+    steps:
+      # GitHub sets both names; a rerun keeps the first and changes the second.
+      - name: Require a release account
+        shell: bash
+        run: |
+          for account in "${GITHUB_ACTOR:-}" "${GITHUB_TRIGGERING_ACTOR:-}"; do
+            case "$account" in
+              vhpx) ;;
+              *) echo "::error title=Not a release account::Only a release account may start this run."; exit 1 ;;
+            esac
+          done
+
+      # The compiled app is deleted when a run attempt ends, so a rerun of only the
+      # failed jobs has nothing to sign.
+      - name: Require the app compiled in this attempt
+        shell: bash
+        env:
+          COMPILED_ATTEMPT: ${{ needs.rn-compile.outputs.attempt }}
+        run: |
+          if [ "$COMPILED_ATTEMPT" != "$GITHUB_RUN_ATTEMPT" ]; then
+            echo "::error title=Re-run all jobs::The app compiled in attempt $COMPILED_ATTEMPT is deleted. Nothing was signed or uploaded. Choose 'Re-run all jobs'; the commit keeps its build number."
+            exit 1
+          fi
+
+      - name: Choose a private build folder
+        run: echo "MOBILE_RN_BUILD_DIR=$RUNNER_TEMP/mobile-rn-store" >> "$GITHUB_ENV"
+
+      - name: Checkout the approved commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.expected_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Main may have moved on since; the commit must still be part of it.
+      - name: Admit the exact commit again
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/workflow-release-admission.mjs apps/mobile-react-native --require-explicit-source --source-on-main
+
+      - name: Select Xcode with the iOS 27 SDK
+        uses: ./.github/actions/select-xcode-ios-sdk
+
+      - name: Get the compiled app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rn-unsigned-ios
+          path: ${{ runner.temp }}/mobile-rn-store/ios-production-${{ needs.rn-allocate.outputs.build }}
+
+      # The bundle's own profile is invalid, so the environment secret replaces it.
+      # Signing ends with the full check of the finished app.
+      - name: Sign and check the iPhone app
+        working-directory: apps/mobile-react-native
+        env:
+          MOBILE_DEPLOYMENT_CI_TOKEN: ${{ secrets.MOBILE_DEPLOYMENT_CI_TOKEN }}
+          MOBILE_RN_APPLE_PROFILE: ${{ secrets.MOBILE_RN_APPLE_PROFILE }}
+        run: node ../../scripts/mobile-deployment/with-apple-bundle.mjs rn-ios-sign -- bash distribution/sign-store.sh ios "$MOBILE_BUILD_NUMBER"
+
+      - name: Record the checked iPhone app
+        id: signed
+        working-directory: apps/mobile-react-native
+        shell: bash
+        run: |
+          set -euo pipefail
+          file="$MOBILE_RN_BUILD_DIR/ios-production-$MOBILE_BUILD_NUMBER/signed.ipa"
+          test -s "$file"
+          certificate="$(cat "$MOBILE_RN_BUILD_DIR/certificate.sha256")"
+          digest="$(shasum -a 256 "$file" | cut -d ' ' -f 1)"
+          printf 'certificate=%s\ndigest=%s\n' "$certificate" "$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Deliver to the internal TestFlight group
+        id: deliver
+        if: inputs.upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MOBILE_DEPLOYMENT_CI_TOKEN: ${{ secrets.MOBILE_DEPLOYMENT_CI_TOKEN }}
+          MOBILE_RN_SIGNED_SHA256: ${{ steps.signed.outputs.digest }}
+          TESTFLIGHT_INTERNAL_GROUP_NAME: ${{ inputs.internal_group }}
+        run: node scripts/mobile-deployment/with-apple-bundle.mjs rn-ios-deliver -- node scripts/mobile-deployment/react-native-store.mjs "$MOBILE_RN_BUILD_DIR/ios-production-$MOBILE_BUILD_NUMBER/signed.ipa"
+
+      # The signed app itself never leaves this job except to the store.
+      - name: Write the receipt
+        id: receipt
+        if: always() && steps.signed.outcome == 'success'
+        env:
+          MOBILE_RN_SIGNED_SHA256: ${{ steps.signed.outputs.digest }}
+          MOBILE_RN_CERTIFICATE_SHA256: ${{ steps.signed.outputs.certificate }}
+          DELIVERY_RESULT: ${{ steps.deliver.outputs.result }}
+        run: node scripts/mobile-deployment/react-native-receipt.mjs "$RUNNER_TEMP/rn-receipt.json"
+
+      - name: Keep the receipt
+        if: always() && steps.receipt.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rn-receipt-ios-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rn-receipt.json
+          if-no-files-found: error
+          retention-days: 90
+
+  # Runs after every outcome, a cancelled run included. Artifacts expire after a
+  # day if GitHub stops even this job.
+  rn-clean-up:
+    name: Delete the React Native app files from GitHub
+    needs: [rn-check-ci, rn-admission, rn-allocate, rn-qualify, rn-compile, rn-deliver-android, rn-deliver-ios]
+    if: always() && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.mode == 'rn_internal_android' || inputs.mode == 'rn_internal_ios')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # Deletes artifacts. No other rn-* job can.
+      actions: write
+      contents: read
+    steps:
+      # The workflow's own commit: expected_sha can be the reason a run failed.
+      - name: Checkout the clean-up script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/ci/mobile-rn-artifacts.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Delete the app files and read back that they are gone
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMPILED_ARTIFACT_ID: ${{ needs.rn-compile.outputs.artifact }}
+        run: node scripts/ci/mobile-rn-artifacts.mjs

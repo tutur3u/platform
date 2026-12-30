@@ -35,6 +35,7 @@ COPY apps/mail/package.json ./apps/mail/package.json
 COPY apps/meet/package.json ./apps/meet/package.json
 COPY apps/parley/package.json ./apps/parley/package.json
 COPY apps/mind/package.json ./apps/mind/package.json
+COPY apps/mobile-react-native/package.json ./apps/mobile-react-native/package.json
 COPY apps/mobile/package.json ./apps/mobile/package.json
 COPY apps/nova/package.json ./apps/nova/package.json
 COPY apps/playground/package.json ./apps/playground/package.json

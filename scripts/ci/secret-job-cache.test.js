@@ -94,12 +94,14 @@ const REVIEWED_SNAPSHOT_JOBS = {
     'd37462e9d89b92c9aff6cc4532a885d198740149721cb93d681a75b65e23d551',
   'turbo-cache-closed-check.yaml verify':
     '96854b547b5a23004b3414d50d421d2158119481ecee8304d6210a5665c79693',
+  'turbo-cache-domain-trial.yaml transfer':
+    '495bd9dae0db7813c5f8470dcab4f37c81fed5499da274a69e766ac067881ccb',
   'turbo-unit-tests.yaml publish-snapshots':
     '2f425746111a52ee8662ef901461e48fa9cb6df4f27fbdbada33c53866dcc6fa',
   'type-check.yaml mirror-snapshots':
     'f781039c68f5738c31f6366a10995ce3f45c5d7d4ee9b5a57396a7b3612ada39',
   'type-check.yaml publish-snapshots':
-    '5b5507b7f6d6986e60333e7955c1db708b045c701162c7ca94568dfd5c8a167a',
+    '578aa43bd4cd1169d4729d259dd272d1261ff75fed2b209bac0788ad6743ede6',
 };
 
 const sorted = (value) =>

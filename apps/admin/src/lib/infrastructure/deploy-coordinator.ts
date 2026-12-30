@@ -408,7 +408,19 @@ export function createCoordinatorClient(
     return call<unknown>(`/v1/ci/main/registrations/${sha}`);
   }
 
-  return { projects, environment, run, ciStatus, ciRegistration };
+  // The web release driver's queue and holds. Not charged, and writes nothing.
+  async function mainFollowStatus(): Promise<unknown> {
+    return call<unknown>('/v1/main-follow/status');
+  }
+
+  return {
+    projects,
+    environment,
+    run,
+    ciStatus,
+    ciRegistration,
+    mainFollowStatus,
+  };
 }
 
 export async function readDeployProjects(

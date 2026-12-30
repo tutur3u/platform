@@ -1,0 +1,46 @@
+export const enShell = {
+  authAddAccount: 'Add account',
+  authCurrentAccountBadge: 'In use now',
+  authCurrentAccountDescription:
+    'This is the account currently active on this device.',
+  authCurrentAccountTitle: 'Current account',
+  authLogOutCurrentConfirm:
+    "Remove this account from this device? We'll switch to another saved account if its session is available.",
+  authLogOutCurrentFailed: "Couldn't log out this account.",
+  authLogOutCurrentSuccess: 'Logged out current account.',
+  authManageAccountsDescription:
+    'Add, remove, or log out accounts on this device.',
+  authManageAccountsEmpty: 'No other saved accounts on this device.',
+  authRemoveAccount: 'Remove account',
+  authRemoveAccountConfirm:
+    "Remove {name} from this device? You'll need to sign in again.",
+  authRemoveAccountFailed: "Couldn't remove this account.",
+  authRemoveAccountSuccess: 'Account removed successfully.',
+  authSavedAccountsDescription:
+    'Manage accounts stored on this device without changing the current one.',
+  authSavedAccountsTitle: 'Saved accounts',
+  authSignInAgain: 'Sign in again',
+  financeActivityLabel: 'Activity',
+  financeCheckpointsTitle: 'Wallet checkpoints',
+  habitsActivityTitle: 'Activity',
+  navYou: 'You',
+  appearanceSidebarCollapsed: 'Collapsed',
+  appearanceSidebarExpanded: 'Expanded',
+  appearanceSidebarHover: 'Expand on hover',
+  appearanceSidebarMinimal: 'Minimal',
+  appearanceSidebarOpen: 'Open sidebar',
+  settingsMobileVersionsTitle: 'Mobile versions',
+  settingsSwitchWorkspace: 'Switch workspace',
+  settingsTheme: 'Theme',
+  settingsWorkspaceSectionTitle: 'Workspace',
+  taskSettingsTitle: 'Task settings',
+  accountCurrentPlan: 'Current plan',
+  accountFreePlan: 'Free',
+  accountFeedback: 'Feedback',
+  authAccountsTitle: 'Accounts',
+  authManageShort: 'Manage',
+  authSessionExpired: 'Session expired',
+  authSwitchReloadNote:
+    'Switching reloads the app as that account. Nothing carries over.',
+  shellSidebarResize: 'Resize sidebar',
+} as const;

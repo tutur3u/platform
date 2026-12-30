@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { open, rename, rm } from 'node:fs/promises';
+import { rmSync } from 'node:fs';
+import { type FileHandle, open, rename, rm } from 'node:fs/promises';
 import { dirname, extname, join } from 'node:path';
 import type { OwnAnswer } from '../../shared/own-calls.ts';
 import { whileOpen } from '../lock/state.ts';
@@ -115,24 +116,36 @@ function read(given: unknown) {
   return { name, kind, bytes, rule: KINDS[kind] as Kind };
 }
 
-/** All of it or nothing: a new file beside the place, then one rename. */
+/**
+ * All of it or nothing: a new file beside the place, then one rename. `still` is
+ * asked right before that, and what it throws leaves the place as it was. What
+ * is too large for the memory comes as a function that writes it part by part.
+ */
 export async function writeBeside(
   path: string,
-  bytes: Uint8Array | string
+  bytes: Uint8Array | string | ((file: FileHandle) => Promise<void>),
+  { mode = 0o644, still }: { mode?: number; still?: () => void } = {}
 ): Promise<void> {
   const beside = join(dirname(path), `.${randomUUID()}.tuturuuu`);
-  const file = await open(beside, 'wx', 0o644);
+  const file = await open(beside, 'wx', mode);
+  // A long one may still be on its way when the app quits.
+  const forget = () => rmSync(beside, { force: true });
+  process.once('exit', forget);
   try {
     try {
-      await file.writeFile(bytes);
+      if (typeof bytes === 'function') await bytes(file);
+      else await file.writeFile(bytes);
       await file.sync();
     } finally {
       await file.close();
     }
+    still?.();
     await rename(beside, path);
   } catch (error) {
     await rm(beside, { force: true }).catch(() => {});
     throw error;
+  } finally {
+    process.removeListener('exit', forget);
   }
 }
 

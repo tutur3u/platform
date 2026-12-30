@@ -13,6 +13,18 @@ test('all workflow routes select hosted runners or match a reviewed production e
   assert.deepEqual(await lintSelfHostedWorkflows(workflows), []);
 });
 
+test('internal mobile release selects only the two fixed hosted runners', async () => {
+  const file = 'mobile-internal.yaml';
+  for (const id of ['compile', 'distribute']) {
+    const workflow = structuredClone(workflows[file]);
+    const job = workflow.jobs[id];
+    job['runs-on'] = job['runs-on'].replace('xcode-27', 'self-hosted');
+    assert.deepEqual(await lintSelfHostedWorkflows({ [file]: workflow }), [
+      `${file}:${id}: runs-on must select a GitHub-hosted runner`,
+    ]);
+  }
+});
+
 for (const event of ['pull_request', 'pull_request_target', 'workflow_call']) {
   test(`${event} rejects literal, conditional and matrix self-hosted routes`, async () => {
     for (const job of [

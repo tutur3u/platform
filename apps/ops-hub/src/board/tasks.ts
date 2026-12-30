@@ -108,7 +108,7 @@ export class Tasks {
     this.store.reserve('tasks_reads', generation);
     try {
       const response = await fetch(url, {
-        redirect: 'error',
+        redirect: 'manual',
         signal: AbortSignal.timeout(10_000),
         headers: {
           Authorization: `Bearer ${this.env.BOARD_TASKS_TOKEN}`,

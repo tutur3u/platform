@@ -1,0 +1,54 @@
+---
+title: 'Mobile Request Check'
+description: "Prove on an emulator and a simulator that the React Native app's requests never reuse one account's answer for another."
+updatedAt: '2026-12-30'
+audience: developers
+---
+
+The app keeps no answer on the phone, whatever the server allows, because an
+answer belongs to one account. `src/data/request.ts` asks for that in every
+request and refuses redirects, and
+`plugins/with-uncached-requests.js` gives iPhone requests a session without a
+cache.
+
+**Mobile Request Check** (`.github/workflows/mobile-request-check.yaml`) checks
+the compiled app. It uses no secrets and no account, and keeps no app file.
+
+## Run it
+
+Start the workflow by hand from GitHub and choose the branch. Run it after a
+change to those two files, or to the version of Expo or React Native.
+
+With `without_protection`, the run removes the protection from its own copy
+first. That run must fail.
+
+| Check                  | Must happen                                                                                    |
+| ---------------------- | ---------------------------------------------------------------------------------------------- |
+| Two accounts, one list | Both requests reach the server, and each account gets the text made for it.                    |
+| Redirect               | The app refuses it, and the server never sees a request for the new address.                   |
+| Answer already cached  | The app asks the server again and does not use it.                                             |
+| Files on the phone     | No protected answer is in any of the app's files, its cache folder included.                   |
+| Unprotected request    | The second account gets the first one's answer, the answer is found on disk, a redirect works. |
+
+The last row shows that the phone does cache and that the search works. If it
+fails, the summary says "Proves nothing". On iPhone this request uses
+`XMLHttpRequest`, because the plugin protects every `fetch`.
+
+## What is tested
+
+`index.request-check.tsx` calls the app's own `AccountApi` and `send` against a
+server on the same machine. It is a release build, but it does not open the
+sign-in screen or store a session. The server uses plain `http`: the Android
+build allows it for this check only, and the iPhone template allows it for local
+addresses.
+
+The entry can't reach a store: `distribution/check-bundle.js` refuses its marker
+for both identities, and `distribution/common.sh` never chooses it.
+
+The check does not cover web views, images or pages opened in the browser.
+Switching accounts inside the app is covered by `account-switch.test.ts`,
+`connected.test.tsx` and `tasks-controller.test.ts` in
+`apps/mobile-react-native/test`, and on a phone by the
+[Mobile Account Check](/build/devops/mobile-account-check).
+Regression coverage for the check itself:
+`scripts/mobile-request-check/request-check.test.mjs`.

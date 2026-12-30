@@ -37,7 +37,7 @@ const NON_TYPECHECK = new Set([
 // Mobile's workflow already path-filters these directories. The planner uses
 // the same seeds so a catalog test can reject a new mobile path with no owner.
 export const MOBILE_DIRS = [
-  'apps/mobile',
+  'apps/mobile-react-native',
   'apps/meet-realtime',
   'packages/realtime',
 ];

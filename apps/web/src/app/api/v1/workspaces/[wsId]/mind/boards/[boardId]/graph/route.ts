@@ -9,6 +9,7 @@ import { z } from 'zod';
 import {
   isMindGuid,
   MAX_MIND_GRAPH_JSON_LIMIT,
+  mindRecoveryScope,
   privateMindJson,
   readBoundedJsonBody,
   withMindWorkspaceAuth,
@@ -18,7 +19,7 @@ type Params = { boardId: string; wsId: string };
 type Context = { params: Promise<Params> };
 
 const handleGet = withMindWorkspaceAuth<Params>(
-  async (_request, access, { boardId }) => {
+  async (request, access, { boardId }) => {
     if (!isMindGuid(boardId)) {
       return NextResponse.json(
         { error: 'Invalid Mind board identifier' },
@@ -26,6 +27,9 @@ const handleGet = withMindWorkspaceAuth<Params>(
       );
     }
 
+    const scope = mindRecoveryScope(request, access);
+    if (!scope)
+      return privateMindJson({ error: 'Workspace access denied' }, 403);
     try {
       const snapshot = await getMindBoardGraphSnapshot(
         access.normalizedWsId,
@@ -38,7 +42,7 @@ const handleGet = withMindWorkspaceAuth<Params>(
         );
       }
 
-      return privateMindJson(snapshot);
+      return privateMindJson({ ...snapshot, ...scope });
     } catch (error) {
       console.error('Error loading Mind graph snapshot:', error);
       return NextResponse.json(

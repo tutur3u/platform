@@ -1,4 +1,4 @@
-import * as cheerio from 'cheerio';
+import * as cheerio from 'cheerio/slim';
 
 export interface DictionaryDetails {
   definition: string;
@@ -68,14 +68,59 @@ function safeLabanUrl(path: unknown, fallbackWord: string) {
   }
 }
 
-function extractSuggestionPreview(
-  html: string
-): Pick<VocabularySuggestion, 'definition'> & { pronunciation: string } {
-  const $ = cheerio.load(html);
+const MAX_BODY_BYTES = 512 * 1024;
+const MAX_MARKUP_STARTS = 2048;
+
+// Bound the decoded transport stream even for compressed or chunked responses.
+async function readDictionaryBody(response: Response) {
+  if (!response.body) return '';
+  const reader = response.body.getReader();
+  const bytes = new Uint8Array(MAX_BODY_BYTES);
+  let used = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return new TextDecoder().decode(bytes.subarray(0, used));
+      if (value.byteLength > MAX_BODY_BYTES - used) {
+        void reader.cancel().catch(() => {});
+        throw new RangeError('Dictionary response too large');
+      }
+      bytes.set(value, used);
+      used += value.byteLength;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+// Also bound tree size before parsing. JSON previews may contain isolated
+// surrogate escapes even after the outer response was decoded as UTF-8.
+function loadDictionaryHtml(html: string) {
+  if (html.length > MAX_BODY_BYTES) {
+    throw new RangeError('Dictionary HTML too large');
+  }
+  let starts = 0;
+  for (const char of html) {
+    if (char === '<' && ++starts > MAX_MARKUP_STARTS) {
+      throw new RangeError('Too much dictionary markup');
+    }
+  }
+  const cleaned = html
+    .replaceAll('\0', '\uFFFD')
+    .replace(/[\uD800-\uDFFF]/gu, '\uFFFD');
+  if (new TextEncoder().encode(cleaned).length > MAX_BODY_BYTES) {
+    throw new RangeError('Dictionary HTML too large');
+  }
+  return cheerio.load(cleaned);
+}
+
+function extractSuggestionPreview(html: string) {
+  const $ = loadDictionaryHtml(html);
   const pronunciationElement = $('.fr').first().clone();
   pronunciationElement.find('img').remove();
 
   return {
+    word: normalizeText($('.fl').first().text()),
     pronunciation: normalizeText(pronunciationElement.text()),
     definition: normalizeText($('p').first().text()) || undefined,
   };
@@ -92,6 +137,7 @@ export function normalizeLabanSuggestions(payload: unknown) {
   }
 
   return rawSuggestions
+    .slice(0, 50)
     .map((item) => {
       if (!item || typeof item !== 'object' || Array.isArray(item)) {
         return null;
@@ -101,19 +147,21 @@ export function normalizeLabanSuggestions(payload: unknown) {
       const data = typeof suggestion.data === 'string' ? suggestion.data : '';
       const select =
         typeof suggestion.select === 'string' ? suggestion.select : '';
-      const preview = data
-        ? extractSuggestionPreview(data)
-        : { definition: undefined, pronunciation: '' };
-      const fallbackWord = normalizeText(select);
-      const word =
-        fallbackWord || normalizeText(cheerio.load(data)('.fl').first().text());
+      let preview: ReturnType<typeof extractSuggestionPreview> | undefined;
+      try {
+        preview = data ? extractSuggestionPreview(data) : undefined;
+      } catch (error) {
+        if (error instanceof RangeError) return null;
+        throw error;
+      }
+      const word = normalizeText(select) || preview?.word;
 
       if (!word) return null;
 
       return {
         beta: false,
-        ...(preview.definition ? { definition: preview.definition } : {}),
-        ...(preview.pronunciation
+        ...(preview?.definition ? { definition: preview.definition } : {}),
+        ...(preview?.pronunciation
           ? { pronunciation: preview.pronunciation }
           : {}),
         url: safeLabanUrl(suggestion.link, word),
@@ -123,15 +171,10 @@ export function normalizeLabanSuggestions(payload: unknown) {
     .filter((item): item is VocabularySuggestion => item !== null);
 }
 
-export async function fetchLaban(
-  url: URL,
-  signal: AbortSignal,
-  revalidate?: number
-) {
-  const options: RequestInit & { next?: { revalidate: number } } = {
-    ...(revalidate === undefined
-      ? { cache: 'no-store' }
-      : { next: { revalidate } }),
+export async function fetchLaban(url: URL, signal: AbortSignal) {
+  const options: RequestInit = {
+    // A framework cache could buffer an independent clone past the read limit.
+    cache: 'no-store',
     headers: {
       Accept:
         'text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.8,*/*;q=0.7',
@@ -141,7 +184,12 @@ export async function fetchLaban(
     signal,
   };
 
-  return fetch(url, options);
+  const response = await fetch(url, options);
+  return {
+    ok: response.ok,
+    status: response.status,
+    text: () => readDictionaryBody(response),
+  };
 }
 
 function extractPrimaryDefinitions(
@@ -173,7 +221,7 @@ function extractPrimaryDefinitions(
 }
 
 export function extractLabanDetails(html: string, fallbackWord: string) {
-  const $ = cheerio.load(html);
+  const $ = loadDictionaryHtml(html);
   const title = $('.word_tab_title_0 h2').first().clone();
   title.find('span').remove();
 

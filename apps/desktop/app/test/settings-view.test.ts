@@ -37,6 +37,12 @@ const NAMES = [
   'lumenSettings.data',
   'lumenSettings.history',
   'lumenSettings.profile',
+  ...['projects.create', 'projects.rename', 'projects.open'],
+  ...['projects.delete', 'projects.restore'],
+  'lumenData.export',
+  'lumenData.exportAll',
+  'lumenData.backup',
+  'lumenData.addFiles',
   'memoryPreferences.learning',
   'memoryPreferences.use',
   'settings.chatDisplay',
@@ -395,10 +401,17 @@ test('Lumen Settings keeps one project until clear, lock or document replacement
   await read('one');
   preferred = 'two';
   settings.goTo('/settings/history');
-  assert.deepEqual(await settings.ask('lumenSettings.history'), {
-    ok: true,
-    value: 'one',
-  });
+  // A click works on the project that is shown.
+  const calls = ['export', 'exportAll', 'backup', 'addFiles'];
+  for (const name of [
+    'lumenSettings.history',
+    ...calls.map((call) => `lumenData.${call}`),
+  ])
+    assert.deepEqual(
+      await settings.ask(name),
+      { ok: true, value: 'one' },
+      name
+    );
   settings.view.send('pages:clear', 'account');
   assert.equal(current(), false);
   await read('two');

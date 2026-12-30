@@ -18,6 +18,8 @@ const EXEMPT_FILES = [
   'apps/desktop/app/pages/src/data/document-parse.ts',
   'apps/desktop/app/pages/src/data/sheet-cell.ts',
   'apps/desktop/app/pages/src/previews/kinds.ts',
+  'apps/mobile-react-native/src/features/finance/reportTypes.ts',
+  'apps/mobile-react-native/src/preview/sampleScreensA2.tsx',
 ];
 
 /** The real file with `extra` appended, so every exempt line is present. */
@@ -26,7 +28,7 @@ function realWith(file, extra) {
 }
 
 test('line-exempt files pass only through their exact exempt lines', () => {
-  assert.equal(LINE_EXEMPTIONS.size, 9);
+  assert.equal(LINE_EXEMPTIONS.size, 11);
   assert.deepEqual(new Set(LINE_EXEMPTIONS.keys()), new Set(EXEMPT_FILES));
   const sources = Object.fromEntries(
     EXEMPT_FILES.map((file) => [file, realWith(file, '')])

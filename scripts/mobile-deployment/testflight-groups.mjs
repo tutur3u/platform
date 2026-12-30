@@ -1,5 +1,20 @@
 import { appendFileSync } from 'node:fs';
 
+export function testFlightReady(build, betaDetail) {
+  return (
+    build?.attributes?.processingState === 'VALID' &&
+    build.attributes.expired !== true &&
+    betaDetail?.attributes?.internalBuildState === 'IN_BETA_TESTING'
+  );
+}
+
+// Logs name the group kind only; group ids and names stay out of CI output.
+export function betaGroupKind(group) {
+  if (group.attributes?.isInternalGroup === true) return 'Internal';
+  if (group.attributes?.isInternalGroup === false) return 'External';
+  return 'Unclassified';
+}
+
 function assertInternalTestFlightGroup(groups, groupId) {
   const internal = groups.filter(
     (group) => group.attributes?.isInternalGroup === true

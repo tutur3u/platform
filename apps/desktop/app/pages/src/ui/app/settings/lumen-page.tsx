@@ -29,6 +29,7 @@ export function LumenPage<Value, Key extends readonly string[]>(props: {
   query: UseQueryOptions<Value, Error, Value, Key>;
   line: (value: Value) => ReactNode;
   children: (value: Value, changing: LumenChanging) => ReactNode;
+  actions?: (changing: LumenChanging) => ReactNode;
 }) {
   return (
     <SettingsColumn>
@@ -42,10 +43,16 @@ function Values<Value, Key extends readonly string[]>({
   query,
   line,
   children,
+  actions,
 }: {
   query: UseQueryOptions<Value, Error, Value, Key>;
   line: (value: Value) => ReactNode;
   children: (value: Value, changing: LumenChanging) => ReactNode;
+  /**
+   * What can also be done while Lumen isn’t running, because it starts for that.
+   * It keeps its place when the rest comes, and the keyboard stays there.
+   */
+  actions?: (changing: LumenChanging) => ReactNode;
 }) {
   const { t } = useI18n();
   const client = useQueryClient();
@@ -81,6 +88,7 @@ function Values<Value, Key extends readonly string[]>({
     [client]
   );
   const shown = error || !isHere ? undefined : data;
+  const canAct = shown !== undefined || error?.message === 'not_running';
   return (
     <>
       {' '}
@@ -97,6 +105,7 @@ function Values<Value, Key extends readonly string[]>({
           {t(done)}
         </p>
       )}
+      {isHere && canAct && actions?.(changing)}
       {shown !== undefined && children(shown, changing)}
       {shown === undefined && !error && (
         <p role="status" className="text-muted-foreground text-sm">

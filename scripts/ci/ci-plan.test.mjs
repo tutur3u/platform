@@ -29,7 +29,7 @@ const dependents = new Map([
   ['apps/web', new Set()],
   ['apps/meet', new Set()],
   ['apps/docs', new Set()],
-  ['apps/mobile', new Set()],
+  ['apps/mobile-react-native', new Set()],
   ['apps/meet-realtime', new Set()],
   ['packages/realtime', new Set(['apps/meet-realtime'])],
 ]);
@@ -226,7 +226,7 @@ test('an extra edge adds dependents and does not invent the meet mapping', () =>
 });
 
 test('mobile seeds follow the mobile workflow path list', () => {
-  assert.equal(plan(['apps/mobile/lib/main.dart']).mobile.run, true);
+  assert.equal(plan(['apps/mobile-react-native/index.tsx']).mobile.run, true);
   assert.equal(plan(['packages/realtime/src/index.ts']).mobile.run, true);
   assert.equal(plan(['apps/meet-realtime/src/worker.ts']).mobile.run, true);
   const workflows = readAllWorkflows(undefined, { raw: true });
@@ -238,23 +238,18 @@ test('mobile seeds follow the mobile workflow path list', () => {
   assert.deepEqual(mobile.on.push.paths, mobile.on.pull_request.paths);
   const owned = new Set(MOBILE_DIRS.map((dir) => `${dir}/**`));
   const shared = new Set([
-    'packages/types/src/mastermind/fixtures/ask-v2.fixture.json',
-    'packages/ui/src/sorbet.css',
+    'packages/ui/src/sorbet-tokens.json',
     'bun.lock',
     'package.json',
     'bunfig.toml',
     '.npmrc',
-    '.github/workflows/mobile.yaml',
-    'scripts/mobile-lucide/**',
-    'scripts/check-mobile-lucide-sync.js',
-    'scripts/check-mobile-shadcn-imports.js',
-    'scripts/dart-directive-uris.js',
-    'scripts/ci/run-mobile-test-shard.mjs',
+    '.github/actions/setup-bun-with-retry/**',
+    '.github/actions/setup-mobile-react-native/**',
     'scripts/ci/mobile-build-selection.ts',
     'scripts/ci/setup-bun-with-backoff.sh',
-    '.github/actions/setup-bun-with-retry/**',
-    '.github/actions/setup-flutter-with-cache/**',
-    '.github/actions/cache-litertlm-native/**',
+    'scripts/ci/run-with-backoff.sh',
+    '.github/workflows/mobile.yaml',
+    'scripts/check-mobile.js',
   ]);
   for (const pattern of paths) {
     assert.ok(

@@ -1,7 +1,7 @@
 name: Security Review Sweep
 
-# Decides the Security review check for every open pull request. A schedule runs
-# only default-branch code and needs no pull-request-owned workflow, so a pull
+# Decides the Security review check for every open pull request. It runs only
+# default-branch code and needs no pull-request-owned workflow, so a pull
 # request cannot switch it off. scripts/ci/security-review-sweep.js first
 # evaluates the open pull requests whose number % 8 equals this workflow's run
 # number % 8, then the other open ones, most recently updated first and bounded.
@@ -19,6 +19,8 @@ name: Security Review Sweep
 on:
   schedule:
     - cron: "30 * * * *"
+  # For a slot that GitHub's timer missed. It takes no input and does the same.
+  workflow_dispatch:
 
 concurrency:
   group: security-review-sweep
@@ -30,6 +32,7 @@ permissions:
 jobs:
   sweep:
     name: Recompute labeled security reviews
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # pull-requests: write only adds the missing security-review-required label.
@@ -38,7 +41,7 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      # Scheduled runs always use the latest default-branch commit (GITHUB_SHA).
+      # Runs on main only and uses its latest commit at the start (GITHUB_SHA).
       - name: Check out the default-branch classifier only
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -40,7 +40,27 @@ export function profileTable(host: TurnsHost & { webFor: WebFor }): OwnTable {
   };
 }
 
-export function settingsProfile(isOffline: () => boolean) {
+type Apps = {
+  isHere(): boolean;
+  isOffline(): boolean;
+  isSignedIn(): boolean | null;
+};
+
+/** Asks the server only for somebody who is signed in, and not on this Mac. */
+export function settingsProfile(
+  account: { person(): string | null | undefined },
+  apps: () => Apps | undefined
+) {
+  const isOffline = () => {
+    const now = apps();
+    return (
+      !now ||
+      account.person() == null ||
+      now.isHere() ||
+      now.isOffline() ||
+      now.isSignedIn() !== true
+    );
+  };
   const web = session.fromPartition(SESSION_PARTITION);
   return profileTable({
     isOffline,

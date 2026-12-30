@@ -343,16 +343,15 @@ weights. See [hosted root qualification](../../../../../apps/docs/build/developm
 
 Self-hosted PR routing is default-off and limited to same-repository, non-bot `pull_request` jobs without secrets, installing with a frozen lockfile and no lifecycle scripts, with isolated state and an always-run workspace wipe. See [GitHub Actions Runbook: PR runner pool, variable, canary and kill switch](https://github.com/tutur3u/internal-docs/blob/main/apps/docs/build/devops/github-actions-runbook.mdx#pr-runner-pool-variable-canary-and-kill-switch) in the private `tutur3u/internal-docs` repository. When inventorying action steps, JavaScript actions have no `runs.steps`.
 
-Mobile PR selection lives in [`scripts/ci/mobile-build-selection.ts`](../../../../../scripts/ci/mobile-build-selection.ts), called by the
-switchboard after explicit disable handling. Android remains the portable smoke;
-other platforms retain native-directory PR checks. Android/Linux keep matching
-main pushes; iOS/macOS/Windows development builds use nightly/release/manual.
-Only known portable/other-native paths may omit a platform. Unknown/empty inputs,
-dependency manifests and tooling changes run all. Preserve PR triggers/check names
-and include the helper in the reusable switchboard sparse checkout. Verify
-`mobile-build-selection.test.js`, `check-workflow-config.test.js` and
-`runner-efficiency.test.js`; release/production/mobile publication is outside this
-selection policy. See the CI runbook's mobile PR build selection section.
+Mobile PR selection lives in [mobile-build-selection.ts](../../../../../scripts/ci/mobile-build-selection.ts).
+Android covers portable React Native source and tests. Changes to native
+inputs, dependencies or unknown paths also build iOS. The reusable switchboard
+must include the selector in its sparse checkout and honor disabled workflows
+before event overrides. Keep Flutter and legacy desktop publication disabled.
+Require all eight Jest shards, TypeScript, Expo identity and local Worker
+checks. Keep signing isolated from compilation and publication manual on
+the approved main commit. Run the mobile selection and internal delivery
+tests alongside the [release runbook](../../../../../apps/docs/build/devops/mobile-store-deployment.mdx).
 
 ## Packed SDK install diagnostics
 
