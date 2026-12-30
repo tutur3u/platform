@@ -249,9 +249,7 @@ test('auditRulesets enforces zero bypass on 29675810 and only the tag creation a
       assert(
         auditRulesets(
           healthy.map((r) => (r.id === id ? { ...r, bypass_actors } : r))
-        ).some(
-          (f) => f.rulesetId === id && f.code === 'MAIN_PROTECTION_DRIFT'
-        )
+        ).some((f) => f.rulesetId === id && f.code === 'MAIN_PROTECTION_DRIFT')
       );
     }
   }
