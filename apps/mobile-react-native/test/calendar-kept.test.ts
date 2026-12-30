@@ -1,0 +1,295 @@
+import { KeptAdds } from '../src/data/kept-adds';
+import { calendarAddOf } from '../src/state/calendar-add-controller';
+import { accessTo, CalendarServer } from './calendar-server';
+import { json } from './fakes';
+import { FakeEntry } from './kept-entry';
+
+const day = { year: 2027, month: 1, day: 4 };
+const work = {
+  connectionId: 'c-1',
+  name: 'Work',
+  accountEmail: 'me@example.test',
+};
+const DAY_MS = 24 * 60 * 60_000;
+
+let server: CalendarServer;
+let entry: FakeEntry;
+/** What the server does with a new event: save it or not, then answer or not. */
+let lose: { saved: boolean } | null;
+let now: number;
+
+beforeEach(() => {
+  server = new CalendarServer();
+  server.googleCalendars = [work];
+  entry = new FakeEntry();
+  lose = null;
+  now = Date.parse('2026-12-30T03:00:00Z');
+  jest.spyOn(Date, 'now').mockImplementation(() => now);
+  server.rule = async (request) => {
+    if (request.method !== 'POST' || !lose) return null;
+    const { saved } = lose;
+    lose = null;
+    if (saved) {
+      await server.fetch(request.url.href, {
+        method: 'POST',
+        body: JSON.stringify(request.body),
+      });
+      server.requests.pop();
+    }
+    throw new Error('connection lost');
+  };
+});
+afterEach(() => jest.restoreAllMocks());
+
+/** The app as it opens the calendar: nothing in memory, the same phone. */
+async function start({ userId = 'user-1', workspaceId = 'mine' } = {}) {
+  const keptAdds = new KeptAdds(entry);
+  const stop = new AbortController();
+  const access = accessTo(server, stop.signal, undefined, { userId, keptAdds });
+  const add = calendarAddOf(access, workspaceId);
+  await add.show();
+  /** Waits until everything was written or deleted. */
+  const settled = () => keptAdds.unsaved(userId);
+  return { add, keptAdds, stop, settled, state: () => add.getSnapshot() };
+}
+
+const posts = () =>
+  server.requests
+    .filter(({ method }) => method === 'POST')
+    .map(({ body }) => body);
+
+async function saveNew(
+  { add, state }: Awaited<ReturnType<typeof start>>,
+  title = 'Review'
+) {
+  add.openForm(day, 'Asia/Ho_Chi_Minh');
+  const draft = state().form?.draft;
+  if (!draft) throw new Error('no form');
+  add.change({ ...draft, title, location: 'Room 2' });
+  await add.save();
+}
+
+test.each([
+  ['there', true],
+  ['missing', false],
+])(
+  'after a restart the person sends it again, with the event %s',
+  async (_name, saved) => {
+    lose = { saved };
+    await saveNew(await start());
+    expect(entry.value).toContain('Review');
+
+    const { add, settled, state } = await start();
+    expect(posts()).toHaveLength(1);
+    expect(state()).toMatchObject({
+      open: false,
+      form: {
+        draft: {
+          title: 'Review',
+          location: 'Room 2',
+          start: { day: 4, hour: 9 },
+          timeZone: 'Asia/Ho_Chi_Minh',
+        },
+        unconfirmed: { calendar: { accountEmail: 'me@example.test' } },
+      },
+    });
+
+    await add.tryAgain();
+    expect(posts()[1]).toEqual(posts()[0]);
+    expect(server.events).toHaveLength(1);
+    expect(state().notice?.kind).toBe('added');
+    await settled();
+    expect(entry.value).toBeNull();
+  }
+);
+
+test('the request is on the phone before it is sent', async () => {
+  let kept: string | null = null;
+  server.rule = ({ method }) => {
+    if (method === 'POST') kept = entry.value;
+    return null;
+  };
+  const app = await start();
+  await saveNew(app);
+  await app.settled();
+  expect(kept).toContain('Review');
+  expect(entry.value).toBeNull();
+});
+
+test('nothing is sent when the phone cannot keep it', async () => {
+  const app = await start();
+  entry.broken = true;
+  await saveNew(app);
+  expect(posts()).toHaveLength(0);
+  expect(app.state().form).toMatchObject({
+    problem: 'notKept',
+    unconfirmed: null,
+    draft: { title: 'Review' },
+  });
+});
+
+test('nothing is added while the phone cannot say what it kept', async () => {
+  entry.broken = true;
+  const { add, state } = await start();
+  add.openForm(day, 'UTC');
+  expect(state()).toMatchObject({ restored: false, form: null });
+  entry.broken = false;
+  await add.show();
+  expect(state().restored).toBe(true);
+});
+
+test('closing the app before the request left keeps it as well', async () => {
+  const { add, settled, state, stop } = await start();
+  add.openForm(day, 'UTC');
+  const draft = state().form?.draft;
+  if (!draft) throw new Error('no form');
+  add.change({ ...draft, title: 'Review' });
+  const saving = add.save();
+  stop.abort();
+  await saving;
+  await settled();
+  expect(posts()).toHaveLength(0);
+  expect((await start()).state().form?.unconfirmed).toBeTruthy();
+  expect(posts()).toHaveLength(0);
+});
+
+test('another workspace of the same account does not see it', async () => {
+  lose = { saved: false };
+  await saveNew(await start());
+  expect((await start({ workspaceId: 'team' })).state().form).toBeNull();
+  expect((await start()).state().form?.unconfirmed).toBeTruthy();
+});
+
+test('each workspace keeps one, and settling it leaves the other', async () => {
+  for (const workspaceId of ['mine', 'team']) {
+    lose = { saved: false };
+    await saveNew(await start({ workspaceId }), `For ${workspaceId}`);
+  }
+  const { add, settled } = await start({ workspaceId: 'team' });
+  add.discard();
+  await settled();
+  expect((await start()).state().form?.draft.title).toBe('For mine');
+  expect(entry.value).not.toContain('For team');
+});
+
+test('another account never sees it, and it is deleted', async () => {
+  lose = { saved: false };
+  await saveNew(await start());
+  const { state } = await start({ userId: 'user-2' });
+  expect(state()).toMatchObject({ form: null, notice: null });
+  expect(entry.value).toBeNull();
+});
+
+test('a request that does not fit its calendar or workspace is never sent', async () => {
+  lose = { saved: false };
+  await saveNew(await start());
+  const kept = String(entry.value);
+  for (const [from, to] of [
+    ['"connectionId":"c-1"', '"connectionId":"c-2"'],
+    ['"workspaceId":"mine"', '"workspaceId":"team"'],
+    ['requestId', 'other'],
+    ['Asia/Ho_Chi_Minh', 'Nowhere/Never'],
+  ] as const) {
+    entry.value = kept.replaceAll(from, to);
+    expect(entry.value).not.toBe(kept);
+    const { add, state } = await start();
+    await add.tryAgain();
+    expect(state()).toMatchObject({
+      form: null,
+      notice: { kind: 'maybeMissing' },
+    });
+  }
+  expect(posts()).toHaveLength(1);
+});
+
+test('signing out deletes it, and is asked about before', async () => {
+  lose = { saved: false };
+  const app = await start();
+  expect(await app.keptAdds.unsaved('user-1')).toEqual([]);
+  await saveNew(app);
+  expect(await app.keptAdds.unsaved('user-1')).toEqual(['calendarAddKept']);
+  app.stop.abort();
+  await app.keptAdds.forget();
+  expect(entry.value).toBeNull();
+  expect((await start()).state().form).toBeNull();
+});
+
+test('after seven days only a note without text is left', async () => {
+  lose = { saved: false };
+  await saveNew(await start());
+  now += 7 * DAY_MS;
+  expect((await start()).state().form?.unconfirmed).toBeTruthy();
+  now += 1;
+  await new KeptAdds(entry).tidy();
+  expect(entry.value).not.toContain('Review');
+  expect(entry.value).not.toContain('example.test');
+
+  const { add, settled, state } = await start();
+  expect(state()).toMatchObject({
+    form: null,
+    notice: { kind: 'maybeMissing' },
+  });
+  add.dismissNotice();
+  await settled();
+  expect(entry.value).toBeNull();
+});
+
+test('it ends in an open app after seven days, too', async () => {
+  lose = { saved: false };
+  const app = await start();
+  const { add, state } = app;
+  await saveNew(app);
+  now += 7 * DAY_MS + 1;
+  await add.tryAgain();
+  expect(posts()).toHaveLength(1);
+  expect(state()).toMatchObject({
+    form: null,
+    notice: { kind: 'maybeMissing' },
+  });
+});
+
+test.each([
+  ['the calendar is gone', () => (server.googleCalendars = [])],
+  [
+    'the workspace is closed to the person',
+    () =>
+      (server.rule = ({ part }) =>
+        part === 'google-events' ? json({}, 403) : null),
+  ],
+])('it ends when %s', async (_name, change) => {
+  lose = { saved: false };
+  await saveNew(await start());
+  change();
+  const { settled, state } = await start();
+  expect(state()).toMatchObject({
+    form: null,
+    notice: { kind: 'maybeMissing' },
+  });
+  await settled();
+  expect(entry.value).not.toContain('Review');
+});
+
+test('a refusal of the first try leaves nothing on the phone', async () => {
+  server.rule = ({ method }) =>
+    method === 'POST' ? json({ code: 'GOOGLE_REFUSED' }, 422) : null;
+  const app = await start();
+  await saveNew(app);
+  await app.settled();
+  expect(app.state().form?.problem).toBe('googleRefused');
+  expect(entry.value).toBeNull();
+});
+
+test('the longest text in Vietnamese comes back unchanged', async () => {
+  lose = { saved: false };
+  const app = await start();
+  app.add.openForm(day, 'UTC');
+  const draft = app.state().form?.draft;
+  if (!draft) throw new Error('no form');
+  const long = 'Nghị quyết "mới"\n'.repeat(700).slice(0, 9_999).concat('ệ');
+  app.add.change({ ...draft, title: 'ộ'.repeat(255), description: long });
+  await app.add.save();
+  const { add, state } = await start();
+  expect(state().form?.draft.description).toBe(long);
+  await add.tryAgain();
+  expect(posts()[1]).toEqual(posts()[0]);
+});

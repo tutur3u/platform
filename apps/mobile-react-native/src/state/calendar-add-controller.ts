@@ -6,8 +6,18 @@ import {
   type GoogleCalendar,
 } from '../data/calendar-add-api';
 import type { CalendarFailure } from '../data/calendar-api';
+import {
+  eventOf,
+  isTooOld,
+  type KeptAdd,
+  type SentAdd,
+} from '../data/kept-adds';
 import type { WorkspaceAccess } from '../data/workspace-access';
-import type { CalendarDay } from '../logic/calendar';
+import {
+  type CalendarDay,
+  type WallDateTime,
+  wallDateTimeInZone,
+} from '../logic/calendar';
 import { calendarOf } from './calendar-controller';
 import { CalendarDetail } from './calendar-detail';
 import { type EventDraft, newDraft, requestOf } from './calendar-draft';
@@ -15,27 +25,27 @@ import { monthOf } from './calendar-pages';
 import { calendarFailureOf } from './calendar-part';
 import { Store } from './store';
 
-/** A request that left the phone without an answer that settles it. */
-export interface UnconfirmedAdd {
-  /** Sent again exactly as it was. */
-  readonly body: string;
-  readonly calendar: GoogleCalendar;
-}
+/** `notKept` means that nothing was sent, as the phone could not store it. */
+export type AddProblem = AddRefusal | 'notKept';
 
 export interface AddForm {
   readonly draft: EventDraft;
   readonly dirty: boolean;
   readonly saving: boolean;
-  readonly problem: AddRefusal | null;
+  readonly problem: AddProblem | null;
   /** While there is one, the draft shows what was sent and cannot change. */
-  readonly unconfirmed: UnconfirmedAdd | null;
+  readonly unconfirmed: SentAdd | null;
 }
 
 export type AddNotice =
   | { readonly kind: 'added'; readonly accountEmail: string }
-  | { readonly kind: 'deleted' };
+  | { readonly kind: 'deleted' }
+  /** An unconfirmed event was given up. Its text is deleted. */
+  | { readonly kind: 'maybeMissing' };
 
 export interface CalendarAddState {
+  /** Whether it is known what the phone kept. No event can be added before. */
+  readonly restored: boolean;
   /** Null while it is not known that this server can add to Google. */
   readonly calendars: readonly GoogleCalendar[] | null;
   readonly calendarsFailure: CalendarFailure | null;
@@ -50,8 +60,9 @@ const FRESH_MS = 5 * 60_000;
 
 /**
  * Adds events to a connected Google calendar, for one account in one workspace
- * until `signal` is aborted. A request is only ever sent when the person asks
- * for it. Once one was unclear, a later refusal proves nothing about it.
+ * until `signal` is aborted. A request is kept on the phone before it is sent,
+ * and only ever sent when the person asks for it, also after a restart. Once
+ * one was unclear, a later refusal proves nothing about it.
  */
 export class CalendarAddController extends Store<CalendarAddState> {
   private readonly calendars: CalendarDetail<readonly GoogleCalendar[] | null>;
@@ -59,6 +70,7 @@ export class CalendarAddController extends Store<CalendarAddState> {
   constructor(
     readonly workspaceId: string,
     private readonly api: CalendarAddService,
+    private readonly kept: KeptAdd,
     private readonly signal: AbortSignal,
     private readonly on: {
       readonly added: (start: CalendarDay, end: CalendarDay) => void;
@@ -67,6 +79,7 @@ export class CalendarAddController extends Store<CalendarAddState> {
     private readonly now: () => number = Date.now
   ) {
     super({
+      restored: false,
       calendars: null,
       calendarsFailure: null,
       form: null,
@@ -81,6 +94,7 @@ export class CalendarAddController extends Store<CalendarAddState> {
           calendarsFailure,
           ...(calendarsFailure === 'forbidden' && { calendars: null }),
         });
+        if (calendarsFailure === 'forbidden') this.giveUp();
         if (calendarsFailure === 'signInAgain') this.endSession();
       },
       now,
@@ -88,19 +102,57 @@ export class CalendarAddController extends Store<CalendarAddState> {
   }
 
   /** Reads which calendars can be chosen when that is old, or with `force`. */
-  readonly show = (force = false): Promise<void> =>
-    this.signal.aborted
-      ? Promise.resolve()
-      : this.calendars.show(this.now() - FRESH_MS, force);
+  readonly show = async (force = false): Promise<void> => {
+    if (this.signal.aborted) return;
+    await this.restore();
+    if (this.signal.aborted) return;
+    const { form } = this.getSnapshot();
+    if (form?.unconfirmed && isTooOld(form.unconfirmed, this.now())) {
+      this.giveUp();
+    }
+    await this.calendars.show(this.now() - FRESH_MS, force);
+  };
+
+  /** Shows what an earlier start of the app left unconfirmed. Sends nothing. */
+  private async restore(): Promise<void> {
+    if (this.getSnapshot().restored) return;
+    let kept: SentAdd | 'note' | null;
+    try {
+      kept = await this.kept.read();
+    } catch {
+      // A locked phone, for example. The next `show` tries again.
+      return;
+    }
+    if (this.signal.aborted || this.getSnapshot().restored) return;
+    if (kept === 'note') {
+      this.patch({ restored: true, notice: { kind: 'maybeMissing' } });
+      return;
+    }
+    const form = kept && formOf(kept);
+    if (kept && !form) void this.kept.toNote().catch(() => {});
+    this.patch({
+      restored: true,
+      form,
+      ...(kept && !form && { notice: { kind: 'maybeMissing' } }),
+    });
+  }
+
+  /** Ends an unconfirmed event that can no longer be tried again. */
+  private giveUp(): void {
+    const { form } = this.getSnapshot();
+    if (this.signal.aborted || !form?.unconfirmed || form.saving) return;
+    void this.kept.toNote().catch(() => {});
+    this.patch({ form: null, open: false, notice: { kind: 'maybeMissing' } });
+  }
 
   /** Opens the form for `day`, or the event that is not confirmed yet. */
   readonly openForm = (day: CalendarDay, timeZone: string): void => {
-    const { form, calendars } = this.getSnapshot();
+    const { form, calendars, restored } = this.getSnapshot();
     if (form) {
       this.patch({ open: true });
       return;
     }
-    if (!calendars) return;
+    if (!calendars || !restored) return;
     const draft = newDraft(day, new Date(this.now()), timeZone);
     this.patch({
       open: true,
@@ -138,20 +190,30 @@ export class CalendarAddController extends Store<CalendarAddState> {
       ({ connectionId }) => connectionId === request?.connectionId
     );
     if (!request || !calendar) return;
-    await this.send({ body: JSON.stringify(request), calendar }, false);
+    await this.send(
+      {
+        body: JSON.stringify(request),
+        calendar,
+        timeZone: form.draft.timeZone,
+        sentAt: this.now(),
+      },
+      false
+    );
   };
 
   /** Sends the unconfirmed request once more, exactly as it was. */
   readonly tryAgain = async (): Promise<void> => {
     const { form } = this.getSnapshot();
     if (!form?.unconfirmed || form.saving) return;
-    await this.send(form.unconfirmed, true);
+    if (isTooOld(form.unconfirmed, this.now())) this.giveUp();
+    else await this.send(form.unconfirmed, true);
   };
 
   /** Makes a new event of the unconfirmed one, which may be saved as well. */
   readonly changeUnconfirmed = (): void => {
     const { form, calendars } = this.getSnapshot();
     if (!form?.unconfirmed || form.saving) return;
+    this.settle();
     this.patchForm({
       draft: withKnownCalendar(form.draft, calendars),
       dirty: true,
@@ -161,14 +223,32 @@ export class CalendarAddController extends Store<CalendarAddState> {
   };
 
   readonly discard = (): void => {
-    if (this.getSnapshot().form?.saving) return;
+    const { form } = this.getSnapshot();
+    if (form?.saving) return;
+    if (form?.unconfirmed) this.settle();
     this.patch({ form: null, open: false });
   };
 
-  readonly dismissNotice = (): void => this.patch({ notice: null });
+  readonly dismissNotice = (): void => {
+    if (this.getSnapshot().notice?.kind === 'maybeMissing') this.settle();
+    this.patch({ notice: null });
+  };
 
-  private async send(sent: UnconfirmedAdd, again: boolean): Promise<void> {
+  /** Nothing is left to try again, so nothing stays on the phone. */
+  private settle(): void {
+    if (this.signal.aborted) return;
+    // At worst it is shown again, and trying again then finds the same event.
+    void this.kept.remove().catch(() => {});
+  }
+
+  private async send(sent: SentAdd, again: boolean): Promise<void> {
     this.patchForm({ saving: true, problem: null });
+    try {
+      await this.kept.write(sent);
+    } catch {
+      this.patchForm({ saving: false, problem: 'notKept' });
+      return;
+    }
     let answer: AddAnswer;
     try {
       answer = await this.api.add(this.workspaceId, sent.body, this.signal);
@@ -195,13 +275,17 @@ export class CalendarAddController extends Store<CalendarAddState> {
           problem: answer.reason,
           unconfirmed: again ? sent : null,
         });
-        if (answer.reason === 'calendarGone') await this.show(true);
+        if (!again) this.settle();
+        if (answer.reason === 'calendarGone' || answer.reason === 'forbidden') {
+          await this.show(true);
+        }
         if (answer.reason === 'signInAgain') this.endSession();
     }
   }
 
   private finish(notice: AddNotice): void {
     const { form } = this.getSnapshot();
+    this.settle();
     this.patch({ form: null, open: false, notice });
     if (form && !this.signal.aborted) {
       this.on.added(form.draft.start, form.draft.end);
@@ -211,6 +295,10 @@ export class CalendarAddController extends Store<CalendarAddState> {
   private useCalendars(calendars: readonly GoogleCalendar[] | null): void {
     this.patch({ calendars, calendarsFailure: null });
     const { form } = this.getSnapshot();
+    const gone = form?.unconfirmed?.calendar.connectionId;
+    if (gone && calendars?.every(({ connectionId }) => connectionId !== gone)) {
+      this.giveUp();
+    }
     if (form && !form.unconfirmed && !form.saving) {
       const draft = withKnownCalendar(form.draft, calendars);
       this.patchForm({
@@ -231,6 +319,30 @@ export class CalendarAddController extends Store<CalendarAddState> {
   private patch(change: Partial<CalendarAddState>): void {
     if (!this.signal.aborted) this.set({ ...this.getSnapshot(), ...change });
   }
+}
+
+/** The form of a request that was kept, with its text as it was sent. */
+function formOf(kept: SentAdd): AddForm | null {
+  const event = eventOf(kept);
+  if (!event) return null;
+  const { timeZone } = kept;
+  const { title, location, description, connectionId } = event;
+  let start: WallDateTime;
+  let end: WallDateTime;
+  try {
+    start = wallDateTimeInZone(new Date(event.start_at), timeZone);
+    end = wallDateTimeInZone(new Date(event.end_at), timeZone);
+  } catch {
+    // This phone does not know the zone.
+    return null;
+  }
+  return {
+    draft: { title, location, description, start, end, timeZone, connectionId },
+    dirty: true,
+    saving: false,
+    problem: null,
+    unconfirmed: kept,
+  };
 }
 
 /** Drops a calendar that is not offered any more. The person chooses again. */
@@ -268,6 +380,7 @@ export function calendarAddOf(
   const controller = new CalendarAddController(
     workspaceId,
     new CalendarAddApi(access),
+    access.keptAdds.for(access.userId, workspaceId),
     access.signal,
     {
       added: (start, end) =>

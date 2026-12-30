@@ -39,7 +39,9 @@ export function EventAddNotice({
       title={
         notice.kind === 'added'
           ? formatMessage(m.calendarAddSaved, { account: notice.accountEmail })
-          : m.calendarAddDeleted
+          : notice.kind === 'deleted'
+            ? m.calendarAddDeleted
+            : m.calendarAddMaybeMissing
       }
       actionLabel={m.commonClose}
       onAction={controller.dismissNotice}

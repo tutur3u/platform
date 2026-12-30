@@ -192,4 +192,9 @@ export const viCalendar = {
   calendarAddSaved: 'Đã thêm vào Google Calendar ({account}).',
   calendarAddDeleted:
     'Sự kiện này đã được lưu nhưng sau đó có người xóa. Ứng dụng không thêm lại.',
+  calendarAddKept: 'một sự kiện lịch chưa được xác nhận',
+  calendarAddNotKept:
+    'Điện thoại này không giữ lại được bản sao của sự kiện nên chưa gửi gì. Hãy thử lại.',
+  calendarAddMaybeMissing:
+    'Có thể một sự kiện chưa được thêm. Hãy kiểm tra trong Google Calendar.',
 } as const satisfies Record<keyof typeof enCalendar, string>;

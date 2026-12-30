@@ -1,4 +1,4 @@
-import type { UnconfirmedAdd } from '../src/state/calendar-add-controller';
+import type { SentAdd } from '../src/data/kept-adds';
 import { calendarAddOf } from '../src/state/calendar-add-controller';
 import {
   newDraft,
@@ -136,7 +136,7 @@ test.each([
   const { add, form, answers, sent } = await openForm();
   answers.push('none', answer);
   await add.save();
-  const before = form()?.unconfirmed as UnconfirmedAdd;
+  const before = form()?.unconfirmed as SentAdd;
   await add.tryAgain();
   expect(form()?.unconfirmed).toEqual(before);
   await add.tryAgain();

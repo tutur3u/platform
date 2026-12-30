@@ -193,4 +193,9 @@ export const enCalendar = {
   calendarAddSaved: 'Added to Google Calendar ({account}).',
   calendarAddDeleted:
     'This event was saved, but someone has deleted it since. It was not added again.',
+  calendarAddKept: 'a calendar event that is not confirmed',
+  calendarAddNotKept:
+    'This phone could not keep a copy of the event, so nothing was sent. Try again.',
+  calendarAddMaybeMissing:
+    'An event may not have been added. Look in Google Calendar.',
 } as const;

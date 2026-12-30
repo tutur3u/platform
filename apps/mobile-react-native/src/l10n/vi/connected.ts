@@ -43,6 +43,8 @@ export const viConnected = {
   connectedSignOutTitle: 'Đăng xuất?',
   connectedSignOutBody:
     'Phiên đăng nhập trên điện thoại này sẽ kết thúc. Dữ liệu từ phiên bản trước vẫn được giữ lại.',
+  connectedSignOutLoses:
+    'Điện thoại này vẫn đang giữ {items}. Đăng xuất sẽ xóa khỏi điện thoại này.',
   signOutUnconfirmed:
     'Bạn đã đăng xuất trên điện thoại này, nhưng chưa kết nối được máy chủ để xác nhận.',
   signOutIncomplete:

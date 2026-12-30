@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import { Keyboard, View } from 'react-native';
-import type { AddRefusal, GoogleCalendar } from '../../data/calendar-add-api';
+import type { GoogleCalendar } from '../../data/calendar-add-api';
 import { EventFormScreen } from '../../features/calendar/EventFormScreen';
 import {
   formatMessage,
@@ -11,6 +11,7 @@ import {
 import type { CalendarDay } from '../../logic/calendar';
 import type {
   AddForm,
+  AddProblem,
   CalendarAddController,
   CalendarAddState,
 } from '../../state/calendar-add-controller';
@@ -27,7 +28,8 @@ import { useHardwareBack } from './useHardwareBack';
 const TITLE_MAX_LENGTH = 255;
 const DESCRIPTION_MAX_LENGTH = 10_000;
 
-const refusals: Record<AddRefusal, MessageKey> = {
+const refusals: Record<AddProblem, MessageKey> = {
+  notKept: 'calendarAddNotKept',
   invalid: 'taskRefused',
   calendarGone: 'calendarAddCalendarGone',
   tooLong: 'calendarAddTextTooLong',
@@ -175,7 +177,9 @@ export function EventAddPage({
             <Unconfirmed
               saving={saving}
               reason={
-                problem === 'offline' || problem === 'rateLimited'
+                problem === 'offline' ||
+                problem === 'rateLimited' ||
+                problem === 'notKept'
                   ? m[refusals[problem]]
                   : null
               }

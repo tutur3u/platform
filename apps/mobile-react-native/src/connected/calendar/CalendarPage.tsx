@@ -304,6 +304,7 @@ function CalendarPage({
   // Without the right to read events there is none to add them either.
   const canAdd =
     adding &&
+    add.restored &&
     add.calendars !== null &&
     state.timeZone !== null &&
     status !== 'no-permission';

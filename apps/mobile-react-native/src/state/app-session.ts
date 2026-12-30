@@ -37,7 +37,9 @@ export class AppSession extends Store<AppSessionState> {
   constructor(
     private readonly auth: AuthService,
     private readonly api: AccountReads,
-    private readonly tasks: TaskService
+    private readonly tasks: TaskService,
+    /** Deletes what this phone still keeps for the person. */
+    private readonly forgetKept: () => Promise<void> = async () => {}
   ) {
     super({ ready: false, user: null, controller: null, notice: null });
   }
@@ -56,7 +58,12 @@ export class AppSession extends Store<AppSessionState> {
     });
   }
 
-  readonly signOut = (): Promise<void> => this.end(null);
+  readonly signOut = (): Promise<void> => {
+    const ended = this.end(null);
+    // Nothing can be kept any more, now that the account is closed.
+    void this.forgetKept();
+    return ended;
+  };
 
   /** The server no longer accepts the session. */
   readonly expire = (): void => {

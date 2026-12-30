@@ -1,12 +1,14 @@
 // An in-memory server with the shape of the calendar routes the app uses.
 // Synthetic fixtures only. No real people, IDs or events.
 import { CalendarApi } from '../src/data/calendar-api';
+import { KeptAdds } from '../src/data/kept-adds';
 import type { Fetch } from '../src/data/request';
 import {
   type WorkspaceAccess,
   workspaceAccess,
 } from '../src/data/workspace-access';
 import { FakeChallenge, type FakeResponse, headersOf, json } from './fakes';
+import { FakeEntry } from './kept-entry';
 
 export type Row = Record<string, unknown> & { id: string };
 
@@ -223,7 +225,8 @@ let ids = 0;
 export const accessTo = (
   server: CalendarServer,
   signal: AbortSignal = new AbortController().signal,
-  sessionEnded: () => void = () => {}
+  sessionEnded: () => void = () => {},
+  { userId = 'user-1', keptAdds = new KeptAdds(new FakeEntry()) } = {}
 ): WorkspaceAccess =>
   workspaceAccess(
     {
@@ -234,8 +237,9 @@ export const accessTo = (
       fetch: server.fetch,
       challenge: new FakeChallenge(),
       newId: () => `ID-${++ids}`,
+      keptAdds,
     },
-    { userId: 'user-1', signal, sessionEnded }
+    { userId, signal, sessionEnded }
   );
 
 /** Holds every request of `part` until `release` is called. */

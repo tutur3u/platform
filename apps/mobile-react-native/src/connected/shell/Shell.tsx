@@ -174,6 +174,7 @@ export function Shell({
                 version={version}
                 locale={locale}
                 onBack={() => setPage(null)}
+                unsaved={server.keptAdds.unsaved}
                 onSignOut={onSignOut}
               />
             ) : null}
