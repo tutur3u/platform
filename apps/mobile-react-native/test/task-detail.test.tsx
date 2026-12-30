@@ -60,7 +60,10 @@ async function open(server = new TasksServer()) {
     server,
     comeBack: () =>
       act(async () =>
-        calls.slice(earlier).forEach(([, listener]) => listener('active'))
+        calls.slice(earlier).forEach(([, listener]) => {
+          listener('background');
+          listener('active');
+        })
       ),
   };
 }
@@ -190,10 +193,37 @@ test('an answer for the earlier account is dropped', async () => {
   expect(screen.queryByText('Task t-1')).toBeNull();
 });
 
+const media = { image: 'Image', video: 'Video' };
+
+test('reads damaged lists and names what is no text', () => {
+  const text = (value: string) => ({
+    type: 'paragraph',
+    content: [{ type: 'text', text: value }],
+  });
+  const stored = JSON.stringify({
+    type: 'doc',
+    content: [
+      { type: 'bulletList', content: [{ content: [{}, text('One')] }, {}] },
+      { type: 'imageResize', attrs: { src: 'https://x.test/secret.png' } },
+      text('Two'),
+      { type: 'youtube' },
+    ],
+  });
+  const lines = readableDescription(stored, media).split('\n');
+  expect(lines.map((line) => line.trim())).toEqual([
+    '•',
+    'One',
+    '•',
+    'Image',
+    'Two',
+    'Video',
+  ]);
+});
+
 test.each([
   [null, ''],
   [' plain ', 'plain'],
   ['{broken', '{broken'],
 ])('reads a description that is no document (%s)', (stored, text) => {
-  expect(readableDescription(stored)).toBe(text);
+  expect(readableDescription(stored, media)).toBe(text);
 });

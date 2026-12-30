@@ -8,7 +8,22 @@ const partsOf = (node: TipTapNode): readonly TipTapNode[] =>
 const isInline = ({ type }: TipTapNode) =>
   type === 'text' || type === 'hardBreak' || type === 'mention';
 
-function lines(node: TipTapNode, depth = 0): string[] {
+/** What stands for a part that has no words of its own. */
+export interface MediaNames {
+  readonly image: string;
+  readonly video: string;
+}
+
+const mediaName = ({ type }: TipTapNode, names: MediaNames) =>
+  type === 'image' || type === 'imageResize'
+    ? names.image
+    : type === 'video' || type === 'youtube'
+      ? names.video
+      : null;
+
+function lines(node: TipTapNode, names: MediaNames, depth = 0): string[] {
+  const media = mediaName(node, names);
+  if (media !== null) return [media];
   const parts = partsOf(node);
   const indent = '  '.repeat(depth);
   switch (node.type) {
@@ -25,15 +40,15 @@ function lines(node: TipTapNode, depth = 0): string[] {
                 : '[ ] '
               : '• ';
         const [first = '', ...rest] = partsOf(item).flatMap((part) =>
-          lines(part, part.type.endsWith('List') ? depth + 1 : 0)
+          lines(part, names, String(part.type).endsWith('List') ? depth + 1 : 0)
         );
         return [indent + mark + first, ...rest];
       });
     case 'tableRow':
-      return [parts.map((cell) => lines(cell).join(' ')).join(' | ')];
+      return [parts.map((cell) => lines(cell, names).join(' ')).join(' | ')];
   }
   if (parts.length > 0 && !parts.some(isInline)) {
-    return parts.flatMap((part) => lines(part, depth));
+    return parts.flatMap((part) => lines(part, names, depth));
   }
   const text = parts
     .map((part) => {
@@ -42,14 +57,20 @@ function lines(node: TipTapNode, depth = 0): string[] {
         const { label, displayName } = part.attrs ?? {};
         return `@${String(label ?? displayName ?? '')}`;
       }
-      return typeof part.text === 'string' ? part.text : '';
+      if (typeof part.text === 'string') return part.text;
+      return mediaName(part, names) ?? '';
     })
     .join('');
   return [text];
 }
 
 /** The words of a stored description, without its formatting. */
-export function readableDescription(stored: string | null): string {
+export function readableDescription(
+  stored: string | null,
+  names: MediaNames
+): string {
   const document = storedDocument(stored);
-  return document ? lines(document).join('\n').trim() : (stored?.trim() ?? '');
+  return document
+    ? lines(document, names).join('\n').trim()
+    : (stored?.trim() ?? '');
 }

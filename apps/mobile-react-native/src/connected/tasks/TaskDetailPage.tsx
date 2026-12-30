@@ -35,7 +35,10 @@ export function toDetailItem(task: TaskDetail, locale: Locale): BoardTaskItem {
     id: task.id,
     listId: task.listId ?? '',
     title: task.title.trim() || m.connectedUntitledTask,
-    description: readableDescription(task.description),
+    description: readableDescription(task.description, {
+      image: m.documentsInsertImage,
+      video: m.documentsInsertVideo,
+    }),
     priority: task.priority,
     startDateLabel: task.startDate && dateLabel(task.startDate, locale),
     endDateLabel: task.endDate && dateLabel(task.endDate, locale),
