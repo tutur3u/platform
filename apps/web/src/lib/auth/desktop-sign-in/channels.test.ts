@@ -9,10 +9,9 @@ const member = {
 };
 const outside = { ...member, email: 'person@example.org' };
 
-it('keeps every signing identity and return host separate and closed', () => {
+it('keeps every signing identity separate and closed', () => {
   const apps = Object.values(channels);
   expect(new Set(apps.map((app) => app.id)).size).toBe(4);
-  expect(new Set(apps.map((app) => app.host)).size).toBe(4);
   for (const app of apps) expect(app.versions).toHaveLength(0);
 });
 

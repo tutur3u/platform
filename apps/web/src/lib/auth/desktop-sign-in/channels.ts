@@ -6,25 +6,21 @@ export const channels = {
   dev: {
     name: 'Tuturuuu (Dev)',
     id: 'com.tuturuuu.desktop.dev',
-    host: 'dev.desktop.tuturuuu.com',
     versions: [],
   },
   canary: {
     name: 'Tuturuuu (Canary)',
     id: 'com.tuturuuu.desktop.canary',
-    host: 'canary.desktop.tuturuuu.com',
     versions: [],
   },
   nightly: {
     name: 'Tuturuuu (Nightly)',
     id: 'com.tuturuuu.desktop.nightly',
-    host: 'nightly.desktop.tuturuuu.com',
     versions: [],
   },
   stable: {
     name: 'Tuturuuu',
     id: 'com.tuturuuu.desktop',
-    host: 'desktop.tuturuuu.com',
     versions: [],
   },
 } as const;
