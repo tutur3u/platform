@@ -249,16 +249,15 @@ export class HabitFormController extends Store<HabitFormState> {
     accepted: HabitTracker | null,
     changed: readonly HabitValue[]
   ): void {
-    if (
-      [known, accepted, this.sent].some(
-        (item) => item && sameHabit(theirs, item)
-      )
-    ) {
-      return;
-    }
     const { opened, sent } = this;
+    // Also where they agreed before and the server then refused the change.
     for (const value of changedValues(opened ?? known, theirs)) {
       if (changed.includes(value)) this.mine.add(value);
+    }
+    if (
+      [known, accepted, sent].some((item) => item && sameHabit(theirs, item))
+    ) {
+      return;
     }
     this.patch({
       conflict: theirs,

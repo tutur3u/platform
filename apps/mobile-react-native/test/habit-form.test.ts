@@ -234,6 +234,24 @@ test('going back to the first value is a choice once the question named it', asy
   expect(row).toMatchObject({ target_value: 8, description: 'Theirs' });
 });
 
+test('going back stays a choice when the server refused the change in between', async () => {
+  const server = new HabitsServer();
+  const row = server.habit('run', { target_value: 8 });
+  const habit = await form(server, 'run');
+  const { habit: opened } = habit.getSnapshot();
+  if (!opened) throw new Error('not loaded');
+  row.target_value = 10;
+  const mine = { ...opened, name: 'Mine' };
+  expect(await habit.save(mine)).toBe('conflict');
+  server.rule = ({ method }, next) =>
+    method === 'GET' ? next() : json({ error: 'Invalid' }, 400);
+  expect(await habit.replaceTheirs()).toBe('refused');
+  expect(await habit.save({ ...mine, targetValue: 6 })).toBe('refused');
+  server.rule = null;
+  expect(await habit.save({ ...mine, targetValue: 8 })).toBe('saved');
+  expect(row).toMatchObject({ name: 'Mine', target_value: 8 });
+});
+
 test('saving an unchanged habit sends nothing', async () => {
   const server = new HabitsServer();
   const row = server.habit('run');
