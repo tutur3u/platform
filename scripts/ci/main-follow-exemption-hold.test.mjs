@@ -35,12 +35,16 @@ const EXEMPTED_APPS = Object.freeze([
   'slides',
   'storefront',
   'git',
+  'forms',
+  'workspace',
+  'chat',
+  'nova',
 ]);
 
 const SHA1 = 'a'.repeat(40);
 const SHA2 = 'b'.repeat(40);
 
-test('Exemption hold: none of the 12 exempted apps (including git via serving) are selected on isolated or global changes', () => {
+test('Exemption hold: none of the exempted apps (including git via serving) are selected on isolated or global changes', () => {
   for (const app of EXEMPTED_APPS) {
     const hold = productionPublicationHold(`${app}-cloudflare.yaml`, {
       automatic: true,
@@ -61,7 +65,7 @@ test('Exemption hold: none of the 12 exempted apps (including git via serving) a
     );
   }
 
-  // Global fail-open (bun.lock) must STILL exclude all 12 exempted apps
+  // Global fail-open (bun.lock) must STILL exclude all exempted apps
   const globalPlan = computeAffectedMainFollowApps({
     rootDir: REPO_ROOT,
     changedFiles: ['bun.lock'],
@@ -76,7 +80,7 @@ test('Exemption hold: none of the 12 exempted apps (including git via serving) a
   }
 });
 
-test('Exemption hold: plan/enqueue skips all 12 exempted apps even when dirty=true and logs each skip with its reason', async () => {
+test('Exemption hold: plan/enqueue skips all exempted apps even when dirty=true and logs each skip with its reason', async () => {
   const logs = [];
   const plan = computePerAppAffectedPlan({
     rootDir: REPO_ROOT,
@@ -235,7 +239,7 @@ test('Exemption hold: dispatch-time re-read blocks exempted apps, policy changes
     stopRevision: 0,
   });
 
-  // 1. Even if coordinator already handed Job 2 claims for all 12 exempted apps
+  // 1. Even if coordinator already handed Job 2 claims for all exempted apps
   //    (16 catalog apps + git via serving route), executePlannedItems MUST refuse
   //    to tag or dispatch ANY of them and still dispatch tasks!
   assert.equal(resolvePolicyWorkflowKey('git'), 'git-cloudflare.yaml');
