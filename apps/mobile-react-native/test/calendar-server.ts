@@ -60,7 +60,9 @@ export type Part =
   | 'connections'
   | 'accounts'
   | 'sync-status'
-  | 'google-events';
+  | 'google-events'
+  | 'features'
+  | 'sync';
 
 type Request = {
   part: Part;
@@ -85,6 +87,8 @@ export class CalendarServer {
   lastSuccessAt: string | null = null;
   sync: object = { state: 'healthy' };
   failedCalendars: object[] = [];
+  /** Null while the server does not have the route. */
+  phoneSync: unknown = null;
   readonly requests: Request[] = [];
   /** Answers instead of the normal answer, or changes nothing. */
   rule: (
@@ -171,6 +175,12 @@ export class CalendarServer {
         row.is_enabled = body.isEnabled;
         return json({ connection: this.rowOf(row, index) });
       }
+      case 'features':
+        return this.phoneSync === null
+          ? json({}, 404)
+          : json({ phoneSync: this.phoneSync });
+      case 'sync':
+        return json({ ok: true });
       case 'accounts':
         return json({ accounts: this.accounts });
       case 'sync-status':
@@ -192,6 +202,8 @@ export class CalendarServer {
 
 function partOf(path: string): Part {
   if (path.endsWith('/calendar/google-events')) return 'google-events';
+  if (path.endsWith('/calendar/features')) return 'features';
+  if (path.endsWith('/calendar/sync')) return 'sync';
   if (path.endsWith('/calendar-settings')) return 'preference';
   if (path.endsWith('/calendar/series')) return 'series';
   if (path.endsWith('/calendars')) return 'calendars';

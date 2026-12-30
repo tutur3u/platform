@@ -221,6 +221,21 @@ test('it says when connected calendars were copied, or that nobody knows', async
   );
 });
 
+test('opening asks the server for new copies and shows what came', async () => {
+  const server = new CalendarServer();
+  server.phoneSync = { enabled: true, minIntervalSeconds: 300 };
+  server.connections = [
+    { calendar_id: 'x', calendar_name: 'Mine', is_enabled: true },
+  ];
+  server.rule = ({ part }) => {
+    if (part === 'sync') server.events = [standup];
+    return null;
+  };
+  await show(server);
+  expect(await screen.findByText('Standup')).toBeOnTheScreen();
+  expect(server.asked('sync')).toHaveLength(1);
+});
+
 test('an event removed elsewhere says so once it is opened', async () => {
   const server = new CalendarServer();
   server.events = [standup];

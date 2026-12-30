@@ -138,6 +138,11 @@ platform origin.
   reading them again does not fetch from Google or Outlook. The screens say when
   the server last copied them, that some may be out of date because a calendar
   failed or its account needs attention, or that nobody knows.
+- While the calendar is open, the app asks the server for new copies
+  (`src/state/calendar-sync.ts`): at once, on pull to refresh, and at most every
+  five minutes. It does so only while `phoneSync` of `calendar/features` is on and
+  a connected calendar is shown. Nothing is sent to Google or Outlook. After a
+  problem or a lost answer only a pull asks again.
 - The server also sends the events of calendars the person switched off. The app
   leaves them out by the same rule as the website (`isCalendarOn`).
 - The person can switch these calendars. The switches are the website's own, on

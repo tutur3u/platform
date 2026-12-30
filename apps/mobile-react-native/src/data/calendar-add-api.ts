@@ -14,6 +14,7 @@ import {
   CalendarError,
   calendarPath,
   failureOf,
+  goOnWhile,
   parseBody,
 } from './calendar-api';
 import { OfflineError, type RawResponse } from './request';
@@ -160,10 +161,6 @@ export class CalendarAddApi implements CalendarAddService {
     );
   }
 }
-
-const goOnWhile = (signal: AbortSignal) => () => {
-  if (signal.aborted) throw new CalendarError('stopped');
-};
 
 const refused = (reason: AddRefusal): AddAnswer => ({
   kind: 'refused',

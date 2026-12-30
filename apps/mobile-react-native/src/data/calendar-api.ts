@@ -303,9 +303,7 @@ export class CalendarApi implements CalendarService {
     signal: AbortSignal,
     change?: object
   ): Promise<RawResponse> {
-    const goOn = () => {
-      if (signal.aborted) throw new CalendarError('stopped');
-    };
+    const goOn = goOnWhile(signal);
     goOn();
     let answer: RawResponse | null;
     try {
@@ -342,6 +340,11 @@ const calendarsPath = (workspaceId: string) =>
 
 export const calendarPath = (workspaceId: string) =>
   `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/calendar`;
+
+/** Called between two steps, so that nothing goes on for a closed account. */
+export const goOnWhile = (signal: AbortSignal) => () => {
+  if (signal.aborted) throw new CalendarError('stopped');
+};
 
 const queryOf = (values: Readonly<Record<string, string>>) =>
   Object.entries(values)

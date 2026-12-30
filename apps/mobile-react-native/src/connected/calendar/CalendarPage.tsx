@@ -2,6 +2,7 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
@@ -36,6 +37,7 @@ import {
   type CalendarAddController,
   calendarAddOf,
 } from '../../state/calendar-add-controller';
+import { type CalendarSync, calendarSyncOf } from '../../state/calendar-sync';
 import type { FeatureProps } from '../shell/features';
 import { useReload } from '../shell/useReload';
 import { CalendarChoicePage } from './CalendarChoicePage';
@@ -84,6 +86,7 @@ export function CalendarFeature({
       key={workspace.id}
       controller={calendarOf(api, workspace.id)}
       addController={calendarAddOf(api, workspace.id)}
+      sync={calendarSyncOf(api, workspace.id)}
       adding={adding}
       locale={locale}
       onBack={onBack}
@@ -113,12 +116,14 @@ function useNow(): Date {
 function CalendarPage({
   controller,
   addController,
+  sync,
   adding,
   locale,
   onBack,
 }: {
   readonly controller: CalendarController;
   readonly addController: CalendarAddController;
+  readonly sync: CalendarSync;
   readonly adding: boolean;
   readonly locale: Locale;
   readonly onBack?: () => void;
@@ -155,14 +160,20 @@ function CalendarPage({
     [firstMonth, lastMonth]
   );
 
-  const { refreshing, refresh: reload } = useReload(() =>
-    Promise.all([
+  const onScreen = useRef(months);
+  onScreen.current = months;
+  const copy = (byPerson: boolean) =>
+    void sync.ask(byPerson, () => controller.show(onScreen.current, true));
+  const { refreshing, refresh: reload } = useReload(async () => {
+    await Promise.all([
       controller.show(months, true),
       controller.showAccounts(choosing),
       adding && addController.show(),
-    ])
-  );
+    ]);
+    copy(false);
+  });
   const refresh = () => {
+    copy(true);
     void controller.showPreferences(true);
     if (adding) void addController.show(true);
     reload();
