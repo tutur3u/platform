@@ -41,6 +41,7 @@
     "remove_account_title": "Xóa tài khoản?",
     "search_accounts": "Tìm kiếm tài khoản...",
     "select": "Chọn",
+    "session_end_unconfirmed": "Đã đăng xuất tại đây, nhưng chưa xác nhận được phiên cũ đã kết thúc. Hãy đăng nhập lại tài khoản đó và kiểm tra Phiên hoạt động trong Cài đặt.",
     "session_expired": "Phiên Tài Khoản Đã Hết Hạn",
     "session_expired_description": "Tài khoản này đã bị xóa. Vui lòng thêm lại để tiếp tục sử dụng.",
     "switch": "Chuyển",

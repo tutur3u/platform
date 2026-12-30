@@ -3,13 +3,19 @@ import { getPrivateDb, readVerifiedDevice } from './device-store';
 import { completeLogoutAll } from './logout-all';
 import { switchStoredAccount } from './switch-stored-account';
 import {
-  createAdminClient,
   clearAccountSwitchSession,
   createClient,
+  createAccountSwitchAuth,
+  endSessions,
 } from '@tuturuuu/supabase/next/server';
 import type { SupabaseSession } from '@tuturuuu/supabase/next/user';
 import { revokeUserAiTempAuthTokens } from '@tuturuuu/utils/ai-temp-auth';
 import { revokeCurrentUserSignOutCredentials } from '../sign-out-credentials';
+import {
+  applyCanonicalProfile,
+  profileFields,
+  readCanonicalProfiles,
+} from './canonical-profile';
 import {
   createDeviceSecret,
   decryptSession,
@@ -49,81 +55,6 @@ interface AccountRow {
   last_workspace_id: string | null;
   session_ciphertext: string;
   user_id: string;
-}
-
-interface CanonicalProfile {
-  avatar_url: string | null;
-  display_name: string | null;
-}
-
-async function readCanonicalProfiles(userIds: string[]) {
-  const uniqueIds = [...new Set(userIds)];
-  const profiles = new Map<string, CanonicalProfile>();
-
-  if (uniqueIds.length === 0) {
-    return profiles;
-  }
-
-  try {
-    const admin = await createAdminClient({ noCookie: true });
-    const { data, error } = await admin
-      .from('users')
-      .select('id, display_name, avatar_url')
-      .in('id', uniqueIds);
-
-    if (error || !data) {
-      return profiles;
-    }
-
-    for (const row of data) {
-      profiles.set(row.id, {
-        avatar_url: row.avatar_url,
-        display_name: row.display_name,
-      });
-    }
-  } catch {
-    return profiles;
-  }
-
-  return profiles;
-}
-
-function profileFields(
-  profile: CanonicalProfile | undefined,
-  fallback: { avatarUrl: string | null; displayName: string | null }
-) {
-  if (!profile) {
-    return {
-      avatar_url: fallback.avatarUrl,
-      display_name: fallback.displayName,
-    };
-  }
-
-  const displayName = profile.display_name?.trim();
-
-  return {
-    avatar_url: profile.avatar_url,
-    display_name: displayName ? displayName : fallback.displayName,
-  };
-}
-
-function applyCanonicalProfile(
-  summary: WebAccountSummary,
-  profile: CanonicalProfile | undefined
-): WebAccountSummary {
-  const fields = profileFields(profile, {
-    avatarUrl: summary.metadata.avatarUrl,
-    displayName: summary.metadata.displayName,
-  });
-
-  return {
-    ...summary,
-    metadata: {
-      ...summary.metadata,
-      avatarUrl: fields.avatar_url,
-      displayName: fields.display_name,
-    },
-  };
 }
 
 function toTimestamp(value: string | null | undefined) {
@@ -263,6 +194,18 @@ async function getAccountRows(deviceId: string) {
   return rows.filter((row) =>
     decryptSession(row.session_ciphertext, row.user_id)
   );
+}
+
+/** Whether a copy is saved, readable or not: a damaged one is removed too. */
+async function hasSavedAccount(deviceId: string, accountId: string) {
+  const db = await getPrivateDb();
+  const { data, error } = await db
+    .from('web_account_sessions')
+    .select('user_id')
+    .eq('device_id', deviceId)
+    .eq('user_id', accountId);
+  if (error) throw new Error(error.message);
+  return (data ?? []).length > 0;
 }
 
 async function listAccountsForDevice(
@@ -559,31 +502,73 @@ export async function removeWebAccount(
     };
   }
 
-  const accounts = await listAccountsForDevice(device);
-  if (!accounts.accounts.some((account) => account.id === accountId)) {
-    return { ...accounts, success: true };
+  if (!(await hasSavedAccount(device.deviceId, accountId))) {
+    return { ...(await listAccountsForDevice(device)), success: true };
   }
 
   return removeAccountForDevice(request, device, accountId);
 }
 
+/** Signs this browser out, after the credentials that need the session. */
+async function signOutBrowserSession(request: Request) {
+  const supabase = await createClient(request);
+  await revokeCurrentUserSignOutCredentials(supabase);
+  await supabase.auth.signOut({ scope: 'local' });
+}
+
+/** The session in this browser's cookies, which has the newest tokens. */
+async function readBrowserSession(request: Request) {
+  return (await createAccountSwitchAuth(request)).readSessionToEnd();
+}
+
+/** Says so when a session may still be open, and nothing otherwise. */
+function withRevocation(
+  response: WebAccountMutationResponse,
+  confirmed: boolean
+): WebAccountMutationResponse {
+  return confirmed ? response : { ...response, revocationUnconfirmed: true };
+}
+
+/**
+ * Removes the account from this browser and ends the session it had here. The
+ * account's sessions on other devices and the other saved accounts stay.
+ */
 async function removeAccountForDevice(
   request: Request,
   device: WebAccountDevice,
   accountId: string
 ): Promise<WebAccountMutationResponse> {
+  const browser = await readBrowserSession(request);
+  const inBrowser = browser.session?.user.id === accountId;
   const db = await getPrivateDb();
   const removed = await db
     .from('web_account_sessions')
     .delete()
     .eq('device_id', device.deviceId)
-    .eq('user_id', accountId);
+    .eq('user_id', accountId)
+    .select('session_ciphertext');
+  const rows: Pick<AccountRow, 'session_ciphertext'>[] = removed.data ?? [];
+  const saved = rows.map((row) =>
+    decryptSession(row.session_ciphertext, accountId)
+  );
+  const allReadable =
+    !removed.error && !browser.unreadable && saved.every(Boolean);
+  const endAccountSessions = async () =>
+    (await endSessions([
+      ...(inBrowser && browser.session ? [browser.session] : []),
+      ...saved.flatMap((session) => session ?? []),
+    ])) && allReadable;
 
-  if (device.activeUserId !== accountId) {
-    return {
-      ...(await listAccountsForDevice(device)),
-      success: true,
-    };
+  if (device.activeUserId !== accountId && !inBrowser) {
+    if (removed.error) throw new Error(removed.error.message);
+    const ended = await endAccountSessions();
+    return withRevocation(
+      {
+        ...(await listAccountsForDevice(device)),
+        success: true,
+      },
+      ended
+    );
   }
 
   const failClosed = async (result: WebAccountMutationResponse) => {
@@ -593,7 +578,14 @@ async function removeAccountForDevice(
     } catch {
       /* Browser sign-out remains effective if bookkeeping is unavailable. */
     }
-    return { ...result, activeAccountId: null, redirectTo: '/login' };
+    return withRevocation(
+      {
+        ...result,
+        activeAccountId: null,
+        redirectTo: '/login',
+      },
+      await endAccountSessions()
+    );
   };
   const failure: WebAccountMutationResponse = {
     accounts: [],
@@ -603,31 +595,38 @@ async function removeAccountForDevice(
     error: 'Account switch state changed',
   };
   if (removed.error) return failClosed(failure);
+  let switched: WebAccountMutationResponse | null = null;
   try {
     const remaining = await getAccountRows(device.deviceId);
     const nextAccount = remaining.find((row) => row.user_id !== accountId);
     if (nextAccount) {
-      const switched = await switchToStoredWebAccount(
+      switched = await switchToStoredWebAccount(
         request,
         device,
         nextAccount.user_id
       );
-      return switched.success ? switched : failClosed(switched);
     }
   } catch {
     return failClosed(failure);
   }
+  if (switched) {
+    return switched.success
+      ? withRevocation(switched, await endAccountSessions())
+      : failClosed(switched);
+  }
 
-  const supabase = await createClient(request);
-  await revokeCurrentUserSignOutCredentials(supabase);
-  await supabase.auth.signOut({ scope: 'local' });
+  await signOutBrowserSession(request);
+  const ended = await endAccountSessions();
   await updateDeviceActiveUser(device.deviceId, null);
 
-  return {
-    ...(await listAccountsForDevice({ ...device, activeUserId: null })),
-    redirectTo: '/login',
-    success: true,
-  };
+  return withRevocation(
+    {
+      ...(await listAccountsForDevice({ ...device, activeUserId: null })),
+      redirectTo: '/login',
+      success: true,
+    },
+    ended
+  );
 }
 
 export async function logoutCurrentWebAccount(
@@ -635,20 +634,28 @@ export async function logoutCurrentWebAccount(
 ): Promise<WebAccountMutationResponse> {
   const device = await resolveDevice(request, { create: false });
   if (device?.activeUserId) {
-    const rows = await getAccountRows(device.deviceId).catch(() => []);
-    if (rows.some((row) => row.user_id === device.activeUserId)) {
+    const saved = await hasSavedAccount(
+      device.deviceId,
+      device.activeUserId
+    ).catch(() => false);
+    if (saved) {
       return removeAccountForDevice(request, device, device.activeUserId);
     }
   }
 
-  const supabase = await createClient(request);
-  await revokeCurrentUserSignOutCredentials(supabase);
-  await supabase.auth.signOut({ scope: 'local' });
-  return {
-    ...(await listAccountsForDevice(device)),
-    redirectTo: '/login',
-    success: true,
-  };
+  const browser = await readBrowserSession(request);
+  await signOutBrowserSession(request);
+  const ended =
+    (await endSessions(browser.session ? [browser.session] : [])) &&
+    !browser.unreadable;
+  return withRevocation(
+    {
+      ...(await listAccountsForDevice(device)),
+      redirectTo: '/login',
+      success: true,
+    },
+    ended
+  );
 }
 
 async function signOutCurrentSession(request: Request) {
@@ -657,8 +664,10 @@ async function signOutCurrentSession(request: Request) {
   await revokeCurrentUserSignOutCredentials(supabase).catch(() => {
     revocationFailed = true;
   });
-  const { error } = await supabase.auth.signOut({ scope: 'local' });
-  if (error || revocationFailed) throw new Error('Sign-out failed');
+  // An error answer means the provider did not confirm. The cookies are gone, and
+  // `completeLogoutAll` asks once more before it reports the session as open.
+  await supabase.auth.signOut({ scope: 'local' });
+  if (revocationFailed) throw new Error('Sign-out failed');
 }
 
 export async function logoutAllWebAccounts(
