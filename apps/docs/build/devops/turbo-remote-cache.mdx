@@ -96,7 +96,9 @@ snapshot retrieval. Task jobs consume a same-run bundle and verify it again.
 Type Check
 reads its public key from `TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY`, unit tests and
 app builds from `TURBO_SNAPSHOT_PUBLIC_KEY`. Without its variable a family runs
-uncached; it never restores an unsigned archive.
+uncached; it never restores an unsigned archive. The workflow passes the key to
+the snapshot action as `public-key`, because GitHub gives composite actions no
+`vars` context. The unit test jobs pass no key, so they store and restore nothing.
 
 A same-repository pull request can read the signed baseline and add up to
 16 MiB of its own results within its pull request ref. Main archives hold up

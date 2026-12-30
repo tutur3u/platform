@@ -123,6 +123,7 @@ jobs:
         with:
           family: app-${{ matrix.app }}
           phase: restore
+          public-key: ${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
 
       - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
       - name: Build Hive shared dependencies
@@ -155,6 +156,7 @@ jobs:
         with:
           family: app-${{ matrix.app }}
           phase: save
+          public-key: ${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
 
   App-builds-affected:
     name: App builds (affected)

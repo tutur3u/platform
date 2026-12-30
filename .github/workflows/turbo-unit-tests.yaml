@@ -387,17 +387,15 @@ jobs:
         shard: ${{ fromJSON(needs.changes.outputs.test_shards) }}
 
     env:
-      # Pull request and merge queue tests use local fixtures; merge_group runs
-      # are untrusted candidate code. Other events retain configured values.
-      NEXT_PUBLIC_SUPABASE_URL: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && vars.PRODUCTION_SUPABASE_URL || '' }}
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY || '' }}
+      # Tests use local fixtures and no credentials on every event. Equal values
+      # give a task the same Turbo hash on main and on a pull request.
+      NEXT_PUBLIC_SUPABASE_URL: ''
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ''
       # Unit tests run on same-repo pull requests, so they never receive the
       # production service-role key. Tests needing a real key bring their own.
       SUPABASE_SECRET_KEY: sb_secret_ci_placeholder
-
-      # Configure infrastructure
-      PROXY_API_KEY: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')) && secrets.PROXY_API_KEY || '' }}
-      NEXT_PUBLIC_PROXY_API_KEY: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')) && secrets.NEXT_PUBLIC_PROXY_API_KEY || '' }}
+      PROXY_API_KEY: ''
+      NEXT_PUBLIC_PROXY_API_KEY: ''
 
     permissions:
       contents: read

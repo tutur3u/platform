@@ -101,7 +101,7 @@ const REVIEWED_SNAPSHOT_JOBS = {
   'type-check.yaml mirror-snapshots':
     'f781039c68f5738c31f6366a10995ce3f45c5d7d4ee9b5a57396a7b3612ada39',
   'type-check.yaml publish-snapshots':
-    '578aa43bd4cd1169d4729d259dd272d1261ff75fed2b209bac0788ad6743ede6',
+    '1e7025dbc0ba70a8b033aa07ad533b1976f4f699130b4682004f4e4f8d041593',
 };
 
 const sorted = (value) =>
