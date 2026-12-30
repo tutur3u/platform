@@ -88,7 +88,7 @@ const PROTECTED_TRIGGERS = {
   'external-project-storage-analytics-contract.yaml': '758af92233652dc0',
   'fee-lock-database-contract.yaml': '0a3cc2c97958f5cd',
   // Finance also watches its owning input-cache action; other trigger fields stay fixed.
-  'finance-cloudflare.yaml': 'a3040abd943a2f59',
+  'finance-cloudflare.yaml': '6df9f23094603e99',
   'forms-cloudflare.yaml': '0e554fe52a0af9c8',
   'gateway-cloudflare.yaml': '115ed9d5a84c7391',
   'i18n-check.yaml': '3a4d66edbee91618',

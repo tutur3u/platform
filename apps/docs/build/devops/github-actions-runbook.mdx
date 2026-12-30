@@ -769,6 +769,8 @@ hit does not establish browser acceptance or a measured performance improvement.
 
 CI caches reduce repeated downloads and setup work. Cache availability is not guaranteed, and eviction can require fresh downloads. Reusing a cache never substitutes for checking the candidate source and dependency identity.
 
+Add a dependency cache only when a measured restore is faster than a fresh install, counting the time spent saving it. The report-only E2E workflows, the Finance app check and the macOS build download their dependencies each time, because their own copies saved no time and pushed useful entries out of the 10 GB limit. The Discord and Codex plugin checks save downloads on `main` only.
+
 Fixed Supabase seed-catalog callers can opt into `pin-cache-key` to bind image
 pins as well as the service list and platform; default producer/consumer keys
 remain compatible. Fixed-catalog restores verify the source-pinned image config

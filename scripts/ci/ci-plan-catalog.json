@@ -322,7 +322,6 @@
     "scripts/ci/strip-server-source-maps.sh"
   ],
   "finance": [
-    ".github/actions/cache-finance-native-inputs/**",
     ".github/actions/install-native-runtime-prerequisites/**",
     ".github/actions/run-with-turbo-remote-cache/action.yml",
     ".github/actions/setup-bun-with-retry/action.yml",

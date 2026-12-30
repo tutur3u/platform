@@ -113,7 +113,7 @@ jobs:
           shared-key: backend
           key: native-and-worker
           workspaces: apps/backend -> target
-          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Check Cloudflare deployment config
         working-directory: .

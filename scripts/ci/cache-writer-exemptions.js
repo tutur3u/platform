@@ -29,9 +29,7 @@ const exemptions = [
       'shared-key': 'backend',
       key: 'native-and-worker',
       workspaces: 'apps/backend -> target',
-      'save-if': expression(
-        "github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production'"
-      ),
+      'save-if': expression("github.ref == 'refs/heads/main'"),
     },
     paused: true,
     reason:
@@ -59,7 +57,7 @@ const exemptions = [
     uses: 'actions/setup-python@',
     with: {
       'python-version': '3.13',
-      cache: 'pip',
+      cache: expression("github.ref == 'refs/heads/main' && 'pip' || ''"),
       'cache-dependency-path': 'plugins/tuturuuu/mcp/requirements.lock',
     },
     reason:
@@ -98,6 +96,7 @@ const exemptions = [
     uses: 'astral-sh/setup-uv@',
     with: {
       'enable-cache': true,
+      'save-cache': expression("github.ref == 'refs/heads/main'"),
       'prune-cache': true,
       'cache-dependency-glob': 'apps/discord/uv.lock',
     },

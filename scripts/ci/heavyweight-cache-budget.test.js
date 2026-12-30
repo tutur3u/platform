@@ -512,7 +512,7 @@ test('mobile Gradle and CocoaPods saves use exactly the restored identity and pa
       }
     }
   }
-  assert.equal(pairs, 2);
+  assert.equal(pairs, 1);
 });
 
 test('budget guard rejects implicit Gradle saves and incomplete or bypassed trust guards', () => {
