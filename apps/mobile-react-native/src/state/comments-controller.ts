@@ -82,7 +82,7 @@ export class CommentsController extends Store<CommentsState> {
    * read before the same text is sent again.
    */
   readonly add = (body: string): Promise<TaskFailure | null> =>
-    this.change(async () => {
+    this.change<never>(async () => {
       if (this.unanswered?.body === body && (await this.hasArrived())) {
         return this.type('');
       }
@@ -135,7 +135,7 @@ export class CommentsController extends Store<CommentsState> {
 
   /** Deletes a comment. One that is not there any more counts as deleted. */
   readonly remove = (commentId: string): Promise<TaskFailure | null> =>
-    this.change(async () => {
+    this.change<never>(async () => {
       const { id, workspaceId } = this.task;
       await this.service
         .deleteComment(workspaceId, id, commentId, this.signal)
@@ -165,7 +165,7 @@ export class CommentsController extends Store<CommentsState> {
   }
 
   /** One change at a time. Null once it is made. */
-  private async change<T = never>(
+  private async change<T>(
     action: () => Promise<T | void>
   ): Promise<TaskFailure | T | null> {
     if (this.busy || this.signal.aborted) return 'stopped';
