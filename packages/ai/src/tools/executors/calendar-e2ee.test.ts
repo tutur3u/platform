@@ -41,7 +41,7 @@ type Result = { data: unknown; error: null; count?: number };
 function supabaseStub(result: Result) {
   const writes: Array<{ op: string; payload: unknown }> = [];
   const query: Record<string, unknown> = {};
-  for (const method of ['select', 'eq', 'gte', 'lte', 'order', 'limit'])
+  for (const method of ['select', 'eq', 'gte', 'lte', 'order', 'range'])
     query[method] = () => query;
   query.insert = (payload: unknown) => {
     writes.push({ op: 'insert', payload });
@@ -52,6 +52,7 @@ function supabaseStub(result: Result) {
     return query;
   };
   query.single = async () => result;
+  query.maybeSingle = async () => result;
   query.then = (resolve: (value: Result) => unknown) => resolve(result);
   return { client: { from: () => query }, writes };
 }

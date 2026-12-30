@@ -190,12 +190,16 @@ async function simulate(config, pages) {
   return { exit, lines, calls };
 }
 
-test('each GET carries a short-lived signature scoped to its own path', async () => {
+test('each GET carries a short-lived signature scoped to its exact request', async () => {
   const { exit, lines, calls } = await simulate(env, fixtures());
   assert.equal(exit, 0);
   assert.deepEqual(lines, ['iOS 0.27.63 · IN_REVIEW · releaseType MANUAL']);
   assert.equal(calls.length, 2);
-  for (const { url, options } of calls) {
+  const scopes = [
+    'GET /v1/apps?filter[bundleId]=com.tuturuuu.app.mobile&fields[apps]=bundleId',
+    `GET ${calls[1].url.pathname}?filter[platform]=IOS&filter[versionString]=0.27.63&fields[appStoreVersions]=platform,versionString,appVersionState,appStoreState,releaseType`,
+  ];
+  for (const [index, { url, options }] of calls.entries()) {
     assert.equal(url.origin, 'https://api.appstoreconnect.apple.com');
     assert.equal(options.method, 'GET');
     assert.equal(options.redirect, 'error');
@@ -223,7 +227,7 @@ test('each GET carries a short-lived signature scoped to its own path', async ()
     assert.deepEqual(rest, {
       iss: env.EASY_ASC_ISSUER_ID,
       aud: 'appstoreconnect-v1',
-      scope: [`GET ${url.pathname}`],
+      scope: [scopes[index]],
     });
   }
 });

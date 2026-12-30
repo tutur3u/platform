@@ -17,7 +17,7 @@ import {
   applyFieldKeyChange,
   applyFieldLabelChange,
   applyFieldTypeChange,
-  getFieldTypeChangeWarnings,
+  getFieldChangeWarnings,
 } from './habitFieldDrafts';
 import type { HabitFieldDraft } from './partsTypes';
 
@@ -27,6 +27,14 @@ export interface HabitCustomFieldCardProps {
   canManage: boolean;
   canRemove: boolean;
   hasExistingEntries: boolean;
+  /** True where entries may be stored under the key. */
+  keepsKey?: boolean;
+  /** True where the habit counts the numbers stored for the field. */
+  keepsType?: boolean;
+  /** False where the entry form leaves the field out. */
+  canRequire?: boolean;
+  /** A key made from the field's name differs from these. */
+  otherKeys?: readonly string[];
   fieldTypeOptions: readonly SelectOption<HabitFieldType>[];
   fieldError?: {
     readonly target?: 'label' | 'key' | 'options' | 'primary';
@@ -44,6 +52,10 @@ export function HabitCustomFieldCard({
   canManage,
   canRemove,
   hasExistingEntries,
+  keepsKey = false,
+  keepsType = false,
+  canRequire = true,
+  otherKeys = [],
   fieldTypeOptions,
   fieldError,
   messages: m,
@@ -52,7 +64,7 @@ export function HabitCustomFieldCard({
   onRequestRemove,
 }: HabitCustomFieldCardProps) {
   const theme = useTheme();
-  const warnings = getFieldTypeChangeWarnings(field, hasExistingEntries, m);
+  const warnings = getFieldChangeWarnings(field, hasExistingEntries, m);
   const cardTitle = formatMessage(m.habitsFieldCardTitle, {
     count: index + 1,
   });
@@ -85,7 +97,7 @@ export function HabitCustomFieldCard({
             fieldError?.target === 'label' ? fieldError.message : undefined
           }
           onChangeText={(next) =>
-            onUpdate((item) => applyFieldLabelChange(item, next))
+            onUpdate((item) => applyFieldLabelChange(item, next, otherKeys))
           }
         />
 
@@ -94,7 +106,7 @@ export function HabitCustomFieldCard({
           label={m.habitsFieldType}
           placeholder={m.habitsFieldTypePlaceholder}
           closeLabel={m.commonClose}
-          disabled={!canManage}
+          disabled={!canManage || keepsType}
           value={field.type}
           options={fieldTypeOptions}
           onChange={(next) =>
@@ -117,7 +129,7 @@ export function HabitCustomFieldCard({
           placeholder={m.inputPlaceholderFieldKey}
           autoCapitalize="none"
           autoCorrect={false}
-          editable={canManage}
+          editable={canManage && !keepsKey}
           value={field.key}
           errorText={
             fieldError?.target === 'key' ? fieldError.message : undefined
@@ -153,7 +165,7 @@ export function HabitCustomFieldCard({
         <Switch
           testID={`${testIDPrefix}-required-${index}`}
           label={m.habitsFieldRequired}
-          disabled={!canManage}
+          disabled={!canManage || (!canRequire && !field.required)}
           value={field.required}
           onValueChange={(next) =>
             onUpdate((item) => ({ ...item, required: next }))

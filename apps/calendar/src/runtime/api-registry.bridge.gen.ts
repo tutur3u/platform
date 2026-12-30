@@ -18,7 +18,6 @@ export const endpoints: readonly BridgeEndpoint[] = sortEndpoints([
   { pattern: "/api/v1/calendar/auth/accounts", module: lazyRouteModule(() => import('../app/api/v1/calendar/auth/accounts/route'), ["GET","DELETE"]) },
   { pattern: "/api/v1/calendar/auth/callback", module: lazyRouteModule(() => import('../app/api/v1/calendar/auth/callback/route'), ["GET"]) },
   { pattern: "/api/v1/calendar/auth/fetch", module: lazyRouteModule(() => import('../app/api/v1/calendar/auth/fetch/route'), ["GET"]) },
-  { pattern: "/api/v1/calendar/auth/full-sync", module: lazyRouteModule(() => import('../app/api/v1/calendar/auth/full-sync/route'), ["POST"]) },
   { pattern: "/api/v1/calendar/auth/import-calendars", module: lazyRouteModule(() => import('../app/api/v1/calendar/auth/import-calendars/route'), ["POST"]) },
   { pattern: "/api/v1/calendar/auth/list-calendars", module: lazyRouteModule(() => import('../app/api/v1/calendar/auth/list-calendars/route'), ["GET"]) },
   { pattern: "/api/v1/calendar/auth/microsoft/callback", module: lazyRouteModule(() => import('../app/api/v1/calendar/auth/microsoft/callback/route'), ["GET"]) },

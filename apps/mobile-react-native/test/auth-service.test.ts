@@ -8,7 +8,13 @@ import {
   TuturuuuAuthService,
 } from '../src/auth/auth-service';
 import type { AuthSession, SessionBackend } from '../src/auth/session-backend';
-import { FakeBackend, type FakeResponse, headersOf, json } from './fakes';
+import {
+  FakeBackend,
+  FakeIdentity,
+  type FakeResponse,
+  headersOf,
+  json,
+} from './fakes';
 import { jwt } from './session-fixtures';
 
 const email = 'p@example.test';
@@ -104,6 +110,8 @@ function build(routes?: Record<string, () => FakeResponse>) {
     apiBase: 'https://platform.example.test',
     locale: 'vi',
     fetch: api.fetch,
+    identity: new FakeIdentity(),
+    revoke: async () => undefined,
   });
   const bodies = () =>
     api.requests.map(({ init }) => JSON.parse(String(init.body)));

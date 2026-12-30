@@ -17,7 +17,7 @@ function makeTracker(overrides: Partial<HabitTracker> = {}): HabitTracker {
     description: 'Daily hydration',
     color: 'CYAN',
     icon: 'Droplets',
-    trackingMode: 'event_log',
+    trackingMode: 'daily_summary',
     targetPeriod: 'daily',
     targetOperator: 'gte',
     targetValue: 8,

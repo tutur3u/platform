@@ -1,5 +1,6 @@
 import React from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Modal } from './Modal';
 import { Button } from './Button';
 import { Text } from './Text';
 import { useReducedMotion, useTheme } from './theme';

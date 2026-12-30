@@ -19,6 +19,7 @@ import {
 } from '@/lib/calendar/calendar-oauth-runtime';
 import { verifyCalendarOAuthState } from '@/lib/calendar/calendar-oauth-state';
 import { reactivateCalendarAuthToken } from '@/lib/calendar/calendar-token-reconnect';
+import { isKnownPersonalWorkspace } from '@/lib/calendar/known-personal-workspace';
 import {
   getMicrosoftOAuthConfig,
   isMicrosoftConfigComplete,
@@ -265,7 +266,9 @@ export async function GET(request: Request): Promise<NextResponse> {
       calendarOAuthDebug('✅ [DEBUG] Microsoft token inserted successfully');
     }
 
-    // Auto-add all calendars to calendar_connections after successful authentication
+    // Auto-add all calendars to calendar_connections after successful
+    // authentication; in a team the person switches them on one by one
+    const isPersonal = await isKnownPersonalWorkspace(supabase, wsId);
     try {
       calendarOAuthDebug(
         '🔍 [DEBUG] Fetching Microsoft calendars to auto-add...'
@@ -282,7 +285,7 @@ export async function GET(request: Request): Promise<NextResponse> {
         .eq('is_active', true)
         .single();
 
-      if (tokenRecord?.id) {
+      if (isPersonal && tokenRecord?.id) {
         // Fetch all calendars for this Microsoft account
         const calendars = await fetchMicrosoftCalendars(graphClient);
         calendarOAuthDebug(

@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getMessages, type Locale } from '../../l10n';
 import { Badge, Card, Text, useTheme, type SorbetHueName } from '../../ui';
+import { eventTimingLabel } from './eventTiming';
 import type { CalendarEventItem } from './types';
 
 export interface AgendaEventCardProps {
@@ -24,11 +25,7 @@ export function AgendaEventCard({
       : 'blue';
   const hue = theme.hues[safeTone];
 
-  const timingLabel = event.isAllDay
-    ? m.calendarAllDay
-    : event.durationLabel
-      ? `${event.timeRangeLabel} · ${event.durationLabel}`
-      : event.timeRangeLabel;
+  const timingLabel = eventTimingLabel(event, m);
   const descriptionPreview = event.description?.trim() ?? '';
 
   return (

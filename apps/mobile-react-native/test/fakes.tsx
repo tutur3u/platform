@@ -5,10 +5,22 @@ import type {
   AuthResult,
   AuthService,
 } from '../src/auth/auth-service';
+import {
+  ProviderAvailability,
+  SIGN_IN_SETTINGS_PATH,
+} from '../src/auth/provider-availability';
+import type {
+  IdentityAnswer,
+  Provider,
+  ProviderIdentity,
+} from '../src/auth/provider-identity';
 import type { SecurityChallenge } from '../src/auth/security-check';
 import { ConnectedApp } from '../src/connected/ConnectedApp';
+import type { ConnectedFeature } from '../src/connected/shell/features';
 import { AccountApi } from '../src/data/account-api';
 import type { Fetch } from '../src/data/request';
+import { TaskApi, type TaskService } from '../src/data/task-api';
+import type { ServerAccess } from '../src/data/workspace-access';
 import type { Locale } from '../src/l10n';
 import { AppSession } from '../src/state/app-session';
 
@@ -33,6 +45,9 @@ export const headersOf = (values: Record<string, string> = {}) =>
 export class FakeBackend {
   readonly requests: { path: string; url: string; init: RequestInit }[] = [];
 
+  /** Bodies that need their own time, keyed by path. */
+  readonly bodies: Record<string, () => Promise<string>> = {};
+
   constructor(readonly routes: Record<string, Route>) {}
 
   readonly fetch: Fetch = async (url, init) => {
@@ -42,7 +57,7 @@ export class FakeBackend {
     return {
       status: answer.status,
       headers: headersOf(answer.headers),
-      text: async () => answer.body,
+      text: this.bodies[path] ?? (async () => answer.body),
     } as Response;
   };
 }
@@ -103,6 +118,64 @@ export const apiFor = (
     fetch: backend.fetch,
   });
 
+/** The task routes over the same fake server, with predictable new IDs. */
+export const tasksFor = (
+  backend: FakeBackend,
+  token: () => Promise<string | null> = async () => 'token-1',
+  challenge: SecurityChallenge = new FakeChallenge()
+): TaskService => {
+  let ids = 0;
+  return new TaskApi({
+    tasksBase: 'https://tasks.example.test/',
+    token,
+    fetch: backend.fetch,
+    challenge,
+    newId: () => `new-${++ids}`,
+  });
+};
+
+/** Answers with `next`, or holds each request until `answer` is called. */
+export class FakeIdentity implements ProviderIdentity {
+  readonly providers: readonly Provider[] = ['google', 'apple'];
+  next: IdentityAnswer | null = { outcome: 'cancelled' };
+  readonly requested: Provider[] = [];
+  readonly waiting: ((answer: IdentityAnswer) => void)[] = [];
+  cancels = 0;
+  signOuts = 0;
+
+  request(provider: Provider): Promise<IdentityAnswer> {
+    this.requested.push(provider);
+    if (this.next) return Promise.resolve(this.next);
+    return new Promise((resolve) => this.waiting.push(resolve));
+  }
+
+  cancel() {
+    this.cancels++;
+  }
+
+  async signOut() {
+    this.signOuts++;
+  }
+}
+
+export const settingsPath = (platform: 'ios' | 'android') =>
+  `${SIGN_IN_SETTINGS_PATH}?client=mobile&platform=${platform}`;
+
+/** What the server says about the provider buttons. */
+export const availabilityFor = (
+  answer: Route,
+  supported: readonly Provider[] = ['google', 'apple']
+) => {
+  const server = new FakeBackend({ [settingsPath('ios')]: answer });
+  const availability = new ProviderAvailability({
+    supported,
+    apiBase: 'https://platform.example.test/',
+    platform: 'ios',
+    fetch: server.fetch,
+  });
+  return { availability, server };
+};
+
 export class FakeAuth implements AuthService {
   currentUser: AccountUser | null;
   pendingSecondFactorEmail: string | null = null;
@@ -154,6 +227,30 @@ export class FakeAuth implements AuthService {
     }
     this.emit({ id: `user-${email}`, email });
     return this.nextResult;
+  }
+
+  /** Holds a provider sign-in until it is resolved. */
+  holdProvider: ((result: AuthResult) => void)[] | null = null;
+  providerCancels = 0;
+
+  async providerLogin(provider: Provider): Promise<AuthResult> {
+    this.calls.push(`provider:${provider}`);
+    const { holdProvider } = this;
+    if (holdProvider) {
+      return new Promise((resolve) => holdProvider.push(resolve));
+    }
+    if (this.nextResult.status !== 'ok') return this.nextResult;
+    const email = `${provider}@example.test`;
+    if (this.requireSecondFactor) {
+      this.pendingSecondFactorEmail = email;
+      return { status: 'secondFactor' };
+    }
+    this.emit({ id: `user-${email}`, email });
+    return this.nextResult;
+  }
+
+  cancelProviderLogin() {
+    this.providerCancels++;
   }
 
   async verifySecondFactor(code: string): Promise<AuthResult> {
@@ -222,24 +319,43 @@ export async function renderApp(
     auth?: FakeAuth;
     backend?: FakeBackend;
     challenge?: SecurityChallenge;
+    providers?: ProviderAvailability;
     locale?: Locale;
     missingConfig?: string[];
     keptData?: boolean;
+    features?: readonly ConnectedFeature[];
   } = {}
 ) {
   const auth = options.auth ?? new FakeAuth();
   const backend = options.backend ?? twoWorkspaces();
+  const token = () => auth.accessToken();
+  const challenge = options.challenge ?? new FakeChallenge();
+  const server: ServerAccess = {
+    apiBase: 'https://platform.example.test',
+    tasksBase: 'https://tasks.example.test/',
+    calendarBase: 'https://calendar.example.test/',
+    token,
+    fetch: backend.fetch,
+    challenge,
+    newId: () => 'feature-new',
+  };
   const session = new AppSession(
     auth,
-    apiFor(backend, () => auth.accessToken())
+    apiFor(backend, token),
+    tasksFor(backend, token, challenge)
   );
   await session.start();
   await render(
     <ConnectedApp
+      features={options.features}
       services={{
         auth,
         session,
-        challenge: options.challenge ?? new FakeChallenge(),
+        server,
+        challenge,
+        providers:
+          options.providers ??
+          availabilityFor(() => json({ otpEnabled: false })).availability,
         missingConfig: options.missingConfig ?? [],
         keptData: options.keptData ?? false,
         locale: options.locale ?? 'en',

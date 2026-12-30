@@ -47,12 +47,14 @@ beforeEach(() => {
   mocks.membership.mockResolvedValue({ ok: true });
   mocks.readError.mockReturnValue(null);
   mocks.inactiveConnectionEnabled.mockReturnValue(false);
-  const failedCalendars = ['active', 'paused'].map((connectionId) => ({
-    connectionId,
-    calendarName: connectionId,
-    code: 'not_found',
-    privatePayload: 'hidden',
-  }));
+  const failedCalendars = ['active', 'paused', 'shared'].map(
+    (connectionId) => ({
+      connectionId,
+      calendarName: connectionId,
+      code: 'not_found',
+      privatePayload: 'hidden',
+    })
+  );
   const data: Record<string, Record<string, unknown>[]> = {
     calendar_auth_tokens: [
       { id: 'account', provider: 'google', user_id: 'user', is_active: true },
@@ -129,7 +131,10 @@ beforeEach(() => {
     user: { id: 'user' },
     supabase: { from: (table: string) => from(table, false) },
   });
-  mocks.admin.mockResolvedValue({ from: (table: string) => from(table, true) });
+  mocks.admin.mockResolvedValue({
+    from: (table: string) => from(table, true),
+    rpc: async () => ({ data: false, error: null }),
+  });
 });
 describe('calendar sync recovery status', () => {
   it('reads authorized workspace history through the server client and strips private diagnostics', async () => {
@@ -140,6 +145,7 @@ describe('calendar sync recovery status', () => {
     const body = await response.json();
     expect(body.failedCalendars).toEqual([
       { connectionId: 'active', calendarName: 'active', code: 'not_found' },
+      { connectionId: 'shared', calendarName: 'Calendar', code: 'not_found' },
     ]);
     expect(body.recentRuns[0]).not.toHaveProperty('error_stack_trace');
     expect(body.recentRuns).toHaveLength(1);
@@ -181,8 +187,9 @@ describe('calendar sync recovery status', () => {
     }
   });
   it.each([
-    ['calendar_auth_tokens', 'accounts'],
-    ['calendar_connections', 'connections'],
+    // Without the accounts it is not known which connections are the person's.
+    ['calendar_auth_tokens', ['accounts', 'connections']],
+    ['calendar_connections', ['connections']],
   ])('preserves history if %s fails', async (table, unavailable) => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
@@ -198,7 +205,7 @@ describe('calendar sync recovery status', () => {
       expect(response.status).toBe(200);
       expect(await response.json()).toMatchObject({
         health: { state: 'degraded', reason: 'status_unavailable' },
-        unavailable: [unavailable],
+        unavailable,
         recentRuns: [{ status: 'failed' }],
       });
     } finally {
@@ -232,6 +239,23 @@ describe('calendar sync recovery status', () => {
     expect(body.accounts).toMatchObject([{ id: 'account' }]);
     expect(body.accountsSummary).toEqual({ total: 1, google: 1, microsoft: 0 });
     expect(body.health.reason).toBe('not_found');
+  });
+  it('sends no account, name or provider calendar of another member', async () => {
+    const response = await GET(new Request('https://calendar.test') as never, {
+      params: Promise.resolve({ wsId }),
+    });
+    const body = await response.json();
+    expect(body.connections).toHaveLength(4);
+    expect(body.connections[2]).toEqual({
+      id: 'shared',
+      auth_token_id: null,
+      calendar_id: 'shared',
+      calendar_name: 'Calendar',
+      is_enabled: true,
+      name_hidden: true,
+      owner: 'colleague',
+    });
+    expect(JSON.stringify(body)).not.toContain('other-account');
   });
   it('reports a reconnect when an enabled calendar belongs to the member’s inactive account', async () => {
     mocks.inactiveConnectionEnabled.mockReturnValue(true);

@@ -47,6 +47,8 @@ export function WorkspaceView({
       >
         <CalendarNavigationProvider>
           <CalendarSyncProvider
+            // Another workspace starts with its own connections.
+            key={workspace.id}
             initialCalendarConnections={model.calendarConnections}
             wsId={workspace.id}
           >

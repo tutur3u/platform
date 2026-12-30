@@ -4,14 +4,13 @@ import { createRemoteJWKSet, errors, type JWTPayload, jwtVerify } from 'jose';
 import {
   MOBILE_DEPLOYMENT_EVENT_NAMES,
   MOBILE_DEPLOYMENT_GITHUB_ENVIRONMENT,
-  MOBILE_DEPLOYMENT_JOB_WORKFLOW_REF,
   MOBILE_DEPLOYMENT_OIDC_AUDIENCE,
   MOBILE_DEPLOYMENT_REF,
   MOBILE_DEPLOYMENT_REPOSITORY,
   MOBILE_DEPLOYMENT_REPOSITORY_ID,
   MOBILE_DEPLOYMENT_REPOSITORY_OWNER_ID,
   MOBILE_DEPLOYMENT_RUNNER_ENVIRONMENT,
-  MOBILE_DEPLOYMENT_WORKFLOW_REF,
+  MOBILE_DEPLOYMENT_WORKFLOWS,
 } from './constants';
 
 const GITHUB_OIDC_ISSUER = 'https://token.actions.githubusercontent.com';
@@ -88,19 +87,14 @@ export function validateGitHubOidcClaims(
     MOBILE_DEPLOYMENT_GITHUB_ENVIRONMENT,
     'invalid_environment'
   );
-  const workflowRef = assertClaim(
-    payload,
-    'workflow_ref',
-    MOBILE_DEPLOYMENT_WORKFLOW_REF,
-    'invalid_workflow'
+  const workflow = MOBILE_DEPLOYMENT_WORKFLOWS.find(
+    (entry) =>
+      entry.workflowRef === claimString(payload, 'workflow_ref') &&
+      entry.jobWorkflowRef === claimString(payload, 'job_workflow_ref')
   );
-
-  assertClaim(
-    payload,
-    'job_workflow_ref',
-    MOBILE_DEPLOYMENT_JOB_WORKFLOW_REF,
-    'invalid_workflow'
-  );
+  if (!workflow) {
+    throw new MobileDeploymentOidcError('Unauthorized', 'invalid_workflow');
+  }
 
   const eventName = claimString(payload, 'event_name');
   if (
@@ -119,7 +113,11 @@ export function validateGitHubOidcClaims(
 
   const runId = claimString(payload, 'run_id');
   const runAttempt = claimString(payload, 'run_attempt');
-  if (!runId || !runAttempt) {
+  if (
+    !runId ||
+    !runAttempt ||
+    (workflow.firstAttemptOnly && runAttempt !== '1')
+  ) {
     throw new MobileDeploymentOidcError('Unauthorized', 'invalid_run');
   }
 
@@ -131,7 +129,7 @@ export function validateGitHubOidcClaims(
     runAttempt,
     runId,
     sha: claimString(payload, 'sha'),
-    workflowRef,
+    workflowRef: workflow.workflowRef,
   };
 }
 

@@ -1,5 +1,11 @@
 import React, { useMemo } from 'react';
-import { Pressable, SectionList, StyleSheet, View } from 'react-native';
+import {
+  Pressable,
+  RefreshControl,
+  SectionList,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getMessages, type Locale } from '../../l10n';
 import {
@@ -49,6 +55,9 @@ export interface MyTasksScreenProps {
   /** Shown above the list in every state. */
   notice?: React.ReactNode;
   onRetry?: () => void;
+  /** Pull to refresh; left out where the screen has none. */
+  onRefresh?: () => void;
+  refreshing?: boolean;
   errorDescription?: string;
 }
 
@@ -95,6 +104,8 @@ export function MyTasksScreen({
   headerRight,
   notice,
   onRetry,
+  onRefresh,
+  refreshing = false,
   errorDescription,
 }: MyTasksScreenProps) {
   const theme = useTheme();
@@ -216,6 +227,11 @@ export function MyTasksScreen({
       >
         <SectionList<MyTaskItem, TaskSection>
           sections={sections}
+          refreshControl={
+            onRefresh ? (
+              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+            ) : undefined
+          }
           keyExtractor={(item) => item.id}
           stickySectionHeadersEnabled={false}
           keyboardDismissMode="on-drag"

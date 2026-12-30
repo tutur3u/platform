@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import { View } from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
 import {
+  Button,
   Checkbox,
   IconButton,
   ListRow,
   Section,
   Select,
   Text,
+  TextField,
   useSubmitLock,
   useTheme,
 } from '../../ui';
@@ -19,6 +21,7 @@ import {
   type SubtaskChange,
   type SubtaskDetail,
 } from '../tasks/subtasks';
+import { TASK_TITLE_MAX_LENGTH } from './boardTrashTypes';
 import type { RelatedTaskLink } from './types';
 
 function metadata(task: LinkedTask) {
@@ -43,12 +46,20 @@ export function SubtasksSection({
   const theme = useTheme();
   const m = getMessages(locale);
   const labels = subtaskMessages[locale];
-  const { childTasks, parentTask, canEdit, onChange } = detail;
+  const {
+    childTasks,
+    parentTask,
+    canEdit,
+    onChange,
+    canDetach = true,
+  } = detail;
+  // Typed text stays in sight while nothing can be sent.
+  const create = readOnly && !detail.create?.title ? null : detail.create;
   const { completed, total } = subtaskProgress(childTasks);
   const [failed, setFailed] = useState<SubtaskDetail | null>(null);
   const writable = !readOnly && onChange && canEdit?.(detail.taskId);
   const lock = useSubmitLock({
-    locked: !writable || failed === detail,
+    locked: !writable || failed === detail || detail.create?.busy,
     onError: () => setFailed(detail),
   });
   const submit = (change: SubtaskChange) => {
@@ -117,7 +128,7 @@ export function SubtasksSection({
             }
           />
         </View>
-        {editable ? (
+        {editable && canDetach ? (
           <IconButton
             testID={`subtask-detach-${task.id}`}
             icon="unlink-outline"
@@ -144,7 +155,7 @@ export function SubtasksSection({
         }
       >
         {childTasks.map((child) => row(child, false))}
-        {!total || options.length || failed ? (
+        {!total || options.length || failed || create ? (
           <View style={{ padding: theme.space['3'], gap: theme.space['2'] }}>
             {!total ? <Text tone="muted">{labels.empty}</Text> : null}
             {options.length ? (
@@ -161,6 +172,28 @@ export function SubtasksSection({
                 }))}
                 onChange={(childId) => submit({ action: 'attach', childId })}
               />
+            ) : null}
+            {create ? (
+              <>
+                <TextField
+                  testID="subtask-new-title"
+                  value={create.title}
+                  onChangeText={create.onChangeTitle}
+                  placeholder={labels.newTitle}
+                  maxLength={TASK_TITLE_MAX_LENGTH}
+                  editable={!readOnly && !create.busy}
+                  onSubmitEditing={create.onSubmit}
+                />
+                <Button
+                  testID="subtask-add"
+                  label={labels.add}
+                  variant="secondary"
+                  icon="add"
+                  loading={create.busy}
+                  disabled={readOnly || !create.title.trim()}
+                  onPress={create.onSubmit}
+                />
+              </>
             ) : null}
             {failed ? (
               <Text accessibilityRole="alert" tone="destructive">

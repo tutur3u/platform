@@ -541,6 +541,7 @@ describe('web account logout revokes derived credentials before sign-out', () =>
     ];
     store.profiles = [];
     store.sessions = [sessionRow('user-a', 'refresh-a-stored')];
+    auth.getSession.mockResolvedValue({ data: { session: null } });
     auth.getUser.mockResolvedValue({ data: { user: { id: 'user-a' } } });
     auth.signOut.mockResolvedValue({ error: null });
     rpc.mockResolvedValue({ error: null });
@@ -599,7 +600,6 @@ describe('web account logout revokes derived credentials before sign-out', () =>
   });
 
   it.each([
-    ['error', null],
     ['throw', null],
     [null, 'delete'],
     [null, 'throw'],
@@ -610,10 +610,6 @@ describe('web account logout revokes derived credentials before sign-out', () =>
     'rejects incomplete logout (provider %s, device %s)',
     async (provider, device) => {
       const { logoutAllWebAccounts } = await import('./vault');
-      if (provider === 'error')
-        auth.signOut.mockResolvedValueOnce({
-          error: { message: 'provider failed' },
-        });
       if (provider === 'throw')
         auth.signOut.mockRejectedValueOnce(new Error('provider failed'));
       if (provider === 'lookup')

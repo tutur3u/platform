@@ -10,6 +10,7 @@ import {
 } from '@tuturuuu/icons/lucide-static';
 import { useTheme } from 'next-themes';
 import type { CSSProperties } from 'react';
+import { useCarriedSessionEndNotice } from './custom/session-end-notice';
 import { Toaster as Sonner, type ToasterProps, toast } from 'sonner';
 
 /*
@@ -29,6 +30,7 @@ const TOAST_ICONS: ToasterProps['icons'] = {
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = 'system' } = useTheme();
+  useCarriedSessionEndNotice();
 
   return (
     <Sonner

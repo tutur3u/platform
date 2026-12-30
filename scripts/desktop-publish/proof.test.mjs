@@ -291,3 +291,17 @@ test('the environment grants the opening key to one step and keeps the marker la
     ]
   );
 });
+
+test('only a publication decision naming the same repeat can use checked_run', () => {
+  const checked_run = '125';
+  const repeat = { ...value, checked_run };
+  assert.deepEqual(read(value, { checked_run: '' }), value);
+  assert.deepEqual(read(repeat, { checked_run }), repeat);
+  assert.throws(() => read(repeat));
+  assert.throws(() => read(value, { checked_run }));
+  assert.throws(() => read(repeat, { checked_run: '126' }));
+  for (const id of [run, '0', 'abc'])
+    assert.throws(() =>
+      read({ ...value, checked_run: id }, { checked_run: id })
+    );
+});

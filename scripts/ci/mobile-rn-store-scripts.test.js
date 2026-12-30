@@ -29,7 +29,12 @@ const {
   checkGranted,
   checkSchemes,
 } = require('../../apps/mobile-react-native/distribution/check-app-rights');
-const { publicConfig } = identity.flavors.production;
+const { googleClientIds, publicConfig } = identity.flavors.production;
+const embedded = {
+  ...publicConfig,
+  googleIosClientId: googleClientIds.ios,
+  googleWebClientId: googleClientIds.web,
+};
 const id = 'com.tuturuuu.app.mobile';
 const number = '1000046';
 const version = '0.27.64';
@@ -39,7 +44,7 @@ const config = {
   version,
   android: { package: id, versionCode: Number(number) },
   ios: { bundleIdentifier: id, buildNumber: number },
-  extra: { ...publicConfig },
+  extra: embedded,
 };
 const SIGN_IN = 'https /api/v1/auth/password-login';
 const read = (name) => readFileSync(join(app, 'distribution', name), 'utf8');
@@ -60,22 +65,24 @@ test('a store build carries the reviewed identity, version and servers', () => {
     { android: { ...config.android, package: `${id}.dev` } },
     { ios: { ...config.ios, buildNumber: '1' } },
     { extra: undefined },
-    ...Object.keys(publicConfig).flatMap((name) => [
-      { extra: { ...publicConfig, [name]: '' } },
-      { extra: { ...publicConfig, [name]: 'https://other.example' } },
+    ...Object.keys(embedded).flatMap((name) => [
+      { extra: { ...embedded, [name]: '' } },
+      { extra: { ...embedded, [name]: 'https://other.example' } },
     ]),
   ])
     assert.throws(
       () => checkConfig({ ...config, ...changed }, expected),
       JSON.stringify(changed)
     );
-  const tasks = (tasksBaseUrl) =>
-    checkConfig(
-      { ...config, extra: { ...publicConfig, tasksBaseUrl } },
-      expected
-    );
-  tasks('https://tasks.tuturuuu.com');
-  assert.throws(() => tasks('https://other.example'));
+  const optional = (extra) =>
+    checkConfig({ ...config, extra: { ...embedded, ...extra } }, expected);
+  for (const [name, url] of Object.entries({
+    tasksBaseUrl: 'https://tasks.tuturuuu.com',
+    calendarBaseUrl: 'https://calendar.tuturuuu.com',
+  })) {
+    optional({ [name]: url });
+    assert.throws(() => optional({ [name]: 'https://other.example' }), name);
+  }
   // Both apps talk to the same servers.
   const easy = require('../../apps/easy-learning-center-react-native/distribution/identity.json');
   assert.deepEqual(publicConfig, easy.flavors.production.publicConfig);
@@ -175,6 +182,7 @@ test('signed rights are exactly the needed ones and a part of the profile', () =
     'com.apple.developer.team-identifier': team,
     'get-task-allow': false,
     'beta-reports-active': true,
+    'com.apple.developer.applesignin': ['Default'],
     'keychain-access-groups': [`${team}.${id}`],
   };
   // The profile grants more than this version of the app uses.
@@ -609,6 +617,8 @@ test(
 <key>TeamIdentifier</key><array><string>${team}</string></array>
 <key>DeveloperCertificates</key><array><data>${readFileSync(certificate).toString('base64')}</data></array>
 <key>Entitlements</key><dict><key>application-identifier</key><string>${team}.${name}</string>
+<key>com.apple.developer.team-identifier</key><string>${team}</string>
+<key>com.apple.developer.applesignin</key><array><string>Default</string></array>
 <key>get-task-allow</key><false/></dict>${extra}`
         )
       );

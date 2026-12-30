@@ -227,7 +227,10 @@ export function buildDownloadOptions(
     item: NewDesktopPackage
   ): DownloadOption => {
     const { app, limits, sha256 } = item;
-    type Sentence = Exclude<NewDesktopLimit, 'beta' | 'sign_in' | 'unsigned'>;
+    type Sentence = Exclude<
+      NewDesktopLimit,
+      'beta' | 'no_account' | 'sign_in' | 'unsigned'
+    >;
     const said = (...keys: Sentence[]) =>
       keys
         .filter((key) => limits.includes(key))
@@ -243,22 +246,36 @@ export function buildDownloadOptions(
           : t(`${system}.requirements`, { version: item.minimumOs });
     const deliberate = limits.includes('native_gaps');
     const base = file(platform, name, item.url);
-    const important = said('native_gaps', 'lumen_samples');
-    if (platform === 'macos' && item.version === '1.1.0') {
+    const important = said(
+      'native_gaps',
+      'password_store_required',
+      'lumen_samples'
+    );
+    if (system === 'macos' && item.version === '1.1.0') {
       important.push(
         t('new_desktop.native_research_export'),
-        t('new_desktop.native_memories')
+        t('new_desktop.native_memories'),
+        t('new_desktop.native_ai_keys')
       );
     } else if (limits.includes('lumen_tar')) {
       important.push(t('new_desktop.lumen_tar', { version: item.version }));
     }
+    important.push(...said('no_tar_export', 'memories_read_only'));
     const texts = deliberate
       ? [
           t('new_desktop.native_details'),
           t('new_desktop.native_library'),
           ...said('lumen_link'),
         ]
-      : said('lumen_link');
+      : said(
+          'native_details',
+          'native_library',
+          'no_lumen',
+          'no_ai_keys',
+          'lumen_link',
+          'lumen_link_computer',
+          'no_updates'
+        );
     const unsigned = limits.includes('unsigned')
       ? unsignedNote('unsigned', sha256)
       : undefined;
@@ -295,7 +312,7 @@ export function buildDownloadOptions(
             external: false,
           }
         : base.action,
-      lead: limits.includes('sign_in')
+      lead: limits.includes('no_account')
         ? `${base.lead} ${t('lead.no_account')}`
         : base.lead,
       architecture: NEW_DESKTOP_PROCESSOR[system],
@@ -323,8 +340,9 @@ export function buildDownloadOptions(
           // Both Mac apps have the same file name.
           ...(onMac ? [t('new_desktop.replaces')] : []),
           ...(deliberate ? [] : said('lumen_keep')),
+          ...said('earlier_beta'),
         ],
-        lumen: said('lumen_data', 'lumen_cloud'),
+        lumen: said('lumen_data', 'lumen_not_encrypted', 'lumen_cloud'),
       },
     };
   };

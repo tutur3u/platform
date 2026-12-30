@@ -5,12 +5,18 @@
  *
  *   run.mjs android <folder with APKs>
  *   run.mjs ios <app>
+ *
+ * It fails without the app's protection as well. Only the line "Fails as
+ * expected" shows that such a run failed for the right reasons.
  */
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, readdirSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { removedProtection } from './remove-protection.mjs';
 import { judge, PORT, startStandIn, textsOf } from './stand-in.mjs';
+import { conclude } from './verdict.mjs';
 
 const APP = 'com.tuturuuu.app.mobile.dev';
 const [platform, build] = process.argv.slice(2);
@@ -53,6 +59,18 @@ function android() {
       return lines(
         shell(grep(text, `/data/user/0/${APP} /data/user_de/0/${APP}`))
       );
+    },
+    /** Puts `text` where React Native's client would keep its answers. */
+    plant(text) {
+      const folder = `/data/user/0/${APP}/cache/http-cache`;
+      const file = `${folder}/request-check-planted`;
+      shell(`mkdir -p ${folder} && printf %s ${text} > ${file}`);
+      return {
+        file,
+        // The folder goes too, unless the app keeps something in it.
+        remove: () =>
+          shell(`rm ${file} && (rmdir ${folder} 2> /dev/null || true)`),
+      };
     },
     log: () => adb(['logcat', '-d', '-t', '400']),
   };
@@ -119,10 +137,18 @@ function ios() {
 if (!['android', 'ios'].includes(platform) || !build)
   throw new Error('Expected android or ios, and the app.');
 
+/** Shows the result here and on the page of the run. */
+function show(summary) {
+  console.log(summary);
+  if (process.env.GITHUB_STEP_SUMMARY)
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+}
+
+const sources = new URL('../../apps/mobile-react-native/', import.meta.url);
 const phone = platform === 'android' ? android() : ios();
-const server = await startStandIn();
-let result;
-try {
+
+/** Runs the app once against the stand-in server and judges what happened. */
+async function check(server) {
   await phone.start();
   const waiting = new AbortController();
   const report = await Promise.race([
@@ -133,44 +159,53 @@ try {
 
   const { protectedTexts, controlText } = textsOf(server.log);
   // Both systems write their cache a little later than they answer. Once the
-  // control answer is on disk, the others would be there as well.
+  // control answer is on disk, the others would be there as well. A protected
+  // Android app never stores it, so there the search takes the whole minute.
   for (let left = 30; left > 0 && !report.problem && controlText; left -= 1) {
     if (phone.find(controlText).length > 0) break;
     await sleep(2000);
   }
   if (!report.problem) await sleep(5000);
   await phone.stop();
-  const found = Object.fromEntries(
-    [...protectedTexts, controlText]
-      .filter(Boolean)
-      .map((text) => [text, phone.find(text)])
-  );
-  console.log(JSON.stringify({ log: server.log, report, found }, null, 2));
-  result = judge({ log: server.log, report, found });
-} finally {
-  await server.stop();
+  const text = `planted-${randomBytes(12).toString('hex')}`;
+  const plant = phone.plant?.(text);
+  let planted;
+  let found;
+  try {
+    planted = plant && { file: plant.file, found: phone.find(text) };
+    found = Object.fromEntries(
+      [...protectedTexts, controlText]
+        .filter(Boolean)
+        .map((answer) => [answer, phone.find(answer)])
+    );
+  } finally {
+    plant?.remove();
+  }
+  const seen = { log: server.log, report, found, planted };
+  console.log(JSON.stringify(seen, null, 2));
+  return judge({ platform, ...seen });
 }
 
-const { problems, unproven } = result;
-const failed = problems.length + unproven.length > 0;
-const summary = [
-  `### Request check on ${platform}: ${failed ? 'failed' : 'passed'}`,
-  '',
-  ...problems.map((text) => `- Wrong: ${text}`),
-  ...unproven.map((text) => `- Proves nothing: ${text}`),
-  ...(failed
-    ? []
-    : [
-        '- Each account got its own answer from the server.',
-        '- No answer stayed on the phone, and the redirect was refused.',
-        '- The unprotected request got the other account’s answer, as expected.',
-      ]),
-  '',
-].join('\n');
-console.log(summary);
-if (process.env.GITHUB_STEP_SUMMARY)
-  appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
-if (failed) {
+let result;
+try {
+  const removed = removedProtection((file) =>
+    readFileSync(new URL(file, sources), 'utf8')
+  );
+  const server = await startStandIn();
+  try {
+    result = conclude({ platform, removed, judged: await check(server) });
+  } finally {
+    await server.stop();
+  }
+} catch (error) {
+  show(
+    `### Request check on ${platform}: did not finish\n\nIt proves nothing.\n`
+  );
+  throw error;
+}
+
+show(result.summary);
+if (result.failed) {
   try {
     console.log(phone.log().slice(-20_000));
   } catch {

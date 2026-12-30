@@ -34,10 +34,11 @@ export function boundedFetch(fetcher: Fetch): typeof fetch {
 export async function send(
   fetcher: Fetch,
   url: string,
-  init: RequestInit
+  init: RequestInit,
+  limitMs = TIMEOUT_MS
 ): Promise<RawResponse> {
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => abort.abort(), limitMs);
   const headers = new Headers(init.headers);
   headers.set('Cache-Control', 'no-cache, no-store');
   try {

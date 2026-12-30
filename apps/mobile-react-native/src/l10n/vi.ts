@@ -10,6 +10,7 @@ import { viClasses } from './vi/classes';
 import { viCms } from './vi/cms';
 import { viCommandPalette } from './vi/command-palette';
 import { viConnected } from './vi/connected';
+import { viConnectedHabits } from './vi/connected-habits';
 import { viCrm } from './vi/crm';
 import { viDashboard } from './vi/dashboard';
 import { viDocuments } from './vi/documents';
@@ -60,6 +61,7 @@ export const vi = {
   ...viCms,
   ...viCommandPalette,
   ...viConnected,
+  ...viConnectedHabits,
   ...viCrm,
   ...viDashboard,
   ...viDocuments,

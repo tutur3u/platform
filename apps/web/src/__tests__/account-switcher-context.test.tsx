@@ -37,6 +37,8 @@ const mocks = vi.hoisted(() => ({
   routerRefresh: vi.fn(),
   search: 'view=board' as string,
   saveCurrentWebAccountWithInternalApi: vi.fn(),
+  carrySessionEndNotice: vi.fn(),
+  showSessionEndNotice: vi.fn(),
   switchWebAccountWithInternalApi: vi.fn(),
   toastInfo: vi.fn(),
   updateCurrentWebAccountWithInternalApi: vi.fn(),
@@ -70,6 +72,11 @@ vi.mock('@/components/settings/account/remove-account-dialog', () => ({
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) =>
     mocks.text[key.replace(/^account_switcher\./, '')] ?? key,
+}));
+
+vi.mock('@tuturuuu/ui/custom/session-end-notice', () => ({
+  carrySessionEndNotice: mocks.carrySessionEndNotice,
+  showSessionEndNotice: mocks.showSessionEndNotice,
 }));
 
 vi.mock('@tuturuuu/ui/sonner', () => ({
@@ -410,6 +417,19 @@ describe('AccountSwitcherProvider', () => {
       }
     );
 
+    it('opens the next page although the notice never closes', async () => {
+      mocks.showSessionEndNotice.mockReturnValueOnce(new Promise(() => {}));
+      await logout({
+        success: true,
+        redirectTo: '/next',
+        revocationUnconfirmed: true,
+      });
+      expect(assign).toHaveBeenCalledExactlyOnceWith('/next');
+      expect(mocks.carrySessionEndNotice).toHaveBeenCalledWith(
+        'session_end_unconfirmed'
+      );
+    });
+
     it('loads the page again when no next page is named', async () => {
       await logout({ success: true });
       expect(reload).toHaveBeenCalledOnce();
@@ -631,5 +651,26 @@ describe('AccountSwitcherProvider', () => {
       expect(mocks.listWebAccountsWithInternalApi).toHaveBeenCalledTimes(1);
       expect(mocks.routerRefresh).not.toHaveBeenCalled();
     });
+  });
+
+  it('says so when the session of a removed account may still be open', async () => {
+    const { result } = renderHook(() => useAccountSwitcher(), {
+      wrapper: createWrapper(),
+    });
+    await waitFor(() => expect(result.current.isInitialized).toBe(true));
+    const answer = { accounts: [], activeAccountId: 'user-1', success: true };
+
+    mocks.removeWebAccountWithInternalApi.mockResolvedValue(answer);
+    await result.current.removeAccount('user-2');
+    expect(mocks.showSessionEndNotice).not.toHaveBeenCalled();
+
+    mocks.removeWebAccountWithInternalApi.mockResolvedValue({
+      ...answer,
+      revocationUnconfirmed: true,
+    });
+    await result.current.removeAccount('user-2');
+    expect(mocks.showSessionEndNotice).toHaveBeenCalledWith(
+      'session_end_unconfirmed'
+    );
   });
 });

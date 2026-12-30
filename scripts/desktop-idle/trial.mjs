@@ -1,6 +1,11 @@
 // One fresh hosted Mac per case, after desktop-stable/use.mjs check.
 // The workflow must always run address.mjs down and desktop-idle/remove.mjs.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
@@ -8,7 +13,9 @@ import {
   assertNoPrompt,
   isThere,
   newKeychain,
+  note,
   PATHS,
+  picture,
   run,
   Started,
   step,
@@ -22,10 +29,18 @@ import { assertSignatures, TEAM } from '../desktop-nightly/signature.mjs';
 import { asked, traced, up } from '../desktop-stable/address.mjs';
 import { olderFrom, PUBLIC, requestFrom } from '../desktop-stable/contract.mjs';
 import { OTHER_LIST } from '../desktop-stable/feed.mjs';
-import { appNow, need, openNew, TARGET } from '../desktop-stable/made-up.mjs';
+import {
+  appNow,
+  LUMEN_ITEM,
+  need,
+  NEWER,
+  openNew,
+  TARGET,
+} from '../desktop-stable/made-up.mjs';
 import { isInstallingIn } from '../desktop-stable/proof.mjs';
 import { assertProvenance } from '../desktop-stable/source-pin.mjs';
 import { pathsIn } from '../desktop-stable/transport.mjs';
+import { checkChat, findingsOf, LABELS } from './visibility.mjs';
 import { chatOf } from './chat.mjs';
 import {
   HOLD_MS,
@@ -43,7 +58,7 @@ const temp = env.RUNNER_TEMP;
 const paths = pathsIn(temp);
 const which = env.IDLE_CASE;
 const now = () => performance.now();
-const field = '^Ask a question$';
+const { field } = NEWER;
 const draft = 'Buy rice on Friday';
 const menu = [PRODUCT, 'Updates'];
 const item = (app, name) => app.asked('item', ...menu, name);
@@ -116,15 +131,51 @@ function armed(app) {
   );
 }
 
-function page(app) {
+const composerName = 'Ask a question';
+// Bound even an unresponsive accessibility request to the same five seconds.
+const composer = (app, expected) =>
+  app.askedWithin(5000, 'composer', '5', composerName, expected) === 'composer';
+
+let observations;
+async function page(app, preparing = false) {
   possible(app.hands('front'), 'The app lost focus');
-  possible(
-    app.hasOnly(
-      field,
-      '^(AI models and keys|Not Now|Start on this Mac|Sign in to continue)$'
-    ),
-    'Chat is obscured'
-  );
+  if (!env.SIGNING_RUN) {
+    possible(app.hasOnly(field, `^(${LABELS.join('|')})$`), 'Chat is obscured');
+    assertNoPrompt();
+    return;
+  }
+  try {
+    observations = await checkChat({
+      preparing,
+      previous: observations,
+      now,
+      sleep,
+      read: (timeout) =>
+        JSON.parse(
+          timeout === undefined
+            ? app.asked('chat', composerName, ...LABELS)
+            : app.askedWithin(timeout, 'chat', composerName, ...LABELS)
+        ),
+      log: (message, detail) => console.log(message, JSON.stringify(detail)),
+      picture: () => picture('chat-accessibility'),
+      probe: {
+        click: () => {
+          assertNoPrompt();
+          return app.hands('click', field);
+        },
+        focus: (expected) => composer(app, expected),
+        type: () => run(PATHS.hands, 'type', 'x'),
+        clear: () => run(PATHS.hands, 'key', '51'),
+      },
+    });
+    if (preparing)
+      console.log(
+        'Chat input verified',
+        JSON.stringify(findingsOf(observations))
+      );
+  } catch {
+    possible(false, 'Chat is obscured or the input proof is incomplete');
+  }
   assertNoPrompt();
 }
 
@@ -137,19 +188,20 @@ async function prepare(app) {
   original(app);
   need(item(app, 'On next quit') === 'marked', 'Unexpected starting choice');
   // Start on this Mac never opens a web app. Leave the initial Settings
-  // overlay before going directly to native Chat. No account or web login.
+  // overlay before going directly to the private chat. Go > Chat would open the
+  // team chat of the website, which needs an account.
   if (app.shows('^AI models and keys$', 0))
     possible(app.hands('press', '^Close$'), 'Cannot leave Settings');
   if (app.shows('^Version 1\\.1\\.99 is ready$', 1))
     possible(app.hands('press', '^Later$'), 'Cannot hide the notice');
-  possible(app.hands('menu', 'Go', 'Chat'), 'Cannot open native Chat');
+  possible(app.hands('menu', ...LUMEN_ITEM), 'Cannot open the private chat');
   possible(app.shows(field, 60), 'Missing composer');
-  page(app);
+  await page(app, true);
   return chatOf(app);
 }
 
 async function arm(app) {
-  page(app);
+  await page(app);
   possible(app.hands('click', field), 'Cannot focus Chat');
   // A real input in this view resets the same activity clock in every case.
   // AX menu actions alone are not guaranteed to count as keyboard activity.
@@ -161,6 +213,10 @@ async function arm(app) {
       'Draft not in the composer'
     );
   } else run(PATHS.hands, 'key', '124');
+  if (env.SIGNING_RUN && which === 'clean' && !composer(app, '')) {
+    console.log('Chat proof failed', 'clearing');
+    possible(false, 'Clean composer is not empty');
+  }
   const idle = idleSeconds();
   possible(idle >= 0 && idle < 10, 'Mac did not register the last input');
   possible(app.hands('menu', ...menu, 'When idle'), 'Cannot select When idle');
@@ -177,7 +233,7 @@ async function protect(app, chat, answer) {
   const sample = async () => {
     original(app);
     armed(app);
-    page(app);
+    await page(app);
     if (answer) await answer.check();
     else {
       need(app.hands('focus', '0', `^${draft}$`), 'Draft missing from Chat');
@@ -231,6 +287,7 @@ await stage('signed installation and local feed', async () => {
     assertProvenance(checked, env.RELEASE_SOURCE_SHA);
   }
   mkdirSync(PATHS.shown, { recursive: true });
+  note(`idle ${which}`);
   assertFresh(TARGET);
   possible(!isThere(PATHS.keychain), 'Existing test keychain');
   writeFileSync(join(PATHS.root, 'idle-owner'), env.GITHUB_RUN_ID, {
@@ -241,7 +298,7 @@ await stage('signed installation and local feed', async () => {
   await exact(from, 'inspected-release');
   await up(successor.version, paths.successor, from.list);
 });
-await stage('ready update and empty native Chat', async () => {
+await stage('ready update and empty private chat', async () => {
   app = await openNew();
   chat = await prepare(app);
 });
@@ -258,7 +315,10 @@ await stage('automatic idle update', async () => {
         app.hands('menu', ...menu, 'On next quit'),
         'Cannot leave idle mode'
       );
-      need(item(app, 'On next quit') === 'marked', 'Choice did not change');
+      need(
+        await until(5, () => item(app, 'On next quit') === 'marked'),
+        'Choice did not change'
+      );
       await answer.check();
       released = true;
       await answer.finish();
@@ -268,5 +328,10 @@ await stage('automatic idle update', async () => {
     if (answer && !released) await answer.release();
   }
 });
+if (env.SIGNING_RUN)
+  appendFileSync(
+    env.GITHUB_OUTPUT,
+    `${which}=${JSON.stringify(findingsOf(observations))}\n`
+  );
 console.log(`PASS idle ${which}`);
 process.exit(0);

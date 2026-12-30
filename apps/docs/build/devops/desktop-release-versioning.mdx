@@ -44,6 +44,11 @@ window and revoke it after the run. The workflow accepts first attempts only.
    package hashes, independent review, latest start and expiry.
    Dispatch `publish` with
    the signing run ID, claim and SHA-256 of those exact decision bytes.
+   Leave `checked_run` empty for a green signing run and omit it from the
+   decision. For a successful repeat, supply its run ID as a string in both
+   the dispatch and the decision. Keep the signing ID in `origin_run` and
+   `licence.run_id`. The receipt comes from the repeat and the release from
+   the signing run. Rollback accepts no repeat.
 3. Check the saved prepublication record, both fixed downloads and their hashes.
    The native list must be readable before the website marker
    advances. Confirm both language pages against the public marker.
@@ -190,8 +195,8 @@ built copy.
   start and stop the feed. The receipt requires these trials and the upgrade
   and rollback checks to pass.
 - An unreleased app leaves a job only encrypted. `check.agepub` is the public
-  half of the key in `desktop-stable-check`. No other channel shares it. Until
-  the deletion, people who are signed in to GitHub can load the encrypted files.
+  half of the key in `desktop-stable-check`. No other channel shares it. People
+  signed in to GitHub can download the encrypted files while GitHub retains them.
 - The same source is also signed as 1.1.99, build 10199. It shows that 1.1.0 can
   update itself. Every publishing step must call `assertPublishable` in
   `scripts/desktop-stable/contract.mjs`, which refuses that number.
@@ -237,33 +242,94 @@ Before the signing, a made-up text is locked to the same keys as the finished
 files, so a wrong key shows before an app is signed. The release is locked to two
 keys: `check.agepub`, whose private half only GitHub has, and `handover.agepub`,
 whose private half its keeper has. The successor is locked to the first one alone.
-The keeper opens the release only after a green receipt and a green deletion, and
-compares its two sums with the receipt first. The jobs for 1.0.0 and 1.0.3 print
+The signing run must have a successful deletion job. The keeper also
+requires a receipt from a successful signing run or a successful repeat.
+Compare both release sums with that receipt before opening the file.
+The jobs for 1.0.0 and 1.0.3 print
 the SHA-256 and size of the ZIP, the disk image, the checksum file and the signed
 engine, which an approval to publish names.
 
-The last job deletes the private files and is part of the proof. It checks the
+The last job of the signing workflow handles deletion. It checks the
 number of every upload, wants a complete list without them twice, and looks on
-the website for 1.1.99. With a receipt, the release and the receipt stay and 1.1.99
-goes. The receipt is worth nothing unless that job is green. If the job fails, run
-only the failed job again. That deletes the files, but publishing accepts only a
-first attempt with every job green.
+the website for 1.1.99. With a successful signing receipt, the release and
+the receipt stay and the successor goes. A failed deletion job blocks
+publication. With written authorization, rerun only that failed job to
+finish deletion. Only first attempts qualify for publication.
 
-When both parts were signed in time and only a check failed, the locked release and
-the locked 1.1.99 stay, so that the checks can be repeated without another signing.
-This includes a receipt job that fails by itself. The log and the summary of the
-signing jobs name the sums of the kept files. There is no run for that repetition
-yet, and publishing refuses files without a receipt. A cancelled run keeps nothing.
-Delete what was kept after at most two days, and at once when the app is at fault,
-the approval was taken back or a new signing is due. The person who started the
-run does this and confirms it:
+### Repeating the six update trials
+
+Use `desktop-stable-recheck.yaml` only for the approved signed pair. It has no
+build, signing, publication or artifact deletion step. The original run must
+have failed with both builds, both signatures, all approval jobs and deletion
+green. The receipt job must have failed. Each trial must have passed or failed. A
+cancelled trial counts as failed only if its final time check passed and
+every step passed or was skipped.
+
+1. Verify both artifact IDs against the signing run. Take the tar and sealed
+   SHA-256 for each part from the output of its signing job. The dispatch
+   gate pins the SHA-256 of compact JSON `[source_sha, signing, fixes]`.
+   In `signing`, keep the order `run`, `dispatch_sha`, `tools_sha`, `claim_id`,
+   `approval_id`, `files`. List `release` then `successor`, each with `id`,
+   `tar` and `sealed` as strings. Use the signing tools' patch hash and app
+   tree for `fixes`. A different patch cannot qualify.
+2. Prepare compact, single-line `RELEASE_RECHECK` in
+   `desktop-stable-approval` according to `scripts/desktop-stable/recheck.mjs`.
+   Include the fixed Chat rule, the failed trials, changed scripts, and all
+   earlier repeats in run-number order with their IDs and conclusions. Explain
+   the cause and name the last failed repeat in the reason. Obtain two
+   distinct approvals of the exact decision. Each review binds both commits
+   and `decision_sha256`, the SHA-256 of the same compact JSON with the
+   entire `reviews` field omitted. Use a new claim for each run.
+   Keep this text suitable for the public run log.
+3. Dispatch once by hand on protected main as the release owner. Supply
+   `expected_sha` with four green checks on main, `signing_run`, `claim_id`
+   and `approval_id` (SHA-256 of the exact text without a newline). The gate
+   runs from the dispatch commit. The approval needs 150 minutes remaining
+   before the trial cutoff. Trials end by 17:00 and the receipt
+   by 18:00 Vietnam time on 1 January 2027. An approval may shorten these
+   limits. Neither artifact expiry nor 48 hours after the later signing
+   completion may be exceeded.
+4. Check all six trials and the receipt on that one green repeat. Inspect
+   `checked_again` and `idle_findings` in its receipt. A label from another
+   page can remain accessible to assistive technology. A complete reading
+   must show Chat in front at the centre and corners of the label and the
+   field itself at its centre. A real click, focus, typing and clearing must
+   work before idle observation. Only during preparation, allow up to ten
+   seconds for the field to come to the front. Log each reading and elapsed
+   time. A visible match stops immediately. An uncertain match stops once
+   the field is in front. If time runs out, the result is NOT TESTED. An
+   incomplete reading decides nothing. It is read again for up to five
+   seconds, also while arming and during idle observation, and never extends
+   the ten seconds. Arming and idle observation repeat no other visibility
+   check. After each input in the field proof and the final
+   activity key in the clean case, check the focused field and its exact
+   value every 0.2 seconds for up to five seconds. The app must be in front.
+   A timeout stops the trial without repeating the input.
+   Review the locked pictures and any findings before publication. This
+   evidence does not establish what VoiceOver speaks.
+
+The repeat has read-only GitHub permissions. Before writing the receipt
+and after uploading it, the finish gate checks that the private successor
+cannot be downloaded from the website and neither public feed names it.
+Both locked files stay after every repeat, including a green one. A receipt
+uploaded before a failure or cancellation stays too. Publication requires
+the exact approved receipt SHA-256 and a successful repeat with precisely
+the expected jobs. The signing run still needs its own successful deletion job.
+
+GitHub expires the successor at 19:52 Vietnam time on 1 January 2027 and
+the release on 13 January 2027. Nobody may delete either file by hand
+without explicit written authorization. For authorized manual cleanup of
+a failed pair use the signing run ID below.
+Manual cleanup refuses active repeats, successful repeats and successful
+receipt jobs, even if a later job failed.
 
 ```bash
 GH_TOKEN=$(gh auth token) GITHUB_RUN_ID=<run> node scripts/desktop-stable/cleanup.mjs kept
 ```
 
-Publishing needs licence clearance and a separate decision.
-Coverage: the tests in `scripts/desktop-stable`.
+Publishing still requires licence clearance and a separate decision.
+See the regression tests in `scripts/desktop-stable`, `scripts/desktop-idle`
+and `scripts/desktop-publish`.
 
 ## Failed-draft recovery
 

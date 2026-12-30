@@ -22,7 +22,7 @@ import {
 } from './approval.mjs';
 import { github } from './github.mjs';
 import { cutoff, deadline } from './deadline.mjs';
-import { checkBuild, checkReceipt } from './proof.mjs';
+import { checkReceipt, readBuild } from './proof.mjs';
 import { pack, publicBytes, restore, snapshot } from './state.mjs';
 
 const env = process.env;
@@ -41,6 +41,7 @@ async function run() {
     mode: env.MODE,
     claim: env.CLAIM,
     run: env.ORIGIN_RUN,
+    checked_run: env.CHECKED_RUN,
   };
   const value = approval(env.DESKTOP_PUBLICATION, request);
   delete env.DESKTOP_PUBLICATION;
@@ -80,12 +81,13 @@ async function execute(
     });
     return guard(send, value.mode);
   }
+  const read = (path) => github(path, fetchInTime, token);
   if (step === 'admit') {
     assert.ok(Date.now() <= Date.parse(value.latest_start));
-    const origin = await github(path, fetchInTime, token);
-    active();
-    assert.equal(origin.repository.full_name, 'tutur3u/platform');
     if (value.mode === 'rollback') {
+      const origin = await read(path);
+      active();
+      assert.equal(origin.repository.full_name, 'tutur3u/platform');
       assert.equal(
         origin.path,
         '.github/workflows/desktop-stable-publish.yaml'
@@ -97,11 +99,7 @@ async function execute(
       return;
     }
 
-    checkBuild(
-      origin,
-      await github(path + '/jobs?per_page=100', fetchInTime, token),
-      value
-    );
+    await readBuild(value, read);
     assert.ok(Date.now() <= Date.parse(value.latest_start));
     return;
   }
@@ -119,7 +117,8 @@ async function execute(
   if (step === 'verify') {
     const sums = checkReceipt(
       await readFile(join(root, 'receipt', 'stable-receipt.json')),
-      value
+      value,
+      value.checked_run ? await readBuild(value, read) : undefined
     );
     const probe = await fetchInTime(PUBLIC.releases + 'native/releases.json', {
       method: 'OPTIONS',

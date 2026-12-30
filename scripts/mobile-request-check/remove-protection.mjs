@@ -14,6 +14,7 @@ export const PROTECTION = [
   ],
   ['src/data/request.ts', "redirect: 'error'", "redirect: 'follow'"],
   ['app.config.ts', "    './plugins/with-uncached-requests.js',\n", ''],
+  ['app.config.ts', "    './plugins/with-requests-sent-once.js',\n", ''],
 ];
 
 export function withoutProtection(file, source) {
@@ -27,6 +28,19 @@ export function withoutProtection(file, source) {
   return result;
 }
 
+/**
+ * What is missing from the sources that `read` returns: nothing, or all of it.
+ * A part of it would be a check that nobody described.
+ */
+export function removedProtection(read) {
+  const missing = PROTECTION.filter(
+    ([file, protection]) => !read(file).includes(protection)
+  );
+  if (missing.length > 0 && missing.length < PROTECTION.length)
+    throw new Error('Only a part of the protection is there');
+  return missing.map(([file, protection]) => `${file}: ${protection.trim()}`);
+}
+
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
@@ -35,5 +49,7 @@ if (
     throw new Error('This changes source files; it runs only on GitHub.');
   for (const file of new Set(PROTECTION.map(([name]) => name)))
     writeFileSync(file, withoutProtection(file, readFileSync(file, 'utf8')));
+  for (const line of removedProtection((file) => readFileSync(file, 'utf8')))
+    console.log(`Removed: ${line}`);
   console.log('The protection is removed. This run must fail.');
 }

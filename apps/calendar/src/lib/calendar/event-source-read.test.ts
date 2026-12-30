@@ -88,7 +88,12 @@ function fixture(errorTable?: string) {
         order: vi.fn(),
         in: vi.fn(),
         limit: vi.fn(),
-        single: async () => ({ data: event, error: null }),
+        maybeSingle: async () => ({ data: event, error: null }),
+        // A personal workspace shows every event it has.
+        single: async () => ({
+          data: table === 'workspaces' ? { personal: true } : event,
+          error: null,
+        }),
       }
     );
     for (const key of [
