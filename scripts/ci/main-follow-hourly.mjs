@@ -184,9 +184,12 @@ export async function verifyMigrations(
       .filter(Boolean);
   const paths = changed();
   if (paths.length) {
-    // Only new files can simply be waiting for their production run. An edited
-    // or removed migration needs a person.
-    if (changed('--diff-filter=a').length)
+    // Production can be ahead of the newest green commit while the checks of
+    // its own commit still run. That difference ends once they are green.
+    const ahead = git(['merge-base', base, sha]).trim() === sha;
+    // Otherwise only new files can simply be waiting for their production run.
+    // An edited or removed migration needs a person.
+    if (!ahead && changed('--diff-filter=a').length)
       throw new Error('Held: migration difference ' + JSON.stringify(paths));
     let late = false;
     const waiting = paths.map((path) => {
@@ -195,9 +198,9 @@ export async function verifyMigrations(
         'log',
         '-1',
         '--format=%ct',
-        '--diff-filter=A',
+        ...(ahead ? [] : ['--diff-filter=A']),
         '--no-renames',
-        `${base}..${sha}`,
+        ahead ? `${sha}..${base}` : `${base}..${sha}`,
         '--',
         path,
       ]).trim();
@@ -206,7 +209,10 @@ export async function verifyMigrations(
         : null;
       if (hours === null || hours >= MIGRATION_WAIT_HOURS) late = true;
       const age =
-        hours === null ? 'age unreadable' : `on main for ${Math.floor(hours)} h`;
+        hours === null
+          ? 'age unreadable'
+          : `on main for ${Math.floor(hours)} h`;
+      if (ahead) return `${file} (${age})`;
       const holder = Object.hasOwn(holders, file)
         ? 'held by ' + holders[file]
         : 'no holder recorded';
@@ -214,7 +220,10 @@ export async function verifyMigrations(
     });
     throw Object.assign(
       new Error(
-        `Held: migration difference, not in production: ${waiting.join('; ')}` +
+        (ahead
+          ? `Held: migration difference, production is ahead of the newest green commit ${sha}: `
+          : 'Held: migration difference, not in production: ') +
+          waiting.join('; ') +
           (late
             ? `. The limit is ${MIGRATION_WAIT_HOURS} hours; see "Clear a waiting migration" in main-follow-rollout.mdx`
             : '')

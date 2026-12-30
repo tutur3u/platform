@@ -27,7 +27,7 @@ const history = (conclusion, busy, file) => (url) => {
     : busy &&
         url.includes('status=' + busy) &&
         (!file || url.includes('/' + file + '/'))
-      ? [{ id: 18, created_at: new Date().toISOString() }]
+      ? [{ id: 18, run_started_at: new Date().toISOString() }]
       : [];
   return { workflow_runs: runs, total_count: runs.length };
 };
@@ -88,7 +88,9 @@ test('a run that never ends fails the start instead of waiting forever', () => {
   const start = (...hours) => {
     const workflow_runs = hours.map((h, index) => ({
       id: 20 + index,
-      created_at: h && new Date(now - h * 3_600_000).toISOString(),
+      // A rerun keeps the time of the first attempt here.
+      created_at: '2020-01-01T00:00:00Z',
+      run_started_at: h && new Date(now - h * 3_600_000).toISOString(),
     }));
     const idle = history('success');
     return interlock(
@@ -116,8 +118,10 @@ test('a stuck run is found behind another active workflow', () => {
     const old = url.includes('supabase-production');
     const busy = old || url.includes('serving-workers');
     if (!busy || !url.includes('status=queued')) return history('success')(url);
-    const created_at = old ? '2020-01-01T00:00:00Z' : new Date().toISOString();
-    return { workflow_runs: [{ id: 30, created_at }], total_count: 1 };
+    const run_started_at = old
+      ? '2020-01-01T00:00:00Z'
+      : new Date().toISOString();
+    return { workflow_runs: [{ id: 30, run_started_at }], total_count: 1 };
   };
   assert.throws(() => interlock(env, read), /hours: supabase-production/u);
 });

@@ -162,6 +162,7 @@ test('only new migration files count as waiting for production', async () => {
   const now = Date.parse('2026-12-31T12:00:00Z');
   const hoursAgo = (hours) => String(now / 1000 - hours * 3600);
   const tree = (all, notAdded, log) => (args) => {
+    if (args[0] === 'merge-base') return base + '\n';
     if (args[0] === 'log') {
       assert.ok(args.includes(base + '..' + sha));
       return typeof log === 'string' ? log : log[args.at(-1)];
@@ -198,6 +199,44 @@ test('only new migration files count as waiting for production', async () => {
     two.message,
     /: new\.sql \(on main for 3 h, held by Database owner\); other\.sql \(on main for 30 h, no holder recorded\)\. The limit/u
   );
+});
+
+test('production ahead of the newest green commit waits, but not forever', async () => {
+  const now = Date.parse('2026-12-31T12:00:00Z');
+  const check = (hours, mergeBase = sha) =>
+    verifyMigrations(
+      sha,
+      (args) => {
+        if (args[0] === 'merge-base') {
+          assert.deepEqual(args.slice(1), [base, sha]);
+          return mergeBase + '\n';
+        }
+        if (args[0] === 'log') {
+          assert.ok(args.includes(sha + '..' + base));
+          assert.ok(!args.includes('--diff-filter=A'));
+          return String(now / 1000 - hours * 3600);
+        }
+        // From production to the green commit the new file looks removed.
+        return 'm/new.sql\0';
+      },
+      async () => base,
+      now
+    ).then(
+      () => assert.fail('must hold'),
+      (error) => error
+    );
+  const early = await check(23);
+  assert.equal(early.pendingMigrations, true);
+  assert.match(
+    early.message,
+    /production is ahead of the newest green commit a{40}: new\.sql \(on main for 23 h\)$/u
+  );
+  const late = await check(24);
+  assert.equal(late.pendingMigrations, false);
+  assert.match(late.message, /The limit is 24 hours/u);
+  // On split histories a missing file is a removed migration.
+  const split = await check(1, 'c'.repeat(40));
+  assert.equal(split.pendingMigrations, undefined);
 });
 
 test('the app that is furthest behind goes first and a held failure goes last', () => {

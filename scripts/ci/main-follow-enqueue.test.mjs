@@ -501,7 +501,13 @@ test('hourly release resumes only for the acknowledged failure after reconciliat
 test('a new migration that waits for production ends the run quietly, except in a recovery', async () => {
   const logs = [];
   const posts = [];
-  const run = ({ recovery = '', edited = false, hours = 1 }) =>
+  const run = ({
+    recovery = '',
+    edited = false,
+    hours = 1,
+    ahead = false,
+    checks = () => ({ workflow_runs: [makeRun(SHA_C)] }),
+  }) =>
     runPlanAndEnqueue({
       train: { app: 'roadmap' },
       env: {
@@ -512,13 +518,14 @@ test('a new migration that waits for production ends the run quietly, except in 
         ACTIONS_ID_TOKEN_REQUEST_URL: 'https://oidc.test/token',
         ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'test',
       },
-      migrationMarker: async () => SHA_A,
+      migrationMarker: async () => (ahead ? SHA_B : SHA_A),
       gh: ([, url]) =>
-        url.includes('/jobs')
-          ? { jobs: greenJobs() }
-          : { workflow_runs: [makeRun(SHA_C)] },
+        url.includes('/jobs') ? { jobs: greenJobs() } : checks(),
       git: (args) => {
-        if (args[0] === 'merge-base') return args[1];
+        // Only the migration check asks with the production commit first and
+        // the green commit second; trainCandidates expects the live commit.
+        if (args[0] === 'merge-base')
+          return ahead && args[1] === SHA_B ? args[2] : args[1];
         if (args[0] === 'show') return '{}';
         if (args[0] === 'log')
           return String(Math.floor(Date.now() / 1000) - hours * 3600);
@@ -550,8 +557,37 @@ test('a new migration that waits for production ends the run quietly, except in 
   assert.match(logs.at(-1), /^::warning::Nothing released.*one\.sql/u);
   await assert.rejects(run({ recovery: '17' }), /migration difference/u);
   await assert.rejects(run({ edited: true }), /migration difference/u);
-  await assert.rejects(run({ hours: 25 }), /one\.sql \(on main for 25 h.*limit is 24 hours/u);
+  await assert.rejects(
+    run({ hours: 25 }),
+    /one\.sql \(on main for 25 h.*limit is 24 hours/u
+  );
+
+  // Production already has a migration whose commit is not green yet.
+  const early = await run({ ahead: true, edited: true });
+  assert.deepEqual([early.status, early.hasWork], ['ok', false]);
+  assert.match(
+    logs.at(-1),
+    /^::warning::Nothing released.*production is ahead/u
+  );
+  await assert.rejects(
+    run({ ahead: true, edited: true, recovery: '17' }),
+    /production is ahead/u
+  );
   assert.deepEqual(posts, []);
+
+  // Without a green commit nothing can go out, so the run must not be green.
+  const none = [
+    () => ({ workflow_runs: [makeRun(SHA_C, { conclusion: 'failure' })] }),
+    () => {
+      throw new Error('unreadable checks');
+    },
+  ];
+  for (const checks of none)
+    await assert.rejects(run({ checks }), /No green commit among the last 30/u);
+  assert.deepEqual(
+    posts.map((path) => path.split('/').at(-1)),
+    ['enqueue', 'enqueue']
+  );
 });
 
 test('the hour after a quiet second check continues with the queued app or names why it cannot', async () => {

@@ -705,7 +705,10 @@ export async function runPlanAndEnqueue({
     await coordCall(fetchImpl, origin, token, '/enqueue', {
       noGreenSha: true,
     });
-    log('No green main SHA found within bounded look-back window.');
+    // Nothing can be released, and unreadable checks look the same from here.
+    throw new Error(
+      `No green commit among the last ${LOOKBACK_LIMIT} on main, or its checks are unreadable`
+    );
   }
 
   // 5. Re-read state (0 budget charge) to decide whether Job 2 has ready work.

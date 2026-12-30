@@ -191,30 +191,38 @@ fails the driver even if the coordinator later clears its timeout state.
 While an app publisher, the website release or the production database run is
 queued or active, the driver releases nothing and ends successfully with a
 warning. The same applies when main has new migration files that production does
-not have yet. The next hour tries again. An edited or removed migration, an
+not have yet, and when production already has a migration whose commit on main is
+not green yet. The next hour tries again. An edited or removed migration, an
 unreadable check and a recovery during active work still fail.
 
 The driver does not wait forever. It fails when one of these runs is active for
-four hours, or when a new migration is on main for 24 hours without its
-production run. The hourly releases then stay stopped until a person has
-resolved the cause and started a recovery.
+four hours, or when production and the newest green commit still differ in a
+migration that has been on main for 24 hours. It also fails when none of the
+last 30 commits on main is green or their checks are unreadable. The hourly
+releases then stay stopped until a person has resolved the cause and started a
+recovery.
 
 ### Clear a waiting migration
 
-The message names every migration that production does not have, how long it has
-been on main and who holds it. The names come from `HELD_MIGRATIONS` in
-`scripts/ci/main-follow-hourly.mjs`. Add an entry in the pull request that lands
-a migration on hold, and remove it once the migration is applied. An entry only
-names the holder. It does not extend the 24 hours.
+The message names every migration that differs and how long it has been on main.
+When it says that production is ahead of the newest green commit, the migration
+is already applied: get a commit on main green and continue with step 3.
+
+Otherwise it also names who holds the migration. The names come from
+`HELD_MIGRATIONS` in `scripts/ci/main-follow-hourly.mjs`. Add an entry in the
+pull request that lands a migration on hold, and remove it once the migration is
+applied. An entry only names the holder. It does not extend the 24 hours.
 
 1. Ask the holder whether the migration can go to production now. Without a
    recorded holder, ask the author of the pull request that added it.
 2. When it can, get approval and start `supabase-production.yaml` by hand. Wait
    until that run is green.
-3. Reconcile the failed driver run. Then start `main-follow-driver.yaml` by hand
-   for one app, with the failed run's ID in `recover_run` and a short
-   explanation in `recover_reason`. Once it is green, the hourly releases
-   continue.
+3. Wait until the commit that added the migration, or a later one, is green on
+   main. The hourly run waits for this too.
+4. Reconcile the failed driver run. Then start `main-follow-driver.yaml` by hand
+   for one app. Choose an app that is behind main and not held. Put the failed
+   run's ID in `recover_run` and a short explanation in `recover_reason`. Once
+   it is green, the hourly releases continue.
 
 If the migration has to wait longer, the hourly releases stay stopped. Do not
 start a recovery: it fails while the migration is missing. An urgent app can

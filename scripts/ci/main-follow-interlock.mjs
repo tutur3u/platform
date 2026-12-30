@@ -86,7 +86,7 @@ export function interlock(env, read = request, now = Date.now()) {
       for (const active of runs(file, 'status=' + status + event, 100)) {
         const name = `${file} ${Number(active.id)}`;
         assert.ok(!mustFail, 'Publisher active: ' + name);
-        const started = Date.parse(active.created_at);
+        const started = Date.parse(active.run_started_at);
         assert.ok(Number.isFinite(started), 'Unreadable start of ' + name);
         assert.ok(
           now - started < STUCK_AFTER_HOURS * 3_600_000,
@@ -99,7 +99,10 @@ export function interlock(env, read = request, now = Date.now()) {
   return busy;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
   const busy = interlock(process.env);
   if (busy)
     console.log(`::warning::Nothing released in this run: ${busy} is active.`);
