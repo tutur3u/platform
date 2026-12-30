@@ -121,6 +121,19 @@ const appleCodes = new Set([
   'SERVICE_UNAVAILABLE',
 ]);
 
+/**
+ * The token's one allowed request. Apple rejects a request that no scope entry
+ * matches; an entry can include the query string, where `limit` is ignored.
+ */
+function requestScope(address) {
+  const { pathname, searchParams } = new URL(address);
+  const query = [...searchParams]
+    .filter(([name]) => name !== 'limit')
+    .map(([name, value]) => `${name}=${value}`)
+    .join('&');
+  return `GET ${pathname}${query && `?${query}`}`;
+}
+
 async function appleFailure(response) {
   const { status } = response;
   const stage = 'Apple response';
@@ -159,7 +172,7 @@ export async function runReview(env, request, log, signer = sign) {
         iat: now - 10,
         exp: now + 120,
         aud: 'appstoreconnect-v1',
-        scope: [`GET ${new URL(url).pathname}`],
+        scope: [requestScope(url)],
       });
       const data = `${header}.${claims}`;
       const signature = signer('sha256', Buffer.from(data), {
