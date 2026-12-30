@@ -23,21 +23,13 @@ const REPO_ROOT = path.resolve(
 );
 
 const EXEMPTED_APPS = Object.freeze([
-  'calendar',
-  'drive',
-  'finance',
-  'cms',
-  'docs-app',
   'pay',
-  'rewise',
-  'sheets',
-  'shortener',
-  'slides',
-  'storefront',
+  'tasks',
+  'mastermind',
   'git',
-  'forms',
-  'workspace',
-  'nova',
+  'coordination',
+  'cron-control',
+  'devbox-control',
 ]);
 
 const SHA1 = 'a'.repeat(40);
@@ -106,7 +98,7 @@ test('Exemption hold: plan/enqueue skips all exempted apps even when dirty=true 
   }
   assert.equal(plan.includes('roadmap'), true);
 
-  // End-to-end runPlanAndEnqueue must never enqueue any exempted app (including calendar & git)
+  // End-to-end runPlanAndEnqueue must never enqueue any exempted app
   const enqueueLogs = [];
   let enqueuedPayload = null;
   await runPlanAndEnqueue({
@@ -137,14 +129,14 @@ test('Exemption hold: plan/enqueue skips all exempted apps even when dirty=true 
               })
             ),
             {
-              app: 'calendar',
+              app: 'pay',
               liveSha: SHA1,
               dirty: true,
               inFlight: null,
               queued: null,
             },
             {
-              app: 'drive',
+              app: 'mastermind',
               liveSha: SHA1,
               dirty: true,
               inFlight: null,
@@ -218,7 +210,7 @@ test('Exemption hold: plan/enqueue skips all exempted apps even when dirty=true 
 
   const enqueuedApps = (enqueuedPayload?.items ?? []).map((i) => i.app);
   assert.deepEqual(enqueuedApps, ['roadmap']);
-  for (const app of ['calendar', 'drive', 'git']) {
+  for (const app of ['pay', 'mastermind', 'git']) {
     assert.ok(
       enqueueLogs.some(
         (line) =>
@@ -608,12 +600,12 @@ test('L-A: malformed policy/hold results and smuggled fields fail closed across 
 
   // Smuggled non-string app variants never pass dispatch-time re-read
   for (const raw of [
-    { ...claim('calendar'), app: ['calendar'] },
-    { ...claim('calendar'), app: { toString: () => 'calendar' } },
+    { ...claim('pay'), app: ['pay'] },
+    { ...claim('pay'), app: { toString: () => 'pay' } },
     {
-      ...claim('calendar'),
+      ...claim('pay'),
       workflow: 'tasks-cloudflare.yaml',
-      inputs: { app: 'calendar' },
+      inputs: { app: 'pay' },
     },
   ]) {
     const tagged = [];

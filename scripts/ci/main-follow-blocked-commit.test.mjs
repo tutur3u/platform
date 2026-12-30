@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { productionPublicationExemptions } from '../../tuturuuu.ci.ts';
 import { ENROLLED } from './main-follow-hourly.mjs';
 
 const MAIN = 'c'.repeat(40);
@@ -18,8 +19,8 @@ const probe = workflow
   .slice(workflow.indexOf('  check-due:'))
   .match(/<<'NODE'\n([\s\S]*?)\n\s*NODE\n/u)[1];
 
-// Answers the two reads and refuses everything else, so a run that goes on
-// past the coordinator state fails with another message.
+// Answers the first reads, has no live version of any app and refuses every
+// write, so the messages show which apps the run asked for.
 const network = `data:text/javascript,${encodeURIComponent(`
   globalThis.fetch = async (url, init = {}) => {
     const { hostname, pathname } = new URL(url);
@@ -27,6 +28,7 @@ const network = `data:text/javascript,${encodeURIComponent(`
     if (hostname === 'oidc.test') return Response.json({ value: 'token' });
     if (pathname === '/v1/main-follow/state')
       return new Response(process.env.TEST_STATE);
+    if (pathname.includes('/live/')) return new Response('{}', { status: 404 });
     throw new Error('READ ' + pathname);
   };
 `)}`;
@@ -83,22 +85,32 @@ function run(args, apps, input) {
   }
 }
 
-test('a blocked commit of any app fails the hourly run before it releases anything', () => {
+test('a blocked commit pauses its own app and names it, and the others go on', () => {
   const script = fileURLToPath(
     new URL('./main-follow-enqueue.mjs', import.meta.url)
   );
   for (const blocked of ENROLLED) {
-    for (const held of [false, true]) {
+    for (const held of blocked === 'roadmap' ? [false, true] : [false]) {
       const apps = ENROLLED.map((app) =>
         row(app, app === blocked ? { exhaustedSha: BLOCKED, held } : {})
       );
-      const { status, stdout, stderr, output } = run([script], apps);
-      assert.equal(status, 1, blocked + stderr);
+      const { stdout, stderr, output } = run([script], apps);
       assert.ok(
         stdout.includes(
-          `Reconcile exhausted publisher before release: ${blocked} ${BLOCKED}`
+          `${blocked} is paused. Reconcile exhausted publisher before release: ${blocked} ${BLOCKED}`
         ),
-        stdout
+        stdout + stderr
+      );
+      const asked = [
+        ...stdout.matchAll(/Coordinator unavailable for ([a-z-]+)/gu),
+      ].map(([, app]) => app);
+      assert.deepEqual(
+        asked.sort(),
+        ENROLLED.filter(
+          (app) =>
+            app !== blocked &&
+            !Object.hasOwn(productionPublicationExemptions, app)
+        ).sort()
       );
       assert.doesNotMatch(stdout + stderr, /WRITE|READ/u);
       assert.equal(output, '');

@@ -369,32 +369,30 @@ test('hourly release resumes only for the acknowledged failure after reconciliat
     };
     assert.equal((await run(key, { inFlight })).hasWork, false);
   }
-  await assert.rejects(run(key, { queued: { sha: SHA_B } }), /queue/u);
-  await assert.rejects(
-    run(key, {
-      queued: {
-        sha: SHA_B,
-        lastError: 'CONFIRM_WINDOW_EXPIRED',
-        attempts: 4,
-        enqueuedAt: 1,
-      },
-    }),
-    /Resolve failed release/u
-  );
-  await assert.rejects(
-    run(key, {
-      lastOutcome: { outcome: 'failed', sha: SHA_B, finishedAt: 42 },
-    }),
-    /Resolve failed release/u
-  );
   const timeout = {
     inFlight: null,
     queued: null,
     exhaustedSha: SHA_B,
     lastOutcome: { outcome: 'succeeded', sha: SHA_A },
   };
-  await assert.rejects(run(key, timeout), /exhausted publisher/u);
-  assert.equal(state.queued, undefined);
+  // What another app left behind pauses that app only.
+  for (const other of [
+    { queued: { sha: SHA_B } },
+    {
+      queued: {
+        sha: SHA_B,
+        lastError: 'CONFIRM_WINDOW_EXPIRED',
+        attempts: 4,
+        enqueuedAt: 1,
+      },
+    },
+    { lastOutcome: { outcome: 'failed', sha: SHA_B, finishedAt: 42 } },
+    timeout,
+  ]) {
+    assert.equal((await run(key, other)).hasWork, true);
+    assert.equal(state.queued.sha, SHA_C);
+    delete state.queued;
+  }
   await assert.rejects(run(key, {}, 'last'), /unreadable/u);
   assert.equal(
     (await run(key, { ...timeout, exhaustedSha: null })).hasWork,
@@ -581,7 +579,8 @@ test('a new migration that waits for production ends the run quietly, except in 
 
   const quiet = await run({});
   assert.deepEqual([quiet.status, quiet.hasWork], ['ok', false]);
-  assert.match(logs.at(-1), /^::warning::Nothing released.*one\.sql/u);
+  assert.match(logs.at(-2), /^::warning::Commit c{40} waits\. .*one\.sql/u);
+  assert.match(logs.at(-1), /^::warning::Nothing released/u);
   await assert.rejects(run({ recovery: '17' }), /migration difference/u);
   await assert.rejects(run({ edited: true }), /migration difference/u);
   await assert.rejects(
@@ -592,10 +591,7 @@ test('a new migration that waits for production ends the run quietly, except in 
   // Production already has a migration whose commit is not green yet.
   const early = await run({ ahead: true, edited: true });
   assert.deepEqual([early.status, early.hasWork], ['ok', false]);
-  assert.match(
-    logs.at(-1),
-    /^::warning::Nothing released.*production is ahead/u
-  );
+  assert.match(logs.at(-2), /^::warning::.*production is ahead/u);
   await assert.rejects(
     run({ ahead: true, edited: true, recovery: '17' }),
     /production is ahead/u
@@ -678,7 +674,7 @@ test('reads are repeated after no answer or a server error, writes never', async
     assert.equal((await send([answer, 200], { method: 'POST' }))[1], 1);
 });
 
-test('the hour after a quiet second check continues with the queued app or names why it cannot', async () => {
+test('a queued commit goes out next, and never keeps another app waiting', async () => {
   const run = ({
     queuedApp = 'roadmap',
     row = {},
@@ -690,6 +686,9 @@ test('the hour after a quiet second check continues with the queued app or names
     recover,
     app = recover ? 'roadmap' : '',
     resolved,
+    limit = null,
+    newer = false,
+    logs = [],
   }) => {
     const queued = { sha: SHA_B, attempts: 0, infraRetries: 0 };
     const apps = ['roadmap', 'teach', 'admin'].map((app) => ({
@@ -698,7 +697,7 @@ test('the hour after a quiet second check continues with the queued app or names
       ...(app === queuedApp ? { queued, ...row } : {}),
     }));
     return runPlanAndEnqueue({
-      train: { app },
+      train: { app, limit },
       env: {
         GITHUB_EVENT_NAME: recover ? 'workflow_dispatch' : 'schedule',
         RECOVER_RUN: recover,
@@ -728,8 +727,13 @@ test('the hour after a quiet second check continues with the queued app or names
           : { workflow_runs: [makeRun(SHA_C)] };
       },
       git: (args) => {
-        if (args[0] === 'merge-base') return args[1];
+        // With `newer` the queued commit is not part of the commit to release.
+        if (args[0] === 'merge-base')
+          return (newer || args[2] === SHA_A) && args[1] === SHA_B
+            ? SHA_A
+            : args[1];
         if (args[0] === 'show') return '{}';
+        if (args.includes('--count')) return '1';
         if (args[0] !== 'diff') return SHA_C;
         return args.includes('--') ? '' : changed;
       },
@@ -758,23 +762,44 @@ test('the hour after a quiet second check continues with the queued app or names
           readyCount: 1,
         });
       },
-      log: () => {},
+      log: (line) => logs.push(line),
     });
   };
 
   assert.equal((await run({})).hasWork, true);
-  await assert.rejects(
-    run({ policy: { held: true, reason: 'owner reads first' } }),
-    /Queued app roadmap cannot be released: owner reads first/u
-  );
-  await assert.rejects(run({ stopped: true }), /Queued app roadmap .*stopped/u);
-  await assert.rejects(
-    run({ changed: 'apps/teach/a.ts' }),
-    /Queued app roadmap/u
-  );
-  await assert.rejects(run({ queuedApp: 'admin' }), /Resolve existing queue/u);
+  // An app that cannot go keeps its queued commit and fails nothing.
+  for (const cannot of [
+    { policy: { held: true, reason: 'owner reads first' } },
+    { stopped: true },
+  ])
+    assert.equal((await run(cannot)).hasWork, false);
+  assert.equal((await run({ queuedApp: 'admin' })).hasWork, true);
 
-  // A held app keeps its queued commit, and the next app goes on.
+  // A limit set after an app was queued with a newer commit keeps that app out.
+  const limit = { sha: SHA_B, apps: [] };
+  const logs = [];
+  let later;
+  const stuck = await run({
+    limit,
+    logs,
+    changed: 'apps/teach/a.ts',
+    released: 'teach',
+    newer: true,
+    onEnqueue: (apps) => {
+      later = apps;
+    },
+  });
+  assert.equal(stuck.hasWork, true);
+  assert.equal(later.find(({ app }) => app === 'roadmap').queued.sha, SHA_B);
+  assert.ok(logs.some((line) => /^::warning::roadmap waits: /u.test(line)));
+
+  // Without a green commit before the limit the run ends quietly and says why.
+  const reason = /No green commit before MAIN_FOLLOW_LIMIT .* roadmap/u;
+  assert.equal((await run({ limit, logs })).hasWork, false);
+  assert.match(logs.at(-1), reason);
+  await assert.rejects(run({ limit, recover: '42' }), reason);
+
+  // The next app goes on, whether the queued app is held or has nothing new.
   let after;
   const others = {
     changed: 'apps/teach/a.ts',
@@ -783,9 +808,13 @@ test('the hour after a quiet second check continues with the queued app or names
       after = apps;
     },
   };
-  for (const queuedApp of ['roadmap', 'admin']) {
+  for (const [queuedApp, held] of [
+    ['roadmap', true],
+    ['admin', true],
+    ['roadmap', false],
+  ]) {
     after = undefined;
-    const result = await run({ ...others, queuedApp, row: { held: true } });
+    const result = await run({ ...others, queuedApp, row: { held } });
     assert.equal(result.hasWork, true, queuedApp);
     const rows = new Map(after.map((row) => [row.app, row]));
     assert.equal(rows.get(queuedApp).queued.sha, SHA_B);
@@ -798,8 +827,8 @@ test('the hour after a quiet second check continues with the queued app or names
     run({ recover: '42', row: { held: true } }),
     /Release the hold on roadmap/u
   );
-  // The failure of a held app is settled by its exact keys, with the recovery
-  // started for another app. The hold and the queued commit stay.
+  // The failure of a held app stops no other app. The hold and the queued
+  // commit stay, with or without its acknowledgment.
   const keys = [`roadmap:${SHA_B}:failed:42`, `roadmap:${SHA_B}:retry:7:0`];
   const settle = (resolved) =>
     run({
@@ -819,13 +848,13 @@ test('the hour after a quiet second check continues with the queued app or names
         },
       },
     });
-  for (const partial of [undefined, ...keys])
-    await assert.rejects(settle(partial), /Resolve failed release roadmap/u);
-  after = undefined;
-  assert.equal((await settle(keys.join(','))).hasWork, true);
-  const roadmap = after.find((row) => row.app === 'roadmap');
-  assert.equal(roadmap.held, true);
-  assert.equal(roadmap.queued.sha, SHA_B);
+  for (const resolved of [undefined, keys[0], keys.join(',')]) {
+    after = undefined;
+    assert.equal((await settle(resolved)).hasWork, true);
+    const roadmap = after.find((row) => row.app === 'roadmap');
+    assert.equal(roadmap.held, true);
+    assert.equal(roadmap.queued.sha, SHA_B);
+  }
   // A hold set while the run is on also stops the app it had just queued.
   assert.equal(
     (
