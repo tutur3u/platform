@@ -263,6 +263,9 @@ test('changes and archives a habit', async () => {
   expect(await screen.findByText('0 of 1,500 ml today')).toBeTruthy();
 
   await fireEvent.press(screen.getByTestId('habit-detail-archive'));
+  expect(
+    screen.getByText(/for everyone in this workspace.*can't be undone/)
+  ).toBeTruthy();
   await fireEvent.press(
     within(screen.getByTestId('habit-detail-archive-dialog')).getByText(
       en.habitsArchiveTrackerAction
