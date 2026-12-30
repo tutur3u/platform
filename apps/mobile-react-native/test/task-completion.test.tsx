@@ -172,7 +172,7 @@ describe('done and not done', () => {
 
   test('uses the closed list where the board has no done list', async () => {
     const server = new TasksServer();
-    server.add('t-1', { list_id: 'l-team' });
+    server.add('t-1', { ws: 'team', list_id: 'l-team' });
     await open(server);
     await check();
     await waitFor(() =>
