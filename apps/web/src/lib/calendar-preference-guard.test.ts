@@ -133,4 +133,27 @@ describe('Web preference guard registration', () => {
     ).toBe(denied);
     expect(staffOverride).not.toHaveBeenCalled();
   });
+  it('gives the desktop check a limit of its own, for GET only', () => {
+    const path = '/native-integrity/desktop-check';
+    const options = calendarPreferenceGuardOptions(request(path));
+    expect(options.prefixBase).toBe('proxy:web:desktop-check');
+    expect(options.routePolicies).toHaveLength(1);
+    expect(options.routePolicies?.[0]?.key).toBe('desktop-check');
+    expect(options.routePolicies?.[0]?.rateLimits).toEqual({
+      get: [
+        { window: 'minute', duration: '1 m', limit: 60 },
+        { window: 'hour', duration: '1 h', limit: 240 },
+        { window: 'day', duration: '1 d', limit: 1200 },
+      ],
+      mutate: [],
+    });
+    for (const other of [
+      request(path, 'POST'),
+      request(`${path}/extra`),
+      request(`${path}/status`),
+    ])
+      expect(calendarPreferenceGuardOptions(other)).toEqual({
+        prefixBase: 'proxy:web:api',
+      });
+  });
 });

@@ -108,3 +108,25 @@ it('returns bridge IP and rate-limit rejection without staff/debug continuation'
   expect(mocks.auth).not.toHaveBeenCalled();
   expect(mocks.locale).not.toHaveBeenCalled();
 });
+
+it('guards the desktop check before workspace lookup', async () => {
+  const path = '/native-integrity/desktop-check?lang=en';
+  const incoming = () =>
+    new NextRequest('https://tuturuuu.com' + path, {
+      headers: { 'user-agent': 'Mozilla/5.0' },
+    });
+  const response = await proxy(incoming());
+  expect(response.headers.get('x-middleware-next')).toBe('1');
+  expect(mocks.guard).toHaveBeenCalledWith(
+    expect.any(NextRequest),
+    expect.objectContaining({
+      prefixBase: 'proxy:web:desktop-check',
+      useVerifiedBearerActor: true,
+    })
+  );
+  const denied = NextResponse.json({}, { status: 429 });
+  mocks.guard.mockResolvedValue(denied);
+  expect(await proxy(incoming())).toBe(denied);
+  expect(mocks.auth).not.toHaveBeenCalled();
+  expect(mocks.locale).not.toHaveBeenCalled();
+});
