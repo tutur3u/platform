@@ -1,5 +1,5 @@
-// An in-memory server with the shape of the habit routes the app uses. Like the
-// real one it ends days and weeks by UTC.
+// An in-memory server with the shape of the habit routes the app uses. Its days
+// and weeks end by UTC.
 // Synthetic fixtures only. No real people, IDs or habits.
 import { HabitsApi } from '../src/data/habits-api';
 import type { Fetch } from '../src/data/request';
@@ -205,7 +205,7 @@ export class HabitsServer {
       else {
         Object.assign(
           tracker,
-          // Like the real server, for what a change leaves out.
+          // Defaults for what a change leaves out.
           {
             use_case: 'generic',
             template_category: 'custom',

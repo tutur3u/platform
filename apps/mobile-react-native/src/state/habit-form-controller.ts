@@ -192,7 +192,7 @@ export class HabitFormController extends Store<HabitFormState> {
     content: HabitContent,
     accepted: HabitTracker | null
   ): Promise<void> {
-    // The server changes a habit without looking, so look first.
+    // Compare with the latest habit before sending.
     const { tracker: theirs } = await this.read(base.id);
     await this.apply(theirs, base, content, accepted);
   }
