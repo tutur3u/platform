@@ -58,9 +58,9 @@ export function Comments({
       }
       comments={comments ?? []}
       currentUserId={controller.userId}
-      canAddComment
-      canEditComment
-      canDeleteComment
+      canAddComment={!detail.viewOnly}
+      canEditComment={!detail.viewOnly}
+      canDeleteComment={!detail.viewOnly}
       locale={locale}
       enabled={!busy}
       draft={draft}

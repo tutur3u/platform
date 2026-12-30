@@ -48,13 +48,14 @@ export function taskReason(failure: TaskFailure, locale: Locale): string {
 /** What became of a change that did not go through as asked. */
 export function taskProblem(
   problem: NonNullable<TaskFormState['failure']>,
-  locale: Locale
+  locale: Locale,
+  template: 'taskNotSaved' | 'taskNotMoved' = 'taskNotSaved'
 ): string {
   const m = getMessages(locale);
   if (problem in outcomes) {
     return m[outcomes[problem as keyof typeof outcomes]];
   }
-  return formatMessage(m.taskNotSaved, {
+  return formatMessage(m[template], {
     reason: taskReason(problem as TaskFailure, locale),
   });
 }
@@ -68,7 +69,7 @@ export const boardProblem = (
     ? getMessages(locale).taskMovedElsewhere
     : problem === 'listClosed'
       ? getMessages(locale).taskListClosed
-      : taskProblem(problem, locale);
+      : taskProblem(problem, locale, 'taskNotMoved');
 
 /** What became of a change to the subtasks. */
 export function subtasksProblem(

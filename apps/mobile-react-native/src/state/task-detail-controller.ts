@@ -33,7 +33,9 @@ export class TaskDetailController extends Store<TaskDetailState> {
     private readonly service: TaskService,
     readonly ref: TaskRef & { readonly workspaceId: string },
     userId: string,
-    private readonly onSessionEnded: () => void
+    private readonly onSessionEnded: () => void,
+    /** Its board is shared with this person to look at only. */
+    readonly viewOnly = false
   ) {
     super({ load: 'loading', failure: null, task: null });
     this.subtasks = new SubtasksController(

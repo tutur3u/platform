@@ -121,9 +121,11 @@ there.
   parent's board under an ID of its own and links it in a second request. A link
   whose answer was lost is looked up before it is sent again.
 - My Tasks opens the boards of the workspace. A board is read 200 tasks at a
-  time, newest first, and says when there are more. Tasks of other workspaces
-  that a person placed on a personal board are not shown. A task moves to another
-  list only if it is still in the one the board shows.
+  time and says when there are more. A board with more than 50 tasks, and a list
+  of more than 200 boards, load again only on opening, on return to the app and
+  on pull to refresh, not every minute. Tasks of other workspaces are not shown
+  on a personal board, and the board says so. A task moves to another list only if
+  it is still in the one the board shows.
 - After the form closes, nothing more is sent and the list is read again. My Tasks
   leaves out tasks due more than about a week ahead, and a team's tasks without
   an assignee. If the list lacks the task, the app says why, or that a task or a

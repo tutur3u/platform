@@ -16,6 +16,9 @@ import { useReload } from '../shell/useReload';
 import { boardProblem, taskReason } from '../taskMessages';
 import { peopleAndLabels, toneOf } from './taskLook';
 
+/** More take several requests, too many for every minute. */
+const MANY_BOARDS = 200;
+
 function useBack(onBack: () => void) {
   const latest = useRef(onBack);
   latest.current = onBack;
@@ -91,7 +94,9 @@ function BoardListPage({
     controller.subscribe,
     controller.getSnapshot
   );
-  const { refreshing, refresh } = useReload(controller.load);
+  const { refreshing, refresh } = useReload(controller.load, {
+    onlyOnReturn: (boards?.length ?? 0) > MANY_BOARDS,
+  });
   useBack(onBack);
   const reason = failure ? taskReason(failure, locale) : undefined;
   return (

@@ -232,13 +232,14 @@ export class TasksController extends Store<TasksState> {
   };
 
   readonly openTask = (task: TaskRef): void => {
-    const { selected } = this.getSnapshot();
+    const { selected, boards } = this.getSnapshot();
     if (!selected || this.disposed) return;
     const detail = new TaskDetailController(
       this.writer.service,
       { id: task.id, workspaceId: task.workspaceId ?? selected.id },
       this.writer.userId,
-      this.onSessionEnded
+      this.onSessionEnded,
+      boards?.getSnapshot().open?.board.viewOnly
     );
     this.dismissNotice();
     this.patch({

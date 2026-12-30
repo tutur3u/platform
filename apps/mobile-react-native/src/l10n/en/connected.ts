@@ -54,6 +54,7 @@ export const enConnected = {
   taskFormBoard: 'Board',
   taskUnnamedPerson: 'Unnamed person',
   taskNotSaved: 'Not saved. {reason}',
+  taskNotMoved: 'Not moved. {reason}',
   taskOffline: 'You are offline. Try again when you are connected.',
   taskUnconfirmed:
     'The server did not confirm that this was saved. Check your connection and try again. Nothing is saved twice.',

@@ -167,6 +167,9 @@ describe('reading', () => {
     await openBoard(server);
     expect(screen.getByText('Plan')).toBeOnTheScreen();
     expect(screen.queryByTestId('board-task-move-t-1')).toBeNull();
+    await press('board-task-t-1');
+    expect(await screen.findByText('No comments yet')).toBeOnTheScreen();
+    expect(screen.queryByTestId('task-comment-input')).toBeNull();
   });
 });
 
@@ -198,7 +201,7 @@ describe('moving a task to another list', () => {
     const { server } = await openBoard();
     server.rule = refuse('PUT', 403);
     await move('t-1', 'l-doing');
-    expect(await screen.findByText(/^Not saved\./)).toBeOnTheScreen();
+    expect(await screen.findByText(/^Not moved\./)).toBeOnTheScreen();
     expect(column('l-todo').getByText('Plan')).toBeOnTheScreen();
     expect(server.writes).toHaveLength(1);
   });

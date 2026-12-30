@@ -56,6 +56,7 @@ export const viConnected = {
   taskFormBoard: 'Bảng',
   taskUnnamedPerson: 'Người chưa có tên',
   taskNotSaved: 'Chưa lưu. {reason}',
+  taskNotMoved: 'Chưa chuyển. {reason}',
   taskOffline: 'Bạn đang ngoại tuyến. Hãy thử lại khi có mạng.',
   taskUnconfirmed:
     'Máy chủ chưa xác nhận đã lưu. Kiểm tra kết nối rồi thử lại. Không có gì bị lưu hai lần.',
