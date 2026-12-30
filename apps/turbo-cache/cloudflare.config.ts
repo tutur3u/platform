@@ -42,8 +42,9 @@ export default defineConfig({
       TURBO_CACHE_WARN_CENTS: bindings.text('1000'),
       TURBO_CACHE_STOP_CENTS: bindings.text('1500'),
       TURBO_CACHE_ADMIN_TOKEN_SHA256: bindings.secret(),
-      // Which machines may read, and until when. Empty means none.
-      TURBO_CACHE_MACHINES: bindings.secret(),
+      // TURBO_CACHE_MACHINES is an optional secret and is not declared here:
+      // every declared secret must exist before a deployment succeeds. Without
+      // it no machine reads. A deployment keeps a value that is already set.
     },
   },
 });

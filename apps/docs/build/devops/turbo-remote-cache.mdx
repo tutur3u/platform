@@ -215,17 +215,48 @@ One mistake in it refuses every machine. To remove a machine, revoke its service
 token in Access first, then delete its entry. An assertion issued before
 the revocation can work until it expires, unless the entry is gone.
 
+### Limits and stops for machines
+
+- **Age:** a machine gets nothing that was stored more than 24 hours ago, whatever
+  `TURBO_CACHE_TTL_DAYS` says. `ttr` also checks the signed time. When main
+  sends nothing new, all machines run everything after 24 hours at the latest.
+- **Stop by main:** `PUT /v1/stops/type-check` with the GitHub identity of main's
+  upload job. Machines then get `404` with `x-turbo-cache-denied: stopped`. The
+  stop is kept in the Durable Object, has no end date and works while the budget
+  is stopped. Main cannot clear it. It costs one Durable Object write, which the
+  spending estimate leaves out. The rate limit per run bounds it.
+- **Immediate stop by hand:** deploy the Worker with `TURBO_CACHE_MODE=off`. Every
+  snapshot request then gets `503`. While the Worker is off it records no stop
+  either. Leave it off for 24 hours if main reported a stop in the meantime, so
+  that no older result is left for machines.
+
+A `ttr` run that has already read the results finishes with them.
+
+To clear a stop, an operator with the admin token does this:
+
+1. Find the cause. The run on main names the workspace and the other run. Exclude
+   the workspace by name or bring the missing input into its digest, and
+   land that change.
+2. Read the stop with `GET /admin/stops/type-check`. `run` is the run that caused it.
+3. Send `POST /admin/stops/type-check` with `{"action":"clear","run":<run>}`. A
+   newer stop answers `409`. Start again with step 1 for that run.
+
+Machines then wait for the next result that main stores. Results from before
+the clearing are never served to them.
+
 ## Configuration names
 
 Set these values by name only. Never commit them.
 
-The Worker secret binding requires separate, approved provisioning. The Worker
+The Worker secrets require separate, approved provisioning. The Worker
 reads no other credential; delete `TURBO_CACHE_TOKENS` if a version still
 carries it.
 
 - `TURBO_CACHE_ADMIN_TOKEN_SHA256`: digest of the admin token.
 - `TURBO_CACHE_MACHINES`: which machines may read, and until when. It holds no
-  secret, but it stays out of the public repository. Without it no machine reads.
+  secret, but it stays out of the public repository. It is optional: without it
+  no machine reads. `cloudflare.config.ts` does not declare it, because a
+  deployment fails while a declared secret is missing. Deployments keep its value.
 
 Worker variables (in `apps/turbo-cache/cloudflare.config.ts`):
 

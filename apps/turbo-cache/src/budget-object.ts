@@ -12,6 +12,7 @@ import { type Env, readConfig } from './config';
 import { canReserve, publishEntry, readEntry, reserveEntry } from './entries';
 import { isFamily } from './identity';
 import { costNanos, reaches, readSpend, SPEND_KEY } from './spend';
+import { handleStops, readStop } from './stops';
 
 export const BUDGET_STORAGE_KEY = 'budget-v2';
 // The R2 record kept by the pre-Durable-Object budget. Read once on init.
@@ -157,6 +158,13 @@ export class TurboCacheBudget {
             return json({ allowed: false, reason: 'not-newer' });
           if (!write && !entry?.latest)
             return json({ allowed: false, reason: 'empty' });
+          if (Reflect.get(body, 'machine') === true) {
+            const stop = await readStop(txn, family);
+            if (stop.run !== null)
+              return json({ allowed: false, reason: 'stopped' });
+            if ((entry?.latest ?? 0) <= stop.after)
+              return json({ allowed: false, reason: 'empty' });
+          }
 
           const month = result.state.month;
           const used = (await monthlyUsage(txn, current, month)) + body.count;
@@ -294,6 +302,15 @@ export class TurboCacheBudget {
           return json(current, 200, snapshot.digest);
         });
       }
+
+      const stops = /^\/stops\/([a-z0-9-]{1,40})$/.exec(pathname)?.[1];
+      if (stops)
+        return await handleStops(
+          request,
+          stops,
+          (callback) => this.state.storage.transaction(callback),
+          this.clock()
+        );
 
       return json({ error: 'not_found' }, 404);
     } catch {

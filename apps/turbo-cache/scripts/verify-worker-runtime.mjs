@@ -108,10 +108,7 @@ test(
     const worker = await startCfViteWorker({
       root,
       mode: emitted ? 'build-output' : 'source',
-      secrets: {
-        TURBO_CACHE_ADMIN_TOKEN_SHA256: digest(admin),
-        TURBO_CACHE_MACHINES: '{}',
-      },
+      secrets: { TURBO_CACHE_ADMIN_TOKEN_SHA256: digest(admin) },
     });
     const call = (path, { auth = admin, ...init } = {}) =>
       worker.fetch(path, {
@@ -234,6 +231,7 @@ for (const nearStop of [false, true])
         root,
         '.cloudflare/output/v1/workers/default/bundle/index.js'
       );
+      const admin = randomUUID() + randomUUID();
       let keyRequests = 0;
       let worker;
       try {
@@ -246,7 +244,10 @@ for (const nearStop of [false, true])
             convertV4MiniflareOptions({
               ...runtimeOptions(fixture),
               r2Buckets: ['ARTIFACTS'],
-              bindings: { TURBO_CACHE_MODE: 'read-write' },
+              bindings: {
+                TURBO_CACHE_MODE: 'read-write',
+                TURBO_CACHE_ADMIN_TOKEN_SHA256: digest(admin),
+              },
               modulesRoot: dirname(artifact),
               modules: [{ type: 'ESModule', path: artifact }],
               outboundService(request) {
@@ -344,6 +345,27 @@ for (const nearStop of [false, true])
               status,
               method
             );
+
+          // A stop from main is durable. Only the operator route clears it.
+          const stops = async (method, auth, body) => {
+            const host = method === 'PUT' ? 'cache.tuturuuu.com' : 'admin.test';
+            const path = method === 'PUT' ? '/v1' : '/admin';
+            const response = await worker.dispatchFetch(
+              `https://${host}${path}/stops/type-check`,
+              { method, headers: { authorization: `Bearer ${auth}` }, body }
+            );
+            return { status: response.status, body: await response.json() };
+          };
+          const clear = JSON.stringify({ action: 'clear', run: 105 });
+          assert.equal((await stops('PUT', token(105, pull))).status, 401);
+          assert.equal((await stops('PUT', token(105))).status, 200);
+          assert.equal((await get()).text, 'newest');
+          await worker.dispose();
+          worker = start();
+          assert.equal((await stops('GET', admin)).body.run, 105);
+          assert.equal((await stops('POST', token(105), clear)).status, 401);
+          assert.equal((await stops('POST', admin, clear)).status, 200);
+          assert.equal((await stops('GET', admin)).body.run, null);
         }
         // One key list for each started instance, however many callers.
         assert.equal(keyRequests, 2);

@@ -50,7 +50,7 @@ export async function readSnapshot(
   bucket: R2BucketLike,
   key: string,
   runId: number,
-  config: CacheConfig,
+  maxAgeMs: number,
   now: Date
 ) {
   const object = await bucket.get(key);
@@ -58,7 +58,7 @@ export async function readSnapshot(
   const tag = object.customMetadata?.tag;
   // R2 lifecycle expiry bounds storage; this check keeps a missing or delayed
   // lifecycle rule from serving a snapshot past its age limit.
-  if (!tag || now.getTime() - object.uploaded.getTime() > config.ttlMs) {
+  if (!tag || now.getTime() - object.uploaded.getTime() > maxAgeMs) {
     await object.body.cancel();
     return null;
   }

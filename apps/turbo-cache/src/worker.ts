@@ -26,6 +26,11 @@ import {
 export { TurboCacheBudget } from './budget-object';
 
 const SNAPSHOT_PATH = /^\/v1\/snapshots\/([a-z0-9-]{1,40})$/;
+const STOP_PATH = /^\/v1\/stops\/([a-z0-9-]{1,40})$/;
+const ADMIN_STOP_PATH = /^\/admin\/stops\/([a-z0-9-]{1,40})$/;
+// Machines get nothing older, so they stop within this time once main stores
+// nothing new. ttr checks the signed time as well.
+const MACHINE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 // Budget denials are memoized per isolate; every allowance is durably reserved
 // in the Durable Object.
 const DENIAL_MEMO_MS = 60_000;
@@ -62,7 +67,8 @@ async function admit(
   family: Family,
   runId: number,
   operation: OperationClass,
-  bytes: number
+  bytes: number,
+  machine = false
 ): Promise<Admission> {
   const now = state.now().getTime();
   if ((state.deniedUntil[operation] ?? 0) > now)
@@ -77,6 +83,7 @@ async function admit(
         bytes,
         family,
         runId,
+        machine,
       }),
     });
     const result = (await response.json().catch(() => null)) as Record<
@@ -97,8 +104,9 @@ async function admit(
   } catch {
     // An unanswered reservation is never retried and never grants access.
   }
-  // These two describe the entry, not the budget: the next caller may differ.
-  if (reason !== 'not-newer' && reason !== 'empty')
+  // These describe the entry or the caller, not the budget: the next caller may
+  // differ.
+  if (!['not-newer', 'empty', 'stopped'].includes(reason))
     state.deniedUntil[operation] = now + DENIAL_MEMO_MS;
   return { allowed: false, reason };
 }
@@ -122,7 +130,27 @@ async function handleAdmin(request: Request, env: Env, config: CacheConfig) {
       body: await request.text(),
     });
   }
+  const family = ADMIN_STOP_PATH.exec(pathname)?.[1];
+  if (family && request.method === 'GET')
+    return budgetStub(env).fetch(`https://budget/stops/${family}`);
+  if (family && request.method === 'POST')
+    return budgetStub(env).fetch(`https://budget/stops/${family}`, {
+      method: 'POST',
+      body: await request.text(),
+    });
   return error(404, 'not_found');
+}
+
+// Main asks for the stop, whatever the budget or the upload mode says.
+async function stopMachines(env: Env, family: Family, runId: number) {
+  const response = await budgetStub(env)
+    .fetch(`https://budget/stops/${family}`, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'stop', run: runId }),
+    })
+    .catch(() => null);
+  await response?.body?.cancel();
+  return response?.ok ? json({ stopped: true }) : error(503, 'not_stopped');
 }
 
 async function download(
@@ -130,9 +158,18 @@ async function download(
   config: CacheConfig,
   state: HandlerState,
   family: Family,
-  runId: number
+  runId: number,
+  machine = false
 ) {
-  const admission = await admit(env, state, family, runId, 'class-b', 0);
+  const admission = await admit(
+    env,
+    state,
+    family,
+    runId,
+    'class-b',
+    0,
+    machine
+  );
   // A refused read is reported as a miss: the job then runs the tasks, which
   // can only cost time, never return a stale result.
   if (!admission.allowed)
@@ -143,7 +180,7 @@ async function download(
     env.ARTIFACTS,
     snapshotKey(family, admission.runId),
     admission.runId,
-    config,
+    machine ? Math.min(config.ttlMs, MACHINE_MAX_AGE_MS) : config.ttlMs,
     state.now()
   );
   return found ?? error(404, 'not_found');
@@ -170,7 +207,7 @@ async function downloadForMachine(
     });
     if (!success) return error(429, 'rate_limited', { 'Retry-After': '10' });
   }
-  const response = await download(env, config, state, family, 1);
+  const response = await download(env, config, state, family, 1, true);
   if (request.method === 'GET') return response;
   await response.body?.cancel();
   return new Response(null, response);
@@ -240,7 +277,8 @@ export function createHandler(
         ? handleAdmin(request, env, config)
         : error(404, 'not_found');
 
-    const family = SNAPSHOT_PATH.exec(pathname)?.[1];
+    const stop = STOP_PATH.exec(pathname)?.[1];
+    const family = stop ?? SNAPSHOT_PATH.exec(pathname)?.[1];
     if (!isFamily(family)) return error(404, 'not_found');
     // Default-safe stop: an unset or unknown mode serves nothing and touches
     // no billable storage.
@@ -248,12 +286,13 @@ export function createHandler(
     // Main's job always sends its GitHub identity. Without one, only a listed
     // machine may read.
     if (
+      !stop &&
       ['GET', 'HEAD'].includes(request.method) &&
       !request.headers.has('authorization') &&
       request.headers.has(ASSERTION)
     )
       return downloadForMachine(request, env, config, state, family);
-    if (request.method !== 'GET' && request.method !== 'PUT')
+    if (request.method !== 'PUT' && (stop || request.method !== 'GET'))
       return error(405, 'method_not_allowed');
 
     const runId = await identify(
@@ -271,6 +310,7 @@ export function createHandler(
       if (!success) return error(429, 'rate_limited', { 'Retry-After': '10' });
     }
 
+    if (stop) return stopMachines(env, family, runId);
     return request.method === 'PUT'
       ? upload(request, env, config, state, family, runId)
       : download(env, config, state, family, runId);
