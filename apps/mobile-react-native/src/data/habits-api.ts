@@ -157,6 +157,15 @@ const habitPath = (workspaceId: string, habitId: string) =>
 const entryPath = (workspaceId: string, { id, trackerId }: HabitEntry) =>
   `${habitPath(workspaceId, trackerId)}/entries/${encodeURIComponent(id)}`;
 
+/**
+ * The server refuses a repeated key for two reasons: the entry was removed
+ * since, or the key belongs to an entry with other content.
+ */
+export const entryWasRemoved = (error: unknown): boolean =>
+  error instanceof RequestError &&
+  error.failure === 'conflict' &&
+  (error.reason?.includes('since been removed') ?? false);
+
 /** The server's answer to a write proves it only when it shows the entry. */
 function savedEntry(body: JsonRecord, habitId: string): HabitEntry {
   try {

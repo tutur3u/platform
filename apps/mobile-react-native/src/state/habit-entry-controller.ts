@@ -1,4 +1,8 @@
-import type { HabitEntryContent, HabitsService } from '../data/habits-api';
+import {
+  entryWasRemoved,
+  type HabitEntryContent,
+  type HabitsService,
+} from '../data/habits-api';
 import {
   RequestError,
   type RequestFailure,
@@ -10,6 +14,7 @@ import {
   type HabitDetailResponse,
   type HabitEntry,
   habitToday,
+  habitTotalWith,
 } from '../logic/habits';
 import { Store } from './store';
 import type { LoadState } from './tasks-controller';
@@ -48,6 +53,8 @@ export interface HabitEntryFormOptions {
   readonly api: HabitsService;
   readonly clock: () => HabitClock;
   readonly newId: () => string;
+  /** The server confirmed `entry`, which makes the person's total `total`. */
+  readonly onSaved?: (entry: HabitEntry, total: number) => void;
 }
 
 /** The server lists this many entries of a habit at most. */
@@ -65,6 +72,8 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   private pending: { key: string; content: HabitEntryContent } | null = null;
   /** What the next save changes; the form keeps the entry it opened with. */
   private base: HabitEntry | null = null;
+  /** The entry this form logged. */
+  private loggedId: string | null = null;
   /** The last change sent, to know the person's own from someone else's. */
   private sent: HabitEntryContent | null = null;
   private waiting: HabitEntryContent | null = null;
@@ -119,10 +128,10 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   readonly replaceTheirs = async (): Promise<HabitEntryOutcome> => {
     const { conflict } = this.getSnapshot();
     if (!this.waiting || !conflict) return 'stopped';
-    this.patch({ conflict: null });
     const outcome = await this.submit(this.waiting, conflict);
-    if (outcome !== 'saved' && outcome !== 'conflict') {
-      this.patch({ failure: outcome });
+    if (outcome === 'saved') this.patch({ conflict: null });
+    else if (outcome !== 'conflict' && outcome !== 'stopped') {
+      this.patch({ conflict: null, failure: outcome });
     }
     return outcome;
   };
@@ -174,7 +183,7 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     content: HabitEntryContent,
     accepted: HabitEntryConflict | null
   ): Promise<void> {
-    const entry = this.base;
+    const entry = this.baseFor(content);
     // What the form was opened with may have changed since.
     const detail = await this.read();
     if (entry) {
@@ -194,13 +203,24 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
         onDay(item, content.entryDate)
       );
       if (theirs) {
-        this.compare(theirs, null, accepted);
+        this.compare(theirs, this.getSnapshot().entry, accepted);
         this.pending = null;
         return this.change(theirs, content, detail);
       }
       this.checkOlderDays(detail, content, accepted);
     }
     await this.create(content, detail);
+  }
+
+  /**
+   * A form for logging picks up the day's entry. Under another day it logs
+   * that day instead of moving the entry there. What the form logged itself
+   * stays the entry it changes.
+   */
+  private baseFor({ entryDate }: HabitEntryContent): HabitEntry | null {
+    const { base } = this;
+    if (!base || this.options.entryId || base.id === this.loggedId) return base;
+    return onDay(base, entryDate) ? base : null;
   }
 
   private async create(
@@ -223,13 +243,16 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
       );
       this.pending = null;
       this.sent = first;
+      this.loggedId = saved.id;
+      this.confirmed(saved, detail);
       if (!sameContent(first, content)) {
         await this.change(saved, content, detail);
       }
     } catch (error) {
       const failure = requestFailureOf(error, this.life.signal);
       if (repeated && this.pending && failure === 'conflict') {
-        // It was saved the first time and deleted since.
+        // The server knows the key, so logging anew could count twice.
+        if (!entryWasRemoved(error)) throw new RequestError('unconfirmed');
         this.pending = null;
         return this.create(content, detail);
       }
@@ -246,13 +269,21 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   ): Promise<void> {
     this.base = entry;
     this.sent = content;
-    await this.options.api.updateEntry(
+    const saved = await this.options.api.updateEntry(
       this.options.workspaceId,
       entry,
       content,
       detail.tracker.primaryMetricKey,
       this.life.signal
     );
+    this.confirmed(saved, detail);
+  }
+
+  private confirmed(saved: HabitEntry, detail: HabitDetailResponse): void {
+    this.base = saved;
+    if (this.life.signal.aborted) return;
+    const { userId, clock, onSaved } = this.options;
+    onSaved?.(saved, habitTotalWith(detail, saved, userId, clock()));
   }
 
   /** Stops when the server's entry is neither known nor the person's own. */

@@ -9,6 +9,7 @@ import {
   type HabitClock,
   habitDetailTotal,
   type HabitDetailResponse,
+  type HabitEntry,
   type HabitListResponse,
   type HabitCardSummary,
   habitToday,
@@ -196,6 +197,9 @@ export class HabitsController extends Store<HabitsState> {
     if (outcome === 'signInAgain') this.onSessionEnded();
     // Someone else deleted it first, which is what was asked for.
     if (outcome !== 'saved' && outcome !== 'gone') return outcome;
+    this.patchEntries(habitId, (entries) =>
+      entries.filter(({ id }) => id !== entryId)
+    );
     void this.refresh();
     return null;
   };
@@ -218,6 +222,36 @@ export class HabitsController extends Store<HabitsState> {
       api: this.api,
       clock: this.clock,
       newId: this.newId,
+      onSaved: (entry, total) => this.showSaved(habitId, entry, total),
+    });
+  }
+
+  /** What the server confirmed counts, even if reading it again fails. */
+  private showSaved(habitId: string, entry: HabitEntry, total: number): void {
+    const { habits } = this.getSnapshot();
+    this.patch({
+      habits:
+        habits?.map((row) =>
+          row.card.tracker.id === habitId ? { ...row, total } : row
+        ) ?? null,
+    });
+    this.patchOpen(habitId, { total });
+    this.patchEntries(habitId, (entries) =>
+      entries.some(({ id }) => id === entry.id)
+        ? entries.map((item) => (item.id === entry.id ? entry : item))
+        : [entry, ...entries]
+    );
+  }
+
+  private patchEntries(
+    habitId: string,
+    change: (entries: readonly HabitEntry[]) => readonly HabitEntry[]
+  ): void {
+    const { open } = this.getSnapshot();
+    if (!open?.detail) return;
+    const { detail } = open;
+    this.patchOpen(habitId, {
+      detail: { ...detail, entries: change(detail.entries) },
     });
   }
 
@@ -318,6 +352,16 @@ export class HabitsController extends Store<HabitsState> {
     const clock = this.clock();
     const now = habitToday(clock);
     if (now === today) return;
+    if (now < today) {
+      // Back in an earlier time zone, nothing here says what that day had.
+      this.patch({
+        today: now,
+        load: 'loading',
+        habits: null,
+        open: open && { ...open, load: 'loading', detail: null, total: 0 },
+      });
+      return;
+    }
     const ended = ({ targetPeriod }: HabitTracker) => {
       const { periodStart, periodEnd } = currentHabitPeriod(
         targetPeriod,

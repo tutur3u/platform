@@ -398,7 +398,7 @@ describe('HabitEntrySheet — safety, locks, edit preservation, delete, scopeKey
     }
   });
 
-  it('keeps typed text during momentary tracker=null reload, keeps edits made during save, calls onBack on clean screen save, closes sheet on scope change, defaults canManage false, and avoids stale baseline / midnight freeze', async () => {
+  it('keeps typed text during momentary tracker=null reload, locks the fields during save, calls onBack on clean screen save, closes sheet on scope change, defaults canManage false, and avoids stale baseline / midnight freeze', async () => {
     let resolveSave: (() => void) | undefined;
     const onSave = jest.fn(
       () =>
@@ -491,28 +491,24 @@ describe('HabitEntrySheet — safety, locks, edit preservation, delete, scopeKey
     await fireEvent.press(screen.getByLabelText('Back'));
     expect(onBack).toHaveBeenCalledTimes(1);
 
-    // Typing during in-flight save keeps text and does not dismiss
+    // Nothing can be changed or left while a save is on its way
     await fireEvent.changeText(
       screen.getByTestId('habit-entry-sheet-note'),
       'First save'
     );
     await fireEvent.press(screen.getByTestId('habit-entry-sheet-save'));
-    await fireEvent.changeText(
-      screen.getByTestId('habit-entry-sheet-note'),
-      'Typed while saving'
+    expect(screen.getByTestId('habit-entry-sheet-note').props.editable).toBe(
+      false
     );
+    await fireEvent.press(screen.getByLabelText('Back'));
+    expect(screen.queryByTestId('habit-entry-sheet-discard-dialog')).toBeNull();
+    expect(onBack).toHaveBeenCalledTimes(1);
+
+    // The save dismisses the screen via onBack
     await act(async () => {
       resolveSave?.();
       await Promise.resolve();
     });
-    expect(onBack).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('habit-entry-sheet-note').props.value).toBe(
-      'Typed while saving'
-    );
-
-    // Clean save in screen mode dismisses via onBack
-    onSave.mockResolvedValueOnce(undefined);
-    await fireEvent.press(screen.getByTestId('habit-entry-sheet-save'));
     expect(onBack).toHaveBeenCalledTimes(2);
 
     // Sheet mode closes itself when tracker changes while visible, and recomputes today on reopen

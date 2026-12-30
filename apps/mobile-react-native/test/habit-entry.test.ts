@@ -135,6 +135,54 @@ test('logs anew when the unconfirmed entry was deleted elsewhere', async () => {
   expect(stored(server, 'water')).toEqual([[TODAY, 2, null]]);
 });
 
+test('does not log anew when the key belongs to other content', async () => {
+  const server = habits();
+  const entry = await form(server, 'water');
+  loseAnswers(server);
+  await entry.save(says(2));
+  server.rule = null;
+  // The habit's fields changed meanwhile, so the server reads the repeat as
+  // another entry.
+  for (const receipt of server.receipts.values()) receipt.body = 'other';
+  expect(await entry.save(says(2))).toBe('unconfirmed');
+  expect(await entry.save(says(2))).toBe('unconfirmed');
+  expect(stored(server, 'water')).toEqual([[TODAY, 2, null]]);
+});
+
+test('saving again changes what the form has just logged', async () => {
+  const server = habits();
+  const entry = await form(server, 'water');
+  expect(await entry.save(says(500))).toBe('saved');
+  expect(await entry.save(says(600))).toBe('saved');
+  expect(stored(server, 'water')).toEqual([[TODAY, 600, null]]);
+  // Also under another day, where a habit has one entry a day.
+  const daily = await form(server, 'weight');
+  expect(await daily.save(says(70))).toBe('saved');
+  expect(await daily.save(says(70, { entryDate: '2026-06-09' }))).toBe('saved');
+  expect(stored(server, 'weight')).toEqual([['2026-06-09', 70, null]]);
+});
+
+test("logging for yesterday leaves today's entry alone", async () => {
+  const server = habits();
+  server.entry('weight', TODAY, 70, { note: 'Today' });
+  const entry = await form(server, 'weight');
+  const yesterday = '2026-06-09';
+  loseAnswers(server);
+  expect(await entry.save(says(69, { entryDate: yesterday }))).toBe(
+    'unconfirmed'
+  );
+  server.rule = null;
+  expect(await entry.save(says(68, { entryDate: yesterday }))).toBe('saved');
+  expect(stored(server, 'weight')).toEqual([
+    [TODAY, 70, 'Today'],
+    [yesterday, 68, null],
+  ]);
+  // Back on today, the entry the form opened with is no surprise.
+  const back = await form(server, 'weight');
+  expect(await back.save(says(71))).toBe('saved');
+  expect(stored(server, 'weight')[0]).toEqual([TODAY, 71, null]);
+});
+
 test('a second tap while saving sends nothing', async () => {
   const server = habits();
   const entry = await form(server, 'water');
@@ -326,6 +374,27 @@ describe('one tap', () => {
     ]);
     expect(done(server)).toEqual([[TODAY, true]]);
     expect(state()).toMatchObject({ problem: null, habits: [{ total: 1 }] });
+  });
+
+  test('counts what was confirmed even when reading it again fails', async () => {
+    const server = new HabitsServer();
+    server.check('gym', {
+      tracking_mode: 'event_log',
+      aggregation_strategy: 'count_entries',
+      target_period: 'weekly',
+      target_value: 3,
+    });
+    server.entry('gym', '2026-06-09', true);
+    const { controller, state } = await list(server);
+    server.rule = ({ method }, next) => {
+      const wrote = server.writes.length > 0 && method === 'GET';
+      return wrote ? { status: 503, body: '' } : next();
+    };
+    await controller.checkOff('gym');
+    expect(state()).toMatchObject({
+      failure: 'unavailable',
+      habits: [{ total: 2 }],
+    });
   });
 
   test('after a lost answer the next tap logs nothing new', async () => {

@@ -48,6 +48,7 @@ export function HabitEntryPage({
   const { load, failure, detail, entry, total, conflict } =
     useSyncExternalStore(form.subscribe, form.getSnapshot);
   const [day, setDay] = useState<string | null>(null);
+  const [replacing, setReplacing] = useState(false);
   const answerDay = useRef<(day: string | null) => void>(NOBODY);
   const { timeZone } = clock();
 
@@ -174,11 +175,14 @@ export function HabitEntryPage({
         confirmTestID="habit-entry-conflict-replace"
         cancelLabel={m.taskDetailKeepEditing}
         destructive
-        onConfirm={() =>
+        confirmLoading={replacing}
+        onConfirm={() => {
+          setReplacing(true);
           void watch(form.replaceTheirs()).then((outcome) => {
+            setReplacing(false);
             if (outcome === 'saved') onClose();
-          })
-        }
+          });
+        }}
         onCancel={form.keepEditing}
       >
         {tracker && conflict?.theirs ? (

@@ -417,4 +417,56 @@ describe('HabitExerciseBlocksEditor', () => {
     );
     expect(onSave).toHaveBeenCalledTimes(1);
   });
+
+  it('can be neither left nor changed while it saves', async () => {
+    let finish: (() => void) | undefined;
+    const onSave = jest.fn(
+      () => new Promise<void>((resolve) => (finish = resolve))
+    );
+    const onBack = jest.fn();
+    const handlers: (() => boolean | null | undefined)[] = [];
+    const listen = jest
+      .spyOn(BackHandler, 'addEventListener')
+      .mockImplementation((_, handler) => {
+        handlers.push(handler);
+        return { remove: jest.fn() };
+      });
+    try {
+      const screen = await renderWithTheme(
+        <HabitExerciseBlocksEditor
+          scopeKey="acct-1:ws-1"
+          habitId="h-workout"
+          timeZone="UTC"
+          canManage
+          standalone
+          onSave={onSave}
+          onBack={onBack}
+        />
+      );
+      await fireEvent.changeText(
+        screen.getByTestId('habit-workout-blocks-editor-exercise-0'),
+        'Squat'
+      );
+      await fireEvent.press(
+        screen.getByTestId('habit-workout-blocks-editor-save')
+      );
+      expect(onSave).toHaveBeenCalledTimes(1);
+      await fireEvent.press(screen.getByLabelText('Back'));
+      await act(async () => {
+        expect(handlers.at(-1)?.()).toBe(true);
+      });
+      expect(
+        screen.queryByTestId('habit-workout-blocks-editor-discard-dialog')
+      ).toBeNull();
+      expect(onBack).not.toHaveBeenCalled();
+      expect(
+        screen.getByTestId('habit-workout-blocks-editor-note').props.editable
+      ).toBe(false);
+      await act(async () => finish?.());
+      await fireEvent.press(screen.getByLabelText('Back'));
+      expect(onBack).toHaveBeenCalledTimes(1);
+    } finally {
+      listen.mockRestore();
+    }
+  });
 });

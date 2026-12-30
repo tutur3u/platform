@@ -53,11 +53,6 @@ export const field = (key: string, type = 'number', extra: object = {}) => ({
   ...extra,
 });
 
-const member = (id: string) => ({
-  user_id: id,
-  display_name: id === ME ? 'Me' : 'Someone else',
-});
-
 export class HabitsServer {
   now = new Date('2026-06-10T05:00:00Z');
   enabled = true;
@@ -66,6 +61,8 @@ export class HabitsServer {
   readonly receipts = new Map<string, { body: string; entry: string }>();
   readonly requests: HabitRequest[] = [];
   rule: Rule | null = null;
+  /** What the server sends as the other member's name. */
+  otherName = 'Someone else';
   readonly challenge = new FakeChallenge();
   readonly sessionEnded = jest.fn();
   private ids = 0;
@@ -230,9 +227,23 @@ export class HabitsServer {
     const receipt = this.receipts.get(key);
     if (receipt) {
       const entry = this.entries.find(({ id }) => id === receipt.entry);
-      return receipt.body === text && entry
+      if (receipt.body !== text) {
+        return json(
+          {
+            error: 'This operation key was already used for a different entry',
+          },
+          409
+        );
+      }
+      return entry
         ? json({ entry, replayed: true })
-        : json({ error: 'This operation was already applied' }, 409);
+        : json(
+            {
+              error:
+                'This operation was already applied and its entry has since been removed',
+            },
+            409
+          );
     }
     const existing =
       tracker.tracking_mode === 'daily_summary' &&
@@ -271,6 +282,11 @@ export class HabitsServer {
     return json({ tracker, created: true }, 201);
   }
 
+  private member = (id: string) => ({
+    user_id: id,
+    display_name: id === ME ? 'Me' : this.otherName,
+  });
+
   private active = () => this.trackers.filter((row) => !row.archived_at);
 
   /** Moves on by a moment, so that no two changes carry the same time. */
@@ -285,7 +301,7 @@ export class HabitsServer {
         const { tracker, current_member, team } = this.summary(row);
         return { tracker, current_member, team, leaderboard: [] };
       }),
-      members: [member(ME), member(OTHER)],
+      members: [this.member(ME), this.member(OTHER)],
       scope: 'self',
       scopeUserId: ME,
       viewerUserId: ME,
@@ -297,7 +313,7 @@ export class HabitsServer {
       .filter(({ tracker_id }) => tracker_id === row.id)
       .sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at))
       .slice(0, 50)
-      .map((entry) => ({ ...entry, member: member(entry.user_id) }));
+      .map((entry) => ({ ...entry, member: this.member(entry.user_id) }));
     return json({ ...this.summary(row), entries: latest });
   }
 
@@ -338,10 +354,16 @@ export class HabitsServer {
       tracker: row,
       team: null,
       member_summaries: [],
-      leaderboard: [],
+      leaderboard: [
+        {
+          member: this.member(OTHER),
+          current_streak: 4,
+          current_period_total: 77,
+        },
+      ],
       current_period_metrics: metrics,
       current_member: latest && {
-        member: member(ME),
+        member: this.member(ME),
         total: 0,
         entry_count: mine.length,
         current_period_total: metrics.at(-1)?.total,

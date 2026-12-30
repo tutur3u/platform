@@ -9,14 +9,14 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function open(
   server: HabitsServer,
-  options: { api?: HabitsService; ws?: string } = {}
+  options: { api?: HabitsService; ws?: string; zone?: () => string } = {}
 ) {
   const ended = jest.fn();
   let ids = 0;
   const controller = new HabitsController(
     options.ws ?? WS,
     options.api ?? server.api(),
-    () => ({ now: server.now, timeZone: VN }),
+    () => ({ now: server.now, timeZone: options.zone?.() ?? VN }),
     () => `operation-${++ids}`,
     ended
   );
@@ -76,6 +76,27 @@ test('counts from zero after midnight, also when the phone is offline', async ()
     ['water', 1],
     ['runs', 1],
   ]);
+});
+
+test('shows no totals for an earlier day it knows nothing about', async () => {
+  const server = new HabitsServer();
+  server.habit('water');
+  server.entry('water', '2026-06-10', 3);
+  let timeZone = VN;
+  const { controller, state } = open(server, { zone: () => timeZone });
+  await settled();
+  // 12:00 in Vietnam is still 9 June in Honolulu.
+  timeZone = 'Pacific/Honolulu';
+  server.rule = () => {
+    throw new Error('no network');
+  };
+  await controller.refresh();
+  expect(state()).toMatchObject({
+    load: 'failed',
+    failure: 'offline',
+    habits: null,
+    today: '2026-06-09',
+  });
 });
 
 test('a total that cannot be worked out fails the list', async () => {
