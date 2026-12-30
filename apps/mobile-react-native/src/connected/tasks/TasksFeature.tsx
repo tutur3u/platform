@@ -3,9 +3,11 @@ import { MyTasksScreen } from '../../features/tasks/MyTasksScreen';
 import type { MyTaskSectionId, TaskPriority } from '../../features/tasks/types';
 import { failureLine, screenStatus } from '../loadStatus';
 import type { FeatureProps } from '../shell/features';
+import { useReload } from '../shell/useReload';
 import { TaskFormPage } from '../TaskFormPage';
 import { toTaskItems } from '../taskItems';
 import { taskProblem } from '../taskMessages';
+import { TaskDetailPage } from './TaskDetailPage';
 import { TaskNotices, useAccountTasks } from './TasksContext';
 
 /** My Tasks of one workspace. */
@@ -15,6 +17,9 @@ export function TasksFeature({ locale, onBack }: FeatureProps) {
     controller.subscribe,
     controller.getSnapshot
   );
+  const { refreshing, refresh } = useReload(controller.syncTasks, {
+    paused: state.form !== null,
+  });
   const [query, setQuery] = useState('');
   const [priority, setPriority] = useState<TaskPriority | null>(null);
   const [boardId, setBoardId] = useState<string | null>(null);
@@ -37,6 +42,21 @@ export function TasksFeature({ locale, onBack }: FeatureProps) {
         form={state.form}
         locale={locale}
         onClose={controller.closeForm}
+      />
+    );
+  }
+
+  const detail = state.details.at(-1);
+  if (detail) {
+    return (
+      <TaskDetailPage
+        key={state.details.length}
+        detail={detail}
+        refreshing={refreshing}
+        onRefresh={refresh}
+        locale={locale}
+        onEdit={() => controller.openForm(detail.ref)}
+        onClose={controller.closeTask}
       />
     );
   }
@@ -73,7 +93,7 @@ export function TasksFeature({ locale, onBack }: FeatureProps) {
       }
       onOpenTask={({ id }) => {
         const task = tasks.find((item) => item.id === id);
-        if (task) controller.openForm(task);
+        if (task) controller.openTask(task);
       }}
       onCompleteTask={({ id }) => {
         const task = tasks.find((item) => item.id === id);
@@ -83,6 +103,8 @@ export function TasksFeature({ locale, onBack }: FeatureProps) {
       hasMoreCompleted={state.hasMoreCompleted}
       onLoadMoreCompleted={() => void controller.loadMoreCompleted()}
       onRetry={() => void controller.retry()}
+      refreshing={refreshing}
+      onRefresh={refresh}
     />
   );
 }

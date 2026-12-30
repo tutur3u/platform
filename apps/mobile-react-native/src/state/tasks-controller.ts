@@ -12,6 +12,7 @@ import {
 import { isSystemWorkspace, type Workspace } from '../logic/workspace';
 import { Store } from './store';
 import { TaskCompletion } from './task-completion';
+import { TaskDetailController, type TaskRef } from './task-detail-controller';
 import { TaskFormController, type TaskNotice } from './task-form-controller';
 
 export type LoadState = 'loading' | 'ready' | 'failed';
@@ -29,6 +30,8 @@ export interface TasksState {
   /** When the shown tasks were read; null when none were. */
   readonly loadedAt: Date | null;
   readonly hasMoreCompleted: boolean;
+  /** The open tasks, the one on the screen last. */
+  readonly details: readonly TaskDetailController[];
   /** The open form for a new or existing task. */
   readonly form: TaskFormController | null;
   /** Why the last change from the list did not work. */
@@ -84,6 +87,7 @@ export class TasksController extends Store<TasksState> {
       selection: 0,
       tasksLoad: 'loading',
       ...noTasks,
+      details: [],
       form: null,
       problem: null,
       notice: null,
@@ -101,21 +105,41 @@ export class TasksController extends Store<TasksState> {
     return over.signal;
   }
 
+  /** The person asked for it, so what went wrong before is settled. */
   readonly refresh = async (): Promise<void> => {
+    this.patch({ problem: null });
+    void this.getSnapshot().details.at(-1)?.load();
+    if (await this.syncWorkspaces()) await this.refreshTasks();
+  };
+
+  /** Reads tasks again without a word, unless something is on its way. */
+  readonly syncTasks = async (): Promise<void> => {
+    const { tasksLoad, details } = this.getSnapshot();
+    const detail = details.at(-1);
+    await Promise.all([
+      detail?.getSnapshot().load !== 'loading' && detail?.load(),
+      tasksLoad !== 'loading' &&
+        this.toggling.size === 0 &&
+        this.refreshTasks(),
+    ]);
+  };
+
+  /** True when the selected workspace is still the same one. */
+  readonly syncWorkspaces = async (): Promise<boolean> => {
     const run = ++this.workspacesRun;
     const current = () => !this.disposed && run === this.workspacesRun;
-    this.patch({ workspacesLoad: 'loading', problem: null });
+    this.patch({ workspacesLoad: 'loading' });
     let workspaces: Workspace[];
     try {
       workspaces = await this.api.workspaces();
     } catch (error) {
-      if (!current()) return;
+      if (!current()) return false;
       const failure = failureOf(error);
       this.patch({ workspacesLoad: 'failed', workspacesFailure: failure });
       if (failure === 'signInAgain') this.onSessionEnded();
-      return;
+      return false;
     }
-    if (!current()) return;
+    if (!current()) return false;
     this.patch({
       workspaces,
       workspacesLoad: 'ready',
@@ -129,11 +153,11 @@ export class TasksController extends Store<TasksState> {
       null;
     if (next?.id === selected?.id && next) {
       this.patch({ selected: next });
-      await this.refreshTasks();
-    } else {
-      // The person did not ask for this, so what it interrupted is said.
-      await this.show(next, this.unfinished);
+      return true;
     }
+    // The person did not ask for this, so what it interrupted is said.
+    await this.show(next, this.unfinished);
+    return false;
   };
 
   readonly select = (workspace: Workspace | null): Promise<void> =>
@@ -146,11 +170,13 @@ export class TasksController extends Store<TasksState> {
     this.changes = new AbortController();
     this.toggling = new Set();
     this.expected = null;
+    this.completedPage = 0;
     this.patch({
       selected: workspace,
       selection: this.getSnapshot().selection + 1,
       tasksLoad: 'loading',
       ...noTasks,
+      details: [],
       form: null,
       problem: null,
       notice,
@@ -164,7 +190,8 @@ export class TasksController extends Store<TasksState> {
     if (!selected) return;
     const run = ++this.tasksRun;
     this.patch({ tasksLoad: 'loading' });
-    await this.load(selected, 0, run);
+    // The completed tasks that were loaded so far stay on the screen.
+    await this.load(selected, 0, this.completedPage, run);
   };
 
   readonly loadMoreCompleted = async (): Promise<void> => {
@@ -172,11 +199,37 @@ export class TasksController extends Store<TasksState> {
     if (!selected || !hasMoreCompleted || tasksLoad === 'loading') return;
     const run = ++this.tasksRun;
     this.patch({ tasksLoad: 'loading' });
-    await this.load(selected, this.completedPage + 1, run);
+    const next = this.completedPage + 1;
+    await this.load(selected, next, next, run);
+  };
+
+  readonly openTask = (task: TaskRef): void => {
+    const { selected } = this.getSnapshot();
+    if (!selected || this.disposed) return;
+    const detail = new TaskDetailController(
+      this.writer.service,
+      { id: task.id, workspaceId: task.workspaceId ?? selected.id },
+      this.onSessionEnded
+    );
+    this.dismissNotice();
+    this.patch({
+      details: [...this.getSnapshot().details, detail],
+      problem: null,
+    });
+    void detail.load();
+  };
+
+  /** Goes back from the open task to the one before it, or to the list. */
+  readonly closeTask = (): void => {
+    const { details } = this.getSnapshot();
+    details.at(-1)?.dispose();
+    const left = details.slice(0, -1);
+    this.patch({ details: left });
+    void left.at(-1)?.load();
   };
 
   /** Opens the form for `task`, or for a new one. */
-  readonly openForm = (task: MyTask | null): void => {
+  readonly openForm = (task: TaskRef | null): void => {
     const { selected } = this.getSnapshot();
     if (!selected || this.disposed) return;
     const form = new TaskFormController(
@@ -202,7 +255,9 @@ export class TasksController extends Store<TasksState> {
     this.expected = form.leftBehind ?? this.expected;
     this.patch({ form: null });
     // The change can have been made although the server never confirmed it.
-    if (form.mayHaveChanged) void this.refreshTasks();
+    if (!form.mayHaveChanged) return;
+    void this.getSnapshot().details.at(-1)?.load();
+    void this.refreshTasks();
   };
 
   readonly dismissNotice = (): void => this.patch({ notice: null });
@@ -273,22 +328,32 @@ export class TasksController extends Store<TasksState> {
 
   private stopChanges(): void {
     this.changes.abort();
-    this.getSnapshot().form?.dispose();
+    const { form, details } = this.getSnapshot();
+    form?.dispose();
+    for (const detail of details) detail.dispose();
   }
 
-  private async load(workspace: Workspace, page: number, run: number) {
+  /** Reads the pages from `first` to `last`; `first` 0 replaces the list. */
+  private async load(
+    workspace: Workspace,
+    first: number,
+    last: number,
+    run: number
+  ) {
     const current = () => !this.disposed && run === this.tasksRun;
     try {
-      const answer = await this.api.myTasks(workspace, page);
-      if (!current()) return;
-      this.completedPage = page;
-      const earlier = page > 0 ? this.getSnapshot().tasks : [];
-      // Later pages repeat the open tasks, and a task can move between pages.
-      const seen = new Set(earlier.map(({ id }) => id));
-      const tasks = [
-        ...earlier,
-        ...answer.tasks.filter(({ id }) => !seen.has(id)),
-      ];
+      let tasks: readonly MyTask[] = first > 0 ? this.getSnapshot().tasks : [];
+      let page = first;
+      let hasMoreCompleted = true;
+      for (; hasMoreCompleted && page <= last; page++) {
+        const answer = await this.api.myTasks(workspace, page);
+        if (!current()) return;
+        // Later pages repeat the open tasks, and a task can move between pages.
+        const seen = new Set(tasks.map(({ id }) => id));
+        tasks = [...tasks, ...answer.tasks.filter(({ id }) => !seen.has(id))];
+        hasMoreCompleted = answer.hasMoreCompleted;
+      }
+      this.completedPage = page - 1;
       const { expected } = this;
       this.expected = null;
       this.patch({
@@ -300,7 +365,7 @@ export class TasksController extends Store<TasksState> {
         tasksLoad: 'ready',
         tasksFailure: null,
         loadedAt: new Date(),
-        hasMoreCompleted: answer.hasMoreCompleted,
+        hasMoreCompleted,
       });
     } catch (error) {
       if (!current()) return;

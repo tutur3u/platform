@@ -129,7 +129,10 @@ describe('done and not done', () => {
     await open(server);
     expect(checked()).toBe(false);
     await press('my-task-card-t-1');
+    await fireEvent.press(await screen.findByTestId('task-detail-edit'));
     expect(await screen.findByTestId('task-form-title')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByLabelText('Back'));
+    await screen.findByTestId('task-detail');
     await fireEvent.press(screen.getByLabelText('Back'));
     await check();
     await waitFor(() =>

@@ -57,6 +57,19 @@ export interface TaskList {
   readonly status: string | null;
 }
 
+export interface TaskPerson {
+  readonly id: string;
+  readonly name: string;
+  readonly avatarUrl: string | null;
+}
+
+export interface TaskLabel {
+  readonly id: string;
+  readonly name: string;
+  /** A colour name or a hex value, as the person chose it. */
+  readonly color: string | null;
+}
+
 export interface TaskDetail {
   readonly id: string;
   readonly title: string;
@@ -71,6 +84,8 @@ export interface TaskDetail {
   readonly boardId: string | null;
   readonly boardName: string | null;
   readonly assigneeIds: readonly string[];
+  readonly assignees: readonly TaskPerson[];
+  readonly labels: readonly TaskLabel[];
   /**
    * As My Tasks sees it: by the list alone. A task can be marked as completed
    * and still be in an open list, where it counts as open.
@@ -400,12 +415,31 @@ function parseDetail(row: unknown, taskId: string): TaskDetail {
     boardId: asNonEmptyTrimmedString(row.board_id),
     boardName: asNonEmptyTrimmedString(row.board_name),
     assigneeIds: asUniqueIdList(row.assignee_ids),
+    assignees: namedRows(row.assignees).map((person) => ({
+      id: person.id,
+      name: asNonEmptyTrimmedString(person.row.display_name) ?? '',
+      avatarUrl: asNonEmptyTrimmedString(person.row.avatar_url),
+    })),
+    labels: namedRows(row.labels).map((label) => ({
+      id: label.id,
+      name: asNonEmptyTrimmedString(label.row.name) ?? '',
+      color: asNonEmptyTrimmedString(label.row.color),
+    })),
     completed:
       listStatus === 'review' ||
       listStatus === 'done' ||
       listStatus === 'closed',
     deleted: Boolean(row.deleted_at),
   };
+}
+
+/** The rows with an ID. A deleted person or label leaves an empty one. */
+function namedRows(value: unknown): { id: string; row: JsonRecord }[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((row) => {
+    const id = isRecord(row) && asNonEmptyTrimmedString(row.id);
+    return id ? [{ id, row }] : [];
+  });
 }
 
 function readDate(value: unknown): Date | null {

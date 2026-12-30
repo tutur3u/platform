@@ -28,7 +28,16 @@ const choose = (name: string) =>
 const value = (id: string) => screen.getByTestId(id).props.value as string;
 const signedIn = () => new FakeAuth({ id: ME, email: 'p@example.test' });
 const save = () => press('task-form-save');
-const listShown = () => screen.findByTestId('my-tasks-create');
+/** Back from the task to the list, if a task is open. */
+async function listShown() {
+  await waitFor(() =>
+    expect(screen.queryByTestId('task-form-save')).toBeNull()
+  );
+  if (screen.queryByTestId('task-detail')) {
+    await fireEvent.press(screen.getByLabelText('Back'));
+  }
+  return screen.findByTestId('my-tasks-create');
+}
 
 async function open(
   server = new TasksServer(),
@@ -52,6 +61,7 @@ async function startNew(title = 'Write') {
 
 async function startEdit(id = 't-1') {
   await fireEvent.press(await screen.findByTestId(`my-task-card-${id}`));
+  await fireEvent.press(await screen.findByTestId('task-detail-edit'));
   await screen.findByTestId('task-form-title');
 }
 
@@ -537,8 +547,10 @@ describe('changing', () => {
 
     const next = withTask();
     await open(next);
-    next.tasks.get('t-1')!.list_id = 'l-done';
     await fireEvent.press(screen.getByTestId('my-task-card-t-1'));
+    const edit = await screen.findByTestId('task-detail-edit');
+    next.tasks.get('t-1')!.list_id = 'l-done';
+    await fireEvent.press(edit);
     expect(await screen.findByText(/Mark it as not done/)).toBeOnTheScreen();
   });
 

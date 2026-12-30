@@ -91,6 +91,8 @@ there.
 
 `src/data/task-api.ts` uses the routes of `apps/mobile` on `TASKS_BASE_URL`.
 
+- A task in My Tasks opens to read, with its dates, people and labels. Its form
+  changes it. The open task is read again together with the list.
 - A task counts as saved only after the server confirmed it. Until then the form
   keeps what was typed. Nothing is stored for later while the phone is offline.
 - The app chooses a new task's ID and sends the same one on every try, so a

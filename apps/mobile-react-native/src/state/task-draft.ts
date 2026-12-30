@@ -82,17 +82,24 @@ function withoutUnsetAttributes(document: TipTapDocumentNode) {
   } as TipTapDocumentNode;
 }
 
+/** Null for a description that is stored as plain text. */
+export function storedDocument(
+  stored: string | null
+): TipTapDocumentNode | null {
+  const text = stored?.trim() ?? '';
+  if (!text.startsWith('{')) return null;
+  try {
+    const document = JSON.parse(text) as TipTapDocumentNode;
+    return document?.type === 'doc' ? document : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Null when the stored description has more than plain text. */
 function plainDescription(stored: string | null): string | null {
-  const text = stored?.trim() ?? '';
-  if (!text.startsWith('{')) return text;
-  let document: TipTapDocumentNode;
-  try {
-    document = JSON.parse(text) as TipTapDocumentNode;
-  } catch {
-    return text;
-  }
-  if (document?.type !== 'doc') return text;
+  const document = storedDocument(stored);
+  if (!document) return stored?.trim() ?? '';
   const plain = withoutUnsetAttributes(document);
   return isPlainTipTapDocument(plain) ? plainTipTapDocToPlainText(plain) : null;
 }

@@ -173,6 +173,7 @@ export class TasksServer extends FakeBackend {
       list_name: list?.name,
       list_status: list?.status,
       board_id: list?.board_id,
+      board_name: boards.find(({ id }) => id === list?.board_id)?.name,
       completed: task.completed || list?.status === 'done',
     };
   }

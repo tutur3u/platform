@@ -13,7 +13,16 @@ import {
 } from './tasks-server';
 
 const press = (id: string) => fireEvent.press(screen.getByTestId(id));
-const listShown = () => screen.findByTestId('my-tasks-create');
+/** Back from the task to the list, if a task is open. */
+async function listShown() {
+  await waitFor(() =>
+    expect(screen.queryByTestId('task-form-save')).toBeNull()
+  );
+  if (screen.queryByTestId('task-detail')) {
+    await fireEvent.press(screen.getByLabelText('Back'));
+  }
+  return screen.findByTestId('my-tasks-create');
+}
 const save = () => press('task-form-save');
 const maybe = /may already be on its board/;
 const later = /due in the next 7 days/;
@@ -83,9 +92,11 @@ describe('due later than the list reaches', () => {
     server.add('t-1');
     const app = await open(server);
     await press('my-task-card-t-1');
+    await fireEvent.press(await screen.findByTestId('task-detail-edit'));
     await screen.findByTestId('task-form-title');
     await dueIn(app, 30);
     await save();
+    await listShown();
     expect(await screen.findByText(later)).toBeOnTheScreen();
     expect(screen.queryByText('Task t-1')).toBeNull();
   });
@@ -113,6 +124,7 @@ describe('due later than the list reaches', () => {
       server.add('t-1');
       const app = await open(server);
       await press('my-task-card-t-1');
+      await fireEvent.press(await screen.findByTestId('task-detail-edit'));
       await screen.findByTestId('task-form-title');
       await dueIn(app, 30);
       server.rule = loseAnswer('PUT');
@@ -158,6 +170,7 @@ describe('due later than the list reaches', () => {
         form.change({ ...form.getSnapshot().draft, dueDay: null })
       );
       await save();
+      await listShown();
       expect(await screen.findByText(later)).toBeOnTheScreen();
     });
   });

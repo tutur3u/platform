@@ -24,6 +24,8 @@ const task = (extra: Partial<TaskDetail> = {}): TaskDetail => ({
   boardId: 'b-1',
   boardName: null,
   assigneeIds: [],
+  assignees: [],
+  labels: [],
   completed: false,
   deleted: false,
   ...extra,

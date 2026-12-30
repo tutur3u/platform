@@ -4,7 +4,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { AppState, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { AccountUser } from '../../auth/auth-service';
 import {
@@ -23,6 +23,7 @@ import type { ConnectedFeature } from './features';
 import { NoWorkspacePage } from './NoWorkspacePage';
 import { TabBar } from './TabBar';
 import { TopBar } from './TopBar';
+import { useReload } from './useReload';
 import { WorkspacesPage } from './WorkspacesPage';
 
 const APPS = 'apps';
@@ -69,12 +70,7 @@ export function Shell({
   const [page, setPage] = useState<'workspaces' | 'account' | null>(null);
   const [appQuery, setAppQuery] = useState('');
 
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (next) => {
-      if (next === 'active') void controller.refresh();
-    });
-    return () => subscription.remove();
-  }, [controller]);
+  useReload(controller.syncWorkspaces, { onlyOnReturn: true, loaded: true });
 
   useEffect(
     () =>

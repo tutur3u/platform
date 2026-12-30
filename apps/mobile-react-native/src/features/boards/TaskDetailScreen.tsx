@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
 import {
   Avatar,
@@ -7,6 +7,7 @@ import {
   Button,
   DateField,
   Dialog,
+  IconButton,
   ListRow,
   Screen,
   ScreenStateGate,
@@ -21,6 +22,7 @@ import {
 } from '../../ui';
 import type { SubtaskDetail } from '../tasks/subtasks';
 import { SubtasksSection } from './SubtasksSection';
+import { TaskFacts } from './TaskFacts';
 import type { TaskPriority } from '../tasks/types';
 import type { BoardListColumn, BoardTaskItem, RelatedTaskLink } from './types';
 
@@ -34,6 +36,13 @@ export interface TaskDetailScreenProps {
   subtasks?: SubtaskDetail;
   relationships?: readonly RelatedTaskLink[];
   readOnly?: boolean;
+  /** The task is shown to read, and `onEdit` opens its form. */
+  editsInForm?: boolean;
+  /** Left out while the task cannot be changed. */
+  onEdit?: () => void;
+  boardName?: string;
+  /** Shown above the task in every state. */
+  notice?: React.ReactNode;
   onChangeTitle: (title: string) => void;
   onChangeDescription: (description: string) => void;
   onChangeList: (listId: string) => void;
@@ -45,6 +54,10 @@ export interface TaskDetailScreenProps {
   onDeleteError?: (error: unknown) => void;
   onBack?: () => void;
   onRetry?: () => void;
+  /** Pull to refresh; left out where the screen has none. */
+  onRefresh?: () => void;
+  refreshing?: boolean;
+  errorTitle?: string;
   errorDescription?: string;
 }
 
@@ -58,6 +71,10 @@ export function TaskDetailScreen({
   subtasks,
   relationships = [],
   readOnly = false,
+  editsInForm = false,
+  onEdit,
+  boardName,
+  notice,
   onChangeTitle,
   onChangeDescription,
   onChangeList,
@@ -69,6 +86,9 @@ export function TaskDetailScreen({
   onDeleteError,
   onBack,
   onRetry,
+  onRefresh,
+  refreshing = false,
+  errorTitle,
   errorDescription,
 }: TaskDetailScreenProps) {
   const theme = useTheme();
@@ -106,10 +126,26 @@ export function TaskDetailScreen({
 
   return (
     <Screen
-      title={task?.title.trim() || m.taskBoardDetailTaskTitleHint}
+      testID="task-detail"
+      title={
+        editsInForm
+          ? (boardName ?? m.navTasks)
+          : task?.title.trim() || m.taskBoardDetailTaskTitleHint
+      }
       onBack={onBack}
       backLabel={m.navBack}
+      headerRight={
+        onEdit ? (
+          <IconButton
+            testID="task-detail-edit"
+            icon="create-outline"
+            accessibilityLabel={m.taskBoardDetailEditTask}
+            onPress={onEdit}
+          />
+        ) : undefined
+      }
     >
+      {notice}
       <ScreenStateGate
         status={resolvedStatus}
         offline={offline}
@@ -121,7 +157,7 @@ export function TaskDetailScreen({
           loading: m.commonLoading,
           emptyTitle: m.taskDetailEmptyTitle,
           emptyDescription: m.taskDetailEmptyDescription,
-          errorTitle: m.taskBoardDetailLoadError,
+          errorTitle: errorTitle ?? m.taskBoardDetailLoadError,
           errorDescription,
           retryLabel: m.commonRetry,
           offlineTitle: m.screenOfflineTitle,
@@ -132,6 +168,11 @@ export function TaskDetailScreen({
       >
         {task ? (
           <ScrollView
+            refreshControl={
+              onRefresh ? (
+                <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+              ) : undefined
+            }
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{
@@ -140,69 +181,82 @@ export function TaskDetailScreen({
               gap: theme.space['5'],
             }}
           >
-            <View style={{ gap: theme.space['3'] }}>
-              <TextField
-                testID="task-detail-title"
-                label={m.taskBoardDetailTaskTitleLabel}
-                value={task.title}
-                onChangeText={onChangeTitle}
-                placeholder={m.taskBoardDetailTaskTitleHint}
-                editable={!readOnly}
+            {editsInForm ? (
+              <TaskFacts
+                task={task}
+                boardName={boardName}
+                listName={lists.find(({ id }) => id === task.listId)?.name}
+                locale={locale}
               />
-              <TextArea
-                testID="task-detail-description"
-                label={m.taskBoardDetailTaskDescriptionLabel}
-                value={task.description ?? ''}
-                onChangeText={onChangeDescription}
-                placeholder={m.taskBoardDetailTaskDescriptionHint}
-                editable={!readOnly}
-              />
-            </View>
+            ) : (
+              <>
+                <View style={{ gap: theme.space['3'] }}>
+                  <TextField
+                    testID="task-detail-title"
+                    label={m.taskBoardDetailTaskTitleLabel}
+                    value={task.title}
+                    onChangeText={onChangeTitle}
+                    placeholder={m.taskBoardDetailTaskTitleHint}
+                    editable={!readOnly}
+                  />
+                  <TextArea
+                    testID="task-detail-description"
+                    label={m.taskBoardDetailTaskDescriptionLabel}
+                    value={task.description ?? ''}
+                    onChangeText={onChangeDescription}
+                    placeholder={m.taskBoardDetailTaskDescriptionHint}
+                    editable={!readOnly}
+                  />
+                </View>
 
-            <View style={{ gap: theme.space['3'] }}>
-              <Select
-                testID="task-detail-list"
-                label={m.taskBoardDetailTaskListLabel}
-                value={task.listId}
-                options={listOptions}
-                placeholder={m.taskBoardDetailTaskListSelect}
-                closeLabel={m.commonClose}
-                disabled={readOnly}
-                onChange={onChangeList}
-              />
-              <Select<PrioritySelectValue>
-                testID="task-detail-priority"
-                label={m.taskBoardDetailPriority}
-                value={task.priority ?? '__none__'}
-                options={priorityOptions}
-                placeholder={m.placeholderSelectPriority}
-                closeLabel={m.commonClose}
-                disabled={readOnly}
-                onChange={(priority) =>
-                  onChangePriority(priority === '__none__' ? null : priority)
-                }
-              />
-              <View style={[styles.dateRow, { gap: theme.space['3'] }]}>
-                <DateField
-                  testID="task-detail-start-date"
-                  style={styles.flex}
-                  label={m.taskBoardDetailTaskStartDate}
-                  value={task.startDateLabel ?? null}
-                  placeholder={m.placeholderSelectDate}
-                  disabled={readOnly}
-                  onPress={onPressStartDate}
-                />
-                <DateField
-                  testID="task-detail-end-date"
-                  style={styles.flex}
-                  label={m.taskBoardDetailTaskEndDate}
-                  value={task.endDateLabel ?? null}
-                  placeholder={m.placeholderSelectDate}
-                  disabled={readOnly}
-                  onPress={onPressEndDate}
-                />
-              </View>
-            </View>
+                <View style={{ gap: theme.space['3'] }}>
+                  <Select
+                    testID="task-detail-list"
+                    label={m.taskBoardDetailTaskListLabel}
+                    value={task.listId}
+                    options={listOptions}
+                    placeholder={m.taskBoardDetailTaskListSelect}
+                    closeLabel={m.commonClose}
+                    disabled={readOnly}
+                    onChange={onChangeList}
+                  />
+                  <Select<PrioritySelectValue>
+                    testID="task-detail-priority"
+                    label={m.taskBoardDetailPriority}
+                    value={task.priority ?? '__none__'}
+                    options={priorityOptions}
+                    placeholder={m.placeholderSelectPriority}
+                    closeLabel={m.commonClose}
+                    disabled={readOnly}
+                    onChange={(priority) =>
+                      onChangePriority(
+                        priority === '__none__' ? null : priority
+                      )
+                    }
+                  />
+                  <View style={[styles.dateRow, { gap: theme.space['3'] }]}>
+                    <DateField
+                      testID="task-detail-start-date"
+                      style={styles.flex}
+                      label={m.taskBoardDetailTaskStartDate}
+                      value={task.startDateLabel ?? null}
+                      placeholder={m.placeholderSelectDate}
+                      disabled={readOnly}
+                      onPress={onPressStartDate}
+                    />
+                    <DateField
+                      testID="task-detail-end-date"
+                      style={styles.flex}
+                      label={m.taskBoardDetailTaskEndDate}
+                      value={task.endDateLabel ?? null}
+                      placeholder={m.placeholderSelectDate}
+                      disabled={readOnly}
+                      onPress={onPressEndDate}
+                    />
+                  </View>
+                </View>
+              </>
+            )}
 
             <Section title={m.taskBoardDetailTaskAssignees}>
               <View
@@ -266,7 +320,8 @@ export function TaskDetailScreen({
               />
             ) : null}
 
-            {relationships.length || subtasks?.taskId !== task.id ? (
+            {relationships.length ||
+            (!editsInForm && subtasks?.taskId !== task.id) ? (
               <Section title={m.taskBoardDetailEditorRelationshipsTab}>
                 {relationships.length > 0 ? (
                   relationships.map((link, idx) => (
