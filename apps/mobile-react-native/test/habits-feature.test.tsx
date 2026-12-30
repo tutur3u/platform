@@ -1,9 +1,11 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
   within,
 } from '@testing-library/react-native';
+import { AppState } from 'react-native';
 import { HabitsFeature } from '../src/connected/habits/HabitsFeature';
 import { en, type Locale } from '../src/l10n';
 import { parseWorkspace } from '../src/logic/workspace';
@@ -96,6 +98,26 @@ test('a failed load offers to try again and is not an empty list', async () => {
   server.rule = null;
   await fireEvent.press(screen.getByText('Retry'));
   expect(await screen.findByText('Water')).toBeTruthy();
+});
+
+test('a failed load over an empty list does not say that it is empty', async () => {
+  const { calls } = jest.mocked(AppState.addEventListener).mock;
+  const earlier = calls.length;
+  const server = new HabitsServer();
+  await render(page(server));
+  await screen.findByText('No habit trackers yet');
+  server.rule = () => ({ status: 503, body: '' });
+  await act(async () =>
+    calls.slice(earlier).forEach(([, listener]) => {
+      listener('background');
+      listener('active');
+    })
+  );
+  expect(await screen.findByText(/not available right now/)).toBeTruthy();
+  expect(screen.queryByText('No habit trackers yet')).toBeNull();
+  server.rule = null;
+  await fireEvent.press(screen.getByText('Retry'));
+  expect(await screen.findByText('No habit trackers yet')).toBeTruthy();
 });
 
 test('each other state has its own words', async () => {
