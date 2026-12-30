@@ -12,6 +12,10 @@ export interface CommentsState {
   readonly failure: TaskFailure | null;
   /** Null until they were read. They stay while they are read again. */
   readonly comments: TaskComments | null;
+  /** What is typed and not sent, also while another page is above the task. */
+  readonly draft: string;
+  /** A change is on its way. */
+  readonly busy: boolean;
 }
 
 const failureOf = (error: unknown): TaskFailure =>
@@ -19,13 +23,8 @@ const failureOf = (error: unknown): TaskFailure =>
 
 /** The comments of one open task. Nothing is sent once `signal` is aborted. */
 export class CommentsController extends Store<CommentsState> {
-  /** What is typed and not sent, also while another page is above the task. */
-  draft = '';
-  /** A changed comment that is not saved, kept in the same way. */
+  /** A changed comment that is not saved, kept as the draft is. */
   edit: CommentEdit | null = null;
-  /** A change is on its way. */
-  busy = false;
-
   private run = 0;
   /** A comment without an answer, and the ones that were there before it. */
   private unanswered: { body: string; before: ReadonlySet<string> } | null =
@@ -41,8 +40,20 @@ export class CommentsController extends Store<CommentsState> {
     private readonly signal: AbortSignal,
     private readonly onSessionEnded: () => void
   ) {
-    super({ load: 'loading', failure: null, comments: null });
+    super({
+      load: 'loading',
+      failure: null,
+      comments: null,
+      draft: '',
+      busy: false,
+    });
   }
+
+  get busy(): boolean {
+    return this.getSnapshot().busy;
+  }
+
+  readonly type = (draft: string): void => this.patch({ draft });
 
   readonly load = async (): Promise<void> => {
     const run = ++this.run;
@@ -72,7 +83,9 @@ export class CommentsController extends Store<CommentsState> {
    */
   readonly add = (body: string): Promise<TaskFailure | null> =>
     this.change(async () => {
-      if (this.unanswered?.body === body && (await this.hasArrived())) return;
+      if (this.unanswered?.body === body && (await this.hasArrived())) {
+        return this.type('');
+      }
       const { comments } = this.getSnapshot();
       const before = new Set(comments?.map(({ id }) => id));
       const { id, workspaceId } = this.task;
@@ -81,10 +94,12 @@ export class CommentsController extends Store<CommentsState> {
       } catch (error) {
         if (failureOf(error) !== 'unconfirmed') throw error;
         this.unanswered = { body, before };
-        if (await this.hasArrived().catch(() => false)) return;
+        if (await this.hasArrived().catch(() => false)) return this.type('');
         throw error;
       }
       this.unanswered = null;
+      // Here, because the page that sent it can be gone by now.
+      this.type('');
       await this.load();
     });
 
@@ -101,7 +116,10 @@ export class CommentsController extends Store<CommentsState> {
       await this.refresh();
       const now = this.find(commentId);
       if (!now) throw new TaskError('gone');
-      if (now.body === body) return;
+      if (now.body === body) {
+        this.edit = null;
+        return;
+      }
       if (now.body !== shown) return 'changed';
       const { id, workspaceId } = this.task;
       await this.service
@@ -111,6 +129,7 @@ export class CommentsController extends Store<CommentsState> {
           await this.refresh().catch(() => undefined);
           if (this.find(commentId)?.body !== body) throw error;
         });
+      this.edit = null;
       await this.load();
     });
 
@@ -134,7 +153,8 @@ export class CommentsController extends Store<CommentsState> {
 
   /** Something is typed that leaving would lose. */
   get unsaved(): boolean {
-    const { draft, edit } = this;
+    const { edit } = this;
+    const { draft } = this.getSnapshot();
     return (
       draft.trim() !== '' || (edit !== null && edit.draft !== edit.baseline)
     );
@@ -149,7 +169,7 @@ export class CommentsController extends Store<CommentsState> {
     action: () => Promise<T | void>
   ): Promise<TaskFailure | T | null> {
     if (this.busy || this.signal.aborted) return 'stopped';
-    this.busy = true;
+    this.patch({ busy: true });
     try {
       const outcome = (await action()) as T | undefined;
       return outcome ?? null;
@@ -158,7 +178,7 @@ export class CommentsController extends Store<CommentsState> {
       this.endSession(failure);
       return failure;
     } finally {
-      this.busy = false;
+      this.patch({ busy: false });
     }
   }
 

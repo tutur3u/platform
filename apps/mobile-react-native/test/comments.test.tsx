@@ -143,6 +143,47 @@ test('Back waits for a comment on its way', async () => {
   expect(server.comments).toHaveLength(1);
 });
 
+test('nothing opens over a comment on its way, and it is sent once', async () => {
+  const { server } = await open();
+  await ready();
+  const held = hold('POST');
+  server.rule = held.rule;
+  await type('Looks good');
+  await send();
+  await fireEvent.press(screen.getByTestId('task-detail-edit'));
+  expect(screen.queryByTestId('task-form-title')).toBeNull();
+  await act(async () => held.release());
+  await screen.findByText('Looks good');
+  await fireEvent.press(screen.getByTestId('task-detail-edit'));
+  await screen.findByTestId('task-form-title');
+  await act(async () => void goBack());
+  await ready();
+  expect(typed()).toBe('');
+  expect(server.writes).toHaveLength(1);
+});
+
+test('the text is cleared although its page was covered meanwhile', async () => {
+  const { server, session } = await open();
+  await ready();
+  const held = hold('POST');
+  server.rule = held.rule;
+  await type('Looks good');
+  await send();
+  const { controller } = session.getSnapshot();
+  await act(async () =>
+    controller!.openForm({ id: 't-1', workspaceId: 'mine' })
+  );
+  await screen.findByTestId('task-form-title');
+  // Back on the page before the answer, the same text cannot be sent again.
+  await act(async () => void goBack());
+  await ready();
+  await send();
+  await act(async () => held.release());
+  await waitFor(() => expect(typed()).toBe(''));
+  expect(server.comments).toHaveLength(1);
+  expect(server.writes).toHaveLength(1);
+});
+
 test('a failed load is not an empty list', async () => {
   const server = new TasksServer();
   server.rule = (request, next) =>

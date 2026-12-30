@@ -47,10 +47,10 @@ export interface TaskCommentsSectionProps {
   onDeleteComment?: (commentId: string) => TaskHistoryActionReturn;
   onOpenLink?: (url: string) => void;
   onUnsavedChange?: (hasUnsaved: boolean) => void;
-  /** The new comment's text, for a page that keeps it while it is closed. */
-  initialDraft?: string;
+  /** The new comment's text, where the page keeps it itself. */
+  draft?: string;
   onDraftChange?: (draft: string) => void;
-  /** The same for a changed comment. */
+  /** A changed comment, for a page that keeps it while it is closed. */
   initialEdit?: CommentEdit | null;
   onEditChange?: (edit: CommentEdit | null) => void;
 }
@@ -90,7 +90,7 @@ function TaskCommentsSectionInner({
   onDeleteComment,
   onOpenLink,
   onUnsavedChange,
-  initialDraft = '',
+  draft,
   onDraftChange,
   initialEdit = null,
   onEditChange,
@@ -98,7 +98,8 @@ function TaskCommentsSectionInner({
   const theme = useTheme();
   const m = getMessages(locale);
 
-  const [newDraft, setNewDraft] = useState(initialDraft);
+  const [ownDraft, setOwnDraft] = useState('');
+  const newDraft = draft ?? ownDraft;
   const [composerError, setComposerError] = useState<string | null>(null);
 
   const [editingCommentId, setEditingCommentId] = useState<string | null>(
@@ -117,7 +118,7 @@ function TaskCommentsSectionInner({
     useState<TaskComment | null>(null);
 
   const changeDraft = (text: string) => {
-    setNewDraft(text);
+    setOwnDraft(text);
     onDraftChange?.(text);
   };
 

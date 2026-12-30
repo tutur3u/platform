@@ -106,14 +106,16 @@ export function TaskDetailPage({
   );
   const [leaving, setLeaving] = useState(false);
   if (leaving && subtasks.busy) setLeaving(false);
+  // Leaving would stop a change halfway, and hide what came of it.
+  const leave = (go: () => void) => {
+    if (!subtasks.busy && !detail.comments.busy) go();
+  };
   const close = () => {
-    // Leaving would stop a change halfway.
-    if (subtasks.busy || detail.comments.busy) return;
     if (subtasks.title.trim() || detail.comments.unsaved) setLeaving(true);
     else onClose();
   };
   const closeRef = useRef(close);
-  closeRef.current = close;
+  closeRef.current = () => leave(close);
   useEffect(() => {
     const step = BackHandler.addEventListener('hardwareBackPress', () => {
       closeRef.current();
@@ -155,18 +157,18 @@ export function TaskDetailPage({
         }
         subtasks={task ? toSubtasks(detail, subtasks, task) : undefined}
         subtasksNotice={subtasksNotice(subtasks, locale, detail.subtasks.load)}
-        onOpenRelatedTask={({ id }) => onOpen(id)}
+        onOpenRelatedTask={({ id }) => leave(() => onOpen(id))}
         comments={<Comments detail={detail} locale={locale} />}
         editsInForm
         // The form takes open tasks only.
-        onEdit={task && !task.completed ? onEdit : undefined}
+        onEdit={task && !task.completed ? () => leave(onEdit) : undefined}
         onChangeTitle={nothing}
         onChangeDescription={nothing}
         onChangeList={nothing}
         onChangePriority={nothing}
         onPressStartDate={nothing}
         onPressEndDate={nothing}
-        onBack={close}
+        onBack={() => leave(close)}
         refreshing={refreshing}
         onRefresh={onRefresh}
         onRetry={() => void detail.load()}

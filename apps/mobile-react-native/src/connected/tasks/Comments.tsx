@@ -34,7 +34,7 @@ export function Comments({
   readonly locale: Locale;
 }) {
   const controller = detail.comments;
-  const { load, failure, comments } = useSyncExternalStore(
+  const { load, failure, comments, draft, busy } = useSyncExternalStore(
     controller.subscribe,
     controller.getSnapshot
   );
@@ -62,10 +62,9 @@ export function Comments({
       canEditComment
       canDeleteComment
       locale={locale}
-      initialDraft={controller.draft}
-      onDraftChange={(draft) => {
-        controller.draft = draft;
-      }}
+      enabled={!busy}
+      draft={draft}
+      onDraftChange={controller.type}
       initialEdit={controller.edit}
       onEditChange={(edit) => {
         controller.edit = edit;
