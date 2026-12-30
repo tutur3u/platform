@@ -8,7 +8,14 @@ const { zstdCompressSync } = require('node:zlib');
 const { evaluateExpression } = require('./github-expression-test-helper');
 const { codeDigest, pack } = require('./turbo-snapshot');
 const { encode } = require('./turbo-snapshot-transfer');
-const { check, resultsDigest, write } = require('./turbo-snapshot-writer');
+const { names } = require('./turbo-snapshot-watch');
+const {
+  check,
+  contradiction,
+  resultsDigest,
+  stop,
+  write,
+} = require('./turbo-snapshot-writer');
 const { readAllWorkflows } = require('./workflow-yaml-test-helper');
 
 const repo = 'tutur3u/platform';
@@ -162,14 +169,83 @@ test('an attempt in the last hour blocks the next one, whatever became of it', a
     );
 });
 
-test('results stored in the last day are not written again', async (t) => {
+test('results stored in the last 12 hours are not written again', async (t) => {
   const { env, file, results } = fixture(t);
   const name = 'turbo-cache-stored-' + results;
   const list = github([{ name, created_at: minutes(300) }]);
   assert.equal(await check(env, event, file, list.send, now), null);
-  assert.deepEqual(list.calls, ['turbo-cache-attempt', name]);
+  assert.deepEqual(list.calls, ['turbo-cache-attempt', contradiction, name]);
+  // Machines accept a result for 24 hours, so the same set is stored again.
+  const older = github([{ name, created_at: minutes(720) }]);
+  assert.equal(await check(env, event, file, older.send, now), results);
   const gone = github([{ name, created_at: minutes(1500), expired: true }]);
   assert.equal(await check(env, event, file, gone.send, now), results);
+});
+
+test('nothing is stored while main reports a contradiction', async (t) => {
+  assert.equal(contradiction, names.stop);
+  const { env, file, results } = fixture(t);
+  const due = (extra) =>
+    check(
+      env,
+      event,
+      file,
+      github([{ name: contradiction, created_at: minutes(5000), ...extra }])
+        .send,
+      now
+    );
+  assert.equal(await due(), null);
+  assert.equal(await due({ expired: true }), results);
+  // A pull request can upload any name.
+  assert.equal(
+    await due({ workflow_run: { ...main, head_branch: 'x' } }),
+    results
+  );
+});
+
+test('a stop needs main, not the writer, and is tried three times', async (t) => {
+  const { env } = fixture(t);
+  const answers = (...statuses) => {
+    const calls = [];
+    const send = async (url, options) => {
+      const { hostname, pathname } = new URL(url);
+      if (hostname !== 'cache.tuturuuu.com')
+        return Response.json({ value: 'a.b.c' });
+      calls.push(options.method + ' ' + pathname);
+      assert.equal(options.redirect, 'error');
+      assert.equal(options.headers.authorization, 'Bearer a.b.c');
+      const status = statuses.shift();
+      if (!status) throw new Error('down');
+      return new Response(null, { status });
+    };
+    return { calls, send };
+  };
+  const route = 'PUT /v1/stops/type-check';
+  const first = answers(200);
+  const without = { ...env, SNAPSHOT_WRITER: '', SNAPSHOT_PUBLIC_KEY: '' };
+  assert.equal(await stop(without, event, first.send, 0), true);
+  assert.deepEqual(first.calls, [route]);
+  const third = answers(503, 0, 200);
+  assert.equal(await stop(env, event, third.send, 0), true);
+  assert.deepEqual(third.calls, [route, route, route]);
+  const never = answers(503, 503, 503, 200);
+  assert.equal(await stop(env, event, never.send, 0), false);
+  assert.equal(never.calls.length, 3);
+  for (const changes of [
+    ...refused.filter(
+      (entry) =>
+        !('SNAPSHOT_WRITER' in entry) && !('SNAPSHOT_PUBLIC_KEY' in entry)
+    ),
+    { SNAPSHOT_ACCESS_ID: '' },
+  ]) {
+    const none = answers(200);
+    assert.equal(
+      await stop({ ...env, ...changes }, event, none.send, 0),
+      false,
+      JSON.stringify(changes)
+    );
+    assert.deepEqual(none.calls, []);
+  }
 });
 
 test('the digest names results and ignores bytes that differ on every run', () => {
@@ -278,6 +354,7 @@ test('the writer starts only for due main results and cannot fail the run', () =
     vars: { TURBO_CACHE_WRITER: 'enabled', TURBO_PILOT_PUBLIC_KEY: '' },
     needs: {
       'publish-snapshots': { result: 'success', outputs: { results: 'a' } },
+      'watch-snapshots': { outputs: { verdict: names.good } },
     },
   };
   const starts = (part = {}, change = {}) =>
@@ -306,6 +383,11 @@ test('the writer starts only for due main results and cannot fail the run', () =
     }),
     false
   );
+  for (const verdict of ['', names.stop])
+    assert.equal(
+      starts('needs', { 'watch-snapshots': { outputs: { verdict } } }),
+      false
+    );
   assert.equal(job['continue-on-error'], true);
   assert.deepEqual(job.concurrency, {
     group: 'turbo-shared-cache-writer',
@@ -314,10 +396,49 @@ test('the writer starts only for due main results and cannot fail the run', () =
   });
   // Nothing waits for the writer, so it cannot hold back a required check.
   for (const [id, { needs }] of Object.entries(jobs))
-    assert.ok(![needs].flat().includes('write-shared-cache'), id);
+    for (const last of ['write-shared-cache', 'stop-shared-cache'])
+      assert.ok(![needs].flat().includes(last), id);
 });
 
-test('one job in the repository can prove an identity to the cache', () => {
+test('every stop verdict on main reaches the shared cache', () => {
+  const { jobs } = workflows['type-check.yaml'];
+  const job = jobs['stop-shared-cache'];
+  const starts = (verdict, github = {}, vars = {}) =>
+    Boolean(
+      evaluateExpression(job.if, {
+        github: {
+          event_name: 'push',
+          ref: 'refs/heads/main',
+          repository: repo,
+          actor: 'owner',
+          triggering_actor: 'owner',
+          run_attempt: 1,
+          event: {},
+          ...github,
+        },
+        // A disabled writer does not hold back a stop.
+        vars: { TURBO_CACHE_WRITER: '', TURBO_PILOT_PUBLIC_KEY: '', ...vars },
+        needs: { 'watch-snapshots': { outputs: { verdict } } },
+      })
+    );
+  assert.equal(
+    jobs['watch-snapshots'].outputs.verdict,
+    '${{ steps.verdict.outputs.name }}'
+  );
+  assert.equal(starts(names.stop), true);
+  for (const verdict of [names.good, '']) assert.equal(starts(verdict), false);
+  for (const change of [
+    { event_name: 'pull_request', ref: 'refs/pull/1/merge' },
+    { ref: 'refs/heads/land/x' },
+    { repository: 'someone/platform' },
+    { run_attempt: 2 },
+  ])
+    assert.equal(starts(names.stop, change), false, JSON.stringify(change));
+  assert.equal(job['continue-on-error'], true);
+  assert.equal(job.concurrency, undefined);
+});
+
+test('two jobs in the repository can prove an identity to the cache', () => {
   const found = [];
   for (const [file, workflow] of Object.entries(workflows))
     for (const [id, job] of Object.entries(workflow?.jobs ?? {})) {
@@ -328,7 +449,10 @@ test('one job in the repository can prove an identity to the cache', () => {
       )
         found.push(file + ' ' + id);
     }
-  assert.deepEqual(found, ['type-check.yaml write-shared-cache']);
+  assert.deepEqual(found.sort(), [
+    'type-check.yaml stop-shared-cache',
+    'type-check.yaml write-shared-cache',
+  ]);
 });
 
 // A missing file only shows as a quiet "nothing stored".

@@ -1,14 +1,16 @@
 const assert = require('node:assert/strict');
 const { readWorkflowJobBlock } = require('./workflow-config-test-helpers.js');
 
-// Only the writer proves an identity, and it never sees the signing key.
+// These two prove an identity to the cache Worker and never see the signing key.
+const identified = ['write-shared-cache', 'stop-shared-cache'];
+
 function cachePermissions(file, id) {
   if (file !== 'type-check.yaml' || id === 'mirror-snapshots')
     return { contents: 'read' };
   return {
     actions: 'read',
     contents: 'read',
-    ...(id === 'write-shared-cache' && { 'id-token': 'write' }),
+    ...(identified.includes(id) && { 'id-token': 'write' }),
   };
 }
 
@@ -23,9 +25,9 @@ function assertCacheEnvironments(file, jobs) {
       ].includes(file),
       file
     );
-    const writer = file === 'type-check.yaml' && id === 'write-shared-cache';
     assert.ok(
-      writer || ['publish-snapshots', 'mirror-snapshots'].includes(id),
+      (file === 'type-check.yaml' && identified.includes(id)) ||
+        ['publish-snapshots', 'mirror-snapshots'].includes(id),
       id
     );
     assert.equal(job.environment, 'turbo-cache-main');
@@ -74,4 +76,5 @@ module.exports = {
   assertCacheEnvironments,
   assertCoverageTask,
   cachePermissions,
+  identified,
 };

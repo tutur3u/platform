@@ -4,7 +4,10 @@ const {
   cacheAction,
   cacheBindings,
 } = require('./turbo-unit-cache-test-helper');
-const { cachePermissions } = require('./snapshot-workflow-controls');
+const {
+  cachePermissions,
+  identified,
+} = require('./snapshot-workflow-controls');
 
 function cacheInputs(t, github, jobId = 'test-shards') {
   const { steps } = cacheBindings(t, github, jobId);
@@ -54,11 +57,7 @@ test('only isolated main jobs can sign task snapshots', () => {
     const { jobs } = require('./workflow-yaml-test-helper').readWorkflow(file);
     for (const [id, job] of Object.entries(jobs)) {
       if (
-        ![
-          'publish-snapshots',
-          'mirror-snapshots',
-          'write-shared-cache',
-        ].includes(id)
+        !['publish-snapshots', 'mirror-snapshots', ...identified].includes(id)
       ) {
         assert.doesNotMatch(
           JSON.stringify(job),
@@ -84,7 +83,7 @@ test('only isolated main jobs can sign task snapshots', () => {
       );
       assert.equal(job.steps[0].with['persist-credentials'], false);
       assert.equal(job.steps[0].with.ref, '${{ github.sha }}');
-      if (id === 'write-shared-cache') {
+      if (identified.includes(id)) {
         assert.equal(file, 'type-check.yaml');
         assert.doesNotMatch(JSON.stringify(job), /SIGNING_KEY|WORKER_TOKEN/);
         const holders = job.steps.filter((s) =>
@@ -92,7 +91,7 @@ test('only isolated main jobs can sign task snapshots', () => {
         );
         assert.deepEqual(
           holders.map((s) => s.id),
-          ['write']
+          [id === 'stop-shared-cache' ? 'stop' : 'write']
         );
         continue;
       }
@@ -153,6 +152,9 @@ test('the Type Check pilot cannot enable other jobs or feed release evidence', (
         result: 'success',
         outputs: { signed: '1', results: 'a' },
       },
+      'watch-snapshots': {
+        outputs: { verdict: 'turbo-watch-type-check-stop' },
+      },
     };
     for (const file of [
       'turbo-unit-tests.yaml',
@@ -169,7 +171,7 @@ test('the Type Check pilot cannot enable other jobs or feed release evidence', (
           assert.equal(
             Boolean(evaluateExpression(job.if, { github, vars, needs })),
             file === 'type-check.yaml' &&
-              !['fetch-snapshots', 'write-shared-cache'].includes(id) &&
+              !['fetch-snapshots', ...identified].includes(id) &&
               event_name === 'push',
             file + ' ' + id
           );

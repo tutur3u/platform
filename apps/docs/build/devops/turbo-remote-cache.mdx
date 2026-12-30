@@ -175,7 +175,8 @@ results are used. The merge queue and `land/**` do not use this path.
 A stop shows as an error on the run and names the workspace and the other run.
 It lasts seven days, longer than any result stored before it. To resume earlier,
 exclude the workspace by name or bring the missing input into its digest, then
-delete the stop artifact. To switch reuse off by hand, delete the variable
+delete the stop artifact. Machines have a stop of their own, which needs an
+[operator](#limits-and-stops-for-machines). To switch reuse off by hand, delete the variable
 `TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY`. Runs that start afterwards run everything.
 
 The merge queue keeps the identical tree rule. Release and production builds
@@ -284,11 +285,13 @@ GitHub copy, which is saved first.
 
 After saving that copy, `publish-snapshots` runs
 `scripts/ci/turbo-snapshot-writer.js check`. Results are due when no attempt was
-made in the last hour and the same set was not stored in the last day. The set
+made in the last hour, main reports no contradiction and the same set was not
+stored in the last 12 hours. The set
 is named by its task hashes and strict digests, because archive bytes differ on
-every run. Only then `write-shared-cache` starts. It must be in
-`type-check.yaml`, the only workflow file the Worker accepts, and it is the only
-job there with `id-token: write`. It verifies the signature, run and commit,
+every run. `write-shared-cache` then waits for the verdict of `watch-snapshots`
+and starts only if it is `turbo-watch-type-check-good`. It must be in
+`type-check.yaml`, the only workflow file the Worker accepts. Only it and
+`stop-shared-cache` have `id-token: write` there. It verifies the signature, run and commit,
 installs nothing, holds no signing key and sends one request without a retry.
 
 Two artifacts with one day of retention carry the state:
@@ -300,6 +303,13 @@ No job waits for the writer and its failure leaves the run green. The run itself
 ends later on the pushes that write, so release checks that wait for the
 complete run wait for it too. Delete the variable to stop new writes; a run
 that has already started keeps the value it began with.
+
+After the verdict `turbo-watch-type-check-stop`, `stop-shared-cache` asks the
+Worker to end all [reads by machines](#limits-and-stops-for-machines). It does
+not need `TURBO_CACHE_WRITER`, because stored results outlive a disabled writer.
+It tries three times. If the Worker never answers, the run shows the error
+"Machines not stopped": switch the Worker off by hand. New results stay held
+back while the stop artifact exists.
 
 ### Type Check comparison
 

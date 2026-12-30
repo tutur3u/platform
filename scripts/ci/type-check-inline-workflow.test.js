@@ -55,6 +55,7 @@ test('singleton keeps the Type Check context, event surface and runner with a re
     'queue-verdict',
     'publish-snapshots',
     'write-shared-cache',
+    'stop-shared-cache',
     'mirror-snapshots',
     'compare-snapshots',
     'watch-snapshots',

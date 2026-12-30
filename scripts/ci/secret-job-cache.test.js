@@ -102,8 +102,10 @@ const REVIEWED_SNAPSHOT_JOBS = {
     '5e15afe1ed54ff9bcfa03453e3abcf0b73ce10edb74e53487b99e5c11a5eeb38',
   'type-check.yaml publish-snapshots':
     'e2dc99c4ceaea0f31e9e385565d38a7c6ff8e194a019ad70469872dafd44ab04',
+  'type-check.yaml stop-shared-cache':
+    'a15617cdc3506fa39140a666241997493070952bb87b31e44afb2f5589e7bfd9',
   'type-check.yaml write-shared-cache':
-    'd8bc6692e1391ac7d72c7c8e04a63c504aaa9aef364e06a5600dea9bca38ae27',
+    '1eba30fca7bbb42707787af5b4d56d5a6c3b5e9c62bf52e0cc68d952493ab06a',
 };
 
 const sorted = (value) =>

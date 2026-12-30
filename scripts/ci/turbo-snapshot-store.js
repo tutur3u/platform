@@ -39,13 +39,19 @@ async function identityToken(env, audience, send = fetch) {
   return value;
 }
 
+async function credentials(env, send) {
+  return {
+    authorization: 'Bearer ' + (await identityToken(env, host, send)),
+    'CF-Access-Client-Id': env.SNAPSHOT_ACCESS_ID,
+    'CF-Access-Client-Secret': env.SNAPSHOT_ACCESS_SECRET,
+  };
+}
+
 async function request(env, method, body, tag, send) {
   return send(host + '/v1/snapshots/' + env.SNAPSHOT_FAMILY, {
     method,
     headers: {
-      authorization: 'Bearer ' + (await identityToken(env, host, send)),
-      'CF-Access-Client-Id': env.SNAPSHOT_ACCESS_ID,
-      'CF-Access-Client-Secret': env.SNAPSHOT_ACCESS_SECRET,
+      ...(await credentials(env, send)),
       ...(body && {
         'x-artifact-tag': tag,
         'content-type': 'application/octet-stream',
@@ -70,6 +76,18 @@ async function upload(env, body, tag, send = fetch) {
     : 'refused';
 }
 
+// Whether the Worker now refuses every read by our own machines.
+async function stopReads(env, send = fetch) {
+  const response = await send(host + '/v1/stops/' + env.SNAPSHOT_FAMILY, {
+    method: 'PUT',
+    headers: await credentials(env, send),
+    redirect: 'error',
+    signal: AbortSignal.timeout(20000),
+  });
+  await response.body?.cancel();
+  return response.status === 200;
+}
+
 // Returns the newest snapshot, or null when there is none.
 async function newest(env, send = fetch) {
   const response = await request(env, 'GET', undefined, '', send);
@@ -92,4 +110,11 @@ async function newest(env, send = fetch) {
   return { data, tag: response.headers.get('x-artifact-tag'), run };
 }
 
-module.exports = { identityToken, maxBytes, newest, readBounded, upload };
+module.exports = {
+  identityToken,
+  maxBytes,
+  newest,
+  readBounded,
+  stopReads,
+  upload,
+};
