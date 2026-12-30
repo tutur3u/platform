@@ -17,6 +17,7 @@ import {
 import { decodeClaims } from './jwt';
 import type { Provider, ProviderIdentity } from './provider-identity';
 import { mapProviderResponse } from './provider-response';
+import type { RevokeSession } from './revoke-session';
 import type { AuthSession, SessionBackend } from './session-backend';
 
 export type { AuthFailure, AuthResult } from './auth-result';
@@ -100,6 +101,7 @@ export class TuturuuuAuthService implements AuthService {
       locale: 'en' | 'vi';
       fetch: Fetch;
       identity: ProviderIdentity;
+      revoke: RevokeSession;
     }
   ) {}
 
@@ -252,19 +254,22 @@ export class TuturuuuAuthService implements AuthService {
     return this.openAnswer(attempt, response, 'providerRejected');
   }
 
-  /** Opens the session in a sign-in answer unless the attempt is stale. */
+  /**
+   * Opens the session in a sign-in answer. If the attempt is stale, the session
+   * ends at the server instead.
+   */
   private async openAnswer(
     attempt: number,
     response: RawResponse | null,
     refused: AuthFailure
   ): Promise<AuthResult> {
-    if (attempt !== this.attempt) return cancelled;
     const { session } = decode(response?.body ?? '');
     const { refresh_token: refreshToken, access_token: accessToken } = isRecord(
       session
     )
       ? session
       : {};
+    if (attempt !== this.attempt) return this.abandon(accessToken);
     const userId =
       typeof accessToken === 'string' ? decodeClaims(accessToken)?.sub : null;
     if (
@@ -277,9 +282,25 @@ export class TuturuuuAuthService implements AuthService {
     }
     this.signingIn = true;
     const opened = await this.open(attempt, refreshToken, userId, refused);
-    if (attempt !== this.attempt) return cancelled;
+    if (attempt !== this.attempt) return this.abandon(accessToken);
     if (opened.status !== 'secondFactor') this.signingIn = false;
     return opened;
+  }
+
+  /**
+   * Ends a session nobody waits for, in the background and with one try. The
+   * result is the same if the server cannot be asked. Never ends the open one.
+   */
+  private abandon(accessToken: unknown): AuthResult {
+    const open = this.session.currentSession;
+    if (
+      typeof accessToken === 'string' &&
+      accessToken &&
+      !(open && sessionId(open.access_token) === sessionId(accessToken))
+    ) {
+      void this.options.revoke(accessToken).catch(() => undefined);
+    }
+    return cancelled;
   }
 
   private async open(
@@ -406,6 +427,9 @@ export class TuturuuuAuthService implements AuthService {
 }
 
 const cancelled: AuthResult = { status: 'cancelled' };
+
+const sessionId = (accessToken: string) =>
+  decodeClaims(accessToken)?.session_id;
 
 const identityFailures = {
   offline: 'offline',

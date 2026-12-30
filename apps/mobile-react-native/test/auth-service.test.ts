@@ -111,6 +111,7 @@ function build(routes?: Record<string, () => FakeResponse>) {
     locale: 'vi',
     fetch: api.fetch,
     identity: new FakeIdentity(),
+    revoke: async () => undefined,
   });
   const bodies = () =>
     api.requests.map(({ init }) => JSON.parse(String(init.body)));

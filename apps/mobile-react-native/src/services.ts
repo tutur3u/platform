@@ -8,6 +8,7 @@ import { nativeProviderSignIn } from './auth/native-provider-sign-in';
 import { ProviderAvailability } from './auth/provider-availability';
 import { providerFetch } from './auth/provider-fetch';
 import { NativeProviderIdentity } from './auth/provider-identity';
+import { revokeSession } from './auth/revoke-session';
 import { secureSessionStorage } from './auth/secure-session-storage';
 import {
   disabledSecurityChallenge,
@@ -83,6 +84,7 @@ export function createServices(): ConnectedServices {
 
   const auth = new TuturuuuAuthService({
     session: new SupabaseSessionBackend(client, storage, STORAGE_KEY),
+    revoke: revokeSession(authUrl, env.supabasePublishableKey, platformFetch),
     apiBase: env.apiBaseUrl,
     locale,
     fetch: platformFetch,

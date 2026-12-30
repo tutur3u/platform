@@ -49,8 +49,12 @@ app sends that token with the raw nonce to
 - The buttons show only while `GET /api/v1/auth/otp/settings?client=mobile`
   answers `providerLoginEnabled: true`.
 - Every attempt has a new nonce. Google and Apple get its SHA-256 only.
-- No provider token is stored. Google's library is signed out after each attempt
-  and when the person signs out.
+- No provider token is stored. On iPhone, Google's library is signed out after
+  each attempt and when the person signs out. On Android, its state is cleared
+  when the person signs out.
+- A sign-in that was stopped, or replaced by a newer one, opens nothing. If its
+  session arrives later, the app asks the auth server once, in the background, to
+  end that session only.
 - Google's client IDs are the ones `apps/mobile` uses, so both apps open the same
   account. They are public and belong in `distribution/identity.json`. Only the
   `production` identity has them, and Sign in with Apple.

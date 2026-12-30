@@ -253,6 +253,7 @@ describe('cold start under required MFA', () => {
       locale: 'en',
       fetch: offline,
       identity: new FakeIdentity(),
+      revoke: async () => undefined,
     });
     return { ...t, auth };
   };

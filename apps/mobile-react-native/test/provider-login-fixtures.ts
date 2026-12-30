@@ -7,6 +7,7 @@ import {
   TuturuuuAuthService,
 } from '../src/auth/auth-service';
 import type { IdentityAnswer } from '../src/auth/provider-identity';
+import { revokeSession } from '../src/auth/revoke-session';
 import { FakeIdentity, headersOf, json, type FakeResponse } from './fakes';
 import { build, jwt, KEY, now, stored } from './session-fixtures';
 
@@ -59,12 +60,25 @@ export function setup(extra: object = {}) {
   /** Holds the platform's answers while set. */
   const platform: { wait: Promise<void> | null } = { wait: null };
   const identity = new FakeIdentity();
+  /** The sign-outs of sessions the app never opened. */
+  const revoked: { url: string; init: RequestInit }[] = [];
+  const revocation = {
+    answer: async () => new Response(null, { status: 204 }),
+  };
   identity.next = token();
   const auth = new TuturuuuAuthService({
     session: t.backend,
     apiBase: 'https://platform.example.test',
     locale: 'vi',
     identity,
+    revoke: revokeSession(
+      'https://db.example.test/auth/v1',
+      'publishable',
+      async (url, init) => {
+        revoked.push({ url, init });
+        return revocation.answer();
+      }
+    ),
     fetch: async (url, init) => {
       const path = url.replace('https://platform.example.test', '');
       sent.push({ path, init });
@@ -92,6 +106,8 @@ export function setup(extra: object = {}) {
     answers,
     gate,
     platform,
+    revoked,
+    revocation,
     wrongCodes,
   };
 }

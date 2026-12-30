@@ -67,6 +67,7 @@ function build(first: object | null, routes: Record<string, Answer>) {
     locale: 'en',
     fetch: server,
     identity: new FakeIdentity(),
+    revoke: async () => undefined,
   });
   const users: (AccountUser | null)[] = [];
   auth.onUserChange((user) => users.push(user));
