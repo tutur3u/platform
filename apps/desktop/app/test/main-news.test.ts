@@ -7,10 +7,10 @@ import { app, seen } from './fake-electron.ts';
 import { BUILD, startWithPages } from './news-help.ts';
 
 test('what is new opens by itself once after an update', async (t) => {
-  const { places, noted } = await startWithPages(t, (folder) =>
+  const { overHome, noted } = await startWithPages(t, (folder) =>
     writeFileSync(join(folder, 'started'), '')
   );
-  assert.deepEqual(places(), ['/settings/whats-new']);
+  assert.deepEqual(overHome(), ['/settings/whats-new']);
   assert.equal(noted(), BUILD.at);
 
   // A new window of the same app has nothing new.
@@ -18,5 +18,5 @@ test('what is new opens by itself once after an update', async (t) => {
   await sleep(20);
   app.emit('activate');
   await sleep(50);
-  assert.deepEqual(places(), []);
+  assert.deepEqual(overHome(), []);
 });

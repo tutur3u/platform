@@ -6,6 +6,7 @@ import type {
   MailRouteContext,
 } from '../types';
 import { hasSystemLabels, resolvePersonalMailbox } from './bootstrap-personal';
+import { isMailboxOpenTo } from './mailbox-access';
 import { queryMailMessageRows } from './search';
 import {
   type AnyRecord,
@@ -13,7 +14,6 @@ import {
   getAdminClient,
   getCanonicalUserDisplayName,
   getCanonicalUserDisplayNames,
-  getConfirmedOwnerAddress,
   privateTable,
   toLabel,
   toMailbox,
@@ -183,24 +183,8 @@ export async function requireMailboxAccess(
     throw new Error(`Failed to load mailbox: ${mailboxError.message}`);
   }
 
-  const groupPolicy = readGroupPolicy(mailbox?.metadata);
-  if (groupPolicy) {
-    // SR-926: the personal-mailbox gate keys on the confirmed Auth email.
-    const ownerAddress = await getConfirmedOwnerAddress(admin, ctx.user.id);
-    if (!ownerAddress) return null;
-    const { data: personal, error } = await privateTable(
-      admin,
-      'mail_mailboxes'
-    )
-      .select('status')
-      .eq('created_by', ctx.user.id)
-      .eq('address', ownerAddress)
-      .eq('type', 'personal')
-      .eq('domain_id', mailbox.domain_id)
-      .maybeSingle();
-    if (error) throw error;
-    if (personal?.status !== 'active') return null;
-  }
+  if (!(await isMailboxOpenTo(admin, ctx.user.id, mailbox))) return null;
+  const groupPolicy = readGroupPolicy(mailbox.metadata);
   if (
     roles &&
     !(groupPolicy && roles.includes('sender')
@@ -209,12 +193,8 @@ export async function requireMailboxAccess(
   )
     return null;
 
-  if (mailbox?.status !== 'active') {
-    return null;
-  }
-
   const [, personalDisplayName] = await Promise.all([
-    ensureSystemLabels(admin, mailboxId),
+    ctx.readOnly ? undefined : ensureSystemLabels(admin, mailboxId),
     mailbox.type === 'personal'
       ? getCanonicalUserDisplayName(admin, mailbox.created_by)
       : Promise.resolve(null),

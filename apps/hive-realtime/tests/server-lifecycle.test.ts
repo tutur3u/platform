@@ -212,6 +212,40 @@ describe('Hive realtime server lifecycle', () => {
     expect(stopped[0]).toHaveBeenCalledTimes(2);
     expect(stopped[1]).toHaveBeenCalledOnce();
   });
+
+  it('answers failures with a fixed code', async () => {
+    const serve = vi.fn((_options: { websocket: any }) => ({ stop: vi.fn() }));
+    vi.stubGlobal('Bun', { serve });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const server = createHiveRealtimeServer({ port: 7815 });
+    const { websocket } = serve.mock.calls[0]![0];
+    const socket = fakeSocket(USER_ONE);
+    const errors = () =>
+      socket.send.mock.calls
+        .map(([payload]) => JSON.parse(String(payload)))
+        .filter((message) => message.type === 'error');
+    mocks.loadHiveCrdtSnapshot.mockRejectedValue(
+      new Error('relation "hive" at db.internal')
+    );
+
+    websocket.open(socket);
+    await vi.waitFor(() => expect(errors()).toHaveLength(1));
+    websocket.message(socket, JSON.stringify({ type: 'sync.hello' }));
+    await vi.waitFor(() => expect(errors()).toHaveLength(2));
+    websocket.message(socket, '{');
+    await vi.waitFor(() => expect(errors()).toHaveLength(3));
+
+    expect(errors().map((message) => message.error)).toEqual([
+      'internal_error',
+      'internal_error',
+      'malformed_event',
+    ]);
+    expect(log).toHaveBeenCalledTimes(2);
+
+    websocket.close(socket);
+    await server.stop();
+    log.mockRestore();
+  });
 });
 
 function fakeSocket(userId: string) {

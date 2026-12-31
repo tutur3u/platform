@@ -141,8 +141,14 @@ async function requireManageCalendar({
   return null;
 }
 
-async function getConnection(supabase: any, id: string) {
-  const { data, error } = await supabase
+/**
+ * The server reads and changes connections itself, after the checks of this
+ * route, so every answer follows the same rules.
+ */
+const connectionsClient = () => createAdminClient({ noCookie: true });
+
+async function getConnection(sbAdmin: any, id: string) {
+  const { data, error } = await sbAdmin
     .from('calendar_connections')
     .select('ws_id, auth_token_id')
     .eq('id', id)
@@ -271,7 +277,7 @@ async function get(request: Request) {
     // The membership check above admits the person; the server then decides
     // per connection what they may see.
     const connections = await listVisibleConnections(
-      await createAdminClient({ noCookie: true }),
+      await connectionsClient(),
       { userId: user.id, wsId }
     );
 
@@ -351,7 +357,8 @@ async function post(request: Request) {
       if (permissionError) return permissionError;
     }
 
-    let duplicateQuery = supabase
+    const sbAdmin = await connectionsClient();
+    let duplicateQuery = sbAdmin
       .from('calendar_connections')
       .select('id')
       .eq('ws_id', normalizedWsId)
@@ -374,9 +381,6 @@ async function post(request: Request) {
       );
     }
 
-    // Clients can't set the workspace calendar of a connection themselves, so
-    // the server adds the row after the checks above.
-    const sbAdmin = await createAdminClient();
     if (
       await isConnectionId(sbAdmin, { id: calendarId, wsId: normalizedWsId })
     ) {
@@ -469,7 +473,8 @@ async function patch(request: Request) {
       : null;
     // An id identifies the row on its own, so authorize against the row's
     // workspace and reject a body wsId that points somewhere else.
-    const existing = id ? await getConnection(supabase, id) : null;
+    const sbAdmin = await connectionsClient();
+    const existing = id ? await getConnection(sbAdmin, id) : null;
     const connectionWsId = existing?.ws_id ?? null;
     if (
       id &&
@@ -528,7 +533,7 @@ async function patch(request: Request) {
     }
 
     // Build the query based on whether we have id or calendarId+wsId
-    let query = supabase
+    let query = sbAdmin
       .from('calendar_connections')
       .update(updateData)
       .eq('ws_id', targetWsId);
@@ -586,7 +591,8 @@ async function removeConnection(request: Request) {
       );
     }
 
-    const existing = await getConnection(supabase, id);
+    const sbAdmin = await connectionsClient();
+    const existing = await getConnection(sbAdmin, id);
     if (!existing) {
       return NextResponse.json(
         { error: 'Calendar connection not found' },
@@ -614,7 +620,7 @@ async function removeConnection(request: Request) {
     // Delete only inside the authorized workspace, so a row that moved or a
     // stale lookup can never remove another workspace's connection.
     const { data: deleted, error: deleteError } = await filterByAccount(
-      supabase
+      sbAdmin
         .from('calendar_connections')
         .delete()
         .eq('id', id)

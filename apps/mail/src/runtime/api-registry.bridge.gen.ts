@@ -51,7 +51,7 @@ export const endpoints: readonly BridgeEndpoint[] = sortEndpoints([
   { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/[threadId]", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/[threadId]/route'), ["GET","PATCH"]) },
   { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/bulk", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/bulk/route'), ["POST"]) },
   { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/route'), ["GET"]) },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/mail/mailboxes/route'), ["POST"]) },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/mail/mailboxes/route'), ["GET","POST"]) },
   { pattern: "/api/v1/workspaces/[wsId]/mail", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/mail/route'), ["GET"]) },
   { pattern: "/api/v1/workspaces/[wsId]/mail/send", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/mail/send/route'), ["POST"]) },
 ]);

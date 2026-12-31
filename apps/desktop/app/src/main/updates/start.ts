@@ -24,7 +24,7 @@ import { isMeetPage } from '../permissions.ts';
 import type { UpdateBlock } from '../private-update/enrollment.ts';
 import { onColours } from '../theme/theme.ts';
 import { unmarkUpdate } from '../unpacked-update.ts';
-import { createUpdateNotice } from '../update-notice.ts';
+import { createUpdateNotice, readFeed } from '../update-notice.ts';
 import { createUpdater } from '../updater.ts';
 import { mayCloseFor } from './blocks.ts';
 import { createChannelDriver } from './channels.ts';
@@ -34,6 +34,7 @@ import { LaterFile } from './later-file.ts';
 import { updateItems } from './menu.ts';
 import { createNotice } from './notice.ts';
 import { createNoticeView } from './notice-view.ts';
+import { offerPlace } from './place.ts';
 import { createPublicUpdates } from './public.ts';
 
 const SETTLE_MS = 30_000;
@@ -109,6 +110,9 @@ export function startUpdates(host: Host): Updates {
   refresh();
   setInterval(refresh, UPDATE_INTERVAL_MS);
   startPublic(host, control);
+  void offerPlace(() => host.window()?.window).catch(() =>
+    console.warn('[place] Nobody could be asked')
+  );
   return {
     control,
     items() {
@@ -151,14 +155,7 @@ export function startPublic(
     failed: () => notice.failed(),
     changed: () => heard(),
   });
-  const load = async () => {
-    const answer = await net.fetch(feedUrl ?? '', {
-      cache: 'no-store',
-      credentials: 'omit',
-      signal: AbortSignal.timeout(30_000),
-    });
-    return answer.ok ? answer.text() : '';
-  };
+  const load = () => readFeed(net, feedUrl);
   const looks = (found: string) => {
     feed = found;
     void notice.check();

@@ -169,6 +169,24 @@ describe('getPublicClientMessages', () => {
     }
   });
 
+  it('covers every text the account switcher names in the root shell', () => {
+    const source = readFileSync(
+      join('src/context/account-switcher-context.tsx'),
+      'utf8'
+    );
+    const keys = [...source.matchAll(/\bt\(\s*'([a-z_]+)'/g)].map(
+      ([, key]) => `account_switcher.${key}`
+    );
+
+    expect(source).toContain("useTranslations('account_switcher')");
+    expect(keys).toContain('account_switcher.session_end_unconfirmed');
+    for (const messages of [en, vi]) {
+      for (const key of keys) {
+        expect(getPublicClientMessages(messages)).toHaveProperty(key);
+      }
+    }
+  });
+
   it('covers every literal common and download key used by the public shell', () => {
     const sources = [
       join('src/app/[locale]/marketing-nav/marketing-nav-menu.tsx'),

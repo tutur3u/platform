@@ -84,6 +84,8 @@ export interface AccountDeletePrecheckResponse {
   blockingWorkspaces: AccountDeleteBlockingWorkspace[];
   canDelete: boolean;
   cleanupSummary: AccountDeleteCleanupSummary;
+  /** The account reads about a child in the EASY parent app. */
+  endsParentAccess?: boolean;
   lastManagerWorkspaces?: AccountDeletionLastManagerWorkspace[];
 }
 

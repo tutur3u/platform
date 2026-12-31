@@ -11,6 +11,7 @@ import {
   taskProgressRouteErrorResponse,
   taskProgressSchemaUnavailableResponse,
 } from '../_utils';
+import { requireDefaultMetricManager } from '../_ownership';
 
 export async function GET(
   request: NextRequest,
@@ -62,6 +63,9 @@ export async function POST(
     const body = metricCreateSchema.parse(await parseTaskProgressJson(request));
 
     if (body.is_default) {
+      const permissionError = await requireDefaultMetricManager(auth);
+      if (permissionError) return permissionError;
+
       const { error: defaultError } = await (auth.sbAdmin as any)
         .from('task_progress_metrics')
         .update({ is_default: false })

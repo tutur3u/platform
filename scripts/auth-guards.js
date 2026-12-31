@@ -34,6 +34,11 @@ const AUTH_GUARDS = [
     summary: 'Registered app auth surfaces use app sessions',
   },
   {
+    name: 'partial-update-schemas',
+    script: 'scripts/check-partial-update-schemas.js',
+    summary: 'Edits leave out the defaults of fields the request omits',
+  },
+  {
     name: 'satellite-cookie-auth',
     script: 'scripts/check-satellite-cookie-auth.js',
     summary: 'Satellites authorize with app-session-aware clients',

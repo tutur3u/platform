@@ -10,6 +10,8 @@ const state = {
   rows: [] as unknown[],
   selects: [] as string[],
   admin: { from: () => ({}) } as unknown,
+  inserts: [] as unknown[],
+  permitted: false,
 };
 
 function builder() {
@@ -19,6 +21,11 @@ function builder() {
     return query;
   };
   query.eq = () => query;
+  query.insert = (row: unknown) => {
+    state.inserts.push(row);
+    return query;
+  };
+  query.single = async () => ({ data: { id: 'cycle-1' }, error: null });
   query.order = async () => ({ data: state.rows, error: null });
   return query;
 }
@@ -32,6 +39,10 @@ vi.mock('@/lib/app-session-user', () => ({
 }));
 
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+  getPermissions: async () => ({
+    containsPermission: (id: string) =>
+      state.permitted && id === 'manage_projects',
+  }),
   verifyWorkspaceMembershipType: async () => ({ ok: true }),
 }));
 
@@ -39,7 +50,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => state.admin,
 }));
 
-import { GET } from './route';
+import { GET, POST } from './route';
 
 describe('GET task cycles', () => {
   it('counts a task with duplicate workspace-cycle links only in its newest cycle', async () => {
@@ -158,4 +169,28 @@ describe('GET task cycles creator names (D246)', () => {
 
     expect(creator?.display_name).toBe('creator-handle');
   });
+});
+
+describe('POST task cycles', () => {
+  it.each([
+    [false, 403, 0],
+    [true, 201, 1],
+  ])(
+    'with manage_projects %s answers %i',
+    async (permitted, status, inserted) => {
+      state.permitted = permitted;
+      state.inserts = [];
+
+      const response = await POST(
+        new NextRequest('http://localhost/api', {
+          body: JSON.stringify({ name: 'Cycle' }),
+          method: 'POST',
+        }),
+        { params: Promise.resolve({ wsId: 'ws-1' }) }
+      );
+
+      expect(response.status).toBe(status);
+      expect(state.inserts).toHaveLength(inserted);
+    }
+  );
 });

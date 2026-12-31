@@ -14,6 +14,7 @@ import type {
   CalendarAccountsResponse,
   VisibleCalendarConnection,
 } from './calendar-account-types';
+import type { CalendarDefaultSourceResponse } from './calendar-default-source';
 
 export * from './calendar-auth';
 export * from './calendar-categories';
@@ -63,10 +64,7 @@ export type CalendarSourceOption =
       writable: boolean;
     };
 
-export interface CalendarDefaultSourceResponse {
-  defaultSource: CalendarSourceOption;
-  options: CalendarSourceOption[];
-}
+export type { CalendarDefaultSourceResponse };
 
 export type CalendarConflictPolicy = 'latest_write_wins';
 

@@ -10,7 +10,11 @@
 // once people have the build, or its changes would count as told.
 // One build of a channel at a time: the next one starts when this record is in
 // BUILDS, or it tells the same changes again. Without any earlier build this
-// stops, unless `first` says that there is none.
+// stops, unless `first` says that there is none. It also stops when `changes.ts`
+// holds nothing that is new for this channel, except for Canary.
+// An app that is built on top of another channel, as Dev is on Canary, gives the
+// builds of that channel as `base`. They stay marked as theirs, and what they
+// told counts as told here too. Its own builds still have a folder of their own.
 import {
   copyFileSync,
   existsSync,
@@ -43,7 +47,9 @@ const NAME = /^[a-z0-9-]+$/;
 const isNumber = (number) =>
   number > 0 && /^\d{1,9}(?:\.[1-9])?$/.test(`${number}`);
 
-function readEarlier(all) {
+const newestFirst = (one, other) => (one.build.at < other.build.at ? 1 : -1);
+
+function readEarlier(all, channel) {
   return readdirSync(all, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .filter(({ name }) => existsSync(join(all, name, 'build.json')))
@@ -59,9 +65,13 @@ function readEarlier(all) {
       const isPlain = number == null ? NAME.test(name) : isNumber(number);
       if (!isPlain || `${number ?? name}` !== name)
         throw new Error(`This folder has the name of another build: ${name}`);
-      return { folder, build };
+      return {
+        folder,
+        name: channel ? `${channel}-${name}` : name,
+        build: channel ? { ...build, channel } : build,
+      };
     })
-    .sort((one, other) => (one.build.at < other.build.at ? 1 : -1));
+    .sort(newestFirst);
 }
 
 const SMALL = { en: 'Small repairs.', vi: 'Một vài sửa đổi nhỏ.' };
@@ -97,7 +107,7 @@ function withPictures(records) {
   let left = MOST_BYTES;
   let pictured = 0;
   const files = new Map();
-  const builds = records.map(({ folder, build }) => {
+  const builds = records.map(({ folder, name, build }) => {
     const mayShow = pictured < MOST_PICTURED;
     const changes = build.changes.map((change) => {
       const { picture } = change;
@@ -111,7 +121,7 @@ function withPictures(records) {
         if (bytes.length > left) return [];
         left -= bytes.length;
         // Two builds may use one name for different pictures.
-        const file = `${basename(folder)}-${basename(path)}`;
+        const file = `${name}-${basename(path)}`;
         files.set(file, path);
         return [{ file, dark: look === 'dark', language, ...size }];
       });
@@ -123,7 +133,33 @@ function withPictures(records) {
   return { builds, files };
 }
 
-export async function writeNews(folder, all, { version, number, at, first }) {
+/**
+ * Stops unless `text` holds exactly this build as the newest one. `text` is
+ * `dist/shared/news/built.js` of a packaged app, or `built.ts` of its source.
+ */
+export function assertStamped(text, { version, number, at }) {
+  const [, list = ''] = text.split(/^export const BUILT(?:: [^=]*)? = /mu);
+  const value = (key) =>
+    new RegExp(
+      `^\\s*\\[\\s*\\{[^{}[\\]]*"${key}"\\s*:\\s*("[^"]*"|[0-9.]+)`,
+      'u'
+    ).exec(list)?.[1];
+  if (
+    value('version') !== `"${version}"` ||
+    value('number') !== `${number}` ||
+    !TIME.test(at) ||
+    value('at') !== `"${at}"`
+  )
+    throw new Error(
+      `The app does not say that it is ${version} (${number}) of ${at}`
+    );
+}
+
+export async function writeNews(
+  folder,
+  all,
+  { version, shown, number, at, first, base }
+) {
   if (!TIME.test(at)) throw new Error(`Not the time of a build: ${at}`);
   if (!isNumber(number))
     throw new Error(`Not the number of a build: ${number}`);
@@ -131,13 +167,26 @@ export async function writeNews(folder, all, { version, number, at, first }) {
   const load = (file) => import(pathToFileURL(join(source, file)).href);
   const { CHANGES } = await load('changes.ts');
   const { CHANNEL, isIn } = await load('entries.ts');
-  const earlier = readEarlier(all);
+  if (shown !== undefined) {
+    const path = join(folder, APP, 'src/shared/version.ts');
+    const { isLong } = await import(pathToFileURL(path).href);
+    if (!isLong(shown)) throw new Error(`Not the version of a build: ${shown}`);
+  }
+  const own = readEarlier(all);
+  if (Boolean(first) === own.length > 0)
+    throw new Error(first ? 'This is not the first build' : 'No earlier build');
+  if (base && (base.channel === CHANNEL || !NAME.test(base.channel ?? '')))
+    throw new Error('The base is a build of another channel');
+  const earlier = [
+    ...own,
+    ...(base ? readEarlier(base.builds, base.channel) : []),
+  ].sort(newestFirst);
   const [last] = earlier;
-  if (Boolean(first) === Boolean(last))
-    throw new Error(last ? 'This is not the first build' : 'No earlier build');
   if (last && last.build.at >= at)
     throw new Error('An earlier build has a later time');
-  if (earlier.some(({ build }) => build.number >= number))
+  if (shown && earlier.some(({ build }) => build.shown === shown))
+    throw new Error('An earlier build has this version');
+  if (own.some(({ build }) => build.number >= number))
     throw new Error('An earlier build has this number, or a higher one');
   const told = new Set(
     earlier.flatMap(({ build }) => build.changes.map(({ id }) => id))
@@ -145,24 +194,31 @@ export async function writeNews(folder, all, { version, number, at, first }) {
   const fresh = CHANGES.filter(
     (change) => isIn(CHANNEL, change) && !told.has(change.id)
   ).map(({ channels, ...change }) => change);
-  const small = {
-    id: `small-${at.replace(/[^0-9]/g, '')}`,
-    about: 'tuturuuu',
-    kind: 'fixed',
-    text: SMALL,
-  };
+  // An empty list would hide what changed. For a build with nothing to see, a
+  // person writes that sentence into `changes.ts`. Canary is also built by a
+  // timer, and repairs that nobody notices must still reach it.
+  if (!fresh.length && CHANNEL === 'canary')
+    fresh.push({
+      id: `small-${at.replace(/[^0-9]/g, '')}`,
+      about: 'tuturuuu',
+      kind: 'fixed',
+      text: SMALL,
+    });
+  if (!fresh.length)
+    throw new Error('Nothing new in changes.ts: write what people can notice');
   const build = {
     version,
+    ...(shown && { shown }),
     number,
     at,
-    changes: fresh.length ? fresh : [small],
+    changes: fresh,
   };
   const record = join(folder, 'news-build');
   const { builds, files } = withPictures(
-    [{ folder: join(all, `${number}`), build }, ...earlier].slice(
-      0,
-      MOST_BUILDS
-    )
+    [
+      { folder: join(all, `${number}`), name: `${number}`, build },
+      ...earlier,
+    ].slice(0, MOST_BUILDS)
   );
   mkdirSync(record, { recursive: true });
   writeFileSync(

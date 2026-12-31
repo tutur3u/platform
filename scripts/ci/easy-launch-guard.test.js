@@ -37,6 +37,13 @@ test('a successful log capture preserves launch failure and filters raw output',
       `bash() {
         echo "EASY launch boot: 7s (exit 0)"
         echo "EASY launch start: 1s (exit 0) private"
+        echo "Test Case private testReleaseLaunch private started"
+        echo "    t =     1.20s Waiting 5s for private"
+        echo "    t =     1.30s Private words"
+        echo "EASY launch machine: load 9.12, memory free 7%, busiest Xcode 180%"
+        echo "EASY launch machine: load 9.12, memory free 7%, busiest private words 180%"
+        echo "EASY launch output left open"
+        echo "EASY launch test: 9s (exit 65)"
         echo "Test Case private testReleaseLaunch private failed" >&2
         return 65
       }
@@ -47,6 +54,6 @@ test('a successful log capture preserves launch failure and filters raw output',
   assert.equal(result.status, 65);
   assert.equal(
     fs.readFileSync(path.join(dir, 'easy-launch.log'), 'utf8'),
-    'EASY launch started\nEASY launch boot: 7s (exit 0)\nSimulator test failed\n'
+    'EASY launch started\nEASY launch boot: 7s (exit 0)\nSimulator test started\nSimulator step 1.20s Waiting\nEASY launch machine: load 9.12, memory free 7%, busiest Xcode 180%\nEASY launch output left open\nEASY launch test: 9s (exit 65)\nSimulator test failed\n'
   );
 });

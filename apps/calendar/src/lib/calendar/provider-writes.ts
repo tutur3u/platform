@@ -56,7 +56,7 @@ type ExistingExternalEvent = {
   google_event_id?: string | null;
 };
 
-function providerErrorStatus(error: unknown): number | null {
+export function providerErrorStatus(error: unknown): number | null {
   const seen = new Set<object>();
   let current = error;
 

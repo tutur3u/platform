@@ -38,7 +38,7 @@ export function verifiedGuardian() {
       if (closing) return;
       const { kind, pid, nonce } = request;
       if (Object.keys(request).length !== 3 || typeof nonce !== 'string' || !/^[a-f0-9]{64}$/.test(nonce) ||
-          typeof pid !== 'number' || (kind !== 'service' && kind !== 'document' && kind !== 'unlock')) return stop();
+          typeof pid !== 'number' || (kind !== 'service' && kind !== 'document' && kind !== 'speech' && kind !== 'unlock')) return stop();
       if (kind === 'service') {
         if (state !== 'start' || pid !== service.pid) return stop();
         state = 'checking';

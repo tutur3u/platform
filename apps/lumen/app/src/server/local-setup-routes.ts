@@ -9,6 +9,7 @@ import { hasDiskFor, ollamaFrom, ollamaMissing } from '../local-ai/download-chec
 import { ollamaVersion } from '../local-ai/engines';
 import { modelsFree } from '../local-ai/machine';
 import { LmStudio } from '../local-ai/lm-studio';
+import { deleteOllama, ollamaLoaded, sameOllama } from '../local-ai/ollama-context';
 import { OllamaRun } from '../local-ai/ollama-run';
 import { assertLoopback, canPull, modelPurpose, pullModel, useLocalModel, type ModelPurpose } from '../local-ai/model-pull';
 import { loadPart, modelSettings, saveModelSettings } from '../local-ai/model-settings';
@@ -35,6 +36,7 @@ function purposes(body: Record<string, unknown>): ModelPurpose[] {
 
 /** A slow computer is not kept waiting for its speed check. */
 const TIMING_MS = 90_000;
+const DELETE_MS = 20_000;
 
 function consent(value: unknown) {
   if (value !== true) throw new LumenError('local_consent_required', 409);
@@ -180,6 +182,32 @@ export function localSetupRoutes(store: Store, builtin: BuiltinEmbeddings, runti
           }, { model, phase: 'loading', ...(body.action === 'load' ? {} : { purposes: wanted }) });
         }
         throw new LumenError('invalid_request');
+      },
+    },
+    {
+      // Only Ollama offers this. Files of LM Studio are deleted there, and never by their place on the disk.
+      method: 'POST', path: '/api/local-ai/delete', bodyLimit: 1_024,
+      handle: async ({ body }) => {
+        const local = provider(body.provider as string | undefined);
+        consent(body.consent);
+        const { model } = body;
+        if (!isSafeLocalModelId(model)) throw new LumenError('local_model_name');
+        if (local.id !== 'ollama') throw new LumenError('local_settings_unsupported', 409);
+        const baseURL = localBaseURL(store, local);
+        assertLoopback(baseURL);
+        // A download or a load, from any project, may be using these files, and none begins until this is over.
+        return jobs.hold(local.id, model, async (ended) => {
+          const { models } = await describeLocal(local, baseURL, fetcher);
+          if (!models.some((item) => item.id === model)) throw new LumenError('local_model_not_found', 409);
+          const signal = AbortSignal.any([ended, AbortSignal.timeout(DELETE_MS)]);
+          // An answer or another app may be using a model in memory. When Ollama does not say what is there, it counts as used.
+          const loaded = await ollamaLoaded(baseURL, fetcher, signal);
+          if (!loaded) throw new LumenError('local_runtime_unavailable', 502);
+          if (loaded.some((item) => sameOllama(item.name, model))) throw new LumenError('local_model_loaded', 409);
+          await deleteOllama(baseURL, model, signal, fetcher);
+          // What it was chosen for stays chosen. Work without a model of its own could follow one on the internet.
+          return { ok: true };
+        });
       },
     },
     {

@@ -3,7 +3,7 @@ import { DEFAULT_GROUP_POLICY } from '../groups/policy';
 import type { MailRouteContext } from '../types';
 import { getMailUnreadCounts, requireMailboxAccess } from './bootstrap';
 import { queryMailMessageRows } from './search';
-import { getAdminClient } from './shared';
+import { ensureSystemLabels, getAdminClient } from './shared';
 
 vi.mock('./search', () => ({ queryMailMessageRows: vi.fn() }));
 vi.mock('./shared', async (original) => ({
@@ -65,6 +65,16 @@ function setAccess(
 }
 describe('group access', () => {
   beforeEach(() => vi.clearAllMocks());
+  it('leaves the labels alone for a request that only reads', async () => {
+    setAccess('viewer');
+    expect(
+      await requireMailboxAccess({ ...ctx, readOnly: true }, 'group')
+    ).not.toBeNull();
+    expect(ensureSystemLabels).not.toHaveBeenCalled();
+    setAccess('viewer');
+    expect(await requireMailboxAccess(ctx, 'group')).not.toBeNull();
+    expect(ensureSystemLabels).toHaveBeenCalledTimes(1);
+  });
   it('allows viewers to send only when all members have send-as permission', async () => {
     setAccess('viewer', 'active', 'members');
     expect(

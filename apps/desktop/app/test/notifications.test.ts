@@ -159,13 +159,13 @@ test('account A -> sign out -> account B within 15s never shows A count or items
   off();
 });
 
-test('late answers arriving after lock, sign-out, account change, offline or This Mac are dropped', async () => {
+test('late answers arriving after lock, sign-out, account change, offline or a closed window are dropped', async () => {
   for (const mode of [
     'lock',
     'sign-out',
     'account-change',
     'offline',
-    'this-mac',
+    'closed',
   ] as const) {
     const h = makeHarness();
     let resolveLate!: (res: Response) => void;
@@ -192,8 +192,8 @@ test('late answers arriving after lock, sign-out, account change, offline or Thi
     } else if (mode === 'offline') {
       h.now.isOffline = true;
       h.store.syncAvailability();
-    } else if (mode === 'this-mac') {
-      h.now.isHere = true;
+    } else if (mode === 'closed') {
+      h.now.hasNoWindow = true;
       h.store.syncAvailability();
     }
 
@@ -211,13 +211,13 @@ test('late answers arriving after lock, sign-out, account change, offline or Thi
   }
 });
 
-test('no requests while locked, offline or on This Mac (including refresh byHand)', async () => {
-  for (const flag of ['isLocked', 'isOffline', 'isHere'] as const) {
+test('no requests while locked, offline or without a window (also after a click)', async () => {
+  for (const flag of ['isLocked', 'isOffline', 'hasNoWindow'] as const) {
     const h = makeHarness();
     h.now[flag] = true;
     h.settle('user-a');
     await flush();
-    await h.store.refresh(true);
+    await h.store.refresh('click');
     const loadRes = await h.call('load', { filter: 'unread' });
     assert.equal(loadRes.ok, false, flag);
     assert.equal(h.asked.length, 0, flag);
@@ -290,7 +290,7 @@ test('stale server cache within 30s after markAllRead does not resurrect old unr
 
   // 10s later, server returns stale pre-markAllRead cached response (count: 1, unread item).
   h.now.clock += 10_000;
-  await h.store.refresh(true);
+  await h.store.refresh('click');
   assert.equal(h.store.unread(), 0);
   assert.deepEqual(h.store.unreadByApp(), []);
   assert.equal(h.store.initialPage()?.items.length, 0);
@@ -440,7 +440,7 @@ test('sign-in renewal for same person fetches once more, including when the fetc
   assert.equal(h2.store.unread(), 1);
 });
 
-test('unlock, back online, and leaving This Mac each wipe on entry and fetch once on return', async () => {
+test('unlock, back online, and another window each wipe on entry and fetch once on return', async () => {
   const h = makeHarness();
   h.settle('user-a');
   await flush();
@@ -467,10 +467,10 @@ test('unlock, back online, and leaving This Mac each wipe on entry and fetch onc
   assert.equal(h.asked.length, 3);
   assert.equal(h.store.unread(), 1);
 
-  h.now.isHere = true;
+  h.now.hasNoWindow = true;
   h.store.syncAvailability();
   assert.equal(h.store.unread(), null);
-  h.now.isHere = false;
+  h.now.hasNoWindow = false;
   h.store.syncAvailability();
   await flush();
   await flush();

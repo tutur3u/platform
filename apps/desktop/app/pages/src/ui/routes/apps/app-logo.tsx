@@ -6,10 +6,11 @@ import {
   appLogo,
   appSymbol,
   hasLogo,
+  logoOf,
 } from '../../../../../src/shared/apps/logos';
 
 const drawn = (app: AppId | 'platform') => {
-  const name = app === 'ai' ? 'ai-studio' : app;
+  const name = logoOf(app);
   return hasLogo(name) ? name : null;
 };
 /** For an app that has no logo of its own yet. */

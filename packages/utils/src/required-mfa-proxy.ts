@@ -36,6 +36,10 @@ const SECOND_STEP_PATHS = new Set([
   '/api/v1/auth/recovery/consume',
 ]);
 
+// The desktop app finishes the second step here with one POST. The handler finds
+// the person's own authenticators, and every other method keeps the check.
+const SECOND_STEP_POST_PATHS = new Set(['/api/v1/auth/mfa/totp/complete']);
+
 /** Whether a path answers before the account's second step is done. */
 export function isAccountAssuranceExemptPath(
   pathname: string,
@@ -45,6 +49,7 @@ export function isAccountAssuranceExemptPath(
   // HEAD probe only compares identities, so its assurance check stays here.
   if (pathname === '/api/v1/auth/cross-app-return')
     return method === 'GET' || method === 'POST';
+  if (SECOND_STEP_POST_PATHS.has(pathname)) return method === 'POST';
   return (
     SECOND_STEP_PATHS.has(pathname) || isAccountAssuranceRecoveryPath(pathname)
   );

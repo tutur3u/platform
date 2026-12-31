@@ -307,7 +307,7 @@ test('the calendar: what falls on the days it shows, also what repeats, with the
   expect((await ask({ kind: 'calendar', from: '2030-07-01', to: '2030-07-07' }, 'What is on this week?', { kind: 'records', ids: [dinner] })).line).toContain('has no entries there');
 });
 
-/** Runs `change` while the request waits for the model's room: after the page was read once, and before it is used. */
+/** Runs `change` while the request waits for the model's room: after it was asked, and before the page is read. */
 function meanwhile({ generation }: ReturnType<typeof openWith>, change: () => void) {
   const generator = (Reflect.get(generation, 'generators') as ReadonlyMap<string, Generator>).get('lmstudio')!;
   const room = generator.room!.bind(generator);
@@ -333,7 +333,8 @@ test('what is deleted or switched off while the request waits does not go along 
     expect(once).toBe(true);
     expect(line).toBeUndefined();
     expect(sent).not.toContain('river evening');
-    expect(used).toMatchObject({ records: [], ...(what === 'setting' ? {} : { left: { gone: 1 } }) });
+    // The page is read once the model is there. Switched off by then, it is as if none had been open.
+    if (what === 'setting') expect(used).toBeUndefined(); else expect(used).toMatchObject({ records: [], left: { gone: 1 } });
   }
 });
 

@@ -2,7 +2,6 @@ import type { Language } from '../../page/dates.ts';
 import { codeFor } from '../chat/engine.ts';
 import {
   Declined,
-  type EngineNow,
   Failed,
   LIMIT_MS,
   open,
@@ -10,6 +9,7 @@ import {
   send,
   shaped,
 } from '../engine/calls.ts';
+import { compatible } from '../engine/contract.ts';
 import type { EngineHost } from '../engine/host.ts';
 import { lockTurn } from '../lock/state.ts';
 import { projectsOf } from '../lumen-settings/values.ts';
@@ -40,8 +40,6 @@ export type DataHost = EngineHost & {
   readonly language: Language;
 };
 
-/** Each was compared with these requests by hand. So is the next one. */
-const VERSIONS: readonly string[] = ['0.7.0'];
 const KB = 1_024;
 /** The engine gathers all records before the first part comes. */
 const FIRST_PART_MS = 5 * 60_000;
@@ -106,10 +104,12 @@ export async function work<Value>(
     stay();
     const engine = host.engine();
     if (!engine) throw new Failed('offline');
-    if (!VERSIONS.includes(engine.version)) throw new Failed('other_version');
+    if (!compatible(engine.contract)) throw new Failed('other_version');
     const still = () => {
       stay();
-      if (!isSameEngine(host.engine(), engine)) throw new Failed('offline');
+      const now = host.engine();
+      if (now !== engine || !compatible(now.contract))
+        throw new Failed('offline');
     };
     const id = await host.project(page, engine);
     still();
@@ -192,8 +192,3 @@ export async function work<Value>(
     return { code: isChanged ? 'unknown' : codeFor(error) };
   }
 }
-
-const isSameEngine = (now: EngineNow | null, before: EngineNow) =>
-  now?.origin === before.origin &&
-  now.secret === before.secret &&
-  now.version === before.version;

@@ -8,7 +8,10 @@ import {
   taskProgressErrorResponse,
   taskProgressRouteErrorResponse,
 } from '../../_utils';
-import { requireTaskProgressRowAccess } from '../../_ownership';
+import {
+  requireDefaultMetricManager,
+  requireTaskProgressRowAccess,
+} from '../../_ownership';
 
 type MetricRouteContext = {
   params: Promise<{ wsId: string; metricId: string }>;
@@ -30,6 +33,9 @@ export async function PATCH(request: NextRequest, context: MetricRouteContext) {
     const body = metricUpdateSchema.parse(await parseTaskProgressJson(request));
 
     if (body.is_default) {
+      const permissionError = await requireDefaultMetricManager(auth);
+      if (permissionError) return permissionError;
+
       const { error: defaultError } = await (auth.sbAdmin as any)
         .from('task_progress_metrics')
         .update({ is_default: false })

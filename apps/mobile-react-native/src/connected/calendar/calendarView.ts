@@ -1,4 +1,5 @@
 import type { CalendarFailure } from '../../data/calendar-api';
+import type { CalendarViewMode } from '../../features/calendar/types';
 import {
   formatMessage,
   getMessages,
@@ -26,16 +27,15 @@ import {
 } from '../../state/calendar-pages';
 import type { ScreenStatus } from '../../ui';
 
-export type CalendarMode = 'agenda' | 'day' | 'month';
-
 /** Read on each side of the shown days, so that the next step is there already. */
 const MARGIN_DAYS = 7;
+const MONTH_MARGIN_DAYS = 35;
 /** The agenda opens with this month and the next one. */
 const AGENDA_MONTHS = 2;
 
 /** The shown days, from `start` until before `end`. */
 export function shownDays(
-  mode: CalendarMode,
+  mode: CalendarViewMode,
   day: CalendarDay,
   firstDay: FirstDayOfWeek,
   extraMonths: number
@@ -48,17 +48,39 @@ export function shownDays(
   };
 }
 
-export function monthsAround({
-  start,
-  end,
-}: {
+interface ShownDays {
   start: CalendarDay;
   end: CalendarDay;
-}): MonthRange {
+}
+
+export function monthsAround(
+  { start, end }: ShownDays,
+  mode: CalendarViewMode
+): MonthRange {
+  const margin = mode === 'month' ? MONTH_MARGIN_DAYS : MARGIN_DAYS;
   return [
-    monthOf(addDaysToCalendarDay(start, -MARGIN_DAYS)),
-    monthOf(addDaysToCalendarDay(end, MARGIN_DAYS)),
+    monthOf(addDaysToCalendarDay(start, -margin)),
+    monthOf(addDaysToCalendarDay(end, margin)),
   ];
+}
+
+/** The months without which some of the shown days would look empty. */
+export function neededMonths(
+  { events }: CalendarState,
+  mode: CalendarViewMode,
+  day: CalendarDay,
+  { start, end }: ShownDays
+): MonthRange {
+  const month = monthOf(day);
+  if (mode === 'agenda') return [month, month];
+  const all: MonthRange = [
+    monthOf(start),
+    monthOf(addDaysToCalendarDay(end, -1)),
+  ];
+  // The days around a month do not take it away when they cannot be read.
+  return mode === 'month' && statusOf(events, all).failure
+    ? [month, month]
+    : all;
 }
 
 export function shownEvents(
@@ -92,9 +114,13 @@ const reasons: Record<CalendarFailure, MessageKey> = {
   malformed: 'connectedUnreadable',
   gone: 'connectedUnavailable',
   tooLarge: 'connectedUnavailable',
+  unconfirmed: 'connectedUnavailable',
   // Nobody sees it: the calendar that asked is closed.
   stopped: 'connectedUnavailable',
 };
+
+export const reasonOf = (failure: CalendarFailure): MessageKey =>
+  reasons[failure];
 
 export interface CalendarStatus {
   readonly status: ScreenStatus;

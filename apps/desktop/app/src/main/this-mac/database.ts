@@ -146,6 +146,16 @@ const CONTACTS = `
   ) STRICT;
   ${counting('contacts')}`;
 
+/** Which task is below which. A task that is in no line is one of its own. */
+const SUBTASKS = `
+  CREATE TABLE subtasks (
+    task TEXT PRIMARY KEY REFERENCES tasks (id) ON DELETE CASCADE,
+    parent TEXT NOT NULL REFERENCES tasks (id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    CHECK (task <> parent)
+  ) STRICT;
+  CREATE INDEX subtasks_by_parent ON subtasks (parent, position);`;
+
 /**
  * The tables that came with each format, made together. Never change a
  * released one.
@@ -167,6 +177,7 @@ const STEPS: { format: number; tables: string[]; sql: string }[] = [
       ),
     ].join('\n'),
   })),
+  { format: 10, tables: ['subtasks'], sql: SUBTASKS },
 ];
 
 /** What must hold while the store is open; read back at every opening. */
@@ -247,7 +258,8 @@ export function createDatabase(
   path: string,
   key: Buffer,
   place: string,
-  fill: (db: Db) => void
+  fill: (db: Db) => void,
+  layout: Pick<Layout, 'tables' | 'first'> = PLANNER
 ): void {
   const partial = `${path}.partial`;
   for (const end of ['', '-journal', ...LOGS]) remove(partial + end);
@@ -256,11 +268,11 @@ export function createDatabase(
   const db = unlock(partial, key, true);
   try {
     db.transaction(() => {
-      db.exec(TABLES);
+      db.exec(layout.tables);
       setMeta(db, 'place', place);
-      setMeta(db, 'format', FIRST_FORMAT);
+      setMeta(db, 'format', layout.first);
       // The oldest format an app must know to read this file.
-      setMeta(db, 'readable_from', FIRST_FORMAT);
+      setMeta(db, 'readable_from', layout.first);
       setMeta(db, 'copies', 0);
       fill(db);
     })();
@@ -276,7 +288,11 @@ export function createDatabase(
   flush(dirname(path));
 }
 
-const WITHOUT_KIND = new Set(APPS.flatMap(({ tables = [] }) => tables));
+/** What stands in these is no entry with dates of its own. */
+const WITHOUT_KIND = new Set([
+  'subtasks',
+  ...APPS.flatMap(({ tables = [] }) => tables),
+]);
 
 /** The tables of a later format that this file has, by name. */
 const laterTables = (db: Db): string[] =>
@@ -327,6 +343,19 @@ export type Checked =
   | { state: 'good'; format: number; entries: number; changed: number | null }
   | { state: 'too-new' | 'damaged' };
 
+/**
+ * What one kind of file holds. The planner has one layout. An app whose data must
+ * not share the file of the planner brings its own, with formats of its own.
+ */
+export type Layout = {
+  tables: string;
+  /** The format that a new file begins with. */
+  first: number;
+  examine(db: Db, place: string): Checked;
+  /** How many copies of each kind stay, if not as many as of the planner. */
+  kept?: Readonly<Record<'daily' | 'weekly' | 'before', number>>;
+};
+
 const damaged = { state: 'damaged' } as const;
 
 /** Only these say that the file itself is bad. All else is "can't tell". */
@@ -368,6 +397,8 @@ export function examine(db: Db, place: string): Checked {
   return { state: 'good', format, ...facts };
 }
 
+export const PLANNER: Layout = { tables: TABLES, first: FIRST_FORMAT, examine };
+
 /**
  * Checks a duplicate, because opening the original would fold its log into it.
  * Throws if that could not be done, for example on a full disk; that says
@@ -378,7 +409,8 @@ export function checkFile(
   key: Buffer,
   place: string,
   folder: string,
-  keep?: (whole: string) => void
+  keep?: (whole: string) => void,
+  layout: Pick<Layout, 'examine'> = PLANNER
 ): Checked {
   remove(folder);
   makeFolder(folder);
@@ -390,7 +422,7 @@ export function checkFile(
     let db: Db | null = null;
     try {
       db = unlock(copy, key, false);
-      const result = examine(db, place);
+      const result = layout.examine(db, place);
       if (result.state === 'good' && keep) {
         closeWhole(db);
         db = null;

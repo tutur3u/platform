@@ -1,5 +1,6 @@
 import type { SecurityChallenge } from '../auth/security-check';
 import type { AuthorizedOptions } from './authorized';
+import type { KeptAdds } from './kept-adds';
 
 /**
  * What every feature needs to reach the servers. A feature with a server of its
@@ -9,9 +10,12 @@ import type { AuthorizedOptions } from './authorized';
 export interface ServerAccess extends AuthorizedOptions {
   readonly apiBase: string;
   readonly tasksBase: string;
+  readonly financeBase: string;
   readonly calendarBase: string;
   readonly challenge: SecurityChallenge;
   readonly newId: () => string;
+  /** New events that are not confirmed, kept while the app is closed. */
+  readonly keptAdds: KeptAdds;
 }
 
 /**

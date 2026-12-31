@@ -2,7 +2,15 @@ import React from 'react';
 import { progressLabel } from '../tasks/subtasks';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
-import { Avatar, Badge, Card, Checkbox, Text, useTheme } from '../../ui';
+import {
+  Avatar,
+  Badge,
+  Card,
+  Checkbox,
+  IconButton,
+  Text,
+  useTheme,
+} from '../../ui';
 import { priorityLabel, priorityTone } from '../tasks/types';
 import type { BoardTaskItem } from './types';
 
@@ -11,6 +19,9 @@ export interface BoardTaskCardProps {
   locale: Locale;
   onPress: () => void;
   onToggleComplete?: () => void;
+  onMove?: () => void;
+  /** A move is on its way, so no other can start. */
+  moveDisabled?: boolean;
 }
 
 export function BoardTaskCard({
@@ -18,6 +29,8 @@ export function BoardTaskCard({
   locale,
   onPress,
   onToggleComplete,
+  onMove,
+  moveDisabled = false,
 }: BoardTaskCardProps) {
   const theme = useTheme();
   const progress = progressLabel(locale, task.subtaskProgress);
@@ -77,6 +90,15 @@ export function BoardTaskCard({
             </View>
           ) : null}
         </Pressable>
+        {onMove ? (
+          <IconButton
+            testID={`board-task-move-${task.id}`}
+            icon="swap-horizontal-outline"
+            accessibilityLabel={`${m.taskBoardDetailMoveTask}, ${task.title}`}
+            disabled={moveDisabled}
+            onPress={onMove}
+          />
+        ) : null}
       </View>
     </Card>
   );

@@ -1,4 +1,5 @@
 import { google, OAuth2Client } from '@tuturuuu/google';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { NextResponse } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import { authorizeCalendarOAuthCallback } from '@/lib/calendar/calendar-oauth-callback-guard';
@@ -24,14 +25,8 @@ import {
   calendarOAuthDebug,
   calendarOAuthError,
 } from '@/lib/calendar/oauth-callback-logger';
+import { saveNewCalendars } from '@/lib/calendar/save-new-calendars';
 import { resolveCalendarLocale } from '@/runtime/request-locale';
-
-async function loadPerformFullSyncForWorkspace() {
-  const { performFullSyncForWorkspace } =
-    await import('@tuturuuu/trigger/google-calendar-full-sync');
-
-  return performFullSyncForWorkspace;
-}
 
 export async function GET(request: Request) {
   calendarOAuthDebug('🔍 [DEBUG] OAuth callback route called');
@@ -304,15 +299,10 @@ export async function GET(request: Request) {
         ? existingToken.refresh_token
         : null);
 
-    if (!refreshToken) {
-      calendarOAuthError(
-        '❌ [DEBUG] No refresh token available for Google Calendar OAuth'
-      );
-      return NextResponse.json(
-        { error: 'No refresh token received' },
-        { status: 500 }
-      );
-    }
+    // Google sends one only on the first grant or with consent. A disconnected
+    // account has none stored, and neither has one that is new here.
+    if (!refreshToken)
+      return askAgainWithConsent(existingToken?.id ?? accountEmail ?? user.id);
 
     const oauthCredentials = {
       ...tokens,
@@ -376,67 +366,10 @@ export async function GET(request: Request) {
       calendarOAuthDebug('✅ [DEBUG] Token inserted successfully');
     }
 
-    // A team gets events only from calendars somebody switches on there, so
-    // the first full sync is for personal workspaces
-    const isPersonal = await isKnownPersonalWorkspace(supabase, wsId);
-    if (isPersonal) {
-      try {
-        calendarOAuthDebug(
-          `[${wsId}] Starting full sync after Google Calendar connection...`
-        );
-
-        const performFullSyncForWorkspace =
-          await loadPerformFullSyncForWorkspace();
-
-        // Test if the function is available
-        calendarOAuthDebug(
-          '🔍 [DEBUG] Testing performFullSyncForWorkspace availability:',
-          {
-            functionType: typeof performFullSyncForWorkspace,
-            isFunction: typeof performFullSyncForWorkspace === 'function',
-          }
-        );
-
-        // Test Google Calendar API credentials
-        calendarOAuthDebug(
-          '🔍 [DEBUG] Testing Google Calendar API credentials:',
-          {
-            hasClientId: !!process.env.GOOGLE_CLIENT_ID,
-            hasClientSecret: !!process.env.GOOGLE_CLIENT_SECRET,
-            hasRedirectUri: !!process.env.GOOGLE_REDIRECT_URI,
-            accessTokenLength: tokens.access_token?.length || 0,
-            refreshTokenLength: refreshToken?.length || 0,
-          }
-        );
-
-        const events = await performFullSyncForWorkspace(
-          'primary',
-          wsId,
-          tokens.access_token,
-          refreshToken
-        );
-        calendarOAuthDebug(
-          'Full sync completed successfully after Google Calendar connection',
-          { wsId, eventCount: events.length }
-        );
-      } catch (syncError) {
-        calendarOAuthError(
-          'Error performing full sync after Google Calendar connection',
-          {
-            wsId,
-            error:
-              syncError instanceof Error ? syncError.message : 'Unknown error',
-            stack: syncError instanceof Error ? syncError.stack : undefined,
-            hasAccessToken: !!tokens.access_token,
-            hasRefreshToken: !!refreshToken,
-          }
-        );
-        // Don't fail the authentication flow if sync fails
-      }
-    }
-
     // Auto-add all calendars to calendar_connections after successful
-    // authentication; in a team the person switches them on one by one
+    // authentication; in a team the person switches them on one by one. Their
+    // events come with the next sync, under each calendar's own id.
+    const isPersonal = await isKnownPersonalWorkspace(supabase, wsId);
     try {
       calendarOAuthDebug('🔍 [DEBUG] Fetching user calendars to auto-add...');
 
@@ -474,39 +407,22 @@ export async function GET(request: Request) {
           `🔍 [DEBUG] Found ${calendars.length} calendars to add`
         );
 
-        if (calendars.length > 0) {
-          // Prepare connections for batch upsert
-          const connectionsToUpsert = calendars
-            .filter((cal) => cal.id)
-            .map((cal) => ({
-              ws_id: wsId,
-              calendar_id: cal.id!,
-              calendar_name: cal.summary || 'Untitled Calendar',
-              is_enabled: true,
-              color: cal.backgroundColor || '#4285F4',
-              auth_token_id: tokenRecord.id,
-              provider: 'google',
-            }));
-
-          // Batch upsert into calendar_connections
-          // We use onConflict to handle existing connections
-          const { error: upsertError } = await supabase
-            .from('calendar_connections')
-            .upsert(connectionsToUpsert, {
-              onConflict: 'ws_id, calendar_id',
-            });
-
-          if (upsertError) {
-            calendarOAuthError(
-              '⚠️ [DEBUG] Failed to batch upsert calendar connections:',
-              upsertError
-            );
-          } else {
-            calendarOAuthDebug(
-              `✅ [DEBUG] Successfully batched upserted ${connectionsToUpsert.length} calendars`
-            );
-          }
-        }
+        const sbAdmin = await createAdminClient({ noCookie: true });
+        await saveNewCalendars(sbAdmin, {
+          accountId: tokenRecord.id,
+          calendars: calendars.flatMap((cal) =>
+            cal.id
+              ? {
+                  id: cal.id,
+                  name: cal.summary || 'Untitled Calendar',
+                  color: cal.backgroundColor || '#4285F4',
+                  accessRole: cal.accessRole || 'reader',
+                }
+              : []
+          ),
+          provider: 'google',
+          wsId,
+        });
       }
     } catch (calendarAddError) {
       calendarOAuthError(

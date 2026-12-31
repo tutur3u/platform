@@ -45,7 +45,7 @@ test('a remembered build without pictures shows the added one, and its record st
         )
       )
     );
-    expect(document.querySelectorAll('li[tabindex]')).toHaveLength(
+    expect(document.querySelectorAll('li[data-change]')).toHaveLength(
       ADDED.length
     );
   }
@@ -56,6 +56,9 @@ test('the channel, the build and the change all have to fit', () => {
   if (!first) throw new Error('The list is empty');
   const own = build(first.build, change(first.change));
   expect(withAdded([own], 'nightly')).toEqual([own]);
+  // Marked as a build of Canary, it has them in an app of another channel too.
+  const [marked] = withAdded([{ ...own, channel: 'canary' }], 'dev');
+  expect(marked?.changes[0]?.pictures).toHaveLength(4);
   const others = [
     build(first.build + 100, change(first.change)),
     build(null, change(first.change)),

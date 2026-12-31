@@ -14,6 +14,7 @@ import { AppsPage } from '../routes/apps';
 import { AppLogo } from '../routes/apps/app-logo';
 import { AppSignIn } from '../routes/apps/app-sign-in';
 import { OwnHomePage } from '../routes/own-home';
+import { isMac, PlacedPage, usePlaceHere } from '../places/here';
 import { TeamPage } from '../routes/team/lazy';
 import { Boundary, Message } from './boundary';
 import { APP_PAGES } from './pages';
@@ -85,7 +86,11 @@ export function Frame() {
 
   const entry = APP_PAGES.find((one) => one.app === app);
   const view = entry && viewOf(entry);
-  const Column = entry && isInSide(entry.app) ? undefined : view?.Column;
+  // The list in the column is that of this Mac.
+  const { here, again: askAgain } = usePlaceHere(entry?.app);
+  const isHere = isMac(here);
+  const hasColumn = isHere && !(entry && isInSide(entry.app));
+  const Column = hasColumn ? view?.Column : undefined;
   const destination = entry?.app === 'chat' ? 'lumen' : entry?.app;
   const title = destination
     ? nameHere(destination, language)
@@ -102,8 +107,12 @@ export function Frame() {
     document.title = title;
   }, [title]);
 
-  const page = view ? (
-    <view.Page />
+  const page = view && entry ? (
+    isHere ? (
+      <view.Page />
+    ) : (
+      <PlacedPage app={entry.app} here={here} again={askAgain} />
+    )
   ) : app === 'home' ? (
     <OwnHomePage />
   ) : app === 'notifications' ? (
@@ -202,9 +211,10 @@ export function Frame() {
             </Button>
           )}
         </header>
+        {/* `relative`: a hidden text far down the page belongs to this area. Otherwise it makes the whole document taller. */}
         <main
           data-shell={app}
-          className="flex min-h-0 flex-1 flex-col overflow-auto"
+          className="relative flex min-h-0 flex-1 flex-col overflow-auto"
         >
           <Boundary
             key={app}

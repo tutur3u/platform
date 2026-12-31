@@ -27,7 +27,7 @@ test('a new install shows this Mac and asks the website for nothing', async (t) 
     active: 'platform',
     signedIn: false,
   });
-  for (const name of ['tasks', 'calendar', 'platform']) {
+  for (const name of ['calendar', 'platform']) {
     press(name);
     await tick();
     assert.equal(marked().active, name);
@@ -72,10 +72,10 @@ test('sign-in waits as it was left while someone looks at this Mac', async (t) =
   await web()[0]?.draw();
   await tick();
   assert.equal(front(), web()[0]);
-  press('tasks');
+  press('calendar');
   await tick();
   assert.equal(front(), 'this mac');
-  assert.equal(marked().active, 'tasks');
+  assert.equal(marked().active, 'calendar');
   press('user');
   await tick();
   await web()[0]?.draw();

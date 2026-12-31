@@ -14,6 +14,7 @@ This inventory lists concrete Next page and handler files, including generated w
 
 | URL pattern | Page or HTTP methods | Source |
 | --- | --- | --- |
+| `/api/v1/devboxes/cache/prune` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/devboxes/cache/prune/route.ts) |
 | `/api/v1/devboxes/cache` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/devboxes/cache/route.ts) |
 | `/api/v1/devboxes/env` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/devboxes/env/route.ts) |
 | `/api/v1/devboxes/leases/[leaseId]/release` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/devboxes/leases/%5BleaseId%5D/release/route.ts) |
@@ -130,7 +131,6 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/meetings/[meetingId]/collaboration` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/meetings/%5BmeetingId%5D/collaboration/route.ts) |
 | `/api/v1/meetings/[meetingId]/mira-workspace` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/meetings/%5BmeetingId%5D/mira-workspace/route.ts) |
 | `/api/v1/mira/achievements` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/mira/achievements/route.ts) |
-| `/api/v1/mira/achievements/unlock` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/mira/achievements/unlock/route.ts) |
 | `/api/v1/mira/focus/[id]` | DELETE | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/mira/focus/%5Bid%5D/route.ts) |
 | `/api/v1/mira/focus/complete` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/mira/focus/complete/route.ts) |
 | `/api/v1/mira/focus/history` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/mira/focus/history/route.ts) |
@@ -141,7 +141,6 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/mira/pet` | GET, HEAD, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/mira/pet/route.ts) |
 | `/api/v1/mira/soul` | GET, HEAD, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/mira/soul/route.ts) |
 | `/api/v1/mira/token` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/mira/token/route.ts) |
-| `/api/v1/mira/xp` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/mira/xp/route.ts) |
 | `/api/v1/mobile/feature-flags` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/mobile/feature-flags/route.ts) |
 | `/api/v1/mobile/version` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/mobile/version/route.ts) |
 | `/api/v1/mobile/version-check` | GET, HEAD, OPTIONS | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/mobile/version-check/route.ts) |
@@ -166,6 +165,7 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/partners/easy/parent/devices` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/devices/route.ts) |
 | `/api/v1/partners/easy/parent/notifications/read` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/notifications/read/route.ts) |
 | `/api/v1/partners/easy/parent/notifications` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/notifications/route.ts) |
+| `/api/v1/partners/easy/parent/servers` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/servers/route.ts) |
 | `/api/v1/people/changes` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/people/changes/route.ts) |
 | `/api/v1/people/events` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/people/events/route.ts) |
 | `/api/v1/people/recall` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/people/recall/route.ts) |

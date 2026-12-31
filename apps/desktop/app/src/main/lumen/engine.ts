@@ -1,4 +1,16 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { EngineRefused, REFUSALS, type Refusal } from './refusal.ts';
+export { EngineRefused, type Refusal } from './refusal.ts';
+import {
+  admitsNativeService,
+  nativeContract,
+  readMetadata,
+  type Session,
+} from '../engine/contract.ts';
+import { approveLaunch, spawnGuardian } from '../engine/verified-launch.ts';
+import { LUMEN_WORKS } from '../../shared/works-alone.ts';
+import { fits } from './fits.ts';
+import { openOffline } from './open-offline.ts';
+import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
   closeSync,
@@ -39,34 +51,9 @@ const LAST_WORDS_MS = 1_500;
 /** A busy computer needs a moment for a program that is ended by force. */
 const END_LIMIT_MS = 5_000;
 
-export type Refusal = 'data-missing-or-damaged' | 'folder-is-a-link';
-/** Why the engine opened nothing, by the number it ended with. */
-const REFUSALS = new Map<number | null, Refusal>([
-  [74, 'data-missing-or-damaged'],
-]);
-
-/** Nothing was changed. Only a person can help, so nobody starts it again. */
-export class EngineRefused extends Error {
-  readonly why: Refusal;
-  constructor(why: Refusal) {
-    super(why);
-    this.why = why;
-  }
-}
-
-export type Session = {
-  origin: string;
-  /** Goes to Lumen's own page and nowhere else, never to a log. */
-  secret: string;
-  /** What the running engine calls itself, for example 0.7.0. */
-  version: string;
-};
-
+export type { Session } from '../engine/contract.ts';
 export type Engine = {
-  /**
-   * Resolves once the engine answers. Rejects if it ends before, with an
-   * `EngineRefused` if it said why. `gone` resolves before that.
-   */
+  readonly refusal: Refusal | undefined;
   ready: Promise<Session>;
   /** Resolves when the engine is gone, whatever the reason. */
   gone: Promise<void>;
@@ -77,6 +64,7 @@ export type Engine = {
 /** What the engine for the app's own pages has to say of itself. */
 export type Contract = {
   /** The version and the format of its data. Null: a run from source. */
+  native?: true;
   version: string | null;
   format: number | null;
 };
@@ -87,6 +75,12 @@ export type EngineOptions = {
   folder: string;
   /** The engine's program. On Windows and Linux the guardian lies beside it. */
   program: string;
+  identity?: string;
+  approval?: {
+    refused(): void;
+    check(pid: number, parent: number): Promise<void>;
+    current(): boolean;
+  };
   /** False: the engine never reaches the keys or the folders of the person. */
   keychain: boolean;
   /**
@@ -94,6 +88,11 @@ export type EngineOptions = {
    * so its work in the background can't begin with another answer.
    */
   offline: boolean;
+  /**
+   * Whether the engine may do Lumen's own work while the app is open. What of it
+   * runs is up to the person's switches. Left out, the channel decides.
+   */
+  works?: boolean;
   /** The folder is only for this one time. */
   passing?: boolean;
   /** With it, any other engine is ended before anything is asked of it. */
@@ -199,7 +198,8 @@ export function surroundings(
     folder,
     keychain,
     offline,
-  }: Pick<EngineOptions, 'folder' | 'keychain' | 'offline'>,
+    works = false,
+  }: Pick<EngineOptions, 'folder' | 'keychain' | 'offline' | 'works'>,
   given: NodeJS.ProcessEnv = process.env
 ): Record<string, string> {
   const env: Record<string, string> = {};
@@ -208,6 +208,7 @@ export function surroundings(
   env.LUMEN_HOME = join(folder, 'data');
   // Never left open: a missing answer would mean that it may go online.
   const online = offline ? '1' : '0';
+  if (works) env.LUMEN_BACKGROUND = '1';
   if (isMac) {
     env.LUMEN_OFFLINE = online;
     // Beside it, the engine's own guardian passes on these three only.
@@ -320,7 +321,11 @@ function isOurs(args: string, program: string): boolean {
   } catch {
     // The program is gone, for example after an update.
   }
-  return [program, real].some((it) => args.startsWith(`${it} start --port `));
+  return [program, real].some(
+    (it) =>
+      args.startsWith(`${it} start --port `) ||
+      args === `${it} verified-service`
+  );
 }
 
 /** Ends it with all that it started. Throws if it's still there after that. */
@@ -404,36 +409,15 @@ function giveSamples(home: string, program: string): void {
       );
 }
 
-/**
- * An engine without pages says `desktopService: 1`. A version alone is not
- * enough: an older one with the same number served the whole of Lumen.
- * `background: false` says that it does nothing by itself, such as Autopilot:
- * this app has no switch for that, so nobody could stop it.
- */
-const fits = (
-  { version, format }: Contract,
-  said: {
-    version?: unknown;
-    desktopService?: unknown;
-    background?: unknown;
-    format?: unknown;
-  }
-): boolean =>
-  said.desktopService === 1 &&
-  said.background === false &&
-  typeof said.format === 'number' &&
-  Number.isSafeInteger(said.format) &&
-  (version === null || said.version === version) &&
-  (format === null || said.format === format);
-
 /** The answer must come from the engine we started, on the folder we named. */
 async function connect(
   home: string,
   pid: number,
-  contract: Contract | undefined,
+  { contract, offline, works = false, program, identity }: EngineOptions,
   ended: AbortSignal,
   /** Where the folder really was before the engine started. */
-  real: string
+  real: string,
+  expectedPort: number
 ): Promise<Session> {
   const until = Date.now() + START_LIMIT_MS;
   let note = noteIn(home);
@@ -443,8 +427,13 @@ async function connect(
     note = noteIn(home);
   }
   const { port } = note;
-  if (typeof port !== 'number' || !Number.isInteger(port) || port < 1_024)
-    throw new Error('The engine named no port');
+  if (
+    port !== expectedPort ||
+    port === 4747 ||
+    expectedPort < 49152 ||
+    expectedPort > 65535
+  )
+    throw new Error('The engine named an unexpected port');
   const origin = `http://127.0.0.1:${port}`;
   const secret = readFileSync(join(home, 'session-token'), 'utf8').trim();
   if (!/^[\w-]{43}$/.test(secret)) throw new Error('The engine has no secret');
@@ -456,25 +445,40 @@ async function connect(
     });
   if ((await ask({})).status !== 401)
     throw new Error('The engine answers without its secret');
-  const meta = (await (await ask({ 'x-lumen-token': secret })).json()) as {
-    dataDir?: unknown;
-    version?: unknown;
-    desktopService?: unknown;
-    background?: unknown;
-    format?: unknown;
-  };
+  const response = await ask({ 'x-lumen-token': secret });
+  if (response.status !== 200) throw new Error('Engine authentication failed');
+  const meta = readMetadata(await response.text());
   if (typeof meta.dataDir !== 'string' || realpathSync(meta.dataDir) !== real)
     throw new Error('The engine opened another folder');
+  if (contract && !fits(contract, meta, works))
+    throw new Error("This engine isn't the one that came with the app");
+  if (contract?.native || Object.hasOwn(meta, 'contract')) {
+    if (!admitsNativeService(meta, offline, works))
+      throw new Error('Unsupported native service');
+    // Object identity ties every request to this verified launch. Never
+    // serialize the child, private profile or program into a page response.
+    const session = { origin, secret, contract: nativeContract };
+    await openOffline(session, meta, offline, ended);
+    Object.defineProperty(session, 'launch', {
+      value: Object.freeze({
+        pid,
+        home: real,
+        program,
+        offline,
+        identity,
+        recovery:
+          meta.recovery === 'copy_kept'
+            ? { recoveries: meta.recoveries }
+            : undefined,
+      }),
+    });
+    return Object.freeze(session);
+  }
   const { version } = meta;
   if (typeof version !== 'string' || !/^[\w.+-]{1,40}$/.test(version))
     throw new Error('The engine named no version');
-  if (contract && !fits(contract, meta))
-    throw new Error("This engine isn't the one that came with the app");
-  return { origin, secret, version };
+  return Object.freeze({ origin, secret, version });
 }
-
-/** The engine's program reads settings from no folder of anybody's. */
-const PLAIN = [`--config=${isWindows ? 'NUL' : '/dev/null'}`, '--no-env-file'];
 
 /**
  * Written once an engine has kept data here. Data that is gone after that is
@@ -545,7 +549,8 @@ function noteData(folder: string): void {
   if (!isWindows) flushed(folder, 'r');
 }
 
-export async function startEngine(options: EngineOptions): Promise<Engine> {
+export async function startEngine(given: EngineOptions): Promise<Engine> {
+  const options = { works: LUMEN_WORKS, ...given };
   const { folder, program, keychain, passing = false } = options;
   noLinkAround(folder);
   noLink(folder);
@@ -581,26 +586,12 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   writeFileSync(log, '', { flag: 'wx', mode: 0o600 });
   const env = surroundings(options);
   // On a Mac the engine has a guardian of its own. Elsewhere ours is a file.
-  const how = isMac
-    ? ['desktop-guardian', String(port), keychain ? 'keychain' : 'off', log]
-    : [
-        ...PLAIN,
-        join(dirname(program), 'guardian.cjs'),
-        program,
-        String(port),
-        log,
-      ];
+  const gate = options.approval;
+  if (options.identity && !gate) throw new Error('Missing engine verifier');
+  if (gate && (!isMac || !gate.current())) throw new Error('Inactive session');
   if (options.maySpawn && !options.maySpawn())
     throw new Error('Inactive session');
-  const guardian = spawn(program, how, {
-    // It has to outlive the app for a moment.
-    detached: true,
-    windowsHide: true,
-    // A settings file in the folder it starts in could change its code.
-    cwd: isWindows ? join(env.SYSTEMROOT ?? '', 'System32') : '/',
-    stdio: ['pipe', 'pipe', 'ignore'],
-    env: isMac ? env : { ...env, BUN_BE_BUN: '1' },
-  });
+  const { guardian, scratch } = spawnGuardian(options, env, port, log);
   guardian.stdin.on('error', () => {});
   const ended = new AbortController();
   let code: number | null = null;
@@ -613,6 +604,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   });
   const gone = exited.then(async () => {
     ended.abort();
+    if (scratch)
+      await rm(scratch, { recursive: true, force: true }).catch(() => {});
     // Somebody ended the guardian alone, so nobody else ends the engine. It may
     // still be starting, without a note. This one is ours: we started it.
     try {
@@ -630,17 +623,37 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   let pid = 0;
   let startedAt: string | undefined;
   const started = async () => {
-    let line = '';
-    for await (const part of guardian.stdout) {
-      line += part;
-      if (line.includes('\n')) break;
+    if (gate) {
+      pid = await approveLaunch(
+        guardian,
+        {
+          home: env.HOME ?? '',
+          data: home,
+          tmp: join(folder, 'tmp'),
+          port,
+          keychain,
+        },
+        gate.check,
+        () => !ended.signal.aborted && gate.current(),
+        (reason) => {
+          if (!ended.signal.aborted && !guardian.stdin.writableEnded) {
+            if (reason === 'verification-failed') gate.refused();
+            void stop();
+          }
+        }
+      );
+    } else {
+      let line = '';
+      for await (const part of guardian.stdout) {
+        line += part;
+        if (line.includes('\n')) break;
+      }
+      pid = Number(line.trim());
+      if (!Number.isSafeInteger(pid) || pid < 2)
+        throw new Error('The engine did not start');
     }
-    pid = Number(line.trim());
-    if (!Number.isSafeInteger(pid) || pid < 2)
-      throw new Error('The engine did not start');
     if (!isWindows) startedAt = processAt(pid)?.startedAt;
-    const { contract } = options;
-    const session = await connect(home, pid, contract, ended.signal, real);
+    const session = await connect(home, pid, options, ended.signal, real, port);
     if (!passing) noteData(folder);
     return session;
   };
@@ -670,5 +683,12 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     throw why ? new EngineRefused(why) : error;
   });
   ready.catch(() => void stop());
-  return { ready, gone, stop };
+  return {
+    ready,
+    gone,
+    stop,
+    get refusal() {
+      return REFUSALS.get(code);
+    },
+  };
 }

@@ -73,6 +73,8 @@ export type MailThreadDetail = {
 };
 
 export type MailRouteContext = {
+  /** Set for GET and HEAD. Access checks then leave the mailbox as it is. */
+  readOnly?: true;
   readBudget?: import('./read-budget').MailReadBudget;
   normalizedWsId: string;
   supabase: TypedSupabaseClient;

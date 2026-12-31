@@ -13,9 +13,9 @@ const en: Record<OpenId, Words> = {
     'Write down and find what you want to remember.',
   ],
   lumen: [
-    'Lumen',
+    'Mira',
     'Chat, records and graph',
-    'Collect what you know and ask about it.',
+    'Ask your assistant, and collect what you know.',
   ],
   chat: [
     'Chat',
@@ -55,7 +55,7 @@ const en: Record<OpenId, Words> = {
   wiki: ['Wiki', 'Team knowledge', 'Find and write down what your team knows.'],
   track: [
     'Track',
-    'Where time goes',
+    'This Mac · no account',
     'Record your time and see where it goes.',
   ],
   ai: ['AI Studio', 'Try AI models', 'Build and test AI prompts and agents.'],
@@ -72,6 +72,11 @@ const en: Record<OpenId, Words> = {
     'Plan courses and run your classes.',
   ],
   habits: ['Habits', 'Daily goals', 'Track your day on this Mac.'],
+  vision: [
+    'Vision Board',
+    'Photos and goals',
+    'Bring photos, words and goals together on this Mac.',
+  ],
   lms: ['LMS', 'School administration', 'For school administrators.'],
   nova: [
     'Nova',
@@ -131,9 +136,9 @@ const vi: Record<OpenId, Words> = {
     'Ghi lại và tìm những điều bạn muốn nhớ.',
   ],
   lumen: [
-    'Lumen',
+    'Mira',
     'Trò chuyện, bản ghi và đồ thị',
-    'Lưu lại những gì bạn biết và đặt câu hỏi về chúng.',
+    'Hỏi trợ lý của bạn và lưu lại những gì bạn biết.',
   ],
   chat: [
     'Trò chuyện',
@@ -180,8 +185,8 @@ const vi: Record<OpenId, Words> = {
   ],
   wiki: ['Wiki', 'Kiến thức của nhóm', 'Tìm và ghi lại kiến thức của nhóm.'],
   track: [
-    'Chấm giờ',
-    'Thời gian đi đâu',
+    'Track',
+    'Mac · không đăng nhập',
     'Ghi lại thời gian và xem bạn dùng nó vào việc gì.',
   ],
   ai: [
@@ -205,6 +210,11 @@ const vi: Record<OpenId, Words> = {
     'Thói quen',
     'Mục tiêu mỗi ngày',
     'Theo dõi thói quen trên máy Mac này.',
+  ],
+  vision: [
+    'Bảng ước mơ',
+    'Ảnh và mục tiêu',
+    'Đặt ảnh, lời nhắn và mục tiêu cạnh nhau trên máy Mac này.',
   ],
   lms: ['LMS', 'Quản trị trường học', 'Dành cho quản trị viên trường học.'],
   nova: [

@@ -11,6 +11,7 @@ import {
   Select,
   TextArea,
   TextField,
+  Text,
   useHydratedDraft,
   useSubmitLock,
   useTheme,
@@ -37,6 +38,7 @@ import type {
   HabitTargetPeriod,
   HabitTrackingMode,
 } from './types';
+import { useReportUnsaved } from './useReportUnsaved';
 
 export interface HabitFormScreenProps {
   status: ScreenStatus;
@@ -51,12 +53,16 @@ export interface HabitFormScreenProps {
   canManage?: boolean;
   /** Lets the person change the habit's fields. */
   editFields?: boolean;
+  /** True where other people have the habit too. */
+  shared?: boolean;
   /** Keys of the fields that entries have values for. */
   fieldKeysWithEntries?: readonly string[];
   onSave?: (payload: HabitFormSavePayload) => void | Promise<void>;
   onPickStartDate?: (current: string | null) => Promise<string | null> | void;
   onBack?: () => void;
   onRetry?: () => void;
+  /** Told whether something typed is not saved yet. */
+  onUnsavedChange?: (unsaved: boolean) => void;
   errorDescription?: string;
 }
 
@@ -70,11 +76,13 @@ export function HabitFormScreen({
   defaultStartDate,
   canManage = true,
   editFields = false,
+  shared = false,
   fieldKeysWithEntries,
   onSave,
   onPickStartDate,
   onBack,
   onRetry,
+  onUnsavedChange,
   errorDescription,
 }: HabitFormScreenProps) {
   const theme = useTheme();
@@ -101,6 +109,7 @@ export function HabitFormScreen({
     identity,
     isEqual: habitFormDraftEquals,
   });
+  useReportUnsaved(draft.isDirty, onUnsavedChange);
   const { reset: resetDraft, setValues: setDraftValues } = draft;
   const latestRef = useRef(draft.values);
   latestRef.current = draft.values;
@@ -302,6 +311,11 @@ export function HabitFormScreen({
             gap: theme.space['3'],
           }}
         >
+          {shared && isEditing ? (
+            <Text variant="body-sm" tone="muted">
+              {m.habitsEditForEveryone}
+            </Text>
+          ) : null}
           <TextField
             testID="habit-form-name"
             label={m.habitsNameLabel}

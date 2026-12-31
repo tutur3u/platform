@@ -57,6 +57,7 @@ export function deriveCalendarAccountSyncState(
   if (calendarSyncIsActive(syncStatus)) return { kind: 'syncing' };
   if (
     syncStatus.kind === 'paused' ||
+    syncStatus.kind === 'import_off' ||
     (input.calendars.length > 0 &&
       !input.calendars.some((calendar) => calendar.is_enabled))
   ) {

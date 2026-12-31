@@ -33,7 +33,7 @@ export interface SessionBackend {
   onSessionChange(listener: (session: AuthSession | null) => void): void;
   /**
    * Ends any earlier session, then opens the one from a platform refresh token.
-   * Rejects, signed out, if the result is not `userId`'s session or `wanted`
+   * Rejects, signed out, if the result is not a new session of `userId` or `wanted`
    * says that nobody waits for it any more.
    */
   hydrate(
@@ -54,8 +54,15 @@ export interface SessionBackend {
   needsSecondFactor(session: AuthSession): boolean;
   /** IDs of the account's verified authenticator-app (TOTP) factors. */
   verifiedTotpFactorIds(): Promise<string[]>;
-  /** Opens a new challenge for the factor and verifies the code against it. */
-  challengeAndVerify(factorId: string, code: string): Promise<void>;
+  /**
+   * Opens a new challenge for the factor and verifies the code against it. The
+   * code is not sent once `wanted` says that nobody waits for it any more.
+   */
+  challengeAndVerify(
+    factorId: string,
+    code: string,
+    wanted?: () => boolean
+  ): Promise<void>;
   /** Refreshes the session so the required-MFA policy is current. */
   refresh(): Promise<void>;
   /**
@@ -73,10 +80,15 @@ export class SupabaseSessionBackend implements SessionBackend {
   private session: AuthSession | null = null;
   /** The sign-out in progress, which removes whatever session is stored. */
   private ending: Promise<boolean> | null = null;
-  /** While a new session is not yet known to be the right account's. */
-  private opening = false;
+  /** The account a new session must belong to, until that is known. */
+  private opening: { userId: string; mixed: boolean } | null = null;
   /** The last `hydrate`, so that two never use the client's storage at once. */
   private hydrating: Promise<void> = Promise.resolve();
+  /**
+   * IDs of sessions that this device closed. An answer that was still on its way
+   * can bring one back, which is then neither stored nor opened.
+   */
+  private readonly closed = new Set<unknown>();
   private readonly listeners = new Set<(s: AuthSession | null) => void>();
 
   constructor(
@@ -84,7 +96,12 @@ export class SupabaseSessionBackend implements SessionBackend {
     private readonly storage: SessionStorage,
     private readonly storageKey: string,
     private readonly refreshLimitMs = REFRESH_LIMIT_MS
-  ) {}
+  ) {
+    storage.accepts = (value) => {
+      const session = parseStored(value);
+      return !session || !this.isClosed(session);
+    };
+  }
 
   get currentSession(): AuthSession | null {
     return this.session;
@@ -93,13 +110,27 @@ export class SupabaseSessionBackend implements SessionBackend {
   async start(): Promise<void> {
     // Read directly so an expired session still opens offline; the first
     // request refreshes it.
-    this.session = parseStored(await this.storage.getItem(this.storageKey));
+    const raw = await this.storage.getItem(this.storageKey);
+    this.session = parseStored(raw);
     this.auth.onAuthStateChange((event, session) => {
       // Signing out can refresh the token first, which is not a new sign-in.
-      if (this.ending || this.opening) return;
+      if (this.ending) return;
+      if (session && this.isClosed(session)) return;
+      if (this.opening) {
+        if (session && session.user.id !== this.opening.userId) {
+          this.opening.mixed = true;
+        }
+        return;
+      }
       // Reports null when its refresh is offline, which is not a sign-out.
-      if (event !== 'INITIAL_SESSION') this.set(session);
+      if (event === 'INITIAL_SESSION') return;
+      // Only `hydrate` opens an account. The client has already stored this
+      // session, so it has to be removed as well.
+      const userId = this.session?.user.id;
+      if (session && !(userId && belongsTo(session, userId))) this.discard();
+      else this.set(session);
     });
+    if (raw && !this.session) this.discard();
   }
 
   onSessionChange(listener: (session: AuthSession | null) => void): void {
@@ -127,23 +158,28 @@ export class SupabaseSessionBackend implements SessionBackend {
     // Signing out waits for a renewal of the earlier session. A sign-out still
     // in progress would remove the new one.
     if (this.session || this.ending) await this.signOut().catch(() => false);
-    this.opening = true;
+    const opening = { userId, mixed: false };
+    this.opening = opening;
     try {
       const session = await this.exchange(refreshToken, wanted);
       const stopped = !wanted();
-      if (stopped || session?.user.id !== userId) {
+      const usable =
+        session !== null &&
+        belongsTo(session, userId) &&
+        !this.isClosed(session);
+      if (stopped || opening.mixed || !usable) {
         // A sign-out that began before the exchange has not seen its session.
         await this.ending?.catch(() => false);
         await this.signOut().catch(() => false);
         throw new Error(
           stopped
             ? 'The sign-in was stopped'
-            : 'The session belongs to another account'
+            : 'The session is closed or of another account'
         );
       }
       this.set(session);
     } finally {
-      this.opening = false;
+      this.opening = null;
     }
   }
 
@@ -210,9 +246,17 @@ export class SupabaseSessionBackend implements SessionBackend {
       .map(({ id }) => id);
   }
 
-  async challengeAndVerify(factorId: string, code: string): Promise<void> {
-    const { error } = await this.auth.mfa.challengeAndVerify({
+  async challengeAndVerify(
+    factorId: string,
+    code: string,
+    wanted: () => boolean = () => true
+  ): Promise<void> {
+    const challenge = await this.auth.mfa.challenge({ factorId });
+    if (challenge.error) throw challenge.error;
+    if (!wanted()) throw new Error('The second step was stopped');
+    const { error } = await this.auth.mfa.verify({
       factorId,
+      challengeId: challenge.data.id,
       code,
     });
     if (error) throw error;
@@ -228,6 +272,11 @@ export class SupabaseSessionBackend implements SessionBackend {
       this.ending = null;
     });
     return this.ending;
+  }
+
+  /** Revoking can wait on the network; nothing here waits for it. */
+  private discard(): void {
+    void this.signOut().catch(() => undefined);
   }
 
   private async end(): Promise<boolean> {
@@ -247,10 +296,30 @@ export class SupabaseSessionBackend implements SessionBackend {
     }
   }
 
+  private isClosed(session: AuthSession): boolean {
+    return this.closed.has(sessionIdOf(session));
+  }
+
   private set(session: AuthSession | null): void {
+    const before = this.session && sessionIdOf(this.session);
+    if (before && !(session && sessionIdOf(session) === before)) {
+      this.closed.add(before);
+    }
     this.session = session;
     for (const listener of [...this.listeners]) listener(session);
   }
+}
+
+/** Stays the same when the session is renewed or completes its second step. */
+const sessionIdOf = (session: AuthSession): unknown =>
+  decodeClaims(session.access_token)?.session_id;
+
+/** The token decides whose data the server returns, so both must agree. */
+function belongsTo(session: AuthSession | null, userId: string): boolean {
+  return (
+    session?.user.id === userId &&
+    decodeClaims(session.access_token)?.sub === userId
+  );
 }
 
 function parseStored(raw: string | null): AuthSession | null {
@@ -264,7 +333,8 @@ function parseStored(raw: string | null): AuthSession | null {
       isRecord(value.user) &&
       typeof value.user.id === 'string'
     ) {
-      return value as unknown as AuthSession;
+      const session = value as unknown as AuthSession;
+      if (belongsTo(session, value.user.id)) return session;
     }
   } catch {
     // Unreadable: treat as signed out.

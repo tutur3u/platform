@@ -1,4 +1,18 @@
-import { isLate, taskRow } from './taskrow.ts';
+import { AddTask } from './addtask.ts';
+import { cue } from './sound.ts';
+import {
+  byParent,
+  type ByParent,
+  foldButton,
+  lateOnes,
+  onTop,
+  readSubtasks,
+  Subtasks,
+  tick,
+  waitingBelow,
+} from './subtasks.ts';
+import { isLate, showsDue, taskRow } from './taskrow.ts';
+import { putBack, trashRows } from './bin.ts';
 import { watchDraft } from './draft.ts';
 import type { SideEvent } from '../shared/side/list.ts';
 import {
@@ -11,18 +25,10 @@ import {
   type TrashRow,
   type View,
 } from './api.ts';
-import { daysBetween, dueAt, shortDate } from './dates.ts';
-import {
-  button,
-  choice,
-  h,
-  icon,
-  iconButton,
-  KIND_ICONS,
-  onEnter,
-  redraw,
-} from './dom.ts';
-import { type Panel, priorityOptions, taskPanel } from './panel.ts';
+import { daysBetween } from './dates.ts';
+import { button, h, iconButton, onEnter, redraw } from './dom.ts';
+import { type Panel, taskPanel } from './panel.ts';
+import { placeTask } from './picktask.ts';
 import { MOST, Room } from './room.ts';
 import { notSaved } from './saver.ts';
 import { isFixed, tasksSide } from './tasklists.ts';
@@ -30,205 +36,20 @@ import type { Undo } from './undo.ts';
 
 /** As many as the app sends at once. */
 const MOST_ROWS = 2_000;
+/** As many tasks as the app tells the subtasks of at once. */
+const MOST_UNFOLDED = 500;
 const LIST_COLOURS = ['BLUE', 'GREEN', 'PURPLE', 'ORANGE', 'RED', 'GRAY'];
 
-export { taskRow };
-
-const firstList = (lists: ListRow[]) =>
-  lists.find(({ status }) => status !== 'done' && status !== 'closed') ??
-  lists[0];
-
-/** The field for a new task. Its other fields appear with the first letter. */
-export class AddTask {
-  readonly root = h('div', null);
-  readonly #page: Page;
-  readonly #added: () => void;
-  readonly #name: HTMLInputElement;
-  readonly #message = h('div', { hidden: true });
-  readonly #room: Room;
-  readonly #line: HTMLElement;
-  readonly #more = h('span', { hidden: true });
-  readonly #due: HTMLInputElement;
-  #lists: ListRow[] = [];
-  /** The one now showing, or null. */
-  #list: string | null = null;
-  /** What the person chose instead. */
-  #chosen: string | null = null;
-  #choice: HTMLElement = h('span', null);
-  #priority = '';
-  #adding = false;
-
-  constructor(page: Page, added: () => void) {
-    this.#page = page;
-    this.#added = added;
-    const { t } = page;
-    this.#room = new Room(t, MOST.taskName);
-    this.#name = h('input', {
-      type: 'text',
-      'aria-label': t.addTask,
-      placeholder: t.addTask,
-      input: () => {
-        this.#fits();
-        this.#showMore();
-      },
-      keydown: onEnter(() => void this.add()),
-    });
-    this.#due = h('input', {
-      class: 'field',
-      type: 'date',
-      max: '9999-12-30',
-      'aria-label': t.due,
-    });
-    this.#line = h('div', { class: 'add' }, icon('plus'), this.#name);
-    this.root.append(this.#line, this.#message);
-  }
-
-  /** `list`: the one now showing, or null. */
-  update(lists: ListRow[], list: string | null): void {
-    const isOpen = this.#more.isConnected;
-    if (list !== this.#list && !isOpen) this.#chosen = null;
-    const names = () =>
-      JSON.stringify(this.#lists.map(({ id, name }) => [id, name]));
-    const before = [this.#goesTo(), names()].join();
-    this.#lists = lists;
-    this.#list = list;
-    // The other fields stay as they are: somebody is filling them in.
-    if (isOpen && before !== [this.#goesTo(), names()].join())
-      this.#drawChoice();
-  }
-
-  #goesTo(): string | null {
-    const isThere = this.#lists.some(({ id }) => id === this.#chosen);
-    const chosen = isThere ? this.#chosen : null;
-    return chosen ?? this.#list ?? firstList(this.#lists)?.id ?? null;
-  }
-
-  #drawChoice(): void {
-    const before = this.#choice;
-    this.#choice = choice(
-      this.#lists.map(({ id, name }) => [id, name]),
-      this.#goesTo() ?? '',
-      (value) => {
-        this.#chosen = value;
-      },
-      {
-        'aria-label': this.#page.t.list,
-        hidden: this.#lists.length === 0,
-      }
-    );
-    before.replaceWith(this.#choice);
-  }
-
-  /** A name that is too long stays in the field, and a message says so. */
-  #fits(): boolean {
-    const fits = this.#room.fitsIn(this.#message, this.#name.value);
-    if (this.#room.message.isConnected) this.#message.hidden = fits;
-    return fits;
-  }
-
-  focus(): void {
-    this.#name.focus();
-  }
-
-  canUpdate(): boolean {
-    return (
-      !this.#adding &&
-      !this.#name.value &&
-      !this.#due.value &&
-      !this.#priority &&
-      !this.#chosen
-    );
-  }
-
-  /** An explicit discard on Home must also drop the hidden fields and any failed-save action. */
-  discardDraft(): boolean {
-    if (this.#adding) return false;
-    this.#name.value = '';
-    this.#due.value = '';
-    this.#chosen = null;
-    this.#priority = '';
-    this.#hideMore();
-    this.#message.replaceChildren();
-    this.#message.hidden = true;
-    return true;
-  }
-
-  /** True when nothing is left to add. */
-  async add(): Promise<boolean> {
-    const name = this.#name.value;
-    if (!name.trim()) return true;
-    if (this.#adding || !this.#fits()) return false;
-    this.#adding = true;
-    const fields = {
-      name,
-      description: '',
-      list: this.#goesTo(),
-      priority: this.#priority || null,
-      start: null,
-      end: dueAt(this.#due.value, ''),
-      completed: null,
-    };
-    const current = watchDraft(
-      () => this.root,
-      () =>
-        JSON.stringify([
-          this.#name.value,
-          this.#due.value,
-          this.#chosen,
-          this.#priority,
-        ])
-    );
-    this.root.inert = true;
-    const answer = await ask('add', { kind: 'task', fields });
-    this.root.inert = false;
-    this.#adding = false;
-    if (!current()) return false;
-    this.#message.hidden = answer.ok;
-    if (!answer.ok) {
-      const { t } = this.#page;
-      const again = () => void this.add();
-      this.#message.replaceChildren(notSaved(t, answer.why, () => name, again));
-      return false;
-    }
-    this.discardDraft();
-    this.#added();
-    return true;
-  }
-
-  #hideMore(): void {
-    this.#line.classList.remove('open');
-    for (const child of [...this.#line.children].slice(2)) child.remove();
-    this.#more.remove();
-  }
-
-  #showMore(): void {
-    if (!this.#name.value.trim()) return this.#hideMore();
-    if (this.#more.isConnected) return;
-    const { t } = this.#page;
-    this.#line.classList.add('open');
-    this.#drawChoice();
-    this.#line.append(
-      this.#choice,
-      this.#due,
-      choice(
-        priorityOptions(t),
-        this.#priority,
-        (value) => {
-          this.#priority = value;
-        },
-        { 'aria-label': t.priority }
-      ),
-      button(t.add, () => void this.add(), { kind: 'main' }),
-      this.#more
-    );
-  }
-}
+export { AddTask, taskRow };
 
 export class Tasks implements View {
   /** "open", "done", "trash", "new" or the ID of a list. */
   #at = 'open';
   #lists: ListRow[] = [];
   #panel: Panel | null = null;
+  #below: Subtasks | null = null;
+  /** Those whose subtasks are shown, until the app ends. */
+  readonly #unfolded = new Set<string>();
   readonly #page: Page;
   readonly #undo: Undo;
   readonly #add: AddTask;
@@ -345,6 +166,17 @@ export class Tasks implements View {
     if (turn !== this.#opening || !current() || this.#panel) return;
     this.#lists = lists;
     const page = this.#page;
+    this.#below = new Subtasks({
+      page,
+      task,
+      lists,
+      changed: () => void this.refresh(),
+      open: (one) => void this.open(one),
+      tick: (one, done) => void this.#tick(one, done),
+      say: (text) => this.#undo.show(text),
+      place: (one, parent) =>
+        placeTask(page, this.#undo, one, parent, () => this.#refreshBoth()),
+    });
     this.#panel = taskPanel(
       {
         page,
@@ -353,7 +185,8 @@ export class Tasks implements View {
         deleted: (task, name) => void this.#remove('task', task, name),
       },
       task,
-      this.#lists
+      this.#lists,
+      this.#below
     );
     this.#work.append(this.#panel.root);
     this.#work.classList.add('with-entry');
@@ -376,11 +209,12 @@ export class Tasks implements View {
     const rows = ['new', 'trash'].includes(at)
       ? []
       : read<ListedTask[]>('tasks', { show: at }, []);
-    const [lists, counts, tasks, trash] = await Promise.all([
+    const [lists, counts, tasks, trash, below] = await Promise.all([
       read<ListRow[]>('lists', {}, []),
       read('counts', {}, { open: 0, done: 0 }),
       rows,
       at === 'trash' ? read<TrashRow[]>('trash', {}, []) : [],
+      readSubtasks([...this.#unfolded].slice(-MOST_UNFOLDED)),
     ]);
     if (round !== this.#round) return;
     this.#lists = lists;
@@ -392,7 +226,7 @@ export class Tasks implements View {
     this.#add.update(lists, isList ? at : null);
     this.#drawHead(lists.find(({ id }) => id === at));
     if (at === 'trash') this.#drawTrash(trash);
-    else this.#drawTasks(tasks);
+    else this.#drawTasks(tasks, below);
   }
 
   async #leave(): Promise<boolean> {
@@ -407,6 +241,7 @@ export class Tasks implements View {
   #drop(): void {
     this.#panel?.root.remove();
     this.#panel = null;
+    this.#below = null;
     this.#work.classList.remove('with-entry');
   }
 
@@ -434,7 +269,10 @@ export class Tasks implements View {
         button(
           t.deleteList,
           () => void this.#remove('list', list.id, list.name),
-          { kind: 'plain danger', 'data-key': 'delete' }
+          {
+            kind: 'plain danger',
+            'data-key': 'delete',
+          }
         )
       )
     );
@@ -536,29 +374,83 @@ export class Tasks implements View {
     field.select();
   }
 
-  #row(task: ListedTask): HTMLElement {
-    return taskRow(task, this.#page, {
+  #showsDue(task: ListedTask): boolean {
+    const list = this.#lists.find(({ id }) => id === task.list);
+    return showsDue(list, this.#page);
+  }
+
+  #toggle(id: string): void {
+    if (!this.#unfolded.delete(id)) this.#unfolded.add(id);
+    void this.refresh();
+  }
+
+  /** Its line and, unfolded, its subtasks below it. */
+  #row(
+    task: ListedTask,
+    waits: ByParent,
+    below: Map<string, ListedTask[]>,
+    isInside = false
+  ): HTMLElement[] {
+    const isOpen = below.has(task.id);
+    const waiting = waitingBelow(task.id, waits).filter((one) =>
+      this.#showsDue(one)
+    );
+    const fold = foldButton(
+      task,
+      this.#page,
+      isOpen,
+      isOpen ? 0 : lateOnes(waiting, this.#page.now()),
+      (id) => this.#toggle(id)
+    );
+    const line = taskRow(task, this.#page, {
+      fold,
+      showsDue: this.#showsDue(task),
+      showsParent: !isInside,
       // Its name is above the rows already.
       lists: this.#lists.filter(({ id }) => id !== this.#at),
       chosen: this.#panel?.id ?? null,
       open: (id) => void this.open(id),
       tick: (one, done) => void this.#tick(one, done),
     });
+    const inside = fold ? (below.get(task.id) ?? []) : [];
+    if (inside.length === 0) return [line];
+    const children = inside.flatMap((one) =>
+      this.#row(one, waits, below, true)
+    );
+    return [
+      line,
+      h('li', { class: 'below' }, h('ul', { class: 'rows' }, ...children)),
+    ];
   }
 
-  #drawTasks(tasks: ListedTask[]): void {
+  /** What decides its place: the first date of it and of what is folded in. */
+  #due(task: ListedTask, waits: ByParent): number | null {
+    const dates = [task, ...waitingBelow(task.id, waits)]
+      .filter((one) => this.#showsDue(one))
+      .flatMap(({ end }) => (end === null ? [] : [end]));
+    return dates.length > 0 ? Math.min(...dates) : null;
+  }
+
+  #drawTasks(rows: ListedTask[], below: Map<string, ListedTask[]>): void {
+    const tasks = onTop(rows, below);
+    const waits = byParent(rows);
+    const inside = [...below.values()].flat().length;
     const { t } = this.#page;
     const now = this.#page.now();
     if (this.#at === 'new') return this.#rows.replaceChildren();
     const more =
-      tasks.length >= MOST_ROWS &&
+      Math.max(rows.length, inside) >= MOST_ROWS &&
       h('p', { class: 'quiet empty' }, t.more(MOST_ROWS));
     if (this.#at === 'done')
       return redraw(
         this.#rows,
         tasks.length === 0
           ? h('p', { class: 'quiet empty' }, t.nothingDone)
-          : h('ul', { class: 'rows' }, ...tasks.map((one) => this.#row(one))),
+          : h(
+              'ul',
+              { class: 'rows' },
+              ...tasks.flatMap((one) => this.#row(one, waits, below))
+            ),
         more
       );
     const groups: [string, ListedTask[], boolean][] = [
@@ -566,14 +458,19 @@ export class Tasks implements View {
       [t.today, [], false],
       [t.later, [], false],
       [t.noDate, [], false],
+      // Their dates are hidden, so nothing is said about them.
+      [t.inReview, [], false],
     ];
     for (const task of tasks) {
+      const end = this.#due(task, waits);
       const at =
-        task.end === null
-          ? 3
-          : isLate(task, now)
+        end === null
+          ? this.#showsDue(task)
+            ? 3
+            : 4
+          : isLate({ ...task, end }, now)
             ? 0
-            : daysBetween(now, new Date(task.end)) === 0
+            : daysBetween(now, new Date(end)) === 0
               ? 1
               : 2;
       groups[at]?.[1].push(task);
@@ -588,7 +485,11 @@ export class Tasks implements View {
             'section',
             { class: late ? 'group late' : 'group' },
             h('h2', null, name, h('small', null, String(some.length))),
-            h('ul', { class: 'rows' }, ...some.map((one) => this.#row(one)))
+            h(
+              'ul',
+              { class: 'rows' },
+              ...some.flatMap((one) => this.#row(one, waits, below))
+            )
           )
         ),
       more
@@ -596,66 +497,31 @@ export class Tasks implements View {
   }
 
   #drawTrash(rows: TrashRow[]): void {
-    const { t, language } = this.#page;
-    const now = this.#page.now();
-    const when = (at: Date) => {
-      const ago = daysBetween(at, now);
-      if (ago === 0) return t.deletedToday;
-      if (ago === 1) return t.deletedYesterday;
-      return t.deletedOn(shortDate(at, language, now));
-    };
     redraw(
       this.#rows,
-      h('p', { class: 'quiet' }, rows.length > 0 ? t.trashKept : t.trashEmpty),
-      rows.length > 0 &&
-        h(
-          'section',
-          { class: 'group' },
-          h(
-            'ul',
-            { class: 'rows' },
-            ...rows.map(({ kind, id, name, deleted_at }) =>
-              h(
-                'li',
-                { class: 'task' },
-                icon(KIND_ICONS[kind] ?? 'file'),
-                h('span', { class: 'name name-only' }, name || t.noTitle),
-                h(
-                  'span',
-                  { class: 'facts' },
-                  h('span', { class: 'list' }, when(new Date(deleted_at)))
-                ),
-                button(t.putBack, () => void this.#putBack(kind, id), {
-                  'aria-label': `${t.putBack}: ${name || t.noTitle}`,
-                  'data-key': id,
-                })
-              )
-            )
-          )
-        ),
-      rows.length >= MOST_ROWS &&
-        h('p', { class: 'quiet empty' }, t.more(MOST_ROWS))
+      ...trashRows(this.#page, rows, (row) => void this.#putBack(row))
     );
   }
 
-  async #putBack(kind: string, id: string): Promise<void> {
-    await ask('bringBack', { kind, id });
-    await this.refresh();
+  async #putBack(row: TrashRow): Promise<void> {
+    await putBack(this.#page, this.#undo, row, () => this.refresh());
   }
 
   async #tick(task: ListedTask, done: boolean): Promise<void> {
-    const { id, name } = task;
-    const answer = await ask('done', { id, done });
-    if (!answer.ok) {
-      this.#undo.failed(answer.why, name, () => void this.#tick(task, done));
-      return this.refresh();
-    }
-    if (done)
-      this.#undo.show(this.#page.t.isDone(name), async () => {
-        await ask('done', { id, done: false });
-        await this.refresh();
-      });
-    await this.refresh();
+    await tick(this.#page, this.#undo, task, done, () => this.#refreshBoth());
+  }
+
+  /** The list and the open task. */
+  async #refreshBoth(): Promise<void> {
+    await Promise.all([this.refresh(), this.#below?.refresh()]);
+  }
+
+  /** The open task went into the trash along with one above it. */
+  async #wentAlong(panel: Panel | null): Promise<boolean> {
+    if (!panel) return false;
+    const { id } = panel;
+    const task = await read<TaskRow | null>('read', { kind: 'task', id }, null);
+    return task !== null && task.deleted_at !== null;
   }
 
   async #remove(
@@ -681,14 +547,18 @@ export class Tasks implements View {
       const again = () => void this.#remove(kind, id, name);
       return this.#undo.failed(answer.why, name, again);
     }
-    if (affected && current()) this.#drop();
-    const { t } = this.#page;
+    cue(this.#page, 'delete');
     const tasks = Number(answer.value);
-    const text = tasks > 0 ? t.listInTrash(name, tasks) : t.inTrash(name);
+    const isGone = affected || (tasks > 0 && (await this.#wentAlong(panel)));
+    if (isGone && current()) this.#drop();
+    const { t } = this.#page;
+    const along = kind === 'list' ? t.listInTrash : t.taskInTrash;
+    const text = tasks > 0 ? along(name, tasks) : t.inTrash(name);
     this.#undo.show(text, async () => {
       await ask('bringBack', { kind, id });
-      await this.refresh();
+      await this.#refreshBoth();
     });
+    void this.#below?.refresh();
     if (id === this.#at) this.#at = 'open';
     await this.refresh();
   }

@@ -63,7 +63,9 @@ function harness() {
         : (now.person as null | undefined),
     isLocked: () => false,
     isOffline: () => false,
-    isHere: () => false,
+    hasWindow: () => true,
+    isWatched: () => true,
+    signIn: () => ({ endsSoon: async () => false, isThere: async () => true }),
     workspaces: () => [{ id: WS, name: 'Personal', personal: true }],
     clock: () => Date.parse('2026-12-26T04:00:00.000Z'),
   });
@@ -102,7 +104,8 @@ test('load drops the answer when the person changed on its way', async () => {
   await same.signIn();
   same.answerLate('user-a');
   const page = await same.store.load(QUERY, () => true);
-  assert.equal(page?.items[0]?.id, LATE);
+  assert.ok(page && page !== 'later');
+  assert.equal(page.items[0]?.id, LATE);
   assert.equal(same.store.unread(), 7);
 
   for (const person of NO_LONGER_A) {
@@ -165,7 +168,7 @@ test('the quiet fetch keeps nothing when the person changed on its way', async (
     await later.signIn();
     const told = later.told();
     later.answerLate(person);
-    await later.store.refresh();
+    await later.store.refresh('click');
     assert.equal(later.asked(), 2);
     assert.equal(later.store.unread(), 1);
     assert.deepEqual(later.shown(), [[FIRST, false]]);

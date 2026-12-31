@@ -101,13 +101,17 @@ test('Settings and Chat follow each change of the Val profile, from an unreadabl
     pages.changed(reason);
     settings.changed(reason);
   };
-  const { val } = accountServices(
+  const {
+    val,
+    chat: { val: valChat },
+  } = accountServices(
     () => null,
     () => {},
     tell,
     () => ({ window: {} }) as never,
     true,
-    accountPages({ pages: () => pages, settings: () => settings, tell })
+    accountPages({ pages: () => pages, settings: () => settings, tell }),
+    'dev'
   );
   const route = new AbortController();
   const run = createOwnCalls(val, () => true);
@@ -178,20 +182,24 @@ test('Settings and Chat follow each change of the Val profile, from an unreadabl
   typed.key = randomUUID();
   const localKey = typed.key;
   await accept();
-  assert.deepEqual(await call('val.enroll', { round: await round() }), done);
+  assert.deepEqual(await call('val.enroll', { round: await round() }), {
+    ok: true,
+    value: { kind: 'done', connected: true },
+  });
   assert.deepEqual(await call('val.list', { round: await round() }), done);
   const catalogue = await call('val.catalogue');
   assert.deepEqual(catalogue, {
     ok: true,
     value: { ids: [model], round: await round() },
   });
-  const sent = await call('val.review', {
-    round: await round(),
-    model,
-    text: 'example',
-  });
-  assert.ok(sent.ok);
-  assert.equal((sent.value as { text: string }).text, replyTo(localKey));
+  assert.ok(valChat);
+  const sent = await valChat.ask(
+    { model, text: 'example', history: [] },
+    () => true,
+    new AbortController().signal,
+    () => {}
+  );
+  assert.equal((sent as { text: string }).text, replyTo(localKey));
 
   /** Runs a change, and says whether Chat had to drop what stands in it. */
   const clears = async (change: () => Promise<void>) => {

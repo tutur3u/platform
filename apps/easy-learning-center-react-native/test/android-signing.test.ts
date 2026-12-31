@@ -85,7 +85,7 @@ const env = {
   });
   afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
-  const compiled = (extra: Record<string, string>) => {
+  const compiled = (extra: Record<string, unknown>, code?: string) => {
     build = join(folder, 'android-production-7');
     rmSync(build, { recursive: true, force: true });
     mkdirSync(join(build, 'base/assets'), { recursive: true });
@@ -99,9 +99,14 @@ const env = {
         extra,
       })
     );
+    if (code) {
+      writeFileSync(join(build, 'base/assets/index.android.bundle'), code);
+    }
     tool('zip', ['-qr', 'unsigned.aab', 'base'], build);
   };
-  beforeEach(() => compiled(reviewed));
+  const signIn = '/api/v1/auth/password-login';
+  const family = 'EASY_OFFLINE_FAMILY_V1 parent@example.test';
+  beforeEach(() => compiled(reviewed, signIn));
 
   test('signs with the given key and prints no part of it', () => {
     const result = sign();
@@ -124,11 +129,72 @@ const env = {
   });
 
   test('refuses another server even when the variable names it too', () => {
-    compiled({ ...reviewed, supabaseUrl: env.NEXT_PUBLIC_SUPABASE_URL });
+    compiled(
+      { ...reviewed, supabaseUrl: env.NEXT_PUBLIC_SUPABASE_URL },
+      signIn
+    );
     const result = sign();
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('supabaseUrl is https://db.example.test');
     expect(existsSync(join(build, 'signed.aab'))).toBe(false);
+  });
+
+  test('signs a sample app only when it holds no server', () => {
+    const sample = { EASY_ANDROID_SAMPLE: 'true' };
+    compiled({}, family);
+    expect(sign(sample).status).toBe(0);
+    for (const [extra, code] of [
+      [{ apiBaseUrl: reviewed.apiBaseUrl }, family],
+      [{}, family + reviewed.supabasePublishableKey],
+      // Without the marker it is a connected app that lacks its servers.
+      [{}, signIn],
+      [{}, 'other'],
+    ] as const) {
+      compiled({ ...extra }, code);
+      expect(sign(sample).status).not.toBe(0);
+      expect(existsSync(join(build, 'signed.aab'))).toBe(false);
+    }
+  });
+
+  test('signs the sample family next to a sign-in only in a staff app', () => {
+    const staff = { EASY_STAFF_SAMPLE: 'true' };
+    compiled({ ...reviewed, staffSample: true }, signIn + family);
+    expect(sign(staff).status).toBe(0);
+    for (const [extra, code, problem] of [
+      [reviewed, signIn + family, 'staff sample is'],
+      [{ ...reviewed, staffSample: true }, signIn, 'this is the connected app'],
+    ] as const) {
+      compiled({ ...extra }, code);
+      const result = sign(staff);
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain(problem);
+      expect(existsSync(join(build, 'signed.aab'))).toBe(false);
+    }
+  });
+
+  test('refuses every app that was not asked for', () => {
+    const asked = {
+      connected: {},
+      staff: { EASY_STAFF_SAMPLE: 'true' },
+      sample: { EASY_ANDROID_SAMPLE: 'true' },
+    };
+    const files = {
+      connected: [reviewed, signIn],
+      staff: [{ ...reviewed, staffSample: true }, signIn + family],
+      sample: [{}, family],
+    } as const;
+    for (const [found, [extra, code]] of Object.entries(files)) {
+      for (const [expected, settings] of Object.entries(asked)) {
+        if (found === expected) continue;
+        compiled({ ...extra }, code);
+        const result = sign(settings);
+        expect(result.status).not.toBe(0);
+        expect(result.stderr).toContain(
+          `this is the ${found} app, expected the ${expected} app`
+        );
+        expect(existsSync(join(build, 'signed.aab'))).toBe(false);
+      }
+    }
   });
 
   test('the check refuses another signer, added files and no signature', () => {

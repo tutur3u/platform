@@ -16,6 +16,7 @@ import type {
 } from '../../state/habit-form-controller';
 import { Dialog, Screen, Text, useTheme } from '../../ui';
 import { screenStatus } from '../requestMessages';
+import { useHoldSignIn } from '../shell/signInHold';
 import { useDayPicker } from '../useDayPicker';
 import {
   habitTemplates,
@@ -29,6 +30,8 @@ import { habitPartsText } from './habitParts';
 export interface HabitFormPageProps {
   readonly form: HabitFormController;
   readonly scopeKey: string;
+  /** True where other people have the habit too. */
+  readonly shared: boolean;
   readonly clock: () => HabitClock;
   readonly locale: Locale;
   /** Passes an outcome on, for the session that may have ended. */
@@ -42,6 +45,7 @@ export interface HabitFormPageProps {
 export function HabitFormPage({
   form,
   scopeKey,
+  shared,
   clock,
   locale,
   watch,
@@ -53,6 +57,8 @@ export function HabitFormPage({
   const [template, setTemplate] = useState<HabitTemplateDefinition | null>(
     null
   );
+  const [unsaved, setUnsaved] = useState(false);
+  useHoldSignIn(unsaved);
   const [replacing, setReplacing] = useState(false);
   const [today] = useState(() => habitToday(clock()));
   const { pickDay, sheet } = useDayPicker({
@@ -99,6 +105,7 @@ export function HabitFormPage({
         initialValues={values}
         defaultStartDate={today}
         editFields
+        shared={shared}
         fieldKeysWithEntries={loggedFields}
         onPickStartDate={pickDay}
         onSave={async (payload) => {
@@ -116,6 +123,7 @@ export function HabitFormPage({
           form.habitId || form.unconfirmed ? onClose() : setTemplate(null)
         }
         onRetry={values ? undefined : reload}
+        onUnsavedChange={setUnsaved}
       />
       {sheet}
       <Dialog

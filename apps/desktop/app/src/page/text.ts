@@ -11,8 +11,71 @@ const en = {
   tomorrow: 'Tomorrow',
   nothingAhead: 'Nothing planned in the next 7 days.',
   eventsUnavailable: 'Couldn’t load events.',
+  calendarReading: 'Loading events…',
+  lastRead: 'Last loaded',
+  refreshFailed: 'Couldn’t refresh.',
+  readingPeriod:
+    'Loading the selected dates. The previous view is still shown.',
+  calendarChoose: 'Open Calendar from the sidebar to see your events.',
+  calendarHidden: 'The encrypted event text can’t be read here.',
+  calendarGone: 'This event is no longer available.',
+  calendarDenied: 'You no longer have access to this calendar.',
+  calendarOffline: 'Connect to the internet to read this calendar.',
+  calendarSignIn: 'Sign in again to read this calendar.',
+  calendarStopped:
+    'The website paused access to Calendar. Try again when ready.',
+  calendarDamaged:
+    'The event data could not be read. Open Calendar on the website.',
+  calendarTooNew: 'Update Tuturuuu to read these events.',
+  calendarEmpty: 'No events in this period.',
+  calendarWeb: 'Open on the website',
+  syncGone:
+    'You have no calendar account connected here, so events from Google may be out of date.',
+  syncOff:
+    'None of your connected calendars is switched on, so events from Google may be out of date.',
+  syncAgain:
+    'The connection to a calendar account has ended, so its events may be out of date.',
+  syncLate: 'Events from Google may be out of date.',
+  syncUnsure: 'Couldn’t check whether events from Google are up to date.',
+  syncOld:
+    'Events with a dashed edge come from a calendar that is no longer synced.',
+  syncOldEvent:
+    'From a calendar that is no longer synced, so it may be out of date.',
+  lastSync: 'Last sync:',
+  calendarWebFailed: 'Couldn’t open Calendar on the website.',
+  calendarReadOnly:
+    'Read only, in local time. Invitations from other workspaces appear only on the website, along with guest and repeat details.',
   yesterday: 'Yesterday',
   nothingToday: 'Nothing planned today.',
+  widgetToday: 'Today’s tasks',
+  widgetFinished: 'Finished tasks',
+  widgetMap: 'Activity',
+  widgetDay: 'Day timeline',
+  widgetAhead: 'Next 7 days',
+  widgetFailed: 'Couldn’t load this. Tuturuuu tries again every minute.',
+  widgetMany: 'There is too much here to count.',
+  goTasks: 'Open Tasks',
+  goCalendar: 'Open Calendar',
+  nothingDue: 'Nothing is due today.',
+  nothingFinished: 'Tasks you finish will show up here.',
+  doneOf: (done: number, all: number) => `${done} of ${all} done`,
+  allDone: (done: number) =>
+    done === 1 ? 'Your task for today is done.' : `All ${done} are done.`,
+  finishedCount: (count: number) =>
+    count === 1 ? '1 task finished' : `${count} tasks finished`,
+  than: (more: number) =>
+    more === 0
+      ? 'as many as the 7 days before'
+      : `${Math.abs(more)} ${more > 0 ? 'more' : 'fewer'} than the 7 days before`,
+  since: (date: string) => `since ${date}`,
+  weekFrom: (date: string) => `Week from ${date}`,
+  notKnown: 'not known',
+  eventCount: (count: number) => (count === 1 ? '1 event' : `${count} events`),
+  allDayCount: (count: number) => `${count} all day`,
+  nowUntil: (title: string, time: string) => `Now: ${title}, until ${time}`,
+  nextAt: (title: string, time: string) => `Next: ${title}, ${time}`,
+  alsoNow: (count: number) => `${count} more now`,
+  nothingLeft: 'Nothing else today',
   find: 'Search tasks, events and lists',
   findClear: 'Clear search',
   findResults: 'Search results',
@@ -43,10 +106,53 @@ const en = {
       ? `“${name}” and its task are in the trash.`
       : `“${name}” and its ${tasks} tasks are in the trash.`,
   isDone: (name: string) => `“${name}” is done.`,
+  subtasks: 'Subtasks',
+  addSubtask: 'Add a subtask',
+  subtasksDone: (done: number, all: number) => `${done} of ${all}`,
+  subtasksOf: (name: string) => `Subtasks of “${name}”`,
+  someLate: (count: number) => `${count} late`,
+  partOf: (name: string) => `Part of “${name}”`,
+  putBelow: 'Put below another task',
+  makeOwn: 'Make it a task of its own',
+  addExisting: 'Add an existing task',
+  partOfOther: 'Part of…',
+  whichParent: (name: string) => `Which task does “${name}” belong to?`,
+  whichParentOfNew: 'Which task does it belong to?',
+  whichChild: (name: string) => `Which task goes below “${name}”?`,
+  findTask: 'Find a task',
+  noTaskMatches: 'No open task matches.',
+  nowPartOf: (name: string, parent: string) =>
+    `“${name}” is now part of “${parent}”.`,
+  nowItsOwn: (name: string) => `“${name}” is a task of its own now.`,
+  notUndone: (name: string) =>
+    `“${name}” can’t go back to where it was. It stays where it is.`,
+  noOlder: 'Older versions of Tuturuuu can’t open this planner any more.',
+  finishTitle: (name: string) => `Finish “${name}”?`,
+  finishText: (open: number) =>
+    open === 1
+      ? '1 subtask is still to do.'
+      : `${open} subtasks are still to do.`,
+  finishOne: 'Only this task',
+  finishAll: 'Finish all',
+  finishedAll: (name: string, below: number) =>
+    below === 1
+      ? `“${name}” and its subtask are done.`
+      : `“${name}” and ${below} subtasks are done.`,
+  taskInTrash: (name: string, below: number) =>
+    below === 1
+      ? `“${name}” and its subtask are in the trash.`
+      : `“${name}” and its ${below} subtasks are in the trash.`,
+  backAlone: (name: string) =>
+    `“${name}” is back as a task of its own, because its parent is still in the trash.`,
+  listBackAlone: (name: string, tasks: number) =>
+    tasks === 1
+      ? `“${name}” is back. One of its tasks is no subtask any more, because its parent is still in the trash.`
+      : `“${name}” is back. ${tasks} of its tasks are no subtasks any more, because their parents are still in the trash.`,
   undo: 'Undo',
   late: 'Late',
   later: 'Later',
   noDate: 'No date',
+  inReview: 'In review',
   nothingToDo: 'Nothing to do. Tasks you add stay on this Mac.',
   nothingDone: 'Nothing done yet.',
   more: (count: number) => `Only the first ${count} are shown.`,
@@ -75,8 +181,11 @@ const en = {
   saving: 'Saving',
   notSaved: 'Not saved',
   view: 'View',
+  day: 'Day',
   week: 'Week',
   month: 'Month',
+  dayBefore: 'Day before',
+  dayAfter: 'Day after',
   weekBefore: 'Week before',
   weekAfter: 'Week after',
   monthBefore: 'Month before',
@@ -124,6 +233,8 @@ const en = {
   tooLongText: (over: number) =>
     `${over.toLocaleString('en')} ${over === 1 ? 'character' : 'characters'} too many. Shorten it, or move a part of it somewhere else. All of your text is still here.`,
   discard: 'Discard changes',
+  noteEarlier:
+    'The new Home couldn’t open, so this is the earlier one. Everything on this Mac is still here. To try again, choose Home in the sidebar.',
   noteFirst:
     'Sign in to use Chat, Mail, Meet and Mira. What is on this Mac stays on this Mac after you sign in. Anyone who uses your macOS account can see it.',
   noteHere:
@@ -163,8 +274,68 @@ const vi: Text = {
   tomorrow: 'Ngày mai',
   nothingAhead: 'Chưa có lịch trong 7 ngày tới.',
   eventsUnavailable: 'Không tải được sự kiện.',
+  calendarReading: 'Đang tải sự kiện…',
+  lastRead: 'Lần tải gần nhất',
+  refreshFailed: 'Không thể làm mới.',
+  readingPeriod: 'Đang tải các ngày đã chọn. Lịch trước vẫn được hiển thị.',
+  calendarChoose: 'Mở Lịch từ thanh bên để xem sự kiện của bạn.',
+  calendarWebFailed: 'Không mở được Lịch trên trang web.',
+  calendarHidden: 'Không thể đọc nội dung sự kiện đã mã hóa ở đây.',
+  calendarGone: 'Sự kiện này không còn nữa.',
+  calendarDenied: 'Bạn không còn quyền xem lịch này.',
+  calendarOffline: 'Kết nối Internet để xem lịch này.',
+  calendarSignIn: 'Đăng nhập lại để xem lịch này.',
+  calendarStopped:
+    'Trang web đã tạm dừng truy cập Lịch. Hãy thử lại khi sẵn sàng.',
+  calendarDamaged:
+    'Không đọc được dữ liệu sự kiện. Hãy mở Lịch trên trang web.',
+  calendarTooNew: 'Cập nhật Tuturuuu để xem các sự kiện này.',
+  calendarEmpty: 'Không có sự kiện trong khoảng thời gian này.',
+  calendarWeb: 'Mở trên trang web',
+  syncGone:
+    'Bạn chưa kết nối tài khoản lịch nào ở đây, nên sự kiện từ Google có thể đã cũ.',
+  syncOff:
+    'Chưa bật lịch nào trong số các lịch đã kết nối, nên sự kiện từ Google có thể đã cũ.',
+  syncAgain:
+    'Kết nối với một tài khoản lịch đã kết thúc, nên các sự kiện của tài khoản đó có thể đã cũ.',
+  syncLate: 'Sự kiện từ Google có thể đã cũ.',
+  syncUnsure: 'Không kiểm tra được sự kiện từ Google có mới nhất hay không.',
+  syncOld: 'Sự kiện có viền nét đứt thuộc một lịch không còn được đồng bộ.',
+  syncOldEvent:
+    'Sự kiện này thuộc một lịch không còn được đồng bộ, nên có thể đã cũ.',
+  lastSync: 'Lần đồng bộ gần nhất:',
+  calendarReadOnly:
+    'Chỉ đọc, theo giờ địa phương. Lời mời từ không gian làm việc khác, danh sách khách mời và chi tiết lịch lặp lại chỉ hiển thị trên trang web.',
   yesterday: 'Hôm qua',
   nothingToday: 'Hôm nay chưa có lịch.',
+  widgetToday: 'Việc hôm nay',
+  widgetFinished: 'Việc đã xong',
+  widgetMap: 'Hoạt động',
+  widgetDay: 'Dòng thời gian hôm nay',
+  widgetAhead: '7 ngày tới',
+  widgetFailed: 'Không tải được phần này. Tuturuuu thử lại mỗi phút.',
+  widgetMany: 'Ở đây có quá nhiều mục để đếm.',
+  goTasks: 'Mở Công việc',
+  goCalendar: 'Mở Lịch',
+  nothingDue: 'Hôm nay không có việc nào đến hạn.',
+  nothingFinished: 'Những việc bạn làm xong sẽ hiện ở đây.',
+  doneOf: (done, all) => `Đã xong ${done}/${all} việc`,
+  allDone: (done) =>
+    done === 1 ? 'Đã xong việc của hôm nay.' : `Đã xong cả ${done} việc.`,
+  finishedCount: (count) => `Đã xong ${count} việc`,
+  than: (more) =>
+    more === 0
+      ? 'bằng 7 ngày trước đó'
+      : `${more > 0 ? 'nhiều hơn' : 'ít hơn'} 7 ngày trước đó ${Math.abs(more)} việc`,
+  since: (date) => `từ ${date}`,
+  weekFrom: (date) => `Tuần từ ${date}`,
+  notKnown: 'chưa rõ',
+  eventCount: (count) => `${count} sự kiện`,
+  allDayCount: (count) => `${count} sự kiện cả ngày`,
+  nowUntil: (title, time) => `Đang diễn ra: ${title}, đến ${time}`,
+  nextAt: (title, time) => `Tiếp theo: ${title}, ${time}`,
+  alsoNow: (count) => `thêm ${count} sự kiện cùng lúc`,
+  nothingLeft: 'Hôm nay không còn sự kiện nào',
   find: 'Tìm công việc, sự kiện và danh sách',
   findClear: 'Xóa tìm kiếm',
   findResults: 'Kết quả tìm kiếm',
@@ -194,10 +365,42 @@ const vi: Text = {
   listInTrash: (name, tasks) =>
     `“${name}” và ${tasks} công việc trong đó đã vào thùng rác.`,
   isDone: (name) => `“${name}” đã xong.`,
+  subtasks: 'Việc con',
+  addSubtask: 'Thêm việc con',
+  subtasksDone: (done, all) => `${done}/${all}`,
+  subtasksOf: (name) => `Việc con của “${name}”`,
+  someLate: (count) => `${count} quá hạn`,
+  partOf: (name) => `Thuộc “${name}”`,
+  putBelow: 'Đặt vào một công việc khác',
+  makeOwn: 'Tách thành công việc riêng',
+  addExisting: 'Thêm công việc có sẵn',
+  partOfOther: 'Thuộc…',
+  whichParent: (name) => `“${name}” thuộc công việc nào?`,
+  whichParentOfNew: 'Việc này thuộc công việc nào?',
+  whichChild: (name) => `Thêm công việc nào vào “${name}”?`,
+  findTask: 'Tìm công việc',
+  noTaskMatches: 'Không có công việc nào đang mở khớp.',
+  nowPartOf: (name, parent) => `“${name}” giờ thuộc “${parent}”.`,
+  nowItsOwn: (name) => `“${name}” giờ là công việc riêng.`,
+  notUndone: (name) =>
+    `Không thể đưa “${name}” về chỗ cũ. Công việc này vẫn ở chỗ hiện tại.`,
+  noOlder: 'Các phiên bản Tuturuuu cũ hơn không thể mở sổ này nữa.',
+  finishTitle: (name) => `Hoàn thành “${name}”?`,
+  finishText: (open) => `Còn ${open} việc con chưa xong.`,
+  finishOne: 'Chỉ việc này',
+  finishAll: 'Hoàn thành tất cả',
+  finishedAll: (name, below) => `“${name}” và ${below} việc con đã xong.`,
+  taskInTrash: (name, below) =>
+    `“${name}” và ${below} việc con đã vào thùng rác.`,
+  backAlone: (name) =>
+    `“${name}” đã được khôi phục thành công việc riêng, vì công việc chứa nó vẫn ở trong thùng rác.`,
+  listBackAlone: (name, tasks) =>
+    `“${name}” đã được khôi phục. ${tasks} công việc trong đó giờ là công việc riêng, vì công việc chứa chúng vẫn ở trong thùng rác.`,
   undo: 'Hoàn tác',
   late: 'Quá hạn',
   later: 'Sắp tới',
   noDate: 'Chưa có ngày',
+  inReview: 'Chờ duyệt',
   nothingToDo:
     'Chưa có việc nào. Công việc bạn thêm được lưu trên máy Mac này.',
   nothingDone: 'Chưa có việc nào đã xong.',
@@ -227,8 +430,11 @@ const vi: Text = {
   saving: 'Đang lưu',
   notSaved: 'Chưa lưu',
   view: 'Chế độ xem',
+  day: 'Ngày',
   week: 'Tuần',
   month: 'Tháng',
+  dayBefore: 'Ngày trước',
+  dayAfter: 'Ngày sau',
   weekBefore: 'Tuần trước',
   weekAfter: 'Tuần sau',
   monthBefore: 'Tháng trước',
@@ -276,6 +482,8 @@ const vi: Text = {
   tooLongText: (over) =>
     `Thừa ${over.toLocaleString('vi')} ký tự. Hãy rút ngắn hoặc chuyển một phần sang chỗ khác. Toàn bộ nội dung của bạn vẫn còn ở đây.`,
   discard: 'Bỏ thay đổi',
+  noteEarlier:
+    'Chưa mở được Trang chủ mới nên đây là trang trước đó. Dữ liệu trên máy Mac này vẫn còn nguyên. Để thử lại, hãy chọn Trang chủ ở thanh bên.',
   noteFirst:
     'Hãy đăng nhập để dùng Trò chuyện, Thư, Cuộc họp và Mira. Dữ liệu trên máy Mac này vẫn ở lại trên máy sau khi bạn đăng nhập. Ai dùng chung tài khoản macOS này đều xem được.',
   noteHere:

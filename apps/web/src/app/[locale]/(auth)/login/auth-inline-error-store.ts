@@ -71,6 +71,8 @@ export const authToast = {
     reportAuthInlineError(message, data?.description);
     return toast.error(message, data);
   },
+  /** Only the card's alert: for a step whose own field shows the error too. */
+  inlineError: reportAuthInlineError,
   success: (...args: Parameters<typeof toast.success>) =>
     toast.success(...args),
   warning: (...args: Parameters<typeof toast.warning>) =>

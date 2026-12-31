@@ -13,6 +13,7 @@ const variables = [
   'TURNSTILE_SITE_KEY',
   'TURNSTILE_BASE_URL',
   'TASKS_BASE_URL',
+  'FINANCE_BASE_URL',
   'CALENDAR_BASE_URL',
 ] as const;
 
@@ -80,6 +81,7 @@ test('only the store app gets Google and Apple sign-in', () => {
 
 test.each([
   ['TASKS_BASE_URL', 'tasksBaseUrl'],
+  ['FINANCE_BASE_URL', 'financeBaseUrl'],
   ['CALENDAR_BASE_URL', 'calendarBaseUrl'],
 ])('embeds the optional %s only when it is given', (variable, name) => {
   expect(load({}).extra).not.toHaveProperty(name);

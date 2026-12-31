@@ -16,5 +16,5 @@ test('Apps staging gateway HSTS boundary', () => {
     { encoding: 'utf8', env }
   );
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-  assert.match(result.stdout, /(?:pass 9|# pass 9)/u);
+  assert.match(result.stdout, /(?:pass 10|# pass 10)/u);
 });

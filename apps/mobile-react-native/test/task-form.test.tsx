@@ -238,7 +238,7 @@ describe('a failed save', () => {
     ['too many requests', refuse('POST', 429), /Too many requests/],
     ['a deleted list', refuse('POST', 404), /no longer exists/],
     ['a full list', refuse('POST', 409), /no room/],
-    ['an ended session', refuse('POST', 401), /session ended/],
+    ['an ended session', refuse('POST', 401), /session ended\. Sign in/],
   ] as const)('after %s keeps the text', async (_name, rule, text) => {
     const { server, session } = await open();
     await startNew();

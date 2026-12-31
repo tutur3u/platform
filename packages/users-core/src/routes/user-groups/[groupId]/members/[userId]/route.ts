@@ -1,5 +1,6 @@
 import { canReachGroupForMemberChange } from '@tuturuuu/users-core/lib/user-groups/contacts-route-read-scope';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { memberChangeRefusal } from '@tuturuuu/users-core/lib/user-groups/member-change-refusal';
 import { revalidateUserGroupCache } from '@tuturuuu/users-core/lib/user-groups/revalidate';
 import { getUserGroupRoutePermissions } from '@tuturuuu/users-core/lib/user-groups/route-auth';
 import {
@@ -25,7 +26,10 @@ export async function DELETE(request: Request, { params }: Params) {
     permissions.withoutPermission('update_user_groups')
   ) {
     return NextResponse.json(
-      { message: 'Insufficient permissions to update user groups' },
+      {
+        code: 'GROUP_UPDATE_PERMISSION_REQUIRED',
+        message: 'Insufficient permissions to update user groups',
+      },
       { status: 403 }
     );
   }
@@ -59,28 +63,8 @@ export async function DELETE(request: Request, { params }: Params) {
 
   if (error) {
     console.error('Error removing group member:', error);
-    if (error.code === '42501') {
-      const errorMessage = error.message ?? '';
-      if (errorMessage.includes('user_group_member_workspace_mismatch')) {
-        return NextResponse.json(
-          { message: 'Selected user does not belong to this workspace' },
-          { status: 403 }
-        );
-      }
-      if (errorMessage.includes('user_group_not_found')) {
-        return NextResponse.json(
-          { message: 'Workspace user group not found or inaccessible' },
-          { status: 403 }
-        );
-      }
-      return NextResponse.json(
-        {
-          message:
-            'Course management permission is required to remove published or course group members and teachers',
-        },
-        { status: 403 }
-      );
-    }
+    const refusal = memberChangeRefusal(error);
+    if (refusal) return NextResponse.json(refusal, { status: 403 });
     return NextResponse.json(
       { message: 'Error removing group member' },
       { status: 500 }

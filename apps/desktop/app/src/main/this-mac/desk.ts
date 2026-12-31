@@ -8,6 +8,7 @@ import {
   View,
   type WebContentsView,
 } from 'electron';
+import { restart } from './restart.ts';
 import { localLayout } from '../home/layout.ts';
 import { exportBox, importBox } from './copy-dialogs.ts';
 import { whichCopy, whyNotImported } from './copy-pages.ts';
@@ -24,7 +25,7 @@ import {
   readChosen,
   textForOthers,
 } from './for-others.ts';
-import { holdsAny } from './held.ts';
+import { mayHold } from './held.ts';
 import { hitOf, OneHit } from './hit.ts';
 import { BadFile, type Choices, type Counts, type Incoming } from './import.ts';
 import { type MessageText, messageText } from './message-text.ts';
@@ -75,6 +76,8 @@ export class Desk {
   #isEmpty: boolean | null = null;
   /** Nobody has seen a page yet that another one could cover. */
   #isNew = true;
+  /** Some screen was asked for. With an account, that may never happen. */
+  wasAsked = false;
   /** An export got no place, because the app had begun to close. */
   #gotNoPlace: Promise<boolean> = Promise.resolve(false);
   #busy = false;
@@ -94,18 +97,18 @@ export class Desk {
       },
       state: () => ({
         signedIn: isSignedIn(),
-        screen: this.#screen,
+        ...{ screen: this.#screen, ...options.home?.() },
         note: notes.current(isSignedIn()),
         ...this.#hit.take(),
       }),
-      show: (screen) => {
+      show: (screen, entry) => {
+        if (screen === 'tasks') return options.openTasks(entry);
         this.#navigation++;
         this.#screen = screen;
         this.#hit.take();
         options.changed();
       },
-      signIn: () => this.signIn(),
-      restart: () => this.#restart(),
+      ...{ restart, signIn: () => this.signIn() },
       copyText: (text) => clipboard.writeText(text),
       closeNote: () => {
         notes.close(isSignedIn());
@@ -128,14 +131,11 @@ export class Desk {
   /** The same for one app: with only notes here, Tasks has nothing to show. */
   holds(app: AppId): boolean {
     // Another page may have written since this one last looked.
-    const { store } = this.#options.mac;
-    if (!store) return this.hasOwn;
-    try {
-      return holdsAny(store, app);
-    } catch {
-      // A damaged file may hold some. The rest of the Apps page still opens.
-      return this.hasOwn;
-    }
+    return mayHold(this.#options.mac.store, app) ?? this.hasOwn;
+  }
+  /** Nothing has to be said or asked before a screen can show. */
+  get isClear(): boolean {
+    return !this.#isNew && !this.#shown && !this.asks && !this.isFirst;
   }
   /** Nobody has chosen how to start, so the first page is all there is. */
   get isFirst(): boolean {
@@ -217,6 +217,7 @@ export class Desk {
   /** The person signed in or out, or the planner is another one. */
   async refresh(): Promise<void> {
     const { mac, firstStart, isSignedIn, changed } = this.#options;
+    this.wasAsked = true;
     changed();
     // At once; whether the planner can open takes a moment to find out.
     const early = !mac.isKnown && !this.#shown;
@@ -269,29 +270,16 @@ export class Desk {
   askToSignIn(appName: string | null, title: string, address?: string): void {
     this.#wanted = appName;
     this.#address = address;
-    this.#askForSignIn(title, appName ? this.#t.signInFor[appName] : undefined);
-  }
-
-  /** Somebody with something on this Mac reads first that it stays here. */
-  signIn(): void {
-    const { mac, signIn, hasBegun } = this.#options;
-    const entries = mac.store?.used().entries ?? 0;
-    if (hasBegun() || (entries === 0 && mac.others().length === 0))
-      return signIn();
-    this.#wanted = 'user';
-    this.#address = undefined;
-    this.#askForSignIn('', undefined, true);
-  }
-
-  #askForSignIn(title: string, about?: string, mayCancel = false): void {
-    const address = this.#address;
+    const about = appName ? this.#t.signInFor[appName] : undefined;
     this.#ask({
-      body: signInPage(this.#t, title, about, mayCancel),
-      actions: {
-        'sign-in': () => this.#options.signIn(address),
-        cancel: () => this.#back(),
-      },
+      body: signInPage(this.#t, title, about),
+      actions: { 'sign-in': () => this.#options.signIn(address) },
     });
+  }
+
+  /** One click leads to the sign-in. The sidebar says what stays on this Mac. */
+  signIn(): void {
+    this.#options.signIn();
   }
 
   // The menu. Each of these starts with what is typed being saved.
@@ -495,10 +483,10 @@ export class Desk {
     if (found.is === 'ready') return null;
     const t = this.#t;
     const body = situationPage(found, this.#said());
-    const restart = { restart: () => this.#restart() };
-    if (found.is === 'closed') return { body, actions: restart };
+    const restartAction = { restart };
+    if (found.is === 'closed') return { body, actions: restartAction };
     const actions = {
-      ...restart,
+      ...restartAction,
       ...this.#opening(found.others),
       new: () => this.#toOther(() => this.#options.mac.startNew()),
       import: () => this.importCopy(),
@@ -623,7 +611,7 @@ export class Desk {
         ['cancel', t.close],
       ]),
       actions: {
-        restart: () => this.#restart(),
+        restart,
         files: () =>
           existsSync(root)
             ? shell.showItemInFolder(root)
@@ -631,12 +619,6 @@ export class Desk {
         cancel: () => this.#back(),
       },
     });
-  }
-
-  /** The app starts again with nothing but its own path. */
-  #restart(): void {
-    app.relaunch({ args: [] });
-    app.quit();
   }
 
   /** Every page has saved what is typed: the planner's own and the app's. */

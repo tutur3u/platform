@@ -166,6 +166,7 @@ export const viWorkspace = {
   'error.local_model_name': "Hãy nhập tên mô hình trong danh mục của trình chạy.",
   'error.local_model_purpose': "Mô hình này không hỗ trợ tác vụ đã chọn.",
   'error.local_model_request_failed': "Trình chạy từ chối yêu cầu mô hình. Hãy kiểm tra tên và phiên bản.",
+  'error.local_model_loaded': "Lumen không xóa mô hình đang được nạp. Hãy gỡ khỏi bộ nhớ rồi thử lại.",
   'error.local_model_not_found': "Mô hình đó không còn được cài. Hãy chọn mô hình khác trong Cài đặt, Mô hình.",
   'error.local_consent_required': "Hãy chọn Tải xuống hoặc Cài đặt để xác nhận.",
   'error.local_loopback_required': "Thiết lập yêu cầu trình chạy trên máy này. Hãy dùng địa chỉ loopback.",

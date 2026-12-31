@@ -1,6 +1,6 @@
 import { editor } from '../shared/home-editor.ts';
 import {
-  localCards,
+  localWidgets,
   spans,
   type Card,
   type Layout,
@@ -23,19 +23,21 @@ import { clock, dayOf, isoDate, longDate, shortDate } from './dates.ts';
 import { button, h, icon, iconButton, marked, redraw } from './dom.ts';
 import { Find } from './find.ts';
 import type { Icon } from './icons.ts';
-import { hueOf } from './panel.ts';
+import { hueOf } from './hue.ts';
+import { tick } from './subtasks.ts';
 import { AddTask, taskRow } from './tasks.ts';
 import type { Text } from './text.ts';
 import type { Undo } from './undo.ts';
+import { Tile, Widgets } from './widgets.ts';
 
 const SHOWN_TASKS = 5;
 
 /** The one line below the greeting, or nothing. */
 function noteOf(
-  { note }: PageState,
+  { note, home }: PageState,
   { t, language, now }: Page
 ): HTMLElement | null {
-  if (!note) return null;
+  if (!note && home !== 'earlier') return null;
   const line = (
     text: string,
     end: HTMLElement,
@@ -55,6 +57,14 @@ function noteOf(
       button(t.stopReminding, () => void ask('closeNote'), { kind: 'plain' }),
       { more: ' reminder' }
     );
+  if (home === 'earlier')
+    return h(
+      'div',
+      { class: 'note', role: 'alert' },
+      icon('mac'),
+      h('p', null, t.noteEarlier)
+    );
+  if (!note) return null;
   switch (note.is) {
     case 'first': {
       const signIn = () => void ask('signIn');
@@ -120,6 +130,9 @@ export class Home implements View {
   readonly #toolbar = h('div', null);
   readonly #grid = h('div', { class: 'home-grid' });
   readonly #tiles = new Map<Card, HTMLElement>();
+  readonly #widgets: Widgets<Tile>;
+  /** The cards on Home now. Empty until the layout is known. */
+  #cards: ReadonlySet<Card> = new Set();
   #editor?: ReturnType<typeof editor>;
   #loading = false;
 
@@ -154,6 +167,11 @@ export class Home implements View {
         return tile;
       });
       this.#grid.replaceChildren(...tiles);
+      const before = this.#cards;
+      this.#cards = new Set(layout.map(({ id }) => id));
+      // A move or another width needs no new answers.
+      if (localWidgets.some((id) => this.#cards.has(id) && !before.has(id)))
+        void this.#widgets.refresh(this.#cards);
     };
     show(initial.layout);
     this.#editor = editor(
@@ -161,7 +179,15 @@ export class Home implements View {
         language,
         grid: this.#grid,
         toolbar: this.#toolbar,
-        labels: { calendar: t.today, tasks: t.openTasks },
+        labels: {
+          calendar: t.today,
+          tasks: t.openTasks,
+          'tasks-today': t.widgetToday,
+          'tasks-week': t.widgetFinished,
+          'tasks-map': t.widgetMap,
+          'day-line': t.widgetDay,
+          'week-ahead': t.widgetAhead,
+        },
         show,
         beforeChange: (next) => {
           if (hasTasks(next) || this.#add.canUpdate()) return null;
@@ -219,18 +245,9 @@ export class Home implements View {
       discard.hidden =
         this.#add.canUpdate() &&
         !this.#add.root.querySelector('[role="alert"]');
-      if (discard.hidden && this.#add.root.parentElement === this.#columns) {
-        finishDraft();
-        this.#toolbar.querySelector<HTMLButtonElement>('.home-toggle')?.focus();
-      }
     });
     this.#below = undo.place('home');
-    this.#top = h(
-      'header',
-      { class: 'top' },
-      h('strong', null, t.home),
-      h('div', { class: 'right' }, iconButton(t.trash, 'trash', page.showTrash))
-    );
+    this.#top = h('header', { class: 'top' }, h('strong', null, t.home));
     const newEvent = button(t.addNewEvent, page.newEvent, {
       kind: 'plain',
       name: 'plus',
@@ -251,7 +268,7 @@ export class Home implements View {
         this.#tasks
       ),
     ];
-    localCards.forEach((id, index) => {
+    (['calendar', 'tasks'] as const).forEach((id, index) => {
       const section = sections[index]!;
       section.dataset.widget = id;
       section.setAttribute(
@@ -264,6 +281,9 @@ export class Home implements View {
       head.prepend(h('div', { 'data-tools': '' }));
       this.#tiles.set(id, section);
     });
+    this.#widgets = new Widgets(page, (...one) => new Tile(page, ...one), ask);
+    for (const id of localWidgets)
+      this.#tiles.set(id, this.#widgets.tile(id).root);
     this.#columns = h(
       'div',
       { class: 'home-widgets' },
@@ -304,15 +324,22 @@ export class Home implements View {
     return saved;
   }
 
+  /** The page that the accounts have, too, shows Home instead of this one. */
+  #isElsewhere = false;
+
   setState(state: PageState): void {
+    this.#isElsewhere = state.home === 'elsewhere';
+    this.#top.hidden = this.#main.hidden = this.#isElsewhere;
     const note = noteOf(state, this.#page);
     this.#note.hidden = !note;
     this.#note.replaceChildren(...(note ? [note] : []));
   }
 
   async refresh(): Promise<void> {
+    if (this.#isElsewhere) return;
     void this.#layout();
     void this.#find.refresh();
+    void this.#widgets.refresh(this.#cards);
     this.#round++;
     const current = watchDraft(
       () => this.#page,
@@ -346,18 +373,8 @@ export class Home implements View {
     const [tasks, lists] = await tasksAndLists;
     if (!current()) return;
     this.#add.update(lists, null);
-    const tick = async (task: ListedTask, done: boolean) => {
-      const { id, name } = task;
-      const answer = await ask('done', { id, done });
-      if (!answer.ok)
-        this.#undo.failed(answer.why, name, () => void tick(task, done));
-      else if (done)
-        this.#undo.show(t.isDone(name), async () => {
-          await ask('done', { id, done: false });
-          await this.refresh();
-        });
-      await this.refresh();
-    };
+    const done = (task: ListedTask, isDone: boolean) =>
+      tick(this.#page, this.#undo, task, isDone, () => this.refresh());
     redraw(
       this.#tasks,
       tasks.length > 0 &&
@@ -368,7 +385,7 @@ export class Home implements View {
             taskRow(task, this.#page, {
               lists,
               open: (id) => this.#page.open('task', id),
-              tick: (one, done) => void tick(one, done),
+              tick: (one, isDone) => void done(one, isDone),
             })
           )
         )

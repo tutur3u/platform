@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
 import { ListRow, Text } from '../../ui';
 import { formatMoney, moneyAccessibilityLabel } from './formatMoney';
+import { transferTitle } from './transferTitle';
 import type { FinanceTransaction } from './types';
 
 export interface TransactionRowCardProps {
@@ -23,20 +24,26 @@ export function TransactionRowCard({
   const m = getMessages(locale);
   const isTransfer = transaction.kind === 'transfer';
   const title = isTransfer
-    ? `${transaction.walletName} → ${transaction.destinationWalletName ?? m.financeWallet}`
+    ? transferTitle(transaction, m.financeWallet)
     : transaction.categoryName || transaction.walletName;
   const subtitle = transaction.description || transaction.takenAtLabel;
 
-  const formatted = formatMoney(transaction.amount, transaction.currency, {
-    signed: !isTransfer,
-    showAmounts,
-  });
+  // Income or expense is part of what is hidden.
+  const isHidden = transaction.amount === null;
+  const formatted = isHidden
+    ? m.financeHiddenAmount
+    : formatMoney(transaction.amount, transaction.currency, {
+        signed: !isTransfer,
+        showAmounts,
+      });
 
   const amountTone = isTransfer
     ? 'primary'
-    : transaction.kind === 'income'
-      ? 'green'
-      : 'destructive';
+    : isHidden
+      ? 'muted'
+      : transaction.kind === 'income'
+        ? 'green'
+        : 'destructive';
 
   const amountLabel = moneyAccessibilityLabel(formatted, {
     showAmounts,
@@ -52,12 +59,20 @@ export function TransactionRowCard({
       leadingIcon={
         isTransfer
           ? 'swap-horizontal-outline'
-          : transaction.kind === 'income'
-            ? 'arrow-down-outline'
-            : 'arrow-up-outline'
+          : isHidden
+            ? 'lock-closed-outline'
+            : transaction.kind === 'income'
+              ? 'arrow-down-outline'
+              : 'arrow-up-outline'
       }
       leadingTone={
-        isTransfer ? 'blue' : transaction.kind === 'income' ? 'green' : 'red'
+        isTransfer
+          ? 'blue'
+          : isHidden
+            ? 'gray'
+            : transaction.kind === 'income'
+              ? 'green'
+              : 'red'
       }
       divider={divider}
       accessibilityLabel={`${title}, ${amountLabel}`}

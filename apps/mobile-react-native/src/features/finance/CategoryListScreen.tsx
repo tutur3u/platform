@@ -1,5 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
+import {
+  FlatList,
+  type RefreshControlProps,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
 import {
   Badge,
@@ -33,7 +38,8 @@ export interface CategoryListScreenProps {
   canCreate?: boolean;
   canEdit?: boolean;
   canDelete?: boolean;
-  onToggleAmounts: () => void;
+  /** Left out where no totals are shown. */
+  onToggleAmounts?: () => void;
   onCreateCategory?: () => void;
   onEditCategory?: (category: FinanceCategory) => void;
   onDeleteCategory?: (category: FinanceCategory) => void | Promise<void>;
@@ -41,6 +47,8 @@ export interface CategoryListScreenProps {
   onBack?: () => void;
   onRetry?: () => void;
   errorDescription?: string;
+  /** Pull to refresh. */
+  refreshControl?: React.ReactElement<RefreshControlProps>;
 }
 
 export function CategoryListScreen({
@@ -64,6 +72,7 @@ export function CategoryListScreen({
   onBack,
   onRetry,
   errorDescription,
+  refreshControl,
 }: CategoryListScreenProps) {
   const theme = useTheme();
   const m = getMessages(locale);
@@ -73,9 +82,9 @@ export function CategoryListScreen({
   const visible = useMemo(() => {
     switch (filter) {
       case 'expense':
-        return categories.filter((c) => c.isExpense);
+        return categories.filter((c) => c.isExpense === true);
       case 'income':
-        return categories.filter((c) => !c.isExpense);
+        return categories.filter((c) => c.isExpense === false);
       default:
         return categories;
     }
@@ -88,14 +97,16 @@ export function CategoryListScreen({
       backLabel={m.navBack}
       headerRight={
         <View style={[styles.headerRow, { gap: theme.space['1'] }]}>
-          <IconButton
-            testID="categories-toggle-amounts"
-            icon={showAmounts ? 'eye-off-outline' : 'eye-outline'}
-            accessibilityLabel={
-              showAmounts ? m.financeHideAmounts : m.financeShowAmounts
-            }
-            onPress={onToggleAmounts}
-          />
+          {onToggleAmounts ? (
+            <IconButton
+              testID="categories-toggle-amounts"
+              icon={showAmounts ? 'eye-off-outline' : 'eye-outline'}
+              accessibilityLabel={
+                showAmounts ? m.financeHideAmounts : m.financeShowAmounts
+              }
+              onPress={onToggleAmounts}
+            />
+          ) : null}
           {canCreate && onCreateCategory ? (
             <IconButton
               testID="categories-create"
@@ -131,6 +142,7 @@ export function CategoryListScreen({
       >
         <FlatList
           data={visible}
+          refreshControl={refreshControl}
           keyExtractor={(item) => item.id}
           contentContainerStyle={{
             paddingHorizontal: theme.mobile.gutter,
@@ -167,13 +179,15 @@ export function CategoryListScreen({
                 <View style={[styles.flex, { gap: theme.space['1'] }]}>
                   <Text variant="ui">{item.name}</Text>
                   <View style={[styles.badges, { gap: theme.space['1.5'] }]}>
-                    <Badge
-                      label={
-                        item.isExpense ? m.financeExpense : m.financeIncome
-                      }
-                      tone={item.isExpense ? 'red' : 'green'}
-                      calm
-                    />
+                    {item.isExpense === null ? null : (
+                      <Badge
+                        label={
+                          item.isExpense ? m.financeExpense : m.financeIncome
+                        }
+                        tone={item.isExpense ? 'red' : 'green'}
+                        calm
+                      />
+                    )}
                     {item.totalAmount !== undefined && item.totalAmount !== null
                       ? (() => {
                           const totalText = formatMoney(

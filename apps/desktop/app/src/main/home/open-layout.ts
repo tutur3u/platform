@@ -1,21 +1,21 @@
 import { earlierLayout } from '../habits/table.ts';
-import type { OwnTable } from '../pages/own-calls.ts';
 import type { Keychain } from '../this-mac/keys.ts';
 import { type LayoutScope, layoutTable } from './layout.ts';
 
-/** The layout of the Home that is open, while its person is still signed in. */
+/** The cards of the Home that is open. In an account, only while its person is signed in. */
 export const openLayout = (
   folder: string,
-  keys: Keychain,
+  mac: { readonly layoutKeys: Keychain },
   account: { person(): string | null | undefined },
-  open: () => LayoutScope | null | undefined
-): OwnTable =>
+  scope: () => LayoutScope | null | undefined
+) =>
   layoutTable(
     folder,
-    keys,
+    mac.layoutKeys,
     () => {
-      const scope = open();
-      return scope && scope.person === account.person() ? scope : null;
+      const here = scope();
+      const isRight = here?.isHere || here?.person === account.person();
+      return here && isRight ? here : null;
     },
-    (person) => earlierLayout(folder, keys, person)
+    (id) => earlierLayout(folder, mac.layoutKeys, id)
   );

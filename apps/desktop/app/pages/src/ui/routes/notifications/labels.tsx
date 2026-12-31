@@ -44,7 +44,6 @@ export const REASON_LABEL: Record<
 > = {
   'signed-out': 'notifications.reason.signedOut',
   offline: 'notifications.reason.offline',
-  'this-mac': 'notifications.reason.thisMac',
   locked: 'notifications.reason.locked',
   unsure: 'notifications.reason.unsure',
 };

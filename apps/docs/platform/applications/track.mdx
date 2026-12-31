@@ -127,6 +127,21 @@ one of those permissions. Regression coverage lives in
 `apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/time-tracking/categories/permissions.test.ts`
 and `apps/track/src/app/api/v1/workspaces/[wsId]/time-tracking/categories/permissions.test.ts`.
 
+## Reading another member's time
+
+Everyone in a workspace reads their own sessions, goals and statistics. Reading
+another member's needs `manage_time_tracking_requests` in the same workspace.
+Web and Track follow the same rule: their `time-tracking/goals` and
+`time-tracking/sessions` routes use `resolveTimeTrackingReadUser` from
+`@tuturuuu/utils/time-tracking-read-user`. Regression coverage lives next to the
+four routes, in their `route.test.ts` files.
+
+The management overview and the time tracking exports show every member's time.
+Besides a verified staff account they require membership and
+`manage_time_tracking_requests` in the workspace being read, and check both
+themselves before they read. One request returns at most 200 rows. The tests
+next to the page and the export routes cover each refusal and the limit.
+
 ## Requests and approvals
 
 Track uses the shared account at `/track` and the Track session on its own

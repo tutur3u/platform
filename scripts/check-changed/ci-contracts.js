@@ -201,7 +201,7 @@ const CONTRACT_TESTS = [
     inputs: [
       UNIT_SHARD_INPUT,
       UNIT_WORKFLOW,
-      /^scripts\/ci\/independent-release-ci\.mjs$/,
+      /^scripts\/ci\/(?:independent-release-ci|queue-test-proof)\.mjs$/,
     ],
   },
   {

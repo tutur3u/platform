@@ -12,12 +12,18 @@ import {
   removeDevice,
   saveDevice,
 } from './parent-notices';
+import {
+  type Partner,
+  partnerFor,
+  SERVER_HEADER,
+  serverOf,
+  serversFor,
+} from './parent-partner';
 import { parseParentInvoice } from './parent-portal-invoices';
 import { parseParentDaily, parseParentReports } from './parent-portal-reports';
 import {
   type ParentHandler,
   type PortalParams,
-  type Partner,
   unavailable,
 } from './parent-responses';
 
@@ -186,7 +192,8 @@ async function readInvoice(
 
 /**
  * A route for one signed-in parent: Bearer only, with a verified session that
- * has passed the account's second step. The handler gets the parent's ID.
+ * has passed the account's second step. The handler gets the parent's ID
+ * and the center to read: the one the app asks for, if this account may.
  */
 function parentRoute(handle: ParentHandler, { appWrite = false } = {}) {
   const authorized = withSessionAuth<PortalParams>(
@@ -224,7 +231,17 @@ function parentRoute(handle: ParentHandler, { appWrite = false } = {}) {
       ) {
         return NextResponse.json({ error: 'forbidden' }, { status: 403 });
       }
-      return handle(request, user.id, params);
+      const partner = partnerFor(user.id, request.headers.get(SERVER_HEADER));
+      if (partner === 'invalid') {
+        return NextResponse.json({ error: 'invalid_request' }, { status: 400 });
+      }
+      if (partner === 'refused') {
+        return NextResponse.json({ error: 'forbidden' }, { status: 403 });
+      }
+      const response = await handle(request, { id: user.id, partner }, params);
+      // Lets the app drop an answer that is not from the server it chose.
+      response.headers.set(SERVER_HEADER, serverOf(partner));
+      return response;
     },
     {
       rateLimit: { windowMs: 60_000, maxRequests: 60 },
@@ -253,16 +270,15 @@ function parentRoute(handle: ParentHandler, { appWrite = false } = {}) {
       response = NextResponse.json({ error: 'forbidden' }, { status: 403 });
     }
     response.headers.set('Cache-Control', 'private, no-store');
-    response.headers.append('Vary', 'Authorization, Cookie');
+    response.headers.append('Vary', `Authorization, Cookie, ${SERVER_HEADER}`);
     return response;
   };
 }
 
 const parentPortalGet = (
-  partner: Partner,
   view: 'list' | 'detail' | 'reports' | 'report' | 'invoice'
 ) =>
-  parentRoute(async (_request, parentId, params) => {
+  parentRoute(async (_request, { id: parentId, partner }, params) => {
     if (view === 'list') return readPortal(partner, parentId);
     const id = z.uuid().safeParse(params.childId);
     if (!id.success) return notFound();
@@ -279,19 +295,23 @@ const parentPortalGet = (
       : readReports(partner, parentId, childId, itemId);
   });
 
-export const listEasyChildren = parentPortalGet('easy', 'list');
-export const getEasyChild = parentPortalGet('easy', 'detail');
-export const listEasyReports = parentPortalGet('easy', 'reports');
-export const getEasyReport = parentPortalGet('easy', 'report');
-export const getEasyInvoice = parentPortalGet('easy', 'invoice');
+/** The app offers the choice only when there are two. */
+export const listEasyServers = parentRoute(async (_request, { id }) =>
+  NextResponse.json({ servers: serversFor(id) })
+);
+export const listEasyChildren = parentPortalGet('list');
+export const getEasyChild = parentPortalGet('detail');
+export const listEasyReports = parentPortalGet('reports');
+export const getEasyReport = parentPortalGet('report');
+export const getEasyInvoice = parentPortalGet('invoice');
 
-export const listEasyNotices = parentRoute(listNotices('easy'));
-export const markEasyNoticesRead = parentRoute(markNoticesRead('easy'), {
+export const listEasyNotices = parentRoute(listNotices);
+export const markEasyNoticesRead = parentRoute(markNoticesRead, {
   appWrite: true,
 });
-export const saveEasyDevice = parentRoute(saveDevice('easy'), {
+export const saveEasyDevice = parentRoute(saveDevice, {
   appWrite: true,
 });
-export const removeEasyDevice = parentRoute(removeDevice('easy'), {
+export const removeEasyDevice = parentRoute(removeDevice, {
   appWrite: true,
 });

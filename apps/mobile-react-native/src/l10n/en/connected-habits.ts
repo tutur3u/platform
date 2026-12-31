@@ -15,7 +15,6 @@ export const enConnectedHabits = {
   connectedNotConfirmed:
     'Not confirmed. The server did not answer, so this may or may not be saved.',
   connectedGone: 'This is not there any more.',
-  connectedMember: 'Member',
   habitEntryGone: 'This entry or habit was deleted.',
   habitsEntryWaits: 'There is another entry for this day.',
   habitsDayTaken: 'That day already has an entry. Change that one instead.',
@@ -41,6 +40,7 @@ export const enConnectedHabits = {
   habitChangedElsewhere: 'This habit was changed elsewhere.',
   habitChangedBody:
     'Someone changed this habit after you opened it. Nothing was saved yet. With yours, only what you changed is replaced. They changed:',
+  habitsEditForEveryone: 'Changes apply to everyone in this workspace.',
   habitsMetricLocked: "Entries already use this, so it can't be changed.",
   habitsUnitChangeExistingEntries:
     'Numbers already logged stay the same and will show the new unit.',

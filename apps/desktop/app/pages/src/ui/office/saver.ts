@@ -100,6 +100,8 @@ export class Saver<Content> {
   #lost: Draft<Content>[] = [];
   /** When the oldest change that isn't saved was made. */
   #since: number | undefined;
+  /** What still runs and will change the draft, such as a photo that comes in. */
+  readonly #works = new Set<Promise<unknown>>();
 
   /** `item` is missing for a new one. */
   constructor(
@@ -138,11 +140,26 @@ export class Saver<Content> {
     );
   }
 
+  /** `flush` waits for this, and then saves what came of it. */
+  waitFor(work: Promise<unknown>): void {
+    const end = () => {
+      this.#works.delete(settled);
+      this.#put({});
+    };
+    const settled = work.then(end, end);
+    this.#works.add(settled);
+    this.#put({});
+  }
+  /** Something still runs that will change the draft. */
+  isWorking = (): boolean => this.#works.size > 0;
+
   /** Saves all there is, now. False if the store did not take it. */
   async flush(): Promise<boolean> {
     this.#wait(undefined);
     for (;;) {
+      await Promise.all(this.#works);
       await this.#writing;
+      if (this.#works.size > 0) continue;
       if (!this.isUnsaved()) return true;
       if (!(await this.#write())) return false;
     }

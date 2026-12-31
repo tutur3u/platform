@@ -34,9 +34,7 @@ export async function listPendingLinksForParent(
 ): Promise<ParentPendingLink[]> {
   const { data, error } = await sbAdmin
     .from('tulearn_parent_student_links')
-    .select(
-      'id, ws_id, parent_user_id, student_platform_user_id, student_workspace_user_id, status, created_at'
-    )
+    .select('*')
     .eq('parent_user_id', parentUserId)
     .eq('status', 'pending')
     .order('created_at', { ascending: false });
@@ -44,7 +42,10 @@ export async function listPendingLinksForParent(
   if (error) throw error;
 
   const rows = (data ?? []).filter(
-    (row) => row.parent_user_id === parentUserId && row.status === 'pending'
+    (row) =>
+      row.parent_user_id === parentUserId &&
+      row.status === 'pending' &&
+      row.learn_access !== false
   );
   if (rows.length === 0) return [];
 
@@ -70,7 +71,7 @@ export async function listPendingLinksForParent(
 
   const { data: active, error: activeError } = await sbAdmin
     .from('tulearn_parent_student_links')
-    .select('ws_id, student_workspace_user_id')
+    .select('*')
     .eq('parent_user_id', parentUserId)
     .eq('status', 'active')
     .in('ws_id', [...workspaceNames.keys()])
@@ -79,9 +80,12 @@ export async function listPendingLinksForParent(
     ]);
   if (activeError) throw activeError;
 
-  // An active link supersedes pending rows for the same workspace and learner.
+  // An active Learn link supersedes pending rows for the same workspace and
+  // learner. A parent portal link does not open Learn, so it supersedes nothing.
   const seen = new Set(
-    (active ?? []).map((row) => `${row.ws_id}:${row.student_workspace_user_id}`)
+    (active ?? [])
+      .filter((row) => row.learn_access !== false)
+      .map((row) => `${row.ws_id}:${row.student_workspace_user_id}`)
   );
   const links = visible.filter((row) => {
     const key = `${row.ws_id}:${row.student_workspace_user_id}`;

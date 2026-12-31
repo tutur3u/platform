@@ -61,7 +61,6 @@ export default async function UserGroupDetailsPage({
       );
       const canManageGroupMembers =
         canManageCourses || (canUpdateUserGroups && !isCourseManagedGroup);
-      const canManageGroupManagers = canManageCourses;
       const canViewAuditLogs =
         accessibleGroupIds === null &&
         containsPermission('manage_workspace_audit_logs');
@@ -89,7 +88,6 @@ export default async function UserGroupDetailsPage({
             canViewPersonalInfo={canViewPersonalInfo}
             canViewPublicInfo={canViewPublicInfo}
             canManageGroupMembers={canManageGroupMembers}
-            canManageGroupManagers={canManageGroupManagers}
             canUpdateUserGroups={canUpdateUserGroups}
             canViewAuditLogs={canViewAuditLogs}
             canViewUserGroupsPosts={canViewUserGroupsPosts}

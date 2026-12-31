@@ -137,7 +137,7 @@ create function pg_temp.stale_send(f uuid, metric integer) returns jsonb languag
     jsonb_build_array(jsonb_build_object('kind','metric','id',pg_temp.pid(metric),
       'expectedVersion',pg_temp.pid(999),'digest',repeat('0',64))),false,false,false)
 $$;
-select throws_ok($$select pg_temp.stale_send(pg_temp.fam(32),70)$$,'40001','parent_portal_preview_stale',
+select throws_ok($$select pg_temp.stale_send(pg_temp.fam(32),70)$$,'PT409','parent_portal_preview_stale',
   'a current teacher can learn that the preview is stale');
 delete from public.workspace_user_groups_users where group_id=pg_temp.pid(50) and user_id=pg_temp.pid(17);
 insert into public.workspace_user_groups_users(group_id,user_id,role)
@@ -298,14 +298,14 @@ select is(private.read_partner_parent_reports('easy', pg_temp.pid(2), pg_temp.fa
 select throws_ok($$select private.staff_parent_portal_publish_with_details('easy',pg_temp.pid(10),pg_temp.fam(31),
   pg_temp.pid(1),jsonb_build_array(jsonb_build_object('kind','invoice','id',pg_temp.pid(82),
     'expectedVersion',item->>'expectedVersion','digest',item->>'digest','attachmentDigest',repeat('0',64))),false,false,false)
-  from pg_temp.items(51,31) where n=82$$,'40001',null,'stale details are rejected');
+  from pg_temp.items(51,31) where n=82$$,'PT409',null,'stale details are rejected');
 create temp table original_class_plan on commit drop as
   select jsonb_build_array(jsonb_build_object('kind','report','id',pg_temp.pid(60),
     'expectedVersion',null,'digest',item->>'digest')) plan from pg_temp.items(50,31) where n=60;
 select private.staff_parent_portal_revoke_family('easy',pg_temp.pid(10),pg_temp.fam(31),pg_temp.pid(1));
 select private.staff_parent_portal_verify('easy',pg_temp.pid(10),pg_temp.pid(31),pg_temp.pid(1));
 select throws_ok($$select private.staff_parent_portal_publish_with_details('easy',pg_temp.pid(10),
-  pg_temp.fam(31),pg_temp.pid(1),plan,false,false,false) from original_class_plan$$,'40001',null,
+  pg_temp.fam(31),pg_temp.pid(1),plan,false,false,false) from original_class_plan$$,'PT409',null,
   're-verification invalidates the first class confirmation even with no prior release');
 select ok(not exists(select from private.parent_portal_releases where report_id=pg_temp.pid(60)),
   'the previous verification never published this report');
@@ -343,7 +343,7 @@ begin
     begin
       perform private.staff_parent_portal_publish('easy',pg_temp.pid(10),pg_temp.fam(31),
         pg_temp.pid(1),items);
-    exception when sqlstate '40001' then
+    exception when sqlstate 'PT409' then
       blocked := not exists (select from private.parent_portal_releases
         where verification_id=pg_temp.fam(31) and revoked_at is null);
     end;
@@ -364,7 +364,7 @@ create temp table legacy_preview on commit drop as
 select throws_ok($$select private.staff_parent_portal_publish('easy',pg_temp.pid(10),pg_temp.fam(31),
   pg_temp.pid(1),jsonb_build_array(jsonb_build_object('kind',kind,'id',source_id,'digest',digest)))
   from private.parent_portal_preview_source('easy',pg_temp.pid(10),pg_temp.fam(31))
-  where source_id=pg_temp.pid(60)$$,'40001',null,'a pre-migration raw preview requires refresh');
+  where source_id=pg_temp.pid(60)$$,'PT409',null,'a pre-migration raw preview requires refresh');
 select ok(not has_function_privilege(r::name,'private.parent_portal_preview_source(text,uuid,uuid)',
   'execute'),r || ' cannot call the raw preview') from (values ('anon'),('authenticated'),('service_role')) roles(r);
 create temp table single_preview on commit drop as
@@ -376,7 +376,7 @@ create temp table before_send on commit drop as
     'expectedVersion',null,'digest',item->>'digest')) as items from pg_temp.items(50,31) where n=60;
 select throws_ok($$select private.staff_parent_portal_publish_with_details('easy',pg_temp.pid(10),pg_temp.fam(31),
   pg_temp.pid(1),jsonb_set(items,'{0,attachmentDigest}',to_jsonb(repeat('0',64))),false,false,false)
-  from before_send$$,'40001',null,'stale report records are refused');
+  from before_send$$,'PT409',null,'stale report records are refused');
 select is(pg_temp.publish(31, array[60, 70, 82]), 3, 'an approved report goes out without an email');
 select is((select count(*) from jsonb_array_elements(
     private.read_partner_parent_portal('easy', pg_temp.pid(2), pg_temp.fam(31)) -> 'results')),
@@ -399,7 +399,7 @@ select throws_ok($$select private.staff_parent_portal_publish_with_details('easy
   'an unapproved report is refused');
 select throws_ok($$select private.staff_parent_portal_publish_with_details('easy', pg_temp.pid(10),
   pg_temp.fam(31), pg_temp.pid(1), jsonb_build_array(jsonb_build_object('kind', 'metric',
-  'id', pg_temp.pid(71), 'expectedVersion',null,'digest', repeat('0', 64))), true, true, true)$$, '40001', null,
+  'id', pg_temp.pid(71), 'expectedVersion',null,'digest', repeat('0', 64))), true, true, true)$$, 'PT409', null,
   'and so is a mark that is not the one staff saw');
 select throws_ok($$select private.staff_parent_portal_publish_with_details('easy', pg_temp.pid(20),
   pg_temp.fam(31), pg_temp.pid(1), jsonb_build_array(jsonb_build_object('kind', 'metric',
@@ -450,15 +450,15 @@ select lives_ok($$select private.staff_parent_portal_undo_release('easy',pg_temp
   id,pg_temp.pid(1),publication_version) from private.parent_portal_releases where report_id=pg_temp.pid(60)$$,
   'the current receipt withdraws the report');
 select throws_ok($$select private.staff_parent_portal_publish_with_details('easy',pg_temp.pid(10),pg_temp.fam(31),
-  pg_temp.pid(1),items,false,false,false) from before_send$$,'40001',null,'an old retry cannot undo withdrawal');
+  pg_temp.pid(1),items,false,false,false) from before_send$$,'PT409',null,'an old retry cannot undo withdrawal');
 select ok(not exists(select from private.parent_portal_releases where report_id=pg_temp.pid(60)
   and revoked_at is null),'the report remains withdrawn');
 select throws_ok($$select private.staff_parent_portal_publish('easy',pg_temp.pid(10),pg_temp.fam(31),
-  pg_temp.pid(1),items) from legacy_preview$$,'40001',null,'legacy retries cannot restore a withdrawn report');
+  pg_temp.pid(1),items) from legacy_preview$$,'PT409',null,'legacy retries cannot restore a withdrawn report');
 select ok(not has_function_privilege(r::name,'private.parent_portal_publish_reviewed(text,uuid,uuid,uuid,jsonb)',
   'execute'),r || ' cannot call the raw publisher') from (values ('anon'),('authenticated'),('service_role')) roles(r);
 select throws_ok($$select private.staff_parent_portal_publish_checked('easy',pg_temp.pid(10),pg_temp.fam(31),
-  pg_temp.pid(1),items) from single_preview$$,'40001',null,'a single-family retry cannot restore a release either');
+  pg_temp.pid(1),items) from single_preview$$,'PT409',null,'a single-family retry cannot restore a release either');
 select is(private.staff_parent_portal_publish_checked('easy',pg_temp.pid(10),pg_temp.fam(31),pg_temp.pid(1),
   (select jsonb_build_array(jsonb_build_object('kind',kind,'id',source_id,'digest',digest))
     from private.staff_parent_portal_preview_checked('easy',pg_temp.pid(10),pg_temp.fam(31),true,true,true)

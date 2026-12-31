@@ -129,11 +129,15 @@ node --test scripts/lumen-packs/worker.runtime.mjs   # in workerd, 100 MB file
 
 ## Nightly downloads
 
-The separate `nightly` build target reads only the `NIGHTLY` binding. Its
-proposed routes are the exact `tuturuuu.com/desktop/nightly` address for a slash
-redirect and `tuturuuu.com/desktop/nightly/*`. Building the Worker does not
-attach either route. Leave the Stable routes and both retired preview feeds
-untouched.
+The separate `nightly` build target reads only the `NIGHTLY` binding. Its routes
+are the exact `tuturuuu.com/desktop/nightly` address and
+`tuturuuu.com/desktop/nightly/*`. Building the Worker does not attach either
+route. Leave the Stable routes and both retired preview feeds untouched.
+
+The Worker has no page of its own. `/desktop/nightly/` and `/desktop/nightly/vi/`,
+with or without the last slash, answer 302 to the Nightly tab of the website's
+download page in that language. Listings and files never redirect, because the
+app and that tab refuse redirects there.
 
 Versioned Nightly files use `fixed/<version>/Tuturuuu-Nightly-macos-arm64`
 with a `.dmg` or `.zip` extension. Protect the fixed prefix against replacement.
@@ -152,3 +156,45 @@ available for a route rollback.
 node --test scripts/lumen-packs/nightly.test.mjs
 node --test scripts/lumen-packs/worker.runtime.mjs
 ```
+
+## Publish a Nightly
+
+The signing run leaves one encrypted file, described in
+`scripts/desktop-nightly-release/README.md`. On a Mac, open it into an empty
+folder, so that it holds `Nightly.zip` and `Nightly.dmg`. Then make the public
+folder. The checksum is the one of the zip that the run printed. `prepare` first
+checks both files as the run did, with `sign.mjs verify`: signature, Apple's
+ticket, and the same app in both. It prints the SHA-256 of the new `SHA256SUMS`,
+which every later step needs. Take that value from nowhere else, and compare the
+zip's checksum in `latest.json` with the run's summary.
+
+Run `prepare` from a checkout of the main commit that the signing run used, before
+`history/BUILD.json` is in it. The check refuses a build that is already in the
+history:
+
+```sh
+node scripts/lumen-packs/nightly.upload.mjs prepare <folder> <sha256 of the zip> <new folder>
+node scripts/lumen-packs/nightly.upload.mjs plan <new folder> <sha256>
+node scripts/lumen-packs/nightly.upload.mjs files <new folder> <sha256> < token.json
+node scripts/lumen-packs/nightly.upload.mjs feed <new folder> <sha256> < token.json
+node scripts/lumen-packs/nightly.upload.mjs latest <new folder> <sha256> < token.json
+```
+
+One person publishes at a time. `files`, `feed` and `latest` mean the same as for
+Stable, and while a list is there, none goes back to a lower version. `withdraw`
+takes the update offer away first and the listing second, and leaves a list that
+names another version alone. It changes no file and no installed copy. Once a
+list is gone, nothing stops an older version from being offered again, so repair
+is always a higher version. Keep the public folder: `withdraw` needs it, and the
+run's encrypted file is gone after a day.
+
+The app links to the source of its libraries under its own version, below
+`/desktop/download/`. Before a Nightly is public, add its version to `LIBRARIES`
+in `desktop.mjs` if it has the same engine and Electron as a version there, and
+deploy the `desktop` Worker. Otherwise publish its own source first.
+
+The tool knows one bucket, `tuturuuu-desktop-nightly`. Each step reads both lists
+there first and stops if one belongs to another app. The token must reach that
+bucket alone. The app in the zip must be `Tuturuuu (Nightly)`, its version must
+end in its build number, and `latest.json` names the commit of the approval on
+main.

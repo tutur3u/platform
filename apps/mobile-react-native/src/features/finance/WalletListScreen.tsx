@@ -1,5 +1,10 @@
 import React, { useMemo } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
+import {
+  FlatList,
+  type RefreshControlProps,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
 import {
   Badge,
@@ -34,6 +39,10 @@ export interface WalletListScreenProps {
   onBack?: () => void;
   onRetry?: () => void;
   errorDescription?: string;
+  /** Said when there are no wallets to show. */
+  noWalletsTitle?: string;
+  /** Pull to refresh. */
+  refreshControl?: React.ReactElement<RefreshControlProps>;
 }
 
 export function WalletListScreen({
@@ -52,6 +61,8 @@ export function WalletListScreen({
   onBack,
   onRetry,
   errorDescription,
+  noWalletsTitle,
+  refreshControl,
 }: WalletListScreenProps) {
   const theme = useTheme();
   const m = getMessages(locale);
@@ -115,6 +126,7 @@ export function WalletListScreen({
       >
         <FlatList
           data={filtered}
+          refreshControl={refreshControl}
           keyExtractor={(item) => item.id}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
@@ -135,7 +147,11 @@ export function WalletListScreen({
           ListEmptyComponent={
             <EmptyState
               icon={query ? 'search-outline' : 'wallet-outline'}
-              title={query ? m.commonNoSearchResults : m.financeNoWallets}
+              title={
+                query
+                  ? m.commonNoSearchResults
+                  : (noWalletsTitle ?? m.financeNoWallets)
+              }
               actionLabel={
                 query
                   ? m.commonClearSearch
@@ -167,7 +183,7 @@ export function WalletListScreen({
               <Card
                 testID={`wallet-row-${item.id}`}
                 onPress={() => onOpenWallet(item)}
-                accessibilityLabel={`${item.name}, ${balanceA11y}`}
+                accessibilityLabel={`${item.name}${item.archived ? `, ${m.financeArchived}` : ''}, ${balanceA11y}`}
               >
                 <View style={[styles.row, { gap: theme.space['3'] }]}>
                   <View style={[styles.flex, { gap: theme.space['1'] }]}>
@@ -179,6 +195,9 @@ export function WalletListScreen({
                         calm
                       />
                       <Badge label={item.currency} tone="neutral" calm />
+                      {item.archived ? (
+                        <Badge label={m.financeArchived} tone="neutral" calm />
+                      ) : null}
                     </View>
                   </View>
                   <Text variant="numeric">{balance}</Text>

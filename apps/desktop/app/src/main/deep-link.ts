@@ -1,5 +1,6 @@
 import { isHidden } from '../shared/apps/native-availability.ts';
 import { APP_ORIGIN, PROTOCOL_SCHEME } from './config.ts';
+import { isMiraLink } from './own-links.ts';
 import { fullyDecode, isCleanUrlText } from './url-text.ts';
 
 const OPEN_PREFIX = `${PROTOCOL_SCHEME}://open`;
@@ -59,11 +60,15 @@ export function protocolUrlFromArgv(argv: readonly string[]): string | null {
 }
 
 /** Validated first-party app links open a local destination, never a web sign-in. */
-export function localDestination(address: string): 'lumen' | 'apps' | null {
+export function localDestination(
+  address: string,
+  hasLumen = true
+): 'lumen' | 'apps' | null {
   const url = URL.parse(address);
   if (!url || url.origin !== APP_ORIGIN || url.username || url.password)
     return null;
   const path = url.pathname.replace(/^\/(?:en|vi)\//, '/');
   if (isHidden(path.split('/')[1] ?? '')) return 'apps';
-  return /^\/(?:lumen|research|desktop\/lab)\/?$/.test(path) ? 'lumen' : null;
+  const isLumen = /^\/(?:lumen|research|desktop\/lab)\/?$/.test(path);
+  return (isLumen || isMiraLink(address)) && hasLumen ? 'lumen' : null;
 }

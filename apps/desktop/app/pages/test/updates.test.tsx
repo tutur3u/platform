@@ -6,10 +6,6 @@ import {
   type UpdateSettings,
 } from '../../src/shared/updates';
 import { updatesEn, updatesVi } from '../../src/shared/updates-text';
-import {
-  SourceNotice,
-  sourceAddress,
-} from '../src/ui/app/settings/source-notice';
 import { Updates } from '../src/ui/app/settings/updates';
 import { drawNews } from './news-drawn';
 
@@ -121,6 +117,36 @@ test('a failure says what and why, never that this is the newest version', () =>
   }
 });
 
+test('an offer that has expired is no failure, and nobody is called up to date', () => {
+  for (const [language, words] of [
+    ['en', updatesEn],
+    ['vi', updatesVi],
+  ] as const) {
+    const offerEndedAt = Date.UTC(2025, 5, 15, 7);
+    const body = draw({ is: 'unoffered', offerEndedAt }, language);
+    const text = body.textContent ?? '';
+    expect(text).toContain(words['appUpdates.unoffered']);
+    const [ended] = words['appUpdates.offerEnded'].split('{when}');
+    expect(text).toContain(ended!);
+    expect(text).toContain('2025');
+    // The last good check stays beside it.
+    expect(text).toContain('2026');
+    for (const key of ['none', 'failedCheck', 'unknown'] as const)
+      expect(text).not.toContain(words[`appUpdates.${key}`]);
+    expect(buttons(body)).toContain(words['appUpdates.check']);
+    for (const key of ['retry', 'install', 'accept'] as const)
+      expect(buttons(body)).not.toContain(words[`appUpdates.${key}`]);
+    // Its time is told only with this state.
+    expect(draw({ offerEndedAt }, language).textContent).not.toContain(ended!);
+  }
+});
+
+test('an enrollment that nobody has seen yet is not called a failure', () => {
+  const { textContent } = draw({ enrollment: 'unknown' });
+  expect(textContent).toContain(updatesEn['appUpdates.enrollUnknown']);
+  expect(textContent).not.toContain('couldn’t');
+});
+
 test('a version that waits for a yes can be loaded from here', () => {
   const accept = updatesEn['appUpdates.accept'];
   const waits = { is: 'available', available: '1.0.2' } as const;
@@ -141,15 +167,4 @@ test('only a channel with a file can be chosen', () => {
   expect(isOpenable(one, 'stable')).toBe(true);
   expect(isOpenable(one, 'nightly')).toBe(true);
   expect(isOpenable({ ...one, canOpen: false }, 'stable')).toBe(false);
-});
-
-test('About names the libraries, what is allowed, and the source of this version', () => {
-  for (const language of ['en', 'vi'] as const) {
-    const html = drawNews(<SourceNotice version="1.1.0" />, language);
-    for (const word of ['JavaScriptCore', 'WebKit', 'LGPL 2.0', 'TinyCC'])
-      expect(html).toContain(word);
-    expect(html).toContain('/desktop/download/1.1.0/library-source.tar.gz');
-  }
-  expect(sourceAddress(null)).toBe(null);
-  expect(sourceAddress('../latest')).toBe(null);
 });

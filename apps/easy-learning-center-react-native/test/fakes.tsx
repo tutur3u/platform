@@ -1,5 +1,5 @@
 // Synthetic fixtures only. No real people, IDs or accounts.
-import { render } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import type {
   AuthResult,
   AuthService,
@@ -11,7 +11,7 @@ import type { Fetch } from '../src/data/request';
 import type { Language } from '../src/l10n/strings';
 import type { PushClient } from '../src/push/push-client';
 import { AppSession } from '../src/state/app-session';
-import { App } from '../src/ui/app';
+import { App, type AppServices } from '../src/ui/app';
 
 import {
   childA,
@@ -133,6 +133,7 @@ export class FakeAuth implements AuthService {
   /** Security check tokens each request carried, in order. */
   readonly tokens: (string | null | undefined)[] = [];
   signOuts = 0;
+  signInsBegun = 0;
   /** Whether the server confirms a sign-out. */
   confirmsSignOut = true;
   /** Whether the device deletes the stored session at sign-out. */
@@ -156,6 +157,10 @@ export class FakeAuth implements AuthService {
 
   async accessToken() {
     return this.currentUser ? 'token-1' : null;
+  }
+
+  beginSignIn() {
+    this.signInsBegun++;
   }
 
   private primary(email: string): AuthResult {
@@ -215,7 +220,8 @@ export class FakeAuth implements AuthService {
     return this.signOut();
   }
 
-  async signOut() {
+  async signOut(before?: () => Promise<void>) {
+    await before?.();
     this.signOuts++;
     this.emit(null);
     if (!this.forgetsSession) throw new Error('synthetic');
@@ -250,15 +256,16 @@ export class FakeChallenge implements SecurityChallenge {
 }
 
 /** Renders the whole app on fakes, with its first load finished. */
-export async function renderApp(options: {
-  auth?: FakeAuth;
+export async function renderApp<Auth extends AuthService = FakeAuth>(options: {
+  auth?: Auth;
   backend?: FakeBackend;
   challenge?: SecurityChallenge;
   language?: Language;
   missingConfig?: string[];
   push?: PushClient;
+  openSample?: AppServices['openSample'];
 }) {
-  const auth = options.auth ?? new FakeAuth();
+  const auth = options.auth ?? (new FakeAuth() as AuthService as Auth);
   const backend = options.backend ?? twoChildren();
   const session = new AppSession(
     auth,
@@ -278,8 +285,18 @@ export async function renderApp(options: {
         session,
         challenge: options.challenge ?? new FakeChallenge(),
         missingConfig: options.missingConfig ?? [],
+        openSample: options.openSample,
       }}
     />
   );
   return { auth, backend, session };
+}
+
+/** The tab bar ignores touches until it has been measured. */
+export async function measureTabs() {
+  await fireEvent(
+    await screen.findByTestId('bottom-navigation-bar-content'),
+    'layout',
+    { nativeEvent: { layout: { width: 390, height: 80 } } }
+  );
 }

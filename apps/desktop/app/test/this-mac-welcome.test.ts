@@ -93,7 +93,7 @@ test('the first page asks how to start, and only once', async (t) => {
   const { app, buttons, click, path, press, shown, web } = await firstOpen(t);
   const page = await shown();
   assert.match(page, /<h1>Welcome to Tuturuuu<\/h1><p>Choose how to start\.</);
-  assert.match(page, /Tasks and lists.*Your own calendar.*Research lab Lumen/);
+  assert.match(page, /Tasks and lists.*Your own calendar.*Your assistant Mira/);
   assert.doesNotMatch(page, /<small>|not moved to your account|Export a copy/);
   assert.deepEqual(await buttons(), ['sign-in', 'start']);
   assert.equal(existsSync(path), false);
@@ -167,7 +167,7 @@ test('whoever turns back from the sign-in finds the first page', async (t) => {
   const { app, barAt, choices, click, front, pageAt, press, shown, slid, web } =
     await firstOpen(t);
   await shown();
-  for (const back of [() => app.back(), () => press('tasks')]) {
+  for (const back of [() => app.back(), () => press('calendar')]) {
     click('sign-in');
     await slid();
     await web()[0]?.draw();
@@ -249,27 +249,17 @@ test('signing in is a choice, and signing out does not undo it', async (t) => {
   assert.equal(barAt(), 0);
 });
 
-test('somebody with something here reads that it stays here', async (t) => {
-  const { app, buttons, click, press, shown, web } = await firstOpen(t, {
-    begun: true,
-  });
-  await shown();
-  press('user');
-  const page = await shown();
-  assert.match(page, /stays on this Mac after you sign in/);
-  assert.match(page, /Continue to sign-in/);
-  assert.deepEqual(await buttons(), ['sign-in', 'cancel']);
-  assert.equal(web().length, 0);
-  click('cancel');
+test('one click on Sign in leads to the sign-in, also with something here', async (t) => {
+  const { app, press, shown, web } = await firstOpen(t, { begun: true });
   assert.equal(await shown(), '');
+  assert.equal(web().length, 0);
   press('user');
-  await shown();
-  click('sign-in');
   await tick();
+  assert.equal(await shown(), '', 'no page in between');
   assert.equal(web().length, 1);
   await web()[0]?.draw();
   await tick();
-  // The page that has begun waits as it was left, so nothing is asked again.
+  // The page that has begun waits as it was left.
   app.desk();
   press('platform');
   assert.equal(await shown(), '');
@@ -318,7 +308,7 @@ test('without a planner, the page offers what works there', async (t) => {
   assert.deepEqual(await buttons(), ['sign-in', 'lumen']);
   assert.doesNotMatch(await shown(), /this Mac|own calendar/i);
   assert.match(await shown(), /A cloud AI model receives the text it reads/);
-  press('tasks');
+  press('calendar');
   assert.deepEqual(await buttons(), ['sign-in', 'lumen']);
   assert.equal(barAt(), null);
   click('lumen');

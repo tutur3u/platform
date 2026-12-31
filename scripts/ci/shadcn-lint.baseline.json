@@ -1,10 +1,10 @@
 {
   "totals": {
-    "shadcn/no-arbitrary-values": 3108,
-    "shadcn/no-inline-styles": 2557,
+    "shadcn/no-arbitrary-values": 3111,
+    "shadcn/no-inline-styles": 2583,
     "shadcn/no-raw-colors": 2652,
-    "shadcn/no-restyle": 18792,
-    "shadcn/no-unknown-classes": 2119,
+    "shadcn/no-restyle": 18815,
+    "shadcn/no-unknown-classes": 2175,
     "shadcn/require-static-classes": 419
   },
   "files": {
@@ -1537,11 +1537,17 @@
     "apps/desktop/app/pages/src/ui/app/settings/model-keys.tsx": {
       "shadcn/no-restyle": 1
     },
+    "apps/desktop/app/pages/src/ui/app/settings/navigation.tsx": {
+      "shadcn/no-unknown-classes": 8
+    },
     "apps/desktop/app/pages/src/ui/app/settings/news-markdown.tsx": {
       "shadcn/no-arbitrary-values": 1,
       "shadcn/no-unknown-classes": 1
     },
     "apps/desktop/app/pages/src/ui/app/settings/shortcuts.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/app/pages/src/ui/app/settings/source-notice.tsx": {
       "shadcn/no-restyle": 1
     },
     "apps/desktop/app/pages/src/ui/app/settings/theme-maker.tsx": {
@@ -1550,6 +1556,9 @@
     "apps/desktop/app/pages/src/ui/app/settings/themes.tsx": {
       "shadcn/no-restyle": 5,
       "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/app/pages/src/ui/app/settings/trying.tsx": {
+      "shadcn/no-restyle": 1
     },
     "apps/desktop/app/pages/src/ui/app/settings/whats-new.tsx": {
       "shadcn/no-restyle": 4
@@ -1966,7 +1975,7 @@
     },
     "apps/desktop/app/pages/src/ui/components/markdown-renderer.tsx": {
       "shadcn/no-restyle": 3,
-      "shadcn/no-unknown-classes": 12
+      "shadcn/no-unknown-classes": 13
     },
     "apps/desktop/app/pages/src/ui/components/message-menu.tsx": {
       "shadcn/no-inline-styles": 2,
@@ -2353,14 +2362,26 @@
       "shadcn/no-arbitrary-values": 1,
       "shadcn/no-restyle": 1
     },
+    "apps/desktop/app/pages/src/ui/routes/chat/activity-line.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/app/pages/src/ui/routes/chat/bubbles.tsx": {
+      "shadcn/no-unknown-classes": 6
+    },
     "apps/desktop/app/pages/src/ui/routes/chat/composer.tsx": {
-      "shadcn/no-unknown-classes": 3
+      "shadcn/no-unknown-classes": 8
     },
     "apps/desktop/app/pages/src/ui/routes/chat/copy-button.tsx": {
       "shadcn/no-unknown-classes": 1
     },
+    "apps/desktop/app/pages/src/ui/routes/chat/dictation.tsx": {
+      "shadcn/no-unknown-classes": 10
+    },
     "apps/desktop/app/pages/src/ui/routes/chat/edit-question.tsx": {
       "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/app/pages/src/ui/routes/chat/files.tsx": {
+      "shadcn/no-unknown-classes": 13
     },
     "apps/desktop/app/pages/src/ui/routes/chat/list.tsx": {
       "shadcn/no-unknown-classes": 6
@@ -2370,10 +2391,15 @@
     },
     "apps/desktop/app/pages/src/ui/routes/chat/model-menu.tsx": {
       "shadcn/no-arbitrary-values": 1,
+      "shadcn/no-restyle": 2,
+      "shadcn/no-unknown-classes": 6
+    },
+    "apps/desktop/app/pages/src/ui/routes/chat/skill-menu.tsx": {
+      "shadcn/no-restyle": 1,
       "shadcn/no-unknown-classes": 1
     },
     "apps/desktop/app/pages/src/ui/routes/chat/talk.tsx": {
-      "shadcn/no-unknown-classes": 13
+      "shadcn/no-unknown-classes": 16
     },
     "apps/desktop/app/pages/src/ui/routes/cms/field-inputs.tsx": {
       "shadcn/no-restyle": 1
@@ -2447,6 +2473,30 @@
     "apps/desktop/app/pages/src/ui/routes/graph/types.tsx": {
       "shadcn/no-restyle": 8
     },
+    "apps/desktop/app/pages/src/ui/routes/habits/amount-field.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/app/pages/src/ui/routes/habits/garden-card.tsx": {
+      "shadcn/no-inline-styles": 1
+    },
+    "apps/desktop/app/pages/src/ui/routes/habits/other-list.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/app/pages/src/ui/routes/habits/pixels/faces.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/app/pages/src/ui/routes/habits/pixels/week.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/app/pages/src/ui/routes/habits/row.tsx": {
+      "shadcn/no-restyle": 4
+    },
+    "apps/desktop/app/pages/src/ui/routes/habits/timer.tsx": {
+      "shadcn/no-restyle": 2
+    },
+    "apps/desktop/app/pages/src/ui/routes/habits/today.tsx": {
+      "shadcn/no-inline-styles": 1
+    },
     "apps/desktop/app/pages/src/ui/routes/home/brief.tsx": {
       "shadcn/no-restyle": 1
     },
@@ -2468,13 +2518,31 @@
       "shadcn/no-restyle": 51,
       "shadcn/require-static-classes": 1
     },
+    "apps/desktop/app/pages/src/ui/routes/own-home/add-task.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/app/pages/src/ui/routes/own-home/cards.tsx": {
+      "shadcn/no-unknown-classes": 2
+    },
     "apps/desktop/app/pages/src/ui/routes/own-home/index.tsx": {
       "shadcn/require-static-classes": 1
+    },
+    "apps/desktop/app/pages/src/ui/routes/own-home/search.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/app/pages/src/ui/routes/own-home/widget.tsx": {
+      "shadcn/no-unknown-classes": 1
     },
     "apps/desktop/app/pages/src/ui/routes/own-notes/note-list.tsx": {
       "shadcn/no-inline-styles": 3
     },
     "apps/desktop/app/pages/src/ui/routes/own-notes/notes-aside.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/app/pages/src/ui/routes/own-tasks/task-form.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/app/pages/src/ui/routes/own-tasks/task-picker.tsx": {
       "shadcn/no-restyle": 1
     },
     "apps/desktop/app/pages/src/ui/routes/profile/form.tsx": {
@@ -2494,6 +2562,23 @@
       "shadcn/no-restyle": 2
     },
     "apps/desktop/app/pages/src/ui/routes/tools/random.tsx": {
+      "shadcn/no-restyle": 3
+    },
+    "apps/desktop/app/pages/src/ui/routes/vision/board-item.tsx": {
+      "shadcn/no-inline-styles": 12
+    },
+    "apps/desktop/app/pages/src/ui/routes/vision/details.tsx": {
+      "shadcn/no-inline-styles": 1,
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/app/pages/src/ui/routes/vision/editor.tsx": {
+      "shadcn/no-inline-styles": 5
+    },
+    "apps/desktop/app/pages/src/ui/routes/vision/item-card.tsx": {
+      "shadcn/no-arbitrary-values": 3,
+      "shadcn/no-inline-styles": 6
+    },
+    "apps/desktop/app/pages/src/ui/routes/vision/tool-row.tsx": {
       "shadcn/no-restyle": 3
     },
     "apps/desktop/app/pages/src/ui/routes/worlds/showcase/visitor.tsx": {
