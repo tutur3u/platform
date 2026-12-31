@@ -7,6 +7,7 @@ import { auditBundle } from '../desktop-deployment/audit-bundle.mjs';
 import { pin as driverPin } from './driver/bundle.mjs';
 import { DEVICE, DEVICE_ID } from './native/device.mjs';
 import { buildNumber, engine, storeFormats } from './ci-pin.mjs';
+import { assertListed, assertSame, LIST } from './licences.mjs';
 import {
   AGE,
   AGE_ENTITLEMENTS,
@@ -155,9 +156,14 @@ async function inspectBundle(app, phase, signedEngine) {
     const news = read('dist/shared/news/built.js');
     const number = news.match(/"number"\s*:\s*([0-9]+)\s*,/u);
     assert.equal(number?.[1], buildNumber());
+    stage = 'licences';
+    assertListed(read(LIST));
     if (phase === 'unsigned') {
       stage = 'engine-digest';
-      assert.equal(hash(readFileSync(join(app, ENGINE))), engine.sha256);
+      const program = readFileSync(join(app, ENGINE));
+      assert.equal(hash(program), engine.sha256);
+      stage = 'engine-licences';
+      assertSame(program);
     } else if (phase === 'signed') {
       stage = 'signed-engine-digest';
       assertSignedEngine(join(app, ENGINE), info, signedEngine);
