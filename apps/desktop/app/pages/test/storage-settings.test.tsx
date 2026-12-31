@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { parseHTML } from 'linkedom';
 import { renderToString } from 'react-dom/server';
 import { APP_IDS } from '../../src/shared/apps/list';
+import { isHidden } from '../../src/shared/apps/native-availability';
 import { type AppLanguage, appName } from '../../src/shared/apps/words';
 import type { AppFacts } from '../../src/shared/settings';
 import { settingsAt } from '../src/ui/app/settings/list';
@@ -46,11 +47,11 @@ const draw = (facts: Partial<AppFacts>, language = 'en') => {
 };
 const count = (html: string, text: string) => html.split(text).length - 1;
 
-// Git is hidden in the app directory and storage. Count only visible apps,
-// and verify every label so a duplicate cannot hide a missing entry.
+// Hidden apps are in neither the app directory nor storage. Count only visible
+// apps, and verify every label so a duplicate cannot hide a missing entry.
 function expectApps(html: string, language: AppLanguage, hasLumen: boolean) {
   const expected = APP_IDS.filter(
-    (app) => app !== 'git' && (hasLumen || app !== 'lumen')
+    (app) => !isHidden(app) && (hasLumen || app !== 'lumen')
   ).map((app) => appName(app, language));
   const { document } = parseHTML(`<html><body>${html}</body></html>`);
   const rows = [...document.querySelectorAll('li')];
@@ -74,7 +75,8 @@ test('the page has one entry for each app, and says each thing once', () => {
     expect(html).toContain(words['storage.says.questions']);
     // Tasks, Calendar, Notes and Chat are in both places, Lumen only here.
     expect(html).toContain(words['storage.both']);
-    expect(count(html, words['storage.says.here'])).toBe(6);
+    const here = isHidden('vision') ? 5 : 6;
+    expect(count(html, words['storage.says.here'])).toBe(here);
     const row = html.split('</li>').find((line) =>
       line.includes('>' + appName('habits', language) + '</p>')
     );

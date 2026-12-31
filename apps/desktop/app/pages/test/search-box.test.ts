@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { APP_IDS } from '../../src/shared/apps/list';
+import { isHidden } from '../../src/shared/apps/native-availability';
 import type { BoxFound } from '../../src/shared/search/found';
 import { en, vi } from '../src/ui/app/texts/search';
 import {
@@ -20,7 +21,7 @@ describe('what the box shows', () => {
   test('before anything is typed: the apps, those of the sidebar first', () => {
     const [first, ...more] = sectionsFor('  ', [one('task', '1')], [], 'en');
     expect(more).toEqual([]);
-    const expected = APP_IDS.filter((app) => app !== 'git');
+    const expected = APP_IDS.filter((app) => !isHidden(app));
     expect(first?.rows.map((row) => row.app)).toEqual(expected);
     expect(appsFirst(['notes', 'tasks', 'notes']).slice(0, 2)).toEqual([
       'notes',

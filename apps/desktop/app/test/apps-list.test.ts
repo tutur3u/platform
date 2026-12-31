@@ -23,6 +23,7 @@ import {
   PART_IDS,
   TRIED_OFFLINE,
 } from '../src/shared/apps/list.ts';
+import { isHidden } from '../src/shared/apps/native-availability.ts';
 import { firstPins, move, pin, readPins } from '../src/shared/apps/pins.ts';
 import { findApps, findTiles, plain } from '../src/shared/apps/search.ts';
 import {
@@ -177,7 +178,7 @@ test('search finds names first, without accents and in both languages', () => {
   assert.equal(plain('  Đi Họp '), 'di hop');
   assert.deepEqual(
     findApps('  ', 'en'),
-    APP_IDS.filter((app) => app !== 'git')
+    APP_IDS.filter((app) => !isHidden(app))
   );
   assert.equal(findApps('cal', 'en')[0], 'calendar');
   assert.equal(findApps('lich', 'vi')[0], 'calendar');

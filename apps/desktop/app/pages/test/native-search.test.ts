@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { APP_IDS, type AppId } from '../../src/shared/apps/list';
+import { isHidden } from '../../src/shared/apps/native-availability';
 import { findTiles } from '../../src/shared/apps/search';
 import { appsFirst, sectionsFor } from '../src/ui/routes/search/model';
 
@@ -10,7 +11,7 @@ test('search keeps one local shortcut and the separate team chat', () => {
     'chat',
     'notes',
     ...APP_IDS.filter(
-      (app) => !['lumen', 'notes', 'chat', 'git'].includes(app)
+      (app) => !['lumen', 'notes', 'chat'].includes(app) && !isHidden(app)
     ),
   ];
   expect(appsFirst(pins)).toEqual(visible);

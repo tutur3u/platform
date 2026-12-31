@@ -82,6 +82,39 @@ export const CHANGES: readonly Change[] = [
     },
   },
   {
+    id: 'vision-board-canvas',
+    about: 'vision',
+    kind: 'better',
+    channels: ['dev'],
+    text: {
+      en: 'Your vision board now fills the whole window. Move it freely with two fingers or the mouse, zoom in and out, and see everything again with one button.',
+      vi: 'Bảng ước mơ nay lấp đầy cả cửa sổ. Di chuyển tự do bằng hai ngón tay hoặc chuột, phóng to, thu nhỏ và hiện lại tất cả chỉ với một nút.',
+    },
+    open: 'app',
+  },
+  {
+    id: 'vision-board-corners',
+    about: 'vision',
+    kind: 'better',
+    channels: ['dev'],
+    text: {
+      en: 'Resize things on a vision board from any corner, and move them by the handle above. The tools and the details are clearer.',
+      vi: 'Đổi kích thước mọi thứ trên bảng ước mơ từ góc bất kỳ và di chuyển bằng tay nắm phía trên. Các công cụ và phần chi tiết cũng rõ ràng hơn.',
+    },
+    open: 'app',
+  },
+  {
+    id: 'vision-board-heic',
+    about: 'vision',
+    kind: 'better',
+    channels: ['dev'],
+    text: {
+      en: 'Add HEIC photos from an iPhone to a vision board. This Mac converts them itself, without the internet.',
+      vi: 'Thêm ảnh HEIC từ iPhone vào bảng ước mơ. Máy Mac này tự chuyển đổi ảnh, không cần internet.',
+    },
+    open: 'app',
+  },
+  {
     id: 'local-lists-side',
     about: 'tasks',
     kind: 'better',

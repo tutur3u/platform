@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { app } from 'electron';
+import { isInBuild } from '../../shared/apps/only-in-dev.ts';
 import type { PlannerRules } from '../dev/planner.ts';
 import type { OwnTable } from '../pages/own-calls.ts';
 import { convertHeic } from './heic.ts';
@@ -26,3 +27,8 @@ export function startVision(
   app.on('will-quit', () => vision.close());
   return rules.guard(visionTable(vision, convertHeic));
 }
+
+/** Nothing in a version that doesn't have the app: no call and no file. */
+export const visionHere = (
+  rules: Parameters<typeof startVision>[0]
+): OwnTable[] => (isInBuild('vision') ? [startVision(rules)] : []);

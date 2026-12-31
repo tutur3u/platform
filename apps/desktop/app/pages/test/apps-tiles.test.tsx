@@ -11,6 +11,7 @@ import {
   isAnotherHere,
   PART_IDS,
 } from '../../src/shared/apps/list';
+import { isHidden } from '../../src/shared/apps/native-availability';
 import { isInBuild } from '../../src/shared/apps/only-in-dev';
 import { findApps, findTiles } from '../../src/shared/apps/search';
 import { tileInfo } from '../../src/shared/apps/tile-info';
@@ -138,7 +139,7 @@ test('with the account chosen, no name stands there twice, and there are no grou
     const names = [...page.querySelectorAll('[data-app-tile] .font-bold')].map(
       (name) => name.textContent
     );
-    const expected = APP_IDS.filter((app) => app !== 'git');
+    const expected = APP_IDS.filter((app) => !isHidden(app));
     expect(names).toHaveLength(expected.length);
     const ids = [...page.querySelectorAll('[data-app-tile]')].map((tile) =>
       tile.getAttribute('data-app-tile')
@@ -312,7 +313,7 @@ test('every offline claim has a local destination in this build', () => {
   for (const app of APP_IDS) {
     for (const here of [true, false]) {
       const info = tileInfo(app, here);
-      if (app === 'git') {
+      if (isHidden(app)) {
         expect(info).toBeNull();
         continue;
       }
@@ -343,7 +344,7 @@ test('every offline claim has a local destination in this build', () => {
 test('short descriptions find each visible tile once in either language', () => {
   for (const [language] of LANGUAGES) {
     for (const app of [...APP_IDS, ...PART_IDS]) {
-      if (app === 'research' || app === 'git') continue;
+      if (app === 'research' || isHidden(app)) continue;
       for (const here of isAnotherHere(app) ? [true, false] : [false]) {
         const info = tileInfo(app, here);
         if (!info) throw new Error(app);

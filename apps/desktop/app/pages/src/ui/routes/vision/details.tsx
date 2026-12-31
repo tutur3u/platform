@@ -253,15 +253,15 @@ export function Details({
                   {item.progress}%
                 </span>
               </p>
-                <NamedSlider
-                  max={100}
-                  step={5}
-                  value={item.progress}
-                  label={t('vision.progress')}
-                  text={t('vision.reached', { percent: item.progress })}
-                  onChange={(progress) => onChange({ progress }, 'progress')}
-                  onDone={(progress) => onChange({ progress }, 'progress')}
-                />
+              <NamedSlider
+                max={100}
+                step={5}
+                value={item.progress}
+                label={t('vision.progress')}
+                text={t('vision.reached', { percent: item.progress })}
+                onChange={(progress) => onChange({ progress }, 'progress')}
+                onDone={(progress) => onChange({ progress }, 'progress')}
+              />
             </div>
           </>
         )}
