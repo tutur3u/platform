@@ -270,7 +270,7 @@ that build.**
 The job `upload-staff` takes only `easy-ios-staff-checked` from the same run.
 Right before the upload it compares the SHA-256 and proves from the file that
 this is the staff app, limited to internal testing. The automatic delivery
-refuses that file in turn. App, team, group and testers are checked as for
+refuses that file in turn. App, team and group are checked as for
 [automatic previews](#automatic-internal-previews). The job adds no tester and
 submits nothing for review.
 
@@ -533,13 +533,13 @@ unsigned bundle. The Google internal track handoff is disabled pending account a
 
 The main-only environment `easy-testflight-internal` holds the dedicated
 distribution and upload secrets. Keep its Apple certificate, profile, team,
-key ID and issuer ID there too. Only number allocation and upload receive the API key. Both verify the app and the sole internal group and its complete tester list against EASY_ASC_GROUP_BINDING.
-After an approved membership change, verify every tester in Apple before updating
-the environment variable. It is the SHA-256 hex digest of the group ID followed
-by the sorted tester IDs, joined with a colon. One to three testers are supported.
-Membership changes block uploads until the digest matches again.
+key ID and issuer ID there too. Only number allocation and upload receive the API
+key. Both verify that the app has exactly one TestFlight group and that it is the
+internal one. Apple lets only members of the App Store Connect team into such a group.
+App Store Connect decides who belongs to it; the workflow does not read the
+members.
 The internal group gets new builds automatically after Apple processes them.
-Verify membership, processing and an actual TestFlight install separately.
+Verify processing and an actual TestFlight install separately.
 
 
 ### Release launch check
