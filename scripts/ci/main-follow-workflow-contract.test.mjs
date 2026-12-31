@@ -129,8 +129,11 @@ test('Catalog inputs match declared workflow_dispatch.inputs on every publisher 
 test('N3 + N4 + N7: hourly or manual wake only, schedule fast-exit before checkout, concurrency group, and fork-proof if:', () => {
   const yaml = readWorkflow(DRIVER_FILE);
 
-  // N3: Only an hourly timer and manual dispatch can start the driver
-  assert.match(yaml, /schedule:\s*\n\s*-\s*cron:\s*['"]0 \* \* \* \*['"]/u);
+  // N3: Only the timer and manual dispatch can start the driver
+  assert.match(
+    yaml,
+    /schedule:\s*\n\s*-\s*cron:\s*['"]0,20,40 \* \* \* \*['"]/u
+  );
   assert.doesNotMatch(yaml, /^\s*deployment_status:/mu);
   // Fast-exit Job 0 (`check-due`) exists and runs BEFORE checkout on schedule
   assert.match(yaml, /^\s{2}check-due:/mu);
@@ -193,6 +196,26 @@ test('Held #1 + MED-4 + LOW-8 + Config: inert var gate on every job, trusted mai
   assert.match(checkDueIf, /vars\.MAIN_FOLLOW_DRIVER\s*==\s*'enabled'/u);
   assert.match(planIf, /vars\.MAIN_FOLLOW_DRIVER\s*==\s*'enabled'/u);
   assert.match(tagIf, /vars\.MAIN_FOLLOW_DRIVER\s*==\s*'enabled'/u);
+  // A failed app turns the run red in a job that holds nothing.
+  const named = yaml.slice(yaml.indexOf('  name-failed-app:'));
+  assert.match(named, /vars\.MAIN_FOLLOW_DRIVER\s*==\s*'enabled'/u);
+  assert.match(named, /needs\.tag-and-dispatch\.result == 'success'/u);
+  assert.match(named, /outputs\.failed_app != ''/u);
+  assert.match(named, /permissions: \{\}/u);
+  assert.match(named, /^ {10}exit 1$/mu);
+  assert.match(
+    yaml,
+    /^ {6}failure: \$\{\{ steps\.publisher\.outputs\.failure \}\}$/mu
+  );
+  assert.match(
+    named,
+    /FAILURE: \$\{\{ needs\.tag-and-dispatch\.outputs\.failure \}\}/u
+  );
+  // Both steps that choose or write read the apps that are left out.
+  assert.equal(
+    yaml.split('MAIN_FOLLOW_LEFT_OUT: ${{ vars.MAIN_FOLLOW_LEFT_OUT }}').length,
+    3
+  );
   assert.match(yaml, /GH_TOKEN:\s*\$\{\{\s*github\.token\s*\}\}/u);
 
   // Both entry points require main.

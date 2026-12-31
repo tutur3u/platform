@@ -194,6 +194,12 @@ built copy.
   clean session must restart into the successor. Use the same checkout to
   start and stop the feed. The receipt requires these trials and the upgrade
   and rollback checks to pass.
+- After the idle wait, select **On next quit** before releasing the answer.
+  The completion entry must identify the same chat, run, provider and model
+  with an empty question. Read the stored chat in the same poll and require
+  exactly one turn with the original question and the full answer. Opening
+  the chat can dismiss its completion entry. The upgrade trials check opening
+  a saved chat separately. The final answer finding records that distinction.
 - An unreleased app leaves a job only encrypted. `check.agepub` is the public
   half of the key in `desktop-stable-check`. No other channel shares it. People
   signed in to GitHub can download the encrypted files while GitHub retains them.
@@ -291,20 +297,37 @@ every step passed or was skipped.
    completion may be exceeded.
 4. Check all six trials and the receipt on that one green repeat. Inspect
    `checked_again` and `idle_findings` in its receipt. A label from another
-   page can remain accessible to assistive technology. A complete reading
-   must show Chat in front at the centre and corners of the label and the
-   field itself at its centre. A real click, focus, typing and clearing must
-   work before idle observation. Only during preparation, allow up to ten
-   seconds for the field to come to the front. Log each reading and elapsed
-   time. A visible match stops immediately. An uncertain match stops once
-   the field is in front. If time runs out, the result is NOT TESTED. An
-   incomplete reading decides nothing. It is read again for up to five
-   seconds, also while arming and during idle observation, and never extends
-   the ten seconds. Arming and idle observation repeat no other visibility
-   check. After each input in the field proof and the final
-   activity key in the clean case, check the focused field and its exact
-   value every 0.2 seconds for up to five seconds. The app must be in front.
+   page can remain accessible to assistive technology.
+   Ask for the question field centre three times in one reading, waiting 0.3
+   seconds between calls. Discard the first answer. If the second or third
+   answer is missing or they identify different elements, the reading is
+   incomplete. Judge only the third answer. Accept only the field itself or a
+   hit whose accessibility parents reach that same field. A broken chain or
+   unknown role counts as covered.
+   For a miss, inspect `hitRole` and `parents` in the log. The first parent
+   is the one directly above the hit. These waits count against the existing
+   time limits.
+   Intersect each label with its own window and the single display.
+   Require Chat in front at the centre and all four corners of that
+   intersection. An empty intersection needs a separate
+   finding with the label, window and display bounds. Missing geometry or
+   a missing hit cannot establish that a label is hidden. A real click, focus,
+   typing and clearing must work before idle observation. Allow up to ten
+   seconds for the field to come to the front only during preparation.
+   Log each reading and elapsed time. A visible match stops immediately.
+   An uncertain match stops once the field is in front. If time runs out,
+   the result is NOT TESTED. An incomplete reading decides nothing.
+   It is read again for up to five seconds, also while arming and during
+   idle observation, and never extends the ten seconds.
+   Arming and idle observation repeat no other visibility check. After
+   each input in the field proof and the final activity key in the clean
+   case, check the focused field and its exact value every 0.2 seconds
+   for up to five seconds. The app must be in front.
    A timeout stops the trial without repeating the input.
+   From 1.1.0, if macOS does not report focus on **Look again** when the
+   model menu opens, review the finding and its locked picture. The keyboard
+   must still reach the download link. Return must show the address, Cancel
+   must restore link focus and Tab must reach **Look again** for Return.
    Review the locked pictures and any findings before publication. This
    evidence does not establish what VoiceOver speaks.
 

@@ -77,7 +77,7 @@ test('an extra zip member prevents a baseline install', async (t) => {
 });
 
 test('an oversized zip stops at the stream limit before extraction', async () => {
-  const { readBounded } = require('./turbo-snapshot-artifact');
+  const { readBounded } = require('./turbo-snapshot-store');
   let cancelled = false;
   const body = new ReadableStream({
     pull(controller) {

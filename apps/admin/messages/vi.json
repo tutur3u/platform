@@ -12288,6 +12288,20 @@
     "verified": "Đã làm mới trạng thái sẵn sàng triển khai di động.",
     "verify": "Xác minh"
   },
+  "mobile-provider-login": {
+    "cancel": "Hủy",
+    "confirm": "Bật",
+    "confirm_description": "Người dùng ứng dụng điện thoại mới có thể đăng nhập bằng Google hoặc Apple. Bạn có thể tắt lại bất cứ lúc nào.",
+    "confirm_title": "Bật đăng nhập bằng Google và Apple?",
+    "description": "Khi tắt, không ai đăng nhập mới được bằng cách này. Người đã đăng nhập vẫn giữ phiên đăng nhập.",
+    "label": "Đăng nhập bằng Google và Apple trong ứng dụng điện thoại",
+    "loading": "Đang tải cài đặt",
+    "off": "Đang tắt, kiểm tra lúc {time}",
+    "on": "Đang bật, kiểm tra lúc {time}",
+    "read_error": "Không đọc được cài đặt.",
+    "retry": "Thử lại",
+    "save_error": "Không xác nhận được thay đổi. Hãy kiểm tra cài đặt trước khi thử lại."
+  },
   "mobile-version-settings": {
     "android": {
       "description": "Cấu hình ngưỡng cập nhật mềm và cứng cho ứng dụng Android.",

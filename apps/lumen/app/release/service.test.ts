@@ -1,4 +1,4 @@
-// Explicit proof of the compiled Apple silicon program. No web page or model.
+// Explicit proof of the compiled native Mac program. No web page or model.
 import { expect, test } from 'bun:test';
 import { createInterface } from 'node:readline';
 import { createServer } from 'node:net';
@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 
-const program = resolve(import.meta.dir, '../dist/service/lumen-darwin-arm64');
+const program = resolve(import.meta.dir, `../dist/service/lumen-darwin-${process.arch}`);
 const environment = (home: string) => ({
   HOME: home, TMPDIR: home, PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
   LUMEN_HOME: join(home, 'data'), LUMEN_KEYCHAIN: 'off', LUMEN_OFFLINE: '1',
@@ -123,7 +123,7 @@ test('the build record identifies the executable independently of its metadata',
   expect(sourceCommit).toMatch(/^[a-f0-9]{40}$/);
   expect(record.commit).toBe(sourceCommit);
   expect(record).toEqual({
-    commit: sourceCommit, target: 'darwin-arm64',
+    commit: sourceCommit, target: `darwin-${process.arch}`,
     sha256: createHash('sha256').update(bytes).digest('hex'), size: bytes.length, contract,
   });
 });

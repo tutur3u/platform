@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { RULE, findingsOf } from '../desktop-idle/visibility.mjs';
+import {
+  ANSWER_FINDING,
+  RULE,
+  findingsOf,
+} from '../desktop-idle/visibility.mjs';
 import { digest, source } from '../desktop-publish/approval.mjs';
 import {
   checkBuild,
@@ -428,6 +432,10 @@ test('publishing reconstructs one signed app and one complete trial run', async 
         label: 'Start on this Mac',
         role: 'AXButton',
         position: [1, 2, 3, 4],
+        window: [0, 0, 640, 480],
+        screen: [0, 0, 800, 600],
+        sampled: [1, 2, 3, 4],
+        chatHits: 5,
         overlap: false,
         visible: false,
       },
@@ -450,6 +458,19 @@ test('publishing reconstructs one signed app and one complete trial run', async 
     );
   };
   assert.deepEqual(verify(received), received.sha256);
+  assert.deepEqual(received.idle_findings.answer, [ANSWER_FINDING]);
+  for (const answer of [
+    [],
+    [{ finding: 'Other result' }],
+    [ANSWER_FINDING, ANSWER_FINDING],
+  ]) {
+    assert.throws(() =>
+      verify({
+        ...received,
+        idle_findings: { ...received.idle_findings, answer },
+      })
+    );
+  }
   assert.equal(received.run, '10');
   assert.equal(received.checked_again.run, '20');
   assert.throws(() =>
@@ -510,6 +531,19 @@ test('finish checks both private downloads and both public lists without touchin
   };
   const facts = await f.gate('finish', { website });
   const receipt = repeatReceipt(f.env, facts);
+  for (const name of ['upgrade', 'idle']) {
+    const JOB_RESULTS = JSON.stringify({ ...green, [name]: 'failure' });
+    assert.throws(() => repeatReceipt({ ...f.env, JOB_RESULTS }, facts));
+  }
+  assert.throws(() =>
+    repeatReceipt(
+      {
+        ...f.env,
+        ANSWER_FINDINGS: JSON.stringify([ANSWER_FINDING]),
+      },
+      facts
+    )
+  );
   assert.equal(receipt.successor.deletion, 'GitHub artifact expiry');
   assert.deepEqual(receipt.signing_artifacts, {
     release: '111',

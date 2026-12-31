@@ -1,0 +1,12 @@
+// Run before importing the app. Bun's installer sets this for ordinary users.
+// No child, including the Windows folder helper, needs the installation path.
+for (const name of Object.keys(process.env)) {
+  if (process.platform === 'linux' && name === 'ELECTRON_OZONE_PLATFORM_HINT') delete process.env[name];
+  if ((process.platform === 'win32' ? name.toUpperCase() : name) === 'BUN_INSTALL') {
+    delete process.env[name];
+  }
+}
+
+export function refusedVariable() {
+  return Object.keys(process.env).find(name => /^(NODE|ELECTRON|BUN|LUMEN|DYLD|LD)_/iu.test(name));
+}

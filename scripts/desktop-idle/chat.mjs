@@ -6,7 +6,13 @@ import { ENGINE } from '../desktop-nightly/contents.mjs';
 import { call, longAnswer } from '../desktop-nightly/lumen-use.mjs';
 import { need, NEWER, TARGET } from '../desktop-stable/made-up.mjs';
 import { engineFault, processesIn } from '../desktop-stable/proof.mjs';
-import { completed, continues, unsent, writing } from './proof.mjs';
+import {
+  continues,
+  finishAnswer,
+  missingChat,
+  unsent,
+  writing,
+} from './proof.mjs';
 
 const folder = join(TARGET.data, 'Lumen/data');
 const read = (name) => readFileSync(join(folder, name), 'utf8');
@@ -67,6 +73,7 @@ export async function chatOf(started) {
   need(session, 'The signed engine of this start is missing', NOT_TESTED);
   const get = async (path) => {
     const { status, value } = await call(session, 'GET', path, undefined, 4000);
+    if (missingChat(path, status)) return null;
     need(
       status === 200 && value !== null,
       'Missing engine evidence',
@@ -99,14 +106,19 @@ export async function chatOf(started) {
             );
           },
           async finish() {
-            await held.end();
-            const path = `chat/${encodeURIComponent(first.chat)}`;
-            need(
-              await until(20, async () =>
-                completed(first, await get('answers'), await get(path))
-              ),
-              'The answer was not saved intact'
-            );
+            const { detail, fault } = await finishAnswer(
+              first,
+              held,
+              get,
+              until
+            ).catch((error) => {
+              console.log('Stored answer check unavailable');
+              throw error;
+            });
+            // The locked stage withholds errors. Only fixed verdicts may leave it.
+            if (fault) console.log('FAIL stored answer', fault);
+            need(detail, fault);
+            console.log('PASS stored answer');
           },
           release: held.end,
         };

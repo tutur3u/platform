@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { observe } from './proof.mjs';
 import {
+  ANSWER_FINDING,
   checkChat,
   findingsOf,
   LABELS,
@@ -11,10 +13,16 @@ const match = {
   label: 'Start on this Mac',
   role: 'AXButton',
   position: [32, 50, 80, 24],
+  window: [0, 0, 640, 480],
+  screen: [0, 0, 800, 600],
+  sampled: [32, 50, 80, 24],
+  chatHits: 5,
   overlap: true,
   visible: false,
 };
-const reading = { complete: true, fieldHit: true, matches: [match] };
+const field = { role: 'AXTextArea', field: true };
+const node = (role) => ({ role, field: false });
+const reading = { complete: true, hitPath: [field], matches: [match] };
 
 function input() {
   let value = '';
@@ -30,7 +38,7 @@ function input() {
   };
 }
 
-const behind = { complete: true, fieldHit: false, matches: [] };
+const behind = { complete: true, hitPath: [node('AXWebArea')], matches: [] };
 const uncertain = { ...match, visible: 'unknown' };
 
 function scene(...readings) {
@@ -86,7 +94,10 @@ test('a hidden match is captured before input and remains a distinct finding', a
       },
     });
     assert.deepEqual(trial.log, [
-      ['Chat accessibility', { elapsed_ms: 0, ...reading, matches }],
+      [
+        'Chat accessibility',
+        { elapsed_ms: 0, complete: true, fieldHit: true, matches },
+      ],
     ]);
     const report = findingsOf(previous);
     assert.equal(
@@ -97,12 +108,81 @@ test('a hidden match is captured before input and remains a distinct finding', a
     assert.equal(report[0].role, match.role);
     assert.deepEqual(report[0].position, match.position);
     assert.ok(report[0].proof);
-    verifyFindings({ clean: report, draft: [], answer: [] });
+    verifyFindings({
+      clean: report,
+      draft: [],
+      answer: [...report, ANSWER_FINDING],
+    });
+    assert.throws(() =>
+      verifyFindings({
+        clean: [],
+        draft: [],
+        answer: [ANSWER_FINDING, ...report],
+      })
+    );
     assert.throws(() => verifyFindings({ clean: report, draft: [] }));
     // No input or repeated screen capture during the quiet interval.
     await trial.run({ preparing: false, previous, probe: null });
     assert.deepEqual(trial.pictures, [0]);
   }
+});
+
+test('only the field itself or a proven descendant passes during idle', async () => {
+  const text = node('AXStaticText');
+  const group = node('AXGroup');
+  const page = node('AXWebArea');
+  const previous = [match];
+  const quiet = { preparing: false, previous, probe: null };
+  for (const hitPath of [[field], [text, field], [text, group, field]]) {
+    const trial = scene({ ...reading, hitPath });
+    assert.equal(await trial.run(quiet), previous);
+    assert.deepEqual(trial.limits, [undefined]);
+  }
+
+  for (const hitPath of [
+    [node('AXButton'), group, page],
+    [text, node('AXTextArea'), page],
+    [text, group],
+    [text, page, field],
+    [text, { role: 'AXGroup' }, field],
+    [node('AXUnknown'), field],
+    [node('AXUnrecognized'), field],
+    [null, field],
+    [...Array(64).fill(group), field],
+  ]) {
+    const trial = scene({ ...reading, hitPath }, reading);
+    await stops(trial, 'field covered', quiet);
+    assert.deepEqual(trial.limits, [undefined]);
+  }
+});
+
+test('a covered field logs only well-formed hit and parent roles', async () => {
+  const hitPath = [
+    { ...node('AXButton'), name: 'untrusted label' },
+    node('AXGroup'),
+    node('AXUnrecognized'),
+    node('AX' + 'a'.repeat(49)),
+    node('untrusted text'),
+    node('AXWebArea'),
+  ];
+  const trial = scene({ ...behind, hitPath });
+  await stops(trial, 'field covered', {
+    preparing: false,
+    previous: [],
+    probe: null,
+  });
+  assert.deepEqual(trial.log[0], [
+    'Chat accessibility',
+    {
+      elapsed_ms: 0,
+      complete: true,
+      fieldHit: false,
+      hitRole: 'AXButton',
+      parents: ['AXGroup', 'AXUnrecognized', 'unknown', 'unknown', 'AXWebArea'],
+      matches: [],
+    },
+  ]);
+  assert.doesNotMatch(JSON.stringify(trial.log), /untrusted/u);
 });
 
 test('only preparation can wait for Chat to come to the front', async () => {
@@ -114,7 +194,13 @@ test('only preparation can wait for Chat to come to the front', async () => {
     trial.log,
     [early, behind, reading].map((sample, index) => [
       'Chat accessibility',
-      { elapsed_ms: index * 200, ...sample },
+      {
+        elapsed_ms: index * 200,
+        complete: true,
+        fieldHit: index === 2,
+        ...(index < 2 ? { hitRole: 'AXWebArea', parents: [] } : {}),
+        matches: sample.matches,
+      },
     ])
   );
   assert.deepEqual(trial.pictures, [0, 400]);
@@ -152,6 +238,63 @@ test('the entire wait is bounded and stops without sending input', async () => {
   });
 });
 
+test('the two centre waits consume the preparation and incomplete budgets', async () => {
+  for (const preparing of [true, false]) {
+    let elapsed = 0;
+    const limits = [];
+    const trial = scene();
+    await stops(trial, preparing ? 'field covered' : 'incomplete reading', {
+      preparing,
+      previous: preparing ? undefined : [match],
+      probe: null,
+      now: () => elapsed,
+      sleep: (ms) => {
+        elapsed += ms;
+      },
+      read: (remaining) => {
+        limits.push(remaining);
+        if (limits.length === 1) {
+          elapsed += 600;
+          return preparing
+            ? behind
+            : { complete: false, hitPath: [], matches: [] };
+        }
+        elapsed += remaining;
+        return reading;
+      },
+    });
+    assert.deepEqual(limits, preparing ? [10000, 9200] : [undefined, 4800]);
+  }
+});
+
+test('the centre waits count towards the ten-second observation gap', async () => {
+  async function held(otherMs) {
+    let elapsed = 0;
+    const pause = (ms) => {
+      elapsed += ms;
+    };
+    const now = () => elapsed;
+    await observe(
+      () =>
+        scene().run({
+          preparing: false,
+          previous: [match],
+          probe: null,
+          now,
+          sleep: pause,
+          read: () => {
+            pause(otherMs + 600);
+            return reading;
+          },
+        }),
+      now,
+      pause
+    );
+  }
+  await held(7400);
+  await assert.rejects(held(7401), /Observation gap/u);
+});
+
 test('a visible match ends the wait immediately', async () => {
   for (const overlap of [false, true]) {
     const visible = {
@@ -168,7 +311,7 @@ test('a visible match ends the wait immediately', async () => {
 const unreadable = [
   null,
   { ...reading, complete: false },
-  { ...reading, fieldHit: null },
+  { ...reading, hitPath: null },
   { ...reading, matches: null },
   new Error('untrusted message'),
 ];
@@ -298,5 +441,74 @@ test('a wrong or missing typed value stops after a single click and key', async 
     };
     await stops(scene(reading), 'typing', { probe });
     assert.deepEqual(events, ['click', 'type']);
+  }
+});
+
+test('a clipped match needs the entire intersection for all five hits', async () => {
+  const clipped = {
+    ...match,
+    window: [10, 10, 500, 400],
+    screen: [0, 0, 480, 500],
+    position: [440, 380, 100, 64],
+    sampled: [440, 380, 40, 30],
+  };
+  const trial = (row) => scene({ ...reading, matches: [row] });
+  const previous = await trial(clipped).run();
+  assert.deepEqual(previous, [clipped]);
+  const report = findingsOf(previous);
+  assert.match(report[0].proof, /five points/u);
+  verifyFindings({ clean: report, draft: [], answer: [ANSWER_FINDING] });
+  for (const change of [
+    { sampled: [] },
+    { chatHits: 4 },
+    { chatHits: undefined },
+    { sampled: [440, 380, 39, 30] },
+    { sampled: clipped.position },
+    { window: null },
+    { screen: [0, 0, 0, 0] },
+    { visible: 'unknown' },
+  ]) {
+    await stops(trial({ ...clipped, ...change }), 'match uncertain');
+    assert.throws(() =>
+      verifyFindings({
+        clean: [{ ...report[0], ...change }],
+        draft: [],
+        answer: [ANSWER_FINDING],
+      })
+    );
+  }
+  await stops(trial({ ...clipped, visible: true }), 'match visible');
+  await stops(trial({ ...clipped, window: [5, 10, 500, 400] }), 'new match', {
+    preparing: false,
+    previous,
+    probe: null,
+  });
+});
+
+test('no part in the window or on screen needs separate evidence', async () => {
+  for (const [x, width] of [
+    [640, 640],
+    [800, 900],
+    [-100, 640],
+  ]) {
+    const row = {
+      ...match,
+      window: [0, 0, width, 480],
+      position: [x, 10, 80, 24],
+      overlap: false,
+      sampled: [],
+      chatHits: 0,
+    };
+    const trial = scene({ ...reading, matches: [row] });
+    const report = findingsOf(await trial.run());
+    assert.deepEqual(trial.pictures, [0]);
+    assert.match(report[0].finding, /outside the visible window/u);
+    assert.match(report[0].proof, /No part/u);
+    assert.doesNotMatch(report[0].proof, /five points/u);
+    verifyFindings({ clean: [], draft: report, answer: [ANSWER_FINDING] });
+    assert.throws(() => findingsOf([{ ...row, position: match.position }]));
+    await stops(scene({ ...reading, matches: [row] }), 'click', {
+      probe: null,
+    });
   }
 });
