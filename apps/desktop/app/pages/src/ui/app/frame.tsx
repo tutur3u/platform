@@ -202,9 +202,10 @@ export function Frame() {
             </Button>
           )}
         </header>
+        {/* `relative`: a hidden text far down the page belongs to this area. Otherwise it makes the whole document taller. */}
         <main
           data-shell={app}
-          className="flex min-h-0 flex-1 flex-col overflow-auto"
+          className="relative flex min-h-0 flex-1 flex-col overflow-auto"
         >
           <Boundary
             key={app}

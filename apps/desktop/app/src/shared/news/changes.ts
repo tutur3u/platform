@@ -60,6 +60,15 @@ export const CHANGES: readonly Change[] = [
     },
   },
   {
+    id: 'one-scroll-area',
+    about: 'tuturuuu',
+    kind: 'fixed',
+    text: {
+      en: 'The title of a long page now stays at the top, and there is no empty space below the end.',
+      vi: 'Tiêu đề của trang dài nay luôn ở trên cùng và không còn khoảng trống bên dưới phần cuối.',
+    },
+  },
+  {
     id: 'dock-icon-same',
     about: 'tuturuuu',
     kind: 'fixed',
