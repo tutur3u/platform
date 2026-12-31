@@ -100,8 +100,12 @@ describe('workspace domain edge routes', () => {
         async (
           _admin: unknown,
           _host: unknown,
-          siteAvailable: (wsId: string) => Promise<boolean>
-        ) => ({ wsId: 'ws-1', siteAvailable: await siteAvailable('ws-1') })
+          siteAvailable: (wsId: string) => Promise<boolean>,
+          onWorkspace: (wsId: string) => void
+        ) => {
+          onWorkspace('ws-1');
+          return { wsId: 'ws-1', siteAvailable: await siteAvailable('ws-1') };
+        }
       );
       const response = await call(kind);
       expect(response.status).toBe(503);
@@ -113,6 +117,29 @@ describe('workspace domain edge routes', () => {
           { kind, reason: 'read_failed', wsId: 'ws-1', message: 'timeout' },
         ],
       ]);
+    }
+  );
+
+  it.each(['resolve', 'site'] as const)(
+    'asks to try again when %s cannot read the domain',
+    async (kind) => {
+      using logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      mocks.resolveDomain.mockRejectedValue(new Error('domain not read'));
+      const response = await call(kind);
+      expect(response.status).toBe(503);
+      expect(response.headers.get('retry-after')).toBe('30');
+      expect(logged.mock.calls).toEqual([
+        [
+          LOG_LINE,
+          {
+            kind,
+            reason: 'read_failed',
+            wsId: null,
+            message: 'domain not read',
+          },
+        ],
+      ]);
+      expect(mocks.payload).not.toHaveBeenCalled();
     }
   );
 

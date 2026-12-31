@@ -44,18 +44,25 @@ function domainResolver(
   onWorkspace: (wsId: string) => void
 ) {
   return (host: string | null): Promise<ResolvedWorkspaceDomain | null> =>
-    resolveWorkspaceDomain(admin, host, async (wsId) => {
-      onWorkspace(wsId);
-      const binding = await resolveWorkspaceExternalProjectBinding(wsId, admin);
-      return Boolean(binding.enabled && binding.canonical_project);
-    });
+    resolveWorkspaceDomain(
+      admin,
+      host,
+      async (wsId) => {
+        const binding = await resolveWorkspaceExternalProjectBinding(
+          wsId,
+          admin
+        );
+        return Boolean(binding.enabled && binding.canonical_project);
+      },
+      onWorkspace
+    );
 }
 
 /**
  * Edge-only endpoints for the tuturuuu-workspace-domains Worker,
  * authenticated by WORKSPACE_DOMAINS_EDGE_SECRET. `resolve` returns public
  * workspace facts; `site` returns published content. Both answer only for
- * active, entitled domains and 404 otherwise.
+ * active, entitled domains and 404 otherwise. A failed read answers 503.
  */
 export async function handleWorkspaceDomainEdgeRequest(
   request: Request,

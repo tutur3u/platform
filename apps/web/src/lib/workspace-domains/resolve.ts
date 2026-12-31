@@ -34,13 +34,15 @@ function httpsUrl(value: string | null | undefined) {
 
 /**
  * Public facts for an ACTIVE and still-entitled domain, or null. Never
- * returns members, settings, billing or provider state. Fails when it cannot
- * tell whether the workspace has a site.
+ * returns members, settings, billing or provider state. Fails when one of its
+ * reads fails, so null always means that nothing is served here.
+ * `onWorkspace` names the workspace as soon as it is known.
  */
 export async function resolveWorkspaceDomain(
   admin: TypedSupabaseClient,
   rawHost: string | null,
-  siteAvailable: (wsId: string) => Promise<boolean>
+  siteAvailable: (wsId: string) => Promise<boolean>,
+  onWorkspace?: (wsId: string) => void
 ): Promise<ResolvedWorkspaceDomain | null> {
   const host = normalizeRequestHost(rawHost);
   if (!host) return null;
@@ -51,18 +53,26 @@ export async function resolveWorkspaceDomain(
     .eq('hostname', host)
     .eq('status', 'active')
     .maybeSingle();
-  if (error || !domain) return null;
+  if (error) throw new Error(`domain not read: ${error.message}`);
+  if (!domain) return null;
+  onWorkspace?.(domain.ws_id);
 
   const serving = await admin
     .schema('private')
     .rpc('workspace_domain_serving_allowed', { p_domain_id: domain.id });
-  if (serving.error || serving.data !== true) return null;
+  if (serving.error) {
+    throw new Error(`permission not read: ${serving.error.message}`);
+  }
+  if (serving.data !== true) return null;
 
-  const { data: workspace } = await admin
+  const { data: workspace, error: workspaceError } = await admin
     .from('workspaces')
     .select('id, name, avatar_url, logo_url, deleted')
     .eq('id', domain.ws_id)
     .maybeSingle();
+  if (workspaceError) {
+    throw new Error(`workspace not read: ${workspaceError.message}`);
+  }
   if (!workspace || workspace.deleted) return null;
 
   return {

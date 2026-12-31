@@ -18,25 +18,33 @@ function fakeAdmin({
   domain,
   serving,
   workspace,
+  failing,
 }: {
   domain: unknown;
   serving: unknown;
   workspace: unknown;
+  failing?: 'domain' | 'permission' | 'workspace';
 }) {
-  const query = (data: unknown) => {
+  const result = (read: typeof failing, data: unknown) =>
+    read === failing
+      ? { data: null, error: { message: 'timeout' } }
+      : { data, error: null };
+  const query = (read: typeof failing, data: unknown) => {
     const chain = {
       select: () => chain,
       eq: () => chain,
-      maybeSingle: async () => ({ data, error: null }),
+      maybeSingle: async () => result(read, data),
     };
     return chain;
   };
   const from = vi.fn((table: string) =>
-    query(table === 'workspace_domains' ? domain : workspace)
+    table === 'workspace_domains'
+      ? query('domain', domain)
+      : query('workspace', workspace)
   );
   return {
     from,
-    schema: () => ({ rpc: async () => ({ data: serving, error: null }) }),
+    schema: () => ({ rpc: async () => result('permission', serving) }),
   } as unknown as TypedSupabaseClient;
 }
 
@@ -79,6 +87,48 @@ describe('resolveWorkspaceDomain', () => {
         }
       )
     ).rejects.toThrow('timeout');
+  });
+
+  it.each([
+    { failing: 'domain', named: [] },
+    { failing: 'permission', named: [['ws-1']] },
+    { failing: 'workspace', named: [['ws-1']] },
+  ] as const)(
+    'fails when the $failing cannot be read',
+    async ({ failing, named }) => {
+      const onWorkspace = vi.fn();
+      await expect(
+        resolveWorkspaceDomain(
+          fakeAdmin({
+            domain: { id: 'd1', ws_id: 'ws-1' },
+            serving: true,
+            workspace: WORKSPACE,
+            failing,
+          }),
+          'phuc.ttr.gg',
+          async () => true,
+          onWorkspace
+        )
+      ).rejects.toThrow(`${failing} not read: timeout`);
+      expect(onWorkspace.mock.calls).toEqual(named);
+    }
+  );
+
+  it.each([
+    { name: 'missing', workspace: null },
+    { name: 'deleted', workspace: { ...WORKSPACE, deleted: true } },
+  ])('returns null for a $name workspace', async ({ workspace }) => {
+    expect(
+      await resolveWorkspaceDomain(
+        fakeAdmin({
+          domain: { id: 'd1', ws_id: 'ws-1' },
+          serving: true,
+          workspace,
+        }),
+        'phuc.ttr.gg',
+        async () => true
+      )
+    ).toBeNull();
   });
 
   it('returns null for unknown, unentitled or unusable hosts', async () => {
