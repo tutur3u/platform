@@ -1,3 +1,4 @@
+import { isRecordApp } from '../../shared/app-records/changes.ts';
 import type { AppsCall, AppsState } from '../../shared/apps/calls.ts';
 import {
   type AppId,
@@ -106,6 +107,9 @@ export function openAppIn(window: AppsWindow, app: OpenId): void {
   if (isAppId(app)) {
     const hasPage = window.own().includes(app);
     if (window.isHere() && (needs === 'mac' || (signedIn && hasPage)))
+      return window.showHere(app);
+    // Without an account too, from the bar as from the Apps page.
+    if (window.isHere() && hasPage && isRecordApp(app))
       return window.showHere(app);
     if (hasPage && isOnlyHere(app)) return window.showHere(app);
   }

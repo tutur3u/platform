@@ -1,4 +1,8 @@
 import {
+  isRecordApp,
+  type RecordApp,
+} from '../../shared/app-records/changes.ts';
+import {
   type ApartApp,
   isApart,
   isApartApp,
@@ -188,6 +192,23 @@ export const APART: Readonly<Record<ApartApp, Own>> = {
   storefront: { calls: ['apps.openShop'], entries: [], kinds: [] },
 };
 
+/**
+ * What the page of an app with records of its own may ask. It is about that app
+ * alone, so the app belongs into `APART_APPS`.
+ */
+export function recordCalls(app: RecordApp): Own {
+  // A function, so that `APART` above can use it while this file loads.
+  const plain = ['state', 'read', 'save'];
+  const calls = [...plain, 'emptyTrash', 'deleteAll', 'goBack'];
+  return {
+    calls: calls.map((ask) => `${app}.${ask}`),
+    ...{ entries: [], kinds: [] },
+  };
+}
+/** Also a name that no list has yet. */
+const isRecords = (name: string): boolean =>
+  isRecordApp(name.split('.', 1)[0]?.toLowerCase());
+
 /** AI models and keys. Also a name that no list has yet. */
 const isModels = (name: string): boolean =>
   /^(?:models|keys)(?:\.|$)/i.test(name);
@@ -268,7 +289,7 @@ export function mayAsk(
     );
   }
   // An app that is in no list has no page yet, so it reaches nothing.
-  if (isApart(app)) return false;
+  if (isApart(app) || isRecords(name)) return false;
   // The other pages keep their list, without what belongs to these.
   return !Object.values(APART).some(
     ({ calls, kinds }) =>
