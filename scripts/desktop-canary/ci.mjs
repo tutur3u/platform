@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { makeCanary } from './make.mjs';
 import { writeNews } from './news.mjs';
 import { buildNumber, engine } from './ci-pin.mjs';
+import { addTo } from './licences.mjs';
 
 const temp = process.env.RUNNER_TEMP;
 const folder = join(temp, 'canary');
@@ -32,4 +33,5 @@ if (mode === 'make') {
     number: Number(build),
     at: new Date().toISOString().replace(/\.\d{3}Z$/u, 'Z'),
   });
-} else throw new Error('Unknown Canary build stage');
+} else if (mode === 'licences') addTo(root);
+else throw new Error('Unknown Canary build stage');

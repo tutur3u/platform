@@ -44,6 +44,8 @@ export function prepare(destination) {
   for (const file of [
     'ci.mjs',
     'ci-pin.mjs',
+    'licences.mjs',
+    'engine-notices.txt.br',
     'driver/bundle.mjs',
     'driver/release.mjs',
     'verify/contents.mjs',

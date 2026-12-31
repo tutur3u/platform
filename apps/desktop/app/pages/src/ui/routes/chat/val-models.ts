@@ -1,4 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
+import { CHANNEL } from '../../../../../src/shared/news/entries';
 import type { ValCatalogue } from '../../../../../src/shared/val/actions';
 import { valState } from '../../app/val-calls';
 import type { Model } from './types';
@@ -10,6 +11,8 @@ export const VAL = 'rmit-val';
 export const valModelsQuery = queryOptions({
   queryKey: ['chat-page', 'val-catalogue'],
   queryFn: () => valState<ValCatalogue>('val.catalogue'),
+  // Elsewhere the app gives Chat no way to Val, so it offers none of its models.
+  enabled: CHANNEL === 'dev',
   retry: false,
   gcTime: 0,
 });

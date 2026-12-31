@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { afterAll, beforeAll, expect, mock, test } from 'bun:test';
 import { join } from 'node:path';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
@@ -133,6 +133,12 @@ test.skipIf(process.env[ALONE] === '1')(
 test.skipIf(process.env[ALONE] !== '1')(
   NAME,
   async () => {
+    // Only Tuturuuu (Dev) offers Val in Chat, whichever build this runs in.
+    const entries = await import('../../src/shared/news/entries');
+    mock.module('../../src/shared/news/entries', () => ({
+      ...entries,
+      CHANNEL: 'dev',
+    }));
     const { createRoot } = await import('react-dom/client');
     const { useSyncExternalStore } = await import('react');
     const { Talk } = await import('../src/ui/routes/chat/talk');
