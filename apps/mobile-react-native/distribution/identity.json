@@ -24,6 +24,7 @@
       },
       "optionalPublicConfig": {
         "tasksBaseUrl": "https://tasks.tuturuuu.com",
+        "financeBaseUrl": "https://finance.tuturuuu.com",
         "calendarBaseUrl": "https://calendar.tuturuuu.com"
       }
     }

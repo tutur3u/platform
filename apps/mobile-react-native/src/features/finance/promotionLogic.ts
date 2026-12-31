@@ -11,6 +11,7 @@ import {
   minorToTrimmedDecimalString,
   moneyAccessibilityLabel,
 } from '../../logic/finance/decimal';
+import { trimFraction } from '../../logic/shared/money';
 import { normalizeRateInput, resolveErrorMessage } from './financeHelpers';
 import type {
   FinancePromotionRecord,
@@ -32,10 +33,7 @@ function separatorsForLocale(locale: Locale): {
 }
 
 function canonicalizeUnsignedDecimal(canonical: string): string {
-  const [rawInt = '0', rawFrac = ''] = canonical.split('.');
-  const cleanInt = rawInt.replace(/^0+(?=\d)/, '') || '0';
-  const cleanFrac = rawFrac.replace(/0+$/, '');
-  return cleanFrac.length > 0 ? `${cleanInt}.${cleanFrac}` : cleanInt;
+  return trimFraction(canonical).replace(/^0+(?=\d)/, '');
 }
 
 /**

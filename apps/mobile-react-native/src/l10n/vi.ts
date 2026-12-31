@@ -19,6 +19,8 @@ import { viDrive } from './vi/drive';
 import { viEducation } from './vi/education';
 import { viFinance1 } from './vi/finance-1';
 import { viFinance2 } from './vi/finance-2';
+import { viFinanceConnected } from './vi/finance-connected';
+import { viHomeConnected } from './vi/home-connected';
 import { viGuest } from './vi/guest';
 import { viHabits } from './vi/habits';
 import { viInventory } from './vi/inventory';
@@ -71,6 +73,8 @@ export const vi = {
   ...viEducation,
   ...viFinance1,
   ...viFinance2,
+  ...viFinanceConnected,
+  ...viHomeConnected,
   ...viGuest,
   ...viHabits,
   ...viInventory,

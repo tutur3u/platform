@@ -10,6 +10,7 @@ import {
   decimalStringToRational,
   MASKED_AMOUNT,
   minorToTrimmedDecimalString,
+  trimFraction,
 } from '../../logic/shared/money';
 import {
   compareCalendarDates,
@@ -99,12 +100,8 @@ export function parseFinanceRate(
     const maxNum = BigInt(options.max) * rational.den;
     if (rational.num > maxNum) return null;
   }
-  const cleaned = canonical
-    .replace(/^0+(?=\d)/, '')
-    .replace(/(\.\d*?[1-9])0+$/, '$1')
-    .replace(/\.0+$/, '');
   return {
-    canonical: cleaned.length === 0 ? '0' : cleaned,
+    canonical: trimFraction(canonical).replace(/^0+(?=\d)/, ''),
     isZero: rational.num === 0n,
   };
 }
