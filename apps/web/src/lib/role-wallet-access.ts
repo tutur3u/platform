@@ -1,12 +1,9 @@
-import type { createClient } from '@tuturuuu/supabase/next/server';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { NextResponse } from 'next/server';
 
-type UserClient = Awaited<ReturnType<typeof createClient>>;
-type AdminClient = Awaited<ReturnType<typeof createAdminClient>>;
-
 type RoleWalletWriteAccess =
-  | { admin: AdminClient; response?: never }
+  | { admin: TypedSupabaseClient; response?: never }
   | { admin?: never; response: NextResponse };
 
 /**
@@ -24,7 +21,7 @@ export async function getRoleWalletWriteAccess({
   wsId,
 }: {
   roleId: string;
-  supabase: UserClient;
+  supabase: TypedSupabaseClient;
   walletId: string;
   wsId: string;
 }): Promise<RoleWalletWriteAccess> {
