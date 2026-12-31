@@ -85,7 +85,7 @@ describe('contact field definitions', () => {
       params: Promise.resolve({ fieldId: 'field-1', wsId: 'personal' }),
     });
 
-    expect(response.status).toBe(200);
+    expect(response?.status).toBe(200);
     expect(mocks.update).toHaveBeenCalledWith({
       ...field,
       possible_values: ['S', 'M'],
@@ -102,7 +102,7 @@ describe('contact field definitions', () => {
       { params: Promise.resolve({ fieldId: 'field-1', wsId: 'personal' }) }
     );
 
-    expect(response.status).toBe(200);
+    expect(response?.status).toBe(200);
     expect(mocks.update).toHaveBeenCalledWith({
       name: 'Shoe size',
       possible_values: null,
