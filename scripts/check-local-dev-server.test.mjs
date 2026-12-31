@@ -112,10 +112,13 @@ test('apps swap Void for the local Worker runner only in vp dev', () => {
     assert.match(config, /command === 'serve' && !isPreview/u, app);
   }
   for (const app of [
+    'ai',
     'docs-app',
     'drive',
     'external',
+    'git',
     'lettin',
+    'marketing',
     'parley',
     'playground',
     'rewise',

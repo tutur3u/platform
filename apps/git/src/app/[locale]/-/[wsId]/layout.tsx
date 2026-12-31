@@ -8,9 +8,9 @@ import {
 import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import { ROOT_WORKSPACE_ID, toWorkspaceSlug } from '@tuturuuu/utils/constants';
 import { getPermissions, getWorkspace } from '@tuturuuu/utils/workspace-helper';
-import { cookies } from 'next/headers';
-import { redirect } from 'next/navigation';
-import { connection } from 'next/server';
+import { cookies } from '@tuturuuu/start-bridge/next/headers';
+import { redirect } from '@tuturuuu/start-bridge/next/navigation';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import { type ReactNode, Suspense } from 'react';
 import NavbarActions from '@/app/[locale]/navbar-actions';
 import { UserNav } from '@/app/[locale]/user-nav';

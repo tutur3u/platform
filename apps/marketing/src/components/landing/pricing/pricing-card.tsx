@@ -6,7 +6,7 @@ import type { LucideIcon } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { cn } from '@tuturuuu/utils/format';
 import { AnimatePresence, motion } from 'framer-motion';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 import { getPayBillingUrl } from '@/lib/pay-app-url';
 import { PricingFeatureList } from './pricing-feature-list';
 import { type PricingColor, pricingColorStyles } from './pricing-styles';

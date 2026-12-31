@@ -1,6 +1,6 @@
 import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { cn } from '@tuturuuu/utils/format';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 import type { ComponentType, ReactNode } from 'react';
 
 export type StatTone = 'blue' | 'default' | 'green' | 'orange' | 'purple';

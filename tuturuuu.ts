@@ -54,7 +54,7 @@ export const vercelWorkflowTargets = [
     app: 'ai',
     appPath: 'apps/ai',
     buildInfoApp: 'ai',
-    framework: 'next',
+    framework: 'tanstack-start',
     packageName: '@tuturuuu/ai-studio',
   },
   {
@@ -234,7 +234,7 @@ export const vercelWorkflowTargets = [
     app: 'git',
     appPath: 'apps/git',
     buildInfoApp: 'git',
-    framework: 'next',
+    framework: 'tanstack-start',
     packageName: '@tuturuuu/git',
   },
 ] satisfies VercelWorkflowTarget[];

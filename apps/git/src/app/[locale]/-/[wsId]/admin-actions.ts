@@ -1,7 +1,7 @@
 'use server';
 
-import { revalidateTag } from 'next/cache';
-import { redirect } from 'next/navigation';
+import { revalidateTag } from '@tuturuuu/start-bridge/next/cache';
+import { redirect } from '@tuturuuu/start-bridge/next/navigation';
 import { requireGitAdmin } from '@/lib/admin-access';
 import {
   getGitAppConfigurationStatus,

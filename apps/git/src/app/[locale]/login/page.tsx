@@ -4,8 +4,8 @@ import {
 } from '@tuturuuu/auth/app-session';
 import { normalizeAuthRedirectPath } from '@tuturuuu/auth/proxy';
 import { getSatelliteAppSession } from '@tuturuuu/satellite/auth';
-import { headers } from 'next/headers';
-import { redirect } from 'next/navigation';
+import { headers } from '@tuturuuu/start-bridge/next/headers';
+import { redirect } from '@tuturuuu/start-bridge/next/navigation';
 import { appUrl } from '@tuturuuu/start-bridge/app-url';
 import { maybeBridgeRequest } from '@tuturuuu/start-bridge/request-context/reader';
 import { BASE_URL, WEB_APP_URL } from '@/constants/common';
