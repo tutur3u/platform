@@ -1,9 +1,10 @@
 import { realpathSync } from 'node:fs';
 import { win32 } from 'node:path';
 import { LumenError } from '../errors';
+import { windowsFolder } from '../system-programs';
 
 export function powershell() {
-  return win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  return win32.join(windowsFolder(), 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 }
 
 export function encodedCommand(script: string) {
@@ -36,20 +37,47 @@ export const windowsProcess = processLookup(ask);
 
 function lookUp(pid: number, run: (command: string[]) => ReturnType<Ask>) {
   if (!Number.isSafeInteger(pid) || pid < 1 || pid > 0xffffffff) return null;
-  const script = [
-    "$ErrorActionPreference = 'Stop'",
-    '[Console]::OutputEncoding = [Text.Encoding]::UTF8',
-    '$p = Get-CimInstance Win32_Process -Filter "ProcessId = ' + pid + '"',
-    'if ($p) {',
-    '  @{ executable = $p.ExecutablePath; command = $p.CommandLine;',
-    "     startedAt = $p.CreationDate.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [Globalization.CultureInfo]::InvariantCulture) } | ConvertTo-Json -Compress",
-    '}',
-  ].join('\n');
+  const script = String.raw`$PSModuleAutoLoadingPreference = 'None'
+$env:PSModulePath = [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell', 'v1.0', 'Modules')
+$ErrorActionPreference = 'Stop'
+$search = [System.Management.ManagementObjectSearcher]::new("SELECT ExecutablePath,CommandLine,CreationDate FROM Win32_Process WHERE ProcessId = ${pid}")
+try {
+  $rows = $search.Get()
+  try {
+    foreach ($row in $rows) {
+      $created = [System.Management.ManagementDateTimeConverter]::ToDateTime($row.CreationDate)
+      $utc = $created.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [Globalization.CultureInfo]::InvariantCulture)
+      foreach ($value in @($row.ExecutablePath, $row.CommandLine, $utc)) {
+        if ($null -eq $value) { [Console]::WriteLine('AA==') }
+        else { [Console]::WriteLine([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("1" + $value))) }
+      }
+    }
+  } finally { $rows.Dispose() }
+} finally { $search.Dispose() }`;
   const result = run([powershell(), ...encodedCommand(script)]);
-  if (!result.success) throw new LumenError('upgrade_pid_lookup', 500, 'Could not inspect the Windows process.');
-  const text = result.stdout.toString().trim();
-  if (!text) return null;
-  return JSON.parse(text) as { executable: string | null; command: string | null; startedAt: string };
+  if (!result.success) throw lookupError();
+  const answer = result.stdout.toString();
+  if (answer === '') return null;
+  const fields = answer.replace(/\r?\n$/, '').split(/\r?\n/);
+  if (fields.length !== 3) throw lookupError();
+  const [executable, command, startedAt] = fields.map(decodeField);
+  if (!startedAt || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(startedAt) ||
+      !Number.isFinite(Date.parse(startedAt)) || new Date(startedAt).toISOString() !== startedAt) throw lookupError();
+  return { executable: executable ?? null, command: command ?? null, startedAt };
+}
+
+function lookupError() {
+  return new LumenError('upgrade_pid_lookup', 500, 'Could not inspect the Windows process.');
+}
+
+// The zero byte means absent. A leading ASCII 1 marks a string, including an empty string.
+function decodeField(line: string) {
+  if (line === 'AA==') return null;
+  const bytes = Buffer.from(line, 'base64');
+  if (bytes[0] !== 49 || bytes.toString('base64') !== line) throw lookupError();
+  const value = bytes.subarray(1).toString('utf8');
+  if (!Buffer.from(value, 'utf8').equals(bytes.subarray(1))) throw lookupError();
+  return value;
 }
 
 // Accept only the simple, unambiguous argument forms produced by our launcher.

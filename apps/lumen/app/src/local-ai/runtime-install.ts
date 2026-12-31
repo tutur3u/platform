@@ -3,6 +3,7 @@ import { chmod, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LumenError } from '../errors';
+import { installedProgram } from '../system-programs';
 import { endWhenOffline, followOffline, isOffline, refuseEnded, refuseOffline, untilOffline } from '../net/offline';
 import { ensurePrivateDir } from '../paths';
 import { MacLMStudio, type Run } from './mac-lm-studio';
@@ -52,8 +53,8 @@ export class RuntimeSetup {
   private executable(id: RuntimeId) {
     const target = this.target(id);
     // On macOS the download is an app, which the system opens as itself. No program from the data folder is started there.
-    if (id === 'ollama') return Bun.which('ollama') ?? (process.platform !== 'darwin' && target ? join(target, 'bin', 'ollama') : undefined);
-    return Bun.which('lms') ?? join(homedir(), '.lmstudio', 'bin', process.platform === 'win32' ? 'lms.exe' : 'lms');
+    if (id === 'ollama') return installedProgram('ollama') ?? (process.platform !== 'darwin' && target ? join(target, 'bin', 'ollama') : undefined);
+    return installedProgram('lms') ?? join(homedir(), '.lmstudio', 'bin', process.platform === 'win32' ? 'lms.exe' : 'lms');
   }
 
   private launchPath(id: RuntimeId) {

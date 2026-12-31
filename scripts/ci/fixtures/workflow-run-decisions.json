@@ -255,6 +255,7 @@
   "web-vinext-families-publish.yaml": ["always"],
   "whiteboards-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "wiki-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
+  "windows-programs.yaml": ["path-filters"],
   "workspace-cloudflare.yaml": ["path-filters"],
   "workspace-permission-scope-contract.yaml": ["path-filters"],
   "workspace-resource-grants-contract.yaml": ["path-filters"],
