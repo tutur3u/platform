@@ -1,3 +1,4 @@
+import { confetti } from '@/components/landing/flagship/confetti';
 import { escapeText, type Locale } from '@/components/landing/flagship/copy';
 import { downloadCopy, type messages } from './copy';
 import { inline } from './script';
@@ -33,7 +34,7 @@ export const nightlyScript = String.raw`(async function(){
      !matches(r.commit,/^[a-f0-9]{40}$/)||!matches(r.macos,/^[1-9]\d{0,2}(?:\.\d{1,3}){0,2}$/)||
      !matches(r.published,/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/)||!Number.isFinite(Date.parse(r.published))||
      !valid(r.files?.image,'dmg')||!valid(r.files?.zip,'zip'))throw Error();
-   const [major,minor,patch]=r.version.split('.');
+   const patch=r.version.split('.')[2];
    if(patch!==String(r.build)||patch.length!==8||patch.endsWith('00'))throw Error();
    const day='20'+patch.slice(0,2)+'-'+patch.slice(2,4)+'-'+patch.slice(4,6);
    const date=new Date(day+'T00:00:00Z');
@@ -43,10 +44,12 @@ export const nightlyScript = String.raw`(async function(){
    const path=root+r.version+'/'+image.name;
    const file=await fetch(path,{method:'HEAD',credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(4000)});
    if(file.status!==200||file.headers.get('content-length')!==String(image.size))throw Error();
+   get('.dl-in p').textContent='Nightly '+r.version;
    get('code').textContent=image.sha256;
    get('a[download]').href=path;
-   status.textContent='Nightly '+major+'.'+minor+' · '+label+' · '+panel.dataset.build+' '+r.build+' · '+Math.ceil(image.size/1048576)+' MB · macOS '+r.macos+'+';
-   get('[hidden]').hidden=false;
+   // Keeps "92 MB" on one line, and no new line starts with the dot between two facts.
+   status.textContent=[label,Math.ceil(image.size/1048576)+'\u00a0MB',panel.dataset.requirements.replace('{version}',r.macos.replace(/\.0$/,''))].join('\u00a0· ');
+   for(const part of panel.querySelectorAll('[hidden]'))part.hidden=false;
  }catch{
    status.textContent=panel.dataset.missing;
  }
@@ -63,12 +66,12 @@ export function nightlyPanel(locale: Locale, otherSystem: boolean) {
   const t = downloadCopy(locale);
   const text = (key: keyof typeof messages.en.desktop_download.channel) =>
     escapeText(t(`channel.${key}`));
-  return `<div id="nightly" data-locale="${locale === 'vi' ? 'vi-VN' : 'en-GB'}" data-build="${text('build')}" data-mac="${!otherSystem}" data-other="${text('other')}" data-loading="${text('loading')}" data-missing="${text('missing')}">
+  return `<div id="nightly" data-locale="${locale === 'vi' ? 'vi-VN' : 'en-GB'}" data-requirements="${escapeText(t('new_desktop.apple_silicon', { version: '{version}' }))}" data-mac="${!otherSystem}" data-other="${text('other')}" data-loading="${text('loading')}" data-missing="${text('missing')}">
  ${otherSystem ? `<p class="lead">${text('other')}</p>` : ''}
- <h2>${text('system')}</h2>
- <p>${text('preview')}</p>
+ <p class="lead">${text('preview')}</p>
+ <p class="dl-hint">${text('voiceover')}</p>
+ <div hidden><a class="btn big pop" download>${text('download')}${confetti()}</a></div>
  <p class="dl-facts" role="status">${text('missing')}</p>
- <div hidden><a class="btn big pop" download>${text('download')}</a>
- <p class="dl-facts">${escapeText(t('checksum'))}</p><code dir="ltr"></code></div>
+ <details class="dl-fold" hidden><summary>${escapeText(t('checksum'))}</summary><div class="dl-in"><p></p><code class="dl-sum" dir="ltr"></code></div></details>
  </div>${inline(nightlyScript)}`;
 }

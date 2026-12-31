@@ -7642,7 +7642,6 @@
     "before_install": "Trước khi cài đặt",
     "beta_opt_in": "Tham gia bản beta",
     "channel": {
-      "build": "bản dựng",
       "download": "Tải Nightly cho Mac",
       "label": "Kênh phát hành máy tính",
       "loading": "Đang kiểm tra bản Nightly…",
@@ -7651,7 +7650,7 @@
       "other": "Chưa có bản Nightly cho thiết bị này.",
       "preview": "Nightly là bản thử nghiệm và có thể không ổn định. Ứng dụng mở riêng và không sao chép dữ liệu từ bản ổn định.",
       "stable": "Ổn định",
-      "system": "Mac dùng chip Apple silicon"
+      "voiceover": "Một số nút chưa dùng được với VoiceOver. Nếu bạn dùng VoiceOver, hãy tiếp tục dùng bản ổn định."
     },
     "checksum": "Mã kiểm tra SHA-256",
     "cli": {
