@@ -75,6 +75,8 @@ function Choice({
     >
       <Text
         variant="labelLarge"
+        // Larger text would break inside a word.
+        maxFontSizeMultiplier={1.8}
         style={{
           textAlign: 'center',
           color: selected
@@ -130,7 +132,11 @@ export function SettingsScreen(props: {
           accessibilityLabel={t('back')}
           onPress={onBack}
         />
-        <Appbar.Content title={t('settings')} />
+        <Appbar.Content
+          // The bar has a fixed height; larger text would be cut off.
+          titleMaxFontSizeMultiplier={1.3}
+          title={t('settings')}
+        />
       </Appbar.Header>
       <ScrollView
         contentInsetAdjustmentBehavior="never"

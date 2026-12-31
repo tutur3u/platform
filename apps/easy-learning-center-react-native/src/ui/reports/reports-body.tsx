@@ -65,20 +65,20 @@ export function ReportsBody(props: Props) {
       />
     );
   }
+  const tabs = (['monthly', 'daily'] as const).map((kind) => ({
+    value: kind,
+    label: t(kind === 'monthly' ? 'monthlyReports' : 'dailyReports'),
+    // Each label has one line; in Vietnamese both start with the same word.
+    labelMaxFontSizeMultiplier: 1.5,
+    testID: `reports-${kind}`,
+  }));
   return (
     <View style={styles.fill}>
       <SegmentedButtons
         value={props.kind}
         onValueChange={(kind) => props.onKind(kind as ReportKind)}
         style={styles.switch}
-        buttons={[
-          {
-            value: 'monthly',
-            label: t('monthlyReports'),
-            testID: 'reports-monthly',
-          },
-          { value: 'daily', label: t('dailyReports'), testID: 'reports-daily' },
-        ]}
+        buttons={tabs}
       />
       <View style={styles.fill}>
         <Listed {...props} />
