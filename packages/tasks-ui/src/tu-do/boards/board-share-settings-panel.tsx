@@ -351,9 +351,11 @@ export function BoardShareSettingsPanel({
                     <div className="truncate font-medium text-sm">
                       {shareDisplayName(share, guestName)}
                     </div>
-                    <div className="truncate text-muted-foreground text-xs">
-                      {share.email || share.user_id}
-                    </div>
+                    {share.email && (
+                      <div className="truncate text-muted-foreground text-xs">
+                        {share.email}
+                      </div>
+                    )}
                   </div>
 
                   {/* The section is titled "Direct board guests"; repeating
