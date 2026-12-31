@@ -131,12 +131,11 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Verify the app and audience before compiling
+      - name: Verify the app and its internal group before compiling
         id: apple
         env:
           EASY_ASC_PRIVATE_KEY: ${{ secrets.EASY_ASC_PRIVATE_KEY }}
           EASY_APPLE_TEAM_ID: ${{ vars.EASY_APPLE_TEAM_ID }}
-          EASY_ASC_GROUP_BINDING: ${{ vars.EASY_ASC_GROUP_BINDING }}
           EASY_ASC_KEY_ID: ${{ vars.EASY_ASC_KEY_ID }}
           EASY_ASC_ISSUER_ID: ${{ vars.EASY_ASC_ISSUER_ID }}
         run: node apps/easy-learning-center-react-native/distribution/asc-internal.mjs --next >> "$GITHUB_OUTPUT"
@@ -684,7 +683,6 @@ jobs:
         env:
           EASY_ASC_PRIVATE_KEY: ${{ secrets.EASY_ASC_PRIVATE_KEY }}
           EASY_APPLE_TEAM_ID: ${{ vars.EASY_APPLE_TEAM_ID }}
-          EASY_ASC_GROUP_BINDING: ${{ vars.EASY_ASC_GROUP_BINDING }}
           EASY_ASC_KEY_ID: ${{ vars.EASY_ASC_KEY_ID }}
           EASY_ASC_ISSUER_ID: ${{ vars.EASY_ASC_ISSUER_ID }}
           EASY_CHECKED_SHA256: ${{ needs.check-ios.outputs.sha256 }}
@@ -774,7 +772,6 @@ jobs:
         env:
           EASY_ASC_PRIVATE_KEY: ${{ secrets.EASY_ASC_PRIVATE_KEY }}
           EASY_APPLE_TEAM_ID: ${{ vars.EASY_APPLE_TEAM_ID }}
-          EASY_ASC_GROUP_BINDING: ${{ vars.EASY_ASC_GROUP_BINDING }}
           EASY_ASC_KEY_ID: ${{ vars.EASY_ASC_KEY_ID }}
           EASY_ASC_ISSUER_ID: ${{ vars.EASY_ASC_ISSUER_ID }}
           EASY_CHECKED_SHA256: ${{ needs.check-ios.outputs.sha256 }}
