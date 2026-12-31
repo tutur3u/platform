@@ -12,6 +12,7 @@ const otherInquiryId = '00000000-0000-4000-8000-000000008003';
 const state = vi.hoisted(() => ({
   actorId: '00000000-0000-4000-8000-000000008001',
   actorEmail: 'user@example.com',
+  actorConfirmed: true,
   creatorId: '00000000-0000-4000-8000-000000008001' as string | null,
   rowId: '00000000-0000-4000-8000-000000008002',
   images: [] as string[] | null,
@@ -43,7 +44,16 @@ vi.mock('@/lib/api-auth', () => ({
     async (request: NextRequest) =>
       handler(
         request,
-        { user: { id: state.actorId, email: state.actorEmail } },
+        {
+          user: {
+            id: state.actorId,
+            email: state.actorEmail,
+            email_confirmed_at: state.actorConfirmed
+              ? '2026-01-01T00:00:00Z'
+              : null,
+            identities: [{ provider: 'email', identity_data: {} }],
+          },
+        },
         { id: state.rowId }
       ),
 }));
@@ -117,6 +127,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.actorId = actor;
   state.actorEmail = 'user@example.com';
+  state.actorConfirmed = true;
   state.creatorId = actor;
   state.rowId = id;
   state.images = [];
@@ -343,19 +354,43 @@ describe('POST /api/v1/inquiries/[id]/media-urls', () => {
     expect(state.sign).not.toHaveBeenCalled();
   });
 
-  it('denies non-creator users and non-creator staff on another user inquiry', async () => {
+  it('denies other members and unverified staff addresses on another user inquiry', async () => {
     state.creatorId = victim;
     state.images = [`${victim}/photo.png`, `${id}/photo.png`, 'photo.png'];
 
-    state.actorId = actor;
     state.actorEmail = 'other@example.com';
     expect((await postMediaUrls([`${id}/photo.png`])).status).toBe(403);
 
     state.actorId = staff;
     state.actorEmail = 'staff@tuturuuu.com';
+    state.actorConfirmed = false;
     expect((await postMediaUrls([`${victim}/photo.png`])).status).toBe(403);
     expect(state.sign).not.toHaveBeenCalled();
   });
+
+  it.each(['staff@tuturuuu.com', 'staff@xwf.tuturuuu.com'])(
+    'signs only the pictures listed on the inquiry for %s',
+    async (email) => {
+      state.actorId = staff;
+      state.actorEmail = email;
+      state.creatorId = victim;
+      state.images = [`${victim}/photo.png`];
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+      expect(
+        await postMediaUrls([`${victim}/photo.png`, `${victim}/unlisted.png`])
+      ).toEqual({
+        status: 200,
+        body: {
+          urls: { [`${victim}/photo.png`]: 'https://example.test/signed' },
+        },
+      });
+      expect(state.sign).toHaveBeenCalledExactlyOnceWith(
+        `${victim}/photo.png`,
+        300
+      );
+    }
+  );
 
   it('signs creator own prefixed upload path once with encoded segments', async () => {
     const path = `${actor}/café photo.png`;

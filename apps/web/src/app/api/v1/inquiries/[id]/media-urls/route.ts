@@ -3,6 +3,7 @@ import {
   evaluateSupportInquiryMediaAccess,
 } from '@tuturuuu/storage-core/support-inquiry-media-path';
 import { createDynamicAdminClient } from '@tuturuuu/supabase/next/server';
+import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
 import { encodeStoragePath } from '@tuturuuu/utils/storage-path';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -119,8 +120,13 @@ export const POST = withSessionAuth<{ id: string }>(
       // Bind path resolution exclusively to the database row's own ID and creator.
       const rowInquiryId = inquiry.id;
       const creatorId = inquiry.creator_id;
+      // Staff pass the same check as the inquiries page that shows the pictures.
+      const requester = {
+        userId: user.id,
+        isStaff: isVerifiedTuturuuuStaffSession(user, { allowXwf: true }),
+      };
       const authDecision = authorizeSupportInquiryMediaRequester({
-        requester: { userId: user.id },
+        requester,
         inquiryId: rowInquiryId,
         creatorId,
       });
@@ -147,7 +153,7 @@ export const POST = withSessionAuth<{ id: string }>(
       const entries = await Promise.all(
         parsed.data.mediaPaths.map(async (mediaPath) => {
           const decision = evaluateSupportInquiryMediaAccess({
-            requester: { userId: user.id },
+            requester,
             inquiry: inquiryTarget,
             requestedPath: mediaPath,
           });
