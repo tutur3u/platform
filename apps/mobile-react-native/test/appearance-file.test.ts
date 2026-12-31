@@ -7,10 +7,10 @@ const mockFailing = { write: false, move: false };
 jest.mock('expo-file-system', () => ({
   Paths: { document: 'documents' },
   File: class {
-    constructor(
-      readonly folder: string,
-      readonly name: string
-    ) {}
+    readonly name: string;
+    constructor(_folder: string, name: string) {
+      this.name = name;
+    }
     get exists() {
       return mockFiles.has(this.name);
     }
