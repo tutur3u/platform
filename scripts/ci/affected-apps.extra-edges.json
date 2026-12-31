@@ -13,6 +13,7 @@
   "apps/calendar/src/lib/calendar/": ["apps/cron-control"],
   "apps/chat/src/app/": ["apps/desktop"],
   "apps/chat/start-bridge.config": ["apps/learn"],
+  "apps/cms/src/": ["apps/web"],
   "apps/cms/src/app/": ["apps/desktop"],
   "apps/cms/start-bridge.config": ["apps/learn"],
   "apps/contacts/messages/": ["packages/ui", "packages/users-ui"],
