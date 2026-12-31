@@ -83,4 +83,24 @@ describe('workspace domain edge routes', () => {
       expect.anything()
     );
   });
+
+  it.each(['resolve', 'site'] as const)(
+    'asks to try again when %s cannot read the binding',
+    async (kind) => {
+      using logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      mocks.binding.mockRejectedValue(new Error('timeout'));
+      mocks.resolveDomain.mockImplementation(
+        async (
+          _admin: unknown,
+          _host: unknown,
+          siteAvailable: (wsId: string) => Promise<boolean>
+        ) => ({ wsId: 'ws-1', siteAvailable: await siteAvailable('ws-1') })
+      );
+      const response = await call(kind);
+      expect(response.status).toBe(503);
+      expect(response.headers.get('retry-after')).toBe('30');
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(logged).toHaveBeenCalledOnce();
+    }
+  );
 });

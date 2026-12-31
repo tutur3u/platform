@@ -183,14 +183,14 @@ async function askResolver(
  * removing or suspending a domain takes effect at the edge. STATIC_HOST_MAP
  * answers only while the resolver is unconfigured (bootstrap), or, with an
  * explicit warning, while the resolver is unreachable or failing (network
- * error or 5xx).
+ * error or 5xx). Without a static entry the answer is then 'unavailable'.
  */
 export async function resolveHost(
   host: string,
   env: Env,
   cache: CacheLike | null,
   waitUntil: (promise: Promise<unknown>) => void
-): Promise<ResolvedWorkspace | null> {
+): Promise<ResolvedWorkspace | 'unavailable' | null> {
   const staticEntry = () =>
     parseStaticHostMap(env.STATIC_HOST_MAP).get(host) ?? null;
   if (!env.WORKSPACE_DOMAINS_EDGE_SECRET) return staticEntry();
@@ -204,5 +204,5 @@ export async function resolveHost(
     host,
     staticFallback: fallback !== null,
   });
-  return fallback;
+  return fallback ?? 'unavailable';
 }

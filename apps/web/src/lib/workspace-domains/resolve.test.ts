@@ -65,6 +65,22 @@ describe('resolveWorkspaceDomain', () => {
     });
   });
 
+  it('fails when it cannot tell whether the workspace has a site', async () => {
+    await expect(
+      resolveWorkspaceDomain(
+        fakeAdmin({
+          domain: { id: 'd1', ws_id: 'ws-1' },
+          serving: true,
+          workspace: WORKSPACE,
+        }),
+        'phuc.ttr.gg',
+        async () => {
+          throw new Error('timeout');
+        }
+      )
+    ).rejects.toThrow('timeout');
+  });
+
   it('returns null for unknown, unentitled or unusable hosts', async () => {
     const site = async () => true;
     expect(

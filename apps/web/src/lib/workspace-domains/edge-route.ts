@@ -71,6 +71,9 @@ export async function handleWorkspaceDomainEdgeRequest(
     console.error(`workspace-domains: ${kind} failed`, {
       message: error instanceof Error ? error.message : 'unknown',
     });
-    return json({ error: 'unavailable' }, 503);
+    return NextResponse.json(
+      { error: 'unavailable' },
+      { status: 503, headers: { ...HEADERS, 'Retry-After': '30' } }
+    );
   }
 }

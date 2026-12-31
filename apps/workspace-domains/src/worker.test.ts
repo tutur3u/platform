@@ -182,8 +182,12 @@ describe('workspace domains worker', () => {
       'workspace-domains: resolver unavailable',
       { host: 'vohoangphuc.com', staticFallback: true }
     );
-    // Failures are not cached and unknown hosts still 404.
-    expect((await t.call('https://other.example/', env)).status).toBe(404);
+    // Failures are not cached; any other host is asked to try again.
+    const other = await t.call('https://other.example/', env);
+    expect(other.status).toBe(503);
+    expect(other.headers.get('retry-after')).toBe('30');
+    expect(other.headers.get('cache-control')).toBe('no-store');
+    expectHygiene(other);
     expect(t.fetchMock).toHaveBeenCalledTimes(2);
 
     const offline = setup(() => {
@@ -270,6 +274,30 @@ describe('workspace domains worker', () => {
 });
 
 describe('site endpoint failures', () => {
+  it('asks to try again on every page while the site cannot be read', async () => {
+    let siteStatus = 503;
+    const t = setup((request) =>
+      request.url.includes('/resolve')
+        ? Response.json({
+            wsId: WS_ID,
+            name: 'Phuc',
+            avatarUrl: null,
+            siteAvailable: true,
+          })
+        : new Response(null, { status: siteStatus })
+    );
+    const env = { WORKSPACE_DOMAINS_EDGE_SECRET: 's3cret' };
+    for (const path of ['/', '/about']) {
+      const response = await t.call(`https://vohoangphuc.com${path}`, env);
+      expect(response.status).toBe(503);
+      expect(response.headers.get('retry-after')).toBe('30');
+      expect(response.headers.get('cache-control')).toBe('no-store');
+    }
+    // The failure is not kept: the next answer counts at once.
+    siteStatus = 404;
+    expect((await t.call('https://vohoangphuc.com/', env)).status).toBe(200);
+  });
+
   it('falls back to the landing page when the site endpoint fails', async () => {
     const t = setup((request) =>
       request.url.includes('/resolve')

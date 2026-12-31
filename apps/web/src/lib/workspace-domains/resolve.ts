@@ -34,7 +34,8 @@ function httpsUrl(value: string | null | undefined) {
 
 /**
  * Public facts for an ACTIVE and still-entitled domain, or null. Never
- * returns members, settings, billing or provider state.
+ * returns members, settings, billing or provider state. Fails when it cannot
+ * tell whether the workspace has a site.
  */
 export async function resolveWorkspaceDomain(
   admin: TypedSupabaseClient,
@@ -68,6 +69,6 @@ export async function resolveWorkspaceDomain(
     wsId: workspace.id,
     name: workspace.name?.trim() || 'Workspace',
     avatarUrl: httpsUrl(workspace.avatar_url) ?? httpsUrl(workspace.logo_url),
-    siteAvailable: await siteAvailable(workspace.id).catch(() => false),
+    siteAvailable: await siteAvailable(workspace.id),
   };
 }
