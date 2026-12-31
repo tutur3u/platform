@@ -26,7 +26,9 @@ test('Type Check names exact versions of Node and Bun in both jobs', () => {
   const file = path.join(root, '.github/workflows/type-check.yaml');
   const text = fs.readFileSync(file, 'utf8');
   const pins = ['type-check', 'type-check-pr'].map((job) => {
-    const body = text.split('\n  ' + job + ':\n')[1].split(/\n {2}[\w-]+:\n/)[0];
+    const body = text
+      .split('\n  ' + job + ':\n')[1]
+      .split(/\n {2}[\w-]+:\n/)[0];
     return ['node', 'bun'].map(
       (tool) =>
         new RegExp('\\n\\s+' + tool + '-version: (\\d+\\.\\d+\\.\\d+)\\n').exec(
