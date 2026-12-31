@@ -114,7 +114,7 @@ select is(pg_temp.publish('metric', 75), 1, 'share the mark');
 select is(pg_temp.publish('attempt', 72, pg_temp.fam3()), 1, 'share the test with the other parent too');
 select is(pg_temp.parent_feedback(), '[null, null]'::jsonb, 'sharing a test does not share its comment');
 
-select throws_ok($$select pg_temp.share('attempt', 72, 'Something else')$$, '40001', null,
+select throws_ok($$select pg_temp.share('attempt', 72, 'Something else')$$, 'PT409', null,
   'only the saved comment can be shared');
 select is(pg_temp.share('attempt', 72, 'Check your spelling'), 'Check your spelling', 'share the comment');
 select is(pg_temp.parent_feedback(), '["Check your spelling", null]'::jsonb, 'this parent reads it');
