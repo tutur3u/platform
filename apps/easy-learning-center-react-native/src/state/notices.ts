@@ -27,8 +27,54 @@ const empty: NoticesState = {
 export const unreadCount = ({ notices }: NoticesState): number =>
   notices.filter(({ read }) => !read).length;
 
-/** How long a sign-out waits for the server to forget this phone. */
+/** How long a sign-out waits for the phone to say where its alerts go. */
+const ASK_MS = 500;
+/** How long it then waits for the server and the phone to stop them. */
 const FORGET_MS = 2_000;
+
+/** What `work` gives in time; null when it fails or takes longer. */
+async function within<T>(work: Promise<T>, limitMs: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), limitMs);
+  });
+  try {
+    return await Promise.race([work.catch(() => null), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Stops the center's alerts on this phone. A sign-out waits for it, so every
+ * step ends after a moment, and a late answer starts nothing: the next parent
+ * may be signed in by then. `known` is the token the server has, if the app
+ * knows it. Without one the phone is asked, because an earlier start of the app
+ * may have registered it. The phone stops its alerts even when it gives no
+ * token or the server cannot be reached.
+ */
+export async function forgetPhone(
+  api: Pick<NoticeApi, 'removeDevice'>,
+  push: PushClient,
+  known: string | null
+): Promise<void> {
+  let token = known;
+  if (token === null) {
+    const permission = await within(push.permission(), ASK_MS);
+    if (permission !== null && permission !== 'granted') return;
+    token = await within(
+      push.token().then((device) => device.token),
+      ASK_MS
+    );
+  }
+  await within(
+    Promise.allSettled([
+      token === null ? undefined : api.removeDevice(token),
+      push.forget(),
+    ]),
+    FORGET_MS
+  );
+}
 
 /** One signed-in parent's notices, and whether this phone gets alerts. */
 export class Notices extends Store<NoticesState> {
@@ -131,23 +177,9 @@ export class Notices extends Store<NoticesState> {
     }
   };
 
-  /** Stops alerts for this parent on this phone. Must run while signed in. */
-  async forgetDevice(): Promise<void> {
-    const { registered } = this;
-    if (!registered) return;
-    this.registered = null;
-    const forgotten = Promise.allSettled([
-      this.api.removeDevice(registered.token),
-      this.push.forget(),
-    ]);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([
-      forgotten,
-      new Promise((resolve) => {
-        timer = setTimeout(resolve, FORGET_MS);
-      }),
-    ]);
-    clearTimeout(timer);
+  /** The token the server has for this phone, when this start of the app sent it. */
+  get phoneToken(): string | null {
+    return this.registered?.token ?? null;
   }
 
   private patch(change: Partial<NoticesState>): void {
