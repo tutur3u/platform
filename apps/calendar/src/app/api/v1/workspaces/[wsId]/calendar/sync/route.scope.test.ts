@@ -90,37 +90,28 @@ describe('what a person can sync by hand', () => {
     });
   });
 
-  it.each([
-    ['Google', OWN, COLLEAGUE, 1, 0],
-    ['Microsoft', COLLEAGUE, OWN, 0, 1],
-  ])(
-    'brings in only the own %s account without manage_calendar',
-    async (_label, googleAccountOwner, microsoftAccountOwner, google, ms) => {
-      const { db, response } = await sync('inbound', {
-        googleAccountOwner,
-        microsoftAccountOwner,
-      });
+  it('brings in the accounts of the whole workspace for every member', async () => {
+    const { response } = await sync('inbound', {
+      googleAccountOwner: COLLEAGUE,
+    });
+    expect(response.status).toBe(200);
+    expect(mocks.performIncrementalActiveSync).toHaveBeenCalledTimes(1);
+    expect(mocks.fetchMicrosoftEvents).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['outbound', 'both'])(
+    'runs %s with manage_calendar',
+    async (direction) => {
+      const { db, response } = await sync(direction, { managesCalendar: true });
       expect(response.status).toBe(200);
       expect(db.rpc).toHaveBeenCalledWith('has_workspace_permission', {
         p_ws_id: WS_ID,
         p_user_id: OWN,
         p_permission: 'manage_calendar',
       });
-      expect(mocks.performIncrementalActiveSync).toHaveBeenCalledTimes(google);
-      expect(mocks.fetchMicrosoftEvents).toHaveBeenCalledTimes(ms);
+      expect(startedRun(db)).toBe(true);
     }
   );
-
-  it('brings in every account with manage_calendar', async () => {
-    const { response } = await sync('inbound', {
-      googleAccountOwner: COLLEAGUE,
-      managesCalendar: true,
-      microsoftAccountOwner: COLLEAGUE,
-    });
-    expect(response.status).toBe(200);
-    expect(mocks.performIncrementalActiveSync).toHaveBeenCalledTimes(1);
-    expect(mocks.fetchMicrosoftEvents).toHaveBeenCalledTimes(1);
-  });
 
   it.each(['outbound', 'both'])(
     'answers %s with 403 without manage_calendar',
@@ -136,8 +127,7 @@ describe('what a person can sync by hand', () => {
   );
 
   it('starts nothing when the permission cannot be checked', async () => {
-    const { db, response } = await sync('inbound', {
-      googleAccountOwner: OWN,
+    const { db, response } = await sync('both', {
       managesCalendar: true,
       permissionError: { message: 'database details' },
     });

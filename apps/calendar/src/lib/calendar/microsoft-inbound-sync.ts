@@ -50,19 +50,13 @@ export async function syncMicrosoftInbound(args: {
   rangeStart: string;
   rangeEnd: string;
   settingsAvailable: boolean;
-  /** Limits the sync to the accounts this person connected. */
-  onlyAccountsOf?: string;
 }) {
-  let tokenQuery = args.sbAdmin
+  const { data: tokenRows, error: tokenError } = await args.sbAdmin
     .from('calendar_auth_tokens')
     .select('*')
     .eq('ws_id', args.wsId)
     .eq('provider', 'microsoft')
     .eq('is_active', true);
-  if (args.onlyAccountsOf) {
-    tokenQuery = tokenQuery.eq('user_id', args.onlyAccountsOf);
-  }
-  const { data: tokenRows, error: tokenError } = await tokenQuery;
 
   if (tokenError) {
     throw tokenError;

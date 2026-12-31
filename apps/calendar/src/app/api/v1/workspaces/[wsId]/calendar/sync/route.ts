@@ -157,8 +157,8 @@ async function getRecentRunState(sbAdmin: any, wsId: string) {
   };
 }
 
-/** Syncing for the whole workspace needs `manage_calendar`. */
-async function canSyncWholeWorkspace(
+/** Sending events to connected calendars needs `manage_calendar`. */
+async function canSendToCalendars(
   sbAdmin: any,
   { userId, wsId }: { userId: string; wsId: string }
 ): Promise<boolean> {
@@ -372,13 +372,12 @@ export async function POST(
 
     checkProviderSyncBudget();
     sbAdmin = (await createSyncAdminClient()) as any;
-    // Without the permission, a person brings in events of their own accounts.
-    const onlyAccountsOf =
+    // Bringing events in is open to every member of the workspace.
+    if (
       access.userId &&
-      !(await canSyncWholeWorkspace(sbAdmin, { userId: access.userId, wsId }))
-        ? access.userId
-        : undefined;
-    if (onlyAccountsOf && direction !== 'inbound') {
+      direction !== 'inbound' &&
+      !(await canSendToCalendars(sbAdmin, { userId: access.userId, wsId }))
+    ) {
       return jsonError(
         'You need the manage_calendar permission to send events to connected calendars',
         403
@@ -467,7 +466,6 @@ export async function POST(
           wsId,
           rangeStart,
           rangeEnd,
-          onlyAccountsOf,
           userIdForFallback: triggeredBy,
           settingsAvailable: syncPreferences.settingsAvailable,
         })
@@ -483,7 +481,6 @@ export async function POST(
       ? await syncMicrosoftInbound({
           sbAdmin,
           wsId,
-          onlyAccountsOf,
           rangeStart,
           rangeEnd,
           settingsAvailable: syncPreferences.settingsAvailable,
