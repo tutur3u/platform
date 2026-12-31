@@ -221,3 +221,11 @@ it('does not reopen a parent portal link', async () => {
   expect((await response).status).toBe(409);
   expect(admin.rows('tulearn_parent_student_links')[0]?.status).toBe('revoked');
 });
+
+it('does not return an open parent portal link', async () => {
+  const { admin, response } = patch([link({ learn_access: false })], 'pending');
+  const res = await response;
+  expect(res.status).toBe(409);
+  expect(await res.json()).not.toHaveProperty('link');
+  expect(admin.writes).toHaveLength(0);
+});

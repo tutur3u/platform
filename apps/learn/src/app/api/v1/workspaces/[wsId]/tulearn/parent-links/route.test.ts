@@ -34,7 +34,7 @@ vi.mock('@tuturuuu/email-service', () => ({
   EmailService: { fromWorkspace: state.fromWorkspace },
 }));
 
-import { POST } from './route';
+import { GET, POST } from './route';
 
 const STUDENT_WS_USER = '00000000-0000-4000-8000-000000000001';
 const STUDENT_PLATFORM = '00000000-0000-4000-8000-000000000002';
@@ -43,7 +43,13 @@ const ROOT_WORKSPACE = '00000000-0000-0000-0000-000000000000';
 
 type Rows = Record<string, Record<string, unknown>[]>;
 
-function setup(overrides: Rows = {}, { linked = true } = {}) {
+function setup(
+  overrides: Rows = {},
+  {
+    linked = true,
+    missing = {},
+  }: { linked?: boolean; missing?: Record<string, string[]> } = {}
+) {
   const admin = createFakeSupabase(
     {
       tulearn_parent_invites: [],
@@ -63,6 +69,7 @@ function setup(overrides: Rows = {}, { linked = true } = {}) {
     },
     {
       defaults: { tulearn_parent_invites: { status: 'pending' } },
+      missing,
       unique: { tulearn_parent_student_links: activeLinkUnique },
     }
   );
@@ -244,4 +251,44 @@ it('supersedes older pending invites for the same recipient after sending', asyn
   expect(statusById['old-invite']).toBe('revoked');
   expect(statusById['portal-invite']).toBe('pending');
   expect(statusById['other-recipient']).toBe('pending');
+});
+
+const list = () =>
+  GET(new NextRequest('http://localhost/parent-links'), {
+    params: { wsId: 'workspace-a' },
+  });
+const listedIds = async (response: Response) =>
+  (await response.json()).links.map((row: { id: string }) => row.id);
+
+it('lists Learn links and leaves out parent portal links', async () => {
+  setup({
+    tulearn_parent_student_links: [
+      { id: 'learn', learn_access: true, ws_id: 'workspace-a' },
+      { id: 'portal', learn_access: false, ws_id: 'workspace-a' },
+    ],
+  });
+  const response = await list();
+  expect(response.status).toBe(200);
+  expect(await listedIds(response)).toEqual(['learn']);
+});
+
+it('lists every link while the database has no learn_access column', async () => {
+  setup(
+    { tulearn_parent_student_links: [{ id: 'learn', ws_id: 'workspace-a' }] },
+    { missing: { tulearn_parent_student_links: ['learn_access'] } }
+  );
+  const response = await list();
+  expect(response.status).toBe(200);
+  expect(await listedIds(response)).toEqual(['learn']);
+});
+
+it('does not list links without the filter after any other error', async () => {
+  const query: Record<string, unknown> = {};
+  const failed = { data: null, error: { code: '42501', message: 'denied' } };
+  query.select = () => query;
+  query.eq = () => query;
+  query.order = vi.fn(async () => failed);
+  state.admin = { from: () => query };
+  expect((await list()).status).toBe(500);
+  expect(query.order).toHaveBeenCalledTimes(1);
 });

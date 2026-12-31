@@ -4,6 +4,7 @@ import type { Tables } from '@tuturuuu/types/supabase';
 export type ParentLinkRow = Tables<'tulearn_parent_student_links'>;
 
 export const PG_UNIQUE_VIOLATION = '23505';
+export const PG_UNDEFINED_COLUMN = '42703';
 
 interface ParentLinkKey {
   parentUserId: string;

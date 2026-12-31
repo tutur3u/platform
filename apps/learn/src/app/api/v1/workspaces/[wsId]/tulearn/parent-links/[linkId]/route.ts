@@ -117,20 +117,20 @@ export const PATCH = withSessionAuth<Params>(
         return NextResponse.json({ link: revoked });
       }
 
+      // A parent portal link is read and invited again only in Contacts.
+      if (current.learn_access === false) {
+        return NextResponse.json(
+          { message: 'Parent portal links are managed in Contacts' },
+          { status: 409 }
+        );
+      }
+
       // Re-consent: an admin can reopen a revoked link but only the parent can
       // make it active again. Pending/active links are left untouched. The
       // accepted_at/revoked_at history is kept so a replayed invite token can
       // still tell its acceptance was already carried out.
       if (current.status !== 'revoked') {
         return NextResponse.json({ link: current });
-      }
-
-      // A parent portal link comes back only through a new invite in Contacts.
-      if (current.learn_access === false) {
-        return NextResponse.json(
-          { message: 'Parent portal links are managed in Contacts' },
-          { status: 409 }
-        );
       }
 
       const { active, pending } = await findOpenParentLinks(sbAdmin, {

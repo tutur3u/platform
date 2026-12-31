@@ -20,13 +20,19 @@ drop index public.tulearn_parent_student_links_active_key;
 create unique index tulearn_parent_student_links_active_key
   on public.tulearn_parent_student_links (ws_id, parent_user_id, student_workspace_user_id, learn_access)
   where status = 'active';
--- A parent reads the invite they accepted, and members with "Manage users" read
--- Learn invites. Staff read parent portal invites only through the portal.
--- Apply after 20261229100012: it sets the rule for links, and if it ran later
--- it would replace this rule for invites.
+-- Parents and students read what names them, and members with "Manage users"
+-- read Learn invites and links. Staff read those of the parent portal only
+-- through the portal. Apply after 20261229100012: if it ran later, it would
+-- replace both rules.
 alter policy "Users can view own Tulearn invites" on public.tulearn_parent_invites
   using (
     (select auth.uid()) = parent_user_id
+    or (learn_access and public.has_workspace_permission(ws_id, (select auth.uid()), 'manage_users'))
+  );
+alter policy "Parents and linked students can view Tulearn links" on public.tulearn_parent_student_links
+  using (
+    (select auth.uid()) = parent_user_id
+    or (select auth.uid()) = student_platform_user_id
     or (learn_access and public.has_workspace_permission(ws_id, (select auth.uid()), 'manage_users'))
   );
 

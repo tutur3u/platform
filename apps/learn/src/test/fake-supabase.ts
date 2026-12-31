@@ -10,6 +10,8 @@ interface FakeOptions {
   /** Column defaults applied on insert, like the table definitions. */
   defaults?: Record<string, Row>;
   authUsers?: Record<string, FakeAuthUser>;
+  /** Columns a table does not have: filtering on one fails like Postgres (42703). */
+  missing?: Record<string, string[]>;
   /** Reject rows that would break a unique index, like Postgres (23505). */
   unique?: Record<string, (others: Row[], candidate: Row) => boolean>;
 }
@@ -21,7 +23,7 @@ interface FakeOptions {
  */
 export function createFakeSupabase(
   tables: Record<string, Row[]>,
-  { authUsers = {}, defaults = {}, unique = {} }: FakeOptions = {}
+  { authUsers = {}, defaults = {}, missing = {}, unique = {} }: FakeOptions = {}
 ) {
   let sequence = 0;
   const tableRows = (table: string) => {
@@ -37,6 +39,7 @@ export function createFakeSupabase(
     let values: Row = {};
     let order: { ascending: boolean; column: string } | null = null;
     let columns: string[] | null = null;
+    let unknownColumn = false;
 
     const project = (row: Row) =>
       columns
@@ -44,6 +47,9 @@ export function createFakeSupabase(
         : row;
 
     const run = () => {
+      if (unknownColumn) {
+        return { data: null, error: { code: '42703', message: 'no column' } };
+      }
       const matching = rows.filter((row) => filters.every((f) => f(row)));
 
       if (op === 'insert') {
@@ -99,6 +105,7 @@ export function createFakeSupabase(
 
     const query: Record<string, unknown> = {
       eq: (column: string, value: unknown) => {
+        if (missing[table]?.includes(column)) unknownColumn = true;
         filters.push((row) => row[column] === value);
         return query;
       },
