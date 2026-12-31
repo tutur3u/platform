@@ -8,7 +8,10 @@ const deps = vi.hoisted(() => ({
   rpc: vi.fn(),
   send: vi.fn(),
 }));
-const gate = vi.hoisted(() => ({ CONTACTS_EDUCATION_EXTRAS: true }));
+const gate = vi.hoisted(() => ({
+  CONTACTS_EDUCATION_EXTRAS: false,
+  CONTACTS_PARENT_ACCOUNTS: true,
+}));
 vi.mock('@tuturuuu/users-core/lib/education-extras', () => gate);
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getPermissions: deps.getPermissions,
@@ -59,19 +62,20 @@ const refuse = (message: string, code: string) =>
 describe('parent accounts of a workspace', () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    gate.CONTACTS_EDUCATION_EXTRAS = true;
+    gate.CONTACTS_PARENT_ACCOUNTS = true;
     allow('manage_users', 'view_users_private_info', 'view_invoices');
     deps.rpc.mockResolvedValue({ data: guardianId, error: null });
     deps.send.mockResolvedValue(true);
   });
 
-  it('is for managers only, and only while the extras are on', async () => {
+  it('is for managers only, and only while the accounts are on', async () => {
     allow('send_user_group_post_emails', 'view_user_groups_reports');
     expect((await call()).status).toBeGreaterThanOrEqual(403);
     expect((await call(invite)).status).toBeGreaterThanOrEqual(403);
     allow('manage_users', 'view_users_private_info', 'view_invoices');
-    gate.CONTACTS_EDUCATION_EXTRAS = false;
+    gate.CONTACTS_PARENT_ACCOUNTS = false;
     expect((await call()).status).toBe(404);
+    expect((await call(invite)).status).toBe(404);
     expect(deps.rpc).not.toHaveBeenCalled();
     expect(deps.send).not.toHaveBeenCalled();
   });

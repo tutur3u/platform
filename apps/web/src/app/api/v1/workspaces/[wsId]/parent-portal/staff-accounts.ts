@@ -1,5 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { CONTACTS_EDUCATION_EXTRAS } from '@tuturuuu/users-core/lib/education-extras';
+import {
+  CONTACTS_EDUCATION_EXTRAS,
+  CONTACTS_PARENT_ACCOUNTS,
+} from '@tuturuuu/users-core/lib/education-extras';
 import { z } from 'zod';
 import { staffPortalAccess } from './staff-access';
 import { sendParentInvite } from './staff-accounts-email';
@@ -118,7 +121,9 @@ export async function handleStaffAccounts(
   rpcFactory: () => Promise<StaffRpc> = defaultRpc,
   send: typeof sendParentInvite = sendParentInvite
 ) {
-  if (!CONTACTS_EDUCATION_EXTRAS) return reply({ error: 'not_found' }, 404);
+  if (!CONTACTS_EDUCATION_EXTRAS && !CONTACTS_PARENT_ACCOUNTS) {
+    return reply({ error: 'not_found' }, 404);
+  }
   const access = await staffPortalAccess(request, user, rawWsId);
   if (!access) return reply({ error: 'not_found' }, 404);
   if (!access.manager) return reply({ error: 'forbidden' }, 403);
