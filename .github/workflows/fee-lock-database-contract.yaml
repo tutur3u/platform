@@ -7,6 +7,8 @@ on:
       - 'apps/database/supabase/seed.sql'
       - 'apps/database/supabase/tests/fee-lock-*.sql'
       - 'apps/database/supabase/tests/vision-boards.sql'
+      - 'apps/database/rollbacks/*_vision_boards.rollback.sql'
+      - 'apps/database/scripts/vision-boards-way-back.mjs'
       - 'apps/database/scripts/verify-fee-lock-database-contract.mjs'
       - 'apps/database/scripts/run-supabase*.js'
       - '.github/actions/cache-supabase-images/**'

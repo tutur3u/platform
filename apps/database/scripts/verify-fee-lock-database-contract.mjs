@@ -11,6 +11,7 @@ import {
   runIsolatedLifecycle,
   stageDisposableProject,
 } from './run-supabase-isolated.js';
+import { rehearseWayBack } from './vision-boards-way-back.mjs';
 
 const repositoryRoot = process.cwd();
 const headSha = execFileSync('git', ['rev-parse', 'HEAD'], {
@@ -127,6 +128,7 @@ const runner = async (command, args, cwd) => {
       )
         return { code: 1 };
     }
+    if (fixtures.includes('vision-boards.sql')) rehearseWayBack(container);
     return { code: 0 };
   }
   return runCommand(
