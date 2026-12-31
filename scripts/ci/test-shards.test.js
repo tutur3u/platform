@@ -216,31 +216,16 @@ test('largest suites start in separate shards and invalid or empty shards fail',
 
 test('all matrix failures propagate through stable required check names', () => {
   for (const [file, gate, workers, expectedName] of [
-    ['mobile.yaml', 'build', 'tests', 'build'],
     ['turbo-unit-tests.yaml', 'build', 'test-shards', 'Unit Tests (24)'],
   ]) {
     const workflow = readWorkflow(file);
     const job = workflow.jobs[gate];
     assert.equal(job.name, expectedName);
     assert.ok(job.needs.includes(workers));
-    assert.match(
-      job.if,
-      file === 'mobile.yaml' ? /always\(\)/ : /!cancelled\(\)/
-    );
+    assert.match(job.if, /!cancelled\(\)/);
     assert.equal(workflow.jobs[workers].strategy['fail-fast'], false);
     const shards = workflow.jobs[workers].strategy.matrix.shard;
-    if (file === 'mobile.yaml') {
-      assert.ok(Array.isArray(shards) && shards.length > 0);
-      assert.deepEqual(
-        shards,
-        shards.map((_, index) => index)
-      );
-    } else {
-      assert.equal(
-        shards,
-        '${{ fromJSON(needs.changes.outputs.test_shards) }}'
-      );
-    }
+    assert.equal(shards, '${{ fromJSON(needs.changes.outputs.test_shards) }}');
     const check = job.steps.find(
       (step) =>
         step.env?.TEST_RESULT && !step.name.startsWith('Documentation-only')
@@ -255,21 +240,14 @@ test('all matrix failures propagate through stable required check names', () => 
       CODE: 'true',
       RUST_QUALIFICATION_REQUIRED: 'false',
       TEST_RESULT: 'success',
-      QUALITY_RESULT: 'success',
-      REALTIME_RESULT: 'success',
       ROOT_SCRIPT_RESULT: 'success',
       DUPLICATE_RESULT: 'skipped',
       DUPLICATE_RUN_CHECKS: '',
     };
     const required = [
       'TEST_RESULT',
-      ...(file === 'mobile.yaml' ? ['QUALITY_RESULT', 'REALTIME_RESULT'] : []),
       ...(file === 'turbo-unit-tests.yaml' ? ['ROOT_SCRIPT_RESULT'] : []),
     ];
-    if (file === 'mobile.yaml') {
-      assert.ok(job.needs.includes('realtime-parity'));
-      assert.match(check.env.REALTIME_RESULT, /needs\.realtime-parity\.result/);
-    }
     if (file === 'turbo-unit-tests.yaml') {
       assert.ok(job.needs.includes('root-script-tests'));
       assert.match(

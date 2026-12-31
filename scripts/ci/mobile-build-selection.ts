@@ -27,3 +27,19 @@ export function getMobileBuildDecision({
     shouldRun: matchedPaths.length > 0,
   };
 }
+
+// What the comparison of the shared channel protocol reads or installs.
+const REALTIME_PATHS =
+  /^(?:(?:apps\/meet-realtime|packages\/realtime|patches|\.github\/actions\/setup-bun-with-retry)\/|(?:bun\.lock|package\.json|bunfig\.toml|\.npmrc|scripts\/ci\/(?:mobile-build-selection\.ts|(?:setup-bun|run)-with-backoff\.sh)|\.github\/workflows\/mobile\.yaml)$)/;
+
+// An absent key keeps the job, so unknown changes still run the comparison.
+export function getMobileAffectedJobs(
+  changedFiles?: string[] | null
+): Record<string, boolean> {
+  if (!changedFiles?.length) return {};
+  return {
+    realtime: changedFiles.some((file) =>
+      REALTIME_PATHS.test(file.replace(/\\/g, '/').replace(/^\.\//, ''))
+    ),
+  };
+}

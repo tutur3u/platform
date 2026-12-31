@@ -48,7 +48,7 @@ const heavy = {
   'mail-cloudflare.yaml': ['native-profiles'],
   'mail-profile-runtime-contract.yaml': ['runtime'],
   'meet-cloudflare.yaml': ['validate', 'restored-artifact'],
-  'mobile.yaml': ['tests', 'realtime-parity', 'build'],
+  'mobile.yaml': ['tests', 'realtime-parity'],
   'parley-cloudflare.yaml': ['native', 'mounted-artifact'],
   'periodic-report-delivery-contract.yaml': ['contract'],
   'playground-runtime-acceptance.yaml': ['acceptance'],
@@ -194,7 +194,6 @@ for (const [file, jobs] of Object.entries(heavy)) {
 
 test('drafts retain light PR checks and every security job', () => {
   for (const [file, ids] of Object.entries({
-    'mobile.yaml': ['quality', 'semantic-pull-request'],
     'discord-python-ci.yml': ['lint', 'type-check', 'security'],
     'i18n-validation.yaml': ['validate'],
     'docs-seo-check.yaml': ['validate'],
@@ -248,23 +247,6 @@ test('conversion to draft replaces superseded security runs with admitted securi
       `${file}: replacement security run`
     );
   }
-});
-
-test('mobile aggregate retains quality and parity and requires applicable tests', () => {
-  const job = workflows['mobile.yaml'].jobs.build;
-  assert.deepEqual(job.needs, [
-    'check-ci',
-    'quality',
-    'tests',
-    'realtime-parity',
-  ]);
-  const guard = job.steps.find(
-    (step) => step.name === 'Require every mobile check'
-  );
-  assert.match(guard.run, /test "\$QUALITY_RESULT" = success/);
-  assert.match(guard.run, /test "\$REALTIME_RESULT" = success/);
-  assert.match(guard.run, /test "\$TEST_RESULT" = success/);
-  assert.doesNotMatch(guard.run, /skipped|TEST_REQUIRED/);
 });
 
 test('nightly, release and manual Apple/Windows checks retain platform builds', () => {

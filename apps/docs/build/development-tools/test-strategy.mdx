@@ -43,7 +43,7 @@ that must be computed) rather than onto text.
 | Lane | Workflow | Role |
 | --- | --- | --- |
 | Unit and script tests | `turbo-unit-tests.yaml` (`Test`) | Required. Pure logic, security boundaries, contracts. |
-| Mobile | `mobile.yaml` | Required. Flutter analysis, then Flutter tests in shards. |
+| Mobile | `mobile.yaml` | One runner type-checks the React Native app and runs all its tests when the app or its inputs change. The comparison with the Cloudflare Worker runs only when the realtime code or its install inputs change. |
 | Web E2E | `e2e-framework-report-only.yaml` | Report-only. Deterministic replay with `--strict-cache` and zero model calls. |
 | Type, lint, security, database | `type-check.yaml`, `oxc-check.yaml`, `security-checks.yaml`, database contracts | Required and unchanged. |
 
