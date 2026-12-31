@@ -9,6 +9,7 @@ import { Input } from '@tuturuuu/ui/input';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { CONTACTS_EDUCATION_EXTRAS } from '@/lib/education-extras';
 import { AccountDialog } from './account-dialog';
 import {
   ACCOUNT_GRID,
@@ -47,6 +48,8 @@ export function Accounts({ wsId }: { wsId: string }) {
   const classes = useQuery({
     queryKey: ['parent-portal', wsId, 'class-names'],
     queryFn: () => listPortalClasses(wsId),
+    // The class list belongs to publishing by class.
+    enabled: CONTACTS_EDUCATION_EXTRAS,
   });
   const set = (change: Partial<AccountFilters>) => {
     setFilters({ ...filters, ...change });
@@ -93,16 +96,18 @@ export function Accounts({ wsId }: { wsId: string }) {
           type="search"
           value={filters.search}
         />
-        <Choice
-          any={t('by_class.all_classes')}
-          label={t('by_class.class')}
-          onChange={(classId) => set({ classId })}
-          options={(classes.data?.classes ?? []).map(({ id, name }) => [
-            id,
-            name,
-          ])}
-          value={filters.classId}
-        />
+        {CONTACTS_EDUCATION_EXTRAS && (
+          <Choice
+            any={t('by_class.all_classes')}
+            label={t('by_class.class')}
+            onChange={(classId) => set({ classId })}
+            options={(classes.data?.classes ?? []).map(({ id, name }) => [
+              id,
+              name,
+            ])}
+            value={filters.classId}
+          />
+        )}
         {filtered && (
           <Button onClick={() => set(NO_FILTERS)} size="sm" variant="ghost">
             {t('by_class.clear_filters')}

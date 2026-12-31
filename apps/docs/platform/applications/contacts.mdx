@@ -62,6 +62,13 @@ content shown. With the switch off, editing a post or a student result preserves
 its approval and queued emails. With it on, Contacts warns before edits that
 require another review and cancel affected queued emails.
 
+`CONTACTS_PARENT_ACCOUNTS` in the same file defaults to true and opens only
+[Parent accounts](#parent-accounts): the page beside **Families** and its server
+route. Everything else above keeps following `CONTACTS_EDUCATION_EXTRAS`.
+Release Learn, Teach and the website with parent portal invites before Contacts
+shows the page. After the first invite, do not return any of them to a release
+without that handling; hide the page instead.
+
 An approved report can be shared whether or not it was emailed, with the switch
 on or off. An unapproved report cannot be shared.
 
@@ -121,7 +128,7 @@ Tuturuuu account; the center decides only what that account sees here and never
 closes or changes the account itself.
 
 - **Scope:** managers of enabled partner workspaces, behind
-  `CONTACTS_EDUCATION_EXTRAS`. Staff who only send reports do not see parents'
+  `CONTACTS_PARENT_ACCOUNTS`. Staff who only send reports do not see parents'
   emails.
 - **Who is listed:** current students in a class, and any student with a parent.
   Students without a login can have parents, because the link names the contact.
