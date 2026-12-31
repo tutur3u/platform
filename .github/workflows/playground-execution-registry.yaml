@@ -85,7 +85,7 @@ jobs:
         with:
           node-version: 24
       - name: Install the lockfile-pinned cf CLI
-        run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+        run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts
       - name: Push the image with bounded retries
         working-directory: apps/playground-execution
         env:
