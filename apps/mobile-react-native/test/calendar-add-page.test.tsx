@@ -100,7 +100,7 @@ test('an event is added after its account and its readers were shown', async () 
   });
 });
 
-test.each([
+test.each<[string, { calendars?: null; adding?: boolean }]>([
   ['the server does not offer it', { calendars: null }],
   ['it is switched off', { adding: false }],
 ])('adding is not offered while %s', async (_name, options) => {

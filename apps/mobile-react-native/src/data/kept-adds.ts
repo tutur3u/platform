@@ -166,7 +166,7 @@ export class KeptAdds {
       await this.clear();
       return null;
     }
-    const adds: JsonRecord = {};
+    const adds: Record<string, unknown> = {};
     let changed = false;
     for (const [workspaceId, add] of Object.entries(value.adds)) {
       const known = addOf(add, workspaceId);
