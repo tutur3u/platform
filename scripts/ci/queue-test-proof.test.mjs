@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { queueTest, testEvidence } from './queue-test-proof.mjs';
+import workflows from './workflow-yaml-test-helper.js';
 import {
   mainFixture,
   QUEUE_RUN,
@@ -22,6 +23,54 @@ test('a passed queue run of the same commit is proof', () => {
   const proof = queueTest(sha, read(queue));
   assert.equal(proof.run.id, QUEUE_RUN);
   assert.deepEqual(proof.payload.jobs, queue.jobs);
+});
+
+test('the required names match the jobs and steps of the Test workflow', () => {
+  const { jobs } = workflows.readWorkflow('turbo-unit-tests.yaml');
+  const machines = Number(
+    jobs.changes.steps.find(({ id }) => id === 'machines').env.MACHINES
+  );
+  const units = Array.from({ length: machines }, (_, index) => index);
+  const roots = jobs['root-script-shards'].strategy.matrix.shard;
+  const [verdict] = jobs['queue-verdict'].strategy.matrix.test;
+  // GitHub adds the matrix value to a name that does not contain it.
+  const named = (id, suffix = '') => ({
+    name: jobs[id].name.replace('${{ matrix.test }}', verdict) + suffix,
+    steps: jobs[id].steps
+      .filter((step) => step.name)
+      .map(({ name }) => ({
+        name,
+        status: 'completed',
+        conclusion: 'success',
+      })),
+    status: 'completed',
+    conclusion: 'success',
+    run_id: QUEUE_RUN,
+    run_attempt: 1,
+    head_sha: sha,
+  });
+  const shards = [
+    ...units.map((index) => named('test-shards-pr', ` (${index})`)),
+    ...roots.map((index) => named('root-script-shards', ` (${index})`)),
+  ];
+  const summaries = [
+    'queue-verdict',
+    'build',
+    'root-script-tests',
+    'coverage-result',
+  ].map((id) => named(id));
+  const queue = queueFixture(sha);
+  queue.jobs = [...summaries, ...shards];
+  assert.equal(queueTest(sha, read(queue))?.run.id, QUEUE_RUN);
+  // Every job counts, so an added shard must be required as well.
+  for (const missing of queue.jobs) {
+    const jobsLeft = queue.jobs.filter((job) => job !== missing);
+    assert.equal(
+      queueTest(sha, read({ ...queue, jobs: jobsLeft })),
+      undefined,
+      missing.name
+    );
+  }
 });
 
 const drop = (queue, name) =>
