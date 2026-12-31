@@ -7,6 +7,8 @@ const NEXT_INTL_PLUGIN = /from\s+['"]next-intl\/plugin['"]/u;
 const ROOT_PARAMS_IMPORT =
   /['"](?:@tuturuuu\/start-bridge\/)?next\/root-params['"]/u;
 const PAUSED_APPS = new Set(['tanstack-web']);
+// Internal apps with one fixed language have no locale routing to validate.
+const ENGLISH_ONLY_APPS = new Set(['apps/playground']);
 
 function read(filePath) {
   return fs.readFileSync(filePath, 'utf8');
@@ -81,6 +83,22 @@ function validateNextIntlApp({ appDir, name }) {
 
   if (!fs.existsSync(requestPath)) {
     errors.push(`${name}: missing src/i18n/request.ts`);
+    return errors;
+  }
+  if (ENGLISH_ONLY_APPS.has(name)) {
+    if (hasLocaleRoot || fs.existsSync(routingPath)) {
+      errors.push(`${name}: English-only app must not define locale routing`);
+    }
+    const request = read(requestPath);
+    if (
+      !request.includes('getRequestConfig') ||
+      !request.includes('messages:') ||
+      !request.includes("locale: 'en'")
+    ) {
+      errors.push(
+        `${name}: English-only request config must return locale 'en' and messages`
+      );
+    }
     return errors;
   }
   if (!fs.existsSync(routingPath)) {

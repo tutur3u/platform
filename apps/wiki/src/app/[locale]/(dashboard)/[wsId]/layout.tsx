@@ -11,8 +11,8 @@ import {
   getSidebarCollapsedState,
   parseSidebarBehavior,
 } from '@tuturuuu/satellite/workspace-layout-helpers';
-import { cookies } from 'next/headers';
-import { connection } from 'next/server';
+import { cookies } from '@tuturuuu/start-bridge/next/headers';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import { type ReactNode, Suspense } from 'react';
 import { TTR_URL } from '@/constants/common';
 import { isPersonalWorkspaceSlug } from '@/lib/entry';

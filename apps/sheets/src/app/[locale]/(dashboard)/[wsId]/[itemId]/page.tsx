@@ -8,8 +8,8 @@ import {
 import { OfficeUnsupportedContent } from '@tuturuuu/ui/office/workspace/office-editor-notices';
 import { OfficeItemHeader } from '@tuturuuu/ui/office/workspace/office-item-header';
 import { SheetsItemEditor } from '@tuturuuu/ui/office/workspace/sheets-item-editor';
-import type { Metadata } from 'next';
-import { connection } from 'next/server';
+import type { Metadata } from '@tuturuuu/start-bridge/next';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import { getTranslations } from 'next-intl/server';
 import { loadSheetsItem } from '../_lib/context';
 import { sheetsHref } from '../_lib/routes';

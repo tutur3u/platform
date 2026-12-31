@@ -57,12 +57,10 @@ export const NEXT_DEFAULT_BUILD_ALLOWLIST = [
 export const DIRECT_NEXT_IMPORT_ALLOWLIST = [
   'admin',
   'ai',
-  'apps',
   'calendar',
   'chat',
   'cms',
   'contacts',
-  'docs-app',
   'drive',
   'external',
   'finance',
@@ -80,15 +78,12 @@ export const DIRECT_NEXT_IMPORT_ALLOWLIST = [
   'parley',
   'pay',
   'playground',
-  'sheets',
-  'slides',
   'tasks',
   'teach',
   'tools',
   'track',
   'web',
   'whiteboards',
-  'wiki',
   'workspace',
 ];
 
