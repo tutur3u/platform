@@ -46,6 +46,12 @@ export interface AuthService {
    */
   accessToken(): Promise<string | null>;
   /**
+   * Call this before anything that a sign-in waits for, such as the security
+   * check. It ends a stored session that is not open, so the renewal of that
+   * session cannot open its account in the meantime.
+   */
+  beginSignIn(): void;
+  /**
    * `captchaToken` is a single-use security check token. Each attempt needs a
    * fresh one; tokens are never cached or reused.
    */
@@ -143,13 +149,15 @@ export class TuturuuuAuthService implements AuthService {
     });
     await this.session.start();
     if (!this.stillPending()) return;
+    const { attempt } = this;
     try {
       await this.session.freshAccessToken(STARTUP_REFRESH_MS);
     } catch (error) {
       if (error instanceof OfflineError) return;
       throw error;
     }
-    if (this.stillPending()) this.discard();
+    // A sign-in or sign-out in the meantime has dealt with this session.
+    if (attempt === this.attempt && this.stillPending()) this.discard();
   }
 
   /** Revoking can wait on the network; the screen does not. */
@@ -179,7 +187,7 @@ export class TuturuuuAuthService implements AuthService {
     password: string,
     captchaToken?: string | null
   ): Promise<AuthResult> {
-    const attempt = this.begin();
+    const attempt = this.beginSignIn();
     const { response, result } = await this.post(
       PASSWORD_LOGIN_PATH,
       {
@@ -197,7 +205,7 @@ export class TuturuuuAuthService implements AuthService {
   async providerLogin(provider: Provider): Promise<AuthResult> {
     // The provider's sheet is already open, or its answer is being checked.
     if (this.providerRunning) return cancelled;
-    const attempt = this.begin();
+    const attempt = this.beginSignIn();
     this.providerRunning = true;
     try {
       const result = await this.runProviderLogin(provider, attempt);
@@ -212,7 +220,6 @@ export class TuturuuuAuthService implements AuthService {
     // Once the session is complete there is nothing left to stop.
     if (!this.providerRunning || this.currentUser) return;
     this.begin();
-    this.signingIn = false;
     // The session may just have opened and wait for its second step.
     if (this.stillPending()) void this.session.signOut().catch(() => undefined);
   }
@@ -221,7 +228,19 @@ export class TuturuuuAuthService implements AuthService {
   private begin(): number {
     if (this.providerRunning) this.options.identity.cancel();
     this.providerRunning = false;
+    this.signingIn = false;
     return ++this.attempt;
+  }
+
+  /**
+   * A stored session that is not open, because it expired or lacks its second
+   * step, ends now: its renewal must not open that account during the sign-in
+   * or after a failed one. `hydrate` waits for this.
+   */
+  beginSignIn(): number {
+    const attempt = this.begin();
+    if (this.stillPending()) void this.session.signOut().catch(() => undefined);
+    return attempt;
   }
 
   private async runProviderLogin(
@@ -338,30 +357,40 @@ export class TuturuuuAuthService implements AuthService {
   }
 
   async verifySecondFactor(code: string): Promise<AuthResult> {
-    const result = await this.completeSecondFactor(code);
-    if (result.status === 'ok') this.signingIn = false;
+    const { attempt } = this;
+    const wanted = () => attempt === this.attempt;
+    const result = await this.completeSecondFactor(code, wanted);
+    if (!wanted()) return cancelled;
+    this.signingIn = this.stillPending();
     return result;
   }
 
-  private async completeSecondFactor(code: string): Promise<AuthResult> {
+  /** After every wait, the open session can be that of another account. */
+  private async completeSecondFactor(
+    code: string,
+    wanted: () => boolean
+  ): Promise<AuthResult> {
     const session = this.session.currentSession;
     if (!session) return failed('sessionLost');
     if (!this.session.needsSecondFactor(session)) return ok;
     const factors = await this.verifiedFactors();
+    if (!wanted()) return cancelled;
     if (!factors) return failed('offline');
     if (factors.length === 0) {
-      await this.signOut();
+      await this.endSession();
       return failed('mfaRequired');
     }
-    const attempt = await this.tryFactors(factors, code);
+    const attempt = await this.tryFactors(factors, code, wanted);
+    if (!wanted()) return cancelled;
     if (attempt.status !== 'ok') return attempt;
     if (this.stillPending()) {
       // Read the account's required-MFA policy fresh before deciding.
       await this.session.refresh();
+      if (!wanted()) return cancelled;
     }
     if (!this.session.currentSession) return failed('sessionLost');
     if (this.stillPending()) {
-      await this.signOut();
+      await this.endSession();
       return failed('mfaRequired');
     }
     return ok;
@@ -372,11 +401,16 @@ export class TuturuuuAuthService implements AuthService {
     return session !== null && this.session.needsSecondFactor(session);
   }
 
-  private async tryFactors(factors: string[], code: string) {
+  private async tryFactors(
+    factors: string[],
+    code: string,
+    wanted: () => boolean
+  ): Promise<AuthResult> {
     for (const factor of factors) {
+      if (!wanted()) return cancelled;
       try {
         // A fresh challenge for every attempt; challenge IDs are not reused.
-        await this.session.challengeAndVerify(factor, code);
+        await this.session.challengeAndVerify(factor, code, wanted);
         return ok;
       } catch (error) {
         const mapped = authFailure(error, 'mfaInvalidCode');
@@ -394,7 +428,10 @@ export class TuturuuuAuthService implements AuthService {
 
   signOut(): Promise<boolean> {
     this.begin();
-    this.signingIn = false;
+    return this.endSession();
+  }
+
+  private endSession(): Promise<boolean> {
     // Not waited for: the session ends even when the library does not answer.
     void this.options.identity.signOut().catch(() => undefined);
     return this.session.signOut();

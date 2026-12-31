@@ -16,6 +16,19 @@ export function offerState(answer) {
   return null;
 }
 
+// Tab loops between the two controls. A different opening focus is recorded
+// before any input. Never send a second Tab unless the first reached Look again.
+export function reachDownload(opening, tab, finding) {
+  const link = 'Open its download page';
+  const look = 'Look again';
+  if (!opening) return false;
+  if (opening !== look) finding(opening);
+  if (opening === link) return true;
+  const next = tab(opening);
+  if (opening !== look && next === look) return tab(look) === link;
+  return next === link;
+}
+
 /** The addresses that `lsof -Fn` names. */
 export const listenersIn = (text) =>
   text

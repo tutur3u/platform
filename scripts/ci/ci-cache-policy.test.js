@@ -405,44 +405,15 @@ test('id-first checkout steps isolate shell commands from action inputs', () => 
 });
 
 test('cacheable JavaScript workflow commands use the remote-cache wrapper', () => {
-  const stableStep = `      - name: Test the app and its pages and package them unsigned
-        working-directory: \${{ runner.temp }}/stable/apps/desktop/app
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: |
-          set -euo pipefail
-          test "$(bun --version)" = 1.5.0
-          test "$(node -p "require('./package.json').devDependencies.electron")" = 45.8.2
-          bun install --frozen-lockfile --ignore-scripts
-          (cd pages && bun install --frozen-lockfile --ignore-scripts && bun run verify)
-          bun run verify
-          node "$GITHUB_WORKSPACE/tools/scripts/desktop-stable/news.mjs" "$RUNNER_TEMP/stable"
-          bun run build
-          bun run build:pages
-          node "$GITHUB_WORKSPACE/tools/scripts/desktop-stable/licences.mjs"
-          node_modules/.bin/electron-builder --config packaging/electron-builder.json --mac dir --arm64 --publish never -c.electronDist="$RUNNER_TEMP/electron-dist"
-`;
-  // Built outside the workspace, from a commit that may not reach a shared cache.
-  const devStep = `      - name: Build the app and its pages and package them unsigned
-        working-directory: \${{ runner.temp }}/dev/apps/desktop/app
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: |
-          set -euo pipefail
-          test "$(bun --version)" = 1.5.0
-          test "$(node -p "require('./package.json').devDependencies.electron")" = 45.8.2
-          bun install --frozen-lockfile --ignore-scripts
-          bun run build
-          bun run build:pages
-          node_modules/.bin/electron-builder --config packaging/electron-builder.json --mac dir --arm64 --publish never -c.electronDist="$RUNNER_TEMP/electron-dist"
-`;
+  const builds = require('./fixtures/desktop-build-steps.json');
   let matches = 0;
   for (const workflowName of listWorkflowFiles()) {
     for (const step of readStepBlocks(readWorkflow(workflowName))) {
       if (
         (workflowName === 'desktop-stable-one-off.yaml' &&
-          step === stableStep) ||
-        (workflowName === 'desktop-dev-sign.yaml' && step === devStep)
+          step === builds.stable.join('\n')) ||
+        (workflowName === 'desktop-dev-sign.yaml' &&
+          step === builds.dev.join('\n'))
       ) {
         matches++;
         continue;
@@ -716,4 +687,10 @@ test('every uploaded artifact declares retention and missing-file behavior', () 
       );
     }
   }
+});
+
+test('Stable repeats use existing candidates without a build or a shared cache', () => {
+  const repeat = readWorkflow('desktop-stable-recheck.yaml');
+  assert.doesNotMatch(repeat, /actions\/cache|\bbun\b|\bTURBO_/u);
+  assert.equal(repeat.match(/package-manager-cache: false/gu)?.length, 6);
 });

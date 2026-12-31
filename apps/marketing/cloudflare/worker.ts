@@ -19,6 +19,8 @@ import { publicAssets } from '../src/start-bridge/public-assets.bridge.gen';
 export interface MarketingEnvironment {
   ASSETS: AssetsBinding;
   INTERNAL_WEB_API_ORIGIN?: string;
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?: string;
+  NEXT_PUBLIC_SUPABASE_URL?: string;
   TUTURUUU_NOINDEX?: string;
 }
 

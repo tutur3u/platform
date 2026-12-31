@@ -44,6 +44,7 @@ import {
   updateProviderEvent,
 } from '@/lib/calendar/provider-writes';
 import { providerReadonlyEventResponse } from '@/lib/calendar/recurrence/provider/readonly';
+import { readShownEvent } from '@/lib/calendar/shown-event';
 import {
   type ResolvedCalendarSource,
   resolveCalendarSource,
@@ -68,19 +69,8 @@ export async function GET(request: Request, { params }: Params) {
   const { sbAdmin, wsId, userId } = access;
 
   try {
-    const { data: event, error } = await sbAdmin
-      .from('workspace_calendar_events')
-      .select('*')
-      .eq('id', eventId)
-      .eq('ws_id', wsId)
-      .single();
-
-    if (error) {
-      if (error.code === 'PGRST116') {
-        return NextResponse.json({}, { status: 404 });
-      }
-      throw error;
-    }
+    const event = await readShownEvent(sbAdmin, { eventId, wsId });
+    if (!event) return NextResponse.json({}, { status: 404 });
 
     // Decrypt if encrypted
     const decryptedEvent = await decryptEventFromStorage(event, wsId);
@@ -118,13 +108,6 @@ export async function PUT(request: Request, { params }: Params) {
       );
     }
 
-    const readonlyResponse = await providerReadonlyEventResponse({
-      sbAdmin,
-      wsId,
-      userId,
-      eventId,
-    });
-    if (readonlyResponse) return readonlyResponse;
     const body = await request.json();
     const validationResult = updateEventSchema.safeParse(body);
 
@@ -144,25 +127,23 @@ export async function PUT(request: Request, { params }: Params) {
         { status: 400 }
       );
 
+    const existingEvent = await readShownEvent(sbAdmin, { eventId, wsId });
+    if (!existingEvent)
+      return NextResponse.json({ error: 'Event not found' }, { status: 404 });
+
+    const readonlyResponse = await providerReadonlyEventResponse({
+      sbAdmin,
+      wsId,
+      userId,
+      eventId,
+    });
+    if (readonlyResponse) return readonlyResponse;
     const retained = await getCalendarRetainedGeneration(
       request,
       rawWsId,
       eventId
     );
     if (retained?.pending) return unsupportedProviderSaga();
-    const { data: existingEvent, error: existingError } = await sbAdmin
-      .from('workspace_calendar_events')
-      .select('*')
-      .eq('id', eventId)
-      .eq('ws_id', wsId)
-      .single();
-
-    if (existingError) {
-      if (existingError.code === 'PGRST116') {
-        return NextResponse.json({ error: 'Event not found' }, { status: 404 });
-      }
-      throw existingError;
-    }
 
     if (
       (existingEvent.scheduling_metadata as Record<string, unknown> | null)
@@ -560,6 +541,10 @@ export async function DELETE(request: Request, { params }: Params) {
   const { sbAdmin, wsId, userId } = access;
 
   try {
+    const existingEvent = await readShownEvent(sbAdmin, { eventId, wsId });
+    if (!existingEvent)
+      return NextResponse.json({ error: 'Event not found' }, { status: 404 });
+
     const readonlyResponse = await providerReadonlyEventResponse({
       sbAdmin,
       wsId,
@@ -573,19 +558,6 @@ export async function DELETE(request: Request, { params }: Params) {
       eventId
     );
     if (retained?.pending) return unsupportedProviderSaga();
-    const { data: existingEvent, error: existingError } = await sbAdmin
-      .from('workspace_calendar_events')
-      .select('*')
-      .eq('id', eventId)
-      .eq('ws_id', wsId)
-      .single();
-
-    if (existingError) {
-      if (existingError.code === 'PGRST116') {
-        return NextResponse.json({ error: 'Event not found' }, { status: 404 });
-      }
-      throw existingError;
-    }
 
     if (
       (existingEvent.scheduling_metadata as Record<string, unknown> | null)

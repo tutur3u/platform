@@ -1,0 +1,36 @@
+{
+  "stable": [
+    "      - name: Test the app and its pages and package them unsigned",
+    "        working-directory: ${{ runner.temp }}/stable/apps/desktop/app",
+    "        env:",
+    "          CSC_IDENTITY_AUTO_DISCOVERY: 'false'",
+    "        run: |",
+    "          set -euo pipefail",
+    "          test \"$(bun --version)\" = 1.5.0",
+    "          test \"$(node -p \"require('./package.json').devDependencies.electron\")\" = 45.8.2",
+    "          bun install --frozen-lockfile --ignore-scripts",
+    "          (cd pages && bun install --frozen-lockfile --ignore-scripts && bun run verify)",
+    "          bun run verify",
+    "          node \"$GITHUB_WORKSPACE/tools/scripts/desktop-stable/news.mjs\" \"$RUNNER_TEMP/stable\"",
+    "          bun run build",
+    "          bun run build:pages",
+    "          node \"$GITHUB_WORKSPACE/tools/scripts/desktop-stable/licences.mjs\"",
+    "          node_modules/.bin/electron-builder --config packaging/electron-builder.json --mac dir --arm64 --publish never -c.electronDist=\"$RUNNER_TEMP/electron-dist\"",
+    ""
+  ],
+  "dev": [
+    "      - name: Build the app and its pages and package them unsigned",
+    "        working-directory: ${{ runner.temp }}/dev/apps/desktop/app",
+    "        env:",
+    "          CSC_IDENTITY_AUTO_DISCOVERY: 'false'",
+    "        run: |",
+    "          set -euo pipefail",
+    "          test \"$(bun --version)\" = 1.5.0",
+    "          test \"$(node -p \"require('./package.json').devDependencies.electron\")\" = 45.8.2",
+    "          bun install --frozen-lockfile --ignore-scripts",
+    "          bun run build",
+    "          bun run build:pages",
+    "          node_modules/.bin/electron-builder --config packaging/electron-builder.json --mac dir --arm64 --publish never -c.electronDist=\"$RUNNER_TEMP/electron-dist\"",
+    ""
+  ]
+}

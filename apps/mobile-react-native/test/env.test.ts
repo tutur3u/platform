@@ -1,5 +1,5 @@
 // Synthetic addresses only.
-import { missingForRelease, readEnv } from '../src/config/env';
+import { missingForRelease, pictureHosts, readEnv } from '../src/config/env';
 
 const complete = {
   supabaseUrl: 'https://db.example.test',
@@ -15,6 +15,14 @@ test('a complete release has its values and the defaults of the apps', () => {
   expect(env.tasksBaseUrl).toBe('https://tasks.tuturuuu.com');
   expect(env.calendarBaseUrl).toBe('https://calendar.tuturuuu.com');
   expect(missingForRelease(env)).toEqual([]);
+});
+
+test('pictures come from the storage of the server and its public copy', () => {
+  expect(pictureHosts(readEnv(complete, true))).toEqual([
+    'db.example.test',
+    'cdn.tuturuuu.com',
+  ]);
+  expect(pictureHosts(readEnv(undefined, true))).toEqual(['cdn.tuturuuu.com']);
 });
 
 test('a release never falls back to a local service', () => {

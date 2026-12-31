@@ -330,6 +330,66 @@ test('a sealed asset that lands on a lagging machine is re-checked before it fai
   );
 });
 
+// Reads of one asset by the answer it gives before the candidate's.
+const assetReads = async (stale, staleReads, extra = {}) => {
+  let reads = 0;
+  const result = await unit(
+    async (url) => {
+      if (url.endsWith('/api/build-info')) return answer(SHA);
+      if (url.endsWith('.js')) {
+        reads += 1;
+        return reads <= staleReads
+          ? { body: '', ...stale }
+          : { status: 200, build: NEW_STAMP, body: '' };
+      }
+      return {
+        status: 200,
+        build: NEW_STAMP,
+        body: '<script src="/roadmap/assets/index-NEW.js"></script>',
+      };
+    },
+    {
+      sealed: { names: new Set(['index-NEW.js']), paths: new Set() },
+      servingStamp: OLD_STAMP,
+      ...extra,
+    }
+  );
+  return { reads, failures: result.failures };
+};
+
+test('an asset the serving version still answers is re-read for longer', async () => {
+  for (const status of [200, 404])
+    assert.deepEqual(await assetReads({ status, build: OLD_STAMP }, 11), {
+      reads: 12,
+      failures: [],
+    });
+});
+
+test('an asset that never leaves the serving version fails after 12 reads', async () => {
+  assert.deepEqual(
+    await assetReads({ status: 200, build: OLD_STAMP }, Infinity),
+    {
+      reads: 12,
+      failures: [
+        `/roadmap/assets/index-NEW.js: 200 not from the candidate (x-tuturuuu-worker-version: ${OLD_STAMP})`,
+      ],
+    }
+  );
+});
+
+test('any other wrong asset answer still fails after 3 reads', async () => {
+  for (const [stale, extra] of [
+    [{ status: 404, build: NEW_STAMP }, {}],
+    [{ status: 200, build: null }, {}],
+    [{ status: 200, build: 'tuturuuu-roadmap@another-version' }, {}],
+    [{ status: 200, build: OLD_STAMP }, { servingStamp: null }],
+  ]) {
+    const { reads, failures } = await assetReads(stale, Infinity, extra);
+    assert.equal(reads, 3);
+    assert.equal(failures.length, 1);
+  }
+});
+
 test('a sealed asset the candidate really lacks still fails the smoke', async () => {
   const out = sealedOutput();
   const { state, options } = edge();

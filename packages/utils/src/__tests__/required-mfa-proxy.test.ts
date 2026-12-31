@@ -107,6 +107,29 @@ describe('required MFA proxy responses', () => {
     ).toBeNull();
     expect(check).not.toHaveBeenCalled();
   });
+  it.each([undefined, 'GET', 'HEAD', 'PUT', 'POST', 'DELETE'])(
+    'finishes the second step in the app with POST only (%s)',
+    (method) => {
+      const path = '/api/v1/auth/mfa/totp/complete';
+      expect(isAccountAssuranceExemptPath(path, method)).toBe(
+        method === 'POST'
+      );
+      expect(isAccountAssuranceRecoveryPath(path)).toBe(false);
+      for (const other of [
+        `${path}/`,
+        `${path}/anything`,
+        `/${path}`,
+        '/api/v1/auth/mfa/totp/Complete',
+        '/API/v1/auth/mfa/totp/complete',
+        '/api/v1/auth/mfa/totp',
+        '/api/auth/mfa/totp/complete',
+        '/api/auth/mfa/totp/challenge',
+        '/api/auth/mfa/totp/challenge/verify',
+        '/api/auth/mfa/totp/factors',
+      ])
+        expect(isAccountAssuranceExemptPath(other, method)).toBe(false);
+    }
+  );
   it.each([
     '/api/auth/refresh-app-session/anything',
     '/api/v1/auth/cross-app-session/refresh/anything',

@@ -75,7 +75,63 @@ test('two different failures stop the queue for a rolling hour even across a suc
   checkFailureWindow([row, other], at + 3600000);
 });
 
-test('two automatic retries require successive descendants', () => {
+test('a failure after the first write pauses only its app', () => {
+  const live = 'c'.repeat(40);
+  const paused = {
+    ...row,
+    liveSha: live,
+    queued: { sha, lastError: 'ENV_DEPLOY_FAILED' },
+    preWriteFailure: undefined,
+    lastOutcome: {
+      ...row.lastOutcome,
+      reason: 'ENV_DEPLOY_FAILED',
+      driverRunId: '10',
+    },
+  };
+  const own = { ...env, MAIN_FOLLOW_BASE: live };
+  assert.equal(verifyPublisherFailure([paused], own), 'started');
+  for (const field of Object.keys(own))
+    assert.throws(() =>
+      verifyPublisherFailure([paused], { ...own, [field]: 'wrong' })
+    );
+  for (const change of [
+    { inFlight: {} },
+    { held: true },
+    { blockedByEnv: true },
+    { liveDiverged: true },
+    { liveSha: sha },
+    { liveSha: undefined },
+    { lastOutcome: { ...paused.lastOutcome, outcome: 'cancelled' } },
+    { lastOutcome: { ...paused.lastOutcome, reason: 'IN_FLIGHT_TIMEOUT' } },
+  ])
+    assert.throws(() =>
+      verifyPublisherFailure([{ ...paused, ...change }], own)
+    );
+  // A second app within the hour points to a shared fault.
+  assert.throws(
+    () =>
+      verifyPublisherFailure(
+        [paused, { app: 'chat', lastPublisherFailureAt: at }],
+        own
+      ),
+    /Two apps failed/u
+  );
+});
+
+test('the second failure in a row that wrote nothing pauses the app', () => {
+  for (const count of [1, 2, 3]) {
+    const failed = {
+      ...row,
+      preWriteFailure: { ...row.preWriteFailure, count },
+    };
+    assert.equal(
+      verifyPublisherFailure([failed], env),
+      count >= 2 ? 'paused' : 'retried'
+    );
+  }
+});
+
+test('one automatic retry requires a descendant', () => {
   assert.equal(
     retryAllowed(row, sha, () => sha),
     false
@@ -91,7 +147,7 @@ test('two automatic retries require successive descendants', () => {
     };
     assert.equal(
       retryAllowed(state, next, () => sha),
-      count <= 2
+      count < 2
     );
   }
   assert.equal(retryAllowed({ app: 'chat' }, next), true);

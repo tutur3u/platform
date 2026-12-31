@@ -289,3 +289,29 @@ describe('second step', () => {
     expect(complete.auth.currentUser).not.toBeNull();
   });
 });
+
+test('a slow start leaves the sign-in that overtook it alone', async () => {
+  const t = build();
+  const { session } = t;
+  session.currentSession = {
+    access_token: 'synthetic-access',
+    user: { id: 'user-0', email, app_metadata: {} },
+  };
+  session.pending = true;
+  let answer = () => {};
+  session.freshAccessToken = () =>
+    new Promise((resolve) => {
+      answer = () => resolve(null);
+    });
+  const starting = t.auth.start();
+  await Promise.resolve();
+  session.pendingAfterHydrate = true;
+  expect(await t.auth.passwordLogin(email, 'pw')).toEqual({
+    status: 'secondFactor',
+  });
+  const { signOuts } = session;
+  answer();
+  await starting;
+  expect(session.signOuts).toBe(signOuts);
+  expect(session.currentSession?.user.id).toBe('user-1');
+});

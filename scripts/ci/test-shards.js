@@ -8,6 +8,11 @@ const SPLIT = [
 ];
 // Turbo commands that run side by side on one runner.
 const LANES = SPLIT.length;
+// Suites of a minute or more took about this long per test file on main.
+const SECONDS_PER_FILE = 0.6;
+// From here on a suite matters for the balance, so it is placed by its size
+// even when its time is only estimated, and the log asks for a measured time.
+const LONG_SECONDS = 60;
 
 const EXCLUDED = new Set([
   'node_modules',
@@ -68,6 +73,9 @@ function planShards(packages, total) {
   return planLanes(packages, total, () => 0);
 }
 
+const isSmallEstimate = ({ estimated, weight }) =>
+  Boolean(estimated) && weight < LONG_SECONDS;
+
 // `reserved` is the time a lane already needs for other work.
 function planLanes(packages, total, reserved) {
   if (!Number.isInteger(total) || total < 1 || total > packages.length) {
@@ -80,10 +88,10 @@ function planLanes(packages, total, reserved) {
     weight: reserved(index),
   }));
   const sorted = [...packages].sort(
-    // Assign measured suites first so adding tests to an estimated suite
+    // Assign measured suites first so adding tests to a small estimated suite
     // cannot move measured workspaces between cache archives.
     (a, b) =>
-      Number(Boolean(a.estimated)) - Number(Boolean(b.estimated)) ||
+      Number(isSmallEstimate(a)) - Number(isSmallEstimate(b)) ||
       b.weight - a.weight ||
       a.name.localeCompare(b.name)
   );
@@ -105,8 +113,12 @@ function planUnitShards(root, total) {
   const weighted = packages.map(({ name, weight }) => ({
     name,
     estimated: durations[name] == null,
-    weight: durations[name] ?? weight * 2,
+    weight:
+      durations[name] ?? Math.max(1, Math.round(weight * SECONDS_PER_FILE)),
   }));
+  const unmeasured = weighted
+    .filter((pkg) => pkg.estimated && !isSmallEstimate(pkg))
+    .map(({ name }) => name);
   const splits = SPLIT.map((names) =>
     weighted.filter(({ name }) => total > 1 && names.includes(name))
   );
@@ -131,6 +143,7 @@ function planUnitShards(root, total) {
       split: splits.map((split) => split.map(({ name }) => name)),
       part: `${index + 1}/${total}`,
       weight: Math.round(own.reduce((sum, lane) => sum + lane.weight, 0)),
+      unmeasured,
     };
   });
 }

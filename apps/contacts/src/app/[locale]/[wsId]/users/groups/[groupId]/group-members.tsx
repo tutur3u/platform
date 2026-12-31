@@ -32,6 +32,7 @@ import {
 } from './_components/group-section-card';
 import GroupMemberActions from './group-member-actions';
 import { type GroupMember, GroupMemberCard } from './group-member-card';
+import { memberRefusalKey } from './member-refusal';
 
 interface GroupMembersProps {
   wsId: string;
@@ -40,7 +41,6 @@ interface GroupMembersProps {
   canViewPersonalInfo: boolean;
   canViewPublicInfo: boolean;
   canManageMembers: boolean;
-  canManageManagers: boolean;
   initialData?: { items: GroupMember[]; next?: number };
 }
 
@@ -51,7 +51,6 @@ export default function GroupMembers({
   canViewPersonalInfo,
   canViewPublicInfo,
   canManageMembers,
-  canManageManagers,
   initialData,
 }: GroupMembersProps) {
   const t = useTranslations();
@@ -160,6 +159,11 @@ export default function GroupMembers({
         queryKey: ['group-members', wsId, groupId],
       });
     } catch (e) {
+      const refusal = memberRefusalKey(e);
+      if (refusal) {
+        toast.error(t(refusal));
+        return;
+      }
       const msg = e instanceof Error ? e.message : 'Unknown error';
       toast.error(`${t('common.error')} ${msg}`);
     } finally {
@@ -225,14 +229,12 @@ export default function GroupMembers({
               </DropdownMenuCheckboxItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          {(canManageMembers || canManageManagers) && (
+          {canManageMembers && (
             <GroupMemberActions
               wsId={wsId}
               groupId={groupId}
               memberIds={memberIds}
               managerIds={managerIds}
-              canManageMembers={canManageMembers}
-              canManageManagers={canManageManagers}
             />
           )}
         </div>
@@ -250,9 +252,9 @@ export default function GroupMembers({
         </GroupSectionEmpty>
       ) : (
         <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-          {!canManageManagers && managersOnly.length > 0 && (
+          {!canManageMembers && managersOnly.length > 0 && (
             <p className="text-muted-foreground text-xs md:col-span-2">
-              {t('ws-user-group-details.manage_courses_required')}
+              {t('ws-user-group-details.managers_permission_required')}
             </p>
           )}
           {filteredList.map((person) => (
@@ -261,11 +263,7 @@ export default function GroupMembers({
               person={person}
               wsId={wsId}
               canViewPersonalInfo={canViewPersonalInfo}
-              canRemove={
-                person.role == null || person.role === 'STUDENT'
-                  ? canManageMembers
-                  : canManageManagers
-              }
+              canRemove={canManageMembers}
               userStatusLabels={userStatusLabels}
               onRemove={setRemoveTarget}
             />

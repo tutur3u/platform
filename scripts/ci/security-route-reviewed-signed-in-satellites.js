@@ -34,6 +34,11 @@ const review = {
   reviewed: '2026-12-23',
   review_by: '2027-01-21',
 };
+const connectionsReview = {
+  reviewer: 'independent reviewers (calendar connections)',
+  reviewed: '2026-12-28',
+  review_by: '2027-01-26',
+};
 const taskAnswersReview = {
   ...review,
   reviewer: 'independent reviewer (task answers)',
@@ -61,17 +66,45 @@ const scheduleReview = {
   reviewed: '2026-12-24',
   review_by: '2027-01-22',
 };
+const mailboxReview = {
+  reviewer: 'independent reviewer (Mail mailbox list)',
+  reviewed: '2026-12-31',
+  review_by: '2027-01-27',
+};
 
 module.exports = {
+  'apps/mail/src/app/api/v1/workspaces/[wsId]/mail/mailboxes/route.ts': {
+    ...mailboxReview,
+    digest: 'c5ebd91dd3879273e1ab6ec8a890440ff2939b025fce2b3cc77708f57990b4a7',
+    scope:
+      'GET and POST require a Supabase cookie or access bearer, or a Mail or Platform app session including Platform-target CLI access, and ANY membership in the route workspace. Non-staff also need a personal workspace and a managed mailbox or reviewer eligibility. GET, and HEAD through it, lists only the active mailboxes where the caller is a member, in any role and independently of the route workspace. A group mailbox is listed only while the caller has a confirmed active personal mailbox in the same domain. The answer holds the address, display name, id, role and type of each mailbox and the id of the caller. GET creates and changes nothing in Mail. POST creates a shared mailbox with the caller as owner. The database function create_shared_mailbox allows it only for a verified staff account with admin permission in the root workspace.',
+    imports: [
+      ...commonImports,
+      'packages/auth/src/cli-session.ts',
+      'packages/supabase/src/next/user.ts',
+      'packages/utils/src/email/staff-session.ts',
+      'packages/utils/src/workspace-helper.ts',
+      'apps/database/supabase/migrations/20261201042501_mail_admin_operations.sql',
+      'apps/database/supabase/migrations/20261217033050_mail_shared_mailbox_rpcs.sql',
+      'apps/mail/src/lib/mail/auth.ts',
+      'apps/mail/src/lib/mail/groups/policy.ts',
+      'apps/mail/src/lib/mail/mailbox-notification-access.ts',
+      'apps/mail/src/lib/mail/repository.ts',
+      'apps/mail/src/lib/mail/repository/existing-mailboxes.ts',
+      'apps/mail/src/lib/mail/repository/mailbox-access.ts',
+      'apps/mail/src/lib/mail/repository/shared-mailboxes.ts',
+      'apps/mail/src/lib/mail/repository/shared.ts',
+      'apps/mail/src/lib/mail/reviewer-access.ts',
+      'apps/mail/src/lib/mail/route-utils.ts',
+    ],
+  },
   'apps/mail/src/app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/route.ts':
     {
-      reviewer: 'independent reviewer (Mail messages route)',
-      reviewed: '2026-12-29',
-      review_by: '2027-01-22',
+      ...mailboxReview,
       digest:
         'd9b1a89906ff9405edf8dfd3fc6ef39e20f93d71dce7ccf5fbf84166be305240',
       scope:
-        'GET and POST require a Supabase cookie or access bearer, or a Mail or Platform app session including Platform-target CLI access, and ANY membership in the route workspace. Non-staff also need a personal workspace and a managed mailbox or reviewer eligibility. Access to the active mailbox depends on the caller’s mailbox membership independently of the route workspace. GET permits any mailbox role. POST requires owner, admin or sender, with group sending governed by group policy instead. Group access requires a confirmed active personal mailbox in the same domain and limits reads, changes and sends to messages created by the caller. The authorized mailbox supplies the sender address. Lookup can initialize system labels.',
+        'GET and POST require a Supabase cookie or access bearer, or a Mail or Platform app session including Platform-target CLI access, and ANY membership in the route workspace. Non-staff also need a personal workspace and a managed mailbox or reviewer eligibility. Access to the active mailbox depends on the caller’s mailbox membership independently of the route workspace. GET permits any mailbox role. POST requires owner, admin or sender, with group sending governed by group policy instead. Group access requires a confirmed active personal mailbox in the same domain and limits reads, changes and sends to messages created by the caller. The authorized mailbox supplies the sender address. The mailbox lookup of POST can initialize system labels. GET, and HEAD through it, never does.',
       imports: [
         ...commonImports,
         'packages/auth/src/cli-session.ts',
@@ -83,6 +116,7 @@ module.exports = {
         'apps/mail/src/lib/mail/mailbox-notification-access.ts',
         'apps/mail/src/lib/mail/repository.ts',
         'apps/mail/src/lib/mail/repository/bootstrap.ts',
+        'apps/mail/src/lib/mail/repository/mailbox-access.ts',
         'apps/mail/src/lib/mail/repository/shared.ts',
         'apps/mail/src/lib/mail/reviewer-access.ts',
         'apps/mail/src/lib/mail/route-utils.ts',
@@ -128,17 +162,17 @@ module.exports = {
     ],
   },
   'apps/calendar/src/app/api/v1/calendar/connections/route.ts': {
-    ...review,
-    reviewer: 'independent reviewer (calendar connections)',
-    digest: '8cab359b732480d9176495fd6c9065ac15e154b9bb07f7931d388cf3e5f69242',
+    ...connectionsReview,
+    digest: '3a450861edf1fea045568b6bb13e17ea4e49a101932a5d6a2021578766e73fb9',
     scope:
-      'GET, POST, PATCH and DELETE require a Supabase session (cookie or access bearer) or Calendar/Tasks app session and workspace membership of type MEMBER. GET lists the connections of that workspace. POST with an account needs an active account of the caller in that workspace; without one it needs manage_calendar. The server then adds the row with an admin client. PATCH and DELETE read the saved connection and use its workspace and account. PATCH without an id uses the workspace and account in the request. The owner of the account can change everything. Others need manage_calendar, and with it can only switch off or remove a connection that has an account; they can also manage one without an account. Every update and delete is bound to the checked workspace and account.',
+      'GET, POST, PATCH and DELETE require a Supabase session (cookie or access bearer) or Calendar/Tasks app session and workspace membership of type MEMBER. GET lists the connections of that workspace with an admin client. calendar-visible-connections.ts then decides what the caller sees: their own in full, of others the id, workspace calendar, color and state, and with manage_calendar also the name, provider and provider calendar id. The account of someone else is never sent. POST refuses the id of a connection as a calendar. POST with an account needs an active account of the caller in that workspace; without one it needs manage_calendar. The server then adds the row with an admin client. PATCH and DELETE read the saved connection and use its workspace and account. PATCH without an id uses the workspace and account in the request. The owner of the account can change everything. Others need manage_calendar, and with it can only switch off or remove a connection that has an account; they can also manage one without an account. Every update and delete is bound to the checked workspace and account.',
     imports: [
       ...workspaceRoleImports,
       ...commonImports,
       'apps/calendar/src/lib/api-auth.ts',
       'apps/calendar/src/lib/private-calendar-response.ts',
       'apps/calendar/src/lib/workspace-helper.ts',
+      'packages/utils/src/calendar-visible-connections.ts',
       'packages/utils/src/permissions.tsx',
       'packages/utils/src/workspace-helper.ts',
       ...workspaceRolePermissionImports,

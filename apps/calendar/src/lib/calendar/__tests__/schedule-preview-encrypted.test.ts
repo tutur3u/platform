@@ -58,9 +58,10 @@ function stored(id: string, title: string, hour: number) {
 }
 
 beforeEach(() => {
-  mocks.db = fakeSupabase({
-    workspaces: [{ id: WS, personal: false, timezone: 'UTC' }],
-  });
+  mocks.db = fakeSupabase(
+    { workspaces: [{ id: WS, personal: false, timezone: 'UTC' }] },
+    { rpc: () => true }
+  );
 });
 
 describe('schedule preview of encrypted events', () => {

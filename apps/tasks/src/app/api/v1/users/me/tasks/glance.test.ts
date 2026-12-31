@@ -67,7 +67,7 @@ vi.mock('@/lib/api-auth', () => ({
 }));
 
 // The short list for an overview: the same rights and order, fewer fields.
-describe('GET /api/v1/users/me/tasks?view=glance', () => {
+describe('GET /api/v1/users/me/tasks?view=short', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -112,12 +112,12 @@ describe('GET /api/v1/users/me/tasks?view=glance', () => {
     );
   };
   const PERSONAL = 'isPersonal=true';
-  const GLANCE = `${PERSONAL}&view=glance`;
+  const SHORT = `${PERSONAL}&view=short`;
   const idsOf = (tasks: { id: string }[]) => tasks.map(({ id }) => id);
   /** Both lists for the same person. The short one never holds more. */
   const readBoth = async (limit = 20) => {
     const full = await (await read(PERSONAL)).json();
-    const short = await (await read(`${GLANCE}&limit=${limit}`)).json();
+    const short = await (await read(`${SHORT}&limit=${limit}`)).json();
     const all = [...full.overdue, ...full.today, ...full.upcoming];
     expect(idsOf(short.tasks)).toEqual(idsOf(all).slice(0, limit));
     expect(short.totalActiveTasks).toBe(full.totalActiveTasks);
@@ -134,7 +134,7 @@ describe('GET /api/v1/users/me/tasks?view=glance', () => {
       })
     );
 
-    const response = await read(GLANCE);
+    const response = await read(SHORT);
     const text = await response.text();
 
     expect(response.status).toBe(200);
@@ -288,7 +288,7 @@ describe('GET /api/v1/users/me/tasks?view=glance', () => {
         })
       );
     const short = async (limit: number) =>
-      (await read(`${GLANCE}&limit=${limit}`)).json();
+      (await read(`${SHORT}&limit=${limit}`)).json();
 
     stored(open);
     const alone = [await short(7), await short(20)];
@@ -328,7 +328,7 @@ describe('GET /api/v1/users/me/tasks?view=glance', () => {
     const due = (name: string, when: Date) =>
       row(name, OWN_PERSONAL_WS_ID, { task_end_date: when.toISOString() });
     const sample = async (limit = 7) => {
-      const response = await read(`${GLANCE}&limit=${limit}`);
+      const response = await read(`${SHORT}&limit=${limit}`);
       expect(response.status).toBe(200);
       const body = await response.json();
       expect(JSON.stringify(body)).not.toContain(SECRET);
@@ -471,9 +471,9 @@ describe('GET /api/v1/users/me/tasks?view=glance', () => {
         row(`own-${index}`, OWN_PERSONAL_WS_ID)
       )
     );
-    expect((await (await read(GLANCE)).json()).tasks).toHaveLength(7);
+    expect((await (await read(SHORT)).json()).tasks).toHaveLength(7);
     answer();
-    await expect((await read(GLANCE)).json()).resolves.toEqual({
+    await expect((await read(SHORT)).json()).resolves.toEqual({
       tasks: [],
       totalActiveTasks: 0,
     });
@@ -481,15 +481,57 @@ describe('GET /api/v1/users/me/tasks?view=glance', () => {
 
   it('refuses a workspace the caller cannot read', async () => {
     const response = await read(
-      `wsId=${OTHER_TEAM_WS_ID}&isPersonal=false&view=glance`
+      `wsId=${OTHER_TEAM_WS_ID}&isPersonal=false&view=short`
     );
     expect(response.status).toBe(403);
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
-  // The address that the desktop app asks for, in both of its forms.
-  const desktop = (wsId: string, isPersonal: boolean) =>
-    `wsId=${wsId}&isPersonal=${isPersonal}&completedLimit=0&view=glance&limit=7`;
+  // The addresses of the desktop app, in both of their forms: `glance` in the
+  // installed ones, which count on every open task, and `short` in later ones.
+  const desktop = (
+    wsId: string,
+    isPersonal: boolean,
+    view: 'glance' | 'short' = 'short'
+  ) =>
+    `wsId=${wsId}&isPersonal=${isPersonal}&completedLimit=0&view=${view}&limit=7`;
+
+  it.each([
+    ['its personal scope', OWN_PERSONAL_WS_ID, true, undefined],
+    ['one workspace', WS_ID, false, WS_ID],
+  ])(
+    'sends an installed desktop app every open task in %s',
+    async (_label, wsId, isPersonal, scope) => {
+      answer(
+        ...Array.from({ length: 9 }, (_, index) => row(`open-${index}`, wsId))
+      );
+      const installed = desktop(wsId, isPersonal, 'glance');
+      const response = await read(installed);
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body.upcoming).toHaveLength(9);
+      expect(body.totalActiveTasks).toBe(9);
+      expect(mocks.rpc).toHaveBeenCalledWith(
+        'get_user_tasks_with_relations',
+        expect.objectContaining({
+          p_ws_id: scope,
+          p_list_statuses: ['not_started', 'active', 'review', 'done'],
+        })
+      );
+
+      // Exactly what it gets without a view, whatever the limit says.
+      const plain = installed.replace('&view=glance&limit=7', '');
+      expect(body).toEqual(await (await read(plain)).json());
+      const odd = await read(installed.replace('limit=7', 'limit=many'));
+      expect(body).toEqual(await odd.json());
+    }
+  );
+
+  it('refuses an installed desktop app a workspace the caller cannot read', async () => {
+    const response = await read(desktop(OTHER_TEAM_WS_ID, false, 'glance'));
+    expect(response.status).toBe(403);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
 
   it.each([
     ['its personal scope', OWN_PERSONAL_WS_ID, true, undefined],
@@ -524,15 +566,17 @@ describe('GET /api/v1/users/me/tasks?view=glance', () => {
   it.each([
     'view=',
     'view=full',
+    'view=short&view=short',
     'view=glance&view=glance',
-    'view=glance&limit=',
-    'view=glance&limit=0',
-    'view=glance&limit=-1',
-    'view=glance&limit=21',
-    'view=glance&limit=999999999999',
-    'view=glance&limit=7.5',
-    'view=glance&limit=many',
-    'view=glance&limit=5&limit=6',
+    'view=glance&view=short',
+    'view=short&limit=',
+    'view=short&limit=0',
+    'view=short&limit=-1',
+    'view=short&limit=21',
+    'view=short&limit=999999999999',
+    'view=short&limit=7.5',
+    'view=short&limit=many',
+    'view=short&limit=5&limit=6',
   ])('answers 400 to %s without reading tasks', async (query) => {
     const response = await read(`${PERSONAL}&${query}`);
     expect(response.status).toBe(400);

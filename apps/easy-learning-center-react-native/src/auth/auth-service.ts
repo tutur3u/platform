@@ -6,6 +6,8 @@ import {
   type RawResponse,
   send,
 } from '../data/request';
+import { decodeClaims } from './jwt';
+import type { RevokeSession } from './revoke-session';
 import type { AuthSession, SessionBackend } from './session-backend';
 
 /** The signed-in Tuturuuu parent. */
@@ -34,12 +36,18 @@ export type AuthResult =
    * authenticator code is verified.
    */
   | { status: 'secondFactor' }
+  /**
+   * A sign-out or another sign-in came first. The answer opened nothing, and
+   * its session was ended.
+   */
+  | { status: 'cancelled' }
   | { status: 'failed'; failure: AuthFailure; retryAfter?: number };
 
 /** Runs before the first screen, so it is short. */
 const STARTUP_REFRESH_MS = 5_000;
 
 const ok: AuthResult = { status: 'ok' };
+const cancelled: AuthResult = { status: 'cancelled' };
 const failed = (failure: AuthFailure, retryAfter?: number): AuthResult => ({
   status: 'failed',
   failure,
@@ -63,6 +71,12 @@ export interface AuthService {
    * expired session could not be refreshed for network reasons.
    */
   accessToken(): Promise<string | null>;
+  /**
+   * Call this before anything that a sign-in waits for, such as the security
+   * check. It ends a stored session that is not open, so the renewal of that
+   * session cannot open its account in the meantime.
+   */
+  beginSignIn(): void;
   /**
    * `captchaToken` is a single-use security check token. Each attempt needs a
    * fresh one; tokens are never cached or reused.
@@ -89,8 +103,11 @@ export interface AuthService {
   /**
    * False when the server could not be asked to end the session; one it no
    * longer accepts counts as ended. Rejects when the device kept the session.
+   * `before` runs first and still has the session, which is then no longer on
+   * the device. A sign-in that starts in the
+   * meantime waits, so this never ends the next account's session.
    */
-  signOut(): Promise<boolean>;
+  signOut(before?: () => Promise<void>): Promise<boolean>;
 }
 
 /** Paths of the existing mobile auth endpoints on the platform origin. */
@@ -106,6 +123,16 @@ export const authEndpoints = {
  * Supabase session from the returned refresh token.
  */
 export class TuturuuuAuthService implements AuthService {
+  /** From a successful primary sign-in until its session is complete. */
+  private signingIn = false;
+  /**
+   * Bumped by every sign-in and sign-out. A sign-in whose number is no longer
+   * the current one must not open a session.
+   */
+  private attempt = 0;
+  /** The sign-out in progress, with what has to happen before it. */
+  private leaving: Promise<boolean> | null = null;
+
   constructor(
     private readonly options: {
       session: SessionBackend;
@@ -113,6 +140,7 @@ export class TuturuuuAuthService implements AuthService {
       locale: 'en' | 'vi';
       platform: 'ios' | 'android';
       fetch: Fetch;
+      revoke: RevokeSession;
     }
   ) {}
 
@@ -139,38 +167,58 @@ export class TuturuuuAuthService implements AuthService {
    * Restores the session, ending one left waiting for its second step (for
    * example, the app was closed during it). The parent starts again.
    *
-   * An expired session always looks incomplete under the required-MFA policy,
-   * so it is refreshed before that verdict counts. If the server cannot be
-   * reached the session is kept, and `currentUser` stays null until a refresh
-   * proves the session complete.
+   * An expired session is refreshed before the first screen, so one the server
+   * no longer accepts never opens. It also always looks incomplete under the
+   * required-MFA policy. If the server cannot be reached the session is kept;
+   * no data loads until a refresh succeeds.
    */
   async start(): Promise<void> {
+    // A renewal can also show that the account now needs a second step. Outside
+    // a sign-in nobody is there to complete it, so the session ends.
+    this.session.onSessionChange((session) => {
+      if (!session) return;
+      if (!this.session.needsSecondFactor(session)) this.signingIn = false;
+      else if (!this.signingIn) this.discard();
+    });
     await this.session.start();
-    if (!this.stillPending()) return;
+    if (!this.session.currentSession) return;
+    const { attempt } = this;
+    let token: string | null;
     try {
-      await this.session.freshAccessToken(STARTUP_REFRESH_MS);
+      token = await this.session.freshAccessToken(STARTUP_REFRESH_MS);
     } catch (error) {
       if (error instanceof OfflineError) return;
       throw error;
     }
-    // Revoking can wait on the network; the first screen does not.
-    if (this.stillPending()) void this.signOut().catch(() => undefined);
+    // A sign-in or sign-out in the meantime has dealt with this session.
+    if (attempt !== this.attempt) return;
+    const refused = token === null && this.session.currentSession !== null;
+    if (refused || this.stillPending()) this.discard();
+  }
+
+  /** Revoking can wait on the network; the screen does not. */
+  private discard(): void {
+    void this.signOut().catch(() => undefined);
   }
 
   onUserChange(listener: (user: ParentUser | null) => void): void {
-    this.session.onSessionChange((session) =>
-      listener(this.completeUser(session))
-    );
+    this.session.onSessionChange((session) => {
+      // A renewal before the session ends is not a new sign-in.
+      if (session && this.leaving) return;
+      listener(this.completeUser(session));
+    });
   }
 
   async accessToken(): Promise<string | null> {
+    const userId = this.session.currentSession?.user.id;
     // Refresh first: the required-MFA policy rejects every expired token, and
     // the refreshed session carries the current policy.
     if ((await this.session.freshAccessToken()) === null) return null;
     // A partial session never reaches the parent API. The token returned is
-    // the one that was checked.
+    // the one that was checked, and never that of a newer account.
     const session = this.session.currentSession;
-    if (!session || this.session.needsSecondFactor(session)) return null;
+    if (!session || session.user.id !== userId) return null;
+    if (this.session.needsSecondFactor(session)) return null;
     return session.access_token;
   }
 
@@ -198,6 +246,7 @@ export class TuturuuuAuthService implements AuthService {
   }
 
   async sendOtp(email: string, captchaToken?: string | null) {
+    this.beginSignIn();
     const { result } = await this.post(authEndpoints.otpSend, {
       email,
       platform: this.options.platform,
@@ -220,25 +269,86 @@ export class TuturuuuAuthService implements AuthService {
     path: string,
     body: Record<string, string>
   ): Promise<AuthResult> {
+    const attempt = this.beginSignIn();
     const { result, json } = await this.post(path, body);
     if (result.status !== 'ok') return result;
-    const refreshToken = isRecord(json.session)
-      ? json.session.refresh_token
-      : null;
-    if (typeof refreshToken !== 'string' || !refreshToken) {
+    const { refresh_token: refreshToken, access_token: accessToken } = isRecord(
+      json.session
+    )
+      ? json.session
+      : {};
+    if (attempt !== this.attempt) return this.abandon(accessToken);
+    const userId =
+      typeof accessToken === 'string' ? decodeClaims(accessToken)?.sub : null;
+    if (
+      typeof refreshToken !== 'string' ||
+      !refreshToken ||
+      typeof userId !== 'string' ||
+      !userId
+    ) {
       return failed('unknown');
     }
+    this.signingIn = true;
+    const opened = await this.open(attempt, refreshToken, userId);
+    if (attempt !== this.attempt) return this.abandon(accessToken);
+    if (opened.status !== 'secondFactor') this.signingIn = false;
+    return opened;
+  }
+
+  /** Makes every earlier sign-in stale. */
+  private begin(): number {
+    this.signingIn = false;
+    return ++this.attempt;
+  }
+
+  /**
+   * A stored session that is not open, because it expired or lacks its second
+   * step, ends now: its renewal must not open that account during the sign-in
+   * or after a failed one. `open` waits for this.
+   */
+  beginSignIn(): number {
+    const attempt = this.begin();
+    if (this.stillPending()) void this.endSession().catch(() => undefined);
+    return attempt;
+  }
+
+  /**
+   * Ends a session nobody waits for, in the background and with one try. The
+   * result is the same if the server cannot be asked. Never ends the open one.
+   */
+  private abandon(accessToken: unknown): AuthResult {
+    const open = this.session.currentSession;
+    if (
+      typeof accessToken === 'string' &&
+      accessToken &&
+      !(open && sessionId(open.access_token) === sessionId(accessToken))
+    ) {
+      void this.options.revoke(accessToken).catch(() => undefined);
+    }
+    return cancelled;
+  }
+
+  private async open(
+    attempt: number,
+    refreshToken: string,
+    userId: string
+  ): Promise<AuthResult> {
+    const wanted = () => attempt === this.attempt;
+    // An earlier sign-out would otherwise end this new session.
+    await this.leaving?.catch(() => false);
     try {
-      await this.session.hydrate(refreshToken);
+      await this.session.hydrate(refreshToken, userId, wanted);
     } catch (error) {
       return authFailure(error, 'invalidCredentials');
     }
+    if (!wanted()) return cancelled;
     const current = this.session.currentSession;
     if (!current) return failed('unknown');
     if (!this.session.needsSecondFactor(current)) return ok;
     const factors = await this.verifiedFactors();
+    if (!wanted()) return cancelled;
     if (factors?.length) return { status: 'secondFactor' };
-    await this.signOut();
+    await this.session.signOut();
     // With no factor, enrollment, recovery or another method is needed, and
     // none of those is available here.
     return failed(factors ? 'mfaRequired' : 'offline');
@@ -254,24 +364,40 @@ export class TuturuuuAuthService implements AuthService {
   }
 
   async verifySecondFactor(code: string): Promise<AuthResult> {
+    const { attempt } = this;
+    const wanted = () => attempt === this.attempt;
+    const result = await this.completeSecondFactor(code, wanted);
+    if (!wanted()) return cancelled;
+    this.signingIn = this.stillPending();
+    return result;
+  }
+
+  /** After every wait, the open session can be that of another account. */
+  private async completeSecondFactor(
+    code: string,
+    wanted: () => boolean
+  ): Promise<AuthResult> {
     const session = this.session.currentSession;
     if (!session) return failed('sessionLost');
     if (!this.session.needsSecondFactor(session)) return ok;
     const factors = await this.verifiedFactors();
+    if (!wanted()) return cancelled;
     if (!factors) return failed('offline');
     if (factors.length === 0) {
-      await this.signOut();
+      await this.session.signOut();
       return failed('mfaRequired');
     }
-    const attempt = await this.tryFactors(factors, code);
+    const attempt = await this.tryFactors(factors, code, wanted);
+    if (!wanted()) return cancelled;
     if (attempt.status !== 'ok') return attempt;
     if (this.stillPending()) {
       // Read the account's required-MFA policy fresh before deciding.
       await this.session.refresh();
+      if (!wanted()) return cancelled;
     }
     if (!this.session.currentSession) return failed('sessionLost');
     if (this.stillPending()) {
-      await this.signOut();
+      await this.session.signOut();
       return failed('mfaRequired');
     }
     return ok;
@@ -282,11 +408,16 @@ export class TuturuuuAuthService implements AuthService {
     return session !== null && this.session.needsSecondFactor(session);
   }
 
-  private async tryFactors(factors: string[], code: string) {
+  private async tryFactors(
+    factors: string[],
+    code: string,
+    wanted: () => boolean
+  ): Promise<AuthResult> {
     for (const factor of factors) {
+      if (!wanted()) return cancelled;
       try {
         // A fresh challenge for every attempt; challenge IDs are not reused.
-        await this.session.challengeAndVerify(factor, code);
+        await this.session.challengeAndVerify(factor, code, wanted);
         return ok;
       } catch (error) {
         const mapped = authFailure(error, 'mfaInvalidCode');
@@ -302,7 +433,24 @@ export class TuturuuuAuthService implements AuthService {
     return this.signOut();
   }
 
-  signOut(): Promise<boolean> {
+  signOut(before?: () => Promise<void>): Promise<boolean> {
+    this.begin();
+    return this.endSession(before);
+  }
+
+  private endSession(before?: () => Promise<void>): Promise<boolean> {
+    this.leaving ??= this.leave(before).finally(() => {
+      this.leaving = null;
+    });
+    return this.leaving;
+  }
+
+  private async leave(before?: () => Promise<void>): Promise<boolean> {
+    if (before) {
+      // `signOut` tries again and reports what the device kept.
+      await this.session.prepareSignOut().catch(() => undefined);
+      await before().catch(() => undefined);
+    }
     return this.session.signOut();
   }
 
@@ -331,6 +479,9 @@ export class TuturuuuAuthService implements AuthService {
     }
   }
 }
+
+const sessionId = (accessToken: string) =>
+  decodeClaims(accessToken)?.session_id;
 
 function authFailure(error: unknown, fallback: AuthFailure): AuthResult {
   if (isAuthRetryableFetchError(error)) return failed('offline');

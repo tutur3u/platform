@@ -857,6 +857,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/auth/mfa/totp/complete"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/auth/mobile/client-credential"
     },
     {
@@ -5293,6 +5298,11 @@
       "family": "web-rest",
       "localized": true,
       "pattern": "/socials"
+    },
+    {
+      "family": "web-rest",
+      "localized": false,
+      "pattern": "/native-integrity/desktop-check"
     },
     {
       "family": "web-rest",

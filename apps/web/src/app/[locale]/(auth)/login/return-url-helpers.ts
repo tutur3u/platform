@@ -1,4 +1,5 @@
 import { normalizeClientRedirectPath } from '@tuturuuu/auth/cross-app';
+import { getMountedAppReturnUrl } from '@/lib/auth/mounted-app-return';
 import { resolveWorldsApexTarget } from '@/lib/auth/worlds-return';
 import { getMountedAppVerifyTokenMatch } from '@tuturuuu/utils/internal-app-mounts';
 import { getAppDomainByUrl } from '@tuturuuu/utils/internal-domains';
@@ -26,6 +27,8 @@ export function getSafeLocalReturnPath(returnUrl: string | null | undefined) {
 
 export function getPlatformVerifyTokenNextPath(redirectUrl: URL) {
   if (resolveWorldsApexTarget(redirectUrl) !== undefined) return null;
+  const mountedReturnUrl = getMountedAppReturnUrl(redirectUrl);
+  if (mountedReturnUrl) return mountedReturnUrl;
   const pathSegments = redirectUrl.pathname.split('/').filter(Boolean);
 
   if (pathSegments[pathSegments.length - 1] !== VERIFY_TOKEN_ROUTE_SEGMENT) {

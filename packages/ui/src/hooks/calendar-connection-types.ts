@@ -11,8 +11,13 @@ export type CalendarConnection = {
   auth_token_id?: string | null;
   workspace_calendar_id?: string | null;
   access_role?: string | null;
-  created_at: string;
-  updated_at: string;
+  /** True when `calendar_name` stands in for a name the person may not see. */
+  name_hidden?: boolean;
+  owner?: 'you' | 'colleague' | 'nobody';
+  /** Set by the browser on a connection made since the page was opened. */
+  just_added?: boolean;
+  created_at?: string;
+  updated_at?: string;
 };
 
 export type CalendarSyncStatus = {

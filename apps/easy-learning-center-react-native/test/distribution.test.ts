@@ -15,15 +15,17 @@ import { join } from 'node:path';
 import identity from '../distribution/identity.json';
 import { version } from '../package.json';
 
-const { embeddedConfigProblems } =
+const { embeddedConfigProblems, sampleBundleProblems } =
   require('../distribution/check-embedded-config') as {
     embeddedConfigProblems: (
       config: unknown,
       expected: {
         flavor: string;
         buildNumber: string;
+        sample?: boolean;
       }
     ) => string[];
+    sampleBundleProblems: (bundle: Buffer) => string[];
   };
 
 // What a build would take from variables. None of it is a reviewed value.
@@ -90,6 +92,43 @@ describe('configuration inside a built app', () => {
       expect(embeddedConfigProblems({ ...built, extra }, expected)).toEqual([
         expect.stringContaining(`${name} is ${value}, expected`),
       ]);
+    }
+  });
+
+  test('a sample app passes only without any server', () => {
+    const sample = { ...expected, sample: true };
+    expect(embeddedConfigProblems({ ...built, extra: {} }, sample)).toEqual([]);
+    // The same file is no connected app.
+    expect(
+      embeddedConfigProblems({ ...built, extra: {} }, expected)
+    ).toHaveLength(Object.keys(reviewed).length);
+    for (const [name, value] of Object.entries(reviewed)) {
+      const extra = { [name]: value };
+      expect(embeddedConfigProblems({ ...built, extra }, sample)).toContain(
+        `the sample app contains ${name}`
+      );
+      expect(
+        embeddedConfigProblems({ ...built, extra: { other: value } }, sample)
+      ).toContain(`the sample app contains ${name}`);
+    }
+    const extra = { other: 'https://other.example.test' };
+    expect(embeddedConfigProblems({ ...built, extra }, sample)).toEqual([
+      'the sample app contains an address',
+    ]);
+  });
+
+  test("a sample app's code names no server either", () => {
+    const code = (text: string) => Buffer.from(`\0EASY_OFFLINE\0${text}\0`);
+    expect(sampleBundleProblems(code('https://tuturuuu.com/privacy'))).toEqual(
+      []
+    );
+    for (const text of [
+      new URL(reviewed.supabaseUrl).host,
+      reviewed.supabasePublishableKey,
+      reviewed.turnstileSiteKey,
+      '/api/v1/auth/password-login',
+    ]) {
+      expect(sampleBundleProblems(code(text))).toHaveLength(1);
     }
   });
 

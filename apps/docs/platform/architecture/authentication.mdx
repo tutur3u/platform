@@ -237,7 +237,10 @@ mobile password login.
 - **Switch:** the route and the `providerLoginEnabled` field of
   `GET /api/v1/auth/otp/settings?client=mobile` follow the root workspace
   setting `MOBILE_PROVIDER_LOGIN_ENABLED`. It is off when the setting is
-  missing or cannot be read, and the app then hides the buttons.
+  missing or cannot be read, and the app then hides the buttons. People with
+  `manage_workspace_roles` in the root workspace turn it on and off on the
+  Mobile versions page in Admin, which shows the value read back after saving.
+  The general settings API refuses to change it.
 - **Checks:** Supabase verifies the signature, audience and expiry. The route
   itself requires the SHA-256 hex digest of the app's raw nonce in the token,
   the issuer of the named provider and an issue time within ten minutes,
@@ -502,6 +505,13 @@ bearer clients retain their existing exemption; ordinary cookie-less mutations
 remain admitted. The three session-clearing logout endpoints still require
 origin proof without a session cookie. Shared CSRF callers reject same-site
 requests by default; only an explicit adapter opt-in enables this exception.
+
+The desktop app sends its own sign-out and second-step requests outside of a
+page, so they have no origin. They carry the account action header instead, and
+`isDesktopAccountAction` refuses that header on any request that comes from a
+page. Each route still verifies the session. `POST /api/v1/auth/mfa/totp/complete`
+takes one authenticator code for the current browser session and answers
+`complete` only once the account's MFA check allows that session.
 
 Regression coverage lives in `apps/web/src/lib/security/csrf.test.ts` and
 `packages/auth/src/csrf.test.ts`. The dispatch probe in

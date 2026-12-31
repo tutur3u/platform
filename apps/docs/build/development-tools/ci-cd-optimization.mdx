@@ -43,7 +43,9 @@ planner in `scripts/ci/test-shards.js` assigns every workspace with a `test` scr
 balancing by the seconds in `scripts/ci/test-shard-durations.json`. Times only
 guide scheduling: each workspace still runs its complete configured Vitest
 suite, preserving isolation, discovery and coverage thresholds. New test
-workspaces join automatically with an estimate from their test-file count.
+workspaces join automatically with an estimate of 0.6 seconds per test file. The
+first shard warns about a suite of an estimated minute or more that has no
+stored time.
 
 Each runner works through two planned lanes side by side. A lane is one Turbo
 command that runs its workspaces one after the other, with two Vitest workers.

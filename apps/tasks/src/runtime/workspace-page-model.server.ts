@@ -7,6 +7,7 @@ import type { TaskProgressView } from '@tuturuuu/tasks-ui/progress/task-progress
 import { loadTaskBoardPageModel } from '@tuturuuu/tasks-ui/tu-do/boards/boardId/task-board-page-model';
 import { loadTaskCycles } from '@tuturuuu/tasks-ui/tu-do/cycles/task-cycles-page-model';
 import { fetchUserWorkspaceCalendarGoogleTokenForClient } from '@tuturuuu/utils/calendar-auth-token';
+import { listVisibleConnectionsForPage } from '@tuturuuu/utils/calendar-visible-connections';
 import { resolveCoMemberNames } from '@tuturuuu/utils/co-member-names';
 import { getLettinNotebookReferenceUrl } from '@tuturuuu/utils/lettin-task-reference';
 import { getPermissions, getWorkspace } from '@tuturuuu/utils/workspace-helper';
@@ -95,15 +96,14 @@ export async function calendarModel(scope: Scope) {
       userId: user.id,
     }),
     loadSmartSchedulingTasks({ resolvedWsId: workspace.id, userId: user.id }),
-    admin
-      .from('calendar_connections')
-      .select('*')
-      .eq('ws_id', workspace.id)
-      .order('created_at', { ascending: true }),
+    listVisibleConnectionsForPage(admin, {
+      userId: user.id,
+      wsId: workspace.id,
+    }),
   ]);
   return {
     kind: 'calendar' as const,
-    calendarConnections: connections.data ?? [],
+    calendarConnections: connections,
     googleToken,
     smartSchedulingTasks:
       smartSchedulingTasks?.map(schedulingTaskTransport) ?? null,

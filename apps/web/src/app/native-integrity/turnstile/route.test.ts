@@ -94,3 +94,17 @@ it('rejects malformed hash and unapproved parent origins, and is disabled in off
     ).status
   ).toBe(404);
 });
+
+it('keeps mobile credential checks separate', async () => {
+  vi.stubEnv('NATIVE_INTEGRITY_MODE', 'off');
+  const url = new URL('https://tuturuuu.com/native-integrity/turnstile');
+  url.searchParams.set('requestHash', 'h'.repeat(43));
+  url.searchParams.set('purpose', 'mobile_client_credential');
+  const response = await GET(new NextRequest(url));
+  expect(response.status).toBe(200);
+  const page = await response.text();
+  expect(page).toContain('"action":"mobile_client_credential"');
+  expect(page).not.toContain('desktopResult');
+  url.searchParams.set('purpose', 'desktop-check');
+  expect((await GET(new NextRequest(url))).status).toBe(404);
+});

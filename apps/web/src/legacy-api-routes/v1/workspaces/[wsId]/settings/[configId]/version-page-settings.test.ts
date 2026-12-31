@@ -1,6 +1,7 @@
 import { VERSION_PAGE_CONFIG_IDS } from '@tuturuuu/internal-api/workspace-configs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  MOBILE_PROVIDER_LOGIN_ENABLED_CONFIG_KEY,
   MOBILE_VERSION_POLICY_CONFIG_KEYS,
   WEB_OTP_ENABLED_CONFIG_KEY,
 } from '@/lib/mobile-version-policy';
@@ -36,6 +37,7 @@ const pageIds = [
   ...Object.values(MOBILE_VERSION_POLICY_CONFIG_KEYS.ios),
   ...Object.values(MOBILE_VERSION_POLICY_CONFIG_KEYS.android),
   WEB_OTP_ENABLED_CONFIG_KEY,
+  MOBILE_PROVIDER_LOGIN_ENABLED_CONFIG_KEY,
 ];
 
 const upsert = vi.fn();

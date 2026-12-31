@@ -33,6 +33,7 @@ import { ScrollArea } from '@tuturuuu/ui/scroll-area';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useState } from 'react';
+import { memberRefusalKey } from './member-refusal';
 
 interface WorkspaceUserLite {
   id: string;
@@ -49,8 +50,6 @@ export interface GroupMemberActionsProps {
   groupId: string;
   memberIds: Set<string>; // non-managers
   managerIds: Set<string>;
-  canManageMembers: boolean;
-  canManageManagers: boolean;
 }
 
 export default function GroupMemberActions({
@@ -58,8 +57,6 @@ export default function GroupMemberActions({
   groupId,
   memberIds,
   managerIds,
-  canManageMembers,
-  canManageManagers,
 }: GroupMemberActionsProps) {
   const t = useTranslations();
   const queryClient = useQueryClient();
@@ -168,6 +165,11 @@ export default function GroupMemberActions({
       });
       closeDialog();
     } catch (e) {
+      const refusal = memberRefusalKey(e);
+      if (refusal) {
+        toast.error(t(refusal));
+        return;
+      }
       const msg = e instanceof Error ? e.message : 'Unknown error';
       toast.error(`${t('common.error')}: ${msg}`);
     }
@@ -198,7 +200,6 @@ export default function GroupMemberActions({
               setActiveAction('add_members');
               setSelectedUsersMap({});
             }}
-            disabled={!canManageMembers}
           >
             {t('ws-user-group-details.add_members')}
           </DropdownMenuItem>
@@ -207,15 +208,8 @@ export default function GroupMemberActions({
               setActiveAction('add_managers');
               setSelectedUsersMap({});
             }}
-            disabled={!canManageManagers}
-            className={canManageManagers ? undefined : 'flex-col items-start'}
           >
             {t('ws-user-group-details.add_managers')}
-            {!canManageManagers && (
-              <span className="text-muted-foreground text-xs">
-                {t('ws-user-group-details.manage_courses_required')}
-              </span>
-            )}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

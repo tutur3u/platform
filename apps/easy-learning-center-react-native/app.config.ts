@@ -19,10 +19,14 @@ if (!/^[1-9]\d{0,8}$/.test(buildNumber)) {
   throw new Error('EASY_BUILD_NUMBER must be a whole number from 1.');
 }
 
+// The sample app shows one made-up family and calls no server, so it carries no
+// address or key of one.
+const sample = process.env.EASY_SAMPLE === 'true';
+
 // Alerts need the center's own Firebase project and an Apple push key, so a
 // build has them only when both are ready. The Firebase file identifies the
 // project and holds no secret, but it stays out of the repository.
-const push = process.env.EASY_PUSH === 'true';
+const push = !sample && process.env.EASY_PUSH === 'true';
 const googleServicesFile = process.env.EASY_GOOGLE_SERVICES_FILE;
 if (push && !googleServicesFile) {
   throw new Error('EASY_PUSH needs EASY_GOOGLE_SERVICES_FILE.');
@@ -85,18 +89,22 @@ const config: ExpoConfig = {
     './plugins/with-unsigned-release.js',
     './plugins/with-hidden-recents.js',
     './plugins/with-ios-scene.js',
+    './plugins/with-uncached-requests.js',
+    './plugins/with-requests-sent-once.js',
   ],
   // Public client values only. Release builds refuse sign-in while any is
   // missing or is not HTTPS; see src/config/env.ts.
-  extra: {
-    supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL ?? '',
-    supabasePublishableKey:
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '',
-    apiBaseUrl: process.env.API_BASE_URL ?? '',
-    turnstileSiteKey: process.env.TURNSTILE_SITE_KEY ?? '',
-    turnstileBaseUrl: process.env.TURNSTILE_BASE_URL ?? '',
-    pushEnabled: push,
-  },
+  extra: sample
+    ? {}
+    : {
+        supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL ?? '',
+        supabasePublishableKey:
+          process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '',
+        apiBaseUrl: process.env.API_BASE_URL ?? '',
+        turnstileSiteKey: process.env.TURNSTILE_SITE_KEY ?? '',
+        turnstileBaseUrl: process.env.TURNSTILE_BASE_URL ?? '',
+        pushEnabled: push,
+      },
 };
 
 export default config;

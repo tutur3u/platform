@@ -1300,6 +1300,16 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/v1/auth/mfa/totp/complete",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/auth/mfa/totp/complete/route.ts",
+    "sourceSha256": "a0548e6bd4f0592e17e188603b3864ed891fbc5e58cd7dc836f3ce034ab3ccb8",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/v1/auth/mobile/client-credential",
     "sideEffects": "unknown",
     "shadow": "never",
@@ -5884,7 +5894,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/workspaces/[wsId]/mobile-activity/route.ts",
-    "sourceSha256": "077cd214306b81b0e040d7a94f19d7f967ae7fbe44e7a185faf8905c65c07347",
+    "sourceSha256": "b5a723c40fe7c1e6805b8e568b1bedebfe9b40a6c167b0eaf94b31f4b733d195",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

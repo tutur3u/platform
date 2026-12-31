@@ -97,8 +97,15 @@ export const habitTrackerInputSchema = z.object({
   creation_key: habitTrackerOperationKeySchema.optional(),
 });
 
+/** No defaults here: what an edit leaves out stays as it is. */
 export const habitTrackerUpdateSchema = habitTrackerInputSchema
   .omit({ creation_key: true })
+  .extend({
+    use_case: z.enum(habitTrackerUseCases),
+    template_category: z.enum(habitTrackerTemplateCategories),
+    composer_mode: z.enum(habitTrackerComposerModes),
+    composer_config: habitTrackerComposerConfigSchema,
+  })
   .partial();
 
 export const habitTrackerExerciseBlockSchema = z.object({

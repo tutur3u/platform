@@ -2309,6 +2309,7 @@
     "empty": "Chưa có lịch nào",
     "loading": "Đang tải lịch",
     "manage_required": "Bạn cần quyền Quản lý lịch để thay đổi các lịch của không gian làm việc.",
+    "none_on": "Chưa có lịch nào ở đây được bật. Hãy bật những lịch bạn muốn dùng trong không gian làm việc này. Trong nhóm, các thành viên khác cũng sẽ thấy sự kiện của những lịch đó.",
     "open_settings": "Cài đặt lịch",
     "read_only": "Lịch chỉ đọc",
     "reconnect": "Kết nối lại",

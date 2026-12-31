@@ -105,7 +105,7 @@ describe('user-groups/[groupId]/members routes', () => {
       expect(mocks.revalidate).toHaveBeenCalledWith(GROUP_ID);
     });
 
-    it('denies update_user_groups without manage_courses when assigning TEACHER before calling RPC', async () => {
+    it('leaves the decision about managers to the database', async () => {
       mocks.permissions.mockResolvedValue(
         makePermissions('update_user_groups')
       );
@@ -114,10 +114,34 @@ describe('user-groups/[groupId]/members routes', () => {
         makePostRequest({ memberIds: [USER_1], role: 'TEACHER' }),
         { params: Promise.resolve({ wsId: WS_ID, groupId: GROUP_ID }) }
       );
-      const json = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(mocks.rpc).toHaveBeenCalledWith(
+        'admin_upsert_workspace_user_group_members_with_audit_actor',
+        {
+          p_ws_id: WS_ID,
+          p_group_id: GROUP_ID,
+          p_user_ids: [USER_1],
+          p_role: 'TEACHER',
+          p_actor_auth_uid: ACTOR_ID,
+        }
+      );
+    });
+
+    it('denies a new manager without any right to change groups', async () => {
+      mocks.permissions.mockResolvedValue(
+        makePermissions('view_user_groups', 'manage_payroll')
+      );
+
+      const response = await POST(
+        makePostRequest({ memberIds: [USER_1], role: 'TEACHER' }),
+        { params: Promise.resolve({ wsId: WS_ID, groupId: GROUP_ID }) }
+      );
 
       expect(response.status).toBe(403);
-      expect(json.message).toMatch(/course management permission/i);
+      expect((await response.json()).code).toBe(
+        'GROUP_UPDATE_PERMISSION_REQUIRED'
+      );
       expect(mocks.rpc).not.toHaveBeenCalled();
     });
 
@@ -190,7 +214,7 @@ describe('user-groups/[groupId]/members routes', () => {
       const json = await response.json();
 
       expect(response.status).toBe(403);
-      expect(json.message).toMatch(/do not belong to this workspace/i);
+      expect(json.message).toMatch(/not in this workspace/i);
     });
 
     it('returns HTTP 500 only for unexpected non-42501 database errors', async () => {
@@ -320,7 +344,7 @@ describe('user-groups/[groupId]/members routes', () => {
       });
       expect(mismatchRes.status).toBe(403);
       expect((await mismatchRes.json()).message).toMatch(
-        /does not belong to this workspace/i
+        /not in this workspace/i
       );
 
       mocks.rpc.mockResolvedValueOnce({
@@ -361,6 +385,67 @@ describe('user-groups/[groupId]/members routes', () => {
         }),
       });
       expect(serverErrRes.status).toBe(500);
+    });
+  });
+
+  describe.each([
+    [
+      'POST',
+      () =>
+        POST(makePostRequest({ memberIds: [USER_1], role: 'TEACHER' }), {
+          params: Promise.resolve({ wsId: WS_ID, groupId: GROUP_ID }),
+        }),
+    ],
+    [
+      'DELETE',
+      () =>
+        DELETE(makeDeleteRequest(), {
+          params: Promise.resolve({
+            wsId: WS_ID,
+            groupId: GROUP_ID,
+            userId: USER_1,
+          }),
+        }),
+    ],
+  ])('a manager change that the database refuses: %s', (_, send) => {
+    it.each([
+      [
+        'course membership requires manage_courses',
+        'COURSE_MANAGEMENT_REQUIRED',
+      ],
+      ['permission denied for function example', 'GROUP_MEMBER_CHANGE_REFUSED'],
+      ['user_group_not_found', 'GROUP_UNAVAILABLE'],
+      [
+        'user_group_member_workspace_mismatch',
+        'GROUP_MEMBER_WORKSPACE_MISMATCH',
+      ],
+      ['user_group_manager_protected_principal', 'GROUP_MANAGER_PROTECTED'],
+      ['user_group_manager_scope_required', 'GROUP_MANAGER_SCOPE_REQUIRED'],
+      [
+        'user_group_manager_scope_exceeds_actor',
+        'GROUP_MANAGER_SCOPE_EXCEEDS_ACTOR',
+      ],
+      [
+        'user_group_manager_scope_exceeds_actor',
+        'GROUP_MANAGER_CREDIT_REQUIRES_PAYROLL',
+        'manager_credit_requires_payroll',
+      ],
+    ])('answers %s with %s', async (message, code, details = '') => {
+      mocks.permissions.mockResolvedValue(
+        makePermissions('update_user_groups')
+      );
+      mocks.rpc.mockResolvedValue({
+        data: null,
+        error: { code: '42501', message, details },
+      });
+
+      const response = await send();
+      const answer = await response.json();
+
+      expect(response.status).toBe(403);
+      expect(answer.code).toBe(code);
+      expect(answer.message).not.toContain('user_group_');
+      expect(mocks.revalidate).not.toHaveBeenCalled();
     });
   });
 });

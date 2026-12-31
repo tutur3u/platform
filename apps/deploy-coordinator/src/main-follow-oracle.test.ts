@@ -347,6 +347,28 @@ const constructed: ReadonlyArray<ConstructedHistory<History>> = [
       ],
     }),
   },
+  {
+    // Minimal counterexample of seed -1768414796, plus a late duplicate. A run
+    // that succeeds without a live advance is dispatched again after a back-off.
+    // The repeated report of the first dispatch must not settle the second.
+    name: 'same_sha_dispatched_again_after_unconfirmed_success',
+    enters: ['report_succeeded', 'duplicate completion ignored'],
+    build: () => ({
+      steps: [
+        { kind: 'enqueue', app: 'mastermind', rev: 1, affecting: false },
+        { kind: 'claim', confirm: false },
+        { kind: 'report', app: 'mastermind', outcome: 'succeeded' },
+        { kind: 'settle_timeouts', advanceMs: 96 * 60_000 },
+        { kind: 'claim', confirm: false },
+        {
+          kind: 'duplicate_complete',
+          app: 'mastermind',
+          outcome: 'succeeded',
+        },
+        { kind: 'report', app: 'mastermind', outcome: 'succeeded' },
+      ],
+    }),
+  },
 ];
 
 oracleProperty({
@@ -369,7 +391,11 @@ oracleProperty({
     arbitrary: historiesArb,
     runs: 400,
     // GH-8471: -9_325_444 and 1_831_482_855 found the unmodelled latch.
-    fixedSeeds: [20_261_216, 1_831_482_855, -9_325_444],
+    // -729_130_875 found an old delivery lifting the exhaustion fence.
+    // -1_768_414_796 found this check counting a second dispatch as a repeat.
+    fixedSeeds: [
+      20_261_216, 1_831_482_855, -9_325_444, -729_130_875, -1_768_414_796,
+    ],
     constructed,
     states: [
       'newest superseded queued',

@@ -417,6 +417,43 @@ describe('main-follow HTTP API (PULL model auth, kill switch, and stop fence)', 
     ).toBe(false);
   });
 
+  it('a claim that names its app never returns another ready app', async () => {
+    const ancestry = {
+      vsLive: 'none',
+      vsInFlight: 'none',
+      vsQueued: 'none',
+      expectedLiveSha: null,
+      expectedInFlightSha: null,
+      expectedQueuedSha: null,
+    };
+    await req('/enqueue', {
+      method: 'POST',
+      token: await driverToken(),
+      body: {
+        sha: SHA1,
+        // Roadmap has the higher priority.
+        items: ['roadmap', 'teach'].map((app) => ({ app, ancestry })),
+      },
+    });
+    const token = await driverToken({ environment: 'release-tagger' });
+    const claim = async (body: Record<string, unknown>) =>
+      req('/claim', { method: 'POST', token, body: { maxCount: 1, ...body } });
+    for (const app of ['unknown', 7, null])
+      expect((await claim({ app })).status).toBe(400);
+    const claimed = async (body: Record<string, unknown>) =>
+      (
+        (await (await claim(body)).json()) as {
+          claimed: Array<{ app: string }>;
+        }
+      ).claimed.map((item) => item.app);
+    // Nothing is queued for Nova, and the two ready apps stay queued.
+    expect(await claimed({ app: 'nova' })).toEqual([]);
+    expect(await claimed({ app: 'teach' })).toEqual(['teach']);
+    expect(store.readApp('roadmap')?.inFlight).toBeNull();
+    expect(store.readApp('roadmap')?.queued?.sha).toBe(SHA1);
+    expect(await claimed({})).toEqual(['roadmap']);
+  });
+
   it('H2 + M1 HTTP: rejects missing expected*Sha on /enqueue, excludes snapshot-failed apps from /claim, and re-hydrates /verify-stop', async () => {
     const missingBasis = await req('/enqueue', {
       method: 'POST',

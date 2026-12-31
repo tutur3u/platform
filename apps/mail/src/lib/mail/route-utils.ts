@@ -59,7 +59,11 @@ export async function withMailContext(
       ? resolveMailRouteContext(request, wsId, false, budget)
       : resolveMailRouteContext(request, wsId));
     if (!resolved.ok) return resolved.response;
-    return handler(resolved.context);
+    return handler(
+      ['GET', 'HEAD'].includes(request.method)
+        ? { ...resolved.context, readOnly: true }
+        : resolved.context
+    );
   };
   try {
     return await (budget

@@ -13,7 +13,6 @@ export const appApiPatterns = [
   "/api/v1/calendar/auth/accounts",
   "/api/v1/calendar/auth/callback",
   "/api/v1/calendar/auth/fetch",
-  "/api/v1/calendar/auth/full-sync",
   "/api/v1/calendar/auth/import-calendars",
   "/api/v1/calendar/auth/list-calendars",
   "/api/v1/calendar/auth/microsoft",
