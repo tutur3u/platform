@@ -9,7 +9,7 @@ import { getVerifiedAuthUser } from '@tuturuuu/supabase/next/user';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
-import { NextResponse } from 'next/server';
+import { NextResponse } from '@tuturuuu/start-bridge/next/server';
 
 const PLAYGROUND_APP = 'playground';
 

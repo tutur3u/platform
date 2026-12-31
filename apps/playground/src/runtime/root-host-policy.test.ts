@@ -1,5 +1,5 @@
 import { createBridgeHandler } from '@tuturuuu/start-bridge/start/handler';
-import { NextResponse } from 'next/server';
+import { NextResponse } from '@tuturuuu/start-bridge/next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import appConfig from '../../start-bridge.config';
 

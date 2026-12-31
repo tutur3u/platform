@@ -165,7 +165,7 @@ export const vercelWorkflowTargets = [
     app: 'tools',
     appPath: 'apps/tools',
     buildInfoApp: 'tools',
-    framework: 'next',
+    framework: 'tanstack-start',
     packageName: '@tuturuuu/tools',
   },
   {

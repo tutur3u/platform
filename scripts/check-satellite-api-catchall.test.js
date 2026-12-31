@@ -266,7 +266,6 @@ test('detects every current satellite using an API fallback', () => {
     'nova',
     'parley',
     'pay',
-    'playground',
     'tasks',
     'teach',
     'track',

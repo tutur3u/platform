@@ -111,6 +111,14 @@ test('apps swap Void for the local Worker runner only in vp dev', () => {
     assert.match(config, /: \[voidPlugin\(\)\]\)/u, app);
     assert.match(config, /command === 'serve' && !isPreview/u, app);
   }
-  for (const app of ['docs-app', 'sheets', 'slides', 'storefront', 'wiki'])
+  for (const app of [
+    'docs-app',
+    'playground',
+    'sheets',
+    'slides',
+    'storefront',
+    'tools',
+    'wiki',
+  ])
     assert.ok(adopted.includes(app), app);
 });
