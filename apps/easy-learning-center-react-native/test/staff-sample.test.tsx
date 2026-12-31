@@ -48,6 +48,9 @@ async function open() {
     onTap: jest.fn(() => () => undefined),
   };
   const app = await renderApp({ openSample: createPreview, push: alerts });
+  // A start without an account ends the alerts of an earlier one.
+  expect(alerts.forget).toHaveBeenCalledTimes(1);
+  jest.mocked(alerts.forget).mockClear();
   await press('openSample');
   await screen.findByTestId(`report-${reportId}`);
   await measureTabs();

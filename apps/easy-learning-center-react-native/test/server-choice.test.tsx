@@ -378,6 +378,7 @@ describe('alerts', () => {
     });
     production.routes[DEVICE_REMOVE_PATH] = () => status(503);
     await act(async () => session.signOut());
+    expect(paths(production)).toContain(DEVICE_REMOVE_PATH);
     expect(push.forgotten).toBe(1);
     expect(auth.signOuts).toBe(1);
   });

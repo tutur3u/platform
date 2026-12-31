@@ -79,6 +79,7 @@ export class AppSession extends Store<AppSessionState> {
     if (this.choice && this.choice.stagingFor() !== user?.id) {
       this.choice.setStagingFor(null);
     }
+    if (!user) this.silence();
     this.set({
       ...this.getSnapshot(),
       ...this.open(user),
@@ -146,9 +147,18 @@ export class AppSession extends Store<AppSessionState> {
     }
     // A different account (or none): discard every prior account's data.
     this.close();
-    if (!user) return;
+    if (!user) {
+      // A sign-out has closed the account by now, and ends the alerts itself.
+      if (state.user) this.silence();
+      return;
+    }
     this.set({ ...this.getSnapshot(), ...this.open(user) });
     void this.checkServers();
+  }
+
+  /** A signed-out phone shows no alerts. */
+  private silence(): void {
+    void this.push.forget().catch(() => undefined);
   }
 
   private open(user: ParentUser | null) {
