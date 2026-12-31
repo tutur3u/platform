@@ -22,6 +22,8 @@ export type NewDesktopLimit =
   | 'native_details'
   | 'native_gaps'
   | 'native_library'
+  | 'native_replaces'
+  | 'native_update'
   | 'no_account'
   | 'no_ai_keys'
   | 'no_lumen'
@@ -133,8 +135,15 @@ export const NEW_DESKTOP: Readonly<
       'lumen_keep',
       'lumen_cloud',
       'native_gaps',
+      'native_replaces',
+      'native_update',
     ],
-    since: { native_gaps: '1.1.0' },
+    since: {
+      native_gaps: '1.1.0',
+      native_replaces: '1.1.1',
+      native_update: '1.1.1',
+    },
+    solvedIn: { native_update: '1.1.2' },
   },
   macosIntel: {
     newest: true,

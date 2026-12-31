@@ -170,7 +170,7 @@ function before(t: Text, options: Options, primary: DownloadPlatform) {
       <h3>${esc(note.system)} · ${esc(note.title)}</h3>
       ${note.important.map((text) => `<p><strong>${esc(text)}</strong></p>`).join('')}${paragraphs(note.texts)}
       ${note.sha256 ? `<p>${t('checksum')}</p><code class="dl-sum">${note.sha256}</code>` : ''}${note.links.length ? links(t, note.links) : ''}
-      ${note.restore ? `<p>${esc(note.restore.steps)}</p>${links(t, [note.restore.action])}` : ''}
+      ${(note.restore ?? []).map(({ steps, action }) => `<p>${esc(steps)}</p>${links(t, [action])}`).join('')}
     </div>`
   );
   return `<section class="dl-know dl-before" aria-labelledby="before"><div class="wrap">

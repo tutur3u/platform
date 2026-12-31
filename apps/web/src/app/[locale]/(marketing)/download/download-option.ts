@@ -25,7 +25,7 @@ export type DownloadNote = {
   texts: string[];
   sha256?: string;
   links: DownloadAction[];
-  restore?: { steps: string; action: DownloadAction };
+  restore?: { steps: string; action: DownloadAction }[];
 };
 
 // Fully translated view model. Text is plain; the document escapes it.

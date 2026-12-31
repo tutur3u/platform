@@ -25,7 +25,8 @@
             "Downloads you start, sample packs, model prices and exchange rates still use the internet.",
             "If you use VoiceOver, it may still find a “Start on this Mac” button from the welcome page behind the app. The button does nothing.",
             "After you install 1.1.1, later updates install the next time you quit, unless you change this in Settings. If you choose “When idle”, or turn “Update automatically” off and on again, the app can restart by itself while you aren’t using it. To stop that, set “Install updates” to “On next quit”.",
-            "If 1.1.1 doesn’t work for you, you can go back to 1.0.0. If your planner requires a newer version, first choose File → Go back to a copy → Newest copy for 1.0. This copy excludes later changes. Then reinstall 1.0.0."
+            "If you had 1.1.0 and want it back, open Settings in 1.1.1 and set “Install updates” to “Ask first”. Then quit, download 1.1.0 and replace the app in your Applications folder. What you saved stays.",
+            "If you had 1.0, you can go back to 1.0.0. If your planner requires a newer version, first choose File → Go back to a copy → Newest copy for 1.0. This copy excludes later changes. Then reinstall 1.0.0."
           ],
           "runsOn": "Macs with Apple silicon, macOS 13 or later."
         },
@@ -46,7 +47,8 @@
             "Các mục bạn tải xuống, gói mẫu, giá mô hình và tỷ giá vẫn dùng internet.",
             "Nếu bạn dùng VoiceOver, công cụ này có thể vẫn tìm thấy nút “Bắt đầu trên máy này” của trang chào mừng nằm phía sau ứng dụng. Nút này không có tác dụng.",
             "Sau khi bạn cài bản 1.1.1, các bản cập nhật sau đó sẽ được cài vào lần tiếp theo bạn thoát ứng dụng, trừ khi bạn thay đổi trong Cài đặt. Nếu bạn chọn “Khi không dùng Tuturuuu”, hoặc tắt rồi bật lại “Tự động cập nhật”, ứng dụng có thể tự khởi động lại khi bạn không dùng. Để tránh việc này, hãy đặt “Cài đặt bản cập nhật” thành “Khi thoát ứng dụng”.",
-            "Nếu bản 1.1.1 không phù hợp, bạn có thể quay lại bản 1.0.0. Nếu dữ liệu lập kế hoạch cần phiên bản mới hơn, trước tiên hãy chọn Tệp → Quay về bản sao trước → Bản mới nhất mở được bằng 1.0. Bản sao không có các thay đổi về sau. Sau đó, cài lại bản 1.0.0."
+            "Nếu trước đó bạn dùng bản 1.1.0 và muốn quay lại, hãy mở Cài đặt trong bản 1.1.1 và đặt “Cài đặt bản cập nhật” thành “Hỏi trước”. Sau đó thoát ứng dụng, tải bản 1.1.0 rồi thay ứng dụng trong thư mục Ứng dụng. Những gì bạn đã lưu vẫn được giữ nguyên.",
+            "Nếu trước đó bạn dùng bản 1.0, bạn có thể quay lại bản 1.0.0. Nếu dữ liệu lập kế hoạch cần phiên bản mới hơn, trước tiên hãy chọn Tệp → Quay về bản sao trước → Bản mới nhất mở được bằng 1.0. Bản sao không có các thay đổi về sau. Sau đó, cài lại bản 1.0.0."
           ],
           "runsOn": "máy Mac có Apple silicon, macOS 13 trở lên."
         }
