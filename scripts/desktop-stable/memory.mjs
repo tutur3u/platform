@@ -1,5 +1,5 @@
 // The made-up memory of a person. The engine of 1.0 saves it from one text.
-// The engine that belongs to 1.1.0 is without that call on purpose, because
+// The engine that belongs to 1.1 is without that call on purpose, because
 // this version only shows memories. There the call that later versions save
 // with makes it, so that the next update has something to keep.
 import { NOT_TESTED, RED, Stop } from '../desktop-canary/signed-use/words.mjs';
@@ -36,7 +36,7 @@ export function onlyNew(before, after) {
 
 /**
  * Saves it and returns its number. The version decides how, never the answer:
- * a 1.0 that saves nothing is at fault, and so is a 1.1.0 that takes the call.
+ * a 1.0 that saves nothing is at fault, and so is a 1.1 that takes the call.
  */
 export async function addMemory(call, { onlyShowsMemories }) {
   const { status, value } = await call('POST', 'mind/capture', {

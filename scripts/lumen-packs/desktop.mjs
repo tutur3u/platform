@@ -51,6 +51,7 @@ export function newestFile(path) {
  */
 const LIBRARIES = new Map([
   ['1.1.0', '1.1.0'],
+  ['1.1.1', '1.1.0'],
   ['1.1.26123102', '1.1.0'],
 ]);
 
