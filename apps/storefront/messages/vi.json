@@ -1449,6 +1449,7 @@
     "checkoutDisabled": "Thanh toán bị tắt cho cửa hàng này.",
     "checkoutDisabledBadge": "Đã tắt thanh toán",
     "checkoutError": "Không thể bắt đầu thanh toán.",
+    "checkoutItemUnavailable": "Một sản phẩm trong đơn không có ở cửa hàng này. Hãy tải lại trang và kiểm tra giỏ hàng.",
     "checkPaymentAgain": "Kiểm tra lại thanh toán",
     "clearFilters": "Xóa bộ lọc",
     "configuredPayment": "Thẻ hoặc nhà cung cấp đã cấu hình",
