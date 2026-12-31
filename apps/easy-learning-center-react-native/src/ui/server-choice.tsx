@@ -1,11 +1,19 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import {
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { Button, Dialog, Icon, Portal, Text } from 'react-native-paper';
 import type { Server } from '../data/parent-api';
 import { useStrings } from '../l10n/context';
 import type { AppSession } from '../state/app-session';
 import { useReturnToApp } from './app-state';
 import { useBrandTheme } from './theme';
+
+/** Titles and buttons stop growing here, so both buttons stay on screen. */
+const LARGEST = 1.5;
 
 export function SwitchServerDialog(props: {
   /** The server to switch to; null hides the question. */
@@ -16,6 +24,7 @@ export function SwitchServerDialog(props: {
   onConfirm: () => void;
 }) {
   const { t } = useStrings();
+  const { height } = useWindowDimensions();
   // The text stays while the dialog fades out.
   const [last, setLast] = useState<Server>('staging');
   if (props.server && props.server !== last) setLast(props.server);
@@ -23,24 +32,34 @@ export function SwitchServerDialog(props: {
   return (
     <Portal>
       <Dialog visible={props.server !== null} onDismiss={props.onCancel}>
-        <Dialog.Title>{t('switchServer', { server: t(server) })}</Dialog.Title>
+        <Dialog.Title maxFontSizeMultiplier={LARGEST}>
+          {t('switchServer', { server: t(server) })}
+        </Dialog.Title>
         <Dialog.Content>
-          <Text variant="bodyMedium">
-            {t(
-              props.fromAlert
-                ? 'alertFromProduction'
-                : server === 'staging'
-                  ? 'switchToStaging'
-                  : 'switchToProduction'
-            )}
-          </Text>
+          {/* Scrolls at large text so the buttons stay on screen. */}
+          <ScrollView testID="switchText" style={{ maxHeight: height * 0.4 }}>
+            <Text variant="bodyMedium">
+              {t(
+                props.fromAlert
+                  ? 'alertFromProduction'
+                  : server === 'staging'
+                    ? 'switchToStaging'
+                    : 'switchToProduction'
+              )}
+            </Text>
+          </ScrollView>
         </Dialog.Content>
         <Dialog.Actions>
-          <Button testID="cancelSwitch" onPress={props.onCancel}>
+          <Button
+            testID="cancelSwitch"
+            maxFontSizeMultiplier={LARGEST}
+            onPress={props.onCancel}
+          >
             {t('cancel')}
           </Button>
           <Button
             testID="confirmSwitch"
+            maxFontSizeMultiplier={LARGEST}
             mode="contained"
             contentStyle={styles.confirm}
             onPress={props.onConfirm}
@@ -84,7 +103,12 @@ export function StagingRefused({ onProduction }: { onProduction: () => void }) {
       <Text variant="titleMedium" style={styles.title}>
         {t('stagingRefused')}
       </Text>
-      <Button testID="useProduction" mode="contained" onPress={onProduction}>
+      <Button
+        testID="useProduction"
+        maxFontSizeMultiplier={LARGEST}
+        mode="contained"
+        onPress={onProduction}
+      >
         {t('useProduction')}
       </Button>
     </View>
