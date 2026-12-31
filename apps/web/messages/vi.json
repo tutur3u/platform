@@ -19027,6 +19027,7 @@
     "delete-account-active-subscriptions": "Gói đăng ký trả phí đang hoạt động",
     "delete-account-active-subscriptions-description": "Bạn có gói đăng ký trả phí đang hoạt động cần được hủy trước khi xóa tài khoản.",
     "delete-account-blocked-by-subscriptions": "Không thể xóa tài khoản khi còn gói đăng ký trả phí đang hoạt động.",
+    "delete-account-billing-open": "Một không gian làm việc chỉ có bạn là thành viên vẫn còn khoản thanh toán chưa xử lý xong. Vui lòng liên hệ support@tuturuuu.com để chúng tôi đóng khoản này trước khi bạn xóa tài khoản.",
     "delete-account-button": "Xóa vĩnh viễn tài khoản của tôi",
     "delete-account-cancel-subscriptions-first": "Vui lòng hủy các gói đăng ký này từ cài đặt thanh toán của không gian làm việc trước.",
     "delete-account-cleanup-notice": "Dọn dẹp tự động",

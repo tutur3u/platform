@@ -19020,6 +19020,7 @@
     "delete-account-active-subscriptions": "Active Paid Subscriptions",
     "delete-account-active-subscriptions-description": "You have active paid subscriptions that must be canceled before deleting your account.",
     "delete-account-blocked-by-subscriptions": "Cannot delete account while active paid subscriptions exist.",
+    "delete-account-billing-open": "A workspace that only you belong to still has open billing. Please contact support@tuturuuu.com, so that we can close it before you delete your account.",
     "delete-account-button": "Permanently Delete My Account",
     "delete-account-cancel-subscriptions-first": "Please cancel these subscriptions from the workspace billing settings first.",
     "delete-account-cleanup-notice": "Automatic Cleanup",
