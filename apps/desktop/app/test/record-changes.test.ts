@@ -116,7 +116,8 @@ test('only Chat reaches the changes, and only after a click', async (t) => {
     const name = `records.${part}`;
     for (const app of APP_IDS)
       assert.equal(mayAsk('apps', app, name, {}), app === 'chat', app);
-    assert.equal(mayAsk('apps', 'notes', name, {}, 'chat'), true);
+    assert.equal(mayAsk('apps', 'tools', name, {}, 'chat'), true);
+    assert.equal(mayAsk('apps', 'notes', name, {}, 'chat'), false);
     assert.equal(mayAsk('settings', 'settings', name, {}), false);
     assert.equal(mayAsk('search', 'search', name, {}), false);
   }
