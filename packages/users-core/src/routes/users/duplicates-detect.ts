@@ -1,4 +1,7 @@
-import { createClient } from '@tuturuuu/supabase/next/server';
+import {
+  createAdminClient,
+  createClient,
+} from '@tuturuuu/supabase/next/server';
 import type {
   DuplicateCluster,
   DuplicateDetectionResponse,
@@ -9,6 +12,8 @@ import {
   normalizeWorkspaceId,
 } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
+
+const REFERRAL_CHUNK_SIZE = 50;
 
 interface Params {
   params: Promise<{
@@ -65,12 +70,18 @@ export async function POST(req: Request, { params }: Params) {
       );
     }
 
+    const rows = (rawData ?? []) as RawDuplicateRow[];
+    const referralCounts = await countReferrals(
+      wsId,
+      rows.map((row) => row.user_id)
+    );
+
     // Transform raw data into clustered format
-    const clusters = transformToClusters(rawData as RawDuplicateRow[]);
+    const clusters = transformToClusters(rows, referralCounts);
 
     const response: DuplicateDetectionResponse = {
       clusters,
-      totalDuplicates: (rawData as RawDuplicateRow[])?.length ?? 0,
+      totalDuplicates: rows.length,
     };
 
     return NextResponse.json(response);
@@ -87,10 +98,46 @@ export async function POST(req: Request, { params }: Params) {
 }
 
 /**
+ * Counts the people that each user has referred. Archived people count too:
+ * they also lose the link when their referrer is merged away.
+ */
+async function countReferrals(wsId: string, userIds: string[]) {
+  const counts = new Map<string, number>();
+  if (userIds.length === 0) return counts;
+
+  const sbAdmin = await createAdminClient({ noCookie: true });
+  const ids = [...new Set(userIds)];
+  const chunks = Array.from(
+    { length: Math.ceil(ids.length / REFERRAL_CHUNK_SIZE) },
+    (_, index) =>
+      ids.slice(index * REFERRAL_CHUNK_SIZE, (index + 1) * REFERRAL_CHUNK_SIZE)
+  );
+  const results = await Promise.all(
+    chunks.map((chunk) =>
+      sbAdmin
+        .from('workspace_users')
+        .select('referred_by')
+        .eq('ws_id', wsId)
+        .in('referred_by', chunk)
+    )
+  );
+  for (const { data, error } of results) {
+    if (error) throw error;
+    for (const { referred_by: id } of data ?? []) {
+      if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
+/**
  * Transforms raw duplicate rows from the RPC into clustered format
  */
-function transformToClusters(rows: RawDuplicateRow[]): DuplicateCluster[] {
-  if (!rows || rows.length === 0) {
+function transformToClusters(
+  rows: RawDuplicateRow[],
+  referralCounts: Map<string, number>
+): DuplicateCluster[] {
+  if (rows.length === 0) {
     return [];
   }
 
@@ -105,6 +152,7 @@ function transformToClusters(rows: RawDuplicateRow[]): DuplicateCluster[] {
       isLinked: row.is_linked,
       linkedPlatformUserId: row.linked_platform_user_id,
       createdAt: row.created_at,
+      referralCount: referralCounts.get(row.user_id) ?? 0,
     };
 
     const existing = clusterMap.get(row.cluster_id);
