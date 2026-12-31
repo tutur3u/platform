@@ -94,7 +94,10 @@ export function classifyCalendarSyncHealth(args: {
     !!lastSuccess &&
     latest === lastSuccess &&
     nowMs - timestamp(lastSuccess.end_time) <= STALE_WINDOW_MS;
-  if (args.importSwitchedOff && !isFresh)
+  // Sending still works with imports off, so a failed send keeps its warning.
+  const lastSendFailed =
+    allRuns[0]?.source === 'outbound' && allRuns[0].status === 'failed';
+  if (args.importSwitchedOff && !isFresh && !lastSendFailed)
     return result('paused', 'import_switched_off');
   if (latest?.status === 'running') return result('degraded', 'sync_stalled');
   if (latest?.status === 'failed') {

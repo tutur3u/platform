@@ -50,6 +50,19 @@ it.each([
   });
 });
 
+it('warns about a failed send until a later one works, also with imports off', () => {
+  const failed = run('outbound', '11:50:00', 'failed');
+
+  expect(health([failed], true)).toMatchObject({
+    reason: 'last_run_failed',
+    state: 'degraded',
+  });
+  expect(health([failed, run('outbound', '11:59:00')], true)).toMatchObject({
+    reason: 'import_switched_off',
+    state: 'paused',
+  });
+});
+
 it('still shows what others import and accounts that need reconnecting', () => {
   expect(health([run('inbound', '11:59:00')], true).state).toBe('healthy');
   expect(health([run('inbound', '11:59:00', 'running')], true).state).toBe(
