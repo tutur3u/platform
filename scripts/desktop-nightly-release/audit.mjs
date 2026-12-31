@@ -46,6 +46,8 @@ import {
   shown,
 } from './news.mjs';
 import { engine } from './engine-pin.mjs';
+import { engine as stableEngine } from '../desktop-stable/engine-pin.mjs';
+import { verifyArchive } from '../desktop-stable/licences.mjs';
 import { assertFutureNames, assertSignedNames, NAMES } from './names.mjs';
 
 export { ENGINE, ENGINE_ENTITLEMENTS, ENTITLEMENTS };
@@ -261,6 +263,15 @@ function assertSigned(app) {
   }
 }
 
+/**
+ * The app shows the licences and the source links of the engine that it gets.
+ * They were written for one engine, which Stable has too.
+ */
+export function assertLicences(archive, program = engine.sha256) {
+  assert.equal(program, stableEngine.sha256);
+  verifyArchive(archive);
+}
+
 /** `built` has no engine yet, `whole` has it, and `signed` is finished. */
 export async function inspect(app, { source, build }, phase) {
   assert.ok(['built', 'whole', 'signed'].includes(phase));
@@ -284,6 +295,8 @@ export async function inspect(app, { source, build }, phase) {
       bytes,
       info.ElectronAsarIntegrity['Resources/app.asar'].hash
     );
+    check = 'licences';
+    assertLicences(bytes);
     check = 'configuration';
     assertConfig(read('dist/main/config.js'));
     check = 'source';

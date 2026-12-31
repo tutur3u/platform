@@ -111,6 +111,13 @@ The sample app belongs in internal testing only. The build scripts set
 out every server address and key. `distribution/check-embedded-config.js` refuses
 a sample app whose configuration or code still contains one.
 
+`EASY_STAFF_SAMPLE=true` compiles `staff.tsx`: the connected app, which can also
+show the same family from its sign-in page. It is for internal testers only and
+marks itself in its configuration. The sample runs on its own services, so it
+reaches no server, stored session or alert, and nothing chosen in it is stored.
+A build without this setting is for parents, and both checks refuse one that
+contains any of the family.
+
 The expected servers and public keys are in `distribution/identity.json`, not in
 the variables the build uses. A changed variable therefore cannot point a store
 build at another server. Moving to another server or key needs a reviewed change

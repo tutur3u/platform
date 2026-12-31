@@ -19,6 +19,10 @@ import {
   useTheme,
   type ScreenStatus,
 } from '../../ui';
+import {
+  CalendarHeaderTools,
+  type CalendarHeaderToolsProps,
+} from './CalendarHeaderTools';
 import { SyncNote } from './SyncNote';
 import { eventTimingLabel } from './eventTiming';
 import {
@@ -33,7 +37,7 @@ import type {
   CalendarViewMode,
 } from './types';
 
-export interface CalendarDayScreenProps {
+export interface CalendarDayScreenProps extends CalendarHeaderToolsProps {
   status: ScreenStatus;
   offline?: boolean;
   errorBanner?: string | null;
@@ -49,6 +53,8 @@ export interface CalendarDayScreenProps {
   refreshing?: boolean;
   /** When the events of connected calendars were copied, in words. */
   syncNote?: string | null;
+  /** What the person has to know about an event they added. */
+  notice?: React.ReactNode;
   /** Reads the calendar again when the person pulls down. */
   onRefresh?: () => void;
   /** Identifies the shown day; a new one scrolls to `startMinutes` again. */
@@ -89,6 +95,7 @@ export function CalendarDayScreen({
   viewModes = DAY_VIEW_MODES,
   refreshing = false,
   syncNote,
+  notice,
   onRefresh,
   dateKey,
   startMinutes = 0,
@@ -96,6 +103,8 @@ export function CalendarDayScreen({
   onPreviousDay,
   onNextDay,
   onPressToday,
+  onChooseCalendars,
+  onSearch,
   onOpenEvent,
   onCreateAtHour,
   onCreateEvent,
@@ -126,6 +135,11 @@ export function CalendarDayScreen({
       backLabel={m.navBack}
       headerRight={
         <View style={[styles.headerActions, { gap: theme.space['1'] }]}>
+          <CalendarHeaderTools
+            onChooseCalendars={onChooseCalendars}
+            onSearch={onSearch}
+            locale={locale}
+          />
           {onPressToday ? (
             <Button
               testID="calendar-day-today"
@@ -179,11 +193,13 @@ export function CalendarDayScreen({
           {onViewModeChange ? (
             <Tabs<CalendarViewMode>
               testID="calendar-day-mode-tabs"
+              scrollable
               value={viewMode}
               onChange={onViewModeChange}
               items={calendarViewModeTabs(m, viewModes)}
             />
           ) : null}
+          {notice}
           <SyncNote text={syncNote} />
 
           <View style={[styles.navBar, { gap: theme.space['2'] }]}>

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { CalendarEventCreationDraft } from '../../../../../hooks/calendar-event-create-payload';
@@ -69,5 +69,26 @@ describe('EventQuickEntry', () => {
       { key: 'Enter' }
     );
     expect(props.onSave).not.toHaveBeenCalled();
+  });
+
+  it('says when the default calendar is gone and another stands in', () => {
+    const own = {
+      id: 'tuturuuu:own',
+      provider: 'tuturuuu',
+      workspaceCalendarId: 'own',
+      label: 'Own',
+      color: null,
+      writable: true,
+    } as const;
+    const sources = { sourceOptions: [own], selectedSource: own };
+    renderEntry(sources);
+    expect(screen.queryByText('default_calendar_unavailable')).toBeNull();
+    cleanup();
+
+    renderEntry({ ...sources, defaultUnavailable: true });
+    expect(screen.getByText('default_calendar_unavailable')).toHaveAttribute(
+      'role',
+      'status'
+    );
   });
 });

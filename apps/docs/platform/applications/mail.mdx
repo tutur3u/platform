@@ -642,7 +642,10 @@ Regression coverage lives in `repository/raw-source.test.ts`, the source route's
 Close saves the latest draft before dismissing the composer; offline or failed saves
 keep the editor open. Untouched empty composers close without creating a draft.
 Drafts exposes Continue editing and deletion, and reopening keeps the original draft
-identity, recipients, reply headers and attachments. Forwarding a managed mailbox
+identity, recipients, reply headers and attachments. A draft `PATCH` changes only the
+fields it names, and `to`, `cc` and `bcc` each replace their own list; a send treats an
+omitted `cc` or `bcc` as empty. Coverage is in `repository/drafts-update.test.ts`.
+Forwarding a managed mailbox
 message copies its original attachments by default. The source message and draft
 must be in the same mailbox and the caller must be able to read the message and
 send from the mailbox. The editor opens after the attachment copy succeeds. Reply

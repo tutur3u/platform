@@ -313,6 +313,18 @@ keep isolated groups keyed by `sha`, `run_id`, and `run_attempt` with
 `cancel-in-progress: false`. PR and feature-branch validation retain
 supersession where configured.
 
+The merge queue runs Test on the exact commit that lands, and `main` tests it
+again. Pinned releases (`scripts/ci/pinned-source.mjs`, its Desktop Stable
+counterpart) and app releases (`requireAppReleaseCi`) do not wait for that
+repeat. While the first `main` Test run of the commit is unfinished and no job
+in it has failed, `scripts/ci/queue-test-proof.mjs` accepts the queue run
+instead. It requires a single first-attempt `merge_group` run of
+`turbo-unit-tests.yaml` for the same full SHA in this repository, with every
+test shard and summary job executed and passed. Without that proof the gate
+waits for `main`. A failed, cancelled, repeated or missing `main` run is still
+refused, and the other three gates always need their own `main` run. To stop
+using the queue's result, revert the change that added this file.
+
 Some listed app workflows also hold production publication, staging uploads
 or repository writes: Apps, Native Calendar, Native Mail, Colab, Coordination,
 Devbox Control, Deploy Coordinator, Mastermind, Parley, Worlds, Docs, Wiki,

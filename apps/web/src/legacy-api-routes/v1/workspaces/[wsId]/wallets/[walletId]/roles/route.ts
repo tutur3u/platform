@@ -1,10 +1,8 @@
-import {
-  createAdminClient,
-  createClient,
-} from '@tuturuuu/supabase/next/server';
+import { createClient } from '@tuturuuu/supabase/next/server';
 import { roleFormSchema } from '@tuturuuu/ui/finance/wallets/wallet-form-schema';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
+import { getRoleWalletWriteAccess } from '@/lib/role-wallet-access';
 
 interface Params {
   params: Promise<{
@@ -69,7 +67,6 @@ export async function GET(req: Request, { params }: Params) {
 // POST - Add role access to wallet
 export async function POST(req: Request, { params }: Params) {
   const supabase = await createClient(req);
-  const sbAdmin = await createAdminClient();
   const { wsId, walletId } = await params;
   const permissions = await getPermissions({
     wsId,
@@ -99,38 +96,15 @@ export async function POST(req: Request, { params }: Params) {
 
   const { role_id, viewing_window, custom_days } = result.data;
 
-  // Validate wallet belongs to workspace
-  const { data: wallet, error: walletError } = await sbAdmin
-    .schema('private')
-    .from('workspace_wallets')
-    .select('id, ws_id')
-    .eq('id', walletId)
-    .eq('ws_id', wsId)
-    .maybeSingle();
+  const access = await getRoleWalletWriteAccess({
+    roleId: role_id,
+    supabase,
+    walletId,
+    wsId: permissions.wsId,
+  });
+  if (access.response) return access.response;
 
-  if (walletError || !wallet) {
-    return NextResponse.json(
-      { message: 'Wallet not found or does not belong to workspace' },
-      { status: 404 }
-    );
-  }
-
-  // Validate role belongs to workspace
-  const { data: role, error: roleError } = await supabase
-    .from('workspace_roles')
-    .select('id, ws_id')
-    .eq('id', role_id)
-    .eq('ws_id', wsId)
-    .single();
-
-  if (roleError || !role) {
-    return NextResponse.json(
-      { message: 'Role not found or does not belong to workspace' },
-      { status: 404 }
-    );
-  }
-
-  const { data, error } = await supabase
+  const { data, error } = await access.admin
     .from('workspace_role_wallet_whitelist')
     .insert({
       role_id,

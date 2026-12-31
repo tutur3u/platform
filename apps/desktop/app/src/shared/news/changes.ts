@@ -122,6 +122,17 @@ export const CHANGES: readonly Change[] = [
     },
   },
   {
+    id: 'update-offer-ended',
+    about: 'tuturuuu',
+    kind: 'better',
+    channels: ['canary'],
+    open: '/settings/updates',
+    text: {
+      en: 'When no update is being offered, the Updates page says so and shows when the last offer expired. If a check fails, it gives the reason if it knows it.',
+      vi: 'Khi chưa có bản cập nhật nào được cung cấp, trang Cập nhật cho biết điều đó và thời điểm lần cung cấp gần nhất hết hạn. Nếu kiểm tra không thành công, trang nêu lý do khi biết được.',
+    },
+  },
+  {
     id: 'update-progress',
     about: 'tuturuuu',
     kind: 'better',

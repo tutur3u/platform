@@ -240,6 +240,9 @@ jobs:
         run: node main/scripts/desktop-stable/one-off.mjs recheck make
 
   sign:
+    concurrency:
+      group: desktop-developer-id
+      queue: max
     name: Sign and notarize
     needs: [admit, approve, build, confirm]
     if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1

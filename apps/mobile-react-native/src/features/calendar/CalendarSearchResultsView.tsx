@@ -25,6 +25,8 @@ export interface CalendarSearchResultsViewProps {
   locale?: Locale;
   query: string;
   items: readonly CalendarSearchItem[];
+  /** Which events are searched, in words. */
+  scopeNote?: string | null;
   onQueryChange?: (query: string) => void;
   onOpenEvent: (event: CalendarEventItem) => void;
   onBack?: () => void;
@@ -64,6 +66,7 @@ export function CalendarSearchResultsView({
   locale = 'en',
   query,
   items,
+  scopeNote,
   onQueryChange,
   onOpenEvent,
   onBack,
@@ -106,7 +109,7 @@ export function CalendarSearchResultsView({
           offlineTitle: m.screenOfflineTitle,
           offlineDescription: m.screenOfflineDescription,
           noPermissionTitle: m.screenNoPermissionTitle,
-          noPermissionDescription: m.screenNoPermissionDescription,
+          noPermissionDescription: m.calendarNoPermission,
         }}
       >
         <View
@@ -123,11 +126,17 @@ export function CalendarSearchResultsView({
           {onQueryChange ? (
             <SearchField
               testID="calendar-search-input"
+              autoFocus={query === ''}
               value={query}
               onChangeText={onQueryChange}
               placeholder={m.calendarSearchEvents}
               clearLabel={m.commonClearSearch}
             />
+          ) : null}
+          {scopeNote ? (
+            <Text testID="calendar-search-scope" variant="small" tone="muted">
+              {scopeNote}
+            </Text>
           ) : null}
 
           <View
@@ -182,12 +191,14 @@ export function CalendarSearchResultsView({
             flexGrow: filtered.length === 0 ? 1 : 0,
           }}
           ListEmptyComponent={
-            <EmptyState
-              testID="calendar-search-empty"
-              icon="search-outline"
-              tone="gray"
-              title={m.commonNoSearchResults}
-            />
+            query.trim() !== '' || items.length > 0 ? (
+              <EmptyState
+                testID="calendar-search-empty"
+                icon="search-outline"
+                tone="gray"
+                title={m.commonNoSearchResults}
+              />
+            ) : null
           }
           renderItem={({ item, index }) => {
             const title =
@@ -199,6 +210,7 @@ export function CalendarSearchResultsView({
               item.dateText,
               when,
               item.event.location?.trim() || null,
+              item.event.sourceLabel,
             ]
               .filter(Boolean)
               .join(' · ');

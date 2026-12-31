@@ -125,6 +125,9 @@ jobs:
           node "$GITHUB_WORKSPACE/scripts/lumen-release/linux-release.mjs" test "$PART"
 
   sign:
+    concurrency:
+      group: desktop-developer-id
+      queue: max
     name: Sign and notarize the Mac app
     needs: [build, test]
     if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.test.result == 'success'

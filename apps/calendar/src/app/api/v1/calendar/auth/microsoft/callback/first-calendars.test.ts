@@ -59,15 +59,24 @@ const SECRET = 'microsoft-client-secret';
 /** One finished Outlook sign-in in a workspace of this kind. */
 async function signIn(workspace: WorkspaceKind, again = false) {
   const insert = vi.fn(async () => ({ error: null }));
-  const upsert = vi.fn(async () => ({ error: null }));
+  const insertCalendars = vi.fn(async () => ({ error: null }));
   const update = vi.fn(() => ({
     eq: () => ({
       select: async () => ({ data: [{ id: 'token-id' }], error: null }),
     }),
   }));
+  const serverFrom = sharedFakeCalendarOAuthNonceLedger().client.from;
+  serverFrom.mockImplementation(() => {
+    const saved = Promise.resolve({ data: [], error: null });
+    return {
+      insert: insertCalendars,
+      select: () => ({ eq: () => ({ eq: () => saved }) }),
+    };
+  });
   const from = vi.fn((table: string) => {
     if (table === 'workspaces') return workspaceKindQuery(workspace);
-    if (table === 'calendar_connections') return { upsert };
+    if (table === 'calendar_connections')
+      throw new Error('Only the server client reads connections');
     let selection = '';
     const tokens = {
       eq: () => tokens,
@@ -100,7 +109,7 @@ async function signIn(workspace: WorkspaceKind, again = false) {
       `https://tuturuuu.com/api/v1/calendar/auth/microsoft/callback?code=abc&state=${encodeURIComponent(state)}`
     )
   );
-  return { from, insert, response, update, upsert };
+  return { insert, insertCalendars, response, serverFrom, update };
 }
 
 function expectConnected(response: Response) {
@@ -121,7 +130,10 @@ describe('what an Outlook sign-in brings into a workspace', () => {
       'https://tuturuuu.com/api/v1/calendar/auth/microsoft/callback'
     );
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    mocks.calendars.mockResolvedValue([{ id: 'outlook-1', name: 'Calendar' }]);
+    mocks.calendars.mockResolvedValue([
+      { id: 'outlook-1', name: 'Calendar', canEdit: true },
+      { id: 'outlook-2', name: 'Holidays', canEdit: false },
+    ]);
   });
 
   afterEach(() => {
@@ -130,40 +142,44 @@ describe('what an Outlook sign-in brings into a workspace', () => {
   });
 
   it('offers every calendar of the account to a personal workspace', async () => {
-    const { insert, response, upsert } = await signIn('personal');
+    const { insert, response, insertCalendars } = await signIn('personal');
 
     expectConnected(response);
     expect(insert).toHaveBeenCalledTimes(1);
-    expect(upsert).toHaveBeenCalledWith(
-      [
-        expect.objectContaining({
-          calendar_id: 'outlook-1',
-          is_enabled: true,
-          ws_id: 'workspace-1',
-        }),
-      ],
-      { onConflict: 'ws_id, calendar_id' }
-    );
+    expect(insertCalendars).toHaveBeenCalledExactlyOnceWith([
+      expect.objectContaining({
+        access_role: 'writer',
+        auth_token_id: 'token-id',
+        calendar_id: 'outlook-1',
+        is_enabled: true,
+        provider: 'microsoft',
+        ws_id: 'workspace-1',
+      }),
+      expect.objectContaining({
+        access_role: 'reader',
+        calendar_id: 'outlook-2',
+      }),
+    ]);
   });
 
   it.each(notKnownPersonal)(
     'saves the account and switches no calendar on when the workspace is: %s',
     async (kind) => {
-      const { insert, response, upsert } = await signIn(kind);
+      const { insert, response, insertCalendars } = await signIn(kind);
 
       expectConnected(response);
       expect(insert).toHaveBeenCalledTimes(1);
       expect(mocks.calendars).not.toHaveBeenCalled();
-      expect(upsert).not.toHaveBeenCalled();
+      expect(insertCalendars).not.toHaveBeenCalled();
     }
   );
 
   it('leaves calendars as they are when an account signs in again in a team', async () => {
-    const { from, insert, response, update } = await signIn('team', true);
+    const { insert, response, serverFrom, update } = await signIn('team', true);
 
     expectConnected(response);
     expect(update).toHaveBeenCalledTimes(1);
     expect(insert).not.toHaveBeenCalled();
-    expect(from).not.toHaveBeenCalledWith('calendar_connections');
+    expect(serverFrom).not.toHaveBeenCalled();
   });
 });

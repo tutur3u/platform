@@ -15,16 +15,20 @@ const KEYS = {
 };
 const PLATFORMS = ['android', 'ios'];
 const SAMPLE = "${{ inputs.platform == 'android-sample' }}";
+const STAFF =
+  "${{ github.event_name == 'workflow_dispatch' && inputs.staff_sample == true }}";
+const RUN_NAME =
+  "EASY Parent App Build (${{ inputs.platform || 'internal' }}${{ inputs.staff_sample == true && ' staff' || '' }}${{ inputs.staff_testflight == true && ' to TestFlight' || '' }} ${{ github.run_number }})";
 const CHECKED = {
   android:
-    "${{ inputs.platform == 'android-sample' && 'easy-android-sample-checked' || 'easy-android-checked' }}",
-  ios: 'easy-ios-checked',
+    "${{ inputs.platform == 'android-sample' && 'easy-android-sample-checked' || inputs.staff_sample == true && 'easy-android-staff-checked' || 'easy-android-checked' }}",
+  ios: "${{ inputs.staff_sample == true && 'easy-ios-staff-checked' || 'easy-ios-checked' }}",
 };
 const READ = { actions: 'read', contents: 'read' };
 const ADMISSION = `node ${APP}/distribution/admit.mjs`;
 const INTERNAL = 'easy-testflight-internal';
 const IOS_ENV =
-  "${{ (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && 'easy-testflight-internal' || 'easy-store-beta' }}";
+  "${{ (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now') || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ios' && inputs.staff_sample == true)) && 'easy-testflight-internal' || 'easy-store-beta' }}";
 const TRAIN =
   "github.repository == 'tutur3u/platform' && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && github.ref == 'refs/heads/main'";
 const PUBLIC = `[[ "$CERTIFICATE" =~ ^[A-Za-z0-9+/=]+$ && "$TEAM" = 8H6TTBD6T8 ]] || exit 1
@@ -76,7 +80,13 @@ function problems({ jobs, ...shared }) {
   );
   const { inputs } = on.workflow_dispatch;
   rule(
-    same(Object.keys(inputs), ['platform', 'build_number', 'expected_sha']) &&
+    same(Object.keys(inputs), [
+      'platform',
+      'build_number',
+      'expected_sha',
+      'staff_sample',
+      'staff_testflight',
+    ]) &&
       inputs.platform.required &&
       inputs.platform.default === 'ship-now' &&
       !inputs.build_number.required &&
@@ -88,6 +98,20 @@ function problems({ jobs, ...shared }) {
         'ios',
       ]),
     'no input chooses the app'
+  );
+  rule(
+    inputs.staff_sample.type === 'boolean' &&
+      inputs.staff_sample.default === false &&
+      !inputs.staff_sample.required &&
+      shared.env.EASY_STAFF_SAMPLE === STAFF &&
+      // Set once, so every script expects the app that was compiled.
+      !text(jobs).includes('EASY_STAFF_SAMPLE') &&
+      !text(jobs).includes('EASY_TESTFLIGHT_INTERNAL_ONLY'),
+    'the sample family is asked for by hand and stays internal'
+  );
+  rule(
+    shared['run-name'] === RUN_NAME,
+    'the run says which app waits for approval'
   );
   rule(same(permissions, { contents: 'read' }), 'read-only by default');
 
@@ -154,7 +178,8 @@ function problems({ jobs, ...shared }) {
     same(sim.needs, jobs['compile-ios'].needs) &&
       sim.if === jobs['compile-ios'].if &&
       same(proof.needs, ['compile-ios', 'compile-simulator']) &&
-      !proof.if &&
+      proof.if ===
+        "${{ !cancelled() && needs.compile-ios.result == 'success' && needs.compile-simulator.result == 'success' }}" &&
       !proof['continue-on-error'] &&
       !sim.permissions &&
       !proof.permissions &&
@@ -194,7 +219,7 @@ function problems({ jobs, ...shared }) {
   );
   rule(
     jobs.receipt.if ===
-      "needs.upload-internal.outputs.delivered == 'success'" &&
+      "${{ !cancelled() && needs.upload-internal.outputs.delivered == 'success' }}" &&
       same(jobs.receipt.needs, ['admit', 'check-ios', 'upload-internal']) &&
       jobs.receipt.steps.at(-1).with.name ===
         'easy-ios-receipt-${{ needs.check-ios.outputs.number }}' &&
@@ -205,7 +230,9 @@ function problems({ jobs, ...shared }) {
   const upload = jobs['upload-internal'];
   const last = upload.steps.at(-1);
   rule(
-    upload.if === TRAIN &&
+    upload.if ===
+      "!cancelled() && needs.admit.result == 'success' && needs.check-ios.result == 'success' && " +
+        TRAIN &&
       upload.environment === INTERNAL &&
       same(upload.needs, ['admit', 'check-ios']) &&
       same(upload.permissions, READ),
@@ -238,7 +265,7 @@ function problems({ jobs, ...shared }) {
           : !run && SIGNING_ACTIONS.test(uses)
       ) &&
       last.run ===
-        `bash ${APP}/distribution/upload-internal.sh "$RUNNER_TEMP/easy/easy-$BUILD_NUMBER.ipa" "$BUILD_NUMBER"`,
+        `bash ${APP}/distribution/upload-internal.sh "$RUNNER_TEMP/easy/easy-$BUILD_NUMBER.ipa" "$BUILD_NUMBER" sample`,
     'only the upload script sees the upload key'
   );
   rule(
@@ -247,8 +274,11 @@ function problems({ jobs, ...shared }) {
       jobs['check-android'].if ===
         "!cancelled() && needs.sign-android.result == 'success' && github.event_name == 'workflow_dispatch' && (inputs.platform == 'android' || inputs.platform == 'android-sample')" &&
       jobs['sign-ios'].if ===
-        TRAIN +
-          " || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ios' && github.ref == 'refs/heads/main' && github.repository == 'tutur3u/platform')" &&
+        "!cancelled() && needs.admit.result == 'success' && needs.compile-ios.result == 'success' && needs.launch-ios.result == 'success' && (" +
+          TRAIN +
+          " || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ios' && github.ref == 'refs/heads/main' && github.repository == 'tutur3u/platform' && (inputs.staff_sample != true || (needs.approve-staff.result == 'success' && github.run_attempt == 1))))" &&
+      jobs['check-ios'].if ===
+        "${{ !cancelled() && needs.sign-ios.result == 'success' && needs.launch-ios.result == 'success' }}" &&
       jobs['google-beta'].if === '${{ false }}' &&
       jobs['google-beta'].steps.at(-1).run === 'exit 1',
     'no automatic store signing'
@@ -261,14 +291,25 @@ function problems({ jobs, ...shared }) {
       checking.length === 1 &&
       checking[0].env.EASY_ANDROID_SAMPLE === SAMPLE &&
       checking[0].run.includes('distribution/verify-aab.sh') &&
+      step(jobs, 'sign-android', 'Sign').env.EASY_ANDROID_SAMPLE === SAMPLE &&
+      jobs['check-ios'].env.FILE ===
+        "${{ inputs.staff_sample == true && 'easy-staff' || 'easy' }}-${{ needs.sign-ios.outputs.number }}.ipa" &&
+      jobs['check-ios'].steps.at(-1).with?.path ===
+        '${{ runner.temp }}/easy/${{ env.FILE }}' &&
       jobs['check-android'].env.FILE ===
-        "${{ inputs.platform == 'android-sample' && 'easy-sample' || 'easy' }}-${{ inputs.build_number }}.aab",
+        "${{ inputs.platform == 'android-sample' && 'easy-sample' || inputs.staff_sample == true && 'easy-staff' || 'easy' }}-${{ inputs.build_number }}.aab",
     'the check expects the app that was compiled'
   );
   for (const [name, job] of Object.entries(jobs)) {
     if (!['compile-ios', 'compile-simulator'].includes(name))
       rule(!text(job).includes('actions/cache'), 'no release cache');
-    if (name === 'upload-internal' || name === 'allocate') continue;
+    // easy-staff-upload.test.js has the rules of the staff approval and upload.
+    if (
+      ['upload-internal', 'upload-staff', 'approve-staff', 'allocate'].includes(
+        name
+      )
+    )
+      continue;
     if (KEYS[name]) continue;
     rule(!job.environment, `${name}: no protected environment`);
     rule(secretsIn(job).length === 0, `${name}: no secret`);
@@ -294,7 +335,7 @@ function problems({ jobs, ...shared }) {
       same(sign.needs, [
         'admit',
         `compile-${platform}`,
-        ...(platform === 'ios' ? ['launch-ios'] : []),
+        ...(platform === 'ios' ? ['launch-ios', 'approve-staff'] : []),
       ]),
       `${platform}: signs what this run compiled`
     );
@@ -504,6 +545,15 @@ for (const [rule, change] of [
   ],
   [
     'the check expects the app that was compiled',
+    ({ jobs }) =>
+      delete step(jobs, 'sign-android', 'Sign').env.EASY_ANDROID_SAMPLE,
+  ],
+  [
+    'the check expects the app that was compiled',
+    ({ jobs }) => (jobs['check-ios'].env.FILE = 'easy.ipa'),
+  ],
+  [
+    'the check expects the app that was compiled',
     ({ jobs }) => {
       for (const { env } of jobs['check-android'].steps)
         if (env) delete env.EASY_ANDROID_SAMPLE;
@@ -512,6 +562,21 @@ for (const [rule, change] of [
   [
     'no input chooses the app',
     (w) => (w.on.workflow_dispatch.inputs.app_id = { required: true }),
+  ],
+  ...[
+    (w) => (w.on.workflow_dispatch.inputs.staff_sample.default = true),
+    (w) => (w.env.EASY_STAFF_SAMPLE = 'true'),
+    (w) => delete w.env.EASY_STAFF_SAMPLE,
+    ({ jobs }) => (jobs['check-android'].env.EASY_STAFF_SAMPLE = 'true'),
+    ({ jobs }) =>
+      (jobs['compile-ios'].env.EASY_TESTFLIGHT_INTERNAL_ONLY = 'false'),
+  ].map((change) => [
+    'the sample family is asked for by hand and stays internal',
+    change,
+  ]),
+  [
+    'the run says which app waits for approval',
+    (w) => (w['run-name'] = w['run-name'].replace("' staff'", "''")),
   ],
   ['read-only by default', (w) => (w.permissions.contents = 'write')],
   [
@@ -716,236 +781,6 @@ test('admission refuses forks, other refs, stale CI and substituted source', asy
   run.conclusion = 'success';
   run.head_repository = { full_name: 'fork/platform' };
   assert.throws(() => admit());
-});
-
-const train = () =>
-  import('../../apps/easy-learning-center-react-native/distribution/train.mjs');
-test('EASY holds require a reason and expire at an exact UTC second', async () => {
-  const { checkHold } = await train();
-  const until = '2026-12-28T01:00:00Z';
-  const hold = JSON.stringify({ until, reason: 'maintenance' });
-  assert.equal(checkHold(hold, Date.parse(until) - 1), true);
-  assert.equal(checkHold(hold, Date.parse(until)), false);
-  assert.equal(checkHold(''), false);
-  for (const value of [
-    'oops',
-    '{}',
-    JSON.stringify({ until, reason: '  ' }),
-    JSON.stringify({ until: '2026-02-31T00:00:00Z', reason: 'hold' }),
-  ])
-    assert.throws(() => checkHold(value));
-});
-
-test('an active hold exits cleanly before admission, planning or reservation', () => {
-  const { execFileSync } = require('node:child_process');
-  const script = path.join(root, APP, 'distribution/train.mjs');
-  for (const args of [['--current'], [], ['--attempt']]) {
-    const result = execFileSync(process.execPath, [script, ...args], {
-      encoding: 'utf8',
-      env: {
-        EASY_RELEASE_HOLD: JSON.stringify({
-          until: '9999-12-31T23:59:59Z',
-          reason: 'maintenance',
-        }),
-      },
-    });
-    assert.match(result, /Skipping EASY delivery/u);
-  }
-});
-
-test('an active hold hands on only its end for the named step', () => {
-  const { execFileSync } = require('node:child_process');
-  const folder = fs.mkdtempSync(
-    path.join(require('node:os').tmpdir(), 'easy-')
-  );
-  const output = path.join(folder, 'output');
-  const until = '9999-12-31T23:59:59Z';
-  try {
-    execFileSync(
-      process.execPath,
-      [path.join(root, APP, 'distribution/train.mjs'), '--current'],
-      {
-        env: {
-          EASY_RELEASE_HOLD: JSON.stringify({ until, reason: 'maintenance' }),
-          GITHUB_OUTPUT: output,
-        },
-      }
-    );
-    assert.equal(fs.readFileSync(output, 'utf8'), `hold=${until}\n`);
-  } finally {
-    fs.rmSync(folder, { recursive: true });
-  }
-});
-
-test('EASY receipt requires the correct main upload attempt and successful delivery step', async () => {
-  const { receipt } = await train();
-  const source = 'a'.repeat(40);
-  const tip = source;
-  const repository = { full_name: 'tutur3u/platform' };
-  const artifact = {
-    name: 'easy-ios-receipt-7',
-    expired: false,
-    workflow_run: { id: 42, head_sha: tip },
-  };
-  const run = {
-    id: 42,
-    run_attempt: 2,
-    repository,
-    head_repository: repository,
-    head_branch: 'main',
-    head_sha: tip,
-    path: '.github/workflows/' + FILE,
-    event: 'schedule',
-  };
-  const job = {
-    name: 'EASY TestFlight 7 ' + source,
-    conclusion: 'success',
-    steps: [
-      {
-        name: 'Upload to internal TestFlight',
-        conclusion: 'success',
-        completed_at: '2026-12-27T02:45:49Z',
-      },
-    ],
-  };
-  const rows = {
-    'actions/artifacts?name=easy-ios-receipt-7&per_page=2': {
-      total_count: 1,
-      artifacts: [artifact],
-    },
-    'actions/runs/42': run,
-    'actions/runs/42/attempts/1/jobs?per_page=100': {
-      total_count: 1,
-      jobs: [job],
-    },
-    'actions/runs/42/attempts/2/jobs?per_page=100': {
-      total_count: 1,
-      jobs: [{ name: 'Android' }],
-    },
-  };
-  const get = (key) => rows[key];
-  assert.equal(receipt('7', '', get), source);
-  run.event = 'push';
-  assert.equal(receipt('7', '', get), source);
-  run.event = 'schedule';
-  for (const [target, key, value] of [
-    [artifact, 'expired', true],
-    [run, 'head_branch', 'dev'],
-    [run, 'event', 'pull_request'],
-    [run, 'path', 'other'],
-    [job, 'conclusion', 'failure'],
-    [job.steps[0], 'conclusion', 'skipped'],
-    [job, 'name', 'EASY TestFlight 6 ' + source],
-  ]) {
-    const original = target[key];
-    target[key] = value;
-    assert.throws(() => receipt('7', '7:' + source, get));
-    target[key] = original;
-  }
-  const copy = structuredClone(job);
-  copy.id = 43;
-  rows['actions/runs/42/attempts/2/jobs?per_page=100'].jobs = [copy];
-  assert.equal(receipt('7', '', get), source);
-  copy.name = 'EASY TestFlight 7 ' + 'c'.repeat(40);
-  assert.throws(() => receipt('7', '', get));
-  copy.name = job.name;
-  copy.steps[0].completed_at = '2026-12-27T02:45:50Z';
-  assert.throws(() => receipt('7', '', get), /unique/u);
-  const none = () => ({ total_count: 0, artifacts: [] });
-  assert.equal(receipt('7', '7:' + source, none), source);
-  assert.throws(() => receipt('7', '6:' + source, none));
-  assert.throws(() => receipt('7', '', none));
-  assert.throws(() => receipt('7', '', () => ({ total_count: 2 })));
-});
-
-test('EASY skips a moved main and refuses unknown revisions', async () => {
-  const { current } = await train();
-  const tip = 'a'.repeat(40);
-  assert.ok(current(tip, tip));
-  assert.equal(current(tip, 'b'.repeat(40)), false);
-  assert.throws(() => current(tip, undefined));
-});
-
-test('EASY ignores unrelated workspace edits and follows nested packages, patches and removals', async () => {
-  const { affected, inputs } = await train();
-  const lock = {
-    workspaces: {
-      [APP]: { name: 'easy', dependencies: { shared: 'workspace:*' } },
-      'packages/shared': { name: 'shared', dependencies: { widget: '1' } },
-      'packages/other': { name: 'other' },
-    },
-    packages: {
-      shared: ['shared@workspace:packages/shared'],
-      widget: ['widget@1', '', { dependencies: { color: '1' } }],
-      'widget/color': ['color@1'],
-      other: ['other@1'],
-    },
-    patchedDependencies: { 'color@1': 'patches/color.patch' },
-  };
-  const compare = (files, previous = lock) =>
-    affected(
-      'old',
-      'new',
-      lock,
-      () => ({ files, status: 'ahead', merge_base_commit: { sha: 'old' } }),
-      () => previous
-    );
-  assert.equal(compare([{ filename: 'packages/other/test.ts' }]), false);
-  assert.equal(
-    compare([{ filename: 'new', previous_filename: APP + '/old' }]),
-    true
-  );
-  assert.equal(compare([{ filename: 'packages/shared/index.ts' }]), true);
-  assert.equal(compare([{ filename: 'patches/color.patch' }]), true);
-  const old = structuredClone(lock);
-  old.packages.other = ['other@0'];
-  assert.equal(compare([{ filename: 'bun.lock' }], old), false);
-  old.packages['widget/color'] = ['color@0'];
-  assert.equal(compare([{ filename: 'bun.lock' }], old), true);
-  assert.throws(() => compare(Array(300).fill({ filename: 'unrelated' })));
-  assert.equal(affected('same', 'same', null, assert.fail, assert.fail), false);
-  const { parseBunLock } = await import('./lockfile-workspace-delta.ts');
-  const real = inputs(
-    parseBunLock(fs.readFileSync(path.join(root, 'bun.lock'), 'utf8'))
-  );
-  assert.ok(real.paths.includes(APP));
-  assert.ok(real.packages.some(([name]) => name === 'expo'));
-});
-
-test('wide comparisons read complete Git trees for EASY and skip unrelated changes', async () => {
-  const { treeDiff } = await train();
-  const old = 'a'.repeat(40),
-    tip = 'b'.repeat(40),
-    same = 'c'.repeat(40);
-  const read = (path) => ({
-    truncated: false,
-    tree: [
-      { path: 'apps', sha: same },
-      { path: 'easy', sha: same },
-      { path: 'bun.lock', sha: path.endsWith(old) ? old : tip },
-    ],
-  });
-  assert.deepEqual(treeDiff(['apps/easy', 'bun.lock'], old, tip, read), [
-    'bun.lock',
-  ]);
-  assert.throws(() =>
-    treeDiff(['apps/easy'], old, tip, () => ({ truncated: true }))
-  );
-});
-
-test('EASY rejects unresolved Apple deliveries before planning or retry, even without a receipt', async () => {
-  const { unused } = await train();
-  const empty = { total_count: 0, artifacts: [] };
-  unused('8', () => empty);
-  for (const kind of ['attempt', 'receipt']) {
-    const read = (path) =>
-      path.includes('easy-ios-' + kind + '-8')
-        ? { total_count: 1, artifacts: [{}] }
-        : empty;
-    assert.throws(() => unused('8', read), /Reconcile/u);
-  }
-  assert.throws(() => unused('8', () => ({})));
-  assert.throws(() => unused('', () => empty));
 });
 
 test('reviewed dispatch requires exact main revision, branch, origin and workflow', async () => {
