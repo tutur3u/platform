@@ -1,9 +1,10 @@
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const m = vi.hoisted(() => ({
   deleted: vi.fn(),
   inserted: vi.fn(),
+  listed: { rows: [] as unknown[] },
   resolve: vi.fn(),
   updated: vi.fn(),
 }));
@@ -49,18 +50,20 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
       // Awaiting the chain directly (list, delete) resolves to an empty result.
       Object.defineProperty(shares, 'then', {
         value: (resolve: (value: unknown) => unknown) =>
-          resolve({ data: [], error: null }),
+          resolve({ data: m.listed.rows, error: null }),
       });
       return shares;
     },
   }),
 }));
 vi.mock('@tuturuuu/tasks-api/server/board-access', () => ({
-  normalizeTaskBoardShareEmail: (email: string) => email.trim().toLowerCase(),
+  normalizeTaskBoardShareEmail: (email?: string | null) =>
+    email?.trim().toLowerCase() || null,
   resolveTaskBoardAccess: m.resolve,
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   normalizeWorkspaceId: async (id: string) => id,
+  verifyWorkspaceMembershipType: async () => ({ ok: false }),
 }));
 vi.mock('@/lib/api-auth', () => ({
   withSessionAuth:
@@ -74,7 +77,7 @@ vi.mock('@/lib/api-auth', () => ({
     async (request: Request, context: { params: Promise<unknown> }) =>
       handler(
         request,
-        { supabase: {}, user: { id: 'actor' } },
+        { supabase: {}, user: { email: 'Actor@example.com', id: 'actor' } },
         await context.params
       ),
 }));
@@ -164,5 +167,52 @@ describe('board shares GET', () => {
     expect(m.resolve).toHaveBeenCalledWith(
       expect.objectContaining({ requiredPermission: 'view' })
     );
+  });
+
+  describe('addresses', () => {
+    const share = (
+      id: string,
+      email: string,
+      userId: string | null = null
+    ) => ({
+      id,
+      permission: 'view',
+      shared_with_email: email,
+      shared_with_user_id: userId,
+      users: null,
+    });
+    const emails = async () =>
+      (
+        (await (await call(GET, 'GET')).json()) as {
+          shares: { email: string | null; id: string }[];
+        }
+      ).shares.map(({ email }) => email);
+
+    beforeEach(() => {
+      m.listed.rows = [
+        share('by-account', 'other-address@example.com', 'actor'),
+        share('by-email', 'actor@example.com'),
+        share('other', 'second@example.com'),
+        share('other-account', 'actor@example.com', 'someone-else'),
+      ];
+    });
+    afterEach(() => {
+      m.listed.rows = [];
+    });
+
+    it('shows a guest only their own address', async () => {
+      m.resolve.mockResolvedValue(grant('guest', 'edit'));
+      expect(await emails()).toEqual([
+        'other-address@example.com',
+        'actor@example.com',
+        null,
+        null,
+      ]);
+    });
+
+    it('shows a workspace member every address', async () => {
+      m.resolve.mockResolvedValue(grant('member', 'view'));
+      expect(await emails()).not.toContain(null);
+    });
   });
 });
