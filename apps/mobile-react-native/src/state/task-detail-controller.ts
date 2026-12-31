@@ -4,6 +4,7 @@ import {
   type TaskFailure,
   type TaskService,
 } from '../data/task-api';
+import { CommentsController } from './comments-controller';
 import { Store } from './store';
 import { SubtasksController } from './subtasks-controller';
 
@@ -24,18 +25,29 @@ export interface TaskDetailState {
 /** One open task. Nothing is sent or shown once `dispose` was called. */
 export class TaskDetailController extends Store<TaskDetailState> {
   readonly subtasks: SubtasksController;
+  readonly comments: CommentsController;
   private readonly abort = new AbortController();
   private run = 0;
 
   constructor(
     private readonly service: TaskService,
     readonly ref: TaskRef & { readonly workspaceId: string },
-    private readonly onSessionEnded: () => void
+    userId: string,
+    private readonly onSessionEnded: () => void,
+    /** Its board is shared with this person to look at only. */
+    readonly viewOnly = false
   ) {
     super({ load: 'loading', failure: null, task: null });
     this.subtasks = new SubtasksController(
       service,
       ref,
+      this.abort.signal,
+      onSessionEnded
+    );
+    this.comments = new CommentsController(
+      service,
+      ref,
+      userId,
       this.abort.signal,
       onSessionEnded
     );
@@ -46,6 +58,7 @@ export class TaskDetailController extends Store<TaskDetailState> {
     const { subtasks } = this;
     await Promise.all([
       this.loadTask(),
+      this.comments.load(),
       !subtasks.getSnapshot().busy && subtasks.load(),
     ]);
   };
@@ -73,6 +86,12 @@ export class TaskDetailController extends Store<TaskDetailState> {
       });
       if (failure === 'signInAgain') this.onSessionEnded();
     }
+  }
+
+  /** Something is typed that leaving would lose. */
+  get unsaved(): boolean {
+    const { title } = this.subtasks.getSnapshot();
+    return title.trim() !== '' || this.comments.unsaved;
   }
 
   dispose(): void {

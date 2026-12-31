@@ -1,7 +1,10 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { listWorkspaceCalendars } from '@tuturuuu/internal-api/calendar';
+import {
+  listWorkspaceCalendarHabitEvents,
+  listWorkspaceCalendars,
+} from '@tuturuuu/internal-api/calendar';
 import type {
   Workspace,
   WorkspaceCalendarEvent,
@@ -426,22 +429,10 @@ export const CalendarSyncProvider = ({
       );
 
       try {
-        const response = await fetch(
-          `/api/v1/workspaces/${wsId}/calendar/habit-events?start_at=${startDate.toISOString()}&end_at=${endDate.toISOString()}`,
-          { cache: 'no-store' }
-        );
-
-        if (!response.ok) {
-          const errorData = await response.json().catch(() => null);
-          throw new Error(
-            errorData?.error || 'Failed to fetch habit calendar events'
-          );
-        }
-
-        const result = (await response.json()) as {
-          habitEventIds?: string[];
-          completedHabitEventIds?: string[];
-        };
+        const result = await listWorkspaceCalendarHabitEvents(wsId, {
+          start_at: startDate.toISOString(),
+          end_at: endDate.toISOString(),
+        });
 
         return {
           habitEventIds: new Set(result.habitEventIds ?? []),

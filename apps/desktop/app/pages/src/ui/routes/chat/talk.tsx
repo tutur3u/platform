@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { TitleActions } from '../../app/title-actions';
 import { ApiError } from '../../api';
+import { MiraStage } from './stage';
 import { startsSession } from '../../components/conversation-text';
 import { DateText } from '../../components/date-text';
 import { Markdown } from '../../components/markdown';
@@ -458,6 +459,7 @@ export function Talk({
           </IconButton>
         )}
       </div>
+      <MiraStage pending={pending} />
       <div className="chat-column flex-none pt-4 pb-5">
         {samples ? (
           <p role="status" className="chat-note">

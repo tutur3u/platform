@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import {
   Image,
   StyleSheet,
@@ -7,11 +7,13 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { ownPictureUrl, PictureHosts } from './pictureHosts';
 import { Text } from './Text';
 import { type SorbetHueName, useTheme } from './theme';
 
 export interface AvatarProps {
   name: string;
+  /** Shown only from one of the `PictureHosts`; otherwise initials are. */
   uri?: string | null;
   /** Optional precomputed initials from domain logic. */
   initials?: string;
@@ -72,8 +74,8 @@ export function Avatar({
     setImageFailed(false);
   }, [uri]);
 
-  const trimmedUri = uri?.trim() ?? '';
-  if (trimmedUri.length > 0 && !imageFailed) {
+  const picture = ownPictureUrl(uri, useContext(PictureHosts));
+  if (picture !== null && !imageFailed) {
     return (
       <View
         testID={testID}
@@ -93,7 +95,7 @@ export function Avatar({
       >
         <Image
           testID={testID ? `${testID}-image` : undefined}
-          source={{ uri: trimmedUri }}
+          source={{ uri: picture }}
           onError={() => setImageFailed(true)}
           style={[styles.image, imageStyle]}
         />

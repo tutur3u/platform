@@ -50,6 +50,27 @@ test('archived lists are left out and boards are asked for as active', async () 
   ]);
 });
 
+test('boards beyond the first page are read as well', async () => {
+  const server = new TasksServer();
+  const page = (number: number, from: number, to: number) => {
+    server.routes[
+      `/api/v1/workspaces/mine/task-boards?page=${number}&pageSize=200&status=active`
+    ] = () =>
+      json({
+        boards: Array.from({ length: to - from }, (_, index) => ({
+          id: `b-${from + index}`,
+          name: 'Board',
+        })),
+        count: 201,
+      });
+  };
+  page(1, 0, 200);
+  page(2, 200, 201);
+  const boards = await tasksFor(server).boards('mine', live());
+  expect(boards).toHaveLength(201);
+  expect(server.requests).toHaveLength(2);
+});
+
 describe('the security check', () => {
   test('runs once and only the repeat makes the change', async () => {
     const server = new TasksServer();

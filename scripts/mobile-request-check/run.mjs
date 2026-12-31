@@ -144,6 +144,7 @@ function show(summary) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
 }
 
+const commit = process.env.GITHUB_SHA ?? 'unknown';
 const sources = new URL('../../apps/mobile-react-native/', import.meta.url);
 const phone = platform === 'android' ? android() : ios();
 
@@ -193,13 +194,18 @@ try {
   );
   const server = await startStandIn();
   try {
-    result = conclude({ platform, removed, judged: await check(server) });
+    result = conclude({
+      platform,
+      commit,
+      removed,
+      judged: await check(server),
+    });
   } finally {
     await server.stop();
   }
 } catch (error) {
   show(
-    `### Request check on ${platform}: did not finish\n\nIt proves nothing.\n`
+    `### Request check on ${platform}: did not finish\n\n- Commit: ${commit}\n- It proves nothing.\n`
   );
   throw error;
 }

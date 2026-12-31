@@ -59,6 +59,7 @@ export async function GET(request: Request, { params }: Params) {
         id: schedule.id,
         name: schedule.name,
         amount: schedule.amount,
+        currency: schedule.currency,
         frequency: schedule.frequency,
         next_occurrence: schedule.next_occurrence,
         wallet_name: walletName,

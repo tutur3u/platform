@@ -32,6 +32,13 @@ const lists = [
   { id: 'l-doing', board_id: 'b-1', name: 'Doing', status: 'active' },
   { id: 'l-review', board_id: 'b-1', name: 'Review', status: 'review' },
   { id: 'l-done', board_id: 'b-1', name: 'Finished', status: 'done' },
+  {
+    id: 'l-shut',
+    board_id: 'b-1',
+    name: 'Shut',
+    status: 'closed',
+    archived: true,
+  },
   { id: 'l-single', board_id: 'b-2', name: 'Inbox', status: 'active' },
   {
     id: 'l-old',
@@ -61,6 +68,8 @@ export class TasksServer extends FakeBackend {
   readonly tasks = new Map<string, ServerTask>();
   /** Tasks each person hid as completed. */
   readonly overrides = new Set<string>();
+  readonly comments: { id: string; task: string; body: string; by: string }[] =
+    [];
   /** The parent of each subtask. */
   readonly parents = new Map<string, string>();
   rule: Rule | null = null;
@@ -101,7 +110,10 @@ export class TasksServer extends FakeBackend {
       .map(({ path, init }) => ({
         method: String(init.method),
         path,
-        body: JSON.parse(String(init.body)) as Record<string, unknown>,
+        body: (init.body ? JSON.parse(String(init.body)) : {}) as Record<
+          string,
+          unknown
+        >,
       }));
   }
 
@@ -137,21 +149,101 @@ export class TasksServer extends FakeBackend {
     const [, ws, rest = ''] =
       /^\/api\/v1\/workspaces\/([^/]+)\/(.+)$/.exec(pathname) ?? [];
     if (rest === 'task-boards') {
-      return json({ boards: boards.filter(({ ws_id }) => ws_id === ws) });
+      const mine = boards
+        .filter(({ ws_id }) => ws_id === ws)
+        .map((board) => ({ ...board, guest_permission: this.permission }));
+      return json({ boards: mine, count: mine.length });
     }
     const board = /^task-boards\/([^/]+)\/lists$/.exec(rest)?.[1];
     if (board) {
       return json({ lists: lists.filter((list) => list.board_id === board) });
     }
+    if (rest === 'tasks' && method === 'GET') {
+      return this.page(String(ws), searchParams);
+    }
     if (rest === 'tasks' && method === 'POST') {
       return this.create(String(ws), body);
     }
+    const commented = /^tasks\/([^/]+)\/comments$/.exec(rest)?.[1];
+    if (commented) {
+      return this.commentsOf(commented, method, body, searchParams);
+    }
+    const comment = /^tasks\/[^/]+\/comments\/([^/]+)$/.exec(rest)?.[1];
+    if (comment) return this.changeComment(comment, method, body);
     const family = /^tasks\/([^/]+)\/relationships$/.exec(rest)?.[1];
     if (family) return this.relationships(String(ws), family, method, body);
     const task = this.tasks.get(/^tasks\/([^/]+)$/.exec(rest)?.[1] ?? '');
     if (!task || task.ws !== ws) return json({ error: 'x' }, 404);
     if (method === 'PUT') Object.assign(task, body);
     return json({ task: this.detail(task) });
+  }
+
+  nameOf = (id: string) => `Person ${id}`;
+
+  private commentsOf(
+    task: string,
+    method: string,
+    body: Record<string, unknown>,
+    query: URLSearchParams
+  ): FakeResponse {
+    const row = (comment: (typeof this.comments)[number]) => ({
+      id: comment.id,
+      body: comment.body,
+      author: { id: comment.by, display_name: this.nameOf(comment.by) },
+      created_at: '2026-12-01T00:00:00Z',
+    });
+    if (method === 'POST') {
+      const id = `c-${this.comments.length + 1}`;
+      const comment = { id, task, body: String(body.body), by: ME };
+      this.comments.push(comment);
+      return json({ comment: row(comment) }, 201);
+    }
+    const from = Number(query.get('cursor') ?? 0);
+    const end = from + this.pageSize;
+    const rows = this.comments.filter((comment) => comment.task === task);
+    return json({
+      comments: rows.slice(from, end).map(row),
+      nextCursor: end < rows.length ? String(end) : null,
+    });
+  }
+
+  private changeComment(
+    id: string,
+    method: string,
+    body: Record<string, unknown>
+  ): FakeResponse {
+    const index = this.comments.findIndex((comment) => comment.id === id);
+    const comment = this.comments[index];
+    if (!comment) return json({ error: 'x' }, 404);
+    if (comment.by !== ME) return json({ error: 'x' }, 403);
+    if (method === 'DELETE') this.comments.splice(index, 1);
+    else comment.body = String(body.body);
+    return json({ success: true });
+  }
+
+  /** What a person may do who is only a guest. */
+  permission: string | null = null;
+  /** How many tasks of a board the server sends at once. */
+  pageSize = 50;
+
+  private page(ws: string, query: URLSearchParams): FakeResponse {
+    const cursor = query.get('cursor') ?? '';
+    const from = cursor === 'start' ? 0 : Number(cursor.split('~')[1]);
+    const rows = [...this.tasks.values()]
+      .filter((task) => task.ws === ws && !task.deleted_at)
+      .map((task) => this.detail(task))
+      .filter((task) => task.board_id === query.get('boardId'));
+    const end = from + this.pageSize;
+    return json({
+      tasks: rows.slice(from, end),
+      nextCursor:
+        end < rows.length
+          ? `board~${end}~null`
+          : // Tasks of other workspaces come after a person's own.
+            ws === 'mine'
+            ? 'placed~start'
+            : null,
+    });
   }
 
   private relationships(

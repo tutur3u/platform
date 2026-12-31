@@ -71,6 +71,7 @@ const NAMES = [
   ...['appLock', 'changeAppLock', 'lockNow'],
   ...['notices.state', 'notices.load', 'notices.set'],
   ...['labs.state', 'labs.set', 'labs.team', 'labs.setTeam'],
+  'miraStage.check',
   ...['models.local', 'models.state', 'models.turnOn', 'models.choose'],
   ...['val.switch', 'val.accept', 'val.withdraw', 'val.retry'],
   ...['val.keyState', 'val.verify', 'val.enroll', 'val.remove', 'val.list'],

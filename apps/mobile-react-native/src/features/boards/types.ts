@@ -32,6 +32,8 @@ export interface BoardListColumn {
   id: string;
   name: string;
   tone?: SorbetHueName;
+  /** Takes no tasks from other lists. */
+  archived?: boolean;
 }
 
 export interface BoardAssignee {

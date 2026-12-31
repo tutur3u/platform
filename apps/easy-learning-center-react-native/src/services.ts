@@ -4,6 +4,7 @@ import { getLocales } from 'expo-localization';
 import { AppState, Platform, Settings } from 'react-native';
 import { TuturuuuAuthService } from './auth/auth-service';
 import { forgetEarlierInstall, type InstallMarker } from './auth/first-launch';
+import { revokeSession } from './auth/revoke-session';
 import { secureSessionStorage } from './auth/secure-session-storage';
 import {
   disabledSecurityChallenge,
@@ -46,8 +47,9 @@ export function createServices(): AppServices {
       ? forgetEarlierInstall(secureSessionStorage, installed)
       : secureSessionStorage
   );
+  const authUrl = `${env.supabaseUrl || 'https://invalid.localhost'}/auth/v1`;
   const client = new AuthClient({
-    url: `${env.supabaseUrl || 'https://invalid.localhost'}/auth/v1`,
+    url: authUrl,
     headers: { apikey: env.supabasePublishableKey },
     storage,
     storageKey: STORAGE_KEY,
@@ -64,6 +66,7 @@ export function createServices(): AppServices {
 
   const auth = new TuturuuuAuthService({
     session: new SupabaseSessionBackend(client, storage, STORAGE_KEY),
+    revoke: revokeSession(authUrl, env.supabasePublishableKey, platformFetch),
     apiBase: env.apiBaseUrl,
     locale: language,
     platform: Platform.OS === 'ios' ? 'ios' : 'android',

@@ -488,3 +488,10 @@ export function buildEntryDeleteTarget(
     valueLabel,
   };
 }
+
+export function resolveErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message.trim();
+  }
+  return fallback;
+}

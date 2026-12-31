@@ -43,7 +43,7 @@ function isValidRegularHost(host: string): boolean {
 
 /**
  * Parses an absolute `http` or `https` URL with a valid non-empty host.
- * Refuses all other schemes, relative URLs, credentials (`@`), backslashes, and empty hosts.
+ * Refuses all other schemes, relative URLs, anything before the host that ends in `@`, backslashes, and empty hosts.
  */
 export function parseHttpUrl(
   raw: string | null | undefined

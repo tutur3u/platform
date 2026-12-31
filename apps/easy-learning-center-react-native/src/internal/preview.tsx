@@ -33,6 +33,7 @@ export function createPreview(): AppServices {
     },
     accessToken: async () => null,
     codeSignInAvailable: async () => false,
+    beginSignIn: () => {},
     passwordLogin: unavailable,
     sendOtp: unavailable,
     verifyOtp: unavailable,

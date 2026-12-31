@@ -23,7 +23,8 @@ bash distribution/check-ios-scene.sh "$app"
 # Name, ID, version and servers, as built in.
 configs=("$app"/EXConstants.bundle/app.config)
 [ "${#configs[@]}" -eq 1 ] || fail "the app has no embedded configuration"
-node distribution/check-embedded-config.js "${configs[0]}" "$flavor" "$number"
+node distribution/check-embedded-config.js "${configs[0]}" "$flavor" "$number" \
+  "${EASY_OFFLINE_DEMO:-false}" "$app/main.jsbundle"
 
 id="$(node -p 'const i = require("./distribution/identity.json"); i.baseId + i.flavors[process.argv[1]].suffix' "$flavor")"
 name="$(node -p 'require("./distribution/identity.json").flavors[process.argv[1]].displayName' "$flavor")"
