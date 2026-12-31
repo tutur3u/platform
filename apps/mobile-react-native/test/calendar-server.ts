@@ -1,12 +1,14 @@
 // An in-memory server with the shape of the calendar routes the app uses.
 // Synthetic fixtures only. No real people, IDs or events.
 import { CalendarApi } from '../src/data/calendar-api';
+import { KeptAdds } from '../src/data/kept-adds';
 import type { Fetch } from '../src/data/request';
 import {
   type WorkspaceAccess,
   workspaceAccess,
 } from '../src/data/workspace-access';
 import { FakeChallenge, type FakeResponse, headersOf, json } from './fakes';
+import { FakeEntry } from './kept-entry';
 
 export type Row = Record<string, unknown> & { id: string };
 
@@ -56,19 +58,37 @@ export type Part =
   | 'preference'
   | 'calendars'
   | 'connections'
-  | 'sync-status';
+  | 'accounts'
+  | 'sync-status'
+  | 'google-events'
+  | 'features'
+  | 'sync';
 
-type Request = { part: Part; url: URL; headers: Headers };
+type Request = {
+  part: Part;
+  url: URL;
+  headers: Headers;
+  method: string;
+  body: Record<string, unknown> | null;
+};
 
 export class CalendarServer {
   events: Row[] = [];
   series: Row[] = [];
   preferences: Record<string, object> = {};
-  calendars: object[] = [];
-  connections: object[] = [];
+  calendars: Record<string, unknown>[] = [];
+  /** Their row IDs are `row-0`, `row-1` and so on. */
+  connections: Record<string, unknown>[] = [];
+  accounts: object[] = [];
+  /** Null while the server does not have the route. */
+  googleCalendars: object[] | null = null;
+  /** Set to what the calendar list says about the person's rights. */
+  rights: object = { canManage: true };
   lastSuccessAt: string | null = null;
   sync: object = { state: 'healthy' };
   failedCalendars: object[] = [];
+  /** Null while the server does not have the route. */
+  phoneSync: unknown = null;
   readonly requests: Request[] = [];
   /** Answers instead of the normal answer, or changes nothing. */
   rule: (
@@ -81,6 +101,8 @@ export class CalendarServer {
       part: partOf(url.pathname),
       url,
       headers: new Headers(init.headers),
+      method: String(init.method),
+      body: init.body ? JSON.parse(String(init.body)) : null,
     };
     this.requests.push(request);
     const answer = (await this.rule(request)) ?? this.answer(request);
@@ -97,9 +119,37 @@ export class CalendarServer {
       .map(({ url }) => url);
   }
 
-  private answer({ part, url }: Request): FakeResponse {
+  /** The changes that arrived, with the path they were sent to. */
+  get changes(): [string, unknown][] {
+    return this.requests
+      .filter(({ method }) => method !== 'GET')
+      .map(({ url, body }) => [url.pathname, body]);
+  }
+
+  private readonly rowOf = (row: object, index: number) => ({
+    id: `row-${index}`,
+    ...row,
+  });
+
+  private answer(request: Request): FakeResponse {
+    const { part, url, body } = request;
     const query = (name: string) => String(url.searchParams.get(name));
     switch (part) {
+      case 'google-events': {
+        if (!this.googleCalendars) return json({}, 404);
+        if (!body) return json({ calendars: this.googleCalendars });
+        const id = `google-${String(body.requestId)}`;
+        const { title, start_at, end_at } = body;
+        const known = this.events.find((event) => event.id === id);
+        const row =
+          known ??
+          eventRow(id, String(start_at), String(end_at), {
+            title,
+            provider: 'google',
+          });
+        if (!known) this.events = [...this.events, row];
+        return json({ event: row, accountEmail: 'me@example.test' });
+      }
       case 'events':
         return json({
           data: within(this.events, query('start_at'), query('end_at')),
@@ -111,10 +161,28 @@ export class CalendarServer {
         const row = this.events.find((event) => event.id === id);
         return row ? json(row) : json({}, 404);
       }
-      case 'calendars':
-        return json({ calendars: this.calendars });
-      case 'connections':
-        return json({ connections: this.connections });
+      case 'calendars': {
+        if (!body) return json({ calendars: this.calendars, ...this.rights });
+        const row = this.calendars.find(({ id }) => id === body.id);
+        return row ? json(Object.assign(row, body)) : json({}, 404);
+      }
+      case 'connections': {
+        const rows = this.connections.map(this.rowOf);
+        if (!body) return json({ connections: rows });
+        const index = rows.findIndex(({ id }) => id === body.id);
+        const row = this.connections[index];
+        if (!row) return json({}, 404);
+        row.is_enabled = body.isEnabled;
+        return json({ connection: this.rowOf(row, index) });
+      }
+      case 'features':
+        return this.phoneSync === null
+          ? json({}, 404)
+          : json({ phoneSync: this.phoneSync });
+      case 'sync':
+        return json({ ok: true });
+      case 'accounts':
+        return json({ accounts: this.accounts });
       case 'sync-status':
         return json({
           health: { ...this.sync, lastSuccessAt: this.lastSuccessAt },
@@ -133,10 +201,14 @@ export class CalendarServer {
 }
 
 function partOf(path: string): Part {
+  if (path.endsWith('/calendar/google-events')) return 'google-events';
+  if (path.endsWith('/calendar/features')) return 'features';
+  if (path.endsWith('/calendar/sync')) return 'sync';
   if (path.endsWith('/calendar-settings')) return 'preference';
   if (path.endsWith('/calendar/series')) return 'series';
   if (path.endsWith('/calendars')) return 'calendars';
   if (path.endsWith('/calendar/connections')) return 'connections';
+  if (path.endsWith('/calendar/auth/accounts')) return 'accounts';
   if (path.endsWith('/calendar/sync-status')) return 'sync-status';
   return path.endsWith('/calendar/events') ? 'events' : 'event';
 }
@@ -159,23 +231,28 @@ export const calendarFor = (
     fetch: server.fetch,
   });
 
+let ids = 0;
+
 /** What the shell gives a feature for one account in one workspace. */
 export const accessTo = (
   server: CalendarServer,
   signal: AbortSignal = new AbortController().signal,
-  sessionEnded: () => void = () => {}
+  sessionEnded: () => void = () => {},
+  { userId = 'user-1', keptAdds = new KeptAdds(new FakeEntry()) } = {}
 ): WorkspaceAccess =>
   workspaceAccess(
     {
       apiBase: 'https://platform.example.test',
       tasksBase: 'https://tasks.example.test/',
+      financeBase: 'https://finance.example.test/',
       calendarBase: 'https://calendar.example.test/',
       token: async () => 'token-1',
       fetch: server.fetch,
       challenge: new FakeChallenge(),
-      newId: () => 'new-id',
+      newId: () => `ID-${++ids}`,
+      keptAdds,
     },
-    { userId: 'user-1', signal, sessionEnded }
+    { userId, signal, sessionEnded }
   );
 
 /** Holds every request of `part` until `release` is called. */

@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
+import { recordEngine, signEngine } from './isolated-engine.mjs';
 import { randomBytes } from 'node:crypto';
 import { lstat, open, readdir, rm, writeFile } from 'node:fs/promises';
 import path, { join } from 'node:path';
@@ -376,11 +377,10 @@ async function signingSession(
       app,
       executableEntitlements,
       own = new Map(),
-      preserved,
-      isolatedDirectory
+      kept = []
     ) => {
       async function visit(path) {
-        if (path === preserved || path === isolatedDirectory) return;
+        if (kept.includes(path)) return;
         const stat = await lstat(path);
         if (stat.isSymbolicLink()) return;
         if (stat.isDirectory()) {
@@ -433,6 +433,7 @@ async function signingSession(
           entitlements,
           programs = {},
           computerUse,
+          enginePin,
           afterNestedSigning,
           isolatedPrograms,
         }
@@ -472,6 +473,9 @@ async function signingSession(
           identity,
           inspect
         );
+        const engine =
+          enginePin &&
+          (await signEngine(app, enginePin, own, { sign, exec, inspect }));
         if (isolatedPrograms) {
           isolatedPrograms.signIsolated((name, staged) => {
             const program = own.get(join(app, name));
@@ -480,13 +484,12 @@ async function signingSession(
             exec('codesign', ['--verify', '--strict', staged], 'mach-o');
           });
         }
-        await signNested(
-          app,
-          entitlements,
-          own,
+        await signNested(app, entitlements, own, [
           helper.root,
-          isolatedPrograms?.directory
-        );
+          isolatedPrograms?.directory,
+          engine?.path,
+        ]);
+        if (engine) recordEngine(app, engine, exec);
         // The enclosing signature must seal the final nested program pins.
         if (afterNestedSigning) await afterNestedSigning();
         sign(app, 'application', entitlements);
@@ -522,6 +525,7 @@ async function signingSession(
         stage = 'signature-verification';
         await helper.verify();
         verified = true;
+        return engine?.digest;
       },
       // Notarizing a disk image also issues tickets for the app inside it.
       stapleApp(app) {

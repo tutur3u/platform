@@ -12,7 +12,8 @@ export const EXPORT_VERSION = FORMAT;
  * The first version that has each kind. A file says the lowest one it needs, so
  * an older app can bring it back as well.
  */
-export const SINCE: Record<Kind, number> = {
+export const SINCE: Record<Kind | 'subtask', number> = {
+  subtask: 10,
   list: 1,
   task: 1,
   event: 1,
@@ -75,6 +76,15 @@ export function exportText(db: Db, at: Date): string {
         const inside = pack && { with: pack(db, String(row.id)) };
         lines.push(line(kind, columns, { ...row, ...inside }));
       }
+    }
+  if (hasTable(db, 'subtasks'))
+    for (const subtask of db
+      .prepare(
+        'SELECT task, parent, position FROM subtasks ORDER BY parent, position, task'
+      )
+      .all()) {
+      version = Math.max(version, SINCE.subtask);
+      lines.push(JSON.stringify({ subtask }));
     }
   for (const move of db.prepare('SELECT * FROM moves ORDER BY change').all())
     lines.push(JSON.stringify({ move }));
@@ -159,8 +169,14 @@ function cell(value: string | number | null): string {
   return `"${safe.replaceAll('"', '""')}"`;
 }
 
-/** Tasks that aren't in the trash, for spreadsheets. */
-export function tableText(tasks: (Task & { listName: string })[]): string {
+/**
+ * Tasks that aren't in the trash, for spreadsheets. `parentName` comes only from
+ * a planner with subtasks, so the file of any other one stays as it was.
+ */
+export function tableText(
+  tasks: (Task & { listName: string; parentName?: string })[]
+): string {
+  const hasParents = tasks.some((task) => 'parentName' in task);
   const time = (at: number | null) =>
     at === null ? null : new Date(at).toISOString();
   const rows = tasks.map((task) => [
@@ -171,6 +187,7 @@ export function tableText(tasks: (Task & { listName: string })[]): string {
     time(task.start),
     time(task.end),
     time(task.completed),
+    ...(hasParents ? [task.parentName ?? null] : []),
   ]);
   const head = [
     'name',
@@ -180,6 +197,7 @@ export function tableText(tasks: (Task & { listName: string })[]): string {
     'start',
     'end',
     'completed',
+    ...(hasParents ? ['parent'] : []),
   ];
   // The mark at the start tells spreadsheets that this is UTF-8.
   return `\ufeff${[head, ...rows].map((row) => row.map(cell).join(',')).join('\r\n')}\r\n`;

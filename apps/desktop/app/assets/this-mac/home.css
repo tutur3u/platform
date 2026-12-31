@@ -1,13 +1,13 @@
-:is(.home-widgets, [data-home-widgets]) {
+.home-widgets {
   container-type: inline-size;
   min-width: 0;
 }
-:is(.home-grid, [data-home-grid]) {
+.home-grid {
   display: grid;
   gap: 16px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-:is(.home-grid, [data-home-grid]) > [data-widget] {
+.home-grid > [data-widget] {
   position: relative;
   padding: 16px;
   min-width: 0;
@@ -16,18 +16,18 @@
   border: 1px solid var(--line, var(--border));
   overflow-wrap: anywhere;
 }
-:is(.home-grid, [data-home-grid]) > [data-full] {
+.home-grid > [data-full] {
   grid-column: 1 / -1;
 }
-:is(.home-grid, [data-home-grid]) [data-target],
-:is(.home-grid, [data-home-grid]) > [data-widget]:focus-visible {
+.home-grid [data-target],
+.home-grid > [data-widget]:focus-visible {
   border-color: var(--ring);
   outline: var(--focus-width) solid var(--ring);
   outline-offset: 2px;
 }
 .home-actions,
 .home-options,
-:is(.home-grid, [data-home-grid]) [data-tools]:not(:empty) {
+.home-grid [data-tools]:not(:empty) {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -61,36 +61,34 @@
   box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
   pointer-events: none;
 }
-:is(.home-grid, [data-home-grid]) [data-widget-title] {
+.home-grid [data-widget-title] {
   min-height: 44px;
   gap: 6px;
 }
-:is(.home-grid, [data-home-grid]) [data-widget-title] [data-tools] {
+.home-grid [data-widget-title] [data-tools] {
   display: contents;
 }
-:is(.home-grid, [data-home-grid]) [data-widget-title] .home-grip {
+.home-grid [data-widget-title] .home-grip {
   order: -1;
   margin-right: 0;
 }
-:is(.home-grid, [data-home-grid])
-  [data-widget-title]
-  .home-action:not(.home-grip) {
+.home-grid [data-widget-title] .home-action:not(.home-grip) {
   order: 1;
 }
-:is(.home-grid, [data-home-grid]) [data-widget-title] .home-action {
+.home-grid [data-widget-title] .home-action {
   padding-inline: 8px;
 }
-:is(.home-grid, [data-home-grid]) [data-widget-title] .home-grip + button {
+.home-grid [data-widget-title] .home-grip + button {
   margin-left: auto;
 }
-:is(.home-grid, [data-home-grid])[data-editing] [data-view-action] {
+.home-grid[data-editing] [data-view-action] {
   display: none;
 }
-:is(.home-grid, [data-home-grid]):not([data-editing])
+.home-grid:not([data-editing])
   [data-widget="recent"]:has(> [data-tools]:only-child) {
   display: none;
 }
-:is(.home-grid, [data-home-grid])[data-editing] [data-widget-title] > span {
+.home-grid[data-editing] [data-widget-title] > span {
   display: none;
 }
 .home-actions .home-toggle {
@@ -164,10 +162,214 @@
 }
 
 @container (width < 720px) {
-  :is(.home-grid, [data-home-grid]) {
+  .home-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  :is(.home-grid, [data-home-grid]) [data-resize] {
+  .home-grid [data-resize] {
     display: none;
+  }
+}
+
+/* Drawings of Home on this Mac. They move once from the old values to the new. */
+.chart-body {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.chart-body > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.chart-body > :is(div, .chart) {
+  width: 100%;
+}
+.chart-words {
+  font-weight: 600;
+  color: var(--mute);
+}
+.chart {
+  display: block;
+  height: auto;
+  stroke: none;
+  overflow: hidden;
+}
+.chart-green {
+  --hue: var(--green-ink);
+}
+.chart-blue {
+  --hue: var(--blue-ink);
+}
+.chart-orange {
+  --hue: var(--orange-ink);
+}
+.chart-purple {
+  --hue: var(--purple-ink);
+}
+.chart-red {
+  --hue: var(--red-ink);
+}
+.chart-gray {
+  --hue: var(--gray-ink);
+}
+.chart-round {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.chart-middle {
+  position: relative;
+  flex: none;
+  width: 104px;
+  height: 104px;
+  display: grid;
+  place-items: center;
+}
+.chart-middle strong {
+  font-size: 20px;
+  font-weight: 800;
+}
+.chart-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.chart-ring circle {
+  fill: none;
+  stroke-width: 12;
+  stroke-linecap: round;
+}
+.chart-rest {
+  stroke: var(--line);
+}
+.chart-done {
+  stroke: var(--green-ink);
+}
+.chart-body .chart-bars {
+  width: 100%;
+  height: 72px;
+}
+.chart-bar {
+  fill: var(--hue);
+}
+.chart-none {
+  fill: var(--line);
+}
+.chart-names {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin-top: 6px;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--mute);
+}
+.chart-names li {
+  position: relative;
+}
+.chart-names li > :not(.unseen) {
+  display: block;
+}
+.chart-names b {
+  color: var(--ink);
+}
+.chart-body > .chart-weeks {
+  max-width: 360px;
+}
+.chart-weeks rect {
+  fill: var(--line);
+}
+.chart-weeks [data-level="later"] {
+  opacity: 0;
+}
+.chart-weeks [data-level="unknown"] {
+  opacity: 0.4;
+}
+.chart-weeks [data-level="1"] {
+  fill: color-mix(in srgb, var(--green-ink) 35%, var(--card));
+}
+.chart-weeks [data-level="2"] {
+  fill: color-mix(in srgb, var(--green-ink) 55%, var(--card));
+}
+.chart-weeks [data-level="3"] {
+  fill: color-mix(in srgb, var(--green-ink) 77%, var(--card));
+}
+.chart-weeks [data-level="4"] {
+  fill: var(--green-ink);
+}
+.chart-body > .chart-day {
+  width: 100%;
+  height: 72px;
+}
+.chart-hours line {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.chart-hours text {
+  fill: var(--mute);
+  font-size: 12px;
+  text-anchor: middle;
+}
+.chart-event {
+  fill: var(--hue);
+}
+.chart-event[data-over] {
+  opacity: 0.45;
+}
+.chart-now {
+  fill: var(--ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chart-done,
+  .chart-bar,
+  .chart-none,
+  .chart-event,
+  .chart-weeks rect {
+    transition-duration: 450ms;
+    transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  }
+  .chart-done {
+    transition-property: stroke-dasharray, opacity;
+  }
+  .chart-bar,
+  .chart-none {
+    transition-property: y, height, fill;
+  }
+  .chart-event {
+    transition-property: width, opacity;
+  }
+  .chart-weeks rect {
+    transition-property: fill, opacity;
+  }
+}
+@media (forced-colors: active) {
+  .chart-rest {
+    stroke: GrayText;
+  }
+  .chart-done {
+    stroke: Highlight;
+  }
+  .chart-weeks [data-level="unknown"] {
+    fill: Canvas;
+    stroke: GrayText;
+    opacity: 1;
+  }
+  .chart-none,
+  .chart-weeks [data-level="0"] {
+    fill: GrayText;
+  }
+  .chart-bar,
+  .chart-event,
+  .chart-now,
+  .chart-weeks
+    :is(
+      [data-level="1"],
+      [data-level="2"],
+      [data-level="3"],
+      [data-level="4"]
+    ) {
+    fill: Highlight;
   }
 }

@@ -13,6 +13,7 @@ import {
   Button,
   Card,
   Dialog,
+  EmptyState,
   IconButton,
   matchesSearchQuery,
   normalizeSearchText,
@@ -198,8 +199,9 @@ export function HabitsScreen({
     activeTab === 'activity'
       ? activities.length === 0
       : visibleHabits.length === 0;
+  // After a failed load nobody knows whether there is nothing.
   const effectiveStatus: ScreenStatus =
-    status === 'ready' && isEmpty ? 'empty' : status;
+    status === 'ready' && isEmpty && !errorBanner ? 'empty' : status;
 
   return (
     <Screen
@@ -315,6 +317,11 @@ export function HabitsScreen({
             data={visibleHabits}
             refreshing={refreshing}
             onRefresh={onRefresh}
+            ListEmptyComponent={
+              normalizedQuery ? (
+                <EmptyState title={m.commonNoSearchResults} />
+              ) : null
+            }
             ListHeaderComponent={
               privateHabits && visibleHabits.length > 0 ? (
                 <Text variant="small" tone="muted">

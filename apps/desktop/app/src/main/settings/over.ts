@@ -23,6 +23,8 @@ export class Over {
   #view: WebContentsView | null = null;
   /** The view draws behind everything else until it is complete. */
   #isPending = false;
+  /** What is behind Settings changes, and Settings stays. */
+  #isStaying = false;
 
   constructor(
     curtain: Curtain,
@@ -86,7 +88,18 @@ export class Over {
     else this.#search?.open(SEARCH_PLACE);
   }
 
+  /** Runs this behind Settings if it is open. It would close otherwise. */
+  behind(run: () => void): void {
+    this.#isStaying = this.isSettings;
+    try {
+      run();
+    } finally {
+      this.#isStaying = false;
+    }
+  }
+
   close(): void {
+    if (this.#isStaying) return;
     this.#settings?.close();
     this.#search?.close();
   }

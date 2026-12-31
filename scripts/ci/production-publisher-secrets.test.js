@@ -537,8 +537,8 @@ test('Turbo team inputs retain variables and trusted-event secret fallback', () 
       '.jobs.build-web.steps.4.with.team',
       '.jobs.calendar-native.steps.6.with.team',
       '.jobs.calendar-native.steps.21.with.team',
-      '.jobs.tasks-cutover-artifact.steps.5.with.team',
       '.jobs.tasks-cutover-artifact.steps.6.with.team',
+      '.jobs.tasks-cutover-artifact.steps.7.with.team',
     ]
   );
   for (const [, value] of fields) {
@@ -562,7 +562,7 @@ test('Turbo team inputs retain variables and trusted-event secret fallback', () 
 });
 
 test('Tasks cutover cache steps reject an unguarded Turbo team fallback', () => {
-  for (const index of [5, 6]) {
+  for (const index of [6, 7]) {
     const workflow = structuredClone(
       workflows['mail-calendar-tasks-builds.yaml']
     );

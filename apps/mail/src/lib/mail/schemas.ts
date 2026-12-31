@@ -1,3 +1,4 @@
+import { partialUpdate } from '@tuturuuu/utils/partial-update';
 import { z } from 'zod';
 import { mailAutomationSchema } from './automation/policy';
 import { mailGroupPolicySchema } from './groups/policy';
@@ -27,7 +28,9 @@ export const mailDraftPayloadSchema = z.object({
   to: z.array(emailAddressSchema).max(100).default([]),
 });
 
-export const mailDraftPatchPayloadSchema = mailDraftPayloadSchema.partial();
+export const mailDraftPatchPayloadSchema = partialUpdate(
+  mailDraftPayloadSchema
+);
 
 export const sendMailPayloadSchema = mailDraftPayloadSchema
   .extend({

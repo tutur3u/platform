@@ -63,7 +63,10 @@ const WS_ID = '071e0fc7-9aa8-42d8-92e5-cc9b3aeec2f1';
 function createAdminSupabaseMock(
   options: Parameters<typeof createSyncAdminSupabaseMock>[1] = {}
 ) {
-  return createSyncAdminSupabaseMock(dashboardUpdateMock, options);
+  return createSyncAdminSupabaseMock(dashboardUpdateMock, {
+    managesCalendar: true,
+    ...options,
+  });
 }
 
 describe('workspace calendar sync route', () => {

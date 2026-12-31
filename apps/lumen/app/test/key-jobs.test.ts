@@ -64,6 +64,8 @@ beforeEach(async () => {
   open = () => {};
   studio = fakeStudio({ loaded: 8_192 });
   loading = undefined;
+  // A folder with a key but without a database counts as one that lost it, so the database comes first.
+  openApp(temporary.home, options()).close();
   await new SecretStore(temporary.home, keychain).set('openai', canaryKey());
   app = openApp(temporary.home, options());
   set({ 'default.ask.provider': 'openai', 'default.ask.model': 'gpt-test', 'default.generate.provider': 'openai', 'default.generate.model': 'gpt-test' });

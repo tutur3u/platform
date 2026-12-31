@@ -1,13 +1,26 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { TasksBoardEmpty } from './tasks-board-empty';
 
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
-vi.mock('@tuturuuu/ui/empty', () => ({ Empty: () => null }));
+vi.mock('@tuturuuu/ui/empty', () => ({
+  Empty: ({
+    action,
+    description,
+  }: {
+    action?: ReactNode;
+    description: string;
+  }) => (
+    <p>
+      {description}
+      {action}
+    </p>
+  ),
+}));
 vi.mock('@tuturuuu/tasks-ui/tu-do/boards/create-board-anywhere-dialog', () => ({
-  CreateBoardAnywhereDialog: () => null,
+  CreateBoardAnywhereDialog: () => <button type="button">create</button>,
 }));
 
 let visibility: DocumentVisibilityState = 'visible';
@@ -66,4 +79,14 @@ it('never loads an ordinary empty page again, nor one that was left', () => {
   act(() => left.unmount());
   turn('visible');
   expect(reload).not.toHaveBeenCalled();
+});
+
+it('offers a new board only to people who may create one', () => {
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  act(() => root.render(<TasksBoardEmpty wsId="ws-1" />));
+  expect(host.textContent).toBe('descriptioncreate');
+  act(() => root.render(<TasksBoardEmpty mayCreate={false} wsId="ws-1" />));
+  expect(host.textContent).toBe('ask_for_access');
+  act(() => root.unmount());
 });

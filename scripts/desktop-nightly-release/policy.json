@@ -1,0 +1,14 @@
+{
+  "enabled": true,
+  "engine": {
+    "commit": "2178494690e9945305a89629d96754e74428b59d",
+    "target": "darwin-arm64",
+    "lumenFormat": "23",
+    "size": 99380834,
+    "sha256": "08c69a39508521931d6dc9c686d6ac73a840627fee2e856effc01a821d76e249"
+  },
+  "encryptedEngine": {
+    "size": 99406919,
+    "sha256": "1a4234b00dc9a833812c654b46ad75fc08beb01164c56a814ba818e2212a54bf"
+  }
+}

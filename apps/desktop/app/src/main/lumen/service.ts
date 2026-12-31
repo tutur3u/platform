@@ -1,6 +1,8 @@
+import { watchRecovery, type Tell } from './recovery.ts';
 import { join } from 'node:path';
 import {
   answerProjects,
+  isWritingOwn,
   knownIdle,
   nativeSession,
   sending,
@@ -13,6 +15,7 @@ import {
   type Contract,
   type Engine,
   type Session,
+  EngineRefused,
   startEngine,
   throwAway,
 } from './engine.ts';
@@ -22,11 +25,15 @@ import {
  * no view and knows none. The secret of a session stays in the main process.
  */
 export type LumenService = {
-  /** Null unless the engine runs, was checked, and is still the same one. */
   readonly disabled?: boolean;
+  /** Null unless the engine runs, was checked, and is still the same one. */
   readonly session: Session | null;
-  /** Never throws. False: it doesn't run. Two calls share one start. */
-  open(current?: () => boolean): Promise<boolean>;
+  /**
+   * Never throws. False: it doesn't run. Two calls share one start. Nobody
+   * waits for a start in the `background`, so a refused engine opens no box over
+   * the app. Damaged data is still said at once.
+   */
+  open(current?: () => boolean, background?: boolean): Promise<boolean>;
   /** Asked before a call changes something or hands something over. */
   maySend(): Promise<boolean>;
   /** Before a key is handed over: only a clear yes of this moment counts. */
@@ -39,7 +46,12 @@ export type LumenService = {
 
 export type LumenServiceHost = {
   disabled?(): boolean;
+  /** Offline mode: nothing may start now. It is no fault, and it passes. */
+  isQuiet?(): boolean;
+  /** False while Offline mode comes on. What runs goes on until it is closed. */
+  mayStart?(): boolean;
   nativeChatOnly?: boolean;
+  notifyRecovery?: Tell;
   /** Lumen's folder of this app, inside its own data folder. */
   folder: string;
   /** The engine's program, outside the archive. */
@@ -56,10 +68,40 @@ export type LumenServiceHost = {
   readonly language: Language;
   /** For tests: what the engine has to be. */
   contract?: Contract;
+  signedIdentity?(): Promise<string>;
+  verifier?(
+    digest: string
+  ): Promise<(pid: number, parent: number) => Promise<void>>;
   idleSeconds?(): number;
   report?(reason: string, milliseconds: number): void;
 };
 
+export const VERIFICATION_REFUSAL = {
+  en: {
+    message: 'Tuturuuu couldn’t verify the local engine.',
+    detail:
+      'Close and reopen Tuturuuu. If this happens again, reinstall the app from the official download page.',
+    buttons: ['OK'],
+  },
+  vi: {
+    message: 'Tuturuuu không thể xác minh bộ máy xử lý trên máy này.',
+    detail:
+      'Hãy đóng và mở lại Tuturuuu. Nếu lỗi vẫn xảy ra, hãy cài lại ứng dụng từ trang tải xuống chính thức.',
+    buttons: ['Đóng'],
+  },
+};
+const INTERRUPTED = {
+  en: {
+    message: 'Tuturuuu couldn’t finish checking the local engine.',
+    detail: 'Try opening it again in a moment.',
+    buttons: ['OK'],
+  },
+  vi: {
+    message: 'Tuturuuu chưa thể kiểm tra xong bộ máy xử lý trên máy này.',
+    detail: 'Vui lòng thử mở lại sau ít phút.',
+    buttons: ['Đóng'],
+  },
+};
 const BUTTONS = {
   en: ['Go back', 'Leave anyway'],
   vi: ['Quay lại', 'Vẫn rời đi'],
@@ -103,13 +145,41 @@ const ASK_LIMIT_MS = 2_000;
 /** An engine that has long done nothing can need a moment, so it is asked once more. */
 const ASK_AGAIN_AFTER_MS = 1_000;
 /** What the engine that came with this app says of itself. */
-const PACKED: Contract = { version: SOURCE.engine, format: SOURCE.format };
+const PACKED: Contract = { native: true, version: null, format: SOURCE.format };
 
 export function createLumenService(host: LumenServiceHost): LumenService {
   let engine: Engine | null = null;
   let session: Session | null = null;
+  let blocked = false;
+  let pending: Parameters<Tell>[0] | undefined;
+  let presenting = false;
+  let requested = false;
+  const explain = async () => {
+    if (!pending || isLocked() || !host.notifyRecovery) return;
+    if (presenting) {
+      requested = true;
+      return;
+    }
+    presenting = true;
+    try {
+      do {
+        requested = false;
+        if (
+          await host.notifyRecovery(pending, [], () => blocked && !isLocked())
+        )
+          pending = undefined;
+      } while (requested && pending && !isLocked());
+    } catch {
+      /* A closing window can interrupt display. */
+    } finally {
+      presenting = false;
+    }
+  };
+  let monitoring: AbortController | undefined;
   let opening: Promise<boolean> | null = null;
   const demand = new Set<() => boolean>();
+  /** Somebody waits for the start that is under way. */
+  let isAwaited = false;
   const wanted = () =>
     [...demand].some((current) => {
       try {
@@ -136,7 +206,11 @@ export function createLumenService(host: LumenServiceHost): LumenService {
     return why;
   };
 
+  let reportActiveRefusal: (() => void) | undefined;
   const stop = () => {
+    monitoring?.abort();
+    monitoring = undefined;
+    reportActiveRefusal = undefined;
     const last = engine;
     engine = null;
     session = null;
@@ -151,44 +225,127 @@ export function createLumenService(host: LumenServiceHost): LumenService {
     }
   };
 
+  const isStopped = () => disabled() || (host.isQuiet?.() ?? false);
+
   const start = async (): Promise<boolean> => {
     const mine = turn;
     // Once published, a session belongs to this app, not its first page.
     let admitted = false;
     const isOver = () =>
-      turn !== mine || isLocked() || disabled() || (!admitted && !wanted());
+      turn !== mine || isLocked() || isStopped() || (!admitted && !wanted());
     await ending;
-    if (isOver() || (await reason()) !== null || isOver()) return false;
+    let notified = false;
+    function verificationFailed(interrupted = false) {
+      if (notified || !isAwaited || isOver()) return;
+      notified = true;
+      void host
+        .ask((interrupted ? INTERRUPTED : VERIFICATION_REFUSAL)[host.language])
+        .catch(() => {});
+    }
+    const trusted = async () => {
+      if (isOver()) return false;
+      const why = await reason();
+      if (why === 'signature') verificationFailed();
+      if (why === 'slow' || why === 'unknown') verificationFailed(true);
+      return why === null && !isOver();
+    };
+    if (!(await trusted())) return false;
+    const refusedData = (error: unknown) => {
+      if (
+        error instanceof EngineRefused &&
+        error.why !== 'folder-is-a-link' &&
+        !blocked &&
+        turn === mine
+      ) {
+        blocked = true;
+        pending = error.why;
+        void explain();
+      }
+    };
     let made: Engine;
     try {
       // Samples that an older version left behind when it was killed.
       const samples = join(host.folder, 'samples-only');
       await throwAway(samples, host.engine).catch(() => {});
       if (isOver()) return false;
+      const identity = await host.signedIdentity?.().catch((error) => {
+        verificationFailed();
+        throw error;
+      });
+      const verify =
+        identity && host.verifier
+          ? await host.verifier(identity).catch((error) => {
+              verificationFailed();
+              throw error;
+            })
+          : undefined;
+      if (host.signedIdentity && (!identity || !verify)) {
+        verificationFailed();
+        return false;
+      }
+      if (isOver()) return false;
       made = await startEngine({
         maySpawn: () => !isOver(),
+        identity,
+        ...(verify
+          ? {
+              approval: {
+                current: () => !isOver(),
+                refused: verificationFailed,
+                async check(pid: number, parent: number) {
+                  if (isOver() || (await host.refused()) !== null || isOver())
+                    throw new Error('Inactive session');
+                  await verify(pid, parent);
+                },
+              },
+            }
+          : {}),
         folder: host.folder,
         program: host.engine,
         keychain: host.keychain,
         offline: host.offline,
         contract: host.contract ?? PACKED,
       });
-    } catch {
+    } catch (error) {
+      // A missing file may be put back before the next explicit open.
+      if (
+        error instanceof EngineRefused &&
+        error.why === 'data-missing-or-damaged' &&
+        !isOver()
+      ) {
+        try {
+          host.notifyRecovery?.(
+            error.why,
+            [],
+            () => turn === mine && !isLocked() && !isStopped()
+          );
+        } catch {
+          /* Window closed. */
+        }
+      }
       return false;
     }
-    // A close or lock may have arrived while the child was being created.
     if (isOver()) {
       await made.stop();
       return false;
     }
     engine = made;
+    reportActiveRefusal = () => {
+      isAwaited = true;
+      verificationFailed();
+    };
     // It crashed, or somebody ended it. The next call may start another.
     void made.gone.then(() => {
-      if (engine === made) stop();
+      if (engine !== made) return;
+      if (made.refusal) refusedData(new EngineRefused(made.refusal));
+      stop();
     });
-    const found = await made.ready.catch(() => null);
+    const found = await made.ready.catch((error) => {
+      refusedData(error);
+      return null;
+    });
     // The files may have changed while it started, and the lock may have come.
-    const isFine = found !== null && !isOver() && (await reason()) === null;
+    const isFine = found !== null && (await trusted());
     if (engine !== made) {
       // Whoever closed it before it was there had nothing to stop.
       await made.stop();
@@ -202,13 +359,29 @@ export function createLumenService(host: LumenServiceHost): LumenService {
     if (host.nativeChatOnly) nativeSession(found);
     admitted = true;
     session = found;
+    if (found.launch && host.notifyRecovery) {
+      monitoring = new AbortController();
+      watchRecovery(
+        found,
+        found.launch.home,
+        found.launch.offline,
+        () => session === found && !isLocked(),
+        host.notifyRecovery,
+        monitoring.signal,
+        found.launch.recovery
+      );
+    }
     return true;
   };
 
   // A start that is under way when the app locks doesn't go on behind it. An
   // engine that runs already goes on with its answer; no page reaches it.
   onLockNews(() => {
-    if (!isLocked() || session) return;
+    if (!isLocked()) {
+      void explain();
+      return;
+    }
+    if (session) return;
     turn += 1;
     if (engine) stop();
   });
@@ -243,12 +416,17 @@ export function createLumenService(host: LumenServiceHost): LumenService {
       return disabled();
     },
     get session() {
-      return disabled() ? null : session;
+      return isStopped() ? null : session;
     },
-    open(current = () => true) {
-      if (isLocked() || disabled()) return Promise.resolve(false);
+    open(current = () => true, background = false) {
+      if (isStopped() || isLocked()) return Promise.resolve(false);
       if (session) return Promise.resolve(true);
+      if (host.mayStart?.() === false) return Promise.resolve(false);
+      if (blocked && !background) void explain();
+      if (blocked || isLocked()) return Promise.resolve(false);
       demand.add(current);
+      if (!opening) isAwaited = false;
+      if (!background) isAwaited = true;
       if (opening) return opening;
       const mine: Promise<boolean> = start().finally(() => {
         if (opening === mine) {
@@ -261,21 +439,30 @@ export function createLumenService(host: LumenServiceHost): LumenService {
     },
     async maySend() {
       const asked = session;
-      if (!asked || disabled()) return false;
+      if (!asked || isStopped()) return false;
       // After the yes at the start only the app's files can still change. Any
       // other answer means that a busy computer gave none in time.
-      if ((await reason(CHECKED_FOR_MS)) === 'signature' && session === asked)
+      if ((await reason(CHECKED_FOR_MS)) === 'signature' && session === asked) {
+        reportActiveRefusal?.();
         stop();
-      return !disabled() && session === asked;
+      }
+      return !isStopped() && session === asked;
     },
     async maySendKey() {
       const asked = session;
-      if (!asked || disabled()) return false;
+      if (!asked || isStopped()) return false;
       const why = await reason();
-      if (why === 'signature' && session === asked) stop();
-      return why === null && !disabled() && session === asked;
+      if (why === 'signature' && session === asked) {
+        reportActiveRefusal?.();
+        stop();
+      }
+      return why === null && !isStopped() && session === asked;
     },
     async mayClose(unattended = false) {
+      const words = host.language === 'vi' ? STOPS.vi : STOPS.en;
+      // The engine doesn't know of an answer that the app itself writes, and it may have started again meanwhile.
+      if (isWritingOwn())
+        return !unattended && (await host.ask(words.writing)) === 1;
       if (unattended && opening) return false;
       if (!session) return true;
       const asked = session;
@@ -310,11 +497,12 @@ export function createLumenService(host: LumenServiceHost): LumenService {
       }
       if (unattended) return false;
       if (!writing && knownIdle(asked)) return true;
-      const words = host.language === 'vi' ? STOPS.vi : STOPS.en;
       const question = writing ? words.writing : words.unknown;
       return (await host.ask(question)) === 1;
     },
     async close() {
+      // On macOS the same service survives the last window. An unseen
+      // refusal still explains why the next open cannot launch the engine.
       turn += 1;
       const last = opening;
       stop();

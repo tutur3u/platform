@@ -106,6 +106,7 @@ export function HabitsFeature({
       <HabitFormPage
         form={habitForm}
         scopeKey={workspace.id}
+        shared={!workspace.personal}
         clock={clock}
         locale={locale}
         watch={controller.watch}

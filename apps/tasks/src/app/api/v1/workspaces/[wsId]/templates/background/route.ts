@@ -37,6 +37,29 @@ export const DELETE = withSessionAuth<Params>(
         );
       }
 
+      // A template is saved without its old image before the image is removed.
+      const { data: template, error: templateError } = await context.sbAdmin
+        .from('board_templates')
+        .select('id')
+        .eq('ws_id', context.wsId)
+        .eq('background_path', path)
+        .limit(1)
+        .maybeSingle();
+
+      if (templateError) {
+        return NextResponse.json(
+          { error: 'Failed to check background image' },
+          { status: 500 }
+        );
+      }
+
+      if (template) {
+        return NextResponse.json(
+          { error: 'Background image is used by a template' },
+          { status: 409 }
+        );
+      }
+
       const storageAdmin = await createTemplateStorageAdmin();
       const { error } = await storageAdmin.storage
         .from('workspaces')

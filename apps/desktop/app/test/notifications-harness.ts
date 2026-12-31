@@ -46,13 +46,16 @@ export function rawRow(overrides: Record<string, unknown> = {}) {
 
 export function makeHarness() {
   const asked: Asked[] = [];
+  /** What a look that no page has asked for has brought. */
+  const looks: (number | null)[] = [];
   const openedWeb: string[] = [];
   let openedSettings = 0;
   const now = {
     person: 'user-a' as string | null | undefined,
     isLocked: false,
     isOffline: false,
-    isHere: false,
+    hasNoWindow: false,
+    isWatched: true,
     clock: Date.parse('2026-12-26T04:00:00.000Z'),
     workspaces: WORKSPACES as readonly NotificationWorkspace[],
     activeWsId: WS_A as string | null,
@@ -82,7 +85,10 @@ export function makeHarness() {
         : (now.person as null | undefined),
     isLocked: () => now.isLocked,
     isOffline: () => now.isOffline,
-    isHere: () => now.isHere,
+    hasWindow: () => !now.hasNoWindow,
+    isWatched: () => now.isWatched,
+    signIn: () => ({ endsSoon: async () => false, isThere: async () => true }),
+    looked: () => void looks.push(store.unread()),
     workspaces: () => now.workspaces,
     clock: () => now.clock,
   });
@@ -124,6 +130,7 @@ export function makeHarness() {
   return {
     asked,
     call,
+    looks,
     now,
     openedSettings: () => openedSettings,
     openedWeb,

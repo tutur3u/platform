@@ -14,6 +14,9 @@ import type { Locale } from './types';
 /** Without its end, a small model took "merge them" for something to draft, and asked whether to go ahead. */
 const DRAFT_RULE = 'When asked to create new records or connections, draft concrete fields and relationship labels for review' + untilMerging(', but never a merged record') + '.';
 
+/** Asked for a recipe or a translation, a model that was told only about records answered that nothing was found. */
+const TALK_RULE = 'A message that is not about what the user has saved, such as small talk, general knowledge, writing, translation or advice, gets a normal, helpful answer from what you know, without a word about records. What is said about the people, companies, plans and files of the user comes only from the records.';
+
 /** They stand right after the rule about changes, which forbids to call a change impossible. */
 const WORK_RULES = [
   ...CANNOT_YET,
@@ -54,6 +57,7 @@ export const TOOL_RULES = `${LOOKUP_RULES}\n${ASK_RULES}`;
 export const fixedRules = (locale: Locale, lookups = '', vietnamese = locale === 'vi') => [
   'You answer questions about records from a personal database.',
   'Ground factual claims in the supplied records. Distinguish suggestions and user statements from stored facts.',
+  TALK_RULE,
   'If essential details are ambiguous, ask one focused clarification. Never claim a tool has run.',
   CHANGES_RULE_BELOW, ...WORK_RULES,
   FIX_RULE, DRAFT_RULE,
@@ -129,6 +133,7 @@ export function wholeRules(locale: Locale, parts: QuestionRules, excerpts: boole
       ? `You answer questions about the records of a collection named ${JSON.stringify(parts.collection.name)} in a personal database.`
       : 'You answer questions about records from a personal database.',
     'Ground factual claims in the supplied records. Distinguish suggestions and user statements from stored facts.',
+    TALK_RULE,
     'If essential details are ambiguous, ask one focused clarification. Never claim a tool has run.',
     CHANGES_RULE, ...WORK_RULES,
     DRAFT_RULE,

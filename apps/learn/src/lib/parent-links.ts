@@ -4,6 +4,7 @@ import type { Tables } from '@tuturuuu/types/supabase';
 export type ParentLinkRow = Tables<'tulearn_parent_student_links'>;
 
 export const PG_UNIQUE_VIOLATION = '23505';
+export const PG_UNDEFINED_COLUMN = '42703';
 
 interface ParentLinkKey {
   parentUserId: string;
@@ -31,7 +32,10 @@ export async function findOpenParentLinks(
 
   if (error) throw error;
 
-  const rows = (data ?? []) as ParentLinkRow[];
+  // Parent portal links are separate: they never open Learn.
+  const rows = ((data ?? []) as ParentLinkRow[]).filter(
+    (row) => row.learn_access !== false
+  );
   return {
     active: rows.find((row) => row.status === 'active') ?? null,
     pending: rows.find((row) => row.status === 'pending') ?? null,
@@ -53,7 +57,7 @@ export async function hasCompletedInviteAcceptance(
 ) {
   const { data, error } = await sbAdmin
     .from('tulearn_parent_student_links')
-    .select('accepted_at, revoked_at')
+    .select('*')
     .eq('ws_id', wsId)
     .eq('parent_user_id', parentUserId)
     .eq('student_workspace_user_id', studentWorkspaceUserId);
@@ -63,8 +67,10 @@ export async function hasCompletedInviteAcceptance(
   const threshold = Date.parse(acceptedAt);
   const reached = (value: string | null) =>
     value !== null && Date.parse(value) >= threshold;
-  return (data ?? []).some(
-    (row) => reached(row.accepted_at) || reached(row.revoked_at)
+  return ((data ?? []) as ParentLinkRow[]).some(
+    (row) =>
+      row.learn_access !== false &&
+      (reached(row.accepted_at) || reached(row.revoked_at))
   );
 }
 
@@ -89,9 +95,12 @@ export async function hasVerifiedStudentBinding(
     studentPlatformUserId,
     studentWorkspaceUserId,
     wsId,
-  }: Omit<ParentLinkKey, 'parentUserId'> & { studentPlatformUserId: string }
+  }: Omit<ParentLinkKey, 'parentUserId'> & {
+    studentPlatformUserId: string | null;
+  }
 ) {
   return (
+    studentPlatformUserId !== null &&
     (await getBoundStudentPlatformUserId(sbAdmin, {
       studentWorkspaceUserId,
       wsId,

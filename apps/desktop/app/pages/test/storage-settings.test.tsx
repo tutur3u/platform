@@ -8,18 +8,24 @@ import type { AppFacts } from '../../src/shared/settings';
 import { settingsAt } from '../src/ui/app/settings/list';
 import { factsQuery } from '../src/ui/app/settings/mac-api';
 import Storage from '../src/ui/app/settings/storage';
+import Sync from '../src/ui/app/settings/sync';
 import { en, vi } from '../src/ui/app/texts/storage';
 import { I18nProvider } from '../src/ui/i18n';
 
-const draw = (facts: Partial<AppFacts>, language = 'en') => {
+const draw = (
+  facts: Partial<AppFacts>,
+  language = 'en',
+  Page: typeof Storage | typeof Sync = Storage
+) => {
   const client = new QueryClient();
   client.setQueryData(factsQuery.queryKey, {
     ...{
       signedIn: true,
       isHere: false,
+      isOffline: false,
       hasLumen: true,
       hasEngine: true,
-      apps: ['notes', 'chat', 'tools', 'habits'],
+      apps: ['tasks', 'notes', 'chat', 'tools', 'habits', 'track', 'vision'],
     },
     ...facts,
   } as AppFacts);
@@ -34,7 +40,7 @@ const draw = (facts: Partial<AppFacts>, language = 'en') => {
     return renderToString(
       <I18nProvider>
         <QueryClientProvider client={client}>
-          <Storage />
+          <Page />
         </QueryClientProvider>
       </I18nProvider>
     );
@@ -72,21 +78,41 @@ test('the page has one entry for each app, and says each thing once', () => {
     expect(html).not.toMatch(/>\s*(Needs internet|Cần có mạng)\s*</);
     expect(html).toContain(words['storage.says.web']);
     expect(html).toContain(words['storage.says.questions']);
-    // Tasks, Calendar, Notes and Chat are in both places, Lumen only here.
+    // Calendar, Notes and Chat are in both places, Lumen, Tasks, Habits and
+    // Track only here.
     expect(html).toContain(words['storage.both']);
-    expect(count(html, words['storage.says.here'])).toBe(5);
-    const row = html.split('</li>').find((line) =>
-      line.includes('>' + appName('habits', language) + '</p>')
-    );
-    expect(row).toContain(words['storage.says.here']);
-    expect(row).not.toContain(words['storage.says.account']);
+    expect(count(html, words['storage.says.here'])).toBe(7);
+    for (const app of ['habits', 'track'] as const) {
+      const row = html
+        .split('</li>')
+        .find((line) => line.includes('>' + appName(app, language) + '</p>'));
+      expect(row).toContain(words['storage.says.here']);
+      expect(row).not.toContain(words['storage.says.account']);
+    }
     expect(count(html, words['storage.says.inLumen'])).toBe(1);
   }
 });
 
-test('Habits has no storage entry without its local page', () => {
+test('Offline mode is a switch that says what is so, with one sentence', () => {
+  for (const isOffline of [true, false]) {
+    const { document } = parseHTML(
+      `<html><body>${draw({ isOffline }, 'en', Sync)}</body></html>`
+    );
+    const part = document.getElementById('sync-offline');
+    const [turn, ...others] = part?.querySelectorAll('[role=switch]') ?? [];
+    expect(others).toEqual([]);
+    expect(turn?.getAttribute('aria-label')).toBe('Offline mode');
+    expect(turn?.getAttribute('aria-checked')).toBe(String(isOffline));
+    expect(part?.textContent).toBe(
+      en['storage.offlineMode'] + en['storage.offlineHint']
+    );
+  }
+});
+
+test('Habits and Track have no storage entry without their local pages', () => {
   const html = draw({ apps: ['notes', 'chat', 'tools'] });
-  expect(html).not.toContain('>' + appName('habits', 'en') + '</p>');
+  for (const app of ['habits', 'track'] as const)
+    expect(html).not.toContain('>' + appName(app, 'en') + '</p>');
 });
 
 test('without an account no app is in two places', () => {
@@ -129,7 +155,8 @@ test('without an engine there is no local AI storage notice', () => {
   expect(html).not.toContain(en['storage.says.questions']);
 });
 
-test('Settings has the page on every Mac', () => {
+test('Settings has both pages on every Mac', () => {
   const has = { lumen: false, lock: false };
-  expect(settingsAt(has, 'storage')?.id).toBe('storage');
+  for (const id of ['sync', 'storage'])
+    expect(settingsAt(has, id)?.id).toBe(id);
 });

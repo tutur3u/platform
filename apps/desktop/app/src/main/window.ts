@@ -1,4 +1,3 @@
-import { isManualLogin } from './oauth.ts';
 import { isHidden } from '../shared/apps/native-availability.ts';
 import { nativeTheme, type WebContents } from 'electron';
 import { isAppId, isOwn, needsOf } from '../shared/apps/list.ts';
@@ -8,41 +7,41 @@ import {
   isBarApp,
   isOpenIn,
   isWebItem,
+  markOf,
   OWN_SCREENS,
   savesOf,
   settingsForApp,
 } from './app-bar.ts';
 import { isHome, placeOf, placeTeller } from './app-place.ts';
 import type { AppWindow, AppWindowOptions } from './app-window.ts';
+import { ChosenPlace, sameOnline, WayBack } from './chosen-place.ts';
+import { choosePlaceIn } from './place-choice.ts';
 import { attachWindow, WindowState } from './window-lifecycle.ts';
+import { websiteLinks } from './website-links.ts';
 import { type Cover, Covers } from './covers.ts';
 import { spareMemory } from './computer.ts';
-import {
-  BROWSER_SIGN_IN_READY,
-  LOGIN_URL,
-  PRODUCT_NAME,
-  START_URL,
-} from './config.ts';
+import { PRODUCT_NAME, START_URL } from './config.ts';
 import { KeptApps, type Picture } from './kept-apps.ts';
 import { LastLook } from './last-look.ts';
 import { Curtain } from './lock/curtain.ts';
-import { hasQuestion, isLocked } from './lock/state.ts';
+import { isOn, isQuiet } from './offline/gate.ts';
+import { offlineRules } from './offline/window.ts';
+import { isLocked } from './lock/state.ts';
 import { openOutside } from './outside.ts';
 import { isSettingsPlace } from './pages/settings-pages.ts';
+import { applyDecision } from './window-decisions.ts';
 import { pageEvents } from './window-page-events.ts';
-import { onSearchKey } from './search/search-key.ts';
+import { ownHome } from './own-home.ts';
+import { placedPages } from './places/window.ts';
+import { windowSearch } from './search/in-window.ts';
 import { Over } from './settings/over.ts';
 import { Sidebar } from './sidebar.ts';
 import { languageOf } from './strings.ts';
 import { localDestination } from './deep-link.ts';
+import { isMiraLink } from './own-links.ts';
 import { Desk } from './this-mac/desk.ts';
 import { Turns } from './turns.ts';
-import {
-  decideNavigation,
-  isFirstPartyUrl,
-  isLabLink,
-  type NavigationDecision,
-} from './url-policy.ts';
+import { decideNavigation, isFirstPartyUrl } from './url-policy.ts';
 import { ownColour } from './theme/theme.ts';
 import { type PageEvents, WebPage } from './web-page.ts';
 
@@ -54,8 +53,10 @@ export function windowContext(options: AppWindowOptions) {
   const { locale, text, pendingLogin, use, thisMac, notes } = options;
   const { firstStart, lumen, pages: ownPages, settings, pins } = options;
   const { choosing, fold, home, libraries = null, search = null } = options;
-  const { setMode } = options;
+  const { hasNews } = options;
   const state = new WindowState(options.initialUrl);
+  const place = options.chosen ?? new ChosenPlace(null);
+  const way = new WayBack();
   let colour = nativeTheme.shouldUseDarkColors ? '#1d1a22' : '#ffffff';
   const curtain = new Curtain(colour);
   const { window } = curtain;
@@ -68,11 +69,8 @@ export function windowContext(options: AppWindowOptions) {
   const isFocused = () => curtain.isFocused() && !over.isOpen;
   const isCovered = () => covers.front !== null || over.isOpen;
   /** The last app chosen before that. It opens as soon as that is known. */
-  const localLink = (address: string) => {
-    const target = localDestination(address);
-    if (target === 'lumen' && !lumen && !ownPages?.has('chat')) return null;
-    return target;
-  };
+  const hasLumen = lumen !== null || !!ownPages?.has('chat');
+  const localLink = (address: string) => localDestination(address, hasLumen);
   if (state.initialUrl) state.early = localLink(state.initialUrl);
   if (state.early) state.initialUrl = undefined;
   /** The screens of this Mac are in front, over any web page. */
@@ -83,26 +81,43 @@ export function windowContext(options: AppWindowOptions) {
   let arriving = false;
   /** Lumen or the app's own pages, over whatever is in front. */
   const covers = new Covers(stage, [ownPages, lumen]);
-  /** The app's own Home, which is a page of the account all the same. */
+  /** The app's own Home. It is of this Mac or of the account, as chosen. */
   const isAtOwnHome = () => covers.item === 'home';
+  const ownHomeHere = ownHome({
+    ...{ covers, pages: ownPages, isOn: () => home?.isOn() === true },
+    ...{ isHere: () => isHere(), open: () => toOwnHome(true) },
+    isOver: () => window.isDestroyed() || state.isChanging,
+    isAtDesk: () => atDesk && !leaving && state.signedIn !== null && isHere(),
+    desk: () => desk,
+    close: () => uncover(),
+  });
+  /** Our pages for a workspace. Without them, it opens the website. */
+  const placed = placedPages({
+    ...{ places: options.places, pages: ownPages, isHere: () => isHere() },
+    isOver: () => window.isDestroyed() || state.isChanging,
+    leaveHome: (go, stay) => ownHomeHere.leave(go, stay),
+    show: (at) => toOwnPage(at),
+  });
+  /** What is in front follows the workspace that the website behind it names. */
+  const showsPlace = () => isAtOwnHome() || placed.is(covers.item);
   const pages = new Set<WebPage>();
   /** The page on top. It follows `apps.active` once that page has drawn. */
   let front: WebPage | null = null;
   const turns = new Turns<WebPage>();
   /** The web page needs no account. It isn't the sign-in that has begun. */
   let isGuest = false;
-  const picture = new LastLook(window, stage);
+  const picture = new LastLook(stage);
 
   const active = () => apps.active as WebPage | null;
 
-  /** Fills the window; pages behind keep the size, so they return in place. */
   const layOut = () => {
     const area = bar.place();
     over.layOut();
     desk.setBounds(arriving ? bar.pageBeside(atStart() ? 0 : 1) : area);
-    for (const page of pages) page.view.setBounds(bar.pageBeside());
+    const page = bar.pageBeside();
+    for (const { view } of pages) view.setBounds(page);
     covers.setBounds(area);
-    picture.setBounds(area);
+    picture.setBounds(page);
   };
 
   const showPicture = (last: Picture | null) => {
@@ -114,7 +129,7 @@ export function windowContext(options: AppWindowOptions) {
       if (!atDesk && !covers.front) front?.show();
       return;
     }
-    if (covers.front || !picture.show(last, bar.width)) return;
+    if (covers.front || !picture.show(last, bar.pageBeside())) return;
     layOut();
     // Nobody may type or click in the app underneath.
     if (isFocused()) bar.focus();
@@ -150,8 +165,8 @@ export function windowContext(options: AppWindowOptions) {
     // Nobody sees it, so it must not believe so. `leaveCover` asks again.
     if (covers.front) {
       page.hide();
-      // Behind the own Home it may have brought another workspace.
-      if (isAtOwnHome()) showBar();
+      // Behind a page of ours it may have brought another workspace.
+      if (showsPlace()) showBar();
       return;
     }
     if (atDesk) {
@@ -184,12 +199,7 @@ export function windowContext(options: AppWindowOptions) {
 
   /** The item of the bar for what is in front now. */
   const marked = (): string | null => {
-    if (covers.front)
-      return isAtOwnHome()
-        ? 'platform'
-        : covers.item === 'chat'
-          ? 'lumen'
-          : covers.item;
+    if (covers.front) return markOf(covers.item);
     if (atDesk) return desk.item;
     const app = placeOf(front?.url() ?? '')?.app;
     return app ?? (state.signedIn === false ? 'user' : null);
@@ -203,9 +213,29 @@ export function windowContext(options: AppWindowOptions) {
   const placeBar = () =>
     bar.slide(atStart(), state.signedIn === false, arriving);
 
-  /** The person has chosen this Mac. The page of it may lie under a cover. */
-  const isHere = () => state.signedIn === false || (atDesk && !arriving);
+  /** The person has chosen this Mac, or Offline mode leaves nothing else. */
+  const isHere = () =>
+    state.signedIn === false || place.now === 'mac' || isOn();
+  const { choosePlace, isStopped } = offlineRules(place, options.offline);
   const tellPlace = placeTeller(isHere);
+  /**
+   * What is in front is of this Mac. A page of the website may be visited, and
+   * a page that keeps everything here says so with the account chosen, too.
+   */
+  const showsHere = () =>
+    state.signedIn === false ||
+    (covers.front
+      ? isHere() || (covers.front === ownPages && placed.keeps(covers.item))
+      : atDesk && !arriving);
+  /** Another library opens with the app that is in front. */
+  const pageOnline = () => {
+    const isOurs = showsHere() || placed.is(covers.item);
+    const item = state.signedIn && isOurs ? marked() : null;
+    if (item === 'platform') return START_URL;
+    return (
+      sameOnline(item, apps.workspace, placed.opens(item)) ?? active()?.url()
+    );
+  };
 
   /** `opening` is marked at once; its page follows when it has drawn. */
   const showBar = (opening?: string) => {
@@ -214,15 +244,18 @@ export function windowContext(options: AppWindowOptions) {
     bar.update({
       active: over.isSettings ? 'settings' : item,
       signedIn: state.signedIn !== false,
-      here: isHere(),
+      here: showsHere(),
+      pins: isHere() ? 'out' : 'in',
       // In another library, Home opens and not the app behind it.
       open: {
         workspace: apps.workspace,
-        page: isHomeHere ? START_URL : active()?.url(),
+        page: isHomeHere ? START_URL : pageOnline(),
       },
       saves: savesOf(
         !covers.front && desk.asks ? null : item,
-        (covers.front !== null && !isHomeHere) || (atDesk && !leaving)
+        covers.front
+          ? placed.saves(isHomeHere, covers.item)
+          : atDesk && !leaving
       ),
       leaving: atDesk && leaving,
       hasOwnTop: covers.front
@@ -233,6 +266,8 @@ export function windowContext(options: AppWindowOptions) {
     tellPlace();
     desk.setInFront(atDesk && !leaving && !covers.front);
     home?.at(apps.workspace, isHomeHere);
+    options.places?.at(isHere() ? null : (apps.workspace ?? 'personal'));
+    ownHomeHere.place();
   };
 
   /** Brings the screens of this Mac to the front. */
@@ -290,6 +325,7 @@ export function windowContext(options: AppWindowOptions) {
   };
 
   const toOwnPage = (place: string) => {
+    if (/^\/chat\b/.test(place) && isStopped('lumen')) return;
     if (isSettingsPlace(place) && !desk.isFirst) return over.open(place);
     if (!desk.isFirst && place === '/chat') bar.showList('chat');
     if (
@@ -310,6 +346,7 @@ export function windowContext(options: AppWindowOptions) {
   };
 
   const coverChanged = () => {
+    if (ownHomeHere.lost()) return;
     const { front: cover, view: before } = covers;
     if (!cover || window.isDestroyed()) return;
     placeCover();
@@ -341,6 +378,7 @@ export function windowContext(options: AppWindowOptions) {
 
   /** Leaves the screens of this Mac, for the last web page or for another. */
   const toWeb = (url: string | null, opening?: string) => {
+    if (isStopped(opening)) return;
     leaving = true;
     bar.setWaiting(true);
     showBar(opening);
@@ -357,13 +395,30 @@ export function windowContext(options: AppWindowOptions) {
     toWeb(page ? null : START_URL, placeOf(page?.url() ?? '')?.app);
   };
   const hasBegun = () => active() !== null && !isGuest;
+  /** The app whose own page is in front, or the page with all of them. */
+  const ownApp = () =>
+    covers.front === ownPages &&
+    (isAppId(covers.item) || covers.item === 'apps')
+      ? covers.item
+      : null;
+  /** Whoever only signed in is back on the page of this Mac that they had. */
+  const comeBack = () => {
+    const page = active();
+    if (!way.isOn || !state.signedIn || !page || !placeOf(page.url())) return;
+    const app = way.take();
+    if (!isHere() || covers.front || (atDesk && !leaving)) return;
+    toDesk();
+    if (app) toOwnPage(`/${app}`);
+  };
 
   /** Only after a click: until then nothing is loaded from the website. */
   const startSignIn = (address?: string) => {
-    leaveCover();
+    if (isStopped()) return;
     // Someone who has begun to sign in finds that page as they left it.
     // An app that opens in the browser is no page to sign in on.
     const given = address && isFirstPartyUrl(address) ? address : null;
+    way.begins(given !== null, ownApp());
+    leaveCover();
     const url = given ?? (hasBegun() ? null : START_URL);
     isGuest = false;
     if (atDesk) toWeb(url, 'user');
@@ -372,7 +427,7 @@ export function windowContext(options: AppWindowOptions) {
 
   const openSignedOut = (app: BarItem) => {
     if (app === 'user') {
-      // The planner of this Mac may have a question first.
+      // The sign-in begins from this Mac, not from a page without an account.
       if (isGuest) toDesk();
       return desk.signIn();
     }
@@ -398,7 +453,14 @@ export function windowContext(options: AppWindowOptions) {
    * exactly this address is meant.
    */
   const openWeb = (address: string, app?: string, isExact = false) => {
+    if (isStopped(app)) return;
+    if (hasLumen && isMiraLink(address)) {
+      openApp('lumen');
+      return;
+    }
+    if (!isExact && placed.is(app)) return toOwnPage(`/${app}`);
     if (wentOutside(address)) return;
+    if (app !== 'user') way.ends();
     leaveCover();
     isGuest = state.signedIn === false && app !== 'user';
     const page = active();
@@ -416,6 +478,7 @@ export function windowContext(options: AppWindowOptions) {
   const openApp = (app: BarItem) => {
     if (isLocked()) return;
     if (isHidden(app)) app = 'apps';
+    way.leaves(app === 'user' ? ownApp() : null);
     if (state.signedIn === null) state.early = app;
     if (app === 'lumen') {
       if (lumen) return toCover(lumen);
@@ -425,10 +488,12 @@ export function windowContext(options: AppWindowOptions) {
     }
     if (app === 'settings') return toOwnPage(settingsForApp(marked()));
     if (state.signedIn === null) return;
-    if (app === 'platform' && state.signedIn && !atDesk && home?.isOn())
+    if (ownHomeHere.isThere(app)) return over.close();
+    if (app === 'platform' && state.signedIn && !isHere() && home?.isOn())
       return toOwnHome();
     if (app !== 'chat' && isOwn(app, !isHere()) && ownPages?.has(app))
       return toOwnPage(`/${app}`);
+    if (placed.is(app)) return toOwnPage(`/${app}`);
     if (app === 'apps' && ownPages) return toOwnPage('/apps');
     // An app opens in the library that the sidebar names.
     const screen = app === 'mac' ? 'home' : isHere() && OWN_SCREENS[app];
@@ -437,9 +502,10 @@ export function windowContext(options: AppWindowOptions) {
         ? barAddress(app, apps.workspace)
         : null;
     // Before anything leaves the front: then the window stays as it is.
-    if (address && wentOutside(address)) return;
+    if (address && (isStopped(app) || wentOutside(address))) return;
     leaveCover();
     if (state.signedIn && screen) {
+      choosePlace('mac');
       // This Mac opens as it was left, and from the start if it is showing.
       if (app !== 'mac' || (atDesk && !leaving)) desk.show(screen);
       return toDesk();
@@ -450,51 +516,55 @@ export function windowContext(options: AppWindowOptions) {
 
   const lumenInFront = () =>
     covers.item === 'lumen' && !over.isOpen && !window.isMinimized();
-  /** Only with a planner or an account chosen, and with nothing to answer. */
-  const openSearch = () => {
-    if (!search?.isOn() || isLocked() || hasQuestion()) return;
-    if (desk.isFirst || state.signedIn === null) return;
-    over.turnSearch();
-  };
-  // Over a question the key is taken too, and does nothing.
-  const stopSearchKey = onSearchKey({
-    takes: () =>
-      search?.isOn() === true &&
-      // Not for a page in another window.
-      curtain.isFocused() &&
-      !over.isSettings &&
-      !lumenInFront(),
-    press: openSearch,
+  const { open: openSearch, stop: stopSearchKey } = windowSearch({
+    isOn: () => search?.isOn() === true,
+    isReady: () => !desk.isFirst && state.signedIn !== null,
+    // Not for a page in another window.
+    takes: () => curtain.isFocused() && !over.isSettings && !lumenInFront(),
+    turn: () => over.turnSearch(),
   });
 
+  const openPage = (url: string) => {
+    if (isStopped()) return;
+    // Of the library that is open, somebody wants the website's own Home.
+    const isOther = placeOf(url)?.workspace !== (apps.workspace ?? 'personal');
+    const isStill = isAtOwnHome() && isHome(url) && isOther;
+    // The same app stays, also from the screen of this Mac.
+    const app = placeOf(url)?.app;
+    const before = covers.front ? covers.item : atDesk && !leaving && desk.item;
+    const isOurs = placed.is(app) && app === before;
+    openWeb(url);
+    if (isStill) toOwnHome();
+    if (isOurs) toOwnPage(`/${app}`);
+  };
   const bar = new Sidebar({
-    ...{ window, stage, fold, choosing, text, locale, libraries, setMode },
+    ...{ window, stage, fold, choosing, text, locale, libraries, hasNews },
     ...{ moved: () => layOut(), focus: () => focus() },
-    choose(here) {
-      if (here) openApp('mac');
-      // Home is a page of the account already.
-      else if (!isAtOwnHome()) goOnline();
+    folded: () => over.askAgain(),
+    choose: (here) =>
+      choosePlaceIn(here, {
+        ...{ state, place, placed, apps, desk, home, isStopped, showsHere },
+        ...{ marked, isAtOwnHome, toOwnHome, goOnline, showBar },
+        ...{ openApp, openWeb },
+      }),
+    openLibrary(url) {
+      if (isStopped('online')) return;
+      placed.leave(() => {
+        place.choose('account');
+        openPage(url);
+      });
     },
-    ...{
-      hasLumen: lumen !== null || !!ownPages?.has('chat'),
-      hasPages: ownPages !== null,
-    },
-    ...{ pins: () => pins?.all, side: options.side },
+    ...{ hasLumen, hasPages: ownPages !== null },
+    ...{ pins: () => pins?.all, side: options.side, store: options.store },
+    ...{ offline: options.offline, unread: options.unread },
     open: openApp,
-    openPage(url) {
-      // Of the library that is open, somebody wants the website's own Home.
-      const isOther =
-        placeOf(url)?.workspace !== (apps.workspace ?? 'personal');
-      const isStill = isAtOwnHome() && isHome(url) && isOther;
-      openWeb(url);
-      if (isStill) toOwnHome();
-    },
+    openPage,
     openOwn: ownPages && toOwnPage,
     onHere: options.onHere,
     ...(search && { search: { isOn: search.isOn, open: openSearch } }),
     hover(app) {
       // The website hears nothing of what the person does on this Mac.
-      const page = state.signedIn && atDesk ? null : active();
+      const page = state.signedIn && isHere() ? null : active();
       if (page) apps.hover(page, app ? barAddress(app, apps.workspace) : '');
     },
   });
@@ -504,53 +574,28 @@ export function windowContext(options: AppWindowOptions) {
     language: languageOf(locale),
     colour: ownColour(),
     isSignedIn: () => state.signedIn !== false,
-    ...{ hasBegun, signIn: startSignIn },
+    signIn: startSignIn,
+    openTasks: (at) => toOwnPage(at ? `/tasks/${at}` : '/tasks'),
     openLumen: lumen && (() => toCover(lumen)),
     changed: () => showBar(),
+    home: () => ownHomeHere.state(),
   });
   stage.addChildView(desk.view, 0);
 
-  /** A link of our website to Lumen. In an app without it, it is a page. */
-  const opensLumen = (page: WebPage, url: string): boolean => {
-    if ((!lumen && !ownPages?.has('chat')) || !isLabLink(url)) return false;
-    if (isWanted(page)) openApp('lumen');
-    return true;
-  };
+  const { opensLumen, coverHome } = websiteLinks({
+    ...{ state, home, hasLumen, isHere, toOwnHome, openApp },
+    isWanted: (page) => isWanted(page),
+  });
 
-  /** Runs a decision; true when the navigation may continue in the window. */
-  const apply = (page: WebPage, decision: NavigationDecision): boolean => {
-    if (decision.action === 'allow') return true;
-    // Nobody asked for what a page in the background wants to open.
-    if (apps.isWanted(page) && !isCovered() && !isLocked()) {
-      const refresh = () => pages.has(page) && page.refresh();
-      const currentLogin = () =>
-        !atDesk &&
-        !isCovered() &&
-        !isLocked() &&
-        state.signedIn === false &&
-        pages.has(page) &&
-        apps.isWanted(page) &&
-        !page.contents.isDestroyed() &&
-        isManualLogin(page.contents.getURL());
-      if (
-        BROWSER_SIGN_IN_READY &&
-        decision.action === 'oauth' &&
-        !currentLogin()
-      ) {
-        if (!atDesk && state.signedIn === false && pages.has(page))
-          page.load(LOGIN_URL);
-        return false;
-      }
-      openOutside(decision, {
-        window,
-        text,
-        pendingLogin,
-        refresh,
-        currentLogin,
-      });
-    }
-    return false;
-  };
+  const apply = applyDecision({
+    ...{ window, text, pendingLogin, state, pages, isCovered },
+    get apps() {
+      return apps;
+    },
+    get atDesk() {
+      return atDesk;
+    },
+  });
 
   /** Shows the page a question is about. */
   const raise = (page: WebPage) => {
@@ -565,10 +610,7 @@ export function windowContext(options: AppWindowOptions) {
 
   /** Someone chose to keep a page, so it is the one in front again. */
   const stay = (page: WebPage) => {
-    state.closing = null;
-    state.quitting = false;
-    state.installer = null;
-    state.ownSaved = false;
+    state.stays();
     atDesk = false;
     covers.front = null;
     leaving = false;
@@ -578,26 +620,11 @@ export function windowContext(options: AppWindowOptions) {
   };
 
   const events: PageEvents = pageEvents({
-    window,
-    text,
-    state,
-    pages,
-    turns,
-    bar,
-    desk,
-    active,
-    isAtOwnHome,
-    layOut,
-    showBar,
-    showTitle,
-    takeColour,
-    opensLumen,
-    apply,
-    raise,
-    stay,
-    bringToFront,
-    placeCover,
-    closePages,
+    ...{ window, text, state, pages, turns, bar, desk },
+    ...{ active, showsPlace, layOut, showBar, showTitle, takeColour },
+    ...{ opensLumen, coverHome, isWanted: (page: WebPage) => isWanted(page) },
+    ...{ apply, raise, stay, bringToFront, placeCover },
+    ...{ closePages, comeBack },
     get apps() {
       return apps;
     },
@@ -615,7 +642,7 @@ export function windowContext(options: AppWindowOptions) {
   const apps = new KeptApps({
     spareMemory,
     ahead: () =>
-      state.closing || window.isDestroyed()
+      state.closing || isQuiet() || window.isDestroyed()
         ? []
         : use.addresses(apps.workspace),
     mayLoadAhead: (place) => use.mayLoadAhead(place),
@@ -649,47 +676,17 @@ export function windowContext(options: AppWindowOptions) {
   const isWanted = (page: WebPage) =>
     !isLocked() && apps.isWanted(page) && !isCovered() && (!atDesk || leaving);
   return {
-    options,
-    state,
-    window,
-    curtain,
-    over,
-    covers,
-    apps,
-    bar,
-    desk,
-    pages,
-    turns,
-    isAtOwnHome,
-    toDesk,
-    toOwnHome,
-    openSignedOut,
-    marked,
-    openApp,
-    layOut,
-    focus,
-    showBar,
-    closePages,
-    stopSearchKey,
-    placeBar,
-    localLink,
-    leaveCover,
-    toWeb,
-    active,
-    apply,
-    openWeb,
-    isHere,
-    toOwnPage,
-    startSignIn,
-    coverChanged,
-    lumenInFront,
-    uncover,
-    openSearch,
-    isCovered,
-    atStart,
-    goOnline,
-    pageOf,
-    isWanted,
+    ...{ options, state, window, curtain, over, covers, apps, bar, desk },
+    ...{ pages, turns, place, isHere, isAtOwnHome, isCovered, isWanted },
+    ...{ toDesk, toOwnHome, toOwnPage, toWeb, goOnline, comeBack, way },
+    ...{ leaveCover, uncover, coverChanged, lumenInFront, closePages },
+    ...{ openApp, openWeb, openSearch, openSignedOut, startSignIn },
+    ...{ raise, placeCover },
+    ...{ marked, layOut, focus, showBar, placeBar, atStart, stopSearchKey },
+    ...{ localLink, active, apply, pageOf, stay, choosePlace, placed },
+    get leaving() {
+      return leaving;
+    },
     get atDesk() {
       return atDesk;
     },

@@ -57,6 +57,11 @@ describe('deriveCalendarAccountSyncState', () => {
       { syncStatus: { kind: 'paused', lastSuccessAt: null } },
       'paused',
     ],
+    [
+      'imports switched off by this person',
+      { syncStatus: { kind: 'import_off', lastSuccessAt: null } },
+      'paused',
+    ],
     ['an account with no calendars yet', { calendars: [] }, 'connected'],
   ])('maps %s', (_, overrides, kind) => {
     expect(deriveCalendarAccountSyncState(input(overrides)).kind).toBe(kind);

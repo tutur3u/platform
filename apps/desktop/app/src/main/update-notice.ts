@@ -1,3 +1,7 @@
+import type { Session } from 'electron';
+import { UPDATE_FEED_URL } from './config.ts';
+import { gateFetch } from './offline/gate.ts';
+
 /** The updater should have installed a version by then. */
 const LATE_MS = 24 * 60 * 60 * 1000;
 /** The file has a few lines. Anything longer is not ours. */
@@ -30,6 +34,19 @@ export function readRelease(
   } catch {
     return null;
   }
+}
+
+/** The updater's file as it is now. Empty when there is none. */
+export async function readFeed(
+  web: Pick<Session, 'fetch'>,
+  feedUrl = UPDATE_FEED_URL
+): Promise<string> {
+  const answer = await gateFetch(web, feedUrl ?? '', {
+    cache: 'no-store',
+    credentials: 'omit',
+    signal: AbortSignal.timeout(30_000),
+  });
+  return answer.ok ? answer.text() : '';
 }
 
 /**

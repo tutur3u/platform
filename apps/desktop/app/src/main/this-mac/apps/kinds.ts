@@ -10,9 +10,9 @@ const KINDS = new Map<string, AppKind>();
 let setUses: SetUses | undefined;
 
 /** What the planner itself has, and a move to the account. */
-const TAKEN = ['list', 'task', 'event', 'note', 'contact', 'move'];
+const TAKEN = ['list', 'task', 'event', 'note', 'contact', 'move', 'subtask'];
 const TAKEN_TABLES =
-  'meta lists list_ids tasks events moves days totals notes contacts'.split(
+  'meta lists list_ids tasks events moves days totals notes contacts subtasks'.split(
     ' '
   );
 /** The store's own columns, and names that an export uses beside the fields. */

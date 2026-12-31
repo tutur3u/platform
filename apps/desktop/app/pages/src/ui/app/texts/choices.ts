@@ -3,6 +3,25 @@ export const en = {
   'choices.account': 'Your account',
   'choices.accountHint':
     'These count everywhere you are signed in. A page that is already open shows a change after you reload it.',
+  'choices.here': 'On this Mac',
+  'choices.hereHint':
+    'These work at once, without an account or the internet. They stay on this Mac.',
+  'choices.macHint':
+    'For what you keep on this Mac. These work at once, without an account or the internet.',
+  'choices.calendar.firstDay': 'First day of the week',
+  'choices.calendar.hours': 'Time format',
+  'choices.calendar.hours.hint': 'Also for the times in Home and Tasks.',
+  'choices.calendar.view': 'Calendar opens with',
+  'choices.value.monday': 'Monday',
+  'choices.value.sunday': 'Sunday',
+  'choices.value.saturday': 'Saturday',
+  'choices.value.24': '24-hour, 14:30',
+  'choices.value.12': '12-hour, 2:30 PM',
+  'choices.value.day': 'Day',
+  'choices.value.week': 'Week',
+  'choices.value.month': 'Month',
+  'choices.tasks.drafts.signIn':
+    'Sign in to use drafts. They are kept in your account.',
   'choices.tasks.sendKey': 'Keys that send a task',
   'choices.tasks.drafts': 'Save new tasks as drafts',
   'choices.tasks.drafts.hint': 'A draft is yours alone until you publish it.',
@@ -41,6 +60,26 @@ export const vi: Record<keyof typeof en, string> = {
   'choices.account': 'Tài khoản của bạn',
   'choices.accountHint':
     'Áp dụng ở mọi nơi bạn đã đăng nhập. Trang đang mở sẽ hiện thay đổi sau khi bạn tải lại.',
+  'choices.here': 'Trên máy Mac này',
+  'choices.hereHint':
+    'Có tác dụng ngay, không cần tài khoản hay internet. Chỉ lưu trên máy Mac này.',
+  'choices.macHint':
+    'Dành cho những gì bạn lưu trên máy Mac này. Có tác dụng ngay, không cần tài khoản hay internet.',
+  'choices.calendar.firstDay': 'Ngày đầu tuần',
+  'choices.calendar.hours': 'Định dạng giờ',
+  'choices.calendar.hours.hint':
+    'Áp dụng cả cho giờ trong Trang chủ và Công việc.',
+  'choices.calendar.view': 'Lịch mở theo',
+  'choices.value.monday': 'Thứ Hai',
+  'choices.value.sunday': 'Chủ Nhật',
+  'choices.value.saturday': 'Thứ Bảy',
+  'choices.value.24': '24 giờ, 14:30',
+  'choices.value.12': '12 giờ, 2:30 CH',
+  'choices.value.day': 'Ngày',
+  'choices.value.week': 'Tuần',
+  'choices.value.month': 'Tháng',
+  'choices.tasks.drafts.signIn':
+    'Đăng nhập để dùng bản nháp. Bản nháp được lưu trong tài khoản của bạn.',
   'choices.tasks.sendKey': 'Phím gửi công việc',
   'choices.tasks.drafts': 'Lưu công việc mới dưới dạng bản nháp',
   'choices.tasks.drafts.hint':

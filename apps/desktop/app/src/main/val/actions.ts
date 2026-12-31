@@ -1,10 +1,5 @@
-import { randomUUID } from 'node:crypto';
-import {
-  recent,
-  messageLimit,
-  type Turn,
-} from '../../shared/val/conversation.ts';
-import type { ValReply } from '../../shared/val/actions.ts';
+import { isPlainMessage, type Turn } from '../../shared/val/conversation.ts';
+import type { NotSaved, ValReply } from '../../shared/val/actions.ts';
 import type { OwnTable } from '../pages/own-calls.ts';
 import type { startVal, TrustedKeySession } from './start.ts';
 
@@ -22,15 +17,17 @@ export type ValService = {
   readKeyStatus(
     session: TrustedKeySession,
     signal: AbortSignal
-  ): Promise<
-    'present' | 'absent' | 'unknown' | 'damaged' | 'unavailable' | 'elsewhere'
-  >;
+  ): Promise<'present' | 'absent' | 'unknown' | 'damaged' | 'unavailable'>;
   /** Requests secure native entry. No credential crosses a page call. */
   enroll(
     session: TrustedKeySession,
     current: () => boolean,
-    signal: AbortSignal
-  ): Promise<'saved' | 'cancelled' | 'failed' | 'unknown'>;
+    signal: AbortSignal,
+    replace?: boolean
+  ): Promise<'saved' | 'cancelled' | 'unknown' | NotSaved>;
+  /** The names of the models that the saved key was offered last. */
+  keptModels?(session: TrustedKeySession): string[] | null;
+  keepModels?(session: TrustedKeySession, ids: readonly string[]): void;
   confirm(action: { kind: 'remove' }, signal: AbortSignal): Promise<boolean>;
   exchange(
     action: ValOperation,
@@ -44,80 +41,123 @@ const invalid = { ok: false, why: 'not-allowed' } as const;
 const ok = (value: unknown) => ({ ok: true as const, value });
 const id = (value: unknown): value is string =>
   typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,119}$/.test(value);
-const plain = (value: unknown): value is string =>
-  typeof value === 'string' &&
-  value.length <= messageLimit &&
-  !!value.trim() &&
-  value.isWellFormed() &&
-  !/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/u.test(
-    value.replaceAll('\n', '')
-  );
+/** What Chat may ask of Val. The page itself never reaches these. */
+export type ValChat = {
+  /** The models that the saved key may use now. */
+  models(): readonly string[];
+  /**
+   * Sends one question. `text` gets the whole answer so far. The reply comes
+   * only while the same person, key and agreement are still in use.
+   */
+  ask(
+    question: { model: string; text: string; history: readonly Turn[] },
+    current: () => boolean,
+    stop: AbortSignal,
+    text: (soFar: string) => void
+  ): Promise<ValReply>;
+};
 
 export function valActions(
   gate: Gate,
   changed: () => void,
   service?: ValService
-): OwnTable {
+): OwnTable & { chat: ValChat } {
   let catalogue:
     | { session: TrustedKeySession; generation: number; ids: string[] }
     | undefined;
-  let previous:
-    | {
-        token: string;
-        route: AbortSignal;
-        session: TrustedKeySession;
-        round: number;
-        generation: number;
-        model: string;
-        turns: Turn[];
-      }
-    | undefined;
-  function forget() {
-    previous?.route.removeEventListener('abort', forget);
-    previous?.session.signal.removeEventListener('abort', forget);
-    previous = undefined;
-  }
   let active: AbortController | undefined;
-  let partial = '';
-  let reviewing: AbortSignal | undefined;
-  let reviewingRound: number | undefined;
-  const write = [
-    'val.verify',
-    'val.enroll',
-    'val.remove',
-    'val.list',
-    'val.review',
-  ];
-  return {
-    names: [
-      'val.progress',
-      'val.forget',
-      'val.keyState',
-      'val.catalogue',
-      'val.cancel',
-      ...write,
-    ],
-    afterClick: [...write, 'val.cancel'],
+  /** One answer for Chat at a time. */
+  let answering: AbortController | undefined;
+  const write = ['val.verify', 'val.enroll', 'val.remove', 'val.list'];
+  /** The list that belongs to the key of now, also after a restart. */
+  function known(session: TrustedKeySession, generation: number) {
+    const ids = service?.keptModels?.(session);
+    if (!catalogue && ids?.every(id)) catalogue = { session, generation, ids };
+    return catalogue;
+  }
+  /** Val no longer takes this key, so none of its models is offered. */
+  function refused(session: TrustedKeySession) {
+    catalogue = undefined;
+    service?.keepModels?.(session, []);
+    changed();
+  }
+  const usable = () => {
+    const state = gate.context();
+    return state?.on && state.saved && gate.mayUse() && service?.permitted()
+      ? { ...state, service, generation: service.generation() }
+      : null;
+  };
+  const chat: ValChat = {
+    models() {
+      const now = usable();
+      if (!now) return [];
+      if (
+        catalogue?.session !== now.session ||
+        catalogue.generation !== now.generation
+      )
+        catalogue = undefined;
+      return known(now.session, now.generation)?.ids ?? [];
+    },
+    async ask({ model, text, history }, current, stop, soFar) {
+      const now = usable();
+      if (
+        !now ||
+        answering ||
+        stop.aborted ||
+        !current() ||
+        !chat.models().includes(model) ||
+        !isPlainMessage(text)
+      )
+        return { kind: 'not sent' };
+      const { service, session, round, generation } = now;
+      const controller = new AbortController();
+      answering = controller;
+      const signal = AbortSignal.any([controller.signal, session.signal, stop]);
+      const still = () => {
+        const next = usable();
+        return (
+          !signal.aborted &&
+          current() &&
+          next?.session === session &&
+          next.round === round &&
+          next.generation === generation
+        );
+      };
+      let isHandedOver = false;
+      try {
+        const action = { kind: 'text', model, text, history } as const;
+        const proof = await gate.approve(action, generation, still);
+        if (!proof || !still()) return { kind: 'not sent' };
+        isHandedOver = true;
+        const reply = await service.exchange(action, proof, signal, (words) => {
+          if (!signal.aborted) soFar(words);
+        });
+        // Hold the completed answer until the settled identity is known.
+        const settling = gate.settling();
+        if (settling) await settling;
+        if (reply.kind === 'not sent') return reply;
+        if (!still()) return { kind: 'uncertain' };
+        if (reply.kind === 'refused' && reply.code === 'access')
+          refused(session);
+        return reply.kind === 'text' ||
+          reply.kind === 'refused' ||
+          reply.kind === 'key-error'
+          ? reply
+          : { kind: 'uncertain' };
+      } catch {
+        return { kind: isHandedOver ? 'uncertain' : 'not sent' };
+      } finally {
+        controller.abort();
+        answering = undefined;
+      }
+    },
+  };
+  const table: OwnTable = {
+    names: ['val.keyState', 'val.catalogue', ...write],
+    afterClick: write,
     asks: write,
     async run(name, value, current, page) {
       if (!service || !current()) return invalid;
-      if (name === 'val.cancel') {
-        if (
-          !active ||
-          !page.route ||
-          reviewing !== page.route ||
-          page.route.aborted ||
-          !value ||
-          typeof value !== 'object' ||
-          Array.isArray(value) ||
-          Object.keys(value).length !== 1 ||
-          !('round' in value) ||
-          value.round !== reviewingRound
-        )
-          return invalid;
-        active.abort();
-        return ok({ kind: 'done' });
-      }
       const state = gate.context();
       if (!state) return invalid;
       const { session, round, saved, on } = state;
@@ -144,9 +184,6 @@ export function valActions(
           ? AbortSignal.any([page.route, session.signal])
           : session.signal;
         const status = await service.readKeyStatus(session, signal);
-        // This app takes no key, which matters only to somebody who uses Val.
-        if (valid() && !signal.aborted && status === 'elsewhere')
-          return ok(on || saved ? { on, saved, round, problem: status } : null);
         if (
           valid() &&
           !signal.aborted &&
@@ -160,8 +197,12 @@ export function valActions(
         )
           return invalid;
         const present = status === 'present';
-        return ok(on || present ? { on, saved: present, round } : null);
+        const connected = on && present && !!known(session, generation);
+        return ok(
+          on || present ? { on, saved: present, connected, round } : null
+        );
       }
+      if (on && saved) known(session, generation);
       if (name === 'val.catalogue')
         return ok(
           catalogue && service.permitted()
@@ -176,42 +217,17 @@ export function valActions(
         value.round !== round
       )
         return invalid;
-      if (name === 'val.forget') {
-        if (
-          !previous ||
-          previous.route !== page.route ||
-          !('continuation' in value) ||
-          value.continuation !== previous.token
-        )
-          return invalid;
-        forget();
-        return ok({ kind: 'done' });
-      }
-      if (name === 'val.progress')
-        return active &&
-          !active.signal.aborted &&
-          page.route &&
-          reviewing === page.route &&
-          on &&
-          saved &&
-          service.permitted()
-          ? ok(partial)
-          : invalid;
       if (active || !write.includes(name)) return invalid;
-      if (name !== 'val.review' && Object.keys(value).length !== 1)
-        return invalid;
+      const replace =
+        name === 'val.enroll' && 'replace' in value && value.replace === true;
+      if (Object.keys(value).length !== +replace + 1) return invalid;
       const controller = new AbortController();
       active = controller;
-      if (name === 'val.review') {
-        reviewing = page.route;
-        reviewingRound = round;
-      }
       const signal = AbortSignal.any([
         controller.signal,
         session.signal,
         ...(page.route ? [page.route] : []),
       ]);
-      let dispatched = false;
       try {
         if (name === 'val.verify') {
           if (!on || !saved || !gate.mayUse() || !valid() || signal.aborted)
@@ -227,6 +243,7 @@ export function valActions(
             return ok({ kind: 'cancelled' });
           if (!valid() || signal.aborted) return invalid;
           catalogue = undefined;
+          answering?.abort();
           const removed = await gate.remove(round).catch(() => false);
           changed();
           return ok({
@@ -235,20 +252,23 @@ export function valActions(
         }
         if (!on || !gate.mayUse() || !service.permitted()) return invalid;
         if (name === 'val.enroll') {
-          if (saved) return invalid;
+          if (saved !== replace) return invalid;
           const current = () =>
             valid() && gate.mayUse() && service.permitted() && !signal.aborted;
           // Require a fresh read even after a lost page reply, reload or restart.
           const status = await service.readKeyStatus(session, signal);
-          if (status === 'elsewhere') return invalid;
           if (status === 'damaged' || status === 'unavailable')
             return ok({ kind: 'key-error' });
-          if (status !== 'absent' || !current())
+          if (status !== (replace ? 'present' : 'absent') || !current())
             return ok({ kind: 'uncertain' });
-          dispatched = true;
-          const result = await service.enroll(session, current, signal);
+          const result = await service.enroll(
+            session,
+            current,
+            signal,
+            replace
+          );
           changed();
-          if (result === 'cancelled' || result === 'failed')
+          if (result !== 'saved' && result !== 'unknown')
             return ok({ kind: result });
           return ok({
             kind:
@@ -258,122 +278,59 @@ export function valActions(
           });
         }
         if (!saved) return invalid;
-        let action: ValOperation;
-        if (name === 'val.list') action = { kind: 'models' };
-        else {
-          if (
-            !page.route ||
-            page.route.aborted ||
-            Object.keys(value).length !== ('continuation' in value ? 4 : 3) ||
-            !('model' in value) ||
-            !('text' in value) ||
-            !id(value.model) ||
-            !catalogue?.ids.includes(value.model) ||
-            !plain(value.text)
-          )
-            return invalid;
-          let history: Turn[] = [];
-          if ('continuation' in value) {
-            if (
-              !previous ||
-              previous.token !== value.continuation ||
-              previous.model !== value.model ||
-              previous.route !== page.route ||
-              previous.round !== round ||
-              previous.session !== session ||
-              previous.generation !== generation
-            )
-              return invalid;
-            history = previous.turns;
-          } else forget();
-          action = {
-            kind: 'text',
-            model: value.model,
-            text: value.text,
-            history,
-          };
-        }
+        const action: ValOperation = { kind: 'models' };
         const still = () => !signal.aborted && valid() && service.permitted();
         const proof = await gate.approve(action, generation, still);
         if (!proof || !still()) return ok({ kind: 'cancelled' });
-        if (action.kind === 'models') catalogue = undefined;
-        dispatched = true;
-        const reply = await service.exchange(action, proof, signal, (text) => {
-          if (
-            action.kind === 'text' &&
-            active === controller &&
-            !signal.aborted
-          )
-            partial = text;
-        });
+        catalogue = undefined;
+        const reply = await service.exchange(action, proof, signal, () => {});
         // Hold the completed answer until the settled identity is known.
         const settling = gate.settling();
         if (settling) await settling;
         if (reply.kind === 'key-error')
-          return valid() && gate.mayUse()
-            ? ok(reply)
-            : ok({ kind: action.kind === 'text' ? 'uncertain' : 'failed' });
-        if (!still() || !gate.mayUse())
-          return ok({ kind: action.kind === 'text' ? 'uncertain' : 'failed' });
+          return valid() && gate.mayUse() ? ok(reply) : ok({ kind: 'failed' });
+        if (!still() || !gate.mayUse()) return ok({ kind: 'failed' });
         if (
           reply.kind === 'models' &&
-          action.kind === 'models' &&
           reply.ids.length > 0 &&
           reply.ids.length <= 256 &&
           reply.ids.every(id)
         ) {
           catalogue = { session, generation, ids: [...reply.ids] };
+          service.keepModels?.(session, reply.ids);
           changed();
           return ok({ kind: 'done' });
         }
-        if (reply.kind === 'text' && action.kind === 'text' && page.route) {
-          forget();
-          const token = randomUUID();
-          previous = {
-            token,
-            route: page.route,
-            session,
-            round,
-            generation,
-            model: action.model,
-            turns: recent([
-              ...(action.history ?? []),
-              { question: action.text, answer: reply.text },
-            ]),
-          };
-          page.route.addEventListener('abort', forget, { once: true });
-          session.signal.addEventListener('abort', forget, { once: true });
-          return ok({ kind: 'text', text: reply.text, continuation: token });
-        }
         if (reply.kind === 'refused') {
-          if (reply.code === 'access') {
-            catalogue = undefined;
-            changed();
-          }
+          if (reply.code === 'access') refused(session);
           return ok({ kind: 'refused', code: reply.code });
         }
-        return ok({
-          kind:
-            reply.kind === 'not sent'
-              ? 'not sent'
-              : action.kind === 'text'
-                ? 'uncertain'
-                : 'failed',
-        });
+        return ok({ kind: reply.kind === 'not sent' ? 'not sent' : 'failed' });
       } catch {
         return ok({
-          kind:
-            name === 'val.enroll' || (dispatched && name === 'val.review')
-              ? 'uncertain'
-              : 'failed',
+          kind: name === 'val.enroll' ? 'uncertain' : 'failed',
         });
       } finally {
         controller.abort();
         active = undefined;
-        partial = '';
-        reviewing = undefined;
-        reviewingRound = undefined;
       }
+    },
+  };
+  return {
+    ...table,
+    chat,
+    async run(name, value, current, page) {
+      const answer = await table.run(name, value, current, page);
+      if (name !== 'val.enroll' || !answer.ok) return answer;
+      const reply = answer.value as ValReply;
+      const state = gate.context();
+      if (reply.kind !== 'done' || !current() || !state?.saved) return answer;
+      // The window said that the key goes to Val for its models. A no from
+      // there takes nothing back: the key is saved.
+      const { round } = state;
+      const listed = await table.run('val.list', { round }, current, page);
+      const then = listed.ok ? (listed.value as ValReply) : null;
+      return ok({ kind: 'done', connected: then?.kind === 'done' });
     },
   };
 }

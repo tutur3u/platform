@@ -29,6 +29,7 @@ import {
   type Store,
   TABLE,
 } from './store.ts';
+import { bringLinks, type Link } from './subtasks.ts';
 
 export { BadFile, copyId };
 
@@ -45,6 +46,8 @@ export type FromFile<T> = {
   fields: T;
   created: number;
   trash: boolean;
+  /** When it went into the trash. */
+  deleted?: number;
   moved: boolean;
 };
 export type Incoming = {
@@ -57,6 +60,8 @@ export type Incoming = {
   contacts: FromFile<ContactFields>[];
   /** Of the other apps, by kind. */
   others: Map<string, FromApp[]>;
+  /** Which of the tasks are below others. */
+  links: Link[];
   /** How many have something that no field here can hold. */
   leftOut: number;
   /**
@@ -75,6 +80,7 @@ export const nothing = (): Incoming => ({
   notes: [],
   contacts: [],
   others: new Map(),
+  links: [],
   leftOut: 0,
 });
 
@@ -100,6 +106,10 @@ export type Counts = {
   moved: number;
   /** Known here, but in the trash, where they stay. */
   inTrash: number;
+  /** How many tasks went below others again. Not there if none did. */
+  linked?: number;
+  /** How many did not, or have another parent here. Not there if none. */
+  loose?: number;
 };
 
 const isTime = (value: unknown): value is number => Number.isSafeInteger(value);
@@ -113,6 +123,7 @@ function common(given: Record<string, unknown>) {
     id: given.id,
     created: given.created_at,
     trash: given.deleted_at !== null,
+    ...(given.deleted_at !== null && { deleted: given.deleted_at }),
     moved: given.moved === true,
   };
 }
@@ -161,6 +172,18 @@ export function readExport(path: string): Incoming {
       if (typeof given !== 'object' || given === null)
         throw new Error('no entry');
       const row = given as Record<string, unknown>;
+      if (kind === 'subtask') {
+        if (fileVersion < SINCE.subtask)
+          throw new Error('an entry of a later version');
+        const { task, parent } = row;
+        if (!isId(task) || !isId(parent) || task === parent)
+          throw new Error('no parent');
+        if (seen.has(`subtask ${task}`)) throw new Error('two parents');
+        seen.add(`subtask ${task}`);
+        if (found.links.length >= MOST.entries) throw new BadFile('too-large');
+        found.links.push({ task, parent, position: position(row) });
+        continue;
+      }
       const base = common(row);
       // As in the store: a task and an event may have the same one.
       const name = `${kind} ${base.id}`;
@@ -226,6 +249,7 @@ export function readExport(path: string): Incoming {
     a.position - b.position;
   found.lists.sort(order);
   found.tasks.sort(order);
+  found.links.sort(order);
   return found;
 }
 
@@ -306,6 +330,7 @@ function bring(
   };
   const lists = bringLists(store, file.lists, at);
   const ids: Ids = new Map([['list', lists]]);
+  const trashed = new Map<string, number>();
   if (file.notes.some(comesIn)) store.makeRoom('note');
   if (file.contacts.some(comesIn)) store.makeRoom('contact');
   const byId = (kind: One) =>
@@ -321,7 +346,7 @@ function bring(
 
   const one = <K extends One>(
     kind: K,
-    { id, fields, created, trash, moved }: FromFile<Fields[K]>
+    { id, fields, created, trash, moved, deleted }: FromFile<Fields[K]>
   ) => {
     const find = (wanted: string) =>
       rows[kind]?.get(wanted) as
@@ -344,6 +369,7 @@ function bring(
     if (!mine) {
       store.insert(kind, id, into(), at, { created, trash });
       if (trash) counts.trash++;
+      if (kind === 'task' && deleted !== undefined) trashed.set(id, deleted);
       return counts.added++;
     }
     const inTrash = mine.deleted_at !== null;
@@ -387,6 +413,10 @@ function bring(
   for (const contact of file.contacts) one('contact', contact);
   for (const app of APPS)
     bringApp(store, app, file.others, at, choices, counts, ids);
+  const tasks = ids.get('task') ?? new Map();
+  const links = bringLinks(store, file.links, tasks, trashed, at);
+  if (links.linked > 0) counts.linked = links.linked;
+  if (links.loose > 0) counts.loose = links.loose;
   store.checkListIds();
   return counts;
 }
@@ -420,6 +450,7 @@ export function countImport(
 export const bringsNewKind = (store: Store, file: Incoming): boolean =>
   (file.notes.some(comesIn) && !store.has('note')) ||
   (file.contacts.some(comesIn) && !store.has('contact')) ||
+  (file.links.length > 0 && !store.hasTable('subtasks')) ||
   [...file.others].some(
     ([kind, entries]) =>
       entries.some(comesIn) && !store.hasTable(kindNamed(kind).table)

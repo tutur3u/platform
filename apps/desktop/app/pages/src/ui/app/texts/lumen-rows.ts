@@ -6,15 +6,18 @@ export const en = {
   'place.words.datasets': 'dataset fields records lumen',
   'place.history': 'History',
   'place.words.history': 'history changes log audit lumen',
-  'place.profile': 'My profile',
-  'place.words.profile': 'profile me name role goals preferences lumen',
+  'place.profile': 'Profiles',
+  'lumenRows.profile': 'My profile',
+  'place.words.profile': 'my profile me name role goals preferences lumen',
   'lumenRows.loading': 'Loading…',
   'lumenRows.projects.line':
     'Chat, Records, Graph and Memory show the project that is in use.',
   'lumenRows.datasets.line':
     'These are the datasets of “{project}”. Creating and changing them isn’t possible here yet.',
   'lumenRows.data.line':
-    'These are the backups of “{project}”. They hold its data, but not the files you added. Importing and restoring aren’t possible here yet.',
+    'This page is about the data of “{project}”. Importing isn’t possible here yet.',
+  'lumenRows.backups.line':
+    'These are the backups of “{project}”. They hold its data, but not the files you added. Restoring one isn’t possible here yet.',
   'lumenRows.history.line':
     'This is what changed in “{project}”. Creating, renaming and moving projects is noted in the history of your first project. This record can’t be changed or deleted here.',
   'lumenRows.profile.line':
@@ -57,14 +60,14 @@ export const en = {
     'Saves the records of this project as a file, without chats and original files.',
   'lumenRows.export.do': 'Export',
   'lumenRows.export.done': 'The file is saved.',
-  'lumenRows.exportAll': 'Export everything',
+  'lumenRows.exportAll': 'Export with files',
   'lumenRows.exportAll.hint':
-    'Saves the records of this project, the original files and the text read from them as one TAR file.',
-  'lumenRows.exportAll.do': 'Export All',
+    'Saves the records of this project, the original files and the text read from them as one TAR file, without chats and history.',
+  'lumenRows.exportAll.do': 'Export with Files',
   'lumenRows.exportAll.done': 'The file is saved.',
   'lumenRows.backup': 'Backup',
   'lumenRows.backup.hint':
-    'Keeps a copy of this project on this Mac, without original files and Planner. The five newest copies are kept.',
+    'Keeps a copy of this project on this Mac, without original files, and without your tasks and calendar on this Mac. The five newest copies are kept.',
   'lumenRows.backup.do': 'Back Up Now',
   'lumenRows.backup.done': 'The backup is made.',
   'lumenRows.backups': 'Backups',
@@ -118,6 +121,11 @@ export const en = {
     'The project that was in use isn’t there any more. Open another one under Projects.',
   'lumenRows.code.failed': 'This couldn’t be loaded. Try again.',
   'lumenRows.change.failed': 'That didn’t work. Try again.',
+  'lumenRows.working': 'Working… Leave Settings open until it’s done.',
+  'lumenRows.change.running':
+    'Another export or backup is still running. Wait until it’s done, then try again.',
+  'lumenRows.export.unknown':
+    'It isn’t clear whether the file was saved. Look in the folder you chose before you try again.',
   'lumenRows.change.busy':
     'Another change is still running. Try again in a moment.',
   'lumenRows.change.workspace_invalid_name':
@@ -166,15 +174,18 @@ export const vi: Record<keyof typeof en, string> = {
   'place.words.datasets': 'bộ dữ liệu trường bản ghi lumen',
   'place.history': 'Lịch sử',
   'place.words.history': 'lịch sử thay đổi nhật ký lumen',
-  'place.profile': 'Hồ sơ của tôi',
-  'place.words.profile': 'hồ sơ tôi tên vai trò mục tiêu sở thích lumen',
+  'place.profile': 'Hồ sơ',
+  'lumenRows.profile': 'Hồ sơ của tôi',
+  'place.words.profile': 'hồ sơ của tôi tên vai trò mục tiêu sở thích lumen',
   'lumenRows.loading': 'Đang tải…',
   'lumenRows.projects.line':
     'Trò chuyện, Bản ghi, Đồ thị và Ghi nhớ hiển thị dự án đang dùng.',
   'lumenRows.datasets.line':
     'Đây là các bộ dữ liệu của “{project}”. Hiện chưa thể tạo hoặc thay đổi chúng tại đây.',
   'lumenRows.data.line':
-    'Đây là các bản sao lưu của “{project}”. Chúng chứa dữ liệu của dự án, nhưng không có các tệp bạn đã thêm. Hiện chưa thể nhập hoặc khôi phục dữ liệu tại đây.',
+    'Trang này dành cho dữ liệu của “{project}”. Hiện chưa thể nhập dữ liệu tại đây.',
+  'lumenRows.backups.line':
+    'Đây là các bản sao lưu của “{project}”. Chúng chứa dữ liệu của dự án, nhưng không có các tệp bạn đã thêm. Hiện chưa thể khôi phục bản sao lưu tại đây.',
   'lumenRows.history.line':
     'Đây là những thay đổi trong “{project}”. Việc tạo, đổi tên và di chuyển dự án được ghi trong lịch sử của dự án đầu tiên. Không thể sửa hoặc xóa lịch sử này tại đây.',
   'lumenRows.profile.line':
@@ -219,14 +230,14 @@ export const vi: Record<keyof typeof en, string> = {
     'Lưu các bản ghi của dự án này thành một tệp, không có cuộc trò chuyện và tệp gốc.',
   'lumenRows.export.do': 'Xuất',
   'lumenRows.export.done': 'Đã lưu tệp.',
-  'lumenRows.exportAll': 'Xuất toàn bộ',
+  'lumenRows.exportAll': 'Xuất kèm tệp',
   'lumenRows.exportAll.hint':
-    'Lưu các bản ghi của dự án này, tệp gốc và phần chữ đọc được từ các tệp đó thành một tệp TAR.',
-  'lumenRows.exportAll.do': 'Xuất toàn bộ',
+    'Lưu các bản ghi của dự án này, tệp gốc và phần chữ đọc được từ các tệp đó thành một tệp TAR, không có cuộc trò chuyện và lịch sử.',
+  'lumenRows.exportAll.do': 'Xuất kèm tệp',
   'lumenRows.exportAll.done': 'Đã lưu tệp.',
   'lumenRows.backup': 'Sao lưu',
   'lumenRows.backup.hint':
-    'Giữ một bản sao của dự án này trên máy Mac này, không có tệp gốc và Lịch trình. Năm bản mới nhất được giữ lại.',
+    'Giữ một bản sao của dự án này trên máy Mac này, không có tệp gốc, công việc và lịch trên máy Mac này. Năm bản mới nhất được giữ lại.',
   'lumenRows.backup.do': 'Sao lưu ngay',
   'lumenRows.backup.done': 'Đã tạo bản sao lưu.',
   'lumenRows.backups': 'Bản sao lưu',
@@ -281,6 +292,11 @@ export const vi: Record<keyof typeof en, string> = {
     'Dự án đang dùng không còn nữa. Hãy mở một dự án khác trong mục Dự án.',
   'lumenRows.code.failed': 'Không tải được. Hãy thử lại.',
   'lumenRows.change.failed': 'Chưa thực hiện được. Hãy thử lại.',
+  'lumenRows.working': 'Đang thực hiện… Hãy để Cài đặt mở cho đến khi xong.',
+  'lumenRows.change.running':
+    'Một lần xuất hoặc sao lưu khác vẫn đang chạy. Hãy đợi đến khi xong rồi thử lại.',
+  'lumenRows.export.unknown':
+    'Chưa rõ tệp đã được lưu hay chưa. Hãy xem trong thư mục bạn đã chọn trước khi thử lại.',
   'lumenRows.change.busy':
     'Một thay đổi khác vẫn đang chạy. Hãy thử lại sau giây lát.',
   'lumenRows.change.workspace_invalid_name':

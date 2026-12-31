@@ -25,14 +25,14 @@ const listen = (all: Set<() => void>) => (run: () => void) => {
   all.add(run);
   return () => all.delete(run);
 };
-type Answer = (name: string) => OwnAnswer | Promise<OwnAnswer>;
+type Answer = (name: string, given?: unknown) => OwnAnswer | Promise<OwnAnswer>;
 let answer: Answer = () => ({ ok: false, why: 'failed' });
 let heard: string[] = [];
 Object.assign(window, {
   tuturuuu: {
-    call: async (name: string) => {
+    call: async (name: string, given?: unknown) => {
       heard.push(name);
-      return answer(name);
+      return answer(name, given);
     },
     onClear: listen(clears),
     onChange: listen(changes),
@@ -332,6 +332,161 @@ test('Settings drops the mounted preference at clear and ignores an old reply af
   expect(shared.getQueryCache().getAll()).toEqual([]);
 });
 
+test('the account leads to its pages on the website, also with this Mac chosen', async () => {
+  const { default: Profile } =
+    await import('../src/ui/app/settings/account-security');
+  const went: unknown[] = [];
+  let signedIn = true;
+  for (const isHere of [false, true]) {
+    answer = (name, given) => {
+      if (name === 'settings.go') went.push(given);
+      if (name === 'settings.facts')
+        return { ok: true, value: { signedIn, isHere } };
+      if (name === 'settings.profile')
+        return { ok: true, value: { name: 'Anna', email: 'anna@example.com' } };
+      return { ok: false, why: 'failed' };
+    };
+    await show(<Profile />);
+    expect(text()).toContain('anna@example.com');
+    const buttons = [...document.querySelectorAll('button')].slice(0, 2);
+    expect(
+      buttons.map((one) => one.getAttribute('aria-label') ?? one.textContent)
+    ).toEqual(['Open: Accounts', 'Sign out']);
+    for (const button of buttons)
+      button.dispatchEvent(new window.Event('click', { bubbles: true }));
+    await settle();
+    expect(went.splice(0)).toEqual(
+      ['accounts', 'signOut'].map((page) => ({
+        to: 'account',
+        page,
+      }))
+    );
+    root?.unmount();
+    root = undefined;
+    shared = new QueryClient();
+  }
+  signedIn = false;
+  await show(<Profile />);
+  expect(text()).not.toContain('Sign out');
+});
+
+test('the public profile shows what others see, and leads to the website to change it', async () => {
+  const { default: PublicProfile } =
+    await import('../src/ui/app/settings/public-profile');
+  const went: unknown[] = [];
+  let signedIn = true;
+  answer = (name, given) => {
+    if (name === 'settings.go') went.push(given);
+    if (name === 'settings.facts')
+      return { ok: true, value: { signedIn, isHere: false } };
+    if (name === 'settings.publicProfile')
+      return {
+        ok: true,
+        value: { name: 'Anna', handle: 'anna', bio: 'One\nTwo', picture: '' },
+      };
+    return { ok: false, why: 'failed' };
+  };
+  await show(<PublicProfile />);
+  for (const one of ['Anna', '@anna', 'One\nTwo'])
+    expect(text()).toContain(one);
+  document
+    .querySelector('button')
+    ?.dispatchEvent(new window.Event('click', { bubbles: true }));
+  await settle();
+  expect(went).toEqual([{ to: 'account', page: 'publicProfile' }]);
+  root?.unmount();
+  root = undefined;
+  shared = new QueryClient();
+  signedIn = false;
+  await show(<PublicProfile />);
+  expect(text()).not.toContain('Anna');
+});
+
+test('Security says what is on and where the account is signed in, and nothing it does not know', async () => {
+  const { default: Security } = await import('../src/ui/app/settings/security');
+  const browser = { kind: 'browser', name: 'Safari', system: 'iOS' };
+  let factors: OwnAnswer = {
+    ok: true,
+    value: [{ name: 'My phone', addedAt: '' }],
+  };
+  answer = (name) => {
+    if (name === 'settings.facts')
+      return { ok: true, value: { signedIn: true, isHere: false } };
+    if (name === 'settings.factors') return factors;
+    if (name === 'settings.sessions')
+      return {
+        ok: true,
+        value: {
+          sessions: [
+            { ...browser, kind: 'desktop-app', name: '', isCurrent: true },
+            ...Array.from({ length: 11 }, () => browser),
+          ].map((one) => ({ isCurrent: false, lastAt: '', ...one })),
+          total: 12,
+        },
+      };
+    return { ok: false, why: 'failed' };
+  };
+  await show(<Security />);
+  for (const one of ['My phone', 'On', 'This app', '12 in total'])
+    expect(text()).toContain(one);
+  const shown = () => text().split('Safari').length - 1;
+  expect(shown()).toBe(9);
+  document
+    .querySelector('button')
+    ?.dispatchEvent(new window.Event('click', { bubbles: true }));
+  await settle();
+  expect(shown()).toBe(11);
+  root?.unmount();
+  root = undefined;
+  shared = new QueryClient();
+  factors = { ok: false, why: 'failed' };
+  await show(<Security />);
+  expect(text()).toContain('Authenticator app—');
+  expect(text()).toContain('Safari');
+});
+
+test('the plan page says what is paid and what is left, and never "Free" when it does not know', async () => {
+  const { default: PlanAndBilling } =
+    await import('../src/ui/app/settings/plan');
+  let plan: OwnAnswer = {
+    ok: true,
+    value: {
+      current: {
+        ...{ name: 'Pro', cycle: 'year', seats: 3, until: '' },
+        isEnding: false,
+      },
+      offered: [
+        {
+          ...{ name: 'Pro', isCurrent: true, isPerSeat: false },
+          prices: [
+            { cycle: 'month', cents: 1250 },
+            { cycle: 'year', cents: 12000 },
+          ],
+        },
+      ],
+    },
+  };
+  answer = (name) => {
+    if (name === 'settings.facts')
+      return { ok: true, value: { signedIn: true, isHere: false } };
+    if (name === 'settings.plan') return plan;
+    if (name === 'settings.credits')
+      return { ok: true, value: { left: 1500, total: 2000, until: '' } };
+    return { ok: false, why: 'failed' };
+  };
+  await show(<PlanAndBilling />);
+  for (const one of ['Yearly', 'Seats3', '1,500 of 2,000', 'Your plan'])
+    expect(text()).toContain(one);
+  expect(text()).toContain('$12.50 a month · $120 a year');
+  root?.unmount();
+  root = undefined;
+  shared = new QueryClient();
+  plan = { ok: false, why: 'failed' };
+  await show(<PlanAndBilling />);
+  expect(text()).toContain('1,500 of 2,000');
+  expect(text()).not.toContain('Free');
+});
+
 test('Profile clears immediately and a previous profile cannot return in a new session', async () => {
   const { default: Profile } =
     await import('../src/ui/app/settings/account-security');
@@ -391,4 +546,109 @@ test('Profile clears immediately and a previous profile cannot return in a new s
   expect(text()).not.toContain('@example.invalid');
   expect(heard.filter((name) => name === 'settings.profile')).toHaveLength(3);
   expect(shared.getQueryCache().getAll()).toEqual([]);
+});
+
+test('with this Mac chosen, each page about the account works, and nothing is asked before it opens', async () => {
+  const pages = {
+    'settings.publicProfile': await import('../src/ui/app/settings/public-profile'),
+    'settings.profile': await import('../src/ui/app/settings/account-security'),
+    'settings.sessions': await import('../src/ui/app/settings/security'),
+    'settings.plan': await import('../src/ui/app/settings/plan'),
+  };
+  const { useAccountAhead } =
+    await import('../src/ui/app/settings/profile-query');
+  const Ahead = () => {
+    useAccountAhead();
+    return null;
+  };
+  let isHere = true;
+  answer = (name) =>
+    name === 'settings.facts'
+      ? { ok: true, value: { signedIn: true, isHere } }
+      : { ok: false, why: 'failed' };
+  const asked = () => heard.filter((name) => name !== 'settings.facts');
+  const next = () => {
+    root?.unmount();
+    root = undefined;
+    shared = new QueryClient();
+    heard.length = 0;
+  };
+  heard.length = 0;
+  await show(<Ahead />);
+  expect(asked()).toEqual([]);
+  for (const [name, { default: Page }] of Object.entries(pages)) {
+    next();
+    await show(<Page />);
+    expect(asked()).toContain(name);
+    expect(text()).not.toContain('Sign in');
+  }
+  isHere = false;
+  next();
+  await show(<Ahead />);
+  expect(asked()).toHaveLength(6);
+});
+
+test('neither answer about the person outlives a change of account, seen or only asked for ahead', async () => {
+  const { default: Account } =
+    await import('../src/ui/app/settings/account-security');
+  const { default: PublicProfile } =
+    await import('../src/ui/app/settings/public-profile');
+  const { useAccountAhead } =
+    await import('../src/ui/app/settings/profile-query');
+  const Both = () => {
+    useAccountAhead();
+    return (
+      <>
+        <Account />
+        <PublicProfile />
+      </>
+    );
+  };
+  const of = (who: string, name: string): OwnAnswer => ({
+    ok: true,
+    value:
+      name === 'settings.profile'
+        ? { name: who, email: `${who}@example.invalid` }
+        : {
+            ...{ name: who, handle: `${who}-handle`, bio: `About ${who}` },
+            picture: `data:image/png;base64,${who}`,
+          },
+  });
+  const isAsked = (name: string) =>
+    name === 'settings.profile' || name === 'settings.publicProfile';
+  let person = (name: string): OwnAnswer | Promise<OwnAnswer> =>
+    of('anna', name);
+  answer = (name) => {
+    if (name === 'settings.facts')
+      return { ok: true, value: { signedIn: true, isHere: false } };
+    return isAsked(name) ? person(name) : { ok: false, why: 'failed' };
+  };
+  const html = () => document.getElementById('root')?.innerHTML ?? '';
+  await show(
+    <SettingsSession>
+      <Both />
+    </SettingsSession>
+  );
+  for (const one of ['anna@', '@anna-handle', 'About anna', 'base64,anna'])
+    expect(html()).toContain(one);
+  // The next answers take their time. Until then nothing of before is there.
+  const late = new Map(
+    ['settings.profile', 'settings.publicProfile'].map((name) => [
+      name,
+      Promise.withResolvers<OwnAnswer>(),
+    ])
+  );
+  person = (name) => late.get(name)?.promise ?? of('nobody', name);
+  for (const run of [...clears]) run();
+  expect(html()).not.toContain('anna');
+  for (const run of [...changes]) run();
+  await settle();
+  expect(heard.filter(isAsked)).toHaveLength(4);
+  expect(text()).toContain('Username—');
+  expect(html()).not.toContain('anna');
+  for (const [name, { resolve }] of late) resolve(of('ben', name));
+  await settle();
+  for (const one of ['ben@', '@ben-handle', 'About ben', 'base64,ben'])
+    expect(html()).toContain(one);
+  expect(html()).not.toContain('anna');
 });

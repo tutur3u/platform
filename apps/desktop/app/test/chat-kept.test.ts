@@ -4,6 +4,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import test from 'node:test';
 import { mayAsk } from '../src/main/pages/apart.ts';
 import type { Page } from '../src/main/pages/bridge.ts';
+import type { Named } from '../src/shared/apps/apart.ts';
 import {
   aChatApp,
   CHAT,
@@ -277,12 +278,13 @@ test('only the shared Apps document can ask for a draft, one chat at a time', as
     });
   for (const name of ['chat.unsent', 'chat.keepUnsent']) {
     // These routes share a document and the same bridge privileges.
-    const shared = ['apps', 'chat', 'notes', 'contacts', 'tools', ''] as const;
+    const shared = ['apps', 'chat', 'tools', ''] as const;
     for (const route of shared)
       assert.equal(mayAsk('apps', route, name, { chat: CHAT }), true);
     assert.equal(mayAsk('search', 'search', name, { chat: CHAT }), false);
     assert.equal(mayAsk('settings', 'settings', name, { chat: CHAT }), false);
-    for (const apart of ['docs', 'sheets', 'home', 'notifications'] as const)
+    const others: Named[] = ['docs', 'notes', 'contacts', 'home', 'team'];
+    for (const apart of [...others, 'notifications'] as const)
       assert.equal(mayAsk('apps', apart, name, { chat: CHAT }), false);
   }
 });

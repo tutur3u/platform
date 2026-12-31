@@ -48,6 +48,9 @@ export function PolarSyncHealthPanel({ wsId }: { wsId: string }) {
           count: result.synced.listings + result.synced.bundles,
         })
       );
+      if (result.synced.otherCurrency) {
+        toast.warning(t('sync.otherCurrency'));
+      }
       queryClient.invalidateQueries({
         queryKey: ['inventory', wsId, 'polar-sync-summary'],
       });

@@ -188,6 +188,10 @@ test('anything the page may not ask is refused', async (t) => {
     ['search', { typed: 'x'.repeat(1_001) }],
     ['add', { kind: 'event', fields: [] }],
     ['show', { screen: 'chat' }],
+    ['show', { screen: 'calendar', entry: row.id }],
+    ['show', { screen: 'tasks', entry: `${row.id}/x` }],
+    ['show', { screen: 'tasks', entry: '../notes' }],
+    ['show', { screen: 'tasks', entry: null }],
     ['copyText', { text: 5 }],
     ['copyText', { text: 'x'.repeat(600_000) }],
   ];

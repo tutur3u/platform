@@ -5,9 +5,12 @@ import {
   systemPreferences,
   type WebContents,
 } from 'electron';
+import { account } from './active-account.ts';
 import { openInSystemBrowser } from './computer.ts';
 import { saveDownload } from './downloads.ts';
+import { keepOffLocalNetwork } from './local-network.ts';
 import { isLocked, whileOpen } from './lock/state.ts';
+import { isQuiet } from './offline/gate.ts';
 import { shareNotice } from './meet-call.ts';
 import { isPermissionAllowed } from './permissions.ts';
 import type { Strings } from './strings.ts';
@@ -147,7 +150,14 @@ export function hardenSession(
   session.setDevicePermissionHandler(() => false);
   // Its box would show the name of a file over the locked window.
   session.on('will-download', (event, item) => {
-    if (isLocked()) event.preventDefault();
+    if (isLocked() || isQuiet()) event.preventDefault();
     else saveDownload(event, item);
   });
 }
+
+/** The rules for the store of every account, before a page opens in it. */
+export const prepareAccounts = (text: Strings, foreground: Foreground): void =>
+  account.prepare((web) => {
+    keepOffLocalNetwork(web);
+    hardenSession(web, text, foreground);
+  });

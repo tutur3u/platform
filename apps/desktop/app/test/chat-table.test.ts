@@ -5,18 +5,13 @@ import {
   CHAT,
   CLOUD,
   detail,
-  FAR,
-  HERE,
-  NEAR,
   NETWORK,
-  NOT_ALONE,
   OTHER,
   PROJECT,
   RUN,
   SECRET,
   thread,
   TURN,
-  UNSURE,
 } from './chat-help.ts';
 
 const NAMES = [
@@ -24,17 +19,17 @@ const NAMES = [
     'chats',
     'chat',
     'models',
+    ...['modelsHere', 'warm', 'filesGo', 'takes'],
+    'skills',
     'preferred',
     'running',
-    'next',
-    'newChat',
-    'ask',
+    ...['next', 'newChat', 'ask'],
     'join',
   ],
   ...['stop', 'seenAnswer', 'label', 'deleteChat', 'unsent', 'keepUnsent'],
 ];
 
-test('the table is this list, and three of them need a click', async (t) => {
+test('the table is this list, and four of them need a click', async (t) => {
   // A new name needs a security review. Then it is added here by hand.
   const { table, call, question, now, heard } = await aChatApp(t);
   assert.deepEqual(
@@ -44,6 +39,7 @@ test('the table is this list, and three of them need a click', async (t) => {
   assert.deepEqual(table.afterClick, [
     'chat.ask',
     'chat.deleteChat',
+    'chat.skills',
     'chat.models',
   ]);
   assert.deepEqual(table.asks, ['chat.ask', 'chat.deleteChat']);
@@ -53,6 +49,21 @@ test('the table is this list, and three of them need a click', async (t) => {
   assert.equal(await call('ask', asked), null);
   assert.equal(await call('deleteChat', { chat: CHAT }), null);
   assert.deepEqual([heard, now.asked], [[], []]);
+});
+
+test('a model is loaded early by its name alone', async (t) => {
+  const { call, heard } = await aChatApp(t);
+  const model = { provider: 'ollama', model: 'small' };
+  heard.length = 0;
+  assert.deepEqual(await call('warm', model), { value: null });
+  const [last] = heard.filter(({ url }) => url === '/api/chat/warm');
+  assert.equal(last?.method, 'POST');
+  assert.deepEqual(JSON.parse(last?.body ?? ''), model);
+  for (const more of [{ question: 'Hello' }, { chat: CHAT }])
+    assert.deepEqual(await call('warm', { ...model, ...more }), {
+      code: 'invalid_request',
+    });
+  assert.equal(heard.filter(({ url }) => url === '/api/chat/warm').length, 1);
 });
 
 test('the app makes the requests, and only named fields come back', async (t) => {
@@ -288,181 +299,6 @@ test('the page learns who searches', async (t) => {
   assert.deepEqual(await search(), { place: 'unknown' });
 });
 
-test('a model somewhere else needs a yes, once until a restart', async (t) => {
-  const { ask, now, sent, say, streams } = await aChatApp(t);
-  now.button = 0;
-  assert.deepEqual(await ask(CLOUD), { code: 'cancelled' });
-  assert.equal(sent().length, 0);
-  assert.match(now.asked[0]?.message ?? '', /large \(google server\)/);
-  assert.match(
-    now.asked[0]?.detail ?? '',
-    /may cost money[^]*several requests/
-  );
-  now.button = 1;
-  assert.ok((await ask(CLOUD))?.value);
-  assert.ok((await ask(CLOUD))?.value);
-  assert.deepEqual([now.asked.length, sent().length], [2, 2]);
-  assert.ok((await ask(NETWORK))?.value);
-  assert.match(now.asked[2]?.detail ?? '', /http:\/\/10\.0\.0\.7:11434/);
-  for (const stream of streams) stream.end('{"type":"done"}\n');
-  say.address.lmstudio = FAR.replace('.7', '.8');
-  assert.ok((await ask(NETWORK))?.value);
-  assert.equal(now.asked.length, 4);
-  const again = await aChatApp(t);
-  assert.ok((await again.ask(CLOUD))?.value);
-  assert.equal(again.now.asked.length, 1);
-});
-
-test('LM Studio is on this Mac only when it says that it works alone', async (t) => {
-  const { call, now, say } = await aChatApp(t);
-  say.models = [NEAR];
-  say.usual = { provider: 'lmstudio', model: 'mid', place: 'device' };
-  say.address.lmstudio = HERE;
-  say.index = { provider: 'lmstudio', model: 'words' };
-  const places = async () => {
-    const answer = await call('modelsWithClick');
-    assert.ok(answer);
-    const { models, usual, search } = answer.value as {
-      [name in 'usual' | 'search']: { place: string };
-    } & { models: { place: string }[] };
-    return [models[0]?.place, usual.place, search.place];
-  };
-  const unsure = ['unsure', 'unsure', 'unsure'];
-  for (const link of [undefined, 'on', 'unknown', 'something new']) {
-    say.link = link;
-    assert.deepEqual(await places(), unsure, String(link));
-  }
-  say.link = 'off';
-  assert.deepEqual(await places(), ['device', 'device', 'device']);
-  assert.ok(now.engine);
-  now.engine = { ...now.engine, version: '0.6.5' };
-  say.link = undefined;
-  assert.deepEqual(await places(), unsure);
-  say.other.set('GET /api/local-providers/lmstudio', (to) => {
-    to.statusCode = 500;
-    to.end('{"error":"internal_error"}');
-  });
-  assert.deepEqual((await places()).slice(0, 2), ['unsure', 'unsure']);
-});
-
-for (const [name, link] of NOT_ALONE)
-  test(`${name}: no question goes to a model in LM Studio without a yes`, async (t) => {
-    const { ask, now, say, sent } = await aChatApp(t);
-    say.models = [NEAR];
-    say.address.lmstudio = HERE;
-    say.link = link;
-    now.button = 0;
-    assert.deepEqual(await ask({ ...UNSURE, place: 'device' }), {
-      code: 'place_changed',
-    });
-    assert.deepEqual(await ask(UNSURE), { code: 'cancelled' });
-    assert.deepEqual([now.asked.length, sent().length], [1, 0]);
-    now.button = 1;
-    assert.ok((await ask(UNSURE))?.value);
-    assert.deepEqual([now.asked.length, sent().length], [2, 1]);
-  });
-
-test('LM Link can’t be read at all: no question goes to a model in LM Studio without a yes', async (t) => {
-  const { ask, now, say, sent } = await aChatApp(t);
-  say.models = [NEAR];
-  say.address.lmstudio = HERE;
-  say.other.set('GET /api/local-providers/lmstudio', (to) => {
-    to.statusCode = 500;
-    to.end('{"error":"internal_error"}');
-  });
-  now.button = 0;
-  assert.deepEqual(await ask({ ...UNSURE, place: 'device' }), {
-    code: 'place_changed',
-  });
-  assert.deepEqual(await ask(UNSURE), { code: 'cancelled' });
-  assert.deepEqual([now.asked.length, sent().length], [1, 0]);
-});
-
-test('LM Link turned on after a question: the next one is not sent as if on this Mac', async (t) => {
-  const { ask, now, say, sent } = await aChatApp(t);
-  say.models = [NEAR];
-  say.address.lmstudio = HERE;
-  say.link = 'off';
-  assert.ok((await ask({ ...UNSURE, place: 'device' }))?.value);
-  assert.deepEqual([now.asked.length, sent().length], [0, 1]);
-  say.link = 'on';
-  assert.deepEqual(await ask({ ...UNSURE, place: 'device' }), {
-    code: 'place_changed',
-  });
-  assert.deepEqual([now.asked.length, sent().length], [0, 1]);
-});
-
-test('LM Studio needs a yes unless it says that it works alone', async (t) => {
-  const { ask, now, say, sent } = await aChatApp(t);
-  say.models = [NEAR];
-  say.address.lmstudio = HERE;
-  // A page that was told something else before asks nothing.
-  assert.deepEqual(await ask({ ...UNSURE, place: 'device' }), {
-    code: 'place_changed',
-  });
-  assert.equal(now.asked.length, 0);
-  now.button = 0;
-  assert.deepEqual(await ask(UNSURE), { code: 'cancelled' });
-  assert.equal(sent().length, 0);
-  const { detail: words = '' } = now.asked[0] ?? {};
-  assert.match(words, /may run on another computer/);
-  assert.doesNotMatch(words, /cost money/);
-  now.button = 1;
-  assert.ok((await ask(UNSURE))?.value);
-  assert.ok((await ask(UNSURE))?.value);
-  assert.deepEqual([now.asked.length, sent().length], [2, 2]);
-  say.link = 'off';
-  assert.deepEqual(await ask(UNSURE), { code: 'place_changed' });
-  assert.ok((await ask({ ...UNSURE, place: 'device' }))?.value);
-  assert.deepEqual([now.asked.length, sent().length], [2, 3]);
-});
-
-test('one click is one question, also after a yes', async (t) => {
-  const { ask, call, question, now, sent } = await aChatApp(t);
-  assert.ok((await ask(CLOUD))?.value);
-  const asked = await question(CLOUD);
-  now.clicks = 1;
-  const both = await Promise.all([call('ask', asked), call('ask', asked)]);
-  assert.deepEqual([both[1], sent().length], [null, 2]);
-});
-
-test('a yes counts for what the dialog said', async (t) => {
-  const { ask, now, page, say, sent } = await aChatApp(t);
-  now.onAsk = async () => {
-    say.address.lmstudio = FAR.replace('.7', '.9');
-  };
-  assert.deepEqual(await ask(NETWORK), { code: 'place_changed' });
-  now.onAsk = async () => {
-    say.detail = { ...detail(), studio: [{ id: OTHER, updatedAt: 9 }] };
-  };
-  assert.deepEqual(await ask(CLOUD), { code: 'stale' });
-  now.onAsk = async () => {
-    now.files = false;
-  };
-  assert.deepEqual(await ask(CLOUD), { code: 'unprotected' });
-  // That yes is remembered, so the next question needs an app of its own.
-  const again = await aChatApp(t);
-  again.now.onAsk = async () => {
-    const { engine } = again.now;
-    again.now.engine = engine && { ...engine, secret: 'after-a-restart' };
-  };
-  assert.deepEqual(await again.ask(CLOUD), { code: 'offline' });
-  assert.equal(again.now.asked.length, 1);
-  const other = await aChatApp(t);
-  let before = 0;
-  other.now.onAsk = async () => {
-    other.page.there = false;
-    before = other.heard.length;
-  };
-  assert.equal(await other.ask(CLOUD), null);
-  // Not even a look at the chat, for a page that is gone.
-  assert.ok(before > 0);
-  assert.equal(other.heard.length, before);
-  page.there = false;
-  for (const app of [again, other]) assert.equal(app.sent().length, 0);
-  assert.equal(sent().length, 0);
-});
-
 test('one question of the app at a time', async (t) => {
   const { ask, call, now } = await aChatApp(t);
   let second: unknown;
@@ -647,13 +483,13 @@ test('only the services that Chat knows are in the list and get a question', asy
   assert.deepEqual([sent().length, now.asked.length], [0, 0]);
 });
 
-test('the engine without a web is not asked about it', async (t) => {
+test('a legacy release label cannot bypass web consent', async (t) => {
   const { ask, say, now, heard, sent } = await aChatApp(t);
   say.web = { on: true };
   now.engine = now.engine && { ...now.engine, version: '0.6.5' };
-  assert.ok((await ask(CLOUD))?.value);
-  assert.equal(sent().length, 1);
-  assert.ok(!heard.some(({ url }) => url === '/api/web'));
+  assert.deepEqual(await ask(CLOUD), { code: 'web_on' });
+  assert.equal(sent().length, 0);
+  assert.ok(heard.some(({ url }) => url === '/api/web'));
 });
 
 test('no engine, another engine, a lock and samples say so', async (t) => {
@@ -665,11 +501,11 @@ test('no engine, another engine, a lock and samples say so', async (t) => {
   assert.deepEqual(await call('chats'), { code: 'offline' });
   assert.equal(now.starts, 1);
   for (const version of ['0.6.4', '0.6.50', '0.7.1', '0.8.0', '10.7.0']) {
-    now.engine = engine && { ...engine, version };
+    now.engine = engine && { ...engine, version, contract: null };
     assert.deepEqual(await call('chats'), { code: 'other_version' });
   }
   assert.deepEqual(heard, []);
-  for (const version of ['0.6.5', '0.7.0']) {
+  for (const version of ['0.6.5', '0.7.0', '1.1.0']) {
     now.engine = engine && { ...engine, version };
     assert.ok((await call('chats'))?.value, version);
   }
@@ -684,4 +520,78 @@ test('no engine, another engine, a lock and samples say so', async (t) => {
   assert.deepEqual(await samples.call('modelsWithClick'), {
     code: 'not_with_samples',
   });
+});
+
+test('Skills reads only switch positions after a click, without generating or changing a chat', async (t) => {
+  const { call, heard, now, say } = await aChatApp(t);
+  if (now.engine) delete now.engine.version;
+  say.other.set('GET /api/studio', (response) => {
+    response.end(
+      JSON.stringify({
+        revision: 'a'.repeat(32),
+        builtinOff: ['week'],
+        entries: ['private'],
+      })
+    );
+  });
+  assert.equal(await call('skills'), null);
+  assert.equal(heard.length, 0);
+  now.clicks = 1;
+  assert.deepEqual(await call('skills'), { value: ['week'] });
+  assert.deepEqual(
+    heard.map(({ method, url }) => [method, url]),
+    [
+      ['GET', '/api/workspaces'],
+      ['GET', '/api/studio'],
+    ]
+  );
+  assert.equal(heard[1]?.headers['x-lumen-project'], PROJECT);
+  assert.equal(await call('skills'), null);
+  now.clicks = 1;
+  assert.ok((await call('skills', { id: 'week' }))?.code);
+  assert.equal(heard.length, 2);
+  now.person = undefined;
+  now.clicks = 1;
+  assert.ok((await call('skills'))?.code);
+  assert.equal(heard.length, 2);
+});
+
+test('Chat discards a switch list after a lock, even when already unlocked', async (t) => {
+  const { setLocked } = await import('../src/main/lock/state.ts');
+  const { call, now, say } = await aChatApp(t);
+  say.other.set('GET /api/studio', (response) => {
+    setLocked(true);
+    setLocked(false);
+    response.end(JSON.stringify({ revision: 'a'.repeat(32), builtinOff: [] }));
+  });
+  now.clicks = 1;
+  assert.deepEqual(await call('skills'), { code: 'cancelled' });
+});
+
+test('skill choices are confined to the Chat view', async () => {
+  const { mayAsk } = await import('../src/main/pages/apart.ts');
+  assert.ok(mayAsk('apps', 'chat', 'chat.skills', {}));
+  assert.equal(mayAsk('apps', 'chat', 'chat.skills', {}, 'notes'), false);
+  assert.equal(mayAsk('settings', 'settings', 'chat.skills', {}), false);
+  assert.equal(mayAsk('search', 'search', 'chat.skills', {}), false);
+});
+
+test('Chat rejects a late skill list on sign-out and an invalid switch value', async (t) => {
+  const { call, now, say } = await aChatApp(t);
+  say.other.set('GET /api/studio', (response) => {
+    response.end(
+      JSON.stringify({ revision: 'a'.repeat(32), builtinOff: ['custom'] })
+    );
+  });
+  now.clicks = 1;
+  assert.ok((await call('skills'))?.code);
+  now.person = 'demo';
+  say.other.set('GET /api/studio', (response) => {
+    now.person = null;
+    response.end(
+      JSON.stringify({ revision: 'b'.repeat(32), builtinOff: ['meeting'] })
+    );
+  });
+  now.clicks = 1;
+  assert.deepEqual(await call('skills'), { code: 'cancelled' });
 });

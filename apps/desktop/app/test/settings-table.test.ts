@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { createOwnCalls } from '../src/main/pages/own-calls.ts';
+import { SettingsKept } from '../src/main/settings/kept.ts';
 import { settingsTable } from '../src/main/settings/table.ts';
 import type { UpdateControl } from '../src/main/updates/control.ts';
 import { TIMES } from '../src/shared/lock.ts';
@@ -16,7 +19,10 @@ const fine = { ok: true, value: null };
 const failed = { ok: false, why: 'failed' };
 const notAllowed = { ok: false, why: 'not-allowed' };
 
-function theTable(isOpen = () => true) {
+function theTable(
+  isOpen = () => true,
+  kept = new SettingsKept('/nowhere/settings-kept.json')
+) {
   const done: unknown[] = [];
   const updates = {
     check: () => done.push('check') > 0,
@@ -36,7 +42,11 @@ function theTable(isOpen = () => true) {
     facts: () => ({ version: '1.0.1' }) as AppFacts,
     close: () => void done.push('close'),
     go: (way) => void done.push(way),
+    fold: (isFolded) => void done.push(isFolded),
+    offline: (on) => void done.push({ offline: on }),
+    kept,
     updates: () => updates,
+    needsConnection: () => false,
     exportCopy: () => void done.push('export'),
   });
   return { calls: createOwnCalls([table], isOpen), done };
@@ -108,7 +118,10 @@ test('a lock or a replaced page cancels a queued native destination', async () =
 test('it closes and reads without a click, and looks for updates with one', async () => {
   const { calls, done } = theTable();
   const facts = await calls('settings.facts', null, notClicked);
-  assert.deepEqual(facts, { ok: true, value: { version: '1.0.1' } });
+  assert.deepEqual(facts, {
+    ok: true,
+    value: { version: '1.0.1', kept: {} },
+  });
   assert.deepEqual(await calls('settings.check', null, notClicked), failed);
   assert.deepEqual(done, []);
   assert.deepEqual(await calls('settings.check', null, clicked), fine);
@@ -147,6 +160,91 @@ test('updates change only after a click, with exactly one known value', async ()
     ['settings.channel', { to: 'stable', url: 'https://example.com' }],
   ] as const)
     assert.deepEqual(await calls(name, value, clicked), failed);
+});
+
+test('the sidebar folds only by a click, and only to one of two ways', async () => {
+  const { calls, done } = theTable();
+  assert.deepEqual(
+    await calls('settings.fold', { isFolded: true }, notClicked),
+    failed
+  );
+  for (const wrong of [null, undefined, true, {}, { isFolded: 1 }])
+    assert.deepEqual(await calls('settings.fold', wrong, clicked), notAllowed);
+  assert.deepEqual(done, []);
+  assert.deepEqual(
+    await calls('settings.fold', { isFolded: true }, clicked),
+    fine
+  );
+  assert.deepEqual(
+    await calls('settings.fold', { isFolded: false }, clicked),
+    fine
+  );
+  assert.deepEqual(done, [true, false]);
+});
+
+test('Offline mode turns only by a click, and only on or off', async () => {
+  const { calls, done } = theTable();
+  assert.deepEqual(
+    await calls('settings.offline', { on: true }, notClicked),
+    failed
+  );
+  for (const wrong of [
+    ...[null, undefined, true, 'on', [], [true], {}],
+    ...[{ on: 1 }, { on: 'true' }, { on: null }, { isOn: true }],
+    { on: true, app: 'mail' },
+  ])
+    assert.deepEqual(
+      await calls('settings.offline', wrong, clicked),
+      notAllowed,
+      JSON.stringify(wrong)
+    );
+  assert.deepEqual(done, []);
+  for (const on of [true, false])
+    assert.deepEqual(await calls('settings.offline', { on }, clicked), fine);
+  assert.deepEqual(done, [{ offline: true }, { offline: false }]);
+});
+
+test('what was closed stays closed after a restart, and only known names are kept', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'settings-kept-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const path = join(folder, 'settings-kept.json');
+  const start = () => theTable(undefined, new SettingsKept(path)).calls;
+  const kept = async (calls: ReturnType<typeof start>) =>
+    (
+      (await calls('settings.facts', null, notClicked)) as {
+        value: AppFacts;
+      }
+    ).value.kept;
+  const given = { name: 'notice.trying', on: true };
+  const first = start();
+  assert.deepEqual(await kept(first), {});
+  for (const wrong of [
+    ...[null, undefined, 'notice.trying', [], {}],
+    ...[{ name: 'notice.trying' }, { ...given, on: 1 }],
+    ...[
+      { ...given, name: 'toString' },
+      { ...given, path: '/' },
+    ],
+  ])
+    assert.deepEqual(
+      await first('settings.keep', wrong, clicked),
+      notAllowed,
+      JSON.stringify(wrong)
+    );
+  assert.deepEqual(await kept(first), {});
+  // VoiceOver presses without a click of the mouse.
+  assert.deepEqual(await first('settings.keep', given, notClicked), fine);
+  assert.deepEqual(await kept(first), { 'notice.trying': true });
+  assert.deepEqual(await kept(start()), { 'notice.trying': true });
+  for (const [text, is] of [
+    ['{', {}],
+    ['null', {}],
+    ['{"notice.trying":"yes"}', {}],
+    ['{"notice.trying":true,"other":true}', { 'notice.trying': true }],
+  ] as const) {
+    writeFileSync(path, text);
+    assert.deepEqual(await kept(start()), is, text);
+  }
 });
 
 test('every change that leads somewhere leads to a place that Settings knows', () => {

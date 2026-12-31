@@ -134,7 +134,7 @@ export function registerNotificationActionCases(fixture: NotificationActionFixtu
 
   test('NotificationsView shows Sign in only when signed-out in EN and VI and calls apps.signIn({ app: null }) once on click', async () => {
     const { createRoot } = await import('react-dom/client');
-    const blocked = ['this-mac', 'unsure', 'offline', 'locked'] as const;
+    const blocked = ['unsure', 'offline', 'locked'] as const;
     const languages = [
       {
         lang: 'en',
@@ -265,20 +265,20 @@ export function registerNotificationActionCases(fixture: NotificationActionFixtu
     }
   });
 
-  test('NotificationsView ignores a refused in-flight Mark all as read after switching to This Mac or another account and reloads once readable', async () => {
+  test('NotificationsView ignores a refused in-flight Mark all as read after going offline or another account and reloads once readable', async () => {
     const { createRoot } = await import('react-dom/client');
-    let phase: 'anna' | 'this-mac' | 'anna-back' | 'ben' = 'anna';
+    let phase: 'anna' | 'offline' | 'anna-back' | 'ben' = 'anna';
     let loadCalls = 0;
     const markGates: Array<(answer: OwnAnswer) => void> = [];
 
     fixture.handler = async (name) => {
       if (name === 'notifications.state') {
-        if (phase === 'this-mac') {
+        if (phase === 'offline') {
           return {
             ok: true,
             value: {
               canRead: false,
-              reason: 'this-mac',
+              reason: 'offline',
               workspaces: [],
               activeWsId: null,
               initial: null,
@@ -343,8 +343,8 @@ export function registerNotificationActionCases(fixture: NotificationActionFixtu
         // The page shows what it was given and asks once more at once: same list.
         const title = {
           anna: 'Anna unread 1',
-          'this-mac': 'Never shown',
-          'anna-back': 'Reloaded after This Mac',
+          'offline': 'Never shown',
+          'anna-back': 'Reloaded online',
           ben: 'Ben fresh item',
         }[phase];
         return {
@@ -375,7 +375,7 @@ export function registerNotificationActionCases(fixture: NotificationActionFixtu
       await settle();
       expect(container.textContent).toContain('Anna unread 1');
 
-      // Part A: Mark all as read in flight -> switch to This Mac -> refused.
+      // Part A: Mark all as read in flight -> go offline -> refused.
       const markAllBtn = () =>
         [...container.querySelectorAll('button')].find(
           (b) => b.textContent?.trim() === 'Mark all as read'
@@ -384,11 +384,11 @@ export function registerNotificationActionCases(fixture: NotificationActionFixtu
       await settle();
       expect(markGates).toHaveLength(1);
 
-      phase = 'this-mac';
+      phase = 'offline';
       for (const listener of changeListeners) listener();
       await settle();
       expect(
-        container.querySelector('[data-notifications-state="this-mac"]')
+        container.querySelector('[data-notifications-state="offline"]')
       ).not.toBeNull();
       expect(container.textContent).not.toContain('Anna unread 1');
 
@@ -406,7 +406,7 @@ export function registerNotificationActionCases(fixture: NotificationActionFixtu
       for (const listener of changeListeners) listener();
       await settle();
       expect(loadCalls).toBeGreaterThan(loadsBeforeReturn);
-      expect(container.textContent).toContain('Reloaded after This Mac');
+      expect(container.textContent).toContain('Reloaded online');
 
       // Part B: Mark all as read in flight -> switch to another account -> refused.
       markAllBtn()?.dispatchEvent(new Event('click', { bubbles: true }) as never);

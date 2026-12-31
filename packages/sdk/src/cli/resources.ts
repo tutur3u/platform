@@ -88,6 +88,10 @@ Order is release-train, urgent, normal, then background, with FIFO order inside
 each effective class. Bounded aging comes solely from config.json priorityAging
 (defaults: background->normal after 30m, normal->urgent after 60m, capped at urgent).
 The admission floor defaults to 50 GiB (TTR_RESOURCES_MIN_FREE_GIB).
+On macOS the default gate uses important-usage capacity when available.
+Keep at least 15 GiB physically free. Set TTR_RESOURCES_WRITE_GIB to your
+estimated writes to require that much plus 13 GiB, with a 15 GiB minimum.
+Explicit storage thresholds and disk bands continue to use physical space.
 Heavy commands exit 75 when the disk holding their cwd is critical (below
 the admission byte floor or 5% free inodes; explicit storage percentage floors apply) and print the top
 \`ttr storage suggest\` actions. Recover space with \`ttr storage prune\` or

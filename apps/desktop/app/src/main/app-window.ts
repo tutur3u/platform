@@ -1,16 +1,21 @@
 import type { BaseWindow, View, WebContents } from 'electron';
-import type { Mode } from '../shared/theme/look.ts';
 import type { BarItem } from './app-bar.ts';
 import type { BarFold } from './bar-fold.ts';
+import type { Chosen, ChosenPlace } from './chosen-place.ts';
 import type { AppUse } from './app-use.ts';
 import type { AppsWindow } from './apps/calls.ts';
 import type { PinFile } from './apps/pin-file.ts';
 import type { HomeInWindow } from './home/start.ts';
 import type { Libraries } from './libraries/libraries.ts';
+import type { ProfileStore } from './profile/profile.ts';
 import type { Lumen } from './covers.ts';
+import type { UnreadSource } from './notifications/unread-source.ts';
+import type { OfflinePart } from './offline/start.ts';
 import type { PendingLogin } from './oauth.ts';
 import type { OwnPages } from './pages/own-pages.ts';
+import type { PlacesInWindow } from './places/window.ts';
 import type { SideLists } from './side/lists.ts';
+import type { Sidebar } from './sidebar.ts';
 import type { OverPages, SettingsPages } from './pages/settings-pages.ts';
 import type { Strings } from './strings.ts';
 import type { Desk } from './this-mac/desk.ts';
@@ -37,6 +42,32 @@ export type AppWindow = {
   };
   acceptsQuestions?(): boolean;
   recentLumen?(): boolean;
+  /**
+   * Where the apps open now. Null while nobody can say: the window starts, or
+   * somebody signs in or out.
+   */
+  place?(): Chosen | null;
+  /** The person chose it on a page, which stays in front. */
+  choosePlace?(to: Chosen): void;
+  /**
+   * Closes the pages of the website for Offline mode. False: the person stays
+   * with one of them. Busy: the window can't do it now. Unsaved: Home of the
+   * account could not save what was changed there.
+   */
+  goesOffline?(): Promise<boolean | 'busy' | 'unsaved'>;
+  /**
+   * Before it goes off: a task that is being typed on Home of this Mac is added.
+   * False: that did not work, and Home says why. So the mode stays on.
+   */
+  mayComeOnline?(): Promise<boolean>;
+  /**
+   * It is on, or off again. `app` was meant when it went off, or "online": the
+   * account itself. `tell` says whose entries these are, where that changes.
+   */
+  offlineTurned?(
+    app?: BarItem | 'online',
+    tell?: () => Promise<void>
+  ): Promise<void>;
   open(url: string): void;
   openApp(app: BarItem): void;
   /**
@@ -48,6 +79,8 @@ export type AppWindow = {
   apps: AppsWindow;
   /** Other apps are in the bar now, or in another order. */
   drawBar(): void;
+  /** What Settings may do with the sidebar and the account in it. */
+  sidebar: Pick<Sidebar, 'isFolded' | 'fold' | 'openAccount'>;
   /** Whether the planner behind the window answers. It brings nothing forward. */
   planner?: Pick<Desk, 'ready' | 'healthy'>;
   /** The screens of this Mac; the menu brings them to the front first. */
@@ -95,16 +128,26 @@ export type AppWindowOptions = {
   search?: { pages: OverPages; isOn(): boolean } | null;
   /** The app's own Home of the account, once somebody has turned it on. */
   home?: HomeInWindow | undefined;
+  /** Our pages for a workspace. Without it, one opens the website. */
+  places?: PlacesInWindow | undefined;
   /** The apps in the bar. Without the app's own pages nobody can change them. */
   pins?: PinFile | undefined;
   /** Only the first page is there now, or no longer. */
   choosing(isChoosing: boolean): void;
   /** The libraries of the account. Without them it is only "Online". */
   libraries?: Libraries | null;
+  /** The name and the picture from the last time, before anybody answers. */
+  store?: ProfileStore | undefined;
   /** Whether the sidebar is folded. Without it, that lasts until the end. */
   fold?: BarFold;
-  /** The whole app is light, dark, or as the system says. */
-  setMode(mode: Mode): void;
+  /** "What's new" has something that nobody has seen here. */
+  hasNews?(): boolean;
+  /** The number of unread notifications. Without it, the row has none. */
+  unread?: UnreadSource | undefined;
+  /** Offline mode. Without it, nothing says why something doesn't open. */
+  offline?: Pick<OfflinePart, 'ask' | 'toggle'> | undefined;
+  /** Where the apps open. Without it, that lasts until the window closes. */
+  chosen?: ChosenPlace;
   /** Called whenever "This Mac" mode changes in the window. */
   onHere?(here: boolean): void;
   /** A link that opened the app. */

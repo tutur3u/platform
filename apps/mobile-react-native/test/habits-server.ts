@@ -2,6 +2,7 @@
 // and weeks end by UTC.
 // Synthetic fixtures only. No real people, IDs or habits.
 import { HabitsApi } from '../src/data/habits-api';
+import { KeptAdds } from '../src/data/kept-adds';
 import type { Fetch } from '../src/data/request';
 import type { WorkspaceAccess } from '../src/data/workspace-access';
 import { WorkspaceRequests } from '../src/data/workspace-requests';
@@ -15,6 +16,7 @@ import {
 } from '../src/logic/habits';
 import { addCalendarDays } from '../src/logic/shared/zonedTime';
 import { FakeChallenge, type FakeResponse, headersOf, json } from './fakes';
+import { FakeEntry } from './kept-entry';
 
 export const ME = 'user-1';
 export const OTHER = 'user-2';
@@ -77,11 +79,13 @@ export class HabitsServer {
     return {
       apiBase: 'https://platform.example.test',
       tasksBase: 'https://tasks.example.test/',
+      financeBase: 'https://finance.example.test/',
       calendarBase: 'https://calendar.example.test/',
       token: async () => 'token-1',
       fetch: this.fetch,
       challenge: this.challenge,
       newId: () => `operation-${++ids}`,
+      keptAdds: new KeptAdds(new FakeEntry()),
       userId: ME,
       signal: new AbortController().signal,
       sessionEnded: this.sessionEnded,

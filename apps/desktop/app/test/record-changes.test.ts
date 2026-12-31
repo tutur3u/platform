@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import test, { type TestContext } from 'node:test';
 import type { EngineNow } from '../src/main/engine/calls.ts';
+import { nativeContract } from '../src/main/engine/contract.ts';
 import { mayAsk } from '../src/main/pages/apart.ts';
 import { createOwnCalls } from '../src/main/pages/own-calls.ts';
 import {
@@ -68,7 +69,7 @@ async function setup(t: TestContext) {
   });
   const session: EngineNow = {
     origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-    ...{ secret: 'made-up', version: '0.7.0' },
+    ...{ secret: 'made-up', contract: nativeContract },
   };
   const engine = { now: null as EngineNow | null };
   const table = createRecordChanges({
@@ -116,7 +117,7 @@ test('only Chat reaches the changes, and only after a click', async (t) => {
     const name = `records.${part}`;
     for (const app of APP_IDS)
       assert.equal(mayAsk('apps', app, name, {}), app === 'chat', app);
-    assert.equal(mayAsk('apps', 'notes', name, {}, 'chat'), true);
+    assert.equal(mayAsk('apps', 'apps', name, {}, 'chat'), true);
     assert.equal(mayAsk('settings', 'settings', name, {}), false);
     assert.equal(mayAsk('search', 'search', name, {}), false);
   }
@@ -299,7 +300,7 @@ test('what the engine refuses, and what nobody knows, are told apart', async (t)
   const before = sent.length;
   state.files = false;
   assert.deepEqual(await add(), code('unprotected'));
-  engine.now = { ...session, version: '0.8.0' };
+  engine.now = { ...session, contract: null };
   assert.deepEqual(await add(), code('other_version'));
   assert.equal(sent.length, before);
 });

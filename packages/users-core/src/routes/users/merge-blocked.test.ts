@@ -54,6 +54,10 @@ const call = async (post: typeof merge | typeof mergeBulk, body: unknown) => {
   );
   return { status: response.status, answer: await response.json() };
 };
+const answered = ({ sourceId, targetId }: typeof pair) => ({
+  sourceUserId: sourceId,
+  targetUserId: targetId,
+});
 const blocked = {
   data: null,
   error: {
@@ -82,51 +86,39 @@ describe('a merge that would lose data', () => {
       blockedBy: ['parent_links', 'tutoring_sessions'],
     });
     expect(answer.message).toContain('parent links, tutoring sessions');
-    // Nothing to continue, and only the two contacts may have been looked up.
+    // Nothing to continue, and only the contacts and their accounts were read.
     expect(answer).not.toHaveProperty('partial');
     expect(
-      adminFrom.mock.calls.filter(([table]) => table !== 'workspace_users')
+      adminFrom.mock.calls.filter(
+        ([table]) =>
+          !['workspace_users', 'workspace_user_linked_users'].includes(table)
+      )
     ).toEqual([]);
     expect(memberRpc).not.toHaveBeenCalled();
   });
 
   it('says how to solve two marks in the same column', async () => {
-    const doubleMarks = {
+    adminRpc.mockResolvedValue({
       data: null,
       error: { ...blocked.error, details: 'double_marks' },
-    };
-    adminRpc.mockResolvedValue(doubleMarks);
-    memberRpc.mockResolvedValue(doubleMarks);
-    const single = await call(merge, pair);
-    expect(single.status).toBe(409);
-    expect(single.answer.blockedBy).toEqual(['double_marks']);
-    expect(single.answer.message).toContain('Clear one of the two');
-    const bulk = await call(mergeBulk, { merges: [pair] });
-    expect(bulk.answer.results[0]).toMatchObject({
-      success: false,
-      blockedBy: ['double_marks'],
-      error: single.answer.message,
     });
+    const { status, answer } = await call(merge, pair);
+    expect(status).toBe(409);
+    expect(answer.blockedBy).toEqual(['double_marks']);
+    expect(answer.message).toContain('Clear one of the two');
+    expect(memberRpc).not.toHaveBeenCalled();
   });
 
   it('says how to solve different accounts', async () => {
-    const accounts = {
+    adminRpc.mockResolvedValue({
       data: null,
       error: { ...blocked.error, details: 'different_accounts' },
-    };
-    adminRpc.mockResolvedValue(accounts);
-    memberRpc.mockResolvedValue(accounts);
-    const single = await call(merge, pair);
-    expect(single.status).toBe(409);
-    expect(single.answer.code).toBe('CONTACT_MERGE_BLOCKED:different_accounts');
-    expect(single.answer.message).toContain('unlink one of them first');
-    expect(memberRpc).not.toHaveBeenCalled();
-    const bulk = await call(mergeBulk, { merges: [pair] });
-    expect(bulk.answer.results[0]).toMatchObject({
-      success: false,
-      blockedBy: ['different_accounts'],
-      error: single.answer.message,
     });
+    const { status, answer } = await call(merge, pair);
+    expect(status).toBe(409);
+    expect(answer.code).toBe('CONTACT_MERGE_BLOCKED:different_accounts');
+    expect(answer.message).toContain('unlink one of them first');
+    expect(memberRpc).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -179,19 +171,19 @@ describe('a merge that would lose data', () => {
     expect(answer.message).not.toContain('stopped partway');
   });
 
-  it('names the data in a bulk merge and goes on', async () => {
-    memberRpc.mockResolvedValueOnce(blocked).mockResolvedValueOnce({
-      data: { success: true, source_user_id: ids.target },
-      error: null,
-    });
+  it('refuses a bulk merge with an answer for each pair', async () => {
     const { status, answer } = await call(mergeBulk, { merges: [pair, back] });
     expect(status).toBe(200);
-    expect(answer).toMatchObject({ successCount: 1, failCount: 1 });
-    expect(answer.results[0].blockedBy).toEqual([
-      'parent_links',
-      'tutoring_sessions',
+    expect(answer).toMatchObject({ successCount: 0, failCount: 2 });
+    expect(answer.results).toMatchObject([
+      { ...answered(pair), success: false, blockedBy: ['one_at_a_time'] },
+      { ...answered(back), success: false, blockedBy: ['one_at_a_time'] },
     ]);
-    expect(answer.results[1]).not.toHaveProperty('blockedBy');
+    expect(answer.results[0].error).toContain('one at a time');
+    expect(answer.results[0].error).toContain('từng liên hệ một');
+    expect(memberRpc).not.toHaveBeenCalled();
+    expect(adminRpc).not.toHaveBeenCalled();
+    expect(adminFrom).not.toHaveBeenCalled();
   });
 
   it('leaves every other error as it is', async () => {

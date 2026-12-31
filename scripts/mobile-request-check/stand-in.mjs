@@ -148,7 +148,8 @@ export function judge({ platform, log, report, found, planted }) {
   expect(
     problems,
     control.at(-1)?.account === 'account-b' &&
-      control.at(-1).text === report.afterControl,
+      control.at(-1).text === report.afterControl &&
+      !report.control?.includes(report.afterControl),
     'already-cached',
     'The app used an answer that the shared cache already held'
   );

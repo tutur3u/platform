@@ -36,12 +36,15 @@ export const BUILD: Build = {
 /** Starts an app that was built with its own pages, and says what opened. */
 export async function startWithPages(
   t: TestContext,
-  prepare: (folder: string) => void = () => {}
+  prepare: (folder: string) => void = () => {},
+  apps: readonly string[] = ['tools']
 ) {
   (BUILT as Build[]).splice(0, BUILT.length, BUILD);
   const read = fs.readFileSync;
   const withPages = (...given: Parameters<typeof read>) =>
-    `${given[0]}`.endsWith('/pages/apps.json') ? '["tools"]' : read(...given);
+    `${given[0]}`.endsWith('/pages/apps.json')
+      ? JSON.stringify(apps)
+      : read(...given);
   t.mock.method(fs, 'readFileSync', withPages);
   syncBuiltinESMExports();
   const website = session.fromPartition;
@@ -57,17 +60,26 @@ export async function startWithPages(
     prepare(folder);
   });
   await sleep(50);
+  const places = () =>
+    seen.contents
+      .filter(
+        ({ destroyed, url }) =>
+          !destroyed && url.startsWith('tuturuuu-pages://')
+      )
+      .map(({ url }) => url.split('#')[1]);
   return {
     /** Where the app's own pages are open. */
-    places: () =>
-      seen.contents
-        .filter(
-          ({ destroyed, url }) =>
-            !destroyed && url.startsWith('tuturuuu-pages://')
-        )
-        .map(({ url }) => url.split('#')[1]),
+    places,
+    /** The same without Home, which private versions open under the others. */
+    overHome: () => places().filter((place) => place !== '/home'),
     /** The build that was noted last, or null. */
     noted: (): unknown =>
       existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).build : null,
   };
 }
+
+/** The same with the page of Tasks, as every build has it. */
+export const startWithTasks = (
+  t: TestContext,
+  prepare: (folder: string) => void
+) => startWithPages(t, prepare, ['tasks', 'tools']);

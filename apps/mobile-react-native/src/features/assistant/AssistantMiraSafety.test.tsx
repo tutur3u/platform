@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
-import { ThemeProvider } from '../../ui';
+import { PictureHosts, ThemeProvider } from '../../ui';
 import { AssistantCreationHoldBanner } from './AssistantCreationHoldControls';
 import { AssistantFormattedAnswer } from './AssistantFormattedAnswer';
 import {
@@ -11,7 +11,11 @@ import { AssistantMessageReactionsBar } from './AssistantMessageReactionsBar';
 import { AssistantRenderUiCard } from './AssistantRenderUiCard';
 
 function renderWithTheme(ui: React.ReactElement) {
-  return render(<ThemeProvider>{ui}</ThemeProvider>);
+  return render(
+    <PictureHosts value={['external.example', 'storage.tuturuuu.com']}>
+      <ThemeProvider>{ui}</ThemeProvider>
+    </PictureHosts>
+  );
 }
 
 const OWN_MEDIA = (url: string) =>

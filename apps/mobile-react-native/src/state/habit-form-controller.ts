@@ -54,7 +54,10 @@ export class HabitFormController extends Store<HabitFormState> {
   private base: HabitTracker | null = null;
   /** What the form showed before the person changed anything. */
   private opened: HabitContent | null = null;
-  /** What the person changed in saves that may have reached the server. */
+  /**
+   * What stays the person's own choice even as it was at first: they changed it
+   * in a save that may have reached the server, or were asked about it.
+   */
   private readonly mine = new Set<HabitValue>();
   /** The last change sent, to know the person's own from someone else's. */
   private sent: HabitContent | null = null;
@@ -207,7 +210,7 @@ export class HabitFormController extends Store<HabitFormState> {
     const changed = changedValues(this.opened ?? known, content);
     const wanted = withValues(theirs, content, [...this.mine, ...changed]);
     if (!sameHabit(theirs, wanted)) {
-      this.compare(theirs, known, accepted);
+      this.compare(theirs, known, accepted, changed);
       try {
         await this.send(theirs, wanted);
       } catch (error) {
@@ -243,16 +246,19 @@ export class HabitFormController extends Store<HabitFormState> {
   private compare(
     theirs: HabitTracker,
     known: HabitContent,
-    accepted: HabitTracker | null
+    accepted: HabitTracker | null,
+    changed: readonly HabitValue[]
   ): void {
+    const { opened, sent } = this;
+    // Also where they agreed before and the server then refused the change.
+    for (const value of changedValues(opened ?? known, theirs)) {
+      if (changed.includes(value)) this.mine.add(value);
+    }
     if (
-      [known, accepted, this.sent].some(
-        (item) => item && sameHabit(theirs, item)
-      )
+      [known, accepted, sent].some((item) => item && sameHabit(theirs, item))
     ) {
       return;
     }
-    const { opened, sent } = this;
     this.patch({
       conflict: theirs,
       theirParts: changedParts(opened ?? known, theirs).filter(

@@ -12,6 +12,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
 import { isSprintSchemaUnavailable } from '../../task-boards/[boardId]/sprints/_lib';
+import { requireCycleManager } from '../_access';
 
 type CycleTaskWithLinks = {
   task_id: string;
@@ -101,6 +102,9 @@ export async function PUT(
     if (!membership.ok) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
+
+    const permissionError = await requireCycleManager(wsId, user);
+    if (permissionError) return permissionError;
 
     const body = await request.json();
     const parsed = updateCycleSchema.safeParse(body);
@@ -225,6 +229,9 @@ export async function DELETE(
     if (!membership.ok) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
+
+    const permissionError = await requireCycleManager(wsId, user);
+    if (permissionError) return permissionError;
 
     // Board sprints are never deleted here; see the sprint routes and PUT.
     const deleteCycle = (scopedToWorkspaceCycles: boolean) => {

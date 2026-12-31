@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import test, { type TestContext } from 'node:test';
 import { ChatModel } from '../src/main/ai-models/chat-model.ts';
+import { KeptKeys } from '../src/main/ai-models/kept-keys.ts';
 import { openedProject } from '../src/main/ai-models/project.ts';
 import { aiModelsTable } from '../src/main/ai-models/table.ts';
 import { startEngine } from '../src/main/lumen/engine.ts';
@@ -62,7 +63,7 @@ test(
     });
     t.after(() => engine.stop());
     const session = await engine.ready;
-    t.diagnostic(`engine ${session.version}`);
+    assert.ok(session.contract);
     const project = await openedProject(session);
     const send = (method: string, path: string, body?: object) =>
       fetch(session.origin + path, {
@@ -100,6 +101,7 @@ test(
       ...{ maySend: () => true, maySendKey: () => true, lockTurn: () => 0 },
       ...{ keyPlace: () => 'keychain', askKey: async () => null },
       askRemoval: async () => false,
+      kept: new KeptKeys(`${aFolder(t)}/key-list.json`),
     });
     const page = { project: null, isCurrent: () => true };
     const call = async (name: string, values: object = {}) => {

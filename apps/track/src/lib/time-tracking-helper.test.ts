@@ -189,6 +189,45 @@ describe('getGroupedSessionsPaginated viewer naming', () => {
     expect(result.data[0]?.user.displayName).toBe('nameless@example.com');
     expect(result.pagination.total).toBe(1);
   });
+
+  it('still answers the overview when the grouped function refuses', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const row = {
+      id: 'session-1',
+      title: 'Session',
+      user_id: 'user-1',
+      start_time: '2026-11-16T00:00:00.000Z',
+      end_time: '2026-11-16T01:00:00.000Z',
+      duration_seconds: 3600,
+      is_running: false,
+      category: null,
+      user: { display_name: 'Named User', handle: null, avatar_url: null },
+    };
+    const query = {
+      select: vi.fn(() => query),
+      eq: vi.fn(() => query),
+      order: vi.fn(() => query),
+      limit: vi.fn(async () => ({ data: [row], error: null })),
+    };
+    const client = {
+      from: vi.fn(() => query),
+      rpc: vi.fn(async () => ({
+        data: null,
+        error: { message: 'Access denied' },
+      })),
+    };
+
+    const result = await getGroupedSessionsPaginated(
+      WS_ID,
+      'day',
+      { page: 1, limit: 20 },
+      client as never
+    );
+
+    expect(query.eq).toHaveBeenCalledWith('ws_id', WS_ID);
+    expect(result.data[0]?.user.displayName).toBe('Named User');
+    expect(result.pagination.total).toBe(1);
+  });
 });
 
 describe('mapTimerAssignees (timer page, D246 finding)', () => {

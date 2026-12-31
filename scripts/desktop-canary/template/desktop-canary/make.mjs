@@ -1,4 +1,4 @@
-// Usage: make.mjs APP_ID FOLDER ENGINE SHA256 CERTIFICATE LUMEN_FORMAT NAME COMMIT [SOURCE]
+// Usage: make.mjs APP_ID FOLDER ENGINE SHA256 CERTIFICATE LUMEN_FORMAT COMMIT [SOURCE]
 // Turns a copy of the source of Tuturuuu (Nightly) into Tuturuuu (Canary) or
 // into the app for a trial with a copy of Lumen: private test versions with a
 // name, an ID, a data folder and an icon of their own, without updates. FOLDER is a copy without Git, never a checkout. ENGINE
@@ -7,7 +7,7 @@
 // is the number of steps that ENGINE's source has for its database. The app says
 // it in its Info.plist, beside the formats of the planner that it can open, so
 // that no older app is installed over newer data.
-// NAME is the engine's own version, and COMMIT is the source it was built from.
+// COMMIT is the source it was built from.
 // SOURCE is the commit of this app. The page "About" shows it.
 import { createHash } from 'node:crypto';
 import {
@@ -108,19 +108,18 @@ export const changesFor = (id, { bar } = APPS[id]) => ({
     ],
   ],
   // Lumen's engine runs behind a fence of the system.
-  [`${APP}/src/main/lumen/engine.ts`]: [
+  [`${APP}/src/main/engine/verified-launch.ts`]: [
     [
-      "import { setTimeout as sleep } from 'node:timers/promises';\n",
-      "import { setTimeout as sleep } from 'node:timers/promises';\nimport { fence } from './fence.ts';\nimport { IS_TRIAL } from './trial.ts';\n",
+      "import { mkdtempSync, rmSync } from 'node:fs';\n",
+      "import { mkdtempSync, rmSync } from 'node:fs';\nimport { fence } from '../lumen/fence.ts';\nimport { IS_TRIAL } from '../lumen/trial.ts';\n",
     ],
     [
-      '  const guardian = spawn(program, how, {\n',
-      `  const [first = '', ...before] = fence(
-    !IS_TRIAL,
-    // Samples are online, and the person's data lies beside them.
-    passing ? [join(dirname(folder), 'data')] : []
-  );
-  const guardian = spawn(first, [...before, program, ...how], {
+      '    const guardian = spawn(program, how, {\n',
+      `    const [first = '', ...before] = fence(
+      !IS_TRIAL && !options.offline,
+      options.passing ? [join(dirname(options.folder), 'data')] : []
+    );
+    const guardian = spawn(first, [...before, program, ...how], {
 `,
     ],
   ],
@@ -175,8 +174,8 @@ if (IS_TRIAL)
     ],
     // Neither app opens the data that was made for the other one.
     [
-      '    if (isOver() || (await reason()) !== null || isOver()) return false;\n',
-      '    if (isOver() || (await reason()) !== null || isOver()) return false;\n    if (!mayOpen(host.folder)) return false;\n',
+      '    if (!(await trusted())) return false;\n',
+      '    if (!(await trusted())) return false;\n    if (!mayOpen(host.folder)) return false;\n',
     ],
     [
       '        keychain: host.keychain,\n        offline: host.offline,\n',
@@ -350,7 +349,7 @@ function assertNames(folder, id) {
 
 /** Changes the files in `folder`. Anything unexpected stops it. */
 export async function makeCanary(given) {
-  const { id, folder, engine, sha256, certificate, lumenFormat, name, commit } =
+  const { id, folder, engine, sha256, certificate, lumenFormat, commit } =
     given;
   if (!Object.hasOwn(APPS, id))
     throw new Error(`This step makes only ${Object.keys(APPS).join(' and ')}`);
@@ -360,8 +359,6 @@ export async function makeCanary(given) {
     throw new Error('Only the shared Developer ID build is supported');
   if (!/^[1-9][0-9]{0,8}$/u.test(lumenFormat))
     throw new Error("The format of the engine's data is required");
-  if (!/^\d+\.\d+\.\d+(?:-[a-z0-9.]+)?$/u.test(name))
-    throw new Error("The engine's own version is required");
   if (!/^[a-f0-9]{40}$/u.test(commit))
     throw new Error("The commit of the engine's source is required");
   // The distribution runner receives no engine bytes. Only the protected
@@ -412,15 +409,14 @@ export async function makeCanary(given) {
     LumenDataFormat: lumenFormat,
   });
   writeFileSync(builder, `${JSON.stringify(config, null, 2)}\n`);
-  // The checks of the finished app compare the engine with this file. The
-  // version is none that could be loaded from anywhere.
+  // The finished app is checked against the shared source and unsigned digest.
   writeFileSync(
     join(packaging, 'engine.json'),
-    `${JSON.stringify({ version: '0.0.0', name, commit, sha256: { 'lumen-darwin-arm64': sha256 } }, null, 2)}\n`
+    `${JSON.stringify({ commit, sha256: { 'lumen-darwin-arm64': sha256 } }, null, 2)}\n`
   );
   writeSource(folder, {
     commit: given.source,
-    engine: name,
+    engine: commit,
     format: Number(lumenFormat),
   });
   const added = join(import.meta.dirname, 'app');
@@ -441,20 +437,11 @@ export async function makeCanary(given) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const [
-    id,
-    folder,
-    engine,
-    sha256,
-    certificate,
-    lumenFormat,
-    name,
-    commit,
-    source,
-  ] = process.argv.slice(2);
-  if (!commit || process.argv.length > 11)
+  const [id, folder, engine, sha256, certificate, lumenFormat, commit, source] =
+    process.argv.slice(2);
+  if (!commit || process.argv.length > 10)
     throw new Error(
-      'An ID, a folder, an engine, its checksum, a certificate, the format of its data, its name and its commit are required'
+      'An ID, a folder, an engine, its checksum, a certificate, the format of its data, and its commit are required'
     );
   await makeCanary({
     id,
@@ -463,10 +450,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     sha256,
     certificate,
     lumenFormat,
-    name,
     commit,
     source,
   });
-  console.log(`Made the source of ${id} with the engine ${name}`);
+  console.log(`Made the source of ${id} with the engine ${commit}`);
   console.log(`Its source is ${commit}, and its checksum ${sha256}`);
 }

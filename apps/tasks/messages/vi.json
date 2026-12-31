@@ -1653,6 +1653,7 @@
     "day": "Ngày",
     "default_calendar_source": "Nguồn lịch mặc định",
     "default_calendar_source_desc": "Sự kiện mới sẽ được tạo trong lịch này trừ khi bạn chọn nguồn khác.",
+    "default_calendar_unavailable": "Lịch mặc định của bạn không còn dùng được. Vui lòng chọn lịch khác.",
     "default_calendar_updated": "Đã cập nhật lịch mặc định",
     "degraded": "Suy giảm",
     "deletes": "Xóa",
@@ -1719,6 +1720,7 @@
       "create": "Tạo sự kiện",
       "date_error": "Thời điểm kết thúc phải sau thời điểm bắt đầu.",
       "date_error_title": "Kiểm tra lại ngày giờ",
+      "default_calendar_unavailable": "Lịch mặc định của bạn không còn dùng được. Sự kiện này sẽ được lưu vào {calendar}. Bạn có thể chọn lịch khác.",
       "delete": "Xóa sự kiện",
       "delete_failed": "Không thể xóa sự kiện. Vui lòng thử lại.",
       "description_label": "Mô tả",
@@ -2038,6 +2040,8 @@
       "contact_support": "Liên hệ hỗ trợ",
       "failed": "Đồng bộ lịch thất bại. Hãy thử đồng bộ lại. Nếu vẫn thất bại, hãy liên hệ hỗ trợ.",
       "grant_access": "Cấp quyền truy cập",
+      "import_off": "Chưa đồng bộ gì vì bạn đang tắt \"Nhập thay đổi bên ngoài\" trong cài đặt lịch.",
+      "import_off_label": "Đang tắt nhập thay đổi bên ngoài",
       "not_connected": "Chưa kết nối",
       "not_synced": "Tài khoản đã kết nối nhưng chưa ghi nhận lần đồng bộ hoàn tất. Đồng bộ ngay để nhập sự kiện.",
       "partial_failure": "Một số lịch chưa đồng bộ được. Xem cảnh báo đồng bộ và thử lại.",
@@ -15195,6 +15199,7 @@
       "title": "Chỉnh sửa Bảng"
     },
     "empty": {
+      "ask_for_access": "Hãy nhờ quản trị viên không gian làm việc cấp quyền \"Quản lý dự án\" để tạo bảng.",
       "description": "Tạo bảng đầu tiên để bắt đầu sắp xếp công việc.",
       "title": "Không tìm thấy bảng"
     },
@@ -15501,6 +15506,7 @@
       },
       "duplicate": "Nhân bản",
       "restore": "Khôi phục",
+      "restricted_description": "Chỉ người tạo bảng này hoặc người có quyền \"Quản lý dự án\" mới có thể lưu trữ, khôi phục hoặc xóa bảng.",
       "save_as_template": "Lưu làm mẫu",
       "settings_description": "Lưu trữ các bảng bạn không còn sử dụng, hoặc chuyển vào thùng rác trong 30 ngày trước khi xóa vĩnh viễn.",
       "toast": {

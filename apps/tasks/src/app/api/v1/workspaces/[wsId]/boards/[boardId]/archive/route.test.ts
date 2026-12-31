@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const createAdminClientMock = vi.fn();
+const getPermissionsMock = vi.fn();
 const normalizeWorkspaceIdMock = vi.fn();
 const verifyWorkspaceMembershipTypeMock = vi.fn();
 const authMocks = vi.hoisted(() => ({ withSessionAuth: vi.fn() }));
@@ -28,12 +29,16 @@ function createThenableMutationQuery() {
   return query;
 }
 
-function createBoardCheckQuery(archivedAt: string | null) {
+function createBoardCheckQuery(
+  archivedAt: string | null,
+  creatorId = 'someone-else'
+) {
   const query = {
     eq: vi.fn(() => query),
     single: vi.fn().mockResolvedValue({
       data: {
         archived_at: archivedAt,
+        creator_id: creatorId,
         deleted_at: null,
         id: BOARD_ID,
       },
@@ -49,6 +54,8 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 }));
 
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+  getPermissions: (...args: Parameters<typeof getPermissionsMock>) =>
+    getPermissionsMock(...args),
   normalizeWorkspaceId: (
     ...args: Parameters<typeof normalizeWorkspaceIdMock>
   ) => normalizeWorkspaceIdMock(...args),
@@ -101,6 +108,9 @@ describe('workspace boards/[boardId]/archive route', () => {
     mutationEqCalls.length = 0;
     normalizeWorkspaceIdMock.mockResolvedValue(WS_ID);
     verifyWorkspaceMembershipTypeMock.mockResolvedValue({ ok: true });
+    getPermissionsMock.mockResolvedValue({
+      containsPermission: (id: string) => id === 'manage_projects',
+    });
   });
 
   it('accepts configured app sessions for archive mutations', async () => {
@@ -160,6 +170,30 @@ describe('workspace boards/[boardId]/archive route', () => {
       expect(updateMock).toHaveBeenCalledWith(expectedUpdate);
       expect(mutationEqCalls).toContainEqual(['id', BOARD_ID]);
       expect(mutationEqCalls).toContainEqual(['ws_id', WS_ID]);
+    }
+  );
+
+  it.each([
+    ['POST', POST, null, 'someone-else', 403],
+    ['DELETE', DELETE, '2026-08-13T00:00:00.000Z', 'someone-else', 403],
+    ['POST', POST, null, sessionUser.id, 200],
+    ['DELETE', DELETE, '2026-08-13T00:00:00.000Z', sessionUser.id, 200],
+  ] as const)(
+    'without manage_projects, %s by a member is for the board creator',
+    async (method, handler, archivedAt, creatorId, status) => {
+      getPermissionsMock.mockResolvedValue({ containsPermission: () => false });
+      updateMock.mockImplementation(() => createThenableMutationQuery());
+      createAdminClientMock.mockResolvedValue({
+        from: vi.fn(() => ({
+          select: vi.fn(() => createBoardCheckQuery(archivedAt, creatorId)),
+          update: updateMock,
+        })),
+      });
+
+      const response = await handler(createRequest(method), routeContext);
+
+      expect(response.status).toBe(status);
+      expect(updateMock).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
     }
   );
 });

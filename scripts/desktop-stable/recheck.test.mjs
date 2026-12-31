@@ -20,10 +20,11 @@ import {
   FIXED,
   outputsOf,
   RECHECKS,
+  REPLACED,
 } from './recheck.mjs';
 import { assertSigned, RECHECK, SIGNING, TRIALS } from './signed-run.mjs';
 
-const now = () => Date.parse('2026-12-31T07:00:00Z');
+const now = () => Date.parse('2027-01-03T07:00:00Z');
 const tools = 'c'.repeat(40);
 const head = 'd'.repeat(40);
 const signing = {
@@ -70,7 +71,7 @@ const approval = {
     tools_sha: tools,
     result: 'yes',
   })),
-  valid_from: '2026-12-31T06:00:00Z',
+  valid_from: '2027-01-03T06:00:00Z',
   until: RECHECK_LIMITS,
 };
 const green = Object.fromEntries(RECHECKS.map((name) => [name, 'success']));
@@ -89,7 +90,7 @@ const origin = {
   triggering_actor: actor,
   status: 'completed',
   conclusion: 'failure',
-  display_title: `stable-one-off 1.1.0 10100 claim-original ${source}`,
+  display_title: `stable-one-off 1.1.1 10101 claim-original ${source}`,
 };
 const permit = 'Confirm the approval before the checks';
 const receipt = 'Write the receipt';
@@ -116,10 +117,10 @@ const report = (run, names) => ({
         : 'success',
     completed_at:
       run !== origin
-        ? '2026-12-31T08:00:00Z'
+        ? '2027-01-03T08:00:00Z'
         : name === made.at(-1)
-          ? '2026-12-30T12:00:00Z'
-          : '2026-12-30T11:00:00Z',
+          ? '2027-01-02T12:00:00Z'
+          : '2027-01-02T11:00:00Z',
   })),
 });
 const publish = {
@@ -144,8 +145,8 @@ function fixture(change = () => {}) {
     GITHUB_SHA: head,
     SIGNING_RUN: '10',
     RELEASE_CHANNEL: 'stable',
-    RELEASE_VERSION: '1.1.0',
-    RELEASE_BUILD: '10100',
+    RELEASE_VERSION: '1.1.1',
+    RELEASE_BUILD: '10101',
     RELEASE_SOURCE_SHA: source,
     RELEASE_EXPECTED_SHA: tools,
     RELEASE_CLAIM_ID: 'claim-second',
@@ -162,7 +163,7 @@ function fixture(change = () => {}) {
     run_number: 1,
     path: RECHECK,
     head_sha: head,
-    display_title: `stable-recheck 1.1.0 10100 claim-second ${tools} ${digest(text)} 10`,
+    display_title: `stable-recheck 1.1.1 10101 claim-second ${tools} ${digest(text)} 10`,
     status: 'in_progress',
     conclusion: null,
   };
@@ -171,7 +172,7 @@ function fixture(change = () => {}) {
     id: Number(file.id),
     expired: false,
     workflow_run: { id: 10 },
-    expires_at: '2027-01-01T11:59:00Z',
+    expires_at: '2027-01-04T11:59:00Z',
   }));
   const signed = report(origin, [
     ...common,
@@ -234,7 +235,7 @@ test('the complete signing record and exact approval admit a fresh run', async (
   const { gate, env } = fixture();
   await gate('admit');
   const facts = await gate();
-  assert.equal(facts.deadline, Date.parse('2027-01-01T11:59:00Z'));
+  assert.equal(facts.deadline, Date.parse('2027-01-04T11:59:00Z'));
   const out = outputsOf(env.RELEASE_RECHECK, facts);
   for (const part of ['release', 'successor'])
     for (const key of ['id', 'tar', 'sealed'])
@@ -288,6 +289,64 @@ test('the complete signing record and exact approval admit a fresh run', async (
           v.signing.files[part][key] = key === 'id' ? '777' : digest('other');
         }).gate()
       );
+});
+
+test('only two named files of one signing run may differ, from one exact sum to another', async () => {
+  assert.equal(REPLACED.run, '52996230036');
+  const { files } = REPLACED;
+  const allowed = { replaced: { run: signing.run, files } };
+  const at = (f, sha, path) =>
+    f.answers[`git/trees/${sha}?recursive=1`].tree.find(
+      (one) => one.path === path
+    );
+  const put = (f, sha, path, sum) => {
+    [at(f, sha, path).mode, at(f, sha, path).sha] = sum.split(' ');
+  };
+  const paths = Object.keys(files);
+  assert.deepEqual(paths, [
+    'desktop-canary/ci-pin.mjs',
+    'desktop-canary/ci-transport.mjs',
+  ]);
+  const changed = (more = []) =>
+    fixture((v) => {
+      v.tools_changed = [...paths, ...more, 'desktop-idle/trial.mjs'].sort();
+    });
+  const replace = (f) => {
+    for (const path of paths) {
+      put(f, 'old', path, files[path][0]);
+      put(f, 'new', path, files[path][1]);
+    }
+    return f;
+  };
+  await replace(changed()).gate('approve', allowed);
+  // This signing run is another one than the exception names.
+  await assert.rejects(replace(changed()).gate(), /may not change/u);
+  // The approval has to name them.
+  await assert.rejects(
+    replace(fixture()).gate('approve', allowed),
+    /Other scripts/u
+  );
+  for (const path of paths) {
+    const [older, newer] = files[path];
+    for (const [side, sum] of [
+      ['old', `100644 ${head}`],
+      ['new', `100644 ${head}`],
+      ['new', newer.replace('100644', '100755')],
+    ]) {
+      const f = replace(changed());
+      put(f, side, path, sum);
+      await assert.rejects(f.gate('approve', allowed), /may not change/u);
+    }
+    const back = replace(changed());
+    put(back, 'old', path, newer);
+    put(back, 'new', path, older);
+    await assert.rejects(back.gate('approve', allowed), /may not change/u);
+  }
+  for (const path of FIXED.filter((one) => !paths.includes(one))) {
+    const f = replace(changed([path]));
+    put(f, 'new', path, `100644 ${tools}`);
+    await assert.rejects(f.gate('approve', allowed), /may not change/u);
+  }
 });
 
 test('missing, cancelled, repeated or unrelated jobs never create a green receipt', async () => {
@@ -359,11 +418,11 @@ test('the earlier of the later signing plus 48 hours, artifact expiry and the ap
     ...RELEASE,
     source,
   });
-  assert.equal(original.deadline, Date.parse('2027-01-01T12:00:00Z'));
-  f.files[1].expires_at = '2027-01-01T10:59:59Z';
+  assert.equal(original.deadline, Date.parse('2027-01-04T12:00:00Z'));
+  f.files[1].expires_at = '2027-01-04T10:59:59Z';
   await assert.rejects(f.gate());
   const late = fixture();
-  for (const job of late.signed.jobs) job.completed_at = '2026-12-30T10:00:00Z';
+  for (const job of late.signed.jobs) job.completed_at = '2027-01-02T10:00:00Z';
   await assert.rejects(late.gate());
   for (const limit of ['try', 'close']) {
     const end = Date.parse(RECHECK_LIMITS[limit]);
@@ -378,7 +437,7 @@ test('the earlier of the later signing plus 48 hours, artifact expiry and the ap
   );
   await assert.rejects(
     fixture((v) => {
-      v.until.close = '2027-01-02T00:00:00Z';
+      v.until.close = '2027-01-05T00:00:00Z';
     }).gate()
   );
   let calls = 0;
@@ -422,6 +481,19 @@ test('the last failure needs a named cause and every earlier run is recorded', a
   );
   good.runs[0].conclusion = 'success';
   await assert.rejects(good.gate());
+});
+
+test('a green repeat of an older version does not block this one', async () => {
+  const f = fixture();
+  prior(f);
+  const [older] = f.runs;
+  const title = (version) =>
+    `stable-recheck ${version} claim-prior ${tools} ${digest('')} 9`;
+  older.conclusion = 'success';
+  older.display_title = title('1.1.0 10100');
+  for (const mode of ['admit', 'approve', 'finish']) await f.gate(mode);
+  older.display_title = title('1.1.1 10101');
+  await assert.rejects(f.gate('admit'), /made already/u);
 });
 
 test('publishing reconstructs one signed app and one complete trial run', async () => {

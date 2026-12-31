@@ -41,7 +41,10 @@ import { TaskBoardForm } from './form';
 
 interface BoardActionsProps {
   board: Pick<WorkspaceTaskBoard, 'id' | 'name' | 'ws_id'> &
-    Partial<WorkspaceTaskBoard> & { can_delete_permanently?: boolean };
+    Partial<WorkspaceTaskBoard> & {
+      can_delete_permanently?: boolean;
+      can_manage_lifecycle?: boolean;
+    };
   canManageBoards?: boolean;
   display?: 'menu' | 'settings';
   onBoardUnavailable?: () => void;
@@ -94,6 +97,13 @@ export function BoardActions({
   if (!data.id || !data.ws_id) return null;
   if (!canManageBoards) return null;
 
+  const canManageLifecycle = data.can_manage_lifecycle !== false;
+  // The settings buttons, and the menu of an archived or trashed board, hold
+  // lifecycle actions only.
+  const showActions =
+    canManageLifecycle ||
+    (display === 'menu' && !data.deleted_at && !data.archived_at);
+
   return (
     <>
       <div className="flex items-center justify-end gap-2">
@@ -106,7 +116,7 @@ export function BoardActions({
           </Link>
         )}
 
-        {display === 'settings' ? (
+        {!showActions ? null : display === 'settings' ? (
           <div className="grid w-full gap-3 sm:grid-cols-2">
             {data.deleted_at ? (
               <>
@@ -273,25 +283,29 @@ export function BoardActions({
                     <Bookmark className="mr-2 h-4 w-4" />
                     {t('ws-task-boards.row_actions.save_as_template')}
                   </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setShowArchiveDialog(true);
-                    }}
-                  >
-                    <Archive className="mr-2 h-4 w-4" />
-                    {t('ws-task-boards.row_actions.archive')}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setShowDeleteDialog(true);
-                    }}
-                  >
-                    <Trash2 className="mr-2 h-4 w-4" />
-                    {t('common.delete')}
-                  </DropdownMenuItem>
+                  {canManageLifecycle && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowArchiveDialog(true);
+                        }}
+                      >
+                        <Archive className="mr-2 h-4 w-4" />
+                        {t('ws-task-boards.row_actions.archive')}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowDeleteDialog(true);
+                        }}
+                      >
+                        <Trash2 className="mr-2 h-4 w-4" />
+                        {t('common.delete')}
+                      </DropdownMenuItem>
+                    </>
+                  )}
                 </>
               )}
             </DropdownMenuContent>

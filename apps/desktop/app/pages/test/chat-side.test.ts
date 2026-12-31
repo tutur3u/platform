@@ -193,7 +193,7 @@ test('the open chat is marked only while its row is there', () => {
   expect(side(MIXED, { open: 'c', isFolded: false }).selected).toBe('c');
 });
 
-test('Lumen pages come before conversations, even if the engine is unavailable', () => {
+test('Mira’s pages come before conversations, even if the engine is unavailable', () => {
   for (const words of [en, vi]) {
     const translate = ((key: keyof typeof en) => words[key]) as never;
     const list = side([], {
@@ -201,7 +201,7 @@ test('Lumen pages come before conversations, even if the engine is unavailable',
       t: translate,
       fault: 'Offline',
     });
-    expect(list.name).toBe('Lumen');
+    expect(list.name).toBe('Mira');
     expect(list.groups[0]?.rows.map(({ text }) => text)).toEqual([
       words['chat.app.part.chat'],
       words['chat.app.part.records'],

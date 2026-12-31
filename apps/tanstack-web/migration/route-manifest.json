@@ -6,12 +6,12 @@
         "acceptedRemoval": 12,
         "key": "api",
         "label": "api",
-        "legacyNext": 560,
+        "legacyNext": 557,
         "migrated": 66,
-        "percentComplete": 12.23,
-        "remaining": 560,
+        "percentComplete": 12.28,
+        "remaining": 557,
         "terminal": 78,
-        "total": 638,
+        "total": 635,
         "unknownStatus": 0
       },
       {
@@ -116,12 +116,12 @@
         "acceptedRemoval": 12,
         "key": "rust-backend",
         "label": "Rust backend",
-        "legacyNext": 570,
+        "legacyNext": 567,
         "migrated": 71,
-        "percentComplete": 12.71,
-        "remaining": 570,
+        "percentComplete": 12.77,
+        "remaining": 567,
         "terminal": 83,
-        "total": 653,
+        "total": 650,
         "unknownStatus": 0
       },
       {
@@ -363,12 +363,12 @@
       "acceptedRemoval": 14,
       "key": "total",
       "label": "All route artifacts",
-      "legacyNext": 650,
+      "legacyNext": 647,
       "migrated": 219,
-      "percentComplete": 26.39,
-      "remaining": 650,
+      "percentComplete": 26.48,
+      "remaining": 647,
       "terminal": 233,
-      "total": 883,
+      "total": 880,
       "unknownStatus": 0
     }
   },
@@ -2286,17 +2286,6 @@
       "targetOwner": "rust-backend"
     },
     {
-      "id": "api:/api/v1/mira/achievements/unlock:apps/web/src/legacy-api-routes/v1/mira/achievements/unlock/route.ts",
-      "kind": "api",
-      "methods": [
-        "POST"
-      ],
-      "routePath": "/api/v1/mira/achievements/unlock",
-      "sourceFile": "apps/web/src/legacy-api-routes/v1/mira/achievements/unlock/route.ts",
-      "status": "legacy-next",
-      "targetOwner": "rust-backend"
-    },
-    {
       "id": "api:/api/v1/mira/focus:apps/web/src/legacy-api-routes/v1/mira/focus/route.ts",
       "kind": "api",
       "methods": [
@@ -2407,17 +2396,6 @@
       ],
       "routePath": "/api/v1/mira/token",
       "sourceFile": "apps/web/src/legacy-api-routes/v1/mira/token/route.ts",
-      "status": "legacy-next",
-      "targetOwner": "rust-backend"
-    },
-    {
-      "id": "api:/api/v1/mira/xp:apps/web/src/legacy-api-routes/v1/mira/xp/route.ts",
-      "kind": "api",
-      "methods": [
-        "POST"
-      ],
-      "routePath": "/api/v1/mira/xp",
-      "sourceFile": "apps/web/src/legacy-api-routes/v1/mira/xp/route.ts",
       "status": "legacy-next",
       "targetOwner": "rust-backend"
     },
@@ -3271,19 +3249,6 @@
       ],
       "routePath": "/api/v1/workspaces/:wsId/ai/model-favorites",
       "sourceFile": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/ai/model-favorites/route.ts",
-      "status": "legacy-next",
-      "targetOwner": "rust-backend"
-    },
-    {
-      "id": "api:/api/v1/workspaces/:wsId/ai/prompts/:promptId:apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/ai/prompts/[promptId]/route.ts",
-      "kind": "api",
-      "methods": [
-        "GET",
-        "PUT",
-        "DELETE"
-      ],
-      "routePath": "/api/v1/workspaces/:wsId/ai/prompts/:promptId",
-      "sourceFile": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/ai/prompts/[promptId]/route.ts",
       "status": "legacy-next",
       "targetOwner": "rust-backend"
     },
@@ -10026,20 +9991,20 @@
     }
   ],
   "summary": {
-    "apiRoutes": 638,
+    "apiRoutes": 635,
     "cronRoutes": 10,
     "layouts": 68,
     "pages": 158,
-    "routeHandlers": 653,
+    "routeHandlers": 650,
     "methodCounts": {
-      "GET": 330,
+      "GET": 329,
       "HEAD": 20,
-      "POST": 324,
-      "PUT": 61,
+      "POST": 322,
+      "PUT": 60,
       "PATCH": 65,
-      "DELETE": 102,
+      "DELETE": 101,
       "OPTIONS": 26
     },
-    "total": 883
+    "total": 880
   }
 }

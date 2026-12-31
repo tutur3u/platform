@@ -5,6 +5,10 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { barPageUrl } from '../src/main/app-bar.ts';
 import { stringsFor } from '../src/main/strings.ts';
+// It brings the stand-in for Electron.
+import './window-help.ts';
+
+const { LOGO } = await import('../src/main/libraries/icons.ts');
 
 const SCRIPT = new URL('../src/preload/bar.cts', import.meta.url);
 const START = "import { ipcRenderer } from 'electron';";
@@ -132,6 +136,50 @@ test('the row has a person until there are initials, and opens a menu', () => {
   );
 });
 
+test('the picture of a workspace is only ever one that holds itself', () => {
+  let src: string | null = null;
+  const image = {
+    setAttribute: (name: string, value: string) => {
+      assert.equal(name, 'src');
+      src = value;
+    },
+    removeAttribute: () => {
+      src = null;
+    },
+  };
+  let hear: (event: null, state: object) => void = () => assert.fail();
+  runInNewContext(CODE, {
+    ipcRenderer: {
+      on: (channel: string, run: typeof hear) => {
+        if (channel === 'bar:state') hear = run;
+      },
+    },
+    addEventListener: () => {},
+    document: {
+      documentElement: { style: {}, dataset: {} },
+      querySelector: (wanted: string) =>
+        wanted === '.library img' ? image : null,
+      querySelectorAll: () => [],
+    },
+  });
+  const own = 'data:image/png;base64,AB+/=';
+  for (const folded of [false, true]) {
+    const draw = (picture: string) => {
+      hear(null, { active: null, look: {}, folded, picture });
+      return src;
+    };
+    for (const picture of [own, LOGO]) assert.equal(draw(picture), picture);
+    for (const bad of [
+      ...['', 'https://example.com/a.png', 'file:///a.png'],
+      ...['data:image/svg+xml;base64,AAAA', 'data:text/html;base64,AAAA'],
+      ...['javascript:alert(1)', `x ${own}`, `${own}"`],
+    ]) {
+      assert.equal(draw(own), own);
+      assert.equal(draw(bad), null, bad);
+    }
+  }
+});
+
 test('folded, a button says its name and its key', () => {
   const search = hintOf('search', 'Search');
   assert.deepEqual([search(false), search(true)], ['Search ⌘K', 'Search ⌘K']);
@@ -140,4 +188,91 @@ test('folded, a button says its name and its key', () => {
   // Open, a name says itself, unless only its beginning has room.
   const long = hintOf('library', 'Anna', true);
   assert.deepEqual([long(false), long(true)], ['Anna', 'Anna']);
+});
+
+test('the grip reports unclamped logical pixels and cancels without saving', () => {
+  for (const scale of [1, 1.3]) {
+    type Listener = (e: Record<string, unknown>) => void;
+    const listeners = new Map<string, Listener>();
+    const bind = (prefix: string) => (name: string, fn: Listener) =>
+      listeners.set(prefix + name, fn);
+    let held = false;
+    const root = {
+      style: {},
+      dataset: {},
+      addEventListener: bind('root:'),
+      setPointerCapture() {
+        held = true;
+      },
+      hasPointerCapture: () => held,
+      releasePointerCapture() {
+        held = false;
+      },
+    };
+    const grip = { addEventListener: bind('grip:'), setAttribute() {} };
+    const sent: unknown[][] = [];
+    runInNewContext(CODE + '\nstate = { width: 256 };', {
+      ipcRenderer: { on() {}, send: (...args: unknown[]) => sent.push(args) },
+      document: {
+        documentElement: root,
+        querySelector: (s: string) => (s === '.grip' ? grip : null),
+        querySelectorAll: () => [],
+      },
+      addEventListener: bind('window:'),
+      getComputedStyle: () => ({ fontSize: String(16 * scale) + 'px' }),
+    });
+    // The preload receives the same width at each text size.
+    const emit = (name: string, more = {}) =>
+      listeners.get(name)!({ pointerId: 5, button: 0, ...more });
+    emit('window:DOMContentLoaded');
+    const begin = () => emit('grip:pointerdown', { screenX: 256 * scale });
+    begin();
+    emit('root:pointermove', { screenX: 190 * scale });
+    emit('root:keydown', { key: 'Escape' });
+    emit('root:pointerup', { screenX: 190 * scale });
+    assert.deepEqual(sent, [['bar:resize', 190, false], ['bar:cancel-resize']]);
+  }
+});
+
+test('Shift+Tab from the library reaches the visible fold control only', () => {
+  const library = { setAttribute() {} };
+  const sent: string[] = [];
+  const handlers: Record<string, (...args: unknown[]) => void> = {};
+  runInNewContext(CODE, {
+    HTMLElement: class {},
+    Element: class {},
+    ipcRenderer: {
+      send: (name: string) => sent.push(name),
+      on: (name: string, run: () => void) => {
+        handlers[name] = run;
+      },
+    },
+    addEventListener: (name: string, run: () => void) => {
+      handlers[name] = run;
+    },
+    document: {
+      documentElement: { style: {}, dataset: {} },
+      querySelector: (selector: string) =>
+        selector === '.library' ? library : null,
+      querySelectorAll: () => [],
+    },
+  });
+  for (const outside of [true, false]) {
+    handlers['bar:state']?.(null, {
+      active: null,
+      look: {},
+      folded: true,
+      outside,
+    });
+    sent.length = 0;
+    handlers.keydown?.({
+      key: 'Tab',
+      shiftKey: true,
+      target: library,
+      preventDefault() {
+        sent.push('prevented');
+      },
+    });
+    assert.deepEqual(sent, outside ? ['prevented', 'bar:outside'] : []);
+  }
 });

@@ -93,7 +93,11 @@ function WorkspacePageContent({
       );
     case 'board-empty':
       return (
-        <TasksBoardEmpty loadedAhead={page.loadedAhead} wsId={page.wsId} />
+        <TasksBoardEmpty
+          loadedAhead={page.loadedAhead}
+          mayCreate={page.mayCreate}
+          wsId={page.wsId}
+        />
       );
     case 'board':
       return (
@@ -183,6 +187,7 @@ export function PageView({
         <WorkspaceView
           key={`${model.actorId}:${page.shell.workspace.id}`}
           model={page.shell}
+          snapshotAt={snapshotAt}
         >
           {pendingPath && page.shell.navigationShell ? (
             <TasksContentLoading pathname={pendingPath} />

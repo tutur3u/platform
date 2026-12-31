@@ -12,7 +12,7 @@ import {
   signIn,
   WebContentsView,
 } from './fake-electron.ts';
-import { contact, task } from './this-mac-help.ts';
+import { contact, event } from './this-mac-help.ts';
 import { withBoth } from './covers-help.ts';
 import { at, refusal, tick } from './window-help.ts';
 
@@ -58,20 +58,22 @@ test('an app with a page here opens it for somebody without an account', async (
   assert.deepEqual(signedIn.pages.places, []);
 });
 
-test('Tools opens its page here with an account too', async (t) => {
-  for (const person of ['anna', null]) {
-    const { marked, pages, press, top, web } = await withBoth(t, person);
-    const before = web().length;
-    press('tools');
-    await tick();
-    assert.deepEqual(pages.places, ['/tools']);
-    assert.equal(top(), pages.view);
-    assert.equal(marked().active, 'tools');
-    // It has nothing to save.
-    assert.equal(marked().saves, null);
-    assert.equal(web().length, before);
-  }
-});
+for (const own of ['tools', 'tasks'])
+  test(`${own} opens its page here with an account too`, async (t) => {
+    for (const person of ['anna', null]) {
+      const { marked, pages, press, top, web } = await withBoth(t, person);
+      const before = web().length;
+      press(own);
+      await tick();
+      assert.deepEqual(pages.places, [`/${own}`]);
+      assert.equal(top(), pages.view);
+      assert.equal(marked().active, own);
+      // Tools has nothing to save. Tasks are on this Mac, for everybody.
+      assert.equal(marked().saves, null);
+      if (own === 'tasks') assert.equal(marked().here, true);
+      assert.equal(web().length, before);
+    }
+  });
 
 test('Lumen and the own pages take turns, and never stand there both', async (t) => {
   const { app, front, holds, lumen, marked, page, pages, press, top } =
@@ -236,9 +238,9 @@ test('without an account, the Apps page opens what is here, the web, or asks', a
   await openIn(out, 'forms');
   assert.equal(out.pages.places.at(-1), '/apps/forms/sign-in');
   assert.equal(out.web().length, 0);
-  await openIn(out, 'tasks');
+  await openIn(out, 'calendar');
   assert.equal(out.front(), 'this mac');
-  assert.equal(out.marked().active, 'tasks');
+  assert.equal(out.marked().active, 'calendar');
   assert.equal(out.web().length, 0);
   await openIn(out, 'storefront');
   assert.equal(out.web().length, 1);
@@ -247,25 +249,26 @@ test('without an account, the Apps page opens what is here, the web, or asks', a
 
 test('with this Mac chosen, the Apps page asks the website for nothing', async (t) => {
   const out = await withApps(t, 'anna');
-  out.pages.has = (app) => app === 'contacts';
+  out.pages.has = (app) => app === 'contacts' || app === 'tasks';
   out.choose('Only on this Mac');
   await tick();
   const loaded = () => out.web().map(({ history }) => [...history]);
   const before = loaded();
-  for (const screen of ['tasks', 'calendar'] as const) {
-    out.press('apps');
-    await tick();
-    assert.equal(out.top(), out.pages.view);
-    await openIn(out, screen);
-    assert.equal(out.front(), 'this mac');
-    assert.equal(out.app.desk().screen, screen);
-    assert.deepEqual([out.marked().active, out.marked().here], [screen, true]);
-  }
+  const markedNow = () => [out.marked().active, out.marked().here];
   out.press('apps');
   await tick();
-  await openIn(out, 'contacts');
-  assert.equal(out.pages.places.at(-1), '/contacts');
-  assert.equal(out.marked().here, true);
+  assert.equal(out.top(), out.pages.view);
+  await openIn(out, 'calendar');
+  assert.equal(out.front(), 'this mac');
+  assert.equal(out.app.desk().screen, 'calendar');
+  assert.deepEqual(markedNow(), ['calendar', true]);
+  for (const own of ['tasks', 'contacts']) {
+    out.press('apps');
+    await tick();
+    await openIn(out, own);
+    assert.equal(out.pages.places.at(-1), `/${own}`);
+    assert.deepEqual(markedNow(), [own, true]);
+  }
   assert.deepEqual(loaded(), before);
 });
 
@@ -277,7 +280,7 @@ test('signed out, Back goes to the open page and not to the sign-in', async (t) 
   await out.page(0).draw();
   await tick();
   assert.equal(out.front(), out.page(0));
-  out.press('tasks');
+  out.press('calendar');
   await tick();
   assert.equal(out.front(), 'this mac');
   const loaded = [...out.page(0).history];
@@ -292,7 +295,7 @@ test('signed out, Back goes to the open page and not to the sign-in', async (t) 
   assert.deepEqual(out.page(0).history, loaded);
 
   // The menu of the libraries still leads to the sign-in.
-  out.press('tasks');
+  out.press('calendar');
   await tick();
   out.bar.ipc.emit('bar:press', {}, 'library');
   assert.ok(seen.menu);
@@ -463,7 +466,7 @@ test('an app with a page of its own is shown here, with an account too', async (
     assert.equal(web().length, before);
     // Without a page it goes where the bar would lead.
     const count = pages.places.length;
-    app.apps.showHere('tasks');
+    app.apps.showHere('calendar');
     await tick();
     assert.equal(pages.places.length, count);
     if (person === null) assert.equal(front(), 'this mac');
@@ -503,25 +506,32 @@ test('what was saved without an account is found again after the sign-in', async
   await tick();
   const count = out.web().length;
   const here = async () => (await offered(out))[1];
-  // No task and no event was saved, so neither app stands there empty.
+  // No event was saved, so the calendar doesn't stand there empty.
   assert.equal(await here(), 'contacts');
-  await assert.rejects(out.ask('openHere', { app: 'tasks' }), AppsRefused);
+  await assert.rejects(out.ask('openHere', { app: 'calendar' }), AppsRefused);
   assert.ok((await out.ask('openHere', { app: 'contacts' })).ok);
   assert.equal(out.pages.places.at(-1), '/contacts');
   assert.equal(out.top(), out.pages.view);
   assert.deepEqual(await call('contacts'), kept);
+  // The sidebar names this Mac again, so nothing is offered a second time.
+  assert.equal(out.marked().here, true);
+  assert.equal(await here(), '');
+  out.choose('Online');
+  await tick();
+  await out.web().at(-1)?.draw();
+  await tick();
+  out.press('apps');
+  await tick();
 
-  const [list] = (await call('lists')) as { id: string }[];
-  assert.ok(list);
-  const rice = { kind: 'task', fields: task(list.id, 'Rice') };
-  const { id } = (await call('add', rice)) as { id: string };
-  assert.equal(await here(), 'contacts tasks');
-  assert.ok((await out.ask('openHere', { app: 'tasks' })).ok);
+  const market = { kind: 'event', fields: event('Market') };
+  const { id } = (await call('add', market)) as { id: string };
+  assert.equal(await here(), 'calendar contacts');
+  assert.ok((await out.ask('openHere', { app: 'calendar' })).ok);
   assert.equal(out.front(), 'this mac');
-  assert.equal(out.app.desk().screen, 'tasks');
-  assert.equal(out.marked().active, 'tasks');
+  assert.equal(out.app.desk().screen, 'calendar');
+  assert.equal(out.marked().active, 'calendar');
   assert.equal(out.web().length, count);
-  await call('remove', { kind: 'task', id });
+  await call('remove', { kind: 'event', id });
   assert.deepEqual(await offered(out), ['contacts', ''], 'this Mac is chosen');
 });
 
@@ -544,8 +554,8 @@ async function startedIn(t: test.TestContext) {
   return offered(out);
 }
 
-test('signed in from the start, an empty Mac offers no tasks or events', async (t) => {
-  assert.deepEqual(await startedIn(t), ['forms tools', '']);
+test('signed in from the start, an empty Mac offers no events', async (t) => {
+  assert.deepEqual(await startedIn(t), ['forms tasks tools', '']);
 });
 
 test('signed in from the start, a planner that cannot open is still offered', async (t) => {
@@ -553,8 +563,8 @@ test('signed in from the start, a planner that cannot open is still offered', as
   t.after(() => {
     refusal.why = null;
   });
-  const all = 'calendar forms tasks';
-  assert.deepEqual(await startedIn(t), [`${all} tools`, all]);
+  const kept = 'calendar forms';
+  assert.deepEqual(await startedIn(t), [`${kept} tasks tools`, kept]);
 });
 
 test('a store that cannot be read does not close the Apps page', async (t) => {
@@ -575,7 +585,7 @@ test('a store that cannot be read does not close the Apps page', async (t) => {
   const unread = await offered(out);
   damaged.mock.restore();
   // Lan may still be there. No form was ever saved, so none can be lost.
-  assert.equal(unread[1], 'calendar contacts tasks');
+  assert.equal(unread[1], 'calendar contacts');
 });
 
 test('the bar shows the apps that the person keeps there', async (t) => {
@@ -606,12 +616,14 @@ test('without a window the Apps page gets nothing', () => {
     'apps.open',
     'apps.openHere',
     'apps.openShop',
+    'apps.onlineTasks',
+    'apps.onlineTrack',
     'apps.signIn',
   ]);
 });
 
 test('what saves on this Mac says so, and the chosen library stays', async (t) => {
-  const { app, choose, front, marked, page, pages, press, top, web } =
+  const { app, choose, front, marked, pages, press, top, web } =
     await withBoth(t);
   pages.has = (one) => one === 'finance' || one === 'forms';
   const library = () => [marked().here, marked().saves];
@@ -623,28 +635,31 @@ test('what saves on this Mac says so, and the chosen library stays', async (t) =
     assert.equal(top(), pages.view);
     assert.deepEqual(library(), [false, null]);
   }
+  // A page that keeps records here brings the sidebar to this Mac with it.
   const open = [
-    () => app.apps.showHere('finance'),
-    () => app.apps.showHere('forms'),
-    () => press('lumen'),
-  ];
-  for (const go of open) {
+    [() => press('lumen'), false],
+    [() => app.apps.showHere('finance'), true],
+    [() => app.apps.showHere('forms'), true],
+  ] as const;
+  for (const [go, isHere] of open) {
     go();
     await tick();
-    assert.deepEqual(library(), [false, 'mac']);
+    assert.deepEqual(library(), [isHere, 'mac']);
     choose('Online');
     await tick();
     // It comes back once it has drawn a new frame.
-    page(0).ipc.emit('page:shown');
-    assert.equal(front(), page(0));
+    const last = web().at(-1);
+    await last?.draw();
+    await tick();
+    assert.equal(front(), last);
     assert.deepEqual(library(), [false, null]);
   }
   // An app of the grid opens in the library that was chosen.
   press('lumen');
   await tick();
-  press('tasks');
+  press('calendar');
   await tick();
-  assert.match(web().at(-1)?.url ?? '', /\/tasks/);
+  assert.match(web().at(-1)?.url ?? '', /\/calendar/);
   // It says so at once, and not only when the page is there.
   assert.deepEqual(library(), [false, null]);
   await web().at(-1)?.draw();
@@ -656,10 +671,10 @@ test('what saves on this Mac says so, and the chosen library stays', async (t) =
   press('lumen');
   await tick();
   assert.deepEqual(library(), [true, 'mac']);
-  press('tasks');
+  press('calendar');
   await tick();
   assert.equal(front(), 'this mac');
-  assert.equal(app.desk().screen, 'tasks');
+  assert.equal(app.desk().screen, 'calendar');
   assert.deepEqual(library(), [true, 'mac']);
   // An app that is only on the website leads back to the account.
   press('mail');

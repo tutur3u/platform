@@ -7,9 +7,8 @@ import { Places } from './this-mac/places.ts';
 export const plannerRules: typeof devRules = ({ refused, keychain }) => ({
   refused: () => refused(),
   keychain,
-  places: (root) => new Places(root),
-  habits: (folder, account, homeOn) =>
-    habitsTable(folder, keychain, account, homeOn),
+  places: (root, layout) => new Places(root, layout),
+  habits: (folder, ...rest) => habitsTable(folder, keychain, ...rest),
   guard: (table) => table,
   introduce() {},
 });

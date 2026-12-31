@@ -45,7 +45,7 @@ export function assertEntries(list) {
 }
 
 /** Whether this is a time as `toISOString` writes it, and a real one. */
-function isTime(value) {
+export function isTime(value) {
   const time = new Date(typeof value === 'string' ? value : NaN);
   return !Number.isNaN(time.getTime()) && time.toISOString() === value;
 }
@@ -139,7 +139,10 @@ export async function planDesktop(directory, approved, readInfo = infoInZip) {
 }
 
 /** Writes a file that names the newest version. It never goes back. */
-async function point(call, { version, path, bytes, versionOf, ...file }) {
+export async function point(
+  call,
+  { version, path, bytes, versionOf, ...file }
+) {
   const live = await read(call, file.key);
   const current = live && versionOf(live.bytes.toString('utf8'));
   if (live && !current) throw new Error(`${path} is not as expected`);

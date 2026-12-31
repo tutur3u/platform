@@ -49,6 +49,7 @@ export const appApiPatterns = [
   "/api/v1/workspaces/[wsId]/calendar/events/[eventId]/link-preview",
   "/api/v1/workspaces/[wsId]/calendar/events/[eventId]/meet",
   "/api/v1/workspaces/[wsId]/calendar/events/[eventId]/response",
+  "/api/v1/workspaces/[wsId]/calendar/google-events",
   "/api/v1/workspaces/[wsId]/calendar/habit-events",
   "/api/v1/workspaces/[wsId]/calendar/invitation-capabilities",
   "/api/v1/workspaces/[wsId]/calendar/schedulable-tasks",

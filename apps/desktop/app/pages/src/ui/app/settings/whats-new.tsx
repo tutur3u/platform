@@ -2,7 +2,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   CircleArrowUp,
-  FlaskConical,
   Sparkles,
   Wrench,
   X,
@@ -16,8 +15,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@tuturuuu/ui/dialog';
-import { useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
+import { useState } from 'react';
 import { appName } from '../../../../../src/shared/apps/words';
 import {
   type About,
@@ -26,10 +24,11 @@ import {
   type Card,
   type Change,
   CHANNEL,
+  type Channel,
   isCard,
   type Kind,
-  KINDS,
 } from '../../../../../src/shared/news/entries';
+import { shownVersion } from '../../../../../src/shared/version';
 import { plainText } from '../../../domain/plain-text';
 import {
   Select,
@@ -46,7 +45,8 @@ import { leaveFor, useAppFacts } from './mac-api';
 import { withAdded } from './news-added';
 import { isMarkdown, NewsText } from './news-text';
 import { Screenshot } from './screenshot';
-import { dayTitle, localDay, onlyAbout, timeOf } from './whats-new-days';
+import { Trying } from './trying';
+import { byApp, dayTitle, localDay, onlyAbout, timeOf } from './whats-new-days';
 import './whats-new.css';
 
 const KIND = {
@@ -54,9 +54,6 @@ const KIND = {
   better: { icon: CircleArrowUp, colour: 'text-success' },
   fixed: { icon: Wrench, colour: 'text-warning' },
 } as const satisfies Record<Kind, unknown>;
-
-/** The most important ones stand first. So many show before the rest is asked for. */
-const MOST_LINES = 5;
 
 const nameOf = (about: About, language: 'en' | 'vi') =>
   about === 'tuturuuu' ? 'Tuturuuu' : appName(about, language);
@@ -218,50 +215,43 @@ function Feature({ change }: { change: Card }) {
   );
 }
 
-/** Its dot is a real one. Beside a logo, all lines of the text start at one place. */
-function Line({ change, isLate }: { change: Change; isLate: boolean }) {
-  const { language } = useI18n();
-  const { about, headline } = change;
-  const name = nameOf(about, language);
+/** What kind of change it is stands before it, in words. */
+function Line({ change }: { change: Change }) {
+  const { t, language } = useI18n();
+  const { headline, kind } = change;
+  const { icon: Icon, colour } = KIND[kind];
   const text = change.text[language];
-  const hasLogo = about !== 'tuturuuu';
   return (
     <li
-      tabIndex={-1}
-      data-late={isLate || undefined}
-      className={`wrap-anywhere relative max-w-160 text-pretty text-base ${hasLogo ? 'ps-8' : 'ps-1'}`}
+      data-change={change.id}
+      className="grid @lg:grid-cols-[6rem_minmax(0,1fr)] gap-x-3 gap-y-0.5"
     >
-      {hasLogo && (
-        <span className="absolute start-1 top-0.5" title={name}>
-          <AppLogo app={about} className="size-5" />
-          <span className="sr-only">{name}: </span>
-        </span>
-      )}
-      <div>
+      <span className="flex h-6 items-center gap-1.5 text-muted-foreground text-sm">
+        <Icon className={`size-4 shrink-0 ${colour}`} aria-hidden="true" />
+        {t(`whatsNew.${kind}`)}
+      </span>
+      <div className="wrap-anywhere max-w-160 text-pretty text-base">
         {headline && <h4 className="font-semibold">{headline[language]}</h4>}
         <NewsText text={text} change={change} end={<Open change={change} />} />
+        {isMarkdown(text) && <Open change={change} isLarge />}
       </div>
-      {isMarkdown(text) && <Open change={change} isLarge />}
     </li>
   );
 }
 
+const CHANNELS = {
+  stable: 'Stable',
+  nightly: 'Nightly',
+  canary: 'Canary',
+  dev: 'Dev',
+} as const satisfies Record<Channel, string>;
+
 function Entry({ build, isRunning }: { build: Build; isRunning: boolean }) {
   const { t, language } = useI18n();
+  const { channel, version, number } = build;
+  const shown = shownVersion(build);
   const features = build.changes.filter(isCard);
   const lines = build.changes.filter((change) => !isCard(change));
-  const [isWhole, setIsWhole] = useState(false);
-  const all = useRef<HTMLDivElement>(null);
-  const more = useRef<HTMLButtonElement>(null);
-  // A button in place of a single line would hide it for nothing.
-  const isLong = lines.length > MOST_LINES + 1;
-  const shown = isLong && !isWhole ? lines.slice(0, MOST_LINES) : lines;
-  const toggle = () => {
-    flushSync(() => setIsWhole(!isWhole));
-    // On to the first line that wasn't there, or back to where the list ends.
-    if (isWhole) more.current?.scrollIntoView({ block: 'nearest' });
-    else all.current?.querySelector<HTMLElement>('[data-late]')?.focus();
-  };
   const day = build.at && localDay(new Date(build.at));
   const time = day
     ? t('whatsNew.at', {
@@ -272,21 +262,22 @@ function Entry({ build, isRunning }: { build: Build; isRunning: boolean }) {
         time: timeOf(build.at, language),
       })
     : null;
+  const name = number
+    ? t('whatsNew.versionBuild', { version: shown, number })
+    : shown || t('whatsNew.thisOne');
   return (
     <li className="border-t pt-10 first:border-t-0 first:pt-0">
       <header>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h2 className="font-bold text-2xl tabular-nums tracking-tight">
-            {build.version
-              ? build.number
-                ? t('whatsNew.versionBuild', {
-                    version: build.version,
-                    number: build.number,
-                  })
-                : build.version
-              : t('whatsNew.thisOne')}
+            {channel
+              ? t('whatsNew.ofChannel', {
+                  channel: CHANNELS[channel],
+                  build: name,
+                })
+              : name}
           </h2>
-          {isRunning && build.version && (
+          {isRunning && version && (
             <span className="rounded-full bg-secondary px-2.5 py-0.5 font-medium text-secondary-foreground text-xs">
               {t('whatsNew.running')}
             </span>
@@ -299,52 +290,26 @@ function Entry({ build, isRunning }: { build: Build; isRunning: boolean }) {
           </span>
         </p>
       </header>
-      <div ref={all}>
-        {features.length > 0 && (
-          <div className="mt-6 space-y-8">
-            {features.map((change) => (
-              <Feature key={change.id} change={change} />
+      {features.length > 0 && (
+        <div className="mt-6 space-y-8">
+          {features.map((change) => (
+            <Feature key={change.id} change={change} />
+          ))}
+        </div>
+      )}
+      {byApp(lines).map(([about, changes]) => (
+        <section key={about} className="mt-6">
+          <h3 className="mb-2 flex items-center gap-2 font-semibold text-base">
+            {about !== 'tuturuuu' && <AppLogo app={about} className="size-5" />}
+            {nameOf(about, language)}
+          </h3>
+          <ul className="space-y-2">
+            {changes.map((change) => (
+              <Line key={change.id} change={change} />
             ))}
-          </div>
-        )}
-        {KINDS.map((kind) => {
-          const some = shown.filter((change) => change.kind === kind);
-          if (some.length === 0) return null;
-          const { icon: Icon, colour } = KIND[kind];
-          return (
-            <section key={kind} className="mt-5">
-              <h3 className="mb-1.5 flex items-center gap-2 font-semibold text-base">
-                <Icon className={`size-4 ${colour}`} aria-hidden="true" />
-                {t(`whatsNew.${kind}`)}
-              </h3>
-              <ul className="list-disc space-y-1.5 ps-6 marker:text-muted-foreground">
-                {some.map((change) => (
-                  <Line
-                    key={change.id}
-                    change={change}
-                    isLate={isLong && lines.indexOf(change) >= MOST_LINES}
-                  />
-                ))}
-              </ul>
-            </section>
-          );
-        })}
-        {isLong && (
-          <Button
-            ref={more}
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="mt-2"
-            aria-expanded={isWhole}
-            onClick={toggle}
-          >
-            {isWhole
-              ? t('whatsNew.fewer')
-              : t('whatsNew.showMore', { number: lines.length - MOST_LINES })}
-          </Button>
-        )}
-      </div>
+          </ul>
+        </section>
+      ))}
     </li>
   );
 }
@@ -366,15 +331,7 @@ export function News({ builds: all }: { builds: readonly Build[] }) {
   return (
     // `relative` keeps the words for screen readers inside what scrolls.
     <div className="@container relative">
-      {CHANNEL === 'dev' && (
-        <p className="mb-8 flex gap-3 rounded-xl border bg-card p-4 text-pretty text-sm leading-5">
-          <FlaskConical
-            className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-            aria-hidden="true"
-          />
-          {t('whatsNew.trying')}
-        </p>
-      )}
+      {CHANNEL === 'dev' && <Trying />}
       {abouts.length > 1 && (
         <InBar>
           <Select

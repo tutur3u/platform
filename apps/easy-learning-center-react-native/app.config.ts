@@ -23,6 +23,13 @@ if (!/^[1-9]\d{0,8}$/.test(buildNumber)) {
 // address or key of one.
 const sample = process.env.EASY_SAMPLE === 'true';
 
+// The staff app is the connected app that can also show the made-up family. The
+// store checks refuse it wherever a build for parents is expected.
+const staffSample = process.env.EASY_STAFF_SAMPLE === 'true';
+if (sample && staffSample) {
+  throw new Error('Set only one of EASY_SAMPLE and EASY_STAFF_SAMPLE.');
+}
+
 // Alerts need the center's own Firebase project and an Apple push key, so a
 // build has them only when both are ready. The Firebase file identifies the
 // project and holds no secret, but it stays out of the repository.
@@ -104,6 +111,7 @@ const config: ExpoConfig = {
         turnstileSiteKey: process.env.TURNSTILE_SITE_KEY ?? '',
         turnstileBaseUrl: process.env.TURNSTILE_BASE_URL ?? '',
         pushEnabled: push,
+        ...(staffSample && { staffSample }),
       },
 };
 

@@ -1,7 +1,12 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { connection, type NextRequest, NextResponse } from 'next/server';
 import { withSessionAuth } from '@/lib/api-auth';
-import { resolveChatRouteContext } from '@/lib/chat/private-rpc';
+import {
+  type ChatConversation,
+  callPrivateChatRpc,
+  chatRpcErrorResponse,
+  resolveChatRouteContext,
+} from '@/lib/chat/private-rpc';
 
 type Params = { conversationId: string; wsId: string };
 
@@ -14,6 +19,28 @@ export const GET = withSessionAuth<Params>(
       wsId: params.wsId,
     });
     if (!context.ok) return context.response;
+
+    // Visitor details belong to the conversation: only people who can open it
+    // may read them, the same rule as for its messages.
+    try {
+      const accessibleConversation =
+        await callPrivateChatRpc<ChatConversation | null>(
+          'chat_get_conversation',
+          {
+            p_actor_user_id: auth.user.id,
+            p_conversation_id: params.conversationId,
+            p_ws_id: context.context.normalizedWsId,
+          }
+        );
+      if (!accessibleConversation)
+        return NextResponse.json(
+          { error: 'thread_not_found' },
+          { status: 404 }
+        );
+    } catch (error) {
+      return chatRpcErrorResponse(error, 'Failed to load visitor context');
+    }
+
     const admin = await createAdminClient({ noCookie: true });
     const db = admin.schema('private') as any;
     const { data: thread, error: threadError } = await db

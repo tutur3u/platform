@@ -58,6 +58,13 @@ Respondent state, submissions, protected content, and studio access must stay
 separate. Reopening a shared form can restore the signed-in respondent's own
 state; this does not expose another respondent's answers.
 
+An account whose second sign-in step is due can open a public form, but every
+request it sends is refused until the step is done, also for a form without
+sign-in. The public form and the studio then show one message with "Enter code",
+which opens the step in a new tab. Neither page reloads by itself: typed answers
+and unsaved edits stay, and the person tries again there. Coverage:
+`apps/forms/src/features/forms/second-step.test.tsx`.
+
 [Forms route reference](/reference/repository/routes/forms),
 [Search indexing](/platform/features/search-indexing), and
 [Forms feature details](/platform/features/forms-embedding-and-seo) provide the

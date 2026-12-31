@@ -3,6 +3,7 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { SupabaseUser } from '@tuturuuu/supabase/next/user';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { resolveTaskBoardAccess } from '@tuturuuu/tasks-api/server/board-access';
+import { partialUpdate } from '@tuturuuu/utils/partial-update';
 import {
   getPermissions,
   normalizeWorkspaceId,
@@ -34,7 +35,7 @@ export const capacityRuleSchema = z.object({
   projectIds: z.array(z.guid()).max(100).default([]),
 });
 
-export const capacityRulePatchSchema = capacityRuleSchema.partial();
+export const capacityRulePatchSchema = partialUpdate(capacityRuleSchema);
 
 export type CapacityManager = {
   boardId: string;

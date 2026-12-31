@@ -16,6 +16,7 @@ import {
   runExecuted,
   workspaceClosure,
 } from './release-relevant-ci.mjs';
+import { testEvidence } from './queue-test-proof.mjs';
 import { vitestReleaseInput } from './vitest-release-inputs.mjs';
 
 const REPOSITORY = 'tutur3u/platform';
@@ -376,14 +377,21 @@ export function requireAppReleaseCi({
   let references;
   let vitestInput;
   for (const workflow of EQUIVALENT_WORKFLOWS) {
+    const isTest = workflow === 'turbo-unit-tests.yaml';
     const recorded = (run, sha) => {
-      if (!succeeded(run)) return false;
-      const { jobs } = gh([
+      const waiting = isTest && run !== undefined && run.status !== 'completed';
+      if (!succeeded(run) && !waiting) return false;
+      const own = gh([
         'api',
         `${api}/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`,
       ]);
+      const tested = testEvidence(run, own, (path) =>
+        gh(['api', `repos/${REPOSITORY}/${path}`])
+      );
+      if (!succeeded(tested.run)) return false;
+      const { jobs } = tested.payload;
       if (!runExecuted(workflow, { jobs })) return false;
-      if (workflow === 'turbo-unit-tests.yaml') {
+      if (isTest) {
         if (
           !jobs.some(
             (job) =>
@@ -396,14 +404,17 @@ export function requireAppReleaseCi({
         }
         const current = exact(workflow, sha);
         if (
-          !succeeded(current) ||
-          current.id !== run.id ||
+          !(
+            succeeded(current) ||
+            (waiting && current?.status !== 'completed')
+          ) ||
+          current?.id !== run.id ||
           current.run_attempt !== run.run_attempt
         ) {
           return false;
         }
       }
-      evidence[workflow] = { source: sha, id: run.id };
+      evidence[workflow] = { source: sha, id: tested.run.id };
       return true;
     };
     if (recorded(exact(workflow, source), source)) continue;
@@ -412,7 +423,7 @@ export function requireAppReleaseCi({
     references ??= externalReferences(git, source, closure);
     vitestInput ??= vitestReleaseInput(git, source);
     assert.ok(
-      workflow !== 'turbo-unit-tests.yaml' || vitestInput.bounded,
+      !isTest || vitestInput.bounded,
       'Exact-source Test evidence is required when Vitest setup inputs cannot be bounded'
     );
     const candidates = equivalentCandidates(

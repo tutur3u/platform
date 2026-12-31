@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { writeNews } from './news.mjs';
+import { assertStamped, newsOf, writeNews } from './news.mjs';
 
 const root = join(import.meta.dirname, '../..');
 const APP = 'apps/desktop/app';
@@ -92,8 +92,26 @@ test('a build tells only what no earlier build has told', async (t) => {
   assert.ok(!existsSync(join(all, '5')));
 });
 
-test('a build that changed nothing to see says so', async (t) => {
+test('it stops when nothing new is written down', async (t) => {
+  const elsewhere = change('only-dev', { channels: ['dev'] });
+  const { folder, all } = aCopy(t, [change('a'), elsewhere]);
+  const changes = [change('a')];
+  put(all, 1, { 'build.json': { version: '1', number: 1, at: AT, changes } });
+  await assert.rejects(
+    writeNews(folder, all, { version: '1', number: 2, at: LATER }),
+    /Nothing new in changes\.ts/
+  );
+  assert.deepEqual(await readBuilt(folder), []);
+  assert.ok(!existsSync(join(folder, 'news-build')));
+});
+
+test('Canary says so when a build changed nothing to see', async (t) => {
   const { folder, all } = aCopy(t, [change('a')]);
+  const entries = join(folder, NEWS, 'entries.ts');
+  const text = readFileSync(entries, 'utf8');
+  const [[from, to]] = Object.values(newsOf('canary'))[0];
+  assert.ok(text.includes(from));
+  writeFileSync(entries, text.replace(from, to));
   const changes = [change('a')];
   put(all, 1, { 'build.json': { version: '1', number: 1, at: AT, changes } });
   await writeNews(folder, all, { version: '1', number: 2, at: LATER });
@@ -233,6 +251,61 @@ test('it stops where changes would be told twice or a picture is broken', async 
     'text-light-en.webp': 'only some words, and no picture at all',
   });
   await assert.rejects(writeNews(empty.folder, empty.all, next), /no WebP/);
+});
+
+test('an app on top of another channel keeps the builds of both apart', async (t) => {
+  const { folder, all } = aCopy(t, [change('c'), change('b'), change('a')]);
+  const builds = join(all, '../base');
+  mkdirSync(builds);
+  // The other channel counts on its own, so its numbers may be higher.
+  const theirs = { version: '1', number: 54, at: AT, changes: [change('a')] };
+  put(builds, 54, {
+    'build.json': { ...theirs, changes: [change('a', { picture: 'one' })] },
+    'one-light-en.webp': webp(1400, 970),
+  });
+  const base = { channel: 'canary', builds };
+  const mine = { version: '1', number: 1, at: LATER };
+  await assert.rejects(writeNews(folder, all, { ...mine, base }), /No earlier/);
+  for (const channel of ['nightly', undefined])
+    await assert.rejects(
+      writeNews(folder, all, {
+        ...mine,
+        first: true,
+        base: { channel, builds },
+      }),
+      /another channel/
+    );
+  const [own, before] = await writeNews(folder, all, {
+    ...mine,
+    first: true,
+    base,
+  });
+  assert.deepEqual(own, { ...mine, changes: [change('c'), change('b')] });
+  assert.equal(before.channel, 'canary');
+  assert.equal(before.number, 54);
+  assert.equal(
+    before.changes[0].pictures[0].file,
+    'canary-54-one-light-en.webp'
+  );
+});
+
+test('an app that does not name its own build is found out', async (t) => {
+  const { folder, all } = aCopy(t, [change('a')]);
+  const file = join(folder, NEWS, 'built.ts');
+  const next = { version: '1.0.1', number: 7, at: AT };
+  assert.throws(() => assertStamped(readFileSync(file, 'utf8'), next));
+  await writeNews(folder, all, { ...next, first: true });
+  const text = readFileSync(file, 'utf8');
+  assertStamped(text, next);
+  assertStamped(text.replace(': readonly Build[]', ''), next);
+  for (const other of [
+    { number: 8 },
+    { version: '1.0.2' },
+    { at: LATER },
+    { at: undefined },
+  ])
+    assert.throws(() => assertStamped(text, { ...next, ...other }), /not say/);
+  assert.throws(() => assertStamped(text.replace(AT, ''), next), /not say/);
 });
 
 /** What the builds 1 to 3 of Canary have told, by the same names as in the source. */

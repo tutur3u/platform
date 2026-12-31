@@ -32,7 +32,10 @@ archived board reserves the localized default name, the new board gets an
 available numbered name, such as **Tasks (2)**. The archived board stays
 archived. If an authorized workspace has no board after provisioning, Tasks
 shows **No boards found** and **Create board**. If loading or provisioning
-fails, Tasks offers a retry. The automatic board's id derives from the
+fails, Tasks offers a retry. A member without `manage_projects` starts on the
+same preferred or first active board, which every member may view, and never
+gets a board created. Without an active board they see who can give them access
+instead of **Create board**. The automatic board's id derives from the
 workspace, not the locale or name, so concurrent or retried provisioning in
 any locale opens one board and keeps the list names of the request that
 created it. The entrypoint checks for a board created by a concurrent request
@@ -476,8 +479,12 @@ Exceptions: none. Regression coverage:
 - Duplicate board writes return `409` with `code: "TASK_BOARD_NAME_EXISTS"`. Duplicate list writes return `409` with `code: "TASK_LIST_NAME_EXISTS"`.
 - Existing duplicate rows are preserved by the forward migration that renames older duplicates with a deterministic ` (duplicate <id>)` suffix before the unique indexes are created. The migration does not move or delete tasks.
 
-## Permanent Board Deletion And Initiatives
+## Board Lifecycle And Initiatives
 
+- Archiving, unarchiving, trashing and restoring a board takes its creator or
+  `manage_projects`; the routes answer `403` otherwise. Every full member can
+  still rename a board and change its settings. `can_manage_lifecycle` on board
+  responses decides whether these actions show.
 - A board is deleted permanently only from the trash, by its creator or by a
   member with `manage_projects`. The creator must still be a full member.
 - Both `DELETE .../boards/{boardId}` and `DELETE .../task-boards/{boardId}`
@@ -489,6 +496,10 @@ Exceptions: none. Regression coverage:
   list leaves out boards in the trash.
 - Every member can read initiatives. Creating, editing and deleting them, and
   linking or unlinking projects, takes `manage_projects`.
+- Every member can read cycles. Creating, editing and deleting them, and
+  planning tasks into them, takes `manage_projects`.
+- Members create and edit their own progress metrics. Making a metric the
+  workspace default takes `manage_projects`.
 
 ## Satellite Auth And API Ownership
 

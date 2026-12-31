@@ -1,4 +1,4 @@
-import { workerEnvironment } from '../desktop/verified';
+import { allowWorker, workerEnvironment } from '../desktop/verified';
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -8,7 +8,7 @@ import { type JobContext, LocalJobs } from '../local-ai/jobs';
 import { ensurePrivateDir } from '../paths';
 import { standalone } from '../standalone';
 import { LOCAL_SPEECH, type LocalSpeechStatus, SPEECH_ENGINE, SPEECH_MODELS, type SpeechModel } from './local-catalog';
-import type { SpeechReply, SpeechRequest } from './speech-worker';
+import { ASKS, OPEN, type SpeechReply, type SpeechRequest } from './speech-worker';
 
 const HOSTS = new Set(['huggingface.co', 'cas-bridge.xethub.hf.co', 'cdn-lfs.hf.co', 'cdn-lfs-us-1.hf.co', 'cdn-lfs-eu-1.hf.co', 'us.aws.cdn.hf.co', 'eu.aws.cdn.hf.co',
   'github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com']);
@@ -45,6 +45,8 @@ export interface LocalSpeechOptions {
   engine?: { artifact: Artifact; folder: string; library: string; version: string; files: Record<string, Pick<Artifact, 'bytes' | 'digest'>> };
   /** Replaces the process that runs the engine. */
   command?: (directory: string, library: string, model: string) => string[];
+  /** Asks the app to look at the process before it loads anything. */
+  allow?: (pid: number) => Promise<void>;
 }
 
 const workerCommand = (directory: string, library: string, model: string) => [
@@ -69,12 +71,15 @@ export class LocalSpeech {
   private readonly engine: NonNullable<LocalSpeechOptions['engine']>;
   private readonly bundled?: string;
   private readonly supported: boolean;
+  private readonly allow?: (pid: number) => Promise<void>;
   readonly jobs: LocalJobs;
   private worker?: Worker;
   private idle?: ReturnType<typeof setTimeout>;
   private busy = false;
   private line: Promise<void> = Promise.resolve();
   private work?: string;
+  /** The app looks at the new process. If it ended now, the app would take that for an attack. */
+  private look?: Promise<void>;
 
   constructor(home: string, private readonly options: LocalSpeechOptions = {}) {
     this.root = join(home, 'models', 'speech');
@@ -84,7 +89,9 @@ export class LocalSpeech {
     const beside = join(dirname(process.execPath), 'speech');
     this.bundled = options.bundled ?? (standalone && existsSync(join(beside, this.engine.library)) ? beside : undefined);
     // macOS refuses a downloaded library inside a signed app, so there the engine must come with it.
-    this.supported = options.supported ?? (LOCAL_SPEECH && process.platform === 'darwin' && process.arch === 'arm64' && (!standalone || this.bundled !== undefined));
+    // Inside Tuturuuu the app looks at each process, so it is on there wherever the engine came along.
+    this.allow = options.allow ?? (workerEnvironment() ? (pid) => allowWorker('speech', pid) : undefined);
+    this.supported = options.supported ?? ((LOCAL_SPEECH || (this.allow !== undefined && this.bundled !== undefined)) && process.platform === 'darwin' && process.arch === 'arm64' && (!standalone || this.bundled !== undefined));
     if (!options.paused) this.sweep();
   }
 
@@ -190,8 +197,9 @@ export class LocalSpeech {
   }
 
   private async engineIntact() {
-    // The app's signature covers a bundled engine, and signing it changed its bytes.
-    if (this.bundled) return true;
+    // In Lumen's own app its signature covers a bundled engine, and signing it changed its bytes.
+    // Tuturuuu carries the files as they were published, so there they are compared as well.
+    if (this.bundled && !this.allow) return true;
     for (const [name, file] of Object.entries(this.engine.files)) {
       if (!(await verifyArtifact(join(this.engineFolder, name), file))) return false;
     }
@@ -267,7 +275,6 @@ export class LocalSpeech {
   }
 
   private async load(model: SpeechModel, signal?: AbortSignal) {
-    if (workerEnvironment()) throw new LumenError('voice_local_missing', 409);
     if (this.worker?.model === model.id && this.worker.child.exitCode === null) return this.worker;
     await this.unload();
     if (!this.downloaded(model)) throw new LumenError('voice_local_missing', 409);
@@ -276,7 +283,7 @@ export class LocalSpeech {
     if (signal?.aborted) throw new LumenError('cancelled', 499);
     const command = (this.options.command ?? workerCommand)(this.engineFolder, this.engine.library, this.modelPath(model));
     // No keys, no settings: only what a process needs to start.
-    const child = Bun.spawn(command, {
+    const child = Bun.spawn(this.allow ? [...command, ASKS] : command, {
       cwd: this.root, stdin: 'pipe', stdout: 'pipe', stderr: 'ignore', env: { PATH: '/usr/bin:/bin', TMPDIR: process.env.TMPDIR ?? '/tmp' },
     });
     const lines = replies(child.stdout);
@@ -292,6 +299,22 @@ export class LocalSpeech {
       }
     };
     this.worker = { model: model.id, child, next };
+    if (this.allow) {
+      // It says so itself: before that it can still be the program that shuts it off from the network.
+      if (!('started' in await next(LOAD_MS))) throw new LumenError('voice_local_failed', 502);
+      // Asked about a program that is gone, the app would take it for an attack.
+      if (signal?.aborted || this.worker?.child !== child) throw new LumenError('cancelled', 499);
+      if (child.exitCode !== null || child.signalCode !== null) throw new LumenError('voice_local_failed', 502);
+      this.look = this.allow(child.pid);
+      try {
+        await this.look;
+      } finally {
+        this.look = undefined;
+      }
+      if (signal?.aborted) throw new LumenError('cancelled', 499);
+      child.stdin.write(`${OPEN}\n`);
+      await child.stdin.flush();
+    }
     if (!('ready' in await next(LOAD_MS))) throw new LumenError('voice_local_failed', 502);
     return this.worker;
   }
@@ -300,6 +323,7 @@ export class LocalSpeech {
     clearTimeout(this.idle);
     const child = this.worker?.child;
     this.worker = undefined;
+    await this.look?.catch(() => {});
     if (!child || child.exitCode !== null) return;
     child.kill('SIGKILL');
     await child.exited;

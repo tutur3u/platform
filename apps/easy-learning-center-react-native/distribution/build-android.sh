@@ -6,7 +6,8 @@
 #
 # Run both from the app folder with EASY_BUILD_DIR set to a private folder and
 # the public values listed in README.md. EASY_ANDROID_SAMPLE=true compiles the
-# offline entry with made-up data, for internal testing only. `compile` refuses
+# offline entry with made-up data, and EASY_STAFF_SAMPLE=true the connected app
+# that can also show it. Both are for internal testing only. `compile` refuses
 # credentials, so no package's build code ever runs next to them. `sign` runs no
 # package code and must run in its own job, only on a GitHub-hosted runner. It
 # takes:
@@ -23,17 +24,16 @@ out="${EASY_BUILD_DIR:?a private folder outside the repository}/android-$flavor-
 unsigned="$out/unsigned.aab"
 
 compile() {
+  local kind
   refuse_credentials
   [ ! -e "$out" ] || fail "$out exists; use a new build number"
-  case "${EASY_ANDROID_SAMPLE:-false}" in
-    # Gradle resolves ENTRY_FILE against the app folder.
-    true) export ENTRY_FILE=internal.tsx ;;
-    false) unset ENTRY_FILE ;;
-    *) fail "EASY_ANDROID_SAMPLE must be true or false" ;;
-  esac
+  kind="$(app_kind "${EASY_ANDROID_SAMPLE:-false}")"
+  # Gradle resolves this against the app folder.
+  ENTRY_FILE="$(entry_of "$kind")"
+  export ENTRY_FILE
   mkdir -p "$out"
   # app.config.ts leaves every server out of the sample app.
-  export EASY_SAMPLE="${EASY_ANDROID_SAMPLE:-false}"
+  export EASY_SAMPLE="${EASY_ANDROID_SAMPLE:-false}" EASY_STAFF_SAMPLE="${EASY_STAFF_SAMPLE:-false}"
   export APP_VARIANT="$flavor" EASY_BUILD_NUMBER="$number" CI=1
   bun x --no-install expo prebuild --clean --platform android --no-install
   (cd android && ./gradlew --no-daemon :app:bundleRelease)
@@ -45,7 +45,7 @@ work=""
 cleanup() { [ -z "$work" ] || rm -rf "$work"; }
 
 sign() {
-  local entries sample=false key="${EASY_ANDROID_UPLOAD_KEY:-}"
+  local entries kind key="${EASY_ANDROID_UPLOAD_KEY:-}"
   # No program started below inherits the key.
   unset EASY_ANDROID_UPLOAD_KEY
   only_github_hosted
@@ -59,11 +59,11 @@ sign() {
   work="$(mktemp -d)"
   trap cleanup EXIT
   unzip -p "$unsigned" base/assets/app.config > "$work/app.config"
-  # The bundle itself says which app it is; verify-aab.sh compares that with
-  # what was asked for.
-  unzip -p "$unsigned" base/assets/index.android.bundle > "$work/bundle" 2> /dev/null || true
-  if LC_ALL=C grep -aqF EASY_OFFLINE_FAMILY_V1 "$work/bundle"; then sample=true; fi
-  node distribution/check-embedded-config.js "$work/app.config" "$flavor" "$number" "$sample" "$work/bundle"
+  # Never signs another app than the one that was asked for.
+  kind="$(app_kind "${EASY_ANDROID_SAMPLE:-false}")"
+  bash distribution/check-android-entry.sh "$unsigned" "$kind" > /dev/null
+  unzip -p "$unsigned" base/assets/index.android.bundle > "$work/bundle"
+  node distribution/check-embedded-config.js "$work/app.config" "$flavor" "$number" "$kind" "$work/bundle"
 
   printf '%s\n' "$key" > "$work/key.pem"
   printf '%s\n' "$EASY_ANDROID_UPLOAD_CERTIFICATE" > "$work/certificate.pem"

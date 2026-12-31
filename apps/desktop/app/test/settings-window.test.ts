@@ -152,7 +152,13 @@ test('Settings opens the current app page without replacing the app', async (t) 
     ['calendar', 'calendar'],
     ['lumen', 'chat-display'],
   ] as const) {
-    const { app, marked, press, shown, settings } = await withSettings(t, null);
+    const { app, marked, pages, press, shown, settings } = await withSettings(
+      t,
+      null
+    );
+    // Tasks has a page of its own, which names the app in the bar.
+    if (item === 'tasks')
+      Object.assign(pages, { has: (one: string) => one === item, item });
     press(item);
     await tick();
     assert.equal(marked().active, item);

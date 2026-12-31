@@ -14,4 +14,4 @@
  * - What counts as the same entry in an import never changes, because the IDs
  *   of copies come from it.
  */
-export const FORMATS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+export const FORMATS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];

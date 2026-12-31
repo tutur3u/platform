@@ -11,7 +11,7 @@ export type LinkState = 'off' | 'on' | 'unknown';
 /** What LM Studio's own command says about the link of the server at this port. */
 export type AskLink = (port: string, signal: AbortSignal) => Promise<LinkState>;
 
-export interface BeforeSending { last?: () => void; /** Asked instead where the project needs no proof. */ unproven?: () => void; refused?: (error: unknown) => unknown }
+export interface BeforeSending { /** Nobody asked for this now. */ unasked?: boolean; last?: () => void; /** Asked instead where the project needs no proof. */ unproven?: () => void; refused?: (error: unknown) => unknown }
 
 const ASK_MS = 10_000;
 const LINK_MS = 5_000;
@@ -52,19 +52,20 @@ export function readLink(text: string): LinkState {
  * A project that stays on this computer sends a person's words to a program at a local address only with proof, asked for
  * right before each request, that the model runs here: Ollama has to know the model and name no other computer, and LM Studio
  * has to say that its link is off. No clear answer is no proof. A tunnel, or a program that only pretends to be one of the
- * two, cannot be told apart.
+ * two, cannot be told apart. With `provesOwnWork`, as in the desktop app, what nobody asked for goes to LM Studio only with
+ * this proof in every project: a link can be turned on at any time, and no yes covers the computers behind it.
  */
 export class RunsHere {
   private readonly shown = new Map<string, { until: number; state: Promise<LinkState> }>();
 
-  constructor(private readonly staysHere: () => boolean, private readonly askLink?: AskLink, private readonly fetcher?: Fetch, private readonly proxied = throughProxy) {}
+  constructor(private readonly staysHere: () => boolean, private readonly askLink?: AskLink, private readonly fetcher?: Fetch, private readonly proxied = throughProxy, private readonly provesOwnWork = false) {}
 
   /** Projects that may use the cloud go on without it. */
-  get needed() { return isOffline() || this.staysHere(); }
+  needed(provider: string, unasked = false) { return isOffline() || this.staysHere() || (this.provesOwnWork && unasked && provider === 'lmstudio'); }
 
   /** Throws without proof. `at` is the address of the server without the path of a question. */
   async prove(provider: string, at: string, model: string, signal: AbortSignal) {
-    if (!isLoopbackBaseURL(at)) throw isOffline() ? offlineOn() : new LumenError('project_stays_here', 409);
+    if (!isLoopbackBaseURL(at)) throw isOffline() ? offlineOn() : new LumenError(this.staysHere() ? 'project_stays_here' : 'local_link_unknown', 409);
     if (this.proxied()) throw new LumenError('local_proxy', 409);
     if (provider === 'ollama') await this.ollama(at, model, signal);
     else if (provider === 'lmstudio') await this.studio(at, signal);
@@ -76,13 +77,13 @@ export class RunsHere {
    * A `fetch` for questions to one model. `last` is asked after the proof, which takes a while, and throws once the question
    * is not to be sent. `refused` can put a refusal in other words, for a try that comes after one that went out.
    */
-  through(provider: string, model: string, base: Fetch = fetch, { last, unproven, refused = (error) => error }: BeforeSending = {}): Fetch {
+  through(provider: string, model: string, base: Fetch = fetch, { unasked, last, unproven, refused = (error) => error }: BeforeSending = {}): Fetch {
     const held = (failed: unknown) => {
       const error = refused(failed);
       return error instanceof LumenError ? new NotSent(error.code, error.status) : error;
     };
     return async (input, init) => {
-      if (!this.needed) {
+      if (!this.needed(provider, unasked)) {
         try { unproven?.(); } catch (error) { throw held(error); }
         return base(input, init);
       }
@@ -102,14 +103,17 @@ export class RunsHere {
   }
 
   /** For a page: whether another computer can do LM Studio's work now. */
-  async linked(baseURL: string) {
-    if (!isLoopbackBaseURL(baseURL)) return false;
+  async linked(baseURL: string) { return await this.shownLink(baseURL) === 'on'; }
+
+  /** For a page: what LM Studio said about its link a moment ago. No request goes by it. */
+  async shownLink(baseURL: string): Promise<LinkState> {
+    if (!isLoopbackBaseURL(baseURL)) return 'unknown';
     const { port } = new URL(baseURL);
     const known = this.shown.get(port);
-    if (known && known.until > Date.now()) return await known.state === 'on';
+    if (known && known.until > Date.now()) return known.state;
     const state = this.link(baseURL, AbortSignal.timeout(LINK_MS)).catch((): LinkState => 'unknown');
     this.shown.set(port, { until: Date.now() + SHOWN_MS, state });
-    return await state === 'on';
+    return state;
   }
 
   private async ollama(at: string, model: string, signal: AbortSignal) {

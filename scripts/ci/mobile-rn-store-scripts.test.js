@@ -78,6 +78,7 @@ test('a store build carries the reviewed identity, version and servers', () => {
     checkConfig({ ...config, extra: { ...embedded, ...extra } }, expected);
   for (const [name, url] of Object.entries({
     tasksBaseUrl: 'https://tasks.tuturuuu.com',
+    financeBaseUrl: 'https://finance.tuturuuu.com',
     calendarBaseUrl: 'https://calendar.tuturuuu.com',
   })) {
     optional({ [name]: url });

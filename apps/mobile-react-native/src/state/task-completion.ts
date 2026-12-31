@@ -1,11 +1,11 @@
 import type { MyTask } from '../data/account-api';
 import { TaskError, type TaskService } from '../data/task-api';
-import { isOpenList } from './task-form-controller';
+import { completionList, isOpenList } from './task-form-controller';
 
 /**
- * Marks a task done or not done the way `apps/mobile` does. Done moves it to
- * the board's first done list; on a board without one, it counts as done for
- * this person only. Not done undoes either of them.
+ * Marks a task done or not done. Done moves it to the board's list for done
+ * tasks; on a board without one, it counts as done for this person only. Not
+ * done undoes either of them.
  */
 export class TaskCompletion {
   /** The list each task was in before this app marked it done. */
@@ -44,7 +44,7 @@ export class TaskCompletion {
       this.movedFrom.delete(task.id);
       return;
     }
-    const done = lists.find(({ status }) => status === 'done');
+    const done = completionList(lists);
     if (!done) {
       await this.service.setPersonallyCompleted(task.id, true, signal);
       return;

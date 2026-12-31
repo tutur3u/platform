@@ -16,6 +16,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { showRequestError } from '@/features/forms/request-error';
 
 export function FormCardActions({
   formId,
@@ -47,10 +48,15 @@ export function FormCardActions({
       );
       const payload = (await response.json()) as {
         id?: string;
+        code?: string;
         error?: string;
       };
       if (!response.ok || !payload.id) {
-        toast.error(payload.error ?? t('toast.failed_to_save_form'));
+        showRequestError(
+          t,
+          { code: payload.code, message: payload.error },
+          t('toast.failed_to_save_form')
+        );
         return;
       }
       toast.success(t('toast.form_duplicated'));
@@ -74,9 +80,16 @@ export function FormCardActions({
           body: JSON.stringify({ archived: !isArchived }),
         }
       );
-      const payload = (await response.json()) as { error?: string };
+      const payload = (await response.json()) as {
+        code?: string;
+        error?: string;
+      };
       if (!response.ok) {
-        toast.error(payload.error ?? t('toast.failed_to_save_form'));
+        showRequestError(
+          t,
+          { code: payload.code, message: payload.error },
+          t('toast.failed_to_save_form')
+        );
         return;
       }
 
@@ -99,9 +112,16 @@ export function FormCardActions({
         `/api/v1/workspaces/${workspaceSlug}/forms/${formId}`,
         { method: 'DELETE' }
       );
-      const payload = (await response.json()) as { error?: string };
+      const payload = (await response.json()) as {
+        code?: string;
+        error?: string;
+      };
       if (!response.ok) {
-        toast.error(payload.error ?? t('toast.failed_to_save_form'));
+        showRequestError(
+          t,
+          { code: payload.code, message: payload.error },
+          t('toast.failed_to_save_form')
+        );
         return;
       }
 

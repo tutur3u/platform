@@ -7,6 +7,7 @@ import {
   ListRow,
   matchesSearchQuery,
   normalizeSearchText,
+  PictureHosts,
   ScreenStateGate,
   Sheet,
   Switch,
@@ -22,13 +23,15 @@ async function wrap(node: React.ReactElement) {
 describe('Avatar', () => {
   test('falls back to initials when remote image fails to load and resets on uri change', async () => {
     const { rerender } = await wrap(
-      <Avatar
-        testID="test-avatar"
-        name="Tuturuuu Mobile Engineering"
-        uri="https://example.test/broken.png"
-        style={{ marginRight: 8 }}
-        imageStyle={{ opacity: 0.9 }}
-      />
+      <PictureHosts value={['example.test']}>
+        <Avatar
+          testID="test-avatar"
+          name="Tuturuuu Mobile Engineering"
+          uri="https://example.test/broken.png"
+          style={{ marginRight: 8 }}
+          imageStyle={{ opacity: 0.9 }}
+        />
+      </PictureHosts>
     );
 
     const img = screen.getByTestId('test-avatar-image');
@@ -37,14 +40,53 @@ describe('Avatar', () => {
 
     await rerender(
       <ThemeProvider reducedMotion>
-        <Avatar
-          testID="test-avatar"
-          name="Tuturuuu Mobile Engineering"
-          uri="https://example.test/fixed.png"
-        />
+        <PictureHosts value={['example.test']}>
+          <Avatar
+            testID="test-avatar"
+            name="Tuturuuu Mobile Engineering"
+            uri="https://example.test/fixed.png"
+          />
+        </PictureHosts>
       </ThemeProvider>
     );
     expect(screen.getByTestId('test-avatar-image')).toBeOnTheScreen();
+  });
+
+  test.each([
+    ['https://pictures.test/a.png', true],
+    [' HTTPS://Pictures.test/a.png?v=1 ', true],
+    ['http://pictures.test/a.png', false],
+    ['https://other.test/a.png', false],
+    ['https://a.pictures.test/a.png', false],
+    ['https://pictures.test.other.test/a.png', false],
+    ['https://pictures.test@other.test/a.png', false],
+    ['https://other.test\\@pictures.test/a.png', false],
+    ['https://pictures.test:8443/a.png', false],
+    ['//pictures.test/a.png', false],
+    ['file:///a.png', false],
+    ['data:image/png;base64,AAAA', false],
+    ['', false],
+  ])(
+    'shows initials instead of a picture from elsewhere: %s',
+    async (uri, shown) => {
+      await wrap(
+        <PictureHosts value={['pictures.test']}>
+          <Avatar testID="picture" name="Mai Anh" uri={uri} />
+        </PictureHosts>
+      );
+      expect(screen.queryAllByTestId('picture-image')).toHaveLength(
+        shown ? 1 : 0
+      );
+      expect(screen.queryAllByText('MA')).toHaveLength(shown ? 0 : 1);
+    }
+  );
+
+  test('loads no picture without a host', async () => {
+    await wrap(
+      <Avatar testID="picture" name="Mai Anh" uri="https://a.test/a.png" />
+    );
+    expect(screen.queryByTestId('picture-image')).toBeNull();
+    expect(screen.getByText('MA')).toBeOnTheScreen();
   });
 
   test('picks first two words and preserves combining marks and astral code points', () => {
