@@ -13080,6 +13080,7 @@
     "last_member_billing_open": "This workspace still has open billing, so the last member cannot leave yet. Please contact support@tuturuuu.com.",
     "last_member_open_billing": "Open Billing",
     "last_member_plan_active": "This workspace still has a paid plan or a paid domain. End it in Billing before the last member leaves.",
+    "removal_unconfirmed": "We couldn’t confirm the removal. Reload the list to see whether this person is still a member, then try again.",
     "leave": "Leave",
     "manage-billing": "Manage Billing",
     "member": "Member",

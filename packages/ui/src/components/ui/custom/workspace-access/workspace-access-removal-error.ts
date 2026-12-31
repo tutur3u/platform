@@ -21,6 +21,8 @@ export interface WorkspaceAccessRemovalErrorText {
   /** Only where a member can be removed; access levels never refuse with these. */
   billingOpen?: string;
   planActive?: string;
+  /** For a removal whose outcome the server didn't confirm. */
+  unconfirmed?: string;
 }
 
 /**
@@ -38,6 +40,18 @@ export function getWorkspaceAccessRemovalToastOptions(
   return typeof url === 'string'
     ? { action: { label, onClick: () => window.location.assign(url) } }
     : undefined;
+}
+
+/**
+ * Whether the request failed without an answer about the removal: the network
+ * broke, or a server between the page and the route answered with 5xx.
+ */
+function isUnconfirmed(error: unknown) {
+  if (typeof error !== 'object' || error === null) return false;
+  if ('status' in error && typeof error.status === 'number') {
+    return error.status >= 500 && errorCode(error) === null;
+  }
+  return error instanceof TypeError;
 }
 
 function errorCode(error: unknown) {
@@ -73,6 +87,7 @@ export function describeWorkspaceAccessRemovalError(
 ) {
   return (
     getWorkspaceAccessRemovalRefusalMessage(error, text) ??
+    (text.unconfirmed && isUnconfirmed(error) ? text.unconfirmed : null) ??
     (error instanceof Error ? error.message : text.fallback)
   );
 }

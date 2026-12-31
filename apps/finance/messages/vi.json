@@ -13691,6 +13691,7 @@
     "last_member_billing_open": "Không gian làm việc này còn khoản thanh toán chưa xử lý xong nên thành viên cuối cùng chưa thể rời đi. Vui lòng liên hệ support@tuturuuu.com.",
     "last_member_open_billing": "Mở phần Thanh toán",
     "last_member_plan_active": "Không gian làm việc này vẫn còn gói trả phí hoặc tên miền trả phí. Hãy kết thúc trong phần Thanh toán trước khi thành viên cuối cùng rời đi.",
+    "removal_unconfirmed": "Chưa xác nhận được việc xóa. Hãy tải lại danh sách để xem người này còn là thành viên không, rồi thử lại.",
     "leave": "Rời khỏi",
     "manage-billing": "Quản lý thanh toán",
     "member": "Thành viên",

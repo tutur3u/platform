@@ -75,6 +75,23 @@ describe('describeWorkspaceAccessRemovalError', () => {
     );
   });
 
+  it('says when nobody confirmed the removal', () => {
+    const unconfirmed = 't:ws-members.removal_unconfirmed';
+    const describe = (error: unknown) =>
+      describeWorkspaceAccessRemovalError(error, { ...text, unconfirmed });
+
+    expect(describe(new TypeError('Failed to fetch'))).toBe(unconfirmed);
+    expect(
+      describe(new InternalApiError('Internal API request failed: 502', 502))
+    ).toBe(unconfirmed);
+    // An answer with a code or a refusal says more than that.
+    expect(
+      describe(new InternalApiError('Billing is unavailable', 503, 'BILLING'))
+    ).toBe('Billing is unavailable');
+    expect(describe(new InternalApiError('Forbidden', 403))).toBe('Forbidden');
+    expect(describe(new Error('Broken'))).toBe('Broken');
+  });
+
   it('falls back to the existing failure text for anything else', () => {
     expect(
       describeWorkspaceAccessRemovalError(

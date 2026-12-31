@@ -239,6 +239,7 @@ export function WorkspaceAccessPage({
       toast.error(
         describeWorkspaceAccessRemovalError(error, {
           ...removalErrorText,
+          unconfirmed: t('ws-members.removal_unconfirmed'),
           lastManager: isLeaving
             ? t('ws-members.last_manager_leave_refused')
             : removalErrorText.lastManager,

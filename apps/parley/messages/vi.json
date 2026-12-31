@@ -11157,6 +11157,7 @@
     "last_member_billing_open": "Không gian làm việc này còn khoản thanh toán chưa xử lý xong nên thành viên cuối cùng chưa thể rời đi. Vui lòng liên hệ support@tuturuuu.com.",
     "last_member_open_billing": "Mở phần Thanh toán",
     "last_member_plan_active": "Không gian làm việc này vẫn còn gói trả phí hoặc tên miền trả phí. Hãy kết thúc trong phần Thanh toán trước khi thành viên cuối cùng rời đi.",
+    "removal_unconfirmed": "Chưa xác nhận được việc xóa. Hãy tải lại danh sách để xem người này còn là thành viên không, rồi thử lại.",
     "no_roles_found": "Không tìm thấy vai trò",
     "pos_operator_admin_migration_note": "Quyền Quản trị viên mặc định cho mọi thành viên sẽ được thay bằng vai trò quản trị được giữ lại rõ ràng trước khi tạo lời mời. Thành viên hiện tại vẫn giữ quyền; thành viên tương lai không tự động nhận quyền Quản trị viên.",
     "pos_operator_confirmation": "Tôi hiểu việc chuyển đổi quyền này và muốn mời những người này làm nhân viên POS có quyền hạn chế.",
