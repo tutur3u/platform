@@ -15,18 +15,32 @@ import {
   readRelease,
 } from '../../apps/desktop/app/src/main/update-notice.ts';
 import { APP } from './desktop.mjs';
-import { readPrevious } from './desktop.rollback.mjs';
+import { PREVIOUS, readPrevious } from './desktop.rollback.mjs';
 import { sha256 } from './upload.mjs';
 
 const latest = 'current/latest.json';
 const feed = 'native/releases.json';
 const legacy = 'current/releases.json';
-const previous = Buffer.from('{"version":"1.0.0"}'.padEnd(435) + '\n');
-const previousTag = '"f8a58b42c43f27f0cda675a585335a2b"';
-const pin = '26866241ff74e2985228cea510c5b40947f2d4bac95a6cddcfde6e01267c3f17';
+const invent = (text, size) => Buffer.from(text.padEnd(size - 1) + '\n');
+const previous = invent('{"version":"1.1.0"}', 436);
+const previousFeed = invent(
+  JSON.stringify(
+    updateFeed('1.1.0', '2026-12-28T05:00:00.000Z', {
+      sha256: '0'.repeat(64),
+      size: 7,
+    })
+  ),
+  440
+);
+const previousTag = PREVIOUS.latest.etag;
+const feedTag = PREVIOUS.feed.etag;
+const pins = [
+  [PREVIOUS.latest.sha256, sha256(previous)],
+  [PREVIOUS.feed.sha256, sha256(previousFeed)],
+];
 
-// Isolate the invented preimage in a second module graph. The live CLI has
-// no pin override. Exercise its real pin separately below.
+// Isolate the invented preimages in a second module graph. The live CLI has
+// no pin override. Exercise its real pins separately below.
 async function syntheticPublisher() {
   const upload = new URL('./desktop.stable.mjs?fixture', import.meta.url);
   const helper = new URL('./desktop.rollback.mjs?fixture', import.meta.url);
@@ -47,9 +61,12 @@ async function syntheticPublisher() {
     load(url, context, next) {
       const result = next(url, context);
       if (url !== helper.href) return result;
-      const source = Buffer.from(result.source).toString();
-      assert.ok(source.includes(pin));
-      return { ...result, source: source.replace(pin, sha256(previous)) };
+      let source = Buffer.from(result.source).toString();
+      for (const [pin, invented] of pins) {
+        assert.ok(source.includes(pin));
+        source = source.replace(pin, invented);
+      }
+      return { ...result, source };
     },
   });
   try {
@@ -70,7 +87,10 @@ const {
 } = await syntheticPublisher();
 
 function bucket() {
-  const objects = new Map([[latest, { bytes: previous, etag: previousTag }]]);
+  const objects = new Map([
+    [latest, { bytes: previous, etag: previousTag }],
+    [feed, { bytes: previousFeed, etag: feedTag }],
+  ]);
   const changes = [];
   const call = async (method, key, headers, body) => {
     assert.notEqual(key, 'latest/releases.json');
@@ -80,7 +100,7 @@ function bucket() {
         ? new Response(old.bytes, { headers: { etag: old.etag } })
         : new Response(null, { status: 404 });
     assert.notEqual(key, legacy);
-    if (key === latest || (key === feed && headers['if-match'])) {
+    if (key === latest || key === feed) {
       assert.ok(headers['if-match']);
       if (headers['if-match'] !== old?.etag)
         return new Response(null, { status: 412 });
@@ -92,14 +112,16 @@ function bucket() {
     assert.equal(method, 'PUT');
     const etag = body.equals(previous)
       ? previousTag
-      : `"${sha256(body).slice(0, 32)}"`;
+      : body.equals(previousFeed)
+        ? feedTag
+        : `"${sha256(body).slice(0, 32)}"`;
     objects.set(key, { bytes: Buffer.from(body), etag });
     return new Response(null, { headers: { etag } });
   };
   return { objects, changes, call };
 }
 
-async function setup(t, version = '1.1.0', build = '10100') {
+async function setup(t, version = '1.1.1', build = '10101') {
   const root = await mkdtemp(join(tmpdir(), 'desktop-rollback-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const folder = join(root, 'release');
@@ -128,15 +150,20 @@ async function setup(t, version = '1.1.0', build = '10100') {
   return { ...store, run, plan, receipt: `${folder}.rollback` };
 }
 
-test('the real previous marker pin rejects the invented 436 bytes', async () => {
-  assert.equal(previous.length, 436);
-  await assert.rejects(readPrevious(bucket().call), /unexpected previous/iu);
+test('the real pins of 1.1.0 reject invented bytes of the same size', async () => {
+  assert.equal(previous.length, PREVIOUS.latest.size);
+  assert.equal(previousFeed.length, PREVIOUS.feed.size);
+  for (const name of ['latest', 'feed'])
+    await assert.rejects(
+      readPrevious(bucket().call, name),
+      /unexpected previous/iu
+    );
 });
 
 test('private checks and altered plans cannot enter any step', async (t) => {
   for (const [version, build] of [
-    ['1.1.99', '10100'],
-    ['1.1.0', '10199'],
+    ['1.1.99', '10101'],
+    ['1.1.1', '10199'],
   ]) {
     const { plan } = await setup(t, version, build);
     await assert.rejects(plan(), /private check/u);
@@ -157,6 +184,10 @@ test('publish and restore exact bytes across separate plans', async (t) => {
   await run('files');
   const fixed = (await plan()).items.map((item) => item.key);
   assert.deepEqual(await readFile(join(receipt, 'previous.json')), previous);
+  assert.deepEqual(
+    await readFile(join(receipt, 'previous-feed.json')),
+    previousFeed
+  );
   await assert.rejects(run('latest'), /must name this version/u);
   await run('feed');
   await run('feed');
@@ -166,10 +197,17 @@ test('publish and restore exact bytes across separate plans', async (t) => {
     JSON.parse(objects.get(latest).bytes),
     (await plan()).latest
   );
+  // Version 1.1.0 finds the release in the list, and the release finds nothing.
+  const offered = readRelease(objects.get(feed).bytes.toString());
+  assert.equal(offered.version, '1.1.1');
+  assert.equal(isNewer(offered.version, '1.1.0'), true);
+  assert.equal(isNewer(offered.version, '1.1.1'), false);
   await run('rollback');
+  assert.deepEqual(objects.get(feed).bytes, previousFeed);
   const list = readRelease(objects.get(feed).bytes.toString());
   assert.equal(list.version, '1.1.0');
-  assert.equal(isNewer(list.version, '1.1.0'), false);
+  for (const version of ['1.1.0', '1.1.1'])
+    assert.equal(isNewer(list.version, version), false);
   assert.deepEqual(await run('rollback'), []);
   assert.deepEqual(changes, [
     ...fixed.map((key) => ['PUT', key]),
@@ -184,7 +222,7 @@ test('publish and restore exact bytes across separate plans', async (t) => {
   await assert.rejects(run('files'), /Rollback has started/u);
 });
 
-test('legacy presence and previous marker drift stop writes', async (t) => {
+test('legacy presence and drift of either previous file stop writes', async (t) => {
   for (const change of [
     (objects) => objects.set(legacy, objects.get(latest)),
     (objects) => objects.delete(latest),
@@ -193,6 +231,13 @@ test('legacy presence and previous marker drift stop writes', async (t) => {
     },
     (objects) => {
       objects.get(latest).bytes = Buffer.alloc(436);
+    },
+    (objects) => objects.delete(feed),
+    (objects) => {
+      objects.get(feed).etag = '"different"';
+    },
+    (objects) => {
+      objects.get(feed).bytes = Buffer.alloc(440);
     },
   ]) {
     const { objects, changes, run } = await setup(t);
@@ -243,7 +288,7 @@ test('failed readback of either successful PUT leaves enough to roll back', asyn
     );
     await run('rollback');
     assert.deepEqual(objects.get(latest).bytes, previous);
-    assert.equal(JSON.parse(objects.get(feed).bytes).currentRelease, '1.1.0');
+    assert.deepEqual(objects.get(feed).bytes, previousFeed);
   }
 });
 
@@ -262,7 +307,7 @@ test('changed ETag or bytes on either pointer prevent rollback writes', async (t
   }
 });
 
-test('conditional restore and feed reset fail closed on races', async (t) => {
+test('both conditional restores fail closed on races', async (t) => {
   for (const key of [latest, feed]) {
     const { run, call, objects, changes } = await setup(t);
     await run('files');
@@ -279,7 +324,7 @@ test('conditional restore and feed reset fail closed on races', async (t) => {
   }
 });
 
-test('a failed feed reset resumes without rewriting the restored marker', async (t) => {
+test('a failed list restore resumes without rewriting the restored marker', async (t) => {
   const { run, call, objects, changes } = await setup(t);
   await run('files');
   await run('feed');
@@ -293,7 +338,7 @@ test('a failed feed reset resumes without rewriting the restored marker', async 
   assert.ok(objects.has(feed));
   await run('rollback');
   assert.equal(changes.length, 6);
-  assert.equal(JSON.parse(objects.get(feed).bytes).currentRelease, '1.1.0');
+  assert.deepEqual(objects.get(feed).bytes, previousFeed);
 });
 
 test('partial immutable upload can resume without replacing the first file', async (t) => {
@@ -358,7 +403,7 @@ test('corrupt backup or a legacy feed blocks restoration', async (t) => {
   assert.equal(changes.length, 4);
 });
 
-test('a fresh decision may count only unchanged fixed files and no native pointer', async (t) => {
+test('a fresh decision may count only unchanged fixed files and the list of 1.1.0', async (t) => {
   const { objects, changes, plan, call, run } = await setup(t);
   const selected = await plan();
   const [image, zip] = selected.items;
@@ -398,7 +443,7 @@ test('an independent restore consumes the saved record and compares the public l
     {
       worker,
       keys: await inventory(selected, call),
-      previous_version: '1.0.0',
+      previous_version: '1.1.0',
     },
     '123',
     publicRead
@@ -424,16 +469,25 @@ test('an independent restore consumes the saved record and compares the public l
     publicRead
   );
   assert.deepEqual(objects.get(latest).bytes, previous);
-  await assert.rejects(
-    verifyRestored(selected, true, call, () => new Response('wrong'))
-  );
+  assert.deepEqual(objects.get(feed).bytes, previousFeed);
+  await verifyRestored(call, publicRead);
+  // The website may still give out the release, or nothing.
+  for (const answer of ['wrong', null])
+    await assert.rejects(verifyRestored(call, () => new Response(answer)));
+  objects.set(feed, { bytes: selected.feed, etag: feedTag });
+  await assert.rejects(verifyRestored(call, publicRead));
   objects.delete(feed);
-  await assert.rejects(verifyRestored(selected, true, call, publicRead));
-  await verifyRestored(
-    selected,
-    false,
-    call,
-    () => new Response(null, { status: 404 })
-  );
-  await assert.rejects(verifyRestored(selected, false, call, publicRead));
+  await assert.rejects(verifyRestored(call, publicRead));
+});
+
+test('a list that somebody else put back is never replaced again', async (t) => {
+  const { run, objects, changes } = await setup(t);
+  await run('files');
+  await run('feed');
+  objects.set(feed, { bytes: previousFeed, etag: feedTag });
+  for (const name of ['feed', 'latest'])
+    await assert.rejects(run(name), /ownership/u);
+  // The way back has nothing left to do then.
+  assert.deepEqual(await run('rollback'), []);
+  assert.equal(changes.length, 3);
 });

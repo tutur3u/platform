@@ -34,6 +34,7 @@ import { LaterFile } from './later-file.ts';
 import { updateItems } from './menu.ts';
 import { createNotice } from './notice.ts';
 import { createNoticeView } from './notice-view.ts';
+import { offerPlace } from './place.ts';
 import { createPublicUpdates } from './public.ts';
 
 const SETTLE_MS = 30_000;
@@ -109,6 +110,9 @@ export function startUpdates(host: Host): Updates {
   refresh();
   setInterval(refresh, UPDATE_INTERVAL_MS);
   startPublic(host, control);
+  void offerPlace(() => host.window()?.window).catch(() =>
+    console.warn('[place] Nobody could be asked')
+  );
   return {
     control,
     items() {

@@ -12,6 +12,7 @@ import {
   classifyCalendarSyncHealth,
   type SyncDashboardRecord,
 } from '@/lib/calendar/sync-health';
+import { isCalendarImportSwitchedOff } from '@/lib/calendar/sync-preferences';
 import {
   nameFailures,
   readConnections,
@@ -113,33 +114,47 @@ export async function GET(
     // history of this workspace, and of each connection what this person may
     // see.
     const admin = createAdminClient({ noCookie: true });
-    const [accountsResult, connectionsResult, dashboardResult] =
-      await Promise.all([
-        readStatusSection<OwnedAccount>(() =>
-          supabase
-            .from('calendar_auth_tokens')
-            .select(
-              'id, provider, account_email, account_name, expires_at, is_active'
-            )
-            .eq('ws_id', wsId)
-            .eq('user_id', user.id)
-            .order('created_at', { ascending: true })
-        ),
-        readStatusSection<ConnectionsRead>(async () => ({
-          data: [await readConnections(await admin, { userId: user.id, wsId })],
-          error: null,
-        })),
-        readStatusSection<DashboardRow>(async () =>
-          (await admin)
-            .from('calendar_sync_dashboard')
-            .select(
-              'status, start_time, end_time, error_message, error_type, error_stack_trace, cooldown_remaining_seconds'
-            )
-            .eq('ws_id', wsId)
-            .order('start_time', { ascending: false })
-            .limit(10)
-        ),
-      ]);
+    const [
+      accountsResult,
+      connectionsResult,
+      dashboardResult,
+      importOffResult,
+    ] = await Promise.all([
+      readStatusSection<OwnedAccount>(() =>
+        supabase
+          .from('calendar_auth_tokens')
+          .select(
+            'id, provider, account_email, account_name, expires_at, is_active'
+          )
+          .eq('ws_id', wsId)
+          .eq('user_id', user.id)
+          .order('created_at', { ascending: true })
+      ),
+      readStatusSection<ConnectionsRead>(async () => ({
+        data: [await readConnections(await admin, { userId: user.id, wsId })],
+        error: null,
+      })),
+      readStatusSection<DashboardRow>(async () =>
+        (await admin)
+          .from('calendar_sync_dashboard')
+          .select(
+            'status, source, start_time, end_time, error_message, error_type, error_stack_trace, cooldown_remaining_seconds'
+          )
+          .eq('ws_id', wsId)
+          .order('start_time', { ascending: false })
+          .limit(10)
+      ),
+      readStatusSection<boolean>(async () => ({
+        data: [
+          await isCalendarImportSwitchedOff({
+            sbAdmin: await admin,
+            userId: user.id,
+            wsId,
+          }),
+        ],
+        error: null,
+      })),
+    ]);
 
     const failedReads = [
       { source: 'accounts', error: accountsResult.error },
@@ -165,6 +180,11 @@ export async function GET(
         { error: 'Failed to load sync status' },
         { status: 500 }
       );
+    }
+
+    // The setting only softens a warning, so without it the warning stays.
+    if (importOffResult.error) {
+      console.error('Calendar import setting could not be read');
     }
 
     const unavailable = failedReads.map(({ source }) => source);
@@ -200,6 +220,7 @@ export async function GET(
         provider: account.provider as 'google' | 'microsoft',
         expires_at: account.expires_at,
       })),
+      importSwitchedOff: importOffResult.data?.[0] === true,
       recentRuns,
     });
 
@@ -234,7 +255,7 @@ export async function GET(
       accounts,
       connections: visible.map(showSyncedConnection),
       recentRuns: recentRuns.map(
-        ({ error_stack_trace: _, error_message, ...run }) => ({
+        ({ error_stack_trace: _, source: _source, error_message, ...run }) => ({
           ...run,
           error_message: error_message
             ? sanitizeSyncErrorMessage(error_message)

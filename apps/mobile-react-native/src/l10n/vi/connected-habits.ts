@@ -40,6 +40,8 @@ export const viConnectedHabits = {
   habitChangedElsewhere: 'Thói quen này đã được thay đổi ở nơi khác.',
   habitChangedBody:
     'Có người đã thay đổi thói quen này sau khi bạn mở. Chưa có gì được lưu. Nếu dùng bản của bạn, chỉ những phần bạn đã sửa được thay thế. Họ đã đổi:',
+  habitsEditForEveryone:
+    'Thay đổi áp dụng cho mọi người trong không gian làm việc này.',
   habitsMetricLocked: 'Đã có lượt nhập dùng chỉ số này nên không thể đổi.',
   habitsUnitChangeExistingEntries:
     'Các số đã ghi được giữ nguyên và sẽ hiển thị với đơn vị mới.',

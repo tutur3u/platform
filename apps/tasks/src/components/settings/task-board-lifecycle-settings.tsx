@@ -19,6 +19,8 @@ export function TaskBoardLifecycleSettings({
   const router = useRouter();
   const t = useTranslations();
 
+  if (board.can_manage_lifecycle === false) return null;
+
   return (
     <SettingsSection
       description={t('ws-task-boards.row_actions.settings_description')}

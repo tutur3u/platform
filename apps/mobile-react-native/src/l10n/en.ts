@@ -10,6 +10,7 @@ import { enCms } from './en/cms';
 import { enCommandPalette } from './en/command-palette';
 import { enConnected } from './en/connected';
 import { enConnectedHabits } from './en/connected-habits';
+import { enConnectedNotes } from './en/connected-notes';
 import { enCrm } from './en/crm';
 import { enDashboard } from './en/dashboard';
 import { enDocuments } from './en/documents';
@@ -61,6 +62,7 @@ export const en = {
   ...enCommandPalette,
   ...enConnected,
   ...enConnectedHabits,
+  ...enConnectedNotes,
   ...enCrm,
   ...enDashboard,
   ...enDocuments,

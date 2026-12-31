@@ -3,7 +3,9 @@ import {
   createAdminClient,
   createClient,
 } from '@tuturuuu/supabase/next/server';
+import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
+import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { connection, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createLegacyHeadHandler } from '@/legacy-api-routes/head';
@@ -54,6 +56,26 @@ export async function GET(request: Request) {
   const { limit, page, product, status, type } = parsed.data;
   const offset = (page - 1) * limit;
   const sbAdmin = await createAdminClient();
+  const membership = await verifyWorkspaceMembershipType({
+    supabase: sbAdmin,
+    userId: user.id,
+    wsId: ROOT_WORKSPACE_ID,
+  });
+
+  if (membership.error === 'membership_lookup_failed') {
+    return NextResponse.json(
+      { message: 'Failed to verify workspace membership' },
+      { status: 500 }
+    );
+  }
+
+  if (!membership.ok) {
+    return NextResponse.json(
+      { message: 'Only root workspace members can view inquiries' },
+      { status: 403 }
+    );
+  }
+
   let query = sbAdmin
     .from('support_inquiries')
     .select('id, subject, type, product, is_read, is_resolved, created_at', {

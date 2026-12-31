@@ -204,7 +204,7 @@ test.each([
   if (!opened) throw new Error('not loaded');
   if (answer) {
     server.rule = ({ method }, next) => (method === 'GET' ? next() : answer);
-  } else row.name = 'Theirs';
+  } else row.target_value = 5;
   expect(await habit.save({ ...opened, name: 'Mine' })).toBe(
     answer ? 'refused' : 'conflict'
   );
@@ -215,6 +215,41 @@ test.each([
   expect(await habit.save(opened)).toBe('saved');
   expect(server.writes).toHaveLength(writes);
   expect(row.name).toBe('Theirs');
+});
+
+test('going back to the first value is a choice once the question named it', async () => {
+  const server = new HabitsServer();
+  const row = server.habit('run', { target_value: 8 });
+  const habit = await form(server, 'run');
+  const { habit: opened } = habit.getSnapshot();
+  if (!opened) throw new Error('not loaded');
+  Object.assign(row, { target_value: 10, description: 'Theirs' });
+  expect(await habit.save({ ...opened, targetValue: 6 })).toBe('conflict');
+  habit.keepEditing();
+  expect(await habit.save({ ...opened, targetValue: 8 })).toBe('conflict');
+  expect(habit.getSnapshot().theirParts).toContain('targetValue');
+  expect(server.writes).toHaveLength(0);
+  expect(await habit.replaceTheirs()).toBe('saved');
+  // The person never touched the description.
+  expect(row).toMatchObject({ target_value: 8, description: 'Theirs' });
+});
+
+test('going back stays a choice when the server refused the change in between', async () => {
+  const server = new HabitsServer();
+  const row = server.habit('run', { target_value: 8 });
+  const habit = await form(server, 'run');
+  const { habit: opened } = habit.getSnapshot();
+  if (!opened) throw new Error('not loaded');
+  row.target_value = 10;
+  const mine = { ...opened, name: 'Mine' };
+  expect(await habit.save(mine)).toBe('conflict');
+  server.rule = ({ method }, next) =>
+    method === 'GET' ? next() : json({ error: 'Invalid' }, 400);
+  expect(await habit.replaceTheirs()).toBe('refused');
+  expect(await habit.save({ ...mine, targetValue: 6 })).toBe('refused');
+  server.rule = null;
+  expect(await habit.save({ ...mine, targetValue: 8 })).toBe('saved');
+  expect(row).toMatchObject({ name: 'Mine', target_value: 8 });
 });
 
 test('saving an unchanged habit sends nothing', async () => {

@@ -20,6 +20,7 @@ import type { AppearanceStore } from '../state/appearance-store';
 import { PictureHosts, ThemeProvider, useTheme } from '../ui';
 import { LoginScreen } from './LoginScreen';
 import { SecurityCheckHost } from './SecurityCheckHost';
+import { DraftsProvider } from './shell/DraftsContext';
 import { type ConnectedFeature, connectedFeatures } from './shell/features';
 import { Shell } from './shell/Shell';
 import { SignInHoldContext } from './shell/signInHold';
@@ -100,7 +101,7 @@ function Root({
   }
   if (user && controller) {
     return (
-      <>
+      <DraftsProvider value={session.drafts}>
         <SignInHoldContext value={signInHold}>
           <Shell
             key={user.id}
@@ -124,7 +125,7 @@ function Root({
             body={getMessages(locale).taskCheckBody}
           />
         ) : null}
-      </>
+      </DraftsProvider>
     );
   }
   return (

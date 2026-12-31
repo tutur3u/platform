@@ -17,6 +17,7 @@ import TimeTrackerManagementPage from './page';
 
 const mocks = vi.hoisted(() => ({
   verified: vi.fn(),
+  getPermissions: vi.fn(),
   getGroupedSessionsPaginated: vi.fn(),
   getSatelliteAppSessionUser: vi.fn(),
   getTimeTrackingStats: vi.fn(),
@@ -34,6 +35,9 @@ vi.mock('@tuturuuu/satellite/auth', () => ({
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: mocks.createAdminClient,
 }));
+vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+  getPermissions: mocks.getPermissions,
+}));
 vi.mock('@tuturuuu/utils/email/client', () => ({
   isValidTuturuuuEmail: () => true,
 }));
@@ -50,6 +54,10 @@ describe('TimeTrackerManagementPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.verified.mockResolvedValue(staff);
+    mocks.getPermissions.mockResolvedValue({
+      containsPermission: (permission: string) =>
+        permission === 'manage_time_tracking_requests',
+    });
     mocks.getSatelliteAppSessionUser.mockResolvedValue({
       email: 'member@tuturuuu.com',
       id: 'user-1',
@@ -73,6 +81,25 @@ describe('TimeTrackerManagementPage', () => {
         searchParams: Promise.resolve({}),
       })
     ).rejects.toThrow('NOT_FOUND');
+    expect(mocks.getGroupedSessionsPaginated).not.toHaveBeenCalled();
+    expect(mocks.getTimeTrackingStats).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['other permissions only', { containsPermission: () => false }],
+    ['no place in the workspace', null],
+  ])('stops staff with %s before loading data', async (_label, permissions) => {
+    mocks.getPermissions.mockResolvedValue(permissions);
+    await expect(
+      TimeTrackerManagementPage({
+        params: Promise.resolve({ wsId: 'workspace-1' }),
+        searchParams: Promise.resolve({}),
+      })
+    ).rejects.toThrow('NOT_FOUND');
+    expect(mocks.getPermissions).toHaveBeenCalledWith({
+      user: { email: 'member@tuturuuu.com', id: 'user-1' },
+      wsId: 'workspace-1',
+    });
     expect(mocks.getGroupedSessionsPaginated).not.toHaveBeenCalled();
     expect(mocks.getTimeTrackingStats).not.toHaveBeenCalled();
   });

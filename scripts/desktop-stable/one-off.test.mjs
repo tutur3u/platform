@@ -13,7 +13,7 @@ import { assertCleanupTime } from './cleanup.mjs';
 const source = 'b'.repeat(40);
 const tools = 'a'.repeat(40);
 const head = 'c'.repeat(40);
-const NOW = Date.parse('2027-01-02T03:00:00Z');
+const NOW = Date.parse('2027-01-03T03:00:00Z');
 const review = (reviewer) => ({
   reviewer,
   source_sha: source,
@@ -25,8 +25,8 @@ const right = {
   kind: 'one-off',
   app: 'com.tuturuuu.desktop',
   architecture: 'arm64',
-  version: '1.1.0',
-  build: '10100',
+  version: '1.1.1',
+  build: '10101',
   successor: { version: '1.1.99', build: '10199' },
   source_sha: source,
   tools_sha: tools,
@@ -35,7 +35,7 @@ const right = {
   sign: true,
   publish: false,
   reviews: [review('Reader one'), review('Reader two')],
-  valid_from: '2027-01-02T02:00:00Z',
+  valid_from: '2027-01-03T02:00:00Z',
   until: { ...LIMITS },
 };
 const sum = (text) => createHash('sha256').update(text).digest('hex');
@@ -43,8 +43,8 @@ const envFor = (text) => ({
   RELEASE_CHANNEL: 'stable',
   RELEASE_EXPECTED_SHA: tools,
   RELEASE_SOURCE_SHA: source,
-  RELEASE_VERSION: '1.1.0',
-  RELEASE_BUILD: '10100',
+  RELEASE_VERSION: '1.1.1',
+  RELEASE_BUILD: '10101',
   RELEASE_APPROVAL_ID: sum(text),
   RELEASE_CLAIM_ID: 'stable-110-a',
   RELEASE_ONE_OFF: text,
@@ -64,7 +64,7 @@ const run = {
   run_number: 2,
   actor: { login: 'vhpx' },
   triggering_actor: { login: 'vhpx' },
-  display_title: `stable-one-off 1.1.0 10100 stable-110-a ${source}`,
+  display_title: `stable-one-off 1.1.1 10101 stable-110-a ${source}`,
   status: 'in_progress',
   conclusion: null,
 };
@@ -74,7 +74,7 @@ const failed = {
   run_number: 1,
   status: 'completed',
   conclusion: 'failure',
-  display_title: `stable-one-off 1.1.0 10100 stable-110-0 ${source}`,
+  display_title: `stable-one-off 1.1.1 10101 stable-110-0 ${source}`,
 };
 
 /** GitHub in memory. `change` edits its answers. */
@@ -126,8 +126,8 @@ test('the exact request passes in every mode', async () => {
     runs: [{ ...run, run_number: 1 }],
   });
   assert.equal(
-    titleOf({ version: '1.1.0', build: '10100', claim: 'x', source: 'y' }),
-    'stable-one-off 1.1.0 10100 x y'
+    titleOf({ version: '1.1.1', build: '10101', claim: 'x', source: 'y' }),
+    'stable-one-off 1.1.1 10101 x y'
   );
   await assert.rejects(ask('publish'), /Unknown word/u);
 });
@@ -135,7 +135,7 @@ test('the exact request passes in every mode', async () => {
 test('an approval for anything else is refused', async () => {
   const others = [
     { version: '1.1.99' },
-    { build: '10101' },
+    { build: '10102' },
     { architecture: 'x64' },
     { app: 'com.tuturuuu.desktop.nightly' },
     { successor: { version: '1.1.1', build: '10101' } },
@@ -186,11 +186,11 @@ test('each part of the run has a limit, and an approval only shortens it', () =>
     };
     return () => assertApproval(text, request, limit, Date.parse(now));
   };
-  assert.throws(at('2027-01-02T01:59:59Z', 'make'), /not hold yet/u);
+  assert.throws(at('2027-01-03T01:59:59Z', 'make'), /not hold yet/u);
   const deadlines = {
-    make: '2027-01-02T18:00:00+07:00',
-    try: '2027-01-02T20:00:00+07:00',
-    close: '2027-01-02T21:00:00+07:00',
+    make: '2027-01-03T18:00:00+07:00',
+    try: '2027-01-03T20:00:00+07:00',
+    close: '2027-01-03T21:00:00+07:00',
   };
   for (const [limit, last] of Object.entries(deadlines)) {
     const after = new Date(Date.parse(last) + 1000).toISOString();
@@ -199,14 +199,14 @@ test('each part of the run has a limit, and an approval only shortens it', () =>
     assert.throws(at(last, limit), /has ended/u);
     assert.throws(at(after, limit), /has ended/u);
     const later = Object.fromEntries(
-      Object.keys(LIMITS).map((name) => [name, '2027-01-02T16:59:00Z'])
+      Object.keys(LIMITS).map((name) => [name, '2027-01-03T16:59:00Z'])
     );
     assert.throws(at(last, limit, { until: later }), /has ended/u);
   }
   // Signing is over, and the sealed files may still be tried.
-  assert.throws(at('2027-01-02T11:15:00Z', 'make'), /has ended/u);
-  assert.doesNotThrow(at('2027-01-02T11:15:00Z', 'try'));
-  const early = { ...LIMITS, make: '2027-01-02T03:00:00Z' };
+  assert.throws(at('2027-01-03T11:15:00Z', 'make'), /has ended/u);
+  assert.doesNotThrow(at('2027-01-03T11:15:00Z', 'try'));
+  const early = { ...LIMITS, make: '2027-01-03T03:00:00Z' };
   assert.throws(at(early.make, 'make', { until: early }), /has ended/u);
   assert.doesNotThrow(at(early.make, 'try', { until: early }));
   for (const until of [
@@ -214,11 +214,11 @@ test('each part of the run has a limit, and an approval only shortens it', () =>
     {},
     { ...LIMITS, more: LIMITS.close },
     { ...LIMITS, try: undefined },
-    { ...LIMITS, make: '2027-01-02' },
+    { ...LIMITS, make: '2027-01-03' },
     { ...LIMITS, close: '2026-13-30T14:00:00Z' },
     { ...LIMITS, make: LIMITS.close },
   ])
-    assert.throws(at('2027-01-02T03:00:00Z', 'make', { until }));
+    assert.throws(at('2027-01-03T03:00:00Z', 'make', { until }));
 });
 
 test('a slow answer of GitHub does not stretch the time', async () => {
@@ -359,7 +359,7 @@ test('both environments have to be limited to main', async () => {
 
 test('cleanup must finish before 21:00 in Vietnam', () => {
   const env = envFor(JSON.stringify(right));
-  const cutoff = Date.parse('2027-01-02T21:00:00+07:00');
+  const cutoff = Date.parse('2027-01-03T21:00:00+07:00');
   assertCleanupTime(env, cutoff - 1000);
   for (const time of [cutoff, cutoff + 1000])
     assert.throws(() => assertCleanupTime(env, time), /approval has ended/u);
@@ -369,12 +369,12 @@ test('deletion after a shortened approval is late even if the receipt was on tim
   const env = envFor(
     JSON.stringify({
       ...right,
-      until: { ...LIMITS, close: '2027-01-02T13:30:00Z' },
+      until: { ...LIMITS, close: '2027-01-03T13:30:00Z' },
     })
   );
-  assertCleanupTime(env, Date.parse('2027-01-02T13:29:59Z'));
+  assertCleanupTime(env, Date.parse('2027-01-03T13:29:59Z'));
   assert.throws(
-    () => assertCleanupTime(env, Date.parse('2027-01-02T13:30:01Z')),
+    () => assertCleanupTime(env, Date.parse('2027-01-03T13:30:01Z')),
     /approval has ended/u
   );
   assert.throws(() =>
@@ -386,4 +386,80 @@ test('a running or successful repeat blocks a second signing', async () => {
   for (const repeat of [run, { ...failed, conclusion: 'success' }])
     await assert.rejects(ask('admit', { repeats: [repeat] }));
   await ask('admit', { repeats: [failed] });
+});
+
+/** The runs that made 1.1.0: five red signings, then one green repeat. */
+const signings110 = [1, 2, 3, 4, 5].map((number) => ({
+  ...failed,
+  id: number,
+  run_number: number,
+  display_title: `stable-one-off 1.1.0 10100 stable-110-run-${number} ${source}`,
+}));
+const repeats110 = [1, 2, 3, 4].map((number) => ({
+  ...failed,
+  id: 10 + number,
+  run_number: number,
+  conclusion: number === 4 ? 'success' : 'failure',
+  display_title: `stable-recheck 1.1.0 10100 stable-110-repeat-${number} ${tools} ${sum('')} 5`,
+}));
+
+test('a green run of an older version does not block this one', async () => {
+  const own = { ...run, run_number: 6 };
+  const history = {
+    own,
+    runs: [own, ...signings110],
+    repeats: repeats110,
+  };
+  for (const mode of ['admit', 'approve', 'finish']) await ask(mode, history);
+  const [first, ...others] = signings110;
+  const green = { ...first, conclusion: 'success' };
+  await ask('admit', { ...history, runs: [own, green, ...others] });
+  // The rules on open runs and on used claims hold for every version.
+  for (const [change, words] of [
+    [{ status: 'queued', conclusion: null }, /not finished/u],
+    [
+      { display_title: `stable-one-off 1.1.0 10100 stable-110-a ${source}` },
+      /had this claim/u,
+    ],
+  ])
+    await assert.rejects(
+      ask('admit', {
+        ...history,
+        runs: [own, { ...first, ...change }, ...others],
+      }),
+      words
+    );
+  await assert.rejects(
+    ask('admit', { ...history, runs: [own, ...others] }),
+    /is missing/u
+  );
+});
+
+test('a green run of this version or without a clear title blocks it', async () => {
+  const own = { ...run, run_number: 6 };
+  const titles = [
+    `stable-one-off 1.1.1 10101 stable-111-b ${source}`,
+    `stable-recheck 1.1.1 10101 stable-111-b ${tools} ${sum('')} 5`,
+    'stable-one-off 1.1.0',
+    'stable-one-off 1.1.0.1 10100 claim',
+    'Desktop Stable 1.1.0 10100 claim',
+    '',
+    null,
+    undefined,
+  ];
+  for (const display_title of titles) {
+    const green = { conclusion: 'success', display_title };
+    const [first, ...others] = signings110;
+    await assert.rejects(
+      ask('admit', { own, runs: [own, { ...first, ...green }, ...others] }),
+      /made already/u,
+      String(display_title)
+    );
+    const repeats = [...repeats110, { ...repeats110[0], ...green }];
+    await assert.rejects(
+      ask('admit', { own, runs: [own, ...signings110], repeats }),
+      /made already/u,
+      String(display_title)
+    );
+  }
 });

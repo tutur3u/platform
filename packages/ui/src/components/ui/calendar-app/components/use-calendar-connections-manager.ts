@@ -98,6 +98,7 @@ export function useCalendarConnectionsManager(wsId: string) {
     onSuccess: (result) => {
       if (!result.ok) toast.error(t('sync_recovery.partial_failure'));
       else if (result.alreadyRunning) toast.info(t('syncing_calendars'));
+      else if (result.skipped) toast.info(t('sync_recovery.import_off'));
       else toast.success(t('sync_recovery.completed'));
     },
     onError: () => toast.error(t('sync_recovery.failed')),
@@ -211,6 +212,9 @@ export function useCalendarConnectionsManager(wsId: string) {
       payload: Parameters<typeof updateWorkspaceCalendarSyncPreferences>[1]
     ) => updateWorkspaceCalendarSyncPreferences(wsId, payload),
     onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ['calendar-sync-status', wsId],
+      });
       queryClient.invalidateQueries({
         queryKey: ['calendar-sync-preferences', wsId],
       });

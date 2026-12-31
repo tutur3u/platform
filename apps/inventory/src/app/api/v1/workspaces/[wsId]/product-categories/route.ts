@@ -5,7 +5,13 @@ import {
 } from '@tuturuuu/inventory-core/api-list-query';
 import { authorizeInventoryWorkspace } from '@tuturuuu/inventory-core/commerce/auth';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { MAX_NAME_LENGTH } from '@tuturuuu/utils/constants';
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
+
+const CategoryCreateSchema = z.object({
+  name: z.string().trim().min(1).max(MAX_NAME_LENGTH),
+});
 
 interface Params {
   params: Promise<{
@@ -67,7 +73,6 @@ export async function GET(req: Request, { params }: Params) {
 
 export async function POST(req: Request, { params }: Params) {
   const { wsId: id } = await params;
-  const data = await req.json();
 
   const authorization = await authorizeInventoryWorkspace(req, id);
   if (!authorization.ok) return authorization.response;
@@ -80,12 +85,22 @@ export async function POST(req: Request, { params }: Params) {
     );
   }
 
+  const parsed = CategoryCreateSchema.safeParse(
+    await req.json().catch(() => null)
+  );
+  if (!parsed.success) {
+    return NextResponse.json(
+      { message: 'Invalid request body', errors: parsed.error.issues },
+      { status: 400 }
+    );
+  }
+
   const { error } = await (
     await createAdminClient()
   )
     .from('product_categories')
     .insert({
-      ...data,
+      name: parsed.data.name,
       ws_id: wsId,
     });
 

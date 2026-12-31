@@ -21,6 +21,8 @@ export function ParentInviteAccept() {
   const searchParams = useSearchParams();
   const wsId = searchParams.get('workspace');
   const token = searchParams.get('token');
+  // EASY parents read in the center's own app, once staff verify them.
+  const easy = searchParams.get('app') === 'easy';
   const accept = useMutation({
     mutationFn: () => acceptTulearnParentInvite(wsId ?? '', token ?? ''),
   });
@@ -41,8 +43,8 @@ export function ParentInviteAccept() {
           {!wsId || !token
             ? t('incomplete')
             : accept.isSuccess
-              ? t('success')
-              : t('description')}
+              ? t(easy ? 'successEasy' : 'success')
+              : t(easy ? 'descriptionEasy' : 'description')}
         </p>
         {accept.isError ? (
           <p className="mt-3 text-destructive" role="alert">
@@ -58,7 +60,7 @@ export function ParentInviteAccept() {
             {accept.isPending ? t('accepting') : t('accept')}
           </Button>
         ) : null}
-        {accept.isSuccess ? (
+        {accept.isSuccess && !easy ? (
           <Link
             className="mt-6 inline-flex h-11 items-center justify-center rounded-lg border border-border bg-primary px-4 font-semibold text-primary-foreground"
             href={`/${encodeURIComponent(wsId ?? '')}`}

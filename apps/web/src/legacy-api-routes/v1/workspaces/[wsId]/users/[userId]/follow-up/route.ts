@@ -17,12 +17,12 @@ import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { findLeadRefusal } from './lead-rules';
 
-// Define Zod schema for request body validation
+// The recipient is always the stored email of the person, never the request.
 const followUpEmailSchema = z.object({
   subject: z.string().max(MAX_SEARCH_LENGTH).min(1, 'Subject is required'),
   content: z.string().max(MAX_LONG_TEXT_LENGTH).min(1, 'Content is required'),
-  to_email: z.email('Invalid recipient email format').optional(),
   post_id: z.string().max(MAX_NAME_LENGTH).optional(),
 });
 
@@ -118,7 +118,7 @@ export async function POST(
     );
   }
 
-  const toEmail = data.to_email || receiver.email;
+  const toEmail = receiver.email;
   if (!toEmail) {
     console.log('No recipient email specified');
     return NextResponse.json(
@@ -151,6 +151,17 @@ export async function POST(
   }
 
   try {
+    const refusal = await findLeadRefusal(sbAdmin, { userId, wsId });
+    if (refusal) {
+      return NextResponse.json(
+        {
+          message: 'This person does not meet the conditions for a lead email',
+          reason: refusal,
+        },
+        { status: 409 }
+      );
+    }
+
     let emailSent = false;
     let message = '';
     let messageId: string | undefined;

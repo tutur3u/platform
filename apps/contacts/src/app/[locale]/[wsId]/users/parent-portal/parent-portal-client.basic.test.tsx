@@ -1,6 +1,9 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
-import { CONTACTS_EDUCATION_EXTRAS } from '@/lib/education-extras';
+import {
+  CONTACTS_EDUCATION_EXTRAS,
+  CONTACTS_PARENT_ACCOUNTS,
+} from '@/lib/education-extras';
 import {
   digest1,
   familiesPath,
@@ -54,7 +57,8 @@ it('shares ordinary items without fetching extra details', async () => {
   const [report, bill, shared] = await screen.findAllByRole('checkbox');
   expect(screen.getByText('Progress')).toBeTruthy();
   expect(screen.getByText('Well done')).toBeTruthy();
-  expect(screen.queryByRole('tab')).toBeNull();
+  const tabs = screen.getAllByRole('tab').map((tab) => tab.textContent);
+  expect(tabs).toEqual(['families', 'accounts.tab']);
   expect(screen.queryByText('records.show')).toBeNull();
   expect(screen.queryByText('invoice.show')).toBeNull();
   expect(screen.queryByText('invoice.edited')).toBeNull();
@@ -82,4 +86,44 @@ it('shares ordinary items without fetching extra details', async () => {
   for (const [path] of mocks.json.mock.calls) {
     expect(allowed).toContain(path);
   }
+});
+
+it('opens parent accounts for managers without the class list or messages', async () => {
+  expect(CONTACTS_PARENT_ACCOUNTS).toBe(true);
+  mocks.json.mockReset();
+  mocks.json.mockImplementation(async (path: string) =>
+    path === `/api/v1/workspaces/${wsId}/parent-portal/accounts`
+      ? {
+          counts: { all: 1, attention: 0, none: 1, invited: 0, verified: 0 },
+          students: [
+            {
+              contactId: metricId,
+              name: 'Child 1',
+              state: 'none',
+              classes: ['Math'],
+              parents: [],
+            },
+          ],
+          page: { limit: 50, offset: 0, total: 1 },
+        }
+      : { families: [familyRow()] }
+  );
+  renderWithClient(<ParentPortalTabs canManage wsId={wsId} />);
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'accounts.tab' }), {
+    button: 0,
+  });
+  expect(await screen.findByText('Child 1')).toBeTruthy();
+  expect(screen.queryByRole('combobox')).toBeNull();
+  expect(screen.queryByLabelText('by_class.class')).toBeNull();
+  for (const [path] of mocks.json.mock.calls) {
+    expect(path).toMatch(/\/parent-portal\/(families|accounts)(\?|$)/u);
+  }
+});
+
+it('shows no accounts to staff who cannot manage the portal', async () => {
+  mocks.json.mockReset();
+  mocks.json.mockResolvedValue({ families: [] });
+  renderWithClient(<ParentPortalTabs canManage={false} wsId={wsId} />);
+  await waitFor(() => expect(mocks.json).toHaveBeenCalled());
+  expect(screen.queryByRole('tab')).toBeNull();
 });

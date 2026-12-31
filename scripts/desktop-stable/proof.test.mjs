@@ -39,8 +39,8 @@ import {
 } from './proof.mjs';
 
 const HOST = 'tuturuuu.com';
-const older = { version: '1.1.0', list: LISTS.older };
-const zip = '/desktop/download/1.1.0/Tuturuuu-macos-arm64.zip';
+const older = { version: '1.1.1', list: LISTS.older };
+const zip = '/desktop/download/1.1.1/Tuturuuu-macos-arm64.zip';
 const latest = '/desktop/download/latest/releases.json';
 const native = '/desktop/download/native/releases.json';
 
@@ -53,8 +53,8 @@ test('the local website has one list and one zip and nothing else', () => {
   for (const refused of [
     file('/'),
     file(native),
-    file(zip.replace('1.1.0', '1.0.0')),
-    file('/desktop/download/1.1.0/../../../etc/hosts'),
+    file(zip.replace('1.1.1', '1.0.0')),
+    file('/desktop/download/1.1.1/../../../etc/hosts'),
     file(latest, 'POST'),
     file(latest, 'GET', 'example.com'),
   ])
@@ -614,7 +614,7 @@ test('the menu records unexpected focus and still needs the link', () => {
   }
 });
 
-test('the question in 1.1.0 is sent with keys alone', () => {
+test('the question in 1.1.1 is sent with keys alone', () => {
   const read = (name) => readFileSync(join(import.meta.dirname, name), 'utf8');
   const source = read('made-up.mjs');
   const keys = source.slice(

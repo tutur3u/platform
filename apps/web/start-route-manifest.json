@@ -12,9 +12,9 @@
   },
   "crons": [],
   "summary": {
-    "total": 1075,
+    "total": 1073,
     "categories": {
-      "api": 842,
+      "api": 840,
       "api-rewrite": 5,
       "candidate-probe": 1,
       "metadata": 9,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 1063 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 1061 }
   },
   "routes": [
     {
@@ -3886,14 +3886,6 @@
       "cronOwner": null
     },
     {
-      "pattern": "/api/v1/mira/achievements/unlock",
-      "source": "apps/web/src/app/api/v1/mira/achievements/unlock/route.ts",
-      "category": "api",
-      "owner": "web-next",
-      "disposition": "Next-fallback",
-      "cronOwner": null
-    },
-    {
       "pattern": "/api/v1/mira/focus/[id]",
       "source": "apps/web/src/app/api/v1/mira/focus/[id]/route.ts",
       "category": "api",
@@ -3968,14 +3960,6 @@
     {
       "pattern": "/api/v1/mira/token",
       "source": "apps/web/src/app/api/v1/mira/token/route.ts",
-      "category": "api",
-      "owner": "web-next",
-      "disposition": "Next-fallback",
-      "cronOwner": null
-    },
-    {
-      "pattern": "/api/v1/mira/xp",
-      "source": "apps/web/src/app/api/v1/mira/xp/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",
@@ -4928,14 +4912,6 @@
     {
       "pattern": "/api/v1/workspaces/[wsId]/ai/model-favorites",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/ai/model-favorites/route.ts",
-      "category": "api",
-      "owner": "web-next",
-      "disposition": "Next-fallback",
-      "cronOwner": null
-    },
-    {
-      "pattern": "/api/v1/workspaces/[wsId]/ai/prompts/[promptId]",
-      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/ai/prompts/[promptId]/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",
@@ -6576,6 +6552,14 @@
     {
       "pattern": "/api/v1/workspaces/[wsId]/office/items",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/office/items/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/accounts",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/accounts/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",

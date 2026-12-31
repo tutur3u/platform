@@ -170,6 +170,17 @@ export const CHANGES: readonly Change[] = [
     },
   },
   {
+    id: 'switch-puts-in-place',
+    about: 'tuturuuu',
+    kind: 'fixed',
+    channels: ['nightly'],
+    open: '/settings/about',
+    text: {
+      en: 'An app that you open by switching between Stable and Nightly can update itself now. If macOS runs it from a temporary copy, it offers to move to Applications.',
+      vi: 'Ứng dụng mở ra khi chuyển giữa Stable và Nightly giờ tự cập nhật được. Nếu macOS chạy ứng dụng từ một bản sao tạm, ứng dụng sẽ đề nghị chuyển vào thư mục Ứng dụng.',
+    },
+  },
+  {
     id: 'dock-icon-same',
     about: 'tuturuuu',
     kind: 'fixed',

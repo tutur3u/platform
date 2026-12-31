@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   rows: [] as unknown[],
   // Before the sprint migration lands, filtering on board_id fails.
   boardIdMissing: false,
+  permitted: true,
 }));
 
 // A PostgREST-like builder that records its filters and resolves to `rows`.
@@ -41,6 +42,10 @@ vi.mock('@/lib/app-session-user', () => ({
 }));
 
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+  getPermissions: async () => ({
+    containsPermission: (id: string) =>
+      state.permitted && id === 'manage_projects',
+  }),
   verifyWorkspaceMembershipType: async () => ({ ok: true }),
 }));
 
@@ -58,6 +63,7 @@ describe('legacy task cycle routes', () => {
     state.calls = [];
     state.rows = [];
     state.boardIdMissing = false;
+    state.permitted = true;
   });
 
   it('cannot complete a board sprint, which only the sprint routes may end', async () => {
@@ -72,6 +78,17 @@ describe('legacy task cycle routes', () => {
     });
     expect(response.status).toBe(404);
     expect(state.calls).toContainEqual(['is', 'board_id', null]);
+  });
+
+  it('takes manage_projects to update or delete a cycle', async () => {
+    state.permitted = false;
+    state.rows = [{ id: 'cycle-1', name: 'Cycle', task_cycle_tasks: [] }];
+
+    expect((await PUT(putRequest(), { params })).status).toBe(403);
+    expect(
+      (await DELETE(new NextRequest('http://localhost/api'), { params })).status
+    ).toBe(403);
+    expect(state.calls).toEqual([]);
   });
 
   it('still updates and deletes workspace cycles', async () => {

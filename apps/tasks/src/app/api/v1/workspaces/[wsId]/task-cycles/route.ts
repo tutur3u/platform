@@ -13,6 +13,7 @@ import {
   resolveCoMemberDisplayNames,
   withCoMemberDisplayName,
 } from '@/lib/co-member-display-names';
+import { requireCycleManager } from './_access';
 
 const cycleStatusSchema = z.enum([
   'planned',
@@ -201,6 +202,9 @@ export async function POST(
     if (!membership.ok) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
+
+    const permissionError = await requireCycleManager(wsId, user);
+    if (permissionError) return permissionError;
 
     const raw = await request.json();
     const parsed = createCycleSchema.safeParse(raw);
