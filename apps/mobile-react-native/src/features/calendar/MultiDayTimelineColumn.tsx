@@ -139,6 +139,7 @@ export function MultiDayTimelineColumn({
         const showDuration =
           item.height >= 32 && Boolean(item.event.durationLabel);
         const showTimeRange = item.height >= (showDuration ? 50 : 32);
+        const showSource = item.height >= 50 && Boolean(item.event.sourceLabel);
 
         return (
           <Pressable
@@ -151,6 +152,7 @@ export function MultiDayTimelineColumn({
               item.event.timeRangeLabel,
               item.event.durationLabel,
               item.event.location,
+              item.event.sourceLabel,
             ]
               .filter(Boolean)
               .join(', ')}
@@ -194,6 +196,11 @@ export function MultiDayTimelineColumn({
               {showTimeRange ? (
                 <Text variant="numeric" tone="muted" numberOfLines={1}>
                   {item.event.timeRangeLabel}
+                </Text>
+              ) : null}
+              {showSource ? (
+                <Text variant="small" tone="muted" numberOfLines={1}>
+                  {item.event.sourceLabel}
                 </Text>
               ) : null}
             </View>

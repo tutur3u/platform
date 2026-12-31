@@ -1,5 +1,5 @@
 name: EASY Parent App Build
-run-name: EASY Parent App Build (${{ inputs.platform || 'internal' }} ${{ github.run_number }})
+run-name: EASY Parent App Build (${{ inputs.platform || 'internal' }}${{ inputs.staff_sample == true && ' staff' || '' }}${{ inputs.staff_testflight == true && ' to TestFlight' || '' }} ${{ github.run_number }})
 
 # 01:30, 05:30, 09:30, 13:30, 17:30 and 21:30 in Vietnam.
 on:
@@ -29,6 +29,16 @@ on:
         description: File only (ios, android or android-sample) — approved full main SHA
         required: false
         type: string
+      staff_sample:
+        description: File only (ios or android) — internal testers' app that can also show the sample family
+        required: false
+        type: boolean
+        default: false
+      staff_testflight:
+        description: Staff app only (ios with staff_sample) — also send the checked file to internal TestFlight
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}
@@ -49,6 +59,9 @@ env:
   BUILD_NUMBER: ${{ inputs.build_number }}
   EASY_OFFLINE_DEMO: ${{ github.event_name != 'workflow_dispatch' || inputs.platform == 'ship-now' }}
   EASY_TESTFLIGHT_INTERNAL_ONLY: 'true'
+  # The scripts refuse this together with the sample app or an iPhone build that
+  # outside testers could get. Without it, the checks refuse the sample family.
+  EASY_STAFF_SAMPLE: ${{ github.event_name == 'workflow_dispatch' && inputs.staff_sample == true }}
 
 jobs:
   check-ci:
@@ -66,6 +79,7 @@ jobs:
     if: >-
       !cancelled() && github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' &&
       needs.check-ci.result == 'success' && needs.check-ci.outputs.should_run == 'true' &&
+      (inputs.staff_testflight != true || (inputs.platform == 'ios' && inputs.staff_sample == true)) &&
       (github.event_name == 'push' ||
       (github.event_name == 'workflow_dispatch' && (inputs.platform == 'ios' || inputs.platform == 'android' || inputs.platform == 'android-sample') && inputs.expected_sha == github.sha && inputs.build_number != '') ||
       github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now' && inputs.expected_sha == '' && inputs.build_number == ''))
@@ -117,12 +131,11 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Verify the app and audience before compiling
+      - name: Verify the app and its internal group before compiling
         id: apple
         env:
           EASY_ASC_PRIVATE_KEY: ${{ secrets.EASY_ASC_PRIVATE_KEY }}
           EASY_APPLE_TEAM_ID: ${{ vars.EASY_APPLE_TEAM_ID }}
-          EASY_ASC_GROUP_BINDING: ${{ vars.EASY_ASC_GROUP_BINDING }}
           EASY_ASC_KEY_ID: ${{ vars.EASY_ASC_KEY_ID }}
           EASY_ASC_ISSUER_ID: ${{ vars.EASY_ASC_ISSUER_ID }}
         run: node apps/easy-learning-center-react-native/distribution/asc-internal.mjs --next >> "$GITHUB_OUTPUT"
@@ -306,6 +319,8 @@ jobs:
 
   launch-ios:
     name: Check release startup on iOS 27
+    # File-only builds skip the jobs that allocate a number from Apple.
+    if: ${{ !cancelled() && needs.compile-ios.result == 'success' && needs.compile-simulator.result == 'success' }}
     needs: [compile-ios, compile-simulator]
     outputs:
       tested_sha: ${{ steps.launch.outputs.tested_sha }}
@@ -359,7 +374,7 @@ jobs:
           retention-days: 3
           if-no-files-found: warn
 
-  # Manual signing requires approval. Internal iOS uses its own main-only environment.
+  # Only a staff iPhone app waits for an approval. Internal iOS uses its own main-only environment.
   # Both sign jobs install no package, restore no cache and run only this
   # repository's scripts with Java or Apple's tools. Each sees one key, and only
   # in the step that signs.
@@ -404,6 +419,7 @@ jobs:
       - name: Sign
         working-directory: apps/easy-learning-center-react-native
         env:
+          EASY_ANDROID_SAMPLE: ${{ inputs.platform == 'android-sample' }}
           EASY_ANDROID_UPLOAD_CERTIFICATE: ${{ vars.EASY_ANDROID_UPLOAD_CERTIFICATE }}
           EASY_ANDROID_UPLOAD_KEY: ${{ secrets.EASY_ANDROID_UPLOAD_KEY }}
           EASY_COMPILED_SHA256: ${{ needs.compile-android.outputs.sha256 }}
@@ -417,15 +433,40 @@ jobs:
           retention-days: 1
           compression-level: 0
 
-  sign-ios:
-    if: github.repository == 'tutur3u/platform' && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ios' && github.ref == 'refs/heads/main' && github.repository == 'tutur3u/platform')
-    name: Sign iPhone
+  # Holds no key and runs nothing from the repository. Its name shows the reviewer
+  # what waits; without this approval the staff app is neither signed nor sent.
+  approve-staff:
+    name: Approve staff app ${{ needs.compile-ios.outputs.number }} ${{ inputs.staff_testflight == true && 'to TestFlight' || 'as a file' }}, commit ${{ github.sha }}, SHA-256 ${{ needs.compile-ios.outputs.sha256 }}
+    if: >-
+      !cancelled() && needs.admit.result == 'success' && needs.compile-ios.result == 'success' && needs.launch-ios.result == 'success' &&
+      github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && inputs.platform == 'ios' && inputs.staff_sample == true &&
+      github.run_attempt == 1
     needs: [admit, compile-ios, launch-ios]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: easy-staff-approval
+    permissions: {}
+    steps:
+      - name: Record what was approved
+        env:
+          BUILD_NUMBER: ${{ needs.compile-ios.outputs.number }}
+          COMPILED_SHA256: ${{ needs.compile-ios.outputs.sha256 }}
+        run: echo "Approved staff app $BUILD_NUMBER, commit $GITHUB_SHA, unsigned SHA-256 $COMPILED_SHA256" >> "$GITHUB_STEP_SUMMARY"
+
+  sign-ios:
+    if: >-
+      !cancelled() && needs.admit.result == 'success' && needs.compile-ios.result == 'success' && needs.launch-ios.result == 'success' &&
+      (github.repository == 'tutur3u/platform' && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && github.ref == 'refs/heads/main' ||
+      (github.event_name == 'workflow_dispatch' && inputs.platform == 'ios' && github.ref == 'refs/heads/main' && github.repository == 'tutur3u/platform' &&
+      (inputs.staff_sample != true || (needs.approve-staff.result == 'success' && github.run_attempt == 1))))
+    name: Sign iPhone
+    needs: [admit, compile-ios, launch-ios, approve-staff]
     env:
       BUILD_NUMBER: ${{ needs.compile-ios.outputs.number }}
     runs-on: xcode-27
     timeout-minutes: 30
-    environment: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && 'easy-testflight-internal' || 'easy-store-beta' }}
+    environment: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now') || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ios' && inputs.staff_sample == true)) && 'easy-testflight-internal' || 'easy-store-beta' }}
     outputs:
       number: ${{ needs.compile-ios.outputs.number }}
       certificate: ${{ steps.public.outputs.certificate }}
@@ -491,8 +532,8 @@ jobs:
     name: Check the signed Android bundle
     needs: [sign-android]
     env:
-      # The two apps share an ID, so the file itself says which one it is.
-      FILE: ${{ inputs.platform == 'android-sample' && 'easy-sample' || 'easy' }}-${{ inputs.build_number }}.aab
+      # The apps share an ID, so the file itself says which one it is.
+      FILE: ${{ inputs.platform == 'android-sample' && 'easy-sample' || inputs.staff_sample == true && 'easy-staff' || 'easy' }}-${{ inputs.build_number }}.aab
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -530,7 +571,7 @@ jobs:
       - name: Keep the checked bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ inputs.platform == 'android-sample' && 'easy-android-sample-checked' || 'easy-android-checked' }}
+          name: ${{ inputs.platform == 'android-sample' && 'easy-android-sample-checked' || inputs.staff_sample == true && 'easy-android-staff-checked' || 'easy-android-checked' }}
           path: ${{ runner.temp }}/easy/${{ env.FILE }}
           if-no-files-found: error
           retention-days: 14
@@ -538,11 +579,14 @@ jobs:
 
   check-ios:
     name: Check the signed iPhone app
+    if: ${{ !cancelled() && needs.sign-ios.result == 'success' && needs.launch-ios.result == 'success' }}
     outputs:
       number: ${{ needs.sign-ios.outputs.number }}
       sha256: ${{ steps.verify.outputs.sha256 }}
     env:
       BUILD_NUMBER: ${{ needs.sign-ios.outputs.number }}
+      # The apps share an ID, so the file itself says which one it is.
+      FILE: ${{ inputs.staff_sample == true && 'easy-staff' || 'easy' }}-${{ needs.sign-ios.outputs.number }}.ipa
     needs: [sign-ios, launch-ios]
     runs-on: xcode-27
     timeout-minutes: 15
@@ -566,22 +610,25 @@ jobs:
           EASY_APPLE_TEAM_ID: ${{ needs.sign-ios.outputs.team }}
         run: |
           set -euo pipefail
-          file="$RUNNER_TEMP/easy/easy-$BUILD_NUMBER.ipa"
+          file="$RUNNER_TEMP/easy/$FILE"
           mv "$RUNNER_TEMP/easy/signed.ipa" "$file"
           bash distribution/verify-ipa.sh "$file" production "$BUILD_NUMBER" "${TESTED_SHA:?}" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "sha256=$(shasum -a 256 "$file" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - name: Keep the checked app
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: easy-ios-checked
-          path: ${{ runner.temp }}/easy/easy-${{ env.BUILD_NUMBER }}.ipa
+          name: ${{ inputs.staff_sample == true && 'easy-ios-staff-checked' || 'easy-ios-checked' }}
+          path: ${{ runner.temp }}/easy/${{ env.FILE }}
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
 
   upload-internal:
     name: EASY TestFlight ${{ needs.check-ios.outputs.number }} ${{ github.sha }}
-    if: github.repository == 'tutur3u/platform' && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && github.ref == 'refs/heads/main'
+    # Automatic runs skip the approval of the staff app.
+    if: >-
+      !cancelled() && needs.admit.result == 'success' && needs.check-ios.result == 'success' &&
+      github.repository == 'tutur3u/platform' && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && github.ref == 'refs/heads/main'
     needs: [admit, check-ios]
     outputs:
       delivered: ${{ steps.deliver.outcome }}
@@ -636,14 +683,13 @@ jobs:
         env:
           EASY_ASC_PRIVATE_KEY: ${{ secrets.EASY_ASC_PRIVATE_KEY }}
           EASY_APPLE_TEAM_ID: ${{ vars.EASY_APPLE_TEAM_ID }}
-          EASY_ASC_GROUP_BINDING: ${{ vars.EASY_ASC_GROUP_BINDING }}
           EASY_ASC_KEY_ID: ${{ vars.EASY_ASC_KEY_ID }}
           EASY_ASC_ISSUER_ID: ${{ vars.EASY_ASC_ISSUER_ID }}
           EASY_CHECKED_SHA256: ${{ needs.check-ios.outputs.sha256 }}
-        run: bash apps/easy-learning-center-react-native/distribution/upload-internal.sh "$RUNNER_TEMP/easy/easy-$BUILD_NUMBER.ipa" "$BUILD_NUMBER"
+        run: bash apps/easy-learning-center-react-native/distribution/upload-internal.sh "$RUNNER_TEMP/easy/easy-$BUILD_NUMBER.ipa" "$BUILD_NUMBER" sample
 
   receipt:
-    if: needs.upload-internal.outputs.delivered == 'success'
+    if: ${{ !cancelled() && needs.upload-internal.outputs.delivered == 'success' }}
     needs: [admit, check-ios, upload-internal]
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -657,6 +703,95 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: easy-ios-receipt-${{ needs.check-ios.outputs.number }}
+          path: receipt.txt
+          if-no-files-found: error
+          retention-days: 90
+
+  # Only for a run that a person started for the staff app with this upload. The
+  # release hold pauses automatic deliveries and does not reach this job.
+  upload-staff:
+    name: EASY staff TestFlight ${{ needs.check-ios.outputs.number }} ${{ github.sha }}
+    if: >-
+      !cancelled() && needs.admit.result == 'success' && needs.check-ios.result == 'success' &&
+      needs.approve-staff.result == 'success' && github.run_attempt == 1 &&
+      github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && inputs.platform == 'ios' &&
+      inputs.staff_sample == true && inputs.staff_testflight == true &&
+      inputs.expected_sha == github.sha && inputs.build_number != ''
+    needs: [admit, approve-staff, check-ios]
+    outputs:
+      delivered: ${{ steps.deliver.outcome }}
+    env:
+      BUILD_NUMBER: ${{ needs.check-ios.outputs.number }}
+    runs-on: xcode-27
+    timeout-minutes: 30
+    environment: easy-testflight-internal
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require the exact main commit and its release CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EASY_REVIEWED_BRANCH: ${{ vars.EASY_REVIEWED_BRANCH }}
+          EASY_REGISTER_BASELINE: ${{ vars.EASY_REGISTER_BASELINE }}
+          SOURCE_SHA: ${{ inputs.expected_sha }}
+          OBSERVED_MAIN_HEAD: ${{ needs.admit.outputs.main_head }}
+        run: node apps/easy-learning-center-react-native/distribution/admit.mjs
+      - name: Select Xcode with the iOS 27 SDK
+        uses: ./.github/actions/select-xcode-ios-sdk
+      - name: Take the checked staff app of this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: easy-ios-staff-checked
+          path: ${{ runner.temp }}/easy
+      - name: Confirm main immediately before delivery
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EASY_STAFF_TESTFLIGHT: ${{ inputs.staff_testflight == true }}
+        run: node apps/easy-learning-center-react-native/distribution/train.mjs --staff-attempt
+      - name: Reserve this Apple build before contacting the uploader
+        id: attempt
+        if: steps.current.outputs.ready == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: easy-ios-staff-attempt-${{ needs.check-ios.outputs.number }}
+          path: ${{ runner.temp }}/easy-attempt.txt
+          if-no-files-found: error
+          retention-days: 90
+      - name: Upload the staff app to internal TestFlight
+        id: deliver
+        if: steps.current.outputs.ready == 'true' && steps.attempt.outcome == 'success' && steps.attempt.outputs.artifact-id != ''
+        env:
+          EASY_ASC_PRIVATE_KEY: ${{ secrets.EASY_ASC_PRIVATE_KEY }}
+          EASY_APPLE_TEAM_ID: ${{ vars.EASY_APPLE_TEAM_ID }}
+          EASY_ASC_KEY_ID: ${{ vars.EASY_ASC_KEY_ID }}
+          EASY_ASC_ISSUER_ID: ${{ vars.EASY_ASC_ISSUER_ID }}
+          EASY_CHECKED_SHA256: ${{ needs.check-ios.outputs.sha256 }}
+        run: bash apps/easy-learning-center-react-native/distribution/upload-internal.sh "$RUNNER_TEMP/easy/easy-staff-$BUILD_NUMBER.ipa" "$BUILD_NUMBER" staff
+
+  receipt-staff:
+    if: ${{ !cancelled() && needs.upload-staff.outputs.delivered == 'success' }}
+    needs: [check-ios, upload-staff]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Record the delivered revision
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+        run: printf '%s\n' "$SOURCE_SHA" > receipt.txt
+      - name: Index the successful staff upload by Apple build number
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: easy-ios-staff-receipt-${{ needs.check-ios.outputs.number }}
           path: receipt.txt
           if-no-files-found: error
           retention-days: 90

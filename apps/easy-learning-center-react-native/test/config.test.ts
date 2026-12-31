@@ -137,6 +137,25 @@ describe('app identity', () => {
     }
   });
 
+  test('a staff build says so and keeps its servers', () => {
+    const before = process.env.EASY_STAFF_SAMPLE;
+    try {
+      delete process.env.EASY_STAFF_SAMPLE;
+      expect(load('production')?.extra).not.toHaveProperty('staffSample');
+      process.env.EASY_STAFF_SAMPLE = 'true';
+      expect(load('production')?.extra).toMatchObject({
+        staffSample: true,
+        supabaseUrl: expect.any(String),
+      });
+      process.env.EASY_SAMPLE = 'true';
+      expect(() => load('production')).toThrow('only one of');
+    } finally {
+      delete process.env.EASY_SAMPLE;
+      if (before === undefined) delete process.env.EASY_STAFF_SAMPLE;
+      else process.env.EASY_STAFF_SAMPLE = before;
+    }
+  });
+
   test('an unknown variant fails', () => {
     expect(() => load('prod')).toThrow('APP_VARIANT');
   });

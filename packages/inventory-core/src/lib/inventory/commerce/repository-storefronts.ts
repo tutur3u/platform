@@ -21,6 +21,10 @@ import {
   type SupabaseErrorLike,
   storefrontSelect,
 } from './repository-shared';
+import {
+  canUseStorefrontCurrency,
+  StorefrontCurrencyError,
+} from './storefront-currency';
 
 const DELETED_STOREFRONT_SLUG_PATTERN =
   /^deleted-[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
@@ -152,12 +156,75 @@ export async function createStorefront(
   return storefront;
 }
 
+/**
+ * Prices are stored as plain numbers in the storefront's currency, so another
+ * currency would give every one of them a new meaning. The currency can change
+ * only while the storefront has no listing and no bundle, archived ones
+ * included because they can be restored with their old price.
+ *
+ * Returns the current currency, or null when the storefront does not exist.
+ */
+async function assertStorefrontCurrencyChange(
+  inventory: Awaited<
+    ReturnType<typeof createPrivateInventoryClient>
+  >['inventory'],
+  wsId: string,
+  storefrontId: string,
+  nextCurrency: string
+): Promise<string | null> {
+  const { data, error } = await inventory
+    .from('inventory_storefronts')
+    .select('currency')
+    .eq('id', storefrontId)
+    .eq('ws_id', wsId)
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!data) return null;
+  if (data.currency.toUpperCase() === nextCurrency) return data.currency;
+  if (!canUseStorefrontCurrency(nextCurrency)) {
+    throw new StorefrontCurrencyError('storefront_currency_unsupported');
+  }
+
+  const priced = await Promise.all([
+    inventory
+      .from('inventory_storefront_listings')
+      .select('id')
+      .eq('storefront_id', storefrontId)
+      .limit(1),
+    inventory
+      .from('inventory_bundles')
+      .select('id')
+      .eq('storefront_id', storefrontId)
+      .limit(1),
+  ]);
+  for (const result of priced) {
+    if (result.error) throw result.error;
+    if (result.data.length > 0) {
+      throw new StorefrontCurrencyError('storefront_currency_has_prices');
+    }
+  }
+
+  return data.currency;
+}
+
 export async function updateStorefront(
   wsId: string,
   storefrontId: string,
   payload: Partial<InventoryStorefrontPayload>
 ) {
   const { inventory } = await createPrivateInventoryClient();
+  let currentCurrency: string | null = null;
+  if (payload.currency !== undefined) {
+    currentCurrency = await assertStorefrontCurrencyChange(
+      inventory,
+      wsId,
+      storefrontId,
+      payload.currency
+    );
+    if (currentCurrency === null) return null;
+  }
+
   const update: Record<string, unknown> = {
     updated_at: new Date().toISOString(),
   };
@@ -204,11 +271,15 @@ export async function updateStorefront(
     update.accent_color = payload.accentColor ?? null;
   }
 
+  // Someone else may have changed the currency since it was read above.
+  const expected: { currency?: string } =
+    currentCurrency === null ? {} : { currency: currentCurrency };
   let { data, error } = await inventory
     .from('inventory_storefronts')
     .update(update as never)
     .eq('id', storefrontId)
     .eq('ws_id', wsId)
+    .match(expected)
     .is('deleted_at', null)
     .select(storefrontSelect as never)
     .maybeSingle();
@@ -219,13 +290,22 @@ export async function updateStorefront(
       .update(update as never)
       .eq('id', storefrontId)
       .eq('ws_id', wsId)
+      .match(expected)
       .neq('slug', `deleted-${storefrontId}`)
       .select(storefrontSelect as never)
       .maybeSingle());
   }
 
   if (error) throw error;
-  if (!data) return null;
+  if (!data) {
+    if (
+      currentCurrency !== null &&
+      (await getStorefront(wsId, storefrontId)) !== null
+    ) {
+      throw new StorefrontCurrencyError('storefront_currency_changed');
+    }
+    return null;
+  }
   if (payload.sections) {
     await replaceStorefrontSections(
       inventory,

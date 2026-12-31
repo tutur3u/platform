@@ -104,6 +104,41 @@ test('a longer description than the server stores ends with a mark', () => {
   );
 });
 
+test.each(['<', '</', '<!--', '<!-- x'])(
+  'a text that is cut right after %j ends before it',
+  (part) => {
+    const kept = 'x'.repeat(MAX_DESCRIPTION_LENGTH - part.length - 7);
+    expect(calendarDescriptionText(`<b>${kept}</b>${part}p>more`)).toBe(
+      `${kept}…`
+    );
+  }
+);
+
+test.each([
+  ['Hi <!-- a > b <p> -->there', 'Hi there'],
+  ['<p>One<!--[if mso]><b>x</b><![endif]--></p>Two', 'One\nTwo'],
+  ['<b>a</b><!---->b<!-->c', 'abc'],
+  ['<b>a</b> <!-- open <i>b</i>', 'a <!-- open b'],
+])('the comments of %j are left out', (source, text) => {
+  expect(plainTextOf(source)).toBe(text);
+});
+
+test('accented letters are written by name or number', () => {
+  expect(
+    plainTextOf(
+      '<b>Ti&ecirc;u &dstrok;&#7873; b&agrave;i &Agrave;, h&#x1ECD;p nh&oacute;m</b> &Ccedil;a &szlig; &AGRAVE; &constructor;'
+    )
+  ).toBe('Tiêu đề bài À, họp nhóm Ça ß &AGRAVE; &constructor;');
+});
+
+test.each([
+  '<a data-href="https://other.test/" href="https://e.test/">Go</a>',
+  "<a title=\"href='https://other.test/'\" HREF='https://e.test/'>Go</a>",
+  '<a xhref=https://other.test/ download href="https://e.test/">Go</a>',
+])('%j leads to its own address', (source) => {
+  expect(plainTextOf(source)).toBe('Go (https://e.test/)');
+});
+
 const repeat = (part: string, length: number) =>
   part.repeat(Math.ceil(length / part.length));
 
@@ -122,6 +157,9 @@ test.each<[string, string, string | null]>([
   ['<b></b>', ' ', ''],
   ['<b></b>', ' \n', ''],
   ['<b></b>', '\n', ''],
+  ['<b></b>', '<!--', null],
+  ['<b></b>', '<!---->', ''],
+  ['<b></b>', '<a x="', null],
   ['<a href="x">', '</a ', null],
   ['<script>', '</script ', null],
 ])(

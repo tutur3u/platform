@@ -14,8 +14,6 @@ This inventory lists concrete Next page and handler files, including generated w
 
 | URL pattern | Page or HTTP methods | Source |
 | --- | --- | --- |
-| `/api/v1/sso/saml/[clientId]/metadata` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/sso/saml/%5BclientId%5D/metadata/route.ts) |
-| `/api/v1/sso/saml/[clientId]/sso` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/sso/saml/%5BclientId%5D/sso/route.ts) |
 | `/api/v1/sso/transactions/[transactionId]/decision` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/sso/transactions/%5BtransactionId%5D/decision/route.ts) |
 | `/api/v1/sso/transactions/[transactionId]/name` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/sso/transactions/%5BtransactionId%5D/name/route.ts) |
 | `/api/v1/storage/analytics` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/storage/analytics/route.ts) |
@@ -79,7 +77,6 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/workspaces/[wsId]/ai/memory/items` | GET, HEAD, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/ai/memory/items/route.ts) |
 | `/api/v1/workspaces/[wsId]/ai/memory/settings` | GET, HEAD, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/ai/memory/settings/route.ts) |
 | `/api/v1/workspaces/[wsId]/ai/model-favorites` | GET, HEAD, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/ai/model-favorites/route.ts) |
-| `/api/v1/workspaces/[wsId]/ai/prompts/[promptId]` | DELETE, GET, HEAD, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/ai/prompts/%5BpromptId%5D/route.ts) |
 | `/api/v1/workspaces/[wsId]/ai-provider-keys/[provider]` | DELETE, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/ai-provider-keys/%5Bprovider%5D/route.ts) |
 | `/api/v1/workspaces/[wsId]/ai-provider-keys/[provider]/test` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/ai-provider-keys/%5Bprovider%5D/test/route.ts) |
 | `/api/v1/workspaces/[wsId]/ai-provider-keys` | GET, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/ai-provider-keys/route.ts) |
@@ -194,5 +191,8 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/workspaces/[wsId]/external-projects/members/access` | DELETE | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/external-projects/members/access/route.ts) |
 | `/api/v1/workspaces/[wsId]/external-projects/members/enhanced` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/external-projects/members/enhanced/route.ts) |
 | `/api/v1/workspaces/[wsId]/external-projects/members/invite` | PATCH, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/external-projects/members/invite/route.ts) |
+| `/api/v1/workspaces/[wsId]/external-projects/members/roles/[roleId]/members/[userId]` | DELETE | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/external-projects/members/roles/%5BroleId%5D/members/%5BuserId%5D/route.ts) |
+| `/api/v1/workspaces/[wsId]/external-projects/members/roles/[roleId]/members` | GET, HEAD, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/external-projects/members/roles/%5BroleId%5D/members/route.ts) |
+| `/api/v1/workspaces/[wsId]/external-projects/members/roles/[roleId]` | DELETE, GET, HEAD, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/external-projects/members/roles/%5BroleId%5D/route.ts) |
 
 [All apps and services](/reference/repository/catalog). [Versions](/reference/repository/versions).

@@ -817,11 +817,11 @@
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/callback/route.ts",
-    "digest": "4b97c745c07ad8a4f7b50a0fd85a66e740e2f58fb968ee3137d4a81bce163cc3"
+    "digest": "b79c7186915655500706dc1cb7231df177de8e5c77f14902a4e3b748cf4a2d3f"
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/fetch/route.ts",
-    "digest": "251a2983f31acc222b1c3745c59b54c3ccbe587633a1a378c2e9aa2fc8f655a8"
+    "digest": "5559a36b19222a1b1dc3e6fc8bd5a3be97f051ddc410c08286fe9126e85f3e0d"
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/list-calendars/route.ts",
@@ -829,7 +829,7 @@
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/microsoft/callback/route.ts",
-    "digest": "0477c23d2451b408993ef8496d448d4664058903d0b1bdfbf576d19153104f34"
+    "digest": "fff0feb6dcf405aceabb66431f26211a0e53f844c08c5a7902e2f41a36035c47"
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/sync-to-google/route.ts",
@@ -901,7 +901,7 @@
   },
   {
     "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/sync/route.ts",
-    "digest": "b7cfcbecb3f276549c75a02da9e8c9d362ea849172fc56faec14374ff8e68939"
+    "digest": "ccf6f1fc0fcd20b0db7e1a5982a8b8409f78d1e384a99f1b3b5e1a66353051df"
   },
   {
     "file": "apps/calendar/src/app/api/workspaces/[wsId]/route.ts",
@@ -1993,11 +1993,11 @@
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/storefronts/[storefrontId]/route.ts",
-    "digest": "1180c3e247a619fdc1e04d0181f192b7617bfc7af46acf4468a30247b5426418"
+    "digest": "06dc63364dfd960fdef1dfc98a358216ab8a7abb04b0d27bc7a17a78a87ee14c"
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/storefronts/route.ts",
-    "digest": "36a7aa975cd4313a92a4ce3d1340c0fed2e905c89d8f43adf88a0dcc65298b72"
+    "digest": "fb7b90b62d978c36912e1a51ba051622e0fbda36e076b56bbda6849aa54c5930"
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/suppliers/[supplierId]/route.ts",
@@ -4393,10 +4393,6 @@
     "digest": "ca6fcdcb6d33a69a5f0814819d24b3bbda09172099bc0f4390d3e73a7f4fb83e"
   },
   {
-    "file": "apps/web/src/legacy-api-routes/v1/mira/achievements/unlock/route.ts",
-    "digest": "839c7bce319e1365469a77c7ffe1aa091a64633c1bcc2f9b9e80e8f81a5c916d"
-  },
-  {
     "file": "apps/web/src/legacy-api-routes/v1/mira/focus/[id]/route.ts",
     "digest": "4fbe0921a8ff511320eddb52d01151c3450c70ec8d3fe121c790a042d4dd80da"
   },
@@ -4431,10 +4427,6 @@
   {
     "file": "apps/web/src/legacy-api-routes/v1/mira/soul/route.ts",
     "digest": "7839acfb0bd308868b6f7a2dae934387af7b4ffe6264fe5ec92f97639ab8f37b"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/mira/xp/route.ts",
-    "digest": "28d078c8559b757b725760589078a69bc58f5a3a667d7fbe6802e55eaa675d46"
   },
   {
     "file": "apps/web/src/legacy-api-routes/v1/mobile/version-check/route.ts",
@@ -4475,10 +4467,6 @@
   {
     "file": "apps/web/src/legacy-api-routes/v1/webhooks/sepay/[token]/route.ts",
     "digest": "07fbf2561b6b3ea0f4426d684ae046939ff47a2b298fb2bc9ca1f42ba57834e2"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/ai/prompts/[promptId]/route.ts",
-    "digest": "c1a58239a63324bb71e76b7f0a2bb3bcdc45af64dc4bed5061452ef0496248d2"
   },
   {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/consolidate-users/route.ts",
@@ -4702,7 +4690,7 @@
   },
   {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/topic-announcements/contacts/[contactId]/route.ts",
-    "digest": "dd74feaebe3f6575675a87295d11690c7f7dc80bab65e04cee6005a5c16b4142"
+    "digest": "f4f3977f33b1545e961fd103ee8c048b28e8d24b5baf90785ddfd5ab231e20e9"
   },
   {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/topic-announcements/contacts/[contactId]/verify/route.ts",
@@ -4722,7 +4710,7 @@
   },
   {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/topic-announcements/templates/[templateId]/route.ts",
-    "digest": "a44e7427ac573077136b7be2bd7fb369f7b02185434a4386a18b6a476f2e1492"
+    "digest": "135c485344c0c7748d8ccc25d39b71acc931389010e23b6ee902ce6235e472e6"
   },
   {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/topic-announcements/templates/route.ts",

@@ -185,6 +185,7 @@ export function HomeScreen(props: {
         ) : (
           <HomeBody
             state={state}
+            demo={props.demo}
             section={section}
             reportKind={reportKind}
             onReportKind={setReportKind}
@@ -265,6 +266,7 @@ const dailyTitle = (
 
 function HomeBody(props: {
   state: ParentState;
+  demo: boolean;
   section: Section;
   reportKind: ReportKind;
   onReportKind: (kind: ReportKind) => void;
@@ -320,6 +322,7 @@ function HomeBody(props: {
       <InvoiceScreen
         opened={openedInvoice}
         childName={child ? childName(t, child) : ''}
+        demo={props.demo}
         onReceipt={controller.showReceipt}
         onRetry={() =>
           void controller.openInvoice(

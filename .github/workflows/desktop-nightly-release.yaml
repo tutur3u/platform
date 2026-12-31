@@ -132,6 +132,9 @@ jobs:
           retention-days: 3
 
   sign:
+    concurrency:
+      group: desktop-developer-id
+      queue: max
     name: Sign and notarize the Mac app
     needs: build
     if: inputs.canary != true && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && !inputs.canary_clock && inputs.signed_trial != true && !inputs.withdraw_owner && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha && needs.build.result == 'success' && contains(fromJSON('["macos-latest","macos-15"]'), inputs.runner)
@@ -392,6 +395,9 @@ jobs:
           if-no-files-found: error
 
   canary-sign:
+    concurrency:
+      group: desktop-developer-id
+      queue: max
     name: ${{ inputs.signed_trial && 'signed-keychain-trial' || 'canary-sign' }}
     env:
       CANARY_CLOCK: ${{ inputs.canary_clock }}

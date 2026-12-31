@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  createAdminClient: vi.fn(),
   resolveSessionAuthContext: vi.fn(),
 }));
 
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: vi.fn(),
+  createAdminClient: mocks.createAdminClient,
 }));
 
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
@@ -116,9 +117,17 @@ describe('changing a calendar connection', () => {
     ];
     mocks.resolveSessionAuthContext.mockResolvedValue({
       ok: true,
-      supabase: { from: query, rpc },
+      supabase: {
+        from: (table: string) => {
+          if (table === 'calendar_connections')
+            throw new Error('Only the server client reads connections');
+          return query(table);
+        },
+        rpc,
+      },
       user: { id: 'user-1' },
     });
+    mocks.createAdminClient.mockResolvedValue({ from: query });
   });
 
   describe('through an account of their own', () => {

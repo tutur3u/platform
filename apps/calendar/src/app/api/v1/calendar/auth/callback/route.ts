@@ -1,4 +1,5 @@
 import { google, OAuth2Client } from '@tuturuuu/google';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { NextResponse } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import { authorizeCalendarOAuthCallback } from '@/lib/calendar/calendar-oauth-callback-guard';
@@ -406,7 +407,8 @@ export async function GET(request: Request) {
           `🔍 [DEBUG] Found ${calendars.length} calendars to add`
         );
 
-        await saveNewCalendars(supabase, {
+        const sbAdmin = await createAdminClient({ noCookie: true });
+        await saveNewCalendars(sbAdmin, {
           accountId: tokenRecord.id,
           calendars: calendars.flatMap((cal) =>
             cal.id

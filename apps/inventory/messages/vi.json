@@ -2331,6 +2331,11 @@
         "stockTargetHint": "Chọn đơn vị và kho để lưu các giá trị tồn kho bạn đã nhập.",
         "stockUnavailableDescription": "Sản phẩm này chưa có dòng tồn kho với kho và đơn vị. Thêm dòng tồn kho tại đây hoặc quản lý kho trong không gian Tồn kho.",
         "storefront": "Cửa hàng",
+        "storefrontCurrencyErrors": {
+          "changed": "Người khác vừa đổi tiền tệ của cửa hàng. Hãy tải lại trang rồi thử lại.",
+          "hasPrices": "Cửa hàng này đã có giá nên không thể đổi tiền tệ. Hãy xóa các listing và combo của cửa hàng trước, hoặc tạo cửa hàng mới với tiền tệ mới.",
+          "unsupported": "Cửa hàng chưa thể dùng loại tiền tệ này. Hãy chọn loại khác."
+        },
         "storefrontDeleteConfirmDescription": "Cửa hàng sẽ biến mất khỏi Kho hàng và địa chỉ công khai được giải phóng. Đơn hàng, bản ghi thanh toán, biến động tồn kho và lịch sử kiểm toán vẫn được giữ nguyên.",
         "storefrontDeleteConfirmTitle": "Gỡ cửa hàng này?",
         "storefrontDeleteDescription": "Gỡ cửa hàng khỏi quản lý đang hoạt động mà không xóa lịch sử đơn hàng.",

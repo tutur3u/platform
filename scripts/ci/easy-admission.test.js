@@ -7,7 +7,7 @@ const repository = { full_name: 'tutur3u/platform' };
 const pending = { status: 'in_progress', conclusion: null };
 const failed = { status: 'completed', conclusion: 'failure' };
 
-async function admit(event, states, wait) {
+async function admit(event, states, wait, minutes) {
   const { admitPush } =
     await import('../../apps/easy-learning-center-react-native/distribution/admit.mjs');
   const env = {
@@ -45,7 +45,8 @@ async function admit(event, states, wait) {
     head,
     gh,
     wait,
-    ({ source }) => new Proxy({}, { get: () => ({ source }) })
+    ({ source }) => new Proxy({}, { get: () => ({ source }) }),
+    minutes
   );
 }
 
@@ -65,6 +66,25 @@ for (const event of ['schedule', 'workflow_dispatch', 'push']) {
     }
   );
 }
+
+test('a longer wait reaches the watcher, and only whole minutes are accepted', async () => {
+  const { waitMinutes } =
+    await import('../../apps/easy-learning-center-react-native/distribution/admit.mjs');
+  assert.equal(waitMinutes(undefined), 45);
+  assert.equal(waitMinutes('150'), 150);
+  for (const value of ['', '0', '-1', '1.5', '1e3', '1000', 'long'])
+    assert.throws(() => waitMinutes(value), /Invalid wait/u, value);
+
+  const states = { 'turbo-unit-tests.yaml': pending };
+  const seen = [];
+  const wait = (id, timeout) => {
+    seen.push(timeout);
+    delete states['turbo-unit-tests.yaml'];
+  };
+  assert.equal(await admit('push', states, wait, 150), head);
+  assert.equal(seen.length, 1);
+  assert.ok(seen[0] > 149 * 60 * 1000 && seen[0] <= 150 * 60 * 1000);
+});
 
 test('only pending evidence produces a waiting line and no main output', async () => {
   const { reportAdmission } =

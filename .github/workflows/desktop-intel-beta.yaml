@@ -139,6 +139,9 @@ jobs:
           compression-level: 0
           if-no-files-found: error
   sign:
+    concurrency:
+      group: desktop-developer-id
+      queue: max
     name: Sign and notarize Intel Beta
     if: inputs.mode == 'sign' && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1
     needs: build

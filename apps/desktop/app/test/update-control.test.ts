@@ -174,6 +174,36 @@ test('a fault offers another try only where it can help', () => {
   assert.ok(items().every(({ label }) => label !== retry));
 });
 
+test('the menu tells an expired offer calmly, in both languages', () => {
+  const offerEndedAt = Date.UTC(2025, 5, 15, 7);
+  const { items } = store({
+    is: 'unoffered',
+    offerEndedAt,
+    enrollment: 'unknown',
+  });
+  for (const [vi, words] of [
+    [false, updatesEn],
+    [true, updatesVi],
+  ] as const) {
+    const labels = items(vi).map(({ label }) => label ?? '');
+    assert.equal(labels[0], words['appUpdates.unoffered']);
+    const [ended] = words['appUpdates.offerEnded'].split('{when}');
+    const line = labels.find((label) => label.startsWith(ended!));
+    assert.ok(line?.includes('2025'));
+    assert.ok(
+      labels.includes(
+        `${words['appUpdates.enrollment']}: ${words['appUpdates.enrollUnknown']}`
+      )
+    );
+    for (const key of ['none', 'failedCheck', 'unknown', 'retry'] as const)
+      assert.ok(!labels.includes(words[`appUpdates.${key}`]));
+    const install = items(vi).find(
+      ({ label }) => label === words['appUpdates.install']
+    );
+    assert.equal(install?.enabled, false);
+  }
+});
+
 test('a yes counts only for the version that was shown', () => {
   const { control, set, shown } = store();
   assert.equal(control.accept('53'), false);

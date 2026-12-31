@@ -62,6 +62,13 @@ content shown. With the switch off, editing a post or a student result preserves
 its approval and queued emails. With it on, Contacts warns before edits that
 require another review and cancel affected queued emails.
 
+`CONTACTS_PARENT_ACCOUNTS` in the same file defaults to true and opens only
+[Parent accounts](#parent-accounts): the page beside **Families** and its server
+route. Everything else above keeps following `CONTACTS_EDUCATION_EXTRAS`.
+Release Learn, Teach and the website with parent portal invites before Contacts
+shows the page. After the first invite, do not return any of them to a release
+without that handling; hide the page instead.
+
 An approved report can be shared whether or not it was emailed, with the switch
 on or off. An unapproved report cannot be shared.
 
@@ -112,6 +119,50 @@ Regression coverage:
 `apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/staff-classes.test.ts`,
 and `class-model.test.ts` and `class-portal.test.tsx` in
 `apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/`.
+
+### Parent accounts
+
+**Accounts** (**Tài khoản**) in the parent portal lists each student with their
+parents, how far each one is, and the next step. Parents sign in with their own
+Tuturuuu account; the center decides only what that account sees here and never
+closes or changes the account itself.
+
+- **Scope:** managers of enabled partner workspaces, behind
+  `CONTACTS_PARENT_ACCOUNTS`. Staff who only send reports do not see parents'
+  emails.
+- **Who is listed:** current students in a class, and any student with a parent.
+  Students without a login can have parents, because the link names the contact.
+- **Learn stays closed:** links made here never open the student's coursework in
+  Learn (`learn_access` is false). Learn's own invites still do. A parent who
+  already has a Learn link keeps that one link for both.
+- **Inviting:** staff enter a name and an email. The email links to Learn's
+  accept page, works once for 14 days, and only an account with that verified
+  email can accept. It names no student. Only a hash of its token is stored.
+  Sending again replaces the link and waits a minute between sends. A student
+  has at most 10 parents on the list.
+- **Verifying:** accepting shares nothing. Staff confirm who the parent is first,
+  and cannot invite, verify or disconnect anyone in their own family.
+- **Stopping:** the parent loses everything already sent, and staff can verify
+  them again later. Their Tuturuuu account and the student's records and invoices
+  stay.
+- **Disconnecting:** ends the connection, for example when the wrong person
+  accepted. It also ends the parent's Learn link to that student. Coming back
+  takes a new invite and a new verification.
+- **Deleted accounts:** when a parent deletes their Tuturuuu account, sharing
+  ends in the same step and the list says so. A new account needs a new invite
+  and a new verification, even with the same email. The web deletion page warns
+  a verified parent first; the mobile app's deletion screen does not.
+- **Removing:** clears the parent's name and email from the list. A connected
+  parent has to be disconnected first.
+
+Regression coverage lives in
+`apps/database/supabase/tests/partner-parent-accounts.sql`,
+`packages/education-core/src/tulearn/parent-consent-access.test.ts`,
+`apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/staff-accounts.test.ts`,
+`apps/web/src/legacy-api-routes/v1/users/me/delete/route.manager-guard.test.ts`,
+`apps/learn/src/app/api/v1/workspaces/[wsId]/tulearn/parent-invites/accept/route.test.ts`
+and
+`apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/accounts.test.tsx`.
 
 ### Sending reports to the parent app
 

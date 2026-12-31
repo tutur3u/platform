@@ -4,7 +4,8 @@ set -euo pipefail
 source distribution/common.sh
 refuse_credentials
 read_build "$1" "$2"
-export EASY_SAMPLE="${EASY_OFFLINE_DEMO:-false}"
+kind="$(app_kind "${EASY_OFFLINE_DEMO:-false}")"
+export EASY_SAMPLE="${EASY_OFFLINE_DEMO:-false}" EASY_STAFF_SAMPLE="${EASY_STAFF_SAMPLE:-false}"
 export APP_VARIANT="$flavor" EASY_BUILD_NUMBER="$number" CI=1
 out="${EASY_BUILD_DIR:?}/ios-$flavor-$number"
 shopt -s nullglob
@@ -14,8 +15,7 @@ bun x --no-install expo prebuild --clean --platform ios --no-install
 projects=(ios/*.xcodeproj)
 workspaces=(ios/*.xcworkspace)
 [[ ${#projects[@]} = 1 && ${#workspaces[@]} = 1 ]] || fail "expected one generated iOS project and app"
-entry="$PWD/index.tsx"
-if [[ "${EASY_OFFLINE_DEMO:-false}" = true ]]; then entry="$PWD/internal.tsx"; fi
+entry="$PWD/$(entry_of "$kind")"
 # CocoaPods installs xcodeproj, sometimes inside its Homebrew gem directory.
 if ruby -rxcodeproj -e '' 2>/dev/null; then
   ruby distribution/launch-project.rb "${projects[0]}"

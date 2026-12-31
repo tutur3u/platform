@@ -1,5 +1,16 @@
 [
   {
+    "scope": "Learn parent link listing and acceptance for the signed-in account.",
+    "reviewer": "independent reviewer (parent links)",
+    "reviewed": "2026-12-30",
+    "review_by": "2027-01-26",
+    "files": [
+      "1642e1cdc8880bc2a33dc12bf6c31f17b5ed5c47b8024d704a2afdce16062c82  apps/learn/src/lib/parent-links.ts",
+      "cbc05f3af33a293c2031025da6227291a908cc5c9f2598b578af8b48717fa6ce  apps/learn/src/lib/parent-pending-links.ts",
+      "7d14ccdc29ce2c152905fc7e5b98a15c69a0664e7349f98fc829a7b333d23f08  packages/education-core/src/tulearn/access.ts"
+    ]
+  },
+  {
     "scope": "Workspace and account scope for Mind recovery.",
     "reviewer": "independent reviewer (Mind recovery)",
     "reviewed": "2026-12-28",
@@ -100,8 +111,6 @@
       "be3fdc05b65dc7a363fbc20d2b7ed14b28d619b99ce7ecda2b747b646a0fdfdf  apps/database/supabase/migrations/20261129100000_add_office_items.sql",
       "5987d8a8eb35656406b330770d14821e4900d6143b436c935b3ce2833a80ac45  apps/database/supabase/migrations/20261130001500_cli_remote_sessions.sql",
       "51638b0982670a803d39b7de75d13838ce30728f73a3958160829b215f5e6be6  apps/database/supabase/migrations/20261202141608_qa_workspace_admin_grants.sql",
-      "db92e68e8679320d802f943df4f9605463605f6f342a191199b3d15c7f121812  apps/learn/src/lib/parent-links.ts",
-      "3763c9fc41c9be10ed8c52ca0584d22fd949ab0ce63d16b054ad3a5e5e734df9  apps/learn/src/lib/parent-pending-links.ts",
       "cb963545ec7c39aa8469f4b026fe4e990deb9fb7544fd85a3d07f2310f0ba54d  apps/mail/src/lib/mail/auth.ts",
       "f46c84f7ee80500d7bf7cbb324923d9727e271b54ff1606ecc89ddbb85a4ce37  apps/mail/src/lib/mail/groups/policy.ts",
       "84d4f710e3a8df7a200c7a946492390ea4afa72a4c9a83d3c475f57e9e4e6906  apps/mail/src/lib/mail/mailbox-notification-access.ts",
@@ -164,7 +173,6 @@
       "2f3ffc23b6e537e9b90010150a7c68fcdb54f29c25db0b215e5ddd9bb00c9cd3  packages/auth/src/csrf.ts",
       "01ff6cf4358d6fdca5260aa198c4d1a5226d88367b6504d1f700587ef64b9d39  packages/auth/src/supabase-session-user.ts",
       "b0aaf8ba81413080f5517bd3e2d50ab7b0b17212596bcfb395e8fd9ea2eb9ff5  packages/education-core/src/education/education-flag.ts",
-      "38107b8a3279f130210c123460bfc1bcd3b1f2339537c42caf2816aea90356cf  packages/education-core/src/tulearn/access.ts",
       "2541c0dde87341d32e2e6b94857031dbbc71a8bc186277d0683a2871457d5e97  packages/meet-core/src/features/live-assistant/privacy-reset.ts",
       "dfb31e5ed763d1f308bdc794f9939103b7a349111c43318784f2fdc4e406fa2f  packages/meet-core/src/features/live-assistant/server/account-confirmation.ts",
       "1d9aef7f52902e3481fda2e7f08c0dd3748186dbcd0bf46f5ec9428bdd8de5a1  packages/meet-core/src/parley-access.ts",
@@ -388,10 +396,18 @@
     "review_by": "2027-01-22",
     "files": [
       "4e8cc97474268dee3f50f1ebb4482acf1bea98b45726ca66f356fcec1502788d  apps/mail/src/lib/mail/repository/attachments.ts",
-      "d08413ba4725316e9782a30179577c23ae1be2409981bb66bbec001e96488498  apps/mail/src/lib/mail/repository/drafts.ts",
       "eb28a77513e37f502a1a558ff1b8a61c71aa003b3bdee21cd0253013645dad27  apps/mail/src/lib/mail/repository/messages.ts",
-      "2fa6cd02c0f642020c77bb44f811ef2f054b69c552dd1cbf2ee62a4f50a7830b  apps/mail/src/lib/mail/repository/search.ts",
-      "1205370c22fcecbf0cefc0394b38b5c566c0b5eb53fd778d6e06feac0b76c5ae  apps/mail/src/lib/mail/repository/send.ts"
+      "2fa6cd02c0f642020c77bb44f811ef2f054b69c552dd1cbf2ee62a4f50a7830b  apps/mail/src/lib/mail/repository/search.ts"
+    ]
+  },
+  {
+    "scope": "Draft saving, recipient lists and sending.",
+    "reviewer": "independent reviewer (Mail draft edits)",
+    "reviewed": "2026-12-31",
+    "review_by": "2027-01-22",
+    "files": [
+      "49b0fafcac5ce50973afdf41ac328b2d776ab22485cb915b5752fb1d93870537  apps/mail/src/lib/mail/repository/drafts.ts",
+      "6250e4a83148dda733bb6be800901dfb6e8578a6990024ab3d2d03ae28a1ddd9  apps/mail/src/lib/mail/repository/send.ts"
     ]
   },
   {

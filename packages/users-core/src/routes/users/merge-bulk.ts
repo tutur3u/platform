@@ -1,8 +1,5 @@
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
-import {
-  createAdminClient,
-  createClient,
-} from '@tuturuuu/supabase/next/server';
+import { createClient } from '@tuturuuu/supabase/next/server';
 import type {
   BulkMergeUsersRequest,
   BulkMergeUsersResponse,
@@ -16,7 +13,6 @@ import {
 } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { mergeBlockedMessage, mergeBlockers } from './merge-blocked';
 
 interface Params {
   params: Promise<{
@@ -33,25 +29,8 @@ const BulkMergeRequestSchema = z.object({
   merges: z.array(MergeItemSchema).min(1).max(MAX_SHORT_TEXT_LENGTH), // Limit to 100 merges at a time
 });
 
-interface RpcCollisionDetail {
-  table: string;
-  deleted_count: number;
-  pk_column: string;
-  deleted_pk_values: string[];
-}
-
-interface RpcMergeResult {
-  success: boolean;
-  error?: string;
-  source_user_id: string;
-  target_user_id: string;
-  migrated_tables: string[];
-  collision_tables: string[];
-  collision_details?: RpcCollisionDetail[];
-  custom_fields_merged: number;
-  source_platform_user_id?: string;
-  target_platform_user_id?: string;
-}
+const MERGE_ONE_AT_A_TIME =
+  'Nothing was changed. Please reload the page and merge contacts one at a time. / Chưa có gì thay đổi. Vui lòng tải lại trang và hợp nhất từng liên hệ một.';
 
 export async function POST(req: Request, { params }: Params) {
   try {
@@ -111,143 +90,24 @@ export async function POST(req: Request, { params }: Params) {
       );
     }
 
-    const { merges } = parsed.data;
-
-    // Validate no self-merges
-    for (const merge of merges) {
-      if (merge.sourceId === merge.targetId) {
-        return NextResponse.json(
-          { message: 'Cannot merge user with itself' },
-          { status: 400 }
-        );
-      }
-    }
-
-    // Validate all source/target users belong to this workspace. The merge
-    // permissions are checked above.
-    const sbAdmin = await createAdminClient();
-    const allUserIds = [
-      ...new Set(merges.flatMap((m) => [m.sourceId, m.targetId])),
-    ];
-    const { data: wsUsers, error: wsUsersError } = await sbAdmin
-      .from('workspace_users')
-      .select('id')
-      .eq('ws_id', wsId)
-      .in('id', allUserIds);
-
-    if (wsUsersError) {
-      return NextResponse.json(
-        {
-          message: 'Error validating workspace membership',
-          error: wsUsersError.message,
-        },
-        { status: 500 }
-      );
-    }
-
-    const validIds = new Set((wsUsers ?? []).map((u: { id: string }) => u.id));
-    const invalidIds = allUserIds.filter((id) => !validIds.has(id));
-    if (invalidIds.length > 0) {
-      return NextResponse.json(
-        {
-          message: 'Some users not found in workspace',
-          invalidUserIds: invalidIds,
-        },
-        { status: 404 }
-      );
-    }
-
-    const results: MergeResult[] = [];
-    let successCount = 0;
-    let failCount = 0;
-
-    // Process merges sequentially to avoid race conditions.
-    // Uses user-context client because the merge_workspace_users RPC is
-    // SECURITY DEFINER (bypasses RLS internally) but validates auth.uid()
-    // at the top — the admin client would have auth.uid()=NULL and fail.
-    for (const merge of merges) {
-      try {
-        // Note: The RPC function is defined in migration but types are generated after migration is applied
-        const { data, error } = await (supabase.rpc as CallableFunction)(
-          'merge_workspace_users',
-          {
-            _source_id: merge.sourceId,
-            _target_id: merge.targetId,
-            _ws_id: wsId,
-          }
-        );
-
-        if (error) {
-          const blockedBy = mergeBlockers(error);
-          console.error(
-            `Error merging users ${merge.sourceId} -> ${merge.targetId}:`,
-            error
-          );
-          results.push({
-            success: false,
-            error: blockedBy ? mergeBlockedMessage(blockedBy) : error.message,
-            ...(blockedBy && { blockedBy }),
-            sourceUserId: merge.sourceId,
-            targetUserId: merge.targetId,
-            migratedTables: [],
-            collisionTables: [],
-            customFieldsMerged: 0,
-          });
-          failCount++;
-          continue;
-        }
-
-        const rpcResult = data as RpcMergeResult;
-
-        if (!rpcResult.success) {
-          results.push({
-            success: false,
-            error: rpcResult.error,
-            sourceUserId: merge.sourceId,
-            targetUserId: merge.targetId,
-            migratedTables: [],
-            collisionTables: [],
-            customFieldsMerged: 0,
-          });
-          failCount++;
-          continue;
-        }
-
-        results.push({
-          success: rpcResult.success,
-          sourceUserId: rpcResult.source_user_id,
-          targetUserId: rpcResult.target_user_id,
-          migratedTables: rpcResult.migrated_tables,
-          collisionTables: rpcResult.collision_tables,
-          collisionDetails: rpcResult.collision_details,
-          customFieldsMerged: rpcResult.custom_fields_merged,
-          sourcePlatformUserId: rpcResult.source_platform_user_id,
-          targetPlatformUserId: rpcResult.target_platform_user_id,
-        });
-        successCount++;
-      } catch (mergeError) {
-        console.error(
-          `Error processing merge ${merge.sourceId} -> ${merge.targetId}:`,
-          mergeError
-        );
-        results.push({
-          success: false,
-          error:
-            mergeError instanceof Error ? mergeError.message : 'Unknown error',
-          sourceUserId: merge.sourceId,
-          targetUserId: merge.targetId,
-          migratedTables: [],
-          collisionTables: [],
-          customFieldsMerged: 0,
-        });
-        failCount++;
-      }
-    }
-
+    // Nothing is read or written: contacts are merged one at a time for now. A
+    // page opened earlier shows the reason only from an answer per pair.
+    const results = parsed.data.merges.map(
+      ({ sourceId, targetId }): MergeResult => ({
+        success: false,
+        error: MERGE_ONE_AT_A_TIME,
+        blockedBy: ['one_at_a_time'],
+        sourceUserId: sourceId,
+        targetUserId: targetId,
+        migratedTables: [],
+        collisionTables: [],
+        customFieldsMerged: 0,
+      })
+    );
     const response: BulkMergeUsersResponse = {
       results,
-      successCount,
-      failCount,
+      successCount: 0,
+      failCount: results.length,
     };
 
     return NextResponse.json(response);

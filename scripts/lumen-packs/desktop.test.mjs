@@ -159,6 +159,35 @@ test('only the two app files of a version have a path', () => {
     assert.equal(newestVersion(text), null, text);
 });
 
+test('a Nightly with the libraries of 1.1.0 leads to their one source', async () => {
+  const nightly = '1.1.26123102';
+  for (const name of [
+    'library-source.tar.gz',
+    'library-source.part008',
+    'webkit-source.json',
+    'blink-source.part016',
+    'ffmpeg-source.tar.gz',
+  ]) {
+    assert.deepEqual(
+      describeDesktop(`${nightly}/${name}`),
+      describeDesktop(`1.1.0/${name}`)
+    );
+    assert.equal(describeDesktop(`1.1.0/${name}`).key, `fixed/1.1.0/${name}`);
+    assert.equal(describeDesktop(`1.1.26123101/${name}`), null);
+  }
+  // Its app is never found in Stable's place.
+  assert.equal(
+    describeDesktop(`${nightly}/${ZIP}`).key,
+    `fixed/${nightly}/${ZIP}`
+  );
+  const { ask, files } = store();
+  files.set('fixed/1.1.0/library-source.tar.gz', Buffer.from('source'));
+  const answer = await ask(`${nightly}/library-source.tar.gz`);
+  assert.equal(answer.status, 200);
+  assert.equal(await answer.text(), 'source');
+  assert.equal((await ask(`${nightly}/${ZIP}`)).status, 404);
+});
+
 test('the address says so while no version is public', async () => {
   const { ask } = store();
   const latest = await ask('latest.json');

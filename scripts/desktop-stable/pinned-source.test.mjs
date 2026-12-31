@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { requirePinnedSource } from './pinned-source.mjs';
+import {
+  mainFixture,
+  QUEUE_RUN,
+  queueFixture,
+  REFUSED,
+  testAnswers,
+} from '../ci/queue-test-proof-fixture.mjs';
 const app = 'desktop';
 const run = (sha, overrides = {}) => ({
   id: Number.parseInt(sha.slice(0, 6), 16),
@@ -264,3 +271,28 @@ test('Type Check requires exactly one successful run and one skipped job', async
     assert.throws(() => requirePinnedSource(input), { code: 'PIN_GATE' });
   }
 });
+
+async function unfinishedMain(change = () => {}) {
+  const { input, data } = await fixture();
+  const queue = queueFixture(source);
+  const own = mainFixture(source);
+  change(queue, own);
+  for (const [path, answer] of Object.entries(testAnswers(queue, own, source)))
+    data.set(path, answer);
+  return input;
+}
+
+test('the queue run proves Test while the main run of the same commit is unfinished', async () => {
+  const { gates: proven } = requirePinnedSource(await unfinishedMain());
+  assert.deepEqual(proven['turbo-unit-tests.yaml'], {
+    runId: QUEUE_RUN,
+    attempt: 1,
+  });
+});
+
+for (const [name, change] of Object.entries(REFUSED)) {
+  test(`a pin is refused with ${name}`, async () => {
+    const input = await unfinishedMain(change);
+    assert.throws(() => requirePinnedSource(input), { code: 'PIN_GATE' });
+  });
+}

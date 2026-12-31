@@ -85,6 +85,7 @@ const en = {
   demoNotice: 'Offline demo • Fictional family',
   openDemo: 'Explore sample family',
   sampleNotice: 'Everything here is an example. No real family is shown.',
+  leaveSample: 'Leave sample',
   versionBuild: 'Version {version} (build {build})',
   preferenceFailed: 'This preference could not be saved on this phone.',
   close: 'Close',
@@ -285,6 +286,7 @@ const vi: Record<StringKey, string> = {
   openDemo: 'Xem gia đình mẫu',
   sampleNotice:
     'Mọi thông tin ở đây đều là ví dụ, không phải của gia đình có thật.',
+  leaveSample: 'Đóng gia đình mẫu',
   versionBuild: 'Phiên bản {version} (bản dựng {build})',
   preferenceFailed: 'Không thể lưu lựa chọn này trên điện thoại.',
   close: 'Đóng',

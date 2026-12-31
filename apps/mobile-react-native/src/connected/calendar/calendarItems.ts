@@ -2,18 +2,23 @@ import {
   formatRecurrenceSummary,
   recurrencePatternFromRule,
 } from '../../features/calendar/recurrencePattern';
+import { createStandardDayHours } from '../../features/calendar/timelineAxis';
 import type {
   CalendarAgendaDay,
+  CalendarAllDayEntry,
+  CalendarDayColumn,
   CalendarEventItem,
   CalendarMonthDay,
   CalendarTimedEvent,
 } from '../../features/calendar/types';
 import type { CalendarCopies } from '../../data/calendar-api';
+import type { CalendarSearchItem } from '../../features/calendar/partsTypes';
 import { formatMessage, getMessages, type Locale } from '../../l10n';
 import {
   addDaysToCalendarDay,
   buildAgendaDayGroups,
   calendarDescriptionText,
+  calendarEventOverlapsDay,
   type CalendarDay,
   type CalendarEvent,
   type CalendarRecurrenceRule,
@@ -33,8 +38,16 @@ import {
   wallToEpochPseudoMs,
 } from '../../logic/calendar';
 import { formatDateKey } from '../../logic/shared/zonedTime';
+import type { MonthRange } from '../../state/calendar-pages';
 
-type DateStyle = 'time' | 'date' | 'full' | 'weekday' | 'month' | 'day';
+type DateStyle =
+  | 'time'
+  | 'date'
+  | 'full'
+  | 'weekday'
+  | 'month'
+  | 'shortMonth'
+  | 'day';
 
 const styles: Record<DateStyle, Intl.DateTimeFormatOptions> = {
   time: { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' },
@@ -42,6 +55,7 @@ const styles: Record<DateStyle, Intl.DateTimeFormatOptions> = {
   full: { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' },
   weekday: { weekday: 'short' },
   month: { month: 'long', year: 'numeric' },
+  shortMonth: { month: 'short', year: 'numeric' },
   day: { weekday: 'long' },
 };
 const formatters = new Map<string, Intl.DateTimeFormat>();
@@ -66,6 +80,9 @@ export const dayHeading = (day: CalendarDay, locale: Locale) =>
 export const timeLabel = (wall: WallDateTime, locale: Locale) =>
   write(wall, 'time', locale);
 
+export const dateTimeLabel = (wall: WallDateTime, locale: Locale) =>
+  `${write(wall, 'date', locale)}, ${timeLabel(wall, locale)}`;
+
 /** Says when connected calendars were copied, and whether some may be older. */
 export function copiesText(
   copies: CalendarCopies | null,
@@ -75,7 +92,7 @@ export function copiesText(
   const m = getMessages(locale);
   if (!copies?.updatedAt) return m.calendarLastSyncUnknown;
   const wall = wallDateTimeInZone(copies.updatedAt, timeZone);
-  const time = `${write(wall, 'date', locale)}, ${timeLabel(wall, locale)}`;
+  const time = dateTimeLabel(wall, locale);
   return formatMessage(
     copies.behind ? m.calendarSomeOutdated : m.calendarLastSync,
     { time },
@@ -116,21 +133,16 @@ function timesOf(event: ProjectedCalendarEvent, locale: Locale): string {
   return `${writeDay(wallStart, 'date', locale)}, ${start} – ${writeDay(wallEnd, 'date', locale)}, ${end}`;
 }
 
-/** The connected calendar an event comes from; Tuturuuu's own have none. */
-function sourceOf(
-  { connectedTo }: CalendarEvent,
-  locale: Locale
-): string | null {
+/** What people call the service behind a connected calendar. */
+export function providerLabel(provider: string, locale: Locale): string {
   const m = getMessages(locale);
-  switch (connectedTo) {
+  switch (provider) {
     case 'google':
       return m.calendarSourceGoogle;
     case 'microsoft':
       return m.calendarSourceOutlook;
-    case 'other':
-      return m.calendarSourceOther;
     default:
-      return null;
+      return m.calendarSourceOther;
   }
 }
 
@@ -154,7 +166,9 @@ export function toEventItem(
     isPast: end !== null && compareWallDateTimes(end, now) <= 0,
     tone: getCalendarEventTone(event),
     location: getCalendarEventPlace(event),
-    sourceLabel: sourceOf(event, locale),
+    sourceLabel: event.connectedTo
+      ? providerLabel(event.connectedTo, locale)
+      : null,
     notice: event.textUnreadable ? m.calendarEncryptedNotice : null,
   };
 }
@@ -270,6 +284,112 @@ export function toDayEvents(
   }
   return { allDay, timed };
 }
+
+/** The columns of a week or of three days, and the bars above them. */
+export function toDayColumns(
+  events: readonly ProjectedCalendarEvent[],
+  { start, end }: { start: CalendarDay; end: CalendarDay },
+  selected: CalendarDay,
+  now: WallDateTime,
+  locale: Locale
+): { days: CalendarDayColumn[]; allDay: CalendarAllDayEntry[] } {
+  const shown: CalendarDay[] = [];
+  for (
+    let day = start;
+    compareCalendarDays(day, end) < 0;
+    day = addDaysToCalendarDay(day, 1)
+  ) {
+    shown.push(day);
+  }
+  const hours = createStandardDayHours();
+  const allDay = events
+    .filter(({ isAllDay }) => isAllDay)
+    .flatMap((event) => {
+      const isIn = (day: CalendarDay) => calendarEventOverlapsDay(event, day);
+      const startDayIndex = shown.findIndex(isIn);
+      if (startDayIndex < 0) return [];
+      return {
+        event: toEventItem(event, now, locale),
+        startDayIndex,
+        endDayIndex: shown.findLastIndex(isIn),
+        continuesBefore: isIn(addDaysToCalendarDay(start, -1)),
+        continuesAfter: isIn(end),
+      };
+    });
+  return {
+    allDay,
+    days: shown.map((day) => {
+      const isToday = isSameDay(day, now);
+      return {
+        dateKey: formatDateKey(day),
+        weekdayLabel: writeDay(day, 'weekday', locale),
+        dayNumber: String(day.day),
+        fullDateLabel: dayHeading(day, locale),
+        isToday,
+        isSelected: isSameDay(day, selected),
+        hours,
+        currentMinutes: isToday ? minutesOfDay(now) : null,
+        timedEvents: toDayEvents(events, day, now, locale).timed,
+      };
+    }),
+  };
+}
+
+/** The first and last of the shown days, in words. */
+export const rangeHeading = (
+  { start, end }: { start: CalendarDay; end: CalendarDay },
+  locale: Locale
+) =>
+  span(
+    writeDay(start, 'date', locale),
+    writeDay(addDaysToCalendarDay(end, -1), 'date', locale)
+  );
+
+const readable = new WeakMap<CalendarEvent, string>();
+
+/** The description as an opened event shows it, worked out once per event. */
+function readableText(event: CalendarEvent): string | null {
+  if (!event.description) return null;
+  const known = readable.get(event);
+  if (known !== undefined) return known;
+  const text = calendarDescriptionText(event.description);
+  readable.set(event, text);
+  return text;
+}
+
+export const toSearchItems = (
+  events: readonly ProjectedCalendarEvent[],
+  now: WallDateTime,
+  locale: Locale
+): CalendarSearchItem[] =>
+  events.flatMap((projected) => {
+    if (!projected.wallStart) return [];
+    const event = toEventItem(projected, now, locale);
+    return {
+      event: { ...event, description: readableText(projected.event) },
+      dateText: event.dateLabel,
+      timeText: event.timeRangeLabel,
+      sortKey: wallToEpochPseudoMs(projected.wallStart),
+    };
+  });
+
+/** Ranges of months in words, such as "Dec 2026 – Feb 2027". */
+export const monthsText = (
+  ranges: readonly MonthRange[],
+  locale: Locale
+): string =>
+  ranges
+    .map((range) => {
+      const [first, last] = range.map((month) =>
+        writeDay(
+          { year: Math.floor(month / 12), month: (month % 12) + 1, day: 1 },
+          'shortMonth',
+          locale
+        )
+      );
+      return span(first ?? '', last ?? '');
+    })
+    .join(', ');
 
 export function minutesOfDay(wall: WallDateTime): number {
   return wall.hour * 60 + wall.minute;

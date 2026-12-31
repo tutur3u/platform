@@ -29,12 +29,14 @@ export function createSyncAdminSupabaseMock(
     completionFailure = false,
     googleAccountOwner,
     managesCalendar = false,
+    permissionError = null,
     recentRuns = [],
   }: {
     additionalGoogleConnections?: Array<Record<string, unknown>>;
     completionFailure?: boolean;
     googleAccountOwner?: string;
     managesCalendar?: boolean;
+    permissionError?: { message: string } | null;
     recentRuns?: Array<Record<string, unknown>>;
   } = {}
 ) {
@@ -113,7 +115,10 @@ export function createSyncAdminSupabaseMock(
   };
 
   return {
-    rpc: vi.fn(async () => ({ data: managesCalendar, error: null })),
+    rpc: vi.fn(async () => ({
+      data: permissionError ? null : managesCalendar,
+      error: permissionError,
+    })),
     schema: vi.fn((schema: string) => ({
       from: vi.fn((table: string) => {
         if (

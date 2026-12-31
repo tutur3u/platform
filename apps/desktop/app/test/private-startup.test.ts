@@ -84,7 +84,7 @@ const call = (name: string) =>
   `${name}=(...given)=>startupFixture.${name}(...given)`;
 const overrides: Record<string, string> = {
   electron:
-    'export const {app}=startupFixture, powerMonitor={on(){}}, dialog={}, BaseWindow={}, webContents={}',
+    'export const {app}=startupFixture, powerMonitor={on(){}}, dialog={}, BaseWindow={}, webContents={}, net={isOnline:()=>true}',
   '../update-activity.ts': 'export const activity={quietFor:()=>false}',
   '../permissions.ts': 'export const isMeetPage=()=>false',
   '../../shared/news/entries.ts': "export const CHANNEL='canary'",
@@ -177,7 +177,7 @@ test('an app in its place starts and looks for updates', async (t) => {
   assert.equal(await looks(), true);
   // The last app runs here, so a new one that was not taken can go.
   assert.deepEqual(fake.log, ['discard', 'latest']);
-  assert.deepEqual(said, []);
+  assert.deepEqual(said, [['[updates] Failed: check, unknown']]);
 });
 
 test('the app quits only once the way back is ready, and says so at the end', async (t) => {
