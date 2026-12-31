@@ -10,7 +10,7 @@ import { fixesNow } from './fixes.mjs';
 // print tar and sealed sums before upload. Bind those outputs, the upload IDs
 // and the patch together, independently of the person requesting another run.
 const RECORD =
-  '7acd3db978730c91bad9c3092b4515f8e793fdb1876427759815ae99384fdd0f';
+  'c782aa33eeb786f023e57ec7e77dc382f950e98a4d6fdfc2d2d3ebf0bdeaaf9f';
 export function assertRecord(source, signing, pin = RECORD) {
   const bytes = JSON.stringify([source, signing, fixesNow()]);
   assert.equal(
