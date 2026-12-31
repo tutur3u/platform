@@ -2,6 +2,10 @@
 // file and never overwrites it. See "Worker options" in
 // apps/docs/build/devops/start-bridge-codemod.mdx.
 import {
+  isLocalDevServer,
+  isLoopbackHostname,
+} from '@tuturuuu/start-bridge/dev-server';
+import {
   appRobots,
   createRootResponsePolicy,
 } from '@tuturuuu/start-bridge/response-policy';
@@ -67,7 +71,7 @@ function allowedWebApiHosts(env: LettinApiEnv) {
  * query, fragment or surrounding text) on an allowed Web host. Anything else,
  * including a blank value, throws, so the request fails closed with the
  * bridge's generic 500 instead of reaching a host that does not run Web's
- * API guard.
+ * API guard. Only the local dev server also admits a loopback Web app.
  */
 export function resolveWebApiOrigin(env: LettinApiEnv): string {
   const configured = env.INTERNAL_WEB_API_ORIGIN;
@@ -82,6 +86,7 @@ export function resolveWebApiOrigin(env: LettinApiEnv): string {
   } catch {
     throw new Error('Lettin INTERNAL_WEB_API_ORIGIN is not a valid URL');
   }
+  if (isLocalDevServer() && isLoopbackHostname(url.hostname)) return url.origin;
   const exact = configured.toLowerCase();
   if (
     url.protocol !== 'https:' ||

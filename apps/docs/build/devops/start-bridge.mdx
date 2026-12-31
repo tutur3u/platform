@@ -544,11 +544,17 @@ Two plugins from `vite/dev-server` make `vp dev` serve an RSC app:
   runners, because Void 1.1.12 cannot load rsc modules in development. The
   Worker gets the process environment, and central API calls go to the local
   Web app unless `INTERNAL_WEB_API_ORIGIN`, `WEB_APP_URL` or
-  `NEXT_PUBLIC_WEB_APP_URL` names another address.
+  `NEXT_PUBLIC_WEB_APP_URL` names another address, or `NEXT_PUBLIC_APP_URL`
+  names a Web app. This also replaces an app's fixed `webApiOrigin`. With none
+  of them set, `NODE_ENV=production` or a Vercel deployment variable in your
+  shell selects `https://tuturuuu.com`. The plugin passes no D1, R2 or service
+  bindings, so Lettin's database and artwork routes answer an error there.
 
 The dev server accepts `localhost`, `*.localhost`, `127.0.0.1` and `[::1]` over
 plain HTTP on any port, even with `unknownHost: 'reject'`, and refuses every
-other unlisted host. A built Worker refuses the loopback addresses too. Startup
+other unlisted host. A built Worker refuses the loopback addresses too, so
+`bun start` and `bun preview`, which serve the build, answer 404 on localhost
+for an app with `unknownHost: 'reject'`. Use `bun dev` for local work. Startup
 checks that need production settings may skip them only when
 `isLocalDevServer()` is true.
 

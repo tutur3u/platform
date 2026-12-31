@@ -46,7 +46,7 @@ describe('startBridgeDevServerPlugin', () => {
 });
 
 describe('localDevEnvironment', () => {
-  it('sends central API calls to the local Web app, never to production', () => {
+  it('sends central API calls to the local Web app or the address it is given', () => {
     const local = localDevEnvironment({ A: 'a' });
     expect(local.A).toBe('a');
     expect(new URL(local.INTERNAL_WEB_API_ORIGIN ?? '').hostname).toMatch(
