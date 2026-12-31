@@ -28,6 +28,7 @@ vi.mock('./resolve', async (importOriginal) => ({
 const { handleWorkspaceDomainEdgeRequest } = await import('./edge-route');
 
 const SECRET = 'e'.repeat(40);
+const LOG_LINE = 'workspace-domains: site unavailable';
 const call = (kind: 'resolve' | 'site', secret: string | null = SECRET) =>
   handleWorkspaceDomainEdgeRequest(
     new Request(
@@ -49,11 +50,17 @@ afterEach(() => {
 
 describe('workspace domain edge routes', () => {
   it('is unavailable without a configured secret and rejects bad secrets', async () => {
+    using logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.stubEnv('WORKSPACE_DOMAINS_EDGE_SECRET', '');
     expect((await call('site')).status).toBe(503);
     vi.stubEnv('WORKSPACE_DOMAINS_EDGE_SECRET', SECRET);
     expect((await call('site', 'wrong')).status).toBe(401);
     expect((await call('resolve', null)).status).toBe(401);
+    // One line each, without a secret; a call without the header adds none.
+    expect(logged.mock.calls).toEqual([
+      [LOG_LINE, { kind: 'site', reason: 'secret_missing', wsId: null }],
+      [LOG_LINE, { kind: 'site', reason: 'secret_differs', wsId: null }],
+    ]);
     expect(mocks.resolveDomain).not.toHaveBeenCalled();
   });
 
@@ -100,7 +107,35 @@ describe('workspace domain edge routes', () => {
       expect(response.status).toBe(503);
       expect(response.headers.get('retry-after')).toBe('30');
       expect(response.headers.get('cache-control')).toBe('no-store');
-      expect(logged).toHaveBeenCalledOnce();
+      expect(logged.mock.calls).toEqual([
+        [
+          LOG_LINE,
+          { kind, reason: 'read_failed', wsId: 'ws-1', message: 'timeout' },
+        ],
+      ]);
     }
   );
+
+  it('names the workspace whose content cannot be built', async () => {
+    using logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.resolveDomain.mockResolvedValue({
+      wsId: 'ws-1',
+      name: 'Phuc',
+      avatarUrl: null,
+      siteAvailable: true,
+    });
+    mocks.payload.mockRejectedValue(new Error('broken block'));
+    expect((await call('site')).status).toBe(503);
+    expect(logged.mock.calls).toEqual([
+      [
+        LOG_LINE,
+        {
+          kind: 'site',
+          reason: 'content_failed',
+          wsId: 'ws-1',
+          message: 'broken block',
+        },
+      ],
+    ]);
+  });
 });

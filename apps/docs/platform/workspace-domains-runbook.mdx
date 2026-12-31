@@ -105,6 +105,19 @@ Worker behavior: GET and HEAD only (405 otherwise), `/__health` returns `ok`,
 with the Cache API. Origin requests send `User-Agent: tuturuuu-workspace-domains/1`
 because apps/web rejects anonymous API calls without one.
 
+When apps/web cannot answer, it writes one line,
+`workspace-domains: site unavailable`, with `reason` and, once known, `wsId`:
+
+| `reason` | Meaning |
+| --- | --- |
+| `read_failed` | The binding or another lookup could not be read. |
+| `content_failed` | The published content could not be built. Repair the content or the read behind it. |
+| `secret_missing` | `WORKSPACE_DOMAINS_EDGE_SECRET` is not set in apps/web. |
+| `secret_differs` | The Worker sent another secret than apps/web expects. |
+
+After releasing the Worker, and again after apps/web, open two customer domains
+and check that they show their site, not the landing or "try again" page.
+
 ## Polar add-on (billing launch)
 
 Do not create the product until billing is approved. Then:
