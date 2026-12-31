@@ -250,7 +250,7 @@ export async function listCalendarSourceOptions(args: {
 }
 
 /** The chosen or stored calendar is gone, switched off or read-only. */
-class CalendarSourceUnavailableError extends Error {
+export class CalendarSourceUnavailableError extends Error {
   constructor() {
     super('Selected calendar source is unavailable or read-only');
   }
