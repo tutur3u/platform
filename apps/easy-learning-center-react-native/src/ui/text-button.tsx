@@ -28,6 +28,8 @@ export function TextButton(props: {
     >
       <Text
         variant={props.small ? 'bodySmall' : 'labelLarge'}
+        // Small links stay smaller than the button above them.
+        maxFontSizeMultiplier={props.small ? 1.5 : undefined}
         style={[styles.label, { color: props.color ?? colors.primary }]}
       >
         {props.label}
