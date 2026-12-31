@@ -4,7 +4,7 @@ import { TUTURUUU_LOCAL_LOGO_URL } from '@tuturuuu/ui/custom/tuturuuu-logo';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { AppGlyph } from './continue-card-parts';
-import { useSecondStepShown } from './second-step-store';
+import { useSecondStepShown } from './second-step-context';
 
 /**
  * The app a sign-in is for. `name` always comes from a server-validated

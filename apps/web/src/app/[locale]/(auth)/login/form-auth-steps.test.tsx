@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
 import {
+  act,
   fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from '@testing-library/react';
-import { useForm } from '@tuturuuu/ui/hooks/use-form';
-import { useState } from 'react';
+import { type UseFormReturn, useForm } from '@tuturuuu/ui/hooks/use-form';
+import { toast } from '@tuturuuu/ui/sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { authToast } from './auth-inline-error-store';
+import { reportAuthInlineError } from './auth-inline-error-store';
 import {
   mocks,
   openEmailStep,
@@ -81,6 +82,10 @@ describe('Sorbet code and password steps', () => {
     const alert = await within(card).findByRole('alert');
     expect(alert).toHaveTextContent('login.failed_to_verify');
     expect(within(card).getAllByText(/Code expired/u)).toHaveLength(1);
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(
+      await within(card).findByLabelText('otp-input')
+    ).toHaveAccessibleDescription(/Code expired/u);
     fireEvent.click(
       within(alert).getByRole('button', { name: 'copy_reference' })
     );
@@ -89,34 +94,72 @@ describe('Sorbet code and password steps', () => {
     );
   });
 
-  it('says once that an authenticator code is wrong and marks the code', async () => {
-    function Harness() {
-      const form = useForm({ defaultValues: { totp: '' } });
-      const [loading, setLoading] = useState(false);
+  describe('authenticator code messages', () => {
+    let form: UseFormReturn<{ totp: string }>;
+    function Step() {
+      form = useForm({ defaultValues: { totp: '' } });
       return (
         <MfaChallengeStep
           form={form}
-          loading={loading}
+          loading={false}
           mobile={null}
-          onSubmit={() => {
-            setLoading(true);
-            form.setError('totp', { message: 'wrong code' });
-            setLoading(false);
-            authToast.error('login.failed', { description: 'wrong code' });
-          }}
+          onSubmit={vi.fn()}
           stepUp={false}
         />
       );
     }
-    render(<Harness />);
-    const input = await screen.findByLabelText('otp-input');
-    fireEvent.change(input, { target: { value: '123456' } });
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'login.verify_button' })
-    );
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('wrong code');
-    expect(screen.getAllByText(/wrong code/u)).toHaveLength(1);
+    it('says once that the code is wrong and names the alert as its description', async () => {
+      render(<Step />);
+      const input = await screen.findByLabelText('otp-input');
+      act(() => {
+        form.setError('totp', { message: 'wrong code' });
+        reportAuthInlineError('login.failed', 'wrong code');
+      });
+
+      expect(screen.getByRole('alert')).toHaveTextContent('wrong code');
+      expect(screen.getAllByText(/wrong code/u)).toHaveLength(1);
+      expect(input).toHaveAccessibleDescription(/wrong code/u);
+    });
+
+    it('keeps the message under the code when another error takes the alert', async () => {
+      render(<Step />);
+      const input = await screen.findByLabelText('otp-input');
+      act(() => {
+        form.setError('totp', { message: 'wrong code' });
+        reportAuthInlineError('login.failed', 'wrong code');
+      });
+      act(() => reportAuthInlineError('login.failed', 'approval expired'));
+
+      expect(screen.getByRole('alert')).toHaveTextContent('approval expired');
+      expect(screen.getAllByText(/wrong code/u)).toHaveLength(1);
+      expect(input).toHaveAccessibleDescription(/wrong code/u);
+    });
+
+    it('shows an error that only the field has', async () => {
+      render(<Step />);
+      const input = await screen.findByLabelText('otp-input');
+      act(() => form.setError('totp', { message: 'six digits' }));
+
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByText('six digits')).toBeInTheDocument();
+      expect(input).toHaveAccessibleDescription('six digits');
+    });
+  });
+
+  it('explains an incomplete email code under the slots', async () => {
+    renderLoginFormSearch();
+    await identify('person@example.com');
+    const card = await screen.findByTestId('otp-step');
+    const input = await within(card).findByLabelText('otp-input');
+    fireEvent.change(input, { target: { value: '12345' } });
+
+    expect(
+      await within(card).findByText('login.invalid_verification_code')
+    ).toBeInTheDocument();
+    expect(input).toHaveAccessibleDescription(
+      'login.invalid_verification_code'
+    );
   });
 
   it('shows the OTP cooldown as a countdown and a yellow alert with the OAuth suggestion', async () => {

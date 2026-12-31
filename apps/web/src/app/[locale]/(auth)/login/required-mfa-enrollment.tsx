@@ -21,7 +21,7 @@ import {
   EnrollmentSetupKey,
   EnrollmentStepBar,
 } from './required-mfa-enrollment-parts';
-import { useMarkSecondStep } from './second-step-store';
+import { useMarkSecondStep } from './second-step-context';
 
 /** Enrollment stays on the login surface, reachable before database access. */
 export function RequiredMfaEnrollment({

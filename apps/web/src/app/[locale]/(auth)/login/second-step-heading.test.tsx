@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import enMessages from '../../../../../messages/en.json';
 import viMessages from '../../../../../messages/vi.json';
 import { LoginBrandHeader } from './login-brand';
-import { useMarkSecondStep } from './second-step-store';
+import { SecondStepProvider, useMarkSecondStep } from './second-step-context';
 
 function SecondStep() {
   useMarkSecondStep();
@@ -20,8 +20,10 @@ function page(
   const messages = locale === 'vi' ? viMessages : enMessages;
   return (
     <NextIntlClientProvider locale={locale} messages={messages}>
-      <LoginBrandHeader app={app} multiAccount={false} pending={false} />
-      {secondStep ? <SecondStep /> : null}
+      <SecondStepProvider>
+        <LoginBrandHeader app={app} multiAccount={false} pending={false} />
+        {secondStep ? <SecondStep /> : null}
+      </SecondStepProvider>
     </NextIntlClientProvider>
   );
 }
@@ -46,6 +48,22 @@ describe('sign-in heading at the second step', () => {
       expect(screen.getByText(offer)).toBeInTheDocument();
     }
   );
+
+  it('ignores a second step outside this sign-in page', () => {
+    render(
+      <>
+        {page('en', false)}
+        {page('vi', true)}
+        <SecondStep />
+      </>
+    );
+    expect(
+      screen.getByText(enMessages.login.sign_in_or_create)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(viMessages.login.sign_in_or_create)
+    ).not.toBeInTheDocument();
+  });
 
   it('keeps the heading and line of an app sign-in', () => {
     render(page('en', true, { logo: null, name: 'Mail' }));

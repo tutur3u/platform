@@ -17,6 +17,7 @@ import {
 } from './login-brand';
 import { LoginFooter } from './login-footer';
 import { isAbsoluteHttpUrl } from './login-view';
+import { SecondStepProvider } from './second-step-context';
 import { useLoginView } from './use-login-view';
 
 export type LoginDomain = {
@@ -185,41 +186,43 @@ export function LoginContent({
   }, [authCallbackRedirect, callbackCode, callbackSearch]);
 
   return (
-    <div className="min-h-dvh bg-background text-foreground">
-      <div className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col px-4 py-4 sm:px-6">
-        <div className="flex justify-end">
-          <AuthTopControls />
-        </div>
-
-        <main className="flex flex-1 flex-col items-center justify-center py-8 sm:py-12">
-          <div className="fade-in-0 slide-in-from-bottom-2 flex w-full max-w-[400px] animate-in xl:max-w-[440px] flex-col gap-8 duration-300 motion-reduce:animate-none">
-            <LoginBrandHeader
-              app={brandApp}
-              multiAccount={multiAccount}
-              pending={brandPending}
-            />
-
-            {callbackCode ? (
-              <LoginFormFallback />
-            ) : (
-              <LoginForm
-                deferAuthSurfaceUntilSessionCheck={
-                  deferAuthSurfaceUntilSessionCheck
-                }
-                loginView={loginView}
-                localE2EAuthBypass={localE2EAuthBypass}
-                runtimeSupabaseConfig={runtimeSupabaseConfig}
-              />
-            )}
-
-            {brandApp && !multiAccount ? (
-              <LoginAppDisclaimer appName={brandApp.name} />
-            ) : null}
+    <SecondStepProvider>
+      <div className="min-h-dvh bg-background text-foreground">
+        <div className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col px-4 py-4 sm:px-6">
+          <div className="flex justify-end">
+            <AuthTopControls />
           </div>
-        </main>
 
-        <LoginFooter />
+          <main className="flex flex-1 flex-col items-center justify-center py-8 sm:py-12">
+            <div className="fade-in-0 slide-in-from-bottom-2 flex w-full max-w-[400px] animate-in xl:max-w-[440px] flex-col gap-8 duration-300 motion-reduce:animate-none">
+              <LoginBrandHeader
+                app={brandApp}
+                multiAccount={multiAccount}
+                pending={brandPending}
+              />
+
+              {callbackCode ? (
+                <LoginFormFallback />
+              ) : (
+                <LoginForm
+                  deferAuthSurfaceUntilSessionCheck={
+                    deferAuthSurfaceUntilSessionCheck
+                  }
+                  loginView={loginView}
+                  localE2EAuthBypass={localE2EAuthBypass}
+                  runtimeSupabaseConfig={runtimeSupabaseConfig}
+                />
+              )}
+
+              {brandApp && !multiAccount ? (
+                <LoginAppDisclaimer appName={brandApp.name} />
+              ) : null}
+            </div>
+          </main>
+
+          <LoginFooter />
+        </div>
       </div>
-    </div>
+    </SecondStepProvider>
   );
 }

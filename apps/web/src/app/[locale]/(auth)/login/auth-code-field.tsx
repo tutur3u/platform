@@ -25,6 +25,7 @@ const SLOTS = 6;
  */
 export function AuthCodeField({
   align = 'center',
+  'aria-describedby': describedBy,
   ariaLabel,
   disabled,
   id,
@@ -37,6 +38,7 @@ export function AuthCodeField({
   value,
 }: {
   align?: 'center' | 'start';
+  'aria-describedby'?: string;
   ariaLabel?: string;
   disabled?: boolean;
   /** Lets a visible label name the field. */
@@ -52,6 +54,7 @@ export function AuthCodeField({
   return (
     <Suspense fallback={<InputOTPRowFallback />}>
       <InputOTP
+        aria-describedby={describedBy}
         aria-invalid={invalid || undefined}
         aria-label={ariaLabel}
         autoComplete="one-time-code"
