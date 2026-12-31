@@ -65,15 +65,18 @@ async function signIn(workspace: WorkspaceKind, again = false) {
       select: async () => ({ data: [{ id: 'token-id' }], error: null }),
     }),
   }));
+  const serverFrom = sharedFakeCalendarOAuthNonceLedger().client.from;
+  serverFrom.mockImplementation(() => {
+    const saved = Promise.resolve({ data: [], error: null });
+    return {
+      insert: insertCalendars,
+      select: () => ({ eq: () => ({ eq: () => saved }) }),
+    };
+  });
   const from = vi.fn((table: string) => {
     if (table === 'workspaces') return workspaceKindQuery(workspace);
-    if (table === 'calendar_connections') {
-      const saved = Promise.resolve({ data: [], error: null });
-      return {
-        insert: insertCalendars,
-        select: () => ({ eq: () => ({ eq: () => saved }) }),
-      };
-    }
+    if (table === 'calendar_connections')
+      throw new Error('Only the server client reads connections');
     let selection = '';
     const tokens = {
       eq: () => tokens,
@@ -106,7 +109,7 @@ async function signIn(workspace: WorkspaceKind, again = false) {
       `https://tuturuuu.com/api/v1/calendar/auth/microsoft/callback?code=abc&state=${encodeURIComponent(state)}`
     )
   );
-  return { from, insert, response, update, insertCalendars };
+  return { insert, insertCalendars, response, serverFrom, update };
 }
 
 function expectConnected(response: Response) {
@@ -172,11 +175,11 @@ describe('what an Outlook sign-in brings into a workspace', () => {
   );
 
   it('leaves calendars as they are when an account signs in again in a team', async () => {
-    const { from, insert, response, update } = await signIn('team', true);
+    const { insert, response, serverFrom, update } = await signIn('team', true);
 
     expectConnected(response);
     expect(update).toHaveBeenCalledTimes(1);
     expect(insert).not.toHaveBeenCalled();
-    expect(from).not.toHaveBeenCalledWith('calendar_connections');
+    expect(serverFrom).not.toHaveBeenCalled();
   });
 });

@@ -140,6 +140,9 @@ jobs:
   # A fresh Mac with main alone: no package install, no file of the reviewed
   # commit but the finished app, and that app is never started.
   sign:
+    concurrency:
+      group: desktop-developer-id
+      queue: max
     name: Sign and notarize Dev
     needs: [admit, build]
     if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1
