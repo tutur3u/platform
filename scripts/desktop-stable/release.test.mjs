@@ -165,6 +165,20 @@ test('the older app has to look where the release will be', () => {
     assert.throws(() => assertFeedIn(text, wanted), /another list/u);
 });
 
+test('the lists are found at once in long stretches without a space', () => {
+  const address = `UPDATE_RELEASES_URL = '${PUBLIC.releases}'`;
+  const next = '`${UPDATE_RELEASES_URL}native/releases.json`';
+  const long = 'x'.repeat(1_000_000);
+  const started = performance.now();
+  assertFeedIn(`${long} ${address}; ${next} ${long}`, LISTS.release);
+  assert.throws(
+    () =>
+      assertFeedIn(`${address}; ${next} ${long}releases.json`, LISTS.release),
+    /another list/u
+  );
+  assert.ok(performance.now() - started < 5000, 'The search takes too long');
+});
+
 test('a pin of the engine without one of its fields is refused', () => {
   assert.doesNotThrow(() => assertPin());
   for (const field of ['size', 'sha256'])

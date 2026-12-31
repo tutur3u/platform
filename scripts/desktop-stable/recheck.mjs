@@ -66,6 +66,26 @@ export const FIXED = [
     'transport.mjs',
   ].map((name) => `desktop-stable/${name}`),
 ];
+/**
+ * The one other form of a file of `FIXED` that a repeat takes, from exactly the
+ * first sum to exactly the second. Both files hold Canary's private engine and
+ * how Canary opens it. Stable uses only `recipient` and the pinned age of them,
+ * which are the same in both forms.
+ */
+export const REPLACED = {
+  'desktop-canary/ci-pin.mjs': [
+    '100644 cf75762995b18283cb9679721feaab7736023e2e',
+    '100644 ba60e193a41a2aad0616b0a914073b47ceb7b6e5',
+  ],
+  'desktop-canary/ci-transport.mjs': [
+    '100644 8422d26fc9d053457a54cdbb446bafbe1266baf2',
+    '100644 f523ba75eaf739f0f6cd6a73266d35a953bdd7b3',
+  ],
+};
+const isReplaced = (path, older, newer) =>
+  Object.hasOwn(REPLACED, path) &&
+  older === REPLACED[path][0] &&
+  newer === REPLACED[path][1];
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 const isIn = (pattern, value) =>
@@ -194,7 +214,11 @@ export async function changedBetween(older, newer, read) {
     .filter((path) => before.get(path) !== after.get(path))
     .sort();
   for (const path of FIXED)
-    assert.ok(!changed.includes(path), `${path} may not change`);
+    assert.ok(
+      !changed.includes(path) ||
+        isReplaced(path, before.get(path), after.get(path)),
+      `${path} may not change`
+    );
   return changed;
 }
 
