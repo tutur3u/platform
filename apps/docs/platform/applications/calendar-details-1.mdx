@@ -42,6 +42,10 @@ externally. Manual or cron sync with `direction: "outbound"` or `"both"` may
 also catch up local-only or previously failed Tuturuuu events in the active sync
 window.
 
+A manual sync covers the whole workspace for people with `manage_calendar`.
+Everyone else brings in events of the accounts they connected themselves, and
+`"outbound"` or `"both"` answers 403. The schedule keeps syncing every account.
+
 Inbound provider deletes are controlled per connection through
 `sync_delete_enabled`. User-initiated deletion of a synced external event still
 deletes the provider event directly because it is explicit CRUD, not passive

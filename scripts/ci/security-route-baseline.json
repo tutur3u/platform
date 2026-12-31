@@ -901,7 +901,7 @@
   },
   {
     "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/sync/route.ts",
-    "digest": "b7cfcbecb3f276549c75a02da9e8c9d362ea849172fc56faec14374ff8e68939"
+    "digest": "f8aee6aff2bacbae299f1aa0a5be55911332094e6c63f8ec3d59cde3ac92dbef"
   },
   {
     "file": "apps/calendar/src/app/api/workspaces/[wsId]/route.ts",

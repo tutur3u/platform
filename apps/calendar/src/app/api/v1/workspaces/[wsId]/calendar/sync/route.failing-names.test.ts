@@ -49,12 +49,18 @@ import { createSyncAdminSupabaseMock } from './sync-route.test-helpers';
 
 const WS_ID = '071e0fc7-9aa8-42d8-92e5-cc9b3aeec2f1';
 
-async function failingNameFor(
+function failingNameFor(
   options: Parameters<typeof createSyncAdminSupabaseMock>[1]
 ) {
-  mocks.createAdminClient.mockResolvedValue(
+  return failingNameFrom(
     createSyncAdminSupabaseMock(mocks.dashboardUpdate, options)
   );
+}
+
+async function failingNameFrom(
+  db: ReturnType<typeof createSyncAdminSupabaseMock>
+) {
+  mocks.createAdminClient.mockResolvedValue(db);
   const response = await POST(
     new Request(`http://localhost/api/v1/workspaces/${WS_ID}/calendar/sync`, {
       body: JSON.stringify({ direction: 'inbound' }),
@@ -85,10 +91,13 @@ describe('names of failing calendars after a sync', () => {
     });
   });
 
-  it("hides the name of a colleague's calendar from a member", async () => {
-    expect(await failingNameFor({ googleAccountOwner: 'user-2' })).toBe(
-      'Calendar'
-    );
+  it("hides the name of a colleague's calendar once the permission is gone", async () => {
+    const db = createSyncAdminSupabaseMock(mocks.dashboardUpdate, {
+      googleAccountOwner: 'user-2',
+    });
+    // The person loses the permission while the sync is running.
+    db.rpc.mockResolvedValueOnce({ data: true, error: null });
+    expect(await failingNameFrom(db)).toBe('Calendar');
     // The record of the run keeps it for those who may see it.
     expect(mocks.dashboardUpdate).toHaveBeenCalledWith(
       expect.objectContaining({

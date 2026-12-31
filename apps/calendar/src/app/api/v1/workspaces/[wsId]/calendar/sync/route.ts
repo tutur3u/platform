@@ -157,6 +157,20 @@ async function getRecentRunState(sbAdmin: any, wsId: string) {
   };
 }
 
+/** Syncing for the whole workspace needs `manage_calendar`. */
+async function canSyncWholeWorkspace(
+  sbAdmin: any,
+  { userId, wsId }: { userId: string; wsId: string }
+): Promise<boolean> {
+  const { data, error } = await sbAdmin.rpc('has_workspace_permission', {
+    p_ws_id: wsId,
+    p_user_id: userId,
+    p_permission: 'manage_calendar',
+  });
+  if (error) throw new Error('Failed to verify calendar permission');
+  return data === true;
+}
+
 async function clearStaleRunningSyncRuns(sbAdmin: any, wsId: string) {
   const staleThresholdIso = new Date(
     Date.now() - RUNNING_LOCK_MS
@@ -358,6 +372,18 @@ export async function POST(
 
     checkProviderSyncBudget();
     sbAdmin = (await createSyncAdminClient()) as any;
+    // Without the permission, a person brings in events of their own accounts.
+    const onlyAccountsOf =
+      access.userId &&
+      !(await canSyncWholeWorkspace(sbAdmin, { userId: access.userId, wsId }))
+        ? access.userId
+        : undefined;
+    if (onlyAccountsOf && direction !== 'inbound') {
+      return jsonError(
+        'You need the manage_calendar permission to send events to connected calendars',
+        403
+      );
+    }
     await clearStaleRunningSyncRuns(sbAdmin, wsId);
     const recentState = await getRecentRunState(sbAdmin, wsId);
     const triggeredBy = await resolveSyncTriggerUserId({
@@ -441,6 +467,7 @@ export async function POST(
           wsId,
           rangeStart,
           rangeEnd,
+          onlyAccountsOf,
           userIdForFallback: triggeredBy,
           settingsAvailable: syncPreferences.settingsAvailable,
         })
@@ -456,6 +483,7 @@ export async function POST(
       ? await syncMicrosoftInbound({
           sbAdmin,
           wsId,
+          onlyAccountsOf,
           rangeStart,
           rangeEnd,
           settingsAvailable: syncPreferences.settingsAvailable,

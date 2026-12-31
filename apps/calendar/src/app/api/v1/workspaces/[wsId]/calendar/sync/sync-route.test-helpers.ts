@@ -29,12 +29,16 @@ export function createSyncAdminSupabaseMock(
     completionFailure = false,
     googleAccountOwner,
     managesCalendar = false,
+    microsoftAccountOwner,
+    permissionError = null,
     recentRuns = [],
   }: {
     additionalGoogleConnections?: Array<Record<string, unknown>>;
     completionFailure?: boolean;
     googleAccountOwner?: string;
     managesCalendar?: boolean;
+    microsoftAccountOwner?: string;
+    permissionError?: { message: string } | null;
     recentRuns?: Array<Record<string, unknown>>;
   } = {}
 ) {
@@ -51,6 +55,7 @@ export function createSyncAdminSupabaseMock(
       id: 'microsoft-token-id',
       provider: 'microsoft',
       access_token: 'microsoft-access-token',
+      user_id: microsoftAccountOwner,
       is_active: true,
       ws_id: WS_ID,
     },
@@ -113,7 +118,10 @@ export function createSyncAdminSupabaseMock(
   };
 
   return {
-    rpc: vi.fn(async () => ({ data: managesCalendar, error: null })),
+    rpc: vi.fn(async () => ({
+      data: permissionError ? null : managesCalendar,
+      error: permissionError,
+    })),
     schema: vi.fn((schema: string) => ({
       from: vi.fn((table: string) => {
         if (
