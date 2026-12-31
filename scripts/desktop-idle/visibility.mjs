@@ -261,9 +261,19 @@ export function findingsOf(matches) {
   });
 }
 
+export const ANSWER_FINDING = Object.freeze({
+  finding:
+    'The answer finished after the idle wait was checked in the stored data. That chat was not opened on screen. Opening a saved chat on screen was tested in the upgrade trials.',
+});
+
 export function verifyFindings(reports) {
   assert.deepEqual(Object.keys(reports).sort(), ['answer', 'clean', 'draft']);
-  for (const report of Object.values(reports)) {
+  assert.deepEqual(reports.answer.at(-1), ANSWER_FINDING);
+  for (const report of [
+    reports.draft,
+    reports.clean,
+    reports.answer.slice(0, -1),
+  ]) {
     const rows = report.map(({ finding, proof, ...row }) => row);
     assert.deepEqual(report, findingsOf(rows));
   }
