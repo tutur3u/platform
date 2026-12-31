@@ -1,13 +1,15 @@
 // Usage: place.mjs check | try, on a hosted Mac only. PLACE_CASE names the case.
 // Shows where the signed release runs after a person has opened it from another
-// place, and that it can be updated there. macOS starts an app with the mark of
-// a download from a read-only copy, unless Finder has moved it.
+// place, that its chat starts there and that it can be updated. macOS starts an
+// app with the mark of a download from a read-only copy, unless Finder has moved
+// it.
 // `download`: from Downloads, with no version in Applications. Afterwards it
 //   takes the private successor as its next version.
 // `marked`: from Applications, where it still has the mark.
 // `same`: from Downloads, with the same version in Applications.
 // `other`: from Downloads, with version 1.1.0 in Applications, which has to stay.
 // `nightly`: from Applications, and it fetches Nightly through its own switch.
+//   Only that Nightly opens there is tested, not its chat.
 // The log is public: it gets the names of the steps and fixed words. Pictures
 // and details are kept in the folder that `transport.mjs pictures` encrypts.
 import { randomUUID } from 'node:crypto';
@@ -44,7 +46,15 @@ import { openAsked } from './by-hand.mjs';
 import { LISTS, OLDER, PUBLIC, RELEASE, SUCCESSOR } from './contract.mjs';
 import { NIGHTLY } from './feed.mjs';
 import { inspectRelease } from './inspect.mjs';
-import { appNow, assertStopped, need, openNew, TARGET } from './made-up.mjs';
+import {
+  appNow,
+  assertStopped,
+  engineOf,
+  need,
+  NEWER,
+  openNew,
+  TARGET,
+} from './made-up.mjs';
 import { assertPublic } from './older.mjs';
 import { copyRunning, isInstallingIn, markOfBrowser } from './proof.mjs';
 import { assertFile, pathsIn } from './transport.mjs';
@@ -64,6 +74,8 @@ const YES = '^Put There and Restart$';
 const REFUSED = `^${PRODUCT} couldn’t be put in Applications$`;
 const FIRST = '^Start on this Mac$';
 const NEWEST = '^You have the newest version$';
+const NO_CHATS = '^No chats yet$';
+const CHAT_FAILED = 'chats couldn’t be read';
 const INSTALL = [PRODUCT, 'Updates', 'Install now'];
 
 /** The signed files that the website already gives out but offers nobody. */
@@ -188,6 +200,21 @@ async function putThere(path) {
   return copy;
 }
 
+/**
+ * A new person's chat. The engine of this very start answers with the version
+ * and the format of this app, the app has accepted it, and the page is ready.
+ */
+async function assertChat(started, version) {
+  await step(`the chat of ${version} is ready`, async () => {
+    await engineOf(started, NEWER);
+    need(started.shows(NO_CHATS, 60), 'The chat is not ready');
+    need(started.hasOnly(NO_CHATS, CHAT_FAILED), 'The chat says an error');
+    need(isThere(join(TARGET.data, 'Lumen/kept-data')), 'No engine was taken');
+    assertNoPrompt();
+    picture('chat');
+  });
+}
+
 /** The app that now runs in Applications is the candidate without a mark. */
 async function assertPlaced(copy) {
   let started;
@@ -195,7 +222,8 @@ async function assertPlaced(copy) {
     const pid = await until(120, () => !copy.isRunning() && appNow());
     need(pid, 'It did not start again');
     need(!findCopy(), 'A temporary copy runs as well');
-    started = new Started(TARGET, pid);
+    const { since } = copy;
+    started = Object.assign(new Started(TARGET, pid), { since });
   });
   await step('the app there is the signed one without a mark', () => {
     need(!marked(TARGET.app), 'It still has the mark');
@@ -216,6 +244,7 @@ async function assertPlaced(copy) {
     assertNoPrompt();
     await started.firstPage();
   });
+  await assertChat(started, RELEASE.version);
   return started;
 }
 
@@ -327,10 +356,12 @@ const CASES = {
       need(copy.hands('press', '^OK$'), 'press OK', NOT_TESTED);
       await copy.quit();
     });
+    let started;
     await step('1.1.0 still opens', async () => {
-      const started = await openNew();
+      started = await openNew();
       await started.firstPage();
     });
+    await assertChat(started, '1.1.0');
   },
   async nightly() {
     let started;
@@ -338,6 +369,9 @@ const CASES = {
       run('ditto', candidate, TARGET.app);
       started = await openNew();
       await started.firstPage();
+    });
+    await assertChat(started, RELEASE.version);
+    await step('quit', async () => {
       await started.quit();
       await assertStopped('The app still runs');
     });
@@ -363,7 +397,7 @@ const CASES = {
       picture('question');
       could(started.hands('press', '^Open$'), 'press Open');
     });
-    await step('Nightly runs from Applications without a mark', async () => {
+    await step('the switch opens Nightly, its chat is not tested', async () => {
       const pid = await until(300, () => {
         const line = programs()
           .split('\n')
