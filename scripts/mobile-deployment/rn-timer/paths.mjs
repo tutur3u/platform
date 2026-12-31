@@ -143,6 +143,7 @@ export const OUTSIDE_FILES = new Set([
   'scripts/ci/normalize-release-notes.js',
   'scripts/ci/overflow-notes-ci.js',
   'scripts/ci/production-test-only-paths.ts',
+  'scripts/ci/queue-test-proof.mjs',
   'scripts/ci/release-note-policy.js',
   'scripts/ci/release-only-changes.js',
   'scripts/ci/release-relevant-ci.mjs',
