@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "kind": "nightly-sign",
+  "app": "com.tuturuuu.desktop.nightly",
+  "architecture": "arm64",
+  "source_sha": "cd380a5e054571f960f91a9f92407b21173e10fd",
+  "source_tree": "945709ca2799adb5ddbff40b3589daf1aeb6b48a",
+  "build": "26123101",
+  "sign": true,
+  "publish": false,
+  "news": {
+    "version": "1.0.1",
+    "at": "2026-12-31T08:30:00Z",
+    "ids": [
+      "more-app-icons",
+      "home-widgets",
+      "dock-icon-same",
+      "update-progress",
+      "update-choices",
+      "new-sidebar",
+      "settings-over-all",
+      "storage-page",
+      "lms-page",
+      "sidebar-workspaces",
+      "whats-new-by-build",
+      "whats-new-easier-to-read",
+      "whats-new-headlines",
+      "sidebar-rows",
+      "sidebar-folds",
+      "tasks-calendar-settings",
+      "contacts-settings",
+      "storage-both-places",
+      "app-lock-page",
+      "about-page",
+      "notifications-page",
+      "bar-starts-small",
+      "mail-worlds-logos",
+      "bar-scrolls",
+      "tools-once",
+      "notes-page",
+      "apps-name",
+      "contacts-page",
+      "apps-no-web-button",
+      "chat-page",
+      "dock-icon-chosen",
+      "window-place",
+      "icon-badge",
+      "link-says-next",
+      "lock-only-by-you",
+      "worlds-showcase",
+      "storefront-by-name",
+      "open-source-licences"
+    ],
+    "sha256": "addfb47c3906e26e6a26fa1a968fa35b5ad819eaa067db131242b9680cfd2500"
+  },
+  "reviews": [
+    {
+      "reviewer": "Review B",
+      "source_sha": "cd380a5e054571f960f91a9f92407b21173e10fd",
+      "result": "yes"
+    },
+    {
+      "reviewer": "Outside reader 2",
+      "source_sha": "cd380a5e054571f960f91a9f92407b21173e10fd",
+      "result": "yes"
+    }
+  ],
+  "valid_from": "2026-12-31T08:30:00Z",
+  "until": "2027-01-01T08:30:00Z"
+}
