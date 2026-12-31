@@ -45,6 +45,13 @@ test('the jobs run in one line, so a failed one stops the delivery', () => {
   }
 });
 
+test('admission waits for slow checks on main and ends before its job does', () => {
+  const { run } = jobs.admit.steps.find(({ id }) => id === 'admit');
+  const minutes = Number(/admit\.mjs --wait (\d+)$/u.exec(run)?.[1]);
+  assert.ok(minutes >= 120);
+  assert.ok(jobs.admit['timeout-minutes'] >= minutes + 15);
+});
+
 test('one step holds the signing key and one job can ask Google for access', () => {
   const secrets = [...text([shared, jobs]).matchAll(/secrets[.[\w-]*/gu)];
   assert.deepEqual(

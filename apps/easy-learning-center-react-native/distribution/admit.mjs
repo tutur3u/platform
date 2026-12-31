@@ -24,7 +24,14 @@ const gates = [
 ];
 
 // Leave time for exact-source evidence and ancestry checks in the 60-minute job.
-const waitBudget = 45 * 60 * 1000;
+const defaultWaitMinutes = 45;
+
+/** Reads the minutes after --wait. A workflow with a longer job names its own. */
+export function waitMinutes(value) {
+  if (value === undefined) return defaultWaitMinutes;
+  assert.match(value, /^[1-9]\d{0,2}$/u, 'Invalid wait in minutes');
+  return Number(value);
+}
 
 export function waitForRun(id, timeout) {
   try {
@@ -40,8 +47,8 @@ export function waitForRun(id, timeout) {
 
 // Inspect every gate before waiting so a terminal failure takes precedence.
 // A watch is only a wake-up. Re-read the latest attempts before admission.
-function checkMain(latest, head, wait) {
-  const deadline = Date.now() + waitBudget;
+function checkMain(latest, head, wait, minutes) {
+  const deadline = Date.now() + minutes * 60 * 1000;
   const pending = () =>
     gates
       .map((workflow) => {
@@ -85,7 +92,14 @@ export function reportAdmission(
   else write(main);
 }
 
-export function admitPush(env, head, gh, wait, verify = requireAppReleaseCi) {
+export function admitPush(
+  env,
+  head,
+  gh,
+  wait,
+  verify = requireAppReleaseCi,
+  minutes = defaultWaitMinutes
+) {
   assert.ok(
     env.GITHUB_EVENT_NAME === 'push' ||
       env.GITHUB_EVENT_NAME === 'schedule' ||
@@ -131,7 +145,7 @@ export function admitPush(env, head, gh, wait, verify = requireAppReleaseCi) {
       assert.equal(current.conclusion, run.conclusion);
     }
   } else {
-    if (!checkMain(latest, head, wait)) return null;
+    if (!checkMain(latest, head, wait, minutes)) return null;
     const evidence = verify({ appDir, source: head, gh });
     for (const workflow of gates)
       assert.equal(evidence[workflow]?.source, head);
@@ -164,6 +178,9 @@ if (
       encoding: 'utf8',
     }).trim();
     const wait = process.argv[2] === '--wait' ? waitForRun : undefined;
-    reportAdmission(admitPush(process.env, head, githubApi, wait));
+    const minutes = waitMinutes(process.argv[3]);
+    reportAdmission(
+      admitPush(process.env, head, githubApi, wait, undefined, minutes)
+    );
   }
 }
