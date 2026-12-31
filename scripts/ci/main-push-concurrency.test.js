@@ -70,6 +70,7 @@ for (const [file, workflow] of Object.entries(workflows)) {
     continue;
   test(`${file} preserves main validation attempts`, () => {
     if (
+      file === 'easy-android-internal.yaml' ||
       file === 'easy-parent-app-build.yaml' ||
       file === 'release-sdk-dev.yaml' ||
       /^release-[a-z-]+-package\.yaml$/u.test(file)

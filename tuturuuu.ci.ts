@@ -108,6 +108,7 @@ export const ci = {
   'mobile-build-windows.yaml': false,
   'mobile-build-macos.yaml': false,
   'mobile-deploy-stores.yaml': false,
+  'easy-android-internal.yaml': true,
   'easy-parent-app-build.yaml': true,
   'mobile-testflight-review-queue.yaml': false,
   'desktop-beta.yaml': false,
