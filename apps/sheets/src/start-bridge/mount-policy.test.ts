@@ -1,6 +1,6 @@
 import { resolveAppBase } from '@tuturuuu/start-bridge/mounts';
 import { matchPage } from '@tuturuuu/start-bridge/pages';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import config from '../../start-bridge.config';
 import { pages } from './page-registry.bridge.gen';
 
@@ -24,6 +24,17 @@ async function decorate(url: string, headers?: HeadersInit) {
 }
 
 describe('Sheets start-bridge mount policy', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('serves loopback addresses only in the running dev server', () => {
+    const local = ['http://127.0.0.1:3000/acme', 'http://localhost:3000/acme'];
+    for (const url of local) expect(resolve(url)).toBeNull();
+    vi.stubGlobal('__START_BRIDGE_DEV_SERVER__', true);
+    for (const url of local)
+      expect(resolve(url)).toEqual({ mode: 'root', basePath: '' });
+    expect(resolve('http://foreign.example/acme')).toBeNull();
+  });
+
   it('owns /sheets on the platform apex and its subdomain at the root', () => {
     for (const path of ['/sheets', '/sheets/en', '/sheets/vi/acme'])
       expect(resolve(`https://tuturuuu.com${path}`)).toEqual({
