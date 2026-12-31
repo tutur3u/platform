@@ -578,7 +578,6 @@ export const productionPublicationExemptions = {
   admin: untilChangesApproved(),
   calendar: untilChangesApproved(),
   cms: untilChangesApproved(),
-  forms: untilChangesApproved(),
   learn: untilChangesApproved(),
   mail: untilChangesApproved(),
   storefront: untilChangesApproved(),

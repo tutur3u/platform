@@ -53,6 +53,7 @@ const AUTOMATIC_ROUTES = {
   'docs-app': 'main-dispatch',
   drive: 'main-dispatch',
   finance: 'main-dispatch',
+  forms: 'main-dispatch',
   inventory: 'main-dispatch',
   marketing: 'main-dispatch',
   rewise: 'main-dispatch',
