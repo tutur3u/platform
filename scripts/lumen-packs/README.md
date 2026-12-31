@@ -129,11 +129,15 @@ node --test scripts/lumen-packs/worker.runtime.mjs   # in workerd, 100 MB file
 
 ## Nightly downloads
 
-The separate `nightly` build target reads only the `NIGHTLY` binding. Its
-proposed routes are the exact `tuturuuu.com/desktop/nightly` address for a slash
-redirect and `tuturuuu.com/desktop/nightly/*`. Building the Worker does not
-attach either route. Leave the Stable routes and both retired preview feeds
-untouched.
+The separate `nightly` build target reads only the `NIGHTLY` binding. Its routes
+are the exact `tuturuuu.com/desktop/nightly` address and
+`tuturuuu.com/desktop/nightly/*`. Building the Worker does not attach either
+route. Leave the Stable routes and both retired preview feeds untouched.
+
+The Worker has no page of its own. `/desktop/nightly/` and `/desktop/nightly/vi/`,
+with or without the last slash, answer 302 to the Nightly tab of the website's
+download page in that language. Listings and files never redirect, because the
+app and that tab refuse redirects there.
 
 Versioned Nightly files use `fixed/<version>/Tuturuuu-Nightly-macos-arm64`
 with a `.dmg` or `.zip` extension. Protect the fixed prefix against replacement.

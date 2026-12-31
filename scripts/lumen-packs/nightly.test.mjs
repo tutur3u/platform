@@ -93,29 +93,42 @@ test('reject adjacent paths, retired links and other channels', async () => {
   }
 });
 
-test('cached slash removal lands directly on each localized page', async () => {
-  const env = { NIGHTLY: { get: async () => null } };
-  for (const [path, lang] of [
-    ['', 'en'],
-    ['/vi', 'vi'],
+test('page addresses lead to the Nightly tab of the download page', async () => {
+  const at = (url, method = 'GET') =>
+    worker.fetch(new Request(url, { method }), {});
+  for (const [path, page] of [
+    ['', 'https://tuturuuu.com/download?channel=nightly'],
+    ['vi/', 'https://tuturuuu.com/vi/download?channel=nightly'],
   ]) {
-    const bare = base.slice(0, -1) + path;
-    for (const url of [bare, bare + '/']) {
+    for (const url of [base + path, (base + path).slice(0, -1)]) {
       for (const method of ['GET', 'HEAD']) {
-        const response = await worker.fetch(new Request(url, { method }), env);
-        assert.equal(response.status, 200);
-        assert.equal(response.headers.get('Location'), null);
+        const response = await at(url, method);
+        assert.equal(response.status, 302, url);
+        assert.equal(response.headers.get('Location'), page);
         assert.equal(response.headers.get('Cache-Control'), 'no-store');
-        if (method === 'HEAD') assert.equal(await response.text(), '');
-        else
-          assert.ok((await response.text()).includes(`<html lang="${lang}">`));
+        assert.equal(await response.text(), '');
       }
-      assert.equal(
-        (await worker.fetch(new Request(url, { method: 'POST' }), env)).status,
-        405
-      );
+      assert.equal((await at(url, 'POST')).status, 405);
     }
   }
+});
+
+test('listings and files answer without a redirect', async () => {
+  const { binding } = bucket(files);
+  for (const path of [
+    'latest.json',
+    'latest/releases.json',
+    `1.2.3/${ZIP}`,
+    `1.2.3/${IMAGE}`,
+  ])
+    for (const [env, status] of [
+      [{ NIGHTLY: binding }, 200],
+      [{ NIGHTLY: bucket({}).binding }, 404],
+    ]) {
+      const response = await worker.fetch(new Request(base + path), env);
+      assert.equal(response.status, status, path);
+      assert.equal(response.headers.get('Location'), null);
+    }
 });
 
 test('the Nightly Worker has its own bucket and complete bundle', async () => {
