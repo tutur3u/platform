@@ -2913,10 +2913,6 @@
     "digest": "632d5fee3e64ff56a67b87cb1120ed5b2ac44f9ea051a3bb75fb16a7609ff93b"
   },
   {
-    "file": "apps/tasks/src/app/api/v1/task-projects/resolve-workspace/route.ts",
-    "digest": "a8a90fd3a9a2475c259ec6619df401945c71e3f957ef81cc780aefdec76173ca"
-  },
-  {
     "file": "apps/tasks/src/app/api/v1/users/me/tasks/[taskId]/route.ts",
     "digest": "2bf2fbea3a45a22259340df12e9230a798638995ad1e2d2b4455c56f2312d3e5"
   },
