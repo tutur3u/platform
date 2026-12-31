@@ -213,6 +213,9 @@ export function useCalendarConnectionsManager(wsId: string) {
     ) => updateWorkspaceCalendarSyncPreferences(wsId, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({
+        queryKey: ['calendar-sync-status', wsId],
+      });
+      queryClient.invalidateQueries({
         queryKey: ['calendar-sync-preferences', wsId],
       });
       toast.success(

@@ -9,9 +9,13 @@ const run = (source: string, time: string, status = 'completed') => ({
   start_time: at(time),
   end_time: at(time),
 });
-const health = (recentRuns: ReturnType<typeof run>[]) =>
+const health = (
+  recentRuns: ReturnType<typeof run>[],
+  importSwitchedOff = false
+) =>
   classifyCalendarSyncHealth({
     accounts: [{ expires_at: null, provider: 'google' }],
+    importSwitchedOff,
     now,
     recentRuns,
   });
@@ -32,4 +36,32 @@ it('still counts imports and failed runs', () => {
   expect(health([run('outbound', '11:59:00', 'failed')]).state).toBe(
     'degraded'
   );
+});
+
+it.each([
+  ['no import yet', []],
+  ['an old import', [run('inbound', '10:00:00')]],
+  ['a failed import', [run('inbound', '11:59:00', 'failed')]],
+])('does not warn a person who switched off importing after %s', (_, runs) => {
+  expect(health(runs).state).toBe('degraded');
+  expect(health(runs, true)).toMatchObject({
+    reason: 'import_switched_off',
+    state: 'paused',
+  });
+});
+
+it('still shows what others import and accounts that need reconnecting', () => {
+  expect(health([run('inbound', '11:59:00')], true).state).toBe('healthy');
+  expect(health([run('inbound', '11:59:00', 'running')], true).state).toBe(
+    'syncing'
+  );
+  expect(
+    classifyCalendarSyncHealth({
+      accounts: [{ expires_at: null, provider: 'google' }],
+      hasOrphanedConnections: true,
+      importSwitchedOff: true,
+      now,
+      recentRuns: [],
+    }).reason
+  ).toBe('reconnect_required');
 });

@@ -1719,6 +1719,7 @@
       "contact_support": "Liên hệ hỗ trợ",
       "grant_access": "Cấp quyền truy cập",
       "import_off": "Chưa đồng bộ gì vì bạn đang tắt \"Nhập thay đổi bên ngoài\" trong cài đặt lịch.",
+      "import_off_label": "Đang tắt nhập thay đổi bên ngoài",
       "pause_calendar": "Tạm dừng đồng bộ lịch này",
       "pause_failed": "Không thể tạm dừng lịch này. Vui lòng thử lại.",
       "pause_switches_off": "Tạm dừng sẽ tắt lịch này đối với mọi người và ẩn các sự kiện đã lưu. Chỉ chủ sở hữu lịch mới có thể bật lại.",

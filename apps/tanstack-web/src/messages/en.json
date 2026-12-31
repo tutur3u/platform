@@ -3353,6 +3353,7 @@
       "configuration": "The calendar service could not complete the request. Retry once; if it still fails, contact support. Reconnecting may not resolve this service issue.",
       "failed": "Calendar sync failed. Try syncing again. If it keeps failing, contact support.",
       "import_off": "Nothing was synced, because \"Import external changes\" is switched off in your calendar settings.",
+      "import_off_label": "Imports are switched off",
       "not_synced": "Your account is connected, but no completed sync is recorded yet. Sync now to import events.",
       "partial_failure": "Some calendars could not sync. Review the sync warning and try again.",
       "pause_calendar": "Pause sync for this calendar",

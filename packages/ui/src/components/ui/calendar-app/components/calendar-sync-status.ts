@@ -58,6 +58,8 @@ export type CalendarSyncStatus =
   | { kind: 'healthy'; lastSuccessAt: string | null }
   /** Accounts are connected, but no calendar is selected for sync. */
   | { kind: 'paused'; lastSuccessAt: string | null }
+  /** This person switched off importing, and nobody else imported recently. */
+  | { kind: 'import_off'; lastSuccessAt: string | null }
   | {
       kind: 'attention';
       reason: SyncAttentionReason;
@@ -231,7 +233,10 @@ export function deriveCalendarSyncStatus(
         ? { kind: 'disconnected' }
         : { kind: 'loading' };
     case 'paused':
-      return { kind: 'paused', lastSuccessAt };
+      return {
+        kind: health.reason === 'import_switched_off' ? 'import_off' : 'paused',
+        lastSuccessAt,
+      };
     case 'healthy':
       return { kind: 'healthy', lastSuccessAt };
     case 'degraded':
@@ -327,6 +332,7 @@ export type CalendarSyncStatusLabelKey =
   | 'syncing_calendars'
   | 'healthy'
   | 'sync_recovery.paused'
+  | 'sync_recovery.import_off_label'
   | 'degraded'
   | 'sync_recovery.unavailable';
 
@@ -345,6 +351,8 @@ export function calendarSyncStatusLabelKey(
       return 'healthy';
     case 'paused':
       return 'sync_recovery.paused';
+    case 'import_off':
+      return 'sync_recovery.import_off_label';
     case 'attention':
       return 'degraded';
     case 'status_error':
@@ -359,6 +367,7 @@ export function calendarSyncStatusStyles(status: CalendarSyncStatus): string {
     case 'loading':
     case 'disconnected':
     case 'paused':
+    case 'import_off':
       return 'bg-muted text-muted-foreground';
     case 'syncing':
       return 'bg-dynamic-blue/10 text-dynamic-blue';

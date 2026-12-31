@@ -44,6 +44,8 @@ export function classifyCalendarSyncHealth(args: {
   recentRuns: SyncDashboardRecord[];
   hasOrphanedConnections?: boolean;
   hasEnabledConnections?: boolean;
+  /** The viewer switched off importing, so a new import can't clear a warning. */
+  importSwitchedOff?: boolean;
   now?: Date;
 }): CalendarSyncHealthSummary {
   const nowMs = (args.now ?? new Date()).getTime();
@@ -87,6 +89,13 @@ export function classifyCalendarSyncHealth(args: {
   if (currentRun) return result('syncing', 'running');
   if (args.hasEnabledConnections === false)
     return result('paused', 'no_enabled_calendars');
+  // Others may still import for the workspace; then its state is shown as is.
+  const isFresh =
+    !!lastSuccess &&
+    latest === lastSuccess &&
+    nowMs - timestamp(lastSuccess.end_time) <= STALE_WINDOW_MS;
+  if (args.importSwitchedOff && !isFresh)
+    return result('paused', 'import_switched_off');
   if (latest?.status === 'running') return result('degraded', 'sync_stalled');
   if (latest?.status === 'failed') {
     return result('degraded', latest.error_type || 'last_run_failed');

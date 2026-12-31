@@ -1884,6 +1884,7 @@
       "failed": "Đồng bộ lịch thất bại. Hãy thử đồng bộ lại. Nếu vẫn thất bại, hãy liên hệ hỗ trợ.",
       "grant_access": "Cấp quyền truy cập",
       "import_off": "Chưa đồng bộ gì vì bạn đang tắt \"Nhập thay đổi bên ngoài\" trong cài đặt lịch.",
+      "import_off_label": "Đang tắt nhập thay đổi bên ngoài",
       "not_connected": "Chưa kết nối",
       "not_synced": "Tài khoản đã kết nối nhưng chưa ghi nhận lần đồng bộ hoàn tất. Đồng bộ ngay để nhập sự kiện.",
       "partial_failure": "Một số lịch chưa đồng bộ được. Xem cảnh báo đồng bộ và thử lại.",
