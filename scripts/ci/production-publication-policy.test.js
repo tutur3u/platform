@@ -483,12 +483,12 @@ for (const { workflow, job } of publishers) {
 
 test('standalone Realtime qualification executes the held production policy', (t) => {
   const root = fixture(t, heldPolicy);
-  for (const module of [
-    'independent-release-ci',
-    'release-relevant-ci',
-    'vitest-release-inputs',
+  for (const path of [
+    'scripts/ci/independent-release-ci.mjs',
+    'scripts/ci/queue-test-proof.mjs',
+    'scripts/ci/release-relevant-ci.mjs',
+    'scripts/ci/vitest-release-inputs.mjs',
   ]) {
-    const path = `scripts/ci/${module}.mjs`;
     copyFileSync(join(repoRoot, path), join(root, path));
   }
   const bin = join(root, 'bin');

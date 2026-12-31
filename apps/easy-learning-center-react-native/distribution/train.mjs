@@ -149,6 +149,7 @@ export const signingFiles = [
   'package.json',
   'scripts/ci/independent-release-ci.mjs',
   'scripts/ci/lockfile-workspace-delta.ts',
+  'scripts/ci/queue-test-proof.mjs',
   'scripts/ci/release-relevant-ci.mjs',
   'scripts/ci/run-with-backoff.sh',
   'scripts/ci/setup-bun-with-backoff.sh',
