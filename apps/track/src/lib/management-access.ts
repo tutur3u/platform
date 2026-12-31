@@ -1,7 +1,10 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { getVerifiedAuthUser } from '@tuturuuu/supabase/next/user';
 import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
-import { getPermissions } from '@tuturuuu/utils/workspace-helper';
+import {
+  getPermissions,
+  verifyWorkspaceMembershipType,
+} from '@tuturuuu/utils/workspace-helper';
 import { cache } from 'react';
 
 const isStaff = cache(async (userId: string) => {
@@ -25,4 +28,18 @@ export async function canOpenManagement(
   return (
     permissions?.containsPermission('manage_time_tracking_requests') === true
   );
+}
+
+/**
+ * The management page reads every member's time with the server client, so the
+ * page itself requires membership. `wsId` is the workspace's own ID, not a name
+ * from the address.
+ */
+export async function isWorkspaceMember(userId: string, wsId: string) {
+  const membership = await verifyWorkspaceMembershipType({
+    supabase: await createAdminClient({ noCookie: true }),
+    userId,
+    wsId,
+  });
+  return membership.ok;
 }

@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   getPermissions: vi.fn(),
-  read: vi.fn(async () => ({ data: [], pagination: {} })),
+  read: vi.fn(async (..._args: unknown[]) => ({ data: [], pagination: {} })),
+  verifyMembership: vi.fn(),
 }));
 
 vi.mock('next/server', async (importOriginal) => ({
@@ -29,7 +30,7 @@ vi.mock('@tuturuuu/supabase/next/user', () => ({
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getPermissions: mocks.getPermissions,
-  verifyWorkspaceMembershipType: async () => ({ ok: true }),
+  verifyWorkspaceMembershipType: mocks.verifyMembership,
 }));
 vi.mock('@/lib/time-tracking-helper', () => ({
   getGroupedSessionsPaginated: mocks.read,
@@ -37,13 +38,21 @@ vi.mock('@/lib/time-tracking-helper', () => ({
 
 import { GET } from './route';
 
-const send = () =>
+const send = (query = '') =>
   (GET as unknown as (request: NextRequest) => Promise<Response>)(
-    new NextRequest('https://app.test/api/time-tracking/export')
+    new NextRequest(`https://app.test/api/time-tracking/export${query}`)
   );
 
 describe('time tracking export', () => {
-  beforeEach(() => vi.clearAllMocks());
+  const allowed = {
+    containsPermission: (permission: string) =>
+      permission === 'manage_time_tracking_requests',
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.verifyMembership.mockResolvedValue({ ok: true });
+  });
 
   it.each([[{ containsPermission: () => false }], [null]])(
     'refuses staff who may not manage time tracking',
@@ -54,11 +63,25 @@ describe('time tracking export', () => {
     }
   );
 
+  it('refuses staff without membership', async () => {
+    mocks.getPermissions.mockResolvedValue(allowed);
+    mocks.verifyMembership.mockResolvedValue({ ok: false });
+    expect((await send()).status).toBe(403);
+    expect(mocks.read).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['1000', 200],
+    ['0', 100],
+    ['many', 100],
+  ])('reads the limit %s as %i', async (limit, expected) => {
+    mocks.getPermissions.mockResolvedValue(allowed);
+    expect((await send(`?limit=${limit}`)).status).toBe(200);
+    expect(mocks.read.mock.calls[0]?.[2]).toMatchObject({ limit: expected });
+  });
+
   it('exports for staff who may', async () => {
-    mocks.getPermissions.mockResolvedValue({
-      containsPermission: (permission: string) =>
-        permission === 'manage_time_tracking_requests',
-    });
+    mocks.getPermissions.mockResolvedValue(allowed);
     expect((await send()).status).toBe(200);
     expect(mocks.getPermissions).toHaveBeenCalledWith({
       user: { id: 'staff' },
