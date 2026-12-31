@@ -184,6 +184,7 @@ describe('app indexing boundaries', () => {
     );
     // Start-only apps without a bridge config set the header in this file.
     const nativePolicyFiles: Record<string, string> = {
+      apps: 'cloudflare/worker.ts',
       shortener: 'src/native/shortener-request.ts',
     };
     for (const app of Object.keys(APP_SEO_POLICY)) {
@@ -197,7 +198,9 @@ describe('app indexing boundaries', () => {
           'utf8'
         );
         expect(start, app).toMatch(
-          nativePolicyFile ? /'X-Robots-Tag'/u : /\bappRobots\b|'X-Robots-Tag'/u
+          nativePolicyFile
+            ? /'X-Robots-Tag'/u
+            : /\bappRobots\b|\bseo: 'noindex, nofollow, nosnippet'|'X-Robots-Tag'/u
         );
       } else {
         // An app may build its config in sibling `next-config.*.ts` modules.

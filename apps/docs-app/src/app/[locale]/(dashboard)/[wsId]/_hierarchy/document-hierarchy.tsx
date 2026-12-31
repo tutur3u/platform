@@ -11,7 +11,7 @@ import {
   SheetTrigger,
 } from '@tuturuuu/ui/sheet';
 import { cn } from '@tuturuuu/utils/format';
-import { useParams } from 'next/navigation';
+import { useParams } from '@tuturuuu/start-bridge/next/navigation';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useState } from 'react';
 import { Link } from '@/i18n/routing';
