@@ -208,9 +208,9 @@ describe('the server a parent account reads', () => {
     const closed: Record<string, unknown> = {
       children: { children: [] },
       child: { child: null },
-      reports: { child: null, reports: [] },
-      report: { child: null, report: null },
-      invoice: { child: null, invoice: null },
+      reports: { child: null },
+      report: { child: null },
+      invoice: { child: null },
       notices: { notices: [] },
       'save phone': false,
     };
@@ -220,6 +220,7 @@ describe('the server a parent account reads', () => {
       const test = await open(route, tester, staging);
       const real = await open(route, tester, production);
       expect([name, test.status]).toEqual([name, real.status]);
+      expect([name, real.ok || real.status === 404]).toEqual([name, true]);
       expect(await test.json()).toEqual(await real.json());
       expect(test.headers.get('x-easy-server')).toBe('staging');
       expect(real.headers.get('x-easy-server')).toBe('production');
