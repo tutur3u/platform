@@ -24,11 +24,17 @@ const deviceStore: PreferenceStore = {
 };
 
 const stagingKey = 'easy.server.staging';
+/** Undefined until it is read once: what the app holds then counts. */
 let stagingFor: string | null | undefined;
 
 /** The account that chose staging. One that cannot be stored lasts until the app closes. */
 export const stagingStore = {
-  stagingFor: () => (stagingFor ??= deviceStore.read(stagingKey) || null),
+  stagingFor: () => {
+    if (stagingFor === undefined) {
+      stagingFor = deviceStore.read(stagingKey) || null;
+    }
+    return stagingFor;
+  },
   setStagingFor: (accountId: string | null) => {
     if (accountId === stagingStore.stagingFor()) return;
     stagingFor = accountId;

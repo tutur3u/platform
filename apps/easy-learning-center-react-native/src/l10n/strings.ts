@@ -95,7 +95,7 @@ const en = {
   switchToStaging:
     'You will see made-up families. Your children’s real data stays unchanged in Production.',
   switchToProduction: 'You will see your children’s real data again.',
-  alertFromProduction: 'This alert is from Production.',
+  alertFromProduction: 'This alert is from Production. Switch to see it.',
   stagingRefused: 'This account can’t use Staging.',
   useProduction: 'Use Production',
   versionBuild: 'Version {version} (build {build})',
@@ -308,7 +308,8 @@ const vi: Record<StringKey, string> = {
   switchToStaging:
     'Bạn sẽ thấy các gia đình mẫu. Dữ liệu thật của con bạn trên máy chủ Chính thức không thay đổi.',
   switchToProduction: 'Bạn sẽ thấy lại dữ liệu thật của con bạn.',
-  alertFromProduction: 'Thông báo này đến từ máy chủ Chính thức.',
+  alertFromProduction:
+    'Thông báo này đến từ máy chủ Chính thức. Hãy chuyển để xem.',
   stagingRefused: 'Tài khoản này không dùng được máy chủ Thử nghiệm.',
   useProduction: 'Dùng máy chủ Chính thức',
   versionBuild: 'Phiên bản {version} (bản dựng {build})',

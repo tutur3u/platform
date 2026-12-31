@@ -319,7 +319,9 @@ describe('alerts', () => {
     await screen.findByText('Sample child');
     await act(async () => push.tap());
     expect(
-      await screen.findByText('This alert is from Production.')
+      await screen.findByText(
+        'This alert is from Production. Switch to see it.'
+      )
     ).toBeOnTheScreen();
     await press('cancelSwitch');
     expect(store.account).toBe(parent.id);
@@ -351,6 +353,80 @@ describe('alerts', () => {
       expect(screen.queryByTestId('stagingBar')).toBeNull();
     }
   );
+
+  test('end on the phone when it gives no token', async () => {
+    const push = new FakePush('granted');
+    push.token = () => Promise.reject(new Error('synthetic'));
+    const { auth, production, session } = await open({
+      push,
+      chosen: parent.id,
+    });
+    await act(async () => session.signOut());
+    expect(push.forgotten).toBe(1);
+    expect(paths(production)).not.toContain(DEVICE_REMOVE_PATH);
+    expect(auth.signOuts).toBe(1);
+  });
+
+  test('end on the phone when the server does not answer', async () => {
+    const push = new FakePush('granted');
+    const { auth, production, session } = await open({
+      push,
+      chosen: parent.id,
+    });
+    production.routes[DEVICE_REMOVE_PATH] = () => status(503);
+    await act(async () => session.signOut());
+    expect(push.forgotten).toBe(1);
+    expect(auth.signOuts).toBe(1);
+  });
+
+  test('a token that comes after the sign-out is not used', async () => {
+    const push = new FakePush('granted');
+    let answer = () => {};
+    push.token = () =>
+      new Promise((resolve) => {
+        answer = () => resolve({ token: push.device, platform: 'ios' });
+      });
+    const { auth, production, session } = await open({
+      push,
+      chosen: parent.id,
+    });
+    jest.useFakeTimers();
+    try {
+      await act(async () => {
+        const leaving = session.signOut();
+        await jest.advanceTimersByTimeAsync(500);
+        await leaving;
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(push.forgotten).toBe(1);
+    expect(auth.signOuts).toBe(1);
+    const asked = production.requests.length;
+    await act(async () => answer());
+    expect(production.requests).toHaveLength(asked);
+    expect(push.forgotten).toBe(1);
+  });
+
+  test('end after a return to production that could not register the phone', async () => {
+    const push = new FakePush('granted');
+    const { production, session } = await open({ push });
+    await waitFor(() => expect(paths(production)).toContain(DEVICES_PATH));
+    await toStaging();
+    production.routes[DEVICES_PATH] = () => status(503);
+    await press('accountMenu');
+    await press('server-production');
+    await press('confirmSwitch');
+    await screen.findByText('Real child');
+    await waitFor(() =>
+      expect(
+        paths(production).filter((path) => path === DEVICES_PATH)
+      ).toHaveLength(2)
+    );
+    await act(async () => session.signOut());
+    expect(paths(production)).toContain(DEVICE_REMOVE_PATH);
+    expect(push.forgotten).toBe(1);
+  });
 });
 
 describe('the mark', () => {

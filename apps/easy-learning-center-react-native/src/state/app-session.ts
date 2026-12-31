@@ -117,29 +117,21 @@ export class AppSession extends Store<AppSessionState> {
     this.push.onTap(listener);
 
   readonly signOut = async (): Promise<void> => {
-    const { notices, user, server } = this.getSnapshot();
+    const { notices, user } = this.getSnapshot();
     // Two requests can both learn that the session ended.
     if (!user) return;
     this.close();
-    // Removing the phone needs the session, so it goes first. It waits only for
-    // a phone that gets alerts, and then only briefly.
+    // Removing the phone needs the session, so it goes first, and only briefly.
+    // Only production sends alerts, so both servers end them the same way.
     const signOutProblem = await signOutProblemOf(
       this.auth.signOut(async () =>
-        server === 'staging'
-          ? forgetPhone(this.api, this.push, this.alertToken)
-          : notices?.forgetDevice()
+        forgetPhone(this.api, this.push, notices?.phoneToken ?? null)
       )
     );
     const state = this.getSnapshot();
     // Someone may have signed in again while the server was slow.
     if (signOutProblem && !state.user) this.set({ ...state, signOutProblem });
   };
-
-  /** Null when this phone gets no alerts. */
-  private readonly alertToken = async () =>
-    (await this.push.permission()) === 'granted'
-      ? (await this.push.token()).token
-      : null;
 
   private onUser(user: ParentUser | null): void {
     const state = this.getSnapshot();
