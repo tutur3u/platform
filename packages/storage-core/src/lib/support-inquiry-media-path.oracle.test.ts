@@ -61,7 +61,7 @@ oracleProperty({
     statement:
       'Support inquiry attachment signing permits only the authenticated inquiry creator and verified staff on rows with a non-null creator_id, enforces membership against required storedImages (treating null as empty), strictly rejects unsafe path syntax, scopes slash-containing paths to the row creator_id or non-colliding inquiry_id prefix, resolves bare legacy single-segment filenames exclusively to ${row.id}/${name} when inquiry_id does not collide with an existing user id (failing closed on collision lookup error), and rejects lookalike/foreign prefixes without root-first or unchecked fallback signing.',
     authority:
-      'Security Desk binding ruling G1/G4 + Addendum 2 for support_inquiries media-urls signer scope; owner decision of 31 Dec 2026 for verified staff',
+      'Security Desk binding ruling G1/G4 + Addendum 2 for support_inquiries media-urls signer scope; support access decision of 31 Dec 2026 for verified staff',
     limits:
       'Verifies the shared framework-free path, listing, user-id collision, and requester decision predicate in storage-core. HTTP route integration, public.users/auth.users lookup fail-closed behavior, transport encoding, and logging redaction are verified in apps/web route tests and hand mutants.',
   },
