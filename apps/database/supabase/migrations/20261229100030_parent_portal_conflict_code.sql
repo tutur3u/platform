@@ -11,6 +11,7 @@ set local lock_timeout = '2s';
 set local statement_timeout = '15s';
 
 -- Stop if a function is not one of the two versions this change knows.
+-- tuturuuu: reviewed(dynamic-sql-review): read-only catalog check that raises or does nothing; static SQL, no EXECUTE, no GRANT or REVOKE.
 do $guard$
 declare
   changed text;
