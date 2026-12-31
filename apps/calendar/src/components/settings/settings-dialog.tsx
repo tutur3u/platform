@@ -10,7 +10,6 @@ import {
   Palette,
   PanelLeft,
 } from '@tuturuuu/icons';
-import { listCalendarConnections } from '@tuturuuu/internal-api/calendar';
 import { getWorkspace } from '@tuturuuu/internal-api/workspaces';
 import {
   createAccountSettingsNavGroup,
@@ -29,7 +28,6 @@ import { CalendarDefaultViewSettings } from '@tuturuuu/ui/custom/settings/calend
 import { LunarCalendarSettings } from '@tuturuuu/ui/custom/settings/lunar-calendar-settings';
 import SharedSidebarSettings from '@tuturuuu/ui/custom/settings/sidebar-settings';
 import { SettingsDialogShell } from '@tuturuuu/ui/custom/settings-dialog-shell';
-import { CalendarSyncProvider } from '@tuturuuu/ui/hooks/use-calendar-sync';
 import { PwaStatus } from '@tuturuuu/ui/pwa-status';
 import { isExactTuturuuuDotComEmail } from '@tuturuuu/utils/email/client';
 import { useTranslations } from 'next-intl';
@@ -66,19 +64,6 @@ export function SettingsDialog({
 
   // Route aliases must resolve before calendar APIs that require a UUID mount.
   const calendarWorkspaceId = workspace?.id;
-
-  const { data: calendarConnections = [] } = useQuery({
-    queryKey: ['calendar-connections', calendarWorkspaceId],
-    queryFn: async () => {
-      if (!calendarWorkspaceId) return [];
-      return listCalendarConnections(calendarWorkspaceId);
-    },
-    enabled: !!calendarWorkspaceId,
-    staleTime: 5 * 60 * 1000,
-    refetchOnMount: false,
-    refetchOnReconnect: false,
-    refetchOnWindowFocus: false,
-  });
 
   // Calendar is the primary group — expanded by default, listed first.
   // All other groups are collapsed by default.
@@ -200,17 +185,14 @@ export function SettingsDialog({
         )}
 
       {activeTab === 'calendar_integrations' && calendarWorkspaceId && (
-        <CalendarSyncProvider
-          wsId={calendarWorkspaceId}
-          initialCalendarConnections={calendarConnections}
-        >
-          <div className="h-full">
-            <CalendarConnectionsUnified
-              wsId={calendarWorkspaceId}
-              variant="settings"
-            />
-          </div>
-        </CalendarSyncProvider>
+        // The page's CalendarSyncProvider also serves this tab, so the sidebar
+        // and this tab show the same list.
+        <div className="h-full">
+          <CalendarConnectionsUnified
+            wsId={calendarWorkspaceId}
+            variant="settings"
+          />
+        </div>
       )}
 
       <SatelliteAccountSettingsPanel

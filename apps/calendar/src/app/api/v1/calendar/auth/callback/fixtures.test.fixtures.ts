@@ -1,4 +1,8 @@
 import { vi } from 'vitest';
+import {
+  type WorkspaceKind,
+  workspaceKindQuery,
+} from '@/lib/calendar/test-fixtures/workspace-kinds';
 
 interface ExistingCalendarToken {
   id: string;
@@ -28,9 +32,11 @@ export function createTokenResponse(
 export function createSupabaseClient({
   existingToken = null,
   updateMatches = true,
+  workspace = 'personal',
 }: {
   existingToken?: ExistingCalendarToken | null;
   updateMatches?: boolean;
+  workspace?: WorkspaceKind;
 } = {}) {
   const calendarConnectionsUpsertMock = vi.fn(async () => ({ error: null }));
   const tokenInsertMock = vi.fn(async () => ({ error: null }));
@@ -94,6 +100,8 @@ export function createSupabaseClient({
           upsert: calendarConnectionsUpsertMock,
         };
       }
+
+      if (table === 'workspaces') return workspaceKindQuery(workspace);
 
       throw new Error(`Unexpected table: ${table}`);
     }),

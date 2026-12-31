@@ -4,6 +4,7 @@ import '@tanstack/react-start/server-only';
 import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { fetchUserWorkspaceCalendarGoogleTokenForClient } from '@tuturuuu/utils/calendar-auth-token';
+import { listVisibleConnectionsForPage } from '@tuturuuu/utils/calendar-visible-connections';
 import { getPermissions, getWorkspace } from '@tuturuuu/utils/workspace-helper';
 import { notFound, redirect } from './next-navigation';
 export async function labModel(wsId: string) {
@@ -25,21 +26,20 @@ export async function labModel(wsId: string) {
   )
     redirect(`/${wsId}`);
   const admin = await createAdminClient({ noCookie: true });
-  const [googleToken, { data: calendarConnections }] = await Promise.all([
+  const [googleToken, calendarConnections] = await Promise.all([
     fetchUserWorkspaceCalendarGoogleTokenForClient(admin, {
       wsId: workspace.id,
       userId: user.id,
     }),
-    admin
-      .from('calendar_connections')
-      .select('*')
-      .eq('ws_id', workspace.id)
-      .order('created_at', { ascending: true }),
+    listVisibleConnectionsForPage(admin, {
+      userId: user.id,
+      wsId: workspace.id,
+    }),
   ]);
   return {
     workspace,
     googleToken,
-    calendarConnections: calendarConnections || [],
+    calendarConnections,
     personal: workspace.id === user.id,
   };
 }

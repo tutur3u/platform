@@ -12,6 +12,7 @@ import {
   FULL_ACCESS,
   makeItem,
   makeRichWorkbookContent,
+  tapCellTwice,
   wrap,
 } from './sheetEditorTestFixtures';
 
@@ -39,8 +40,7 @@ describe('SheetEditorScreen', () => {
     );
 
     // Double-tap B2 to open the phone cell editor sheet.
-    await fireEvent.press(screen.getByTestId('sheet-cell-B2'));
-    await fireEvent.press(screen.getByTestId('sheet-cell-B2'));
+    await tapCellTwice(screen, 'B2');
 
     expect(screen.getByTestId('sheet-cell-editor-sheet')).toBeTruthy();
     expect(screen.getByText(en.sheetsCellEditor)).toBeTruthy();
@@ -60,8 +60,7 @@ describe('SheetEditorScreen', () => {
     );
 
     // Double-tap B2 again, update to 1500, and confirm.
-    await fireEvent.press(screen.getByTestId('sheet-cell-B2'));
-    await fireEvent.press(screen.getByTestId('sheet-cell-B2'));
+    await tapCellTwice(screen, 'B2');
     await fireEvent.changeText(
       screen.getByTestId('sheet-cell-editor-input'),
       '1500'
@@ -96,6 +95,30 @@ describe('SheetEditorScreen', () => {
     );
   });
 
+  it.each([
+    [300, true],
+    [301, false],
+  ])(
+    'opens the cell editor on two taps %i ms apart: %s',
+    async (gapMs, opens) => {
+      const screen = await wrap(
+        <SheetEditorScreen
+          scopeKey="u1:ws1"
+          status="ready"
+          item={makeItem()}
+          access={FULL_ACCESS}
+          onSave={jest.fn()}
+        />
+      );
+
+      await tapCellTwice(screen, 'B2', gapMs);
+
+      expect(screen.queryByTestId('sheet-cell-editor-sheet') !== null).toBe(
+        opens
+      );
+    }
+  );
+
   it('keeps typed formulas, long numbers, leading zeros, and comma/dot verbatim, and ignores non-changes and tab switches for dirty state', async () => {
     const en = getMessages('en');
     const onSave = jest.fn<Promise<SheetSaveResult>, [SheetSavePayload]>(
@@ -122,8 +145,7 @@ describe('SheetEditorScreen', () => {
     await fireEvent.press(screen.getByTestId('sheet-editor-tabs-s1'));
 
     // Opening B2 and saving the exact same value keeps dirty false.
-    await fireEvent.press(screen.getByTestId('sheet-cell-B2'));
-    await fireEvent.press(screen.getByTestId('sheet-cell-B2'));
+    await tapCellTwice(screen, 'B2');
     await fireEvent.press(screen.getByTestId('sheet-cell-editor-save'));
     expect(screen.getByTestId('sheet-editor-save-status').props.children).toBe(
       en.officeSaved
@@ -188,8 +210,7 @@ describe('SheetEditorScreen', () => {
       />
     );
 
-    await fireEvent.press(screen.getByTestId('sheet-cell-A1'));
-    await fireEvent.press(screen.getByTestId('sheet-cell-A1'));
+    await tapCellTwice(screen, 'A1');
 
     const oversized = 'x'.repeat(SHEET_LIMITS.maxCellChars + 1);
     await fireEvent.changeText(

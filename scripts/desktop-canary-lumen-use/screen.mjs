@@ -17,18 +17,20 @@ const frame = at(`${PAGES}/app/texts/frame.ts`);
 const form = at(`${PAGES}/routes/records/words.ts`);
 const memory = at(`${PAGES}/app/texts/remembered.ts`);
 const studio = at(`${PAGES}/i18n/en-studio.ts`);
+const places = at(`${PAGES}/i18n/en-settings.ts`);
 
 export const SCREEN = {
   go: strings('Go'),
   lumen: frame('Lumen'),
   settings: strings('Settings'),
   close: at(`${PAGES}/i18n/en.ts`)('Close'),
+  back: strings('Back'),
 
   start: chat('What do you want to know?'),
   ask: chat('Ask a question'),
-  noModel: chat(
-    'No model is set up for Chat or AI is turned off. You can still read saved chats.'
-  ),
+  // The name of the button while no model is set up. The sentence about it
+  // comes only after a click on it.
+  noModel: chat('Choose a model'),
   partRecords: chat('Records'),
   partMemory: chat('Memory'),
 
@@ -39,6 +41,13 @@ export const SCREEN = {
 
   placeProjects: rows('Projects'),
   placeData: frame('Data and backup'),
+  search: places('Search settings'),
+  projectsLine: rows(
+    'Chat, Records, Graph and Memory show the project that is in use.'
+  ),
+  dataLine: rows(
+    'Saves the records of this project as a file, without chats and original files.'
+  ),
   newProject: rows('New project in {workspace}'),
   projectName: rows('Project name'),
   create: rows('Create'),
@@ -81,6 +90,7 @@ export const SCREEN = {
   addMemory: studio('Add memory'),
   memoryTitle: memory('Title'),
   memoryNote: studio('Note'),
+  removeMemory: studio('Delete “{name}”'),
   memoryAdded: memory('The memory was added.'),
   memoryDeleted: memory('The memory was deleted.'),
   memoryBack: memory(
@@ -114,6 +124,12 @@ export const within = (key, values = {}) => filled(key, values);
 /** An entry of a list, which may have a second line. */
 export const row = (name) => `^${literal(name)}(?: |$)`;
 export const exact = (name) => `^${literal(name)}$`;
+
+/**
+ * What is typed into the search of Settings. Small letters find the same page,
+ * and the field itself can't be taken for the entry that it finds.
+ */
+export const typed = (key) => SCREEN[key].text.toLowerCase();
 
 /** All that is typed. Made up, so the public log may name it. */
 export const MADE_UP = {

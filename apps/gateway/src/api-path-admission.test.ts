@@ -32,6 +32,8 @@ const junk = [
   ['/api/v1[object%20Object]', 400],
   ['/api/v1%5Bobject%20Object%5D', 400],
   ['/api/v1/no-such-family', 404],
+  ['/api/v1/hive%2Fservers', 404],
+  ['/api/v1/auth%2F..%2Fhive', 404],
 ] as const;
 
 function setup() {
@@ -56,8 +58,17 @@ function setup() {
     now: Date.now,
     manifest,
   });
-  const request = (path: string, ip = '192.0.2.1') =>
+  // The page Worker takes the language off a path, as the website does.
+  const pages = vi.fn(async (request: Request) => {
+    const { origin, pathname } = new URL(request.url);
+    return new Response(null, {
+      status: 307,
+      headers: { Location: origin + pathname.replace(/^\/(?:en|vi)/u, '') },
+    });
+  });
+  const request = (path: string, ip = '192.0.2.1', method = 'GET') =>
     new Request(`https://tuturuuu.com${path}`, {
+      method,
       headers: { 'cf-connecting-ip': ip },
     });
   return {
@@ -65,11 +76,13 @@ function setup() {
     reserve,
     supabase,
     dispatch,
-    throughGateway: (path: string, ip?: string) =>
-      gateway(request(path, ip), {
+    pages,
+    throughGateway: (path: string, ip?: string, method?: string) =>
+      gateway(request(path, ip, method), {
         PUBLIC_HOST: 'tuturuuu.com',
-        GATEWAY_WEB_FAMILIES: 'api-core',
+        GATEWAY_WEB_FAMILIES: 'api-core,dashboard',
         WEB_FAMILY_API_CORE: { fetch: dispatch },
+        WEB_FAMILY_DASHBOARD: { fetch: pages },
       }),
     direct: (path: string, ip?: string) =>
       core.fetch(request(path, ip), undefined, undefined),
@@ -120,6 +133,43 @@ describe('API path admission', () => {
       const response = await edge.throughGateway(path);
       expect(response.status).toBe(400);
       expect(await response.json()).toEqual({ error: 'Invalid API path' });
+      expect(edge.dispatch).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    '/api/v1/hive',
+    '/api/v1/hive/',
+    '/api/v1/hive/servers',
+    '/api/v1/hive/access-requests/me',
+    '/api/v1/HIVE/servers',
+    '/api/v1/%68ive/servers',
+    '/api/%761/hive/servers',
+    '/%61pi/v1/hive/servers',
+  ])('does not serve %s on the public address', async (path) => {
+    const edge = setup();
+    for (const method of ['GET', 'HEAD', 'POST']) {
+      const response = await edge.throughGateway(path, undefined, method);
+      expect(response.status, method).toBe(404);
+      expect(await response.text(), method).toBe(
+        method === 'HEAD' ? '' : '{"error":"API family not found"}'
+      );
+    }
+    expect(edge.dispatch).not.toHaveBeenCalled();
+    expect(edge.pages).not.toHaveBeenCalled();
+    expect((await edge.direct(path)).status).toBe(204);
+  });
+
+  it.each(['en', 'vi'])(
+    'never brings /%s/api/v1/hive to the API Worker',
+    async (locale) => {
+      const edge = setup();
+      const first = await edge.throughGateway(`/${locale}/api/v1/hive/servers`);
+      expect(first.status).toBe(307);
+      expect(edge.pages).toHaveBeenCalledOnce();
+      const { pathname } = new URL(first.headers.get('location') ?? '');
+      expect(pathname).toBe('/api/v1/hive/servers');
+      expect((await edge.throughGateway(pathname)).status).toBe(404);
       expect(edge.dispatch).not.toHaveBeenCalled();
     }
   );

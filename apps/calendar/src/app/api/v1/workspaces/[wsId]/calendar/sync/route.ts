@@ -21,6 +21,7 @@ import {
 } from '@/lib/calendar/provider-sync-budget';
 import { createProviderEvent } from '@/lib/calendar/provider-writes';
 import {
+  type CalendarSyncFailure,
   sanitizeSyncErrorMessage,
   serializeSyncFailures,
 } from '@/lib/calendar/sync-diagnostics';
@@ -29,6 +30,10 @@ import {
   getCalendarSyncPreferences,
   resolveOutboundSyncSource,
 } from '@/lib/calendar/sync-preferences';
+import {
+  listVisibleConnections,
+  nameFailures,
+} from '@tuturuuu/utils/calendar-visible-connections';
 import { decryptEventsFromStorage } from '@/lib/workspace-encryption';
 
 interface RouteParams {
@@ -97,6 +102,27 @@ async function verifyWorkspaceAccess(
   }
 
   return { userId: user.id, isCronAuth: false };
+}
+
+/**
+ * Failing calendars in the answer carry only names the person may see. The
+ * run is recorded by now, so names that can't be checked are left out.
+ */
+async function showSummary<Summary extends object>(
+  sbAdmin: Parameters<typeof listVisibleConnections>[0],
+  { userId, wsId }: { userId: string | null; wsId: string },
+  summary: Summary
+): Promise<Summary> {
+  const failures =
+    'failedCalendars' in summary
+      ? (summary.failedCalendars as CalendarSyncFailure[])
+      : [];
+  if (!failures.length || !userId) return summary;
+
+  const visible = await listVisibleConnections(sbAdmin, { userId, wsId }).catch(
+    () => []
+  );
+  return { ...summary, failedCalendars: nameFailures(failures, visible) };
 }
 
 async function getRecentRunState(sbAdmin: any, wsId: string) {
@@ -509,14 +535,15 @@ export async function POST(
       throw new Error('Failed to record sync completion');
     }
 
+    const viewer = { userId: access.userId, wsId };
     return NextResponse.json({
       ok: !partialFailure,
       partialFailure,
       code: partialFailure ? failureType : undefined,
       direction,
       summary: {
-        google: googleSummary,
-        microsoft: microsoftSummary,
+        google: await showSummary(sbAdmin, viewer, googleSummary),
+        microsoft: await showSummary(sbAdmin, viewer, microsoftSummary),
         outbound: outboundSummary,
       },
     });

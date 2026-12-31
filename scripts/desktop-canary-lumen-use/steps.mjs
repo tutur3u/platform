@@ -31,9 +31,10 @@ import {
 } from '../desktop-canary/signed-use/words.mjs';
 import { isGone } from '../desktop-canary-update/look.mjs';
 import { assertInUse, assertThere } from './projects.mjs';
-import { exact, MADE_UP, only, row, SCREEN, within } from './screen.mjs';
+import { assertClosed, withoutQuestion } from './question.mjs';
+import { exact, MADE_UP, only, row, SCREEN, typed, within } from './screen.mjs';
 
-const KEY = { a: '0', q: '12', enter: '36' };
+const KEY = { a: '0', q: '12', enter: '36', escape: '53' };
 const MINUTES = 13;
 
 // The test could not do something of its own.
@@ -76,6 +77,24 @@ async function fill(field, text, { isReplaced = false } = {}) {
   await type(text);
 }
 
+/** Every answer to a question ends with this, before anything else counts. */
+const closed = (marker, titleKey, values = {}) =>
+  assertClosed(
+    app,
+    marker,
+    only(titleKey, values),
+    SCREEN[titleKey].text.replace(/\$?\{\w+\}/u, () => Object.values(values)[0])
+  );
+/**
+ * Return does nothing in a question whose first button is also the one for
+ * Escape: Electron gives a button one key only.
+ */
+async function escape() {
+  await sleep(1000);
+  key('escape');
+  await sleep(2000);
+}
+
 async function lumen() {
   could(
     app.hands('menu', SCREEN.go.text, SCREEN.lumen.text),
@@ -87,11 +106,24 @@ async function part(name) {
   await tap(name);
   await sleep(1500);
 }
-async function settings(place) {
+/**
+ * The entry can stand below the edge of the window, where no click reaches it,
+ * so it is searched for. `line` is a text of the page itself: the entry alone
+ * says nothing about the page.
+ */
+async function settings(place, line) {
   const item = `${SCREEN.settings.text}…`;
   could(app.hands('menu', CANARY.name, item), `menu “${item}”`);
   await sleep(1500);
+  word('search');
+  // Its label has the same name and no size. The field is the largest.
+  could(app.hands('at', only('search'), '40', '10'), 'click the search field');
+  await sleep(1200);
+  key('a', true);
+  await type(typed(place));
+  word(place, 60);
   await tap(place);
+  word(line, 60);
 }
 async function closeSettings() {
   await tap('close');
@@ -136,6 +168,22 @@ async function install() {
   });
 }
 
+/** The text stands in the field, and Command-Q asks about it. */
+async function asksToQuit() {
+  const text = exact(MADE_UP.question);
+  must(app.isRunning(), 'the app has ended');
+  see(text, MADE_UP.question);
+  key('q', true);
+  if (!app.shows(only('unsentTitle'), 20))
+    must(
+      false,
+      `“${SCREEN.unsentTitle.text}” did not come: ${withoutQuestion(app, text)}`
+    );
+  word('unsentBody');
+  word('quitAnyway');
+  word('goBack');
+}
+
 /** Steps 1 to 3. */
 async function unsent() {
   await stage('1 open Lumen', async () => {
@@ -147,20 +195,16 @@ async function unsent() {
   await stage('2 unsent text: go back', async () => {
     await fill('ask', MADE_UP.question);
     await sleep(3000);
-    key('q', true);
-    word('unsentTitle');
-    word('unsentBody');
-    word('quitAnyway');
-    word('goBack');
-    key('enter');
-    await sleep(3000);
-    must(app.isRunning(), 'Return ended the app');
+    await asksToQuit();
+    await escape();
+    must(app.isRunning(), 'Escape ended the app');
+    await closed(only('start'), 'unsentTitle');
     see(exact(MADE_UP.question), MADE_UP.question);
     picture('step-2');
   });
   await stage('3 unsent text: quit anyway', async () => {
-    key('q', true);
-    word('unsentTitle');
+    // After “Go Back” nothing may be stuck: the text is there, and it asks again.
+    await asksToQuit();
     await tap('quitAnyway');
     await app.assertGone();
     await reopen();
@@ -188,6 +232,17 @@ async function question(titleKey, values, bodyKey) {
   );
   see(within(bodyKey), SCREEN[bodyKey].text);
 }
+/**
+ * The list of Lumen in the sidebar has an “Add memory” too. “Back” there closes
+ * that list and leaves the page open, so only the button of the page is left.
+ */
+async function closeList() {
+  await tap('back');
+  could(
+    isGone(app, only('noMemories'), only('partRecords'), 3),
+    'the list in the sidebar is still there'
+  );
+}
 async function memoryIsThere() {
   see(row(MADE_UP.memory), MADE_UP.memory);
 }
@@ -203,7 +258,7 @@ async function library() {
     word('start', 60);
   });
   await stage('4 new project', async () => {
-    await settings('placeProjects');
+    await settings('placeProjects', 'projectsLine');
     await click(newProject(), 'New project');
     await fill('projectName', MADE_UP.project);
     await tap('create');
@@ -239,6 +294,7 @@ async function library() {
     word('unsaved');
     word('keepEditing');
     await tap('keepEditing');
+    await closed(only('newRecord'), 'unsaved');
     see(exact(MADE_UP.record), MADE_UP.record);
     await tap('save');
     word('recordAdded');
@@ -261,6 +317,9 @@ async function library() {
       'deleteRecordBody'
     );
     await tap('yesDelete');
+    await closed(only('addRecord'), 'deleteRecordTitle', {
+      name: MADE_UP.changed,
+    });
     word('recordDeleted');
     word('undo');
     gone('addRecord', row(MADE_UP.changed), MADE_UP.changed);
@@ -272,6 +331,7 @@ async function library() {
   await stage('8 add a memory, delete and bring back', async () => {
     await part('partMemory');
     word('noMemories', 30);
+    await closeList();
     await tap('addMemory');
     await fill('memoryTitle', MADE_UP.memory);
     await fill('memoryNote', MADE_UP.memoryText);
@@ -279,13 +339,19 @@ async function library() {
     word('memoryAdded');
     await memoryIsThere();
     await click(row(MADE_UP.memory), MADE_UP.memory);
-    await tap('remove');
+    await click(
+      only('removeMemory', { name: MADE_UP.memory }),
+      `Delete “${MADE_UP.memory}”`
+    );
     await question(
       'deleteRecordTitle',
       { name: MADE_UP.memory },
       'deleteMemoryBody'
     );
     await tap('yesDelete');
+    await closed(only('addMemory'), 'deleteRecordTitle', {
+      name: MADE_UP.memory,
+    });
     word('memoryDeleted');
     word('undo');
     gone('addMemory', row(MADE_UP.memory), MADE_UP.memory);
@@ -296,7 +362,7 @@ async function library() {
   });
   const name = MADE_UP.renamed;
   await stage('10 delete the project, restore it, open again', async () => {
-    await settings('placeProjects');
+    await settings('placeProjects', 'projectsLine');
     const ask = async () => {
       await actions(name);
       await tap('remove');
@@ -322,15 +388,12 @@ async function library() {
       `“${counts}” where 1 record, 0 chats and 1 memory belong`
     );
     see(within('inUseNow'), SCREEN.inUseNow.text);
-    key('enter');
-    await sleep(2000);
-    must(
-      isGone(app, newProject(), only('deleteProjectTitle', { name }), 3),
-      'the question is still there'
-    );
+    await escape();
+    await closed(newProject(), 'deleteProjectTitle', { name });
     assertInUse(app, name, MADE_UP.first);
     await ask();
     await tap('yesDelete');
+    await closed(newProject(), 'deleteProjectTitle', { name });
     word('projectDeleted');
     word('deletedProjects');
     assertInUse(app, MADE_UP.first);
@@ -361,7 +424,7 @@ async function library() {
       );
     const saved = () => savedIn(downloads);
     could(!saved().length, 'an export is there already');
-    await settings('placeData');
+    await settings('placeData', 'dataLine');
     // The row is named “Export” too, and comes first. The button is larger.
     could(app.hands('at', only('export'), '10', '10'), 'click “Export”');
     await sleep(1200);
@@ -371,12 +434,14 @@ async function library() {
     await sleep(3000);
     const hasWindow = app.shows('^Save$', 5);
     picture('save-window');
+    // The window of macOS, not a question of the app. Return means “Save” there.
     key('enter');
     if (!app.shows(only('fileSaved'), 30))
       (hasWindow ? must : could)(
         false,
         `“${SCREEN.fileSaved.text}” did not come; a “Save” button was ${hasWindow ? '' : 'not '}seen`
       );
+    await closed(only('dataLine'), 'exportTitle', { project: name });
     const found = saved();
     if (found.length !== 1) {
       // The app said it saved. Look where else a save window may stand, and
@@ -438,6 +503,9 @@ async function control() {
     await click(row(MADE_UP.record), MADE_UP.record);
     await tap('remove');
     await tap('yesDelete');
+    await closed(only('addRecord'), 'deleteRecordTitle', {
+      name: MADE_UP.record,
+    });
     word('recordDeleted');
   });
   await stage('the missing record is noticed', async () => {

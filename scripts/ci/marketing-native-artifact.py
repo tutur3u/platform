@@ -20,6 +20,11 @@ WORKER = (
     if PROFILE == "production"
     else "tuturuuu-marketing-vite-staging"
 )
+# The production profile hands these public values to the server part.
+RUNTIME_PUBLIC_VALUES = (
+    "NEXT_PUBLIC_SUPABASE_URL",
+    "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+)
 PUBLIC_FILES = (
     "android-chrome-192x192.png",
     "android-chrome-512x512.png",
@@ -76,6 +81,18 @@ PUBLIC_FILES = (
 )
 
 
+def expected_vars():
+    if PROFILE != "production":
+        return {"TUTURUUU_NOINDEX": "1"}
+    for name in RUNTIME_PUBLIC_VALUES:
+        if not os.environ.get(name):
+            raise ValueError(f"Production marketing needs {name}")
+    return {
+        "TUTURUUU_NOINDEX": "0",
+        **{name: os.environ[name] for name in RUNTIME_PUBLIC_VALUES},
+    }
+
+
 def load():
     path = Path(__file__).with_name("apps-native-artifact.py")
     spec = importlib.util.spec_from_file_location("marketing_native_artifact_base", path)
@@ -84,7 +101,7 @@ def load():
     module.IDENTITY = {
         **module.IDENTITY,
         "name": WORKER,
-        "vars": {"TUTURUUU_NOINDEX": "0" if PROFILE == "production" else "1"},
+        "vars": expected_vars(),
         "compatibility_date": "2026-10-12",
         "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
         "workers_dev": PROFILE != "production",

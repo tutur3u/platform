@@ -1,0 +1,83 @@
+import { refusedVariable } from './runtime-env.ts';
+import { windowsFolders } from './system-folders.ts';
+// The unsigned gate cannot prove the publisher or prevent another program
+// running as the same user from replacing the whole app.
+import { createHash } from 'node:crypto';
+import { readFileSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
+import { app, dialog } from 'electron';
+import { PROTOCOL_SCHEME } from './config.ts';
+import type { Refusal } from './this-mac/gate.ts';
+
+const target = '__TARGET__';
+const expectedEngine = '__ENGINE__';
+const expectedGuardian = '__GUARDIAN__';
+
+function plain() {
+  if (refusedVariable()) return false;
+  const args = process.argv.slice(1);
+  if (!args.length) return true;
+  const [raw] = args;
+  if (!raw || args.length !== 1 || /[\s"\\]/u.test(raw)) return false;
+  const url = URL.parse(raw);
+  return !!url && url.protocol === PROTOCOL_SCHEME + ':' &&
+    !url.username && !url.password && !url.port &&
+    ['open', 'login-callback'].includes(url.hostname);
+}
+
+function matches(file: string, digest: string) {
+  return realpathSync.native(file) === file &&
+    createHash('sha256').update(readFileSync(file)).digest('hex') === digest;
+}
+
+export async function betaRefusal(): Promise<Refusal | null> {
+  const windows = process.platform === 'win32';
+  if (!app.isPackaged || process.platform !== target || process.arch !== 'x64') return 'source';
+  if (!plain()) return 'arguments';
+  try {
+    const root = windows
+      ? join(windowsFolders().local, 'Programs', 'Tuturuuu Desktop')
+      : '/opt/tuturuuu-desktop';
+    const executable = join(root, windows ? 'Tuturuuu.exe' : 'tuturuuu');
+    if (process.execPath !== executable || realpathSync.native(executable) !== executable ||
+        app.getAppPath() !== join(root, 'resources', 'app.asar')) return 'signature';
+    return null;
+  } catch { return 'signature'; }
+}
+
+export async function engineRefusal(): Promise<Refusal | null> {
+  const blocked = await betaRefusal();
+  if (blocked) return blocked;
+  const path = join(process.resourcesPath, 'lumen');
+  try {
+    const program = process.platform === 'win32' ? 'lumen.exe' : 'lumen';
+    return matches(join(path, program), expectedEngine) &&
+      matches(join(path, 'guardian.cjs'), expectedGuardian) ? null : 'signature';
+  } catch { return 'signature'; }
+}
+
+export async function allowStart(isPlain: boolean) {
+  const vi = app.getLocale().startsWith('vi');
+  const variable = refusedVariable();
+  if (variable) {
+    const name = /^[a-z0-9_]{1,128}$/iu.test(variable) ? variable : (vi ? 'biến môi trường' : 'runtime variable');
+    dialog.showErrorBox('Tuturuuu', vi
+      ? 'Tuturuuu không thể khởi động an toàn. Hãy bỏ ' + name + ' rồi mở lại ứng dụng.'
+      : 'Tuturuuu could not start safely. Remove ' + name + ' and reopen the app.');
+    return false;
+  }
+  try {
+    if (process.platform === 'win32') windowsFolders();
+    else if (!process.getuid?.() || !process.geteuid?.()) throw new Error('Root');
+  } catch {
+    dialog.showErrorBox('Tuturuuu', vi
+      ? 'Hãy mở Tuturuuu bằng tài khoản thông thường, không dùng quyền quản trị. Nếu lỗi vẫn tiếp diễn, hãy cài đặt lại ứng dụng.'
+      : 'Open Tuturuuu as a standard user without administrator rights. If this continues, reinstall the app.');
+    return false;
+  }
+  if (isPlain && !(await betaRefusal())) return true;
+  dialog.showErrorBox('Tuturuuu', vi
+    ? 'Tuturuuu không thể khởi động an toàn. Hãy mở trực tiếp ứng dụng đã cài đặt mà không thêm tùy chọn hoặc biến môi trường cho trình chạy.'
+    : 'Tuturuuu could not start safely. Open the installed app directly without extra options or runtime variables.');
+  return false;
+}

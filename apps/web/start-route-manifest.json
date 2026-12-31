@@ -12,18 +12,18 @@
   },
   "crons": [],
   "summary": {
-    "total": 1073,
+    "total": 1074,
     "categories": {
       "api": 841,
       "api-rewrite": 5,
       "candidate-probe": 1,
       "metadata": 9,
       "page": 196,
-      "route": 8,
+      "route": 9,
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 1061 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 1062 }
   },
   "routes": [
     {
@@ -8425,6 +8425,14 @@
       "pattern": "/manifest.webmanifest",
       "source": "apps/web/src/app/manifest.ts",
       "category": "metadata",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/native-integrity/desktop-check",
+      "source": "apps/web/src/app/native-integrity/desktop-check/route.ts",
+      "category": "route",
       "owner": "web-next",
       "disposition": "Next-fallback",
       "cronOwner": null

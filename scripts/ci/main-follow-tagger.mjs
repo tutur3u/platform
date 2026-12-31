@@ -438,6 +438,36 @@ async function makeCoordinatorHttp(env) {
   };
 }
 
+export function failureMessage(app, result) {
+  const messages = {
+    started: `Release of ${app} failed. Check the live version of ${app} now, it may have changed. The app is paused until a release started by hand succeeds.`,
+    paused: `Release of ${app} failed again before it changed anything. The app is paused until a release started by hand succeeds.`,
+    retried: `Release of ${app} failed before it changed anything. A newer commit is tried once more.`,
+  };
+  assert.ok(Object.hasOwn(messages, result), 'Unknown failure state');
+  return messages[result];
+}
+
+// Claims the planned app and no other.
+export async function claimSelected(coordinator, app) {
+  assert.ok(app, 'No selected app');
+  const validated = requireClaim(await coordinator.claim({ maxCount: 1, app }));
+  if (validated[0].app !== app) {
+    // A coordinator that ignores the name may hand out another app. Give that
+    // claim back and publish nothing.
+    await coordinator.fail({
+      app: validated[0].app,
+      dispatchId: validated[0].dispatchId,
+      reason: 'CLAIMED_ANOTHER_APP',
+      ambiguous: false,
+      rateLimited: false,
+      authFailure: false,
+    });
+    throw new Error('Claimed another app: ' + validated[0].app);
+  }
+  return validated;
+}
+
 async function main() {
   const env = process.env;
   const stepArg =
@@ -450,8 +480,10 @@ async function main() {
   const coordinator = await makeCoordinatorHttp(env);
 
   if (stepArg === 'claim') {
-    const claimRes = await coordinator.claim({ maxCount: 1 });
-    const validated = requireClaim(claimRes);
+    const validated = await claimSelected(
+      coordinator,
+      env.MAIN_FOLLOW_SELECTED
+    );
     writeFileSync(planFile, JSON.stringify({ planned: validated }), {
       mode: 0o600,
     });
@@ -514,13 +546,17 @@ async function main() {
 
   if (stepArg === 'verify-failure') {
     const state = await coordinator.state();
-    verifyPublisherFailure(
+    const result = verifyPublisherFailure(
       checkedApps({ ok: state.ok, body: state.value }),
       env
     );
-    console.warn(
-      '::warning::Publication failed before provider writes. Holding ' +
-        env.MAIN_FOLLOW_SELECTED
+    const message = failureMessage(env.MAIN_FOLLOW_SELECTED, result);
+    // This line stays even if the driver is switched off before the later job,
+    // which turns the run red.
+    console.log('::error::' + message);
+    appendFileSync(
+      env.GITHUB_OUTPUT,
+      `failed_app=${env.MAIN_FOLLOW_SELECTED}\nfailure=${message}\n`
     );
     return;
   }

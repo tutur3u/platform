@@ -95,7 +95,7 @@ async function prove() {
   // Repeat the original input. Any surviving entry would yield a false hit.
   write('input.txt', 'first');
   const { transfer } = require('./turbo-snapshot-transfer');
-  const { readBounded } = require('./turbo-snapshot-artifact');
+  const { readBounded } = require('./turbo-snapshot-store');
   const repo = 'tutur3u/platform';
   const event = { repository: { full_name: repo } };
   const request = {
@@ -119,7 +119,8 @@ async function prove() {
     SNAPSHOT_TRANSFER: 'enabled',
     SNAPSHOT_ACCESS_ID: 'fixture',
     SNAPSHOT_ACCESS_SECRET: 'fixture',
-    SNAPSHOT_WORKER_TOKEN: 'fixture',
+    ACTIONS_ID_TOKEN_REQUEST_URL: 'https://run.actions.githubusercontent.com/',
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'fixture',
   };
   for (const [label, send] of [
     ['full budget', async () => new Response(null, { status: 404 })],
@@ -130,7 +131,22 @@ async function prove() {
       },
     ],
   ]) {
-    const result = transfer(request, event, send, cache);
+    const respond = async (url) => {
+      const target = new URL(url);
+      if (target.origin === 'https://run.actions.githubusercontent.com') {
+        assert.equal(
+          target.searchParams.get('audience'),
+          'https://cache.tuturuuu.com'
+        );
+        return Response.json({ value: 'head.body.signature' });
+      }
+      assert.equal(
+        url,
+        'https://cache.tuturuuu.com/v1/snapshots/' + options.family
+      );
+      return send();
+    };
+    const result = transfer(request, event, respond, cache);
     if (label === 'unreachable') await assert.rejects(result, /offline/);
     else assert.equal(await result, false);
     run(label, 0);

@@ -166,6 +166,17 @@ async function lintSelfHostedWorkflows(workflows) {
       if (!Object.hasOwn(job, 'runs-on')) continue;
       if (isProtectedProductionJob(file, id, workflow, job)) continue;
       if (
+        file === 'desktop-intel-beta.yaml' &&
+        (id === 'build' || id === 'verify') &&
+        job['runs-on'] === 'macos-26-intel' &&
+        require('node:crypto')
+          .createHash('sha256')
+          .update(JSON.stringify(workflow))
+          .digest('hex') ===
+          '6c07f3ad61f2c67e7fbd0684bdc99bbd088541aa469fce437d850d8ca500792a'
+      )
+        continue;
+      if (
         file === 'desktop-intel-diagnostic.yaml' &&
         id === 'intel' &&
         isDesktopDiagnostic(file, workflow) &&

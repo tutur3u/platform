@@ -14,9 +14,12 @@ function median(values) {
 }
 
 // Turbo prints a task's whole output when it ends, so the time of its group
-// line is the end. Vitest names the start in UTC without a date.
+// line is the end. Vitest names the start in UTC without a date. Jest and
+// node:test print only how long the run took.
 function readLog(text) {
   const found = new Map();
+  // Only for tasks without a Vitest start: some run node:test before Vitest.
+  const printed = new Map();
   let task;
   for (const raw of text.split('\n')) {
     const line = raw.replace(/\u001b\[[0-9;]*m/g, '');
@@ -33,12 +36,19 @@ function readLog(text) {
     // Each shard runs one part of a split workspace: count the whole suite.
     const part = /--shard=\d+\/(\d+)/.exec(line);
     if (task && part) task.parts = Number(part[1]);
+    const jest = /\sTime:\s+([\d.]+) s(?:,|$)/.exec(line.trimEnd());
+    const node = /\sℹ duration_ms ([\d.]+)$/.exec(line.trimEnd());
+    if (task && (jest || node)) {
+      const seconds = jest ? Number(jest[1]) : node[1] / 1000;
+      task.printed = (task.printed ?? 0) + seconds;
+      printed.set(task.name, Math.round(task.printed) * task.parts);
+    }
     const start = /\sStart at\s+(\d\d):(\d\d):(\d\d)\s*$/.exec(line);
     if (!task || !start || found.has(task.name)) continue;
     const began = start[1] * 3600 + start[2] * 60 + Number(start[3]);
     found.set(task.name, ((task.end - began + day) % day) * task.parts);
   }
-  return found;
+  return new Map([...printed, ...found]);
 }
 
 function durations(logs, previous = {}) {

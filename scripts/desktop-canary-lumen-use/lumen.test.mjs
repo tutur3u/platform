@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { assertInUse, assertThere } from './projects.mjs';
-import { only, row, SCREEN, within } from './screen.mjs';
+import { assertClosed, withoutQuestion } from './question.mjs';
+import { MADE_UP, only, row, SCREEN, typed, within } from './screen.mjs';
 
 /** Canary 56. */
 const COMMIT = '63e1ec4642c5';
@@ -49,6 +50,7 @@ test('the steps look only for words of the list', () => {
           'name',
           'field',
           'place',
+          'line',
           'marker',
           'titleKey',
           'bodyKey',
@@ -57,6 +59,24 @@ test('the steps look only for words of the list', () => {
         ].includes(key)
     );
   assert.deepEqual(used, []);
+});
+
+test('every answer to a question is followed by a look that it is closed', () => {
+  const script = readFileSync(join(here, 'steps.mjs'), 'utf8');
+  const steps = script.slice(script.indexOf('/** Steps 1 to 3. */'));
+  const found = [
+    ...steps.matchAll(
+      /await (escape\(\)|tap\('(?:yesDelete|keepEditing|chooseWhere)'\)|closed\((?:only\('\w+'\)|newProject\(\)), '(\w+)')/gu
+    ),
+  ];
+  const answers = found.filter((_, at) => at % 2 === 0);
+  const looks = found.filter((_, at) => at % 2 === 1);
+  assert.equal(answers.length, 8);
+  assert.equal(looks.length, 8);
+  for (const [, said] of answers) assert.doesNotMatch(said, /^closed/u);
+  for (const [, , title] of looks) assert.ok(SCREEN[title], title);
+  // Return is only for the save window of macOS.
+  assert.equal(steps.match(/key\('enter'\)/gu)?.length, 1);
 });
 
 test('templates are filled, and a pattern means only its word', () => {
@@ -98,6 +118,25 @@ test('templates are filled, and a pattern means only its word', () => {
   assert.match('Tomatoes Notes', new RegExp(row('Tomatoes'), 'u'));
 });
 
+test('what is typed into the search is not taken for its result', () => {
+  for (const place of ['placeProjects', 'placeData']) {
+    const entry = new RegExp(only(place), 'u');
+    assert.match(SCREEN[place].text, entry);
+    assert.doesNotMatch(typed(place), entry);
+  }
+});
+
+test('the button of a memory is not its question, and not “Delete…”', () => {
+  const name = MADE_UP.memory;
+  const button = new RegExp(only('removeMemory', { name }), 'u');
+  const title = new RegExp(only('deleteRecordTitle', { name }), 'u');
+  assert.match('Delete “Watering”', button);
+  assert.doesNotMatch('Delete “Watering”?', button);
+  assert.doesNotMatch('Delete…', button);
+  assert.match('Delete “Watering”?', title);
+  assert.doesNotMatch('Delete “Watering”', title);
+});
+
 /** A made-up app: the names on its one page. */
 const page = (...names) => {
   const has = (pattern) =>
@@ -108,6 +147,62 @@ const page = (...names) => {
   };
 };
 const LIST = 'New project in Personal';
+
+const pause = async () => {};
+test('a question that is still open is not a pass', async () => {
+  const name = 'Garden 2';
+  const title = only('deleteProjectTitle', { name });
+  const said = `Delete the project “${name}”?`;
+  const marker = only('newProject', { workspace: 'Personal' });
+  const look = (app) => assertClosed(app, marker, title, said, pause);
+  const rows = [LIST, 'Actions for General', 'Actions for Garden 2'];
+  // The page behind it can be read, as in step 10 of the first run.
+  await assert.rejects(look(page(...rows, 'Open General', said)), {
+    word: 'RED',
+    message: `the question “${said}” is still open`,
+  });
+  await look(page(...rows, 'Open General'));
+  // It may take a moment to go.
+  let looks = 0;
+  const slow = page(...rows);
+  await look({ ...slow, shows: () => ++looks < 4 });
+  assert.equal(looks, 5);
+  // A page that could not be read says nothing.
+  const unread = () => {
+    throw new Error('The page could not be read as a whole');
+  };
+  await assert.rejects(
+    look({ shows: () => false, hasOnly: unread }),
+    /could not be read/u
+  );
+});
+
+test('the unsent text behind its open question is not a pass', async () => {
+  const text = MADE_UP.question;
+  const start = SCREEN.start.text;
+  const title = SCREEN.unsentTitle.text;
+  const look = (app) =>
+    assertClosed(app, only('start'), only('unsentTitle'), title, pause);
+  await assert.rejects(look(page(start, text, title)), /is still open/u);
+  await look(page(start, text));
+});
+
+test('a missing question says what became of the app', () => {
+  const text = `^${MADE_UP.question}$`;
+  const on = (isRunning, ...names) =>
+    withoutQuestion({ ...page(...names), isRunning }, text);
+  const yes = () => true;
+  assert.match(
+    on(() => false, MADE_UP.question),
+    /has ended without asking/u
+  );
+  assert.match(on(yes, MADE_UP.question), /still runs, and the text is there/u);
+  assert.match(on(yes, 'Home'), /still runs, and the text was not seen/u);
+  const unread = () => {
+    throw new Error('The processes could not be read');
+  };
+  assert.match(on(unread), /unclear if the app still runs/u);
+});
 
 test('General in use after the restore is not Garden 2 in use', () => {
   const wrong = page(

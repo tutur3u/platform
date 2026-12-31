@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   habitTrackerEntryInputSchema,
   habitTrackerInputSchema,
+  habitTrackerUpdateSchema,
 } from './schemas';
 
 describe('habit tracker schemas', () => {
@@ -72,5 +73,11 @@ describe('habit tracker schemas', () => {
 
     expect(parsed.values.glasses).toBe(2);
     expect(parsed.values.note).toBe('Morning');
+  });
+
+  it('adds nothing to an edit that the request left out', () => {
+    expect(habitTrackerUpdateSchema.parse({ name: 'Weight' })).toEqual({
+      name: 'Weight',
+    });
   });
 });

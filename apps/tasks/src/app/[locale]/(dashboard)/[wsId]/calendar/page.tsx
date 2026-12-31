@@ -3,6 +3,7 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { loadSmartSchedulingTasks } from '@tuturuuu/tasks-ui/calendar/components/load-smart-scheduling-tasks';
 import { TaskCalendarPageShell } from '@tuturuuu/tasks-ui/calendar/task-calendar-page-shell';
 import { fetchUserWorkspaceCalendarGoogleTokenForClient } from '@tuturuuu/utils/calendar-auth-token';
+import { listVisibleConnectionsForPage } from '@tuturuuu/utils/calendar-visible-connections';
 import { getPermissions, getWorkspace } from '@tuturuuu/utils/workspace-helper';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
@@ -50,11 +51,10 @@ export default async function CalendarPage({ params }: PageProps) {
       resolvedWsId: workspace.id,
       userId: user.id,
     }),
-    sbAdmin
-      .from('calendar_connections')
-      .select('*')
-      .eq('ws_id', workspace.id)
-      .order('created_at', { ascending: true }),
+    listVisibleConnectionsForPage(sbAdmin, {
+      userId: user.id,
+      wsId: workspace.id,
+    }),
   ]);
 
   const enableSmartScheduling = true;
@@ -63,7 +63,7 @@ export default async function CalendarPage({ params }: PageProps) {
   return createElement(TaskCalendarPageShell, {
     className: 'h-[calc(100dvh-2rem)]',
     manageTaskDialog: false,
-    calendarConnections: connections.data ?? [],
+    calendarConnections: connections,
     enableSmartScheduling,
     experimentalGoogleToken: googleToken,
     isPersonalWorkspace,

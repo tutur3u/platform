@@ -1,4 +1,4 @@
-const { createHash, verify } = require('node:crypto');
+const { verify } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
@@ -10,8 +10,7 @@ const {
   version,
 } = require('./turbo-snapshot');
 
-const maxBytes = 96 * 1024 * 1024;
-const worker = 'https://cache.tuturuuu.com/v8/artifacts/';
+const { maxBytes, newest, upload } = require('./turbo-snapshot-store');
 
 // One PUT and GET per Type Check run. Never auto-renew.
 function inWindow(env, now = Date.now()) {
@@ -49,7 +48,8 @@ function enabled(env, event) {
     [
       'SNAPSHOT_ACCESS_ID',
       'SNAPSHOT_ACCESS_SECRET',
-      'SNAPSHOT_WORKER_TOKEN',
+      'ACTIONS_ID_TOKEN_REQUEST_URL',
+      'ACTIONS_ID_TOKEN_REQUEST_TOKEN',
       'SNAPSHOT_PUBLIC_KEY',
     ].every((k) => Boolean(env[k]))
   );
@@ -75,7 +75,8 @@ function encode(dir) {
   };
 }
 
-function decode(buffer, tag, dir, family, publicKey) {
+// `run` is the run a store claims to serve. The signed content must agree.
+function decode(buffer, tag, dir, family, publicKey, run) {
   if (buffer.length > maxBytes) throw new Error('Snapshot too large');
   const { index, files } = JSON.parse(buffer.toString('utf8'));
   if (
@@ -97,6 +98,7 @@ function decode(buffer, tag, dir, family, publicKey) {
     manifest.family !== family ||
     manifest.scope !== 'main' ||
     manifest.version !== version ||
+    (run !== undefined && manifest.run !== run) ||
     !Array.isArray(files) ||
     files.length !== Object.keys(manifest.files).length
   )
@@ -153,25 +155,14 @@ async function transfer(
 ) {
   if (!enabled(env, event)) return false;
   const family = env.SNAPSHOT_FAMILY;
-  const id = createHash('sha256')
-    .update('turbo-v3/Linux/X64/main/' + family)
-    .digest('hex');
   const method = env.SNAPSHOT_METHOD;
   if (!['GET', 'PUT'].includes(method)) return false;
-  const headers = {
-    'CF-Access-Client-Id': env.SNAPSHOT_ACCESS_ID,
-    'CF-Access-Client-Secret': env.SNAPSHOT_ACCESS_SECRET,
-    authorization: 'Bearer ' + env.SNAPSHOT_WORKER_TOKEN,
-    'x-snapshot-slot': String(
-      Number(env.GITHUB_RUN_NUMBER) - Number(env.SNAPSHOT_FIRST_RUN)
-    ),
-  };
-  let body;
   if (method === 'PUT') {
     const bundle = path.join(dir, 'snapshot.json');
     const incoming = readSnapshotFile(bundle, maxBytes);
     const { index } = JSON.parse(incoming);
     const tag = index.signature;
+    let body;
     const scratch = fs.mkdtempSync(path.join(env.RUNNER_TEMP, 'mirror-'));
     try {
       decode(
@@ -188,47 +179,24 @@ async function transfer(
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
-    headers['x-artifact-tag'] = tag;
-    headers['content-type'] = 'application/octet-stream';
+    if (!inWindow(env)) return false;
+    return (await upload(env, body, tag, send)) === 'stored';
   }
-  if (!inWindow(env)) return false;
-  const response = await send(worker + id, {
-    method,
-    headers,
-    body,
-    redirect: 'error',
-    signal: AbortSignal.timeout(45000),
-  });
-  if (method === 'PUT' || response.status !== 200) {
-    await response.body?.cancel();
-    return method === 'PUT' && response.status === 202;
-  }
-  const length = Number(response.headers.get('content-length'));
-  if (
-    !Number.isSafeInteger(length) ||
-    length <= 0 ||
-    length > maxBytes ||
-    response.headers.get('content-type') !== 'application/octet-stream'
-  ) {
-    await response.body?.cancel();
+  const found = await newest(env, send);
+  if (!found || !inWindow(env)) return false;
+  // The comparison reads back what this run stored.
+  if (found.run !== Number(env.GITHUB_RUN_ID)) return false;
+  const received = JSON.parse(found.data.toString('utf8'));
+  const signed = JSON.parse(received.index.body);
+  if (signed.code !== codeDigest() || signed.commit !== env.GITHUB_SHA)
     return false;
-  }
-  const data = Buffer.alloc(length);
-  let offset = 0;
-  for await (const part of response.body) {
-    if (offset + part.length > length) throw new Error('Invalid snapshot size');
-    data.set(part, offset);
-    offset += part.length;
-  }
-  if (offset !== length || !inWindow(env)) return false;
-  const received = JSON.parse(data.toString('utf8'));
-  if (JSON.parse(received.index.body).code !== codeDigest()) return false;
   decode(
-    data,
-    response.headers.get('x-artifact-tag'),
+    found.data,
+    found.tag,
     dir,
     family,
-    env.SNAPSHOT_PUBLIC_KEY
+    env.SNAPSHOT_PUBLIC_KEY,
+    found.run
   );
   return true;
 }

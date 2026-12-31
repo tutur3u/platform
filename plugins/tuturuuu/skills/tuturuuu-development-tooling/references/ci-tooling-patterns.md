@@ -146,9 +146,9 @@ disable/drain the previous revision and reconcile unknown writes before import.
 Never reset lost usage to zero or delete DO state as recovery. Count artifact
 operations, DO/rate-limit calls and separate DO storage costs. Denied ingress and
 failed attempts remain traffic-dependent costs requiring the independent mode-off
-stop. `apps/turbo-cache/src/{stop-regression,budget-integrity}.test.ts` cover
-failure/unknown outcomes, delayed legacy writes after stop, restart, burst 429s,
-concurrency and maximum batches. The nonpublishing
+stop. `apps/turbo-cache/src/{worker,budget-integrity}.test.ts` cover
+failure/unknown outcomes, delayed legacy writes after stop, restart, burst 429s
+and concurrency. The nonpublishing
 `turbo-cache-cloudflare.yaml` / `build-acceptance` job must build the exact PR
 head without compiled-artifact caches and exercise source and emitted Workers in
 workerd. The shared cf harness uses disposable secrets and isolated persistence;

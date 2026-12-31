@@ -155,6 +155,48 @@ test('estimated suite growth preserves the placement of measured suites', () => 
     ['30', '8'],
     ['20', '12'],
   ]);
+  // A long suite counts at once: 80 would otherwise join a full shard.
+  const long = [60, 50, 40].map((weight) => ({ name: String(weight), weight }));
+  assert.deepEqual(
+    planShards([...long, { name: 'new', estimated: true, weight: 80 }], 2).map(
+      ({ weight }) => weight
+    ),
+    [120, 110]
+  );
+});
+
+test('a long suite without a stored time is estimated from its files and reported', (t) => {
+  const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'unmeasured-'));
+  t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
+  const durations = {};
+  const add = (name, files) => {
+    const dir = path.join(fixture, 'packages', name);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'package.json'),
+      JSON.stringify({ name, scripts: { test: 'x' } })
+    );
+    for (let i = 0; i < files; i++)
+      fs.writeFileSync(path.join(dir, `${i}.test.ts`), '');
+  };
+  for (const name of ['a', 'b', 'c', 'd']) {
+    add(name, 1);
+    durations[name] = 10;
+  }
+  add('short', 5);
+  add('long', 200);
+  fs.mkdirSync(path.join(fixture, 'apps'));
+  fs.mkdirSync(path.join(fixture, 'scripts/ci'), { recursive: true });
+  fs.writeFileSync(
+    path.join(fixture, 'scripts/ci/test-shard-durations.json'),
+    JSON.stringify(durations)
+  );
+  const plan = planUnitShards(fixture, 2);
+  assert.deepEqual(plan[0].unmeasured, ['long']);
+  assert.equal(
+    plan.reduce((sum, { weight }) => sum + weight, 0),
+    4 * 10 + 5 * 0.6 + 200 * 0.6
+  );
 });
 
 test('largest suites start in separate shards and invalid or empty shards fail', () => {
