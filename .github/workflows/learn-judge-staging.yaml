@@ -1,0 +1,201 @@
+name: Learn judge staging deploy
+
+# Manual deploy of the Learn judge Worker to staging, pinned to one registry
+# image digest, followed by its hosted acceptance. Staging judges synthetic
+# jobs from a queue inside the Worker and never contacts Web. The build job
+# holds no credentials. The deploy job runs behind the reviewer-gated
+# `playground-staging` environment and leaves the judge paused whatever the
+# outcome.
+on:
+  workflow_dispatch:
+    inputs:
+      image_reference:
+        description: registry.cloudflare.com/<account>/tuturuuu-playground@sha256:<digest>
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: learn-judge-staging
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PLAYGROUND_IMAGE: ${{ inputs.image_reference }}
+      PLAYGROUND_DEPLOY_ENV: staging
+      PLAYGROUND_SERVICE: judge
+    steps:
+      - name: Accept only a pinned Playground registry digest
+        run: |
+          set -euo pipefail
+          [[ "$PLAYGROUND_IMAGE" =~ ^registry\.cloudflare\.com/[a-f0-9]{32}/tuturuuu-playground@sha256:[a-f0-9]{64}$ ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bun-with-retry
+        with:
+          bun-version: 1.5.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+      - name: Run the execution Worker tests
+        run: node --test apps/playground-execution/src/*.test.mjs apps/playground-execution/src/judge/*.test.mjs
+      - name: Build the published type entry points the bundle resolves
+        run: bun run --cwd packages/types build
+      - name: Build the staging Worker
+        working-directory: apps/playground-execution
+        run: bun x --no-install cf build
+      - name: Check the emitted Worker references only the pinned image
+        working-directory: apps/playground-execution
+        run: |
+          set -euo pipefail
+          test -d .cloudflare/output
+          grep -rFl "$PLAYGROUND_IMAGE" .cloudflare/output > /dev/null
+          others="$(grep -rhoE 'registry\.cloudflare\.com/[^"[:space:]]+' .cloudflare/output | sort -u | grep -vxF "$PLAYGROUND_IMAGE" || true)"
+          test -z "$others"
+          for name in tuturuuu-learn-judge-staging JudgeCoordinator JudgeSlot StagingQueue; do
+            grep -rqF "$name" .cloudflare/output
+          done
+      - name: Stage the build output
+        run: |
+          node scripts/ci/cf-build-output-tree.mjs seal apps/playground-execution
+          cp -R apps/playground-execution/.cloudflare/output "$RUNNER_TEMP/learn-judge-output"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: learn-judge-staging-${{ github.run_id }}
+          path: ${{ runner.temp }}/learn-judge-output
+          retention-days: 14
+          if-no-files-found: error
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    environment: playground-staging
+    env:
+      PLAYGROUND_IMAGE: ${{ inputs.image_reference }}
+      PLAYGROUND_DEPLOY_ENV: staging
+      PLAYGROUND_SERVICE: judge
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bun-with-retry
+        with:
+          cache-enabled: 'false'
+          bun-version: 1.5.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: learn-judge-staging-${{ github.run_id }}
+          path: apps/playground-execution/.cloudflare/output
+      - name: Recheck the sealed Build Output bytes
+        run: node scripts/ci/cf-build-output-tree.mjs verify apps/playground-execution
+      - name: Recheck the downloaded output names only the pinned image
+        working-directory: apps/playground-execution
+        run: |
+          set -euo pipefail
+          [[ "$PLAYGROUND_IMAGE" =~ ^registry\.cloudflare\.com/[a-f0-9]{32}/tuturuuu-playground@sha256:[a-f0-9]{64}$ ]]
+          grep -rFl "$PLAYGROUND_IMAGE" .cloudflare/output > /dev/null
+          others="$(grep -rhoE 'registry\.cloudflare\.com/[^"[:space:]]+' .cloudflare/output | sort -u | grep -vxF "$PLAYGROUND_IMAGE" || true)"
+          test -z "$others"
+      - name: Deploy the staging Worker with its secret
+        working-directory: apps/playground-execution
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PLAYGROUND_STAGING_CLOUDFLARE_API_TOKEN }}
+          JUDGE_STAGING_SECRET: ${{ secrets.PLAYGROUND_STAGING_OPERATOR_SECRET }}
+        run: |
+          set -euo pipefail
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ ]]
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test "${#JUDGE_STAGING_SECRET}" -ge 32
+          secrets="$RUNNER_TEMP/judge-secrets.env"
+          trap 'rm -f "$secrets"' EXIT
+          umask 077
+          printf 'JUDGE_STAGING_SECRET=${JUDGE_STAGING_SECRET}\n' > "$secrets"
+          node ../../scripts/ci/cf-build-output-tree.mjs verify .
+          node ../../scripts/ci/cf-build-output-account.mjs
+          bun x --no-install cf deploy --prebuilt --no-provision \
+            --containers-rollout immediate \
+            --secrets-file "$secrets" \
+            --tag "${GITHUB_SHA:0:12}" \
+            --message "learn judge staging ${GITHUB_SHA:0:12}"
+      - name: Resolve the account-owned staging origin
+        id: origin
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PLAYGROUND_STAGING_CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          subdomain="$(curl --proto '=https' --max-redirs 0 --fail --silent --show-error \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" \
+            | jq -er 'select(.success == true) | .result.subdomain // empty')"
+          # Never send the staging secret to a host the account does not own.
+          [[ "$subdomain" =~ ^[a-z0-9-]+$ ]]
+          origin="https://tuturuuu-learn-judge-staging.$subdomain.workers.dev"
+          echo "origin=$origin" >> "$GITHUB_OUTPUT"
+          # A request without the secret is refused once the deployment answers.
+          status=000
+          for attempt in 1 2 3 4 5 6 7 8; do
+            status="$(curl --proto '=https' --max-redirs 0 --silent --output /dev/null \
+              --write-out '%{http_code}' --connect-timeout 10 --max-time 30 \
+              -X POST "$origin/staging" || true)"
+            [[ "$status" != 401 ]] || break
+            sleep $((attempt * 5))
+          done
+          test "$status" = 401
+      - name: Judge synthetic jobs on Cloudflare
+        env:
+          JUDGE_ORIGIN: ${{ steps.origin.outputs.origin }}
+          JUDGE_STAGING_SECRET: ${{ secrets.PLAYGROUND_STAGING_OPERATOR_SECRET }}
+        run: node apps/playground-execution/judge-acceptance.mjs "$JUDGE_ORIGIN" "$RUNNER_TEMP/judge-acceptance.json"
+      # Also on failure or cancellation: the staging judge never stays on.
+      - if: always() && steps.origin.outputs.origin != ''
+        name: Pause the staging judge
+        env:
+          JUDGE_ORIGIN: ${{ steps.origin.outputs.origin }}
+          JUDGE_STAGING_SECRET: ${{ secrets.PLAYGROUND_STAGING_OPERATOR_SECRET }}
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4 5 6; do
+            status="$(curl --proto '=https' --max-redirs 0 --silent --max-time 30 -X POST \
+              -H "Authorization: Bearer $JUDGE_STAGING_SECRET" \
+              --data '{"action":"switch","enabled":false}' "$JUDGE_ORIGIN/staging" || true)"
+            if [[ "$(jq -r .mode <<<"$status" 2>/dev/null)" == paused ]]; then
+              echo "$status"
+              exit 0
+            fi
+            sleep $((attempt * 5))
+          done
+          echo 'The staging judge could not be confirmed paused' >&2
+          exit 1
+      - if: always()
+        name: Summarize the report
+        run: |
+          {
+            echo '### Learn judge staging acceptance'
+            echo '```json'
+            jq '{passed, failure, steps: [.steps[] | {name, passed, ms}]}' \
+              "$RUNNER_TEMP/judge-acceptance.json" || echo '{"report": "missing"}'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: learn-judge-staging-acceptance-${{ github.run_id }}
+          path: ${{ runner.temp }}/judge-acceptance.json
+          retention-days: 90
+          if-no-files-found: ignore

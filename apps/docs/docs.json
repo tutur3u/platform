@@ -328,6 +328,7 @@
                   "build/devops/chat-realtime-runbook",
                   "build/devops/programming-realtime-runbook",
                   "build/devops/playground-execution",
+                  "build/devops/learn-judge",
                   "build/devops/hive-realtime-runbook",
                   "build/devops/log-drain-observability",
                   "build/devops/adaptive-abuse-rate-limits",

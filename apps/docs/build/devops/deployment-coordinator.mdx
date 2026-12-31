@@ -551,6 +551,7 @@ coordinator by restoring its prior Worker version; no stored data changes shape.
 | `deploy-coordinator-cloudflare.yaml` | no | the coordinator does not coordinate its own publish |
 | `web-cloudflare-production.yaml` | not a publisher | verifies serving and records the Web marker |
 | `playground-execution-production.yaml` | no | its build runs on `refs/heads/main`, which a production token cannot carry |
+| `learn-judge-production.yaml` | no | its build runs on `refs/heads/main`, which a production token cannot carry |
 | Meet standalone `main` `release: true` dispatch | no | the `deploy` job registers with the coordinator only on `refs/heads/production`, and `meet-worker` lists `meet-cloudflare.yaml` without `allowMainDispatch` |
 | `wave1-native-publish.yaml` (staging) | no | listed in the catalog for `apps`, `calendar` and `mail` staging but never calls the coordinator: dead catalog wiring until staging is wired |
 | Apps with only `native-start-app.yaml` (build-only `--dry-run`): AI, Chat, CMS, Contacts, Forms, Git, Hive, Infrastructure, Inventory, Marketing, Mind, Pay, Playground, Rewise, Shortener, Storefront, Track, Whiteboards, Workspace and others | no | no CI production publisher; production is a manual `cf`/`wrangler` deploy |

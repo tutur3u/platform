@@ -437,7 +437,7 @@ test('sourceOnMain admits an approved commit after main moved on and refuses one
   );
 });
 
-test('all 5 hardened workflows require main-pin + release CI admission before any provider write', () => {
+test('all 6 hardened workflows require main-pin + release CI admission before any provider write', () => {
   const cases = [
     {
       file: '.github/workflows/colab-cloudflare.yaml',
@@ -452,6 +452,12 @@ test('all 5 hardened workflows require main-pin + release CI admission before an
     },
     {
       file: '.github/workflows/playground-execution-production.yaml',
+      appDir: 'apps/playground-execution',
+      admissionJob: 'release-admission',
+      providerJobs: [{ job: 'deploy', writePattern: /cf deploy --prebuilt/u }],
+    },
+    {
+      file: '.github/workflows/learn-judge-production.yaml',
       appDir: 'apps/playground-execution',
       admissionJob: 'release-admission',
       providerJobs: [{ job: 'deploy', writePattern: /cf deploy --prebuilt/u }],
