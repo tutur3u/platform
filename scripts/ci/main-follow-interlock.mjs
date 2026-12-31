@@ -4,8 +4,8 @@ import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const repo = 'tutur3u/platform';
-// App publishers, then the website, gateway, coordinator, Meet and production
-// database runs.
+// App publishers, then the website, coordinator, Meet and production database
+// runs. The gateway is released by web-opennext.yaml.
 export const BUSY_WORKFLOWS = Object.freeze([
   'serving-workers-production.yaml',
   'satellite-workers-production.yaml',
@@ -14,9 +14,9 @@ export const BUSY_WORKFLOWS = Object.freeze([
   'mastermind-cloudflare.yaml',
   'web-opennext.yaml',
   'web-vinext-families-publish.yaml',
-  'gateway-cloudflare.yaml',
   'deploy-coordinator-cloudflare.yaml',
   'meet-cloudflare.yaml',
+  'meet-realtime-cloudflare.yaml',
   'supabase-production.yaml',
 ]);
 // These workflows also run on pull requests or after merges, where they only
@@ -24,9 +24,9 @@ export const BUSY_WORKFLOWS = Object.freeze([
 const writesOnlyByHand = new Set([
   'tasks-cloudflare.yaml',
   'mastermind-cloudflare.yaml',
-  'gateway-cloudflare.yaml',
   'deploy-coordinator-cloudflare.yaml',
   'meet-cloudflare.yaml',
+  'meet-realtime-cloudflare.yaml',
   'supabase-production.yaml',
 ]);
 // No normal release or database run takes this long. Waiting quietly for one
