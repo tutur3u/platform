@@ -213,12 +213,13 @@ const prior = {
   conclusion: 'failure',
 };
 const record = told('27010601', '2027-01-06');
-const checkRuns = (rows, { changes = {}, earlier = [], count } = {}) =>
+const checkRuns = (rows, { changes = {}, earlier = [], count, first } = {}) =>
   assertRuns(
     request,
     env,
     (path) => {
       if (path === 'actions/runs/15') return { ...own, ...changes };
+      if (path === 'actions/runs/14/attempts/1') return first;
       if (path.startsWith('contents/'))
         return {
           type: 'file',
@@ -271,6 +272,31 @@ test('a finished build needs its history, with the words of its approval', () =>
   assert.throws(() => checkRuns(rows), /missing in history/u);
   const other = { ...record, changes: told('27010602', '2027-01-06').changes };
   assert.throws(() => checkRuns(rows, { earlier: [other] }), /other words/u);
+});
+
+test('starting a finished run again does not hide that its build is missing', () => {
+  const tried = { ...prior, run_attempt: 1, status: 'completed' };
+  const done = { ...tried, conclusion: 'success' };
+  // The second try is refused, or still open.
+  for (const conclusion of ['failure', 'cancelled', null]) {
+    const rows = [{ ...prior, run_attempt: 2, conclusion }, own];
+    assert.throws(
+      () => checkRuns(rows, { first: done }),
+      /missing in history/u
+    );
+    checkRuns(rows, { first: done, earlier: [record] });
+    // A build that failed the first time was never told, so none is missing.
+    checkRuns(rows, { first: tried });
+    for (const wrong of [
+      undefined,
+      { ...tried, id: 13 },
+      { ...tried, run_attempt: 2 },
+      { ...tried, status: 'in_progress' },
+    ])
+      assert.throws(() => checkRuns(rows, { first: wrong }));
+  }
+  for (const run_attempt of [undefined, 0, '1'])
+    assert.throws(() => checkRuns([{ ...prior, run_attempt }, own]));
 });
 
 test('a start that was refused uses no number and blocks nobody', () => {
