@@ -29,6 +29,7 @@ import {
   calendarOAuthDebug,
   calendarOAuthError,
 } from '@/lib/calendar/oauth-callback-logger';
+import { saveNewCalendars } from '@/lib/calendar/save-new-calendars';
 
 const microsoftCallbackQuerySchema = z.object({
   code: z.string().max(MAX_NAME_LENGTH).optional().nullable(),
@@ -292,38 +293,21 @@ export async function GET(request: Request): Promise<NextResponse> {
           `🔍 [DEBUG] Found ${calendars.length} Microsoft calendars to add`
         );
 
-        if (calendars.length > 0) {
-          // Prepare connections for batch upsert
-          const connectionsToUpsert = calendars
-            .filter((cal) => cal.id)
-            .map((cal) => ({
-              ws_id: wsId,
-              calendar_id: cal.id!,
-              calendar_name: cal.name || 'Untitled Calendar',
-              is_enabled: true,
-              color: cal.hexColor || '#0078D4',
-              auth_token_id: tokenRecord.id,
-              provider: 'microsoft',
-            }));
-
-          // Batch upsert into calendar_connections
-          const { error: upsertError } = await supabase
-            .from('calendar_connections')
-            .upsert(connectionsToUpsert, {
-              onConflict: 'ws_id, calendar_id',
-            });
-
-          if (upsertError) {
-            calendarOAuthError(
-              '⚠️ [DEBUG] Failed to batch upsert Microsoft calendar connections:',
-              upsertError
-            );
-          } else {
-            calendarOAuthDebug(
-              `✅ [DEBUG] Successfully batched upserted ${connectionsToUpsert.length} Microsoft calendars`
-            );
-          }
-        }
+        await saveNewCalendars(supabase, {
+          accountId: tokenRecord.id,
+          calendars: calendars.flatMap((cal) =>
+            cal.id
+              ? {
+                  id: cal.id,
+                  name: cal.name || 'Untitled Calendar',
+                  color: cal.hexColor || '#0078D4',
+                  accessRole: cal.canEdit ? 'writer' : 'reader',
+                }
+              : []
+          ),
+          provider: 'microsoft',
+          wsId,
+        });
       }
     } catch (calendarAddError) {
       calendarOAuthError(
