@@ -8,9 +8,8 @@ import {
   within,
 } from '@testing-library/react';
 import { type UseFormReturn, useForm } from '@tuturuuu/ui/hooks/use-form';
-import { toast } from '@tuturuuu/ui/sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { reportAuthInlineError } from './auth-inline-error-store';
+import { authToast, reportAuthInlineError } from './auth-inline-error-store';
 import {
   mocks,
   openEmailStep,
@@ -61,6 +60,7 @@ describe('Sorbet code and password steps', () => {
   it('shows a failed code inside the code card with role=alert and a copyable reference', async () => {
     const writeText = vi.fn(async () => {});
     Object.assign(navigator, { clipboard: { writeText } });
+    const errorToast = vi.spyOn(authToast, 'error');
     mocks.verifyOtpWithInternalApi.mockResolvedValue({
       error: 'Code expired AUTH-OTP-1A2B3C',
     });
@@ -82,7 +82,8 @@ describe('Sorbet code and password steps', () => {
     const alert = await within(card).findByRole('alert');
     expect(alert).toHaveTextContent('login.failed_to_verify');
     expect(within(card).getAllByText(/Code expired/u)).toHaveLength(1);
-    expect(toast.error).not.toHaveBeenCalled();
+    expect(errorToast).not.toHaveBeenCalled();
+    errorToast.mockRestore();
     expect(
       await within(card).findByLabelText('otp-input')
     ).toHaveAccessibleDescription(/Code expired/u);
