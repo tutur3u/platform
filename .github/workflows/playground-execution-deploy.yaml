@@ -2,8 +2,8 @@ name: Playground execution staging deploy
 
 # Manual deploy of the Playground execution Worker to staging, pinned to one
 # registry image digest, followed by hosted qualification of the guest sandbox.
-# The build job holds no credentials. The deploy job runs behind the
-# reviewer-gated `playground-staging` environment. Admission stays paused: the
+# The build job holds no credentials. The deploy job runs in the
+# `playground-staging` environment. Admission stays paused: the
 # qualification uses only the staging fixture route, never product traffic.
 on:
   workflow_dispatch:

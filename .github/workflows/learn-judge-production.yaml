@@ -2,10 +2,11 @@ name: Learn judge production deploy
 
 # Manual deploy of the Learn judge Worker to production, pinned to one
 # registry image digest that the judge's staging acceptance passed. The build
-# job holds no credentials. The deploy job runs behind the reviewer-gated
-# `playground-production` environment, whose reviewer confirms that staging
-# passed for the digest. The Worker has no public address. `enabled` decides
-# whether it takes learners' jobs; a deploy without it drains the runner.
+# job holds no credentials. The run starts from a release tag
+# `release/learn-judge/<sha12>`. The deploy job uses the
+# `learn-judge-production` environment. The Worker has no public address.
+# `enabled` decides whether it takes learners' jobs; a deploy without it drains
+# the runner.
 on:
   workflow_dispatch:
     inputs:
@@ -19,7 +20,7 @@ on:
         default: false
         type: boolean
       source_sha:
-        description: Full main SHA to release (defaults to dispatch SHA; must equal the dispatch SHA)
+        description: Full SHA to release (defaults to the tagged commit and must equal it)
         required: false
         default: ''
         type: string
@@ -33,7 +34,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main'
+    if: github.repository == 'tutur3u/platform' && startsWith(github.ref, 'refs/tags/release/learn-judge/')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # The production identity is set only on the steps that build and check
@@ -99,7 +100,7 @@ jobs:
           if-no-files-found: error
 
   release-admission:
-    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/release/learn-judge/')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -121,17 +122,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ inputs.source_sha }}
-        run: node scripts/ci/workflow-release-admission.mjs apps/playground-execution
+        run: node scripts/ci/workflow-release-admission.mjs apps/playground-execution --release-tag=learn-judge
 
   deploy:
     needs: [build, release-admission]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.release-admission.result == 'success' && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.release-admission.result == 'success' && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/release/learn-judge/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       actions: read
       contents: read
-    environment: playground-production
+    environment: learn-judge-production
     env:
       PLAYGROUND_IMAGE: ${{ inputs.image_reference }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -149,7 +150,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ inputs.source_sha }}
           OBSERVED_MAIN_HEAD: ${{ needs.release-admission.outputs.main_head }}
-        run: node scripts/ci/workflow-release-admission.mjs apps/playground-execution
+        run: node scripts/ci/workflow-release-admission.mjs apps/playground-execution --release-tag=learn-judge
       - uses: ./.github/actions/setup-bun-with-retry
         with:
           cache-enabled: 'false'
@@ -172,8 +173,8 @@ jobs:
       - name: Deploy the production Worker with its secret
         working-directory: apps/playground-execution
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.PLAYGROUND_PRODUCTION_CLOUDFLARE_API_TOKEN }}
-          JUDGE_RUNNER_TOKEN: ${{ secrets.PLAYGROUND_PRODUCTION_JUDGE_RUNNER_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.LEARN_JUDGE_PRODUCTION_CLOUDFLARE_API_TOKEN }}
+          JUDGE_RUNNER_TOKEN: ${{ secrets.LEARN_JUDGE_PRODUCTION_RUNNER_TOKEN }}
         run: |
           set -euo pipefail
           [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ ]]
@@ -192,7 +193,7 @@ jobs:
             --message "learn judge production ${GITHUB_SHA:0:12}"
       - name: Confirm the schedule and that no public address exists
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.PLAYGROUND_PRODUCTION_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.LEARN_JUDGE_PRODUCTION_CLOUDFLARE_API_TOKEN }}
           JUDGE_ENABLED: ${{ inputs.enabled }}
         run: |
           set -euo pipefail

@@ -1,7 +1,7 @@
 name: Playground execution production control
 
 # Manual operator control for the Playground execution durable admission gate.
-# Runs behind the reviewer-gated `playground-production` environment using
+# Runs in the `playground-production` environment without waiting, using
 # PLAYGROUND_PRODUCTION_OPERATOR_SECRET to enable or pause admission and read
 # back the resulting Coordinator state.
 on:
