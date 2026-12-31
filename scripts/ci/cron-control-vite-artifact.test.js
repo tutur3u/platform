@@ -120,9 +120,7 @@ test('Cron Control qualifies its cf Build Output and deploys the same immutable 
   const confirm = deployment.findIndex((step) =>
     step.run?.includes('verify-already-serving.mjs confirm')
   );
-  const marker = deployment.findIndex((step) =>
-    step.run?.includes('record-deployment-marker.ts')
-  );
+  const marker = deployment.findIndex((step) => step.id === 'verified');
   assert.ok(download >= 0 && recheck > download && before > recheck);
   assert.ok(lease > before && reuse > lease && publish > reuse);
   assert.ok(after > publish && confirm > after && marker > confirm);
