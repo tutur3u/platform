@@ -121,7 +121,7 @@ select is(pg_temp.portal(2, pg_temp.family()) - 'child',
 
 -- Explicit publication of one selected item.
 select throws_ok($$select pg_temp.publish('invoice', 62, repeat('0', 64))$$,
-  '40001', null, 'a digest the staff never saw is refused');
+  'PT409', null, 'a digest the staff never saw is refused');
 select throws_ok($$select pg_temp.publish('invoice', 62, (select digest from pg_temp.preview('invoice')), 2)$$,
   '42501', null, 'the guardian cannot publish');
 select is((select count(*) from private.parent_portal_releases), 0::bigint, 'refused publishes write nothing');

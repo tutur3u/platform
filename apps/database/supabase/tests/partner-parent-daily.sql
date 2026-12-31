@@ -189,7 +189,7 @@ select ok((select records::text !~ '"(score|value)": *[0-9]' from private.parent
 select isnt((select jsonb_agg(i -> 'digest' order by i ->> 'id') from pg_temp.targets(pg_temp.both()) t(n, who, i)),
   (select jsonb_agg(i -> 'digest' order by i ->> 'id') from seen, jsonb_array_elements(items) i),
   'the digest covers what each family has');
-select throws_ok($$select pg_temp.send(items) from seen$$, '40001', null, 'an answer from before a send is refused');
+select throws_ok($$select pg_temp.send(items) from seen$$, 'PT409', null, 'an answer from before a send is refused');
 -- This monthly report was actually sent before the withdrawal.
 create function pg_temp.sent_month() returns jsonb language sql stable as $$
   select private.parent_portal_visible_records(s.records,pg_temp.fam(31),false)

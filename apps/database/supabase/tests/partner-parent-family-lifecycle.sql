@@ -132,7 +132,7 @@ select is((select active_releases from private.staff_parent_portal_families('eas
   where link_id = pg_temp.fid(31)), 4::bigint, 'families view reports 4 active releases');
 
 -- 3. Mutate mark, payment, attempt score, and report content/revision.
--- Record old digests first to verify stale-digest 40001 refusal.
+-- Record old digests first to verify stale-digest PT409 refusal.
 reset role;
 create temp table pg_temp.old_digests as
   select kind, source_id, digest
@@ -156,7 +156,7 @@ select is((select array_agg(release_state order by kind) from private.staff_pare
   'easy', pg_temp.fid(10), pg_temp.fam(31))),
   array['changed','changed','changed','changed'], 'preview flags all 4 items as changed');
 
--- Publishing with stale digests must fail atomically with 40001 and write nothing.
+-- Publishing with stale digests must fail atomically with PT409 and write nothing.
 select throws_ok($$
   select private.staff_parent_portal_publish(
     'easy', pg_temp.fid(10), pg_temp.fam(31), pg_temp.fid(1),
@@ -167,7 +167,7 @@ select throws_ok($$
        from pg_temp.old_digests where kind = 'invoice')
     )
   )
-$$, '40001', null, 'mixed batch with one stale digest fails atomically with 40001');
+$$, 'PT409', null, 'mixed batch with one stale digest fails atomically with PT409');
 select is((select release_state from pg_temp.prev(31, 'metric')), 'changed',
   'rolled-back batch leaves valid sibling item unpublished/changed');
 
