@@ -181,6 +181,11 @@ node scripts/lumen-packs/nightly.upload.mjs latest <new folder> <sha256> < token
 lower version. `withdraw` takes the update offer away first and the listing
 second. It changes no file and no installed copy, and repair is a higher version.
 
+The app links to the source of its libraries under its own version, below
+`/desktop/download/`. Before a Nightly is public, add its version to `LIBRARIES`
+in `desktop.mjs` if it has the same engine and Electron as a version there, and
+deploy the `desktop` Worker. Otherwise publish its own source first.
+
 The tool knows one bucket, `tuturuuu-desktop-nightly`. Each step reads both lists
 there first and stops if one belongs to another app. The token must reach that
 bucket alone. The app in the zip must be `Tuturuuu (Nightly)`, its version must
