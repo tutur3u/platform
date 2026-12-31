@@ -90,7 +90,9 @@ node scripts/ci/release-dispatch.mjs --app <app> --sha <sha> --rerun <run id> [-
 and never dispatches on `main`. `main` can keep moving: a release only needs its
 SHA to stay reachable from `main`. A tag start creates
 `release/<app>/<sha12>` when it is missing, which needs a repository
-administrator, and refuses a SHA that is not newer than `--live`. The deploy
+administrator, and refuses a SHA that is not newer than `--live`. A tag runs the
+workflow files of its own commit, so the tool also refuses a SHA whose workflow
+would skip a job or step on the tag that it runs on `main`. The deploy
 coordinator accepts such a start without a main-follow claim only from a person
 and only when it names the live commit. It checks the ancestry itself and
 refuses with `STALE_LIVE_SHA` if anything else has gone live since. A start by
