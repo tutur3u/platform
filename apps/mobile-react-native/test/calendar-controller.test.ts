@@ -2,6 +2,7 @@ import { calendarStatus } from '../src/connected/calendar/calendarView';
 import {
   CalendarController,
   calendarOf,
+  dateSettingsChanged,
 } from '../src/state/calendar-controller';
 import {
   groupMonths,
@@ -333,6 +334,32 @@ test('a zone changed on the website or the phone is picked up', async () => {
   // A failed answer does not move every event to the zone of the phone.
   server.rule = ({ part }) => (part === 'preference' ? json({}, 500) : null);
   expect(await zone()).toBe('America/New_York');
+});
+
+test('settings saved on the phone count more than a read before them', async () => {
+  const server = new CalendarServer();
+  const access = accessTo(server);
+  const calendar = calendarOf(access, 'mine');
+  const zone = () => calendar.getSnapshot().timeZone;
+  server.preferences.own = { timezone: 'Asia/Tokyo' };
+  const answers: (() => void)[] = [];
+  server.rule = async ({ part }) => {
+    if (part !== 'preference') return null;
+    const own = json(server.preferences.own);
+    await new Promise<void>((resolve) => answers.push(resolve));
+    return own;
+  };
+  const early = calendar.show([DEC, DEC]);
+  await waitUntil(() => answers.length === 2);
+  server.preferences.own = { timezone: 'America/New_York' };
+  dateSettingsChanged(access);
+  await waitUntil(() => answers.length === 4);
+  for (const answer of answers.splice(2)) answer();
+  await waitUntil(() => zone() !== null);
+  expect(zone()).toBe('America/New_York');
+  for (const answer of answers) answer();
+  await early;
+  expect(zone()).toBe('America/New_York');
 });
 
 test('what was read belongs to one access and ends with it', async () => {

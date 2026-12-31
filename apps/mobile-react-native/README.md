@@ -68,6 +68,11 @@ app sends that token with the raw nonce to
 
 The Google logo in `assets` is the unmodified one from GoogleSignIn (Apache-2.0).
 
+## Language and light or dark
+
+`tuturuuu-rn-appearance.json` in the app's documents holds only the chosen
+language and light or dark, nothing about an account, and stays after sign-out.
+
 ## Adding a feature to the connected app
 
 `src/connected/shell/features.ts` lists every feature a signed-in person can
@@ -86,6 +91,11 @@ there.
   elsewhere: it loads when the screen opens, when the app comes back to the
   front, once a minute while it is there, and on pull to refresh. Text that is
   being typed is kept apart from what is loaded.
+- A page with text that is not saved calls `useHoldSignIn(hasUnsavedText)` from
+  `src/connected/shell/signInHold.ts`. An ended session then leaves the page
+  open. The shell says that the person has to sign in again, and that the text
+  will be lost. Until then only a page that opens loads by itself, and only
+  once. Every page still calls `api.sessionEnded()`, also with such text.
 - A page inside a feature that Back should close registers with React Native's
   `BackHandler`. The shell runs the same step for the swipe on iPhone, and hides
   its bars while such a page is open.
@@ -120,6 +130,12 @@ there.
 - A subtask is a task of its own, linked to its parent. The app creates it on the
   parent's board under an ID of its own and links it in a second request. A link
   whose answer was lost is looked up before it is sent again.
+- My Tasks opens the boards of the workspace. A board is read 200 tasks at a
+  time and says when there are more. A board with more than 50 tasks, and a list
+  of more than 200 boards, load again only on opening, on return to the app and
+  on pull to refresh, not every minute. Tasks of other workspaces are not shown
+  on a personal board, and the board says so. A task moves to another list only if
+  it is still in the one the board shows.
 - After the form closes, nothing more is sent and the list is read again. My Tasks
   leaves out tasks due more than about a week ahead, and a team's tasks without
   an assignee. If the list lacks the task, the app says why, or that a task or a

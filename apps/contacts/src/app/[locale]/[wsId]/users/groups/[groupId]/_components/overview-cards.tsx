@@ -23,7 +23,6 @@ export async function MembersCardServer({
   canViewPersonalInfo,
   canViewPublicInfo,
   canManageMembers,
-  canManageManagers,
 }: {
   wsId: string;
   groupId: string;
@@ -31,7 +30,6 @@ export async function MembersCardServer({
   canViewPersonalInfo: boolean;
   canViewPublicInfo: boolean;
   canManageMembers: boolean;
-  canManageManagers: boolean;
 }) {
   await connection();
   const page = await getCachedGroupMembersPage(
@@ -50,7 +48,6 @@ export async function MembersCardServer({
       canViewPersonalInfo={canViewPersonalInfo}
       canViewPublicInfo={canViewPublicInfo}
       canManageMembers={canManageMembers}
-      canManageManagers={canManageManagers}
       initialData={{ items: page.data as GroupMember[], next: page.next }}
     />
   );

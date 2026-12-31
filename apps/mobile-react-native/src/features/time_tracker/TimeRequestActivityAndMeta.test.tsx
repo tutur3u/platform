@@ -6,7 +6,7 @@ import {
   within,
 } from '@testing-library/react-native';
 import { getMessages } from '../../l10n';
-import { ThemeProvider } from '../../ui';
+import { PictureHosts, ThemeProvider } from '../../ui';
 import { TimeRequestActivitySection } from './TimeRequestActivitySection';
 import {
   MAX_REQUEST_REASON_LENGTH,
@@ -268,21 +268,23 @@ describe('TimeRequestActivitySection and TimeRequestMetaAndActions', () => {
     const onRetry = jest.fn();
 
     const { rerender } = await render(
-      <ThemeProvider reducedMotion>
-        <TimeRequestActivitySection
-          scopeKey="u-1:ws-1"
-          requestId="req-1"
-          status="ready"
-          timeZone="UTC"
-          now={() => new Date('2026-12-25T11:00:00Z')}
-          activities={activities}
-          totalCount={10}
-          page={1}
-          pageSize={5}
-          onPageChange={onPageChange}
-          onRetry={onRetry}
-        />
-      </ThemeProvider>
+      <PictureHosts value={['cdn.example.com']}>
+        <ThemeProvider reducedMotion>
+          <TimeRequestActivitySection
+            scopeKey="u-1:ws-1"
+            requestId="req-1"
+            status="ready"
+            timeZone="UTC"
+            now={() => new Date('2026-12-25T11:00:00Z')}
+            activities={activities}
+            totalCount={10}
+            page={1}
+            pageSize={5}
+            onPageChange={onPageChange}
+            onRetry={onRetry}
+          />
+        </ThemeProvider>
+      </PictureHosts>
     );
 
     // Collapsed by default; expand it.

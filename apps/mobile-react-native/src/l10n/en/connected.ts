@@ -52,8 +52,9 @@ export const enConnected = {
   connectedTooMany: 'Too many requests. Wait a moment and try again.',
   connectedUntitledTask: 'Untitled task',
   taskFormBoard: 'Board',
-  taskUnnamedPerson: 'Unnamed person',
+  unnamedPerson: 'Unnamed person',
   taskNotSaved: 'Not saved. {reason}',
+  taskNotMoved: 'Not moved. {reason}',
   taskOffline: 'You are offline. Try again when you are connected.',
   taskUnconfirmed:
     'The server did not confirm that this was saved. Check your connection and try again. Nothing is saved twice.',
@@ -87,9 +88,27 @@ export const enConnected = {
   taskListsFailed: 'The lists of this board could not be loaded.',
   taskFormattedDescription:
     'This description has formatting. Change it on tuturuuu.com.',
+  taskCommentUnconfirmed:
+    'The server did not confirm your comment. Try again. If it is there by then, it is not sent twice.',
+  taskCommentChanged:
+    'This comment was changed elsewhere and now shows the new text. Save again to replace it with yours.',
+  taskMovedElsewhere: 'Not moved. Someone else moved this task first.',
+  taskListClosed: 'Not moved. This list no longer accepts tasks.',
+  taskSavingWait: 'Saving. One moment.',
+  taskNoneLoaded: 'None among the tasks loaded so far',
+  taskOtherWorkspaces: 'Tasks from other workspaces are not shown here.',
   taskConflictTitle: 'Changed elsewhere',
   taskConflictBody:
     'Someone changed the same task while you were editing. Nothing was saved yet. It now says:',
   taskConflictReplace: 'Use mine',
+  accountRetryDays:
+    'Try again in {count, plural, =1{1 day} other{{count} days}}.',
+  accountRetryHours:
+    'Try again in {count, plural, =1{1 hour} other{{count} hours}}.',
+  accountRetryMinutes:
+    'Try again in {count, plural, =1{1 minute} other{{count} minutes}}.',
+  appearanceNotKept: 'Not saved. This phone could not keep the choice.',
+  connectedSessionOver: 'Your session ended.',
+  connectedSignInLosesText: 'Text you have not saved will be lost.',
   connectedVersion: 'Version {version} ({build})',
 } as const;
