@@ -4,8 +4,14 @@ import {
 } from '@tuturuuu/inventory-core/api-list-query';
 import { authorizeInventoryWorkspace } from '@tuturuuu/inventory-core/commerce/auth';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { MAX_NAME_LENGTH } from '@tuturuuu/utils/constants';
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { fetchInventoryWarehouseList } from '@/lib/inventory-warehouse-list';
+
+const WarehouseCreateSchema = z.object({
+  name: z.string().trim().min(1).max(MAX_NAME_LENGTH),
+});
 
 interface Params {
   params: Promise<{
@@ -73,12 +79,21 @@ export async function POST(req: Request, { params }: Params) {
       { status: 403 }
     );
   }
-  const data = await req.json();
+
+  const parsed = WarehouseCreateSchema.safeParse(
+    await req.json().catch(() => null)
+  );
+  if (!parsed.success) {
+    return NextResponse.json(
+      { message: 'Invalid request body', errors: parsed.error.issues },
+      { status: 400 }
+    );
+  }
 
   const inventory = (await createAdminClient()).schema('private');
 
   const { error } = await inventory.from('inventory_warehouses').insert({
-    ...data,
+    name: parsed.data.name,
     ws_id: wsId,
   });
 
