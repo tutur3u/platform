@@ -383,12 +383,7 @@ describe('subscription invoice create route', () => {
         error: null,
       });
       const unitsBuilder = createBuilder({
-        data: [
-          {
-            id: 'unit-1',
-            name: 'Month',
-          },
-        ],
+        data: [{ id: 'unit-1', name: 'Month' }, { id: 'warehouse-1' }],
         error: null,
       });
 
@@ -621,6 +616,7 @@ describe('subscription invoice create route', () => {
         error: null,
       },
       inventory_units: { data: [{ id: 'unit-1', name: 'buổi' }], error: null },
+      inventory_warehouses: { data: [{ id: 'warehouse-1' }], error: null },
     };
 
     it('answers 400 before any invoice is created when ENABLE_FEE_LOCK is off', async () => {
