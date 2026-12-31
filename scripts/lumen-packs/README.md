@@ -152,3 +152,37 @@ available for a route rollback.
 node --test scripts/lumen-packs/nightly.test.mjs
 node --test scripts/lumen-packs/worker.runtime.mjs
 ```
+
+## Publish a Nightly
+
+The signing run leaves one encrypted file, described in
+`scripts/desktop-nightly-release/README.md`. On a Mac, open it into an empty
+folder, so that it holds `Nightly.zip` and `Nightly.dmg`, and check both as the
+run did. `RUNNER_TEMP` is that folder:
+
+```sh
+RUNNER_TEMP=<folder> NIGHTLY_BUILD=<build> NIGHTLY_SOURCE_SHA=<commit> \
+  node scripts/desktop-nightly-release/sign.mjs verify
+```
+
+Then make the public folder. The checksum is the one of the zip that the run
+printed. The command prints the SHA-256 of the new `SHA256SUMS`, which every
+later step needs:
+
+```sh
+node scripts/lumen-packs/nightly.upload.mjs prepare <folder> <sha256 of the zip> <new folder>
+node scripts/lumen-packs/nightly.upload.mjs plan <new folder> <sha256>
+node scripts/lumen-packs/nightly.upload.mjs files <new folder> <sha256> < token.json
+node scripts/lumen-packs/nightly.upload.mjs feed <new folder> <sha256> < token.json
+node scripts/lumen-packs/nightly.upload.mjs latest <new folder> <sha256> < token.json
+```
+
+`files`, `feed` and `latest` mean the same as for Stable, and none goes back to a
+lower version. `withdraw` takes the update offer away first and the listing
+second. It changes no file and no installed copy, and repair is a higher version.
+
+The tool knows one bucket, `tuturuuu-desktop-nightly`. Each step reads both lists
+there first and stops if one belongs to another app. The token must reach that
+bucket alone. The app in the zip must be `Tuturuuu (Nightly)`, its version must
+end in its build number, and `latest.json` names the commit of the approval on
+main.
