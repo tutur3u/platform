@@ -528,7 +528,8 @@ The client therefore sends the job's own `GITHUB_TOKEN` in the
   that requests the check, or sets `release-read-token`, with a write scope
   besides `id-token`. Recording the deployment needs `deployments: write`, so
   `record-deployment` does it as a separate job without provider secrets, after
-  the publishing job confirmed its deployment.
+  the publishing job confirmed its deployment. Never rerun that job alone once a
+  newer release or a rollback is live: it would record the older commit again.
 
 A coordinator older than this client may ignore the header for Tasks and
 Mastermind and ask anonymously, which GitHub can refuse at random with
