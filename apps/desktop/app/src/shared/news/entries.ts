@@ -5,6 +5,13 @@ import { CHANGES } from './changes.ts';
 /** Which of our apps this is. `scripts/desktop-canary/make.mjs` changes it. */
 export type Channel = 'stable' | 'nightly' | 'canary' | 'dev';
 export const CHANNEL: Channel = 'nightly';
+/**
+ * Tuturuuu (Canary) and Tuturuuu (Dev) go to people whom we know. They have
+ * some things that Nightly and the public version wait for, and each of those
+ * moves on by a change of its own.
+ */
+export const isPrivate = (channel: Channel): boolean =>
+  channel === 'canary' || channel === 'dev';
 
 export type Text = { en: string; vi: string };
 /** What the change is about. The second one is the app as a whole. */

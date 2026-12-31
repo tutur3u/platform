@@ -1,6 +1,6 @@
 import type { ApartApp } from '../apps/apart.ts';
 import type { AppId } from '../apps/list.ts';
-import { CHANNEL, type Channel } from '../news/entries.ts';
+import { CHANNEL, type Channel, isPrivate } from '../news/entries.ts';
 
 /**
  * `off`: a workspace opens the website, and the app has no calls at all.
@@ -29,11 +29,11 @@ const MODES = {
 
 type Modes = Readonly<Record<string, Mode>>;
 /**
- * Only Tuturuuu (Dev) opens workspaces in the app. In every other version each
+ * Only the private versions open workspaces in the app. In every other one each
  * app is off, whatever its mode is.
  */
 export const modesIn = (channel: Channel, all: Modes = MODES): Modes =>
-  channel === 'dev' ? all : {};
+  isPrivate(channel) ? all : {};
 export const PLACE_MODES = modesIn(CHANNEL);
 
 export const modeOf = (app: string, modes = PLACE_MODES): Mode =>

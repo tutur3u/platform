@@ -3,10 +3,32 @@ import { OLDEST } from './oldest.ts';
 
 export const EARLIER: readonly Change[] = [
   {
+    id: 'calendar-in-workspaces',
+    about: 'calendar',
+    kind: 'new',
+    channels: ['canary', 'dev'],
+    open: 'app',
+    text: {
+      en: 'View workspace events in Calendar in your local time. To add or change an event, choose “Open on the website”.',
+      vi: 'Xem sự kiện của không gian làm việc trong Lịch theo giờ địa phương. Để thêm hoặc sửa sự kiện, hãy chọn “Mở trên trang web”.',
+    },
+  },
+  {
+    id: 'notes-in-workspaces',
+    about: 'notes',
+    kind: 'new',
+    channels: ['canary', 'dev'],
+    open: 'app',
+    text: {
+      en: 'Read your workspace notes and search the inbox and archive in Notes. Locked notes stay locked. To create or edit a note, choose “Open on the website”.',
+      vi: 'Trong Ghi chú, bạn có thể đọc ghi chú của mình trong không gian làm việc và tìm trong hộp thư đến lẫn kho lưu trữ. Ghi chú đã khóa vẫn được khóa. Để tạo hoặc sửa ghi chú, hãy chọn “Mở trên trang web”.',
+    },
+  },
+  {
     id: 'one-home',
     about: 'tuturuuu',
     kind: 'better',
-    channels: ['dev'],
+    channels: ['canary', 'dev'],
     text: {
       en: 'Home is now the same page with “Only on this Mac” and with your account: the same header, widgets and editing. Each place keeps its own layout, and what is on this Mac stays on this Mac. A widget that can’t read your account yet says so.',
       vi: 'Trang chủ nay là cùng một trang khi chọn “Chỉ trên máy này” và khi dùng tài khoản: cùng phần đầu trang, tiện ích và cách sửa. Mỗi nơi giữ bố cục riêng, và dữ liệu trên máy này vẫn ở lại trên máy. Tiện ích nào chưa đọc được tài khoản sẽ nói rõ.',
@@ -16,7 +38,7 @@ export const EARLIER: readonly Change[] = [
     id: 'contacts-in-workspaces',
     about: 'contacts',
     kind: 'new',
-    channels: ['dev'],
+    channels: ['canary', 'dev'],
     open: 'app',
     text: {
       en: 'In Contacts, you can view the people in your workspace. Your private contacts stay on this Mac. To manage people and invitations, choose “Open on the website”.',
@@ -99,7 +121,7 @@ export const EARLIER: readonly Change[] = [
     id: 'home-drawn-widgets',
     about: 'tuturuuu',
     kind: 'new',
-    channels: ['dev'],
+    channels: ['canary', 'dev'],
     text: {
       en: 'Home on this Mac has five new widgets: a ring for today’s tasks, your finished tasks over the last 7 days, a 12-week activity map, a timeline of today and the next 7 days. Choose Edit Home, then Add widgets.',
       vi: 'Trang chủ trên máy Mac này có năm tiện ích mới: vòng tròn việc hôm nay, việc đã xong trong 7 ngày qua, bản đồ hoạt động 12 tuần, dòng thời gian hôm nay và 7 ngày tới. Chọn Sửa Trang chủ, rồi Thêm tiện ích.',
@@ -109,7 +131,7 @@ export const EARLIER: readonly Change[] = [
     id: 'vision-board',
     about: 'vision',
     kind: 'new',
-    channels: ['dev'],
+    channels: ['canary', 'dev'],
     text: {
       en: 'Put photos, words and goals side by side on a vision board. It works without an account or internet, and your photos stay on this Mac.',
       vi: 'Đặt ảnh, lời nhắn và mục tiêu cạnh nhau trên bảng ước mơ. Không cần tài khoản hay internet, và ảnh của bạn ở lại trên máy Mac này.',
@@ -153,7 +175,7 @@ export const EARLIER: readonly Change[] = [
     id: 'track-local-pomodoro',
     about: 'track',
     kind: 'new',
-    channels: ['dev'],
+    channels: ['canary', 'dev'],
     open: 'app',
     text: {
       en: 'Use Track on this Mac without an account. Start a stopwatch or Pomodoro, add time by hand and optionally log focus blocks to Habits.',
@@ -294,7 +316,7 @@ export const EARLIER: readonly Change[] = [
     id: 'subtasks-this-mac',
     about: 'tasks',
     kind: 'new',
-    channels: ['dev'],
+    channels: ['canary', 'dev'],
     text: {
       en: 'Tasks on this Mac can have subtasks. Open a task to add them, tick them there or in the list, and fold them away. After the first subtask, older versions of Tuturuuu can’t open this planner any more.',
       vi: 'Công việc trên máy Mac này nay có thể có việc con. Mở một công việc để thêm, đánh dấu xong tại đó hoặc trong danh sách, và thu gọn khi cần. Sau khi thêm việc con đầu tiên, các phiên bản Tuturuuu cũ hơn không thể mở sổ kế hoạch này nữa.',
@@ -652,39 +674,6 @@ export const EARLIER: readonly Change[] = [
       vi: 'Trong Cài đặt, các tùy chọn khóa ứng dụng nay chỉ hiện khi bạn bật “Khóa Tuturuuu”.',
     },
     open: '/settings/privacy',
-  },
-  {
-    id: 'about-versions',
-    about: 'tuturuuu',
-    kind: 'better',
-    channels: ['canary'],
-    text: {
-      en: '“About” in the menu now opens in Settings. It shows which versions the app is made of, and you can copy them.',
-      vi: 'Mục “Giới thiệu” trong menu nay mở trong Cài đặt. Tại đó, bạn xem được ứng dụng gồm những phiên bản nào và có thể sao chép.',
-    },
-    open: '/settings/about',
-  },
-  {
-    id: 'home-now-and-next',
-    about: 'tuturuuu',
-    kind: 'better',
-    channels: ['canary'],
-    text: {
-      en: '“New Home”, an experiment you can turn on in Settings, under Labs, now shows what’s on, what’s next and which tasks are overdue. It moves less while your calendar, tasks and recent chats load.',
-      vi: '“Trang chủ mới”, một thử nghiệm bạn có thể bật trong Cài đặt, mục Thử nghiệm, nay cho biết sự kiện đang diễn ra, sự kiện tiếp theo và công việc quá hạn. Nội dung ít xê dịch hơn khi tải lịch, công việc và các cuộc trò chuyện gần đây.',
-    },
-    open: '/settings/labs',
-  },
-  {
-    id: 'apps-say-what-for',
-    about: 'tuturuuu',
-    kind: 'better',
-    channels: ['canary'],
-    text: {
-      en: 'The page “Apps” now says in a few words what each app is for, and whether it works offline.',
-      vi: 'Trang “Ứng dụng” nay cho biết ngắn gọn mỗi ứng dụng dùng để làm gì và có dùng được khi không có mạng hay không.',
-    },
-    open: '/apps',
   },
   ...OLDEST,
 ];
