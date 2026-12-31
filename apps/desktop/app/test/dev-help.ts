@@ -20,6 +20,8 @@ export const mac = {
   sealId: DEV.id,
   /** The kind of certificate of our team, once the app has one. */
   signedAs: null as 'Apple Development' | 'Developer ID' | null,
+  /** Other names that this signature holds for. */
+  alsoSealed: [] as string[],
 };
 /** Only this kind has the mark in its certificate that the usual rule wants. */
 const DEVELOPER_ID = 'field.1.2.840.113635.100.6.1.13';
@@ -34,8 +36,10 @@ const answer = (file: string, args: string[]) => {
   if (
     mac.isWhole &&
     mac.signedAs &&
-    rule?.includes(`identifier "${mac.sealId}"`) &&
-    rule.includes('certificate leaf[subject.OU] = "8H6TTBD6T8"') &&
+    [mac.sealId, ...mac.alsoSealed].some((id) =>
+      rule?.includes(`identifier "${id}"`)
+    ) &&
+    rule?.includes('certificate leaf[subject.OU] = "8H6TTBD6T8"') &&
     (mac.signedAs === 'Developer ID' || !rule.includes(DEVELOPER_ID))
   )
     return '';
@@ -132,7 +136,12 @@ export function aDev(t: TestContext) {
   t.after(() =>
     Object.defineProperty(process, 'platform', { value: platform })
   );
-  Object.assign(mac, { isWhole: true, sealId: DEV.id, signedAs: null });
+  Object.assign(mac, {
+    isWhole: true,
+    sealId: DEV.id,
+    signedAs: null,
+    alsoSealed: [],
+  });
   mac.programs.length = 0;
   keychainUses.length = 0;
   return { appData, folder, paths };

@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { app } from 'electron';
+import { CHANNEL, type Channel } from '../../shared/news/entries.ts';
 import type { AppWindow } from '../app-window.ts';
 import { unsentTexts } from '../chat/account.ts';
 import { createEngineHost } from '../engine/host.ts';
@@ -9,6 +10,7 @@ import { personalVal } from './personal.ts';
 import { valActions } from './actions.ts';
 import { enrollment } from './enroll.ts';
 import { confirmVal } from './confirm.ts';
+import { inChat } from './in-chat.ts';
 import { startVal } from './start.ts';
 
 /** Chat, the library and Val follow the same account transitions. */
@@ -22,7 +24,8 @@ export function accountServices(
     changing?(): void;
     renewed?(): void;
     changed?(person: string | null | undefined): void;
-  }
+  },
+  channel: Channel = CHANNEL
 ) {
   const window = () => host()?.window ?? null;
   const baseOptions = personalOptions(plain, service, host);
@@ -97,7 +100,7 @@ export function accountServices(
   });
   return {
     val: [val.table, actions],
-    chat: { kept, val: actions.chat },
+    chat: { kept, ...inChat(actions.chat, channel) },
     kept,
     library,
   };

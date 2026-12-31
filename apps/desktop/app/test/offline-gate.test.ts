@@ -4,7 +4,7 @@ import { registerHooks } from 'node:module';
 import { type AddressInfo, connect, createServer, type Socket } from 'node:net';
 import test, { type TestContext } from 'node:test';
 import type { App, Session } from 'electron';
-import { OAUTH_START_URL } from '../src/main/config.ts';
+import { OAUTH_START_URL, UPDATE_FEED_URL } from '../src/main/config.ts';
 import { PAGES_SCHEME } from '../src/main/pages/files.ts';
 import { SCHEME } from '../src/main/this-mac/files.ts';
 import { activeStore } from './account-store.ts';
@@ -354,6 +354,7 @@ test('every session has the gate, also one that is made later', async (t) => {
 });
 
 test('the file of the updater is refused, like any other host', async (t) => {
+  if (!UPDATE_FEED_URL) return t.skip('This version has no public updates');
   const line = await aLine(t);
   const { session } = aSession(line.port);
   gate.set(true);

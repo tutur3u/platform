@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -145,8 +146,11 @@ test('the placeholder is the file that was read and measured', () => {
   });
 });
 
-test('the figure comes with the app, and it is the known one', async () => {
+test('the figure of the app is the known one, or there is none', async () => {
+  // The public source has no figure. A build puts it in, or shows the logo.
+  const path = new URL('../assets/mira-stage/cat.vrm', import.meta.url);
+  const value = existsSync(path) ? 'ready' : 'missing';
   const table = stageTable({ isOn: () => true });
   const answer = await table.run('miraStage.check', {}, () => true, page);
-  assert.deepEqual(answer, { ok: true, value: 'ready' });
+  assert.deepEqual(answer, { ok: true, value });
 });

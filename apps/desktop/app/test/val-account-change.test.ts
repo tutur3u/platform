@@ -110,7 +110,8 @@ test('Settings and Chat follow each change of the Val profile, from an unreadabl
     tell,
     () => ({ window: {} }) as never,
     true,
-    accountPages({ pages: () => pages, settings: () => settings, tell })
+    accountPages({ pages: () => pages, settings: () => settings, tell }),
+    'dev'
   );
   const route = new AbortController();
   const run = createOwnCalls(val, () => true);

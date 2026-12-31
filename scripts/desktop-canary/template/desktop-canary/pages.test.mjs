@@ -43,7 +43,7 @@ const listed = (...apps) =>
   `export const APP_PAGES: readonly { app: string }[] = ${JSON.stringify(apps.map((app) => ({ app })))};\n`;
 
 test('the pages of this source are the ones that may be in Canary', async () => {
-  assert.deepEqual(WAITING_PAGES, ['finance', 'track', 'inventory']);
+  assert.deepEqual(WAITING_PAGES, ['finance', 'inventory']);
   await assertPages(root);
   assert.deepEqual(
     APP_PAGES.map(({ app }) => app).sort(),

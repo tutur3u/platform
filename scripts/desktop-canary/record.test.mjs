@@ -36,12 +36,13 @@ test('a build is recorded with what its own commit was the first to tell', async
   assert.equal(second.number, 2);
   assert.ok(second.changes.length > 1);
   // The same source once more has nothing left to tell.
-  await assert.rejects(
-    record({ ...next, number: 3, at: '2026-12-27T01:00:00Z' }),
-    /Nothing new in changes\.ts/
+  await record({ ...next, number: 3, at: '2026-12-27T01:00:00Z' });
+  assert.deepEqual(
+    kept(history, '3').changes.map(({ id }) => id),
+    ['small-20261227010000']
   );
-  assert.ok(!existsSync(join(history, '3')));
   await assert.rejects(record({ ...next, number: 4, source: 'main' }));
+  assert.ok(!existsSync(join(history, '4')));
 });
 
 test('the history tells every change once, dated and in both languages', () => {

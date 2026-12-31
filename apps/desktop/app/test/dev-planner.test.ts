@@ -465,6 +465,11 @@ test('no other app ever turns to the key of Dev for its boards', async (t) => {
   const { appData, paths } = aDev(t);
   // Signed as a release, so the usual rules open. Only the Keychain is left.
   mac.signedAs = 'Developer ID';
+  // The rule of Canary names itself and its engine.
+  mac.alsoSealed = [
+    'com.tuturuuu.desktop.canary',
+    'com.tuturuuu.desktop.canary.engine',
+  ];
   const board = { id: uuid(1), fields: { title: 'x', content: textOf() } };
   for (const data of ['Canary', 'Nightly', 'Desktop']) {
     const folder = join(appData, `Tuturuuu ${data}`);
