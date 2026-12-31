@@ -41365,6 +41365,12 @@ abstract class AppLocalizations {
   /// **'Editor'**
   String get taskShareEditor;
 
+  /// No description provided for @taskShareGuest.
+  ///
+  /// In en, this message translates to:
+  /// **'Guest'**
+  String get taskShareGuest;
+
   /// No description provided for @taskShareRemove.
   ///
   /// In en, this message translates to:

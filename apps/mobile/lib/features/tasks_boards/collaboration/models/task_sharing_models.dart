@@ -58,8 +58,9 @@ class ShareGrant extends Equatable {
   final String? displayName;
   final String? handle;
 
-  /// The name web shows: display name, handle, then email.
-  String get label => displayName ?? handle ?? email ?? '';
+  /// The name web shows: display name, handle, then email. Null when the server
+  /// sends none of them, as it does to a guest for an invite without an account.
+  String? get label => displayName ?? handle ?? email;
 
   /// An email invite rather than a member account.
   bool get isEmailInvite => displayName == null && handle == null;

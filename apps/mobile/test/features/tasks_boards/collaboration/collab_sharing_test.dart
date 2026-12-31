@@ -103,6 +103,22 @@ void main() {
       await tester.drainShadToastTimers();
     });
 
+    testWidgets('a person without a name or address is a guest', (
+      tester,
+    ) async {
+      repository.shares = [
+        ShareGrant.fromBoardJson(const {
+          'id': 's1',
+          'permission': 'view',
+          'email': null,
+          'user': null,
+        }),
+      ];
+      await openTask(tester);
+
+      expect(find.text('Guest'), findsOneWidget);
+    });
+
     testWidgets('public access outside the internal workspace is explained', (
       tester,
     ) async {

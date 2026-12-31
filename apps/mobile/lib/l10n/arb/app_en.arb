@@ -11456,6 +11456,7 @@
   "taskSharePeopleWithAccess": "People with access",
   "taskShareViewer": "Viewer",
   "taskShareEditor": "Editor",
+  "taskShareGuest": "Guest",
   "taskShareRemove": "Remove",
   "taskShareCopyLink": "Copy link",
   "taskShareShareLink": "Share link",

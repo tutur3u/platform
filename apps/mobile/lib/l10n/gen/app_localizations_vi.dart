@@ -22475,6 +22475,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get taskShareEditor => 'Người chỉnh sửa';
 
   @override
+  String get taskShareGuest => 'Khách';
+
+  @override
   String get taskShareRemove => 'Xóa';
 
   @override

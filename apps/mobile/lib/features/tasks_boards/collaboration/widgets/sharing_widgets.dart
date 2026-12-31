@@ -198,7 +198,7 @@ class ShareGrantList extends StatelessWidget {
   Future<void> _choose(BuildContext context, ShareGrant share) async {
     final picked = await showAppSelectSheet<SharePermission>(
       context: context,
-      title: share.label,
+      title: share.label ?? context.l10n.taskShareGuest,
       value: share.permission,
       options: [
         AppSelectOption(value: SharePermission.view, label: viewLabel),
@@ -221,7 +221,7 @@ class ShareGrantList extends StatelessWidget {
               icon: share.isEmailInvite ? LucideIcons.mail : LucideIcons.user,
             ),
             title: Text(
-              share.label,
+              share.label ?? l10n.taskShareGuest,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),

@@ -9418,6 +9418,7 @@
   "taskSharePeopleWithAccess": "Người có quyền truy cập",
   "taskShareViewer": "Người xem",
   "taskShareEditor": "Người chỉnh sửa",
+  "taskShareGuest": "Khách",
   "taskShareRemove": "Xóa",
   "taskShareCopyLink": "Sao chép liên kết",
   "taskShareShareLink": "Chia sẻ liên kết",

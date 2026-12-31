@@ -22752,6 +22752,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get taskShareEditor => 'Editor';
 
   @override
+  String get taskShareGuest => 'Guest';
+
+  @override
   String get taskShareRemove => 'Remove';
 
   @override
