@@ -1446,6 +1446,39 @@
       }
     },
     {
+      "key": "VISION_BOARDS_SYNC",
+      "family": "runtime",
+      "kind": "release",
+      "scope": "global",
+      "description": "The desktop app may move vision boards into the personal workspace. While it is off, every route of the boards answers that it is not ready.",
+      "owner": "desktop",
+      "createdAt": "2026-12-31",
+      "apps": ["web"],
+      "appsComplete": true,
+      "sources": ["apps/web/src/lib/vision/http.ts"],
+      "defaults": {
+        "development": false,
+        "staging": false,
+        "production": false
+      },
+      "verifiedOnProdAt": null,
+      "legacy": false,
+      "rollout": {
+        "stage": "internal",
+        "owner": "desktop",
+        "removeBy": "2027-03-31"
+      },
+      "runtime": {
+        "type": "boolean",
+        "scopes": ["platform"],
+        "controllers": {
+          "platform": "platform-admin"
+        },
+        "envFallback": null,
+        "clientExposed": false
+      }
+    },
+    {
       "key": "email_blacklist_appeals",
       "family": "workspace-secret",
       "kind": "workspace-gate",

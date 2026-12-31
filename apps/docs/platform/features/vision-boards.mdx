@@ -42,10 +42,19 @@ would not be written the same way again is refused, and so is a photo with a pla
 camera data or anything else beside the picture. The photo IDs come from the board
 itself.
 
+## The switch
+
+All routes stay behind the runtime flag `VISION_BOARDS_SYNC`, which is off by default.
+While it is off, or its rules cannot be read, every route answers 503 `not_ready` and
+nothing is read or written. Boards that were moved before stay where they are. The
+flag has only the platform scope. Turn it on for named people first:
+`ttr flags set VISION_BOARDS_SYNC --mode rollout --percent 0` with an allow-list. The
+clean-up job does not ask the flag.
+
 ## The same request twice
 
-Every refusal has its code in `code`. An app that lost an answer sends the same request again and gets a success. Nothing
-is overwritten or brought back:
+Every refusal has its code in `code`. An app that lost an answer sends the same
+request again and gets a success. Nothing is overwritten or brought back:
 
 | Status | Code | Meaning |
 | --- | --- | --- |

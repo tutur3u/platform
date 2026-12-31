@@ -42,6 +42,8 @@ const mocks = vi.hoisted(() => ({
   upload: 'ok' as 'ok' | 'fails' | 'throws' | 'half',
   provider: 'supabase' as 'supabase' | 'r2' | 'broken',
   asked: [] as string[],
+  on: true,
+  switches: [] as unknown[],
 }));
 
 vi.mock('server-only', () => ({}));
@@ -77,6 +79,12 @@ vi.mock('@/lib/api-auth', () => ({
             await context.params
           )
         : NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  },
+}));
+vi.mock('@/lib/feature-flags/server', () => ({
+  isFeatureEnabled: async (key: string, context: { request?: Request }) => {
+    mocks.switches.push([key, context.request instanceof Request]);
+    return mocks.on;
   },
 }));
 vi.mock('@/lib/rate-limit', () => ({
@@ -225,6 +233,8 @@ beforeEach(() => {
     upload: 'ok',
     provider: 'supabase',
     asked: [],
+    on: true,
+    switches: [],
   });
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
@@ -263,6 +273,16 @@ describe('who may use the boards', () => {
       'unauthorized',
     ]);
     expect(mocks.calls).toEqual([]);
+  });
+
+  it('does nothing while the switch is off', async () => {
+    mocks.on = false;
+    for (const response of await Promise.all(all()))
+      expect(await said(response)).toEqual([503, 'not_ready']);
+    expect(mocks.switches).toEqual(Array(9).fill(['VISION_BOARDS_SYNC', true]));
+    expect(mocks.calls).toEqual([]);
+    expect(mocks.asked).toEqual([]);
+    expect(mocks.files.size).toBe(0);
   });
 
   it('refuses a session that lacks the second step, everywhere', async () => {

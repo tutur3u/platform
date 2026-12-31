@@ -11,6 +11,7 @@ import { checkRequiredAccountMfa } from '@tuturuuu/utils/required-mfa-request';
 import { isUuid } from '@tuturuuu/vision-core/board';
 import type { NextRequest, NextResponse } from 'next/server';
 import { type SessionAuthContext, withSessionAuth } from '@/lib/api-auth';
+import { isFeatureEnabled } from '@/lib/feature-flags/server';
 import { checkRateLimitRedis } from '@/lib/rate-limit';
 import { VisionError, visionRefusal } from './response';
 
@@ -47,6 +48,12 @@ function refuseOtherWebsites(request: NextRequest) {
     pathname: request.nextUrl.pathname,
   });
   if (!ok) throw new VisionError('cross_site');
+}
+
+/** Off until it was checked on the real website, and whenever nobody can say. */
+async function requireSwitch(request: NextRequest) {
+  if (!(await isFeatureEnabled('VISION_BOARDS_SYNC', { request })))
+    throw new VisionError('not_ready');
 }
 
 /**
@@ -105,6 +112,7 @@ export function visionRoute<Params extends { wsId: string }>(
           throw new VisionError('not_found');
         refuseOtherWebsites(request);
         await count(limit, `user:${auth.user.id}`);
+        await requireSwitch(request);
         await requireSecondStep(request, auth);
         const { wsId } = params;
         return await action({ request, params, wsId, actorId: auth.user.id });
