@@ -1582,6 +1582,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/partners/easy/parent/servers"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/people/changes"
     },
     {
