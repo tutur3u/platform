@@ -2,8 +2,8 @@ import 'server-only';
 
 import { withForwardedInternalApiAuth } from '@tuturuuu/internal-api/client';
 import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
-import { headers } from 'next/headers';
-import { notFound } from 'next/navigation';
+import { headers } from '@tuturuuu/start-bridge/next/headers';
+import { notFound } from '@tuturuuu/start-bridge/next/navigation';
 import { cache } from 'react';
 import { TTR_URL } from '@/constants/common';
 

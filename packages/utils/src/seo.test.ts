@@ -187,6 +187,8 @@ describe('app indexing boundaries', () => {
       apps: 'cloudflare/worker.ts',
       shortener: 'src/native/shortener-request.ts',
     };
+    // Private apps whose bridge config sets one fixed noindex policy.
+    const fixedNoindexApps = new Set(['docs-app', 'sheets', 'slides', 'wiki']);
     for (const app of Object.keys(APP_SEO_POLICY)) {
       const appDir = `apps/${appDirectories[app] ?? app}`;
       if (!existsSync(resolve(root, appDir, 'next.config.ts'))) {
@@ -198,9 +200,11 @@ describe('app indexing boundaries', () => {
           'utf8'
         );
         expect(start, app).toMatch(
-          nativePolicyFile
-            ? /'X-Robots-Tag'/u
-            : /\bappRobots\b|\bseo: 'noindex, nofollow, nosnippet'|'X-Robots-Tag'/u
+          fixedNoindexApps.has(app)
+            ? /\bseo: 'noindex, nofollow, nosnippet'/u
+            : nativePolicyFile
+              ? /'X-Robots-Tag'/u
+              : /\bappRobots\b|'X-Robots-Tag'/u
         );
       } else {
         // An app may build its config in sibling `next-config.*.ts` modules.

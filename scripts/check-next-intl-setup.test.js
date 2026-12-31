@@ -220,3 +220,35 @@ test('catches regressions in Next-free apps without next.config.ts', (t) => {
   );
   assert.ok(errors.some((error) => error.includes('import next/root-params')));
 });
+
+test('accepts the English-only Playground without locale routing', (t) => {
+  const rootDir = createProject(t);
+  const manifest = JSON.stringify({ dependencies: { 'next-intl': '1' } });
+  const request =
+    "getRequestConfig(async () => ({ locale: 'en', messages: {} }));\n";
+  for (const app of ['playground', 'web']) {
+    write(rootDir, `apps/${app}/package.json`, manifest);
+    write(rootDir, `apps/${app}/src/i18n/request.ts`, request);
+  }
+
+  assert.deepEqual(checkNextIntlSetup(rootDir).errors, [
+    'apps/web: missing src/i18n/routing.ts',
+  ]);
+
+  write(
+    rootDir,
+    'apps/playground/src/i18n/request.ts',
+    'getRequestConfig(async () => ({ messages: {} }));\n'
+  );
+  write(rootDir, 'apps/playground/src/i18n/routing.ts', 'routing');
+
+  assert.deepEqual(
+    checkNextIntlSetup(rootDir).errors.filter((error) =>
+      error.startsWith('apps/playground:')
+    ),
+    [
+      'apps/playground: English-only app must not define locale routing',
+      "apps/playground: English-only request config must return locale 'en' and messages",
+    ]
+  );
+});

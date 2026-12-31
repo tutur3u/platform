@@ -10,7 +10,10 @@ import { clearSupabaseAuthCookies } from '@tuturuuu/auth/app-session';
 import { withCanonicalLocaleCookie } from '@tuturuuu/auth/locale-cookie';
 import { permanentLocaleRedirect } from '@tuturuuu/satellite/locale-redirect';
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
-import { type NextRequest, NextResponse } from 'next/server';
+import {
+  type NextRequest,
+  NextResponse,
+} from '@tuturuuu/start-bridge/next/server';
 import createIntlMiddleware from 'next-intl/middleware';
 import { BASE_URL, TTR_URL } from './constants/common';
 import { routing, supportedLocales } from './i18n/routing';

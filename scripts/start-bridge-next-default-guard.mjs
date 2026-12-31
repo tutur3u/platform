@@ -84,7 +84,6 @@ export const DIRECT_NEXT_IMPORT_ALLOWLIST = [
   'track',
   'web',
   'whiteboards',
-  'wiki',
   'workspace',
 ];
 

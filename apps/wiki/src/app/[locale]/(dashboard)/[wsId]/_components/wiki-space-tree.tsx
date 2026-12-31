@@ -20,7 +20,7 @@ import {
   guardWikiNavigation,
 } from '@tuturuuu/ui/wiki/wiki-unsaved-guard';
 import { isWithinWikiPath } from '@tuturuuu/wiki-core/source';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useRouter } from '@/i18n/routing';
