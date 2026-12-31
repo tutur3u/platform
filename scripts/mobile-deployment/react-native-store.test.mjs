@@ -152,7 +152,6 @@ test('a TestFlight rerun continues with the build of the first attempt', async (
           },
         ],
       };
-    if (path.includes('betaTesters')) return { data: [{ id: 'tester' }] };
     if (path.includes('include=betaGroups'))
       return {
         data: { relationships: { betaGroups: { data: [{ id: groupId }] } } },
@@ -221,7 +220,6 @@ test('a delivery sends the checked file and stops for a newer Flutter build', as
     if (name === 'publishIos')
       assert.deepEqual(options.automatic, {
         groupId: '490a5c7f-33f7-43c7-b10c-de5c94689c0a',
-        testers: 2,
       });
     if (name.startsWith('publish')) assert.equal(options.number, '1000046');
     return value;
@@ -304,18 +302,16 @@ test('a group with the right name but another ID receives nothing', async (t) =>
           apple: async (path) => ({
             data: path.startsWith('/v1/builds?')
               ? []
-              : path.includes('/betaTesters?')
-                ? [{ id: '1' }, { id: '2' }]
-                : [
-                    {
-                      id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
-                      attributes: {
-                        name: 'Internal',
-                        isInternalGroup: true,
-                        hasAccessToAllBuilds: true,
-                      },
+              : [
+                  {
+                    id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+                    attributes: {
+                      name: 'Internal',
+                      isInternalGroup: true,
+                      hasAccessToAllBuilds: true,
                     },
-                  ],
+                  },
+                ],
           }),
         }),
       }
