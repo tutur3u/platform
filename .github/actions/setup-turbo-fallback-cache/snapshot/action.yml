@@ -1,5 +1,5 @@
 name: Share bounded Turbo task snapshots
-description: Read signed main entries and save successful tasks within their GitHub ref.
+description: Read signed main entries and stage successful tasks only on main.
 inputs:
   family:
     description: Type Check or unit test shard
@@ -33,17 +33,8 @@ runs:
       with:
         name: turbo-baseline-${{ inputs.family }}-${{ github.run_attempt }}
         path: .turbo/incoming
-    - name: Restore this pull request's additions
-      if: inputs.phase == 'restore' && startsWith(steps.plan.outputs.scope, 'pr-')
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      continue-on-error: true
-      with:
-        path: .turbo/snapshot-${{ steps.plan.outputs.scope }}
-        key: turbo-v3-${{ runner.os }}-${{ runner.arch }}-${{ inputs.family }}-${{ steps.plan.outputs.scope }}-${{ github.sha }}
-        restore-keys: |
-          turbo-v3-${{ runner.os }}-${{ runner.arch }}-${{ inputs.family }}-${{ steps.plan.outputs.scope }}-
     - id: snapshot
-      if: steps.plan.outputs.scope != ''
+      if: steps.plan.outputs.scope != '' && (inputs.phase == 'restore' || steps.plan.outputs.scope == 'main')
       shell: bash
       env:
         SNAPSHOT_PUBLIC_KEY: ${{ inputs.public-key }}
@@ -61,10 +52,3 @@ runs:
         retention-days: 1
         include-hidden-files: true
         if-no-files-found: error
-    - name: Save only this pull request's additions
-      if: inputs.phase == 'save' && startsWith(steps.plan.outputs.scope, 'pr-') && steps.snapshot.outputs.ready == 'true'
-      continue-on-error: true
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: .turbo/snapshot-${{ steps.plan.outputs.scope }}
-        key: turbo-v3-${{ runner.os }}-${{ runner.arch }}-${{ inputs.family }}-${{ steps.plan.outputs.scope }}-${{ github.sha }}

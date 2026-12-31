@@ -277,13 +277,18 @@ export function canQuickLogHabit(
   return !hasExtraRequired;
 }
 
-export function slugifyHabitFieldKey(value: string): string {
+/** `fallback` where no letter or digit of the name can be in a key. */
+export function slugifyHabitFieldKey(
+  value: string,
+  fallback = 'value'
+): string {
   const normalized = value
     .trim()
     .toLowerCase()
+    .replace(/đ/g, 'd')
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '');
-  return normalized.length === 0 ? 'value' : normalized;
+  return normalized.length === 0 ? fallback : normalized;
 }
 
 export function normalizeQuickAddValues(values: readonly number[]): number[] {

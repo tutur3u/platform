@@ -148,7 +148,7 @@ export function fakeSupabase(
       query.filters.push(['or', '', expression]);
       return builder;
     };
-    for (const op of ['order', 'limit']) builder[op] = () => builder;
+    for (const op of ['order', 'limit', 'range']) builder[op] = () => builder;
     return builder;
   };
 

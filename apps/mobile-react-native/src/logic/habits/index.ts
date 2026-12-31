@@ -3,6 +3,7 @@
 export * from './types';
 export * from './evaluation';
 export * from './streaks';
+export * from './today';
 export * from './validation';
 export * from './parsers';
 export * from './builders';

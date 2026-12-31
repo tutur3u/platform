@@ -27,9 +27,15 @@ vi.mock('@tuturuuu/satellite/workspace-invitation', () => ({
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => ({
-    from: () => ({
-      select: () => ({ eq: () => ({ order: mocks.connections }) }),
-    }),
+    from: (table: string) => {
+      const query = Object.assign(
+        Promise.resolve({ data: [{ id: 'my-account' }], error: null }),
+        { eq: () => query, order: mocks.connections, select: () => query }
+      );
+      if (table !== 'calendar_connections') return query;
+      return { select: () => ({ eq: () => ({ order: mocks.connections }) }) };
+    },
+    rpc: async () => ({ data: false, error: null }),
   }),
 }));
 vi.mock('@tuturuuu/utils/request-workspace', () => ({
@@ -71,6 +77,39 @@ it('hands over the shell while the profile is still pending', async () => {
     user: { id: 'actor' },
     calendarConnections: [{ id: 'connection' }],
   });
+});
+
+it('hands over no name, account or provider calendar of a colleague', async () => {
+  mocks.connections.mockResolvedValue({
+    data: [
+      { id: 'own', auth_token_id: 'my-account', calendar_name: 'Mine' },
+      {
+        id: 'theirs',
+        auth_token_id: 'their-account',
+        calendar_id: 'colleague@example.test',
+        calendar_name: 'Private name',
+      },
+    ],
+  });
+  const model = await load();
+  if (model.kind !== 'workspace') throw new Error('expected a workspace');
+  expect(model.calendarConnections).toMatchObject([
+    { id: 'own', calendar_name: 'Mine', owner: 'you' },
+    { id: 'theirs', name_hidden: true, owner: 'colleague' },
+  ]);
+  expect(JSON.stringify(model.calendarConnections)).not.toMatch(
+    /their-account|colleague@|Private name/
+  );
+});
+
+it('opens without connections when they cannot be read', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    mocks.connections.mockResolvedValue({ data: null, error: { code: '1' } });
+    await expect(load()).resolves.toMatchObject({ calendarConnections: [] });
+  } finally {
+    log.mockRestore();
+  }
 });
 
 it.each([

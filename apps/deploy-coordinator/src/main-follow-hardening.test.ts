@@ -234,6 +234,51 @@ describe('main-follow hardening regressions (live-advance queue clear, verifySto
     expect(reEnq.results[0].action).toBe('ignored_exhausted');
     expect(reEnq.changed).toBe(0);
 
+    // Neither a repeated completion nor a repeated delivery of the live SHA
+    // may lift that fence.
+    call(
+      {
+        op: 'notifyEnvEvent',
+        app: 'tasks',
+        kind: 'completed',
+        sha: L1,
+        outcome: 'succeeded',
+      },
+      now + 1
+    );
+    const fenced = call({ op: 'state' }, now + 1);
+    expect(
+      fenced.apps.find((a: AppQueueState) => a.app === 'tasks').exhaustedSha
+    ).toBe(X);
+    expect(fenced.hasDueWork).toBe(false);
+    for (const [sha, vsLive, action] of [
+      [L1, 'identical', 'ignored_older_or_equal_live'],
+      [X, 'ahead', 'ignored_exhausted'],
+    ] as const) {
+      const repeated = call(
+        {
+          op: 'enqueue',
+          sha,
+          items: [
+            {
+              app: 'tasks',
+              ancestry: {
+                vsLive,
+                vsInFlight: 'none',
+                vsQueued: 'none',
+                expectedLiveSha: L1,
+                expectedInFlightSha: null,
+                expectedQueuedSha: null,
+              },
+            },
+          ],
+        },
+        now + 1
+      );
+      expect(repeated.results[0].action).toBe(action);
+      expect(repeated.changed).toBe(0);
+    }
+
     const newer = call(
       {
         op: 'enqueue',

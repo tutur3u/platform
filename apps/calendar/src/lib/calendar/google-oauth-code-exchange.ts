@@ -48,7 +48,7 @@ export async function exchangeGoogleCalendarCode({
     // any failed exchange, including when we cannot tell if Google received it.
     response = await globalThis.fetch(tokenEndpoint, {
       method: 'POST',
-      redirect: 'error',
+      redirect: 'manual',
       signal: AbortSignal.timeout(10_000),
       headers: { Accept: 'application/json' },
       body: new URLSearchParams({

@@ -363,163 +363,6 @@ test('the baseline download verifies one bundle before writing it', async (t) =>
   assert.deepEqual(restore({ ...load, source: dir }), new Set([a]));
 });
 
-test('only a hosted main attempt can transfer a verified snapshot, with no retries', async (t) => {
-  const { transfer, encode } = require('./turbo-snapshot-transfer');
-  const { save, load, write } = fixture(t);
-  write(a);
-  save.code = codeDigest();
-  assert.ok(pack(save));
-  fs.writeFileSync(
-    path.join(save.target, 'snapshot.json'),
-    encode(save.target).body
-  );
-  const env = {
-    ...main,
-    RUNNER_TEMP: path.dirname(save.source),
-    GITHUB_RUN_NUMBER: '1000',
-    SNAPSHOT_FIRST_RUN: '951',
-    SNAPSHOT_START_UTC: new Date(Date.now() - 60000)
-      .toISOString()
-      .replace(/\.\d{3}Z$/, 'Z'),
-    GITHUB_WORKFLOW_REF:
-      repo.full_name + '/.github/workflows/type-check.yaml@refs/heads/main',
-    RUNNER_ENVIRONMENT: 'github-hosted',
-    GITHUB_RUN_ATTEMPT: '1',
-    SNAPSHOT_FAMILY: save.family,
-    SNAPSHOT_METHOD: 'PUT',
-    SNAPSHOT_PUBLIC_KEY: load.publicKey,
-    SNAPSHOT_TRANSFER: 'enabled',
-    SNAPSHOT_ACCESS_ID: 'fixture',
-    SNAPSHOT_ACCESS_SECRET: 'fixture',
-    SNAPSHOT_WORKER_TOKEN: 'fixture',
-  };
-  let calls = 0;
-  let payload;
-  const send = async (url, req) => {
-    calls++;
-    assert.match(
-      url,
-      /^https:\/\/cache\.tuturuuu\.com\/v8\/artifacts\/[a-f0-9]{64}$/
-    );
-    assert.equal(req.redirect, 'error');
-    assert.equal(req.headers.authorization, 'Bearer fixture');
-    assert.equal(req.headers['CF-Access-Client-Secret'], 'fixture');
-    if (req.method === 'PUT') {
-      payload = req;
-      return new Response(null, { status: 202 });
-    }
-    return new Response(payload.body, {
-      headers: {
-        'content-length': String(payload.body.length),
-        'content-type': 'application/octet-stream',
-        'x-artifact-tag': payload.headers['x-artifact-tag'],
-      },
-    });
-  };
-  for (const changes of [
-    pr,
-    { GITHUB_RUN_ATTEMPT: '2' },
-    { SNAPSHOT_TRANSFER: '' },
-    { SNAPSHOT_FIRST_RUN: '950' },
-    { SNAPSHOT_FIRST_RUN: '1001' },
-    { SNAPSHOT_START_UTC: '2000-01-01T00:00:00Z' },
-    { SNAPSHOT_START_UTC: '' },
-    { GITHUB_EVENT_NAME: 'workflow_dispatch' },
-    { RUNNER_ENVIRONMENT: 'self-hosted' },
-    { SNAPSHOT_ACCESS_SECRET: '' },
-    { GITHUB_WORKFLOW_REF: 'other' },
-    { SNAPSHOT_FAMILY: 'unit-tests-3' },
-    { GITHUB_TRIGGERING_ACTOR: 'dependabot[bot]' },
-  ]) {
-    assert.equal(
-      await transfer({ ...env, ...changes }, event, send, save.target),
-      false
-    );
-  }
-  assert.equal(calls, 0);
-  const clock = Date.now();
-  const mockClock = t.mock.method(Date, 'now', () => clock);
-  const copy = fs.copyFileSync;
-  const pause = t.mock.method(fs, 'copyFileSync', (...args) => {
-    mockClock.mock.mockImplementation(() => clock + 86400000);
-    return copy(...args);
-  });
-  assert.equal(await transfer(env, event, send, save.target), false);
-  assert.equal(calls, 0);
-  pause.mock.restore();
-  mockClock.mock.restore();
-  const outgoing = path.join(save.target, 'snapshot.json');
-  const original = fs.readFileSync(outgoing);
-  const altered = JSON.parse(original);
-  altered.index.signature += ' ';
-  fs.writeFileSync(outgoing, JSON.stringify(altered));
-  await assert.rejects(
-    transfer(env, event, send, save.target),
-    /Invalid snapshot signature/
-  );
-  assert.equal(calls, 0);
-  fs.writeFileSync(
-    outgoing,
-    JSON.stringify({ ...JSON.parse(original), extra: 'ignored' })
-  );
-  assert.ok(await transfer(env, event, send, save.target));
-  assert.deepEqual(payload.body, original);
-  const get = { ...env, SNAPSHOT_METHOD: 'GET' };
-  assert.ok(await transfer(get, event, send, load.target));
-  assert.equal(calls, 2);
-  const entry = path.join(load.target, a + '.tar.zst');
-  const bytes = fs.readFileSync(entry);
-  const changed = JSON.parse(payload.body);
-  changed.files[0][1] = 'YWJj';
-  payload.body = Buffer.from(JSON.stringify(changed));
-  await assert.rejects(
-    transfer(get, event, send, load.target),
-    /Invalid snapshot entry/
-  );
-  assert.deepEqual(fs.readFileSync(entry), bytes);
-  assert.equal(calls, 3);
-  assert.equal(
-    await transfer(
-      get,
-      event,
-      async () => {
-        calls++;
-        return new Response(null, { status: 403 });
-      },
-      load.target
-    ),
-    false
-  );
-  assert.equal(calls, 4);
-  const missing = path.join(path.dirname(save.source), 'missing');
-  assert.equal(
-    await transfer(
-      get,
-      event,
-      async () => new Response(null, { status: 503 }),
-      missing
-    ),
-    false
-  );
-  await assert.rejects(
-    transfer(
-      get,
-      event,
-      async () => {
-        throw new Error('unreachable');
-      },
-      missing
-    ),
-    /unreachable/
-  );
-  payload.headers['x-artifact-tag'] = 'wrong';
-  await assert.rejects(
-    transfer(get, event, send, missing),
-    /Invalid snapshot signature/
-  );
-  assert.equal(fs.existsSync(missing), false);
-});
-
 test('repacking after 71 hours cannot renew an inherited task', (t) => {
   const { write, save, load } = fixture(t);
   const hour = 3600000;
@@ -656,13 +499,13 @@ test('task jobs cannot read unrelated artifacts or retain checkout credentials',
     const fetchJob = jobs['fetch-snapshots'];
     assert.equal(fetchJob.permissions.actions, 'read');
     assert.equal(fetchJob.steps[0].with.ref, 'refs/heads/main');
-    // Type Check has its own switch, so that neither turns on the other.
-    assert.match(
-      fetchJob.if,
-      file === 'type-check.yaml'
-        ? /vars\.TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY != ''/
-        : /vars\.TURBO_SNAPSHOT_PUBLIC_KEY != ''/
-    );
+    // Each has its own switch, so that none turns on another.
+    const switches = {
+      'type-check.yaml': 'TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY',
+      'turbo-unit-tests.yaml': 'TURBO_UNIT_TEST_PUBLIC_KEY',
+    };
+    const name = switches[file] ?? 'TURBO_SNAPSHOT_PUBLIC_KEY';
+    assert.ok(fetchJob.if.includes(`vars.${name} != ''`));
   }
 });
 

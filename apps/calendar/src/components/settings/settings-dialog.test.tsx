@@ -11,9 +11,8 @@ import type { WorkspaceUser } from '@tuturuuu/types/primitives/WorkspaceUser';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const { getWorkspaceMock, listCalendarConnectionsMock } = vi.hoisted(() => ({
+const { getWorkspaceMock } = vi.hoisted(() => ({
   getWorkspaceMock: vi.fn(),
-  listCalendarConnectionsMock: vi.fn(),
 }));
 
 vi.mock('@tuturuuu/satellite/workspace-settings', () => ({
@@ -34,8 +33,9 @@ vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) => key,
 }));
 
-vi.mock('@tuturuuu/internal-api/calendar', () => ({
-  listCalendarConnections: listCalendarConnectionsMock,
+vi.mock('@tuturuuu/internal-api/calendar', async (load) => ({
+  ...(await load<typeof import('@tuturuuu/internal-api/calendar')>()),
+  listWorkspaceCalendars: async () => ({ calendars: [] }),
 }));
 
 vi.mock('@tuturuuu/internal-api/workspaces', () => ({
@@ -45,14 +45,30 @@ vi.mock('@tuturuuu/internal-api/workspaces', () => ({
 vi.mock(
   '@tuturuuu/ui/calendar-app/components/calendar-connections-unified',
   () => ({
-    default: ({ wsId, variant }: { wsId: string; variant?: string }) => (
-      <div
-        data-testid="calendar-connections-manager"
-        data-variant={variant ?? 'compact'}
-      >
-        {wsId}
-      </div>
-    ),
+    default: function Manager({
+      wsId,
+      variant,
+    }: {
+      wsId: string;
+      variant?: string;
+    }) {
+      const { updateCalendarConnection } = useCalendarSync();
+      return (
+        <div
+          data-testid="calendar-connections-manager"
+          data-variant={variant ?? 'compact'}
+        >
+          <span>{wsId}</span>
+          <Connections label="settings" />
+          <button
+            onClick={() => updateCalendarConnection('connection-2', true)}
+            type="button"
+          >
+            switch on
+          </button>
+        </div>
+      );
+    },
   })
 );
 
@@ -112,31 +128,41 @@ vi.mock('@tuturuuu/ui/custom/settings-item-tab', () => ({
   ),
 }));
 
-vi.mock('@tuturuuu/ui/hooks/use-calendar-sync', () => ({
-  CalendarSyncProvider: ({
-    children,
-    initialCalendarConnections,
-    wsId,
-  }: {
-    children: ReactNode;
-    initialCalendarConnections: unknown[];
-    wsId: string;
-  }) => (
-    <div
-      data-testid="sync-provider"
-      data-workspace={wsId}
-      data-connection-count={initialCalendarConnections.length}
-    >
-      {children}
-    </div>
-  ),
-}));
-
 vi.mock('@tuturuuu/ui/hooks/use-user-config', () => ({
   useUserBooleanConfig: () => ({ value: true }),
 }));
 
+import {
+  type CalendarConnection,
+  CalendarSyncProvider,
+  useCalendarSync,
+} from '@tuturuuu/ui/hooks/use-calendar-sync';
 import { SettingsDialog } from './settings-dialog';
+
+const connections: CalendarConnection[] = [
+  ['connection-1', 'Family', true] as const,
+  ['connection-2', 'Work', false] as const,
+].map(([id, calendar_name, is_enabled]) => ({
+  id,
+  ws_id: 'workspace-1',
+  calendar_id: `${calendar_name}@example.com`,
+  calendar_name,
+  color: null,
+  is_enabled,
+}));
+
+/** The calendars that are on, as this part of the page knows them. */
+function Connections({ label }: { label: string }) {
+  const { calendarConnections } = useCalendarSync();
+  return (
+    <output aria-label={label}>
+      {calendarConnections
+        .filter((connection) => connection.is_enabled)
+        .map((connection) => connection.calendar_name)
+        .join(', ')}
+    </output>
+  );
+}
 
 afterEach(() => {
   cleanup();
@@ -154,17 +180,23 @@ function renderSettingsDialog(wsId = 'workspace-1') {
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <SettingsDialog
-        centralUrl="https://tuturuuu.com"
-        wsId={wsId}
-        user={
-          {
-            display_name: 'Ada',
-            email: 'ada@example.com',
-            id: 'user-1',
-          } as WorkspaceUser
-        }
-      />
+      <CalendarSyncProvider
+        initialCalendarConnections={connections}
+        wsId="workspace-1"
+      >
+        <Connections label="sidebar" />
+        <SettingsDialog
+          centralUrl="https://tuturuuu.com"
+          wsId={wsId}
+          user={
+            {
+              display_name: 'Ada',
+              email: 'ada@example.com',
+              id: 'user-1',
+            } as WorkspaceUser
+          }
+        />
+      </CalendarSyncProvider>
     </QueryClientProvider>
   );
 }
@@ -172,7 +204,6 @@ function renderSettingsDialog(wsId = 'workspace-1') {
 describe('Calendar settings dialog', () => {
   it('includes the shared account tabs', () => {
     getWorkspaceMock.mockResolvedValue({ id: 'workspace-1' });
-    listCalendarConnectionsMock.mockResolvedValue([]);
 
     renderSettingsDialog();
 
@@ -185,7 +216,6 @@ describe('Calendar settings dialog', () => {
 
   it('shows lunar settings and the integrations tab', () => {
     getWorkspaceMock.mockResolvedValue({ id: 'workspace-1' });
-    listCalendarConnectionsMock.mockResolvedValue([]);
 
     renderSettingsDialog();
 
@@ -200,9 +230,6 @@ describe('Calendar settings dialog', () => {
 
   it('shows the calendar integrations tab and mounts the connections manager', async () => {
     getWorkspaceMock.mockResolvedValue({ id: 'workspace-1' });
-    listCalendarConnectionsMock.mockResolvedValue([
-      { calendar_id: 'primary', id: 'connection-1' },
-    ]);
 
     renderSettingsDialog();
 
@@ -213,12 +240,25 @@ describe('Calendar settings dialog', () => {
     );
 
     const manager = await screen.findByTestId('calendar-connections-manager');
-    expect(manager.textContent).toBe('workspace-1');
+    expect(manager.textContent).toContain('workspace-1');
     expect(manager.getAttribute('data-variant')).toBe('settings');
-    await waitFor(() =>
-      expect(listCalendarConnectionsMock).toHaveBeenCalledWith('workspace-1')
-    );
   });
+
+  it('shows the same calendars as the sidebar, also after a change', async () => {
+    getWorkspaceMock.mockResolvedValue({ id: 'workspace-1' });
+    renderSettingsDialog();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'settings.calendar.integrations' })
+    );
+    const settings = await screen.findByLabelText('settings');
+    const sidebar = screen.getByLabelText('sidebar');
+    expect(settings.textContent).toBe('Family');
+    expect(sidebar.textContent).toBe('Family');
+    fireEvent.click(screen.getByRole('button', { name: 'switch on' }));
+    expect(settings.textContent).toBe('Family, Work');
+    expect(sidebar.textContent).toBe('Family, Work');
+  });
+
   it('waits for the personal alias resolution before mounting UUID-only calendar consumers', async () => {
     let resolveWorkspace!: (value: { id: string }) => void;
     getWorkspaceMock.mockReturnValue(
@@ -226,25 +266,14 @@ describe('Calendar settings dialog', () => {
         resolveWorkspace = resolve;
       })
     );
-    listCalendarConnectionsMock.mockResolvedValue([]);
     renderSettingsDialog('personal');
     fireEvent.click(
       screen.getByRole('button', { name: 'settings.calendar.integrations' })
     );
     expect(screen.queryByTestId('calendar-connections-manager')).toBeNull();
-    expect(listCalendarConnectionsMock).not.toHaveBeenCalled();
     resolveWorkspace({ id: 'resolved-personal-workspace' });
     const manager = await screen.findByTestId('calendar-connections-manager');
-    expect(manager.textContent).toBe('resolved-personal-workspace');
-    expect(
-      screen.getByTestId('sync-provider').getAttribute('data-workspace')
-    ).toBe('resolved-personal-workspace');
-    await waitFor(() =>
-      expect(listCalendarConnectionsMock).toHaveBeenCalledWith(
-        'resolved-personal-workspace'
-      )
-    );
-    expect(listCalendarConnectionsMock).not.toHaveBeenCalledWith('personal');
+    expect(manager.textContent).toContain('resolved-personal-workspace');
   });
 
   it('does not issue calendar requests when workspace resolution fails', async () => {
@@ -256,7 +285,6 @@ describe('Calendar settings dialog', () => {
     await waitFor(() =>
       expect(getWorkspaceMock).toHaveBeenCalledWith('personal')
     );
-    expect(screen.queryByTestId('sync-provider')).toBeNull();
-    expect(listCalendarConnectionsMock).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('calendar-connections-manager')).toBeNull();
   });
 });

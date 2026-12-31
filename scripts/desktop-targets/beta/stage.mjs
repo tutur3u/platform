@@ -1,0 +1,264 @@
+import { computerText } from './computer-text.mjs';
+import { plannerText } from './planner-text.mjs';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { changeOnce } from '../../desktop-stable/make.mjs';
+
+const [input, target, digest, version, commit, ...extra] =
+  process.argv.slice(2);
+assert.equal(extra.length, 0);
+assert.ok(['linux', 'win32'].includes(target));
+assert.match(commit, /^[0-9a-f]{40}$/u);
+const root = resolve(input);
+const windows = target === 'win32';
+const included = digest !== 'none';
+const read = (file) => readFileSync(join(root, file), 'utf8');
+const write = (file, source) => writeFileSync(join(root, file), source);
+const template = (name) => readFileSync(new URL(name, import.meta.url), 'utf8');
+function edit(file, ...pairs) {
+  let source = read(file);
+  for (const pair of pairs) source = changeOnce(source, pair, file);
+  write(file, source);
+}
+const sha = (file) =>
+  createHash('sha256')
+    .update(readFileSync(join(root, file)))
+    .digest('hex');
+assert.ok(!existsSync(join(root, '../../../.git')));
+const app = JSON.parse(read('package.json'));
+assert.equal(app.productName, 'Tuturuuu');
+assert.equal(app.version, '1.1.0');
+assert.ok(
+  read('src/main/config.ts').includes(
+    "PROTOCOL_SCHEME = 'com.tuturuuu.desktop'"
+  )
+);
+assert.ok(read('src/main/key-window/key-apps.ts').includes('AI_KEYS_HERE'));
+const program = windows ? 'engine/lumen.exe' : 'engine/lumen';
+if (included) {
+  assert.match(version, /^\d+\.\d+\.\d+$/u);
+  assert.equal(sha(program), digest);
+} else {
+  assert.equal(version, 'none');
+  for (const name of ['engine/lumen', 'engine/lumen.exe'])
+    assert.ok(!existsSync(join(root, name)));
+}
+const build = 'src/shared/build.ts';
+const metadata = read(build);
+assert.ok(metadata.includes(commit));
+if (included)
+  edit(
+    'engine/guardian.cjs',
+    ["service.once('exit', () => {", "service.once('exit', (code) => {"],
+    [
+      'process.exit(closing ? 0 : 1);',
+      'process.exit(closing ? 0 : code === 74 ? 74 : 1);',
+    ]
+  );
+if (included && windows)
+  edit('engine/guardian.cjs', [
+    "const errors = openSync(log, 'w', 0o600);",
+    `if (Object.keys(env).some(name => /^BUN_/iu.test(name))) throw new Error('Unexpected Bun variable');
+const errors = openSync(log, 'w', 0o600);`,
+  ]);
+write(
+  'src/main/beta-start.ts',
+  template('beta-start.ts.txt')
+    .replace('__TARGET__', target)
+    .replace('__ENGINE__', digest)
+    .replace('__GUARDIAN__', sha('engine/guardian.cjs'))
+);
+write('src/main/runtime-env.ts', template('runtime-env.ts.txt'));
+// Only the Windows and Linux Beta stages run here. Let the system draw
+// the caption buttons and expose the application menu above the content.
+const curtain = 'src/main/lock/curtain.ts';
+const lines = read(curtain).split('\n');
+const hidden = "      titleBarStyle: 'hidden',";
+assert.equal(lines.filter((line) => line === hidden).length, 1);
+lines[lines.indexOf(hidden)] = "      titleBarStyle: 'default',";
+write(curtain, lines.join('\n'));
+const main = 'src/main/main.ts';
+const before = read(main);
+const oldGate = before.slice(
+  before.indexOf('const refused = async'),
+  before.indexOf('/** The links of our own pages')
+);
+assert.ok(oldGate.includes('refusal({'));
+edit(
+  main,
+  [
+    "import { type Refusal, refusal } from './this-mac/gate.ts';",
+    "import { betaRefusal, engineRefusal, allowStart } from './beta-start.ts';",
+  ],
+  [
+    '  if (app.isPackaged) app.setAsDefaultProtocolClient(PROTOCOL_SCHEME);',
+    '',
+  ],
+  [
+    'function start(): void {',
+    'function start(): void {\n  app.setAsDefaultProtocolClient(PROTOCOL_SCHEME);',
+  ],
+  [oldGate, 'const refused = betaRefusal;\n\n'],
+  [
+    "    process.platform === 'darwin',\n    lumenFolder()",
+    '    true,\n    lumenFolder()',
+  ],
+  [
+    '// The planner is only for the Mac so far.',
+    '// Both desktop targets include the planner.',
+  ],
+  [
+    'async function begin() {',
+    `async function begin() {
+  if (!(await allowStart(isPlain))) {
+    app.exit(1);
+    return;
+  }`,
+  ]
+);
+assert.equal(
+  read(main).split('prepareLumen(() => appWindow, refused)').length,
+  3
+);
+write(
+  main,
+  read(main).replaceAll(
+    'prepareLumen(() => appWindow, refused)',
+    included
+      ? 'prepareLumen(() => appWindow, engineRefusal)'
+      : '(null as LumenService | null)'
+  )
+);
+write(
+  'src/main/system-folders.ts',
+  template('system-folders.ts.txt').replace(
+    '__SESSION__',
+    windows ? sha('windows-session.exe') : 'unavailable'
+  )
+);
+if (windows) {
+  write('src/main/windows-storage.ts', template('windows-storage.ts.txt'));
+  write(
+    main,
+    "import { secureStorage } from './windows-storage.ts';\n" + read(main)
+  );
+  edit(main, [
+    '  if (!(await mayStart(',
+    '  if (!(await secureStorage())) { app.exit(1); return; }\n  if (!(await mayStart(',
+  ]);
+  edit('src/main/config.ts', [
+    "export const SESSION_PARTITION = 'persist:tuturuuu-desktop';",
+    "export { sessionPartition } from './windows-storage.ts';",
+  ]);
+  for (const name of [
+    'account-person',
+    'chat/account',
+    'home/start',
+    'libraries/start',
+    'main',
+    'notices/start',
+    'notifications/start',
+    'profile/website',
+    'settings/profile',
+    'sign-in-cookie',
+    'web-page',
+  ]) {
+    const file = 'src/main/' + name + '.ts';
+    const use =
+      name === 'web-page'
+        ? 'partition: SESSION_PARTITION,'
+        : 'session.fromPartition(SESSION_PARTITION)';
+    edit(
+      file,
+      [use, use.replace('SESSION_PARTITION', 'sessionPartition()')],
+      ['SESSION_PARTITION', 'sessionPartition']
+    );
+  }
+  // Windows does not support opening a directory for fsync. Flush the
+  // actual file with a writable handle before the atomic rename.
+  edit('src/main/this-mac/disk.ts', [
+    "function flush(path: string): void {\n  const file = openSync(path, 'r');",
+    "function flush(path: string): void {\n  if (statSync(path).isDirectory()) return;\n  const file = openSync(path, 'r+');",
+  ]);
+}
+write(main, "import './runtime-env.ts';\n" + read(main));
+edit('src/main/lumen-start.ts', ['keychain: isPackaged,', 'keychain: false,']);
+edit('src/main/updates/start.ts', [
+  'export function startUpdates(host: Host): Updates {',
+  "export function startUpdates(host: Host): Updates | null {\n  if (process.platform !== 'darwin') return null;",
+]);
+const ui = 'pages/src/ui/app/';
+edit(
+  ui + 'texts/frame.ts',
+  [
+    'This version can’t be updated from this page.',
+    'Get new versions at tuturuuu.com/download.',
+  ],
+  [
+    'Không thể cập nhật phiên bản này từ trang này.',
+    'Tải phiên bản mới tại tuturuuu.com/download.',
+  ],
+  ["'appAbout.stable': 'Stable'", "'appAbout.stable': 'Beta'"],
+  ["'appAbout.stable': 'Chính thức'", "'appAbout.stable': 'Beta'"]
+);
+edit(ui + 'settings/updates.tsx', [
+  '<Channels channels={channels} {...part} />',
+  '',
+]);
+if (!included) {
+  write(
+    ui + 'without-lumen.tsx',
+    `import { useI18n } from '../i18n';
+export default function WithoutLumen() {
+  const { language } = useI18n();
+  return <p role="status" className="p-4">{language === 'vi'
+    ? 'Phiên bản này chưa có Lumen.'
+    : "Lumen isn't included in this version yet."}</p>;
+}
+`
+  );
+  edit(ui + 'pages.ts', [
+    `page: () => import('../routes/chat').then((it) => it.ChatPage),
+    column: () => import('../routes/chat').then((it) => it.ChatColumn),`,
+    "page: () => import('./without-lumen').then((it) => it.default),",
+  ]);
+  edit(
+    ui + 'settings/list.ts',
+    ...[
+      'models',
+      'activity-settings',
+      'memory-settings',
+      'projects',
+      'datasets',
+      'data',
+      'history',
+      'profile',
+    ].map((name) => [
+      "page: () => import('./" + name + "'),",
+      "page: () => import('../without-lumen'),",
+    ])
+  );
+}
+const messages = 'src/main/this-mac/message-text.ts';
+write(messages, plannerText(read(messages), windows ? 'Windows' : 'Linux'));
+const changes = 'src/shared/news/changes.ts';
+write(
+  changes,
+  read(changes)
+    .replaceAll('this Mac', 'this computer')
+    .replaceAll('máy Mac này', 'máy tính này')
+);
+if (included) {
+  assert.equal(version, '0.7.3');
+  write(
+    'src/main/lumen/desktop-service.ts',
+    template('desktop-service.ts.txt')
+  );
+  const { adaptService, cleanWindowsEnvironment } =
+    await import('./service.mjs');
+  adaptService(edit);
+  if (windows) cleanWindowsEnvironment(edit);
+}
+computerText(root, windows ? 'Windows' : 'Linux', { read, write, edit });

@@ -184,7 +184,7 @@ export async function readAttendeeSnapshot(
       method: 'GET',
       headers: { Authorization: `Bearer ${source.accessToken}` },
       cache: 'no-store',
-      redirect: 'error',
+      redirect: 'manual',
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) throw new AttendeeSnapshotError(503);

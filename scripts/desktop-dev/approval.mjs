@@ -26,6 +26,7 @@ import {
  * run of them may still sign until GitHub lists every one of these as finished.
  */
 export const SIGNERS = {
+  'desktop-intel-beta.yaml': [/^Sign and notarize Intel Beta$/u],
   'desktop-stable-one-off.yaml': [/^Sign and notarize\b/u],
   'desktop-nightly-release.yaml': [
     /^Sign and notarize the Mac app$/u,
@@ -137,7 +138,7 @@ export async function assertFirstUse(request, env, read) {
 }
 
 /** No other run is signing, and none that is open can still come to it. */
-export async function assertAlone(read) {
+export async function assertAlone(read, intelRunId = null) {
   for (const [workflow, signers] of Object.entries(SIGNERS)) {
     const open = new Map();
     for (const status of OPEN) {
@@ -151,6 +152,13 @@ export async function assertAlone(read) {
       for (const run of runs) open.set(run.id, run);
     }
     for (const { id, event } of open.values()) {
+      if (
+        workflow === 'desktop-intel-beta.yaml' &&
+        id === intelRunId &&
+        Number.isSafeInteger(id) &&
+        id > 0
+      )
+        continue;
       // The checks of a pull request get no certificate.
       if (event === 'pull_request') continue;
       const { jobs, total_count: total } = await read(

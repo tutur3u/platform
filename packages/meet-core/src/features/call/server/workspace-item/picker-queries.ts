@@ -1,6 +1,7 @@
 import 'server-only';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { deduplicateCalendarEvents } from '@tuturuuu/utils/calendar-event-deduplication';
+import { readShownEvents } from '@tuturuuu/utils/calendar-shown-events';
 import type {
   WikiSpaceRole,
   WikiSpaceVisibility,
@@ -149,21 +150,31 @@ export async function listCalendarEvents(
   input: PageInput & { from: string; to: string }
 ): Promise<{ rows: PickerRow[]; more: boolean }> {
   const db = await admin();
-  let query = db
-    .from('workspace_calendar_events')
-    .select(
-      'id, title, start_at, end_at, description, location, provider, external_calendar_id, external_event_id, google_calendar_id, google_event_id'
-    )
-    .eq('ws_id', input.wsId)
-    .eq('is_encrypted', false)
-    .lt('start_at', input.to)
-    .gt('end_at', input.from);
-  if (input.pattern) query = query.ilike('title', input.pattern);
   const first = Math.max(0, input.offset - EVENT_LOOK_BACK);
-  const { data, error } = await query
-    .order('start_at', { ascending: true })
-    .order('id', { ascending: true })
-    .range(first, input.offset + input.limit);
+  const { data, error } = await readShownEvents(
+    () => db,
+    {
+      limit: input.offset - first + input.limit + 1,
+      offset: first,
+      wsId: input.wsId,
+    },
+    (from, to) => {
+      let query = db
+        .from('workspace_calendar_events')
+        .select(
+          'id, title, start_at, end_at, description, location, provider, external_calendar_id, external_event_id, google_calendar_id, google_event_id, scheduling_metadata'
+        )
+        .eq('ws_id', input.wsId)
+        .eq('is_encrypted', false)
+        .lt('start_at', input.to)
+        .gt('end_at', input.from);
+      if (input.pattern) query = query.ilike('title', input.pattern);
+      return query
+        .order('start_at', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, to);
+    }
+  );
   if (error) fail(error);
   const stored = data ?? [];
   const end = input.offset - first + input.limit;

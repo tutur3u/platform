@@ -37,6 +37,7 @@ are placed on the Cloudflare Worker.
 | --- | --- | --- |
 | `ASSETS` | Asset binding | Serves static assets emitted into `dist/client`. |
 | `TUTURUUU_NOINDEX` | Environment variable (var) | Optional. Set to `"1"` on staging and preview deployments to prevent indexing. |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Environment variables (vars) | Production only, both public. The server part reads them to renew a session on `/api` requests. The production profile takes them from the build and refuses to build without them. |
 | `INTERNAL_WEB_API_ORIGIN` | Environment variable (var) | Optional. Origin for central internal API forwarding (defaults to `https://tuturuuu.com`). |
 
 ## Static asset caching

@@ -12,6 +12,7 @@ import {
   MeetingResponseError,
   respondToProviderMeeting,
 } from '@/lib/calendar/meeting-provider-response';
+import { readShownEvent } from '@/lib/calendar/shown-event';
 import { resolveCalendarSourceForEvent } from '@/lib/calendar/source-resolver';
 import { authorizeCalendarEventManagement } from '@/lib/calendar-event-permission';
 
@@ -48,24 +49,18 @@ export async function POST(
   }
   const { sbAdmin, wsId, userId } = access;
   try {
+    const event = await readShownEvent(sbAdmin, { eventId, wsId });
+    if (!event)
+      return NextResponse.json(
+        { error: 'Event not found' },
+        { status: 404, headers }
+      );
     const retained = await getCalendarRetainedGeneration(
       request,
       rawWsId,
       eventId
     );
     if (retained?.pending) return unsupportedProviderSaga();
-    const { data: event, error } = await sbAdmin
-      .from('workspace_calendar_events')
-      .select('*')
-      .eq('id', eventId)
-      .eq('ws_id', wsId)
-      .maybeSingle();
-    if (error) throw error;
-    if (!event)
-      return NextResponse.json(
-        { error: 'Event not found' },
-        { status: 404, headers }
-      );
     if (
       event.provider === 'google' &&
       (googleColorOperationModeEnabled() || retained)

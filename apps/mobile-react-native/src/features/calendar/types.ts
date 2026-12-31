@@ -29,6 +29,8 @@ export interface CalendarEventItem {
   description?: string | null;
   recurrenceSummary?: string | null;
   notice?: string | null;
+  /** The connected calendar it comes from, such as Google Calendar. */
+  sourceLabel?: string | null;
   guests?: readonly CalendarGuest[];
 }
 

@@ -505,6 +505,7 @@
     "remove_account_title": "Remove Account?",
     "search_accounts": "Search accounts...",
     "select": "Select",
+    "session_end_unconfirmed": "Signed out here, but we could not confirm that the old session has ended. Sign in to that account and check Active Sessions in Settings.",
     "session_expired": "Account Session Expired",
     "session_expired_description": "This account has been removed. Please add it again to continue using it.",
     "switch": "Switch",
@@ -12286,6 +12287,20 @@
     "value": "Value",
     "verified": "Mobile deployment readiness refreshed.",
     "verify": "Verify"
+  },
+  "mobile-provider-login": {
+    "cancel": "Cancel",
+    "confirm": "Turn on",
+    "confirm_description": "People with the new phone app can then sign in with Google or Apple. You can turn it off again at any time.",
+    "confirm_title": "Turn on Google and Apple sign-in?",
+    "description": "Turning it off stops new sign-ins. People who are already signed in stay signed in.",
+    "label": "Google and Apple sign-in in the phone app",
+    "loading": "Loading the setting",
+    "off": "Off, checked {time}",
+    "on": "On, checked {time}",
+    "read_error": "The setting couldn’t be read.",
+    "retry": "Try again",
+    "save_error": "The change couldn’t be confirmed. Check the setting before you try again."
   },
   "mobile-version-settings": {
     "android": {

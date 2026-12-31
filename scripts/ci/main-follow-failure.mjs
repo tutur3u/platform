@@ -42,33 +42,61 @@ export function checkFailureWindow(rows, now = Date.now()) {
   );
 }
 
+// An app is tried once more after a failure that wrote nothing. The second one
+// in a row pauses it until a release started by hand succeeds.
+export const PAUSE_AFTER_FAILURES = 2;
+
 export function retryAllowed(row, sha, git) {
   if (!isolated(row)) return true;
   const failed = row.preWriteFailure;
   return (
-    failed.count <= 2 &&
+    failed.count < PAUSE_AFTER_FAILURES &&
     sha !== failed.sha &&
     git(['merge-base', failed.sha, sha]).trim() === failed.sha
   );
 }
 
+// Confirms that this driver's own publisher failed and is settled. Returns
+// 'started' if the publisher may have changed what is served: the coordinator
+// recorded no success, which does not prove the live version. Otherwise nothing
+// was written, and the app is 'paused' now or 'retried' once with a newer commit.
+// Anything the coordinator can't confirm throws and stops every release.
 export function verifyPublisherFailure(rows, env) {
   checkFailureWindow(rows);
   const matches = rows.filter((row) => row.app === env.MAIN_FOLLOW_SELECTED);
   assert.equal(matches.length, 1);
   const [row] = matches;
   assert.ok(
-    isolated(row) &&
-      row.inFlight === null &&
-      row.queued === null &&
+    row.inFlight === null &&
       row.blockedByEnv === false &&
       row.held === false &&
-      row.liveDiverged === false &&
+      row.liveDiverged === false,
+    'Publisher failure is not settled'
+  );
+  const result = row.lastOutcome;
+  if (result?.reason === 'ENV_DEPLOY_FAILED') {
+    assert.ok(
+      result.outcome === 'failed' &&
+        result.driverRunId === env.GITHUB_RUN_ID &&
+        String(result.runId) === env.PUBLISHER_RUN &&
+        result.sha === env.MAIN_FOLLOW_NEWEST_GREEN_SHA &&
+        row.liveSha === env.MAIN_FOLLOW_BASE &&
+        SHA.test(row.liveSha ?? ''),
+      'Publisher did not confirm its failure'
+    );
+    return 'started';
+  }
+  assert.ok(
+    isolated(row) &&
+      row.queued === null &&
       row.preWriteFailure.driverRunId === env.GITHUB_RUN_ID &&
       String(row.preWriteFailure.runId) === env.PUBLISHER_RUN &&
       row.preWriteFailure.sha === env.MAIN_FOLLOW_NEWEST_GREEN_SHA,
     'Publisher did not confirm a failure before provider writes'
   );
+  return row.preWriteFailure.count >= PAUSE_AFTER_FAILURES
+    ? 'paused'
+    : 'retried';
 }
 
 // The GitHub interlock validates the latest failed run and the operator reason

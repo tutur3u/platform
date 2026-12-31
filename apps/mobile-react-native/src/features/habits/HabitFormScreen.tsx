@@ -9,7 +9,6 @@ import {
   Screen,
   ScreenStateGate,
   Select,
-  Switch,
   TextArea,
   TextField,
   useHydratedDraft,
@@ -28,10 +27,10 @@ import {
   type HabitFormDraft,
   type HabitFormFieldErrors,
 } from './habitFormModel';
+import { HabitCustomFieldsEditor } from './HabitCustomFieldsEditor';
 import { getTodayIsoDate } from './habitNumbers';
 import type {
   HabitAggregation,
-  HabitComposerMode,
   HabitFormInitialValues,
   HabitFormSavePayload,
   HabitTargetOperator,
@@ -50,6 +49,10 @@ export interface HabitFormScreenProps {
   /** Optional YYYY-MM-DD fallback for new trackers; defaults to today. */
   defaultStartDate?: string;
   canManage?: boolean;
+  /** Lets the person change the habit's fields. */
+  editFields?: boolean;
+  /** Keys of the fields that entries have values for. */
+  fieldKeysWithEntries?: readonly string[];
   onSave?: (payload: HabitFormSavePayload) => void | Promise<void>;
   onPickStartDate?: (current: string | null) => Promise<string | null> | void;
   onBack?: () => void;
@@ -66,6 +69,8 @@ export function HabitFormScreen({
   initialValues,
   defaultStartDate,
   canManage = true,
+  editFields = false,
+  fieldKeysWithEntries,
   onSave,
   onPickStartDate,
   onBack,
@@ -179,12 +184,15 @@ export function HabitFormScreen({
       setErrors((prev) => ({ ...prev, form: message }));
     },
   });
+  const isSaving = saveLock.isLocked;
+  const canEdit = canManage && !isSaving;
 
   useEffect(() => {
     if (!onBack) return;
     const subscription = BackHandler.addEventListener(
       'hardwareBackPress',
       () => {
+        if (isSaving) return true;
         if (confirmDiscardOpen) {
           setConfirmDiscardOpen(false);
           return true;
@@ -198,7 +206,7 @@ export function HabitFormScreen({
       }
     );
     return () => subscription.remove();
-  }, [confirmDiscardOpen, draft.isDirty, onBack]);
+  }, [confirmDiscardOpen, draft.isDirty, isSaving, onBack]);
 
   const options = useMemo(() => buildHabitFormOptions(m), [m]);
 
@@ -218,7 +226,8 @@ export function HabitFormScreen({
       submitted,
       initialValues?.id,
       locale,
-      m
+      m,
+      source
     );
     if (!result.ok) {
       setErrors(result.errors);
@@ -240,7 +249,7 @@ export function HabitFormScreen({
   };
 
   const handleBack = () => {
-    if (!onBack) return;
+    if (!onBack || isSaving) return;
     if (draft.isDirty) {
       setConfirmDiscardOpen(true);
       return;
@@ -249,6 +258,10 @@ export function HabitFormScreen({
   };
 
   const isEditing = Boolean(initialValues?.id);
+  const problem =
+    errors.form ??
+    (editFields ? errors.primaryMetric : null) ??
+    (Object.values(errors).some(Boolean) ? m.habitsCheckMarked : null);
 
   return (
     <Screen
@@ -289,13 +302,11 @@ export function HabitFormScreen({
             gap: theme.space['3'],
           }}
         >
-          {errors.form ? <Banner title={errors.form} tone="error" /> : null}
-
           <TextField
             testID="habit-form-name"
             label={m.habitsNameLabel}
             placeholder={m.inputPlaceholderHabitName}
-            editable={canManage}
+            editable={canEdit}
             value={draft.values.name}
             errorText={errors.name ?? undefined}
             onChangeText={(next) => {
@@ -308,29 +319,22 @@ export function HabitFormScreen({
             testID="habit-form-description"
             label={m.habitsDescriptionLabel}
             placeholder={m.inputPlaceholderHabitDescription}
-            editable={canManage}
+            editable={canEdit}
             value={draft.values.description}
-            onChangeText={(next) => updateField('description', next)}
+            errorText={errors.description ?? undefined}
+            onChangeText={(next) => {
+              clearFieldError('description');
+              updateField('description', next);
+            }}
           />
 
-          <Select<HabitComposerMode>
-            testID="habit-form-composer"
-            label={m.habitsLibraryComposerChip}
-            placeholder={m.habitsLibraryComposerChip}
-            closeLabel={m.commonClose}
-            disabled={!canManage}
-            value={draft.values.composerMode}
-            options={options.composerOptions}
-            onChange={(next) => updateField('composerMode', next)}
-          />
-
-          {primaryMetricOptions.length > 0 ? (
+          {!editFields && primaryMetricOptions.length > 0 ? (
             <Select<string>
               testID="habit-form-primary-metric"
               label={m.habitsPrimaryMetricLabel}
               placeholder={m.habitsPrimaryMetricRequired}
               closeLabel={m.commonClose}
-              disabled={!canManage}
+              disabled={!canEdit}
               value={draft.values.primaryMetricKey}
               options={primaryMetricOptions}
               errorText={errors.primaryMetric ?? undefined}
@@ -346,7 +350,7 @@ export function HabitFormScreen({
             label={m.habitsTrackingModeLabel}
             placeholder={m.habitsTrackingModeLabel}
             closeLabel={m.commonClose}
-            disabled={!canManage}
+            disabled={!canEdit}
             value={draft.values.trackingMode}
             options={options.trackingOptions}
             onChange={(next) => updateField('trackingMode', next)}
@@ -357,7 +361,7 @@ export function HabitFormScreen({
             label={m.habitsAggregationLabel}
             placeholder={m.habitsAggregationLabel}
             closeLabel={m.commonClose}
-            disabled={!canManage}
+            disabled={!canEdit}
             value={draft.values.aggregation}
             options={options.aggregationOptions}
             onChange={(next) => updateField('aggregation', next)}
@@ -368,7 +372,7 @@ export function HabitFormScreen({
             label={m.habitsAppearanceLabel}
             placeholder={m.financePickColor}
             closeLabel={m.commonClose}
-            disabled={!canManage}
+            disabled={!canEdit}
             value={draft.values.color}
             options={options.colorOptions}
             onChange={(next) => updateField('color', next)}
@@ -379,7 +383,7 @@ export function HabitFormScreen({
             label={m.habitsIconLabel}
             placeholder={m.habitsIconLabel}
             closeLabel={m.commonClose}
-            disabled={!canManage}
+            disabled={!canEdit}
             value={draft.values.icon}
             options={options.iconOptions}
             onChange={(next) => updateField('icon', next)}
@@ -390,7 +394,7 @@ export function HabitFormScreen({
             label={m.habitsTargetPeriodLabel}
             placeholder={m.habitsTargetPeriodLabel}
             closeLabel={m.commonClose}
-            disabled={!canManage}
+            disabled={!canEdit}
             value={draft.values.targetPeriod}
             options={options.periodOptions}
             onChange={(next) => updateField('targetPeriod', next)}
@@ -401,7 +405,7 @@ export function HabitFormScreen({
             label={m.habitsTargetOperatorLabel}
             placeholder={m.habitsTargetOperatorLabel}
             closeLabel={m.commonClose}
-            disabled={!canManage}
+            disabled={!canEdit}
             value={draft.values.targetOperator}
             options={options.operatorOptions}
             onChange={(next) => updateField('targetOperator', next)}
@@ -412,7 +416,7 @@ export function HabitFormScreen({
             label={m.habitsTargetValueLabel}
             placeholder={m.inputPlaceholderTargetValue}
             keyboardType="numbers-and-punctuation"
-            editable={canManage}
+            editable={canEdit}
             value={draft.values.targetValue}
             errorText={errors.target ?? undefined}
             onChangeText={(next) => {
@@ -426,7 +430,7 @@ export function HabitFormScreen({
               testID="habit-form-start-date"
               label={m.habitsStartDateLabel}
               placeholder={m.inputPlaceholderDate}
-              disabled={!canManage}
+              disabled={!canEdit}
               value={draft.values.startDate}
               onPress={async () => {
                 const runIdentity = identityRef.current;
@@ -443,7 +447,7 @@ export function HabitFormScreen({
             testID="habit-form-quick-add"
             label={m.habitsQuickAddValuesLabel}
             placeholder={m.habitsQuickAddValuesHint}
-            editable={canManage}
+            editable={canEdit}
             value={draft.values.quickAddValues}
             errorText={errors.quickAdd ?? undefined}
             onChangeText={(next) => {
@@ -457,7 +461,7 @@ export function HabitFormScreen({
             label={m.habitsFreezeAllowanceLabel}
             placeholder={m.inputPlaceholderDays}
             keyboardType="number-pad"
-            editable={canManage}
+            editable={canEdit}
             value={draft.values.freezeAllowance}
             errorText={errors.freeze ?? undefined}
             onChangeText={(next) => {
@@ -471,7 +475,7 @@ export function HabitFormScreen({
             label={m.habitsRecoveryWindowLabel}
             placeholder={m.inputPlaceholderDays}
             keyboardType="number-pad"
-            editable={canManage}
+            editable={canEdit}
             value={draft.values.recoveryWindow}
             errorText={errors.recovery ?? undefined}
             onChangeText={(next) => {
@@ -480,13 +484,31 @@ export function HabitFormScreen({
             }}
           />
 
-          <Switch
-            testID="habit-form-active"
-            label={m.habitsActiveLabel}
-            disabled={!canManage}
-            value={draft.values.isActive}
-            onValueChange={(next) => updateField('isActive', next)}
-          />
+          {editFields ? (
+            <HabitCustomFieldsEditor
+              scopeKey={scopeKey}
+              habitId={initialValues?.id}
+              locale={locale}
+              canManage={canEdit}
+              defaultExpanded={false}
+              initialSchema={source.inputSchema}
+              initialPrimaryMetricKey={source.primaryMetricKey}
+              fieldKeysWithEntries={fieldKeysWithEntries}
+              // A workout is logged as exercises, without the habit's fields.
+              canRequireFields={draft.values.composerMode !== 'workout_session'}
+              onChange={({ inputSchema, primaryMetricKey }) => {
+                clearFieldError('primaryMetric');
+                clearFieldError('form');
+                updateField('inputSchema', inputSchema);
+                updateField('primaryMetricKey', primaryMetricKey);
+              }}
+            />
+          ) : null}
+
+          {/* Next to the button, where the person looks after pressing it. */}
+          {problem ? (
+            <Banner testID="habit-form-problem" title={problem} tone="error" />
+          ) : null}
 
           {canManage && onSave ? (
             <View style={{ paddingTop: theme.space['2'] }}>
@@ -494,8 +516,8 @@ export function HabitFormScreen({
                 testID="habit-form-save"
                 label={m.habitsSaveTrackerAction}
                 variant="primary"
-                loading={saveLock.isLocked}
-                disabled={saveLock.isLocked}
+                loading={isSaving}
+                disabled={isSaving}
                 onPress={handleSave}
                 fullWidth
               />

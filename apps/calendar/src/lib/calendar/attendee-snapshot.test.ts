@@ -197,7 +197,7 @@ it('uses a single read-only bounded Graph request and never PATCHes', async () =
     expect.objectContaining({
       method: 'GET',
       cache: 'no-store',
-      redirect: 'error',
+      redirect: 'manual',
       signal: expect.any(AbortSignal),
     })
   );
@@ -230,4 +230,25 @@ it('rejects hidden or missing guest addresses instead of returning a partial lis
       }
     )
   ).toThrow('unavailable');
+});
+
+it('never follows a Graph redirect even with a plausible event body', async () => {
+  const fetch = vi.fn().mockResolvedValue(
+    Response.json(graphEvent, {
+      status: 307,
+      headers: { location: 'https://redirect.invalid/' },
+    })
+  );
+  vi.stubGlobal('fetch', fetch);
+  await expect(
+    readAttendeeSnapshot(
+      { ...source, provider: 'microsoft' },
+      'local-event',
+      'event'
+    )
+  ).rejects.toMatchObject({ status: 503 });
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(
+    expect.any(URL),
+    expect.objectContaining({ redirect: 'manual' })
+  );
 });

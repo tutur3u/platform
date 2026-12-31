@@ -1,4 +1,4 @@
-import type { Messages } from '../../l10n';
+import { formatMessage, type Messages } from '../../l10n';
 import {
   slugifyHabitFieldKey,
   type HabitFieldOption,
@@ -19,7 +19,7 @@ const KNOWN_FIELD_SCHEMA_KEYS = new Set([
 ]);
 
 function extractUnknownFieldProps(
-  field: HabitFieldSchemaWithExtras
+  field: HabitFieldSchema
 ): Readonly<Record<string, unknown>> | undefined {
   const extras: Record<string, unknown> = {};
   let hasExtras = false;
@@ -33,8 +33,9 @@ function extractUnknownFieldProps(
 }
 
 export function fieldSchemaToDraft(
-  schema: HabitFieldSchemaWithExtras,
-  index: number
+  schema: HabitFieldSchema,
+  index: number,
+  keepKey = false
 ): HabitFieldDraft {
   return {
     id: `field-${index}-${schema.key}`,
@@ -44,12 +45,16 @@ export function fieldSchemaToDraft(
     key: schema.key,
     type: schema.type,
     unit: schema.unit ?? '',
+    originalUnit: schema.unit ?? '',
     required: schema.required,
-    optionsText: schema.options.map((opt) => opt.label || opt.value).join(', '),
-    manualKey: false,
+    optionsText: schema.options.map(optionLabel).join(', '),
+    manualKey: keepKey,
+    originalOptions: schema.options,
     unknownFields: extractUnknownFieldProps(schema),
   };
 }
+
+const optionLabel = ({ label, value }: HabitFieldOption) => label || value;
 
 export function normalizeSelectOptions(
   optionsText: string
@@ -64,12 +69,61 @@ export function normalizeSelectOptions(
     }));
 }
 
+/**
+ * Entries store an option's value. An option whose name alone was changed, in
+ * the same place of the list, therefore keeps its value.
+ */
+function draftOptions({
+  optionsText,
+  originalOptions = [],
+}: HabitFieldDraft): readonly {
+  readonly option: HabitFieldOption;
+  /** Its name before, where it changed. */
+  readonly before?: string;
+}[] {
+  const typed = normalizeSelectOptions(optionsText).map((option) => ({
+    option,
+    known: originalOptions.find(
+      (known) => optionLabel(known).trim() === option.label
+    ),
+  }));
+  const used = new Set(typed.flatMap(({ known }) => known?.value ?? []));
+  const stored = new Set(originalOptions.map(({ value }) => value));
+  const matched = typed.map(({ option, known }, index) => {
+    if (known) return { option: known };
+    const before = originalOptions[index];
+    if (!before || used.has(before.value)) return { option };
+    used.add(before.value);
+    return {
+      option: { ...option, value: before.value },
+      before: optionLabel(before).trim(),
+    };
+  });
+  return matched.map((item, index) => {
+    if (item.before !== undefined || typed[index]?.known) return item;
+    const value = uniqueName(item.option.value, stored);
+    return { ...item, option: { ...item.option, value } };
+  });
+}
+
+function uniqueName(name: string, taken: ReadonlySet<string>): string {
+  let unique = name;
+  for (let count = 2; taken.has(unique); count += 1)
+    unique = `${name}_${count}`;
+  return unique;
+}
+
 export function normalizeManualFieldKeyInput(rawKey: string): string {
   return rawKey.toLowerCase().replace(/[^a-z0-9_]+/g, '_');
 }
 
 export function finalizeFieldKey(rawKey: string): string {
-  return normalizeManualFieldKeyInput(rawKey).replace(/^_+|_+$/g, '');
+  const key = normalizeManualFieldKeyInput(rawKey);
+  let start = 0;
+  let end = key.length;
+  while (key[start] === '_') start += 1;
+  while (end > start && key[end - 1] === '_') end -= 1;
+  return key.slice(start, end);
 }
 
 export function fieldDraftToSchema(
@@ -82,24 +136,27 @@ export function fieldDraftToSchema(
     unit: draft.unit.trim().length > 0 ? draft.unit.trim() : null,
     required: draft.required,
     options:
-      draft.type === 'select' ? normalizeSelectOptions(draft.optionsText) : [],
+      draft.type === 'select'
+        ? draftOptions(draft).map(({ option }) => option)
+        : [],
   };
   return { ...draft.unknownFields, ...base };
 }
 
 export function createNextCustomFieldDraft(
-  existing: readonly HabitFieldDraft[]
+  existing: readonly HabitFieldDraft[],
+  m: Messages
 ): HabitFieldDraft {
-  const usedKeys = new Set(existing.map((item) => item.key.trim()));
+  const used = new Set(existing.flatMap(({ id, key }) => [id, key.trim()]));
   let index = existing.length + 1;
-  while (usedKeys.has(`field_${index}`)) {
+  while (used.has(`field_${index}`) || used.has(`field-new-${index}`)) {
     index += 1;
   }
   return {
-    id: `field-new-${index}-${existing.length}`,
+    id: `field-new-${index}`,
     originalKey: null,
     originalType: null,
-    label: `Field ${index}`,
+    label: formatMessage(m.habitsFieldCardTitle, { count: index }),
     key: `field_${index}`,
     type: 'number',
     unit: '',
@@ -109,14 +166,21 @@ export function createNextCustomFieldDraft(
   };
 }
 
+/** The key follows the name, unless it was typed or the name gives none. */
 export function applyFieldLabelChange(
   draft: HabitFieldDraft,
-  nextLabel: string
+  nextLabel: string,
+  otherKeys: readonly string[] = []
 ): HabitFieldDraft {
   return {
     ...draft,
     label: nextLabel,
-    key: draft.manualKey ? draft.key : slugifyHabitFieldKey(nextLabel),
+    key: draft.manualKey
+      ? draft.key
+      : uniqueName(
+          slugifyHabitFieldKey(nextLabel, draft.key),
+          new Set(otherKeys)
+        ),
   };
 }
 
@@ -145,7 +209,7 @@ export function applyFieldTypeChange(
   };
 }
 
-export function getFieldTypeChangeWarnings(
+export function getFieldChangeWarnings(
   draft: HabitFieldDraft,
   hasExistingEntries: boolean,
   m: Messages
@@ -163,6 +227,24 @@ export function getFieldTypeChangeWarnings(
     draft.originalType !== draft.type
   ) {
     warnings.push(m.habitsFieldTypeChangeExistingEntries);
+  }
+  if (
+    hasExistingEntries &&
+    draft.originalUnit !== undefined &&
+    draft.originalUnit.trim() !== draft.unit.trim()
+  ) {
+    warnings.push(m.habitsUnitChangeExistingEntries);
+  }
+  if (hasExistingEntries && draft.type === 'select') {
+    for (const { option, before } of draftOptions(draft)) {
+      if (before === undefined) continue;
+      warnings.push(
+        formatMessage(m.habitsOptionRenameExistingEntries, {
+          before,
+          after: option.label,
+        })
+      );
+    }
   }
   return warnings;
 }

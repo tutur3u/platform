@@ -25,15 +25,24 @@
       "5c258376c6c5b03fbd97da9f191a47584b03b840ec1d9f727a7a1a82d425edaf  packages/utils/src/app-coordination-token.ts",
       "6953e57fdd6c6373ba1af0bf0963b72be073d6282c88334ce30c597fd83f4e51  packages/auth/src/cross-app/server.ts",
       "94cbc4a7b09ce448d7aa9b58f21cb0092c2eef20a7cd2701635e8564daf6e06f  apps/web/src/lib/auth/external-app-exchange-profile.ts",
-      "a4fb395dde1a0f3d222026c0b6a773af9b4f7dc3257a104f42252e6628a12f8d  apps/web/src/lib/auth/multi-account/vault.ts",
       "a8b95eecc857f10f2eac87bb2c0f105d252e1723267a217c9bf7bfb27939c8fc  packages/utils/src/session-assurance.ts",
       "bae99063526a09c4cdd12dcdc2ed2d532a00b3c05bdc896f8701867ee6863cd3  packages/supabase/src/app-session-credentials.ts",
       "db64ed94bc2346c805a22ba825043f3b927e02ee17c3856216c57730c2a33f3e  packages/utils/src/required-mfa-app-session.ts",
       "e1b408e56e61e03795bdee9a7deca9348e0e9cd7f58e4bfaff5f1f32cd39c52e  apps/web/src/app/api/v1/auth/cross-app-return/issue-return.ts",
       "e2b16e76af659ff2907e2fcac488cf3df474b9af05ecbd214ef96907a4134c32  apps/web/src/lib/auth/external-app-refresh.ts",
       "f2be54672b71134c74e9481347c4f73d7392e5c77e17ce16b7c1ab9e264af802  packages/supabase/src/next/auth-cookie-sanitizer.ts",
-      "f69dc4e773724e27e6e0bad30edd703217bb0bdd0c714dfbabda2c4aa75fcab7  packages/supabase/src/next/common.ts",
-      "f8331654a9312d4d8add904b670fde8596ef5f09ea615ab6a9fc3866e345073c  packages/supabase/src/next/server.ts"
+      "f69dc4e773724e27e6e0bad30edd703217bb0bdd0c714dfbabda2c4aa75fcab7  packages/supabase/src/next/common.ts"
+    ]
+  },
+  {
+    "scope": "Ending the sessions of saved accounts at sign-out.",
+    "reviewer": "independent reviewer (sign-out)",
+    "reviewed": "2026-12-30",
+    "review_by": "2027-01-26",
+    "files": [
+      "6f379b47155c524c939197885e1adfb6a1ffbe941a11d1b5878373cdcb912b90  apps/web/src/lib/auth/multi-account/logout-all.ts",
+      "e906bce726ffc70c4f7fadcd46354ac3605362ff008b6a8eb2c438fc0979ecbc  apps/web/src/lib/auth/multi-account/vault.ts",
+      "e73017c9607813a7e399bee9a3ede85b820e8b8cfc7bc85e0c763c3cf302e198  packages/supabase/src/next/server.ts"
     ]
   },
   {
@@ -48,7 +57,6 @@
       "394d57d400ca0aef1fa8ccdd989ccb83eaf5196c4314287f685ba422f6e2da03  apps/web/src/lib/auth/multi-account/crypto.ts",
       "b2a9c5e729193ba916c085b693d620967a64f10dec3f7db3f028f7d302ca4072  apps/web/src/lib/auth/multi-account/device-cookies.ts",
       "850a08dbe297ac9a7d5b5999ed047d254270c759c40f7f5453b3d8e81c93c45c  apps/web/src/lib/auth/multi-account/device-store.ts",
-      "98903f92a2fd41fae26e85b4e9c5baa8737ccb2ccebc487e6c0fb91102accfcb  apps/web/src/lib/auth/multi-account/logout-all.ts",
       "5314b38a6331bbfe5febafea13ad34e62e11123bf88f587132159adbd70286b9  apps/web/src/lib/auth/multi-account/switch-stored-account.ts",
       "53f5e6be6d6f58a95418e3eef1f67a882d7f1bf3bf8b82dc36a7de14c02e31d9  apps/web/src/lib/auth/local-e2e.ts",
       "910c409f87e68a96cd12d5b2ce1c195a93e4eadbfe334bea5e340f97d7c39f5f  apps/web/src/app/api/v1/auth/cross-app-return/return-target.ts",
@@ -421,6 +429,15 @@
       "d0b4d86af6e6f699d495616c4bf67b6c07ec93fb87f84e9d99f31702ce379e19  apps/web/src/lib/auth/mobile-provider-login.ts",
       "0837caf78a9f1d50bed9bd57f4fbda667d659f93da0b6fdcd9a46a82bf62c1eb  apps/web/src/lib/auth/provider-id-token.ts",
       "b92b0a78bb5459197d5a95afc6e4eed5e69a34e6e2c4c3ce0c26e873bead543d  apps/web/src/lib/mobile-version-policy.ts"
+    ]
+  },
+  {
+    "scope": "Shared lookup for calendar connections.",
+    "reviewer": "independent reviewers (calendar connections)",
+    "reviewed": "2026-12-28",
+    "review_by": "2027-01-26",
+    "files": [
+      "51ac413754d0d55e23a6729fa0fcada4a9f31a34d88299437f77a3fa319a8a24  packages/utils/src/calendar-visible-connections.ts"
     ]
   }
 ]

@@ -17,7 +17,7 @@ on:
         description: How the prior publisher was settled
         type: string
   schedule:
-    - cron: '0 * * * *'
+    - cron: '0,20,40 * * * *'
 
 permissions:
   contents: read
@@ -35,7 +35,9 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 15
+    outputs:
+      busy: ${{ steps.interlock.outputs.busy }}
     permissions:
       contents: read
       actions: read
@@ -46,7 +48,8 @@ jobs:
           persist-credentials: false
           sparse-checkout: scripts/ci/main-follow-interlock.mjs
           sparse-checkout-cone-mode: false
-      - name: Require resolved GitHub history
+      - id: interlock
+        name: Require resolved GitHub history
         env:
           GH_TOKEN: ${{ github.token }}
           RECOVER_RUN: ${{ inputs.recover_run }}
@@ -57,11 +60,12 @@ jobs:
     needs: github-stop
     if: >-
       vars.MAIN_FOLLOW_DRIVER == 'enabled' &&
+      needs.github-stop.outputs.busy != 'true' &&
       github.repository == 'tutur3u/platform' &&
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 10
     permissions:
       id-token: write
     outputs:
@@ -80,7 +84,7 @@ jobs:
           assert.equal(env.GITHUB_REPOSITORY, 'tutur3u/platform');
           assert.equal(env.GITHUB_REF, 'refs/heads/main');
           assert.ok(['schedule', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME));
-          const get = async (url, bearer) => {
+          const once = async (url, bearer) => {
             const res = await fetch(url, {
               headers: { Authorization: 'Bearer ' + bearer },
               signal: AbortSignal.timeout(10000),
@@ -88,6 +92,18 @@ jobs:
             });
             assert.ok(res.ok, 'Probe failed: ' + res.status);
             return res.json();
+          };
+          // Three tries over three minutes, like the other reads.
+          const get = async (url, bearer) => {
+            for (const seconds of [60, 120]) {
+              try {
+                return await once(url, bearer);
+              } catch {
+                console.log('::warning::A read failed. Next try in ' + seconds + ' seconds.');
+                await new Promise((done) => setTimeout(done, seconds * 1000));
+              }
+            }
+            return once(url, bearer);
           };
           const url = new URL(env.ACTIONS_ID_TOKEN_REQUEST_URL);
           url.searchParams.set('audience', 'tuturuuu-main-follow');
@@ -100,7 +116,7 @@ jobs:
           // A previously idle queue says nothing about newly pushed commits.
           const due = env.GITHUB_EVENT_NAME === 'workflow_dispatch' ||
             state.hasDueWork || state.meta.lastEnqueuedSha !== env.GITHUB_SHA ||
-            state.apps.some(row => row.queued || row.inFlight ||
+            state.apps.some(row => row.queued || row.inFlight || row.exhaustedSha ||
               row.lastOutcome?.outcome === 'failed' || row.liveSha !== env.GITHUB_SHA);
           appendFileSync(env.GITHUB_OUTPUT, 'due=' + Boolean(due) + '\n');
           NODE
@@ -112,7 +128,7 @@ jobs:
       needs.check-due.outputs.due == 'true' &&
       github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 20
     permissions:
       actions: read
       deployments: read
@@ -142,6 +158,8 @@ jobs:
           RECOVER_RUN: ${{ inputs.recover_run }}
           RECOVER_PUBLISHER: ${{ inputs.recover_publisher }}
           MAIN_FOLLOW_RESOLVED: ${{ vars.MAIN_FOLLOW_RESOLVED }}
+          MAIN_FOLLOW_LEFT_OUT: ${{ vars.MAIN_FOLLOW_LEFT_OUT }}
+          MAIN_FOLLOW_LIMIT: ${{ vars.MAIN_FOLLOW_LIMIT }}
           MAIN_FOLLOW_APP: ${{ inputs.app }}
         run: node scripts/ci/main-follow-enqueue.mjs
 
@@ -160,6 +178,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 65
     environment: release-tagger
+    outputs:
+      failed_app: ${{ steps.publisher.outputs.failed_app }}
+      failure: ${{ steps.publisher.outputs.failure }}
     permissions:
       contents: read
       actions: write
@@ -175,19 +196,24 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.0
-      - name: Recheck GitHub before claiming
+      - id: recheck
+        name: Recheck GitHub before claiming
         env:
+          APP_QUEUED: "true"
           GH_TOKEN: ${{ github.token }}
           RECOVER_RUN: ${{ inputs.recover_run }}
           RECOVER_REASON: ${{ inputs.recover_reason }}
         run: node scripts/ci/main-follow-interlock.mjs
       - id: claim-and-plan
+        if: steps.recheck.outputs.busy != 'true'
         name: Claim and validate catalog dispatches (no deploy key)
         env:
           DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           MAIN_FOLLOW_PLAN_FILE: ${{ runner.temp }}/mf-plan.json
+          MAIN_FOLLOW_SELECTED: ${{ needs.plan-and-enqueue.outputs.selected }}
         run: node scripts/ci/main-follow-tagger.mjs --step=claim
       - id: tag-and-dispatch-writes
+        if: steps.recheck.outputs.busy != 'true'
         name: Verify gates/stop/live, push SSH release tag, and dispatch workflow
         env:
           GH_TOKEN: ${{ github.token }}
@@ -200,6 +226,7 @@ jobs:
           MAIN_FOLLOW_SELECTED: ${{ needs.plan-and-enqueue.outputs.selected }}
           MAIN_FOLLOW_BASE: ${{ needs.plan-and-enqueue.outputs.base }}
           MAIN_FOLLOW_NEWEST_GREEN_SHA: ${{ needs.plan-and-enqueue.outputs.newest_green_sha }}
+          MAIN_FOLLOW_LEFT_OUT: ${{ vars.MAIN_FOLLOW_LEFT_OUT }}
           RELEASE_TAGGER_DEPLOY_KEY: ${{ secrets.RELEASE_TAGGER_DEPLOY_KEY }}
         run: node scripts/ci/main-follow-tagger.mjs --step=write
       - id: confirm-or-fail
@@ -210,12 +237,15 @@ jobs:
           MAIN_FOLLOW_PLAN_FILE: ${{ runner.temp }}/mf-plan.json
           MAIN_FOLLOW_RESULTS_FILE: ${{ runner.temp }}/mf-results.json
         run: node scripts/ci/main-follow-tagger.mjs --step=report
-      - name: Verify publisher completion and production write state
+      - id: publisher
+        name: Verify publisher completion and production write state
+        if: steps.recheck.outputs.busy != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PUBLISHER_RUN: ${{ steps.confirm-or-fail.outputs.publisher_run }}
           DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           MAIN_FOLLOW_SELECTED: ${{ needs.plan-and-enqueue.outputs.selected }}
+          MAIN_FOLLOW_BASE: ${{ needs.plan-and-enqueue.outputs.base }}
           MAIN_FOLLOW_NEWEST_GREEN_SHA: ${{ needs.plan-and-enqueue.outputs.newest_green_sha }}
         run: |
           [[ "$PUBLISHER_RUN" =~ ^[1-9][0-9]*$ ]] || exit 1
@@ -226,3 +256,22 @@ jobs:
             failure) node scripts/ci/main-follow-tagger.mjs --step=verify-failure ;;
             *) exit 1 ;;
           esac
+
+  # Turns the run red and names the app. The next runs go on with the others.
+  name-failed-app:
+    needs: tag-and-dispatch
+    if: >-
+      !cancelled() &&
+      vars.MAIN_FOLLOW_DRIVER == 'enabled' &&
+      needs.tag-and-dispatch.result == 'success' &&
+      needs.tag-and-dispatch.outputs.failed_app != '' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - env:
+          FAILURE: ${{ needs.tag-and-dispatch.outputs.failure }}
+        run: |
+          echo "::error::$FAILURE"
+          exit 1

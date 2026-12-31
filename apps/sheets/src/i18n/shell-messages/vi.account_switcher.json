@@ -1,4 +1,5 @@
 {
+  "session_end_unconfirmed": "Đã đăng xuất tại đây, nhưng chưa xác nhận được phiên cũ đã kết thúc. Hãy đăng nhập lại tài khoản đó và kiểm tra Phiên hoạt động trong Cài đặt.",
   "switch_account_error": "Không thể chuyển tài khoản. Vui lòng thử lại.",
   "please_wait": "Vui lòng đợi...",
   "manage_accounts": "Quản lý tài khoản",

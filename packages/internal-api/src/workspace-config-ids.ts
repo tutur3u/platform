@@ -34,8 +34,8 @@ export const WORKSPACE_USER_PROFILE_LINK_DEFAULT_CONFIG_IDS = [
 ] as const;
 
 /**
- * App versions and sign-in codes, stored in the root workspace. Only the
- * Mobile versions page in Admin saves them; it checks all of them together.
+ * App versions and sign-in switches, stored in the root workspace. Only the
+ * Mobile versions page in Admin saves them.
  */
 export const VERSION_PAGE_CONFIG_IDS: ReadonlySet<string> = new Set([
   'MOBILE_IOS_EFFECTIVE_VERSION',
@@ -47,6 +47,7 @@ export const VERSION_PAGE_CONFIG_IDS: ReadonlySet<string> = new Set([
   'MOBILE_ANDROID_OTP_ENABLED',
   'MOBILE_ANDROID_STORE_URL',
   'WEB_OTP_ENABLED',
+  'MOBILE_PROVIDER_LOGIN_ENABLED',
 ]);
 export const VERSION_PAGE_CONFIG_MESSAGE =
   'Only the Mobile versions page in Admin can change this setting';

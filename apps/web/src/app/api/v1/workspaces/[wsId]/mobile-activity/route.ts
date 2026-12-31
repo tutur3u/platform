@@ -1,4 +1,5 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { createShownEventsFilter } from '@tuturuuu/utils/calendar-shown-events';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { connection, type NextRequest, NextResponse } from 'next/server';
 import { resolveSessionAuthContext } from '@/lib/api-auth';
@@ -112,7 +113,9 @@ export async function GET(
           ? { data: [], error: null }
           : admin
               .from('workspace_calendar_events')
-              .select('id,created_at')
+              .select(
+                'id,created_at,provider,external_calendar_id,google_calendar_id,scheduling_metadata'
+              )
               .eq('ws_id', wsId)
               .gte('created_at', since)
               .lte('created_at', until)
@@ -122,7 +125,16 @@ export async function GET(
     ),
   ]);
 
-  const sources = { tasks, transactions, notes, events };
+  const shownEvents = events.error
+    ? events
+    : await createShownEventsFilter(
+        () => admin,
+        wsId
+      )(events.data ?? []).then(
+        (data) => ({ data, error: null }),
+        (error: { code?: string }) => ({ data: null, error })
+      );
+  const sources = { tasks, transactions, notes, events: shownEvents };
   const failedSources = Object.entries(sources).filter(
     ([, result]) => result.error
   );
@@ -169,7 +181,7 @@ export async function GET(
       createdAt: note.created_at,
       scope: 'personal',
     })),
-    ...(!events.error ? (events.data ?? []) : []).map((event) => ({
+    ...(!shownEvents.error ? (shownEvents.data ?? []) : []).map((event) => ({
       id: event.id,
       type: 'calendar',
       createdAt: event.created_at,
@@ -178,7 +190,7 @@ export async function GET(
   ].filter((item) => item.createdAt != null);
   items.sort((left, right) => right.createdAt!.localeCompare(left.createdAt!));
 
-  const hasMore = Object.values(sources).some(
+  const hasMore = [tasks, transactions, notes, events].some(
     (result) => !result.error && (result.data?.length ?? 0) === 200
   );
   return NextResponse.json(

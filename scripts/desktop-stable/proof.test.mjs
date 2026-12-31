@@ -30,6 +30,7 @@ import {
   listenersIn,
   markOfBrowser,
   processesIn,
+  reachDownload,
   recordIn,
   finishRecovery,
   offerState,
@@ -587,6 +588,32 @@ test('a form in the list is found by its name with the time behind it', () => {
   );
 });
 
+test('the menu records unexpected focus and still needs the link', () => {
+  const link = 'Open its download page';
+  const look = 'Look again';
+  for (const [opening, keys, expected] of [
+    [look, [link], true],
+    [look, [look], false],
+    [link, [], true],
+    ['AXDialog', [link], true],
+    ['other', [look, link], true],
+    ['Show how', ['Ask a question'], false],
+    ['unknown', [look, null], false],
+    [null, [], false],
+  ]) {
+    const events = [];
+    const tab = () => {
+      events.push('Tab');
+      return keys.shift();
+    };
+    const record = (name) => events.push(name);
+    const tabs = keys.map(() => 'Tab');
+    assert.equal(reachDownload(opening, tab, record), expected);
+    if (opening && opening !== look) tabs.unshift(opening);
+    assert.deepEqual(events, tabs);
+  }
+});
+
 test('the question in 1.1.0 is sent with keys alone', () => {
   const read = (name) => readFileSync(join(import.meta.dirname, name), 'utf8');
   const source = read('made-up.mjs');
@@ -603,12 +630,14 @@ test('the question in 1.1.0 is sent with keys alone', () => {
   );
   assert.match(
     without,
-    /'\^Open its download page\$'[^]*key\(RETURN\)[^]*key\(TAB\)[^]*'\^Look again\$'[^]*key\(RETURN\)/u
+    /'\^Show how\$'[^]*'\^Look again\$'[^]*key\(TAB\)[^]*'\^Open its download page\$'[^]*key\(RETURN\)[^]*'\^Cancel\$'[^]*'\^Open its download page\$'[^]*key\(TAB\)[^]*'\^Look again\$'[^]*key\(RETURN\)/u
   );
   assert.deepEqual(
     [...without.matchAll(/'(?:press|click)', '([^']+)'/gu)].map(([, it]) => it),
     ['^Show how$', '^Cancel$']
   );
+  assert.ok(without.includes("picture('model-menu-focus')"));
+  assert.match(source, /await until\(30, .*shows\(.*escaped\(ANSWER\).* 0\)/u);
   // Without a model first, and before any key is saved.
   const fill = source.slice(source.indexOf('export async function fill('));
   const at = (words) => {

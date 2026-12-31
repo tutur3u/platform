@@ -45,6 +45,15 @@ export interface SubtaskDetail extends TaskFamily {
   candidates?: readonly LinkedTask[];
   canEdit?: (id: string) => boolean;
   onChange?: (change: SubtaskChange) => Promise<void>;
+  /** False where a detached task could not be attached again. */
+  canDetach?: boolean;
+  /** Left out where no subtask can be created. */
+  create?: {
+    readonly title: string;
+    readonly busy: boolean;
+    readonly onChangeTitle: (title: string) => void;
+    readonly onSubmit: () => void;
+  };
 }
 
 export function attachableTasks(detail: SubtaskDetail) {

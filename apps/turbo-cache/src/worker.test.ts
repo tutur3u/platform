@@ -1,418 +1,356 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { sha256Hex } from './auth';
+import { describe, expect, it, vi } from 'vitest';
 import { emptyState } from './budget';
-import { BUDGET_STORAGE_KEY } from './budget-object';
-import type { Env } from './config';
+import type { CacheMode } from './config';
+import { HOST } from './identity';
+import { SPEND_KEY } from './spend';
 import {
-  createBudgetNamespace,
-  FakeBucket,
+  claimsFor,
+  createFixture,
   FakeLimiter,
-  FakeStorage,
-  TOKENS,
-  tokenRegistry,
+  RUN,
+  sign,
+  SNAPSHOT,
+  TAG,
 } from './test-fakes';
-import { createHandler } from './worker';
 
-const HASH = '0123456789abcdef';
-const ORIGIN = 'https://turbo-cache.example';
-const DAY_MS = 24 * 60 * 60 * 1000;
+const START = '2026-10-30T23:59:30.000Z';
+const denied = (response: Response) =>
+  response.headers.get('x-turbo-cache-denied');
+const none = { get: 0, put: 0 };
 
-let clock: Date;
-let bucket: FakeBucket;
-let storage: FakeStorage;
-let env: Env;
-let budget: { fetches: number };
-let handle: ReturnType<typeof createHandler>;
-
-async function setup(overrides: Partial<Env> = {}) {
-  clock = new Date('2026-10-23T00:00:00Z');
-  const now = () => clock;
-  bucket = new FakeBucket(now);
-  storage = new FakeStorage();
-  await storage.put(BUDGET_STORAGE_KEY, emptyState(clock));
-  const created = createBudgetNamespace(storage, () => env, now);
-  budget = created.counter;
-  env = {
-    ARTIFACTS: bucket,
-    BUDGET: created.namespace,
-    TURBO_CACHE_MODE: 'read-write',
-    TURBO_CACHE_TOKENS: await tokenRegistry(),
-    TURBO_CACHE_ADMIN_TOKEN_SHA256: await sha256Hex(TOKENS.admin),
-    ...overrides,
-  };
-  handle = createHandler({ deniedUntil: {}, now });
-}
-
-function call(
-  method: string,
-  path: string,
-  token?: string,
-  init: { body?: string; headers?: Record<string, string> } = {}
-) {
-  const headers = new Headers(init.headers);
-  if (token) headers.set('authorization', `Bearer ${token}`);
-  return handle(
-    new Request(`${ORIGIN}${path}`, { method, headers, body: init.body }),
-    env
-  );
-}
-
-function put(
-  token: string,
-  body = 'artifact-bytes',
-  headers: Record<string, string> = {}
-) {
-  return call('PUT', `/v8/artifacts/${HASH}?slug=ignored`, token, {
-    body,
-    headers: {
-      'content-length': String(new TextEncoder().encode(body).byteLength),
-      'x-artifact-tag': 'c2lnbmF0dXJl',
-      'x-artifact-duration': '1200',
-      ...headers,
-    },
-  });
-}
-
-beforeEach(async () => {
-  await setup();
-});
-
-describe('default-safe mode', () => {
-  it('serves nothing and touches no storage when mode is unset', async () => {
-    await setup({ TURBO_CACHE_MODE: undefined });
-    expect(
-      await (await call('GET', '/v8/artifacts/status', TOKENS.main)).json()
-    ).toEqual({
-      status: 'disabled',
-    });
-    expect(
-      (await call('GET', `/v8/artifacts/${HASH}`, TOKENS.main)).status
-    ).toBe(503);
-    expect((await put(TOKENS.main)).status).toBe(503);
-    expect(bucket.ops).toEqual({ get: 0, head: 0, put: 0 });
-    expect(budget.fetches).toBe(0);
+describe('addresses and sign-in', () => {
+  it('serves nothing and touches no storage while off', async () => {
+    const f = await createFixture({ env: { TURBO_CACHE_MODE: undefined } });
+    expect((await f.get()).status).toBe(503);
+    expect((await f.put()).status).toBe(503);
+    expect(f.bucket.ops).toEqual(none);
+    expect(f.counter.fetches).toBe(0);
   });
 
-  it('rejects writes in read-only mode', async () => {
-    await setup({ TURBO_CACHE_MODE: 'read-only' });
-    expect((await put(TOKENS.main)).status).toBe(403);
-    expect(bucket.ops.put).toBe(0);
-  });
-});
-
-describe('authentication and scopes', () => {
-  it('rejects missing, short and unknown tokens', async () => {
-    expect((await call('GET', `/v8/artifacts/${HASH}`)).status).toBe(401);
-    expect((await call('GET', `/v8/artifacts/${HASH}`, 'short')).status).toBe(
-      401
-    );
-    expect(
-      (await call('GET', `/v8/artifacts/${HASH}`, `${TOKENS.main}x`)).status
-    ).toBe(401);
-    expect(budget.fetches).toBe(0);
-  });
-
-  it('fails closed when one registry entry is malformed', async () => {
-    const entries = JSON.parse(await tokenRegistry());
-    entries.push({ id: 'bad', sha256: 'nothex', read: ['main'] });
-    await setup({ TURBO_CACHE_TOKENS: JSON.stringify(entries) });
-    expect(
-      (await call('GET', `/v8/artifacts/${HASH}`, TOKENS.main)).status
-    ).toBe(401);
-  });
-
-  it('never lets a read-only token write', async () => {
-    const response = await put(TOKENS.readonly);
-    expect(response.status).toBe(403);
-    expect(bucket.ops.put).toBe(0);
-    expect(budget.fetches).toBe(0);
-  });
-
-  it('round-trips a signed artifact with its tag and duration', async () => {
-    expect((await put(TOKENS.main)).status).toBe(202);
-    const response = await call('GET', `/v8/artifacts/${HASH}`, TOKENS.main);
-    expect(response.status).toBe(200);
-    expect(response.headers.get('x-artifact-tag')).toBe('c2lnbmF0dXJl');
-    expect(response.headers.get('x-artifact-duration')).toBe('1200');
-    expect(await response.text()).toBe('artifact-bytes');
-  });
-
-  it('lets branches reuse main artifacts but keeps branch writes away from main', async () => {
-    await put(TOKENS.main, 'from-main');
-    expect(
-      await (await call('GET', `/v8/artifacts/${HASH}`, TOKENS.branch)).text()
-    ).toBe('from-main');
-    const other = 'fedcba9876543210';
-    await call('PUT', `/v8/artifacts/${other}`, TOKENS.branch, {
-      body: 'poison',
-      headers: { 'content-length': '6', 'x-artifact-tag': 'dGFn' },
-    });
-    expect(bucket.objects.has(`v1/branch/${other}`)).toBe(true);
-    expect(
-      (await call('GET', `/v8/artifacts/${other}`, TOKENS.main)).status
-    ).toBe(404);
-    expect(
-      (await call('GET', `/v8/artifacts/${other}`, TOKENS.readonly)).status
-    ).toBe(404);
-  });
-
-  it('rejects malformed hashes before any billable work', async () => {
-    for (const hash of ['..%2Fsecret', 'ZZZZ', 'abc']) {
-      expect(
-        (await call('GET', `/v8/artifacts/${hash}`, TOKENS.main)).status
-      ).toBe(400);
+  it('stores a main snapshot and serves it to later main runs', async () => {
+    const f = await createFixture();
+    const put = await f.put(RUN, 'signed-bytes');
+    expect(put.status).toBe(201);
+    expect(put.headers.has('x-turbo-cache-spend')).toBe(false);
+    expect([...f.bucket.objects.keys()]).toEqual([`v2/type-check/${RUN}`]);
+    for (const run of [RUN, RUN + 1]) {
+      const response = await f.get(run);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('x-artifact-tag')).toBe(TAG);
+      expect(response.headers.get('content-length')).toBe('12');
+      expect(response.headers.get('x-snapshot-run')).toBe(String(RUN));
+      expect(await response.text()).toBe('signed-bytes');
     }
-    expect(budget.fetches).toBe(0);
-    expect(bucket.ops).toEqual({ get: 0, head: 0, put: 0 });
-  });
-});
-
-describe('upload bounds', () => {
-  it('requires a length, a signature tag and the size ceiling', async () => {
-    await setup({ TURBO_CACHE_MAX_ARTIFACT_BYTES: '8' });
-    expect((await put(TOKENS.main, 'x', { 'content-length': '' })).status).toBe(
-      411
-    );
-    expect((await put(TOKENS.main, 'x', { 'x-artifact-tag': '' })).status).toBe(
-      400
-    );
-    expect((await put(TOKENS.main, '123456789')).status).toBe(413);
-    expect(bucket.ops.put).toBe(0);
-    expect(budget.fetches).toBe(0);
+    // One reservation, one publication and one admission per read.
+    expect(f.counter.fetches).toBe(4);
+    expect(f.bucket.ops).toEqual({ get: 2, put: 1 });
+    expect(f.bucket.controlOps).toEqual(none);
   });
 
-  it('accepts unsigned artifacts only when signatures are explicitly optional', async () => {
-    await setup({ TURBO_CACHE_REQUIRE_SIGNATURE: 'false' });
-    expect((await put(TOKENS.main, 'x', { 'x-artifact-tag': '' })).status).toBe(
-      202
-    );
-  });
-
-  it('treats artifacts older than the TTL as misses', async () => {
-    await setup({ TURBO_CACHE_TTL_DAYS: '2' });
-    await put(TOKENS.main);
-    clock = new Date(clock.getTime() + 3 * DAY_MS);
-    expect(
-      (await call('GET', `/v8/artifacts/${HASH}`, TOKENS.main)).status
-    ).toBe(404);
-    expect(
-      (await call('HEAD', `/v8/artifacts/${HASH}`, TOKENS.main)).status
-    ).toBe(404);
-  });
-});
-
-describe('operation accounting', () => {
-  it('costs exactly one R2 op and one admission per hit, miss and write', async () => {
-    await put(TOKENS.main);
-    expect(bucket.ops).toEqual({ get: 0, head: 0, put: 1 });
-    expect(budget.fetches).toBe(1);
-    await call('GET', `/v8/artifacts/${HASH}`, TOKENS.main);
-    await call('GET', '/v8/artifacts/1111111111111111', TOKENS.main);
-    expect(bucket.ops).toEqual({ get: 2, head: 0, put: 1 });
-    expect(budget.fetches).toBe(3);
-    // Branch tokens reserve both scope lookups in a single admission.
-    await call('GET', '/v8/artifacts/1111111111111111', TOKENS.branch);
-    expect(bucket.ops.get).toBe(4);
-    expect(budget.fetches).toBe(4);
-    expect(bucket.controlOps).toEqual({ get: 0, head: 0, put: 0 });
-    expect([...storage.values.keys()].sort()).toEqual([
-      BUDGET_STORAGE_KEY,
-      'snapshot-operations-v1',
-    ]);
-    expect(await storage.get('snapshot-operations-v1')).toEqual({
-      month: '2026-10',
-      count: 5,
-    });
-  });
-
-  it('answers events and status without artifact operations or reservations', async () => {
-    await call('POST', '/v8/artifacts/events', TOKENS.main, { body: '[]' });
-    await call('GET', '/v8/artifacts/status', TOKENS.main);
-    expect(bucket.controlOps).toEqual({ get: 0, head: 0, put: 0 });
-    expect(bucket.ops).toEqual({ get: 0, head: 0, put: 0 });
-    expect(budget.fetches).toBe(1);
-  });
-
-  it('bounds batch queries', async () => {
-    const hashes = Array.from({ length: 51 }, (_, i) =>
-      i.toString(16).padStart(16, '0')
-    );
-    const tooMany = await call('POST', '/v8/artifacts', TOKENS.main, {
-      body: JSON.stringify({ hashes }),
-    });
-    expect(tooMany.status).toBe(400);
-    await put(TOKENS.main);
-    const ok = await call('POST', '/v8/artifacts', TOKENS.main, {
-      body: JSON.stringify({ hashes: [HASH, '2222222222222222'] }),
-    });
-    expect(await ok.json()).toEqual({
-      [HASH]: { size: 14, taskDurationMs: 1200, tag: 'c2lnbmF0dXJl' },
-      '2222222222222222': null,
-    });
-    expect(bucket.ops.head).toBe(2);
-  });
-
-  it('rate limits per token before any admission or storage work', async () => {
-    env.REQUEST_LIMITER = new FakeLimiter(1);
-    expect(
-      (await call('GET', `/v8/artifacts/${HASH}`, TOKENS.main)).status
-    ).toBe(404);
-    expect(
-      (await call('GET', `/v8/artifacts/${HASH}`, TOKENS.main)).status
-    ).toBe(429);
-    expect(bucket.ops.get).toBe(1);
-    expect(budget.fetches).toBe(1);
-  });
-});
-
-describe('durable stop fence', () => {
-  it('pauses capped writes, keeps reads available and resumes writes the next UTC day', async () => {
-    await setup({ TURBO_CACHE_DAILY_CLASS_A: '1' });
-    expect((await put(TOKENS.main)).status).toBe(202);
-    const denied = await put(TOKENS.main);
-    expect(denied.status).toBe(503);
-    expect(denied.headers.get('x-turbo-cache-denied')).toBe('daily-class-a');
-    expect(bucket.ops.put).toBe(1);
-    // The first denial queries authority; the isolate memo skips later queries.
-    await put(TOKENS.main);
-    expect(budget.fetches).toBe(2);
-    expect(
-      await (await call('GET', '/v8/artifacts/status', TOKENS.main)).json()
-    ).toEqual({
-      status: 'enabled',
-    });
-    expect(
-      (await call('GET', `/v8/artifacts/${HASH}`, TOKENS.main)).status
-    ).toBe(200);
-    clock = new Date(clock.getTime() + DAY_MS);
-    expect((await put(TOKENS.main)).status).toBe(202);
-  });
-
-  it('trips a fence at the monthly cap that survives restarts, month rollover and operator reset attempts', async () => {
-    await setup({ TURBO_CACHE_MONTHLY_CLASS_A_FENCE: '1' });
-    clock = new Date('2026-10-31T23:59:00Z');
-    expect((await put(TOKENS.main)).status).toBe(202);
-    expect((await put(TOKENS.main)).headers.get('x-turbo-cache-denied')).toBe(
-      'fenced'
-    );
-    // New day, new isolate, new Durable Object instance: still fenced.
-    clock = new Date('2026-11-01T00:00:00Z');
-    handle = createHandler({ deniedUntil: {}, now: () => clock });
-    const fencedRead = await call('GET', `/v8/artifacts/${HASH}`, TOKENS.main);
-    expect(fencedRead.headers.get('x-turbo-cache-denied')).toBe('fenced');
-    expect(bucket.ops.get).toBe(0);
-
-    expect(
-      (
-        await call('POST', '/admin/fence', TOKENS.main, {
-          body: '{"action":"reset"}',
-        })
-      ).status
-    ).toBe(401);
-    const snapshot = await call('GET', '/admin/budget', TOKENS.admin);
-    const expectedSha256 = snapshot.headers.get('x-budget-snapshot-sha256');
-    const reset = await call('POST', '/admin/fence', TOKENS.admin, {
-      body: JSON.stringify({ action: 'reset', expectedSha256 }),
-    });
-    expect(reset.status).toBe(409);
-    expect(await reset.json()).toEqual({ error: 'not_resumable' });
-    handle = createHandler({ deniedUntil: {}, now: () => clock });
-    expect(
-      (await call('GET', `/v8/artifacts/${HASH}`, TOKENS.main)).headers.get(
-        'x-turbo-cache-denied'
-      )
-    ).toBe('fenced');
-    expect(bucket.ops.get).toBe(0);
-  });
-
-  it('lets an operator trip the fence immediately', async () => {
-    await call('POST', '/admin/fence', TOKENS.admin, {
-      body: '{"action":"trip"}',
-    });
-    const response = await put(TOKENS.main);
-    expect(response.headers.get('x-turbo-cache-denied')).toBe('fenced');
-    expect(bucket.ops.put).toBe(0);
-  });
-
-  it('treats an unavailable budget object as a pause, never as an allowance', async () => {
-    env.BUDGET = {
-      idFromName: () => 'global',
-      get: () => ({ fetch: async () => new Response('boom', { status: 500 }) }),
-    };
-    expect((await put(TOKENS.main)).status).toBe(503);
-    expect(
-      (await call('GET', `/v8/artifacts/${HASH}`, TOKENS.main)).status
-    ).toBe(404);
-    expect(bucket.ops).toEqual({ get: 0, head: 0, put: 0 });
-  });
-});
-
-it('pauses status and denies all storage access on future durable state', async () => {
-  const future = emptyState(new Date('2026-10-24T00:00:00.000Z'));
-  await storage.put(BUDGET_STORAGE_KEY, future);
-  expect(
-    await (await call('GET', '/v8/artifacts/status', TOKENS.main)).json()
-  ).toEqual({ status: 'paused' });
-  expect((await call('GET', '/admin/budget', TOKENS.admin)).status).toBe(503);
-  expect((await put(TOKENS.main)).status).toBe(503);
-  const read = await call('GET', `/v8/artifacts/${HASH}`, TOKENS.main);
-  expect(read.headers.get('x-turbo-cache-denied')).toBe('budget_unavailable');
-  expect(await storage.get(BUDGET_STORAGE_KEY)).toEqual(future);
-  expect(bucket.ops).toEqual({ get: 0, head: 0, put: 0 });
-  expect(bucket.controlOps).toEqual({ get: 0, head: 0, put: 0 });
-});
-
-it('checks pilot scope before budget access and charges each slot just once per method', async () => {
-  const url =
-    'https://cache.tuturuuu.com/v8/artifacts/7b15ce9feebc1a92062a1f8c7c2bc23ff1af9f5abd1f5c3c28a188376c39751d';
-  env.TURBO_CACHE_TOKENS = JSON.stringify([
-    {
-      id: 'pilot-' + clock.getTime() / 1000,
-      sha256: await sha256Hex(TOKENS.main),
-      read: ['pilot'],
-      write: 'pilot',
-    },
-  ]);
-  const send = (
-    method: string,
-    slot: string,
-    token: string = TOKENS.main,
-    endpoint = url
-  ) =>
-    handle(
-      new Request(endpoint, {
+  it('knows no method but GET and PUT', async () => {
+    const f = await createFixture();
+    for (const method of ['POST', 'DELETE', 'HEAD', 'PATCH']) {
+      const response = await f.send(`https://${HOST}${SNAPSHOT}`, {
         method,
-        headers: {
-          authorization: 'Bearer ' + token,
-          'x-snapshot-slot': slot,
-          'x-artifact-tag': 'c2lnbmF0dXJl',
-          'content-length': '4',
-        },
-        body: method === 'PUT' ? 'data' : undefined,
-      }),
-      env
-    );
-  expect((await send('GET', '0', 'wrong')).status).toBe(401);
-  for (const response of [
-    await send('HEAD', '0'),
-    await send('GET', '50'),
-    await send('GET', '-1'),
-    await send('GET', '0', TOKENS.main, url + 'x'),
-  ])
-    expect(response.status).toBe(403);
-  expect(budget.fetches).toBe(0);
-  expect((await send('PUT', '49')).status).toBe(202);
-  expect((await send('GET', '49')).status).toBe(200);
-  expect(budget.fetches).toBe(2);
-  for (const method of ['PUT', 'GET']) {
-    handle = createHandler({ deniedUntil: {}, now: () => clock });
-    expect((await send(method, '49')).headers.get('x-turbo-cache-denied')).toBe(
-      'duplicate'
-    );
-  }
-  expect(budget.fetches).toBe(4);
-  expect(bucket.ops).toEqual({ get: 1, head: 0, put: 1 });
-  clock = new Date(clock.getTime() + DAY_MS);
-  expect((await send('GET', '0')).status).toBe(403);
-  expect(budget.fetches).toBe(4);
+        token: await sign(claimsFor(RUN, f.now())),
+        ...(method === 'HEAD' ? {} : { body: 'x' }),
+      });
+      expect(response.status).toBe(405);
+    }
+    expect(f.bucket.ops).toEqual(none);
+    expect(f.counter.fetches).toBe(0);
+  });
+
+  it('refuses strangers and stored tokens before any budget work', async () => {
+    const old = 'main-token-0123456789abcdefghijklmnopqrstuvwxyz';
+    const { sha256Hex } = await import('./auth');
+    const f = await createFixture({
+      env: {
+        TURBO_CACHE_TOKENS: JSON.stringify([
+          {
+            id: 'ci',
+            sha256: await sha256Hex(old),
+            read: ['main'],
+            write: 'main',
+          },
+        ]),
+      } as object,
+    });
+    const pull = await sign({
+      ...claimsFor(RUN, f.now()),
+      event_name: 'pull_request',
+      ref: 'refs/pull/12/merge',
+    });
+    for (const token of [undefined, old, pull])
+      for (const method of ['GET', 'PUT'])
+        expect(
+          (
+            await f.send(`https://${HOST}${SNAPSHOT}`, {
+              method,
+              token,
+              ...(method === 'PUT' ? { body: 'x' } : {}),
+            })
+          ).status
+        ).toBe(401);
+    expect(f.counter.fetches).toBe(0);
+    expect(f.bucket.ops).toEqual(none);
+  });
+
+  it('knows only the listed snapshot names and hosts', async () => {
+    const f = await createFixture();
+    const token = await sign(claimsFor(RUN, f.now()));
+    for (const url of [
+      `https://${HOST}/v8/artifacts/0123456789abcdef`,
+      `https://${HOST}/v1/snapshots/constructor`,
+      `https://${HOST}/v1/snapshots/type-check/1`,
+      `https://other.invalid${SNAPSHOT}`,
+    ])
+      expect((await f.send(url, { token })).status).toBe(404);
+    expect(f.counter.fetches).toBe(0);
+  });
+
+  it('limits each run before the budget', async () => {
+    const f = await createFixture({
+      env: { REQUEST_LIMITER: new FakeLimiter(1) },
+    });
+    expect((await f.get()).status).toBe(404);
+    expect((await f.get()).status).toBe(429);
+    expect(f.counter.fetches).toBe(1);
+  });
+});
+
+describe('uploads', () => {
+  it('requires a length, a signature and the size limit', async () => {
+    const f = await createFixture({
+      env: { TURBO_CACHE_MAX_ARTIFACT_BYTES: '8' },
+    });
+    const status = async (body: string, headers = {}) =>
+      (await f.put(RUN, body, headers)).status;
+    expect(await status('x', { 'content-length': '' })).toBe(411);
+    expect(await status('x', { 'x-artifact-tag': '' })).toBe(400);
+    expect(await status('x', { 'x-artifact-tag': 'c2ln' })).toBe(400);
+    expect(await status('123456789')).toBe(413);
+    expect(f.counter.fetches).toBe(0);
+    expect(f.bucket.ops).toEqual(none);
+  });
+
+  it('refuses writes in read-only mode', async () => {
+    const f = await createFixture({ env: { TURBO_CACHE_MODE: 'read-only' } });
+    expect((await f.put()).status).toBe(403);
+    expect(f.counter.fetches).toBe(0);
+  });
+
+  it('stores one run once, across parallel requests and restarts', async () => {
+    const f = await createFixture();
+    const racing = await Promise.all([f.put(), f.put(), f.put()]);
+    expect(racing.map((r) => r.status).sort()).toEqual([201, 409, 409]);
+    f.restart();
+    const again = await f.put(RUN, 'other');
+    expect(again.status).toBe(409);
+    expect(denied(again)).toBe('not-newer');
+    expect(await (await f.get()).text()).toBe('x');
+    expect(f.bucket.ops.put).toBe(1);
+    expect(await f.stored()).toMatchObject({ dailyClassA: 1 });
+  });
+
+  it('never replaces an object that already exists in storage', async () => {
+    const f = await createFixture();
+    await f.bucket.put(`v2/type-check/${RUN}`, 'first');
+    expect((await f.put(RUN, 'second')).status).toBe(409);
+    const kept = f.bucket.objects.get(`v2/type-check/${RUN}`);
+    expect(new TextDecoder().decode(kept?.bytes)).toBe('first');
+    expect((await f.get()).status).toBe(404);
+  });
+
+  it('keeps the newest run as the one readers get', async () => {
+    const f = await createFixture();
+    expect((await f.put(RUN + 2, 'newer')).status).toBe(201);
+    expect((await f.put(RUN + 1, 'older')).status).toBe(409);
+    expect(await (await f.get()).text()).toBe('newer');
+  });
+
+  it('does not offer a snapshot whose storage failed', async () => {
+    const f = await createFixture();
+    await f.put(RUN, 'good');
+    vi.spyOn(f.bucket, 'put').mockResolvedValueOnce(null);
+    expect((await f.put(RUN + 1, 'lost')).status).toBe(409);
+    expect(await (await f.get()).text()).toBe('good');
+  });
+});
+
+describe('reads', () => {
+  it('answers an empty cache without an R2 operation or a charge', async () => {
+    const f = await createFixture();
+    const before = await f.stored();
+    const response = await f.get();
+    expect(response.status).toBe(404);
+    expect(denied(response)).toBe('empty');
+    expect(f.bucket.ops).toEqual(none);
+    expect(await f.stored()).toEqual(before);
+    // The answer describes the entry and must not pause later readers.
+    await f.put();
+    expect((await f.get()).status).toBe(200);
+  });
+
+  it('treats an old snapshot as a miss', async () => {
+    const f = await createFixture({ env: { TURBO_CACHE_TTL_DAYS: '2' } });
+    await f.put();
+    f.at('2026-10-25T00:00:01Z');
+    expect((await f.get()).status).toBe(404);
+  });
+});
+
+describe('spending stop', () => {
+  const cent = 10_000_000;
+
+  it('warns the upload job, then stops every read and write', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const f = await createFixture();
+    await f.put(RUN);
+    await f.storage.put(SPEND_KEY, { month: '2026-10', nanos: 1000 * cent });
+    const warned = await f.put(RUN + 1);
+    expect(warned.status).toBe(201);
+    expect(warned.headers.get('x-turbo-cache-spend')).toBe('warning');
+    warn.mockRestore();
+
+    await f.storage.put(SPEND_KEY, {
+      month: '2026-10',
+      nanos: 1500 * cent - 1,
+    });
+    const ops = { ...f.bucket.ops };
+    expect(denied(await f.put(RUN + 2))).toBe('fenced');
+    f.restart();
+    expect(denied(await f.get())).toBe('fenced');
+    expect(f.bucket.ops).toEqual(ops);
+    expect((await f.stored())?.fence).toMatchObject({
+      tripped: true,
+      reason: 'monthly-spend',
+    });
+  });
+
+  it('stays stopped in a new month until an operator approves', async () => {
+    const f = await createFixture({ env: { TURBO_CACHE_STOP_CENTS: '1' } });
+    await f.storage.put(SPEND_KEY, { month: '2026-10', nanos: cent - 1 });
+    expect(denied(await f.put())).toBe('fenced');
+    expect((await f.reset()).status).toBe(409);
+    f.at('2026-11-01T00:00:00Z');
+    f.restart();
+    expect(denied(await f.put())).toBe('fenced');
+    expect((await f.reset()).status).toBe(200);
+    f.restart();
+    expect((await f.put()).status).toBe(201);
+  });
+
+  it('charges storage, operations and requests, and refuses damaged records', async () => {
+    const f = await createFixture();
+    await f.put(RUN, 'x'.repeat(2000));
+    expect(await f.storage.get(SPEND_KEY)).toEqual({
+      month: '2026-10',
+      nanos: 10_000 + 4_500 + 38,
+    });
+    await f.get();
+    expect(await f.storage.get(SPEND_KEY)).toMatchObject({ nanos: 24_898 });
+    for (const value of [
+      null,
+      { month: '2026-10', nanos: -1 },
+      { month: '2026-11', nanos: 0 },
+    ]) {
+      await f.storage.put(SPEND_KEY, value);
+      f.restart();
+      expect(denied(await f.get())).toBe('budget_unavailable');
+      expect(await f.storage.get(SPEND_KEY)).toEqual(value);
+    }
+  });
+});
+
+describe('durable budget across restarts and modes', () => {
+  it('keeps usage and an operator stop through off, on and a new day', async () => {
+    const f = await createFixture({ at: START });
+    await f.put();
+    expect((await f.admin('fence', { action: 'trip' })).status).toBe(200);
+    const stopped = await f.stored();
+    for (const mode of ['off', 'read-write'] as CacheMode[]) {
+      f.env.TURBO_CACHE_MODE = mode;
+      f.restart();
+      expect((await f.put(RUN + 1)).status).toBe(503);
+      expect(await f.stored()).toEqual(stopped);
+    }
+    f.at('2026-10-31T00:00:00.000Z');
+    f.restart();
+    expect(denied(await f.get())).toBe('fenced');
+    expect((await f.reset()).status).toBe(200);
+    f.restart();
+    expect((await f.put(RUN + 1)).status).toBe(201);
+    expect(await f.stored()).toMatchObject({
+      dailyClassA: 1,
+      monthlyClassA: 2,
+    });
+  });
+
+  it('pauses writes at the daily cap, asks once per instance and resumes', async () => {
+    const f = await createFixture({ env: { TURBO_CACHE_DAILY_CLASS_A: '1' } });
+    expect((await f.put(RUN)).status).toBe(201);
+    expect(denied(await f.put(RUN + 1))).toBe('daily-class-a');
+    const calls = f.counter.fetches;
+    expect(denied(await f.put(RUN + 2))).toBe('paused');
+    expect(f.counter.fetches).toBe(calls);
+    expect((await f.get()).status).toBe(200);
+    const writes = vi.spyOn(f.storage, 'put');
+    for (let i = 0; i < 12; i++) {
+      f.restart();
+      expect((await f.put(RUN + 3)).status).toBe(503);
+    }
+    expect(f.counter.fetches).toBe(calls + 1 + 12);
+    expect(writes).not.toHaveBeenCalled();
+    f.at('2026-10-24T00:00:00Z');
+    expect((await f.put(RUN + 4)).status).toBe(201);
+  });
+
+  it('keeps the last monthly admission fenced into the next month', async () => {
+    const f = await createFixture({
+      at: START,
+      env: { TURBO_CACHE_MONTHLY_CLASS_A_FENCE: '1' },
+    });
+    expect((await f.put()).status).toBe(201);
+    f.at('2026-11-01T00:00:00.000Z');
+    f.restart();
+    expect(denied(await f.get())).toBe('fenced');
+    expect((await f.reset()).status).toBe(409);
+    expect(f.bucket.ops).toEqual({ get: 0, put: 1 });
+  });
+
+  it('keeps a reservation whose reply was lost and never retries it', async () => {
+    const f = await createFixture();
+    const transaction = f.storage.transaction.bind(f.storage);
+    const spy = vi
+      .spyOn(f.storage, 'transaction')
+      .mockImplementationOnce(async (callback) => {
+        await transaction(callback);
+        throw new Error('reply lost after commit');
+      });
+    expect(denied(await f.put())).toBe('budget_unavailable');
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(f.bucket.ops.put).toBe(0);
+    expect(await f.stored()).toMatchObject({ dailyClassA: 1 });
+    f.restart();
+    expect(denied(await f.put())).toBe('not-newer');
+    expect((await f.get()).status).toBe(404);
+  });
+
+  it('refuses without a budget, with a failing one and with future state', async () => {
+    const missing = await createFixture({ budget: null });
+    expect(denied(await missing.put())).toBe('budget_unavailable');
+    expect(missing.storage.values.size).toBe(0);
+
+    const future = emptyState(new Date('2026-10-24T00:00:00.000Z'));
+    const ahead = await createFixture({ budget: future });
+    expect(denied(await ahead.put())).toBe('budget_unavailable');
+    expect(await ahead.stored()).toEqual(future);
+
+    const failing = await createFixture();
+    vi.spyOn(failing.storage, 'put').mockRejectedValue(new Error('down'));
+    expect(denied(await failing.put())).toBe('budget_unavailable');
+    for (const f of [missing, ahead, failing])
+      expect(f.bucket.ops).toEqual(none);
+  });
 });

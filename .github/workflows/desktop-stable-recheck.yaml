@@ -1,0 +1,443 @@
+name: Repeat Tuturuuu Stable 1.1.0 update trials
+run-name: stable-recheck 1.1.0 10100 ${{ inputs.claim_id }} ${{ inputs.expected_sha }} ${{ inputs.approval_id }} ${{ inputs.signing_run }}
+
+# The dispatch commit decides. Only the trial programs come from expected_sha.
+# Share the signing lock. No build, signing or publication takes place here.
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Full SHA of the reviewed trial tools on main
+        required: true
+        type: string
+      signing_run:
+        description: Run ID of the failed check that signed both files
+        required: true
+        type: string
+      approval_id:
+        description: SHA-256 of the exact RELEASE_RECHECK in desktop-stable-approval
+        required: true
+        type: string
+      claim_id:
+        description: Claim of this one run, never used before
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-stable-one-off
+  cancel-in-progress: false
+
+env:
+  RELEASE_CHANNEL: stable
+  RELEASE_EXPECTED_SHA: ${{ inputs.expected_sha }}
+  SIGNING_RUN: ${{ inputs.signing_run }}
+  RELEASE_SOURCE_SHA: '01f67b744e4dcb198e8fdcba5f8e54cc2fa4988b'
+  RELEASE_VERSION: '1.1.0'
+  RELEASE_BUILD: '10100'
+  RELEASE_APPROVAL_ID: ${{ inputs.approval_id }}
+  RELEASE_CLAIM_ID: ${{ inputs.claim_id }}
+
+jobs:
+  # Without a condition, so that a wrong start is red and not only skipped.
+  admit:
+    name: Admit this run
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Only the first try by hand on protected main
+        env:
+          ALLOWED: ${{ github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && github.actor == 'vhpx' && github.triggering_actor == 'vhpx' }}
+        run: test "$ALLOWED" = true
+      # Decides from the commit that started the run, never from an input.
+      - name: Read the gate from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: main
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check the claim, the time and the trial tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node main/scripts/desktop-stable/recheck.mjs admit
+          node main/scripts/desktop-stable/pinned-source.mjs --app desktop --source "$RELEASE_EXPECTED_SHA" --dispatch "$GITHUB_SHA"
+
+  approve:
+    name: Find the approval
+    needs: admit
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1
+    environment: desktop-stable-approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      # Later jobs compare it with approval_id again. It is no secret.
+      text: ${{ steps.approve.outputs.text }}
+      release_id: ${{ steps.approve.outputs.release_id }}
+      successor_id: ${{ steps.approve.outputs.successor_id }}
+      release_tar: ${{ steps.approve.outputs.release_tar }}
+      release_sealed: ${{ steps.approve.outputs.release_sealed }}
+      successor_tar: ${{ steps.approve.outputs.successor_tar }}
+      successor_sealed: ${{ steps.approve.outputs.successor_sealed }}
+    steps:
+      # Decides from the commit that started the run, never from an input.
+      - name: Read the gate from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: main
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Compare the request with the approval
+        id: approve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_RECHECK: ${{ vars.RELEASE_RECHECK }}
+        run: node main/scripts/desktop-stable/recheck.mjs approve
+
+  permit:
+    name: Confirm the approval before the checks
+    needs: [admit, approve]
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1
+    environment: desktop-stable-approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      # Decides from the commit that started the run, never from an input.
+      - name: Read the gate from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: main
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Read the approval once more
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_RECHECK: ${{ vars.RELEASE_RECHECK }}
+        run: node main/scripts/desktop-stable/recheck.mjs recheck try
+
+  # Each older version on a Mac of its own, which is thrown away afterwards.
+  upgrade:
+    name: From ${{ matrix.from }} to the next version
+    needs: [admit, approve, permit]
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1
+    environment: desktop-stable-check
+    strategy:
+      fail-fast: false
+      matrix:
+        from: ['1.0.0', '1.0.3', '1.1.0']
+    runs-on: macos-26
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read
+    env:
+      RELEASE_PART: release
+      UPDATE_FROM: ${{ matrix.from }}
+    steps:
+      # Decides from the commit that started the run, never from an input.
+      - name: Read the gate from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: main
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check everything again before the first secret
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_RECHECK: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/recheck.mjs recheck try
+      - name: Read the admitted tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.expected_sha }}
+          path: tools
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.signing_run }}
+          artifact-ids: ${{ needs.approve.outputs.release_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/incoming/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: matrix.from == '1.1.0'
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.signing_run }}
+          artifact-ids: ${{ needs.approve.outputs.successor_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/incoming/successor
+      - name: Get the pinned age
+        run: node tools/scripts/desktop-canary/ci-transport.mjs tool
+      # Only these two steps have the key. The gate hands it on to age and tar.
+      - name: Open the release files
+        env:
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+          RELEASE_TAR_SHA256: ${{ needs.approve.outputs.release_tar }}
+          RELEASE_SEALED_SHA256: ${{ needs.approve.outputs.release_sealed }}
+          RELEASE_RECHECK: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/recheck.mjs run try -- node tools/scripts/desktop-stable/transport.mjs open-release
+      - name: Open the private successor
+        if: matrix.from == '1.1.0'
+        env:
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+          SUCCESSOR_TAR_SHA256: ${{ needs.approve.outputs.successor_tar }}
+          SUCCESSOR_SEALED_SHA256: ${{ needs.approve.outputs.successor_sealed }}
+          RELEASE_RECHECK: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/recheck.mjs run try -- node tools/scripts/desktop-stable/transport.mjs open-successor
+      - name: Fetch the public version
+        if: matrix.from != '1.1.0'
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/older"
+          curl -qfsS --proto '=https' --retry 2 --max-time 300 \
+            -o "$RUNNER_TEMP/older/Tuturuuu-macos-arm64.zip" \
+            "https://tuturuuu.com/desktop/download/$UPDATE_FROM/Tuturuuu-macos-arm64.zip"
+      - name: Build the helper that reads and presses
+        run: node tools/scripts/desktop-canary/signed-use/open.mjs hands
+      - name: Read the signed files
+        env:
+          RELEASE_RECHECK: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/recheck.mjs run try -- node tools/scripts/desktop-stable/use.mjs check
+      - name: Put the next version in its place
+        timeout-minutes: 28
+        env:
+          RELEASE_RECHECK: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/recheck.mjs run try -- node tools/scripts/desktop-stable/use.mjs upgrade
+      - name: This Mac is as before
+        if: always()
+        timeout-minutes: 2
+        run: node tools/scripts/desktop-stable/address.mjs down
+      - name: Start without a network
+        timeout-minutes: 7
+        env:
+          RELEASE_RECHECK: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/recheck.mjs run try -- node tools/scripts/desktop-stable/use.mjs offline
+      - name: Network is back
+        id: network
+        if: always()
+        timeout-minutes: 3
+        run: node tools/scripts/desktop-canary/signed-use/end.mjs network
+      - name: Go back to the public version
+        if: matrix.from != '1.1.0'
+        timeout-minutes: 10
+        env:
+          RELEASE_RECHECK: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/recheck.mjs run try -- node tools/scripts/desktop-stable/use.mjs back
+      - name: Lock the pictures
+        id: seal
+        if: always() && steps.network.outcome == 'success'
+        run: node tools/scripts/desktop-stable/transport.mjs pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.seal.outcome == 'success'
+        with:
+          name: stable-pictures-${{ matrix.from }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/pictures.age
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      # Green only if all of it was over in time.
+      - name: The checks ended in time
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_RECHECK: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/recheck.mjs recheck try
+
+  idle:
+    name: Idle update with ${{ matrix.scenario }}
+    needs: [admit, approve, permit]
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1
+    environment: desktop-stable-check
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [draft, answer, clean]
+    runs-on: macos-26
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read
+    env:
+      RELEASE_PART: release
+      UPDATE_FROM: '1.1.0'
+      IDLE_CASE: ${{ matrix.scenario }}
+    outputs:
+      draft: ${{ steps.trial.outputs.draft }}
+      answer: ${{ steps.trial.outputs.answer }}
+      clean: ${{ steps.trial.outputs.clean }}
+    steps:
+      # Decides from the commit that started the run, never from an input.
+      - name: Read the gate from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: main
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check everything again before the first secret
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_RECHECK: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/recheck.mjs recheck try
+      - name: Read the admitted tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.expected_sha }}
+          path: tools
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.signing_run }}
+          artifact-ids: ${{ needs.approve.outputs.release_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/incoming/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.signing_run }}
+          artifact-ids: ${{ needs.approve.outputs.successor_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/incoming/successor
+      - name: Get the pinned age
+        run: node tools/scripts/desktop-canary/ci-transport.mjs tool
+      # Only these two steps have the key. The gate hands it on to age and tar.
+      - name: Open the release files
+        env:
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+          RELEASE_TAR_SHA256: ${{ needs.approve.outputs.release_tar }}
+          RELEASE_SEALED_SHA256: ${{ needs.approve.outputs.release_sealed }}
+          RELEASE_RECHECK: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/recheck.mjs run try -- node tools/scripts/desktop-stable/transport.mjs open-release
+      - name: Open the private successor
+        env:
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+          SUCCESSOR_TAR_SHA256: ${{ needs.approve.outputs.successor_tar }}
+          SUCCESSOR_SEALED_SHA256: ${{ needs.approve.outputs.successor_sealed }}
+          RELEASE_RECHECK: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/recheck.mjs run try -- node tools/scripts/desktop-stable/transport.mjs open-successor
+      - name: Build the helper that reads and presses
+        run: node tools/scripts/desktop-canary/signed-use/open.mjs hands
+      - name: Read the signed files
+        env:
+          RELEASE_RECHECK: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/recheck.mjs run try -- node tools/scripts/desktop-stable/use.mjs check
+      - name: Check automatic installation with synthetic data
+        id: trial
+        timeout-minutes: 28
+        env:
+          RELEASE_RECHECK: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/recheck.mjs run try -- node tools/scripts/desktop-idle/trial.mjs
+      - name: This Mac is as before
+        if: always()
+        timeout-minutes: 2
+        run: node tools/scripts/desktop-stable/address.mjs down
+      - name: Network is back
+        if: always()
+        timeout-minutes: 3
+        run: node tools/scripts/desktop-canary/signed-use/end.mjs network
+      # Only fixed accessibility diagnostics may reach the log.
+      - name: Lock the details
+        id: seal
+        if: always()
+        run: node tools/scripts/desktop-stable/transport.mjs pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.seal.outcome == 'success'
+        with:
+          name: stable-pictures-idle-${{ matrix.scenario }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/pictures.age
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - name: Remove test apps, data and the temporary keychain
+        if: always()
+        timeout-minutes: 3
+        run: node tools/scripts/desktop-idle/remove.mjs
+      # Green only if all of it was over in time.
+      - name: The checks ended in time
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_RECHECK: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/recheck.mjs recheck try
+
+  # No artifact deletion. Both signed files stay locked until expiry.
+  # An uploaded receipt counts only if this entire repeat succeeds.
+  receipt:
+    name: Write the receipt
+    needs: [admit, approve, permit, upgrade, idle]
+    if: always()
+    environment: desktop-stable-approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    env:
+      JOB_RESULTS: >-
+        {"admit":"${{ needs.admit.result }}","approve":"${{ needs.approve.result }}","permit":"${{ needs.permit.result }}","upgrade":"${{ needs.upgrade.result }}","idle":"${{ needs.idle.result }}"}
+    steps:
+      # Decides from the commit that started the run, never from an input.
+      - name: Read the gate from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: main
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Require all three idle cases
+        env:
+          IDLE_RESULT: ${{ needs.idle.result }}
+        run: test "$IDLE_RESULT" = success
+      - name: Check both job lists and the public site before writing the receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_RECHECK: ${{ vars.RELEASE_RECHECK }}
+          DRAFT_FINDINGS: ${{ needs.idle.outputs.draft }}
+          ANSWER_FINDINGS: ${{ needs.idle.outputs.answer }}
+          CLEAN_FINDINGS: ${{ needs.idle.outputs.clean }}
+        run: node main/scripts/desktop-stable/recheck-receipt.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stable-receipt-${{ github.run_id }}
+          path: stable-receipt.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Recheck the approval, trials, signed pair, public site and deadline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_RECHECK: ${{ vars.RELEASE_RECHECK }}
+        run: node main/scripts/desktop-stable/recheck.mjs finish

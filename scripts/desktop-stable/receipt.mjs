@@ -17,7 +17,7 @@ import { fixesNow } from './fixes.mjs';
 import { SEALED } from './transport.mjs';
 
 const SUM = /^[a-f0-9]{64}$/u;
-export function receiptFrom(env) {
+export function receiptFrom(env, { repeat = false } = {}) {
   const request = requestFrom({ ...env, RELEASE_PART: 'release' });
   assertPassed(env.JOB_RESULTS);
   const sums = {
@@ -51,17 +51,20 @@ export function receiptFrom(env) {
     })),
     went_back_to: Object.keys(OLDER),
     list_of_updates: `${PUBLIC.releases}${LISTS.release}`,
-    // Only the sums of it stay. The job after this one deletes its files, and
-    // this receipt is worth nothing unless that job is green too.
+    // The signing workflow has a deletion job. The repeat leaves both files locked.
     successor: {
       ...SUCCESSOR,
       private: true,
-      deletion: 'see the job "Delete the private files" of this run',
+      deletion: repeat
+        ? 'GitHub artifact expiry'
+        : 'see the job "Delete the private files" of this run',
     },
     sha256: sums,
     published: false,
     needed_before_publishing: [
-      'a green deletion of the private files',
+      repeat
+        ? 'a successful repeat with all six trials and this receipt'
+        : 'a green deletion of the private files',
       'licence clearance',
       'word for this version',
     ],

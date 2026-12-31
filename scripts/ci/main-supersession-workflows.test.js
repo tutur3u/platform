@@ -579,6 +579,10 @@ test('main supersession restricts environments to read-only main cache jobs', ()
     // i18n comments only on PRs.
     if (file === 'main-fast-checks.yaml')
       source = source.replace(/^      pull-requests: write$/m, '');
+    // Two main-only jobs prove their identity to the cache Worker. The token
+    // grants nothing on GitHub; assertCacheEnvironments checks both jobs.
+    if (file === 'type-check.yaml')
+      source = source.replace(/^      id-token: write$/gm, '');
     assert.doesNotMatch(source, /:\s*write\b/, file);
   }
 });

@@ -43,6 +43,7 @@ const providerEvent = {
 };
 function access(variant = '', userId = 'actor') {
   const rows: Record<string, Record<string, unknown>[]> = {
+    workspaces: [{ id: wsId, personal: false }],
     workspace_calendar_events: [
       {
         id: eventId,
@@ -98,6 +99,7 @@ function access(variant = '', userId = 'actor') {
       },
       order: () => query,
       maybeSingle: async () => ({ data: selected[0] ?? null, error: null }),
+      single: async () => ({ data: selected[0] ?? null, error: null }),
       then: (
         resolve: (result: { data: typeof selected; error: null }) => unknown
       ) => Promise.resolve(resolve({ data: selected, error: null })),
