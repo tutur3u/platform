@@ -1,6 +1,7 @@
 import { EmailService, sendWorkspaceEmail } from '@tuturuuu/email-service';
 import type { SendMailMessagePayload } from '@tuturuuu/internal-api';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
+import { sanitizeMailHtml } from '../html';
 import { replaceMailInlineAttachmentUrls } from '../inline-images';
 import { MailSendError } from '../send-error';
 import { safeErrorFields, safeLogUuid, safeStackFrames } from '../log-safety';
@@ -141,7 +142,7 @@ async function sendClaimedMailMessage({
     message.id
   );
   const outboundHtml = replaceMailInlineAttachmentUrls(
-    message.sanitizedHtml || message.bodyHtml || '',
+    message.sanitizedHtml ?? sanitizeMailHtml(message.bodyHtml ?? ''),
     attachments
   );
   const replyHeaders = {
