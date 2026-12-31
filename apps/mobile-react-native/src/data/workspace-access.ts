@@ -10,6 +10,7 @@ import type { KeptAdds } from './kept-adds';
 export interface ServerAccess extends AuthorizedOptions {
   readonly apiBase: string;
   readonly tasksBase: string;
+  readonly financeBase: string;
   readonly calendarBase: string;
   readonly challenge: SecurityChallenge;
   readonly newId: () => string;

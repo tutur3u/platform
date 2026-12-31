@@ -32,6 +32,7 @@ import { TaskApi } from './data/task-api';
 import type { ServerAccess } from './data/workspace-access';
 import { hasKeptFlutterData } from './flutter-upgrade/kept-data';
 import type { Locale } from './l10n';
+import { hideAmountsInBackground } from './state/amounts-visibility';
 import { AppSession } from './state/app-session';
 import { AppearanceStore } from './state/appearance-store';
 
@@ -91,6 +92,7 @@ export function createServices(): ConnectedServices {
       providers.resume();
     } else void client.stopAutoRefresh();
   });
+  hideAmountsInBackground();
 
   const auth = new TuturuuuAuthService({
     session: new SupabaseSessionBackend(client, storage, STORAGE_KEY),
@@ -109,6 +111,7 @@ export function createServices(): ConnectedServices {
   const server: ServerAccess = {
     apiBase: env.apiBaseUrl,
     tasksBase: env.tasksBaseUrl,
+    financeBase: env.financeBaseUrl,
     calendarBase: env.calendarBaseUrl,
     token: () => auth.accessToken(),
     fetch: platformFetch,

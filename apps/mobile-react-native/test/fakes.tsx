@@ -16,7 +16,10 @@ import type {
 } from '../src/auth/provider-identity';
 import type { SecurityChallenge } from '../src/auth/security-check';
 import { ConnectedApp } from '../src/connected/ConnectedApp';
-import type { ConnectedFeature } from '../src/connected/shell/features';
+import {
+  type ConnectedFeature,
+  connectedFeatures,
+} from '../src/connected/shell/features';
 import { AccountApi } from '../src/data/account-api';
 import { KeptAdds } from '../src/data/kept-adds';
 import type { Fetch } from '../src/data/request';
@@ -324,6 +327,9 @@ export class FakeChallenge implements SecurityChallenge {
   }
 }
 
+/** The app opens with the tasks, for tests that are not about Home. */
+export const withoutHome = connectedFeatures.filter(({ id }) => id !== 'home');
+
 /** Renders the whole app on fakes, with its first load finished. */
 export async function renderApp<Auth extends AuthService = FakeAuth>(
   options: {
@@ -347,6 +353,7 @@ export async function renderApp<Auth extends AuthService = FakeAuth>(
   const server: ServerAccess = {
     apiBase: 'https://platform.example.test',
     tasksBase: 'https://tasks.example.test/',
+    financeBase: 'https://finance.example.test/',
     calendarBase: 'https://calendar.example.test/',
     token,
     fetch: backend.fetch,
@@ -363,7 +370,7 @@ export async function renderApp<Auth extends AuthService = FakeAuth>(
   await session.start();
   await render(
     <ConnectedApp
-      features={options.features}
+      features={options.features ?? withoutHome}
       services={{
         auth,
         session,

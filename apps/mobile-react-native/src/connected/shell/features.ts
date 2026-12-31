@@ -5,7 +5,9 @@ import type { Locale, MessageKey } from '../../l10n';
 import type { Workspace } from '../../logic/workspace';
 import type { IconName } from '../../ui';
 import { CalendarFeature } from '../calendar/CalendarPage';
+import { FinanceFeature } from '../finance/FinanceFeature';
 import { HabitsFeature } from '../habits/HabitsFeature';
+import { HomeFeature } from '../home/HomeFeature';
 import { NotesFeature } from '../notes/NotesFeature';
 import { TasksFeature } from '../tasks/TasksFeature';
 
@@ -15,6 +17,8 @@ export interface FeatureProps {
   readonly locale: Locale;
   /** Only when the feature was opened from the apps list. */
   readonly onBack?: () => void;
+  /** Opens another feature of the list. Back leads to the first tab again. */
+  readonly onOpenFeature?: (id: string) => void;
 }
 
 export interface ConnectedFeature {
@@ -37,6 +41,13 @@ export interface ConnectedFeature {
  */
 export const connectedFeatures: readonly ConnectedFeature[] = [
   {
+    id: 'home',
+    name: 'navHome',
+    icon: 'home-outline',
+    component: HomeFeature,
+    daily: true,
+  },
+  {
     id: 'tasks',
     name: 'navTasks',
     icon: 'checkbox-outline',
@@ -55,7 +66,6 @@ export const connectedFeatures: readonly ConnectedFeature[] = [
     name: 'navHabits',
     icon: 'repeat-outline',
     component: HabitsFeature,
-    daily: true,
   },
   {
     id: 'notes',
@@ -63,5 +73,12 @@ export const connectedFeatures: readonly ConnectedFeature[] = [
     icon: 'document-text-outline',
     component: NotesFeature,
     daily: true,
+  },
+  {
+    id: 'finance',
+    name: 'navFinance',
+    icon: 'wallet-outline',
+    component: FinanceFeature,
+    category: 'money',
   },
 ];

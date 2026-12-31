@@ -13,7 +13,8 @@ A production build takes `MOBILE_BUILD_NAME` and `MOBILE_BUILD_NUMBER` from the
 release ledger, and these public values, which must equal the reviewed ones in
 `distribution/identity.json`: `NEXT_PUBLIC_SUPABASE_URL`,
 `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `API_BASE_URL`, `TURNSTILE_SITE_KEY` and
-`TURNSTILE_BASE_URL`. `TASKS_BASE_URL` and `CALENDAR_BASE_URL` are optional.
+`TURNSTILE_BASE_URL`. `TASKS_BASE_URL`, `FINANCE_BASE_URL` and
+`CALENDAR_BASE_URL` are optional.
 
 ## Checks and internal builds
 
@@ -103,6 +104,51 @@ there.
 - A page inside a feature that Back should close registers with React Native's
   `BackHandler`. The shell runs the same step for the swipe on iPhone, and hides
   its bars while such a page is open.
+
+## Home
+
+`src/connected/home` shows today: open tasks that are due or late, what is still
+to come in the calendar, and how many habits are done. Home names no habit,
+because anybody who sees the phone could read it; Habits lists them. Home has no
+requests of its own and reads through the controllers of those features.
+
+- Every card loads, fails and is tried again by itself. A failed reload says so
+  above what is shown, also when that is nothing, with the time it is from.
+- The cards load together on opening and on a pull. By themselves they take
+  turns, so that they do not all ask the server at the same moment.
+- The date and the greeting follow the time zone of the calendar, as its events do.
+- Home shows no amounts of money and does not read the descriptions of events.
+- The order of the cards is fixed, because the app stores nothing about it.
+
+`test/home.test.tsx` covers this.
+
+## Finance
+
+`src/data/finance-api.ts` reads a workspace's finances from `FINANCE_BASE_URL`,
+over the routes of `apps/mobile`. It cannot change anything.
+
+- Amounts stay decimal strings and are added exactly. Balances are totalled per
+  currency over every wallet, archived ones too, and are never converted here.
+- Income and expense totals come from the server, for the same filters as the
+  list. They leave out transfers. The screen says when amounts are hidden,
+  converted or missing, and when the person sees only a part.
+- What a person may not see is shown as hidden, never as zero.
+- Only the platform decides whether a session ended. After a 401 from
+  `FINANCE_BASE_URL` the app asks it, and says that there is no access to
+  finance when the session is valid.
+- A failed reload says so above what is shown, also above an empty list, and
+  says when that was last loaded.
+- `useAmounts` in `src/state/amounts-visibility.ts` is the one switch for
+  amounts. They start hidden, are hidden again after signing out and when the
+  app goes to the background, and nothing about it is stored. A budget then
+  shows neither its bar nor whether it is over.
+- The app switcher shows no picture of the app: `plugins/with-ios-scene.js`
+  covers the window, `plugins/with-covered-recents.js` does it on Android.
+- Categories are listed without totals.
+
+`test/finance-api.test.ts`, `test/finance-items.test.ts`,
+`test/transactions-controller.test.ts` and `test/finance.test.tsx` cover these
+rules.
 
 ## Creating and changing tasks
 

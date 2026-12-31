@@ -2,6 +2,7 @@ import type { AccountUser, AuthService } from '../auth/auth-service';
 import type { AccountReads } from '../data/account-api';
 import type { KeptAdds } from '../data/kept-adds';
 import type { TaskService } from '../data/task-api';
+import { hideAmounts } from './amounts-visibility';
 import { Store } from './store';
 import { TasksController } from './tasks-controller';
 import { UnsavedDrafts } from './unsaved-drafts';
@@ -180,6 +181,7 @@ export class AppSession extends Store<AppSessionState> {
       state.controller?.unfinished === 'maybeCreated'
         ? 'connectedSessionEndedTask'
         : notice;
+    hideAmounts();
     this.holders.clear();
     this.set({
       ...state,
