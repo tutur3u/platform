@@ -4,6 +4,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { CONTACTS_EDUCATION_EXTRAS } from '@/lib/education-extras';
+import { Accounts } from './accounts';
 import { Announcements } from './announcements';
 import { ClassPortal } from './class-portal';
 import { MessageEditor } from './message-editor';
@@ -19,7 +20,7 @@ export function ParentPortalTabs({
   wsId: string;
 }) {
   if (!CONTACTS_EDUCATION_EXTRAS) return <ParentPortalClient wsId={wsId} />;
-  // Messages go to parents of any class, so they are for managers.
+  // Accounts and messages cover parents of any class, so they are for managers.
   if (!canManage) {
     return (
       <ClassPortal canManage={false} onMessage={() => undefined} wsId={wsId} />
@@ -45,6 +46,7 @@ function PortalTabs({ wsId }: { wsId: string }) {
     <Tabs onValueChange={setTab} value={tab}>
       <TabsList>
         <TabsTrigger value="families">{t('by_class.classes')}</TabsTrigger>
+        <TabsTrigger value="accounts">{t('accounts.tab')}</TabsTrigger>
         <TabsTrigger value="messages">{t('messages.tab')}</TabsTrigger>
       </TabsList>
       <TabsContent value="families">
@@ -63,6 +65,9 @@ function PortalTabs({ wsId }: { wsId: string }) {
           }}
           wsId={wsId}
         />
+      </TabsContent>
+      <TabsContent value="accounts">
+        <Accounts wsId={wsId} />
       </TabsContent>
       <TabsContent value="messages">
         {message ? (

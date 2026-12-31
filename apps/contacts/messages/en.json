@@ -4451,6 +4451,92 @@
         "other": "Could not be sent. Try again.",
         "other_class": "You do not have access to this class."
       }
+    },
+    "accounts": {
+      "tab": "Accounts",
+      "filter": "Filter by stage",
+      "no_parent": "No parent yet",
+      "invite": "Invite parent",
+      "invite_for": "Invite a parent of {child}",
+      "invite_another": "Invite another parent",
+      "manage": "Manage",
+      "for_parent": "{action}: {parent}",
+      "invited_days": "{days, plural, one {Invited, 1 day left} other {Invited, # days left}}",
+      "name": "Parent's name",
+      "email": "Parent's email",
+      "sending": "Sending…",
+      "no_match": "No student matches these filters.",
+      "empty": "No students yet",
+      "state": {
+        "all": "All students",
+        "attention": "Needs attention",
+        "none": "Not connected",
+        "invited": "Invited",
+        "verified": "Verified"
+      },
+      "status": {
+        "invited": "Invited",
+        "expired": "Invite expired",
+        "cancelled": "Invite cancelled",
+        "to_verify": "Waiting for verification",
+        "verified": "Verified",
+        "stopped": "Sharing stopped",
+        "unavailable": "Can't be shared with now",
+        "account_deleted": "Parent deleted their account"
+      },
+      "next": {
+        "verify": "Verify",
+        "reverify": "Verify again",
+        "resend": "Send again",
+        "invite_again": "Invite again"
+      },
+      "action": {
+        "invite": "Invite parent",
+        "verify": "Verify",
+        "stop": "Stop sharing",
+        "cancel": "Cancel invite",
+        "remove": "Remove from the list",
+        "disconnect": "Disconnect"
+      },
+      "title": {
+        "invite": "Invite a parent of {child}",
+        "verify": "Is {parent} the parent of {child}?",
+        "stop": "Stop sharing {child} with {parent}?",
+        "cancel": "Cancel the invite to {parent}?",
+        "remove": "Remove {parent} from {child}?",
+        "disconnect": "Disconnect {parent} from {child}?"
+      },
+      "hint": {
+        "invite": "They sign in with this exact email and accept within 14 days. You then verify them before anything is shared.",
+        "verify": "Nothing is sent until you choose to send it.",
+        "stop": "They lose access to everything already sent. Their Tuturuuu account and the student's records stay.",
+        "cancel": "The link in the email stops working. You can invite them again.",
+        "remove": "Their name and email are cleared from this list. The student's records and invoices stay.",
+        "disconnect": "Use this for the wrong person, or when the family asks. They lose access, also in Learn, and need a new invite and verification to come back."
+      },
+      "confirm": {
+        "invite": "Send invite",
+        "verify": "Yes, verify",
+        "stop": "Stop sharing",
+        "cancel": "Cancel invite",
+        "remove": "Remove",
+        "disconnect": "Disconnect"
+      },
+      "done": {
+        "invite": "Invite sent to {email}.",
+        "verify": "Parent verified. Nothing is shared yet.",
+        "stop": "This parent can no longer see anything in the app.",
+        "cancel": "Invite cancelled.",
+        "remove": "Parent removed.",
+        "disconnect": "Parent disconnected."
+      },
+      "error": {
+        "email_failed": "The email could not be sent. Check the address and invite again.",
+        "invite_recent": "An invite was just sent. Wait a minute before sending again.",
+        "parent_exists": "This student already has a parent with this email.",
+        "parent_limit": "A student can have at most 10 parents on this list.",
+        "parent_linked": "This parent is still connected. Disconnect them first."
+      }
     }
   },
   "post-email-data-table": {
