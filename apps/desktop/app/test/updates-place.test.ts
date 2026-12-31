@@ -27,7 +27,9 @@ const { useLanguage } = await import('../src/main/language.ts');
 const { setLocked } = await import('../src/main/lock/state.ts');
 
 const ARM = Buffer.from('cffaedfe0c000001', 'hex');
-const { name, id } = EDITIONS.nightly;
+/** Every build runs these tests, but only the public ones have a place. */
+const PLACED = 'nightly';
+const { name, id } = EDITIONS[PLACED];
 const bundle = `${name}.app`;
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -61,7 +63,7 @@ function mac(t: test.TestContext, changes: Partial<ChannelHost> = {}) {
   const quits = t.mock.method(app, 'quit', () => {});
   t.mock.method(console, 'warn', () => {});
   const host: Partial<ChannelHost> = {
-    ...{ channel: 'nightly', platform: 'darwin', arch: 'arm64' },
+    ...{ channel: PLACED, platform: 'darwin', arch: 'arm64' },
     isPackaged: true,
     execPath: join(copy, 'Contents/MacOS', name),
     folders: () => [apps, own],
