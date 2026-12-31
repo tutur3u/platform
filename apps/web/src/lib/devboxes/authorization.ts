@@ -62,7 +62,7 @@ async function resolveDevboxRequestUser(
 
 // Runner access matches the Admin gate for runner trust changes: root
 // membership plus a root secrets/roles management permission.
-export async function authorizeDevboxRootAdmin(request: Request) {
+export async function authorizeDevboxRootMember(request: Request) {
   const resolvedUser = await resolveDevboxRequestUser(request);
   if (!resolvedUser.ok) {
     return resolvedUser;

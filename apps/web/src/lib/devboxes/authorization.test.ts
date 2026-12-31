@@ -25,7 +25,7 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
 }));
 
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
-import { authorizeDevboxRootAdmin } from './authorization';
+import { authorizeDevboxRootMember } from './authorization';
 
 const request = () => new Request('https://app.test/api/v1/devboxes/runs');
 
@@ -38,7 +38,7 @@ function grant(membershipType: 'GUEST' | 'MEMBER', permissions: string[]) {
 }
 
 async function statusOf() {
-  const result = await authorizeDevboxRootAdmin(request());
+  const result = await authorizeDevboxRootMember(request());
   return result.ok ? 200 : result.response.status;
 }
 
@@ -66,7 +66,7 @@ describe.each(['CLI session', 'browser session'])(
 
     it('requires a management permission besides membership', async () => {
       grant('MEMBER', ['view_infrastructure']);
-      const result = await authorizeDevboxRootAdmin(request());
+      const result = await authorizeDevboxRootMember(request());
       expect(result.ok).toBe(false);
       if (result.ok) return;
       expect(result.response.status).toBe(403);
