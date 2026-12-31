@@ -110,6 +110,8 @@ const round = (value: number) => Math.round(value * 10) / 10;
 export function renderResourceStatus(result: {
   disk?: {
     floorGiB: number | null;
+    availableGiB?: number | null;
+    physicalFloorGiB?: number;
     admit: boolean;
     freeGiB?: number;
     reason?: string;
@@ -142,6 +144,10 @@ export function renderResourceStatus(result: {
       result.disk.zone
         ? `Disk: ${result.disk.reason}`
         : `Disk: floor ${result.disk.floorGiB === null ? 'invalid' : `${result.disk.floorGiB} GiB`}; ${result.disk.admit ? `${result.disk.freeGiB?.toFixed(1) ?? 'unknown'} GiB free, admitted` : (result.disk.reason ?? 'unavailable')}`
+    );
+  if (result.disk?.availableGiB !== undefined)
+    lines.push(
+      `macOS: ${result.disk.freeGiB?.toFixed(1)} GiB physically free (need ${result.disk.physicalFloorGiB} GiB), ${result.disk.availableGiB === null ? 'available capacity unknown, using physical space' : result.disk.availableGiB.toFixed(1) + ' GiB available for important usage'}`
     );
   if (result.budget) {
     const { ceiling, used } = result.budget;

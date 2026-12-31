@@ -177,7 +177,9 @@ function normalizeSignedDecimalLiteral(raw: string): string {
   const rawInt = dot === -1 ? unsigned : unsigned.slice(0, dot);
   const rawFrac = dot === -1 ? '' : unsigned.slice(dot + 1);
   const intPart = rawInt.replace(/^0+(?=\d)/, '') || '0';
-  const fracPart = rawFrac.replace(/0+$/, '');
+  let fracEnd = rawFrac.length;
+  while (rawFrac[fracEnd - 1] === '0') fracEnd -= 1;
+  const fracPart = rawFrac.slice(0, fracEnd);
   const isZero = intPart === '0' && fracPart.length === 0;
   const sign = negative && !isZero ? '-' : '';
   return fracPart.length > 0

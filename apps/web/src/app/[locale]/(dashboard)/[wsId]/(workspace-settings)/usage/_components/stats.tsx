@@ -409,7 +409,6 @@ export async function CalendarEventsStats({ wsId }: { wsId: string }) {
 }
 
 export async function CalendarConnectionsStats({ wsId }: { wsId: string }) {
-  const supabase = await createClient();
   const permissions = await getPermissions({ wsId });
   if (!permissions) notFound();
   const { containsPermission } = permissions;
@@ -424,7 +423,8 @@ export async function CalendarConnectionsStats({ wsId }: { wsId: string }) {
     );
   }
 
-  const { count } = await supabase
+  const sbAdmin = await createAdminClient({ noCookie: true });
+  const { count } = await sbAdmin
     .from('calendar_connections')
     .select('*', { count: 'exact', head: true })
     .eq('ws_id', wsId);

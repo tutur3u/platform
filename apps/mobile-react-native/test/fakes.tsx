@@ -18,6 +18,7 @@ import type { SecurityChallenge } from '../src/auth/security-check';
 import { ConnectedApp } from '../src/connected/ConnectedApp';
 import type { ConnectedFeature } from '../src/connected/shell/features';
 import { AccountApi } from '../src/data/account-api';
+import { KeptAdds } from '../src/data/kept-adds';
 import type { Fetch } from '../src/data/request';
 import { TaskApi, type TaskService } from '../src/data/task-api';
 import type { ServerAccess } from '../src/data/workspace-access';
@@ -27,6 +28,7 @@ import {
   type AppearanceFile,
   AppearanceStore,
 } from '../src/state/appearance-store';
+import { FakeEntry } from './kept-entry';
 
 export type FakeResponse = {
   status: number;
@@ -334,12 +336,14 @@ export async function renderApp<Auth extends AuthService = FakeAuth>(
     keptData?: boolean;
     features?: readonly ConnectedFeature[];
     appearance?: AppearanceFile;
+    keptAdds?: KeptAdds;
   } = {}
 ) {
   const auth = options.auth ?? (new FakeAuth() as AuthService as Auth);
   const backend = options.backend ?? twoWorkspaces();
   const token = () => auth.accessToken();
   const challenge = options.challenge ?? new FakeChallenge();
+  const keptAdds = options.keptAdds ?? new KeptAdds(new FakeEntry());
   const server: ServerAccess = {
     apiBase: 'https://platform.example.test',
     tasksBase: 'https://tasks.example.test/',
@@ -348,11 +352,13 @@ export async function renderApp<Auth extends AuthService = FakeAuth>(
     fetch: backend.fetch,
     challenge,
     newId: () => 'feature-new',
+    keptAdds,
   };
   const session = new AppSession(
     auth,
     apiFor(backend, token),
-    tasksFor(backend, token, challenge)
+    tasksFor(backend, token, challenge),
+    keptAdds
   );
   await session.start();
   await render(

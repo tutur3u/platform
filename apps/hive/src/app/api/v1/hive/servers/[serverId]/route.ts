@@ -1,3 +1,4 @@
+import { partialUpdate } from '@tuturuuu/utils/partial-update';
 import { type NextRequest, NextResponse } from 'next/server';
 import {
   deleteHiveServer,
@@ -61,7 +62,7 @@ async function updateServer(request: NextRequest, serverId: string) {
   if (!result.ok) return result.response;
 
   const body = await request.json().catch(() => null);
-  const parsed = hiveServerSchema.partial().safeParse(body);
+  const parsed = partialUpdate(hiveServerSchema).safeParse(body);
 
   if (!parsed.success) {
     return NextResponse.json(

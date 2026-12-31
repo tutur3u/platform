@@ -5,6 +5,7 @@ import {
   type Named,
   SHARED_APPS,
 } from '../../shared/apps/apart.ts';
+import { STAGE_CALLS, STAGE_CHECK } from '../../shared/mira-stage.ts';
 import { TEAM_SCREENS } from '../../shared/team/screens.ts';
 import type { Kind } from './view.ts';
 
@@ -58,6 +59,7 @@ export const SETTINGS: readonly string[] = [
   ...['val.keyState', 'val.verify', 'val.enroll', 'val.remove', 'val.list'],
   ...['val.switch', 'val.accept', 'val.withdraw', 'val.retry'],
   ...['labs.state', 'labs.set', 'labs.team', 'labs.setTeam'],
+  STAGE_CHECK,
   // A key is typed in a window of the app itself, and no answer holds one.
   ...['models.local', 'models.state', 'models.turnOn', 'models.choose'],
   ...['keys.add', 'keys.use', 'keys.rename', 'keys.remove'],
@@ -257,6 +259,10 @@ export function mayAsk(
   if (others.some((list) => list.includes(name))) return false;
   if (TO_TEAM.includes(name)) return at === 'apps' && !isApart(app);
   if (name === 'chat.display') return at === 'chat' && !isApart(app);
+  if (/^mirastage(?:\.|$)/i.test(name))
+    return (
+      at === 'chat' && !isApart(app) && STAGE_CALLS.some((one) => one === name)
+    );
   if (LIBRARY.test(name)) return at === 'chat' && !isApart(app);
   const kind = kindOf(value);
   if (isApartApp(app)) {

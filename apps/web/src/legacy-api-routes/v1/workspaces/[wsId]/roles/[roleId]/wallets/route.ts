@@ -7,6 +7,7 @@ import { hideWalletBalances } from '@tuturuuu/utils/finance/hidden-balances';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { getRoleWalletWriteAccess } from '@/lib/role-wallet-access';
 
 interface Params {
   params: Promise<{
@@ -121,7 +122,6 @@ export async function GET(req: Request, { params }: Params) {
 // POST - Add wallet to role whitelist
 export async function POST(req: Request, { params }: Params) {
   const supabase = await createClient(req);
-  const sbAdmin = await createAdminClient();
   const { wsId, roleId } = await params;
   const permissions = await getPermissions({
     wsId,
@@ -197,38 +197,15 @@ export async function POST(req: Request, { params }: Params) {
     );
   }
 
-  // Validate wallet belongs to workspace
-  const { data: wallet, error: walletError } = await sbAdmin
-    .schema('private')
-    .from('workspace_wallets')
-    .select('id, ws_id')
-    .eq('id', wallet_id)
-    .eq('ws_id', permissions.wsId)
-    .maybeSingle();
+  const access = await getRoleWalletWriteAccess({
+    roleId,
+    supabase,
+    walletId: wallet_id,
+    wsId: permissions.wsId,
+  });
+  if (access.response) return access.response;
 
-  if (walletError || !wallet) {
-    return NextResponse.json(
-      { message: 'Wallet not found or does not belong to workspace' },
-      { status: 404 }
-    );
-  }
-
-  // Validate role belongs to workspace
-  const { data: role, error: roleError } = await supabase
-    .from('workspace_roles')
-    .select('id, ws_id')
-    .eq('id', roleId)
-    .eq('ws_id', permissions.wsId)
-    .single();
-
-  if (roleError || !role) {
-    return NextResponse.json(
-      { message: 'Role not found or does not belong to workspace' },
-      { status: 404 }
-    );
-  }
-
-  const { data, error } = await supabase
+  const { data, error } = await access.admin
     .from('workspace_role_wallet_whitelist')
     .insert({
       role_id: roleId,

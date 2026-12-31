@@ -181,6 +181,9 @@ jobs:
         run: node scripts/lumen-release/main-checks.mjs
 
   sign:
+    concurrency:
+      group: desktop-developer-id
+      queue: max
     name: Sign and notarize the Mac app
     needs: [build, test, checks]
     if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.test.result == 'success' && needs.checks.result == 'success'

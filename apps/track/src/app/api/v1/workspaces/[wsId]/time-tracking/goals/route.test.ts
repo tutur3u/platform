@@ -107,6 +107,21 @@ describe('time tracking goals route cross-user authorization', () => {
     expect(mocks.verifyWorkspaceMembershipType).toHaveBeenCalledTimes(1);
   });
 
+  it('does not count a permission in another workspace', async () => {
+    mocks.getPermissions.mockImplementation(async ({ wsId }) => ({
+      withoutPermission: () => wsId !== 'ws-2',
+    }));
+
+    const response = await callGet('user-2');
+
+    expect(response.status).toBe(403);
+    expect(mocks.getPermissions).toHaveBeenCalledExactlyOnceWith({
+      user: { id: 'user-1' },
+      wsId: 'ws-1',
+    });
+    expect(mocks.createAdminClient).not.toHaveBeenCalled();
+  });
+
   it('allows an authorized manager to read another member goals', async () => {
     const withoutPermission = vi.fn(() => false);
     mocks.getPermissions.mockResolvedValue({ withoutPermission });

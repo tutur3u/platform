@@ -60,6 +60,17 @@ export const CHANGES: readonly Change[] = [
     },
   },
   {
+    id: 'mira-stage-placeholder',
+    about: 'tuturuuu',
+    kind: 'new',
+    channels: ['dev'],
+    open: '/settings/labs',
+    text: {
+      en: 'Try Mira’s 3D cat in the chat. It breathes, blinks and looks towards the pointer. Turn on “Mira in 3D” in Settings, Labs.',
+      vi: 'Dùng thử mèo Mira 3D trong khung trò chuyện, biết thở, chớp mắt và nhìn theo con trỏ. Bật “Mira 3D” trong Cài đặt, Thử nghiệm.',
+    },
+  },
+  {
     id: 'dock-icon-same',
     about: 'tuturuuu',
     kind: 'fixed',
@@ -108,6 +119,17 @@ export const CHANGES: readonly Change[] = [
     text: {
       en: 'See how the graph looked earlier, explore links between datasets or save a picture.',
       vi: 'Xem lại đồ thị ở thời điểm trước, tìm hiểu liên kết giữa các tập dữ liệu hoặc lưu ảnh.',
+    },
+  },
+  {
+    id: 'update-offer-ended',
+    about: 'tuturuuu',
+    kind: 'better',
+    channels: ['canary'],
+    open: '/settings/updates',
+    text: {
+      en: 'When no update is being offered, the Updates page says so and shows when the last offer expired. If a check fails, it gives the reason if it knows it.',
+      vi: 'Khi chưa có bản cập nhật nào được cung cấp, trang Cập nhật cho biết điều đó và thời điểm lần cung cấp gần nhất hết hạn. Nếu kiểm tra không thành công, trang nêu lý do khi biết được.',
     },
   },
   {

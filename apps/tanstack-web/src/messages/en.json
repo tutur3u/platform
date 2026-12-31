@@ -3240,6 +3240,7 @@
     "day": "Day",
     "default_calendar_source": "Default calendar source",
     "default_calendar_source_desc": "New events use this calendar unless you choose another source.",
+    "default_calendar_unavailable": "Your default calendar is no longer available. Please choose another one.",
     "default_calendar_updated": "Default calendar updated",
     "degraded": "Degraded",
     "disconnect": "Disconnect",

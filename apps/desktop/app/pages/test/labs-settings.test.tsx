@@ -21,6 +21,7 @@ const draw = (
     tabs,
     search: tabs,
     home: tabs,
+    stage: tabs,
     computer,
   });
   if (val) client.setQueryData(valQuery.queryKey, val);

@@ -106,12 +106,7 @@ describe('Google Calendar import route', () => {
       const isAccounts = table === 'calendar_auth_tokens';
       const query: Record<string, unknown> = {
         then: (resolve: (value: unknown) => unknown) =>
-          resolve({
-            data: [{ calendar_id: 'known@example.test' }],
-            error: null,
-          }),
-        insert,
-        order: async () => ({ data: [], error: null }),
+          resolve({ data: [], error: null }),
         select: () => query,
         single: async () => ({
           data: { access_token: 'a', id: 'account-1', refresh_token: 'r' },
@@ -131,6 +126,12 @@ describe('Google Calendar import route', () => {
           table === 'calendar_connections'
             ? [
                 {
+                  auth_token_id: 'account-1',
+                  calendar_id: 'known@example.test',
+                  calendar_name: 'Known',
+                  id: 'connection-0',
+                },
+                {
                   auth_token_id: 'their-account',
                   calendar_id: 'colleague@example.test',
                   calendar_name: 'Private name',
@@ -140,6 +141,7 @@ describe('Google Calendar import route', () => {
             : [{ id: 'account-1' }];
         const query = Object.assign(Promise.resolve({ data, error: null }), {
           eq: () => query,
+          insert,
           order: () => query,
           select: () => query,
         });
@@ -158,7 +160,7 @@ describe('Google Calendar import route', () => {
       ['is_active', true],
     ]);
     const body = await response.json();
-    expect(body).toMatchObject({ imported: 1, total: 1 });
+    expect(body).toMatchObject({ imported: 1, total: 2 });
     expect(JSON.stringify(body)).not.toMatch(
       /their-account|colleague@|Private name/
     );
@@ -189,7 +191,6 @@ describe('Google Calendar import route', () => {
       if (table === 'workspaces') return workspaceKindQuery(workspace);
       const query = Object.assign(Promise.resolve({ data: [], error: null }), {
         eq: () => query,
-        insert,
         select: () => query,
         single: async () => ({
           data: { access_token: 'a', id: 'account-1', refresh_token: 'r' },
@@ -197,6 +198,22 @@ describe('Google Calendar import route', () => {
         }),
       });
       return query;
+    });
+
+    adminMock.mockResolvedValue({
+      from: () => {
+        const query = Object.assign(
+          Promise.resolve({ data: [], error: null }),
+          {
+            eq: () => query,
+            insert,
+            order: () => query,
+            select: () => query,
+          }
+        );
+        return query;
+      },
+      rpc: async () => ({ data: false, error: null }),
     });
 
     await POST(importRequest());

@@ -3,10 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const {
   createAdminClientMock,
   normalizeWorkspaceIdMock,
+  releaseDefaultCalendarMock,
   resolveSessionAuthContextMock,
 } = vi.hoisted(() => ({
   createAdminClientMock: vi.fn(),
   normalizeWorkspaceIdMock: vi.fn(),
+  releaseDefaultCalendarMock: vi.fn(),
   resolveSessionAuthContextMock: vi.fn(),
 }));
 
@@ -16,6 +18,10 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 
 vi.mock('@/lib/api-auth', () => ({
   resolveSessionAuthContext: resolveSessionAuthContextMock,
+}));
+
+vi.mock('@/lib/calendar/release-default-calendar', () => ({
+  releaseDefaultCalendar: releaseDefaultCalendarMock,
 }));
 
 vi.mock('@/lib/workspace-helper', () => ({
@@ -122,6 +128,28 @@ describe('calendar auth accounts route', () => {
       refresh_token: '',
     });
     expect(connectionUpdate).toHaveBeenCalledWith({ is_enabled: false });
+    expect(releaseDefaultCalendarMock).toHaveBeenCalledWith({
+      sbAdmin: client,
+      wsId: '071e0fc7-9aa8-42d8-92e5-cc9b3aeec2f1',
+      accountId: 'account-id',
+    });
+  });
+
+  it('stays disconnected when the default calendar cannot be changed', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    createAdminClientMock.mockResolvedValue(createAdminClient().client);
+    releaseDefaultCalendarMock.mockRejectedValueOnce(new Error('down'));
+
+    const response = await DELETE(
+      new Request(
+        'http://localhost/api/v1/calendar/auth/accounts?accountId=account-id&wsId=personal',
+        { method: 'DELETE' }
+      )
+    );
+
+    expect(response.status).toBe(200);
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
   });
 });
 
