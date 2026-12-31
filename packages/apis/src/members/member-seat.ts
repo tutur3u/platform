@@ -23,9 +23,13 @@ export async function revokeSeatFromMember(
       .eq('ws_id', wsId)
       .in('status', SEAT_STATUSES);
     if (subscriptions.error) throw subscriptions.error;
+    const running: {
+      polar_subscription_id: string | null;
+      product_id: string | null;
+    }[] = subscriptions.data;
 
     const productIds = [
-      ...new Set(subscriptions.data.flatMap((row) => row.product_id ?? [])),
+      ...new Set(running.flatMap((row) => row.product_id ?? [])),
     ];
     if (productIds.length === 0) return;
 
@@ -35,14 +39,16 @@ export async function revokeSeatFromMember(
       .select('id, pricing_model')
       .in('id', productIds);
     if (products.error) throw products.error;
+    const catalog: { id: string; pricing_model: string | null }[] =
+      products.data;
 
     const seatProducts = new Set(
-      products.data.flatMap((row) =>
+      catalog.flatMap((row) =>
         row.pricing_model === 'seat_based' ? [row.id] : []
       )
     );
     const subscriptionIds = new Set(
-      subscriptions.data.flatMap((row) =>
+      running.flatMap((row) =>
         row.product_id && seatProducts.has(row.product_id)
           ? [row.polar_subscription_id]
           : []

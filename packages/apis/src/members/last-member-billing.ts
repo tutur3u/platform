@@ -42,6 +42,8 @@ async function canEndInBilling(
     if (permission.error) throw permission.error;
     if (subscriptions.error) throw subscriptions.error;
     if (permission.data !== true) return false;
+    const running: { product_id: string | null; status: string | null }[] =
+      subscriptions.data;
 
     const products = await sbAdmin
       .schema('private')
@@ -49,11 +51,16 @@ async function canEndInBilling(
       .select('id, pricing_model, price')
       .in(
         'id',
-        subscriptions.data.flatMap((row) => row.product_id ?? [])
+        running.flatMap((row) => row.product_id ?? [])
       );
     if (products.error) throw products.error;
-    const byId = new Map(products.data.map((row) => [row.id, row]));
-    const paid = subscriptions.data.filter(
+    const catalog: {
+      id: string;
+      price: number | null;
+      pricing_model: string | null;
+    }[] = products.data;
+    const byId = new Map(catalog.map((row) => [row.id, row]));
+    const paid = running.filter(
       (row) => !isFreeProduct(byId.get(row.product_id ?? ''))
     );
     // Without a paid plan, a paid domain blocks; it ends in Billing too.

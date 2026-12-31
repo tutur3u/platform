@@ -189,12 +189,13 @@ export function BillingClient({
                   </h1>
                 </div>
                 <Badge
-                  variant="outline"
+                  variant={paymentRetried ? 'error' : 'outline'}
                   className={cn(
                     'ml-2 border',
-                    paymentRetried
-                      ? 'border-dynamic-red/50 text-dynamic-red'
-                      : [tierConfig.borderColor, tierConfig.color]
+                    !paymentRetried && [
+                      tierConfig.borderColor,
+                      tierConfig.color,
+                    ]
                   )}
                 >
                   {paymentRetried ? (
