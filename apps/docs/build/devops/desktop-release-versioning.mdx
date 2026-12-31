@@ -26,14 +26,16 @@ must match the build number in `YYMMDDNN` format. Show the Vietnam build
 date and counter-bearing build number beside the major and minor version.
 Public counters run from 01 to 99. Reserve 00 for private rehearsals.
 
-## Publishing Stable 1.1.0 for Apple silicon
+## Publishing Stable 1.1.1 for Apple silicon
 
 Use `desktop-stable-publish.yaml` on protected main only. Signing and
 publication have separate approvals. Keep the decryption key in
 `desktop-stable-check`. Supply the bucket writer only during the approved
 window and revoke it after the run. The workflow accepts first attempts only.
 
-1. Verify the live Worker version and inventory, the source package and
+1. Deploy the Worker with this version in `LIBRARIES` first. The app asks for
+   the library sources under its own version, and `verify` reads them there.
+   Verify the live Worker version and inventory, the source package and
    the warnings on both download pages. Record the Worker UUID and sorted
    object keys in the protected decision. The bucket writer cannot verify
    the active Worker version. The workflow checks the public route, reads
@@ -50,18 +52,19 @@ window and revoke it after the run. The workflow accepts first attempts only.
    `licence.run_id`. The receipt comes from the repeat and the release from
    the signing run. Rollback accepts no repeat.
 3. Check the saved prepublication record, both fixed downloads and their hashes.
-   The native list must be readable before the website marker
+   The native list must name the release before the website marker
    advances. Confirm both language pages against the public marker.
 4. For rollback, review the publication run's `record.json` and its SHA-256.
    Issue a separate `rollback` decision for that run and Worker. Dispatch with
    the publication run ID. The conditional writes restore the saved
-   1.0.0 marker and leave a valid 1.1.0 list with no newer version. Versioned
+   marker and list of 1.1.0, byte for byte. Whoever has 1.1.1 keeps it, because
+   the app offers no older version. Versioned
    downloads remain available. The 1.0.x list stays absent.
 
 A lost write response, changed ETag or incomplete record requires inspection.
 Never infer pointer ownership from matching bytes. A fresh approval can resume
 with identical fixed files listed in the verified inventory while the native
-list is absent and the original website marker is unchanged. Reserve at least
+list and the website marker are still those of the version before. Reserve at least
 20 minutes for the first fixed write and 15 minutes for the native list.
 The workflow does not create a GitHub release or tag.
 The offline tests in `scripts/desktop-publish` and
