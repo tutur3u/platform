@@ -9,8 +9,8 @@ import type { SecurityChallenge } from '../src/auth/security-check';
 import { CHILDREN_PATH, NOTICES_PATH, ParentApi } from '../src/data/parent-api';
 import type { Fetch } from '../src/data/request';
 import type { Language } from '../src/l10n/strings';
-import type { PushClient } from '../src/push/push-client';
-import { AppSession } from '../src/state/app-session';
+import type { PushClient, PushPermission } from '../src/push/push-client';
+import { AppSession, type ServerChoice } from '../src/state/app-session';
 import { App, type AppServices } from '../src/ui/app';
 
 import {
@@ -51,7 +51,7 @@ export type FakeResponse = {
   body: string;
   headers?: Record<string, string>;
 };
-type Route = () => FakeResponse;
+type Route = () => FakeResponse | Promise<FakeResponse>;
 
 export const json = (body: unknown, status = 200): FakeResponse => ({
   status,
@@ -71,15 +71,23 @@ export const headersOf = (values: Record<string, string> = {}) =>
 export class FakeBackend {
   readonly requests: { path: string; url: string; init: RequestInit }[] = [];
 
-  constructor(readonly routes: Record<string, Route>) {}
+  constructor(
+    readonly routes: Record<string, Route>,
+    /** The center its answers name; older servers name none. */
+    public from?: string
+  ) {}
 
   readonly fetch: Fetch = async (url, init) => {
     const path = url.replace(/^https:\/\/[^/]+/, '');
     this.requests.push({ path, url, init });
-    const answer = this.routes[path]?.() ?? status(404);
+    const made = this.routes[path]?.() ?? status(404);
+    const answer = made instanceof Promise ? await made : made;
     return {
       status: answer.status,
-      headers: headersOf(answer.headers),
+      headers: headersOf({
+        ...(this.from && { 'x-easy-server': this.from }),
+        ...answer.headers,
+      }),
       text: async () => answer.body,
     } as Response;
   };
@@ -255,6 +263,36 @@ export class FakeChallenge implements SecurityChallenge {
   }
 }
 
+export class FakePush implements PushClient {
+  current: PushPermission;
+  answer: PushPermission = 'granted';
+  device = 'synthetic-device-token-1';
+  forgotten = 0;
+  change = () => {};
+  tap = () => {};
+  constructor(current: PushPermission) {
+    this.current = current;
+  }
+  permission = async () => this.current;
+  request = async () => (this.current = this.answer);
+  token = async () => ({ token: this.device, platform: 'ios' as const });
+  forget = async () => {
+    this.forgotten++;
+  };
+  onChange = (listener: () => void) => {
+    this.change = listener;
+    return () => {
+      this.change = () => {};
+    };
+  };
+  onTap = (listener: () => void) => {
+    this.tap = listener;
+    return () => {
+      this.tap = () => {};
+    };
+  };
+}
+
 /** Renders the whole app on fakes, with its first load finished. */
 export async function renderApp<Auth extends AuthService = FakeAuth>(options: {
   auth?: Auth;
@@ -264,6 +302,7 @@ export async function renderApp<Auth extends AuthService = FakeAuth>(options: {
   missingConfig?: string[];
   push?: PushClient;
   openSample?: AppServices['openSample'];
+  choice?: ServerChoice;
 }) {
   const auth = options.auth ?? (new FakeAuth() as AuthService as Auth);
   const backend = options.backend ?? twoChildren();
@@ -274,7 +313,8 @@ export async function renderApp<Auth extends AuthService = FakeAuth>(options: {
       token: () => auth.accessToken(),
       fetch: backend.fetch,
     }),
-    options.push
+    options.push,
+    options.choice
   );
   await session.start();
   await render(

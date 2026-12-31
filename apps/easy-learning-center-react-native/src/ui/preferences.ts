@@ -23,6 +23,21 @@ const deviceStore: PreferenceStore = {
   write: (key, value) => SecureStore.setItem(key, value),
 };
 
+const stagingKey = 'easy.server.staging';
+let stagingFor: string | null | undefined;
+
+/** The account that chose staging. One that cannot be stored lasts until the app closes. */
+export const stagingStore = {
+  stagingFor: () => (stagingFor ??= deviceStore.read(stagingKey) || null),
+  setStagingFor: (accountId: string | null) => {
+    if (accountId === stagingStore.stagingFor()) return;
+    stagingFor = accountId;
+    try {
+      deviceStore.write(stagingKey, accountId ?? '');
+    } catch {}
+  },
+};
+
 /** Choices that start from `from` and are forgotten with the page. */
 export function useUnsavedPreferences(from: Preferences): Preferences {
   const [store] = useState((): PreferenceStore => ({

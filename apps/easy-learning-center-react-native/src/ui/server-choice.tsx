@@ -1,0 +1,104 @@
+import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Button, Dialog, Icon, Portal, Text } from 'react-native-paper';
+import type { Server } from '../data/parent-api';
+import { useStrings } from '../l10n/context';
+import type { AppSession } from '../state/app-session';
+import { useReturnToApp } from './app-state';
+import { useBrandTheme } from './theme';
+
+export function SwitchServerDialog(props: {
+  /** The server to switch to; null hides the question. */
+  server: Server | null;
+  /** True when a tapped alert asks. */
+  fromAlert?: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const { t } = useStrings();
+  // The text stays while the dialog fades out.
+  const [last, setLast] = useState<Server>('staging');
+  if (props.server && props.server !== last) setLast(props.server);
+  const server = props.server ?? last;
+  return (
+    <Portal>
+      <Dialog visible={props.server !== null} onDismiss={props.onCancel}>
+        <Dialog.Title>{t('switchServer', { server: t(server) })}</Dialog.Title>
+        <Dialog.Content>
+          <Text variant="bodyMedium">
+            {t(
+              props.fromAlert
+                ? 'alertFromProduction'
+                : server === 'staging'
+                  ? 'switchToStaging'
+                  : 'switchToProduction'
+            )}
+          </Text>
+        </Dialog.Content>
+        <Dialog.Actions>
+          <Button testID="cancelSwitch" onPress={props.onCancel}>
+            {t('cancel')}
+          </Button>
+          <Button
+            testID="confirmSwitch"
+            mode="contained"
+            contentStyle={styles.confirm}
+            onPress={props.onConfirm}
+          >
+            {t('switch')}
+          </Button>
+        </Dialog.Actions>
+      </Dialog>
+    </Portal>
+  );
+}
+
+/**
+ * While staging is on screen: asks before a tapped alert opens production, and
+ * notices when the account may not use staging any more.
+ */
+export function StagingWatch({ session }: { session: AppSession }) {
+  const [asking, setAsking] = useState(false);
+  useReturnToApp(session.checkServers);
+  useEffect(() => session.onStagingTap(() => setAsking(true)), [session]);
+  return (
+    <SwitchServerDialog
+      server={asking ? 'production' : null}
+      fromAlert
+      onCancel={() => setAsking(false)}
+      onConfirm={() => session.useServer('production', true)}
+    />
+  );
+}
+
+/** Never falls back by itself: the person must see which server they read. */
+export function StagingRefused({ onProduction }: { onProduction: () => void }) {
+  const { t } = useStrings();
+  const { colors } = useBrandTheme();
+  return (
+    <View
+      testID="stagingRefused"
+      style={[styles.refused, { backgroundColor: colors.background }]}
+    >
+      <Icon source="error-outline" size={48} color={colors.primary} />
+      <Text variant="titleMedium" style={styles.title}>
+        {t('stagingRefused')}
+      </Text>
+      <Button testID="useProduction" mode="contained" onPress={onProduction}>
+        {t('useProduction')}
+      </Button>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  confirm: { paddingHorizontal: 16 },
+  refused: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    gap: 20,
+  },
+  title: { textAlign: 'center' },
+});

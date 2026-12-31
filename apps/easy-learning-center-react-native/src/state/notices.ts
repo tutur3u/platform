@@ -30,6 +30,32 @@ export const unreadCount = ({ notices }: NoticesState): number =>
 /** How long a sign-out waits for the server to forget this phone. */
 const FORGET_MS = 2_000;
 
+/**
+ * Stops the center's alerts on this phone. A sign-out waits for it, so it ends
+ * after a moment even when the server or the phone does not answer.
+ */
+export async function forgetPhone(
+  api: Pick<NoticeApi, 'removeDevice'>,
+  push: PushClient,
+  token: () => Promise<string | null>
+): Promise<void> {
+  const forgotten = token()
+    .then((value) =>
+      value === null
+        ? undefined
+        : Promise.allSettled([api.removeDevice(value), push.forget()])
+    )
+    .catch(() => undefined);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    forgotten,
+    new Promise((resolve) => {
+      timer = setTimeout(resolve, FORGET_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+}
+
 /** One signed-in parent's notices, and whether this phone gets alerts. */
 export class Notices extends Store<NoticesState> {
   private generation = 0;
@@ -136,18 +162,7 @@ export class Notices extends Store<NoticesState> {
     const { registered } = this;
     if (!registered) return;
     this.registered = null;
-    const forgotten = Promise.allSettled([
-      this.api.removeDevice(registered.token),
-      this.push.forget(),
-    ]);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([
-      forgotten,
-      new Promise((resolve) => {
-        timer = setTimeout(resolve, FORGET_MS);
-      }),
-    ]);
-    clearTimeout(timer);
+    await forgetPhone(this.api, this.push, async () => registered.token);
   }
 
   private patch(change: Partial<NoticesState>): void {
