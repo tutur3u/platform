@@ -8,6 +8,7 @@ import {
   escapeLikePattern,
   sanitizeSearchQuery,
 } from '@tuturuuu/utils/search-helper';
+import { resolveTimeTrackingReadUser } from '@tuturuuu/utils/time-tracking-read-user';
 import {
   getPermissions,
   verifyWorkspaceMembershipType,
@@ -448,7 +449,6 @@ export const GET = withSessionAuth<{ wsId: string }>(
         supabase,
         request
       );
-      const sbAdmin = await createAdminClient();
 
       // Verify workspace access
       const memberCheck = await verifyWorkspaceMembershipType({
@@ -492,31 +492,21 @@ export const GET = withSessionAuth<{ wsId: string }>(
       );
       const cursor = url.searchParams.get('cursor');
 
-      // Determine which user's data to fetch (current user or specified user)
-      const queryUserId = targetUserId || user.id;
-
-      // If targeting another user, verify they're in the same workspace
-      if (targetUserId && targetUserId !== user.id) {
-        const targetMembership = await verifyWorkspaceMembershipType({
-          wsId: normalizedWsId,
-          userId: targetUserId,
-          supabase,
-        });
-
-        if (targetMembership.error === 'membership_lookup_failed') {
-          return NextResponse.json(
-            { error: 'Failed to verify target user access' },
-            { status: 500 }
-          );
-        }
-
-        if (!targetMembership.ok) {
-          return NextResponse.json(
-            { error: 'Target user not found in workspace' },
-            { status: 404 }
-          );
-        }
+      const readUser = await resolveTimeTrackingReadUser({
+        supabase,
+        targetUserId,
+        user,
+        wsId: normalizedWsId,
+      });
+      if (!readUser.ok) {
+        return NextResponse.json(
+          { error: readUser.error },
+          { status: readUser.status }
+        );
       }
+
+      const queryUserId = readUser.userId;
+      const sbAdmin = await createAdminClient();
 
       if (type === 'running') {
         // Get current running session, then resolve task info through a
