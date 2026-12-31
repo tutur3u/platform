@@ -375,6 +375,15 @@
     ]
   },
   {
+    "scope": "Workspace membership in the database, which the permission check for plan changes relies on.",
+    "reviewer": "independent reviewer (billing)",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-30",
+    "files": [
+      "c1f414ea3c9ac46cacd7e3900a3f27a5d8824850730ae183e868c500039b1053  apps/database/supabase/migrations/20261204020543_personal_workspace_access_boundary.sql"
+    ]
+  },
+  {
     "scope": "Mailbox access, the list of the caller's mailboxes and creating a shared mailbox.",
     "reviewer": "independent reviewer (Mail mailbox list)",
     "reviewed": "2026-12-31",
