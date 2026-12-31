@@ -101,6 +101,8 @@ export interface DispatchEvent {
 
 export interface CompletionEvent {
   step: number;
+  // Step of the claim that started the reported dispatch.
+  dispatchStep: number;
   app: OracleApp;
   rev: number;
   outcome: ReportOutcome;
@@ -636,7 +638,9 @@ export function check(
   const succeededCounts = new Map<string, number>();
   for (const c of completions) {
     if (c.applied && c.outcome === 'succeeded') {
-      const key = `${c.app}:${c.rev}`;
+      // One dispatch succeeds once. A run that ends green without a live
+      // advance is retried on purpose: same rev, but a new dispatch.
+      const key = `${c.app}:${c.rev} dispatched at step ${c.dispatchStep}`;
       const next = (succeededCounts.get(key) ?? 0) + 1;
       succeededCounts.set(key, next);
       if (next > 1)

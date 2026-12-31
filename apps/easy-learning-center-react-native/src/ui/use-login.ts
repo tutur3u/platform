@@ -147,7 +147,7 @@ export function useLogin(auth: AuthService, challenge: SecurityChallenge) {
         setCode('');
         setMode('password');
       }
-    } else if (mode === 'otpEmail') {
+    } else if (result.status === 'ok' && mode === 'otpEmail') {
       setMode('otpCode');
     }
   };
@@ -159,6 +159,7 @@ export function useLogin(auth: AuthService, challenge: SecurityChallenge) {
     setError(null);
     let token: string | null = null;
     if (!needsCode) {
+      auth.beginSignIn();
       setChecking(true);
       const outcome = await runCheck();
       if (current !== run.current) return;

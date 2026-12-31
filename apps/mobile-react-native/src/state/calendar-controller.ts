@@ -68,6 +68,7 @@ export class CalendarController extends Store<CalendarState> {
   private readonly copies: CalendarDetail<CalendarCopies>;
   private preferencesAskedAt = Number.NEGATIVE_INFINITY;
   private readingPreferences = false;
+  private preferencesRun = 0;
 
   constructor(
     readonly workspaceId: string,
@@ -153,6 +154,12 @@ export class CalendarController extends Store<CalendarState> {
       this.events.show(months, staleBefore, force),
       this.series.show(months, staleBefore, force),
     ]);
+  };
+
+  /** Reads the settings again. A read that began before this does not count. */
+  readonly reloadPreferences = (): Promise<void> => {
+    this.readingPreferences = false;
+    return this.showPreferences(true);
   };
 
   /** Reads whose accounts the connected calendars come from. */
@@ -245,6 +252,7 @@ export class CalendarController extends Store<CalendarState> {
     if (this.signal.aborted || this.readingPreferences) return;
     const staleBefore = this.now() - PREFERENCES_FRESH_MS;
     if (!force && this.preferencesAskedAt >= staleBefore) return;
+    const run = ++this.preferencesRun;
     this.preferencesAskedAt = this.now();
     this.readingPreferences = true;
     let complete = true;
@@ -262,6 +270,7 @@ export class CalendarController extends Store<CalendarState> {
       read(null),
       read(this.workspaceId),
     ]);
+    if (run !== this.preferencesRun) return;
     this.readingPreferences = false;
     // A failed answer is asked for again with the next events.
     if (!complete) this.preferencesAskedAt = Number.NEGATIVE_INFINITY;
@@ -333,4 +342,9 @@ export function calendarOf(
   );
   opened.set(access, controller);
   return controller;
+}
+
+/** The person's date settings are other ones; an open calendar follows them. */
+export function dateSettingsChanged(access: WorkspaceAccess): void {
+  void opened.get(access)?.reloadPreferences();
 }

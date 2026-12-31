@@ -19,10 +19,12 @@ import { SessionStorage } from './auth/session-storage';
 import {
   isTurnstileConfigured,
   missingForRelease,
+  pictureHosts,
   readEnv,
 } from './config/env';
 import type { ConnectedServices } from './connected/ConnectedApp';
 import { AccountApi } from './data/account-api';
+import { appearanceFile } from './data/appearance-file';
 import { KeptAdds } from './data/kept-adds';
 import { keptAddsEntry, keptAddsStorage } from './data/kept-adds-storage';
 import { boundedFetch, type Fetch } from './data/request';
@@ -31,6 +33,7 @@ import type { ServerAccess } from './data/workspace-access';
 import { hasKeptFlutterData } from './flutter-upgrade/kept-data';
 import type { Locale } from './l10n';
 import { AppSession } from './state/app-session';
+import { AppearanceStore } from './state/appearance-store';
 
 /** Its own entry; the Flutter app's sessions are neither read nor removed. */
 const STORAGE_KEY = 'tuturuuu-rn-session';
@@ -130,8 +133,10 @@ export function createServices(): ConnectedServices {
     server,
     providers,
     challenge,
+    pictureHosts: pictureHosts(env),
     missingConfig: isRelease ? missingForRelease(env) : [],
     keptData: hasKeptFlutterData(),
+    appearance: new AppearanceStore(appearanceFile),
     locale,
     version: {
       name: config?.version ?? '',

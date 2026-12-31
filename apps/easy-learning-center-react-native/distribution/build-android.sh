@@ -32,6 +32,8 @@ compile() {
     *) fail "EASY_ANDROID_SAMPLE must be true or false" ;;
   esac
   mkdir -p "$out"
+  # app.config.ts leaves every server out of the sample app.
+  export EASY_SAMPLE="${EASY_ANDROID_SAMPLE:-false}"
   export APP_VARIANT="$flavor" EASY_BUILD_NUMBER="$number" CI=1
   bun x --no-install expo prebuild --clean --platform android --no-install
   (cd android && ./gradlew --no-daemon :app:bundleRelease)
@@ -43,7 +45,7 @@ work=""
 cleanup() { [ -z "$work" ] || rm -rf "$work"; }
 
 sign() {
-  local entries key="${EASY_ANDROID_UPLOAD_KEY:-}"
+  local entries sample=false key="${EASY_ANDROID_UPLOAD_KEY:-}"
   # No program started below inherits the key.
   unset EASY_ANDROID_UPLOAD_KEY
   only_github_hosted
@@ -57,7 +59,11 @@ sign() {
   work="$(mktemp -d)"
   trap cleanup EXIT
   unzip -p "$unsigned" base/assets/app.config > "$work/app.config"
-  node distribution/check-embedded-config.js "$work/app.config" "$flavor" "$number"
+  # The bundle itself says which app it is; verify-aab.sh compares that with
+  # what was asked for.
+  unzip -p "$unsigned" base/assets/index.android.bundle > "$work/bundle" 2> /dev/null || true
+  if LC_ALL=C grep -aqF EASY_OFFLINE_FAMILY_V1 "$work/bundle"; then sample=true; fi
+  node distribution/check-embedded-config.js "$work/app.config" "$flavor" "$number" "$sample" "$work/bundle"
 
   printf '%s\n' "$key" > "$work/key.pem"
   printf '%s\n' "$EASY_ANDROID_UPLOAD_CERTIFICATE" > "$work/certificate.pem"

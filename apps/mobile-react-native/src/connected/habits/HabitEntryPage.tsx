@@ -15,6 +15,7 @@ import type {
 } from '../../state/habit-entry-controller';
 import { Dialog, Text } from '../../ui';
 import { screenStatus } from '../requestMessages';
+import { useHoldSignIn } from '../shell/signInHold';
 import { useDayPicker } from '../useDayPicker';
 import { dayText, entryText } from './habitItems';
 import { entryChangeProblem, habitReadProblem } from './habitMessages';
@@ -43,6 +44,8 @@ export function HabitEntryPage({
   const m = getMessages(locale);
   const { load, failure, detail, entry, total, conflict } =
     useSyncExternalStore(form.subscribe, form.getSnapshot);
+  const [unsaved, setUnsaved] = useState(false);
+  useHoldSignIn(unsaved);
   const [replacing, setReplacing] = useState(false);
   const { timeZone } = clock();
   const today = habitToday(clock());
@@ -92,6 +95,7 @@ export function HabitEntryPage({
     canManage: true,
     onPickEntryDate: pickDay,
     onBack: onClose,
+    onUnsavedChange: setUnsaved,
     onRetry: detail ? undefined : () => void watchLoad(),
   };
   const watchLoad = () =>

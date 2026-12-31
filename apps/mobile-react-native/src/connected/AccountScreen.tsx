@@ -7,7 +7,16 @@ import {
   type Locale,
   type MessageKey,
 } from '../l10n';
-import { Dialog, ListRow, Screen, Section, Text, useTheme } from '../ui';
+import type { Profile } from '../data/account-settings-api';
+import {
+  Avatar,
+  Dialog,
+  ListRow,
+  Screen,
+  Section,
+  Text,
+  useTheme,
+} from '../ui';
 import { KeptDataNotice } from './KeptDataNotice';
 
 export interface AccountScreenProps {
@@ -15,6 +24,10 @@ export interface AccountScreenProps {
   readonly keptData: boolean;
   readonly version: { readonly name: string; readonly build: string };
   readonly locale: Locale;
+  /** Null until it was read. */
+  readonly profile: Profile | null;
+  readonly onOpenProfile: () => void;
+  readonly onOpenSettings: () => void;
   readonly onBack: () => void;
   /** What signing out deletes although no server has it for certain. */
   readonly unsaved: (userId: string) => Promise<readonly MessageKey[]>;
@@ -26,12 +39,16 @@ export function AccountScreen({
   keptData,
   version,
   locale,
+  profile,
+  onOpenProfile,
+  onOpenSettings,
   onBack,
   unsaved,
   onSignOut,
 }: AccountScreenProps) {
   const theme = useTheme();
   const m = getMessages(locale);
+  const name = profile?.displayName || profile?.fullName;
   const [asking, setAsking] = useState(false);
   const [lost, setLost] = useState<readonly MessageKey[]>([]);
   useEffect(() => {
@@ -62,13 +79,28 @@ export function AccountScreen({
       >
         {keptData ? <KeptDataNotice locale={locale} /> : null}
         <Section>
-          {user.email ? (
-            <ListRow
-              title={user.email}
-              leadingIcon="person-circle-outline"
-              divider
-            />
-          ) : null}
+          <ListRow
+            testID="openProfile"
+            title={name || user.email || m.profileTitle}
+            subtitle={name && user.email ? user.email : undefined}
+            leading={
+              <Avatar
+                name={name || user.email || m.profileTitle}
+                uri={profile?.avatarUrl}
+              />
+            }
+            showChevron
+            divider
+            onPress={onOpenProfile}
+          />
+          <ListRow
+            testID="openSettings"
+            title={m.settingsTitle}
+            leadingIcon="settings-outline"
+            showChevron
+            divider
+            onPress={onOpenSettings}
+          />
           <ListRow
             testID="signOutItem"
             title={m.settingsSignOut}

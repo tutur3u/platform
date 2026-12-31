@@ -4,6 +4,7 @@ import {
   listCalendarAccounts,
   listProviderCalendars,
   listWorkspaceCalendarCategories,
+  listWorkspaceCalendarHabitEvents,
 } from '@tuturuuu/internal-api/calendar';
 import { internalApiClient } from '@tuturuuu/internal-api/client';
 import {
@@ -51,6 +52,9 @@ it.each(['', '/calendar'])(
       await getWorkspaceCalendarSyncStatus('ws');
       await listCalendarAccounts('ws');
       await listProviderCalendars('ws');
+      const day = { start_at: '2026-06-15', end_at: '2026-06-16' };
+      const habits = await listWorkspaceCalendarHabitEvents('ws', day);
+      expect(habits).toEqual({});
       expect(fetch.mock.calls.map(([path]) => path)).toEqual([
         `${basePath}${workspace}/calendar-hours`,
         `${basePath}${workspace}/calendar-hours`,
@@ -59,6 +63,7 @@ it.each(['', '/calendar'])(
         `${basePath}${workspace}/calendar/sync-status`,
         `${basePath}/api/v1/calendar/auth/accounts?wsId=ws`,
         `${basePath}/api/v1/calendar/auth/provider-calendars?wsId=ws`,
+        `${basePath}${workspace}/calendar/habit-events?start_at=2026-06-15&end_at=2026-06-16`,
       ]);
       await internalApiClient.fetch('/api/v1/users/me/profile');
       expect(fetch.mock.calls.at(-1)?.[0]).toBe('/api/v1/users/me/profile');

@@ -41,6 +41,9 @@ vi.mock('@tuturuuu/users-ui/components/group-attendance-client', () => ({
 vi.mock('@tuturuuu/users-ui/components/group-attendance-utils', () => ({
   buildAttendanceMap: () => ({}),
 }));
+vi.mock('../../../attendance/attendance-no-access', () => ({
+  default: () => null,
+}));
 vi.mock('@/components/workspace-wrapper', () => ({ default: () => null }));
 vi.mock('@/lib/attendance-today', () => ({
   getTodayIn: vi.fn(),
@@ -54,6 +57,7 @@ vi.mock('@/lib/workspace', () => ({
 }));
 vi.mock('next/server', () => ({ connection: async () => undefined }));
 
+import AttendanceNoAccess from '../../../attendance/attendance-no-access';
 import UserGroupAttendancePage from './page';
 
 const address = 'student@example.invalid';
@@ -68,18 +72,18 @@ type Wrapper = ReactElement<{
   >;
 }>;
 
-async function loadPage() {
+async function render() {
   const wrapper = (await UserGroupAttendancePage({
     params: Promise.resolve({ groupId: 'group-a', locale: 'en', wsId: 'ws-a' }),
     searchParams: Promise.resolve({ date: '2026-12-01' }),
   })) as Wrapper;
-  const page = await wrapper.props.children({
+  return wrapper.props.children({
     groupId: 'group-a',
     wsId: 'ws-a',
   });
-  return page.props;
 }
 
+const loadPage = async () => (await render()).props;
 const loadMember = async () => (await loadPage()).initialMembers[0];
 
 beforeEach(() => {
@@ -136,4 +140,11 @@ it('returns the email and the names as stored with the permission', async () => 
     email: address,
     full_name: address,
   });
+});
+
+it('says so when a member may not check attendance', async () => {
+  mocks.allowed = ['update_user_attendance'];
+  const page = await render();
+  expect(page.type).toBe(AttendanceNoAccess);
+  expect(page.props).toEqual({});
 });
