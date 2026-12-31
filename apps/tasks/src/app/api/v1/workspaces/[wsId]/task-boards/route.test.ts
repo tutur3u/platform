@@ -382,6 +382,7 @@ describe('task boards route GET', () => {
 
     expect(response.status).toBe(403);
     await expect(response.json()).resolves.toEqual({
+      code: 'TASK_BOARD_LISTING_REFUSED',
       error: "You don't have permission to view task boards",
     });
     expect(getPermissionsMock).toHaveBeenCalledWith({
