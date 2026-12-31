@@ -322,8 +322,23 @@ instead. It requires a single first-attempt `merge_group` run of
 `turbo-unit-tests.yaml` for the same full SHA in this repository, with every
 test shard and summary job executed and passed. Without that proof the gate
 waits for `main`. A failed, cancelled, repeated or missing `main` run is still
-refused, and the other three gates always need their own `main` run. To stop
-using the queue's result, revert the change that added this file.
+refused, and the other three gates always need their own `main` run.
+
+`main` can also skip the repeat itself. The repository variable
+`MAIN_TEST_REUSE` controls this: only the value `enabled` turns it on, and
+removing the variable turns it off. The `queue-proof` job of
+`turbo-unit-tests.yaml` then looks for the same proof before any test machine
+starts. It waits up to six minutes for an unfinished queue run and passes on
+the queue's coverage. Every test runs when the proof or its coverage is
+missing, when a read fails, on a rerun, and on every run whose number ends in 0,
+which keeps an independent result of `main`. `UNIT_TEST_REUSE` set to `compare`
+or `reuse` also needs the tests on `main` and turns the skip off.
+
+A reused run is green without tests of its own. A gate that needs executed tests
+must read them through `testEvidence` or `testEvidenceAsync` in
+`scripts/ci/queue-test-proof.mjs`, which prove the queue run again. The idea
+comes from [OpenClaw's CI cost
+reduction](https://vincent.build/openclaw-ci-cost-reduction/).
 
 Some listed app workflows also hold production publication, staging uploads
 or repository writes: Apps, Native Calendar, Native Mail, Colab, Coordination,

@@ -734,7 +734,7 @@ jobs:
         run: |
           policy="$RUNNER_TEMP/meet-release-policy"
           mkdir -p "$policy"
-          for file in meet-standalone-release.mjs meet-release-gates.mjs release-relevant-ci.mjs; do
+          for file in meet-standalone-release.mjs meet-release-gates.mjs queue-test-proof.mjs release-relevant-ci.mjs; do
             git show "$POLICY_SHA:scripts/ci/$file" > "$policy/$file"
           done
           node "$policy/meet-standalone-release.mjs"

@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { appendFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { executedGate } from './main-follow-hourly.mjs';
+import { testEvidence } from './queue-test-proof.mjs';
 import workspaces from './package-release-workspaces.js';
 
 const repo = 'tutur3u/platform';
@@ -31,12 +32,14 @@ export function green(sha, api) {
     );
     assert.ok(Array.isArray(runs));
     const run = runs[0];
-    return (
-      run?.head_sha === sha &&
-      run.status === 'completed' &&
-      run.conclusion === 'success' &&
-      executedGate(workflow, api(`actions/runs/${run.id}/jobs?per_page=100`))
-    );
+    if (
+      run?.head_sha !== sha ||
+      run.status !== 'completed' ||
+      run.conclusion !== 'success'
+    )
+      return false;
+    const own = api(`actions/runs/${run.id}/jobs?per_page=100`);
+    return executedGate(workflow, testEvidence(run, own, api).payload);
   });
 }
 

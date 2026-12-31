@@ -157,7 +157,11 @@ function evaluateValidationGate(job, needs, isCancelled = false, github = {}) {
     'cancelled',
     'github',
     `return (${source});`
-  )(needs, () => isCancelled, github);
+  )(
+    { 'queue-proof': { result: 'skipped', outputs: {} }, ...needs },
+    () => isCancelled,
+    github
+  );
 }
 
 for (const [workflowName, jobs] of [['oxc-check.yaml', ['format', 'lint']]]) {

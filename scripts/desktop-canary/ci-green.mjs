@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { testEvidenceAsync } from '../ci/queue-test-proof.mjs';
 
 const repo = 'tutur3u/platform';
 const sha = /^[a-f0-9]{40}$/;
@@ -79,16 +80,20 @@ async function history(read, file, source) {
   return latest;
 }
 
-async function passed(read, run, required) {
-  if (!run || !ok(run)) return false;
-  assert.ok(Number.isSafeInteger(run.run_attempt) && run.run_attempt > 0);
-  const { jobs, total_count: total } = await read(
+async function passed(read, mainRun, required) {
+  if (!mainRun || !ok(mainRun)) return false;
+  assert.ok(
+    Number.isSafeInteger(mainRun.run_attempt) && mainRun.run_attempt > 0
+  );
+  const own = await read(
     'actions/runs/' +
-      run.id +
+      mainRun.id +
       '/attempts/' +
-      run.run_attempt +
+      mainRun.run_attempt +
       '/jobs?per_page=100'
   );
+  const { run, payload } = await testEvidenceAsync(mainRun, own, read);
+  const { jobs, total_count: total } = payload;
   assert.equal(jobs.length, total);
   return required.every(
     (name) =>

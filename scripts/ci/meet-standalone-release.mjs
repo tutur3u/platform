@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { testEvidenceAsync } from './queue-test-proof.mjs';
 import {
   EQUIVALENT_WORKFLOWS,
   equivalentAncestors,
@@ -481,21 +482,22 @@ export async function admitRelease({
     const checks = {};
     const runsUrl = (workflow, query) =>
       `https://api.github.com/repos/tutur3u/platform/actions/workflows/${workflow}/runs?${query}`;
-    const exactRuns = async (workflow, sha) =>
-      admitWorkflowRuns(
-        await readJson(
-          runsUrl(workflow, `head_sha=${sha}&per_page=100`),
-          env.GH_TOKEN,
-          fetcher
-        ),
-        sha,
-        env.GITHUB_RUN_ID
+    const listRuns = (workflow, sha) =>
+      readJson(
+        runsUrl(workflow, `head_sha=${sha}&per_page=100`),
+        env.GH_TOKEN,
+        fetcher
       );
+    const admit = (runs, sha) =>
+      admitWorkflowRuns(runs, sha, env.GITHUB_RUN_ID);
     let closure;
     let references;
     for (const workflow of workflows) {
       try {
-        checks[workflow] = await exactRuns(workflow, env.SOURCE_SHA);
+        checks[workflow] = admit(
+          await listRuns(workflow, env.SOURCE_SHA),
+          env.SOURCE_SHA
+        );
         continue;
       } catch (error) {
         if (
@@ -529,9 +531,10 @@ export async function admitRelease({
       for (const { sha, distance } of ancestors) {
         // The commit's newest run must itself be green and must have run its
         // checks rather than skipping them.
+        const runs = await listRuns(workflow, sha);
         let admitted;
         try {
-          admitted = await exactRuns(workflow, sha);
+          admitted = admit(runs, sha);
         } catch (error) {
           if (error.guardCode === 'MEET_RELEASE_CI_NOT_GREEN') continue;
           throw error;
@@ -541,7 +544,17 @@ export async function admitRelease({
           env.GH_TOKEN,
           fetcher
         );
-        if (!runExecuted(workflow, jobs)) continue;
+        const tested = await testEvidenceAsync(
+          latestWorkflowRun(runs, sha, env.GITHUB_RUN_ID),
+          jobs,
+          (path) =>
+            readJson(
+              `https://api.github.com/repos/tutur3u/platform/${path}`,
+              env.GH_TOKEN,
+              fetcher
+            )
+        );
+        if (!runExecuted(workflow, tested.payload)) continue;
         checks[workflow] = { ...admitted, equivalentSha: sha, distance };
         break;
       }
@@ -554,11 +567,7 @@ export async function admitRelease({
       );
       if (!exception) stop('MEET_RELEASE_CI_NOT_GREEN');
       const covered = latestWorkflowRun(
-        await readJson(
-          runsUrl(workflow, `head_sha=${env.SOURCE_SHA}&per_page=100`),
-          env.GH_TOKEN,
-          fetcher
-        ),
+        await listRuns(workflow, env.SOURCE_SHA),
         env.SOURCE_SHA,
         env.GITHUB_RUN_ID
       );

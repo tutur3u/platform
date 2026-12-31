@@ -7,6 +7,7 @@ import {
   CATALOG_BY_APP,
 } from './main-follow-catalog.mjs';
 import { executedGate } from './main-follow-hourly.mjs';
+import { testEvidenceAsync } from './queue-test-proof.mjs';
 import {
   checkLocalGitAncestor,
   EXPECTED_DEPLOY_KEY_FINGERPRINT,
@@ -44,6 +45,18 @@ function isCompareAncestor(data, base, head) {
     data.merge_base_commit?.sha === base
   );
 }
+
+const unread = (response) => ({
+  ok: false,
+  code: response.rateLimited
+    ? 'GATE_CHECK_RATE_LIMITED'
+    : response.authFailure
+      ? 'GATE_CHECK_AUTH_FAILED'
+      : 'SHA_NOT_GREEN',
+  rateLimited: Boolean(response.rateLimited),
+  retryAfterMs: response.retryAfterMs,
+  authFailure: Boolean(response.authFailure),
+});
 
 export function createTaggerClient({
   deployKey,
@@ -204,19 +217,7 @@ export function createTaggerClient({
         const res = await ghCall(
           `/repos/${REPOSITORY}/actions/workflows/${workflow}/runs?head_sha=${sha}&per_page=20`
         );
-        if (!res.ok) {
-          return {
-            ok: false,
-            code: res.rateLimited
-              ? 'GATE_CHECK_RATE_LIMITED'
-              : res.authFailure
-                ? 'GATE_CHECK_AUTH_FAILED'
-                : 'SHA_NOT_GREEN',
-            rateLimited: Boolean(res.rateLimited),
-            retryAfterMs: res.retryAfterMs,
-            authFailure: Boolean(res.authFailure),
-          };
-        }
+        if (!res.ok) return unread(res);
         const runs = Array.isArray(res.json?.workflow_runs)
           ? res.json.workflow_runs
           : [];
@@ -252,20 +253,22 @@ export function createTaggerClient({
         const jobsRes = await ghCall(
           `/repos/${REPOSITORY}/actions/runs/${newest.id}/attempts/${newest.run_attempt}/jobs?per_page=100`
         );
-        if (!jobsRes.ok) {
-          return {
-            ok: false,
-            code: jobsRes.rateLimited
-              ? 'GATE_CHECK_RATE_LIMITED'
-              : jobsRes.authFailure
-                ? 'GATE_CHECK_AUTH_FAILED'
-                : 'SHA_NOT_GREEN',
-            rateLimited: Boolean(jobsRes.rateLimited),
-            retryAfterMs: jobsRes.retryAfterMs,
-            authFailure: Boolean(jobsRes.authFailure),
-          };
-        }
-        if (!executedGate(workflow, jobsRes.json)) {
+        if (!jobsRes.ok) return unread(jobsRes);
+        let failed;
+        const tested = await testEvidenceAsync(
+          newest,
+          jobsRes.json,
+          async (path) => {
+            const answer = await ghCall(`/repos/${REPOSITORY}/${path}`);
+            if (answer.ok) return answer.json;
+            failed = answer;
+            throw new Error('Unreadable queue run');
+          }
+        ).catch((error) => {
+          if (!failed) throw error;
+        });
+        if (failed) return unread(failed);
+        if (!executedGate(workflow, tested.payload)) {
           return {
             ok: false,
             code: 'SHA_NOT_GREEN',

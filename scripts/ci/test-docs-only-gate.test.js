@@ -159,8 +159,12 @@ const scope = (codeOutput, results = {}) => ({
 test('root script tests run for every admitted diff and their failures reach the unit summary', () => {
   const root = workflow.jobs['root-script-tests'];
   const shards = workflow.jobs['root-script-shards'];
-  assert.deepEqual(shards.needs, ['check-ci']);
-  assert.deepEqual(root.needs, ['check-ci', 'root-script-shards']);
+  assert.deepEqual(shards.needs, ['check-ci', 'queue-proof']);
+  assert.deepEqual(root.needs, [
+    'check-ci',
+    'queue-proof',
+    'root-script-shards',
+  ]);
   assert.equal(root.name, 'Root script tests (24)');
   const summary = workflow.jobs.build;
   assert.ok(summary.needs.includes('root-script-tests'));

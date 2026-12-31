@@ -1,12 +1,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { queueTest, testEvidence } from './queue-test-proof.mjs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  main as findReusable,
+  queueTest,
+  testEvidence,
+  testEvidenceAsync,
+} from './queue-test-proof.mjs';
 import workflows from './workflow-yaml-test-helper.js';
 import {
   mainFixture,
   QUEUE_RUN,
   queueFixture,
   REFUSED,
+  REUSE_REFUSED,
+  reusedFixture,
   testAnswers,
 } from './queue-test-proof-fixture.mjs';
 
@@ -199,4 +209,121 @@ test('a failed read of the queue is an error, not an answer', () => {
       }),
     /answered 500/
   );
+});
+
+test('the queue run stands in for a main run that reused it', async () => {
+  const queue = queueFixture(sha);
+  const main = reusedFixture(sha);
+  assert.equal(judge(queue, main).run.id, QUEUE_RUN);
+  const payload = { total_count: main.jobs.length, jobs: main.jobs };
+  const answer = read(queue, main);
+  const later = await testEvidenceAsync(main.run, payload, async (path) =>
+    answer(path)
+  );
+  assert.deepEqual(later, judge(queue, main));
+});
+
+for (const [name, change] of Object.entries(REUSE_REFUSED)) {
+  test(`a reused result does not count with ${name}`, () => {
+    const queue = queueFixture(sha);
+    const main = reusedFixture(sha);
+    change(queue, main);
+    assert.equal(judge(queue, main).run, main.run);
+  });
+}
+
+async function reusable({ change = () => {}, env = {}, answer, ...timing }) {
+  const dir = mkdtempSync(join(tmpdir(), 'queue-test-proof-'));
+  const output = join(dir, 'output');
+  const queue = queueFixture(sha);
+  change(queue);
+  let reads = 0;
+  try {
+    await findReusable(
+      {
+        GITHUB_REPOSITORY: 'tutur3u/platform',
+        GITHUB_EVENT_NAME: 'push',
+        GITHUB_REF: 'refs/heads/main',
+        GITHUB_RUN_ATTEMPT: '1',
+        GITHUB_SHA: sha,
+        GITHUB_OUTPUT: output,
+        GH_TOKEN: 'token',
+        ...env,
+      },
+      {
+        fetch: async (url) => {
+          reads += 1;
+          const path = url.replace(
+            'https://api.github.com/repos/tutur3u/platform/',
+            ''
+          );
+          return { ok: true, json: async () => read(queue)(path), ...answer };
+        },
+        pause: () => assert.fail('A lost proof must not wait'),
+        ...timing,
+      }
+    );
+    return { reads, output: readFileSync(output, 'utf8') };
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+}
+
+test('main reuses only a complete proof with its coverage', async () => {
+  assert.equal((await reusable({})).output, `run_id=${QUEUE_RUN}\n`);
+  for (const change of [
+    ...Object.entries(incomplete)
+      .filter(([name]) => name !== 'an unfinished run')
+      .map(([, item]) => item),
+    ({ artifacts }) => (artifacts[1].expired = true),
+    ({ artifacts }) => artifacts.pop(),
+    ({ artifacts }) => artifacts.push(artifacts[0]),
+  ])
+    assert.equal((await reusable({ change })).output, 'run_id=\n');
+});
+
+test('main runs every test after an API error or outside a first push', async () => {
+  for (const answer of [
+    { ok: false, status: 500 },
+    { ok: false, status: 403 },
+    { json: async () => null },
+    { json: async () => JSON.parse('{') },
+  ])
+    assert.equal((await reusable({ answer })).output, 'run_id=\n');
+  for (const env of [
+    { GITHUB_RUN_ATTEMPT: '2' },
+    { GITHUB_EVENT_NAME: 'workflow_dispatch' },
+    { GITHUB_REF: 'refs/heads/production' },
+    { GITHUB_REPOSITORY: 'someone/platform' },
+  ])
+    assert.deepEqual(await reusable({ env }), {
+      reads: 0,
+      output: 'run_id=\n',
+    });
+});
+
+test('main waits a limited time for the end of the queue run', async () => {
+  for (const [rounds, output] of [
+    [2, `run_id=${QUEUE_RUN}\n`],
+    [99, 'run_id=\n'],
+  ]) {
+    let time = 0;
+    let run;
+    const result = await reusable({
+      change: (queue) => {
+        run = queue.run;
+        Object.assign(run, { status: 'in_progress', conclusion: null });
+      },
+      now: () => time,
+      pause: async (ms) => {
+        time += ms;
+        if (time === rounds * ms)
+          Object.assign(run, { status: 'completed', conclusion: 'success' });
+      },
+      waitMs: 60_000,
+      everyMs: 15_000,
+    });
+    assert.equal(result.output, output);
+    assert.equal(time, Math.min(rounds * 15_000, 60_000));
+  }
 });

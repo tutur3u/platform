@@ -46,7 +46,12 @@ export function queueFixture(sha) {
     run_attempt: 1,
     head_sha: sha,
   }));
-  return { run, jobs, find: (name) => jobs.find((item) => item.name === name) };
+  const artifacts = SHARDS.map((n) => ({
+    name: `coverage-shard-${n}`,
+    expired: false,
+  }));
+  const find = (name) => jobs.find((item) => item.name === name);
+  return { run, jobs, artifacts, find };
 }
 
 /** Main's own first Test run for `sha`, still working on its shards. */
@@ -74,6 +79,34 @@ export function mainFixture(sha) {
   return { run, jobs };
 }
 
+/** Main's own first Test run for `sha` after it reused the queue run. */
+export function reusedFixture(sha) {
+  const { run } = mainFixture(sha);
+  const own = { run_id: MAIN_RUN, run_attempt: 1, head_sha: sha };
+  const skipped = (name) => ({
+    name,
+    status: 'completed',
+    conclusion: 'skipped',
+    steps: [],
+  });
+  const jobs = [
+    job(
+      'Reuse the Test result of the merge queue',
+      'Look for the queue run of this commit',
+      'Record the proven queue run'
+    ),
+    ...[
+      'Root script shard',
+      'Root script tests (24)',
+      'Unit test shard',
+      'Unit test shard',
+      'Run tests and collect coverage',
+      'Unit Tests (24)',
+    ].map(skipped),
+  ].map((entry) => ({ ...entry, ...own }));
+  return { run: { ...run, ...ok }, jobs };
+}
+
 /** GitHub's answers for both runs, by API path below the repository. */
 export function testAnswers(queue, main, sha) {
   const file = 'actions/workflows/turbo-unit-tests.yaml/runs';
@@ -88,6 +121,10 @@ export function testAnswers(queue, main, sha) {
       queue.jobs
     ),
     [`actions/runs/${QUEUE_RUN}`]: queue.run,
+    [`actions/runs/${QUEUE_RUN}/artifacts?per_page=100`]: {
+      total_count: queue.artifacts.length,
+      artifacts: queue.artifacts,
+    },
     [`${file}?event=push&branch=main&head_sha=${sha}&per_page=100`]: runs,
     [`${file}?head_sha=${sha}&per_page=100`]: runs,
     [`actions/runs/${MAIN_RUN}/attempts/${main.run.run_attempt}/jobs?per_page=100`]:
@@ -123,4 +160,17 @@ export const REFUSED = {
     main.run.run_attempt = 2;
     for (const item of main.jobs) item.run_attempt = 2;
   },
+};
+
+/** Changes after which a gate must refuse a main run that reused the queue. */
+export const REUSE_REFUSED = {
+  ...Object.fromEntries(
+    Object.entries(REFUSED).filter(([name]) => !name.includes('main run'))
+  ),
+  'a repeated queue run': (queue) => (queue.run.run_attempt = 2),
+  'no record of the queue run': (_, main) =>
+    (main.jobs[0].steps[1].conclusion = 'skipped'),
+  'a failed record of the queue run': (_, main) =>
+    (main.jobs[0].conclusion = 'failure'),
+  'a repeated main run': REFUSED['a repeated main run'],
 };

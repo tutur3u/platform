@@ -33,6 +33,7 @@ import {
   verifyMigrations,
 } from './main-follow-hourly.mjs';
 import { latestRun } from './independent-release-ci.mjs';
+import { testEvidence } from './queue-test-proof.mjs';
 import { repeatRead, repeatReadAsync } from './main-follow-interlock.mjs';
 
 const REPOSITORY = 'tutur3u/platform';
@@ -139,13 +140,13 @@ export function checkExactShaGates({ sha, gh = defaultGh }) {
       evidence: {},
     };
   }
+  const read = (path) => gh(['api', `repos/${REPOSITORY}/${path}`]);
   const missing = [];
   const evidence = {};
   for (const workflow of REQUIRED_GATE_WORKFLOWS) {
-    const payload = gh([
-      'api',
-      `repos/${REPOSITORY}/actions/workflows/${workflow}/runs?head_sha=${sha}&per_page=100`,
-    ]);
+    const payload = read(
+      `actions/workflows/${workflow}/runs?head_sha=${sha}&per_page=100`
+    );
     const runs = Array.isArray(payload?.workflow_runs)
       ? payload.workflow_runs
       : [];
@@ -154,11 +155,10 @@ export function checkExactShaGates({ sha, gh = defaultGh }) {
       missing.push(workflow);
       continue;
     }
-    const jobsPayload = gh([
-      'api',
-      `repos/${REPOSITORY}/actions/runs/${match.id}/attempts/${match.run_attempt}/jobs?per_page=100`,
-    ]);
-    if (!executedGate(workflow, jobsPayload)) {
+    const own = read(
+      `actions/runs/${match.id}/attempts/${match.run_attempt}/jobs?per_page=100`
+    );
+    if (!executedGate(workflow, testEvidence(match, own, read).payload)) {
       missing.push(workflow);
       continue;
     }

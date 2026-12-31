@@ -13,6 +13,8 @@ import {
   QUEUE_RUN,
   queueFixture,
   REFUSED,
+  REUSE_REFUSED,
+  reusedFixture,
   testAnswers,
 } from './queue-test-proof-fixture.mjs';
 
@@ -570,10 +572,10 @@ test('failed provider reads and a wrong digest despite a matching deployment fai
   }
 });
 
-async function unfinishedMain(change = () => {}) {
+async function unfinishedMain(change = () => {}, main = mainFixture) {
   const { input, data } = await fixture();
   const queue = queueFixture(source);
-  const own = mainFixture(source);
+  const own = main(source);
   change(queue, own);
   for (const [path, answer] of Object.entries(testAnswers(queue, own, source)))
     data.set(path, answer);
@@ -591,6 +593,19 @@ test('the queue run proves Test while the main run of the same commit is unfinis
 for (const [name, change] of Object.entries(REFUSED)) {
   test(`a pin is refused with ${name}`, async () => {
     const input = await unfinishedMain(change);
+    assert.throws(() => requirePinnedSource(input), { code: 'PIN_GATE' });
+  });
+}
+
+test('a pin accepts a main run that reused the queue run', async () => {
+  const input = await unfinishedMain(undefined, reusedFixture);
+  const { gates: proven } = requirePinnedSource(input);
+  assert.equal(proven['turbo-unit-tests.yaml'].runId, QUEUE_RUN);
+});
+
+for (const [name, change] of Object.entries(REUSE_REFUSED)) {
+  test(`a pin is refused after reuse with ${name}`, async () => {
+    const input = await unfinishedMain(change, reusedFixture);
     assert.throws(() => requirePinnedSource(input), { code: 'PIN_GATE' });
   });
 }

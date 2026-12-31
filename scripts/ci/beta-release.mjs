@@ -8,6 +8,7 @@ import {
   requireMainDispatchPin,
 } from './independent-release-ci.mjs';
 import { REPOSITORY, REQUIRED_WORKFLOWS } from './release-candidate-core.mjs';
+import { testEvidence } from './queue-test-proof.mjs';
 import { EQUIVALENT_WORKFLOWS, runExecuted } from './release-relevant-ci.mjs';
 
 const jobsRequired = {
@@ -66,11 +67,14 @@ function inventory(gh, source) {
   });
 }
 
-function verifyJobs(gh, { file, run }) {
-  const payload = gh([
+function verifyJobs(gh, { file, run: mainRun }) {
+  const own = gh([
     'api',
-    `repos/${REPOSITORY}/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`,
+    `repos/${REPOSITORY}/actions/runs/${mainRun.id}/attempts/${mainRun.run_attempt}/jobs?per_page=100`,
   ]);
+  const { run, payload } = testEvidence(mainRun, own, (path) =>
+    gh(['api', `repos/${REPOSITORY}/${path}`])
+  );
   const { jobs } = payload;
   assert.ok(
     Array.isArray(jobs) &&

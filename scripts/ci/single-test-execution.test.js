@@ -26,7 +26,7 @@ function admitted(job, needs, cancelled = false, event = 'push', pr = {}) {
     'startsWith',
     `return (${code});`
   )(
-    needs,
+    { 'queue-proof': { result: 'skipped', outputs: {} }, ...needs },
     () => cancelled,
     {
       event_name: event,

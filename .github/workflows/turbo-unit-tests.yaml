@@ -129,6 +129,76 @@ jobs:
       workflow_name: codecov.yaml
       check_release_only: true
 
+  # The queue tests the commit that lands. A main push reuses that result when
+  # the variable MAIN_TEST_REUSE is `enabled` and the proof is complete.
+  # Otherwise, and on every rerun, all tests run here. Every tenth run always
+  # tests, which keeps an independent result of main itself. Recording unit
+  # tests needs tests on main, so UNIT_TEST_REUSE turns this off.
+  queue-proof:
+    name: Reuse the Test result of the merge queue
+    if: >-
+      ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      github.repository == 'tutur3u/platform' && vars.MAIN_TEST_REUSE == 'enabled' &&
+      vars.UNIT_TEST_REUSE != 'compare' && vars.UNIT_TEST_REUSE != 'reuse' &&
+      !endsWith(github.run_number, '0')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    runs-on: ubuntu-latest
+    # A lost proof means a full run, never a failed one.
+    continue-on-error: true
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run_id: ${{ steps.record.outputs.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/ci/queue-test-proof.mjs
+            /scripts/ci/release-relevant-ci.mjs
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Look for the queue run of this commit
+        id: proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/queue-test-proof.mjs
+      # Main's coverage upload needs a token that the queue does not have. The
+      # extra artifact cannot collide with those of the test shards.
+      - name: Take over the coverage of the queue run
+        if: steps.proof.outputs.run_id != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          run-id: ${{ steps.proof.outputs.run_id }}
+          github-token: ${{ github.token }}
+          pattern: coverage-shard-*
+          merge-multiple: true
+          path: queue-coverage
+      - name: Pass on the coverage of the queue run
+        if: steps.proof.outputs.run_id != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-shard-queue
+          path: queue-coverage
+          if-no-files-found: error
+          retention-days: 2
+      # Release gates recognize a reused result by this step, so only its own
+      # output lets the other jobs skip their tests.
+      - name: Record the proven queue run
+        id: record
+        if: steps.proof.outputs.run_id != ''
+        env:
+          RUN_ID: ${{ steps.proof.outputs.run_id }}
+        run: |
+          echo "No test ran on main. The [merge queue run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID) passed every test for this commit." >> "$GITHUB_STEP_SUMMARY"
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+
   # Actions appends (n) to static shard names only after matrix expansion.
   # Skipped jobs display the unexpanded name, so keep all shard names literal.
   root-script-shards:
@@ -147,8 +217,8 @@ jobs:
       fingerprint1: ${{ steps.measure.outputs.fingerprint1 }}
       fingerprint2: ${{ steps.measure.outputs.fingerprint2 }}
       fingerprint3: ${{ steps.measure.outputs.fingerprint3 }}
-    needs: [check-ci]
-    if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true'))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    needs: [check-ci, queue-proof]
+    if: ${{ (!cancelled() && needs.check-ci.result == 'success' && !needs.queue-proof.outputs.run_id && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true'))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -229,8 +299,8 @@ jobs:
 
   root-script-tests:
     name: Root script tests (24)
-    needs: [check-ci, root-script-shards]
-    if: ${{ (!cancelled() && needs.check-ci.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true'))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    needs: [check-ci, queue-proof, root-script-shards]
+    if: ${{ (!cancelled() && !needs.queue-proof.outputs.run_id && needs.check-ci.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true'))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -283,7 +353,7 @@ jobs:
   root-input-record:
     name: Root inputs ${{ needs.root-script-tests.outputs.receipt }}
     needs: root-script-tests
-    if: ${{ (github.event_name == 'merge_group' && github.run_attempt == 1 && needs.root-script-tests.outputs.receipt != '' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    if: ${{ (!cancelled() && needs.root-script-tests.result == 'success' && github.event_name == 'merge_group' && github.run_attempt == 1 && needs.root-script-tests.outputs.receipt != '' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 1
     permissions:
@@ -377,8 +447,8 @@ jobs:
   # the legacy hosted token. A missing writer or signing key stays local.
   test-shards:
     name: Unit test shard
-    needs: [fetch-snapshots, changes, check-ci, coverage-check-ci, cache-gate]
-    if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.event_name != 'pull_request' && github.event_name != 'merge_group' && !startsWith(github.ref, 'refs/heads/land/') && needs.changes.outputs.code == 'true' && !cancelled() && ((needs.check-ci.result == 'success' && needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true') || (needs.coverage-check-ci.result == 'success' && needs.coverage-check-ci.outputs.should_run == 'true' && needs.coverage-check-ci.outputs.run_checks == 'true'))))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    needs: [fetch-snapshots, changes, check-ci, coverage-check-ci, cache-gate, queue-proof]
+    if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (!needs.queue-proof.outputs.run_id && (github.event_name != 'pull_request' && github.event_name != 'merge_group' && !startsWith(github.ref, 'refs/heads/land/') && needs.changes.outputs.code == 'true' && !cancelled() && ((needs.check-ci.result == 'success' && needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true') || (needs.coverage-check-ci.result == 'success' && needs.coverage-check-ci.outputs.should_run == 'true' && needs.coverage-check-ci.outputs.run_checks == 'true'))))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     timeout-minutes: 30
     runs-on: ubuntu-latest
     strategy:
@@ -590,16 +660,16 @@ jobs:
           retention-days: 7
 
   coverage-upload:
-    needs: [changes, coverage-check-ci, test-shards, test-shards-pr]
-    if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((needs.changes.outputs.code == 'true' && !cancelled() && needs.coverage-check-ci.result == 'success' && needs.coverage-check-ci.outputs.should_run == 'true' && needs.coverage-check-ci.outputs.run_checks == 'true' && ((needs.test-shards.result == 'success' && needs.test-shards-pr.result == 'skipped') || (needs.test-shards-pr.result == 'success' && needs.test-shards.result == 'skipped'))))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    needs: [changes, coverage-check-ci, queue-proof, test-shards, test-shards-pr]
+    if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((needs.changes.outputs.code == 'true' && !cancelled() && needs.coverage-check-ci.result == 'success' && needs.coverage-check-ci.outputs.should_run == 'true' && needs.coverage-check-ci.outputs.run_checks == 'true' && (needs.queue-proof.outputs.run_id || (needs.test-shards.result == 'success' && needs.test-shards-pr.result == 'skipped') || (needs.test-shards-pr.result == 'success' && needs.test-shards.result == 'skipped'))))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     uses: ./.github/workflows/codecov.yaml
     secrets:
       CODECOV_TOKEN: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')) && secrets.CODECOV_TOKEN || '' }}
 
   coverage-result:
     name: Run tests and collect coverage
-    needs: [changes, coverage-check-ci, test-shards, test-shards-pr, coverage-upload]
-    if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((!cancelled() && needs.coverage-check-ci.result == 'success' && needs.coverage-check-ci.outputs.should_run == 'true' && needs.coverage-check-ci.outputs.run_checks == 'true'))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    needs: [changes, coverage-check-ci, queue-proof, test-shards, test-shards-pr, coverage-upload]
+    if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((!cancelled() && !needs.queue-proof.outputs.run_id && needs.coverage-check-ci.result == 'success' && needs.coverage-check-ci.outputs.should_run == 'true' && needs.coverage-check-ci.outputs.run_checks == 'true'))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     runs-on: ubuntu-latest
     steps:
       - name: Require a valid change classification
@@ -628,8 +698,8 @@ jobs:
 
   build:
     name: Unit Tests (24)
-    needs: [changes, check-ci, test-shards, test-shards-pr, root-script-tests, backend-source-qualification]
-    if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((!cancelled() && needs.check-ci.result == 'success' && needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true'))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    needs: [changes, check-ci, queue-proof, test-shards, test-shards-pr, root-script-tests, backend-source-qualification]
+    if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((!cancelled() && !needs.queue-proof.outputs.run_id && needs.check-ci.result == 'success' && needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true'))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     runs-on: ubuntu-latest
     steps:
       - name: Require a valid change classification
