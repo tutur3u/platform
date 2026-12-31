@@ -1993,11 +1993,11 @@
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/storefronts/[storefrontId]/route.ts",
-    "digest": "1180c3e247a619fdc1e04d0181f192b7617bfc7af46acf4468a30247b5426418"
+    "digest": "06dc63364dfd960fdef1dfc98a358216ab8a7abb04b0d27bc7a17a78a87ee14c"
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/storefronts/route.ts",
-    "digest": "36a7aa975cd4313a92a4ce3d1340c0fed2e905c89d8f43adf88a0dcc65298b72"
+    "digest": "fb7b90b62d978c36912e1a51ba051622e0fbda36e076b56bbda6849aa54c5930"
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/suppliers/[supplierId]/route.ts",

@@ -10,6 +10,7 @@ import {
   updateStorefront,
 } from '@tuturuuu/inventory-core/commerce/repository';
 import { storefrontPatchSchema } from '@tuturuuu/inventory-core/commerce/schemas';
+import { StorefrontCurrencyError } from '@tuturuuu/inventory-core/commerce/storefront-currency';
 import {
   canManageInventorySetup,
   canViewInventoryCatalog,
@@ -99,6 +100,13 @@ export async function PATCH(request: Request, { params }: Params) {
       return NextResponse.json(
         { message: 'Invalid storefront payload', errors: error.issues },
         { status: 400 }
+      );
+    }
+
+    if (error instanceof StorefrontCurrencyError) {
+      return NextResponse.json(
+        { code: error.code, message: error.message },
+        { status: 409 }
       );
     }
 
