@@ -2740,16 +2740,6 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
-    "path": "/api/v1/mira/achievements/unlock",
-    "sideEffects": "unknown",
-    "shadow": "never",
-    "source": "apps/web/src/app/api/v1/mira/achievements/unlock/route.ts",
-    "sourceSha256": "fdf0295797125712e4d2dc6d141bbd5578929e96a2ed0b3242354feda7d6e531",
-    "runtime": "retained-next",
-    "policy": "retained-next-proxy",
-    "reason": "Unflipped; preserve existing Next handler and proxy guards"
-  },
-  {
     "path": "/api/v1/mira/focus/{id}",
     "sideEffects": "unknown",
     "shadow": "never",
@@ -2845,16 +2835,6 @@
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/mira/token/route.ts",
     "sourceSha256": "ff837ffdc20b1d70cb1e4b184d713fb5acf16425a2c171210034334c65164bba",
-    "runtime": "retained-next",
-    "policy": "retained-next-proxy",
-    "reason": "Unflipped; preserve existing Next handler and proxy guards"
-  },
-  {
-    "path": "/api/v1/mira/xp",
-    "sideEffects": "unknown",
-    "shadow": "never",
-    "source": "apps/web/src/app/api/v1/mira/xp/route.ts",
-    "sourceSha256": "c452564bb2f17e5a202ca39dbe20e84b3a1ed7db50ed1f8a3d186c6383fecf62",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
@@ -4045,16 +4025,6 @@
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/workspaces/[wsId]/ai/model-favorites/route.ts",
     "sourceSha256": "d528f7ae652605e41a5b3bfbc394b962f0d8c969585656a737c834aa3a179c61",
-    "runtime": "retained-next",
-    "policy": "retained-next-proxy",
-    "reason": "Unflipped; preserve existing Next handler and proxy guards"
-  },
-  {
-    "path": "/api/v1/workspaces/{wsId}/ai/prompts/{promptId}",
-    "sideEffects": "unknown",
-    "shadow": "never",
-    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/ai/prompts/[promptId]/route.ts",
-    "sourceSha256": "c1ce588d7fb4222e6c296d71abb402a22e3f6971369e613aff90a6c0db0ded7b",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

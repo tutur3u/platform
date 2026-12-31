@@ -901,7 +901,7 @@
   },
   {
     "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/sync/route.ts",
-    "digest": "b7cfcbecb3f276549c75a02da9e8c9d362ea849172fc56faec14374ff8e68939"
+    "digest": "ccf6f1fc0fcd20b0db7e1a5982a8b8409f78d1e384a99f1b3b5e1a66353051df"
   },
   {
     "file": "apps/calendar/src/app/api/workspaces/[wsId]/route.ts",
@@ -4393,10 +4393,6 @@
     "digest": "ca6fcdcb6d33a69a5f0814819d24b3bbda09172099bc0f4390d3e73a7f4fb83e"
   },
   {
-    "file": "apps/web/src/legacy-api-routes/v1/mira/achievements/unlock/route.ts",
-    "digest": "839c7bce319e1365469a77c7ffe1aa091a64633c1bcc2f9b9e80e8f81a5c916d"
-  },
-  {
     "file": "apps/web/src/legacy-api-routes/v1/mira/focus/[id]/route.ts",
     "digest": "4fbe0921a8ff511320eddb52d01151c3450c70ec8d3fe121c790a042d4dd80da"
   },
@@ -4431,10 +4427,6 @@
   {
     "file": "apps/web/src/legacy-api-routes/v1/mira/soul/route.ts",
     "digest": "7839acfb0bd308868b6f7a2dae934387af7b4ffe6264fe5ec92f97639ab8f37b"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/mira/xp/route.ts",
-    "digest": "28d078c8559b757b725760589078a69bc58f5a3a667d7fbe6802e55eaa675d46"
   },
   {
     "file": "apps/web/src/legacy-api-routes/v1/mobile/version-check/route.ts",
@@ -4475,10 +4467,6 @@
   {
     "file": "apps/web/src/legacy-api-routes/v1/webhooks/sepay/[token]/route.ts",
     "digest": "07fbf2561b6b3ea0f4426d684ae046939ff47a2b298fb2bc9ca1f42ba57834e2"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/ai/prompts/[promptId]/route.ts",
-    "digest": "c1a58239a63324bb71e76b7f0a2bb3bcdc45af64dc4bed5061452ef0496248d2"
   },
   {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/consolidate-users/route.ts",
