@@ -221,20 +221,23 @@ test.each([
   'nothing is said about calendars before the server %s',
   async (_name, calendars, words) => {
     const keptAdds = new KeptAdds(new FakeEntry());
-    await keptAdds.for('user-1', 'mine').write({
-      body: JSON.stringify({
-        requestId: 'id-1',
-        connectionId: 'c-1',
-        title: 'Review',
-        description: '',
-        location: '',
-        start_at: '2027-01-04T02:00:00.000Z',
-        end_at: '2027-01-04T03:00:00.000Z',
-      }),
-      calendar: work,
-      timeZone: 'UTC',
-      sentAt: Date.now(),
-    });
+    await keptAdds.for('user-1', 'mine').write(
+      {
+        body: JSON.stringify({
+          requestId: 'id-1',
+          connectionId: 'c-1',
+          title: 'Review',
+          description: '',
+          location: '',
+          start_at: '2027-01-04T02:00:00.000Z',
+          end_at: '2027-01-04T03:00:00.000Z',
+        }),
+        calendar: work,
+        timeZone: 'UTC',
+        sentAt: Date.now(),
+      },
+      new AbortController().signal
+    );
     const server = new CalendarServer();
     const release = holdPart(server, 'google-events');
     await show({ calendars, server, keptAdds });

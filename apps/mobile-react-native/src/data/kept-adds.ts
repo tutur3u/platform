@@ -29,7 +29,8 @@ export interface SentAdd {
 export interface KeptAdd {
   /** `note` means that a request got too old, and that its text is deleted. */
   read(): Promise<SentAdd | 'note' | null>;
-  write(add: SentAdd): Promise<void>;
+  /** Stores nothing once `signal` is aborted, also while it waits its turn. */
+  write(add: SentAdd, signal: AbortSignal): Promise<void>;
   /** Deletes the text and leaves only the note that there was a request. */
   toNote(): Promise<void>;
   remove(): Promise<void>;
@@ -90,9 +91,12 @@ export class KeptAdds {
   ) {}
 
   for(userId: string, workspaceId: string): KeptAdd {
-    const put = (value: unknown) =>
+    const put = (value: unknown, signal?: AbortSignal) =>
       this.next(async () => {
+        // Reading for an account that was left would delete the next one's.
+        if (signal?.aborted) return;
         const kept = await this.load(userId);
+        if (signal?.aborted) return;
         const { [workspaceId]: _old, ...others } = kept?.adds ?? {};
         await this.save(
           userId,
@@ -106,7 +110,7 @@ export class KeptAdds {
           if (add === undefined) return null;
           return addOf(add, workspaceId) ?? 'note';
         }),
-      write: (add) => put({ ...add, workspaceId }),
+      write: (add, signal) => put({ ...add, workspaceId }, signal),
       toNote: () => put(NOTE),
       remove: () => put(null),
     };
