@@ -37,6 +37,7 @@ import { LabsFile, labsTable } from './labs/labs-file.ts';
 import { keepOffLocalNetwork, neverListenForDevices } from './local-network.ts';
 import { dataHost } from './lumen-data/host.ts';
 import { createLumenData } from './lumen-data/table.ts';
+import { stageTable } from './mira-stage/figure.ts';
 import { lumenFolder, prepareLumen, STAY } from './lumen-start.ts';
 import { type PreparedLock, prepareLock } from './lock/prepare.ts';
 import { lockTable } from './lock/table.ts';
@@ -384,6 +385,10 @@ function preparePages(mac: ThisMac): OwnPages | null {
           exportCopy: () => void appWindow?.desk().exportCopy(),
         }),
         labsTable(labs, computer),
+        stageTable({
+          path: join(app.getPath('userData'), 'mira-stage', 'placeholder.vrm'),
+          isOn: () => labs.isOn('stage'),
+        }),
         ...val,
         home.table,
         searchTable({
