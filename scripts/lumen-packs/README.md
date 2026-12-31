@@ -162,7 +162,11 @@ folder. The checksum is the one of the zip that the run printed. `prepare` first
 checks both files as the run did, with `sign.mjs verify`: signature, Apple's
 ticket, and the same app in both. It prints the SHA-256 of the new `SHA256SUMS`,
 which every later step needs. Take that value from nowhere else, and compare the
-zip's checksum in `latest.json` with the run's summary:
+zip's checksum in `latest.json` with the run's summary.
+
+Run `prepare` from a checkout of the main commit that the signing run used, before
+`history/BUILD.json` is in it. The check refuses a build that is already in the
+history:
 
 ```sh
 node scripts/lumen-packs/nightly.upload.mjs prepare <folder> <sha256 of the zip> <new folder>

@@ -22,7 +22,7 @@ It refuses every run until `policy.json` holds both engine checksums and
    node scripts/desktop-nightly-release/news.mjs 27010701 2027-01-07T01:00:00Z
    ```
 
-   Its `news` goes into the approval. Keep its `history` for step 5.
+   Its `news` goes into the approval. Keep its `history` for step 6.
 
    ```json
    {
@@ -54,8 +54,12 @@ It refuses every run until `policy.json` holds both engine checksums and
 4. The run ends with one encrypted file, `Nightly.zip.age`. It holds a tar with
    `Nightly.zip` and `Nightly.dmg`, both notarized. The run prints the checksums
    of the zip and of the encrypted file.
-5. After a green run, add the `history` of step 2 to main as
-   `history/BUILD.json`. The next build stops without it.
+5. After a green run, make the public folder first, from a checkout of the main
+   commit that the run used: `prepare` in `scripts/lumen-packs/README.md`. The
+   check in it refuses a build that `history/` already has, and the encrypted file
+   is gone after a day.
+6. Then add the `history` of step 2 to main as `history/BUILD.json`. The next
+   build stops without it.
 
 ## The version
 
