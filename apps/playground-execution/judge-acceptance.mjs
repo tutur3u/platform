@@ -347,7 +347,9 @@ async function limited(period, reached, used, limit) {
 
 const report = { passed: false, steps: [] };
 try {
+  // An interrupted run can leave either limit reached.
   await act({ action: 'starts-left', period: 'day', left: 100 });
+  await act({ action: 'starts-left', period: 'month', left: 100 });
   await act({ action: 'switch', enabled: true });
   // A first deploy may still be distributing the image.
   report.checked = await ready(600);
