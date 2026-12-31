@@ -1,6 +1,7 @@
 import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import { canOpenManagement } from '@/lib/management-access';
+import { canOpenManagement, isWorkspaceMember } from '@/lib/management-access';
+import { readTimeTrackingPage } from '@tuturuuu/utils/time-tracking-page';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
@@ -42,14 +43,15 @@ export default async function TimeTrackerManagementPage({
   return (
     <WorkspaceWrapper params={params}>
       {async ({ wsId }) => {
+        if (!(await isWorkspaceMember(user.id, wsId))) notFound();
+
         const searchParamsResolved = await searchParams;
         const supabase = await createAdminClient({ noCookie: true });
 
         // Parse search parameters
         const period =
           (searchParamsResolved?.period as 'day' | 'week' | 'month') || 'day';
-        const page = parseInt(searchParamsResolved?.page || '1', 10);
-        const limit = parseInt(searchParamsResolved?.limit || '20', 10);
+        const { limit, page } = readTimeTrackingPage(searchParamsResolved, 20);
         const search = searchParamsResolved?.search || '';
         const startDate = searchParamsResolved?.startDate || '';
         const endDate = searchParamsResolved?.endDate || '';

@@ -136,6 +136,12 @@ Web and Track follow the same rule: their `time-tracking/goals` and
 `@tuturuuu/utils/time-tracking-read-user`. Regression coverage lives next to the
 four routes, in their `route.test.ts` files.
 
+The management overview and the time tracking exports show every member's time.
+Besides a verified staff account they require membership and
+`manage_time_tracking_requests` in the workspace being read, and check both
+themselves before they read. One request returns at most 200 rows. The tests
+next to the page and the export routes cover each refusal and the limit.
+
 ## Requests and approvals
 
 Track uses the shared account at `/track` and the Track session on its own
