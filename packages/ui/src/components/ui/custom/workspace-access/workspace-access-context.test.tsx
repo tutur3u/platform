@@ -116,7 +116,9 @@ describe('WorkspaceAccessPage permission context', () => {
     );
     fireEvent.click(await screen.findByText('ws-members.remove_member'));
 
-    await waitFor(() => expect(toast.error).toHaveBeenLastCalledWith(key));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenLastCalledWith(key, undefined)
+    );
     expect(removeMember).toHaveBeenCalledExactlyOnceWith(WS_ID, {
       userId,
       email: 'member@example.com',
