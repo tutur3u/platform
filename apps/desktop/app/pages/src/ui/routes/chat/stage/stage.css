@@ -1,0 +1,103 @@
+/* Mira's figure. It has a place of its own and never lies over the text or the field. */
+.mira-stage {
+  position: relative;
+  flex: none;
+  width: 100%;
+  max-width: 43rem;
+  margin-inline: auto;
+  padding-inline: 1.5rem;
+}
+.mira-stage[data-place="none"] {
+  display: none;
+}
+.mira-stage-box {
+  width: 8rem;
+  margin-left: auto;
+}
+.mira-stage[data-place="beside"] {
+  max-width: none;
+  height: 0;
+}
+.mira-stage[data-place="beside"] .mira-stage-box {
+  position: absolute;
+  right: 1.25rem;
+  bottom: 0;
+  width: 12.5rem;
+}
+.mira-stage-picture {
+  position: relative;
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+.mira-stage-picture canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.mira-stage-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.mira-stage-shape,
+.mira-stage-shape::after {
+  position: absolute;
+  border-radius: 50%;
+}
+.mira-stage-shape {
+  inset: 8%;
+  background: var(--muted);
+}
+.mira-stage-shape::after {
+  content: "";
+  inset: -4px;
+  border: 2px solid transparent;
+  opacity: 0;
+  transition: opacity 300ms;
+}
+.mira-stage[data-state="thinking"] .mira-stage-shape {
+  animation: mira-stage-grows 3s ease-in-out infinite;
+}
+.mira-stage[data-state="tool"] .mira-stage-shape::after {
+  border-top-color: var(--primary);
+  opacity: 1;
+  animation: mira-stage-turns 2s linear infinite;
+}
+@keyframes mira-stage-grows {
+  50% {
+    transform: scale(1.03);
+  }
+}
+@keyframes mira-stage-turns {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* Without movement, a dotted ring stands for thinking and a still arc for a tool. */
+html.reduce-motion .mira-stage .mira-stage-shape,
+html.reduce-motion .mira-stage .mira-stage-shape::after {
+  animation: none;
+  transition: none;
+}
+html.reduce-motion .mira-stage[data-state="thinking"] .mira-stage-shape::after {
+  border: 2px dotted var(--muted-foreground);
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mira-stage .mira-stage-shape,
+  .mira-stage .mira-stage-shape::after {
+    animation: none;
+    transition: none;
+  }
+  .mira-stage[data-state="thinking"] .mira-stage-shape::after {
+    border: 2px dotted var(--muted-foreground);
+    opacity: 1;
+  }
+}
