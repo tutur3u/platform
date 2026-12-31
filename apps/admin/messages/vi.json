@@ -23141,6 +23141,7 @@
       "description": "Mời người khác bằng email mà không thêm họ làm thành viên không gian làm việc.",
       "email_placeholder": "khach@example.com",
       "empty": "Bảng này chưa được chia sẻ trực tiếp với ai.",
+      "guest_name": "Khách",
       "guest_scope": "Khách của bảng chỉ có thể mở các bảng được chia sẻ trực tiếp với họ. Khách quyền xem có thể đọc nhiệm vụ trong bảng. Khách quyền sửa có thể tạo và cập nhật nhiệm vụ, danh sách trong bảng này, nhưng không thể quản lý cài đặt không gian làm việc, thành viên, vai trò, nhãn, dự án, mẫu, lưu trữ/xóa bảng hoặc các bảng khác.",
       "guests": {
         "description": "Mời người cụ thể bằng email vào bảng này mà không thêm họ làm thành viên không gian làm việc.",

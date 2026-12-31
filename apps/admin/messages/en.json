@@ -23141,6 +23141,7 @@
       "description": "Invite people by email without making them workspace members.",
       "email_placeholder": "guest@example.com",
       "empty": "This board has not been shared directly with anyone yet.",
+      "guest_name": "Guest",
       "guest_scope": "Board guests can only open boards shared directly with them. View guests can read board tasks. Edit guests can create and update tasks and lists inside this board, but cannot manage workspace settings, members, roles, labels, projects, templates, board archive/delete settings, or other boards.",
       "guests": {
         "description": "Invite specific people by email to this board without making them workspace members.",
