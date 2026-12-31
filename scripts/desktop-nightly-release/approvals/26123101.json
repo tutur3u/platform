@@ -9,7 +9,7 @@
   "sign": true,
   "publish": false,
   "news": {
-    "version": "1.0.1",
+    "version": "1.1.26123101",
     "at": "2026-12-31T08:30:00Z",
     "ids": [
       "more-app-icons",
@@ -51,7 +51,7 @@
       "storefront-by-name",
       "open-source-licences"
     ],
-    "sha256": "addfb47c3906e26e6a26fa1a968fa35b5ad819eaa067db131242b9680cfd2500"
+    "sha256": "6321e875487aceb703d96e780f2859589d18a2eda427ec1f73e96adc20aa8bad"
   },
   "reviews": [
     {
@@ -65,6 +65,6 @@
       "result": "yes"
     }
   ],
-  "valid_from": "2026-12-31T08:30:00Z",
-  "until": "2027-01-01T08:30:00Z"
+  "valid_from": "2026-12-31T11:00:00Z",
+  "until": "2027-01-01T11:00:00Z"
 }
