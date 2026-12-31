@@ -22,13 +22,9 @@ export function getDefaultCanonicalExternalProjectId(
 /**
  * Read the enabled flag + canonical id for a workspace.
  *
- * Dual-read rollout: prefer the first-class
- * `workspace_external_project_bindings` table (introduced by the CMS redesign).
- * Fall back to the legacy `workspace_secrets` pattern when no binding row exists
- * yet (e.g. a workspace that has not been backfilled, or before the migration is
- * applied). This keeps delivery working for every workspace regardless of
- * rollout state. The binding table is missing entirely until the migration runs,
- * in which case the query errors and we silently fall back to secrets.
+ * The `workspace_external_project_bindings` table decides. The legacy
+ * `workspace_secrets` pattern only applies when the workspace has no binding
+ * row; a failed read never does.
  */
 async function readWorkspaceExternalProjectBindingState(
   admin: AdminDb,
@@ -38,22 +34,22 @@ async function readWorkspaceExternalProjectBindingState(
   enabled: boolean;
   settings: Json | null;
 }> {
-  try {
-    const { data: binding, error: bindingError } = await admin
-      .from('workspace_external_project_bindings')
-      .select('canonical_project_id, is_enabled, settings')
-      .eq('ws_id', workspaceId)
-      .maybeSingle();
+  const { data: binding, error: bindingError } = await admin
+    .from('workspace_external_project_bindings')
+    .select('canonical_project_id, is_enabled, settings')
+    .eq('ws_id', workspaceId)
+    .maybeSingle();
 
-    if (!bindingError && binding) {
-      return {
-        canonicalId: binding.canonical_project_id ?? null,
-        enabled: binding.is_enabled === true,
-        settings: binding.settings,
-      };
-    }
-  } catch {
-    // Table not present yet (migration not applied) — fall through to secrets.
+  if (bindingError) {
+    throw new Error(bindingError.message);
+  }
+
+  if (binding) {
+    return {
+      canonicalId: binding.canonical_project_id ?? null,
+      enabled: binding.is_enabled === true,
+      settings: binding.settings,
+    };
   }
 
   const { data: secrets, error: secretsError } = await admin
