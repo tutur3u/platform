@@ -56,6 +56,7 @@
   "desktop-nightly-release.yaml": ["always"],
   "desktop-nightly-update.yaml": ["always"],
   "desktop-nightly-without-copy.yaml": ["always"],
+  "desktop-preview-release.yaml": ["always"],
   "desktop-public-check.yaml": ["always"],
   "desktop-public-update.yaml": ["always"],
   "desktop-stable-one-off.yaml": ["always"],

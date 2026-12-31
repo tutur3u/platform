@@ -111,7 +111,8 @@ export class TaskFormController extends Store<TaskFormState> {
   constructor(
     private readonly service: TaskService,
     private readonly target: TaskFormTarget,
-    private readonly onSaved: () => void
+    private readonly onSaved: () => void,
+    private readonly onSessionEnded: () => void
   ) {
     super({
       mode: target.taskId ? 'edit' : 'create',
@@ -157,7 +158,9 @@ export class TaskFormController extends Store<TaskFormState> {
         ? this.loadTask(this.target.taskId)
         : this.loadBoards());
     } catch (error) {
-      this.patch({ load: 'failed', loadFailure: errorOf(error) });
+      const loadFailure = errorOf(error);
+      this.patch({ load: 'failed', loadFailure });
+      this.endSession(loadFailure);
     }
   };
 
@@ -266,8 +269,10 @@ export class TaskFormController extends Store<TaskFormState> {
         // The app's own choice is nothing the person could lose.
         this.patch({ draft: next });
       }
-    } catch {
-      if (run === this.listsRun) this.patch({ listsLoad: 'failed' });
+    } catch (error) {
+      if (run !== this.listsRun) return;
+      this.patch({ listsLoad: 'failed' });
+      this.endSession(errorOf(error));
     }
   };
 
@@ -284,7 +289,9 @@ export class TaskFormController extends Store<TaskFormState> {
       this.patch({ saving: false });
       if (saved) this.onSaved();
     } catch (error) {
-      this.patch({ saving: false, failure: errorOf(error) });
+      const failure = errorOf(error);
+      this.patch({ saving: false, failure });
+      this.endSession(failure);
     }
   };
 
@@ -451,6 +458,12 @@ export class TaskFormController extends Store<TaskFormState> {
     } catch {
       // The task itself is saved.
       return false;
+    }
+  }
+
+  private endSession(failure: TaskFailure): void {
+    if (failure === 'signInAgain' && !this.signal.aborted) {
+      this.onSessionEnded();
     }
   }
 

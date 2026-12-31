@@ -188,11 +188,18 @@ async function goodRuns(request, now = Date.now()) {
   // A pull request from a fork's main branch is listed too.
   // Ordered by the start of the latest attempt, so a repeated old run counts as
   // new.
-  const main = listed
-    .filter(({ event }) => ['push', 'workflow_dispatch'].includes(event))
-    .sort(
-      (a, b) => Date.parse(b.run_started_at) - Date.parse(a.run_started_at)
-    );
+  const main = listed.filter(({ event }) =>
+    ['push', 'workflow_dispatch'].includes(event)
+  );
+  if (main.some((run) => !Number.isFinite(Date.parse(run.run_started_at))))
+    throw new Error('Unknown main run start time');
+  // GitHub reports starts to the second. A tied good result cannot prove
+  // that it came after a missing verdict, regardless of API list order.
+  main.sort(
+    (a, b) =>
+      Date.parse(b.run_started_at) - Date.parse(a.run_started_at) ||
+      Number(unwatched(b, good)) - Number(unwatched(a, good))
+  );
   const usable = [];
   for (const run of main) {
     if (unwatched(run, good)) {

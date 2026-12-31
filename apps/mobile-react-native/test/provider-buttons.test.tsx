@@ -25,7 +25,10 @@ const apple = 'signInWithApple';
 const press = (id: string) => fireEvent.press(screen.getByTestId(id));
 
 async function open(
-  options: Omit<NonNullable<Parameters<typeof renderApp>[0]>, 'providers'> & {
+  options: Omit<
+    NonNullable<Parameters<typeof renderApp<FakeAuth>>[0]>,
+    'providers'
+  > & {
     enabled?: () => boolean;
     supported?: ('google' | 'apple')[];
   } = {}

@@ -430,7 +430,7 @@
       "lane": "nova",
       "follow": "nova",
       "live": null,
-      "note": "policy_held"
+      "note": null
     },
     {
       "id": "web-tools",
@@ -530,7 +530,7 @@
       "lane": "finance",
       "follow": "finance",
       "live": null,
-      "note": "policy_held"
+      "note": null
     },
     {
       "id": "web-drive",
@@ -550,7 +550,7 @@
       "lane": "drive",
       "follow": "drive",
       "live": null,
-      "note": "policy_held"
+      "note": null
     },
     {
       "id": "web-tasks",
@@ -650,7 +650,7 @@
       "lane": "forms",
       "follow": "forms",
       "live": null,
-      "note": "policy_held"
+      "note": null
     },
     {
       "id": "web-inventory",

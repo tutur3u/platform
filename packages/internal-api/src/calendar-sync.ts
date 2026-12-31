@@ -1,4 +1,7 @@
-import type { ProviderCalendar } from './calendar';
+import type {
+  ProviderCalendar,
+  WorkspaceCalendarEventsQuery,
+} from './calendar';
 import {
   encodePathSegment,
   getInternalApiClient,
@@ -73,6 +76,23 @@ export async function listProviderCalendars(
       ])
     ),
   };
+}
+
+export interface WorkspaceCalendarHabitEventsResponse {
+  habitEventIds?: string[];
+  completedHabitEventIds?: string[];
+}
+
+export async function listWorkspaceCalendarHabitEvents(
+  wsId: string,
+  query: WorkspaceCalendarEventsQuery,
+  options?: InternalApiClientOptions
+) {
+  const client = getInternalApiClient(options);
+  return client.json<WorkspaceCalendarHabitEventsResponse>(
+    `/api/v1/workspaces/${encodePathSegment(wsId)}/calendar/habit-events`,
+    { query, cache: 'no-store' }
+  );
 }
 
 export interface CalendarSyncHealth {

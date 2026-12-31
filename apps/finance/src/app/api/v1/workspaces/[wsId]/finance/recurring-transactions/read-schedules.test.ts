@@ -33,6 +33,7 @@ function table(name: string) {
       ? { data: null, error: { message: 'private detail' } }
       : { data: rows, error: null };
   const query = {
+    ...{ then: (done: (value: unknown) => unknown) => done(result()) },
     select: () => query,
     eq(key: string, value: unknown) {
       rows = rows.filter((row) => row[key] === value);
@@ -69,8 +70,9 @@ const user = {
     error: { message: 'wallet access denied' },
   })),
 };
+const granted = new Set<string>();
 const withoutPermission = vi.fn(
-  (permission: string) => permission !== 'view_transactions'
+  (permission: string) => !granted.has(permission)
 );
 const params = { params: Promise.resolve({ wsId: 'personal' }) };
 const request = (query = '') => new Request('https://finance.test/api' + query);
@@ -80,6 +82,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-12-02T23:59:00Z'));
   failedTable = undefined;
+  granted.clear();
+  granted.add('view_transactions').add('manage_finance');
   tables.recurring_transactions = [
     schedule,
     { ...schedule, id: 'other', ws_id: 'outside' },
@@ -92,8 +96,13 @@ beforeEach(() => {
     },
   ];
   tables['private.workspace_wallets'] = [
-    { id: 'wallet', ws_id: 'home', name: 'Cash' },
-    { id: 'foreign-wallet', ws_id: 'outside', name: 'Foreign wallet' },
+    { currency: 'eur', id: 'wallet', ws_id: 'home', name: 'Cash' },
+    {
+      currency: 'USD',
+      id: 'foreign-wallet',
+      ws_id: 'outside',
+      name: 'Foreign wallet',
+    },
   ];
   tables.transaction_categories = [
     { id: 'category', ws_id: 'home', name: 'Housing' },
@@ -105,6 +114,7 @@ beforeEach(() => {
       permissions: { withoutPermission },
       sbAdmin: admin,
       supabase: user,
+      user: { id: 'member' },
     },
   });
 });
@@ -159,6 +169,70 @@ describe.each([
   });
 });
 
+describe('a member without finance management', () => {
+  beforeEach(() => {
+    granted.delete('manage_finance');
+    tables.recurring_transactions = [
+      schedule,
+      { ...schedule, id: 'hidden-wallet', wallet_id: 'savings' },
+      { ...schedule, amount: 90, id: 'salary' },
+    ];
+    tables['private.workspace_wallets']?.push({
+      currency: 'EUR',
+      id: 'savings',
+      name: 'Savings',
+      ws_id: 'home',
+    });
+    tables.workspace_role_members = [
+      { role_id: 'staff', user_id: 'member', 'workspace_roles.ws_id': 'home' },
+      { role_id: 'boss', user_id: 'owner', 'workspace_roles.ws_id': 'home' },
+      {
+        role_id: 'elsewhere',
+        user_id: 'member',
+        'workspace_roles.ws_id': 'outside',
+      },
+    ];
+    tables.workspace_role_wallet_whitelist = [
+      { role_id: 'staff', wallet_id: 'wallet' },
+      { role_id: 'boss', wallet_id: 'savings' },
+      { role_id: 'elsewhere', wallet_id: 'savings' },
+    ];
+  });
+  const listedIds = async () => {
+    const response = await list(request(), params);
+    const { recurringTransactions } = (await response.json()) as {
+      recurringTransactions: Array<{ id: string }>;
+    };
+    return recurringTransactions.map(({ id }) => id);
+  };
+
+  it('sees schedules only of the wallets their roles list', async () => {
+    expect(await listedIds()).toEqual(['rent', 'salary']);
+
+    const response = await upcoming(request('?daysAhead=60'), params);
+    expect(await response.text()).not.toContain('Savings');
+
+    tables.workspace_role_members = [];
+    expect(await listedIds()).toEqual([]);
+  });
+
+  it('sees only the type of schedule they are limited to', async () => {
+    granted.add('view_expenses');
+    expect(await listedIds()).toEqual(['rent']);
+    granted.delete('view_expenses');
+    granted.add('view_incomes');
+    expect(await listedIds()).toEqual(['salary']);
+  });
+
+  it.each(['workspace_role_members', 'workspace_role_wallet_whitelist'])(
+    'gets an error when %s cannot be read',
+    async (name) => {
+      failedTable = name;
+      expect((await list(request(), params)).status).toBe(500);
+    }
+  );
+});
+
 it('lists only local schedules and never exposes foreign reference IDs', async () => {
   const response = await list(request(), params);
   expect(await response.json()).toEqual({
@@ -168,8 +242,9 @@ it('lists only local schedules and never exposes foreign reference IDs', async (
         id: 'early',
         next_occurrence: '2026-12-01',
         category_id: null,
+        currency: 'EUR',
       },
-      schedule,
+      { ...schedule, currency: 'EUR' },
     ],
   });
 });
@@ -183,6 +258,7 @@ it('returns only scoped upcoming fields in order through the inclusive UTC cutof
     id: 'early',
     name: 'Rent',
     amount: -45,
+    currency: 'EUR',
     frequency: 'monthly',
     next_occurrence: '2026-12-01',
     wallet_name: 'Cash',

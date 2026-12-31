@@ -578,12 +578,8 @@ export const productionPublicationExemptions = {
   admin: untilChangesApproved(),
   calendar: untilChangesApproved(),
   cms: untilChangesApproved(),
-  drive: untilChangesApproved(),
-  finance: untilChangesApproved(),
-  forms: untilChangesApproved(),
   learn: untilChangesApproved(),
   mail: untilChangesApproved(),
-  nova: untilChangesApproved(),
   storefront: untilChangesApproved(),
   workspace: untilChangesApproved(),
   // The apps below are admitted or selected but have no automatic production

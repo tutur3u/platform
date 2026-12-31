@@ -857,6 +857,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/auth/mfa/totp/complete"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/auth/mobile/client-credential"
     },
     {

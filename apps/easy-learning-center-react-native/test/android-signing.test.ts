@@ -85,7 +85,7 @@ const env = {
   });
   afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
-  const compiled = (extra: Record<string, string>) => {
+  const compiled = (extra: Record<string, string>, code?: string) => {
     build = join(folder, 'android-production-7');
     rmSync(build, { recursive: true, force: true });
     mkdirSync(join(build, 'base/assets'), { recursive: true });
@@ -99,6 +99,9 @@ const env = {
         extra,
       })
     );
+    if (code) {
+      writeFileSync(join(build, 'base/assets/index.android.bundle'), code);
+    }
     tool('zip', ['-qr', 'unsigned.aab', 'base'], build);
   };
   beforeEach(() => compiled(reviewed));
@@ -129,6 +132,22 @@ const env = {
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('supabaseUrl is https://db.example.test');
     expect(existsSync(join(build, 'signed.aab'))).toBe(false);
+  });
+
+  test('signs a sample app only when it holds no server', () => {
+    const marker = 'EASY_OFFLINE_FAMILY_V1';
+    compiled({}, marker);
+    expect(sign().status).toBe(0);
+    for (const [extra, code] of [
+      [{ apiBaseUrl: reviewed.apiBaseUrl }, marker],
+      [{}, marker + reviewed.supabasePublishableKey],
+      // Without the marker it is a connected app that lacks its servers.
+      [{}, 'other'],
+    ] as const) {
+      compiled({ ...extra }, code);
+      expect(sign().status).not.toBe(0);
+      expect(existsSync(join(build, 'signed.aab'))).toBe(false);
+    }
   });
 
   test('the check refuses another signer, added files and no signature', () => {

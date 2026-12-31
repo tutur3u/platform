@@ -193,7 +193,53 @@ test('an answer for the earlier account is dropped', async () => {
   expect(screen.queryByText('Task t-1')).toBeNull();
 });
 
-const media = { image: 'Image', video: 'Video' };
+const media = { image: 'Image', video: 'Video', person: 'Unnamed person' };
+
+test.each(['somebody@example.test', 'somebody\uFF20example.test'])(
+  'an email address is never shown as a name: %s',
+  async (email) => {
+    const server = new TasksServer();
+    Object.assign(server.add('t-1'), {
+      assignees: [{ id: 'p-1', display_name: email }],
+      description: JSON.stringify({
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'mention', attrs: { label: email } }],
+          },
+        ],
+      }),
+    });
+    server.comments.push({ id: 'c-1', task: 't-1', body: 'Hello', by: 'u-9' });
+    server.nameOf = () => `Somebody <${email}>`;
+    await open(server);
+    expect(await screen.findByText('Hello')).toBeOnTheScreen();
+    // The assigned person and the comment's author.
+    expect(screen.getAllByText('Unnamed person')).toHaveLength(2);
+    expect(screen.getByText('@Unnamed person')).toBeOnTheScreen();
+    expect(screen.queryByText(new RegExp(email))).toBeNull();
+  }
+);
+
+test('a picture inside a sentence is a word of its own', () => {
+  const stored = JSON.stringify({
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        content: [
+          { type: 'text', text: 'See' },
+          { type: 'image' },
+          { type: 'text', text: 'here' },
+          { type: 'image' },
+          { type: 'text', text: '.' },
+        ],
+      },
+    ],
+  });
+  expect(readableDescription(stored, media)).toBe('See Image here Image.');
+});
 
 test('reads damaged lists and names what is no text', () => {
   const text = (value: string) => ({
@@ -219,6 +265,25 @@ test('reads damaged lists and names what is no text', () => {
     'Video',
   ]);
 });
+
+test.each(['blockquote', 'bulletList', 'tableRow'])(
+  'reads a description only down to a fixed depth (%s)',
+  (type) => {
+    const nested = (levels: number) => {
+      const item = type === 'bulletList' ? '{"content":[' : '';
+      const open = `{"type":"${type}","content":[${item}`;
+      const close = item ? ']}]}' : ']}';
+      const word =
+        '{"type":"paragraph","content":[{"type":"text","text":"Deep"}]}';
+      const content = open.repeat(levels) + word + close.repeat(levels);
+      return `{"type":"doc","content":[${content}]}`;
+    };
+    expect(readableDescription(nested(20), media)).toContain('Deep');
+    const cut = readableDescription(nested(2000), media);
+    expect(cut).toContain('…');
+    expect(cut).not.toContain('Deep');
+  }
+);
 
 test.each([
   [null, ''],

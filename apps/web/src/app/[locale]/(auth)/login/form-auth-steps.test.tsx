@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 import {
+  act,
   fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from '@testing-library/react';
-import { useForm } from '@tuturuuu/ui/hooks/use-form';
+import { type UseFormReturn, useForm } from '@tuturuuu/ui/hooks/use-form';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { authToast, reportAuthInlineError } from './auth-inline-error-store';
 import {
   mocks,
   openEmailStep,
@@ -58,6 +60,7 @@ describe('Sorbet code and password steps', () => {
   it('shows a failed code inside the code card with role=alert and a copyable reference', async () => {
     const writeText = vi.fn(async () => {});
     Object.assign(navigator, { clipboard: { writeText } });
+    const errorToast = vi.spyOn(authToast, 'error');
     mocks.verifyOtpWithInternalApi.mockResolvedValue({
       error: 'Code expired AUTH-OTP-1A2B3C',
     });
@@ -78,11 +81,85 @@ describe('Sorbet code and password steps', () => {
 
     const alert = await within(card).findByRole('alert');
     expect(alert).toHaveTextContent('login.failed_to_verify');
+    expect(within(card).getAllByText(/Code expired/u)).toHaveLength(1);
+    expect(errorToast).not.toHaveBeenCalled();
+    errorToast.mockRestore();
+    expect(
+      await within(card).findByLabelText('otp-input')
+    ).toHaveAccessibleDescription(/Code expired/u);
     fireEvent.click(
       within(alert).getByRole('button', { name: 'copy_reference' })
     );
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith('AUTH-OTP-1A2B3C')
+    );
+  });
+
+  describe('authenticator code messages', () => {
+    let form: UseFormReturn<{ totp: string }>;
+    function Step() {
+      form = useForm({ defaultValues: { totp: '' } });
+      return (
+        <MfaChallengeStep
+          form={form}
+          loading={false}
+          mobile={null}
+          onSubmit={vi.fn()}
+          stepUp={false}
+        />
+      );
+    }
+
+    it('says once that the code is wrong and names the alert as its description', async () => {
+      render(<Step />);
+      const input = await screen.findByLabelText('otp-input');
+      act(() => {
+        form.setError('totp', { message: 'wrong code' });
+        reportAuthInlineError('login.failed', 'wrong code');
+      });
+
+      expect(screen.getByRole('alert')).toHaveTextContent('wrong code');
+      expect(screen.getAllByText(/wrong code/u)).toHaveLength(1);
+      expect(input).toHaveAccessibleDescription(/wrong code/u);
+    });
+
+    it('keeps the message under the code when another error takes the alert', async () => {
+      render(<Step />);
+      const input = await screen.findByLabelText('otp-input');
+      act(() => {
+        form.setError('totp', { message: 'wrong code' });
+        reportAuthInlineError('login.failed', 'wrong code');
+      });
+      act(() => reportAuthInlineError('login.failed', 'approval expired'));
+
+      expect(screen.getByRole('alert')).toHaveTextContent('approval expired');
+      expect(screen.getAllByText(/wrong code/u)).toHaveLength(1);
+      expect(input).toHaveAccessibleDescription(/wrong code/u);
+    });
+
+    it('shows an error that only the field has', async () => {
+      render(<Step />);
+      const input = await screen.findByLabelText('otp-input');
+      act(() => form.setError('totp', { message: 'six digits' }));
+
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByText('six digits')).toBeInTheDocument();
+      expect(input).toHaveAccessibleDescription('six digits');
+    });
+  });
+
+  it('explains an incomplete email code under the slots', async () => {
+    renderLoginFormSearch();
+    await identify('person@example.com');
+    const card = await screen.findByTestId('otp-step');
+    const input = await within(card).findByLabelText('otp-input');
+    fireEvent.change(input, { target: { value: '12345' } });
+
+    expect(
+      await within(card).findByText('login.invalid_verification_code')
+    ).toBeInTheDocument();
+    expect(input).toHaveAccessibleDescription(
+      'login.invalid_verification_code'
     );
   });
 

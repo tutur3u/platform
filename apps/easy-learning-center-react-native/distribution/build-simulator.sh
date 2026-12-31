@@ -4,6 +4,7 @@ set -euo pipefail
 source distribution/common.sh
 refuse_credentials
 read_build "$1" "$2"
+export EASY_SAMPLE="${EASY_OFFLINE_DEMO:-false}"
 export APP_VARIANT="$flavor" EASY_BUILD_NUMBER="$number" CI=1
 out="${EASY_BUILD_DIR:?}/ios-$flavor-$number"
 shopt -s nullglob

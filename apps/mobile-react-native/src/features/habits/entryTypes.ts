@@ -114,5 +114,7 @@ export interface HabitEntrySheetProps {
   onClose?: () => void;
   onBack?: () => void;
   onRetry?: () => void;
+  /** Told whether something typed is not saved yet. */
+  onUnsavedChange?: (unsaved: boolean) => void;
   testID?: string;
 }

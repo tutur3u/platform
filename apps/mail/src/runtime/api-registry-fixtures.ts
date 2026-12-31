@@ -292,7 +292,7 @@ export const fixtures = [
   },
   {
     pattern: '/api/v1/workspaces/[wsId]/mail/mailboxes',
-    methods: ['POST'],
+    methods: ['GET', 'POST'],
     params: ['wsId'],
     zeroMethods: [],
   },

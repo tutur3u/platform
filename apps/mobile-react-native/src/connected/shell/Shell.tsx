@@ -1,26 +1,34 @@
 import React, {
+  useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { AccountUser } from '../../auth/auth-service';
+import { AccountSettingsApi } from '../../data/account-settings-api';
 import {
   type ServerAccess,
   workspaceAccess,
 } from '../../data/workspace-access';
 import { AppListScreen } from '../../features/apps/AppListScreen';
 import { getMessages, type Locale } from '../../l10n';
+import { AccountSettingsController } from '../../state/account-settings-controller';
+import type { AppearanceStore } from '../../state/appearance-store';
+import { dateSettingsChanged } from '../../state/calendar-controller';
 import type { TasksController } from '../../state/tasks-controller';
 import { useTheme } from '../../ui';
-import { AccountScreen } from '../AccountScreen';
+import { AccountPages } from '../account/AccountPages';
 import { TasksProvider } from '../tasks/TasksContext';
 import { BackSwipe } from './BackSwipe';
 import { backSteps, setShellStep } from './backSteps';
 import type { ConnectedFeature } from './features';
 import { NoWorkspacePage } from './NoWorkspacePage';
+import { SessionRefused } from './SessionRefused';
+import { SignInHoldContext } from './signInHold';
 import { TabBar } from './TabBar';
 import { TopBar } from './TopBar';
 import { useReload } from './useReload';
@@ -32,11 +40,14 @@ export interface ShellProps {
   readonly user: AccountUser;
   readonly controller: TasksController;
   readonly server: ServerAccess;
+  readonly appearance: AppearanceStore;
   readonly features: readonly ConnectedFeature[];
   readonly keptData: boolean;
   readonly version: { readonly name: string; readonly build: string };
   readonly locale: Locale;
   readonly onSessionEnded: () => void;
+  /** Opens the sign-in, also while unsaved text is open. */
+  readonly onSignInAgain: () => void;
   readonly onSignOut: () => void;
 }
 
@@ -45,14 +56,17 @@ export function Shell({
   user,
   controller,
   server,
+  appearance,
   features,
   keptData,
   version,
   locale,
   onSessionEnded,
+  onSignInAgain,
   onSignOut,
 }: ShellProps) {
   const theme = useTheme();
+  const { refused } = useContext(SignInHoldContext);
   const m = getMessages(locale);
   const state = useSyncExternalStore(
     controller.subscribe,
@@ -96,6 +110,22 @@ export function Shell({
     [server, userId, controller, selection, onSessionEnded]
   );
 
+  const latestApi = useRef(api);
+  latestApi.current = api;
+  const settings = useMemo(() => {
+    const access = workspaceAccess(server, {
+      userId,
+      signal: controller.accountSignal,
+      sessionEnded: onSessionEnded,
+    });
+    return new AccountSettingsController({
+      api: new AccountSettingsApi(access),
+      signal: access.signal,
+      onSessionEnded: access.sessionEnded,
+      onDatesChanged: () => dateSettingsChanged(latestApi.current),
+    });
+  }, [server, userId, controller, onSessionEnded]);
+
   const current = features.find(
     ({ id }) => id === (tab === APPS ? opened : tab)
   );
@@ -121,6 +151,13 @@ export function Shell({
               locale={locale}
               onSwitchWorkspace={() => setPage('workspaces')}
               onOpenAccount={() => setPage('account')}
+            />
+          ) : null}
+          {refused ? (
+            <SessionRefused
+              atTop={!chrome}
+              locale={locale}
+              onSignIn={onSignInAgain}
             />
           ) : null}
           {/* Measures again, so that screens add no space for the bars. */}
@@ -168,7 +205,9 @@ export function Shell({
               />
             ) : null}
             {page === 'account' ? (
-              <AccountScreen
+              <AccountPages
+                settings={settings}
+                appearance={appearance}
                 user={user}
                 keptData={keptData}
                 version={version}

@@ -1,5 +1,6 @@
 import type { TaskFailure } from '../data/task-api';
 import { subtaskMessages } from '../features/tasks/subtaskMessages';
+import type { BoardState } from '../state/board-controller';
 import type { SubtasksState } from '../state/subtasks-controller';
 import type { TaskFormState } from '../state/task-form-controller';
 import {
@@ -47,16 +48,28 @@ export function taskReason(failure: TaskFailure, locale: Locale): string {
 /** What became of a change that did not go through as asked. */
 export function taskProblem(
   problem: NonNullable<TaskFormState['failure']>,
-  locale: Locale
+  locale: Locale,
+  template: 'taskNotSaved' | 'taskNotMoved' = 'taskNotSaved'
 ): string {
   const m = getMessages(locale);
   if (problem in outcomes) {
     return m[outcomes[problem as keyof typeof outcomes]];
   }
-  return formatMessage(m.taskNotSaved, {
+  return formatMessage(m[template], {
     reason: taskReason(problem as TaskFailure, locale),
   });
 }
+
+/** Why a task did not move to another list. */
+export const boardProblem = (
+  problem: NonNullable<BoardState['problem']>,
+  locale: Locale
+): string =>
+  problem === 'movedElsewhere'
+    ? getMessages(locale).taskMovedElsewhere
+    : problem === 'listClosed'
+      ? getMessages(locale).taskListClosed
+      : taskProblem(problem, locale, 'taskNotMoved');
 
 /** What became of a change to the subtasks. */
 export function subtasksProblem(
@@ -79,7 +92,7 @@ export function subtasksNotice(
 ) {
   const m = getMessages(locale);
   // Back does nothing during a change.
-  if (busy) return { text: subtaskMessages[locale].saving };
+  if (busy) return { text: m.taskSavingWait };
   if (load === 'loading' && !family) return { text: m.commonLoading };
   return load === 'failed' && failure
     ? {
@@ -89,6 +102,10 @@ export function subtasksNotice(
         onRetry: () => void onRetry(),
       }
     : left
-      ? { text: m.taskMaybeCreated }
+      ? {
+          text: left.created
+            ? formatMessage(subtaskMessages[locale].left, { title: left.title })
+            : m.taskMaybeCreated,
+        }
       : undefined;
 }

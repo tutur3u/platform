@@ -51,6 +51,7 @@ export class CalendarController extends Store<CalendarState> {
   private readonly copies: CalendarDetail<CalendarCopies>;
   private preferencesAskedAt = Number.NEGATIVE_INFINITY;
   private readingPreferences = false;
+  private preferencesRun = 0;
 
   constructor(
     readonly workspaceId: string,
@@ -117,6 +118,15 @@ export class CalendarController extends Store<CalendarState> {
     ]);
   };
 
+  /** Reads the settings again. A read that began before this does not count. */
+  readonly reloadPreferences = async (): Promise<void> => {
+    if (this.signal.aborted) return;
+    this.readingPreferences = false;
+    if (!(await this.loadPreferences(this.now(), true))) {
+      this.preferencesAskedAt = Number.NEGATIVE_INFINITY;
+    }
+  };
+
   /**
    * Reads an opened event again. False means that the server no longer has it;
    * any other failure leaves the event as it is.
@@ -160,13 +170,17 @@ export class CalendarController extends Store<CalendarState> {
     }
   }
 
-  /** Without an answer the phone's own zone and week start are used. */
+  /**
+   * Without an answer the phone's own zone and week start are used. False when
+   * something could not be read.
+   */
   private async loadPreferences(
     staleBefore: number,
     force: boolean
-  ): Promise<void> {
-    if (this.readingPreferences) return;
-    if (!force && this.preferencesAskedAt >= staleBefore) return;
+  ): Promise<boolean> {
+    if (this.readingPreferences) return true;
+    if (!force && this.preferencesAskedAt >= staleBefore) return true;
+    const run = ++this.preferencesRun;
     this.preferencesAskedAt = this.now();
     this.readingPreferences = true;
     let complete = true;
@@ -184,11 +198,12 @@ export class CalendarController extends Store<CalendarState> {
       read(null),
       read(this.workspaceId),
     ]);
+    if (run !== this.preferencesRun) return true;
     this.readingPreferences = false;
     const device = this.device();
     const { timeZone, firstDay } = this.getSnapshot();
     // What was read before still counts when it cannot be read again.
-    if (!complete && timeZone) return;
+    if (!complete && timeZone) return false;
     this.patch({
       timeZone:
         [own.timeZone, workspace.timeZone].find(isTimeZone) ?? device.timeZone,
@@ -196,6 +211,7 @@ export class CalendarController extends Store<CalendarState> {
         ? resolveFirstDayOfWeek(own.firstDay, workspace.firstDay, device.locale)
         : firstDay,
     });
+    return complete;
   }
 
   private patch(change: Partial<CalendarState>): void {
@@ -237,4 +253,9 @@ export function calendarOf(
   );
   opened.set(access, controller);
   return controller;
+}
+
+/** The person's date settings are other ones; an open calendar follows them. */
+export function dateSettingsChanged(access: WorkspaceAccess): void {
+  void opened.get(access)?.reloadPreferences();
 }

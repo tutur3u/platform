@@ -304,6 +304,23 @@ test('the verdict names the workspace and reaches the upload step', async (t) =>
   assert.match(fs.readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'), /stopped/);
 });
 
+test('a missing verdict blocks every tied result in either API order', async () => {
+  const hub = github();
+  hub.add(names.good, 1);
+  hub.add(names.good, 3);
+  for (const order of [
+    [1, 2],
+    [2, 1],
+  ]) {
+    hub.finish(order);
+    await assert.rejects(goodRuns(hub.request), /Run 2 .*no good verdict/);
+    hub.finish([{ id: 3, run_started_at: new Date().toISOString() }, ...order]);
+    assert.deepEqual(await goodRuns(hub.request), new Set([3]));
+  }
+  hub.finish([{ id: 1, run_started_at: 'unknown' }]);
+  await assert.rejects(goodRuns(hub.request), /Unknown main run start/);
+});
+
 test('results are used only after a good verdict from the newest finished run', async () => {
   const hub = github();
   hub.add(names.good, 1);
@@ -323,7 +340,7 @@ test('results are used only after a good verdict from the newest finished run', 
 
   // Results stored before an unwatched run are not used: it may have failed.
   hub.add(names.good, 4);
-  hub.finish([4, 3, 2, 1]);
+  hub.finish([{ id: 4, run_started_at: new Date().toISOString() }, 3, 2, 1]);
   assert.deepEqual(await goodRuns(hub.request), new Set([4]));
   for (const [run, expected] of [
     // The first attempt of a new run may still be going on.

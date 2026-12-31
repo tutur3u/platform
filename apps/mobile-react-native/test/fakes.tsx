@@ -23,6 +23,10 @@ import { TaskApi, type TaskService } from '../src/data/task-api';
 import type { ServerAccess } from '../src/data/workspace-access';
 import type { Locale } from '../src/l10n';
 import { AppSession } from '../src/state/app-session';
+import {
+  type AppearanceFile,
+  AppearanceStore,
+} from '../src/state/appearance-store';
 
 export type FakeResponse = {
   status: number;
@@ -188,6 +192,7 @@ export class FakeAuth implements AuthService {
   /** Security check tokens each request carried, in order. */
   readonly tokens: (string | null | undefined)[] = [];
   signOuts = 0;
+  signInsBegun = 0;
   /** Whether the server confirms a sign-out. */
   confirmsSignOut = true;
   /** Whether the device deletes the stored session at sign-out. */
@@ -211,6 +216,10 @@ export class FakeAuth implements AuthService {
 
   async accessToken() {
     return this.currentUser ? 'token-1' : null;
+  }
+
+  beginSignIn() {
+    this.signInsBegun++;
   }
 
   async passwordLogin(
@@ -314,9 +323,9 @@ export class FakeChallenge implements SecurityChallenge {
 }
 
 /** Renders the whole app on fakes, with its first load finished. */
-export async function renderApp(
+export async function renderApp<Auth extends AuthService = FakeAuth>(
   options: {
-    auth?: FakeAuth;
+    auth?: Auth;
     backend?: FakeBackend;
     challenge?: SecurityChallenge;
     providers?: ProviderAvailability;
@@ -324,9 +333,10 @@ export async function renderApp(
     missingConfig?: string[];
     keptData?: boolean;
     features?: readonly ConnectedFeature[];
+    appearance?: AppearanceFile;
   } = {}
 ) {
-  const auth = options.auth ?? new FakeAuth();
+  const auth = options.auth ?? (new FakeAuth() as AuthService as Auth);
   const backend = options.backend ?? twoWorkspaces();
   const token = () => auth.accessToken();
   const challenge = options.challenge ?? new FakeChallenge();
@@ -356,8 +366,12 @@ export async function renderApp(
         providers:
           options.providers ??
           availabilityFor(() => json({ otpEnabled: false })).availability,
+        pictureHosts: ['pictures.example.test'],
         missingConfig: options.missingConfig ?? [],
         keptData: options.keptData ?? false,
+        appearance: new AppearanceStore(
+          options.appearance ?? { read: () => null, write: () => {} }
+        ),
         locale: options.locale ?? 'en',
         version: { name: '1.0.0', build: '7' },
       }}

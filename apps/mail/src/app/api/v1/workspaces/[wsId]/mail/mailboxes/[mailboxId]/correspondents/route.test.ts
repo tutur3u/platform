@@ -63,7 +63,7 @@ it('returns ranked correspondents with a clamped limit and no caching', async ()
   expect(response.headers.get('Cache-Control')).toBe('private, no-store');
   expect(await response.json()).toEqual({ data });
   expect(mocks.list).toHaveBeenCalledWith({
-    ctx: { user: { id: 'viewer' } },
+    ctx: { readOnly: true, user: { id: 'viewer' } },
     mailboxId: 'mailbox',
     query: 'phuc',
     limit: 20,
