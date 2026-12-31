@@ -227,9 +227,6 @@ export type InventoryStorefrontSectionStatus = 'draft' | 'hidden' | 'published';
 export type InventoryStorefrontAnalyticsEventType =
   | 'add_to_cart'
   | 'banner_click'
-  | 'checkout_completed'
-  | 'checkout_created'
-  | 'checkout_failed'
   | 'checkout_started'
   | 'product_view'
   | 'remove_from_cart'
@@ -1453,7 +1450,7 @@ export type InventoryStorefrontAnalyticsEventPayload = {
   sectionId?: string | null;
   checkoutSessionId?: string | null;
   quantity?: number | null;
-  metadata?: Record<string, unknown>;
+  metadata?: Record<string, boolean | number | string>;
 };
 
 export type InventoryStorefrontListingPayload = {

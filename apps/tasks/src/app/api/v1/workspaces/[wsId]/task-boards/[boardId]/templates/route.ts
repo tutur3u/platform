@@ -12,6 +12,11 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
+import {
+  canPublishBoardTemplates,
+  publicTemplatePermissionResponse,
+  templateVisibilitySchema,
+} from '../../../templates/_lib';
 
 interface SaveTemplateRequest {
   name: string;
@@ -107,6 +112,13 @@ export async function POST(req: NextRequest, { params }: Params) {
       );
     }
 
+    if (!templateVisibilitySchema.safeParse(visibility).success) {
+      return NextResponse.json(
+        { error: 'Invalid visibility value' },
+        { status: 400 }
+      );
+    }
+
     if (
       backgroundPath &&
       !isWorkspaceTemplateBackgroundPath(backgroundPath, wsId)
@@ -140,6 +152,13 @@ export async function POST(req: NextRequest, { params }: Params) {
         { error: "You don't have access to this workspace" },
         { status: 403 }
       );
+    }
+
+    if (
+      visibility === 'public' &&
+      !(await canPublishBoardTemplates(user, wsId))
+    ) {
+      return publicTemplatePermissionResponse();
     }
 
     const sbAdmin = await createAdminClient();

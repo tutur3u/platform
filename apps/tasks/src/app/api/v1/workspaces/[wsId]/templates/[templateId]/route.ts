@@ -5,11 +5,13 @@ import { NextResponse } from 'next/server';
 import { withSessionAuth } from '@/lib/api-auth';
 import {
   BOARD_TEMPLATES_APP_SESSION_AUTH,
+  canPublishBoardTemplates,
   createBoardTemplatesRouteContext,
   fetchAccessibleBoardTemplate,
   handleTemplateRouteError,
   invalidTemplateIdResponse,
   parseTemplateId,
+  publicTemplatePermissionResponse,
   serializeBoardTemplate,
   templateVisibilitySchema,
 } from '../_lib';
@@ -108,12 +110,45 @@ export const PATCH = withSessionAuth<Params>(
         updateData.background_path = backgroundPath;
       }
 
-      const { data: template, error } = await context.sbAdmin
+      // A template that is already public keeps its visibility on other edits.
+      const keepsPublicOnly =
+        visibility === 'public' &&
+        !(await canPublishBoardTemplates(context.user, context.wsId));
+
+      if (keepsPublicOnly) {
+        const { data: current, error: currentError } = await context.sbAdmin
+          .from('board_templates')
+          .select('visibility')
+          .eq('id', templateId)
+          .eq('ws_id', context.wsId)
+          .eq('created_by', context.user.id)
+          .maybeSingle();
+
+        if (currentError) {
+          console.error('Failed to read template visibility:', currentError);
+          return NextResponse.json(
+            { error: 'Failed to update template' },
+            { status: 500 }
+          );
+        }
+
+        if (current && current.visibility !== 'public') {
+          return publicTemplatePermissionResponse();
+        }
+      }
+
+      let updateQuery = context.sbAdmin
         .from('board_templates')
         .update(updateData)
         .eq('id', templateId)
         .eq('ws_id', context.wsId)
-        .eq('created_by', context.user.id)
+        .eq('created_by', context.user.id);
+
+      if (keepsPublicOnly) {
+        updateQuery = updateQuery.eq('visibility', 'public');
+      }
+
+      const { data: template, error } = await updateQuery
         .select('id, name, description, visibility, updated_at')
         .maybeSingle();
 
