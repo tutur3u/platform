@@ -3,8 +3,11 @@ import {
   isApart,
   isApartApp,
   type Named,
+  needsNewDocument,
   SHARED_APPS,
 } from '../../shared/apps/apart.ts';
+import { PLACE_ASKS, placeCall } from '../../shared/places/contract.ts';
+import { modeOf, PLACE_MODES } from '../../shared/places/modes.ts';
 import { TEAM_SCREENS } from '../../shared/team/screens.ts';
 import type { Kind } from './view.ts';
 
@@ -158,6 +161,8 @@ type Own = {
 };
 
 const ENTRIES = ['read', 'add', 'changeSeen', 'remove', 'bringBack'];
+/** Older than `changeSeen`: their pages change an entry without it. */
+const PLAIN = ['read', 'add', 'change', 'remove', 'bringBack'];
 const office = (list: string, kind: string): Own => ({
   calls: [list],
   entries: [...ENTRIES, 'find'],
@@ -180,6 +185,12 @@ export const APART: Readonly<Record<ApartApp, Own>> = {
     kinds: ['cms-collection', 'cms-entry'],
   },
   forms: { calls: ['forms'], entries: ENTRIES, kinds: ['form'] },
+  notes: { calls: ['notes'], entries: [...PLAIN, 'find'], kinds: ['note'] },
+  contacts: {
+    calls: ['contacts', 'findContacts'],
+    entries: PLAIN,
+    kinds: ['contact'],
+  },
   // Only the public list of booths. It reaches nothing that is kept on this Mac.
   worlds: { calls: ['worlds.booths'], entries: [], kinds: [] },
   habits: { calls: ['habits.read', 'habits.change'], entries: [], kinds: [] },
@@ -206,6 +217,21 @@ const appOf = (value: unknown): unknown =>
     : undefined;
 
 /**
+ * Entries of a workspace are for the page of that app alone, while its address
+ * is open, and only if the app is there for workspaces at all.
+ */
+export const mayAskPlace = (
+  app: Named | null,
+  at: Named | null,
+  name: string,
+  modes = PLACE_MODES
+): boolean =>
+  at !== null &&
+  !needsNewDocument(app, at) &&
+  modeOf(at, modes) !== 'off' &&
+  PLACE_ASKS.some((ask) => name === placeCall(at, ask));
+
+/**
  * Whether a document in this view, loaded for this app, may ask this. Both
  * rules hold: Settings, the box and the apps reach nothing of each other, and no
  * app that stands alone shares anything with another one.
@@ -219,6 +245,8 @@ export function mayAsk(
   at: Named | null = app
 ): boolean {
   if (typeof name !== 'string' || app === null) return false;
+  if (/^at(?:\.|$)/i.test(name))
+    return view === 'apps' && mayAskPlace(app, at, name);
   if (name.startsWith('val.')) {
     if (view === 'settings' && app === 'settings')
       return SETTINGS.includes(name);

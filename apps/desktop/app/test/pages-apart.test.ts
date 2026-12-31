@@ -70,7 +70,7 @@ test('LMS cannot open other apps, including Learn and Teach', async () => {
   }
   const settings = await at('/settings/appearance', 'settings');
   assert.deepEqual(await settings.ask('apps.open', { app: 'learn' }), refused);
-  for (const place of ['/apps', '/notes']) {
+  for (const place of ['/apps', '/tools']) {
     const page = await at(place);
     assert.deepEqual(
       await page.ask('apps.open', { app: 'learn' }),
@@ -81,16 +81,15 @@ test('LMS cannot open other apps, including Learn and Teach', async () => {
 });
 
 test('the other pages keep their list, without what belongs to these', async () => {
-  const { ask, lumen } = await at('/notes');
-  for (const name of ['notes', 'contacts', 'chat.chats', 'saveFile'])
+  const { ask, lumen } = await at('/tools');
+  for (const name of ['chat.chats', 'saveFile'])
     assert.deepEqual(await ask(name), allowed(name));
-  assert.deepEqual(await ask('read', { kind: 'note' }), allowed('read'));
-  const alone = ['docs', 'sheets', 'boards', 'cmsEntries', 'forms'];
-  for (const name of [...alone, 'worlds.booths'])
+  const alone = ['docs', 'sheets', 'boards', 'cmsEntries', 'forms', 'notes'];
+  for (const name of [...alone, 'contacts', 'findContacts', 'worlds.booths'])
     assert.deepEqual(await ask(name), refused, name);
   const theirs = ['doc', 'sheet', 'slides', 'board', 'cms-entry', 'form'];
-  for (const kind of theirs)
-    for (const name of [...ITEM, 'find'])
+  for (const kind of [...theirs, 'note', 'contact'])
+    for (const name of [...ITEM, 'change', 'find'])
       assert.deepEqual(await ask(name, { kind }), refused, `${name} ${kind}`);
   assert.notDeepEqual(await lumen(), cancelled);
 });
@@ -288,7 +287,7 @@ test('the planner of this version keeps the formats that Canary knows', () => {
 });
 
 test('no page gets what a search or the trash finds in every app', async () => {
-  for (const app of ['notes', 'contacts', 'chat', ...APART_APPS]) {
+  for (const app of [...SHARED_APPS, ...APART_APPS]) {
     const { ask, reached } = await at(`/${app}`);
     for (const value of [{}, { typed: 'rice' }, { kind: 'note' }])
       for (const name of ['search', 'trash'])
@@ -351,8 +350,8 @@ test('another app is another document, and the list belongs to the document', as
 });
 
 test('pages that share a document load nothing again', async () => {
-  const { goes, loads, page } = await at('/notes');
-  for (const place of ['/contacts', '/apps', '/tools/qr']) {
+  const { goes, loads, page } = await at('/chat');
+  for (const place of ['/tools', '/apps', '/tools/qr']) {
     goes(place);
     await soon();
   }
@@ -467,7 +466,8 @@ test('the same address once more tries again', async () => {
 
 test('which ways take a new document', () => {
   const ways = [
-    ['notes', 'contacts', false],
+    ['notes', 'contacts', true],
+    ['chat', 'tools', false],
     ['notes', 'cms', true],
     ['cms', 'notes', true],
     ['cms', 'sheets', true],

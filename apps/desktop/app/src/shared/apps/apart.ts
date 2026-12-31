@@ -11,6 +11,8 @@ export const APART_APPS = [
   'whiteboards',
   'cms',
   'forms',
+  'notes',
+  'contacts',
   'worlds',
   'habits',
   'lms',
@@ -20,10 +22,8 @@ export type ApartApp = (typeof APART_APPS)[number];
 
 /** Apps whose pages share one document. A new one needs a security review. */
 export const SHARED_APPS = [
-  'notes',
   'tools',
   'chat',
-  'contacts',
 ] as const satisfies readonly AppId[];
 
 /** What an address names: an app, one of the frame's own places or neither. */

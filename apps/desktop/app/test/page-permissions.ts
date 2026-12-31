@@ -19,6 +19,16 @@ export const MAY = {
     kinds: ['cms-collection', 'cms-entry'],
   },
   forms: { alone: ['forms'], entries: ITEM, kinds: ['form'] },
+  notes: {
+    alone: ['notes'],
+    entries: ['read', 'add', 'change', 'remove', 'bringBack', 'find'],
+    kinds: ['note'],
+  },
+  contacts: {
+    alone: ['contacts', 'findContacts'],
+    entries: ['read', 'add', 'change', 'remove', 'bringBack'],
+    kinds: ['contact'],
+  },
   worlds: {
     alone: ['worlds.booths'],
     entries: [] as string[],

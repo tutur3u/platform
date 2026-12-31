@@ -161,13 +161,15 @@ test('Settings reaches exactly the names that are written out for it', async (t)
 test('the apps reach none of them, except how to draw', async (t) => {
   const { calls, reached } = theCalls();
   const apps = await aView(t, 'apps', calls);
+  const theirs = OTHERS.filter((name) => name !== 'notes');
   for (const name of [...NAMES, ...OTHERS]) {
     apps.press();
     const answer = await apps.ask(name);
-    const mine = name === 'look.state' || OTHERS.includes(name);
+    // Notes has a document of its own, so this one gets none of it.
+    const mine = name === 'look.state' || theirs.includes(name);
     assert.deepEqual(answer, mine ? { ok: true, value: null } : refused, name);
   }
-  assert.deepEqual(reached, ['look.state', ...OTHERS]);
+  assert.deepEqual(reached, ['look.state', ...theirs]);
 });
 
 test('Settings has no way to the engine of Lumen', async (t) => {
@@ -189,7 +191,7 @@ test('each view answers only at its own addresses', async (t) => {
     assert.deepEqual(await apps.ask('look.state'), refused, to);
     assert.deepEqual(await apps.ask('settings.facts'), refused, to);
   }
-  apps.goTo('/notes');
+  apps.goTo('/tools');
   assert.deepEqual(await apps.ask('look.state'), { ok: true, value: null });
   assert.deepEqual(reached, ['look.state']);
   // Before it even says that it moved, the address counts.

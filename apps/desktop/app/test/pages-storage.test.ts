@@ -19,7 +19,9 @@ const keeping = files
 
 test('the pages of the apps that stand alone keep nothing in the browser', () => {
   // They share one storage, so one of them could read there what another keeps.
-  for (const part of ['office', ...APART_APPS.map((app) => `routes/${app}`)]) {
+  const named = (app: string) => (app === 'notes' ? 'own-notes' : app);
+  const routes = APART_APPS.map((app) => `routes/${named(app)}`);
+  for (const part of ['office', ...routes]) {
     const all = files.filter((path) => path.startsWith(join(UI, part, '/')));
     assert.ok(all.length > 0, part);
     assert.deepEqual(

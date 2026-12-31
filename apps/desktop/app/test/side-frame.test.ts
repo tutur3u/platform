@@ -337,10 +337,12 @@ test('a menu acts on the newest list, and closes with the lock', async (t) => {
 });
 
 test('opening the Lumen pin again after Back restores the library in the shared sidebar', async (t) => {
-  const { app, arrive, bar, marked, show, state } = await withNotes(t);
+  const { app, arrive, bar, marked, page, show, state } = await withNotes(t);
   app.openApp('lumen');
   await tick();
   arrive('/chat');
+  // Chat is another document than Notes.
+  page.arrive(`${PAGES_ORIGIN}/#/chat`);
   show({ ...LIST, app: 'chat', name: 'Lumen' });
   assert.equal(marked().active, 'lumen');
   assert.equal(state().isShown, true);

@@ -168,7 +168,7 @@ test('behind the lock nothing starts and nothing may be changed', async (t) => {
 test("only Chat's page reaches Lumen's data", () => {
   const names = ['records.list', 'graph.map', 'remembered.notes'];
   for (const name of names) {
-    // Notes, Tools and Contacts share a document with Chat, but not its place.
+    // Tools shares a document with Chat, but not its place.
     for (const app of SHARED_APPS) {
       assert.equal(mayAsk('apps', app, name, {}, 'chat'), true, name);
       for (const at of ['', 'apps', 'notes', 'tools', 'contacts'] as const)
