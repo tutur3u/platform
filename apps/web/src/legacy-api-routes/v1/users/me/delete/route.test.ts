@@ -35,12 +35,18 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
       select: () => ({
         eq: () => ({
           in: () => ({
-            maybeSingle: async () => ({
-              data: {
-                product_id: 'product',
-                polar_subscription_id: 'subscription',
-              },
-              error: null,
+            order: () => ({
+              order: () => ({
+                limit: async () => ({
+                  data: [
+                    {
+                      product_id: 'product',
+                      polar_subscription_id: 'subscription',
+                    },
+                  ],
+                  error: null,
+                }),
+              }),
             }),
           }),
         }),
