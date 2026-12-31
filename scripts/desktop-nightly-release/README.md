@@ -64,6 +64,8 @@ The build job stops, and names the entry, if:
 - an approved entry is missing or not new, a new one was not approved, or nothing
   is new
 - an entry lacks a language, repeats words that were told, or names an unknown app
+- a `picture` is more than a plain name, or its entry has no `headline` or no
+  `shows`. Nightly has no files of pictures, so the page shows the text as a line
 - a text holds a tag of HTML, a picture or a hidden character. The page would drop
   them. Other Markdown is fine, because the page shows it safely.
 
@@ -75,7 +77,8 @@ app and compares them with the checksum in the approval.
 `history/` on main is the lasting record. The runs that GitHub still lists add
 the numbers of failed ones. So a deleted run blocks nothing, but the number of a
 failed run is then free again: don't delete a run before its `history` file is on
-main, and don't use a number twice.
+main, and don't use a number twice. Starting a finished run again signs nothing,
+and its build still has to be in `history/`.
 
 A start by another person, or with a number of another day, is refused and uses
 no number. A wrong number of today by the right person does count: with 27010799

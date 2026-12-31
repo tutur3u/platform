@@ -106,10 +106,46 @@ test('Markdown is fine, and what the page would drop is refused by name', () => 
     { open: '//example.com' },
     { headline: { en: 'Only English' } },
     { extra: true },
+    { pictures: [{ file: 'settings-light-en.webp' }] },
   ])
     assert.throws(() => next([entry('wrong-part', more)]), /wrong-part: /u);
   assert.throws(() => next([entry('small-1')]), /small-1/u);
   next([entry('whole', { about: 'sheets', kind: 'new', open: '/apps' })]);
+});
+
+test('a picture is a plain name on a card that also says what it shows', () => {
+  const card = {
+    headline: { en: 'Settings in one place', vi: 'Mọi cài đặt ở một nơi' },
+    shows: { en: 'The page Settings', vi: 'Trang Cài đặt' },
+  };
+  next([entry('fine', { ...card, picture: 'settings-page' })]);
+  for (const picture of [
+    '',
+    null,
+    7,
+    ['settings-page'],
+    '../settings',
+    '/news/settings.webp',
+    'https://example.com/a.webp',
+    'Settings',
+    'settings\n',
+  ])
+    assert.throws(
+      () => next([entry('wrong', { ...card, picture })]),
+      /wrong: /u
+    );
+  for (const missing of ['headline', 'shows'])
+    assert.throws(
+      () =>
+        next([
+          entry('wrong', {
+            ...card,
+            picture: 'settings-page',
+            [missing]: undefined,
+          }),
+        ]),
+      /wrong: a picture needs/u
+    );
 });
 
 test('neither a name nor the words can be told twice', () => {

@@ -87,7 +87,7 @@ function assertText(id, value) {
 }
 
 function assertChange(change, isApp) {
-  const { id, about, kind, open, text, headline, shows } = change;
+  const { id, about, kind, open, text, headline, picture, shows } = change;
   assert.ok(
     ID.test(id ?? '') && !id.startsWith('small-'),
     `Not a name for a change: ${id}`
@@ -106,6 +106,13 @@ function assertChange(change, isApp) {
   assertText(id, text);
   for (const more of [headline, shows])
     if (more !== undefined) assertText(id, more);
+  // Only the name of a file, which Nightly doesn't have. The page then shows the
+  // text as a line.
+  assert.ok(
+    picture === undefined ||
+      (typeof picture === 'string' && ID.test(picture) && headline && shows),
+    `${id}: a picture needs a plain name, a headline and what it shows`
+  );
 }
 
 /** All that is new for Nightly in this commit. Every refusal names the entry. */
