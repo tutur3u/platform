@@ -85,7 +85,12 @@ export function BillingClient({
   requiredSeats,
   openPlansOnLoad = false,
 }: BillingClientProps) {
-  const [showUpgradeOptions, setShowUpgradeOptions] = useState(openPlansOnLoad);
+  // While a payment is retried, a plan or seat change would charge the same
+  // card again, so both wait until it is paid.
+  const paymentRetried = currentPlan.status === 'past_due';
+  const [showUpgradeOptions, setShowUpgradeOptions] = useState(
+    openPlansOnLoad && !paymentRetried
+  );
   const [showConfirmationDialog, setShowConfirmationDialog] = useState(false);
   const [showAdjustSeatsDialog, setShowAdjustSeatsDialog] = useState(false);
   const t = useTranslations('billing');
@@ -187,12 +192,19 @@ export function BillingClient({
                   variant="outline"
                   className={cn(
                     'ml-2 border',
-                    tierConfig.borderColor,
-                    tierConfig.color
+                    paymentRetried
+                      ? 'border-dynamic-red/50 text-dynamic-red'
+                      : [tierConfig.borderColor, tierConfig.color]
                   )}
                 >
-                  <CheckCircle className="mr-1 h-3 w-3" />
-                  {t('status-active')}
+                  {paymentRetried ? (
+                    <AlertCircle className="mr-1 h-3 w-3" />
+                  ) : (
+                    <CheckCircle className="mr-1 h-3 w-3" />
+                  )}
+                  {paymentRetried
+                    ? t('payment-failed-status')
+                    : t('status-active')}
                 </Badge>
               </div>
 
@@ -234,6 +246,7 @@ export function BillingClient({
                     <Button
                       size="sm"
                       variant="outline"
+                      disabled={paymentRetried}
                       onClick={() => setShowAdjustSeatsDialog(true)}
                     >
                       <Plus className="h-3 w-3" />
@@ -358,7 +371,11 @@ export function BillingClient({
 
               {/* Actions */}
               <div className="flex flex-wrap gap-3 pt-2">
-                <Button onClick={() => setShowUpgradeOptions(true)} size="lg">
+                <Button
+                  disabled={paymentRetried}
+                  onClick={() => setShowUpgradeOptions(true)}
+                  size="lg"
+                >
                   {t('upgrade-plan')}
                 </Button>
                 {isPaidPlan && (
@@ -406,7 +423,8 @@ export function BillingClient({
                   </span>
                 </div>
                 <p className="mt-1 font-semibold text-lg">
-                  {currentPlan.nextBillingDate}
+                  {/* The provider decides when it tries a failed payment again. */}
+                  {paymentRetried ? '-' : currentPlan.nextBillingDate}
                 </p>
               </div>
             </div>

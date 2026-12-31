@@ -17,7 +17,8 @@ const messages = { en, vi: viMessages };
 function renderDialog(
   locale: 'en' | 'vi',
   cancelAtPeriodEnd: boolean,
-  onConfirm = vi.fn().mockResolvedValue(undefined)
+  onConfirm = vi.fn().mockResolvedValue(undefined),
+  status = 'active'
 ) {
   const onOpenChange = vi.fn();
   render(
@@ -33,6 +34,7 @@ function renderDialog(
             id: 'subscription',
             name: 'Plus',
             nextBillingDate: '5/1/2027',
+            status,
           } as Plan
         }
         onConfirm={onConfirm}
@@ -43,6 +45,14 @@ function renderDialog(
   );
   return { onConfirm, onOpenChange };
 }
+
+it('promises no premium access while a payment is retried', () => {
+  renderDialog('en', false, undefined, 'past_due');
+  expect(
+    screen.queryByText(en.billing['cancellation-keep-features'])
+  ).toBeNull();
+  expect(screen.getByRole('dialog').textContent).toContain('5/1/2027');
+});
 
 afterEach(() => {
   cleanup();

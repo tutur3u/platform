@@ -24,6 +24,7 @@ import { BillingClient } from './billing-client';
 import BillingDetailsCard from './billing-details-card';
 import BillingHistory from './billing-history';
 import NoSubscriptionMessage from './no-subscription-message';
+import PaymentRetryNotice from './payment-retry-notice';
 
 export const metadata: Metadata = {
   title: 'Billing',
@@ -114,6 +115,7 @@ export default async function BillingPage({
 
   return (
     <div className="container mx-auto max-w-6xl px-4 py-8">
+      {currentPlan.status === 'past_due' && <PaymentRetryNotice wsId={wsId} />}
       <BillingClient
         wsId={wsId}
         isPersonalWorkspace={isPersonal}

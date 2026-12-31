@@ -1,5 +1,6 @@
 import type { CustomerSeat, Polar, Product } from '@tuturuuu/payment/polar';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
+import { readCurrentSubscription } from './current-subscription';
 import {
   isAiCreditPackProduct,
   parseWorkspaceProductTier,
@@ -238,16 +239,10 @@ export async function fetchSubscription(
   supabase: TypedSupabaseClient,
   wsId: string
 ) {
-  const { data: dbSub, error } = await supabase
-    .from('workspace_subscriptions')
-    .select('*')
-    .eq('ws_id', wsId)
-    .eq('status', 'active')
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (error) {
+  let dbSub: Awaited<ReturnType<typeof readCurrentSubscription>>;
+  try {
+    dbSub = await readCurrentSubscription(supabase, wsId);
+  } catch (error) {
     console.error('Error fetching subscription:', error);
     return null;
   }
