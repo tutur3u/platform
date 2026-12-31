@@ -22,7 +22,7 @@
             "In 1.1.0 you can read your existing memories, but you can’t add, change or delete them yet. If you need that, stay on the version you have.",
             "You also can’t add, change or remove AI keys in 1.1.0. Keys you saved in 1.0 stay on your Mac. To stop using an old key, cancel it at the service.",
             "If you use a model in LM Studio, turn LM Link off first. Without a saved key or a model on your Mac, Chat can’t answer yet.",
-            "In a project that stays on this Mac, importing a web address still contacts that website, also when you add only a link. This doesn’t send your chats or project data. Downloads you start, sample packs, model prices and exchange rates still use the internet.",
+            "Downloads you start, sample packs, model prices and exchange rates still use the internet.",
             "If you use VoiceOver, it may still find a “Start on this Mac” button from the welcome page behind the app. The button does nothing.",
             "After you install 1.1.0, later updates install the next time you quit, unless you change this in Settings. If you choose “When idle”, or turn “Update automatically” off and on again, the app can restart by itself while you aren’t using it. To stop that, set “Install updates” to “On next quit”.",
             "If 1.1.0 doesn’t work for you, you can go back to 1.0.0. If your planner requires a newer version, first choose File → Go back to a copy → Newest copy for 1.0. This copy excludes later changes. Then reinstall 1.0.0."
@@ -43,7 +43,7 @@
             "Trong bản 1.1.0, bạn có thể đọc các ghi nhớ đã có nhưng chưa thể thêm, sửa hay xóa chúng. Nếu cần những việc đó, hãy tiếp tục dùng phiên bản bạn đang có.",
             "Bạn cũng chưa thể thêm, thay đổi hay gỡ khóa AI trong bản 1.1.0. Các khóa bạn đã lưu trong bản 1.0 vẫn nằm trên máy Mac của bạn. Để ngừng dùng một khóa cũ, hãy hủy khóa đó tại dịch vụ đã cấp.",
             "Nếu bạn dùng mô hình trong LM Studio, trước hết hãy tắt LM Link. Nếu chưa có khóa đã lưu hoặc mô hình trên máy Mac, Trò chuyện chưa thể trả lời.",
-            "Trong một dự án chỉ nằm trên máy Mac này, việc nhập một địa chỉ web vẫn kết nối đến trang web đó, kể cả khi bạn chỉ thêm một liên kết. Việc này không gửi cuộc trò chuyện hay dữ liệu dự án của bạn. Các mục bạn tải xuống, gói mẫu, giá mô hình và tỷ giá vẫn dùng internet.",
+            "Các mục bạn tải xuống, gói mẫu, giá mô hình và tỷ giá vẫn dùng internet.",
             "Nếu bạn dùng VoiceOver, công cụ này có thể vẫn tìm thấy nút “Bắt đầu trên máy này” của trang chào mừng nằm phía sau ứng dụng. Nút này không có tác dụng.",
             "Sau khi bạn cài bản 1.1.0, các bản cập nhật sau đó sẽ được cài vào lần tiếp theo bạn thoát ứng dụng, trừ khi bạn thay đổi trong Cài đặt. Nếu bạn chọn “Khi không dùng Tuturuuu”, hoặc tắt rồi bật lại “Tự động cập nhật”, ứng dụng có thể tự khởi động lại khi bạn không dùng. Để tránh việc này, hãy đặt “Cài đặt bản cập nhật” thành “Khi thoát ứng dụng”.",
             "Nếu bản 1.1.0 không phù hợp, bạn có thể quay lại bản 1.0.0. Nếu dữ liệu lập kế hoạch cần phiên bản mới hơn, trước tiên hãy chọn Tệp → Quay về bản sao trước → Bản mới nhất mở được bằng 1.0. Bản sao không có các thay đổi về sau. Sau đó, cài lại bản 1.0.0."
