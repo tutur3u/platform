@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isLoopbackHostname } from '@tuturuuu/start-bridge/dev-server';
+import { safeErrorFields } from '@tuturuuu/utils/log-safety';
 
 /**
  * The local dev server (`vp dev`) of a bridged RSC app. Vite+ loads this
@@ -382,7 +383,10 @@ export function startBridgeLocalWorkerPlugin(
             {
               waitUntil: (work) => {
                 void work.catch((error) =>
-                  console.error('[start-bridge] background work failed', error)
+                  console.error(
+                    '[start-bridge] background work failed',
+                    safeErrorFields(error, { message: true })
+                  )
                 );
               },
             }
