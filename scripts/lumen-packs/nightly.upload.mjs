@@ -4,16 +4,18 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import {
-  copyFile,
   lstat,
   mkdir,
+  mkdtemp,
   readdir,
   readFile,
+  rm,
   writeFile,
 } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parsePlist } from '../desktop-nightly/app-info.mjs';
 import { isTime, point } from './desktop.upload.mjs';
 import { LIMIT } from './downloads.upload.mjs';
@@ -46,6 +48,33 @@ async function approvedCommit(build) {
   assert.equal(approval.build, String(build), 'It is for another build');
   assert.match(approval.source_sha, /^[a-f0-9]{40}$/u);
   return approval.source_sha;
+}
+
+const SIGN = new URL('../desktop-nightly-release/sign.mjs', import.meta.url);
+
+/**
+ * Reads the zip and the disk image as the signing run did: our signature and
+ * Apple's ticket on both, and the same app in both. It gets a copy of its own,
+ * made from the bytes that are published. Needs macOS.
+ */
+async function checkSigned({ zip, image, build, commit }) {
+  const temp = await mkdtemp(join(tmpdir(), 'nightly-check-'));
+  try {
+    await writeFile(join(temp, SIGNED[ZIP]), zip, { flag: 'wx' });
+    await writeFile(join(temp, SIGNED[IMAGE]), image, { flag: 'wx' });
+    execFileSync(process.execPath, [fileURLToPath(SIGN), 'verify'], {
+      env: {
+        PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
+        TMPDIR: tmpdir(),
+        RUNNER_TEMP: temp,
+        NIGHTLY_BUILD: build,
+        NIGHTLY_SOURCE_SHA: commit,
+      },
+      stdio: ['ignore', 'ignore', 'inherit'],
+    });
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
 }
 
 /** What the app in the zip says about itself. Needs macOS. */
@@ -138,8 +167,9 @@ const sumsOf = (files) =>
 
 /**
  * Makes the folder to publish from the two files of a signing run. `approved`
- * is the SHA-256 of the zip that the run printed. Returns the SHA-256 of the new
- * SHA256SUMS, which a person approves after looking at the folder.
+ * is the SHA-256 of the zip that the run printed. The run prints none for the
+ * image, so the image has to pass the whole check here. Returns the SHA-256 of
+ * the new SHA256SUMS, which a person approves after looking at the folder.
  */
 export async function prepare(
   signed,
@@ -148,6 +178,7 @@ export async function prepare(
   {
     readInfo = infoInZip,
     commitOf = approvedCommit,
+    check = checkSigned,
     now = () => new Date(),
   } = {}
 ) {
@@ -155,21 +186,23 @@ export async function prepare(
   const [zip, image] = [found.get(SIGNED[ZIP]), found.get(SIGNED[IMAGE])];
   assert.equal(sha256(zip), approved, 'This is not the zip of that run');
   const info = readInfo(join(signed, SIGNED[ZIP]));
+  const commit = await commitOf(info.TuturuuuBuild);
   const { latest, feed } = listsOf({
     info,
-    commit: await commitOf(info.TuturuuuBuild),
+    commit,
     published: now().toISOString(),
     image,
     zip,
   });
+  await check({ zip, image, build: info.TuturuuuBuild, commit });
   await mkdir(folder, { mode: 0o700 });
-  for (const [name, from] of Object.entries(SIGNED))
-    await copyFile(join(signed, from), join(folder, name));
-  for (const [name, list] of [
-    [LATEST, latest],
-    [FEED, feed],
+  for (const [name, bytes] of [
+    [ZIP, zip],
+    [IMAGE, image],
+    [LATEST, JSON.stringify(latest)],
+    [FEED, JSON.stringify(feed)],
   ])
-    await writeFile(join(folder, name), JSON.stringify(list));
+    await writeFile(join(folder, name), bytes, { flag: 'wx' });
   const sums = sumsOf(await readFiles(folder, FILES));
   await writeFile(join(folder, SUMS), sums, { flag: 'wx' });
   return sha256(sums);
@@ -284,15 +317,19 @@ export const STEPS = {
       throw new Error('latest/releases.json must name this version first');
     return point(call, { ...POINTERS[1], version, bytes: latest });
   },
-  /** Ends the offer, updates first. The files stay, and so do installed copies. */
+  /**
+   * Ends the offer of this version, updates first. A list that names another
+   * version stays, so a build that only `feed` has offered can be withdrawn too.
+   * The files stay, and so do installed copies.
+   */
   async withdraw({ version }, call) {
     const live = await offered(call);
-    if (live.some((other) => other && other !== version))
+    if (!live.includes(version) && live.some(Boolean))
       throw new Error('Another version is offered');
     const done = [];
-    for (const { key, path } of POINTERS) {
-      if (!(await read(call, key))) {
-        done.push(`absent ${path}`);
+    for (const [index, { key, path }] of POINTERS.entries()) {
+      if (live[index] !== version) {
+        done.push(`${live[index] ? 'unchanged' : 'absent'} ${path}`);
         continue;
       }
       const { status } = await call('DELETE', key);

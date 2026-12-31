@@ -157,17 +157,12 @@ node --test scripts/lumen-packs/worker.runtime.mjs
 
 The signing run leaves one encrypted file, described in
 `scripts/desktop-nightly-release/README.md`. On a Mac, open it into an empty
-folder, so that it holds `Nightly.zip` and `Nightly.dmg`, and check both as the
-run did. `RUNNER_TEMP` is that folder:
-
-```sh
-RUNNER_TEMP=<folder> NIGHTLY_BUILD=<build> NIGHTLY_SOURCE_SHA=<commit> \
-  node scripts/desktop-nightly-release/sign.mjs verify
-```
-
-Then make the public folder. The checksum is the one of the zip that the run
-printed. The command prints the SHA-256 of the new `SHA256SUMS`, which every
-later step needs:
+folder, so that it holds `Nightly.zip` and `Nightly.dmg`. Then make the public
+folder. The checksum is the one of the zip that the run printed. `prepare` first
+checks both files as the run did, with `sign.mjs verify`: signature, Apple's
+ticket, and the same app in both. It prints the SHA-256 of the new `SHA256SUMS`,
+which every later step needs. Take that value from nowhere else, and compare the
+zip's checksum in `latest.json` with the run's summary:
 
 ```sh
 node scripts/lumen-packs/nightly.upload.mjs prepare <folder> <sha256 of the zip> <new folder>
@@ -177,9 +172,13 @@ node scripts/lumen-packs/nightly.upload.mjs feed <new folder> <sha256> < token.j
 node scripts/lumen-packs/nightly.upload.mjs latest <new folder> <sha256> < token.json
 ```
 
-`files`, `feed` and `latest` mean the same as for Stable, and none goes back to a
-lower version. `withdraw` takes the update offer away first and the listing
-second. It changes no file and no installed copy, and repair is a higher version.
+One person publishes at a time. `files`, `feed` and `latest` mean the same as for
+Stable, and while a list is there, none goes back to a lower version. `withdraw`
+takes the update offer away first and the listing second, and leaves a list that
+names another version alone. It changes no file and no installed copy. Once a
+list is gone, nothing stops an older version from being offered again, so repair
+is always a higher version. Keep the public folder: `withdraw` needs it, and the
+run's encrypted file is gone after a day.
 
 The app links to the source of its libraries under its own version, below
 `/desktop/download/`. Before a Nightly is public, add its version to `LIBRARIES`

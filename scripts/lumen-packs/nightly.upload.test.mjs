@@ -37,9 +37,16 @@ const infoOf = (build, more = {}) => ({
   LSMinimumSystemVersion: '13.0',
   ...more,
 });
+/** Stands in for the check of signatures, which needs a signed app. */
+const check = async ({ zip, image, build, commit: source }) => {
+  assert.equal(source, commit);
+  assert.equal(String(zip), `zip ${build}`);
+  assert.equal(String(image), `image ${build}`, 'The image is another one');
+};
 const ways = (info) => ({
   readInfo: () => info,
   commitOf: async () => commit,
+  check,
   now: () => new Date('2027-01-07T01:00:00Z'),
 });
 
@@ -179,6 +186,24 @@ test('another app, version, build, system or zip is never prepared', async (t) =
   );
 });
 
+test('an image that fails the check of the signing run is never prepared', async (t) => {
+  const { folder } = await made(t);
+  const to = join(folder, 'again');
+  const approved = sha256(`zip ${first}`);
+  await writeFile(join(folder, 'Nightly.dmg'), 'image from elsewhere');
+  await assert.rejects(
+    prepare(folder, approved, to, ways(infoOf(first))),
+    /The image is another one/u
+  );
+  // Nothing stands in for the check unless a test says so.
+  const { check: _, ...real } = ways(infoOf(first));
+  await assert.rejects(
+    prepare(folder, approved, to, real),
+    /sign\.mjs verify/u
+  );
+  assert.ok(!(await readdir(folder)).includes('again'));
+});
+
 test('a changed, extra or unapproved file stops the plan', async (t) => {
   const info = ways(infoOf(first));
   const refuses = async (change, message, again = false) => {
@@ -260,6 +285,23 @@ test('a withdrawn version is offered nowhere, and its files stay', async (t) => 
   ]);
   await publish(newer, call);
   assert.equal((await ask('latest.json')).status, 200);
+});
+
+test('a version that only the updates offer is withdrawn, and the older listing stays', async (t) => {
+  const [older, newer] = [await planned(t, first), await planned(t, second)];
+  const { call, changes, ask } = store();
+  await publish(older, call);
+  await STEPS.files(newer, call);
+  await STEPS.feed(newer, call);
+  const count = changes.length;
+  assert.deepEqual(await STEPS.withdraw(newer, call), [
+    'withdrawn latest/releases.json',
+    'unchanged latest.json',
+  ]);
+  assert.deepEqual(changes.slice(count), ['-current/releases.json']);
+  assert.equal((await ask('latest/releases.json')).status, 404);
+  assert.equal(await (await ask('latest.json')).text(), String(older.latest));
+  await assert.rejects(STEPS.withdraw(newer, call), /Another version/u);
 });
 
 test('Nightly and Stable never write into the place of the other', async (t) => {
