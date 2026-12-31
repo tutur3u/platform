@@ -60,6 +60,7 @@
   "desktop-public-check.yaml": ["always"],
   "desktop-public-update.yaml": ["always"],
   "desktop-stable-one-off.yaml": ["always"],
+  "desktop-stable-place.yaml": ["always"],
   "desktop-stable-publish.yaml": ["always"],
   "desktop-stable-recheck.yaml": ["always"],
   "desktop-staged-cleanup.yaml": ["always"],
