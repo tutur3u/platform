@@ -78,6 +78,10 @@ function mac(t: test.TestContext, to: To, changes: Partial<ChannelHost> = {}) {
     /** The tool that says no. */
     refuses: '',
     launched: '',
+    /** The apps that macOS has marked as a download. */
+    marked: new Set<string>(),
+    /** The mark can not be taken off. */
+    staysMarked: false,
     unpacked: () => {},
   };
   const asked: { url: string; init: RequestInit }[] = [];
@@ -110,8 +114,16 @@ function mac(t: test.TestContext, to: To, changes: Partial<ChannelHost> = {}) {
       const tool = file.split('/').at(-1);
       if (tool === now.refuses) throw new Error('No');
       if (tool === 'ditto') {
-        write(join(String(args.at(-1)), bundle));
+        const ready = join(String(args.at(-1)), bundle);
+        write(ready);
+        now.marked.add(ready);
         now.unpacked();
+      }
+      if (tool === 'xattr') {
+        const path = String(args.at(-1));
+        if (args.includes('-d') && !now.staysMarked) now.marked.delete(path);
+        const mark = now.marked.has(path) ? 'com.apple.quarantine\n' : '';
+        return { stdout: `com.apple.provenance\n${mark}`, stderr: '' };
       }
       const stdout =
         tool === 'plutil'
@@ -176,6 +188,65 @@ for (const to of ['stable', 'nightly'] as const)
       assert.ok(call.includes('--strict') && call.includes('--deep'));
     }
   });
+
+/** The tools that ran, in order, with what they were asked to do to the mark. */
+const steps = (ran: string[][]) =>
+  ran.map((call) =>
+    call.includes('-d') ? 'unmark' : (call[0]?.split('/').at(-1) ?? '')
+  );
+
+test('a download loses its mark only after every check, and before it is moved', async (t) => {
+  const on = mac(t, 'nightly');
+  assert.equal(await on.driver.open('nightly'), true);
+  const all = steps(on.ran);
+  const at = all.indexOf('unmark');
+  assert.equal(all.lastIndexOf('unmark'), at);
+  for (const tool of ['codesign', 'spctl', 'plutil'])
+    assert.ok(all.indexOf(tool) >= 0 && all.indexOf(tool) < at, tool);
+  const path = on.ran[at]?.at(-1) ?? '';
+  assert.ok(path.startsWith(on.temporary) && path.endsWith(on.bundle));
+  assert.equal(on.now.marked.size, 0);
+});
+
+test('what no check has let through keeps its mark', async (t) => {
+  for (const refuses of ['codesign', 'spctl', 'plutil']) {
+    const on = mac(t, 'nightly');
+    on.now.refuses = refuses;
+    await refused(on, 'nightly');
+    assert.equal(steps(on.ran).includes('unmark'), false);
+  }
+});
+
+test('a download that stays marked is not installed', async (t) => {
+  const on = mac(t, 'nightly');
+  on.now.staysMarked = true;
+  await refused(on, 'nightly');
+  assert.equal(existsSync(on.target), false);
+});
+
+test('an app that is there already loses its mark after its checks', async (t) => {
+  const on = mac(t, 'nightly');
+  on.write(on.target);
+  on.now.marked.add(on.target);
+  assert.equal(await on.driver.open('nightly'), true);
+  assert.equal(on.now.marked.size, 0);
+  assert.ok(steps(on.ran).indexOf('unmark') > steps(on.ran).indexOf('plutil'));
+  // If that fails, it still opens, as it did before.
+  on.now.marked.add(on.target);
+  on.now.staysMarked = true;
+  assert.equal(await on.driver.open('nightly'), true);
+  assert.equal(on.opened.length, 2);
+});
+
+test('from a read-only copy, the way to the other version stays open', async (t) => {
+  const execPath =
+    '/private/var/folders/x/T/AppTranslocation/1/d/This.app/Contents/MacOS/This';
+  const on = mac(t, 'stable', { execPath });
+  await on.driver.refresh();
+  assert.deepEqual(on.driver.ready(), ['stable']);
+  assert.equal(await on.driver.open('stable'), true);
+  assert.deepEqual(on.opened, [on.target]);
+});
 
 test('the question comes first, in both languages, and Cancel is the default', async (t) => {
   const on = mac(t, 'nightly');
