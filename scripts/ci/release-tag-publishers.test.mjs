@@ -42,7 +42,8 @@ test('a publishing job hands its deployment record to a job without secrets', ()
     const { jobs } = workflows[`${app}-cloudflare.yaml`];
     const id = app === 'tasks' ? 'publish' : 'deploy';
     const record = jobs['record-deployment'];
-    assert.equal(record.needs, id, app);
+    const gate = app === 'tasks' ? [] : ['affected-gate'];
+    assert.deepEqual([record.needs].flat(), [id, ...gate], app);
     assert.deepEqual(record.permissions, {
       contents: 'read',
       deployments: 'write',
@@ -65,16 +66,31 @@ test('a publishing job hands its deployment record to a job without secrets', ()
     );
     assert.ok(verified > 0 && verified < finish, app);
     for (const step of jobs[id].steps.slice(verified, finish))
-      assert.ok(!JSON.stringify(step).includes('secrets.'), app);
-    const runs = (result, value, extra = {}) =>
+      // A step may read the outcome of the step called "secrets".
+      assert.doesNotMatch(
+        JSON.stringify(step),
+        /(?<!steps\.)\bsecrets\./u,
+        app
+      );
+    const runs = (result, value, event = 'workflow_dispatch') =>
       evaluateExpression(record.if, {
-        github: { event_name: 'workflow_dispatch', event: {} },
-        needs: { [id]: { result, outputs: { verified: value } } },
-        ...extra,
+        github: { event_name: event, event: {}, ref: 'refs/heads/main' },
+        inputs: event === 'workflow_dispatch' ? { release: true } : {},
+        needs: {
+          // The gate job is skipped on every manual start.
+          'affected-gate': {
+            result: event === 'workflow_dispatch' ? 'skipped' : 'success',
+            outputs: event === 'workflow_dispatch' ? {} : { run: 'true' },
+          },
+          [id]: { result, outputs: { verified: value } },
+        },
       });
     assert.equal(runs('success', 'true'), true, app);
     assert.equal(runs('success', ''), false, app);
     assert.equal(runs('failure', 'true'), false, app);
     assert.equal(runs('skipped', undefined), false, app);
+    // Tasks has no main push trigger; its publishing job runs for production.
+    if (app !== 'tasks')
+      assert.equal(runs('success', 'true', 'push'), false, app);
   }
 });
