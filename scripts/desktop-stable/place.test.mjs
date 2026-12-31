@@ -40,7 +40,9 @@ test('the workflow has one secret, no input and nothing that it could write', ()
     [...workflow.matchAll(/secrets\.(\w+)/gu)].map(([, name]) => name),
     ['STABLE_CHECK_AGE_KEY', 'STABLE_CHECK_AGE_KEY']
   );
-  assert.doesNotMatch(workflow, /: write|inputs\.|wrangler|actions\/cache/u);
+  assert.doesNotMatch(workflow, /: write|inputs\.|actions\/cache/u);
+  // Nothing that could reach the storage of the downloads.
+  assert.doesNotMatch(workflow, /r2 object|cloudflare/iu);
 });
 
 test('Nightly is there only if its files lie beside the release', async (t) => {
