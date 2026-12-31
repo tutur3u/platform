@@ -70,7 +70,7 @@ function mockBoardAccess(maybeSingle: ReturnType<typeof vi.fn>) {
   requireBoardAccessMock.mockResolvedValue({
     boardId: BOARD_ID,
     sbAdmin: { from: vi.fn(() => query) },
-    access: { mode: 'member', permission: null },
+    access: { mode: 'member', permission: 'edit' },
   });
   return query;
 }

@@ -71,7 +71,10 @@ function request(method: 'PATCH' | 'POST', body: unknown) {
 const send = {
   PATCH: (body: object) => PATCH(request('PATCH', body), context),
   POST: (body: object) =>
-    POST(request('POST', { name: 'Focus', ...body }), context),
+    POST(
+      request('POST', { name: 'Focus', unit_label: 'minutes', ...body }),
+      context
+    ),
 };
 
 describe('task progress metrics', () => {
