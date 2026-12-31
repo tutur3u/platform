@@ -10,7 +10,7 @@ import {
 } from '../../../partners/parent-portal-reports';
 import { isWithinClasses, staffPortalAccess } from './staff-access';
 
-// The EASY parent app reads a fixed partner. Staff can only write that one.
+// Staff can only write the real center, never the parent app's staging one.
 export const STAFF_PARENT_PORTAL_PARTNER = 'easy';
 
 export type RpcError = { code?: string; message?: string } | null;

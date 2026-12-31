@@ -361,6 +361,30 @@ Regression coverage:
 `apps/cron-control/src/partner-parent-push.test.ts` and
 `apps/easy-learning-center-react-native/test/notices.test.tsx`.
 
+### Production and staging for the parent app
+
+The parent app reads EASY's own center. A separate center with sample families,
+called staging, uses the same sign-in.
+
+- **Who can use staging:** accounts named in the server settings
+  `PARENT_PORTAL_TESTER_IDS` (either center) and
+  `PARENT_PORTAL_TEST_ACCOUNT_IDS` (staging only). Each holds at most five
+  account IDs, separated by commas. Both are empty by default.
+- **How the app asks:** the header `X-Easy-Server` says `production` or
+  `staging`. Without it the account's usual center answers. A center the account
+  cannot use answers 403 and an unknown value 400, never the other center.
+- **Which center answered:** the same header in the answer. The app must not show
+  an answer from another center than the one it chose, or one without the header
+  while staging is chosen.
+- **Which centers to offer:** `GET /api/v1/partners/easy/parent/servers`.
+- **A list with a mistake** turns both lists off, and the server log names the
+  settings.
+- **Phone alerts** come from production only.
+- **Exceptions:** the staff pages in Contacts always use production.
+
+Regression coverage:
+`apps/web/src/app/api/v1/partners/parent-partner.test.ts`.
+
 ### Portal access coverage
 
 Regression coverage: `apps/contacts/src/app/[locale]/[wsId]/navigation.test.tsx`,
