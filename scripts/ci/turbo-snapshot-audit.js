@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { promisify } = require('node:util');
+const { machineDigests } = require('./turbo-machine-digest');
 const { strictTasks: output } = require('./turbo-snapshot');
 const { strictDigests, currentToolchain } = require('./turbo-snapshot-strict');
 
@@ -103,7 +104,7 @@ async function audit({ cwd, toolchain, list = listFiles, workers }) {
 // The summary is written by the run that produced the results, so its hashes
 // belong to exactly these tasks. A second dry run could compute others, and an
 // archive names a workspace but not whether its task passed.
-function storable(summary, passed) {
+function storable(summary, passed, machine = new Map()) {
   const { execution, tasks } = summary;
   if (execution?.exitCode !== 0 || !Array.isArray(tasks) || !tasks.length)
     throw new Error('Incomplete Type Check');
@@ -120,9 +121,23 @@ function storable(summary, passed) {
     result[task.hash] = {
       workspace: task.directory,
       digest: passed.get(task.directory),
+      ...(machine.has(task.directory) && {
+        machine: machine.get(task.directory).digest,
+      }),
     };
   }
   return result;
+}
+
+// Our own machines compare a second digest. Pull requests must not lose their
+// results when it cannot be computed.
+function forMachines(cwd, { node, bun }) {
+  try {
+    return machineDigests({ cwd, node, bun });
+  } catch (error) {
+    console.warn('No results for machines: ' + error.message);
+    return new Map();
+  }
 }
 
 async function main(cwd = process.cwd()) {
@@ -136,15 +151,14 @@ async function main(cwd = process.cwd()) {
   );
   // The digest describes HEAD, so the checked files must be those of HEAD.
   if (stdout.trim()) throw new Error('Tracked files changed during the check');
-  const { passed, failed } = await audit({
-    cwd,
-    toolchain: currentToolchain(),
-  });
+  const toolchain = currentToolchain();
+  const { passed, failed } = await audit({ cwd, toolchain });
   for (const [dir, reason] of [...failed].sort())
     console.log('Not stored: ' + dir + ': ' + reason);
   const tasks = storable(
     JSON.parse(fs.readFileSync(path.join(runs, names[0]), 'utf8')),
-    passed
+    passed,
+    forMachines(cwd, toolchain)
   );
   fs.writeFileSync(path.join(cwd, output), JSON.stringify(tasks), {
     flag: 'wx',

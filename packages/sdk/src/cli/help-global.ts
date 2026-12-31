@@ -12,6 +12,7 @@ export function getGlobalHelp() {
     '  upgrade',
     '  resources <setup|status|monitor|run|enable|disable|uninstall>  bound local validation load',
     '  check  build-free check:changed; refuses the M4 hub',
+    '  cache <on|off|status|type-check>  skip type checks that main already passed (ttr cache --help)',
     '  research <generate|ingest|bench|up|node>  Research data, local bench and on-prem setup (ttr research --help)',
     '  storage <status|analyze|suggest|prune|fleet>  disk headroom, ranked consumers and safe cleanup',
     '  ci <status|wait|rate-limit>  cached, deduplicated GitHub CI status (use instead of gh run polling)',

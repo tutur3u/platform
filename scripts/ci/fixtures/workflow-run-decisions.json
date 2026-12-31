@@ -232,6 +232,7 @@
   "turbo-cache-closed-check.yaml": ["always"],
   "turbo-cache-domain-trial.yaml": ["always"],
   "turbo-cache-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
+  "turbo-machine-proof.yaml": ["always"],
   "turbo-unit-tests.yaml": ["planner-job"],
   "tutoring-absence-credit-contract.yaml": ["path-filters"],
   "tutoring-teacher-hours-contract.yaml": ["path-filters"],

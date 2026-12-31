@@ -29,6 +29,7 @@ const TOP_LEVEL = [
   'devbox',
   'resources',
   'storage',
+  'cache',
   'drive',
   'people',
   'employees',

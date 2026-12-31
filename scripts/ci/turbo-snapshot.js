@@ -105,7 +105,14 @@ function taskRecord(tasks, hash) {
   const record = Object.hasOwn(tasks ?? {}, hash) ? tasks[hash] : undefined;
   return /^(?:apps|packages)\/[\w.-]+$/.test(record?.workspace) &&
     /^[0-9a-f]{64}$/.test(record?.digest)
-    ? { workspace: record.workspace, digest: record.digest }
+    ? {
+        workspace: record.workspace,
+        digest: record.digest,
+        // Signed for our own machines. Nothing in CI compares it.
+        ...(/^v\d+-[0-9a-f]{64}$/.test(record.machine) && {
+          machine: record.machine,
+        }),
+      }
     : undefined;
 }
 

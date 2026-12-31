@@ -216,6 +216,102 @@ fails, delete that hash's files from the directory and rerun. The `cacheMaxAge`
 and `cacheMaxSize` bounds apply to the shared directory. Do not set
 `TURBO_CACHE_DIR` in CI: the fallback archive action expects `.turbo/cache`.
 
+### Reuse Type Check results of main
+
+`ttr cache type-check` skips the workspaces that main has already passed with the
+same code and tools. It is off by default and runs on Linux machines only.
+
+```bash
+ttr cache on --token-stdin --expires 2027-03-30   # client ID, line break, secret
+ttr cache status
+ttr resources run -- ttr cache type-check
+ttr cache off
+```
+
+The command downloads main's newest signed results, checks the signature, age
+and origin, and compares one digest per workspace. It unpacks and stores nothing.
+The digest covers the files a check can reach, `bun.lock`, Node and Bun, but not
+the platform. It has its own format, and CI does not accept it.
+
+A workspace is checked on the machine if its closure holds a changed tracked
+file. One file that is not in the commit and that the compiler could read ends
+all reuse, also if Git ignores it. The message names it. Files of these kinds do
+not count:
+
+- `node_modules` and `.turbo` anywhere, and `.local`, `.worktrees` and `tmp` at
+  the root;
+- the `dist` folders that main's own check writes;
+- `.cloudflare/types/index.d.ts` and Roadmap's `src/routeTree.gen.ts`, where the
+  workspace's check writes them again before it compiles.
+
+Generated files such as `next-env.d.ts` or `.next/types` do count, so use a
+checkout in which no app was built. A difference outside the workspaces, a
+missing or different Node version, an unreachable service or any other doubt
+also means that everything runs. Meet always runs.
+
+Results are used for 24 hours after main's check. Main stores new ones only after
+a good verdict of its reuse watch, and ends all reuse when a run contradicts
+another. Before each reuse the machine reads main's public verdicts from GitHub,
+without a credential. If the newest finished run has no good verdict, a stop
+exists or GitHub does not answer, everything runs. GitHub allows 60 such requests
+an hour from one address; when they are used up, the check says so and until when.
+`ttr cache status` names the run that stopped reuse. For the stop, its clearing and the immediate stop by hand, see
+`apps/docs/build/devops/turbo-remote-cache.mdx`.
+
+The exact Node version comes from `type-check.yaml`. Changing it there ends all
+reuse until main has stored new results.
+
+The result never counts for a landing, a release or a review. Those paths, and
+every build that is signed, run without this cache. Use `bun type-check` for a
+full check.
+
+`ttr cache type-check --compare` checks everything afresh and appends one line
+per workspace to `~/.tuturuuu/shared-cache-comparisons.jsonl`. Macs do not reuse
+results until enough of these comparisons agree. Tests are in
+`scripts/ci/turbo-machine-check.test.js`,
+`scripts/ci/turbo-machine-proof.test.js` and
+`packages/sdk/src/cli/shared-cache.test.ts`.
+
+#### Use a private Node
+
+A machine that runs other services keeps its own Node. Put the pinned version
+into the job's folder and use it for this one command:
+
+```bash
+version=v24.24.0   # the version in type-check.yaml
+name="node-$version-linux-x64"
+job="$(mktemp -d "$HOME/.type-check.XXXXXX")"
+(
+  cd "$job" &&
+    curl -fsSLO "https://nodejs.org/dist/$version/$name.tar.xz" &&
+    curl -fsSLO "https://nodejs.org/dist/$version/SHASUMS256.txt" &&
+    grep " $name.tar.xz\$" SHASUMS256.txt | sha256sum --check &&
+    tar -xJf "$name.tar.xz"
+)
+ttr resources run -- env PATH="$job/$name/bin:$PATH" ttr cache type-check
+```
+
+`PATH` changes for that command only. Nothing is installed or linked outside the
+folder. Delete the folder when the job ends. Follow the host's own limits for
+the download, the installation of dependencies and the check.
+
+#### Prove the reuse
+
+The workflow `turbo-machine-proof.yaml` is started by hand on main. On a clean
+GitHub runner it checks out the commit of main's newest good results and shows
+that:
+
+- changed results are refused;
+- an unchanged checkout reuses results, also a second time;
+- an uncommitted error is found;
+- an error that a changed dependency causes in another workspace is found.
+
+It has no secrets, so it reads the signed results from GitHub's copy. It uses the
+signature check of `ttr` and the script behind `ttr cache type-check`. It does not
+cover the cache Worker, the sign-in through Access, the stop, the Worker's age
+limit, the stored token or the `ttr` command itself. Only a listed machine
+can show those.
+
 ## Cost bounds
 
 - GitHub Actions cache: 10 GB per repository with least-recently-used

@@ -204,6 +204,7 @@ test('the digest names results and ignores bytes that differ on every run', () =
     { version: 4 },
     { files: { ...manifest.files, ['d'.repeat(16) + '.tar.zst']: '1' } },
     { tasks: { [hash]: { workspace: 'packages/a', digest: 'd' } } },
+    { tasks: { [hash]: { ...manifest.tasks[hash], machine: 'v1' } } },
   ])
     assert.notEqual(resultsDigest({ ...manifest, ...change }), digest);
 });

@@ -27,6 +27,8 @@ export const ENV_VAR_BY_FAMILY: Record<CredentialFamily, string[]> = {
   infra: ['TTR_INFRA_TOKEN', 'TTR_INFRA_CF_RO_TOKEN'],
   db: ['TTR_DB_RO_TOKEN'],
   tuturuuu: ['TTR_ACCESS_TOKEN'],
+  // Never read from the environment, which every task would inherit.
+  'turbo-cache': [],
 };
 
 export function keychainServiceName(family: CredentialFamily, env: CliEnv) {

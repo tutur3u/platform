@@ -8,6 +8,7 @@ export function isDelegatedCommand(command: string | undefined) {
     command === 'ci' ||
     command === 'git' ||
     command === 'check' ||
+    command === 'cache' ||
     command === 'doctor' ||
     command === 'env' ||
     command === 'infra' ||
@@ -57,6 +58,13 @@ export async function runDelegatedCommand(argv: string[]) {
     const code = await (
       await import('./check-command.js')
     ).runCheckCommand(argv.slice(1));
+    if (code !== 0) process.exitCode = code;
+    return;
+  }
+  if (argv[0] === 'cache') {
+    const code = await (
+      await import('./shared-cache.js')
+    ).runSharedCacheCommand(argv.slice(1));
     if (code !== 0) process.exitCode = code;
     return;
   }

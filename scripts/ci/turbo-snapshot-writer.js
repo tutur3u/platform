@@ -62,9 +62,10 @@ const recent = (artifacts, ms, now) =>
 // Names the results, not their bytes: archives and logs differ on every run.
 function resultsDigest({ version, files, tasks = {} }) {
   const hashes = [...new Set(Object.keys(files).map((n) => n.slice(0, 16)))];
-  const list = hashes
-    .sort()
-    .map((hash) => [hash, tasks[hash]?.workspace, tasks[hash]?.digest]);
+  const list = hashes.sort().map((hash) => {
+    const { workspace, digest, machine } = tasks[hash] ?? {};
+    return [hash, workspace, digest, machine];
+  });
   return createHash('sha256')
     .update(JSON.stringify([version, list]))
     .digest('hex');

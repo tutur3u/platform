@@ -47,6 +47,7 @@ export const CREDENTIAL_FAMILIES = [
   'upskii-admin',
   'infra',
   'db',
+  'turbo-cache',
 ] as const;
 
 export type CredentialFamily = (typeof CREDENTIAL_FAMILIES)[number];

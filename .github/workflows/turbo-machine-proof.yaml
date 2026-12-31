@@ -1,0 +1,53 @@
+# Shows that a Linux machine reuses main's Type Check results and still finds
+# planted errors. Started by hand. It holds no secret, no environment and no
+# write permission, and nothing depends on its result.
+# See "Prove the reuse" in apps/docs/build/devops/caching.mdx.
+name: Prove Type Check reuse
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: turbo-machine-proof
+  cancel-in-progress: false
+jobs:
+  proof:
+    name: Prove Type Check reuse
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      # The exact version of the Type Check jobs. Another one reuses nothing.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - name: Fetch main's signed results from GitHub
+        id: main
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/turbo-machine-proof.js fetch
+      # The commit those results belong to, so that the checkout is unchanged.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.main.outputs.commit }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bun-with-retry
+        with:
+          bun-version: 1.5.0
+          cache-enabled: 'false'
+      - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+      - name: Reuse results and find planted errors
+        id: prove
+        timeout-minutes: 30
+        env:
+          # For main's verdicts only. The check hides it from every task.
+          TURBO_PROOF_GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci/turbo-machine-proof.js prove
