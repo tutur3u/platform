@@ -44,6 +44,8 @@ window.
 
 Every member can bring in events for the whole workspace by hand. A manual sync
 with `"outbound"` or `"both"` needs `manage_calendar` and answers 403 without it.
+When the person has switched off what the sync would do, nothing runs or is
+recorded, and the answer carries `skipped: true` with the reason.
 
 Inbound provider deletes are controlled per connection through
 `sync_delete_enabled`. User-initiated deletion of a synced external event still

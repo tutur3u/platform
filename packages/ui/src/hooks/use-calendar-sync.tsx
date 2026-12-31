@@ -515,6 +515,17 @@ export const CalendarSyncProvider = ({
 
       try {
         const result = await runCalendarProviderSync(queryClient, wsId);
+        if (result.skipped) {
+          setError(null);
+          setSyncStatus({ state: 'idle' });
+          progressCallback?.({
+            phase: 'complete',
+            percentage: 100,
+            statusMessage: result.message ?? 'Nothing was synced',
+            changesMade: false,
+          });
+          return;
+        }
         // Partial imports can change events even when another calendar fails.
         refresh();
         if (!result.ok) throw new Error(result.error || 'Calendar sync failed');

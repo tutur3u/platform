@@ -136,4 +136,37 @@ describe('what a person can sync by hand', () => {
     expect(startedRun(db)).toBe(false);
     expect(mocks.performIncrementalActiveSync).not.toHaveBeenCalled();
   });
+
+  it('records nothing and says why when the person switched imports off', async () => {
+    const { db, response } = await sync('inbound', {
+      importsChanges: false,
+      // Also right after someone else's run.
+      recentRuns: [
+        { status: 'completed', start_time: new Date().toISOString() },
+      ],
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      ok: true,
+      skipped: true,
+      code: 'sync_switched_off',
+      direction: 'inbound',
+      message: expect.stringContaining('Nothing was synced'),
+    });
+    expect(db.dashboardInsert).not.toHaveBeenCalled();
+    expect(mocks.performIncrementalActiveSync).not.toHaveBeenCalled();
+  });
+
+  it('records a run that only sends events as outbound', async () => {
+    const { db, response } = await sync('both', {
+      importsChanges: false,
+      managesCalendar: true,
+      sendsChanges: true,
+    });
+    expect(response.status).toBe(200);
+    expect(db.dashboardInsert).toHaveBeenCalledWith(
+      expect.objectContaining({ source: 'outbound' })
+    );
+    expect(mocks.performIncrementalActiveSync).not.toHaveBeenCalled();
+  });
 });

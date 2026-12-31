@@ -133,7 +133,7 @@ export async function GET(
           (await admin)
             .from('calendar_sync_dashboard')
             .select(
-              'status, start_time, end_time, error_message, error_type, error_stack_trace, cooldown_remaining_seconds'
+              'status, source, start_time, end_time, error_message, error_type, error_stack_trace, cooldown_remaining_seconds'
             )
             .eq('ws_id', wsId)
             .order('start_time', { ascending: false })
@@ -234,7 +234,7 @@ export async function GET(
       accounts,
       connections: visible.map(showSyncedConnection),
       recentRuns: recentRuns.map(
-        ({ error_stack_trace: _, error_message, ...run }) => ({
+        ({ error_stack_trace: _, source: _source, error_message, ...run }) => ({
           ...run,
           error_message: error_message
             ? sanitizeSyncErrorMessage(error_message)

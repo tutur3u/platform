@@ -1718,6 +1718,7 @@
       "confirm_remove_account": "Remove {account} from this workspace? Previously synced events will remain available.",
       "contact_support": "Contact support",
       "grant_access": "Grant access",
+      "import_off": "Nothing was synced, because \"Import external changes\" is switched off in your calendar settings.",
       "pause_calendar": "Pause sync for this calendar",
       "pause_failed": "Could not pause this calendar. Please try again.",
       "pause_switches_off": "Pausing switches this calendar off for everyone and hides its saved events. Only its owner can switch it on again.",

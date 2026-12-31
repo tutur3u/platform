@@ -7,6 +7,8 @@ export type SyncHealthState =
 
 export interface SyncDashboardRecord {
   status: string | null;
+  /** What the run did: 'inbound', 'outbound' or 'both'. */
+  source?: string | null;
   start_time: string | null;
   end_time: string | null;
   error_message?: string | null;
@@ -45,8 +47,12 @@ export function classifyCalendarSyncHealth(args: {
   now?: Date;
 }): CalendarSyncHealthSummary {
   const nowMs = (args.now ?? new Date()).getTime();
-  const runs = [...args.recentRuns].sort(
+  const allRuns = [...args.recentRuns].sort(
     (a, b) => timestamp(b.start_time) - timestamp(a.start_time)
+  );
+  // A finished run that only sent events out says nothing about imports.
+  const runs = allRuns.filter(
+    (run) => run.source !== 'outbound' || run.status !== 'completed'
   );
   const lastSuccess = runs.find(
     (run) => run.status === 'completed' || run.status === 'success'
@@ -57,7 +63,9 @@ export function classifyCalendarSyncHealth(args: {
     const age = nowMs - timestamp(run.start_time);
     return run.status === 'running' && age >= 0 && age < RUNNING_WINDOW_MS;
   });
-  const latestAge = latest ? nowMs - timestamp(latest.start_time) : Infinity;
+  const latestAge = allRuns[0]
+    ? nowMs - timestamp(allRuns[0].start_time)
+    : Infinity;
   const summary = {
     lastSuccessAt: lastSuccess?.end_time ?? null,
     lastFailureAt: lastFailure?.end_time ?? lastFailure?.start_time ?? null,

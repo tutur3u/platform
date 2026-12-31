@@ -1341,9 +1341,11 @@ export const CalendarProvider = ({
             current: 1,
             total: 1,
             changesMade,
-            statusMessage: changesMade
-              ? `Sync complete. ${inserted} added, ${updated} updated, ${deleted} removed.`
-              : 'Sync complete. No changes needed.',
+            statusMessage: result.skipped
+              ? (result.message ?? 'Nothing was synced')
+              : changesMade
+                ? `Sync complete. ${inserted} added, ${updated} updated, ${deleted} removed.`
+                : 'Sync complete. No changes needed.',
           });
         }
 
