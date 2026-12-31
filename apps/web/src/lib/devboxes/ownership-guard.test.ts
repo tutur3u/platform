@@ -7,7 +7,7 @@ const { admin, notify } = vi.hoisted(() => ({
 vi.mock('@tuturuuu/supabase/next/server', () => ({ createAdminClient: admin }));
 vi.mock('@tuturuuu/utils/devbox-control', () => ({ notifyDevboxRun: notify }));
 vi.mock('@/lib/devboxes/authorization', () => ({
-  authorizeDevboxRootMember: async () => ({ ok: true, user: { id: 'a' } }),
+  authorizeDevboxRootAdmin: async () => ({ ok: true, user: { id: 'a' } }),
 }));
 vi.mock('@/lib/devboxes/rate-limits', () => ({
   limitDevboxKeyedCreate: vi.fn(),

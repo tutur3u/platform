@@ -60,7 +60,9 @@ async function resolveDevboxRequestUser(
   };
 }
 
-export async function authorizeDevboxRootMember(request: Request) {
+// Runner access matches the Admin gate for runner trust changes: root
+// membership plus a root secrets/roles management permission.
+export async function authorizeDevboxRootAdmin(request: Request) {
   const resolvedUser = await resolveDevboxRequestUser(request);
   if (!resolvedUser.ok) {
     return resolvedUser;
@@ -72,10 +74,20 @@ export async function authorizeDevboxRootMember(request: Request) {
     wsId: ROOT_WORKSPACE_ID,
   });
 
-  if (permissions?.membershipType !== 'MEMBER') {
+  if (
+    permissions?.membershipType !== 'MEMBER' ||
+    (permissions.withoutPermission('manage_workspace_secrets') &&
+      permissions.withoutPermission('manage_workspace_roles'))
+  ) {
     return {
       ok: false as const,
-      response: NextResponse.json({ message: 'Forbidden' }, { status: 403 }),
+      response: NextResponse.json(
+        {
+          message:
+            'Runner access needs full membership of the root workspace and the permission "Manage workspace secrets" (manage_workspace_secrets) or "Manage workspace roles" (manage_workspace_roles).',
+        },
+        { status: 403 }
+      ),
     };
   }
 

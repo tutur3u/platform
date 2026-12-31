@@ -1,7 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { authorizeDevboxRootMember } from '@/lib/devboxes/authorization';
+import { authorizeDevboxRootAdmin } from '@/lib/devboxes/authorization';
 import { createDevboxPreview } from '@/lib/devboxes/store';
 
 const PreviewSchema = z.object({
@@ -10,7 +10,7 @@ const PreviewSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  const authorization = await authorizeDevboxRootMember(request);
+  const authorization = await authorizeDevboxRootAdmin(request);
   if (!authorization.ok) return authorization.response;
 
   const parsed = PreviewSchema.safeParse(

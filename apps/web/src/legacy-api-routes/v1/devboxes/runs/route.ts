@@ -4,7 +4,7 @@ import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { authorizeDevboxRootMember } from '@/lib/devboxes/authorization';
+import { authorizeDevboxRootAdmin } from '@/lib/devboxes/authorization';
 import { limitDevboxKeyedCreate } from '@/lib/devboxes/rate-limits';
 import { createDevboxRun, listDevboxRuns } from '@/lib/devboxes/store';
 import { DEVBOX_IDEMPOTENCY_KEY_PATTERN } from '@/lib/devboxes/store-run-idempotency';
@@ -28,7 +28,7 @@ const CreateRunSchema = z.object({
 });
 
 export async function GET(request: NextRequest) {
-  const authorization = await authorizeDevboxRootMember(request);
+  const authorization = await authorizeDevboxRootAdmin(request);
   if (!authorization.ok) {
     return authorization.response;
   }
@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const authorization = await authorizeDevboxRootMember(request);
+  const authorization = await authorizeDevboxRootAdmin(request);
   if (!authorization.ok) {
     return authorization.response;
   }
