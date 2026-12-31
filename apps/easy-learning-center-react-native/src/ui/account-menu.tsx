@@ -258,6 +258,8 @@ export function SettingsScreen(props: {
                 <List.Item
                   testID={`${id}Item`}
                   title={t(label)}
+                  // One line would cut the name off at large text.
+                  titleNumberOfLines={0}
                   onPress={() => {
                     const url = legalUrl(path, language);
                     void openLink(url, url);
