@@ -130,6 +130,32 @@ test('the last delivery is the newest run that recorded one', async () => {
     );
 });
 
+test('only a commit with a new app that main has not replaced is delivered', async () => {
+  const { decide } = await load();
+  const changed = (base, tip) => base !== tip && tip !== 'docs';
+  const answer = (source, last, main) =>
+    decide(source, { last, main, changed });
+  assert.equal(answer('b', null, 'b'), 'deliver');
+  assert.equal(answer('b', 'a', 'b'), 'deliver');
+  assert.equal(answer('b', 'a', 'docs'), 'deliver');
+  assert.equal(answer('b', 'b', 'c'), 'same');
+  assert.equal(answer('b', 'a', 'c'), 'newer');
+});
+
+test('nothing is built when the wait ran out or main holds a newer app', () => {
+  const { steps, outputs } = jobs.admit;
+  const [admit, current] = steps.slice(-2);
+  assert.equal(admit.id, 'admit');
+  assert.equal(current.id, 'current');
+  assert.match(current.run, /play-internal\.mjs current$/u);
+  assert.equal(
+    current.env.ADMITTED_MAIN_HEAD,
+    '${{ steps.admit.outputs.main_head }}'
+  );
+  assert.equal(outputs.current, '${{ steps.current.outputs.current }}');
+  assert.match(jobs.compile.if, /needs\.admit\.outputs\.current == 'true'/u);
+});
+
 function delivery(t, change = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'easy-android-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
