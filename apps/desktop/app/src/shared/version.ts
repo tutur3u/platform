@@ -5,9 +5,9 @@ import type { Build } from './news/entries.ts';
  * way to it. Raise it in the change that records a new public version: a test
  * stops when it isn't higher than that one.
  */
-export const NEXT = '1.1.1';
+export const NEXT = '1.1.2';
 
-/** On the way to 1.1.1, on 31 December 2026, the first build of that day. */
+/** On the way to that version, on 31 December 2026, the first build of that day. */
 const LONG = /^\d+\.\d+\.\d+\.\d{6}\.\d{4}$/u;
 /** A Nightly has its day and its number of that day in the last part. */
 const NIGHTLY =
