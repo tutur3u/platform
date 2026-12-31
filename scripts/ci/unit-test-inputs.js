@@ -46,6 +46,7 @@ const sharedFiles = [
   /^\.github\/actions\/(?:run-with-turbo-remote-cache|setup-bun-with-retry)\//,
   /^scripts\/(?:install-git-hooks|prune-dist|run-tsc-build|turbo-local|turbo-platform)\.js$/,
   /^scripts\/ci\/(?:run-test-shard|run-with-backoff|test-reads|unit-test-[\w-]+)\.(?:js|sh)$/,
+  /^scripts\/ci\/refuse-outside-connections\.cjs$/,
 ];
 const dependencyKinds = [
   'dependencies',
@@ -272,6 +273,9 @@ function undeclared(record, dir, state) {
     if (kind === 'missing' ? besideExtra(file) : extra.files.has(file))
       return kind !== 'list';
     if (kind === 'stat' && extra.folders.has(file)) return true;
+    // Node checks the folders above the file that every test process loads.
+    if (kind === 'stat' && file === 'scripts/ci')
+      return shared.has(file + '/refuse-outside-connections.cjs');
     // The digest holds the names in the root, `apps` and `packages`, so it
     // changes when one of them, or the first missing part of a path, appears.
     const has = (name) => names.has(name) || names.has(name + '/');

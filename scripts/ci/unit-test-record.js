@@ -10,6 +10,7 @@ const {
   unitTestToolchain,
 } = require('./unit-test-environment');
 const { allowed, undeclared, unitTestDigests } = require('./unit-test-inputs');
+const { readNotes, resetNotes } = require('./unit-test-outside');
 const {
   coverageFiles,
   coveragePath,
@@ -118,28 +119,12 @@ function collect({ root, out, state, codes }) {
   return { results, refused };
 }
 
-function main(env, root = path.resolve(__dirname, '../..')) {
-  const out = path.join(env.RUNNER_TEMP, 'unit-test-reads');
-  const bin = path.join(out, 'bin');
-  fs.mkdirSync(bin, { recursive: true });
+// Runs after the tasks. One refused connection, or notes that cannot be read,
+// and none of them is offered: a passed task may have swallowed the refusal.
+function offer({ root, out, state, env }) {
   assertUnchanged(root);
-  const state = unitTestDigests({
-    cwd: root,
-    toolchain: unitTestToolchain(env),
-    only: allowed.filter((dir) => env.WORKSPACES.split(' ').includes(dir)),
-  });
-  const clean = unitTestEnvironment(env);
-  const bun = findBun(env);
-  const options = { bin, out, bun, node: process.execPath, root };
-  checkRecorder({ root, out, options, env: clean });
-  fs.writeFileSync(path.join(bin, 'bun'), shim(options), { mode: 0o755 });
-  const names = [...state.digests.values()].map(({ name }) => name);
-  spawnSync(bun, taskCommand(names), {
-    cwd: root,
-    stdio: 'inherit',
-    env: { ...clean, PATH: bin + path.delimiter + clean.PATH },
-  });
-  assertUnchanged(root);
+  const [note] = readNotes();
+  if (note) throw new Error(note);
   const { results, refused } = collect({
     root,
     out,
@@ -162,7 +147,32 @@ function main(env, root = path.resolve(__dirname, '../..')) {
   );
 }
 
-module.exports = { shim, collect };
+function main(env, root = path.resolve(__dirname, '../..')) {
+  const out = path.join(env.RUNNER_TEMP, 'unit-test-reads');
+  const bin = path.join(out, 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  assertUnchanged(root);
+  const state = unitTestDigests({
+    cwd: root,
+    toolchain: unitTestToolchain(env),
+    only: allowed.filter((dir) => env.WORKSPACES.split(' ').includes(dir)),
+  });
+  const clean = unitTestEnvironment(env);
+  const bun = findBun(env);
+  const options = { bin, out, bun, node: process.execPath, root };
+  checkRecorder({ root, out, options, env: clean });
+  fs.writeFileSync(path.join(bin, 'bun'), shim(options), { mode: 0o755 });
+  const names = [...state.digests.values()].map(({ name }) => name);
+  resetNotes();
+  spawnSync(bun, taskCommand(names), {
+    cwd: root,
+    stdio: 'inherit',
+    env: { ...clean, PATH: bin + path.delimiter + clean.PATH },
+  });
+  offer({ root, out, state, env });
+}
+
+module.exports = { shim, collect, offer };
 
 if (require.main === module)
   try {

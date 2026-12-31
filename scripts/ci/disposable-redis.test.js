@@ -533,6 +533,7 @@ test('the actual web shard runner selects all shard workspaces and passes the op
     'test-shards.js',
     'disposable-redis.js',
     'refuse-outside-connections.cjs',
+    'unit-test-outside.js',
   ]) {
     fs.copyFileSync(path.join(__dirname, name), path.join(scripts, name));
   }

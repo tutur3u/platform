@@ -115,6 +115,9 @@ test('the digest follows declared dependencies of every kind', (t) => {
   changes({ 'bun.lock': 'lock2' }, 'lockfile');
   changes({ 'patches/two.patch': '' }, 'patch');
   changes({ 'scripts/ci/run-test-shard.js': '' }, 'test runner');
+  const block = 'scripts/ci/refuse-outside-connections.cjs';
+  changes({ [block]: '' }, 'block on outside connections');
+  changes({ [block]: '1' }, 'changed block');
   changes({ '.postcssrc': '' }, 'new name in the root');
   changes({ 'packages/e/x.txt': '' }, 'new workspace folder');
   commit({ 'packages/d/src/d.ts': 'd2', 'scripts/other.js': '2' });
@@ -179,10 +182,16 @@ const clean = (changes = {}) => ({
 });
 
 test('a record is accepted only if the digest covers all of it', (t) => {
-  const { state } = repository(t);
+  const { commit, state } = repository(t);
+  const block = 'scripts/ci/refuse-outside-connections.cjs';
+  const loaded = { read: [block], stat: ['scripts', 'scripts/ci', block] };
+  const before = undeclared(clean(loaded), 'packages/a', state());
+  assert.match(before, /^read scripts\/ci/);
+  commit({ [block]: '' });
   const known = state();
   const reason = (changes) => undeclared(clean(changes), 'packages/a', known);
   assert.equal(reason(), undefined);
+  assert.equal(reason(loaded), undefined);
   for (const [changes, expected] of [
     [{ read: ['packages/d/src/d.ts'] }, 'read packages/d/src/d.ts'],
     [{ read: ['scripts/other.js'] }, 'read scripts/other.js'],

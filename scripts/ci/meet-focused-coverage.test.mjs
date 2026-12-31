@@ -108,6 +108,8 @@ async function execute(directory, args, results = [], text = source) {
             },
           };
         if (id === './test-shards.js') return planner;
+        if (id === './unit-test-outside.js')
+          return { nodeOptions: '', readNotes: () => [], resetNotes() {} };
         return require(id);
       },
     });

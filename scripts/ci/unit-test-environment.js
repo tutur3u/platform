@@ -4,12 +4,14 @@
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { nodeOptions } = require('./unit-test-outside');
 
 const fixed = Object.freeze({
   CI: 'true',
   GITHUB_ACTIONS: 'true',
   LANG: 'C.UTF-8',
-  NODE_OPTIONS: '',
+  // Only this option, never one of the machine.
+  NODE_OPTIONS: nodeOptions,
   TZ: 'UTC',
   // Local fixtures, no credentials.
   NEXT_PUBLIC_PROXY_API_KEY: '',

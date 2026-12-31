@@ -2,6 +2,9 @@
 // Unit tests bring their own stand-ins, so a connection that would leave this
 // computer is refused and noted. The shard runner turns red on any note, as
 // many callers swallow a failed request and their tests would stay green.
+// Not covered: Bun's own test runner, programs other than Node, and children
+// started with an environment of their own. Turbo stores a task that passed
+// despite a note, so where its cache is kept, a second run can be green.
 const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');

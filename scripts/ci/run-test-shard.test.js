@@ -46,6 +46,7 @@ function runShard(t, failing = '', outside = '') {
     'test-shards.js',
     'disposable-redis.js',
     'refuse-outside-connections.cjs',
+    'unit-test-outside.js',
   ])
     fs.copyFileSync(path.join(__dirname, name), path.join(scripts, name));
   const times = {
