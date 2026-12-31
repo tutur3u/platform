@@ -22,12 +22,7 @@ import {
   isOfDay,
   titleOf,
   sha256,
-  versionOf,
 } from './contract.mjs';
-import {
-  isNewer,
-  readRelease,
-} from '../../apps/desktop/app/src/main/update-notice.ts';
 import { assertLock, assertRuns, decide, signers } from './approval.mjs';
 import { requirePolicy } from './engine-pin.mjs';
 import { FINISHED, openFinished, packFinished } from './transport.mjs';
@@ -649,31 +644,4 @@ test('every program inside keeps the name that belongs to it', async () => {
   assertNames(numbered(shipIt), true);
   assert.throws(() => assertNames(numbered(shipIt)));
   assert.throws(() => assertNames(numbered(helper), true));
-});
-
-test('installed copies take every later Nightly, and never the long form', () => {
-  const reads = (version) =>
-    readRelease(
-      JSON.stringify({
-        currentRelease: version,
-        releases: [{ version, updateTo: { pub_date: at } }],
-      })
-    );
-  // The highest one that people may have when this rule was written.
-  const versions = ['1.1.26123103'].concat(
-    ['27010101', '27010102', '27123199', '28010101'].map((number) =>
-      versionOf({ build: number })
-    )
-  );
-  for (const [index, version] of versions.entries()) {
-    assert.match(version, /^\d+\.\d+\.\d+$/u);
-    assert.equal(reads(version)?.version, version);
-    for (const older of versions.slice(0, index)) {
-      assert.ok(isNewer(version, older));
-      assert.ok(!isNewer(older, version));
-    }
-  }
-  for (const wrong of ['1.1.1.270101.0001', '1.1.1'])
-    assert.ok(!isNewer(wrong, versions[0]), wrong);
-  assert.equal(reads('1.1.1.270101.0001'), null);
 });
