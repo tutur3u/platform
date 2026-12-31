@@ -137,8 +137,11 @@ second, strict digest per workspace from the Git objects of `HEAD`:
   workspace. Dependents do not start from those files;
 - every tracked file outside workspaces, except a short list of areas that no
   check reads. An excluded file counts again for a workspace that refers to it;
-- Node, Bun, operating system, architecture and runner image. `bun.lock` fixes
-  the versions of Turbo and TypeScript.
+- Node, Bun, operating system, architecture and the system of the runner image,
+  such as `ubuntu24`. `bun.lock` fixes the versions of Turbo and TypeScript. The
+  image version does not count: GitHub replaces an image over several days, and
+  runs get the old or the new one by chance. `type-check.yaml` therefore pins
+  exact versions of Node and Bun.
 
 A pull request installs a stored entry only if the digest signed with it equals
 the digest of its own checkout. Turbo must then still match its task hash. All

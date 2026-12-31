@@ -621,7 +621,7 @@ test('results saved and signed on main reach a pull request with other code', (t
     bun: '1.5.0',
     platform: process.platform,
     arch: process.arch,
-    image: 'image/1',
+    image: 'image',
   });
   const tasks = {};
   for (const [letter, workspace] of [
@@ -683,8 +683,11 @@ test('results saved and signed on main reach a pull request with other code', (t
     ''
   );
   assert.equal(fs.existsSync(turbo + '/snapshot-pr-7'), false);
+  // A new version of the same image changes nothing.
+  const newer = { ...pr, ImageVersion: '2' };
+  assert.equal(restored('turbo-snapshot-task.js', '6', newer).length, 2);
   // Another image, no key, or an entry point without strict digests: nothing.
-  const other = { ...pr, ImageVersion: '2' };
+  const other = { ...pr, ImageOS: 'other' };
   assert.deepEqual(restored('turbo-snapshot-task.js', '3', other), []);
   const off = { ...pr, SNAPSHOT_PUBLIC_KEY: 'off' };
   assert.deepEqual(restored('turbo-snapshot-task.js', '4', off), []);

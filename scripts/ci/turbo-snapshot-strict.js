@@ -15,6 +15,7 @@ const irrelevant = [
   /^(?:\.github|\.agents|docs|docs-internal|plans|plugins)\//,
   /^apps\/(?:backend|desktop|docs|lumen)\//,
   /^scripts\//,
+  /^tuturuuu\.ci\.ts$/,
   /\.mdx?$/,
 ];
 // How the check is started, and the rules of this module, always count.
@@ -432,15 +433,16 @@ function strictDigests({
 }
 
 // bun.lock is a shared file, so it already fixes the versions of Turbo and tsc.
-// The image is only named on GitHub-hosted runners; elsewhere nothing matches.
+// The workflow pins Node and Bun. While GitHub replaces an image, two runs get
+// different versions of it by chance, so only the image's system counts. It is
+// only named on GitHub-hosted runners; elsewhere nothing matches.
 function currentToolchain(env = process.env) {
   return {
     node: process.version,
     bun: execFileSync('bun', ['--version'], { encoding: 'utf8' }).trim(),
     platform: process.platform,
     arch: process.arch,
-    image:
-      env.ImageOS && env.ImageVersion && env.ImageOS + '/' + env.ImageVersion,
+    image: env.ImageVersion && env.ImageOS,
   };
 }
 
