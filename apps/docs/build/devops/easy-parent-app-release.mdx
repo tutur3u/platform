@@ -536,7 +536,7 @@ distribution and upload secrets. Keep its Apple certificate, profile, team,
 key ID and issuer ID there too. Only number allocation and upload receive the API key. Both verify the app and the sole internal group and its complete tester list against EASY_ASC_GROUP_BINDING.
 After an approved membership change, verify every tester in Apple before updating
 the environment variable. It is the SHA-256 hex digest of the group ID followed
-by the sorted tester IDs, joined with a colon. One to three testers are supported.
+by the sorted tester IDs, joined with a colon. One to four testers are supported.
 Membership changes block uploads until the digest matches again.
 The internal group gets new builds automatically after Apple processes them.
 Verify membership, processing and an actual TestFlight install separately.

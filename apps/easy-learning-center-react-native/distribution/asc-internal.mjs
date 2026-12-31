@@ -17,7 +17,7 @@ export function nextBuild(versions) {
 // bound to the reviewed audience. Preserve the original one-person digest.
 export function audienceBinding(groupId, members) {
   assert.ok(
-    Array.isArray(members) && members.length > 0 && members.length <= 3
+    Array.isArray(members) && members.length > 0 && members.length <= 4
   );
   const ids = members.map((member) => member.id);
   assert.equal(new Set(ids).size, ids.length);

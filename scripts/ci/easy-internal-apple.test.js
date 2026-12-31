@@ -51,6 +51,8 @@ test('internal delivery binds the complete approved tester set regardless of ord
   assert.equal(binding('a'), digest('group:a'));
   assert.equal(binding('b', 'a'), digest('group:a:b'));
   assert.equal(binding('c', 'a', 'b'), binding('b', 'c', 'a'));
+  assert.equal(binding('d', 'b', 'a', 'c'), digest('group:a:b:c:d'));
+  assert.notEqual(binding('a', 'b', 'c', 'd'), binding('a', 'b', 'c', 'e'));
   assert.notEqual(binding('a', 'b'), binding('a', 'c'));
   assert.notEqual(binding('a', 'b'), binding('a'));
   assert.notEqual(
@@ -63,7 +65,7 @@ test('internal delivery binds the complete approved tester set regardless of ord
     ['a:b'],
     [''],
     [undefined],
-    ['a', 'b', 'c', 'd'],
+    ['a', 'b', 'c', 'd', 'e'],
   ]) {
     assert.throws(() => binding(...ids));
   }
