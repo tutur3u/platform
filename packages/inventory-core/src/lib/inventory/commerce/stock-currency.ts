@@ -1,9 +1,7 @@
 import 'server-only';
 
-import type { createAdminClient } from '@tuturuuu/supabase/next/server';
+import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
 import { readWorkspaceDefaultCurrency } from '../workspace-currency';
-
-type AdminClient = Awaited<ReturnType<typeof createAdminClient>>;
 
 /** Stock is priced in the workspace's currency, the storefront in another. */
 export class StockCurrencyError extends Error {
@@ -21,7 +19,7 @@ export class StockCurrencyError extends Error {
 export async function canListAtStockPrice(
   wsId: string,
   storefrontCurrency: string,
-  sbAdmin: AdminClient
+  sbAdmin: TypedSupabaseClient
 ) {
   const workspaceCurrency = await readWorkspaceDefaultCurrency(wsId, sbAdmin);
   return storefrontCurrency.trim().toUpperCase() === workspaceCurrency;

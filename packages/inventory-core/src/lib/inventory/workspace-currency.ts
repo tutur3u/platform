@@ -1,8 +1,7 @@
 import 'server-only';
 
+import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-
-type AdminClient = Awaited<ReturnType<typeof createAdminClient>>;
 
 /**
  * The workspace's currency, USD when none is set. Unlike
@@ -11,7 +10,7 @@ type AdminClient = Awaited<ReturnType<typeof createAdminClient>>;
  */
 export async function readWorkspaceDefaultCurrency(
   wsId: string,
-  sbAdmin: AdminClient
+  sbAdmin: TypedSupabaseClient
 ): Promise<string> {
   const { data, error } = await sbAdmin
     .from('workspace_configs')

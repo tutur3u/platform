@@ -5,10 +5,8 @@ import type {
   InventoryBundlePayload,
   InventoryPublicStorefrontResponse,
 } from '@tuturuuu/internal-api/inventory';
-import type { createAdminClient } from '@tuturuuu/supabase/next/server';
+import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
 import { readWorkspaceDefaultCurrency } from '../workspace-currency';
-
-type AdminClient = Awaited<ReturnType<typeof createAdminClient>>;
 
 type BundlePricing = Pick<
   InventoryBundlePayload,
@@ -58,7 +56,7 @@ function isSameCurrency(left: string | null, right: string) {
  */
 export async function withoutOtherCurrencyBundles(
   payload: InventoryPublicStorefrontResponse,
-  sbAdmin: AdminClient
+  sbAdmin: TypedSupabaseClient
 ): Promise<InventoryPublicStorefrontResponse> {
   const stockPriced = (payload.bundles ?? []).filter(usesStockPrices);
   if (!stockPriced.length) return payload;
@@ -83,7 +81,7 @@ export async function withoutOtherCurrencyBundles(
 async function assertStorefrontsUseWorkspaceCurrency(
   wsId: string,
   storefrontIds: string[],
-  sbAdmin: AdminClient
+  sbAdmin: TypedSupabaseClient
 ) {
   if (!storefrontIds.length) return;
 
@@ -107,7 +105,10 @@ async function assertStorefrontsUseWorkspaceCurrency(
   }
 }
 
-async function readBundleComponents(bundleId: string, sbAdmin: AdminClient) {
+async function readBundleComponents(
+  bundleId: string,
+  sbAdmin: TypedSupabaseClient
+) {
   const inventory = sbAdmin.schema('private');
   const [components, categoryComponents] = await Promise.all([
     inventory
@@ -135,7 +136,7 @@ export async function assertBundleCurrency(
   wsId: string,
   bundleId: string | null,
   bundle: BundlePricing & Pick<InventoryBundlePayload, 'storefrontId'>,
-  sbAdmin: AdminClient
+  sbAdmin: TypedSupabaseClient
 ) {
   if (!bundleId && !bundle.storefrontId) return;
 
@@ -181,7 +182,7 @@ export async function assertBundleListingCurrency(
   wsId: string,
   storefrontId: string,
   bundleId: string,
-  sbAdmin: AdminClient
+  sbAdmin: TypedSupabaseClient
 ) {
   const { data, error } = await sbAdmin
     .schema('private')
