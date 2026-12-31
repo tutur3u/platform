@@ -13,6 +13,11 @@ export interface BoardKanbanColumnProps {
   onOpenTask: (task: BoardTaskItem) => void;
   onToggleTaskComplete?: (task: BoardTaskItem) => void;
   onCreateTask?: (listId: string) => void;
+  onMoveTask?: (task: BoardTaskItem) => void;
+  moveDisabled?: boolean;
+  /** Not every task was read, so the number is the least there are. */
+  partial?: boolean;
+  refreshControl?: React.ComponentProps<typeof FlatList>['refreshControl'];
 }
 
 export function BoardKanbanColumn({
@@ -23,6 +28,10 @@ export function BoardKanbanColumn({
   onOpenTask,
   onToggleTaskComplete,
   onCreateTask,
+  onMoveTask,
+  moveDisabled,
+  partial = false,
+  refreshControl,
 }: BoardKanbanColumnProps) {
   const theme = useTheme();
   const m = getMessages(locale);
@@ -45,17 +54,24 @@ export function BoardKanbanColumn({
         <Text variant="ui" style={styles.flex} numberOfLines={1}>
           {list.name}
         </Text>
-        <Badge label={String(tasks.length)} tone={list.tone ?? 'gray'} calm />
+        <Badge
+          label={`${tasks.length}${partial ? '+' : ''}`}
+          tone={list.tone ?? 'gray'}
+          calm
+        />
       </View>
       <FlatList
         data={tasks}
+        refreshControl={refreshControl}
         keyExtractor={(task) => task.id}
         contentContainerStyle={{ gap: theme.space['2'] }}
         ListEmptyComponent={
           <Text variant="body-sm" tone="muted" align="center">
-            {isFiltering
-              ? m.taskBoardDetailNoMatchingTasks
-              : m.taskBoardDetailNoTasksInList}
+            {partial
+              ? m.taskNoneLoaded
+              : isFiltering
+                ? m.taskBoardDetailNoMatchingTasks
+                : m.taskBoardDetailNoTasksInList}
           </Text>
         }
         renderItem={({ item }) => (
@@ -68,6 +84,8 @@ export function BoardKanbanColumn({
                 ? () => onToggleTaskComplete(item)
                 : undefined
             }
+            onMove={onMoveTask ? () => onMoveTask(item) : undefined}
+            moveDisabled={moveDisabled}
           />
         )}
       />

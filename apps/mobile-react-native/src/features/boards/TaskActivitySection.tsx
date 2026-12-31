@@ -141,7 +141,7 @@ function TaskActivitySectionInner({
               const actorName = resolvePersonDisplayName(
                 event.actor,
                 event.externalActor,
-                m.taskCollabUnknownUser
+                m.unnamedPerson
               );
               const verb = formatActivityVerb(event, locale);
               const detail = formatActivityDetail(event, locale);

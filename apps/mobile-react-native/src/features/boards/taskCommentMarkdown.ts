@@ -51,55 +51,164 @@ export type CommentBlock =
   | { readonly type: 'unsupportedTable'; readonly rawText: string }
   | { readonly type: 'unsupportedHtml'; readonly rawText: string };
 
-const INLINE_PATTERN =
-  /(!\[([^\]]*)\]\(([^)\s]+)\)|\[([^\]]+)\]\(([^)\s]+)\)|`([^`\n]+)`|\*\*([^*\n]+)\*\*|~~([^~\n]+)~~|\*([^*\n]+)\*|<\/?[a-zA-Z][^>\n]*>)/g;
+const START = /[![`*~<]/g;
+const LABEL_END = /\]/g;
+const ADDRESS_END = /[)\s]/g;
+const CODE_END = /[`\n]/g;
+const STAR_END = /[*\n]/g;
+const TILDE_END = /[~\n]/g;
+const TAG_END = /[>\n]/g;
 
+/**
+ * Where a global pattern matches next, or the text's length without a match. An
+ * answer is kept until the reader has passed it, so with starts that only move
+ * on, no part of the text is searched twice.
+ */
+function finder(text: string, pattern: RegExp): (start: number) => number {
+  let from = 0;
+  let found = -1;
+  return (start) => {
+    if (start < from || start > found) {
+      pattern.lastIndex = start;
+      from = start;
+      found = pattern.exec(text)?.index ?? text.length;
+    }
+    return found;
+  };
+}
+
+interface FoundToken {
+  readonly token: CommentInlineToken;
+  /** Where the text goes on. */
+  readonly end: number;
+}
+
+/** Reads the token that starts at a position, or null without one there. */
+function tokenReader(text: string): (start: number) => FoundToken | null {
+  const labelEnd = finder(text, LABEL_END);
+  const addressEnd = finder(text, ADDRESS_END);
+  const codeEnd = finder(text, CODE_END);
+  const starEnd = finder(text, STAR_END);
+  const tildeEnd = finder(text, TILDE_END);
+  const tagEnd = finder(text, TAG_END);
+
+  const enclosed = (
+    type: 'bold' | 'italic' | 'strike' | 'code',
+    mark: string,
+    endOf: (start: number) => number,
+    start: number
+  ): FoundToken | null => {
+    if (!text.startsWith(mark, start)) return null;
+    const from = start + mark.length;
+    const to = endOf(from);
+    if (to === from || !text.startsWith(mark, to)) return null;
+    return {
+      token: { type, text: text.slice(from, to) },
+      end: to + mark.length,
+    };
+  };
+
+  /** `[label](address)`, with its bracket at `start`. */
+  const labelled = (start: number) => {
+    const close = labelEnd(start + 1);
+    if (text[close + 1] !== '(') return null;
+    const from = close + 2;
+    const to = addressEnd(from);
+    if (to === from || text[to] !== ')') return null;
+    return {
+      label: text.slice(start + 1, close),
+      address: text.slice(from, to),
+      end: to + 1,
+    };
+  };
+
+  return (start) => {
+    switch (text[start]) {
+      case '!': {
+        const image = text[start + 1] === '[' ? labelled(start + 1) : null;
+        return (
+          image && {
+            token: {
+              type: 'image',
+              alt: image.label.trim(),
+              src: image.address,
+            },
+            end: image.end,
+          }
+        );
+      }
+      case '[': {
+        const link = labelled(start);
+        if (!link || link.label === '') return null;
+        return {
+          token: {
+            type: 'link',
+            label: link.label,
+            href: link.address,
+            openable: inspectOpenableLink(link.address),
+          },
+          end: link.end,
+        };
+      }
+      case '`':
+        return enclosed('code', '`', codeEnd, start);
+      case '*':
+        return (
+          enclosed('bold', '**', starEnd, start) ??
+          enclosed('italic', '*', starEnd, start)
+        );
+      case '~':
+        return enclosed('strike', '~~', tildeEnd, start);
+      case '<': {
+        const name = start + (text[start + 1] === '/' ? 2 : 1);
+        if (!/^[a-zA-Z]$/.test(text[name] ?? '')) return null;
+        const to = tagEnd(name + 1);
+        if (text[to] !== '>') return null;
+        return {
+          token: { type: 'html', raw: text.slice(start, to + 1) },
+          end: to + 1,
+        };
+      }
+      default:
+        return null;
+    }
+  };
+}
+
+/** Goes through the text once, from left to right. */
 export function parseCommentInline(
   text: string
 ): readonly CommentInlineToken[] {
   const tokens: CommentInlineToken[] = [];
-  let cursor = 0;
-  INLINE_PATTERN.lastIndex = 0;
-  let match: RegExpExecArray | null = INLINE_PATTERN.exec(text);
-
-  while (match !== null) {
-    if (match.index > cursor) {
-      tokens.push({ type: 'text', text: text.slice(cursor, match.index) });
+  const nextStart = finder(text, START);
+  const tokenAt = tokenReader(text);
+  let done = 0;
+  let at = nextStart(0);
+  while (at < text.length) {
+    const found = tokenAt(at);
+    if (found) {
+      if (at > done) {
+        tokens.push({ type: 'text', text: text.slice(done, at) });
+      }
+      tokens.push(found.token);
+      done = found.end;
     }
-    const full = match[0];
-    if (match[2] !== undefined && match[3] !== undefined) {
-      tokens.push({
-        type: 'image',
-        alt: match[2].trim(),
-        src: match[3].trim(),
-      });
-    } else if (match[4] !== undefined && match[5] !== undefined) {
-      const href = match[5].trim();
-      tokens.push({
-        type: 'link',
-        label: match[4],
-        href,
-        openable: inspectOpenableLink(href),
-      });
-    } else if (match[6] !== undefined) {
-      tokens.push({ type: 'code', text: match[6] });
-    } else if (match[7] !== undefined) {
-      tokens.push({ type: 'bold', text: match[7] });
-    } else if (match[8] !== undefined) {
-      tokens.push({ type: 'strike', text: match[8] });
-    } else if (match[9] !== undefined) {
-      tokens.push({ type: 'italic', text: match[9] });
-    } else {
-      tokens.push({ type: 'html', raw: full });
-    }
-    cursor = match.index + full.length;
-    match = INLINE_PATTERN.exec(text);
+    at = nextStart(found?.end ?? at + 1);
   }
-
-  if (cursor < text.length) {
-    tokens.push({ type: 'text', text: text.slice(cursor) });
+  if (done < text.length) {
+    tokens.push({ type: 'text', text: text.slice(done) });
   }
   return tokens;
+}
+
+/** The text after a marker and at least one space, or null without it. */
+function textAfter(line: string, marker: RegExp) {
+  const mark = marker.exec(line)?.[0];
+  if (mark === undefined) return null;
+  const rest = line.slice(mark.length);
+  const text = rest.trimStart();
+  if (text.length === rest.length || /[\r\u2028\u2029]/.test(text)) return null;
+  return { mark, text };
 }
 
 function isTableSeparatorLine(line: string): boolean {
@@ -168,9 +277,9 @@ export function parseCommentBlocks(body: string): readonly CommentBlock[] {
       continue;
     }
 
-    const headingMatch = /^#{1,6}\s+(.+)$/.exec(trimmed);
-    if (headingMatch?.[1]) {
-      blocks.push({ type: 'heading', text: headingMatch[1].trim() });
+    const heading = textAfter(trimmed, /^#{1,6}/);
+    if (heading) {
+      blocks.push({ type: 'heading', text: heading.text });
       i += 1;
       continue;
     }
@@ -185,23 +294,23 @@ export function parseCommentBlocks(body: string): readonly CommentBlock[] {
       continue;
     }
 
-    const bulletMatch = /^[-*+]\s+(.+)$/.exec(trimmed);
-    if (bulletMatch?.[1]) {
+    const bullet = textAfter(trimmed, /^[-*+]/);
+    if (bullet) {
       blocks.push({
         type: 'listItem',
         marker: '•',
-        tokens: parseCommentInline(bulletMatch[1]),
+        tokens: parseCommentInline(bullet.text),
       });
       i += 1;
       continue;
     }
 
-    const orderedMatch = /^(\d+\.)\s+(.+)$/.exec(trimmed);
-    if (orderedMatch?.[1] && orderedMatch[2]) {
+    const ordered = textAfter(trimmed, /^\d+\./);
+    if (ordered) {
       blocks.push({
         type: 'listItem',
-        marker: orderedMatch[1],
-        tokens: parseCommentInline(orderedMatch[2]),
+        marker: ordered.mark,
+        tokens: parseCommentInline(ordered.text),
       });
       i += 1;
       continue;

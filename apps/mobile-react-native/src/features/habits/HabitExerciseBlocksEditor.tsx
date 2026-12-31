@@ -37,6 +37,7 @@ import type {
   HabitExerciseBlockWithExtras,
   HabitWorkoutBlocksSavePayload,
 } from './partsTypes';
+import { useReportUnsaved } from './useReportUnsaved';
 
 type WorkoutTouchedKey = 'entryDate' | 'blocks' | 'note' | 'tagsText';
 
@@ -88,6 +89,8 @@ export interface HabitExerciseBlocksEditorProps {
   onPickEntryDate?: (current: string) => Promise<string | null> | void;
   onBack?: () => void;
   onRetry?: () => void;
+  /** Told whether something typed is not saved yet. */
+  onUnsavedChange?: (unsaved: boolean) => void;
   errorDescription?: string;
   testID?: string;
 }
@@ -120,6 +123,7 @@ export function HabitExerciseBlocksEditor({
   onPickEntryDate,
   onBack,
   onRetry,
+  onUnsavedChange,
   errorDescription,
   testID = 'habit-workout-blocks-editor',
 }: HabitExerciseBlocksEditorProps) {
@@ -238,6 +242,7 @@ export function HabitExerciseBlocksEditor({
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
 
   const isDirty = !workoutDraftEquals(draft.values, lastReadySourceRef.current);
+  useReportUnsaved(isDirty, onUnsavedChange);
 
   useEffect(() => {
     const prev = prevOpenStateRef.current;

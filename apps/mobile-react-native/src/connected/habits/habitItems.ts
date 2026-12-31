@@ -19,6 +19,7 @@ import {
   type HabitTracker,
   primaryFieldForTracker,
 } from '../../logic/habits';
+import { asPersonName } from '../../logic/shared/personName';
 import {
   getZonedParts,
   parseDateKey,
@@ -64,9 +65,7 @@ export function progressText(
 
 /** Shows a member's name, and never an email address in its place. */
 export function memberName(name: string | undefined, locale: Locale): string {
-  return name && !/[@\uFF20]/.test(name)
-    ? name
-    : getMessages(locale).connectedMember;
+  return asPersonName(name) ?? getMessages(locale).unnamedPerson;
 }
 
 export function toHabitItem(
