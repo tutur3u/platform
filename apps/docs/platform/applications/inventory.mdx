@@ -572,9 +572,11 @@ avoid writing manufacturer text back to `workspace_products`.
 
 Stock prices are in the workspace's currency. A storefront that sells in another
 currency never uses them: imports from stock are refused, no listing is created
-automatically, and bundles priced from stock are neither listed nor sold there.
-Bundles with a fixed price, or with choices from published listings, stay
-available. Nothing is converted.
+automatically, and bundles that use stock prices are neither listed nor sold
+there. These are bundles that add up the stock prices of set items, and bundles
+whose choices come from all stock, even at a fixed price, because each choice
+shows its stock price. All other bundles stay available, including those with
+choices from published listings. Nothing is converted.
 
 Bundle components are a workspace-scoped stock contract. When creating or
 updating a bundle, every component's product, unit, warehouse, and stock row
