@@ -225,8 +225,9 @@ test('signing out clears the provider’s library, even when it fails', async ()
   await t.auth.providerLogin('google');
   expect(await t.auth.signOut()).toBe(true);
   expect(t.identity.signOuts).toBe(1);
-  await t.auth.providerLogin('google');
-  t.identity.signOut = () => Promise.reject(new Error('synthetic'));
-  expect(await t.auth.signOut()).toBe(true);
-  expect(t.auth.currentUser).toBeNull();
+  const failing = setup();
+  await failing.auth.providerLogin('google');
+  failing.identity.signOut = () => Promise.reject(new Error('synthetic'));
+  expect(await failing.auth.signOut()).toBe(true);
+  expect(failing.auth.currentUser).toBeNull();
 });

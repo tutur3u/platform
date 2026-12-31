@@ -55,6 +55,9 @@ app sends that token with the raw nonce to
 - A sign-in that was stopped, or replaced by a newer one, opens nothing. If its
   session arrives later, the app asks the auth server once, in the background, to
   end that session only.
+- Every sign-in, also with a password, first ends a stored session that is not
+  open. A session that the app closed is neither stored nor opened again when an
+  answer for it arrives later.
 - Google's client IDs are the ones `apps/mobile` uses, so both apps open the same
   account. They are public and belong in `distribution/identity.json`. Only the
   `production` identity has them, and Sign in with Apple.
