@@ -160,7 +160,7 @@ test('only the two app files of a version have a path', () => {
 });
 
 test('versions with the libraries of 1.1.0 lead to their one source', async () => {
-  const nightly = '1.1.26123102';
+  const nightly = '1.1.26123103';
   for (const name of [
     'library-source.tar.gz',
     'library-source.part008',
@@ -168,7 +168,7 @@ test('versions with the libraries of 1.1.0 lead to their one source', async () =
     'blink-source.part016',
     'ffmpeg-source.tar.gz',
   ]) {
-    for (const version of ['1.1.1', nightly])
+    for (const version of ['1.1.1', '1.1.26123102', nightly])
       assert.deepEqual(
         describeDesktop(`${version}/${name}`),
         describeDesktop(`1.1.0/${name}`)
