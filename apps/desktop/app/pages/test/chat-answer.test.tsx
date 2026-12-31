@@ -60,6 +60,9 @@ function harm(html: string): string[] {
   const { document } = parseHTML(
     `<!doctype html><html><head></head><body>${html}</body></html>`
   );
+  // Mira's picture and the small signs of the app, beside the words and never in them.
+  for (const own of document.querySelectorAll('.chat-face, .chat-sent svg'))
+    if (!own.closest('.lumen-markdown')) own.remove();
   const found: string[] = [];
   for (const element of document.querySelectorAll('*')) {
     const tag = element.localName;

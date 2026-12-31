@@ -70,7 +70,7 @@ test('LMS cannot open other apps, including Learn and Teach', async () => {
   }
   const settings = await at('/settings/appearance', 'settings');
   assert.deepEqual(await settings.ask('apps.open', { app: 'learn' }), refused);
-  for (const place of ['/apps', '/notes']) {
+  for (const place of ['/apps', '/tools']) {
     const page = await at(place);
     assert.deepEqual(
       await page.ask('apps.open', { app: 'learn' }),
@@ -81,17 +81,15 @@ test('LMS cannot open other apps, including Learn and Teach', async () => {
 });
 
 test('the other pages keep their list, without what belongs to these', async () => {
-  const { ask, lumen } = await at('/notes');
-  for (const name of ['notes', 'contacts', 'chat.chats', 'saveFile'])
+  const { ask, lumen } = await at('/tools');
+  for (const name of ['chat.chats', 'saveFile'])
     assert.deepEqual(await ask(name), allowed(name));
-  assert.deepEqual(await ask('read', { kind: 'note' }), allowed('read'));
-  const alone = ['docs', 'sheets', 'boards', 'cmsEntries', 'forms'];
-  for (const name of [...alone, 'worlds.booths'])
-    assert.deepEqual(await ask(name), refused, name);
-  const theirs = ['doc', 'sheet', 'slides', 'board', 'cms-entry', 'form'];
-  for (const kind of theirs)
-    for (const name of [...ITEM, 'find'])
-      assert.deepEqual(await ask(name, { kind }), refused, `${name} ${kind}`);
+  for (const { alone, kinds } of Object.values(MAY)) {
+    for (const name of alone) assert.deepEqual(await ask(name), refused, name);
+    for (const kind of kinds)
+      for (const name of [...ITEM, 'change', 'find'])
+        assert.deepEqual(await ask(name, { kind }), refused, `${name} ${kind}`);
+  }
   assert.notDeepEqual(await lumen(), cancelled);
 });
 
@@ -118,7 +116,15 @@ test('only the page of Storefront may ask for a shop', async () => {
 });
 
 test('Settings reaches its own list, and no page reaches any of it', async () => {
-  const here = SETTINGS.filter((name) => name !== 'settings.startEngine');
+  // These answer only from the settings that show them.
+  const onlyThere = [
+    ...['settings.startEngine', 'models.state'],
+    ...SETTINGS.filter((name) => /^(?:localModels|dictation)\./.test(name)),
+  ];
+  const here = SETTINGS.filter((name) => !onlyThere.includes(name));
+  const models = await at('/settings/models', 'settings');
+  for (const name of onlyThere)
+    assert.deepEqual(await models.ask(name), allowed(name), name);
   for (const kind of [undefined, 'note', 'doc', 'cms-entry', 'form']) {
     const { ask, lumen } = await at('/settings/appearance', 'settings');
     for (const name of [...STORE, ...OTHERS])
@@ -130,10 +136,14 @@ test('Settings reaches its own list, and no page reaches any of it', async () =>
     assert.equal(lumen(), undefined);
     for (const app of ['apps', ...SHARED_APPS, ...APART_APPS]) {
       const page = await at(`/${app}`);
+      // Chat shows the models that write down what is said, as Settings does.
+      const isShared = (name: string) =>
+        name === 'look.state' ||
+        (app === 'chat' && name.startsWith('dictation.'));
       for (const name of SETTINGS)
         assert.deepEqual(
           await page.ask(name, { kind }),
-          name === 'look.state' ? allowed(name) : refused,
+          isShared(name) ? allowed(name) : refused,
           `${app}: ${name} ${kind}`
         );
     }
@@ -179,17 +189,17 @@ test('Home reaches its own list, and nobody else reaches any of it', async () =>
   // Written out once more, so that a wider list is seen here.
   const mine = [
     'home.state',
-    'home.refresh',
+    ...['home.refresh', 'home.again'],
     'home.open',
     'home.cards',
-    'home.layout',
-    'home.customize',
-    'home.log',
+    ...['home.layout', 'home.customize', 'home.log', 'home.tasks'],
+    ...['home.events', 'home.find', 'home.want', 'home.add', 'home.done'],
+    ...['home.below', 'home.finish', 'home.reopen', 'home.note'],
   ];
   assert.deepEqual([...HOME], mine);
   const { ask, lumen } = await at('/home');
   for (const kind of [undefined, 'note', 'doc', 'cms-entry', 'form'])
-    for (const name of [...STORE, ...OTHERS, 'search', 'trash', 'home.done'])
+    for (const name of [...STORE, ...OTHERS, 'search', 'trash', 'home.remove'])
       assert.deepEqual(
         await ask(name, { kind }),
         name === 'look.state' || mine.includes(name) ? allowed(name) : refused,
@@ -260,7 +270,7 @@ test('a view at an address of the other one reaches nothing', async () => {
 
 test('an app that nobody has listed stays alone and reaches nothing', async () => {
   const unlisted = APP_IDS.filter((app) => !isListed(app));
-  for (const app of ['finance', 'track', 'inventory', 'drive'])
+  for (const app of ['finance', 'mail', 'inventory', 'drive'])
     assert.ok(
       unlisted.some((one) => one === app),
       app
@@ -279,8 +289,9 @@ test('an app that nobody has listed stays alone and reaches nothing', async () =
   }
 });
 
-test('the planner of this version keeps the formats that Canary knows', () => {
-  assert.deepEqual([...FORMATS], [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+test('the planner of this version adds only subtasks to the formats that Canary knows', () => {
+  const ofCanary = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  assert.deepEqual([...FORMATS], [...ofCanary, 10]);
   assert.deepEqual(
     APPS.flatMap(({ kinds }) => kinds.map(({ kind }) => kind)).sort(),
     ['board', 'cms-collection', 'cms-entry', 'doc', 'form', 'sheet', 'slides']
@@ -288,7 +299,7 @@ test('the planner of this version keeps the formats that Canary knows', () => {
 });
 
 test('no page gets what a search or the trash finds in every app', async () => {
-  for (const app of ['notes', 'contacts', 'chat', ...APART_APPS]) {
+  for (const app of [...SHARED_APPS, ...APART_APPS]) {
     const { ask, reached } = await at(`/${app}`);
     for (const value of [{}, { typed: 'rice' }, { kind: 'note' }])
       for (const name of ['search', 'trash'])
@@ -351,8 +362,8 @@ test('another app is another document, and the list belongs to the document', as
 });
 
 test('pages that share a document load nothing again', async () => {
-  const { goes, loads, page } = await at('/notes');
-  for (const place of ['/contacts', '/apps', '/tools/qr']) {
+  const { goes, loads, page } = await at('/chat');
+  for (const place of ['/tools', '/apps', '/tools/qr']) {
     goes(place);
     await soon();
   }
@@ -467,7 +478,8 @@ test('the same address once more tries again', async () => {
 
 test('which ways take a new document', () => {
   const ways = [
-    ['notes', 'contacts', false],
+    ['notes', 'contacts', true],
+    ['chat', 'tools', false],
     ['notes', 'cms', true],
     ['cms', 'notes', true],
     ['cms', 'sheets', true],

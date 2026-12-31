@@ -24,6 +24,7 @@ const { LookFile } = await import('../src/main/theme/look-file.ts');
 const { chosenRows, useLook } = await import('../src/main/theme/theme.ts');
 const { createBarView } = await import('../src/main/bar-view.ts');
 const { Sidebar } = await import('../src/main/sidebar.ts');
+const { goTo } = await import('../src/main/settings/way.ts');
 
 /** A window whose sidebar remembers how wide it is in this file. */
 const withFold = (t: test.TestContext, fold: BarFold) => {
@@ -55,12 +56,12 @@ test('the sidebar folds to its icons, and the page gets the room', async (t) => 
   assert.deepEqual(places(), [256, 1024]);
   assert.equal(marked().folded, false);
   bar.ipc.emit('bar:press', {}, 'fold');
-  assert.deepEqual(places(), [120, 1160]);
+  assert.deepEqual(places(), [72, 1208]);
   assert.equal(marked().folded, true);
   // No other name does anything.
   for (const name of ['Fold', 'settings', null, {}])
     bar.ipc.emit('bar:press', {}, name);
-  assert.deepEqual(places(), [120, 1160]);
+  assert.deepEqual(places(), [72, 1208]);
   assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), {
     wide: true,
     narrow: true,
@@ -70,7 +71,7 @@ test('the sidebar folds to its icons, and the page gets the room', async (t) => 
   bar.ipc.emit('bar:press', {}, 'fold');
   app.window.getContentBounds = () => ({ x: 0, y: 0, width: 900, height: 600 });
   app.window.emit('resize');
-  assert.deepEqual(places(), [120, 780]);
+  assert.deepEqual(places(), [72, 828]);
   bar.ipc.emit('bar:press', {}, 'fold');
   assert.deepEqual(places(), [256, 644]);
 });
@@ -91,45 +92,43 @@ test('the choice to fold comes back, and a damaged file does no harm', (t) => {
   // Writing into a file keeps the mode that it was made with.
   assert.equal(statSync(path).mode & 0o777, 0o600);
   // It grows with the text, so its names keep their room.
-  assert.deepEqual([barWidth(false), barWidth(true)], [256, 120]);
-  assert.deepEqual([barWidth(false, 150), barWidth(true, 150)], [384, 120]);
+  assert.deepEqual([barWidth(false), barWidth(true)], [256, 72]);
+  assert.deepEqual([barWidth(false, 150), barWidth(true, 150)], [384, 72]);
 });
 
 test('an app opens in the library that the sidebar names', async (t) => {
   const { app, choose, front, marked, page, press, web } = await openWindow(t);
   choose('Only on this Mac');
   await tick();
-  for (const screen of ['tasks', 'calendar'] as const) {
-    press(screen);
-    await tick();
-    assert.equal(front(), 'this mac');
-    assert.equal(app.desk().screen, screen);
-    assert.equal(marked().active, screen);
-    assert.equal(marked().here, true);
-  }
+  press('calendar');
+  await tick();
+  assert.equal(front(), 'this mac');
+  assert.equal(app.desk().screen, 'calendar');
+  assert.equal(marked().active, 'calendar');
+  assert.equal(marked().here, true);
   // The website heard nothing of it.
   assert.equal(web().length, 1);
   assert.equal(page(0).history.length, 1);
-
   choose('Online');
   await tick();
-  await page(0).draw();
+  assert.match(web().at(-1)?.url ?? '', /\/calendar/);
+  await web().at(-1)?.draw();
   await tick();
-  press('tasks');
+  press('mail');
   await tick();
-  assert.match(web().at(-1)?.url ?? '', /\/tasks/);
+  assert.match(web().at(-1)?.url ?? '', /\/mail/);
   assert.equal(marked().here, false);
 });
 
 test('this Mac opens again as it was left', async (t) => {
-  const { app, choose, page, press } = await openWindow(t);
+  const { app, choose, press, web } = await openWindow(t);
   choose('Only on this Mac');
   await tick();
   press('calendar');
   await tick();
   choose('Online');
   await tick();
-  await page(0).draw();
+  await web().at(-1)?.draw();
   await tick();
   choose('Only on this Mac');
   await tick();
@@ -330,7 +329,7 @@ test('the search has its button while it is there, and only then opens', async (
     ...{ fold: undefined, libraries: null, openOwn: null },
     ...{ pins: () => undefined, side: undefined },
     ...{ choosing: nothing, moved: nothing, openPage: nothing, open: nothing },
-    ...{ hover: nothing, focus: nothing, choose: nothing, setMode: nothing },
+    ...{ hover: nothing, focus: nothing, choose: nothing },
     search: { isOn: () => isOn, open: () => void (opened += 1) },
   });
   const bar = seen.contents.findLast(
@@ -422,41 +421,63 @@ test('coming to the front with a click on the row leaves the keyboard in its men
   assert.equal(page(0).focused, closed + 1);
 });
 
-test('the menu of the person folds the sidebar and lists the libraries', async (t) => {
-  const { bar, marked } = await openWindow(t);
-  const say = async (word: string, top?: number) => {
-    bar.ipc.emit('bar:profile', {}, { x: 8, y: 700, width: 216, height: 32 });
-    await tick();
-    const menu = seen.contents.findLast(
-      ({ preferences }) => preferences.partition === 'app-profile'
-    );
-    assert.ok(menu);
-    menu.emit('dom-ready');
-    const shown = menu.last.get('profile:state')?.[0];
-    const from = { senderFrame: menu.mainFrame };
-    menu.ipc.emit('profile:choose', from, word, top);
-    await tick();
-    return shown as { library: string; isHere: boolean; checked: string[] };
-  };
+test('Settings folds the sidebar and opens the pages of the account', async (t) => {
+  const { app, marked, page } = await openWindow(t);
   // The one that is chosen already changes nothing.
-  for (const [word, folded] of [
-    ['sidebar-open', false],
-    ['sidebar-folded', true],
-    ['sidebar-folded', true],
-    ['sidebar-open', false],
-  ] as const) {
-    const before = marked().folded ? 'sidebar-folded' : 'sidebar-open';
-    assert.equal((await say(word)).checked[0], before);
-    assert.equal(marked().folded, folded);
+  for (const isFolded of [false, true, true, false]) {
+    app.sidebar.fold(isFolded);
+    await tick();
+    assert.equal(app.sidebar.isFolded, isFolded);
+    assert.equal(marked().folded, isFolded);
   }
-  const before = seen.menu;
-  const { library, isHere } = await say('workspace', 300);
-  assert.deepEqual([library, isHere], [marked().library, false]);
-  assert.notEqual(seen.menu, before);
-  seen.menu?.choose('Only on this Mac');
+  for (const [name, address] of [
+    ['plan', 'https://tuturuuu.com/personal/billing'],
+    ['signOut', 'https://tuturuuu.com/logout'],
+  ] as const) {
+    goTo({ to: 'account', page: name }, app);
+    await tick();
+    assert.equal(page(0).url, address);
+  }
+  const closed = { ...app, apps: { ...app.apps, isSignedIn: () => null } };
+  goTo({ to: 'account', page: 'plan' }, closed);
+  goTo({ to: 'account', page: 'plan' }, null);
   await tick();
-  assert.equal(marked().here, true);
-  assert.equal((await say('sidebar-open')).library, 'Only on this Mac');
+  assert.equal(page(0).url, 'https://tuturuuu.com/logout');
+});
+
+test('folding by itself stays, and only Open ends it', async (t) => {
+  const fold = new BarFold(null);
+  fold.toggleHover(1_200);
+  const { app } = await withFold(t, fold);
+  assert.equal(app.sidebar.isFolded, true);
+  app.sidebar.fold(true);
+  assert.equal(fold.automatic(1_200), true);
+  app.sidebar.fold(false);
+  assert.equal(app.sidebar.isFolded, false);
+  assert.equal(fold.automatic(1_200), false);
+});
+
+test('Settings hears when the sidebar folds by itself', async (t) => {
+  const { app, stage, text } = await openWindow(t);
+  const nothing = () => {};
+  const { window } = app;
+  const heard: boolean[] = [];
+  const made = new Sidebar({
+    ...{ window, stage: stage() as unknown as Electron.View },
+    ...{ text, locale: 'en', hasLumen: false, hasPages: true },
+    ...{ fold: undefined, libraries: null, openOwn: null },
+    ...{ pins: () => undefined, side: undefined, open: nothing },
+    ...{ choosing: nothing, moved: nothing, openPage: nothing },
+    ...{ hover: nothing, focus: nothing, choose: nothing },
+    folded: () => void heard.push(made.isFolded),
+  });
+  const to = (width: number) => {
+    window.getContentBounds = () => ({ x: 0, y: 0, width, height: 600 });
+    made.place();
+  };
+  for (const width of [1280, 1200, 900, 860, 1280]) to(width);
+  assert.deepEqual(heard, [true, false]);
+  made.close();
 });
 
 test('signed in, Settings opens from both the menu and sidebar', async (t) => {
@@ -472,7 +493,7 @@ test('signed in, Settings opens from both the menu and sidebar', async (t) => {
       ...{ fold: undefined, libraries: null, openOwn: null },
       ...{ pins: () => undefined, side: undefined },
       ...{ choosing: nothing, moved: nothing, openPage: nothing },
-      ...{ hover: nothing, focus: nothing, choose: nothing, setMode: nothing },
+      ...{ hover: nothing, focus: nothing, choose: nothing },
       open: (item) => opened.push(item),
     });
     made.signInSettled({ person: 'anna', session: 'anna' });
@@ -494,6 +515,8 @@ test('signed in, Settings opens from both the menu and sidebar', async (t) => {
   }
   const page = decodeURIComponent(barPageUrl(text, 'en', false, true));
   assert.match(page, /data-signed-in=yes\] \.guest,/);
+  assert.match(page, /aria-describedby="stays" data-hint="Sign in\. What is/);
+  assert.match(page, /id="stays" class="guest">What is on this Mac stays/);
   assert.match(page, /data-app="settings"/);
   assert.doesNotMatch(page, /\[data-app=settings\][^{]*\{ display: none/);
 });
@@ -521,16 +544,16 @@ test('the name is asked for only with the account chosen, or by hand', async (t)
     await tick();
   };
   await comeBack();
-  assert.equal(asked, 2);
+  assert.equal(asked, 1);
 
   choose('Only on this Mac');
   await tick();
   assert.equal(marked().here, true);
   await comeBack();
-  assert.equal(asked, 2);
+  assert.equal(asked, 1);
   bar.ipc.emit('bar:profile', {}, { x: 8, y: 700, width: 216, height: 32 });
   await tick();
-  assert.equal(asked, 4);
+  assert.equal(asked, 2);
 });
 
 test('Notifications opens the page of the app from the menu, not the website', async (t) => {
@@ -576,89 +599,3 @@ test('whoever opened the menu with the keyboard is back on its row after a key',
   assert.equal(await backInBar(['yes'], [true]), false);
   assert.equal(await backInBar([true], [1]), false);
 });
-
-test('hover is transient, resizing persists only at the end', async (t) => {
-  const path = aFile(t);
-  const fold = new BarFold(path);
-  const { bar, marked } = await withFold(t, fold);
-  bar.ipc.emit('bar:press', {}, 'auto');
-  assert.equal(marked().folded, true);
-  bar.ipc.emit('bar:peek', {}, 'true');
-  assert.equal(marked().folded, true);
-  bar.ipc.emit('bar:peek', {}, true);
-  assert.equal(marked().folded, false);
-  bar.ipc.emit('bar:resize', {}, 310, false);
-  assert.equal(new BarFold(path).width, 256);
-  bar.ipc.emit('bar:resize', {}, 310, true);
-  bar.ipc.emit('bar:resize', {}, Number.NaN, true);
-  bar.ipc.emit('bar:peek', {}, false);
-  assert.equal(marked().folded, true);
-  const again = new BarFold(path);
-  assert.equal(again.automatic(1280), true);
-  assert.equal(again.automatic(900), false);
-  assert.equal(again.width, 310);
-  again.resize(-12);
-  assert.equal(again.width, 224);
-  again.resize(1000);
-  assert.equal(again.width, 420);
-  again.turn(1280);
-  assert.equal(again.automatic(1280), false);
-  assert.equal(again.isFolded(1280), false);
-});
-
-test('at 480 the open overlay clears window buttons and preserves the preferred width', async (t) => {
-  t.after(() => useLook(firstLook()));
-  const fold = new BarFold(aFile(t));
-  fold.resize(420);
-  fold.choose(480, false);
-  const { app, bar, stage } = await withFold(t, fold);
-  const resize = (width: number) => {
-    app.window.getContentBounds = () => ({ x: 0, y: 0, width, height: 480 });
-    app.window.emit('resize');
-    return bar.last.get('bar:state')?.[0] as {
-      width: number;
-      maxWidth: number;
-    };
-  };
-  const bounds = () =>
-    stage().children.find(
-      (view) => (view as { webContents?: unknown }).webContents === bar
-    )?.bounds;
-  assert.equal(resize(480).width, 420);
-  assert.equal(bounds()?.width, 420);
-  useLook({ ...firstLook(), textSize: '130' });
-  const narrow = resize(480);
-  assert.equal(narrow.width, 326);
-  assert.equal(narrow.maxWidth, 326);
-  assert.equal(bounds()?.width, 424);
-  assert.equal(resize(1280).width, 420);
-  assert.equal(bounds()?.width, 546);
-  assert.equal(fold.width, 420);
-});
-
-for (const width of [480, 1280]) {
-  test(`This Mac finishes drawing below the overlay at ${width}`, async (t) => {
-    const fold = new BarFold(null);
-    fold.choose(width, false);
-    fold.resize(420);
-    const { app, bar, choose, stage, marked, page } = await withFold(t, fold);
-    app.window.getContentBounds = () => ({ x: 0, y: 0, width, height: 480 });
-    app.window.emit('resize');
-    assert.equal(marked().here, false);
-    choose('Only on this Mac');
-    await tick();
-    await tick();
-    assert.equal(marked().here, true);
-    assert.equal(page(0).visible, false);
-    const children = stage().children;
-    const rail = children.find(
-      (child) => (child as { webContents?: unknown }).webContents === bar
-    );
-    const desk = children.find((child) => child.children.length > 0);
-    assert.ok(rail && desk);
-    assert.equal(rail.bounds.width, 420);
-    assert.equal(desk.bounds.x, width === 480 ? 120 : 420);
-    assert.equal(children.at(-1), width === 480 ? rail : desk);
-    if (width === 480) assert.equal(children.at(-2), desk);
-  });
-}

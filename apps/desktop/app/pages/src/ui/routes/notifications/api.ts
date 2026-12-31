@@ -25,7 +25,8 @@ export const loadNotifications = (query: {
   wsId?: string | null;
   offset?: number;
   refresh?: boolean;
-}): Promise<NotificationsPage> => ask('load', query);
+  byClick?: boolean;
+}): Promise<NotificationsPage | null> => ask('load', query);
 
 export const setNotificationsRead = (
   ids: readonly string[],

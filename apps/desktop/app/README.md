@@ -18,6 +18,34 @@ The copy contains the app and its pages, each with its own frozen Bun lockfile.
 The build requires a separately pinned Lumen engine. Signing and notarization
 run separately from compilation. An unsigned build cannot be distributed.
 
+## The Lumen engine
+
+The same engine file can serve every channel. It allows background work only for
+the exact start value `LUMEN_BACKGROUND=1`, which only Dev gives. Build it on an
+Apple silicon build host from a clean checkout of the commit to be pinned, with
+Bun 1.4.4 (revision `38afee6c8`). In `apps/lumen/app` run:
+
+```sh
+bun install --frozen-lockfile --ignore-scripts
+bun release/service.ts lumen-darwin-arm64
+EXPECTED_SOURCE_COMMIT=$(git rev-parse HEAD) bun test release/service.test.ts
+shasum -a 256 dist/service/lumen-darwin-arm64
+codesign -dvvv dist/service/lumen-darwin-arm64 2>&1 | grep CDHash=
+stat -f %z dist/service/lumen-darwin-arm64
+```
+
+The build refuses a changed checkout and never overwrites a program. Its record,
+`dist/service/lumen-darwin-arm64.json`, names the commit, size and checksum.
+
+LM Studio can hand its work to a linked computer. In this app background work goes
+to LM Studio only while LM Studio says, right before each request, that its link is
+off. A link that is on or not known sends nothing, in every project, and Settings,
+Models says why. There is no question that allows it.
+
+`src/shared/libraries.ts` lists what each packed engine is made of. Canary's pin
+is in `scripts/desktop-canary/ci-pin.mjs`. It also names the encrypted build of
+the same engine, so both change together.
+
 ## Private macOS updates
 
 Both installed and successor builds need the private updater. Keep all switches

@@ -3,6 +3,7 @@ import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { type CommandLine, ipcMain, type Session } from 'electron';
 import { FIRST_PARTY_HOSTS } from './config.ts';
+import { filterRequests } from './offline/gate.ts';
 
 /** Addresses of this computer, its local networks and special uses. */
 const LOCAL = new BlockList();
@@ -123,6 +124,16 @@ export function neverListenForDevices(commandLine: CommandLine): void {
   commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 }
 
+let isAnswering = false;
+/** A call names its other side in one step, so the guard waits for this. */
+function answerPages(): void {
+  if (isAnswering) return;
+  isAnswering = true;
+  ipcMain.on('network:is-near', (event, address: unknown) => {
+    event.returnValue = typeof address !== 'string' || isOnOwnNetwork(address);
+  });
+}
+
 /**
  * Keeps web pages off the local network, so macOS doesn't ask the person for
  * access to it. The web apps need public addresses only.
@@ -130,16 +141,13 @@ export function neverListenForDevices(commandLine: CommandLine): void {
 export function keepOffLocalNetwork(session: Session): void {
   const resolve = async (host: string) =>
     (await session.resolveHost(host)).endpoints.map(({ address }) => address);
-  session.webRequest.onBeforeRequest(({ url }, answer) => {
+  filterRequests(session, ({ url }, answer) => {
     isLocalTarget(url, resolve).then(
       (cancel) => answer({ cancel }),
       () => answer({ cancel: true })
     );
   });
-  // A call names its other side in one step, so the guard waits for the answer.
-  ipcMain.on('network:is-near', (event, address: unknown) => {
-    event.returnValue = typeof address !== 'string' || isOnOwnNetwork(address);
-  });
+  answerPages();
   session.registerPreloadScript({
     type: 'frame',
     filePath: fileURLToPath(

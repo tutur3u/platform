@@ -28,7 +28,7 @@ function Line({ line: { app, places } }: { line: KeptLine }) {
   );
 }
 
-/** Settings, Sync and storage. It only says what is so; nothing is chosen here. */
+/** Settings, Storage: where each app saves. */
 export default function Storage({ part }: { part?: string } = {}) {
   const { t } = useI18n();
   const facts = useAppFacts().data;

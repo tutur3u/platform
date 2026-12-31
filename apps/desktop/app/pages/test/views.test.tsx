@@ -54,11 +54,13 @@ test('a page that is drawn already is not replaced by one that loads later', asy
 
 test('only what may share the document is loaded beside the open page', async () => {
   const shared = madeUp('notes', 'docs', 'chat', 'cms', 'tools', 'contacts');
-  await loadOthers('#/notes', shared.pages);
-  expect(shared.asked.sort()).toEqual(['chat', 'contacts', 'notes', 'tools']);
-  const apart = madeUp('notes', 'docs', 'chat', 'cms');
-  await loadOthers('#/docs', apart.pages);
-  expect(apart.asked).toEqual([]);
+  await loadOthers('#/chat', shared.pages);
+  expect(shared.asked.sort()).toEqual(['chat', 'tools']);
+  for (const open of ['#/docs', '#/notes', '#/contacts']) {
+    const apart = madeUp('notes', 'docs', 'chat', 'cms', 'contacts');
+    await loadOthers(open, apart.pages);
+    expect(apart.asked).toEqual([]);
+  }
 });
 
 test('neither a page that fails nor one that never comes stops the app', async () => {

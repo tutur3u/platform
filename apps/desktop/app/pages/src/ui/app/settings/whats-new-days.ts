@@ -1,4 +1,9 @@
-import type { About, Build } from '../../../../../src/shared/news/entries.ts';
+import {
+  type About,
+  type Build,
+  type Change,
+  KINDS,
+} from '../../../../../src/shared/news/entries.ts';
 import { dateLocale } from '../../lib/dates.ts';
 
 const two = (value: number) => `${value}`.padStart(2, '0');
@@ -13,6 +18,19 @@ export function onlyAbout(builds: readonly Build[], about: About | null) {
     const changes = build.changes.filter((change) => change.about === about);
     return changes.length ? [{ ...build, changes }] : [];
   });
+}
+
+/**
+ * The changes of each app together, in the order in which the apps first come.
+ * Within an app, what is new comes before what is better and what is fixed.
+ */
+export function byApp(changes: readonly Change[]): [About, Change[]][] {
+  const apps = new Map<About, Change[]>();
+  for (const { about } of changes) if (!apps.has(about)) apps.set(about, []);
+  for (const kind of KINDS)
+    for (const change of changes)
+      if (change.kind === kind) apps.get(change.about)?.push(change);
+  return [...apps];
 }
 
 /** "Today", "Yesterday", or the date, with the year if it is another one. */

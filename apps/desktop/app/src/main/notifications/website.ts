@@ -7,6 +7,7 @@ import {
 } from '../../shared/notifications/calls.ts';
 import {
   patchNotificationsAt,
+  Refused,
   readAccountAt,
   type Web,
 } from '../account-web.ts';
@@ -59,6 +60,10 @@ const TRACK_TYPES: ReadonlySet<string> = new Set([
   'time_tracking_request_needs_info',
   'time_tracking_request_resubmitted',
 ]);
+
+/** The website has ended the sign-in, or takes it no longer. */
+export const isSignInRefused = (error: unknown): boolean =>
+  error instanceof Refused && [401, 403].includes(error.status);
 
 export const isUuid = (value: unknown): value is string =>
   typeof value === 'string' && UUID.test(value);

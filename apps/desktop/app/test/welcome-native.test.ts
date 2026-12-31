@@ -21,7 +21,7 @@ async function entry(t: test.TestContext, planner: boolean) {
   const response = await own.protocol.answer?.({ url: MESSAGE_URL });
   assert.ok(response);
   const body = await response.text();
-  assert.doesNotMatch(body, /Research lab Lumen|Open Lumen/);
+  assert.doesNotMatch(body, /Your assistant Mira|Open Mira|Lumen/);
   const buttons = [...body.matchAll(/data-do="(.*?)"/g)].map(([, key]) => key);
   assert.deepEqual(buttons, planner ? ['sign-in', 'start'] : ['sign-in']);
 

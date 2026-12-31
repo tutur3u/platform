@@ -8,6 +8,7 @@ import { MOST } from './composer';
 export function EditQuestion({
   text,
   before,
+  most = MOST,
   onText,
   onCancel,
   onSend,
@@ -15,13 +16,15 @@ export function EditQuestion({
   text: string;
   /** The question as it was asked. */
   before: string;
+  /** How long a question may be for the model that answers. */
+  most?: number;
   onText: (text: string) => void;
   onCancel: () => void;
   onSend: () => void;
 }) {
   const { t, language } = useI18n();
   const field = useRef<HTMLTextAreaElement>(null);
-  const over = text.trim().length - MOST;
+  const over = text.trim().length - most;
   const isReady = Boolean(text.trim()) && over <= 0;
   // The app keeps no text of a question that was asked already, so it asks before this one is lost.
   const isTyped = useRef(false);

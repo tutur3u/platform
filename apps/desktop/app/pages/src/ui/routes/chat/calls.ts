@@ -1,9 +1,11 @@
 import { type QueryClient, queryOptions } from '@tanstack/react-query';
+import type { FilesGo, Reads } from '../../../../../src/shared/chat-files';
 import { ApiError } from '../../api';
 import { call as callMac } from '../../this-mac';
 import type {
   Chat,
   Chosen,
+  Model,
   Models,
   OpenChat,
   Running,
@@ -58,6 +60,16 @@ export const modelsQuery = queryOptions({
   refetchOnWindowFocus: false,
   refetchOnReconnect: false,
 });
+/** The models of this Mac. They are read as Chat opens, and no service on the internet hears of it. */
+export const modelsHereQuery = queryOptions({
+  queryKey: [KEY, 'models-here'],
+  queryFn: () => call<Model[]>('modelsHere'),
+  retry: false,
+  staleTime: 30_000,
+});
+/** Brings a model of this Mac into memory for the chat that is open. Nothing waits for it, and nothing of the chat goes along. */
+export const warm = ({ provider, model }: Pick<Chosen, 'provider' | 'model'>) =>
+  call<unknown>('warm', { provider, model }).catch(() => {});
 /** What is being written, also in chats that are not open. Asked often only while there is something. */
 export const runningQuery = queryOptions({
   queryKey: chatKeys.running,
@@ -78,8 +90,39 @@ export interface Question {
   locale: 'en' | 'vi';
   seen: string;
   replace?: string;
+  files?: SentFiles;
 }
-export const beginChat = (input: Pick<Question, 'question' | 'locale' | 'picked'>) =>
+/** Files that go with a question, and what the page said about them: who gets them, and what the model reads of each. */
+export interface SentFiles {
+  list: { name: string; as: string; bytes: Uint8Array }[];
+  who: string[];
+  reads: Reads[];
+}
+/** What of these files a model would get, and who else. Nothing of them is sent for this. */
+export const filesGoQuery = (files: string[], model: Pick<Chosen, 'provider' | 'model'> | undefined) => {
+  const values = {
+    files,
+    ...(model && { provider: model.provider, model: model.model }),
+  };
+  return queryOptions({
+    queryKey: [KEY, 'files-go', values],
+    queryFn: () => call<FilesGo>('filesGo', values),
+    retry: false,
+    gcTime: 0,
+  });
+};
+export type Takes = ('picture' | 'pdf' | 'audio' | 'video')[];
+/** What each of these models takes as it is, in their order. Null where nobody knows. */
+export const takesQuery = (models: readonly Pick<Chosen, 'provider' | 'model'>[]) =>
+  queryOptions({
+    queryKey: [KEY, 'takes', models],
+    queryFn: () => call<(Takes | null)[]>('takes', { models }),
+    retry: false,
+    staleTime: 60_000,
+  });
+export const beginChat = (
+  input: Pick<Question, 'question' | 'locale' | 'picked' | 'files'>
+) =>
   call<{ chat: string; seen: string; code?: string; run?: string }>(
     'ask', { ...input, first: true }
   );
@@ -124,3 +167,4 @@ export const readUnsent = (chat: string | null) =>
 /** False if the app has the text but can't save it. */
 export const keepUnsent = (chat: string | null, text: string, whose: string) =>
   call<boolean>('keepUnsent', { chat, text, whose });
+export const skillsOff = () => call<unknown>('skills');

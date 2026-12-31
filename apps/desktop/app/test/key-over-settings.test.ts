@@ -9,11 +9,12 @@ import {
 import { openWindow, real, tick } from './window-help.ts';
 
 const { askForKey } = await import('../src/main/key-window/key-window.ts');
+const { askValKey } = await import('../src/main/val/key-entry.ts');
 const { setLocked, whileOpen } = await import('../src/main/lock/state.ts');
 const { createSearchPages, createSettingsPages } =
   await import('../src/main/pages/settings-pages.ts');
 
-const QUESTION = { service: 'OpenAI', label: 'Made-up key', works: false };
+const QUESTION = { service: 'OpenAI', works: false };
 const KEYS = [
   { type: 'keyDown', key: 'a' },
   { type: 'keyDown', key: 'Escape' },
@@ -71,7 +72,8 @@ async function withKeys(t: TestContext) {
     const { window } = out.app;
     const answer = askForKey(window, QUESTION, true, 'en', signal);
     const keys = seen.contents.at(-1);
-    assert.equal(keys?.preferences.partition, 'server-key');
+    assert.ok(keys);
+    assert.match(String(keys.preferences.partition), /^key-/);
     known(keys);
     return { answer, keys };
   };
@@ -85,7 +87,16 @@ async function withKeys(t: TestContext) {
     known(mine);
     return mine;
   };
-  return { ask, behind, openSettings, search };
+  /** The same for the key of RMIT Val. */
+  const askVal = (signal: AbortSignal) => {
+    const answer = askValKey(out.app.window, signal);
+    const keys = seen.contents.at(-1);
+    assert.match(String(keys?.preferences.partition), /^key-/);
+    assert.ok(keys);
+    known(keys);
+    return { answer, keys };
+  };
+  return { ask, askVal, behind, openSettings, search };
 }
 
 test('the window for a key hears the keys over Settings, and nothing behind does', async (t) => {
@@ -96,7 +107,7 @@ test('the window for a key hears the keys over Settings, and nothing behind does
   assert.deepEqual(stopped(keys), NONE);
   // Only that very page, and no other window that looks like it.
   const other = new BrowserWindow({
-    webPreferences: { partition: 'server-key' },
+    webPreferences: { partition: String(keys.preferences.partition) },
   });
   t.after(() => other.destroy());
   known(other.webContents);
@@ -116,20 +127,39 @@ test('the window for a key hears the keys over Settings, and nothing behind does
   assert.deepEqual(stopped(mine), NONE);
 });
 
+test('the window for the Val key hears the keys over Settings, until it closes', async (t) => {
+  const { askVal, behind, openSettings } = await withKeys(t);
+  const mine = await openSettings();
+  const close = new AbortController();
+  const { answer, keys } = askVal(close.signal);
+  assert.deepEqual(stopped(keys), NONE);
+  for (const contents of behind) assert.deepEqual(stopped(contents), ALL);
+  // Settings leaves it the keyboard.
+  const { focused } = mine;
+  keys.emit('focus');
+  await tick();
+  assert.equal(mine.focused, focused);
+  // The lock closes it by itself, and unlocking doesn't bring it back.
+  setLocked(true);
+  assert.deepEqual(stopped(keys), ALL);
+  assert.equal(await answer, null);
+  setLocked(false);
+  assert.deepEqual(stopped(keys), ALL);
+  assert.deepEqual(stopped(mine), NONE);
+});
+
 test('a locked app gives the window for a key no key, and closes it', async (t) => {
   const { ask, behind, openSettings } = await withKeys(t);
   const mine = await openSettings();
-  // Held open, so that the lock is what stops the keys and not its end.
   const close = new AbortController();
   const { answer, keys } = ask(close.signal);
   assert.deepEqual(stopped(keys), NONE);
   setLocked(true);
   for (const contents of [keys, mine, ...behind])
     assert.deepEqual(stopped(contents), ALL);
-  setLocked(false);
-  assert.deepEqual(stopped(keys), NONE);
-  close.abort();
   assert.equal(await answer, null);
+  setLocked(false);
+  assert.deepEqual(stopped(keys), ALL);
   // As the app opens it, the lock closes it.
   const windows = seen.windows.length;
   const asked = whileOpen((signal) => ask(signal).answer, null);

@@ -2,20 +2,23 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import type test from 'node:test';
 import { onPlaceNews } from '../src/main/app-place.ts';
-import type { AppWindowOptions } from '../src/main/app-window.ts';
+import type { AppWindow, AppWindowOptions } from '../src/main/app-window.ts';
 import { AppUse } from '../src/main/app-use.ts';
 import type { PinFile } from '../src/main/apps/pin-file.ts';
 import type { BarFold } from '../src/main/bar-fold.ts';
+import type { ChosenPlace } from '../src/main/chosen-place.ts';
 import { SESSION_PARTITION } from '../src/main/config.ts';
 import type { HomeInWindow } from '../src/main/home/start.ts';
 import type { Libraries } from '../src/main/libraries/libraries.ts';
 import type { Lumen } from '../src/main/covers.ts';
+import type { OfflinePart } from '../src/main/offline/start.ts';
 import type { OwnPages } from '../src/main/pages/own-pages.ts';
 import type {
   OverPages,
   SettingsPages,
 } from '../src/main/pages/settings-pages.ts';
 import { PendingLogin } from '../src/main/oauth.ts';
+import type { PlacesInWindow } from '../src/main/places/window.ts';
 import type { SideLists } from '../src/main/side/lists.ts';
 import { stringsFor } from '../src/main/strings.ts';
 import { FirstStart } from '../src/main/this-mac/first-start.ts';
@@ -59,6 +62,14 @@ export const sidebar = {
   home: undefined as HomeInWindow | undefined,
   /** The lists beside the pages. Without it, those of the own pages. */
   side: undefined as SideLists | undefined,
+  /** Our pages for a workspace. */
+  places: undefined as PlacesInWindow | undefined,
+  /** The switch of Offline mode. */
+  offline: undefined as OfflinePart | undefined,
+  /** Hears of the window before anything happens in it. */
+  opened: undefined as ((app: AppWindow) => void) | undefined,
+  /** The place chosen before. Without it, nobody has and nothing is saved. */
+  chosen: undefined as ChosenPlace | undefined,
   /** Whether they may close, as the app says it. */
   mayClose: undefined as AppWindowOptions['mayClose'],
 };
@@ -114,13 +125,16 @@ export async function openWindow(
     search,
     ...(sidebar.fold && { fold: sidebar.fold }),
     libraries: sidebar.libraries,
-    setMode() {},
     pins,
     home: sidebar.home,
+    places: sidebar.places,
+    chosen: sidebar.chosen,
+    offline: sidebar.offline,
     ...(sidebar.mayClose && { mayClose: sidebar.mayClose }),
     choosing: (is) => choices.push(is),
     ...(start && { initialUrl: start }),
   });
+  sidebar.opened?.(app);
   onPlaceNews(() => places.push(app.apps.isHere()));
   t.after(() => {
     app.window.destroy();
@@ -148,7 +162,8 @@ export async function openWindow(
     assert.ok(found[index], `page ${index}`);
     return found[index];
   };
-  if (person) await page(0).draw();
+  // With a place of its own, the test says what has to be in front.
+  if (person && !sidebar.chosen) await page(0).draw();
   const web = () => seen.contents.filter(isWeb);
   const own = () =>
     seen.contents.filter((contents) => !isBar(contents) && !isWeb(contents));
@@ -174,8 +189,10 @@ export async function openWindow(
       waiting: boolean;
       here: boolean;
       library: string;
+      picture: string;
       saves: 'mac' | null;
       leaving: boolean;
+      offline: boolean;
       folded: boolean;
       profile: { name: string; initials: string; badge: string } | null;
     };

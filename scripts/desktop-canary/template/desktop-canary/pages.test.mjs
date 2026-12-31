@@ -16,6 +16,7 @@ import {
   APART_APPS,
   SHARED_APPS,
 } from '../../apps/desktop/app/src/shared/apps/apart.ts';
+import { ONLY_IN_DEV } from '../../apps/desktop/app/src/shared/apps/only-in-dev.ts';
 import { makeCanary } from './make.mjs';
 import { assertPages, WAITING_PAGES } from './pages.mjs';
 import { CANARY, TRIAL } from './rule.mjs';
@@ -46,7 +47,9 @@ test('the pages of this source are the ones that may be in Canary', async () => 
   await assertPages(root);
   assert.deepEqual(
     APP_PAGES.map(({ app }) => app).sort(),
-    [...APART_APPS, ...SHARED_APPS].sort()
+    [...APART_APPS, ...SHARED_APPS]
+      .filter((app) => !ONLY_IN_DEV.includes(app))
+      .sort()
   );
 });
 

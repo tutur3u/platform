@@ -541,6 +541,7 @@ jobs:
           CANARY_BUILD_RESULT: ${{ needs.canary-build.result }}
           CANARY_OWNER_RECIPIENT: ${{ secrets.CANARY_OWNER_RECIPIENT }}
           CANARY_ZIP_SHA256: ${{ steps.sign.outputs.sha256 }}
+          CANARY_SIGNED_ENGINE_SHA256: ${{ steps.sign.outputs.engine_sha256 }}
         run: node scripts/desktop-canary/ci-approval.mjs seal
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: owner_upload

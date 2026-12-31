@@ -36,7 +36,8 @@ function touches(event: Timed, day: Date): boolean {
     return event.first <= date && date <= String(event.last);
   return (
     Number(event.start) < dayOf(day, 1).getTime() &&
-    Number(event.end) > day.getTime()
+    (Number(event.end) > day.getTime() ||
+      (event.start === event.end && event.start === day.getTime()))
   );
 }
 

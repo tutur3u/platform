@@ -51,6 +51,8 @@ export interface Change {
 }
 
 export interface Build {
+  /** Only on a build of another channel, which this app was built on top of. */
+  channel?: Channel;
   version: string;
   /** Rises with every build of a channel. An early build has none. */
   number: number | null;

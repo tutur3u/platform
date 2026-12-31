@@ -17,6 +17,7 @@ import { KnownChoices } from '../src/main/notices/known.ts';
 import { noticesTable } from '../src/main/notices/table.ts';
 import type { Page } from '../src/main/pages/bridge.ts';
 import { CHOICES, type Choices } from '../src/shared/notices/calls.ts';
+import { activeStore } from './account-store.ts';
 import type { FakeContents } from './fake-electron.ts';
 
 const fake = new URL('./fake-electron.ts', import.meta.url).href;
@@ -26,6 +27,7 @@ registerHooks({
       ? { url: fake, format: 'module-typescript', shortCircuit: true }
       : next(specifier, context),
 });
+const { account } = await import('../src/main/active-account.ts');
 const { WebPage } = await import('../src/main/web-page.ts');
 
 const HOUR = 3_600_000;
@@ -53,6 +55,8 @@ function aWebsite(t: test.TestContext, lasts: number) {
     get: async () =>
       now.value ? [{ name: 'sb-test-auth-token', value: now.value }] : [],
   };
+  // The pages of these tests live in the store that they ask.
+  const { key } = account.store();
   const site = {
     cookies,
     fetch: (url: string, init: RequestInit = {}) => {
@@ -62,13 +66,14 @@ function aWebsite(t: test.TestContext, lasts: number) {
         init.signal?.addEventListener('abort', () => reject(new Error('Over')));
       });
     },
-  } as unknown as Parameters<typeof accountWeb>[0];
-  const webFor = accountWeb(site, () => now.isOffline);
+  };
+  const active = activeStore(site, key);
+  const webFor = accountWeb(active, () => now.isOffline);
   const web = webFor('anna', () => now.isCurrent);
-  const page = {};
+  const page = { store: key };
   t.after(() => pageGone(page));
   return {
-    ...{ asked, now, signIn, site, webFor },
+    ...{ active, asked, now, signIn, webFor },
     // Only an address that stays as it is when it is read may be asked.
     ask: (name: string, stop?: AbortSignal) =>
       readAccountAt(web, `/api/${name.replaceAll(' ', '-')}`, stop),
@@ -281,7 +286,7 @@ test('nothing is sent for whoever comes next, or for nobody', async (t) => {
 });
 
 test('a choice that could not be saved is not shown as saved', async (t) => {
-  const { asked, load, now, site, wait, webFor } = aWebsite(t, 60_000);
+  const { active, asked, load, now, wait, webFor } = aWebsite(t, 60_000);
   const folder = mkdtempSync(join(tmpdir(), 'renewal-'));
   t.after(() => rmSync(folder, { recursive: true }));
   const known = new KnownChoices(join(folder, 'notices.json'));
@@ -291,7 +296,7 @@ test('a choice that could not be saved is not shown as saved', async (t) => {
   known.keep('anna', choices);
   const table = noticesTable({
     ...{ known, webFor },
-    person: async () => identityOf(await site.cookies.get({})),
+    person: async () => identityOf(await active.store().read()),
     isOffline: () => now.isOffline,
     isHere: () => false,
   });

@@ -9,7 +9,6 @@ import { signInLastsMs } from '../src/main/identity.ts';
 import {
   BaseWindow,
   type FakeContents,
-  nativeTheme,
   seen,
   View,
   website,
@@ -35,7 +34,6 @@ import {
   PLACE,
   PROFILE,
   UNKNOWN,
-  UNREAD,
   json,
   minutes,
   settle,
@@ -54,12 +52,8 @@ const cookieOf = (person: string, lasts = minutes(50)) => {
 };
 
 type Answer = (asked: Asked) => Promise<Response> | Response;
-const anna: Answer = ({ url }) =>
-  json(
-    url === PROFILE
-      ? { id: 'anna', display_name: 'Anna Lê', email: 'anna@example.com' }
-      : { count: 2 }
-  );
+const anna: Answer = () =>
+  json({ id: 'anna', display_name: 'Anna Lê', email: 'anna@example.com' });
 
 /** The row and its menu in a window, with a website that answers like this. */
 function open(
@@ -93,7 +87,9 @@ function open(
   bar.setBounds({ x: 4, y: 20, width: 240, height: 840 });
   const rows: (Member | null)[] = [];
   const opened: string[] = [];
-  const now = { library: 'Anna', isHere: false, isFolded: false };
+  const now = { hasNews: false };
+  const count = { value: null as number | null, looks: [] as string[] };
+  let tell = () => {};
   let focused = 0;
   const profile = createProfile({
     ...{ window, stage, bar },
@@ -104,14 +100,19 @@ function open(
       ? () => opened.push('notifications')
       : null,
     openSettings: () => opened.push('settings'),
+    openAccount: options.hasPages ? () => opened.push('account') : null,
     now: () => now,
-    openLibraries: (at: object) => opened.push(JSON.stringify(at)),
-    fold: (isFolded: boolean) => opened.push(isFolded ? 'folded' : 'open'),
-    setMode(mode: typeof nativeTheme.themeSource) {
-      nativeTheme.themeSource = mode;
-      opened.push(mode);
-    },
     isOffline: () => isOffline,
+    unread: {
+      unreadOf: (of: string) => (of === person ? count.value : null),
+      onUnread(run: () => void) {
+        tell = run;
+        return () => {
+          tell = () => {};
+        };
+      },
+      refresh: async (why: string) => void count.looks.push(why),
+    },
     focus: () => {
       focused += 1;
     },
@@ -119,7 +120,6 @@ function open(
   profile.chosen(here);
   t.after(() => {
     setLocked(false);
-    nativeTheme.themeSource = 'system';
     signedIn(null);
     window.destroy();
     Reflect.deleteProperty(website, 'fetch');
@@ -136,6 +136,11 @@ function open(
   return {
     ...{ asked, contents, is, opened, profile, rows, say, signedIn, stage },
     ...{ now, window, focused: () => focused },
+    looks: count.looks,
+    counted(value: number | null) {
+      count.value = value;
+      tell();
+    },
     shown: () => contents().last.get('profile:state')?.[0],
     /** Clicks the row, and the page of the menu arrives. */
     async click() {
@@ -146,15 +151,18 @@ function open(
   };
 }
 
-test('the row waits for its name, and shows it with the number', async (t) => {
+test('the row waits for its name, and then shows it', async (t) => {
   const { asked, is, profile, rows } = open(t);
   profile.belongsTo(is('anna'));
   assert.deepEqual(rows.at(-1), NOBODY);
   await new Promise((resolve) => setTimeout(resolve, 5));
   await settle();
   assert.deepEqual(rows.at(-1), ANNA);
-  // Two fixed addresses, only to read, and never on to another one.
-  assert.deepEqual(asked.map(({ url }) => url).sort(), [UNREAD, PROFILE]);
+  // One fixed address, only to read, and never on to another one.
+  assert.deepEqual(
+    asked.map(({ url }) => url),
+    [PROFILE]
+  );
   for (const { init } of asked) {
     assert.equal(init.method, 'GET');
     assert.equal(init.redirect, 'error');
@@ -178,9 +186,7 @@ async function after(
 
 test('an answer about another person is thrown away', async (t) => {
   const row = await after(
-    open(t, ({ url }) =>
-      json(url === PROFILE ? { id: 'ben', display_name: 'Ben' } : { count: 5 })
-    )
+    open(t, () => json({ id: 'ben', display_name: 'Ben' }))
   );
   assert.deepEqual(row, UNKNOWN);
 });
@@ -192,11 +198,11 @@ test('an answer for somebody who has left is thrown away', async (t) => {
     () => new Promise<Response>((resolve) => answers.push(resolve))
   );
   await after(opened);
-  assert.equal(answers.length, 2);
+  assert.equal(answers.length, 1);
   // Only the cookie has changed; the window has not heard of it.
   opened.signedIn('ben');
   for (const answer of answers)
-    answer(json({ id: 'anna', display_name: 'Anna Lê', count: 2 }));
+    answer(json({ id: 'anna', display_name: 'Anna Lê' }));
   await settle();
   assert.deepEqual(opened.rows.at(-1), UNKNOWN);
 });
@@ -220,10 +226,10 @@ for (const [name, change] of [
         })
     );
     await after(opened);
-    assert.equal(opened.asked.length, 2);
+    assert.equal(opened.asked.length, 1);
     change(opened);
     await settle();
-    assert.equal(stopped.length, 2);
+    assert.equal(stopped.length, 1);
     assert.ok(opened.rows.every((row) => !row?.unread));
   });
 
@@ -258,7 +264,7 @@ test('a sign-in that changes hides the person at once', async (t) => {
   // It was only renewed, so the same name is back without another question.
   profile.belongsTo(is('anna'));
   assert.deepEqual(rows.at(-1), ANNA);
-  assert.equal(opened.asked.length, 2);
+  assert.equal(opened.asked.length, 1);
   // Nothing of the one person is there for the other, not for a moment.
   const before = rows.length;
   profile.belongsTo(is('ben'));
@@ -307,40 +313,40 @@ test('while the name is missing, it is asked for again soon', async (t) => {
   let answer = silent;
   const { asked, is, profile } = open(t, (question) => answer(question));
   profile.belongsTo(is('anna'));
-  assert.equal(await wait(0, asked), 2);
+  assert.equal(await wait(0, asked), 1);
   // The renewal ended the question, so the next one does not wait for long.
   profile.unsure();
   profile.belongsTo(is('anna'));
-  assert.equal(await wait(1_000, asked), 2);
+  assert.equal(await wait(1_000, asked), 1);
   answer = broken;
-  assert.equal(await wait(1_000, asked), 4);
+  assert.equal(await wait(1_000, asked), 2);
   // Without an answer the pause grows.
-  assert.equal(await wait(29_000, asked), 4);
-  assert.equal(await wait(1_000, asked), 6);
-  assert.equal(await wait(59_000, asked), 6);
+  assert.equal(await wait(29_000, asked), 2);
+  assert.equal(await wait(1_000, asked), 3);
+  assert.equal(await wait(59_000, asked), 3);
   answer = anna;
-  assert.equal(await wait(1_000, asked), 8);
-  assert.equal(await wait(minutes(4), asked), 8);
+  assert.equal(await wait(1_000, asked), 4);
+  assert.equal(await wait(minutes(4), asked), 4);
 });
 
 test('a renewed sign-in asks soon for a name that the old one did not bring', async (t) => {
   const wait = clock(t);
   const { asked, is, profile } = open(t, broken);
   profile.belongsTo(is('anna'));
-  assert.equal(await wait(0, asked), 2);
+  assert.equal(await wait(0, asked), 1);
   profile.unsure();
   profile.belongsTo(is('anna'));
+  assert.equal(await wait(1_000, asked), 1);
   assert.equal(await wait(1_000, asked), 2);
-  assert.equal(await wait(1_000, asked), 4);
 });
 
 test('a timer that comes a moment early does not end the asking', async (t) => {
   const wait = clock(t);
   const { asked, is, profile } = open(t, broken);
   profile.belongsTo(is('anna'));
-  assert.equal(await wait(0, asked), 2);
-  assert.equal(await wait(30_000, asked, 1), 2);
-  assert.equal(await wait(1, asked), 4);
+  assert.equal(await wait(0, asked), 1);
+  assert.equal(await wait(30_000, asked, 1), 1);
+  assert.equal(await wait(1, asked), 2);
 });
 
 for (const [name, change] of [
@@ -352,10 +358,10 @@ for (const [name, change] of [
     const wait = clock(t);
     const opened = open(t, broken);
     opened.profile.belongsTo(opened.is('anna'));
-    assert.equal(await wait(0, opened.asked), 2);
+    assert.equal(await wait(0, opened.asked), 1);
     change(opened);
-    assert.equal(await wait(30_000, opened.asked), 2);
-    assert.equal(await wait(minutes(4), opened.asked), 2);
+    assert.equal(await wait(30_000, opened.asked), 1);
+    assert.equal(await wait(minutes(4), opened.asked), 1);
   });
 
 test('nothing is asked while the app is locked, only afterwards', async (t) => {
@@ -365,7 +371,7 @@ test('nothing is asked while the app is locked, only afterwards', async (t) => {
   assert.equal(opened.asked.length, 0);
   setLocked(false);
   await settle();
-  assert.equal(opened.asked.length, 2);
+  assert.equal(opened.asked.length, 1);
   assert.equal(opened.rows.at(-1)?.name, 'Anna Lê');
 });
 
@@ -394,17 +400,17 @@ test('with this Mac chosen, only the open menu asks the account', async (t) => {
   assert.equal(asked.length, 0);
 
   await click();
-  assert.equal(asked.length, 2);
+  assert.equal(asked.length, 1);
   assert.deepEqual(rows.at(-1), ANNA);
   await wait();
-  assert.equal(asked.length, 2);
+  assert.equal(asked.length, 1);
 
   // With the account chosen, each of them asks.
   profile.chosen(false);
   await settle();
-  assert.equal(asked.length, 4);
+  assert.equal(asked.length, 2);
   await wait();
-  assert.equal(asked.length, 8);
+  assert.equal(asked.length, 4);
 });
 
 test('nothing is asked in offline mode', async (t) => {
@@ -458,24 +464,39 @@ test('an answer that takes too long is given up', async (t) => {
   opened.profile.belongsTo(opened.is('anna'));
   t.mock.timers.tick(1);
   await settle();
-  assert.equal(opened.asked.length, 2);
+  assert.equal(opened.asked.length, 1);
   assert.deepEqual(opened.rows.at(-1), NOBODY);
   t.mock.timers.tick(10_000);
   await settle();
-  assert.equal(stopped, 2);
+  assert.equal(stopped, 1);
   assert.deepEqual(opened.rows.at(-1), UNKNOWN);
 });
 
-test('a number that is none is not shown, and none is guessed', async (t) => {
-  for (const count of [-1, 1.5, '2', null, undefined, 1e30]) {
-    const opened = open(t, (asked) =>
-      asked.url === UNREAD ? json({ count }) : anna(asked)
-    );
-    assert.deepEqual(
-      await after(opened),
-      { ...ANNA, unread: null },
-      String(count)
-    );
+test('the number changes without a click, also with this Mac chosen', async (t) => {
+  for (const here of [false, true]) {
+    const opened = open(t, anna, { here });
+    const { counted, looks, profile, rows, window } = opened;
+    await after(opened);
+    assert.equal(rows.at(-1)?.unread, null);
+    counted(3);
+    assert.equal(rows.at(-1)?.unread, 3);
+    counted(2);
+    assert.equal(rows.at(-1)?.unread, 2);
+
+    // Nobody has opened the menu so far.
+    assert.deepEqual(looks, []);
+    window.emit('focus');
+    profile.open(PLACE);
+    assert.deepEqual(looks, ['focus', 'click']);
+
+    // It belongs to Anna alone, and to nobody while the sign-in changes.
+    profile.unsure();
+    assert.equal(rows.at(-1)?.unread, null);
+    profile.belongsTo({ person: 'ben', session: 'ben' });
+    assert.equal(rows.at(-1)?.unread, null);
+    profile.belongsTo(null);
+    counted(9);
+    assert.equal(rows.at(-1), null);
   }
   assert.deepEqual([null, 0, 1, 99, 100].map(unreadText), [
     ...['', '', '1', '99', '99+'],
@@ -529,17 +550,18 @@ test('a name is one line of text, whatever it holds', async (t) => {
   assert.doesNotMatch(preload, /innerHTML|outerHTML|insertAdjacent|\.write\(/);
 });
 
-test('the menu stands over the row and says who it is', async (t) => {
+test('the menu stands beside the sidebar and says who it is', async (t) => {
   const opened = open(t);
   await after(opened);
+  opened.counted(2);
   await opened.click();
   assert.deepEqual(opened.shown(), {
-    // The row lies at 700 in the bar, which begins at 20. The gap is 8.
-    ...{ left: 12, bottom: 860 - 720 + 8 },
+    // The bar ends at 4 + 240, and the gap is 8. The row lies at 700 in it,
+    // begins at 20 and is 38 high, and the window is 860 high.
+    ...{ left: 252, bottom: 860 - 720 - 38 },
     ...{ name: 'Anna Lê', email: 'anna@example.com', initials: 'AL' },
     ...{ unread: '2', unreadLabel: '2 unread' },
-    ...{ picture: '', library: 'Anna', isHere: false },
-    checked: ['sidebar-open', 'theme-system'],
+    ...{ picture: '', hasNews: false },
   });
   const { preferences } = opened.contents();
   assert.equal(preferences.partition, 'app-profile');
@@ -565,7 +587,7 @@ test('another language shows on the row at once, and in the next menu', async (t
   assert.equal(opened.contents().destroyed, true);
   assert.equal(opened.rows.at(-1)?.name, 'Tài khoản của bạn');
   await opened.click();
-  assert.match(decodeURIComponent(opened.contents().url), /vi">.*Đăng xuất/s);
+  assert.match(decodeURIComponent(opened.contents().url), /vi">.*Có gì mới/s);
 });
 
 test('the menu covers the window, wherever that stands on the screen', async (t) => {
@@ -584,9 +606,8 @@ test('each entry opens its own page, and nothing else', async (t) => {
   const { notifications, plan, publicProfile, accounts, signOut } =
     PROFILE_PAGES;
   const words = {
-    ...{ notifications, plan, publicProfile, accounts, signOut },
+    ...{ notifications, plan, profile: publicProfile, accounts, signOut },
     ...{ news: 'news', settings: 'settings' },
-    ...{ 'sidebar-open': 'open', 'sidebar-folded': 'folded' },
   };
   for (const word of Object.keys(words)) {
     await opened.click();
@@ -611,53 +632,33 @@ test('each entry opens its own page, and nothing else', async (t) => {
   );
 });
 
-test('Notifications opens in the app where it has pages of its own', async (t) => {
+test('Profile and Notifications open in the app where it has pages of its own', async (t) => {
   const opened = open(t, anna, { hasPages: true });
   await after(opened);
-  await opened.click();
-  opened.say('notifications');
-  assert.deepEqual(opened.opened, ['notifications']);
-  assert.equal(opened.stage.children.length, 0);
-});
-
-test('a theme shows at once, and the menu stays open for another', async (t) => {
-  const opened = open(t);
-  await after(opened);
-  await opened.click();
-  const checked = () => (opened.shown() as { checked: string[] }).checked;
-  for (const mode of ['dark', 'light', 'system']) {
-    opened.say(`theme-${mode}`);
-    assert.equal(opened.opened.at(-1), mode);
-    assert.deepEqual(checked(), ['sidebar-open', `theme-${mode}`]);
-    assert.equal(opened.stage.children.length, 1);
-  }
-  // Nothing was asked and nothing opened besides.
-  assert.deepEqual(opened.opened, ['dark', 'light', 'system']);
-  assert.equal(opened.focused(), 0);
-});
-
-test('the list of the libraries opens where its entry was', async (t) => {
-  const opened = open(t);
-  Object.assign(opened.now, { library: 'Lumen', isHere: true, isFolded: true });
-  await after(opened);
-  for (const [top, y] of [
-    [412.4, 412],
-    [-9, 0],
-    [1e9, 860],
-    ...[Number.NaN, '412', null, undefined, {}].map((one) => [one, 0] as const),
+  for (const [word, page] of [
+    ['profile', 'account'],
+    ['notifications', 'notifications'],
   ] as const) {
     await opened.click();
-    const { library, isHere, checked } = opened.shown() as Record<
-      string,
-      unknown
-    >;
-    assert.deepEqual([library, isHere], ['Lumen', true]);
-    assert.deepEqual(checked, ['sidebar-folded', 'theme-system']);
-    opened.say('workspace', undefined, top);
-    // The menu is gone first: only one is open.
+    opened.say(word);
+    assert.equal(opened.opened.at(-1), page);
     assert.equal(opened.stage.children.length, 0);
-    assert.equal(opened.opened.at(-1), JSON.stringify({ x: 12, y }));
   }
+  assert.equal(opened.opened.length, 2);
+});
+
+test('the mark of the news follows what was seen when the menu opens', async (t) => {
+  const opened = open(t);
+  await after(opened);
+  const hasNews = () => (opened.shown() as { hasNews: boolean }).hasNews;
+  opened.now.hasNews = true;
+  await opened.click();
+  assert.equal(hasNews(), true);
+  opened.say('news');
+  assert.deepEqual(opened.opened, ['news']);
+  opened.now.hasNews = false;
+  await opened.click();
+  assert.equal(hasNews(), false);
 });
 
 test('unknown words are refused', async (t) => {
@@ -665,7 +666,8 @@ test('unknown words are refused', async (t) => {
   await after(opened);
   await opened.click();
   for (const word of [
-    ...['', 'user', 'security', 'theme-', 'theme-matcha', 'sidebar-'],
+    ...['', 'user', 'security', 'workspace', 'publicProfile'],
+    ...['theme-dark', 'sidebar-open', 'sidebar-folded'],
     ...['https://evil.example', {}, null, 'toString'],
   ])
     opened.say(word);

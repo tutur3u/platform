@@ -70,19 +70,19 @@ for (const person of [null, 'anna'])
 
 test('another screen chosen meanwhile opens without the hit', async (t) => {
   const { app, call, ids, press, state } = await withEntries(t, null);
-  app.apps.showHere('tasks', ids.task);
-  press('calendar');
+  app.apps.showHere('calendar', ids.event);
+  press('platform');
   await tick();
   const now = await state();
-  assert.equal(now.screen, 'calendar');
+  assert.equal(now.screen, 'home');
   assert.equal('hit' in now, false);
   // The same with a click in the page.
-  app.apps.showHere('tasks', ids.task);
-  await call('show', { screen: 'calendar' });
+  app.apps.showHere('calendar', ids.event);
+  await call('show', { screen: 'home' });
   assert.equal('hit' in (await state()), false);
   // An ID that nobody has opens the app alone.
-  app.apps.showHere('tasks', NOBODY);
+  app.apps.showHere('calendar', NOBODY);
   await tick();
-  assert.equal((await state()).screen, 'tasks');
+  assert.equal((await state()).screen, 'calendar');
   assert.equal('hit' in (await state()), false);
 });

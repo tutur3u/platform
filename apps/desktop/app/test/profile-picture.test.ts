@@ -13,6 +13,7 @@ registerHooks({
 const { session } = await import('./fake-electron.ts');
 const { lookAt, pictureAddress, readPicture } =
   await import('../src/main/profile/picture.ts');
+import type { MayAsk } from '../src/main/profile/account.ts';
 const { Account } = await import('../src/main/profile/account.ts');
 
 const FOLDER =
@@ -148,7 +149,7 @@ test('anything but a usual picture leaves the first letters', async (t) => {
 });
 
 /** Somebody with a picture, whose bytes come when the test says so. */
-function follow(t: test.TestContext, mayAsk = true) {
+function follow(t: test.TestContext, mayAsk: MayAsk = 'always') {
   const asked: string[] = [];
   const waiting: ((picture: string | null) => void)[] = [];
   const stops: AbortSignal[] = [];
@@ -160,7 +161,6 @@ function follow(t: test.TestContext, mayAsk = true) {
     read: async () => ({
       person,
       about: { id: person, display_name: person, avatar_url: address },
-      count: 1,
     }),
     picture: (at, stop) => {
       asked.push(at);
@@ -263,7 +263,7 @@ test('the picture is gone with the person, and comes again by itself', async (t)
 });
 
 test('with this Mac chosen, the picture comes only with the open menu', async (t) => {
-  const now = follow(t, false);
+  const now = follow(t, 'nothing');
   now.setPerson('anna');
   await now.look();
   assert.equal(now.asked.length, 0);

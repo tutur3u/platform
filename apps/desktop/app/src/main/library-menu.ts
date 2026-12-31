@@ -2,7 +2,9 @@ import {
   type BaseWindow,
   Menu,
   type MenuItemConstructorOptions,
+  type NativeImage,
 } from 'electron';
+import { LOGO, macIcon, menuIcon } from './libraries/icons.ts';
 import type { Library } from './libraries/list.ts';
 import { isLocked, whileOpen } from './lock/state.ts';
 import type { Strings } from './strings.ts';
@@ -27,7 +29,13 @@ export function showLibraries(options: {
   /** This Mac is chosen now. */
   isHere: boolean;
   /** Those of the account. Each comes back at the click, or null. */
-  online: { library: Library; isCurrent: boolean; hold(): Library | null }[];
+  online: {
+    library: Library;
+    /** An address that holds its picture. Empty: it has the logo. */
+    picture: string;
+    isCurrent: boolean;
+    hold(): Library | null;
+  }[];
   /** Nothing may leave this Mac now, so Home can't open. */
   isOffline: boolean;
   at: { x: number; y: number };
@@ -40,28 +48,35 @@ export function showLibraries(options: {
   const item = (
     label: string,
     checked: boolean,
-    choice: () => LibraryChoice | null
+    choice: () => LibraryChoice | null,
+    icon: NativeImage
   ): MenuItemConstructorOptions => ({
     // A single one is taken for the mark of a key.
     label: label.replaceAll('&', '&&'),
     // Not "radio": a line between two of them would make them two groups.
     type: 'checkbox',
     checked,
+    icon,
     click: () => {
       const chosen = isLocked() ? null : choice();
       if (chosen) choose(chosen);
     },
   });
   const heading = (label: string) => ({ label, enabled: false });
-  const here = item(text.mac, isHere, () => 'mac');
+  const here = item(text.mac, isHere, () => 'mac', macIcon());
   const account = signedIn ? text.online : text.signIn;
   const items: MenuItemConstructorOptions[] =
     online.length === 0
-      ? [item(account, !isHere, () => 'online'), here]
+      ? [item(account, !isHere, () => 'online', menuIcon(LOGO)), here]
       : [
           heading(text.inAccount),
-          ...online.map(({ library, isCurrent, hold }) =>
-            item(library.name, isCurrent && !isHere, hold)
+          ...online.map(({ library, picture, isCurrent, hold }) =>
+            item(
+              library.name,
+              isCurrent && !isHere,
+              hold,
+              menuIcon(picture || LOGO)
+            )
           ),
           {
             label: text.joinLibrary,

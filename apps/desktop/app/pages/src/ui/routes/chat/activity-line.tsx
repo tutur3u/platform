@@ -1,9 +1,11 @@
 import { Disclosure, DisclosureTitle } from '../../components/disclosure';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import {
   type Stage,
   stageName,
+  stepsOf,
+  usedFor,
 } from '../../../../../src/shared/lumen-activity';
 import { useI18n } from '../../i18n';
 import { call, onChange } from '../../this-mac';
@@ -11,10 +13,13 @@ import { call, onChange } from '../../this-mac';
 const labels = {
   thinking: 'step.thinking',
   search: 'step.searched',
-  history: 'search.history',
+  history: 'chat.app.step.history',
   context: 'step.readNext',
   links: 'search.linked',
   recall: 'memory.saved',
+  profile: 'chat.app.step.profile',
+  memories: 'chat.app.used.memories',
+  chats: 'chat.app.used.chats',
   outline: 'step.planned',
   answer: 'step.wrote',
   citations: 'chat.app.sources',
@@ -28,23 +33,21 @@ const tools = {
   history: 'search.history',
 } as const;
 
+function Took({ ms }: { ms?: number }) {
+  const { language } = useI18n();
+  return ms === undefined ? null : (
+    <span className="ml-2 tabular-nums">{ms.toLocaleString(language)} ms</span>
+  );
+}
+
 function Step({ stage }: { stage: Stage }) {
   const { t, language } = useI18n();
   if (typeof stage === 'string') return t(labels[stage]);
-  const duration = stage.durationMs ?? stage.elapsedMs;
   return (
     <>
       {t(stage.tool ? tools[stage.tool] : labels[stage.kind])}
       {stage.count !== undefined &&
         ` · ${stage.count.toLocaleString(language)}`}
-      {duration !== undefined && (
-        <span className="ml-2 tabular-nums">
-          {stage.durationMs === undefined &&
-            stage.elapsedMs !== undefined &&
-            '+'}
-          {duration.toLocaleString(language)} ms
-        </span>
-      )}
     </>
   );
 }
@@ -63,36 +66,51 @@ export function useExpandedActivity() {
   return data === true;
 }
 
+/**
+ * One quiet line above the bubble, for what an answer used. How long each step
+ * took is only inside. Without anything used there is none, unless the person
+ * wants to see all steps.
+ */
 export function ActivityLine({
   stages,
   expanded = false,
+  children,
 }: {
   stages: Stage[];
   expanded?: boolean;
+  /** What else belongs to how this was answered. */
+  children?: ReactNode;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(expanded);
   useEffect(() => setOpen(expanded), [expanded]);
+  const used = usedFor(stages);
+  if (!used && !(expanded && stages.length)) return null;
+  const { steps, total } = stepsOf(stages);
   return (
     <Disclosure
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
-      className="mb-2 text-muted-foreground text-sm"
+      className="chat-steps"
     >
       <DisclosureTitle className="cursor-pointer">
-        {t(stages.length === 1 ? 'activity.step' : 'activity.steps', {
-          n: stages.length,
-        })}
-        {' · '}
-        {t(labels[stageName(stages[stages.length - 1]!)])}
+        {t(`chat.app.used.${used ?? 'none'}`)}
       </DisclosureTitle>
       <ol className="mt-2 list-decimal space-y-1 pl-5">
-        {stages.map((stage, index) => (
+        {steps.map(({ stage, ms }, index) => (
           <li key={`${index}-${stageName(stage)}`}>
             <Step stage={stage} />
+            <Took ms={ms} />
           </li>
         ))}
+        {total !== undefined && (
+          <li data-total="">
+            {t('chat.app.step.total')}
+            <Took ms={total} />
+          </li>
+        )}
       </ol>
+      {children}
     </Disclosure>
   );
 }

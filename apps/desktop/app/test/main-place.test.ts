@@ -1,19 +1,23 @@
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { SESSION_PARTITION } from '../src/main/config.ts';
 import type { AppFacts } from '../src/shared/settings.ts';
-import { seen, signIn } from './fake-electron.ts';
+import { type FakeContents, seen, signIn } from './fake-electron.ts';
 import { startWithPages } from './news-help.ts';
 
-test('Settings hears which place the sidebar shows, with an account too', async (t) => {
+// The planner of this start holds a task, and nobody has ever chosen a place.
+test('with an account too, the app opens where the entries are, and Settings hears it', async (t) => {
+  let folder = '';
   // Only Electron has this.
   Object.assign(process, { getSystemVersion: () => '26.0' });
   await signIn('anna');
-  await startWithPages(t, (folder) =>
-    writeFileSync(join(folder, 'started'), '')
-  );
+  await startWithPages(t, (at) => {
+    folder = at;
+    writeFileSync(join(folder, 'started'), '');
+  });
   await sleep(200);
   const bar = seen.contents.find(
     ({ preferences }) => preferences.partition === 'app-bar'
@@ -41,7 +45,16 @@ test('Settings hears which place the sidebar shows, with an account too', async 
     seen.menu.choose(library);
     await sleep(50);
   };
+  const saved = () => readFileSync(join(folder, 'place.json'), 'utf8');
+  assert.deepEqual(await facts(), [true, true]);
+  assert.equal(saved(), '{"place":"mac"}');
+  // Nothing of the website has been loaded for it.
+  const isWeb = ({ preferences }: FakeContents) =>
+    preferences.partition === SESSION_PARTITION;
+  assert.equal(seen.contents.filter(isWeb).length, 0);
+  await choose('Online');
   assert.deepEqual(await facts(), [true, false]);
+  assert.equal(saved(), '{"place":"account"}');
   await choose('Only on this Mac');
   assert.deepEqual(await facts(), [true, true]);
 });

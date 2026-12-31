@@ -1,16 +1,14 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 
-/** The traffic lights, toggle and resize edge need at least 120 physical pixels. */
-const FOLDED = 80;
+/** The title strip reserves the Mac window controls independently of text size. */
+const FOLDED = 72;
 const OPEN = 256;
 /** Below this width, an open sidebar would push a page into its small layout. */
 const NARROW = OPEN + 768;
 
 /** How wide the sidebar is. It grows with the text size, in percent. */
 export const barWidth = (isFolded: boolean, textSize = 100): number =>
-  isFolded
-    ? Math.max(120, Math.round((FOLDED * textSize) / 100))
-    : Math.round((OPEN * textSize) / 100);
+  isFolded ? FOLDED : Math.round((OPEN * textSize) / 100);
 
 type Size = 'wide' | 'narrow';
 type Choice = Record<Size, boolean | 'hover'>;

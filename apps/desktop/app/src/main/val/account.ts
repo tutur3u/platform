@@ -45,7 +45,6 @@ export function accountServices(
     keys &&
     startVal(join(app.getPath('userData'), 'val.json'), changed, keys, {
       localPath: join(app.getPath('userData'), 'val-signed-out.json'),
-      isKeyless: baseOptions?.isKeyless,
       onRetry: () => retrySignIn?.(),
     });
   let expiry = Number.NaN;
@@ -84,18 +83,21 @@ export function accountServices(
   });
   follow(kept.person());
   const library = createEngineHost({ service, account: kept });
-  if (!keys || !val) return { val: [], kept, library };
+  if (!keys || !val) return { val: [], kept, library, chat: { kept } };
   const actions = valActions(val, changed, {
     confirm: confirmVal(window),
     permitted: () => keys.permitted(),
     generation: () => keys.generation(),
     readKeyStatus: (session, signal) => keys.readKeyStatus(session, signal),
     enroll: enrollment(window, keys),
+    keptModels: (session) => keys.keptModels?.(session) ?? null,
+    keepModels: (session, ids) => keys.keepModels?.(session, ids),
     verify: keys.verify,
     exchange: keys.exchange,
   });
   return {
     val: [val.table, actions],
+    chat: { kept, val: actions.chat },
     kept,
     library,
   };

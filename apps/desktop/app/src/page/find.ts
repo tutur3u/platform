@@ -157,7 +157,8 @@ export class Find {
 
   #row(one: Found, lists: ListRow[]): HTMLElement {
     const { t } = this.#page;
-    const { id, name, line, completed } = one;
+    const { id, name, line, partOf, completed } = one;
+    const more = [partOf && t.partOf(partOf), line].filter(Boolean).join(' · ');
     // What another app keeps has no word of its own on these screens.
     const kind = one.kind in KIND_ICONS ? (one.kind as Kind) : 'note';
     const isDone = completed !== null;
@@ -175,7 +176,7 @@ export class Find {
           'span',
           { class: 'what' },
           h('b', null, name || t.noTitle),
-          line !== '' && h('small', null, line)
+          more !== '' && h('small', null, more)
         ),
         list && h('span', { class: 'list' }, list.name),
         isDone && h('span', null, t.done),

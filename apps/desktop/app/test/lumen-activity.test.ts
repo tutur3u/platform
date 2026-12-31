@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { chatDisplay } from '../src/main/chat/display.ts';
+import { SettingsKept } from '../src/main/settings/kept.ts';
 import { activityOf } from '../src/shared/lumen-activity.ts';
 
 test('the timeline contains only known names and is bounded', () => {
@@ -18,14 +22,18 @@ test('the timeline contains only known names and is bounded', () => {
   assert.equal(activityOf({ steps: Array(80).fill(steps[0]) }).length, 32);
 });
 
-test('activity starts closed, accepts only a boolean and resets on account change', async () => {
-  const display = chatDisplay(() => {});
+test('activity starts closed, accepts only a boolean and stays after a restart', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'chat-display-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const start = () =>
+    chatDisplay(new SettingsKept(join(folder, 'settings-kept.json')), () => {});
+  let display = start();
   const run = (name: string, data = {}, current = true) =>
-    display.table.run(name, data, () => current, {
+    display.run(name, data, () => current, {
       project: null,
       isCurrent: () => current,
     });
-  assert.deepEqual(display.table.afterClick, ['settings.expandActivity']);
+  assert.deepEqual(display.afterClick, ['settings.expandActivity']);
   assert.deepEqual(await run('chat.display'), { ok: true, value: false });
   for (const data of [{ expanded: 'yes' }, { expanded: true, extra: true }])
     assert.equal((await run('settings.expandActivity', data)).ok, false);
@@ -35,7 +43,10 @@ test('activity starts closed, accepts only a boolean and resets on account chang
   );
   await run('settings.expandActivity', { expanded: true });
   assert.deepEqual(await run('chat.display'), { ok: true, value: true });
-  display.reset();
+  display = start();
+  assert.deepEqual(await run('chat.display'), { ok: true, value: true });
+  await run('settings.expandActivity', { expanded: false });
+  display = start();
   assert.deepEqual(await run('settings.chatDisplay'), {
     ok: true,
     value: false,

@@ -12,6 +12,7 @@ import { rowsOf, type Shown, whenIn } from './rows';
 type Words = Pick<ReturnType<typeof useI18n>, 't' | 'language'>;
 
 export interface InSide {
+  readOnly?: boolean;
   all?: Row[];
   /** What was found. Without it, all notes are shown by day. */
   found?: Pick<Row, 'id' | 'name' | 'line'>[];
@@ -55,7 +56,7 @@ export function sideOf(
     text: plain(row.name) || t('ownNotes.untitled'),
     line: row.line || undefined,
     end: endOf(row),
-    menu: row.archived ? 'archived' : 'note',
+    menu: notes.readOnly ? undefined : row.archived ? 'archived' : 'note',
   });
 
   const groups: SideGroup[] = [];
@@ -99,7 +100,7 @@ export function sideOf(
   return {
     app: 'notes',
     name: t('ownNotes.title'),
-    create: { id: 'new', text: t('ownNotes.new') },
+    create: notes.readOnly ? undefined : { id: 'new', text: t('ownNotes.new') },
     search: {
       label: t('ownNotes.search'),
       answers: notes.answers,
@@ -110,16 +111,16 @@ export function sideOf(
       ? {
           text: fault,
           isFault: true,
-          action: { id: 'again', text: t('app.retry') },
+          action: notes.readOnly ? undefined : { id: 'again', text: t('app.retry') },
         }
       : isEmpty
-        ? { text: t(found ? 'ownNotes.noMatch' : 'ownNotes.empty') }
+        ? { text: t(found ? 'ownNotes.noMatch' : notes.readOnly ? 'ownNotes.emptyInbox' : 'ownNotes.empty') }
         : undefined,
     groups,
     hint: notes.hint,
     selected: notes.selected,
     heard: notes.heard || undefined,
-    menus: {
+    menus: notes.readOnly ? undefined : {
       note: [{ id: 'archive', text: t('ownNotes.putAway') }, remove],
       archived: [{ id: 'restore', text: t('ownNotes.restore') }, remove],
     },
