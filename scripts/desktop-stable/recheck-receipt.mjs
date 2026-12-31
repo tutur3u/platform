@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { verifyFindings } from '../desktop-idle/visibility.mjs';
+import { ANSWER_FINDING, verifyFindings } from '../desktop-idle/visibility.mjs';
 import { receiptFrom } from './receipt.mjs';
 import { assertRechecksPassed, decide } from './recheck.mjs';
 
@@ -8,6 +8,9 @@ import { assertRechecksPassed, decide } from './recheck.mjs';
 // belong to this run, whose six individual jobs the finish gate also reads.
 export function repeatReceipt(env, { value, results }) {
   assertRechecksPassed(env.JOB_RESULTS);
+  // Only the finish gate has checked all six trials of this run.
+  const answer = JSON.parse(env.ANSWER_FINDINGS);
+  answer.push(ANSWER_FINDING);
   const { upgrade, idle } = JSON.parse(env.JOB_RESULTS);
   const { signing, earlier } = value;
   const { release, successor } = signing.files;
@@ -38,7 +41,7 @@ export function repeatReceipt(env, { value, results }) {
     },
     idle_findings: verifyFindings({
       draft: JSON.parse(env.DRAFT_FINDINGS),
-      answer: JSON.parse(env.ANSWER_FINDINGS),
+      answer,
       clean: JSON.parse(env.CLEAN_FINDINGS),
     }),
   };

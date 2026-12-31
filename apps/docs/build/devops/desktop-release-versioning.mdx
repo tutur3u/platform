@@ -194,6 +194,12 @@ built copy.
   clean session must restart into the successor. Use the same checkout to
   start and stop the feed. The receipt requires these trials and the upgrade
   and rollback checks to pass.
+- After the idle wait, select **On next quit** before releasing the answer.
+  The completion entry must identify the same chat, run, provider and model
+  with an empty question. Read the stored chat in the same poll and require
+  exactly one turn with the original question and the full answer. Opening
+  the chat can dismiss its completion entry. The upgrade trials check opening
+  a saved chat separately. The final answer finding records that distinction.
 - An unreleased app leaves a job only encrypted. `check.agepub` is the public
   half of the key in `desktop-stable-check`. No other channel shares it. People
   signed in to GitHub can download the encrypted files while GitHub retains them.
