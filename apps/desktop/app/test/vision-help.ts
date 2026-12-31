@@ -1,5 +1,7 @@
 import type { TestContext } from 'node:test';
 import { join } from 'node:path';
+import { Places } from '../src/main/this-mac/places.ts';
+import { VISION } from '../src/main/vision/layout.ts';
 import { Vision, type VisionOptions } from '../src/main/vision/vision.ts';
 import {
   type Board,
@@ -79,7 +81,7 @@ export function boards(
   const warnings: unknown[] = [];
   const start = (more: Partial<VisionOptions> = {}) => {
     const vision = new Vision({
-      root,
+      places: new Places(root, VISION),
       keychain: chain.keychain,
       now: () => clock.now,
       refused: async () => null,

@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   BadBoard,
   type Board,
+  type GoalItem,
   MOST,
   photosOf,
   readBoard,
@@ -20,7 +21,7 @@ test('a board comes back as it was written', () => {
   const board: Board = {
     ...boardOf(
       picture(1, uuid(90)),
-      goal(2, { links: [{ kind: 'habit', id: 'water', name: 'Water' }] })
+      goal(2, { links: [{ kind: 'habit', id: 'water', name: '' }] })
     ),
     gone: [{ id: uuid(3), v: 4 }],
   };
@@ -32,6 +33,15 @@ test('a board comes back as it was written', () => {
   assert.equal(writeBoard({ ...board, items: turned }), writeBoard(board));
   assert.deepEqual(photosOf(board), [uuid(90)]);
   assert.equal(wordsOf(board), 'A made-up hill\nGoal 2');
+});
+
+test('the name of a linked task or habit never stays on a board', () => {
+  const links = [{ kind: 'habit', id: 'custom-1', name: 'My secret habit' }];
+  const board = read(boardOf(goal(1, { links })));
+  assert.deepEqual((board.items[0] as GoalItem).links, [
+    { kind: 'habit', id: 'custom-1', name: '' },
+  ]);
+  assert.ok(!writeBoard(board).includes('secret'));
 });
 
 test('a board of a later app is left alone, and not taken for a broken one', () => {

@@ -113,10 +113,7 @@ const side = new SideLists();
 let appWindow: AppWindow | null = null;
 /** The planner stays open while the app runs, with a window or without. */
 let planner: { thisMac: ThisMac; notes: Notes } | null = null;
-/**
- * Lumen's engine, for the app's own pages. No window shows a page of Lumen.
- * Null in an app without it. It outlives a window, never the app.
- */
+/** Lumen's engine, or null without it. It outlives a window, never the app. */
 let lumen: LumenService | null | undefined;
 /** The app's own pages. They close with the window and open again. */
 let pages: OwnPages | null | undefined;

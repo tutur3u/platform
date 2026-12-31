@@ -63,7 +63,11 @@ export type TextItem = Common & {
   size: Size;
   colour: Colour;
 };
-/** The ID is what counts. The name is only shown if nothing has the ID. */
+/**
+ * Only the kind and the ID. The board belongs to this Mac, but a habit belongs to
+ * an account, so its name must not stay here. Format 1 has a place for a name, and
+ * that is always empty.
+ */
 export type Link = {
   kind: (typeof LINK_KINDS)[number];
   id: string;
@@ -161,15 +165,18 @@ const OWN = {
   goal: ['title', 'note', 'due', 'progress', 'colour', 'links'],
 } as const;
 
+/** A habit of the app itself has a word instead of a number, such as "water". */
+export const isLinkId = (value: unknown): value is string =>
+  typeof value === 'string' && /^[\w-]{1,64}$/.test(value);
+
 function readLink(value: unknown): Link {
   const given = fields(value, ['kind', 'id', 'name']);
-  // A habit of the app itself has a word instead of a number, such as "water".
-  if (typeof given.id !== 'string' || !/^[\w-]{1,64}$/.test(given.id))
-    return broken('link');
+  if (!isLinkId(given.id)) return broken('link');
+  words(given.name, MOST.name, 'link');
   return {
     kind: oneOf(given.kind, LINK_KINDS),
     id: given.id,
-    name: words(given.name, MOST.name, 'link'),
+    name: '',
   };
 }
 

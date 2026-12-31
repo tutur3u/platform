@@ -259,7 +259,7 @@ export class VisionStore {
   /** One change, and with it what has waited long enough goes. */
   #write<T>(change: (at: number) => T): T {
     const now = this.#options.now();
-    this.#dailyCopy(localDate(now));
+    const copied = this.#dailyCopy(localDate(now));
     return this.db
       .transaction(() => {
         const at = now.getTime();
@@ -268,7 +268,8 @@ export class VisionStore {
           .run(localDate(now));
         // First, so a board that is brought back on its last day is not gone.
         const done = change(at);
-        this.#expire();
+        // Never without a copy from today: this deletes for good.
+        if (copied) this.#expire();
         this.#sweep();
         this.#checkRoom();
         return done;
@@ -313,21 +314,24 @@ export class VisionStore {
 
   /**
    * The boards as they were before the first change of a day. A copy that fails
-   * stops nobody from working; the next change tries again.
+   * stops nobody from working; the next change tries again. True if today's copy
+   * exists.
    */
-  #dailyCopy(today: string): void {
-    if (meta(this.db, 'copied_on') === today) return;
+  #dailyCopy(today: string): boolean {
+    if (meta(this.db, 'copied_on') === today) return true;
     const count = Number(meta(this.db, 'daily_copies')) || 0;
     try {
       const kind = (count + 1) % WEEK === 0 ? 'weekly' : 'daily';
-      if (!this.#options.copy(kind)) return;
+      if (!this.#options.copy(kind)) return false;
       this.db.transaction(() => {
         setMeta(this.db, 'copied_on', today);
         setMeta(this.db, 'daily_copies', count + 1);
       })();
+      return true;
     } catch (error) {
       if (error instanceof StorageRefused) throw error;
       this.#options.copyFailed(error);
+      return false;
     }
   }
 }

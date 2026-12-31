@@ -8,13 +8,12 @@ import type { Refusal } from '../this-mac/gate.ts';
 import { guardedStore } from '../this-mac/guarded-store.ts';
 import type { Keychain } from '../this-mac/keys.ts';
 import type { Earlier, Place } from '../this-mac/place.ts';
-import { Places } from '../this-mac/places.ts';
-import { VISION } from './layout.ts';
+import type { Places } from '../this-mac/places.ts';
 import { VisionStore } from './store.ts';
 
 export type VisionOptions = {
   /** The folder of the boards. Nothing else is in it. */
-  root: string;
+  places: Places;
   keychain: Keychain;
   now(): Date;
   /** Null if this run of the app may open what is kept here. */
@@ -64,7 +63,7 @@ export class Vision {
 
   constructor(options: VisionOptions) {
     this.#options = options;
-    this.#places = new Places(options.root, VISION);
+    this.#places = options.places;
   }
 
   /** After trouble, the next question looks again. */

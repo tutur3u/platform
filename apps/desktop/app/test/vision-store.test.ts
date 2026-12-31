@@ -4,6 +4,7 @@ import {
   existsSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -172,6 +173,32 @@ test('after 30 more days of use a deleted board goes by itself', async (t) => {
   assert.equal(store.read(B), null);
   // Its photo needs no restart to go.
   assert.deepEqual(photosIn(store), []);
+});
+
+test('without a copy from today no deleted board goes for good', async (t) => {
+  const { root, store, nextDay, warnings } = await withBoard(t);
+  store.add(B, { title: 'Trips', content: textOf() });
+  store.remove(B);
+  const nextChange = () =>
+    store.change(A, { title: 'Again' }, store.read(A)?.changed_at ?? 0);
+  for (let day = 0; day < 29; day++) {
+    nextDay();
+    nextChange();
+  }
+  const folder = join(placeIn(root), 'copies');
+  const away = join(placeIn(root), 'elsewhere');
+  renameSync(folder, away);
+  writeFileSync(folder, 'in the way');
+  nextDay();
+  nextChange();
+  assert.equal(warnings.length, 1);
+  assert.ok(store.read(B)?.deleted_at);
+  // The next change tries again, and then it goes.
+  rmSync(folder);
+  renameSync(away, folder);
+  nextChange();
+  assert.equal(store.read(B), null);
+  assert.equal(warnings.length, 1);
 });
 
 test('a photo is kept once, stays for every undo, and then goes', async (t) => {

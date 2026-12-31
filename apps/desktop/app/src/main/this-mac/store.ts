@@ -466,7 +466,7 @@ export class Store {
   #begin(): { now: Date; copied: boolean } {
     const now = this.#options.now();
     const copied = this.#dailyCopy(localDate(now));
-    this.#countDay();
+    this.#countDay(now);
     return { now, copied };
   }
 
@@ -673,10 +673,10 @@ export class Store {
   }
 
   /** Each date counts once, however the clock jumps. */
-  #countDay(): void {
+  #countDay(now = this.#options.now()): void {
     this.db
       .prepare('INSERT INTO days VALUES (?) ON CONFLICT DO NOTHING')
-      .run(localDate(this.#options.now()));
+      .run(localDate(now));
   }
 
   /** True if today's copy exists. Only the date of the last one counts. */

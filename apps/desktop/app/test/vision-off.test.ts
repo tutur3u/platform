@@ -8,6 +8,7 @@ import {
   AppsRefused,
   type AppsWindow,
   createAppsCalls,
+  openAppIn,
 } from '../src/main/apps/calls.ts';
 import { PinFile } from '../src/main/apps/pin-file.ts';
 import { localDestination } from '../src/main/deep-link.ts';
@@ -79,7 +80,8 @@ test('switched off, a page can neither open nor pin it', () => {
       isHere: () => !signedIn,
       appInFront: () => null,
       hasOwn: () => true,
-      own: () => ['notes'],
+      // Even if its page were there. Habits shows that a page here opens.
+      own: () => ['habits', 'vision'],
       kept: () => ['notes'],
       isOffline: () => false,
       workspace: () => 'w1',
@@ -93,13 +95,20 @@ test('switched off, a page can neither open nor pin it', () => {
     const pins = new PinFile('/no/such/folder/bar.json');
     const call = createAppsCalls(window, pins);
     const vision = { app: 'vision' };
-    assert.throws(() => call('open', vision), AppsRefused);
     assert.throws(() => call('openHere', vision), AppsRefused);
     assert.throws(() => call('signIn', vision), AppsRefused);
     assert.throws(() => call('pin', { ...vision, on: true }), AppsRefused);
     assert.throws(() => call('move', { ...vision, place: 0 }), AppsRefused);
+    assert.deepEqual(call('state', {})?.own, ['habits']);
+    assert.deepEqual(did, []);
+    call('openHere', { app: 'habits' });
+    assert.deepEqual(did.splice(0), ['here habits']);
+    // As in a real build, where its page is not in the list.
+    const without = { ...window, own: () => ['habits'] as const };
+    assert.throws(() => openAppIn(without, 'vision'), AppsRefused);
+    openAppIn(without, 'habits');
+    assert.deepEqual(did.splice(0), ['here habits']);
   }
-  assert.deepEqual(did, []);
 });
 
 test('switched off, the app answers none of its calls and makes no file', async (t) => {
