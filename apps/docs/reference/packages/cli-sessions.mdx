@@ -55,6 +55,29 @@ An interactive session can revoke any session of its account. A remote session
 can revoke only itself. Revoking a remote session leaves its minter and every
 other session working.
 
+## Sign out
+
+```bash
+ttr logout
+ttr logout --json
+```
+
+`ttr logout` revokes this machine's own session on the server, then clears the
+saved session and the selected context. Other sessions of the account keep
+working.
+
+When the server cannot be reached within 10 seconds or does not confirm, the
+saved session is still cleared. The command then exits with `5`, says that the
+session can still be valid, and names its expiry time and session ID when they
+are known. To end it, run `ttr login` or use another signed-in machine, then
+`ttr sessions revoke <session-id>`. A session without an ID may not be in
+`ttr sessions list`; it ends at its expiry time. Stopping the command while it
+waits leaves the saved session in place.
+
+With `--json`, `serverSession` is `ended`, `expired`, `unconfirmed`, or `none`
+when no session was saved. Access issued before the logout can work until
+`accessExpiresAt`; see the Revocation rule below.
+
 ## Security rules
 
 | Rule | Behavior |
@@ -118,3 +141,5 @@ routine refuses a request whose JWT role is not `service_role`.
   `ttr login --token -` reads stdin only.
 - `packages/sdk/src/cli/sessions-command.test.ts`: `ttr sessions list` and
   `ttr sessions revoke`.
+- `packages/sdk/src/cli/logout-command.test.ts`: `ttr logout` ends the session
+  before it clears the saved one, and clears it on every failure path.
