@@ -3,7 +3,7 @@
 // the one of publishing both decide with this. Nothing here asks GitHub itself.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { RECHECK_LIMITS } from './contract.mjs';
+import { OLDER, RECHECK_LIMITS, RELEASE } from './contract.mjs';
 import { fixesNow } from './fixes.mjs';
 
 // SHA-256 of compact JSON [source_sha, signing, fixes]. The two sign jobs
@@ -39,7 +39,7 @@ const MADE = [
 export const RECEIPT = 'Write the receipt';
 const FORGET = 'Delete the private files';
 export const TRIALS = [
-  ...['1.0.0', '1.0.3', '1.1.0'].map(
+  ...[...Object.keys(OLDER), RELEASE.version].map(
     (from) => `From ${from} to the next version`
   ),
   ...['draft', 'answer', 'clean'].map((one) => `Idle update with ${one}`),
@@ -148,7 +148,7 @@ export function assertSigned(run, list, { id, dispatch, ...request }) {
 }
 
 /**
- * One run with all six checks green, so nobody adds up those of two runs. Its
+ * One run with every check green, so nobody adds up those of two runs. Its
  * receipt was there before the deadline.
  */
 export function assertRechecked(

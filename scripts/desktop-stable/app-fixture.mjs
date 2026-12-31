@@ -31,6 +31,6 @@ const available = hasFixture();
 export const appTest = (name, body) =>
   test(
     name,
-    { skip: available ? false : 'Requires the Stable 1.1.0 app tree' },
+    { skip: available ? false : 'Requires the Stable 1.1.1 app tree' },
     body
   );

@@ -49,6 +49,7 @@ type ExistingShareRow = {
 type BoardShareManagerResult =
   | {
       boardId: string;
+      isMember: boolean;
       sbAdmin: TypedSupabaseClient;
       wsId: string;
     }
@@ -135,7 +136,12 @@ async function requireBoardShareManager({
     };
   }
 
-  return { boardId: access.boardId, sbAdmin, wsId: access.wsId } as const;
+  return {
+    boardId: access.boardId,
+    isMember: access.access.mode === 'member',
+    sbAdmin,
+    wsId: access.wsId,
+  } as const;
 }
 
 /**
@@ -189,6 +195,12 @@ function serializeShare(row: ShareRow, memberIds: ReadonlySet<string>) {
   };
 }
 
+function isOwnShare(row: ShareRow, user: { email?: string; id: string }) {
+  if (row.shared_with_user_id) return row.shared_with_user_id === user.id;
+  const email = normalizeTaskBoardShareEmail(user.email);
+  return !!email && row.shared_with_email === email;
+}
+
 export const GET = withSessionAuth<{ wsId: string; boardId: string }>(
   async (_request, { supabase, user }, rawParams) => {
     try {
@@ -222,7 +234,13 @@ export const GET = withSessionAuth<{ wsId: string; boardId: string }>(
       );
 
       return NextResponse.json({
-        shares: rows.map((row) => serializeShare(row, memberIds)),
+        shares: rows.map((row) => {
+          const share = serializeShare(row, memberIds);
+          // A guest sees that others have access, but only their own address.
+          return manager.isMember || isOwnShare(row, user)
+            ? share
+            : { ...share, email: null };
+        }),
       });
     } catch (error) {
       if (error instanceof z.ZodError) {

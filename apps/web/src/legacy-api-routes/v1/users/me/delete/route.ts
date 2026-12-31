@@ -8,6 +8,7 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
+  endsParentAccess,
   getAccountDeletionBlockingWorkspaces,
   refuseAccountDeletionForLastManager,
 } from '@/lib/account-deletion-guard';
@@ -93,10 +94,12 @@ async function getUserWorkspaceSubscriptionInfo(
 export const GET = withSessionAuth(async (_req, { user }) => {
   try {
     const sbAdmin = await createAdminClient();
-    const [categorized, lastManagerWorkspaces] = await Promise.all([
-      getUserWorkspaceSubscriptionInfo(sbAdmin, user.id),
-      getAccountDeletionBlockingWorkspaces(sbAdmin, user.id),
-    ]);
+    const [categorized, lastManagerWorkspaces, parentAccess] =
+      await Promise.all([
+        getUserWorkspaceSubscriptionInfo(sbAdmin, user.id),
+        getAccountDeletionBlockingWorkspaces(sbAdmin, user.id),
+        endsParentAccess(sbAdmin, user.id),
+      ]);
 
     const canDelete =
       categorized.blocking.length === 0 && lastManagerWorkspaces.length === 0;
@@ -110,6 +113,7 @@ export const GET = withSessionAuth(async (_req, { user }) => {
         memberCount: ws.memberCount,
       })),
       lastManagerWorkspaces,
+      endsParentAccess: parentAccess,
       cleanupSummary: {
         workspacesToDelete: categorized.singleMemberFree.length,
         seatsToRevoke: categorized.multiMember.length,

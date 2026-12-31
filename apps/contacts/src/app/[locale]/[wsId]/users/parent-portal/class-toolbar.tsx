@@ -116,7 +116,7 @@ export function ClassToolbar({
   );
 }
 
-function Choice({
+export function Choice({
   any,
   label,
   onChange,

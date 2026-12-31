@@ -131,12 +131,11 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Verify the app and audience before compiling
+      - name: Verify the app and its internal group before compiling
         id: apple
         env:
           EASY_ASC_PRIVATE_KEY: ${{ secrets.EASY_ASC_PRIVATE_KEY }}
           EASY_APPLE_TEAM_ID: ${{ vars.EASY_APPLE_TEAM_ID }}
-          EASY_ASC_GROUP_BINDING: ${{ vars.EASY_ASC_GROUP_BINDING }}
           EASY_ASC_KEY_ID: ${{ vars.EASY_ASC_KEY_ID }}
           EASY_ASC_ISSUER_ID: ${{ vars.EASY_ASC_ISSUER_ID }}
         run: node apps/easy-learning-center-react-native/distribution/asc-internal.mjs --next >> "$GITHUB_OUTPUT"
@@ -326,7 +325,7 @@ jobs:
     outputs:
       tested_sha: ${{ steps.launch.outputs.tested_sha }}
     runs-on: xcode-27
-    timeout-minutes: 40
+    timeout-minutes: 55
     env:
       BUILD_NUMBER: ${{ needs.compile-ios.outputs.number }}
     steps:
@@ -353,7 +352,7 @@ jobs:
           DEVICE_SHA: ${{ needs.compile-ios.outputs.sha256 }}
           SIMULATOR_SHA: ${{ needs.compile-simulator.outputs.sha256 }}
         working-directory: apps/easy-learning-center-react-native
-        timeout-minutes: 33
+        timeout-minutes: 45
         shell: bash
         run: |
           set -o pipefail
@@ -361,8 +360,12 @@ jobs:
           EASY_BUILD_DIR="$RUNNER_TEMP/easy" bash distribution/launch-release.sh production "$BUILD_NUMBER" 2>&1 |
             awk '
               BEGIN { print "EASY launch started"; fflush() }
-              /^EASY launch (shutdown|boot|install|start): [0-9]+s \(exit [0-9]+\)$/ { print; fflush() }
-              /^Initial Xcode launch timed out/ { print "Simulator retry"; fflush() }
+              /^EASY launch (shutdown|boot|install|start|stop|remove|test|picture): [0-9]+s \(exit [0-9]+\)$/ { print; fflush() }
+              /^EASY launch output left open$/ { print; fflush() }
+              /^EASY launch machine: load [0-9.,]+, memory free [0-9]+%, busiest [A-Za-z0-9._-]+ [0-9]+%$/ { print; fflush() }
+              /^(Initial Xcode launch timed out|Xcode test stopped answering)/ { print "Simulator retry"; fflush() }
+              /Test [Cc]ase .*testReleaseLaunch.* started/ { print "Simulator test started"; fflush() }
+              /^ +t = +[0-9.]+s +(Start|Set|Open|Launch|Terminate|Activate|Press|Pressing|Tap|Wait|Waiting|Find|Check|Checking|Tear) / { print "Simulator step", $3, $4; fflush() }
               /Test [Cc]ase .*testReleaseLaunch.* passed/ { print "Simulator test passed"; fflush() }
               /Test [Cc]ase .*testReleaseLaunch.* failed/ { print "Simulator test failed"; fflush() }
             ' | tee "$RUNNER_TEMP/easy-launch.log"
@@ -371,7 +374,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: easy-ios-launch-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/easy-launch.log
+          path: |
+            ${{ runner.temp }}/easy-launch.log
+            ${{ runner.temp }}/easy-launch-hang-*.png
           retention-days: 3
           if-no-files-found: warn
 
@@ -684,7 +689,6 @@ jobs:
         env:
           EASY_ASC_PRIVATE_KEY: ${{ secrets.EASY_ASC_PRIVATE_KEY }}
           EASY_APPLE_TEAM_ID: ${{ vars.EASY_APPLE_TEAM_ID }}
-          EASY_ASC_GROUP_BINDING: ${{ vars.EASY_ASC_GROUP_BINDING }}
           EASY_ASC_KEY_ID: ${{ vars.EASY_ASC_KEY_ID }}
           EASY_ASC_ISSUER_ID: ${{ vars.EASY_ASC_ISSUER_ID }}
           EASY_CHECKED_SHA256: ${{ needs.check-ios.outputs.sha256 }}
@@ -774,7 +778,6 @@ jobs:
         env:
           EASY_ASC_PRIVATE_KEY: ${{ secrets.EASY_ASC_PRIVATE_KEY }}
           EASY_APPLE_TEAM_ID: ${{ vars.EASY_APPLE_TEAM_ID }}
-          EASY_ASC_GROUP_BINDING: ${{ vars.EASY_ASC_GROUP_BINDING }}
           EASY_ASC_KEY_ID: ${{ vars.EASY_ASC_KEY_ID }}
           EASY_ASC_ISSUER_ID: ${{ vars.EASY_ASC_ISSUER_ID }}
           EASY_CHECKED_SHA256: ${{ needs.check-ios.outputs.sha256 }}

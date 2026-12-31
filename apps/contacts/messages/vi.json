@@ -1046,6 +1046,8 @@
       "completed": "Đã đồng bộ lịch",
       "configuration": "Dịch vụ lịch không thể hoàn tất yêu cầu. Hãy thử lại một lần; nếu vẫn thất bại, hãy liên hệ hỗ trợ. Kết nối lại có thể không giải quyết được lỗi dịch vụ này.",
       "failed": "Đồng bộ lịch thất bại. Hãy thử đồng bộ lại. Nếu vẫn thất bại, hãy liên hệ hỗ trợ.",
+      "import_off": "Chưa đồng bộ gì vì bạn đang tắt \"Nhập thay đổi bên ngoài\" trong cài đặt lịch.",
+      "import_off_label": "Đang tắt nhập thay đổi bên ngoài",
       "not_connected": "Chưa kết nối",
       "not_synced": "Tài khoản đã kết nối nhưng chưa ghi nhận lần đồng bộ hoàn tất. Đồng bộ ngay để nhập sự kiện.",
       "partial_failure": "Một số lịch chưa đồng bộ được. Xem cảnh báo đồng bộ và thử lại.",
@@ -4450,6 +4452,92 @@
         "not_found": "Không còn khả dụng.",
         "other": "Chưa gửi được. Hãy thử lại.",
         "other_class": "Bạn không có quyền với lớp này."
+      }
+    },
+    "accounts": {
+      "tab": "Tài khoản",
+      "filter": "Lọc theo giai đoạn",
+      "no_parent": "Chưa có phụ huynh",
+      "invite": "Mời phụ huynh",
+      "invite_for": "Mời phụ huynh của {child}",
+      "invite_another": "Mời thêm phụ huynh",
+      "manage": "Quản lý",
+      "for_parent": "{action}: {parent}",
+      "invited_days": "{days, plural, other {Đã mời, còn # ngày}}",
+      "name": "Tên phụ huynh",
+      "email": "Email phụ huynh",
+      "sending": "Đang gửi…",
+      "no_match": "Không có học viên nào khớp bộ lọc.",
+      "empty": "Chưa có học viên",
+      "state": {
+        "all": "Tất cả học viên",
+        "attention": "Cần xử lý",
+        "none": "Chưa kết nối",
+        "invited": "Đã mời",
+        "verified": "Đã xác minh"
+      },
+      "status": {
+        "invited": "Đã mời",
+        "expired": "Lời mời hết hạn",
+        "cancelled": "Lời mời đã hủy",
+        "to_verify": "Chờ xác minh",
+        "verified": "Đã xác minh",
+        "stopped": "Đã ngừng chia sẻ",
+        "unavailable": "Hiện chưa thể chia sẻ",
+        "account_deleted": "Phụ huynh đã xóa tài khoản"
+      },
+      "next": {
+        "verify": "Xác minh",
+        "reverify": "Xác minh lại",
+        "resend": "Gửi lại",
+        "invite_again": "Mời lại"
+      },
+      "action": {
+        "invite": "Mời phụ huynh",
+        "verify": "Xác minh",
+        "stop": "Ngừng chia sẻ",
+        "cancel": "Hủy lời mời",
+        "remove": "Gỡ khỏi danh sách",
+        "disconnect": "Ngắt kết nối"
+      },
+      "title": {
+        "invite": "Mời phụ huynh của {child}",
+        "verify": "{parent} có đúng là phụ huynh của {child} không?",
+        "stop": "Ngừng chia sẻ {child} với {parent}?",
+        "cancel": "Hủy lời mời gửi {parent}?",
+        "remove": "Gỡ {parent} khỏi {child}?",
+        "disconnect": "Ngắt kết nối {parent} với {child}?"
+      },
+      "hint": {
+        "invite": "Phụ huynh đăng nhập bằng đúng email này và chấp nhận trong 14 ngày. Sau đó bạn xác minh rồi mới chia sẻ.",
+        "verify": "Chưa có gì được gửi cho đến khi bạn bấm gửi.",
+        "stop": "Phụ huynh sẽ không còn xem được mọi mục đã gửi. Tài khoản Tuturuuu của họ và dữ liệu của học viên vẫn giữ nguyên.",
+        "cancel": "Liên kết trong email sẽ không dùng được nữa. Bạn có thể mời lại.",
+        "remove": "Tên và email của phụ huynh sẽ bị xóa khỏi danh sách này. Dữ liệu học tập và hóa đơn của học viên vẫn giữ nguyên.",
+        "disconnect": "Dùng khi nhầm người hoặc gia đình yêu cầu. Người này mất quyền xem, kể cả trong Learn. Muốn kết nối lại, họ cần được mời và xác minh lại."
+      },
+      "confirm": {
+        "invite": "Gửi lời mời",
+        "verify": "Đúng, xác minh",
+        "stop": "Ngừng chia sẻ",
+        "cancel": "Hủy lời mời",
+        "remove": "Gỡ",
+        "disconnect": "Ngắt kết nối"
+      },
+      "done": {
+        "invite": "Đã gửi lời mời tới {email}.",
+        "verify": "Đã xác minh phụ huynh. Chưa có gì được chia sẻ.",
+        "stop": "Phụ huynh này không còn xem được gì trong ứng dụng.",
+        "cancel": "Đã hủy lời mời.",
+        "remove": "Đã gỡ phụ huynh.",
+        "disconnect": "Đã ngắt kết nối phụ huynh."
+      },
+      "error": {
+        "email_failed": "Không gửi được email. Hãy kiểm tra địa chỉ rồi mời lại.",
+        "invite_recent": "Lời mời vừa được gửi. Hãy đợi một phút rồi gửi lại.",
+        "parent_exists": "Học viên này đã có phụ huynh dùng email này.",
+        "parent_limit": "Mỗi học viên có tối đa 10 phụ huynh trong danh sách.",
+        "parent_linked": "Phụ huynh này vẫn đang kết nối. Hãy ngắt kết nối trước."
       }
     }
   },

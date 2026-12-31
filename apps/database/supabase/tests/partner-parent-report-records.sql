@@ -247,10 +247,10 @@ select throws_ok($$select private.staff_parent_portal_report_records('easy', pg_
   pg_temp.pid(51), true, true, true)$$, 'P0002', null, 'a second workspace cannot preview the records');
 
 -- Publishing needs the previewed digest.
-select throws_ok($$select pg_temp.publish(51, repeat('0', 64))$$, '40001', null,
+select throws_ok($$select pg_temp.publish(51, repeat('0', 64))$$, 'PT409', null,
   'records that differ from the preview are refused');
 select is(pg_temp.release(51), null, 'and nothing is published');
-select throws_ok($$select pg_temp.publish(51, pg_temp.staff(51) ->> 'digest', false)$$, '40001', null,
+select throws_ok($$select pg_temp.publish(51, pg_temp.staff(51) ->> 'digest', false)$$, 'PT409', null,
   'a digest with marks is refused without the scores permission');
 select is(pg_temp.publish(51, pg_temp.staff(51) ->> 'digest'), 1, 'the previewed records are published');
 select is(jsonb_array_length(pg_temp.reports(2) -> 'reports'), 1, 'a report that was never shared is not listed');

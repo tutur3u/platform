@@ -36,7 +36,8 @@ export default async function TimeTrackerManagementPage({
   await connection();
   // Resolve access before returning the streamed workspace tree.
   const user = await getSatelliteAppSessionUser('track');
-  if (!user || !(await canOpenManagement(user.id))) notFound();
+  const { wsId: requestedWsId } = await params;
+  if (!user || !(await canOpenManagement(user, requestedWsId))) notFound();
 
   return (
     <WorkspaceWrapper params={params}>

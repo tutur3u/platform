@@ -2,7 +2,10 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { getVerifiedAuthUser } from '@tuturuuu/supabase/next/user';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
-import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
+import {
+  getPermissions,
+  verifyWorkspaceMembershipType,
+} from '@tuturuuu/utils/workspace-helper';
 import type { NextRequest } from 'next/server';
 import { connection, NextResponse } from 'next/server';
 import { withSessionAuth } from '@/lib/api-auth';
@@ -35,6 +38,11 @@ export const GET = withSessionAuth(
       // Check if workspace is root workspace
       const isRootWorkspace = wsId === ROOT_WORKSPACE_ID;
       if (!isRootWorkspace) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
+
+      const permissions = await getPermissions({ user, wsId });
+      if (!permissions?.containsPermission('manage_time_tracking_requests')) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
 

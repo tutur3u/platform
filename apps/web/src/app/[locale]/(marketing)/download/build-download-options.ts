@@ -36,6 +36,9 @@ export type Visitor = {
   architecture: DesktopArchitecture;
 };
 
+/** These are built from one source, so all of them have the same limits. */
+const FIRST_NATIVE_VERSIONS = ['1.1.0', '1.1.1'];
+
 /** One quiet line, without the parts that are not known. */
 const line = (...parts: (string | null | undefined)[]) =>
   parts.filter(Boolean).join(' · ');
@@ -251,11 +254,14 @@ export function buildDownloadOptions(
       'password_store_required',
       'lumen_samples'
     );
-    if (system === 'macos' && item.version === '1.1.0') {
+    const isFirstNative =
+      system === 'macos' && FIRST_NATIVE_VERSIONS.includes(item.version);
+    if (isFirstNative) {
+      const named = { version: item.version };
       important.push(
-        t('new_desktop.native_research_export'),
-        t('new_desktop.native_memories'),
-        t('new_desktop.native_ai_keys')
+        t('new_desktop.native_research_export', named),
+        t('new_desktop.native_memories', named),
+        t('new_desktop.native_ai_keys', named)
       );
     } else if (limits.includes('lumen_tar')) {
       important.push(t('new_desktop.lumen_tar', { version: item.version }));
@@ -289,17 +295,18 @@ export function buildDownloadOptions(
             important,
             texts,
             links: deliberate && base.action ? [base.action] : [],
-            restore:
-              system === 'macos' && item.version === '1.1.0'
-                ? {
-                    steps: t('new_desktop.native_restore'),
-                    action: {
-                      href: '/desktop/download/1.0.0/Tuturuuu-macos-arm64.dmg',
-                      label: t('new_desktop.native_restore_download'),
-                      external: false,
-                    },
-                  }
-                : undefined,
+            restore: isFirstNative
+              ? {
+                  steps: t('new_desktop.native_restore', {
+                    version: item.version,
+                  }),
+                  action: {
+                    href: '/desktop/download/1.0.0/Tuturuuu-macos-arm64.dmg',
+                    label: t('new_desktop.native_restore_download'),
+                    external: false,
+                  },
+                }
+              : undefined,
           }
         : undefined;
     const onMac = platform === 'macos';

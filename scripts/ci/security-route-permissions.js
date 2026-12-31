@@ -73,7 +73,7 @@ const PUBLIC_ROUTE_ALLOWLIST = {
       'Public calendar invitation unsubscribe token flow with rate limiting and token lookup.',
   },
   'apps/forms/src/app/api/v1/shared/forms/[shareCode]/route.ts': {
-    digest: '57aa18f176ebe198fda52fa9fb6127438b17fca599b27be7ffff72098b88d6d9',
+    digest: 'df72233b68e60a64694ddd84ea09d1c4f4308cfe7c534ec57172561be32c5aab',
     reason:
       'Public shared-form snapshot and Turnstile-verified submission by share code.',
   },

@@ -8,7 +8,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
 import { createAndSendParentInvite } from '@/lib/parent-invites';
-import { findOpenParentLinks } from '@/lib/parent-links';
+import { findOpenParentLinks, PG_UNDEFINED_COLUMN } from '@/lib/parent-links';
 
 type Params = {
   wsId: string;
@@ -41,13 +41,25 @@ export const GET = withSessionAuth<Params>(
         );
       }
 
-      const { data, error } = await sbAdmin
-        .from('tulearn_parent_student_links')
-        .select(
-          'id, ws_id, parent_user_id, student_platform_user_id, student_workspace_user_id, status, created_at, accepted_at, revoked_at, student:workspace_users!student_workspace_user_id(id, full_name, display_name, email), parent:users!parent_user_id(id, display_name, avatar_url)'
-        )
-        .eq('ws_id', normalizedWsId)
-        .order('created_at', { ascending: false });
+      const listLinks = (learnOnly: boolean) => {
+        const links = sbAdmin
+          .from('tulearn_parent_student_links')
+          .select(
+            'id, ws_id, parent_user_id, student_platform_user_id, student_workspace_user_id, status, created_at, accepted_at, revoked_at, student:workspace_users!student_workspace_user_id(id, full_name, display_name, email), parent:users!parent_user_id(id, display_name, avatar_url)'
+          )
+          .eq('ws_id', normalizedWsId);
+        return (learnOnly ? links.eq('learn_access', true) : links).order(
+          'created_at',
+          { ascending: false }
+        );
+      };
+
+      // Staff see parent portal links in Contacts, which has its own checks.
+      let { data, error } = await listLinks(true);
+      if (error?.code === PG_UNDEFINED_COLUMN) {
+        // Until the database has the column, every link is a Learn link.
+        ({ data, error } = await listLinks(false));
+      }
 
       if (error) throw error;
       return NextResponse.json({ links: data ?? [] });

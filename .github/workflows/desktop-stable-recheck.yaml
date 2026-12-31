@@ -1,5 +1,5 @@
-name: Repeat Tuturuuu Stable 1.1.0 update trials
-run-name: stable-recheck 1.1.0 10100 ${{ inputs.claim_id }} ${{ inputs.expected_sha }} ${{ inputs.approval_id }} ${{ inputs.signing_run }}
+name: Repeat Tuturuuu Stable 1.1.1 update trials
+run-name: stable-recheck 1.1.1 10101 ${{ inputs.claim_id }} ${{ inputs.expected_sha }} ${{ inputs.approval_id }} ${{ inputs.signing_run }}
 
 # The dispatch commit decides. Only the trial programs come from expected_sha.
 # Share the signing lock. No build, signing or publication takes place here.
@@ -35,8 +35,8 @@ env:
   RELEASE_EXPECTED_SHA: ${{ inputs.expected_sha }}
   SIGNING_RUN: ${{ inputs.signing_run }}
   RELEASE_SOURCE_SHA: '01f67b744e4dcb198e8fdcba5f8e54cc2fa4988b'
-  RELEASE_VERSION: '1.1.0'
-  RELEASE_BUILD: '10100'
+  RELEASE_VERSION: '1.1.1'
+  RELEASE_BUILD: '10101'
   RELEASE_APPROVAL_ID: ${{ inputs.approval_id }}
   RELEASE_CLAIM_ID: ${{ inputs.claim_id }}
 
@@ -148,7 +148,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        from: ['1.0.0', '1.0.3', '1.1.0']
+        from: ['1.0.0', '1.0.3', '1.1.0', '1.1.1']
     runs-on: macos-26
     timeout-minutes: 75
     permissions:
@@ -188,7 +188,7 @@ jobs:
           merge-multiple: true
           path: ${{ runner.temp }}/incoming/release
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: matrix.from == '1.1.0'
+        if: matrix.from == '1.1.1'
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.signing_run }}
@@ -206,7 +206,7 @@ jobs:
           RELEASE_RECHECK: ${{ needs.approve.outputs.text }}
         run: node main/scripts/desktop-stable/recheck.mjs run try -- node tools/scripts/desktop-stable/transport.mjs open-release
       - name: Open the private successor
-        if: matrix.from == '1.1.0'
+        if: matrix.from == '1.1.1'
         env:
           STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
           SUCCESSOR_TAR_SHA256: ${{ needs.approve.outputs.successor_tar }}
@@ -214,7 +214,7 @@ jobs:
           RELEASE_RECHECK: ${{ needs.approve.outputs.text }}
         run: node main/scripts/desktop-stable/recheck.mjs run try -- node tools/scripts/desktop-stable/transport.mjs open-successor
       - name: Fetch the public version
-        if: matrix.from != '1.1.0'
+        if: matrix.from != '1.1.1'
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/older"
@@ -247,7 +247,7 @@ jobs:
         timeout-minutes: 3
         run: node tools/scripts/desktop-canary/signed-use/end.mjs network
       - name: Go back to the public version
-        if: matrix.from != '1.1.0'
+        if: matrix.from != '1.1.1'
         timeout-minutes: 10
         env:
           RELEASE_RECHECK: ${{ needs.approve.outputs.text }}
@@ -287,7 +287,7 @@ jobs:
       actions: read
     env:
       RELEASE_PART: release
-      UPDATE_FROM: '1.1.0'
+      UPDATE_FROM: '1.1.1'
       IDLE_CASE: ${{ matrix.scenario }}
     outputs:
       draft: ${{ steps.trial.outputs.draft }}

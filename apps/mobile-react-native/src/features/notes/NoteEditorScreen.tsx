@@ -1,12 +1,14 @@
-import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
 import {
+  Banner,
   Button,
   Dialog,
   IconButton,
   Screen,
   ScreenStateGate,
+  Text,
   TextArea,
   TextField,
   useHydratedDraft,
@@ -16,12 +18,23 @@ import {
 } from '../../ui';
 import type { NoteDraft } from './types';
 
+/** As the server counts. */
+const MAX_TITLE_LENGTH = 255;
+
 export interface NoteEditorScreenProps {
   status: ScreenStatus;
   offline?: boolean;
   errorBanner?: string | null;
   locale?: Locale;
   initialNote?: NoteDraft & { archived?: boolean };
+  /** Shown in place of a text that cannot be changed here. */
+  fixedBody?: string;
+  /** Why the note was not saved. */
+  problem?: string | null;
+  /** True when `initialNote` is itself a text that was never saved. */
+  unsaved?: boolean;
+  /** What would be lost if the screen went away now; null when nothing. */
+  onDraftChange?: (draft: NoteDraft | null) => void;
   saving?: boolean;
   onSave: (draft: NoteDraft) => void | Promise<void>;
   onSaveError?: (error: unknown) => void;
@@ -38,6 +51,10 @@ export function NoteEditorScreen({
   errorBanner,
   locale = 'en',
   initialNote,
+  fixedBody,
+  problem,
+  unsaved = false,
+  onDraftChange,
   saving = false,
   onSave,
   onSaveError,
@@ -58,11 +75,18 @@ export function NoteEditorScreen({
     [initialNote?.title, initialNote?.body]
   );
 
-  const { values, isDirty, updateField } = useHydratedDraft({
+  const {
+    values,
+    isDirty: isChanged,
+    updateField,
+  } = useHydratedDraft({
     source: sourceDraft,
     ready: status === 'ready',
     identity: initialNote?.id ?? 'new',
   });
+
+  const isDirty = isChanged || unsaved;
+  useEffect(() => onDraftChange?.(isDirty ? values : null));
 
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
@@ -86,8 +110,25 @@ export function NoteEditorScreen({
     }
   };
 
+  useEffect(() => {
+    if (!onBack) return;
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => {
+        if (confirmDeleteOpen) setConfirmDeleteOpen(false);
+        else if (confirmDiscardOpen) setConfirmDiscardOpen(false);
+        else handleBack();
+        return true;
+      }
+    );
+    return () => subscription.remove();
+  });
+
+  const isBlank =
+    !initialNote?.id && !values.title.trim() && !values.body.trim();
+
   const handleSave = () => {
-    if (anyLocked) return;
+    if (anyLocked || isBlank) return;
     saveLock.run(() =>
       onSave({
         id: initialNote?.id,
@@ -163,23 +204,34 @@ export function NoteEditorScreen({
             onChangeText={(next) => updateField('title', next)}
             placeholder={m.notesTitlePlaceholder}
             editable={!anyLocked}
+            maxLength={MAX_TITLE_LENGTH}
             testID="note-title-input"
           />
 
-          <TextArea
-            label={m.notesTitle}
-            value={values.body}
-            onChangeText={(next) => updateField('body', next)}
-            placeholder={m.notesStartWriting}
-            editable={!anyLocked}
-            minHeight={180}
-            testID="note-body-input"
-          />
+          {fixedBody ? (
+            <Text variant="body-sm" tone="muted">
+              {fixedBody}
+            </Text>
+          ) : (
+            <TextArea
+              label={m.notesTitle}
+              value={values.body}
+              onChangeText={(next) => updateField('body', next)}
+              placeholder={m.notesStartWriting}
+              editable={!anyLocked}
+              minHeight={180}
+              testID="note-body-input"
+            />
+          )}
+
+          {problem ? (
+            <Banner testID="note-problem" title={problem} tone="error" />
+          ) : null}
 
           <Button
             label={m.commonSave}
             loading={saveLock.isLocked}
-            disabled={anyLocked}
+            disabled={anyLocked || isBlank}
             onPress={handleSave}
             fullWidth
             testID="note-save"

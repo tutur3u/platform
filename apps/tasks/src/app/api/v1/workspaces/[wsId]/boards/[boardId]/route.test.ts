@@ -201,6 +201,9 @@ describe('workspace boards/[boardId] route', () => {
   );
 
   it('keeps soft-delete admin mutations scoped to the workspace', async () => {
+    getPermissionsMock.mockResolvedValue({
+      containsPermission: (id: string) => id === 'manage_projects',
+    });
     const response = await PUT(createRequest('PUT'), routeContext);
 
     expect(response.status).toBe(200);
@@ -213,6 +216,9 @@ describe('workspace boards/[boardId] route', () => {
   });
 
   it('keeps restore admin mutations scoped to the workspace', async () => {
+    getPermissionsMock.mockResolvedValue({
+      containsPermission: (id: string) => id === 'manage_projects',
+    });
     boardCheckResults.push({
       data: {
         deleted_at: '2026-05-30T00:00:00.000Z',
@@ -272,4 +278,31 @@ describe('workspace boards/[boardId] route', () => {
     expect(response.status).toBe(status);
     expect(deleteMock).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['PUT', PUT, undefined, null],
+    ['PATCH', PATCH, { restore: true }, TRASHED_BOARD.deleted_at],
+  ] as const)(
+    'without manage_projects, %s is for the board creator',
+    async (method, handler, body, deleted_at) => {
+      for (const [creator_id, status] of [
+        ['someone-else', 403],
+        [sessionUser.id, 200],
+      ] as const) {
+        updateMock.mockClear();
+        boardCheckResults.push({
+          data: { creator_id, deleted_at, id: BOARD_ID },
+          error: null,
+        });
+
+        const response = await handler(
+          createRequest(method, body),
+          routeContext
+        );
+
+        expect(response.status).toBe(status);
+        expect(updateMock).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+      }
+    }
+  );
 });

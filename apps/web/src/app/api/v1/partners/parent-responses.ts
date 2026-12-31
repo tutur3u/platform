@@ -1,6 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server';
-
-export type Partner = 'easy';
+import type { Partner } from './parent-partner';
 
 export type PortalParams = {
   childId?: string;
@@ -8,10 +7,13 @@ export type PortalParams = {
   invoiceId?: string;
 };
 
-/** Runs only for a verified parent; `parentRoute` supplies the parent's ID. */
+/** The verified parent and the center `parentRoute` chose for the account. */
+export type Parent = { id: string; partner: Partner };
+
+/** Runs only for a verified parent. */
 export type ParentHandler = (
   request: NextRequest,
-  parentId: string,
+  parent: Parent,
   params: PortalParams
 ) => Promise<NextResponse>;
 
