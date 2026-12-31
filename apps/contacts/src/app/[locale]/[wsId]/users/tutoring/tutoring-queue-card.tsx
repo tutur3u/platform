@@ -113,8 +113,6 @@ export function TutoringQueueCard({
   const locale = useLocale();
   // Explains an empty needs-tutoring setup once policy and groups are known.
   const groupHint = supportGroupHint(policy.supportGroupIds, activeGroupIds);
-  const isOutside = (item: TutoringQueueItem) =>
-    isOutsideSupportGroup(item, policy, activeGroupIds);
 
   const queueQuery = useQuery({
     enabled,
@@ -145,6 +143,11 @@ export function TutoringQueueCard({
           filters.studentUserId === 'all' ? undefined : filters.studentUserId,
       }),
   });
+
+  // Rows that are being reloaded may still belong to the settings before.
+  const rowsAreCurrent = queueQuery.isSuccess && !queueQuery.isFetching;
+  const isOutside = (item: TutoringQueueItem) =>
+    rowsAreCurrent && isOutsideSupportGroup(item, policy, activeGroupIds);
 
   const summary = queueQuery.data?.summary ?? {
     absent: 0,

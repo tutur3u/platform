@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import type { TutoringQueueItem } from '@tuturuuu/internal-api';
 import { STANDARD_TUTORING_POLICY } from '@tuturuuu/internal-api/tutoring-policy';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -111,8 +118,16 @@ describe('isOutsideSupportGroup', () => {
     ['absences only', absence],
     ['a comment in the needs-tutoring group', { group_id: SUPPORT }],
     ['a comment in a tutor group', { group_id: TUTOR }],
+    ['a comment in an archived class', { group_id: ARCHIVED }],
   ] as const)('leaves %s unmarked', (_name, changes) => {
     expect(isOutsideSupportGroup(row(changes), policy, ACTIVE)).toBe(false);
+  });
+
+  it('finds the class among the active groups whatever its letter case', () => {
+    const active = [...ACTIVE, ARCHIVED.toUpperCase()];
+    expect(
+      isOutsideSupportGroup(row({ group_id: ARCHIVED }), policy, active)
+    ).toBe(true);
   });
 
   it('marks nobody while the groups are unknown or failed to load', () => {
@@ -140,7 +155,10 @@ describe('the Needs support list', () => {
     row({ ...absence, student_name: 'Absent', student_user_id: 'c' }),
   ];
 
-  async function open(activeGroupIds: string[] | null) {
+  async function open(
+    activeGroupIds: string[] | null,
+    client = new QueryClient()
+  ) {
     api.queue.mockResolvedValue({
       count: learners.length,
       data: learners,
@@ -149,7 +167,7 @@ describe('the Needs support list', () => {
       summary: { absent: 1, review_due: 0, weak: 2 },
     });
     render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={client}>
         <TutoringQueueCard
           actions={{
             onGroupIdChange: vi.fn(),
@@ -193,6 +211,21 @@ describe('the Needs support list', () => {
       expect(within(other).queryByText(LABEL)).not.toBeInTheDocument();
       expect(other).not.toHaveClass('bg-dynamic-pink/10');
     }
+  });
+
+  it('drops the marks while the list reloads', async () => {
+    const client = new QueryClient();
+    await open(ACTIVE, client);
+    expect(screen.getByText(LABEL)).toBeInTheDocument();
+    api.queue.mockReturnValue(new Promise(() => {}));
+    act(() => {
+      void client.invalidateQueries({ queryKey: ['tutoring-queue', 'center'] });
+    });
+    await waitFor(() =>
+      expect(screen.queryByText(LABEL)).not.toBeInTheDocument()
+    );
+    expect(screen.getByText('Outside')).toBeInTheDocument();
+    expect(screen.getAllByRole('row')[0]).not.toHaveClass('bg-dynamic-pink/10');
   });
 
   it.each([

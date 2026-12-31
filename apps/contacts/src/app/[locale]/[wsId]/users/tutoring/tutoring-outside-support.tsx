@@ -27,6 +27,8 @@ export function isOutsideSupportGroup(
   // The queue sets `support_group` on a member's classes only, not on a
   // comment written in a needs-tutoring or tutor group itself.
   const groupId = item.group_id.toLowerCase();
+  // Nor does it set `support_group` for a class that is no longer active.
+  if (!activeGroupIds.some((id) => id.toLowerCase() === groupId)) return false;
   return ![...policy.supportGroupIds, ...policy.tutorGroupIds].some(
     (id) => id.toLowerCase() === groupId
   );
