@@ -74,9 +74,14 @@ export class AppSession extends Store<AppSessionState> {
       // A session that cannot be restored opens at sign-in, never a blank app.
     }
     this.auth.onUserChange((user) => this.onUser(user));
+    const user = this.auth.currentUser;
+    // The choice lasts as long as the session it was made in.
+    if (this.choice && this.choice.stagingFor() !== user?.id) {
+      this.choice.setStagingFor(null);
+    }
     this.set({
       ...this.getSnapshot(),
-      ...this.open(this.auth.currentUser),
+      ...this.open(user),
       ready: true,
     });
     void this.checkServers();
