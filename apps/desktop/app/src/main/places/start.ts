@@ -226,7 +226,7 @@ export function startPlaces(
   };
   /** The website has said that this sign-in is over. */
   const refused = (person: string): void => {
-    if (!copy || signedIn.person !== person) return;
+    if (signedIn.person !== person) return;
     forgetCopy();
     known = null;
     online.clearReads(person);

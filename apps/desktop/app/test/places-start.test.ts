@@ -19,6 +19,7 @@ const { startPlaces } = await import('../src/main/places/start.ts');
 const { SESSION_PARTITION } = await import('../src/main/config.ts');
 
 const WORKSPACE = '11111111-1111-4111-8111-111111111111';
+const TEAM = '11111111-1111-4111-8111-222222222222';
 const BOARD = '22222222-2222-4222-8222-222222222222';
 const HOUR = 3600;
 /** The website answers with the next sign-in then. */
@@ -66,6 +67,8 @@ async function start(
     isVisible: true,
     /** What the list of the workspaces answers. */
     status: 200,
+    /** What everything in a workspace answers. */
+    inside: 200,
     hold: null as Promise<void> | null,
     /** The website can't be reached. */
     isAway: false,
@@ -92,8 +95,13 @@ async function start(
         signIn(null);
         signIn('anna');
       }
-      return Response.json([{ id: WORKSPACE, name: 'Mine', personal: true }]);
+      return Response.json([
+        { id: WORKSPACE, name: 'Mine', personal: true },
+        { id: TEAM, name: 'Team', personal: false },
+      ]);
     }
+    if (state.inside !== 200)
+      return Response.json({}, { status: state.inside });
     const { authorization = '' } = init.headers as Record<string, string>;
     const name = `Board of ${personOf(authorization)}`;
     return Response.json({ boards: [{ id: BOARD, name, task_lists: [] }] });
@@ -299,6 +307,32 @@ test('a no to the list takes the last one away', async (t) => {
   await rest();
   assert.deepEqual(await online.here(), { is: 'closed', why: 'sign-in' });
 });
+
+for (const from of ['another workspace', 'the list'] as const)
+  test(`a 401 from ${from} leaves no last answer, also without a copy on this Mac`, async (t) => {
+    const { boards, online, places, state, word } = await start(t, 3 * HOUR);
+    const at = await word();
+    await boards(at);
+    const before = () =>
+      online.before('tasks', at, { list: 'boards', given: {} });
+    assert.match(JSON.stringify(await before()), /Board of anna/);
+    if (from === 'the list') {
+      const now = Date.now();
+      t.mock.method(Date, 'now', () => now + 6 * 60_000);
+      state.status = 401;
+      await online.here();
+    } else {
+      places.at(TEAM);
+      await rest();
+      const team = await word();
+      assert.notEqual(team, at);
+      assert.notEqual(await before(), null);
+      state.inside = 401;
+      assert.equal((await boards(team)).is, 'closed');
+    }
+    await rest();
+    assert.equal(await before(), null);
+  });
 
 test('a renewal waits for none that began while nobody looked', async (t) => {
   const { boards, endsSoon, hold, lists, online, state, word } = await start(

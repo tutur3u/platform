@@ -13,7 +13,7 @@ export const CHANGES: readonly Change[] = [
     id: 'mira-messages',
     about: 'chat',
     kind: 'better',
-    channels: ['dev'],
+    channels: ['canary', 'dev'],
     open: 'app',
     text: {
       en: 'Mira chats like a messenger now, and answers everyday messages much sooner. Each message says whether it was delivered and read, and your records are searched only when a question needs them.',
@@ -32,10 +32,20 @@ export const CHANGES: readonly Change[] = [
     },
   },
   {
+    id: 'val-not-in-chat',
+    about: 'chat',
+    kind: 'better',
+    channels: ['canary'],
+    text: {
+      en: 'RMIT Val is not available in Chat for now.',
+      vi: 'Hiện chưa dùng được RMIT Val trong Trò chuyện.',
+    },
+  },
+  {
     id: 'mira-message-box',
     about: 'chat',
     kind: 'new',
-    channels: ['dev'],
+    channels: ['canary', 'dev'],
     open: 'app',
     text: {
       en: 'The message box is new. Pick a model from one list you can search, your own on this Mac first. Add up to five files, and see what the model can use and who gets them before you send.',
@@ -46,7 +56,7 @@ export const CHANGES: readonly Change[] = [
     id: 'models-on-this-mac',
     about: 'lumen',
     kind: 'new',
-    channels: ['dev'],
+    channels: ['canary', 'dev'],
     open: '/settings/models',
     text: {
       en: 'Settings, Models shows every model on this Mac with its size and whether it fits. Download, pause, load or delete models there, and choose one for each task.',
@@ -79,7 +89,7 @@ export const CHANGES: readonly Change[] = [
     id: 'folded-sidebar-one-way-to-apps',
     about: 'tuturuuu',
     kind: 'better',
-    channels: ['dev'],
+    channels: ['canary', 'dev'],
     text: {
       en: 'The folded sidebar no longer has an extra Apps button. The back arrow and search still lead to all apps.',
       vi: 'Thanh bên thu gọn không còn nút Ứng dụng thừa. Mũi tên quay lại và tìm kiếm vẫn dẫn đến mọi ứng dụng.',
@@ -89,7 +99,7 @@ export const CHANGES: readonly Change[] = [
     id: 'engine-ready-early',
     about: 'tuturuuu',
     kind: 'better',
-    channels: ['dev'],
+    channels: ['canary', 'dev'],
     text: {
       en: 'The local engine gets ready right after the window opens, so Settings and Chat no longer wait for it.',
       vi: 'Bộ máy xử lý trên máy sẵn sàng ngay sau khi cửa sổ mở, nên Cài đặt và Trò chuyện không còn phải chờ.',
@@ -121,7 +131,7 @@ export const CHANGES: readonly Change[] = [
     id: 'chat-details-stay',
     about: 'lumen',
     kind: 'fixed',
-    channels: ['dev'],
+    channels: ['canary', 'dev'],
     open: '/settings/chat-display',
     text: {
       en: '“Show thinking and tool details” stays as you set it after a restart, an update or a change of account.',
@@ -247,7 +257,7 @@ export const CHANGES: readonly Change[] = [
     id: 'home-top-bar',
     about: 'tuturuuu',
     kind: 'better',
-    channels: ['dev'],
+    channels: ['canary', 'dev'],
     text: {
       en: 'On Home, Mira and Edit Home are small buttons in the top bar. Editing opens in a dialog, where you show, hide, order and size the cards.',
       vi: 'Ở Trang chủ, Mira và Sửa Trang chủ là hai nút nhỏ trên thanh trên cùng. Việc sửa mở trong một hộp thoại riêng, nơi bạn hiện, ẩn, sắp xếp và chỉnh cỡ các thẻ.',
@@ -376,7 +386,7 @@ export const CHANGES: readonly Change[] = [
     id: 'one-mira',
     about: 'lumen',
     kind: 'better',
-    channels: ['dev'],
+    channels: ['canary', 'dev'],
     text: {
       en: 'Your assistant has one name: the app Lumen is now Mira, with the same chats, records and projects as before. A pinned Lumen stays pinned as Mira. Lumen is the engine below it and keeps its name in Settings. Rewise has become a part of Mira, so it has no entry of its own any more.',
       vi: 'Trợ lý của bạn nay chỉ có một tên: ứng dụng Lumen nay là Mira, với các cuộc trò chuyện, bản ghi và dự án như trước. Lumen đã ghim vẫn được ghim với tên Mira. Lumen là phần lõi bên dưới và giữ tên trong Cài đặt. Rewise nay là một phần của Mira nên không còn mục riêng.',
@@ -637,7 +647,7 @@ export const CHANGES: readonly Change[] = [
     id: 'tasks-in-workspaces',
     about: 'tasks',
     kind: 'new',
-    channels: ['dev'],
+    channels: ['canary', 'dev'],
     open: 'app',
     text: {
       en: 'Read the tasks of your workspaces in Tasks, board by board. To add or change a task there, choose “Open on the website”.',
@@ -668,7 +678,7 @@ export const CHANGES: readonly Change[] = [
     id: 'habits-on-home',
     about: 'habits',
     kind: 'better',
-    channels: ['dev'],
+    channels: ['canary', 'dev'],
     text: {
       en: 'Home now lists your habits by name, with today’s progress, a button to log each one and Undo. Water and Focus are left out of the list while they have their own widgets.',
       vi: 'Trang chủ nay hiện tên từng thói quen cùng tiến độ hôm nay, nút ghi nhanh và nút hoàn tác. Nước uống và Tập trung không hiện trong danh sách khi đã có tiện ích riêng.',
@@ -682,28 +692,6 @@ export const CHANGES: readonly Change[] = [
     text: {
       en: 'In Habits, what you have done that day moves to the bottom and is dimmed. A row moves only once your pointer has left the list.',
       vi: 'Trong Thói quen, việc bạn đã làm xong trong ngày chuyển xuống cuối và mờ đi. Các dòng chỉ đổi chỗ khi con trỏ đã rời danh sách.',
-    },
-  },
-  {
-    id: 'calendar-in-workspaces',
-    about: 'calendar',
-    kind: 'new',
-    channels: ['dev'],
-    open: 'app',
-    text: {
-      en: 'View workspace events in Calendar in your local time. To add or change an event, choose “Open on the website”.',
-      vi: 'Xem sự kiện của không gian làm việc trong Lịch theo giờ địa phương. Để thêm hoặc sửa sự kiện, hãy chọn “Mở trên trang web”.',
-    },
-  },
-  {
-    id: 'notes-in-workspaces',
-    about: 'notes',
-    kind: 'new',
-    channels: ['dev'],
-    open: 'app',
-    text: {
-      en: 'Read your workspace notes and search the inbox and archive in Notes. Locked notes stay locked. To create or edit a note, choose “Open on the website”.',
-      vi: 'Trong Ghi chú, bạn có thể đọc ghi chú của mình trong không gian làm việc và tìm trong hộp thư đến lẫn kho lưu trữ. Ghi chú đã khóa vẫn được khóa. Để tạo hoặc sửa ghi chú, hãy chọn “Mở trên trang web”.',
     },
   },
   ...EARLIER,

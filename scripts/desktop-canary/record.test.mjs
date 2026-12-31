@@ -45,6 +45,34 @@ test('a build is recorded with what its own commit was the first to tell', async
   assert.ok(!existsSync(join(history, '4')));
 });
 
+test('a build is recorded with the version that people read', async (t) => {
+  const history = mkdtempSync(join(tmpdir(), 'canary-history-'));
+  t.after(() => rmSync(history, { recursive: true, force: true }));
+  mkdirSync(join(history, '1'));
+  writeFileSync(
+    join(history, '1/build.json'),
+    JSON.stringify({
+      ...{ version: '1', number: 1, at: '2026-12-25T01:00:00Z', changes: [] },
+    })
+  );
+  const source = execFileSync('git', ['rev-parse', 'HEAD'], {
+    cwd: import.meta.dirname,
+    encoding: 'utf8',
+  }).trim();
+  const next = { number: 2, source, at: '2026-12-26T01:00:00Z', history };
+  const shown = '1.1.1.261226.0000';
+  await assert.rejects(
+    record({ ...next, shown: '1.1.1' }),
+    /Not the version of a build/
+  );
+  assert.ok(!existsSync(join(history, '2')));
+  await record({ ...next, shown });
+  assert.equal(kept(history, '2').shown, shown);
+  const later = { ...next, number: 3, at: '2026-12-27T01:00:00Z' };
+  await assert.rejects(record({ ...later, shown }), /has this version/);
+  assert.ok(!existsSync(join(history, '3')));
+});
+
 test('the history tells every change once, dated and in both languages', () => {
   const history = join(import.meta.dirname, 'history');
   const builds = readdirSync(history)

@@ -60,15 +60,18 @@ export async function startWithPages(
     prepare(folder);
   });
   await sleep(50);
+  const places = () =>
+    seen.contents
+      .filter(
+        ({ destroyed, url }) =>
+          !destroyed && url.startsWith('tuturuuu-pages://')
+      )
+      .map(({ url }) => url.split('#')[1]);
   return {
     /** Where the app's own pages are open. */
-    places: () =>
-      seen.contents
-        .filter(
-          ({ destroyed, url }) =>
-            !destroyed && url.startsWith('tuturuuu-pages://')
-        )
-        .map(({ url }) => url.split('#')[1]),
+    places,
+    /** The same without Home, which private versions open under the others. */
+    overHome: () => places().filter((place) => place !== '/home'),
     /** The build that was noted last, or null. */
     noted: (): unknown =>
       existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).build : null,

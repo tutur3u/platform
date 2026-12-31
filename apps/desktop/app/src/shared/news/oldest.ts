@@ -2,6 +2,39 @@ import type { Change } from './entries.ts';
 
 export const OLDEST: readonly Change[] = [
   {
+    id: 'about-versions',
+    about: 'tuturuuu',
+    kind: 'better',
+    channels: ['canary'],
+    text: {
+      en: '“About” in the menu now opens in Settings. It shows which versions the app is made of, and you can copy them.',
+      vi: 'Mục “Giới thiệu” trong menu nay mở trong Cài đặt. Tại đó, bạn xem được ứng dụng gồm những phiên bản nào và có thể sao chép.',
+    },
+    open: '/settings/about',
+  },
+  {
+    id: 'home-now-and-next',
+    about: 'tuturuuu',
+    kind: 'better',
+    channels: ['canary'],
+    text: {
+      en: '“New Home”, an experiment you can turn on in Settings, under Labs, now shows what’s on, what’s next and which tasks are overdue. It moves less while your calendar, tasks and recent chats load.',
+      vi: '“Trang chủ mới”, một thử nghiệm bạn có thể bật trong Cài đặt, mục Thử nghiệm, nay cho biết sự kiện đang diễn ra, sự kiện tiếp theo và công việc quá hạn. Nội dung ít xê dịch hơn khi tải lịch, công việc và các cuộc trò chuyện gần đây.',
+    },
+    open: '/settings/labs',
+  },
+  {
+    id: 'apps-say-what-for',
+    about: 'tuturuuu',
+    kind: 'better',
+    channels: ['canary'],
+    text: {
+      en: 'The page “Apps” now says in a few words what each app is for, and whether it works offline.',
+      vi: 'Trang “Ứng dụng” nay cho biết ngắn gọn mỗi ứng dụng dùng để làm gì và có dùng được khi không có mạng hay không.',
+    },
+    open: '/apps',
+  },
+  {
     id: 'meet-share-in-browser',
     about: 'meet',
     kind: 'better',

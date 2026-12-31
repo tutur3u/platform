@@ -19,6 +19,7 @@ import {
   UPDATE_FAULTS,
   UPDATE_WHENS,
 } from '../../../../../src/shared/updates-text';
+import { shownVersion } from '../../../../../src/shared/version';
 import {
   SettingsRow,
   SettingsSection,
@@ -115,10 +116,14 @@ function State({
             </div>
           )}
           {current && (
-            <div>{t('appUpdates.current', { version: current })}</div>
+            <div>{t('appUpdates.current', {
+                version: shownVersion({ version: current }),
+              })}</div>
           )}
           {available && (
-            <div>{t('appUpdates.next', { version: available })}</div>
+            <div>{t('appUpdates.next', {
+                version: shownVersion({ version: available }),
+              })}</div>
           )}
           <div>
             {checkedAt === null
@@ -243,7 +248,7 @@ export function Installed({ facts }: { facts: AppFacts }) {
   return (
     <SettingsSection id="updates-installed" title={t('updates.installed')}>
       <SettingsRow
-        label={[facts.name, facts.version].filter(Boolean).join(' ')}
+        label={[facts.name, facts.shown ?? facts.version].filter(Boolean).join(' ')}
         hint={details.length > 0 ? details.join(' · ') : undefined}
       >
         {null}

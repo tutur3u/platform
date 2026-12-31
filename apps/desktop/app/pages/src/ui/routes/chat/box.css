@@ -230,15 +230,6 @@
 .chat-under {
   flex-wrap: wrap;
 }
-@media (hover: hover) {
-  .chat-under-more {
-    opacity: 0;
-  }
-  article:is(:hover, :focus-within) > .chat-under .chat-under-more,
-  .chat-answer .chat-under-more {
-    opacity: 1;
-  }
-}
 @media (prefers-reduced-motion: no-preference) {
   .chat-under-more,
   .chat-asked-more {

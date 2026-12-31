@@ -25,6 +25,7 @@ export type Kept = {
 
 export const LOADING = { status: 'loading' } as const;
 export const ELSEWHERE = { status: 'elsewhere' } as const;
+export const FAILED = { status: 'failed' } as const;
 export const nothing = (): Kept => ({
   askedAt: -Infinity,
   isShort: false,
@@ -79,11 +80,15 @@ export function whyShort({ open }: Kept): 'loading' | 'failed' | undefined {
   return status === 'loading' || status === 'failed' ? status : undefined;
 }
 
+export const isSignInOver = (error: unknown): boolean =>
+  error instanceof Refused && error.status === 401;
+
 /** What stays when a question brought nothing. */
 export function without<Row>(part: Part<Row>, error: unknown): Part<Row> {
   // The person may not see it, so what was known of it goes too.
   if (error instanceof Refused && error.status === 403)
     return { status: 'denied' };
+  if (isSignInOver(error)) return FAILED;
   return part.status === 'known'
     ? { ...part, isOld: true }
     : { status: 'failed' };

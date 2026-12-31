@@ -28,6 +28,7 @@ import {
   isCard,
   type Kind,
 } from '../../../../../src/shared/news/entries';
+import { shownVersion } from '../../../../../src/shared/version';
 import { plainText } from '../../../domain/plain-text';
 import {
   Select,
@@ -248,6 +249,7 @@ const CHANNELS = {
 function Entry({ build, isRunning }: { build: Build; isRunning: boolean }) {
   const { t, language } = useI18n();
   const { channel, version, number } = build;
+  const shown = shownVersion(build);
   const features = build.changes.filter(isCard);
   const lines = build.changes.filter((change) => !isCard(change));
   const day = build.at && localDay(new Date(build.at));
@@ -261,8 +263,8 @@ function Entry({ build, isRunning }: { build: Build; isRunning: boolean }) {
       })
     : null;
   const name = number
-    ? t('whatsNew.versionBuild', { version, number })
-    : version || t('whatsNew.thisOne');
+    ? t('whatsNew.versionBuild', { version: shown, number })
+    : shown || t('whatsNew.thisOne');
   return (
     <li className="border-t pt-10 first:border-t-0 first:pt-0">
       <header>

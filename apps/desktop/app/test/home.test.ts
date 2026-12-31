@@ -278,6 +278,73 @@ test('keeps what it knows when the account fails, and says so', async (t) => {
   assert.equal(home.state?.tasks.status, 'failed');
 });
 
+test('keeps nothing once the website has ended the sign-in', async (t) => {
+  const { home, later, setFault, taskPart, agenda } = await aHome(t);
+  home.opens(TEAM);
+  home.want(['week']);
+  await settle();
+  assert.equal(home.state?.week?.status, 'known');
+  setFault(new Refused(401), /events/);
+  await later();
+  assert.equal(agenda(), 'failed');
+  assert.equal(home.state?.week?.status, 'failed');
+  setFault(new Error('No network'));
+  await later();
+  // Nor does the workspace that was open before have anything.
+  home.opens(MINE);
+  assert.equal(agenda(), 'loading');
+  assert.equal(home.state?.tasks.status, 'loading');
+  await settle();
+  setFault(null);
+  await later();
+  assert.equal(taskPart().isOld, false);
+});
+
+test('a no of Tasks alone takes only the tasks away', async (t) => {
+  const { home, later, setFault, agenda } = await aHome(t);
+  setFault(new Refused(401), /^(tasks|all|finished)$/);
+  await later();
+  assert.equal(home.state?.tasks.status, 'failed');
+  assert.equal(agenda(), 'anna in Mine');
+});
+
+test('what was asked before the sign-in ended brings no old row back', async (t) => {
+  const { home, later, setFault, holdAll } = await aHome(t);
+  home.want(['week']);
+  await settle();
+  const go = holdAll(/week/);
+  await later(11 * MINUTE);
+  setFault(new Refused(401), /events/);
+  await later();
+  assert.equal(home.state?.week?.status, 'failed');
+  setFault(new Error('No network'));
+  go();
+  await settle();
+  assert.equal(home.state?.week?.status, 'failed');
+});
+
+for (const late of ['chats', 'tasks', 'week'] as const)
+  test(`a late good answer about ${late} brings nothing back after the sign-in ended`, async (t) => {
+    const { home, later, setFault, holdAll } = await aHome(t);
+    home.want(['week']);
+    await settle();
+    const part = () => home.state?.[late === 'chats' ? 'recent' : late]?.status;
+    assert.equal(part(), 'known');
+    const go = holdAll(new RegExp(`^${late}$`));
+    // The week is asked for again only after a while, and after the rest.
+    if (late === 'week') await later(11 * MINUTE);
+    setFault(new Refused(401), /events/);
+    await later();
+    assert.equal(part(), 'failed');
+    go();
+    await settle();
+    assert.equal(part(), 'failed');
+    // The next round after a new sign-in has it again.
+    setFault(null);
+    await later(11 * MINUTE);
+    assert.equal(part(), 'known');
+  });
+
 test("yesterday's agenda is not today's", async (t) => {
   const { home, now, agenda } = await aHome(t);
   now.mayAsk = false;
@@ -444,7 +511,7 @@ function today(): string {
 
 test('a delayed calendar cannot block Tasks or chats and session keys are never reused', async (t) => {
   const { home, holdAll } = await aHome(t, false);
-  const resume = holdAll(true);
+  const resume = holdAll(/events/);
   home.belongsTo('anna');
   home.opens(MINE);
   await settle();

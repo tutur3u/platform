@@ -391,7 +391,7 @@ test('"Try again" during a round also asks for what a widget needs', async (t) =
 
 test('without the calendar the search still finds tasks', async (t) => {
   const { home, setFault, holdAll } = await aHome(t, false);
-  const go = holdAll(true);
+  const go = holdAll(/events/);
   home.belongsTo('anna');
   home.opens(MINE);
   await settle();

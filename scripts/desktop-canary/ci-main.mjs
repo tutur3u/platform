@@ -4,6 +4,7 @@ import { greenSource, sameReleaseInputs } from './ci-green.mjs';
 import { pagePattern, sharedInputs } from './prepare.mjs';
 import { pathToFileURL } from 'node:url';
 import { checkOwnerSwitches } from './owner-switches.mjs';
+import { dayOf } from './shown.mjs';
 
 const repository = 'tutur3u/platform';
 const workflow = 'desktop-nightly-release.yaml';
@@ -308,6 +309,46 @@ export async function verifyProgression(env, read) {
   }
 }
 
+/**
+ * The day of this run in Vietnam, and how many builds that day already has.
+ * Canary runs follow one another, so each of them has its result here. One that
+ * failed or was thrown away keeps its place, and no number is used twice. A
+ * run of another kind can still be open, and its job without a result isn't one.
+ */
+export async function countOfDay(env, read = get) {
+  const id = env.GITHUB_RUN_ID;
+  if (!/^[1-9]\d*$/u.test(id ?? '')) throw new Error('Invalid run ID');
+  const day = dayOf((await read('actions/runs/' + id)).created_at);
+  // A day in Vietnam begins at 17:00 UTC of the day before.
+  const start = Date.parse(
+    day.replace(/(..)(..)(..)/u, '20$1-$2-$3T00:00:00+07:00')
+  );
+  const since = new Date(start).toISOString().replace('.000Z', 'Z');
+  const { workflow_runs: runs, total_count: total } = await read(
+    `actions/workflows/${workflow}/runs?branch=main&created=` +
+      encodeURIComponent('>=' + since) +
+      '&per_page=100'
+  );
+  if (runs.length !== total || !runs.some((run) => String(run.id) === id))
+    throw new Error('Incomplete runs of the day');
+  const others = runs.filter(
+    (run) => String(run.id) !== id && dayOf(run.created_at) === day
+  );
+  const built = await Promise.all(
+    others.map(async (run) => {
+      const { jobs, total_count: all } = await read(
+        `actions/runs/${run.id}/attempts/1/jobs?per_page=100`
+      );
+      if (jobs.length !== all) throw new Error('Incomplete Canary jobs');
+      return jobs.some(
+        ({ name, conclusion }) =>
+          name === 'canary-build' && conclusion && conclusion !== 'skipped'
+      );
+    })
+  );
+  return { day, count: built.filter(Boolean).length };
+}
+
 // A delayed GitHub schedule can arrive after the override is cleared. Use
 // the schedule's creation time, not runner start time, to cover queue delays.
 async function clockReserved(env, read) {
@@ -416,6 +457,7 @@ if (
 ) {
   if (process.argv[2] === 'admit') {
     const result = await admit(process.env);
+    if (result.build) Object.assign(result, await countOfDay(process.env));
     for (const [key, value] of Object.entries(result))
       appendFileSync(process.env.GITHUB_OUTPUT, key + '=' + value + '\n');
   } else {

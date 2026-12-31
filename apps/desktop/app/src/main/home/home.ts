@@ -16,7 +16,9 @@ import { rank, readQuery } from '../this-mac/text-match.ts';
 import {
   dayOf,
   ELSEWHERE,
+  FAILED,
   isShortList,
+  isSignInOver,
   type Kept,
   LOADING,
   nothing,
@@ -27,61 +29,10 @@ import {
   whyShort,
   without,
 } from './kept.ts';
-import type { ChatRow, EventRow, Found, TaskRow } from './read.ts';
+import type { Found, TaskRow } from './read.ts';
+import type { HomeHost, Target } from './source.ts';
 
-/** For whom something is asked. Over: nobody needs the answer any more. */
-export type For = {
-  person: string;
-  library: Library;
-  /** Cuts off only what can't renew the sign-in. */
-  stop: AbortSignal;
-  /** Somebody wants to see Home now. Otherwise the sign-in stays as it is. */
-  mayRenew: boolean;
-  /** Asked right before anything is sent. */
-  isCurrent(): boolean;
-};
-
-/** Asks the account. Each throws if there is no answer. */
-export type HomeSource = {
-  events(ask: For): Promise<Found<EventRow>>;
-  /** Those of today and of the six days after it. */
-  week(ask: For): Promise<Found<EventRow>>;
-  finished(ask: For): Promise<Found<{ at: string }>>;
-  chats(ask: For): Promise<Found<ChatRow>>;
-  /** Null while only the website shows them. */
-  tasks: {
-    /** `isLarge`: the account had to send far more than Home needs. */
-    list(ask: For): Promise<Found<TaskRow> & { isLarge: boolean }>;
-    /** The website's full list. Without tasks due in more than a week. */
-    all(ask: For): Promise<Found<TaskRow>>;
-    /**
-     * Never asked twice: the first one may have worked. Null while only the
-     * website ticks them off.
-     */
-    tick: ((task: TaskRow, ask: For) => Promise<Ticked>) | null;
-  } | null;
-};
-
-/** What a click on Home leads to. Main builds the address from it. */
-export type Target =
-  | { what: 'event'; event: EventRow; library: Library }
-  | { what: 'task'; task: TaskRow }
-  | { what: 'chat' }
-  | { what: 'unread'; app: string }
-  | { what: 'see'; see: 'calendar' | 'tasks' | 'mira'; library: Library };
-
-export type HomeHost = {
-  source: HomeSource;
-  changed(scopeChanged?: boolean): void;
-  /** False in offline mode, and while the person has chosen this Mac. */
-  mayAsk(): boolean;
-  /** Home is in front. Otherwise it asks for nothing new by itself. */
-  isSeen(): boolean;
-  name(): string;
-  /** From the one place that knows. Home never asks the account for it. */
-  unread(): readonly { app: string; count: number }[] | null;
-  clock?: () => number;
-};
+export type { For, HomeHost, HomeSource, Target } from './source.ts';
 
 const GAP_MS = 60_000;
 const EVERY_MS = 5 * 60_000;
@@ -125,6 +76,8 @@ export class Home {
   /** For this workspace only: what a row is, and the key it has. */
   readonly #keys = new Map<string, string>();
   #round: { stop: AbortController; mayRenew: boolean } | null = null;
+  /** How often the website has ended a sign-in. An older question is over. */
+  #endings = 0;
   /** Somebody has come to see Home, and no round has begun since then. */
   #isWanted = false;
   /** What the widgets on Home need beyond the rest. For this visit only. */
@@ -281,6 +234,7 @@ export class Home {
     const { tasks } = source;
     const stop = new AbortController();
     const isCurrent = () => !stop.signal.aborted && this.#host.mayAsk();
+    const endings = this.#endings;
     const ask = {
       ...{ person, library, isCurrent },
       ...{ stop: stop.signal, mayRenew: false },
@@ -288,7 +242,7 @@ export class Home {
     const part = async <Row>(
       what: HomeMore,
       run: () => Promise<Found<Row>>,
-      before: Part<Row>,
+      before: () => Part<Row>,
       keep: (next: Part<Row>) => void
     ) => {
       if (!this.#isDue(what, kept)) return;
@@ -303,13 +257,18 @@ export class Home {
             kept.moreFrom[what] = Infinity;
             return ELSEWHERE;
           }
-          if (isCurrent()) kept.moreFrom[what] = this.#clock() + GAP_MS;
-          return without(before, error);
+          if (isCurrent()) {
+            // The website itself says so, and not only Tasks.
+            if (what === 'week' && isSignInOver(error))
+              this.#ended(library, kept);
+            kept.moreFrom[what] = this.#clock() + GAP_MS;
+          }
+          return without(before(), error);
         }
       );
       // Nobody has it now, so the next visit asks at once.
       if (!isCurrent()) return void (kept.moreFrom[what] = -Infinity);
-      keep(next);
+      if (endings === this.#endings) keep(next);
       this.#host.changed();
     };
     this.#more = stop;
@@ -317,13 +276,13 @@ export class Home {
       part(
         'week',
         () => source.week(ask),
-        kept.week,
+        () => kept.week,
         (next) => (kept.week = next)
       ),
       part(
         'finished',
         () => source.finished(ask),
-        kept.finished,
+        () => kept.finished,
         (next) => (kept.finished = next)
       ),
       !tasks ||
@@ -333,7 +292,7 @@ export class Home {
             this.#isSearching = false;
             return tasks.all(ask);
           },
-          kept.open,
+          () => kept.open,
           (next) => (kept.open = next)
         ),
     ]);
@@ -446,21 +405,27 @@ export class Home {
     const ask = { person, library, stop: stop.signal, mayRenew, isCurrent };
     const { source } = this.#host;
     const { tasks } = source;
+    const endings = this.#endings;
     /** Publish each part as soon as it arrives and only while it belongs here. */
     const part = async <Row>(
       run: () => Promise<Part<Row>>,
-      before: Part<Row>,
-      keep: (next: Part<Row>) => void
+      before: () => Part<Row>,
+      keep: (next: Part<Row>) => void,
+      /** False for Tasks, which has a sign-in check of its own. */
+      isWebsite = true
     ): Promise<boolean> => {
       if (!isCurrent()) return false;
       let isMissing = false;
       const next = await run().catch((error) => {
         isMissing = true;
-        return without(before, error);
+        if (isWebsite && isSignInOver(error) && isCurrent())
+          this.#ended(library, kept);
+        return without(before(), error);
       });
       if (!isCurrent()) return false;
       if (isMissing && !mayRenew) kept.isShort = true;
-      keep(next);
+      // Tasks also waits for the next round, whichever of them answers first.
+      if (endings === this.#endings) keep(next);
       this.#host.changed();
       return true;
     };
@@ -478,7 +443,7 @@ export class Home {
     const results = await Promise.all([
       part(
         async () => known(await source.events(ask)),
-        kept.events,
+        () => kept.events,
         (next) => (kept.events = next)
       ),
       !tasks ||
@@ -496,12 +461,13 @@ export class Home {
               kept.tasksRestTill = this.#clock() + EVERY_MS;
             return known(found);
           },
-          kept.tasks,
-          (next) => (kept.tasks = next)
+          () => kept.tasks,
+          (next) => (kept.tasks = next),
+          false
         ),
       part(
         async () => known(await source.chats(ask)),
-        kept.chats,
+        () => kept.chats,
         (next) => (kept.chats = next)
       ),
     ]);
@@ -648,6 +614,21 @@ export class Home {
       rowsOf(part).find(({ id }) => this.#keys.get(`${what} ${id}`) === key) ??
       null
     );
+  }
+
+  /** The website has ended the sign-in, so nothing that it brought stays. */
+  #ended(library: Library, kept: Kept): void {
+    this.#endings += 1;
+    const { askedAt, day } = kept;
+    const from = this.#clock() + GAP_MS;
+    const moreFrom = { week: from, finished: from, open: from };
+    this.#kept.clear();
+    this.#kept.set(
+      library.id,
+      Object.assign(kept, nothing(), { askedAt, day, moreFrom })
+    );
+    kept.events = kept.tasks = kept.chats = FAILED;
+    kept.week = kept.finished = kept.open = FAILED;
   }
 
   /** An answer that is still on its way no longer counts. */

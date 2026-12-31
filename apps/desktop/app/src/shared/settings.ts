@@ -14,6 +14,8 @@ export type UpdateNow = {
 export type AppFacts = {
   name: string;
   version: string | null;
+  /** The version as people read it: `version.ts`. */
+  shown?: string | null;
   channel: Channel;
   build: number | null;
   commit: string | null;
