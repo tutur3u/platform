@@ -120,8 +120,8 @@ export async function qualifyFamilyOutput({
   try {
     const expected = new Map();
     for (const [part, file] of form) {
-      // Wrangler names collected modules `./<hash>-<file>`; the output manifest
-      // lists the same file without the leading `./`.
+      // The upload names collected modules `./<hash>-<file>`; the manifest lists
+      // the same file without the leading `./`.
       const name = part.replace(/^\.\//u, '');
       assert.ok(
         name

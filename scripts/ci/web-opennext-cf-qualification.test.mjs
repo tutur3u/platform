@@ -136,7 +136,7 @@ test('rejects a different account or a public route before conversion', async (t
   await assert.rejects(qualifyFamilyOutput(options), /must be route-free/u);
 });
 
-test('accepts the ./ names Wrangler gives collected modules', async (t) => {
+test('accepts the ./ names of collected modules', async (t) => {
   const { options, form, saveUpload } = await fixture(t);
   const modules = {
     'a5d4d0ae-yoga.wasm': ['application/wasm', 'wasm'],
