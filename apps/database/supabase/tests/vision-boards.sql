@@ -224,6 +224,8 @@ reset role;
 -- The guard for personal workspaces has its own tests. Here only the owner changes.
 set constraints all immediate;
 alter table public.workspaces disable trigger user;
+-- Each person has at most one personal workspace.
+update public.workspaces set personal = false where id = (select theirs from place);
 update public.workspaces set creator_id = pg_temp.person('02') where id = (select mine from place);
 set local role service_role;
 select is(private.vision_read_board((select mine from place), pg_temp.person('02'), pg_temp.board('13')) ->> 'status',
