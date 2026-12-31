@@ -1705,7 +1705,7 @@
   },
   {
     "file": "apps/inventory/src/app/api/v1/inventory/storefronts/[slug]/checkouts/route.ts",
-    "digest": "e68c4c7dd9c12932c258177e1407b7615306346a020ca2176e9580b05d8baade"
+    "digest": "e7d4cb06d98a9d58f1a49222eb9223d816d431dfc2fee34001dd35ac783ad38e"
   },
   {
     "file": "apps/inventory/src/app/api/v1/inventory/storefronts/[slug]/route.ts",
@@ -1789,11 +1789,11 @@
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/bundles/[bundleId]/route.ts",
-    "digest": "cf6887251e91a59f14183d4e17cb9b9624ce1c1239339c83f446d45a195b4743"
+    "digest": "6ea3935dfa619875bb8ef884f62650999d4dd45b16aec6ccb904d7ee8b3b031c"
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/bundles/route.ts",
-    "digest": "ed423c141556d3974e3ce2dd877ff03ec34a1315d5ce792326ba96cd81bce68a"
+    "digest": "d1eb9ea135ef0ad6066c9b43f0a8458355d60c698b06daae040004ed1369609f"
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/categories/[categoryId]/route.ts",
@@ -1869,7 +1869,7 @@
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/polar-product-sync/route.ts",
-    "digest": "6822c7227111c374ffd33c6b75d0cc98220897e9e7620206d5013c3064d478ea"
+    "digest": "133564b508c41e28d5ec06f0b7b8cb20d61669ea99e93680270efe81ccd456e7"
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/polar-settings/route.ts",
@@ -1981,15 +1981,15 @@
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/storefronts/[storefrontId]/listings/[listingId]/route.ts",
-    "digest": "7a394f5adcfad850248b99f9991e39bc8e75ec3b3670f8b6b306a9d08c49148f"
+    "digest": "91bbb282fc8ee77b738256dba9198cca1f67c90f65e1c7474804d38dc6963b08"
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/storefronts/[storefrontId]/listings/bulk-import/route.ts",
-    "digest": "1dad0f383e23d407dc4a1561a961f83d7a565d7813d180e86e4818e6576d0fa5"
+    "digest": "2511912b67fe98af7f567a0346a769a64719fcf67aeee01d1b316c3d8e10bc05"
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/storefronts/[storefrontId]/listings/route.ts",
-    "digest": "2f0ea49e5bfac0536927d0c791cdd16cfdd82c847eea5a34ba93269cc9294b34"
+    "digest": "b882b18a1923c927e1dd655ff0e944d76eca9fca05558431293bdfc4064abf34"
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/storefronts/[storefrontId]/route.ts",
