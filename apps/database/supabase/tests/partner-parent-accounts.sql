@@ -360,8 +360,8 @@ select is(pg_temp.status(13), null, 'and it stays off');
 
 -- An account deleted before the database closed links by itself: the link and its verification still work.
 insert into public.tulearn_parent_student_links
-  (id, ws_id, parent_user_id, student_platform_user_id, student_workspace_user_id, status, accepted_at)
-values (pg_temp.aid(37), pg_temp.aid(10), pg_temp.aid(8), null, pg_temp.aid(13), 'active', now());
+  (id, ws_id, parent_user_id, student_platform_user_id, student_workspace_user_id, status, accepted_at, created_at)
+values (pg_temp.aid(37), pg_temp.aid(10), pg_temp.aid(8), null, pg_temp.aid(13), 'active', now(), now() + interval '1 second');
 select pg_temp.verify(37, 1);
 select is(pg_temp.status(13), 'account_deleted', 'staff see that an account deleted earlier is gone');
 select throws_ok($$select pg_temp.invite(13, 'Hoa', 'hoa.new@example.com', 8, null, pg_temp.aid(37))$$, '55000',
