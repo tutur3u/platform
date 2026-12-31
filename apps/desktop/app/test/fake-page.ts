@@ -1,6 +1,7 @@
 import type { Answer } from '../src/main/this-mac/calls.ts';
 import type { Page } from '../src/page/api.ts';
 import { textFor } from '../src/page/text.ts';
+import { type LocalChoices, USUAL_LOCAL } from '../src/shared/choices/calls.ts';
 import type { SideList } from '../src/shared/side/list.ts';
 
 /** Stands in for an element, with only what the screens use. */
@@ -70,6 +71,18 @@ export class FakeElement extends EventTarget {
     parent.children.splice(at, 1, ...parent.children.splice(-1));
     this.parent = null;
   }
+  toggleAttribute(name: string, isOn: boolean): void {
+    if (isOn) this.attributes.set(name, '');
+    else this.attributes.delete(name);
+  }
+  getBoundingClientRect(): void {}
+  getAttribute(name: string): string | null {
+    return this.attributes.get(name) ?? null;
+  }
+  click(): void {
+    this.dispatchEvent(new Event('click'));
+  }
+  showModal(): void {}
   focus(): void {}
   blur(): void {}
   select(): void {}
@@ -99,6 +112,7 @@ export const app = {
   /** For the calls that need one of their own. */
   answers: {} as Record<string, Answer | Promise<Answer>>,
   lists: [] as SideList[],
+  choices: USUAL_LOCAL as LocalChoices,
 };
 Object.assign(globalThis, {
   HTMLElement: FakeElement,
@@ -121,6 +135,7 @@ export const page: Page = {
   t: textFor('en'),
   language: 'en',
   now: () => new Date(),
+  choices: () => app.choices,
   go() {},
   open() {},
   newEvent() {},

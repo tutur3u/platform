@@ -6,6 +6,7 @@ import {
   type PlaceAsk,
   placeCall,
 } from '../../shared/places/contract.ts';
+import { lockTurn } from '../lock/state.ts';
 import type { OwnTable } from '../pages/own-calls.ts';
 import { NotValid, type PlaceApp } from './app.ts';
 import type { Online } from './online.ts';
@@ -142,8 +143,16 @@ export function placesTable(
     async run(name, value, isCurrent): Promise<OwnAnswer> {
       const asked = known.get(name);
       if (!asked) return { ok: false, why: 'not-allowed' };
+      // Whoever unlocks the app may be somebody else. `inPlace` would do more:
+      // a step to another entry would also stop the save of the one before.
+      const turn = lockTurn();
+      const isThere = () => turn === lockTurn() && isCurrent();
+      if (!isThere()) return { ok: false, why: 'failed' };
       try {
-        return { ok: true, value: await run(asked, value, isCurrent) };
+        const answer = await run(asked, value, isThere);
+        if (isThere()) return { ok: true, value: answer };
+        // It may be saved, so nobody may take it for something that failed.
+        return { ok: false, why: asked.ask === 'save' ? 'unknown' : 'failed' };
       } catch (error) {
         if (error instanceof NotValid)
           return { ok: false, why: 'not-allowed', field: error.field };

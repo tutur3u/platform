@@ -175,6 +175,7 @@ jobs:
           sparse-checkout: |
             scripts
             apps/desktop/app/packaging
+            apps/desktop/app/src/main/engine
             .github/workflows
           persist-credentials: false
       - name: Require a hosted Apple silicon Mac and pinned Node
@@ -251,6 +252,7 @@ jobs:
           sparse-checkout: |
             scripts
             apps/desktop/app/packaging
+            apps/desktop/app/src/main/engine
             .github/workflows
           persist-credentials: false
       - name: Require a hosted Apple silicon Mac and pinned Node

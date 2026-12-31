@@ -1,3 +1,5 @@
+import type { Source } from '../../../../../src/shared/places/contract';
+import { WorkspacePeople } from './workspace';
 import { watchDraft } from '../../../../../src/page/draft';
 import {
   keepPreviousData,
@@ -42,8 +44,16 @@ import { useContactsSide } from './use-contacts-side';
 
 const STAYS = 'contact-stays';
 
-/** People on the left, one of them on the right. Everything saves by itself, on this Mac. */
-export function ContactsView() {
+/** Keep the local editor unmounted while viewing workspace people. */
+export function ContactsView({ source }: {
+  source?: Source;
+} = {}) {
+  return source?.place.is === 'workspace'
+    ? <WorkspacePeople key={source.place.word} source={source} />
+    : <MacContacts />;
+}
+
+function MacContacts() {
   const { t } = useI18n();
   const client = useQueryClient();
   const [typed, setTyped] = useState('');

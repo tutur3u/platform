@@ -68,6 +68,15 @@ export async function unloadOllama(baseURL: string, model: string, signal: Abort
   if (!response.ok) throw new LumenError('local_model_request_failed', 502);
 }
 
+/** Deletes a model for good. Ollama itself removes its files, and keeps those that another model shares. */
+export async function deleteOllama(baseURL: string, model: string, signal: AbortSignal, fetcher?: Fetch) {
+  const response = await localFetch(baseURL, fetcher)(`${new URL(baseURL).origin}/api/delete`, {
+    method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model }), signal,
+  }).catch(() => { signal.throwIfAborted(); throw new LumenError('local_runtime_unavailable', 502); });
+  if (response.status === 404) throw new LumenError('local_model_not_found', 409);
+  if (!response.ok) throw new LumenError('local_model_request_failed', 502);
+}
+
 /** Loads a model with this context length and asks it nothing. Ollama waits for running answers before it loads one again. */
 export async function loadOllama(baseURL: string, model: string, context: number, signal: AbortSignal, fetcher?: Fetch) {
   const response = await localFetch(baseURL, fetcher)(`${new URL(baseURL).origin}/api/generate`, {

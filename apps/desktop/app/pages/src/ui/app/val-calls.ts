@@ -7,23 +7,17 @@ export async function valState<T>(name: 'val.catalogue' | 'val.keyState') {
 }
 
 export async function requestVal(
-  name:
-    | 'val.verify'
-    | 'val.enroll'
-    | 'val.remove'
-    | 'val.list'
-    | 'val.review'
-    | 'val.cancel',
+  name: 'val.verify' | 'val.enroll' | 'val.remove' | 'val.list',
   value: object
 ): Promise<ValReply> {
   const result = await call(name, value, 'unknown');
   if (result.ok) return result.value as ValReply;
-  if (
-    (name === 'val.review' || name === 'val.enroll') &&
-    result.why === 'unknown'
-  )
-    return { kind: 'uncertain' };
-  return { kind: name === 'val.review' ? 'not sent' : 'failed' };
+  return {
+    kind:
+      name === 'val.enroll' && result.why === 'unknown'
+        ? 'uncertain'
+        : 'failed',
+  };
 }
 
 export function errorFor(
@@ -37,6 +31,14 @@ export function errorFor(
       return 'val.notSent';
     case 'uncertain':
       return operation === 'val.enroll' ? 'val.saveUnknown' : 'val.uncertain';
+    case 'save-engine':
+      return 'val.saveEngine';
+    case 'save-backups':
+      return 'val.saveBackups';
+    case 'save-changed':
+      return 'val.saveChanged';
+    case 'save-keychain':
+      return 'val.saveKeychain';
     case 'remove-failed':
       return 'val.removeFailed';
     case 'key-error':

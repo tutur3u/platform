@@ -378,6 +378,47 @@ test('Home is loaded anew where it is, and no other page with it', async () => {
   await pages.close();
 });
 
+test('a page that is loaded anew still goes where it was asked to', async () => {
+  const { arrive, asked, contents, pages } = thePages();
+  pages.go('/notes');
+  const opened = pages.open();
+  contents().reload = () => {
+    contents().told.length = 0;
+    contents().emit('did-start-navigation', { isMainFrame: true });
+    contents().emit('did-navigate', {}, contents().url);
+    contents().emit('did-finish-load');
+  };
+  // Chosen while it was still loading, when it had to forget as well.
+  pages.go('/home');
+  pages.loadAnew('notes');
+  await opened;
+  assert.ok(contents().told.includes('pages:go'));
+  assert.equal(asked(), '/home');
+  // Once it is there, nothing takes it there again.
+  arrive('/home');
+  pages.loadAnew('home');
+  assert.ok(!contents().told.includes('pages:go'));
+  await pages.close();
+});
+
+test('an entry chosen while the page loads for another place is not lost', async () => {
+  const { asked, contents, pages } = thePages();
+  pages.go('/notes');
+  const opened = pages.open();
+  contents().reload = () => {
+    contents().told.length = 0;
+    contents().emit('did-start-navigation', { isMainFrame: true });
+    contents().emit('did-navigate', {}, contents().url);
+    contents().emit('did-finish-load');
+  };
+  pages.loadAnew('notes');
+  pages.go('/notes/one');
+  await opened;
+  assert.ok(contents().told.includes('pages:go'));
+  assert.equal(asked(), '/notes/one');
+  await pages.close();
+});
+
 test('a cold Chat request ends on Settings, another route or leaving the cover', async () => {
   const { pages, arrive, contents } = thePages();
   pages.go('/chat');

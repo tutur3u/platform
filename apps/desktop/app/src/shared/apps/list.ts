@@ -13,6 +13,7 @@ export type Needs = 'mac' | 'web' | 'account';
 const APPS = {
   tasks: 'mac',
   habits: 'mac',
+  vision: 'mac',
   calendar: 'mac',
   notes: 'account',
   lumen: 'mac',
@@ -27,7 +28,7 @@ const APPS = {
   sheets: 'account',
   slides: 'account',
   whiteboards: 'account',
-  track: 'account',
+  track: 'mac',
   ai: 'account',
   learn: 'account',
   teach: 'account',
@@ -56,16 +57,29 @@ export const needsOf = (app: AppId): Needs => APPS[app];
 /**
  * Apps that always open their own page on this Mac when available. Once
  * that page is built, it is the only one: for the bar and the Apps page too.
- * The page of Worlds shows the EduFest hall and leads on to the website's.
+ * The pages of Tasks and Worlds lead on to the website's.
  */
 const ONLY_HERE: readonly string[] = [
+  'tasks',
   'habits',
+  'vision',
+  'track',
   'tools',
   'lms',
   'worlds',
 ] satisfies AppId[];
 
 export const isOnlyHere = (app: string): boolean => ONLY_HERE.includes(app);
+
+/** Apps that the website doesn't have. Without their page here there are none. */
+const NOT_ONLINE: readonly string[] = ['habits', 'vision'] satisfies AppId[];
+
+/**
+ * Apps that open only with their page on this Mac. Track and Tasks are also on
+ * the website, but their pages here are what leads there.
+ */
+export const needsOwnPage = (app: string): boolean =>
+  app === 'track' || app === 'tasks' || NOT_ONLINE.includes(app);
 
 /**
  * Apps whose page here only shows what is published online. It keeps nothing on
@@ -87,12 +101,17 @@ export const onlyLeadsOnline = (app: string): boolean =>
 export const isOnlineHere = (app: string): boolean =>
   onlyLeadsOnline(app) || onlyShows(app);
 
+/** Apps whose page is only for a workspace. This Mac shows its planner. */
+const ONLY_PLACED: readonly string[] = ['calendar'] satisfies AppId[];
+
+export const isOnlyPlaced = (app: string): boolean => ONLY_PLACED.includes(app);
+
 /**
  * Whether the bar opens the page on this Mac, if the app has one. A page that
  * leads online comes first with an account too: the website has no such page.
  */
 export const isOwn = (app: string, signedIn: boolean): boolean =>
-  !signedIn || isOnlyHere(app) || onlyLeadsOnline(app);
+  !isOnlyPlaced(app) && (!signedIn || isOnlyHere(app) || onlyLeadsOnline(app));
 
 /**
  * Apps whose page here is another app than the website's with this name. Both
@@ -102,6 +121,21 @@ const ANOTHER_HERE: readonly string[] = [] satisfies AppId[];
 
 export const isAnotherHere = (app: string): boolean =>
   ANOTHER_HERE.includes(app);
+
+/**
+ * Whether its page here keeps what is made in it on this Mac, and belongs to no
+ * account, whatever place is chosen. Habits has a list for each place, and Lumen
+ * is no page of its own here.
+ */
+export const keepsHere = (app: string): boolean =>
+  app === 'vision' ||
+  app === 'tasks' ||
+  (isAppId(app) &&
+    app !== 'lumen' &&
+    app !== 'chat' &&
+    !isOnlyHere(app) &&
+    !isOnlineHere(app) &&
+    !isAnotherHere(app));
 
 /**
  * Apps of this Mac that were tried in a finished app with the network off: add
@@ -116,11 +150,11 @@ export const TRIED_OFFLINE: readonly AppId[] = [];
  * from there its page on the website, until the home can do the same.
  */
 const PARTS = {
-  mira: 'chat',
+  mira: 'lumen',
   nova: 'chat',
   research: 'lumen',
   wiki: 'docs',
-  rewise: 'chat',
+  rewise: 'lumen',
   parley: 'meet',
   hive: 'worlds',
   mind: 'worlds',

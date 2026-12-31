@@ -12,6 +12,8 @@ import { SOURCE } from '../../shared/build.ts';
 import { buildsHere, CHANNEL } from '../../shared/news/entries.ts';
 import type { AppFacts } from '../../shared/settings.ts';
 import { PRODUCT_NAME } from '../config.ts';
+import type { AppWindow } from '../app-window.ts';
+import { isOn } from '../offline/gate.ts';
 import type { UpdateSettings } from '../../shared/updates.ts';
 
 /** The kind of system and its version, and nothing about the person. */
@@ -41,7 +43,8 @@ export const appFacts = (
   /** The apps that open here and not on the website. */
   apps: readonly AppId[],
   signedIn: boolean | null,
-  isHere: boolean
+  isHere: boolean,
+  isFolded = false
 ): AppFacts => {
   const version = versionOf(app.getVersion());
   const [current] = buildsHere();
@@ -55,7 +58,6 @@ export const appFacts = (
     build: buildNumber(build?.number),
     commit: revision(SOURCE.commit),
     time: buildTime(build?.at),
-    engine: has.engine ? versionOf(SOURCE.engine) : null,
     runtime: {
       electron: versionOf(electron),
       chrome: versionOf(chrome),
@@ -72,6 +74,23 @@ export const appFacts = (
     models: has.engine,
     signedIn,
     isHere,
+    isOffline: isOn(),
+    isFolded,
     apps,
   };
 };
+
+/** The same, with what the window that is open knows. */
+export const windowFacts = (
+  window: Pick<AppWindow, 'apps' | 'sidebar'> | null,
+  updates: UpdateSettings,
+  has: Parameters<typeof appFacts>[1]
+): AppFacts =>
+  appFacts(
+    updates,
+    has,
+    window?.apps.own() ?? [],
+    window?.apps.isSignedIn() ?? null,
+    window?.apps.isHere() ?? false,
+    window?.sidebar.isFolded ?? false
+  );

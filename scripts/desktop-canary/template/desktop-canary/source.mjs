@@ -9,8 +9,12 @@ const EMPTY =
 export function writeSource(folder, { commit = null, engine, format }) {
   if (commit !== null && !/^[a-f0-9]{40}$/u.test(commit))
     throw new Error("The commit of the app's source is not one");
-  if (!/^\d+\.\d+\.\d+(?:-[a-z0-9.]+)?$/u.test(engine))
-    throw new Error("The engine's own version is required");
+  // Stable names the release of its engine. The other apps name its commit.
+  if (
+    typeof engine !== 'string' ||
+    !/^(?:[a-f0-9]{40}|\d+\.\d+\.\d+(?:-[a-z0-9.]+)?)$/u.test(engine)
+  )
+    throw new Error("The engine's commit or version is required");
   if (!Number.isSafeInteger(format) || format < 1)
     throw new Error("The format of the engine's data is required");
   const path = join(folder, FILE);

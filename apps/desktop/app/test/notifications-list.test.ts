@@ -232,13 +232,13 @@ test('unreadByApp returns null when total > 30 and emits onUnread when only the 
     rawRow({ id: ID_3, type: 'task_mention', entity_type: 'task' }),
   ];
   h.now.listCount = 2;
-  await h.store.refresh(true);
+  await h.store.refresh('click');
   assert.equal(fires, 1);
   assert.deepEqual(h.store.unreadByApp(), [{ app: 'tasks', count: 2 }]);
 
   // Total > 30 (hasMore = true) -> unreadByApp must be null (no undercount).
   h.now.listCount = 45;
-  await h.store.refresh(true);
+  await h.store.refresh('click');
   assert.equal(h.store.unread(), 45);
   assert.equal(h.store.unreadByApp(), null);
 });
@@ -287,7 +287,25 @@ test('disjoint later page is not cached as page 1 and unreadByApp requires entri
       notifications: [rawRow({ id: ID_1 })],
       count: 5,
     });
-  await h.store.refresh(true);
+  await h.store.refresh('click');
   assert.equal(h.store.unread(), 5);
   assert.equal(h.store.unreadByApp(), null);
+});
+
+test('the page is told to wait for a click, and says itself what is one', async () => {
+  const h = makeHarness();
+  h.settle('user-a');
+  await flush();
+  const given: unknown[] = [];
+  h.store.load = async ({ byClick }) => {
+    given.push(byClick);
+    return 'later';
+  };
+  const answer = { ok: true, value: null };
+  assert.deepEqual(await h.call('load', { filter: 'unread' }), answer);
+  await h.call('load', { filter: 'unread', byClick: true });
+  assert.deepEqual(given, [false, true]);
+  const odd = await h.call('load', { filter: 'unread', byClick: 'yes' });
+  assert.equal(odd.ok, false);
+  assert.equal(given.length, 2);
 });

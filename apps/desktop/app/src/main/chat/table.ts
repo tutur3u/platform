@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { beginAnswer } from '../engine/answers.ts';
-import type { ChatHost, Call } from './host.ts';
+import { compatible } from '../engine/contract.ts';
+import { lockTurn } from '../lock/state.ts';
 import type { EngineNow, Page } from '../pages/bridge.ts';
 import type { OwnTable } from '../pages/own-calls.ts';
-import { type Projects, projects } from '../pages/table.ts';
+import { skillState } from '../skills/table.ts';
 import {
   codeFor,
   Declined,
@@ -14,30 +15,39 @@ import {
   send,
   shaped,
 } from './engine.ts';
+import { askVal, VAL } from './ask-val.ts';
+import { type AskedFiles, againFiles, askedFiles, checkTold } from './files.ts';
+import type { Call, Change, Get } from './call.ts';
+import type { ChatHost } from './host.ts';
+import { readModelsHere } from './models-here.ts';
+import { createProjects } from './project.ts';
+import { checkWeb, looksForChanges } from './more-requests.ts';
+import { addressOf, searchPlace } from './search-place.ts';
+import { createFileCalls } from './send-files.ts';
+import { readsOf } from '../../shared/chat-files.ts';
 import type { Unsent } from './kept-text.ts';
 import { isAlone, withPlaces } from './places.ts';
 import { isTurnedOff, withPreferred } from './preferred.ts';
 import { Reader } from './reader.ts';
+import { createReaders } from './readers.ts';
+import { searchOf, yesFor } from './yes.ts';
+import { createValRuns } from './val-runs.ts';
 import {
   aChat,
   answers,
-  changesSwitch,
   chats,
   FROM_PAGE,
-  isHere,
   type Label,
   type Model,
   modelList,
   type Models,
   openChat,
+  QUESTION,
   currentQuestion,
   firstQuestion,
   type CurrentQuestion,
   type Question,
   type Search,
-  searchIndex,
-  serverAddress,
-  webSwitch,
 } from './values.ts';
 import {
   mayDelete,
@@ -47,18 +57,18 @@ import {
   YES,
 } from './words.ts';
 
+/**
+ * Everything that the Chat page may ask. A page sends a name and values. The
+ * path, the method and the headers are made here, and only the fields named in
+ * `values.ts` come back. A new name needs a security review.
+ */
 export type { ChatHost } from './host.ts';
+
 const KB = 1_024;
 const MB = 1_024 * KB;
 const CALLS = 16;
-/** Answers that are read at once, and rounds of them that wait. */
-const READERS = 4;
+/** Rounds of answers that wait at once. */
 const ROUNDS = 2;
-const KEPT = 8;
-/** Each was compared with these requests by hand. So is the next one. */
-const VERSIONS = ['0.6.5', '0.7.0'];
-/** It has no web search, so it doesn't know the question either. */
-const WITHOUT_WEB = '0.6.5';
 
 type Name = keyof typeof FROM_PAGE;
 const NAMES = Object.keys(FROM_PAGE) as Name[];
@@ -69,17 +79,20 @@ const isKept = (name: Name): name is KeptName =>
 /** Everything else that is asked about samples says no. */
 const WITH_SAMPLES = new Set<Name>(['chats', 'chat', 'running']);
 /** They are asked when somebody opens Chat. Looking for answers starts nothing. */
-const OPENS = new Set<Name>(['chats', 'chat', 'models', 'ask']);
+const OPENS = new Set<Name>([
+  'chats',
+  'chat',
+  'models',
+  'modelsHere',
+  'filesGo',
+  'ask',
+]);
 /** Whether it was done can only be seen by reading again. */
 const UNSURE = new Set<Name>(['newChat', 'ask', 'label', 'deleteChat']);
 
 const of = (chat: string, rest = '') => `/api/chat/${chat}${rest}`;
 
 export function createChatTable(host: ChatHost): OwnTable {
-  /** The first project that a page found stays its project. */
-  const first = new WeakMap<Page, string>();
-  /** The same while Lumen is asked for it, so that this is asked only once. */
-  const finding = new WeakMap<Page, Promise<string>>();
   /**
    * First contact, even when the call fails. A page opened during a sign-in
    * has no known owner for early typing, so its first answer must differ.
@@ -87,17 +100,18 @@ export function createChatTable(host: ChatHost): OwnTable {
   const since = new WeakMap<Page, number>();
   /** A yes belongs to one sign-in and one model and search destination. */
   const agreed = new Set<string>();
-  let readers: Reader[] = [];
   let calls = 0;
   let rounds = 0;
   let asking = false;
   let starting: Promise<boolean> | null = null;
+  const val = createValRuns(host.times?.keep);
+  const readers = createReaders(val, host.times);
 
   const engineNow = (): EngineNow => {
     if (!host.isOpen()) throw new Failed('locked');
     const engine = host.engine();
     if (!engine) throw new Failed('offline');
-    if (!VERSIONS.includes(engine.version)) throw new Failed('other_version');
+    if (!compatible(engine.contract)) throw new Failed('other_version');
     return engine;
   };
   const callers = new Set<() => boolean>();
@@ -113,7 +127,7 @@ export function createChatTable(host: ChatHost): OwnTable {
     await starting.catch(() => false);
   };
 
-  const get = async (call: Call, path: string, takes: number) => {
+  const get: Get = async (call, path, takes) => {
     const answer = await send(
       call.engine,
       { method: 'GET', path },
@@ -124,7 +138,12 @@ export function createChatTable(host: ChatHost): OwnTable {
     call.still();
     return answer;
   };
-  const change = async (call: Call, request: Request, sends = 2 * KB) => {
+  const change: Change = async (
+    call,
+    request,
+    sends = 2 * KB,
+    signal = call.signal()
+  ) => {
     if (!(await host.maySend())) throw new Failed('unprotected');
     call.still();
     call.sent = true;
@@ -133,9 +152,10 @@ export function createChatTable(host: ChatHost): OwnTable {
       request,
       call.project,
       { sends, takes: MB },
-      call.signal()
+      signal
     );
   };
+  const { first, projectOf } = createProjects(engineNow);
   /** One question at a time. False for no, Escape and a closed window. */
   const confirm = async (call: Call, question: Asked) => {
     if (asking) throw new Failed('busy');
@@ -148,47 +168,16 @@ export function createChatTable(host: ChatHost): OwnTable {
     call.still();
   };
 
-  const projectOf = async (page: Page, engine: EngineNow) => {
-    const old = first.get(page);
-    if (old) return old;
-    const now =
-      finding.get(page) ??
-      findProject(page, engine).finally(() => finding.delete(page));
-    finding.set(page, now);
-    return now;
-  };
-  const findProject = async (page: Page, engine: EngineNow) => {
-    const answer = await send(
-      engine,
-      { method: 'GET', path: '/api/workspaces' },
-      null,
-      { sends: KB, takes: 512 * KB },
-      AbortSignal.timeout(LIMIT_MS)
-    );
-    const list: Projects = shaped(() => projects(answer));
-    const wanted = list.opens ?? list.root;
-    const isThere = list.workspaces.some((library) =>
-      library.projects.some(({ id }) => id === wanted)
-    );
-    if (!isThere) throw new Failed('workspace_deleted');
-    const now = engineNow();
-    if (now.origin !== engine.origin || now.secret !== engine.secret)
-      throw new Failed('offline');
-    first.set(page, wanted);
-    return wanted;
-  };
-
   const readChat = async (call: Call, chat: string) => {
     const answer = await get(call, of(chat), 32 * MB);
     return shaped(() => openChat(answer));
   };
-  const addressOf = async (call: Call, server: string) => {
-    const path = `/api/local-providers/${encodeURIComponent(server)}`;
-    const answer = await get(call, path, MB);
-    return shaped(() => serverAddress(answer)).baseURL;
-  };
   const worksAlone = (call: Call) =>
     isAlone((path) => get(call, path, MB), call.still);
+  const readSearch = (call: Call) =>
+    searchPlace(call, get, () => worksAlone(call));
+  const { readAgain, readGoes, readNear, readTakes, saveFiles } =
+    createFileCalls(get, change, worksAlone, readSearch);
   const readModels = async (call: Call): Promise<Models> => {
     if (host.preferred && (await isTurnedOff((path) => get(call, path, MB))))
       return { models: [], more: [], usual: null };
@@ -200,49 +189,6 @@ export function createChatTable(host: ChatHost): OwnTable {
     if (!host.preferred) return list;
     return withPreferred(list, host.preferred());
   };
-  /**
-   * Who looks for records that fit a question. Not known counts as unsure.
-   * The address is for the question over the window, never for the page.
-   */
-  const readSearch = async (call: Call): Promise<Searched> => {
-    try {
-      const answer = await get(call, '/api/embeddings/status', 64 * KB);
-      const { provider } = searchIndex(answer);
-      if (provider === 'off' || provider === 'builtin')
-        return { place: 'device' };
-      if (provider === 'google') return { place: 'cloud', who: 'Google' };
-      if (provider !== 'ollama' && provider !== 'lmstudio')
-        return { place: 'unknown' };
-      const address = await addressOf(call, provider);
-      if (!isHere(address)) return { place: 'network', address };
-      const isSure = provider === 'ollama' || (await worksAlone(call));
-      return { place: isSure ? 'device' : 'unsure' };
-    } catch {
-      call.still();
-      return { place: 'unknown' };
-    }
-  };
-
-  /**
-   * With the web on, words of a question can go to a search on the internet.
-   * Chat doesn't say so and shows no searches yet, so it doesn't ask at all.
-   */
-  const checkWeb = async (call: Call, { place }: Model) => {
-    if (place !== 'cloud' || call.engine.version === WITHOUT_WEB) return;
-    const answer = await get(call, '/api/web', 8 * KB);
-    if (shaped(() => webSwitch(answer)).on) throw new Failed('web_on');
-  };
-
-  /**
-   * After an answer Lumen can ask the same model again, to look for changes to
-   * records. Chat shows none of them, so the person hears of it before.
-   */
-  const looksForChanges = async (call: Call, { place }: Model) => {
-    if (place === 'device') return false;
-    const answer = await get(call, '/api/chat-changes/settings', KB);
-    return shaped(() => changesSwitch(answer)).on;
-  };
-
   /** What the page was shown has to be so now, or nothing is sent. */
   const checkQuestion = async (call: Call, asked: Question) => {
     const [chat, { models }, search] = await Promise.all([
@@ -257,48 +203,27 @@ export function createChatTable(host: ChatHost): OwnTable {
     );
     if (model?.place !== asked.place) throw new Failed('place_changed');
     if (search.place !== asked.search) throw new Failed('search_changed');
-    await checkWeb(call, model);
-    const again = await looksForChanges(call, model);
+    await checkWeb(call, get, model);
+    const again = await looksForChanges(call, get, model);
     const address =
-      model.place === 'network' ? await addressOf(call, model.provider) : null;
-    return { chat, model, address, again, search };
+      model.place === 'network'
+        ? await addressOf(call, get, model.provider)
+        : null;
+    const files =
+      asked.files &&
+      (await readGoes(
+        call,
+        asked.files.list.map(({ as }) => as),
+        model
+      ));
+    if (files && asked.files) checkTold(files, asked.files);
+    const before = chat.page.turns.find(({ id }) => id === asked.replace);
+    const kept = await readAgain(call, before, model);
+    const goes = files ?? kept?.goes;
+    const near = await readNear(call, goes);
+    return { chat, model, address, again, search, files: goes, near, kept };
   };
-  type Now = {
-    model: Model;
-    address: string | null;
-    again: boolean;
-    search: Searched;
-  };
-  const searchOf = ({ search }: Now) =>
-    JSON.stringify([search.place, search.who, search.address]);
-  /** A yes counts for exactly what the question over the window said. */
-  const yesFor = ({ actor, accounts, project }: Call, now: Now) =>
-    JSON.stringify([
-      actor,
-      accounts,
-      project,
-      now.model.provider,
-      now.model.model,
-      now.model.place,
-      now.address,
-      now.again,
-      searchOf(now),
-    ]);
 
-  const read = (
-    reader: Reader,
-    body: ReadableStream<Uint8Array> | null,
-    finished?: () => void
-  ) => {
-    readers.push(reader);
-    const over = readers.filter(({ isOpen }) => !isOpen).slice(0, -KEPT);
-    readers = readers.filter((one) => !over.includes(one));
-    void reader.read(body, finished);
-  };
-  const hasRoom = () => {
-    if (readers.filter(({ isOpen }) => isOpen).length >= READERS)
-      throw new Failed('busy');
-  };
   /** Opens a stream. The limit of time is only for its beginning. */
   const stream = async (call: Call, reader: Reader, request: Request) => {
     const late = new AbortController();
@@ -318,15 +243,6 @@ export function createChatTable(host: ChatHost): OwnTable {
       clearTimeout(timer);
     }
   };
-  const mine = (page: Page, run: string, chat?: string) => {
-    const found = readers.find(
-      (one) =>
-        one.page === page && one.run === run && (!chat || one.chat === chat)
-    );
-    if (!found) throw new Failed('not_found');
-    return found;
-  };
-
   // The first Send is a single trusted gesture. Resolve the destination here,
   // then use the same checks and consent dialog as any other question.
   const resolveQuestion = async (call: Call, input: CurrentQuestion) => {
@@ -341,6 +257,25 @@ export function createChatTable(host: ChatHost): OwnTable {
     const followsDefault = !input.picked && !previous;
     const saved = host.preferred?.();
     const target = input.picked ?? previous ?? saved;
+    const stillChosen = () => {
+      if (!followsDefault) return;
+      const now = host.preferred?.();
+      if (now?.provider !== saved?.provider || now?.model !== saved?.model)
+        throw new Failed('place_changed');
+    };
+    if (host.val && target?.provider === VAL) {
+      // The page names Val itself, so it has shown where the question goes.
+      if (followsDefault) throw new Failed('place_changed');
+      return askVal(
+        { val: host.val, runs: val, host, get, change, engineNow, readers },
+        call,
+        input,
+        chat,
+        target.model,
+        stillChosen
+      );
+    }
+    if (input.question.length > QUESTION) throw new Failed('too_long');
     const { models } = await readModels(call);
     const selected = target
       ? models.find(
@@ -357,16 +292,11 @@ export function createChatTable(host: ChatHost): OwnTable {
       seen: input.seen,
       locale: input.locale,
       replace: input.replace,
+      files: input.files,
       provider: selected.provider,
       model: selected.model,
       place: selected.place,
       search: search.place,
-    };
-    const stillChosen = () => {
-      if (!followsDefault) return;
-      const now = host.preferred?.();
-      if (now?.provider !== saved?.provider || now?.model !== saved?.model)
-        throw new Failed('place_changed');
     };
     stillChosen();
     return ask(call, asked, stillChosen);
@@ -374,9 +304,13 @@ export function createChatTable(host: ChatHost): OwnTable {
 
   const ask = async (call: Call, asked: Question, stillChosen?: () => void) => {
     if (!call.actor) throw new Failed('cancelled');
-    hasRoom();
+    readers.hasRoom(call, asked.chat);
     let now = await checkQuestion(call, asked);
-    if (now.model.place !== 'device' || now.search.place !== 'device') {
+    if (
+      now.model.place !== 'device' ||
+      now.search.place !== 'device' ||
+      now.files?.receivers.length
+    ) {
       const yes = yesFor(call, now);
       if (!agreed.has(yes)) {
         const search = searchOf(now);
@@ -386,12 +320,38 @@ export function createChatTable(host: ChatHost): OwnTable {
         if (searchOf(now) !== search) throw new Failed('search_changed');
         if (yesFor(call, now) !== yes) throw new Failed('place_changed');
         // Nobody knows whether it is the same search the next time.
-        if (now.search.place !== 'unknown') agreed.add(yes);
+        if (now.search.place !== 'unknown') {
+          agreed.add(yes);
+          // Who may have the files may have a question without any.
+          if (now.model.place !== 'device' || now.search.place !== 'device')
+            agreed.add(yesFor(call, { ...now, files: undefined }));
+        }
       }
     }
     if (!(await host.maySend())) throw new Failed('unprotected');
     call.still();
-    hasRoom();
+    readers.hasRoom(call, asked.chat);
+    let along: AskedFiles | undefined =
+      now.kept && againFiles(now.kept.ids, now.kept.goes);
+    if (asked.files) {
+      const { saved, goes } = await saveFiles(
+        call,
+        asked.files,
+        now.model,
+        asked.locale
+      );
+      // Reading a file can show that there is nothing in it, or take so long that something else changed.
+      if (asked.files.reads.some((_, at) => readsOf(goes, at) === 'not'))
+        throw new Failed('file_unread');
+      checkTold(goes, asked.files);
+      const before = yesFor(call, now);
+      now = await checkQuestion(call, asked);
+      if (yesFor(call, now) !== before) throw new Failed('place_changed');
+      along = askedFiles(saved, goes);
+      if (!(await host.maySend())) throw new Failed('unprotected');
+      call.still();
+      readers.hasRoom(call, asked.chat);
+    }
     const { chat, page } = { chat: asked.chat, page: call.page };
     const reader = new Reader({ chat, run: randomUUID(), page }, host.times);
     if (host.canAsk && !host.canAsk()) throw new Failed('cancelled');
@@ -407,6 +367,7 @@ export function createChatTable(host: ChatHost): OwnTable {
         model: asked.model,
         locale: asked.locale,
         ...(asked.replace !== undefined && { replace: asked.replace }),
+        ...along,
         observed: now.chat.observed,
         run: reader.run,
       },
@@ -422,7 +383,7 @@ export function createChatTable(host: ChatHost): OwnTable {
         asked.question,
         now.chat.page.turns.length === 0
       );
-    read(reader, response.body, answer?.finished);
+    readers.read(reader, response.body, answer?.finished);
     return { run: reader.run };
   };
 
@@ -430,11 +391,10 @@ export function createChatTable(host: ChatHost): OwnTable {
     call: Call,
     { chat, run }: { chat: string; run: string }
   ) => {
-    const isRead = readers.some(
-      (one) => one.page === call.page && one.run === run && one.isOpen
-    );
-    if (isRead) return { run };
-    hasRoom();
+    if (readers.isRead(call.page, run)) return { run };
+    if (val.has(call.project, chat, run))
+      return readers.followVal(call, chat, run);
+    readers.hasRoom(call, chat);
     const list = await get(call, '/api/answers', 4 * MB);
     const isThere = shaped(() => answers(list)).some(
       (one) => one.chat === chat && one.run === run
@@ -446,10 +406,7 @@ export function createChatTable(host: ChatHost): OwnTable {
       path: of(chat, `/answer?run=${run}`),
     } as const;
     const { body } = await stream(call, reader, request);
-    readers = readers.filter(
-      (one) => one.page !== call.page || one.run !== run
-    );
-    read(reader, body);
+    readers.read(reader, body);
     return { run };
   };
 
@@ -476,14 +433,48 @@ export function createChatTable(host: ChatHost): OwnTable {
         const search: Search = who ? { place, who } : { place };
         return { ...list, search };
       }
+      case 'modelsHere':
+        FROM_PAGE.modelsHere(given);
+        if (
+          host.preferred &&
+          (await isTurnedOff((path) => get(call, path, MB)))
+        )
+          return [];
+        return readModelsHere(call, get, () => worksAlone(call));
+      case 'warm': {
+        const body = FROM_PAGE.warm(given);
+        if (
+          host.preferred &&
+          (await isTurnedOff((path) => get(call, path, MB)))
+        )
+          return null;
+        // No word of the person goes along, and the engine loads only what runs on this Mac.
+        await change(call, { method: 'POST', path: '/api/chat/warm', body });
+        return null;
+      }
+      case 'filesGo': {
+        const { files, provider, model } = FROM_PAGE.filesGo(given);
+        const { originals: _, ...goes } = await readGoes(call, files, {
+          provider,
+          model,
+        });
+        return goes;
+      }
+      case 'takes':
+        return readTakes(call, FROM_PAGE.takes(given).models);
+      case 'skills': {
+        const answer = await get(call, '/api/studio', 2 * MB);
+        call.still();
+        return shaped(() => skillState(answer)).off;
+      }
       case 'running': {
         FROM_PAGE.running(given);
         const answer = await get(call, '/api/answers', 4 * MB);
-        return shaped(() => answers(answer));
+        return [...shaped(() => answers(answer)), ...val.list(call.project)];
       }
       case 'next': {
         const { run: id, after } = FROM_PAGE.next(given);
-        const reader = mine(call.page, id);
+        const reader = readers.mine(call.page, id);
         if (rounds >= ROUNDS && !reader.isWaitedFor) throw new Failed('busy');
         rounds += 1;
         try {
@@ -505,7 +496,7 @@ export function createChatTable(host: ChatHost): OwnTable {
       case 'ask':
         // Consume the click before creation, even if a cold start takes seconds.
         if (given && typeof given === 'object' && 'first' in given) {
-          const { question, locale, picked } = firstQuestion(given);
+          const { question, locale, picked, files } = firstQuestion(given);
           if (!call.actor) throw new Failed('cancelled');
           const answer = await change(call, {
             method: 'POST',
@@ -525,6 +516,7 @@ export function createChatTable(host: ChatHost): OwnTable {
               question,
               locale,
               picked,
+              files,
               resolve: true,
             });
             return { ...base, ...result };
@@ -543,7 +535,11 @@ export function createChatTable(host: ChatHost): OwnTable {
         return join(call, FROM_PAGE.join(given));
       case 'stop': {
         const { chat, run: id } = FROM_PAGE.stop(given);
-        mine(call.page, id, chat);
+        readers.mine(call.page, id, chat);
+        if (val.has(call.project, chat, id)) {
+          val.stop(call.project, chat, id);
+          return null;
+        }
         // Without the number the engine would stop whatever runs there.
         const path = of(chat, '/stop');
         await change(call, { method: 'POST', path, body: { run: id } });
@@ -551,9 +547,10 @@ export function createChatTable(host: ChatHost): OwnTable {
       }
       case 'seenAnswer': {
         const { chat } = FROM_PAGE.seenAnswer(given);
+        val.seen(call.project, chat);
         const path = of(chat, '/seen');
         await change(call, { method: 'POST', path, body: {} });
-        readers = readers.filter((one) => one.chat !== chat || one.isOpen);
+        readers.seen(chat);
         return null;
       }
       case 'label': {
@@ -569,10 +566,10 @@ export function createChatTable(host: ChatHost): OwnTable {
         const { chat } = FROM_PAGE.deleteChat(given);
         const { title } = await readChat(call, chat);
         await confirm(call, mayDelete(host.language, title));
+        val.drop(call.project, chat);
         await change(call, { method: 'DELETE', path: of(chat) });
         await host.kept.forgetChat(call.project, chat);
-        for (const one of readers) if (one.chat === chat) one.leave();
-        readers = readers.filter((one) => one.chat !== chat);
+        readers.deleted(chat);
         return null;
       }
     }
@@ -608,21 +605,16 @@ export function createChatTable(host: ChatHost): OwnTable {
     return host.kept.keep(kept.whose, project, chat, kept.text);
   };
 
-  /** A page that is gone reads nothing more. The answer itself goes on. */
-  const sweep = () => {
-    for (const one of readers) if (!one.page.isCurrent()) one.leave();
-    readers = readers.filter(({ page }) => page.isCurrent());
-  };
-
   const nameOf = (name: string) =>
     NAMES.find((known) => name === `chat.${known}`);
 
   return {
     names: NAMES.map((name) => `chat.${name}`),
-    afterClick: ['chat.ask', 'chat.deleteChat', 'chat.models'],
+    afterClick: ['chat.ask', 'chat.deleteChat', 'chat.skills', 'chat.models'],
     asks: ['chat.ask', 'chat.deleteChat'],
     async run(given, value, isCurrent, page) {
       const name = nameOf(given);
+      const lock = lockTurn();
       const no = (code: string) => ({ ok: true, value: { code } }) as const;
       if (!name) return no('invalid_request');
       const route = name === 'ask' ? page.route : undefined;
@@ -630,7 +622,7 @@ export function createChatTable(host: ChatHost): OwnTable {
       const accounts = host.kept.accounts;
       if (!since.has(page))
         since.set(page, actor === undefined ? -1 : accounts);
-      sweep();
+      readers.sweep();
       // A round that waits holds no other call up. It has a limit of its own.
       // A warm draft touches no engine and can still be saved on close.
       const counted = name !== 'next' && !(isKept(name) && first.has(page));
@@ -659,27 +651,31 @@ export function createChatTable(host: ChatHost): OwnTable {
         if (host.samples && !WITH_SAMPLES.has(name))
           throw new Failed('not_with_samples');
         const still = () => {
+          if (
+            (name === 'skills' || name === 'ask') &&
+            (lock !== lockTurn() || page.route?.aborted)
+          )
+            throw new Failed('cancelled');
           if (route?.aborted || !isCurrent()) throw new Failed('cancelled');
           if (actor !== host.kept.actor() || accounts !== host.kept.accounts)
             throw new Failed('cancelled');
           const now = engineNow();
-          if (now.origin !== engine.origin || now.secret !== engine.secret)
-            throw new Failed('offline');
+          if (now !== engine) throw new Failed('offline');
         };
+        if (name === 'skills') {
+          still();
+          FROM_PAGE.skills(value);
+          if (!actor) throw new Failed('cancelled');
+        }
         const project = await projectOf(page, engine);
         const signal = () => AbortSignal.timeout(LIMIT_MS);
         call = {
-          page,
-          actor,
-          accounts,
-          engine,
-          project,
-          still,
-          sent: false,
-          signal,
+          ...{ page, actor, accounts, engine },
+          ...{ project, still, sent: false, signal },
         };
         still();
         const answer = await run(call, name, value);
+        if (name === 'skills') still();
         return { ok: true, value: { value: answer ?? null } };
       } catch (error) {
         const isUnsure =

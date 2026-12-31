@@ -109,11 +109,12 @@ test('a new chat whose first message went to another computer does not say that 
   // The search by meaning takes its time, and the first message does not wait for it.
   Object.assign(kit.app.generation, { embeddings: { rankQuestion: async () => {
     for (let tries = 0; !kit.state.asked.length && tries < 200; tries++) await Bun.sleep(10);
-    // Next the other computer is asked for the room of the model, and that request is ended.
-    kit.state.showing = async () => { kit.state.showing = async () => {}; await stay(kit); };
+    // The answer itself is still to come, and now it may not go there any more.
+    await stay(kit);
     return undefined;
   } } });
-  expect(await WORK['a chat answer']!(kit, { opening: true })).toBe('stays_here_stopped');
+  // The model was loaded before the search, so the last look before the answer is what stops it.
+  expect(await WORK['a chat answer']!(kit, { opening: true })).toBe('reply_stopped');
   expect(kit.state.asked).toEqual([THERE]);
 });
 

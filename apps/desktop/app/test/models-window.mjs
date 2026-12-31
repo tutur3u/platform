@@ -15,6 +15,7 @@ import { withPreferred } from '../dist/main/chat/preferred.js';
 import { createOwnCalls } from '../dist/main/pages/own-calls.js';
 import { createOwnPages } from '../dist/main/pages/own-pages.js';
 import { createSettingsPages } from '../dist/main/pages/settings-pages.js';
+import { SideLists } from '../dist/main/side/lists.js';
 import { registerOwnScheme } from '../dist/main/this-mac/view.js';
 
 const out = process.argv.at(-1);
@@ -113,6 +114,9 @@ async function all() {
     [
       {
         names: [...Object.keys(ANSWERS), 'models.choose'],
+        // The rules of the app: see ai-models/table.ts.
+        afterClick: ['models.choose'],
+        foregroundSettings: ['models.state'],
         async run(name, value) {
           count[name] = (count[name] ?? 0) + 1;
           if (name === 'models.choose') {
@@ -175,6 +179,7 @@ async function all() {
   const pages = createOwnPages({
     ...{ apps: ['chat'], colour: '#fffbfa', calls, openLink },
     ...{ leaves: () => false, closes: async () => false, changed() {} },
+    side: new SideLists(),
   });
   const settings = createSettingsPages({
     ...{ calls, openLink, changed() {}, opened() {} },
@@ -265,10 +270,9 @@ async function all() {
   pages.setShown(false);
   const over = at(settings.view.webContents);
   const list = '#models-chat [role="combobox"]';
-  await over.has('[data-check-models]');
-  assert.equal(count['models.state'] ?? 0, 0);
-  await over.click(`document.querySelector('[data-check-models]')`);
+  // Opened at once here, without a click: the check has to start by itself.
   await over.has(list);
+  assert.equal(count['models.state'], 1);
   await over.picture('settings-before');
   const words = await over.run(
     `document.querySelector('#models-chat').textContent`
@@ -282,14 +286,17 @@ async function all() {
   await over.click(option);
   await until(() => count['models.choose'] === 1, 'the choice');
   assert.deepEqual(chosen.chosen, nameOf(OTHER));
-  await over.has('[data-check-models]');
-  await over.click(`document.querySelector('[data-check-models]')`);
   await until(
     () =>
       over.run(
         `document.querySelector('${list}')?.textContent.includes('${OTHER.model}')`
       ),
     'the choice in Settings'
+  );
+  assert.equal(count['models.state'], 2);
+  assert.equal(
+    await over.run(`document.querySelector('[role="alert"]')`),
+    null
   );
   await over.picture('settings-after');
   console.log('ok    Settings keeps the new first choice');

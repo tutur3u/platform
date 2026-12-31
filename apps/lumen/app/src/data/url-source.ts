@@ -1,8 +1,8 @@
 import { request as http } from 'node:http';
 import { request as https } from 'node:https';
 import robotsParser from 'robots-parser';
-import { LumenError } from '../errors';
-import { refuseOffline } from '../net/offline';
+import { LumenError, offlineStopped } from '../errors';
+import { offlineClosings, refuseOffline, untilOffline } from '../net/offline';
 import { publicUrl, resolvePublic } from '../net/public-address';
 
 const USER_AGENT = 'LumenResearch/1.0';
@@ -63,10 +63,13 @@ export function whole(from: Sender, { limit, large, told }: { limit: number; lar
 }
 
 /** `large` is what is said when there is more than `limit`. */
-export async function download(url: URL, limit: number, signal: AbortSignal, large = 'data_url_large', find: typeof resolvePublic = resolvePublic): Promise<Download> {
+export async function download(url: URL, limit: number, asked: AbortSignal, large = 'data_url_large', find: typeof resolvePublic = resolvePublic): Promise<Download> {
+  const signal = untilOffline(asked);
   const host = url.hostname.replace(/^\[|\]$/g, '');
   const place = await find(host, signal);
   signal.throwIfAborted();
+  // Lumen may have gone offline while the name was looked up.
+  refuseOffline();
   if (!place) throw new LumenError('data_url_private');
   // DNS is resolved once and the socket is pinned to that address. TLS still checks the original hostname.
   const { address, family } = place;
@@ -74,6 +77,8 @@ export async function download(url: URL, limit: number, signal: AbortSignal, lar
   return new Promise((resolve, reject) => {
     const operation = send(url, {
       family, signal,
+      // No connection is kept for later.
+      agent: false,
       lookup: (_host, _opts, callback) => callback(null, address, family),
       headers: { 'user-agent': USER_AGENT, 'accept': 'text/html, text/plain, application/json;q=0.8', 'accept-encoding': 'identity' },
     }, (response) => {
@@ -108,6 +113,7 @@ export async function fetchPublicDocument(input: string, cancellation?: AbortSig
   refuseOffline();
   const timeout = AbortSignal.timeout(TIME_LIMIT);
   const signal = cancellation ? AbortSignal.any([timeout, cancellation]) : timeout;
+  const closings = offlineClosings();
   let url = readPublicUrl(input);
   try {
     for (let hops = 0; hops < 5; hops += 1) {
@@ -136,6 +142,7 @@ export async function fetchPublicDocument(input: string, cancellation?: AbortSig
       throw new LumenError('data_url_format', 415);
     }
   } catch (error) {
+    if (offlineClosings() !== closings) throw offlineStopped();
     if (error instanceof LumenError) throw error;
   }
   throw new LumenError('data_url_failed', 502);

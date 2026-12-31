@@ -3,7 +3,13 @@ import test from 'node:test';
 import { knownIdle, nativeSession } from '../src/main/engine/answers.ts';
 import { aChatApp, CHAT, line, RUN, until } from './chat-help.ts';
 
-type Far = { change: number; state: string; text: string; code?: string };
+type Far = {
+  change: number;
+  state: string;
+  text: string;
+  code?: string;
+  read?: true;
+};
 
 async function asked(t: test.TestContext, given = {}) {
   const app = await aChatApp(t, given);
@@ -48,6 +54,20 @@ test('the page gets all words so far, also when some are taken back', async (t) 
   stream.end(line({ type: 'done', detail: { turns: [] } }));
   const end = await state(({ state: now }) => now === 'done');
   assert.deepEqual(Object.keys(end), ['change', 'state', 'text']);
+});
+
+test('that the model began is said once the engine says so', async (t) => {
+  const { start } = await asked(t);
+  const { stream, state } = await start();
+  stream.write(line({ type: 'step', step: { kind: 'answer', elapsedMs: 1 } }));
+  const before = await state(({ change }) => change > 0);
+  assert.equal(before.read, undefined);
+  stream.write(line({ type: 'read' }));
+  await state(({ read }) => read === true);
+  stream.write(line({ type: 'delta', text: 'Hi' }));
+  assert.equal((await state(({ text }) => text === 'Hi')).read, true);
+  stream.end(line({ type: 'done', detail: { turns: [] } }));
+  await state(({ state: now }) => now === 'done');
 });
 
 test('a line arrives whole, however it is cut', async (t) => {

@@ -5,6 +5,8 @@ export type BoxFound = {
   name: string;
   /** The part of its text that matches, if its name does not. */
   line: string;
+  /** The name of the task that this one is part of. */
+  partOf?: string;
   /** A moment, or a date without a time. */
   at: number | string | null;
   isDone: boolean;

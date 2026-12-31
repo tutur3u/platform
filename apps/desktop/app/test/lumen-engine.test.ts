@@ -214,6 +214,10 @@ test('an engine that refuses its data says so', noWindows, async (t) => {
   for (const [engineCode, why] of [
     [early(74), 'data-missing-or-damaged'],
     [late(74), 'data-missing-or-damaged'],
+    [early(75), 'no-earlier-records'],
+    [late(75), 'no-earlier-records'],
+    [early(76), 'copy-failed'],
+    [late(76), 'copy-failed'],
     [early(1), null],
     [late(73), null],
   ] as const) {
@@ -243,7 +247,8 @@ test(
 
     const first = await start();
     const session = await first.ready;
-    assert.match(session.version, /^\d+\.\d+\.\d+/);
+    if (session.contract) assert.equal(session.version, undefined);
+    else assert.match(session.version ?? '', /^\d+\.\d+\.\d+/);
     const made = await ask(session, 'collections', {
       name: 'Made up',
       fields: [{ key: 'title', label: 'Title', type: 'text' }],

@@ -1,5 +1,6 @@
 import type { AppId } from './apps/list.ts';
 import type { Channel } from './news/entries.ts';
+import type { Kept } from './settings-kept.ts';
 import type { UpdateSettings } from './updates.ts';
 
 /** What the updater of macOS is doing. */
@@ -18,7 +19,8 @@ export type AppFacts = {
   commit: string | null;
   /** An ISO time in UTC. */
   time: string | null;
-  engine: string | null;
+  /** Accepted from older clients only. Never display a separate engine release. */
+  engine?: string | null;
   system: string | null;
   runtime: {
     electron: string | null;
@@ -41,6 +43,12 @@ export type AppFacts = {
   signedIn: boolean | null;
   /** The bar opens what is on this Mac, with an account too. */
   isHere: boolean;
+  /** Nothing of the app connects to the internet. */
+  isOffline?: boolean;
+  /** The sidebar shows only its icons. */
+  isFolded: boolean;
+  /** What somebody closed or folded in Settings. */
+  kept?: Kept;
   /** The apps that open here and not on the website. */
   apps: readonly AppId[];
 };
@@ -53,9 +61,19 @@ export const LUMEN_PAGES = [
 ] as const;
 export type LumenPage = (typeof LUMEN_PAGES)[number];
 
+/** Pages of the website about the account. The last one signs out after its own question. */
+export const ACCOUNT_PAGES = [
+  'publicProfile',
+  'plan',
+  'accounts',
+  'signOut',
+] as const;
+export type AccountPage = (typeof ACCOUNT_PAGES)[number];
+
 /** Where a click in Settings may lead, by name and never by address. */
 export type SettingsWay =
   | { to: 'apps' }
   | { to: 'sign-in' }
+  | { to: 'account'; page: AccountPage }
   | { to: 'app'; app: AppId }
   | { to: 'lumen'; page: LumenPage };

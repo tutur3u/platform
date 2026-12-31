@@ -8,7 +8,8 @@ export type EngineNow = {
   origin: string;
   /** Only this file puts it into a request. It is in no answer and no error. */
   secret: string;
-  version: string;
+  version?: string;
+  readonly contract?: unknown;
 };
 
 export type Request = {
@@ -41,7 +42,10 @@ export type Ways = {
   sent?: () => void;
 };
 
-async function readLimited(response: Response, most: number): Promise<string> {
+export async function readLimited(
+  response: Response,
+  most: number
+): Promise<string> {
   if (Number(response.headers.get('content-length')) > most)
     throw new Failed('too_large');
   const parts: Uint8Array[] = [];
@@ -83,6 +87,14 @@ export const shaped = <Value>(read: () => Value): Value => {
   }
 };
 
+const observers = new WeakMap<EngineNow, (project: string) => void>();
+export function observeProjects(
+  engine: EngineNow,
+  opened: (project: string) => void
+) {
+  observers.set(engine, opened);
+}
+
 /** Sends one request, and gives the answer unread once the engine agreed. */
 export async function open(
   engine: EngineNow,
@@ -97,17 +109,23 @@ export async function open(
     throw new (declinesTooLarge ? Declined : Failed)('request_too_large');
   signal.throwIfAborted();
   sent?.();
-  const response = await fetch(engine.origin + path, {
-    method,
-    redirect: 'error',
-    signal,
-    headers: {
-      'x-lumen-token': engine.secret,
-      ...(project !== null && { 'x-lumen-project': project }),
-      ...(text !== undefined && { 'content-type': 'application/json' }),
-    },
-    ...(text !== undefined && { body: text }),
-  });
+  let response: Response;
+  try {
+    response = await fetch(engine.origin + path, {
+      method,
+      redirect: 'error',
+      signal,
+      headers: {
+        'x-lumen-token': engine.secret,
+        ...(project !== null && { 'x-lumen-project': project }),
+        ...(text !== undefined && { 'content-type': 'application/json' }),
+      },
+      ...(text !== undefined && { body: text }),
+    });
+  } finally {
+    // The database may already be open when a response is lost.
+    if (project !== null) observers.get(engine)?.(project);
+  }
   if (response.ok) return response;
   const { status } = response;
   const said = errorIn(parsed(await readLimited(response, ERROR_BYTES)));

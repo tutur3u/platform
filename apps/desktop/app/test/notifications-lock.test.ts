@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { flush, makeHarness } from './notifications-harness.ts';
 
-const FLAGS = ['isLocked', 'isOffline', 'isHere'] as const;
+const FLAGS = ['isLocked', 'isOffline', 'hasNoWindow'] as const;
 
 async function signedIn() {
   const h = makeHarness();
@@ -40,11 +40,4 @@ test('news of a lock empties the store at once, before anybody asks', async () =
     assert.equal(h.told(), 1, flag);
     assert.equal(h.store.unread(), null, flag);
   }
-
-  // A window that closes: no flag is set, only the news itself says so.
-  const closing = await signedIn();
-  closing.store.syncAvailability(true);
-  assert.equal(closing.told(), 1);
-  assert.equal(closing.store.unread(), null);
-  assert.equal(closing.store.initialPage(), null);
 });

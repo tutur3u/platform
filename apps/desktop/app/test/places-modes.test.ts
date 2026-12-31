@@ -4,12 +4,7 @@ import { inMode, PLACE_APPS } from '../src/main/places/apps/list.ts';
 import { placesTable } from '../src/main/places/table.ts';
 import { isApartApp } from '../src/shared/apps/apart.ts';
 import type { Channel } from '../src/shared/news/entries.ts';
-import {
-  type Mode,
-  modeOf,
-  modesIn,
-  PLACE_MODES,
-} from '../src/shared/places/modes.ts';
+import { type Mode, modeOf, modesIn } from '../src/shared/places/modes.ts';
 import { aPlace, TEAM } from './places-help.ts';
 
 const OTHERS = ['stable', 'nightly', 'canary', 'sandbox', ''] as Channel[];
@@ -29,9 +24,22 @@ test('outside Dev every app is off, whatever its mode is', () => {
   }
 });
 
-test('no app opens a workspace yet, in no version', () => {
+/** Which apps open a workspace, and how. An app that comes in changes a line. */
+const ON: Record<string, Mode> = {
+  contacts: 'read',
+  notes: 'read',
+  calendar: 'read',
+  tasks: 'read',
+};
+
+test('these apps open a workspace in Dev, and none does elsewhere', () => {
+  const inDev = modesIn('dev');
+  const on = Object.entries(inDev).filter(([, mode]) => mode !== 'off');
+  assert.deepEqual(Object.fromEntries(on), ON);
+  const open = inMode(PLACE_APPS, inDev).map(({ app }) => app);
+  assert.deepEqual(open.sort(), Object.keys(ON).sort());
   assert.deepEqual(inMode(PLACE_APPS), []);
-  for (const channel of ['dev', ...OTHERS] as Channel[])
+  for (const channel of OTHERS)
     assert.deepEqual(inMode(PLACE_APPS, modesIn(channel)), [], channel);
 });
 
@@ -63,6 +71,6 @@ test('an app that is off answers no call, and nothing is sent for it', async () 
 });
 
 test('only an app with a document of its own opens a workspace', () => {
-  for (const [app, mode] of Object.entries(PLACE_MODES))
+  for (const [app, mode] of Object.entries(modesIn('dev')))
     if (mode !== 'off') assert.ok(isApartApp(app), app);
 });

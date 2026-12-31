@@ -18,12 +18,12 @@ export type Mode = 'off' | 'read' | 'save';
  * the page of another app could read what this one shows of a workspace.
  */
 const MODES = {
-  tasks: 'off',
-  contacts: 'off',
+  tasks: 'read',
+  contacts: 'read',
   cms: 'off',
   forms: 'off',
-  notes: 'off',
-  calendar: 'off',
+  notes: 'read',
+  calendar: 'read',
 } satisfies Partial<Record<ApartApp, Mode>> &
   Partial<Record<Exclude<AppId, ApartApp>, 'off'>>;
 

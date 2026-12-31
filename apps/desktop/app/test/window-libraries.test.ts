@@ -11,6 +11,7 @@ import { firstLook } from '../src/shared/theme/look.ts';
 import { type BaseWindow, seen } from './fake-electron.ts';
 import { at, launch, openWindow, sidebar, tick } from './window-help.ts';
 
+const { LOGO } = await import('../src/main/libraries/icons.ts');
 const { useLook } = await import('../src/main/theme/theme.ts');
 
 const TEAM = '11111111-1111-4111-8111-111111111111';
@@ -59,7 +60,7 @@ async function withLibraries(
 
 test('the sidebar names the library, and its menu all of them', async (t) => {
   const { bar, marked, menu } = await withLibraries(t);
-  assert.equal(marked().library, 'Anna');
+  assert.deepEqual([marked().library, marked().picture], ['Anna', LOGO]);
   assert.deepEqual(
     menu().items.map(({ label, type, enabled, checked }) =>
       type === 'separator'
@@ -123,8 +124,8 @@ test('the menu of the libraries opens under its button', async (t) => {
   assert.deepEqual(both(), [open, open]);
   bar.ipc.emit('bar:press', {}, 'fold');
   const folded = [
-    [28, 96],
-    [18, 109],
+    [20, 96],
+    [15, 109],
   ];
   assert.deepEqual(both(), [folded, folded]);
 });

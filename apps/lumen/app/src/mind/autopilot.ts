@@ -17,6 +17,7 @@ import type { Place } from '../review/types';
 import { AfterImport, type Task } from './after-import';
 import { AllowedLinks } from './allowed-links';
 import { Consent, nameOf } from './consent';
+import { DesktopWork, type WorkTurn } from './desktop-work';
 import { Timeline } from './events';
 import { IdentityService } from './identity';
 import { beginImports, type QuestionMaker } from './import-result';
@@ -75,9 +76,11 @@ export class Autopilot {
   private wanted = new Set<string>();
   private readonly links: AllowedLinks;
   private readonly consent: Consent;
+  /** In the desktop app nothing runs without the person's yes there and the app's word that it may run now. */
+  private readonly desktop?: DesktopWork;
+  private readonly unfollow?: () => void;
   private readonly spending: Spending;
-  /** The limit for all projects together, kept with the first one. */
-  private readonly everywhere: SharedSpending;
+  /** For all projects together, kept with the first one. */ private readonly everywhere: SharedSpending;
   /** The last request that limit had no room for. The model waits until there is as much, so it is not tried over and over. */
   private short: { model: string; most: number | null } | null = null;
   private checking?: ReturnType<typeof setTimeout>;
@@ -99,8 +102,9 @@ export class Autopilot {
   constructor(
     home: string, private readonly store: Store, relationships: RelationshipStore, readonly review: ReviewService,
     private readonly generation: GenerationService, private readonly logger?: Logger, embeddings?: EmbeddingService, private readonly now: () => number = Date.now,
-    private readonly paused = false
+    private readonly paused = false, turn?: WorkTurn
   ) {
+    this.desktop = turn && new DesktopWork(store, turn);
     this.timeline = new Timeline(store, now);
     this.improvements = new Improvements(store, relationships, this.timeline, review);
     this.links = new AllowedLinks(store, review, this.timeline, () => this.settings(), logger);
@@ -116,13 +120,15 @@ export class Autopilot {
     this.consent = new Consent(store, () => this.readers(), () => this.asked());
     this.identity = new IdentityService(store, relationships, () => this.locale, now);
     const share = store.shared;
-    if (share) share.changed = (group) => { if (!this.paused && !this.closed && (group === 'background' || group === 'models')) this.defaultChanged(); };
+    if (share) share.changed = (group) => { if (!this.paused && !this.closed && this.desktop?.ai !== false && (group === 'background' || group === 'models')) this.defaultChanged(); };
     this.finder = new ConnectionFinder({
       store, relationships, generation, now, locale: () => this.locale,
       meaning: embeddings && ((id, limit) => embeddings.near(id, limit)),
       saved: (startedAt) => this.links.settle(searchRun(startedAt)),
     });
-    if (this.paused) return;
+    // When its turn ends, a pass ends at once and nothing of it follows. A new turn begins with the next one.
+    this.unfollow = this.desktop?.follow(() => { if (this.desktop?.open) return this.soon(); this.drop(); this.halt(); });
+    if (this.paused || this.desktop) return;
     this.consent.begin();
     if (!this.settings().ai) { this.consent.off(); this.noQuestions(); }
   }
@@ -130,10 +136,10 @@ export class Autopilot {
   settings(): MindSettings {
     const read = (key: string) => this.store.getSetting(key);
     return {
-      running: read('mind.running') !== 'false',
+      running: this.desktop ? this.desktop.running : read('mind.running') !== 'false',
       autonomy: AUTONOMY.find((item) => item === read('mind.autonomy')) ?? 'ask',
       recall: recalls(this.store),
-      ai: read('mind.ai') === 'true',
+      ai: read('mind.ai') === 'true' && (this.desktop?.ai ?? true),
       aiChats: Boolean(read(CHATS_SINCE)),
       aiQuestions: this.consent.questions,
       aiDaily: Number(read('mind.aiDaily') ?? 10),
@@ -147,11 +153,12 @@ export class Autopilot {
    * With `here`, the choices count in this project alone. `seen` comes with a yes: nothing starts when any of it is not
    * true any more.
    */
-  configure({ here, seen, ...values }: Partial<MindSettings> & { locale?: 'en' | 'vi'; here?: boolean; seen?: SeenTerms }) {
+  configure({ here, seen, ...given }: Partial<MindSettings> & { locale?: 'en' | 'vi'; here?: boolean; seen?: SeenTerms }) {
     if (seen && !sameTerms(seen, termsOf(this.models(), this.settings()))) throw new LumenError('mind_terms_changed', 409);
     if (here) this.store.shared?.keepOwn('background');
     const set = (key: string, value: unknown) => { if (value !== undefined) this.store.setSetting(key, String(value)); };
     const before = this.settings();
+    const values = this.desktop?.chosen(given) ?? given;
     set('mind.running', values.running);
     set('mind.autonomy', values.autonomy);
     set(RECALL_SETTING, values.recall);
@@ -170,17 +177,14 @@ export class Autopilot {
     if (values.aiQuestions === false || values.ai === false || (values.ai && !this.consent.questions)) this.noQuestions();
     if (values.aiQuestions && values.ai !== false) this.consent.agreeToQuestions();
     // A pause comes after every yes before it, so what was asked for waits as well.
-    if (values.running === false) { this.wanted.clear(); if (this.pass) this.pass.dropped = true; }
+    if (values.running === false) this.drop();
     if (values.running === false || values.aiChats === false || values.aiQuestions === false) this.pass?.stop.abort();
     if (values.running === false || values.ai === false) this.halt();
     if (values.ai || values.running || values.autonomy || values.aiQuestions) {
-      this.seen = '';
-      this.aiAfter = 0;
-      this.aiError = null;
+      this.seen = ''; this.aiAfter = 0; this.aiError = null;
       // Switching it on, or resuming, is the person's own wish for another try.
       if (values.ai || values.running) {
-        this.understanding.tried(false);
-        this.understanding.noWait();
+        this.understanding.tried(false); this.understanding.noWait();
       }
       this.soon();
     }
@@ -190,21 +194,20 @@ export class Autopilot {
   /** Without the yes, what a model wrote goes too. */
   private noQuestions() { this.consent.noQuestions(); this.asking.unword(); }
 
+  private drop() { this.wanted.clear(); if (this.pass) this.pass.dropped = true; }
+
   private halt() {
     this.pass?.stop.abort();
-    this.allowed.abort();
-    this.allowed = new AbortController();
+    this.allowed.abort(); this.allowed = new AbortController();
   }
 
   /** The default was changed in another project. */
   private defaultChanged() {
     if (!this.settings().ai) {
-      this.consent.off();
-      this.noQuestions();
+      this.consent.off(); this.noQuestions();
       return this.halt();
     }
-    this.aiAfter = 0;
-    this.soon();
+    this.aiAfter = 0; this.soon();
   }
 
   /** Whether the person agreed to this provider and place, and this project's page named it. */
@@ -213,10 +216,10 @@ export class Autopilot {
   /** The page showed the line with these models, or, with `yes`, the person pressed Allow there. */
   tell(models: Omit<FinderModel, 'label'>[], yes = false) {
     this.consent.tell(models, yes);
-    this.aiAfter = 0;
-    this.soon();
+    this.aiAfter = 0; this.soon();
   }
 
+  private get waits() { return this.paused || (this.desktop !== undefined && !this.desktop.goes); }
   get busy() { return this.work.phase !== 'idle'; }
   get doing() { return this.work; }
 
@@ -236,11 +239,10 @@ export class Autopilot {
 
   /** Looks through all records once the answer to the request is out, even while background work is paused. */
   identify() {
-    if (this.paused) return;
+    if (this.waits) return;
     clearTimeout(this.checking);
     this.checking = setTimeout(() => {
-      this.checking = undefined;
-      if (this.closed) return;
+      this.checking = undefined; if (this.closed) return;
       this.names();
       this.soon();
     }, 0);
@@ -256,14 +258,14 @@ export class Autopilot {
     if (this.paused) return;
     this.started = true;
     beginImports(this.store, this.now());
-    try { this.sources.tidy(); } catch (error) {
+    try { if (!this.desktop) this.sources.tidy(); } catch (error) {
       this.logger?.log('warn', 'app', 'autopilot', 'Could not remove unfinished uploads', { code: (error as NodeJS.ErrnoException).code ?? 'internal_error' });
     }
     this.schedule(SOON_MS);
   }
 
   /** Something changed: look again shortly instead of at the next pass. `asked`: a source whose files a person asked for: also when a pass is under way, right after it. */
-  soon(asked?: string) { if (this.paused) return; if (asked) this.wanted.add(asked); if (this.pass) this.hurry ||= Boolean(asked ?? this.pass.only); else if (this.started) this.schedule(SOON_MS); }
+  soon(asked?: string) { if (this.waits) return; if (asked) this.wanted.add(asked); if (this.pass) this.hurry ||= Boolean(asked ?? this.pass.only); else if (this.started) this.schedule(SOON_MS); }
 
   private schedule(ms: number) {
     if (this.closed || !this.started) return;
@@ -277,6 +279,7 @@ export class Autopilot {
   run(force = false): Promise<void> {
     if (this.paused) throw new LumenError('background_paused', 409);
     if (this.closed) return Promise.resolve();
+    if (this.waits) { this.schedule(PASS_MS); return Promise.resolve(); }
     const now = this.pass;
     // A look at only some sources does not stand for a whole one, which then follows.
     if (now) return force && now.only ? now.done.then(() => now.dropped ? undefined : this.run(true)) : now.done;
@@ -301,8 +304,7 @@ export class Autopilot {
       this.schedule(this.hurry ? SOON_MS : PASS_MS);
       this.hurry = false;
     });
-    this.pass = pass;
-    return pass.done;
+    return (this.pass = pass).done;
   }
 
   /** Lets Lumen read one file in spite of its name, or takes that back. It is read now, and no other file is because of it. */
@@ -620,8 +622,7 @@ export class Autopilot {
         if (UNSENT.has(code) || stoppedByKey(code)) {
           // Only the summary's own try is taken back, and only when none had failed before it.
           if (task === 'brief') {
-            this.understanding.tried(tried);
-            this.understanding.notSent();
+            this.understanding.tried(tried); this.understanding.notSent();
           }
           request.unsent();
           this.aiAfter = this.now() + PASS_MS;
@@ -630,8 +631,7 @@ export class Autopilot {
         request.failed();
         if (task === 'questions') this.asking.failed(this.locale);
         if (task === 'brief' && !request.sent) {
-          this.understanding.tried(tried);
-          this.understanding.notSent();
+          this.understanding.tried(tried); this.understanding.notSent();
         }
         this.aiError = code;
         this.aiAfter = this.now() + AI_RETRY_MS;
@@ -691,8 +691,8 @@ export class Autopilot {
 
   close() {
     this.closed = true;
-    clearTimeout(this.timer);
-    clearTimeout(this.checking);
+    this.unfollow?.();
+    clearTimeout(this.timer); clearTimeout(this.checking);
     this.pass?.stop.abort();
     this.finder.close();
     this.sources.returning.close();

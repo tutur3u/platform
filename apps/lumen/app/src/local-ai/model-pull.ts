@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { GEMMA } from '../embeddings/gemma-config';
 import { LumenError } from '../errors';
 import { localFetch } from '../llm/local-fetch';
-import { refuseLmStudio } from '../net/offline';
+import { offlineClosings, refuseLmStudio } from '../net/offline';
 import type { Fetch } from '../net/pinned-fetch';
 import { isSafeLocalModelId, isSafePullModelName, type ModelPurpose } from './catalog';
 import { PATIENT, verifyArtifact } from './download';
@@ -188,12 +188,16 @@ async function useOllama(request: Request, model: string, purpose: ModelPurpose)
 
 async function pullLmStudio(request: Request, model: string, job: JobContext) {
   refuseLmStudio();
+  // LM Studio loads it by itself and has no way to be told to stop, so the person has to know. It may have the order already when the answer to it is cut off.
+  const closings = offlineClosings();
+  const checkOffline = () => { if (offlineClosings() !== closings) throw new LumenError('offline_lmstudio_loads', 409); };
+  const cutOff = (error: unknown): never => { checkOffline(); throw error; };
   job.report({ completed: 0, phase: 'preparing', model });
   const result = z.object({ job_id: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/).optional(), status: z.string() })
     .parse(await (await request('/api/v1/models/download', {
       model: model === GEMMA.lmstudio ? `https://huggingface.co/${model}` : model,
       ...(model === GEMMA.lmstudio ? { quantization: 'Q8_0' } : {}),
-    })).json());
+    }).catch(cutOff)).json().catch(cutOff));
   if (['completed', 'already_downloaded'].includes(result.status)) {
     job.report({ completed: 0, phase: 'loading', model });
     return;
@@ -203,7 +207,8 @@ async function pullLmStudio(request: Request, model: string, job: JobContext) {
   let last: { completed: number; total?: number } = { completed: 0 };
   for (;;) {
     job.signal.throwIfAborted();
-    const progress = parse.parse(await (await request(`/api/v1/models/download/status/${result.job_id}`)).json());
+    checkOffline();
+    const progress = parse.parse(await (await request(`/api/v1/models/download/status/${result.job_id}`).catch(cutOff)).json().catch(cutOff));
     if (progress.status === 'completed') {
       job.report({ ...last, phase: 'loading', model });
       return;

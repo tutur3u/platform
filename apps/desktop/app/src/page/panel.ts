@@ -8,9 +8,9 @@ import {
   type TaskRow,
 } from './api.ts';
 import {
-  clock,
   dayOf,
   dueAt,
+  fieldTime,
   fromFields,
   fromIso,
   hasDueTime,
@@ -20,7 +20,15 @@ import {
 import { button, choice, h, iconButton, onEnter } from './dom.ts';
 import { MOST, Room } from './room.ts';
 import { notSaved, Saver } from './saver.ts';
+import { type Hue, HUES, hueOf } from './hue.ts';
 import type { Text } from './text.ts';
+
+/** What stands in an open task but is saved by itself. */
+type Below = {
+  root: HTMLElement;
+  save(): Promise<boolean>;
+  leave(): Promise<boolean>;
+};
 
 /** An entry open at the right side. In a small window it takes the page. */
 export type Panel = {
@@ -42,18 +50,6 @@ type Host = {
   close(): void;
   deleted(id: string, name: string): void;
 };
-
-const HUES = ['blue', 'green', 'orange', 'purple', 'red', 'gray'] as const;
-export type Hue = (typeof HUES)[number];
-/** The server knows more colours than there are to choose from here. */
-const NEAREST: Record<string, Hue> = {
-  YELLOW: 'orange',
-  PINK: 'red',
-  INDIGO: 'purple',
-  CYAN: 'blue',
-};
-export const hueOf = (colour: string): Hue =>
-  NEAREST[colour] ?? HUES.find((hue) => hue === colour.toLowerCase()) ?? 'gray';
 
 export const PRIORITIES = ['critical', 'high', 'normal', 'low'] as const;
 export const priorityOptions = (t: Text) => [
@@ -232,7 +228,12 @@ class When {
 
 const NOTHING: Moment = { date: '', time: '' };
 
-export function taskPanel(host: Host, task: TaskRow, lists: ListRow[]): Panel {
+export function taskPanel(
+  host: Host,
+  task: TaskRow,
+  lists: ListRow[],
+  below?: Below
+): Panel {
   const { t } = host.page;
   let { name } = task;
   let currentList = task.list;
@@ -287,7 +288,7 @@ export function taskPanel(host: Host, task: TaskRow, lists: ListRow[]): Panel {
       ? NOTHING
       : {
           date: isoDate(new Date(at)),
-          time: hasTime ? clock(new Date(at)) : '',
+          time: hasTime ? fieldTime(new Date(at)) : '',
         };
   const startOf = (at: number | null) =>
     moment(at, at !== null && hasStartTime(at));
@@ -325,6 +326,7 @@ export function taskPanel(host: Host, task: TaskRow, lists: ListRow[]): Panel {
       saver.message,
       labelled('title', t.title, title, titleRoom.message),
       labelled('text', t.description, text, textRoom.message),
+      below?.root ?? null,
       h(
         'div',
         { class: 'two' },
@@ -372,8 +374,12 @@ export function taskPanel(host: Host, task: TaskRow, lists: ListRow[]): Panel {
     id: task.id,
     inList: (id) => currentList === id,
     focus: () => title.focus(),
-    save,
-    leave: () => saver.leave(save),
+    save: async () => {
+      const saved = await save();
+      return ((await below?.save()) ?? true) && saved;
+    },
+    leave: async () =>
+      (await saver.leave(save)) && ((await below?.leave()) ?? true),
   };
 }
 
@@ -479,7 +485,7 @@ export function eventPanel(
     const whole = fields.first !== null;
     const moment = (at: Date): Moment => ({
       date: isoDate(at),
-      time: clock(at),
+      time: fieldTime(at),
     });
     if (whole) {
       start.value = { date: String(fields.first), time: start.value.time };

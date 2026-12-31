@@ -66,6 +66,19 @@ const LOGOS = {
     ],
     bright: ['M258 163Q260 69 387 84Q379 190 258 163Z'],
   },
+  vision: {
+    tile: ['#c2347a', '#f0639b', '#ff9a5c', '#8a3fd0'],
+    glows: 'left',
+    accent: 'sun',
+    white: [
+      [
+        'M148 104H332a44 44 0 0 1 44 44V332a44 44 0 0 1-44 44H148a44 44 0 0 1-44-44V148a44 44 0 0 1 44-44Z',
+        40,
+      ],
+      ['M116 326L196 246L252 302L296 258L364 326', 36],
+    ],
+    bright: ['M296 150a32 32 0 1 0 0 64a32 32 0 1 0 0-64Z'],
+  },
   tasks: {
     tile: ['#4a35d6', '#7a5cff', '#2f9bff', '#c04dff'],
     glows: 'topRight',
@@ -334,18 +347,6 @@ const LOGOS = {
     white: [['M104 104L272 164L200 200L164 272Z', 40, 'filled']],
     bright: [['M264 264L376 304L328 328L304 376Z', 40, 'filled']],
   },
-  mira: {
-    tile: ['#ea3a7c', '#ff608a', '#fa8a46', '#9a46ee'],
-    glows: 'bottomRight',
-    accent: 'cream',
-    white: [
-      [
-        'M104 368V200C104 156 146 144 172 176L240 260L308 176C334 144 376 156 376 200V368',
-        52,
-      ],
-    ],
-    bright: ['M195 118a45 45 0 1 0 90 0a45 45 0 1 0 -90 0Z'],
-  },
   'ai-studio': {
     tile: ['#5628dc', '#8648fc', '#dc48cc', '#2b7ef2'],
     glows: 'topRight',
@@ -432,6 +433,10 @@ const drawn = (shape: Shape, colour: string) => {
   const [path, width, filled] = shape;
   return `<path fill="${filled ? colour : 'none'}" stroke="${colour}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" d="${path}"/>`;
 };
+
+/** Whose logo an app has. The one chat is Mira, and it carries the logo of Lumen, its engine. */
+export const logoOf = (app: string): string =>
+  app === 'ai' ? 'ai-studio' : app === 'mira' ? 'lumen' : app;
 
 /**
  * The logo of an app, drawn inline: no file and no request. The colours are

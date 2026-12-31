@@ -27,8 +27,12 @@ const pick = (list: readonly string[], at: number) => list[at] ?? '';
 export function dayOf(at: Date, add = 0): Date {
   return new Date(at.getFullYear(), at.getMonth(), at.getDate() + add);
 }
-/** The Monday of the week. */
-export const weekOf = (at: Date): Date => dayOf(at, -((at.getDay() + 6) % 7));
+/** The day with which a week begins, as chosen in Settings. */
+export type FirstDay = 'monday' | 'sunday' | 'saturday';
+const FIRST: Record<FirstDay, number> = { sunday: 0, monday: 1, saturday: 6 };
+/** The first day of the week. */
+export const weekOf = (at: Date, begins: FirstDay = 'monday'): Date =>
+  dayOf(at, -((at.getDay() + 7 - FIRST[begins]) % 7));
 /** The first of the month, some months later. */
 export const monthOf = (at: Date, add = 0): Date =>
   new Date(at.getFullYear(), at.getMonth() + add, 1);
@@ -36,8 +40,27 @@ export const monthOf = (at: Date, add = 0): Date =>
 /** "2026-12-23", as date fields and the store write it. */
 export const isoDate = (at: Date): string =>
   `${String(at.getFullYear()).padStart(4, '0')}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
-export const clock = (at: Date): string =>
+/** "14:30", as time fields write it. */
+export const fieldTime = (at: Date): string =>
   `${two(at.getHours())}:${two(at.getMinutes())}`;
+
+/** Null: 24 hours. Else the words for the two halves of the day. */
+let halves: readonly [string, string] | null = null;
+/** How the page writes every time from now on, as chosen in Settings. */
+export function writeTimes(hours: '24' | '12', language: Language): void {
+  if (hours === '24') halves = null;
+  else halves = language === 'vi' ? ['SA', 'CH'] : ['AM', 'PM'];
+}
+const halfOf = (hour: number, minutes: string, names: readonly string[]) =>
+  `${hour % 12 || 12}${minutes} ${pick(names, hour < 12 ? 0 : 1)}`;
+/** "14:30", or "2:30 PM". */
+export const clock = (at: Date): string =>
+  halves
+    ? halfOf(at.getHours(), `:${two(at.getMinutes())}`, halves)
+    : fieldTime(at);
+/** A full hour beside the days: "14:00", or "2 PM". */
+export const hourName = (hour: number): string =>
+  halves ? halfOf(hour, '', halves) : `${two(hour)}:00`;
 
 /** What a date field and a time field say together. Null if a date is missing. */
 export function fromFields(date: string, time: string): Date | null {
@@ -89,9 +112,13 @@ export function shortDate(at: Date, language: Language, now: Date): string {
   return `${pick(EN_DAYS, at.getDay()).slice(0, 3)} ${day} ${pick(EN_MONTHS, month).slice(0, 3)}${other ? ` ${year}` : ''}`;
 }
 
-export const dayNames = (language: Language): string[] =>
-  [1, 2, 3, 4, 5, 6, 0].map((at) =>
-    language === 'vi' ? pick(VI_SHORT, at) : pick(EN_DAYS, at).slice(0, 3)
+export const dayNames = (
+  language: Language,
+  begins: FirstDay = 'monday'
+): string[] =>
+  Array.from({ length: 7 }, (_, after) => (FIRST[begins] + after) % 7).map(
+    (at) =>
+      language === 'vi' ? pick(VI_SHORT, at) : pick(EN_DAYS, at).slice(0, 3)
   );
 
 export const monthTitle = (at: Date, language: Language): string =>

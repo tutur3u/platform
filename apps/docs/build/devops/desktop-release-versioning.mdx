@@ -145,6 +145,38 @@ update on each actual supported OS, including cancelled elevation, damaged
 packages, next-launch consent, and relaunch. Unit tests for the metadata and
 transport boundary do not establish native installer success.
 
+### Dated history in the app
+
+**Settings → What's new** lists the newest 50 builds, each with its version,
+number, time and all of its changes. Changes with a picture come first, and the
+others are grouped by app. **About** takes the build number and time
+from the same place. Both are empty in source. Packaging fills them, for every
+channel, with `writeNews` from
+`scripts/desktop-canary/template/desktop-canary/news.mjs`:
+
+- Whoever makes a change that people can see adds it to
+  `apps/desktop/app/src/shared/news/changes.ts` in the same commit, in English
+  and Vietnamese. The list is public, so it holds nothing private.
+- `writeNews` stops when the list holds nothing new for the channel. For a build
+  with nothing to notice, a person writes that sentence into `changes.ts`.
+- Run `writeNews` after the app's own tests, which expect a source without
+  builds, and before the app and its pages are built.
+- Each channel has its own folder of earlier builds. A build tells only what no
+  build in that folder has told. The first build of a channel passes `first`.
+- An app that is built on top of another channel passes that channel's folder as
+  `base`. Dev does this with Canary. Those builds keep their own channel's name.
+- `assertStamped` checks `dist/shared/news/built.js` of the packaged app for the
+  expected version, number and time.
+
+After people have a Canary build, add its record, in the order of the builds:
+
+```bash
+node scripts/desktop-canary/record.mjs NUMBER FULL_COMMIT 2026-12-25T06:41:55Z
+```
+
+Without the record, the next Canary tells the same changes again.
+`whats-new.test.tsx`, `news.test.mjs` and `record.test.mjs` cover these rules.
+
 ### Current provisioning prerequisites
 
 The existing Infrastructure mobile vault supports Android/iOS bundles and binds
