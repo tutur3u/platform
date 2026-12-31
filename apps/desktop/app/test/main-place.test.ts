@@ -43,6 +43,13 @@ test('with an account too, the app opens where the entries are, and Settings hea
     bar.ipc.emit('bar:press', {}, 'library');
     assert.ok(seen.menu);
     seen.menu.choose(library);
+    await sleep(10);
+    // Home of this Mac says first that nothing in it is half typed.
+    for (const page of seen.contents) {
+      const number = page.last.get('pages:save')?.[0];
+      const asking = { senderFrame: page.mainFrame };
+      if (number) page.ipc.emit('pages:saved', asking, number, true);
+    }
     await sleep(50);
   };
   const saved = () => readFileSync(join(folder, 'place.json'), 'utf8');
