@@ -20,6 +20,7 @@ import {
   FIXED,
   outputsOf,
   RECHECKS,
+  REPLACED,
 } from './recheck.mjs';
 import { assertSigned, RECHECK, SIGNING, TRIALS } from './signed-run.mjs';
 
@@ -288,6 +289,64 @@ test('the complete signing record and exact approval admit a fresh run', async (
           v.signing.files[part][key] = key === 'id' ? '777' : digest('other');
         }).gate()
       );
+});
+
+test('only two named files of one signing run may differ, from one exact sum to another', async () => {
+  assert.equal(REPLACED.run, '52996230036');
+  const { files } = REPLACED;
+  const allowed = { replaced: { run: signing.run, files } };
+  const at = (f, sha, path) =>
+    f.answers[`git/trees/${sha}?recursive=1`].tree.find(
+      (one) => one.path === path
+    );
+  const put = (f, sha, path, sum) => {
+    [at(f, sha, path).mode, at(f, sha, path).sha] = sum.split(' ');
+  };
+  const paths = Object.keys(files);
+  assert.deepEqual(paths, [
+    'desktop-canary/ci-pin.mjs',
+    'desktop-canary/ci-transport.mjs',
+  ]);
+  const changed = (more = []) =>
+    fixture((v) => {
+      v.tools_changed = [...paths, ...more, 'desktop-idle/trial.mjs'].sort();
+    });
+  const replace = (f) => {
+    for (const path of paths) {
+      put(f, 'old', path, files[path][0]);
+      put(f, 'new', path, files[path][1]);
+    }
+    return f;
+  };
+  await replace(changed()).gate('approve', allowed);
+  // This signing run is another one than the exception names.
+  await assert.rejects(replace(changed()).gate(), /may not change/u);
+  // The approval has to name them.
+  await assert.rejects(
+    replace(fixture()).gate('approve', allowed),
+    /Other scripts/u
+  );
+  for (const path of paths) {
+    const [older, newer] = files[path];
+    for (const [side, sum] of [
+      ['old', `100644 ${head}`],
+      ['new', `100644 ${head}`],
+      ['new', newer.replace('100644', '100755')],
+    ]) {
+      const f = replace(changed());
+      put(f, side, path, sum);
+      await assert.rejects(f.gate('approve', allowed), /may not change/u);
+    }
+    const back = replace(changed());
+    put(back, 'old', path, newer);
+    put(back, 'new', path, older);
+    await assert.rejects(back.gate('approve', allowed), /may not change/u);
+  }
+  for (const path of FIXED.filter((one) => !paths.includes(one))) {
+    const f = replace(changed([path]));
+    put(f, 'new', path, `100644 ${tools}`);
+    await assert.rejects(f.gate('approve', allowed), /may not change/u);
+  }
 });
 
 test('missing, cancelled, repeated or unrelated jobs never create a green receipt', async () => {

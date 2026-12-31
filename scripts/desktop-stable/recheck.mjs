@@ -66,6 +66,25 @@ export const FIXED = [
     'transport.mjs',
   ].map((name) => `desktop-stable/${name}`),
 ];
+/**
+ * Repeating the trials of this one signing run, and of no other, may use newer
+ * forms of two files of `FIXED`: from exactly the first sum to exactly the
+ * second. Both hold Canary's private engine and how Canary opens it. Stable uses
+ * only `recipient` and the pinned age of them, which are the same in both forms.
+ */
+export const REPLACED = {
+  run: '52996230036',
+  files: {
+    'desktop-canary/ci-pin.mjs': [
+      '100644 cf75762995b18283cb9679721feaab7736023e2e',
+      '100644 ba60e193a41a2aad0616b0a914073b47ceb7b6e5',
+    ],
+    'desktop-canary/ci-transport.mjs': [
+      '100644 8422d26fc9d053457a54cdbb446bafbe1266baf2',
+      '100644 f523ba75eaf739f0f6cd6a73266d35a953bdd7b3',
+    ],
+  },
+};
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 const isIn = (pattern, value) =>
@@ -183,7 +202,12 @@ async function scriptsAt(commit, read) {
   );
 }
 /** Every script that is new, gone or different, so none changes unnoticed. */
-export async function changedBetween(older, newer, read) {
+export async function changedBetween(older, newer, read, run, replaced) {
+  const forms = run === replaced.run ? replaced.files : {};
+  const isReplaced = (path) =>
+    Object.hasOwn(forms, path) &&
+    before.get(path) === forms[path][0] &&
+    after.get(path) === forms[path][1];
   const [before, after] = [
     await scriptsAt(older, read),
     await scriptsAt(newer, read),
@@ -194,12 +218,21 @@ export async function changedBetween(older, newer, read) {
     .filter((path) => before.get(path) !== after.get(path))
     .sort();
   for (const path of FIXED)
-    assert.ok(!changed.includes(path), `${path} may not change`);
+    assert.ok(
+      !changed.includes(path) || isReplaced(path),
+      `${path} may not change`
+    );
   return changed;
 }
 
 /** Compares the approval with GitHub. Returns when the files have to be gone. */
-export async function assertFacts(value, request, own, read) {
+export async function assertFacts(
+  value,
+  request,
+  own,
+  read,
+  replaced = REPLACED
+) {
   const { signing, tools_changed, failed, earlier, until } = value;
   const path = `actions/runs/${signing.run}`;
   const found = assertSigned(
@@ -223,7 +256,13 @@ export async function assertFacts(value, request, own, read) {
   );
   assert.deepEqual(
     tools_changed,
-    await changedBetween(signing.tools_sha, request.tools, read),
+    await changedBetween(
+      signing.tools_sha,
+      request.tools,
+      read,
+      signing.run,
+      replaced
+    ),
     'Other scripts have changed'
   );
   return { deadline, results: found.results };
@@ -241,7 +280,14 @@ const MODES = { admit: 'try', approve: 'try', finish: 'close' };
 export async function decide(
   mode,
   env,
-  { limit = MODES[mode], read = get, website = ask, now = Date.now, pin } = {}
+  {
+    limit = MODES[mode],
+    read = get,
+    website = ask,
+    now = Date.now,
+    pin,
+    replaced,
+  } = {}
 ) {
   assert.ok([...Object.keys(MODES), 'recheck'].includes(mode), 'Unknown word');
   assert.ok(Object.hasOwn(RECHECK_LIMITS, limit ?? ''), 'Unknown limit');
@@ -271,7 +317,13 @@ export async function decide(
     await assertNotPublic(website);
   }
   const { value } = approved;
-  const facts = await assertFacts(value, request, env.GITHUB_RUN_ID, read);
+  const facts = await assertFacts(
+    value,
+    request,
+    env.GITHUB_RUN_ID,
+    read,
+    replaced
+  );
   if (mode === 'approve')
     assert.ok(
       timeOf(value.until.try) - now() >= NEEDED_MS,

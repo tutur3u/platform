@@ -7,6 +7,27 @@ import { join } from 'node:path';
 import { LISTS, PUBLIC } from './contract.mjs';
 import { assertFile } from './transport.mjs';
 
+const LIST = 'releases.json';
+const EDGE = /[\s`'"]/u;
+
+/**
+ * Every word that ends in the name of a list. An archive has stretches of a
+ * million characters without a space, and one pattern for the whole word starts
+ * again at each of them. So this goes back from the name only.
+ */
+function listsIn(text) {
+  const found = new Set();
+  let at = text.indexOf(LIST);
+  while (at !== -1) {
+    const end = at + LIST.length;
+    let start = at;
+    while (start > 0 && !EDGE.test(text[start - 1])) start -= 1;
+    found.add(text.slice(start, end));
+    at = text.indexOf(LIST, end);
+  }
+  return [...found];
+}
+
 /**
  * The compiled app joins the address from two parts, so both have to be there,
  * and no other list of updates.
@@ -17,9 +38,8 @@ export function assertFeedIn(archive, list = LISTS.older) {
     text.includes(`UPDATE_RELEASES_URL = '${PUBLIC.releases}'`),
     'The app has another address for updates'
   );
-  const lists = text.match(/[^\s`'"]*releases\.json/gu) ?? [];
   assert.deepEqual(
-    [...new Set(lists)],
+    listsIn(text),
     [`\${UPDATE_RELEASES_URL}${list}`],
     'The app reads another list'
   );
