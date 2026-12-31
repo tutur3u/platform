@@ -15,6 +15,7 @@
             "After your sign-in ends, Home no longer shows what your account had there."
           ],
           "beforeInstall": [
+            "If 1.1.0 can’t update itself, quit it, download 1.1.1 and replace the app in your Applications folder.",
             "If you have 1.0, update by hand this once: quit Tuturuuu, download 1.1.1 and replace the app in your Applications folder. What you saved in 1.0 stays on your Mac. After that, Tuturuuu can update itself.",
             "You can’t yet create, rename or delete projects, edit records or memories, import or export a library, add files as sources, or create or restore a library backup here.",
             "You can’t export research as a TAR file in 1.1.1. Your research stays on this Mac, and export returns in a later version.",
@@ -35,6 +36,7 @@
             "Khi phiên đăng nhập của bạn kết thúc, Trang chủ không còn hiện những gì tài khoản của bạn có ở đó."
           ],
           "beforeInstall": [
+            "Nếu bản 1.1.0 không tự cập nhật được, hãy thoát ứng dụng, tải bản 1.1.1 rồi thay ứng dụng trong thư mục Ứng dụng.",
             "Nếu đang dùng bản 1.0, bạn cần tự cập nhật một lần này: thoát Tuturuuu, tải bản 1.1.1 rồi thay ứng dụng trong thư mục Ứng dụng. Những gì bạn đã lưu trong bản 1.0 vẫn nằm trên máy Mac của bạn. Sau đó, Tuturuuu có thể tự cập nhật.",
             "Bạn chưa thể tạo, đổi tên hoặc xóa dự án, sửa bản ghi hoặc ghi nhớ, nhập hoặc xuất thư viện, thêm tệp làm nguồn, tạo bản sao lưu hoặc khôi phục thư viện từ bản sao lưu.",
             "Bạn không thể xuất dữ liệu nghiên cứu thành tệp TAR trong bản 1.1.1. Dữ liệu nghiên cứu vẫn nằm trên máy Mac này và tính năng xuất sẽ trở lại trong một phiên bản sau.",
