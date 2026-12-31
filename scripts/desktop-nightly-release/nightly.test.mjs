@@ -8,6 +8,7 @@ import {
   requestFrom,
   IDENTIFIER,
   WORKFLOW,
+  isOfDay,
   titleOf,
   sha256,
 } from './contract.mjs';
@@ -34,13 +35,27 @@ const env = {
 };
 const request = { source, build };
 const at = '2027-01-07T01:00:00Z';
-const change = {
-  id: 'search',
-  about: 'tuturuuu',
-  kind: 'better',
-  text: { en: 'Search finds more files.', vi: 'Tìm kiếm được nhiều tệp hơn.' },
-};
-const news = { version: '1.1.0', at, number: Number(build), changes: [change] };
+/** What people were told with a build, and what its approval says about it. */
+const told = (number, day) => ({
+  version: '1.1.0',
+  number: Number(number),
+  at: day + 'T01:00:00Z',
+  changes: [
+    {
+      id: 'search-' + number,
+      about: 'tuturuuu',
+      kind: 'better',
+      text: { en: 'Search ' + number, vi: 'Tìm kiếm ' + number },
+    },
+  ],
+});
+const newsOf = (record) => ({
+  version: record.version,
+  at: record.at,
+  ids: record.changes.map(({ id }) => id),
+  sha256: sha256(JSON.stringify(record)),
+});
+const news = newsOf(told(build, '2027-01-07'));
 const approval = {
   schema: 1,
   kind: 'nightly-sign',
@@ -104,39 +119,32 @@ test('one reviewed commit for at most a day, including time waiting to sign', ()
     assert.throws(() => check({}, time));
 });
 
-test('mixed, missing, reused and formatted news cannot stand for a fresh bilingual line', () => {
-  assertNews(news, build);
-  for (const text of [
-    {},
-    { en: 'English' },
-    { vi: 'Tiếng Việt' },
-    { en: 'same', vi: 'same' },
-    ...[
-      '',
-      ' ',
-      '\n',
-      '**Heading**',
-      '<b>',
-      '[x](https://example.com)',
-      'Hello\nthere',
-    ].map((en) => ({ ...change.text, en })),
-  ])
-    assert.throws(() =>
-      assertNews({ ...news, changes: [{ ...change, text }] }, build)
-    );
-  for (const invalid of [
-    { number: 1 },
-    { version: '' },
+test('an approval names each new change once, with a checksum of the words', () => {
+  assertNews(news);
+  for (const wrong of [
+    { ids: [] },
+    { ids: ['search', 'search'] },
+    { ids: ['Search'] },
+    { ids: undefined },
+    { sha256: '' },
+    { version: '1.1' },
+    { at: '2027-01-07' },
     { changes: [] },
-    { changes: [{ ...change, id: 'small-1' }] },
   ])
-    assert.throws(() => assertNews({ ...news, ...invalid }, build));
-  for (const prior of [
-    change,
-    { ...change, id: 'one', text: { ...change.text, vi: 'Khác' } },
-    { ...change, id: 'two', text: { ...change.text, en: 'Other' } },
-  ])
-    assert.throws(() => assertNews(news, build, [{ changes: [prior] }]));
+    assert.throws(() => assertNews({ ...news, ...wrong }));
+});
+
+test('a number belongs to the Vietnamese day of the start or the day before', () => {
+  // 00:30 in Vietnam on 7 January, and 23:30 on the same day.
+  for (const start of ['2027-01-06T17:30:00Z', '2027-01-07T16:30:00Z']) {
+    for (const number of ['27010701', '27010699'])
+      assert.ok(isOfDay(number, start), number);
+    for (const number of ['27010501', '27010801', '99123101'])
+      assert.ok(!isOfDay(number, start), number);
+  }
+  assert.ok(isOfDay('27010101', '2027-01-01T18:00:00Z'));
+  assert.ok(isOfDay('26123101', '2026-12-31T18:00:00Z'));
+  assert.throws(() => isOfDay(build, undefined));
 });
 
 test('off and absent pins stop even a valid request, and both engine layers are pinned', () => {
@@ -181,38 +189,51 @@ test('off and absent pins stop even a valid request, and both engine layers are 
   assert.throws(() => engineIn(Buffer.concat([frame(engine), bytes]), engine));
 });
 
-test('only this first dispatch, with complete history and a strictly higher build', () => {
-  const own = {
-    id: 15,
-    run_number: 2,
-    run_attempt: 1,
-    head_sha: env.GITHUB_SHA,
-    head_branch: 'main',
-    path: '.github/workflows/' + WORKFLOW,
-    event: 'workflow_dispatch',
-    repository: { full_name: 'tutur3u/platform' },
-    actor: { login: 'vhpx' },
-    triggering_actor: { login: 'vhpx' },
-    display_title: titleOf(request),
-  };
-  const prior = {
-    ...own,
-    id: 14,
-    run_number: 1,
-    display_title: titleOf({ source, build: '27010601' }),
-    conclusion: 'failure',
-  };
-  const check = (changes = {}, rows = [prior, own], count = 2) =>
-    assertRuns(
-      request,
-      env,
-      (path) =>
-        path === 'actions/runs/15'
-          ? { ...own, ...changes }
-          : { workflow_runs: rows, total_count: count },
-      [news]
-    );
-  check();
+const own = {
+  id: 15,
+  run_number: 5,
+  run_attempt: 1,
+  head_sha: env.GITHUB_SHA,
+  head_branch: 'main',
+  path: '.github/workflows/' + WORKFLOW,
+  event: 'workflow_dispatch',
+  repository: { full_name: 'tutur3u/platform' },
+  actor: { login: 'vhpx' },
+  triggering_actor: { login: 'vhpx' },
+  created_at: '2027-01-07T01:30:00Z',
+  display_title: titleOf(request),
+};
+/** A run of the day before, which failed. */
+const prior = {
+  ...own,
+  id: 14,
+  run_number: 4,
+  created_at: '2027-01-06T01:30:00Z',
+  display_title: titleOf({ source, build: '27010601' }),
+  conclusion: 'failure',
+};
+const record = told('27010601', '2027-01-06');
+const checkRuns = (rows, { changes = {}, earlier = [], count } = {}) =>
+  assertRuns(
+    request,
+    env,
+    (path) => {
+      if (path === 'actions/runs/15') return { ...own, ...changes };
+      if (path.startsWith('contents/'))
+        return {
+          type: 'file',
+          encoding: 'base64',
+          content: Buffer.from(
+            JSON.stringify({ news: newsOf(record) })
+          ).toString('base64'),
+        };
+      return { workflow_runs: rows, total_count: count ?? rows.length };
+    },
+    earlier
+  );
+
+test('only this first dispatch, with a higher number than every one used', () => {
+  checkRuns([prior, own]);
   for (const changes of [
     { id: 1 },
     { run_attempt: 2 },
@@ -224,19 +245,66 @@ test('only this first dispatch, with complete history and a strictly higher buil
     { actor: { login: 'else' } },
     { triggering_actor: { login: 'else' } },
     { display_title: 'other' },
+    { created_at: '2027-01-09T01:30:00Z' },
+    { created_at: undefined },
   ])
-    assert.throws(() => check(changes));
+    assert.throws(() => checkRuns([prior, own], { changes }));
+  const earlierToday = { ...prior, created_at: own.created_at };
   for (const rows of [
-    [own],
-    [prior, prior],
-    [{ ...prior, conclusion: 'success' }, own],
+    [],
+    [prior],
+    [prior, prior, own],
+    // The same number, and a higher one of the same day.
     ...[build, '27010702'].map((number) => [
-      { ...prior, display_title: titleOf({ source, build: number }) },
+      { ...earlierToday, display_title: titleOf({ source, build: number }) },
       own,
     ]),
+    [own, { ...own, id: 16, run_number: 6 }],
   ])
-    assert.throws(() => check({}, rows));
-  assert.throws(() => check({}, [prior, own], 3));
+    assert.throws(() => checkRuns(rows));
+  assert.throws(() => checkRuns([prior, own], { count: 3 }));
+});
+
+test('a finished build needs its history, with the words of its approval', () => {
+  const rows = [{ ...prior, conclusion: 'success' }, own];
+  checkRuns(rows, { earlier: [record] });
+  assert.throws(() => checkRuns(rows), /missing in history/u);
+  const other = { ...record, changes: told('27010602', '2027-01-06').changes };
+  assert.throws(() => checkRuns(rows, { earlier: [other] }), /other words/u);
+});
+
+test('a start that was refused uses no number and blocks nobody', () => {
+  const far = titleOf({ source, build: '99123101' });
+  const later = titleOf({ source, build: '27010799' });
+  const today = { ...prior, created_at: own.created_at };
+  for (const refused of [
+    // By somebody else, also with a number that fits the day.
+    { ...today, actor: { login: 'else' }, display_title: far },
+    { ...today, actor: { login: 'else' }, display_title: later },
+    // By the right person with a day that is far away.
+    { ...today, display_title: far },
+    { ...today, display_title: 'nightly-sign 1 main' },
+  ]) {
+    checkRuns([refused, own]);
+    // It can't have finished. If it says so, something is wrong.
+    assert.throws(
+      () => checkRuns([{ ...refused, conclusion: 'success' }, own]),
+      /wrongly let in/u
+    );
+  }
+  // Trying again as somebody else doesn't free a number.
+  const again = { ...today, triggering_actor: { login: 'else' } };
+  assert.throws(() => checkRuns([{ ...again, display_title: later }, own]));
+});
+
+test('deleted runs block nothing, and history still keeps their numbers', () => {
+  checkRuns([own]);
+  checkRuns([own], { earlier: [record] });
+  for (const number of [build, '27010702'])
+    assert.throws(
+      () => checkRuns([own], { earlier: [told(number, '2027-01-07')] }),
+      /already told/u
+    );
 });
 
 test('one changed answer about the commit, main, its files or the lock refuses the run', () => {
@@ -285,19 +353,6 @@ test('one changed answer about the commit, main, its files or the lock refuses t
     // What GitHub has, by path and commit, where it differs from this checkout.
     elsewhere: {},
   });
-  const own = {
-    id: 15,
-    run_number: 1,
-    run_attempt: 1,
-    head_sha: env.GITHUB_SHA,
-    head_branch: 'main',
-    path: workflow,
-    event: 'workflow_dispatch',
-    repository: { full_name: 'tutur3u/platform' },
-    actor: { login: 'vhpx' },
-    triggering_actor: { login: 'vhpx' },
-    display_title: titleOf(request),
-  };
   const run = (change = () => {}) => {
     const state = setup();
     change(state);
@@ -307,7 +362,7 @@ test('one changed answer about the commit, main, its files or the lock refuses t
         if (!Object.hasOwn(state.files, path)) throw new Error('No file');
         return state.files[path];
       },
-      history: () => [news],
+      history: () => [],
       read(path) {
         if (path === 'actions/runs/15') return own;
         if (path.startsWith('actions/workflows/'))

@@ -1,1 +1,3 @@
-Keep the news object of every successful run here as BUILD.json before approving the next build.
+One file for each build that was signed, named `BUILD.json`: the `history` part
+that `news.mjs` printed for its approval, unchanged. The next build stops without
+it. This is the lasting record of used numbers and of what people were told.

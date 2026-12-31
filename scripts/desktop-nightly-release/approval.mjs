@@ -12,11 +12,12 @@ import {
   WORKFLOW,
   requestFrom,
   approvalPath,
+  isOfDay,
   assertApproval,
   titleOf,
 } from './contract.mjs';
 import { requirePolicy } from './engine-pin.mjs';
-import { approvedBuilds } from './news.mjs';
+import { checksumOf, earlierBuilds } from './news.mjs';
 
 const POLICY = 'scripts/desktop-nightly-release/policy.json';
 const local = (path) =>
@@ -41,7 +42,21 @@ export function assertLock(text, job) {
   assert.equal(text.split('\n' + block).length, 2, 'Certificate lock missing');
 }
 
-export function assertRuns(request, env, read, builds) {
+/** The number that a run has used, or null if it was never let in. */
+function numberOf(run) {
+  const [, number] =
+    /^nightly-sign (\d{8}) [a-f0-9]{40}$/u.exec(run.display_title) ?? [];
+  const isLetIn =
+    number && run.actor?.login === ACTOR && isOfDay(number, run.created_at);
+  return isLetIn ? number : null;
+}
+
+/**
+ * A number works once, and the next one is higher. The files in history/ keep
+ * every number that people may have. The runs that GitHub still lists add those
+ * that failed, so a deleted run stops nothing.
+ */
+export function assertRuns(request, env, read, earlier) {
   const own = read('actions/runs/' + env.GITHUB_RUN_ID);
   assert.equal(String(own.id), env.GITHUB_RUN_ID);
   assert.equal(own.head_sha, env.GITHUB_SHA);
@@ -53,59 +68,53 @@ export function assertRuns(request, env, read, builds) {
   assert.equal(own.triggering_actor.login, ACTOR);
   assert.equal(own.run_attempt, 1);
   assert.equal(own.display_title, titleOf(request));
-  let count;
-  const seen = new Set();
+  // The day of the start, so that a wait past midnight changes nothing.
+  assert.ok(isOfDay(request.build, own.created_at), 'A number of another day');
   assert.ok(Number.isSafeInteger(own.run_number) && own.run_number > 0);
+  for (const { number } of earlier)
+    assert.ok(number < Number(request.build), 'Build number already told');
+
+  let count;
+  const seen = new Map();
   for (let page = 1; page <= 20; page++) {
     const { workflow_runs: runs, total_count: total } = read(
       'actions/workflows/' + WORKFLOW + '/runs?per_page=100&page=' + page
     );
     count ??= total;
-    assert.ok(count === total && count >= own.run_number && count <= 2000);
-    for (const row of runs) {
-      assert.ok(
-        Number.isSafeInteger(row.run_number) &&
-          row.run_number > 0 &&
-          row.run_number <= count &&
-          !seen.has(row.run_number)
-      );
-      seen.add(row.run_number);
-      if (row.run_number === own.run_number) {
-        assert.equal(row.id, own.id);
-        continue;
-      }
-      if (row.head_branch !== 'main' || row.event !== 'workflow_dispatch')
-        continue;
-      const previous = /^nightly-sign (\d{8}) ([a-f0-9]{40})$/u.exec(
-        row.display_title
-      );
-      if (!previous) {
-        assert.notEqual(row.conclusion, 'success');
-        continue;
-      }
-      if (row.run_number > own.run_number) {
-        assert.notEqual(previous[1], request.build);
-        continue;
-      }
-      assert.ok(
-        previous[1] < request.build,
-        'Build number already used or lower'
-      );
-      if (row.conclusion === 'success') {
-        const record = builds.find((b) => b.number === Number(previous[1]));
-        assert.ok(record, 'Missing Nightly history');
-        const path =
-          'scripts/desktop-nightly-release/approvals/' + previous[1] + '.json';
-        assert.deepEqual(
-          record,
-          JSON.parse(remote(read, path, row.head_sha)).news
-        );
-      }
+    assert.ok(count === total && count <= 2000, 'The list is incomplete');
+    for (const run of runs) {
+      assert.ok(Number.isSafeInteger(run.run_number) && run.run_number > 0);
+      assert.ok(!seen.has(run.run_number), 'The list is incomplete');
+      seen.set(run.run_number, run);
     }
     if (seen.size === count) break;
-    assert.equal(runs.length, 100);
+    assert.equal(runs.length, 100, 'The list is incomplete');
   }
-  assert.equal(seen.size, count);
+  assert.equal(seen.size, count, 'The list is incomplete');
+  assert.equal(seen.get(own.run_number)?.id, own.id, 'This run is not listed');
+
+  for (const run of seen.values()) {
+    if (run.run_number === own.run_number) continue;
+    if (run.head_branch !== 'main' || run.event !== 'workflow_dispatch')
+      continue;
+    const number = numberOf(run);
+    if (!number) {
+      assert.notEqual(run.conclusion, 'success', 'A run was wrongly let in');
+      continue;
+    }
+    if (run.run_number > own.run_number) {
+      assert.notEqual(number, request.build, 'Build number used twice');
+      continue;
+    }
+    assert.ok(number < request.build, 'Build number already used, or lower');
+    if (run.conclusion !== 'success') continue;
+    const record = earlier.find((build) => build.number === Number(number));
+    assert.ok(record, 'A finished build is missing in history');
+    const { news } = JSON.parse(
+      remote(read, approvalPath({ build: number }), run.head_sha)
+    );
+    assert.equal(checksumOf(record), news.sha256, 'History has other words');
+  }
 }
 
 function remote(read, path, ref) {
@@ -119,7 +128,7 @@ const github = {
   read: (path) => freshReleaseRead(['api', 'repos/' + REPOSITORY + '/' + path]),
   prove: requirePinnedSource,
   file: local,
-  history: approvedBuilds,
+  history: earlierBuilds,
 };
 
 /** Runs again in every job, so a wait for the certificate cannot outlast it. */
@@ -142,7 +151,8 @@ export function decide(env, { read, prove, file, history } = github) {
   const commit = read('git/commits/' + source);
   assert.equal(commit.sha, source);
   assert.equal(commit.tree.sha, tree);
-  assertRuns(request, env, read, history(request));
+  const { news } = JSON.parse(text);
+  assertRuns(request, env, read, history(news, request.build));
   for (const [name, jobs] of Object.entries(signers)) {
     const path = '.github/workflows/' + name;
     const contents = file(path);

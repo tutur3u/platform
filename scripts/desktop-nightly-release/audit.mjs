@@ -38,7 +38,13 @@ import {
   sha256,
 } from './contract.mjs';
 import { archiveOf } from '../desktop-dev/audit.mjs';
-import { approvedBuilds, newsLiteral } from './news.mjs';
+import {
+  approvedNews,
+  assertApproved,
+  buildsIn,
+  earlierBuilds,
+  shown,
+} from './news.mjs';
 import { engine } from './engine-pin.mjs';
 import { assertFutureNames, assertSignedNames, NAMES } from './names.mjs';
 
@@ -296,12 +302,15 @@ export async function inspect(app, { source, build }, phase) {
     );
     check = 'edition';
     assertNightly(read);
-    const builds = approvedBuilds({ source, build });
-    assert.equal(info.CFBundleShortVersionString, builds[0].version);
-    const built = read('dist/shared/news/built.js')
-      .split('\n')
-      .find((line) => line.startsWith('export const BUILT = '));
-    assert.equal(built, 'export const BUILT = ' + newsLiteral(builds) + ';');
+    check = 'news';
+    const news = approvedNews({ source, build });
+    const [latest, ...rest] = buildsIn(read('dist/shared/news/built.js'));
+    assertApproved(latest, news, build);
+    assert.deepEqual(
+      [latest, ...rest],
+      shown(latest, earlierBuilds(news, build))
+    );
+    assert.equal(info.CFBundleShortVersionString, news.version);
     check = 'engine';
     if (phase === 'whole')
       assert.equal(sha256(await readFile(join(app, ENGINE))), engine.sha256);
