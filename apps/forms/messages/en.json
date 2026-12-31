@@ -4264,6 +4264,7 @@
     },
     "toast": {
       "analytics_cleared": "Analytics cleared",
+      "enter_code": "Enter code",
       "failed_to_clear_analytics": "Failed to clear analytics",
       "failed_to_clear_responses": "Failed to clear responses",
       "failed_to_save_form": "Failed to save form",
@@ -4284,6 +4285,8 @@
       "option_label_required": "A question in section {section} needs complete option labels before saving.",
       "question_title_required": "Question {question} in section {section} needs a title.",
       "responses_cleared": "Responses cleared",
+      "second_step_description": "Enter the code in a new tab, then come back here and try again. Everything on this page stays as it is.",
+      "second_step_required": "This account needs its second sign-in step",
       "section_needs_question": "Section {section} must contain at least one question.",
       "share_link_copied": "Share link copied"
     }

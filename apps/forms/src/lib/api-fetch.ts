@@ -12,7 +12,9 @@ export class HttpError extends Error {
     public readonly status: number,
     message: string,
     /** Seconds to wait before retrying (from `Retry-After` header). */
-    public readonly retryAfter?: number
+    public readonly retryAfter?: number,
+    /** Machine-readable reason, such as `MFA_REQUIRED`. */
+    public readonly code?: string
   ) {
     super(message);
     this.name = 'HttpError';
@@ -45,14 +47,16 @@ export async function apiFetch<T = unknown>(
         : undefined;
 
     let message: string;
+    let code: string | undefined;
     try {
       const body = await response.json();
+      if (typeof body.code === 'string') code = body.code;
       message = body.error || body.message || `HTTP ${response.status}`;
     } catch {
       message = response.statusText || `HTTP ${response.status}`;
     }
 
-    throw new HttpError(response.status, message, retryAfter);
+    throw new HttpError(response.status, message, retryAfter, code);
   }
 
   return response.json() as Promise<T>;
