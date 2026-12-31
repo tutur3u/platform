@@ -33,6 +33,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useEffect, useId, useState } from 'react';
 import { tasksApiPath } from '../../shared/tasks-paths';
+import { useCanPublishTemplates } from '../use-can-publish-templates';
 
 interface EditTemplateDialogProps {
   wsId: string;
@@ -59,6 +60,7 @@ export function EditTemplateDialog({
 }: EditTemplateDialogProps) {
   const t = useTranslations('ws-board-templates');
   const router = useRouter();
+  const canPublish = useCanPublishTemplates(wsId, open);
 
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState(templateName);
@@ -234,7 +236,11 @@ export function EditTemplateDialog({
                 <SelectItem value="workspace">
                   {t('visibility.workspace')}
                 </SelectItem>
-                <SelectItem value="public">{t('visibility.public')}</SelectItem>
+                {(canPublish || templateVisibility === 'public') && (
+                  <SelectItem value="public">
+                    {t('visibility.public')}
+                  </SelectItem>
+                )}
               </SelectContent>
             </Select>
             <p className="text-muted-foreground text-xs">

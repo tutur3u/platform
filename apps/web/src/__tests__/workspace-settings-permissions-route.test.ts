@@ -343,10 +343,24 @@ describe('workspace settings permissions route', () => {
     expect(enabledPayload.available.api_keys).toBe(true);
   });
 
+  it.each([
+    ['MEMBER', true],
+    ['GUEST', false],
+  ])('sets inquiries access for a root %s to %s', async (type, expected) => {
+    mocks.getPermissions.mockImplementation(({ wsId }: { wsId: string }) =>
+      Promise.resolve({ ...permissionsResult(wsId, []), membershipType: type })
+    );
+
+    const payload = await (await callRoute(ROOT_WORKSPACE_ID)).json();
+
+    expect(payload.can_access_inquiries).toBe(expected);
+    expect(payload.available.inquiries).toBe(expected);
+  });
+
   it('exposes only web-owned permission-backed settings entries', async () => {
     mocks.getPermissions.mockImplementation(({ wsId }: { wsId: string }) =>
-      Promise.resolve(
-        permissionsResult(
+      Promise.resolve({
+        ...permissionsResult(
           wsId,
           wsId === ROOT_WORKSPACE_ID
             ? [
@@ -366,8 +380,9 @@ describe('workspace settings permissions route', () => {
                 'manage_workspace_roles',
                 'manage_workspace_settings',
               ]
-        )
-      )
+        ),
+        membershipType: 'MEMBER',
+      })
     );
     mocks.verifySecret.mockResolvedValue(true);
     mocks.platformRoleMaybeSingle.mockResolvedValue({

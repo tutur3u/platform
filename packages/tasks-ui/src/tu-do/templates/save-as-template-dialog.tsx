@@ -32,6 +32,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useEffect, useId, useState } from 'react';
 import { tasksApiPath } from '../shared/tasks-paths';
+import { useCanPublishTemplates } from './use-can-publish-templates';
 
 interface SaveAsTemplateDialogProps {
   board: Pick<WorkspaceTaskBoard, 'id' | 'ws_id' | 'name'>;
@@ -51,6 +52,7 @@ export function SaveAsTemplateDialog({
   const nameId = useId();
   const descriptionId = useId();
   const visibilityId = useId();
+  const canPublish = useCanPublishTemplates(board.ws_id, open);
 
   const [templateName, setTemplateName] = useState('');
   const [description, setDescription] = useState('');
@@ -261,9 +263,11 @@ export function SaveAsTemplateDialog({
                 <SelectItem value="workspace">
                   {t('ws-board-templates.visibility.workspace')}
                 </SelectItem>
-                <SelectItem value="public">
-                  {t('ws-board-templates.visibility.public')}
-                </SelectItem>
+                {canPublish && (
+                  <SelectItem value="public">
+                    {t('ws-board-templates.visibility.public')}
+                  </SelectItem>
+                )}
               </SelectContent>
             </Select>
             <p className="text-muted-foreground text-xs">
