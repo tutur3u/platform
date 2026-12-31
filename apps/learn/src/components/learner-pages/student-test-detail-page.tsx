@@ -23,6 +23,7 @@ import {
 import { toast } from '@tuturuuu/ui/sonner';
 import { cn } from '@tuturuuu/utils/format';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -31,6 +32,7 @@ import {
   useStudentHref,
   useStudentId,
 } from './shared';
+import { TestLeaveDialog } from './test-leave-dialog';
 import { useTestLeaveGuard } from './use-test-leave-guard';
 
 interface StudentTestDetailPageProps {
@@ -176,6 +178,7 @@ export function StudentTestDetailPage({
   const t = useTranslations();
   const studentId = useStudentId();
   const courseHref = useStudentHref(`/${wsId}/courses/${courseId}`);
+  const router = useRouter();
   const queryClient = useQueryClient();
 
   // Fetch course details which includes tests
@@ -383,9 +386,19 @@ export function StudentTestDetailPage({
   }, [attempt, test, handleAutoSubmit]);
 
   // Prevent accidental navigation away during an active test
-  useTestLeaveGuard(attempt, t('courses.leaveTestConfirm'));
+  const leaveGuard = useTestLeaveGuard(attempt, () =>
+    router.replace(courseHref)
+  );
+  // Every view that a running test can show needs it, also a failed refresh.
+  const leaveDialog = <TestLeaveDialog guard={leaveGuard} />;
 
-  if (courseQuery.isLoading || attemptQuery.isLoading) return <LoadingState />;
+  if (courseQuery.isLoading || attemptQuery.isLoading)
+    return (
+      <>
+        <LoadingState />
+        {leaveDialog}
+      </>
+    );
 
   if (courseQuery.isError || !courseQuery.data || !test) {
     return (
@@ -402,6 +415,7 @@ export function StudentTestDetailPage({
           }
           label={t('courses.testNotFound')}
         />
+        {leaveDialog}
       </main>
     );
   }
@@ -1175,6 +1189,7 @@ export function StudentTestDetailPage({
             </div>
           </div>
         </div>
+        {leaveDialog}
       </main>
     );
   }
