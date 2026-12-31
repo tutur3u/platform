@@ -10,6 +10,7 @@ import { TEAM_HERE } from '../../../../src/shared/team/screens';
 import { ShellSidebar, switchSidebar } from '../components/shell-sidebar';
 import { SidebarHeader } from '../components/sidebar-parts';
 import { useI18n } from '../i18n';
+import { isMac, PlacedPage, usePlaceHere } from '../places/here';
 import { AppsPage } from '../routes/apps';
 import { AppLogo } from '../routes/apps/app-logo';
 import { AppSignIn } from '../routes/apps/app-sign-in';
@@ -85,7 +86,11 @@ export function Frame() {
 
   const entry = APP_PAGES.find((one) => one.app === app);
   const view = entry && viewOf(entry);
-  const Column = entry && isInSide(entry.app) ? undefined : view?.Column;
+  const { here, again: askAgain } = usePlaceHere(entry?.app);
+  const isHere = isMac(here);
+  // The list in the column is that of this Mac.
+  const hasColumn = isHere && !(entry && isInSide(entry.app));
+  const Column = hasColumn ? view?.Column : undefined;
   const destination = entry?.app === 'chat' ? 'lumen' : entry?.app;
   const title = destination
     ? nameHere(destination, language)
@@ -102,8 +107,12 @@ export function Frame() {
     document.title = title;
   }, [title]);
 
-  const page = view ? (
-    <view.Page />
+  const page = view && entry ? (
+    isHere ? (
+      <view.Page />
+    ) : (
+      <PlacedPage app={entry.app} here={here} again={askAgain} />
+    )
   ) : app === 'home' ? (
     <OwnHomePage />
   ) : app === 'notifications' ? (
