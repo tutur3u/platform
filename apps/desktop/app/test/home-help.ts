@@ -44,15 +44,17 @@ export async function aHome(t: test.TestContext, open = true) {
   let total = 9;
   let all: TaskRow[] | null = null;
   let hold: Promise<void> | null = null;
-  let onlyEvents = false;
+  /** Only these questions wait, or all of them. */
+  let holds: RegExp | null = null;
   let fault: Error | null = null;
+  let faults: RegExp | null = null;
   let ticked: (task: TaskRow) => Promise<Ticked> = async () => 'done';
   const unread = [{ app: 'mail', count: 3 }];
   const answer = async <Value>(name: string, ask: For, value: () => Value) => {
     asked.push(`${name} ${ask.person} ${ask.library.name}`);
     renews.push(ask.mayRenew);
-    if (hold && (!onlyEvents || name === 'events')) await hold;
-    if (fault) throw fault;
+    if (hold && (holds?.test(name) ?? true)) await hold;
+    if (fault && (faults?.test(name) ?? true)) throw fault;
     return value();
   };
   const source: HomeSource = {
@@ -130,11 +132,15 @@ export async function aHome(t: test.TestContext, open = true) {
     /** What the full list has. Without it, no more than the short one. */
     setAll: (next: TaskRow[]) => (all = next),
     setTotal: (next: number) => (total = next),
-    setFault: (next: Error | null) => (fault = next),
+    /** Every question fails so, or only these. */
+    setFault(next: Error | null, only: RegExp | null = null) {
+      fault = next;
+      faults = only;
+    },
     setTick: (next: typeof ticked) => (ticked = next),
     /** Holds every answer. Returns what lets them go. */
-    holdAll(eventsOnly = false) {
-      onlyEvents = eventsOnly;
+    holdAll(only: RegExp | null = null) {
+      holds = only;
       let go = () => {};
       hold = new Promise<void>((resolve) => {
         go = () => {

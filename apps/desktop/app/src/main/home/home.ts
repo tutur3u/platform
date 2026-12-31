@@ -16,7 +16,9 @@ import { rank, readQuery } from '../this-mac/text-match.ts';
 import {
   dayOf,
   ELSEWHERE,
+  FAILED,
   isShortList,
+  isSignInOver,
   type Kept,
   LOADING,
   nothing,
@@ -288,7 +290,7 @@ export class Home {
     const part = async <Row>(
       what: HomeMore,
       run: () => Promise<Found<Row>>,
-      before: Part<Row>,
+      before: () => Part<Row>,
       keep: (next: Part<Row>) => void
     ) => {
       if (!this.#isDue(what, kept)) return;
@@ -303,8 +305,13 @@ export class Home {
             kept.moreFrom[what] = Infinity;
             return ELSEWHERE;
           }
-          if (isCurrent()) kept.moreFrom[what] = this.#clock() + GAP_MS;
-          return without(before, error);
+          if (isCurrent()) {
+            // The website itself says so, and not only Tasks.
+            if (what === 'week' && isSignInOver(error))
+              this.#ended(library, kept);
+            kept.moreFrom[what] = this.#clock() + GAP_MS;
+          }
+          return without(before(), error);
         }
       );
       // Nobody has it now, so the next visit asks at once.
@@ -317,13 +324,13 @@ export class Home {
       part(
         'week',
         () => source.week(ask),
-        kept.week,
+        () => kept.week,
         (next) => (kept.week = next)
       ),
       part(
         'finished',
         () => source.finished(ask),
-        kept.finished,
+        () => kept.finished,
         (next) => (kept.finished = next)
       ),
       !tasks ||
@@ -333,7 +340,7 @@ export class Home {
             this.#isSearching = false;
             return tasks.all(ask);
           },
-          kept.open,
+          () => kept.open,
           (next) => (kept.open = next)
         ),
     ]);
@@ -449,14 +456,18 @@ export class Home {
     /** Publish each part as soon as it arrives and only while it belongs here. */
     const part = async <Row>(
       run: () => Promise<Part<Row>>,
-      before: Part<Row>,
-      keep: (next: Part<Row>) => void
+      before: () => Part<Row>,
+      keep: (next: Part<Row>) => void,
+      /** False for Tasks, which has a sign-in check of its own. */
+      isWebsite = true
     ): Promise<boolean> => {
       if (!isCurrent()) return false;
       let isMissing = false;
       const next = await run().catch((error) => {
         isMissing = true;
-        return without(before, error);
+        if (isWebsite && isSignInOver(error) && isCurrent())
+          this.#ended(library, kept);
+        return without(before(), error);
       });
       if (!isCurrent()) return false;
       if (isMissing && !mayRenew) kept.isShort = true;
@@ -478,7 +489,7 @@ export class Home {
     const results = await Promise.all([
       part(
         async () => known(await source.events(ask)),
-        kept.events,
+        () => kept.events,
         (next) => (kept.events = next)
       ),
       !tasks ||
@@ -496,12 +507,13 @@ export class Home {
               kept.tasksRestTill = this.#clock() + EVERY_MS;
             return known(found);
           },
-          kept.tasks,
-          (next) => (kept.tasks = next)
+          () => kept.tasks,
+          (next) => (kept.tasks = next),
+          false
         ),
       part(
         async () => known(await source.chats(ask)),
-        kept.chats,
+        () => kept.chats,
         (next) => (kept.chats = next)
       ),
     ]);
@@ -648,6 +660,20 @@ export class Home {
       rowsOf(part).find(({ id }) => this.#keys.get(`${what} ${id}`) === key) ??
       null
     );
+  }
+
+  /** The website has ended the sign-in, so nothing that it brought stays. */
+  #ended(library: Library, kept: Kept): void {
+    const { askedAt, day } = kept;
+    const from = this.#clock() + GAP_MS;
+    const moreFrom = { week: from, finished: from, open: from };
+    this.#kept.clear();
+    this.#kept.set(
+      library.id,
+      Object.assign(kept, nothing(), { askedAt, day, moreFrom })
+    );
+    kept.events = kept.tasks = kept.chats = FAILED;
+    kept.week = kept.finished = kept.open = FAILED;
   }
 
   /** An answer that is still on its way no longer counts. */
