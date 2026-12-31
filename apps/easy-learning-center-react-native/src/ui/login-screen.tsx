@@ -146,6 +146,10 @@ export function LoginScreen(props: {
               ) : null}
               <Button
                 testID="submitButton"
+                // The label has one line. The longest one still fits a narrow
+                // phone at the largest text size.
+                maxFontSizeMultiplier={1.5}
+                labelStyle={styles.submitLabel}
                 mode="contained"
                 buttonColor={colors.accent}
                 textColor={colors.onAccent}
@@ -350,6 +354,7 @@ const styles = StyleSheet.create({
   notice: { marginBottom: 16 },
   error: { marginTop: 16 },
   submit: { marginTop: 24 },
+  submitLabel: { marginHorizontal: 8 },
   submitContent: { minHeight: 52 },
   secondary: { marginTop: 8 },
   checkingText: { textAlign: 'center' },
