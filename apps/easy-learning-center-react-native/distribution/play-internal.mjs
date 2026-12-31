@@ -1,6 +1,7 @@
 // Sends the checked EASY Android bundle to Google Play internal testing.
 //
 //   play-internal.mjs plan                  Is there anything new to deliver?
+//   play-internal.mjs current               Is it still new after the checks?
 //   play-internal.mjs deliver <checked aab> Send it
 //
 // The app and the track are fixed here and in play-beta.mjs. No input or
@@ -18,13 +19,13 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { githubApi } from '../../../scripts/ci/independent-release-ci.mjs';
 import {
   EASY_APP_ID,
   internalHasBuild,
   uploadInternal,
 } from '../../../scripts/mobile-deployment/play-beta.mjs';
 import { json } from '../../../scripts/mobile-deployment/verify-store.mjs';
+import { steadyApi } from './steady.mjs';
 import { inputsChanged, lockReader } from './train.mjs';
 
 const REPOSITORY = 'tutur3u/platform';
@@ -165,7 +166,25 @@ export async function deliver(
   }
 }
 
-const api = (path) => githubApi(['api', `repos/${REPOSITORY}/${path}`]);
+/**
+ * What to do with the commit of this run: `deliver` it, or nothing because it
+ * holds the `same` app as the last delivery or because main has a `newer` one.
+ */
+export function decide(source, { last, main, changed }) {
+  if (last && !changed(last, source)) return 'same';
+  return changed(source, main) ? 'newer' : 'deliver';
+}
+
+const api = (path) => steadyApi(['api', `repos/${REPOSITORY}/${path}`]);
+
+const NEWER = 'main holds a newer EASY app. Its own run delivers it.';
+
+// Shown on the page of the run, which is green when nothing was delivered.
+function nothing(text, level = 'notice') {
+  console.log(`::${level} title=Nothing delivered::${text}`);
+  const { GITHUB_STEP_SUMMARY: summary } = process.env;
+  if (summary) appendFileSync(summary, `**Nothing delivered.** ${text}\n`);
+}
 
 async function main([mode, file]) {
   const { env } = process;
@@ -176,29 +195,42 @@ async function main([mode, file]) {
   assert.equal(source, env.GITHUB_SHA);
   const readLock = await lockReader(source);
   const output = (line) => appendFileSync(env.GITHUB_OUTPUT, line + '\n');
+  const changed = (base, tip) =>
+    inputsChanged(base, tip, readLock, api, steadyApi);
+  const head = () => {
+    const ref = api('git/ref/heads/main');
+    assert.equal(ref.ref, 'refs/heads/main');
+    return ref.object.sha;
+  };
   if (mode === 'plan') {
-    const base = lastDelivery(api);
-    if (base && !inputsChanged(base, source, readLock)) {
-      console.log(`Nothing in EASY changed since ${base}.`);
-      return;
-    }
-    output(`number=${buildNumber(env.GITHUB_RUN_NUMBER)}`);
+    const last = lastDelivery(api);
+    const answer = decide(source, { last, main: head(), changed });
+    if (answer === 'same') nothing(`EASY is the same as at ${last}.`);
+    else if (answer === 'newer') nothing(NEWER);
+    else output(`number=${buildNumber(env.GITHUB_RUN_NUMBER)}`);
+    return;
+  }
+  if (mode === 'current') {
+    if (!env.ADMITTED_MAIN_HEAD)
+      nothing(
+        'The checks on main took longer than this run waits. The next change ' +
+          'delivers this one too, and so does Run workflow once they passed.',
+        'warning'
+      );
+    else if (changed(source, head())) nothing(NEWER);
+    else output('current=true');
     return;
   }
   assert.equal(mode, 'deliver');
   const result = await deliver(env, file, {
-    changed: () => {
-      const ref = api('git/ref/heads/main');
-      assert.equal(ref.ref, 'refs/heads/main');
-      return inputsChanged(source, ref.object.sha, readLock);
-    },
+    changed: () => changed(source, head()),
   });
   output(`result=${result}`);
-  console.log(
-    result === 'delivered'
-      ? `EASY Android ${env.BUILD_NUMBER} is with the internal testers.`
-      : '::notice::main holds a newer EASY app. Its own run delivers it.'
-  );
+  if (result === 'delivered')
+    console.log(
+      `EASY Android ${env.BUILD_NUMBER} is with the internal testers.`
+    );
+  else nothing(NEWER);
 }
 
 if (
