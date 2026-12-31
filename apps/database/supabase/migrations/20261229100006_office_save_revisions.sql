@@ -2,6 +2,7 @@ set lock_timeout = '5s';
 set statement_timeout = '30s';
 
 -- Replace only the known version, and remember its owner, rights and settings.
+-- tuturuuu: reviewed(dynamic-sql-review): office-save-revision-check
 do $$
 declare
   p record;
@@ -93,7 +94,13 @@ begin
 end;
 $$;
 
+revoke all on function private.office_save_item(uuid, uuid, integer, uuid, jsonb, integer, text, boolean, integer)
+  from public, anon, authenticated;
+grant execute on function private.office_save_item(uuid, uuid, integer, uuid, jsonb, integer, text, boolean, integer)
+  to service_role;
+
 -- Any difference beyond the function body fails the migration.
+-- tuturuuu: reviewed(dynamic-sql-review): office-save-revision-check
 do $$
 declare
   p record;

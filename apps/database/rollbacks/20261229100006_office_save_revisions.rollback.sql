@@ -99,4 +99,9 @@ begin
 end;
 $$;
 
+revoke all on function private.office_save_item(uuid, uuid, integer, uuid, jsonb, integer, text, boolean, integer)
+  from public, anon, authenticated;
+grant execute on function private.office_save_item(uuid, uuid, integer, uuid, jsonb, integer, text, boolean, integer)
+  to service_role;
+
 commit;
