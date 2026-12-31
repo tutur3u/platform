@@ -29,6 +29,7 @@ import {
   priceGeneration,
   resolveRequestedModel,
 } from './models';
+import { readGenerateRequest } from './request';
 import { generateThinkingConfig } from './thinking';
 
 export function createPOST(
@@ -41,51 +42,21 @@ export function createPOST(
     const providerRefusal = legacyAiProviderRefusal();
     if (providerRefusal) return providerRefusal;
     const requestId = crypto.randomUUID();
-    const sbAdmin = await createAdminClient();
+    const body = await readGenerateRequest(req);
+    if (body instanceof Response) return body;
 
-    const {
-      prompt,
-      accessKey,
-      configs = {
-        wsId: ROOT_WORKSPACE_ID,
-        systemPrompt: '',
-        thinkingBudget: 0,
-        includeThoughts: false,
-      },
-    } = (await req.json()) as {
-      prompt?: string;
-      dataType?: 'text' | 'file' | 'image';
-      mimeType?: string;
-      accessKey?: {
-        id: string;
-        value: string;
-      };
-      configs?: {
-        wsId: string;
-        model?: string;
-        systemPrompt?: string;
-        thinkingBudget?: number;
-        includeThoughts?: boolean;
-      };
+    const { prompt, accessKey } = body;
+    const configs = {
+      wsId: body.configs?.wsId || ROOT_WORKSPACE_ID,
+      model: body.configs?.model ?? undefined,
+      systemPrompt: body.configs?.systemPrompt ?? '',
+      thinkingBudget: body.configs?.thinkingBudget ?? 0,
+      includeThoughts: body.configs?.includeThoughts ?? false,
     };
 
-    if (!configs?.wsId) {
-      configs.wsId = ROOT_WORKSPACE_ID;
-    }
-
-    if (!configs?.systemPrompt) {
-      configs.systemPrompt = '';
-    }
-
-    if (!configs?.thinkingBudget) {
-      configs.thinkingBudget = 0;
-    }
-
-    if (!configs?.includeThoughts) {
-      configs.includeThoughts = false;
-    }
-
     try {
+      const sbAdmin = await createAdminClient();
+
       if (!accessKey?.id || !accessKey?.value) {
         console.error('Missing accessId or accessKey');
         return new Response('Missing accessId or accessKey', { status: 400 });

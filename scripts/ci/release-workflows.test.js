@@ -968,6 +968,8 @@ test('package publish workflows release from main version bumps', () => {
       `${workflowName} must gate package releases before build starts`
     );
     assert.match(buildJob, /needs:\s*release-gate/);
+    // Builds run package code, so they only get the Turbo cache credentials.
+    assert.doesNotMatch(buildJob, /\bsecrets\.(?!TURBO_(?:TOKEN|TEAM)\b)/);
     assert.match(
       buildJob,
       /if: github\.ref == 'refs\/heads\/main' && needs\.release-gate\.outputs\.should_publish == 'true' && needs\.release-gate\.outputs\.dependencies_ready == 'true'/

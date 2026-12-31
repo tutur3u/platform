@@ -349,7 +349,8 @@
       "137c128c236c8b89b20db24907396bf0ecd0a9fda7ace3d6fc295dfffdeb5460  apps/web/src/lib/auth/external-session-http.ts",
       "92225052ff0c8f45be7236d7599cd06bfbd0b2fe5a9c615f324330713270a36b  apps/web/src/lib/wiki/public-share.ts",
       "6fb7be749640cd709e18b09e3292481780f0dfe5fcca79f79f428346bf518731  apps/web/src/lib/wiki/share-token.ts",
-      "f79411d9e319b010a476cff225b3e28abfd169e419b34ce1a859f5281abea6af  packages/ai/src/generate/route.ts",
+      "5ae9d7815fe3e4551685e3cf18e65d2891d45ee0f6aa54c53e31d7fde51f8750  packages/ai/src/generate/request.ts",
+      "707b08fd2a26f24619125728b2b311eb4c5f3f81a27776b66ba7b5fc736e1855  packages/ai/src/generate/route.ts",
       "4cbf19882f72531b5dcda19ae182e090ff55eec39a2f891e03819e2cbda92be2  packages/meet-core/src/features/call/server/chat-upload-cleanup.ts",
       "989c2a3f6b085b8c3660475b7f3696eb33e53a9a97a0e255e0d5fd1657da17ff  packages/meet-core/src/routes/api/meet-call/chat-upload-deletes/route.ts",
       "bd5b5aa1d33919c5a2ded2c18bba73e47a3ab4adbc2e066e73dad84576c11763  packages/realtime/src/meet/event-room-policy-ticket.ts",
@@ -411,7 +412,6 @@
       "5f18a07f979325e44679bdef455c7a41bfc40536ed938eed1d6acda67620af5d  apps/tasks/src/lib/workspace-helper.ts",
       "6c0dfb46451087e3450cb17802fecee6a47bd49be539e5a20dad514f42200239  apps/database/supabase/migrations/20261223060093_sso_pilot_readiness.sql",
       "6d5511dbc39433371d975cd44637df5d94d4c6e57149a5952a1ebdb0234679d8  apps/database/supabase/migrations/20260531190000_ai_memory_supermemory_settings.sql",
-      "725705f14b5ba08d83995376a207d6a2850850873bf1f5454c19991a94c70ed8  packages/ai/src/object/year-plan/route.ts",
       "7efdc9c30c936559482ac6302593923876b6457a8df6d12bc5a692106af79bd4  apps/web/src/app/api/v1/ai/whitelist/me/route.ts",
       "88592d68cf0d28f79daa9b44efcbb10a0676578a82e2e73b6df8dc180a78283c  apps/database/supabase/migrations/20261202202500_harden_qa_workspace_admin_grants.sql",
       "95738978813eb249b5e06941d77fb61435152a3d3ca801acf2cb96c5d85f2708  apps/web/src/lib/sso/store.ts",
@@ -461,6 +461,15 @@
     "files": [
       "1e686176f8ae852d06f49896c58b02dc27487bd0c759f3777a92ec07efab88c5  apps/web/src/lib/auth/desktop-account-action.ts",
       "1dc94fe8622d20e38deb6fd971aef52a3279340e41735e2b3c8a8e6aea1d18a1  packages/utils/src/abuse-protection/mfa-subject-limits.ts"
+    ]
+  },
+  {
+    "scope": "Workspace membership and request size for year plans.",
+    "reviewer": "independent reviewer (year plans)",
+    "reviewed": "2026-12-31",
+    "review_by": "2027-01-28",
+    "files": [
+      "50e0e9e4608b5653f8c68feff788fcc678c9d4adaac6012303c4710f57430d6a  packages/ai/src/object/year-plan/route.ts"
     ]
   }
 ]

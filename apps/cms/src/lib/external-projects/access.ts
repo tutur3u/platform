@@ -136,32 +136,24 @@ async function readWorkspaceExternalProjectBinding(
 ): Promise<WorkspaceExternalProjectBinding> {
   const admin = db ?? ((await createAdminClient()) as TypedSupabaseClient);
 
-  // Dual-read rollout: prefer the first-class bindings table, fall back to the
-  // legacy workspace_secrets pattern when no binding row exists (or before the
-  // migration is applied). Keeps CMS access consistent with delivery.
-  let enabled = false;
-  let canonicalId: string | null = null;
-  let settings: WorkspaceExternalProjectBinding['settings'] = null;
-  let resolvedFromBindingTable = false;
+  // The bindings table decides. The legacy workspace_secrets pattern only
+  // applies when the workspace has no binding row; a failed read never does.
+  const { data: binding, error: bindingError } = await admin
+    .from('workspace_external_project_bindings')
+    .select('canonical_project_id, is_enabled, settings')
+    .eq('ws_id', workspaceId)
+    .maybeSingle();
 
-  try {
-    const { data: binding, error: bindingError } = await admin
-      .from('workspace_external_project_bindings')
-      .select('canonical_project_id, is_enabled, settings')
-      .eq('ws_id', workspaceId)
-      .maybeSingle();
-
-    if (!bindingError && binding) {
-      enabled = binding.is_enabled === true;
-      canonicalId = binding.canonical_project_id ?? null;
-      settings = binding.settings;
-      resolvedFromBindingTable = true;
-    }
-  } catch {
-    // Table not present yet — fall through to secrets.
+  if (bindingError) {
+    throw new Error(bindingError.message);
   }
 
-  if (!resolvedFromBindingTable) {
+  let enabled = binding?.is_enabled === true;
+  let canonicalId = binding?.canonical_project_id ?? null;
+  const settings: WorkspaceExternalProjectBinding['settings'] =
+    binding?.settings ?? null;
+
+  if (!binding) {
     const { data: secrets, error: secretsError } = await admin
       .from('workspace_secrets')
       .select('name, value')
