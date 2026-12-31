@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import {
   requirePinnedSource,
   freshReleaseRead,
@@ -14,6 +15,7 @@ import {
   approvalPath,
   isOfDay,
   assertApproval,
+  sha256,
   titleOf,
 } from './contract.mjs';
 import { requirePolicy } from './engine-pin.mjs';
@@ -44,6 +46,25 @@ export const KEPT_BACK = new Map([
   // Its chat could not start.
   ['26123103', 52996610392],
 ]);
+
+/**
+ * One build whose source has an older workflow than main. Main checks out one
+ * folder more, for its own scripts, and main's workflow is the one that runs.
+ * All four values have to match. Take it out once this build is signed.
+ */
+export const OLDER_WORKFLOW = Object.freeze({
+  source: '61f36920db4f91b61efd47af6868238385248cbd',
+  build: '27010101',
+  there: '874ac9d649aeacf4a355e0dde5247be6fe72d93e0b0f91c3ba731bb646f4cb13',
+  here: '423862d2fbd586ba597b3dd2f03acc40e36480fa74923c90456576d071ac50ae',
+});
+
+/** The source has main's workflow, or this is the one build named above. */
+export function assertWorkflow({ source, build }, there, here) {
+  const pair = { source, build, there: sha256(there), here: sha256(here) };
+  if (isDeepStrictEqual(pair, { ...OLDER_WORKFLOW })) return;
+  assert.equal(there, here, 'Workflow differs from source');
+}
 
 export function assertLock(text, job) {
   const block =
@@ -178,11 +199,7 @@ export function decide(env, { read, prove, file, history } = github) {
   const proof = prove({ app: 'desktop', source, dispatch });
   assert.ok(proof.ok && proof.source === source && proof.dispatch === dispatch);
   const workflow = '.github/workflows/' + WORKFLOW;
-  assert.equal(
-    remote(read, workflow, source),
-    file(workflow),
-    'Workflow differs from source'
-  );
+  assertWorkflow(request, remote(read, workflow, source), file(workflow));
   const commit = read('git/commits/' + source);
   assert.equal(commit.sha, source);
   assert.equal(commit.tree.sha, tree);
