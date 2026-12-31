@@ -5,7 +5,7 @@
     "reviewed": "2026-12-30",
     "review_by": "2027-01-26",
     "files": [
-      "c37148ea145be0a484d01040b38f56439e0d5c7d98ebe159755d4ff75308107d  apps/learn/src/lib/parent-links.ts",
+      "1642e1cdc8880bc2a33dc12bf6c31f17b5ed5c47b8024d704a2afdce16062c82  apps/learn/src/lib/parent-links.ts",
       "cbc05f3af33a293c2031025da6227291a908cc5c9f2598b578af8b48717fa6ce  apps/learn/src/lib/parent-pending-links.ts",
       "7d14ccdc29ce2c152905fc7e5b98a15c69a0664e7349f98fc829a7b333d23f08  packages/education-core/src/tulearn/access.ts"
     ]
