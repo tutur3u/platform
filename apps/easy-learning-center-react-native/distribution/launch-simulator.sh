@@ -2,16 +2,70 @@
 # Sourced only after the archive, test target and simulator bundle agree.
 # End a command and everything it started after a number of seconds (exit 142).
 # The job's own limit would also end the steps that keep the log.
+# Output passes through a pipe of its own, so a process left behind by a
+# finished command cannot keep the reader of this script waiting.
 limited() {
   perl -e '
+    use IO::Select;
+    use POSIX ":sys_wait_h";
+    $| = 1;
     my $seconds = shift;
+    pipe my $in, my $out or exit 71;
     my $child = fork;
     exit 71 unless defined $child;
-    if (!$child) { setpgrp; exec @ARGV; exit 127 }
-    $SIG{ALRM} = sub { kill "TERM", -$child; sleep 5; kill "KILL", -$child; exit 142 };
-    alarm $seconds;
-    waitpid $child, 0;
-    exit($? & 127 ? 128 + ($? & 127) : $? >> 8);
+    if (!$child) {
+      setpgrp;
+      open STDOUT, ">&", $out;
+      open STDERR, ">&", $out;
+      close $in;
+      close $out;
+      exec @ARGV;
+      exit 127;
+    }
+    close $out;
+
+    # A second process measures the machine, so a slow answer never delays the limit.
+    my $monitor = fork;
+    if (defined $monitor && !$monitor) {
+      close $in;
+      while (sleep 30) {
+        my ($load) = `sysctl -n vm.loadavg 2>/dev/null` =~ /([0-9]+[.,][0-9]+)/;
+        my ($free) = `memory_pressure -Q 2>/dev/null` =~ /([0-9]+)%/;
+        my ($busy, $name) = `ps -Aceo pcpu=,comm= -r 2>/dev/null` =~ /^ *([0-9]+)[0-9.,]* +([A-Za-z0-9._-]{1,40})/;
+        next unless defined $load && defined $free;
+        ($busy, $name) = (0, "other") unless defined $name;
+        print "EASY launch machine: load $load, memory free $free%, busiest $name $busy%\n";
+      }
+      exit 0;
+    }
+
+    my $reader = IO::Select->new($in);
+    my ($open, $status, $late) = (1);
+    my $end = time + $seconds;
+    while (1) {
+      if ($open && $reader->can_read(0.2)) {
+        my $size = sysread $in, my $text, 65536;
+        if ($size) { print $text } else { $open = 0 }
+      }
+      select undef, undef, undef, 0.2 unless $open;
+      if (!defined $status && waitpid($child, WNOHANG) == $child) {
+        $status = $?;
+        $end = time + 3 unless $late;
+      }
+      last if defined $status && !$open;
+      next if time < $end;
+      if (defined $status && !$late) {
+        print "EASY launch output left open\n";
+        last;
+      }
+      last if $late && $late == 2;
+      $late++;
+      kill $late == 1 ? "TERM" : "KILL", -$child;
+      $end = time + 5;
+    }
+    if ($monitor) { kill "KILL", $monitor; waitpid $monitor, 0 }
+    exit 142 if $late;
+    exit($status & 127 ? 128 + ($status & 127) : $status >> 8);
   ' "$@"
 }
 
@@ -41,7 +95,7 @@ run_launch_test() {
 # Xcode stopped answering. A result, an error or a crash in the log is no hang.
 silent_hang() {
   awk '
-    /^objc\[[0-9]+\]: / { next }
+    /^objc\[[0-9]+\]: |^EASY launch machine: / { next }
     /Test [Cc]ase .* (passed|failed)|[Ee]rror:|[Ff]atal |[Cc]rash([^a-z]|ed|$)|[Ss]ignal [0-9]+|[Ee]xited unexpectedly|[Aa]ssertion failed|EXC_[A-Z]+|SIG[A-Z]+|[Tt]erminated due to|[Kk]illed by/ { other++ }
     END { exit other > 0 }
   ' "$1"
@@ -50,6 +104,7 @@ silent_hang() {
 initial_launch_timeout() {
   # Require one specific issue at the first app.launch(), never the relaunch.
   awk '
+    /^EASY launch machine: / { next }
     /EASYLaunchTests\.swift:8: error: -\[EASYLaunchTests\.EASYLaunchTests testReleaseLaunch\] : Failed to launch <XCUIApplicationImpl: .*EASYLearningCenter\.app> via Xcode: Timed out while launching application via Xcode\.$/ { timeout++; next }
     /Executed 1 test, with 1 failure \(0 unexpected\)/ { summary++ }
     /Test Case .*testReleaseLaunch.* failed \(/ { failed++ }

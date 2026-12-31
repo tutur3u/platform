@@ -16,6 +16,8 @@ EASY_BUILD_DIR="$RUNNER_TEMP/easy" bash distribution/launch-release.sh productio
   awk '
     BEGIN { print "EASY launch started"; fflush() }
     /^EASY launch (shutdown|boot|install|start|stop|remove|test|picture): [0-9]+s \(exit [0-9]+\)$/ { print; fflush() }
+    /^EASY launch output left open$/ { print; fflush() }
+    /^EASY launch machine: load [0-9.,]+, memory free [0-9]+%, busiest [A-Za-z0-9._-]+ [0-9]+%$/ { print; fflush() }
     /^(Initial Xcode launch timed out|Xcode test stopped answering)/ { print "Simulator retry"; fflush() }
     /Test [Cc]ase .*testReleaseLaunch.* started/ { print "Simulator test started"; fflush() }
     /^ +t = +[0-9.]+s +(Start|Set|Open|Launch|Terminate|Activate|Press|Pressing|Tap|Wait|Waiting|Find|Check|Checking|Tear) / { print "Simulator step", $3, $4; fflush() }

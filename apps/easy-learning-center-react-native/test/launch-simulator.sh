@@ -23,6 +23,7 @@ xcodebuild() {
   fi
   if [[ "$scenario" == empty ]]; then return 0; fi
   echo "objc[1]: This may cause spurious casting failures and mysterious crashes."
+  echo 'EASY launch machine: load 9.12, memory free 7%, busiest ReportCrash 90%'
   case "$scenario" in
     hang|hang-twice) return 142 ;;
     hang-crash) echo 'App crashed with SIGABRT'; return 142 ;;
@@ -71,11 +72,21 @@ for scenario in pass retry twice crash killed bus assertion relaunch other empty
   )
 done
 
-# The real limit: it passes a result on and ends what a command started.
+# The real limit: it passes a result on, ends what a command started and does
+# not wait for a process that a finished command left behind.
 unset -f limited
 source "$app/distribution/launch-simulator.sh"
 result=0; limited 20 bash -c 'exit 3' || result=$?; [[ $result == 3 ]]
 begin=$SECONDS; result=0
 limited 1 bash -c 'sleep 60 & sleep 60' | cat || result=$?
 [[ $result == 142 && $((SECONDS - begin)) -lt 30 ]]
+result=0
+limited 20 bash -c 'echo first; echo second >&2; exit 4' > output || result=$?
+[[ $result == 4 && "$(paste -sd ' ' output)" == 'first second' ]]
+for start in '' 'set -m; '; do
+  begin=$SECONDS; result=0
+  limited 40 bash -c "${start}sleep 45 & echo done; exit 5" | tee output || result=$?
+  [[ $result == 5 && $((SECONDS - begin)) -lt 20 ]]
+  [[ "$(paste -sd ' ' output)" == 'done EASY launch output left open' ]]
+done
 echo "passed limit"
