@@ -243,6 +243,7 @@ export function fail(error: RpcError) {
     case 'P0002':
       return reply({ error: 'not_found' }, 404);
     case '40001':
+    case 'PT409':
       return reply({ error: 'preview_stale' }, 409);
     case '23505':
       return reply({ error: 'already_verified' }, 409);
