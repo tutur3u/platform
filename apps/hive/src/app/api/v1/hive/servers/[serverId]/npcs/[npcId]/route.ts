@@ -1,3 +1,4 @@
+import { partialUpdate } from '@tuturuuu/utils/partial-update';
 import { type NextRequest, NextResponse } from 'next/server';
 import { deleteHiveNpc, updateHiveNpc } from '@/lib/hive/npcs';
 import {
@@ -25,7 +26,7 @@ async function updateNpc(
   if (!result.ok) return result.response;
 
   const body = await request.json().catch(() => null);
-  const parsed = hiveNpcSchema.partial().safeParse(body);
+  const parsed = partialUpdate(hiveNpcSchema).safeParse(body);
 
   if (!parsed.success) {
     return NextResponse.json(

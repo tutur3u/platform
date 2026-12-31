@@ -64,7 +64,8 @@ async function sendClaimedMailMessage({
           ctx,
           draftId: payload.draftId,
           mailboxId,
-          payload,
+          // A send names every recipient; an omitted list means nobody.
+          payload: { ...payload, bcc: payload.bcc ?? [], cc: payload.cc ?? [] },
         })
       : await createMailDraft({ ctx, mailboxId, payload });
 

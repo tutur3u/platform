@@ -4,6 +4,7 @@ import type { SupabaseUser } from '@tuturuuu/supabase/next/user';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { TaskRouteAuthContext } from '@tuturuuu/tasks-api/server/tasks/route';
 import { handleTaskRoutePOST } from '@tuturuuu/tasks-api/server/tasks/route';
+import { partialUpdate } from '@tuturuuu/utils/partial-update';
 import {
   normalizeWorkspaceId,
   verifyWorkspaceMembershipType,
@@ -45,7 +46,7 @@ export const planCreateSchema = z.object({
   intended_workspace_ids: z.array(z.guid()).optional(),
 });
 
-export const planUpdateSchema = planCreateSchema.partial().extend({
+export const planUpdateSchema = partialUpdate(planCreateSchema).extend({
   archived_at: z.string().datetime().nullable().optional(),
 });
 
@@ -109,7 +110,7 @@ export const planItemCreateSchema = z.object({
     .optional(),
 });
 
-export const planItemUpdateSchema = planItemCreateSchema.partial().extend({
+export const planItemUpdateSchema = partialUpdate(planItemCreateSchema).extend({
   item_id: z.guid(),
 });
 

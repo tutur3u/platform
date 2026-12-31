@@ -1,3 +1,4 @@
+import { partialUpdate } from '@tuturuuu/utils/partial-update';
 import { NextResponse } from 'next/server';
 import {
   attachTopicAnnouncementGroups,
@@ -26,7 +27,7 @@ export async function PATCH(request: Request, { params }: Params) {
     return NextResponse.json({ message: 'Invalid JSON' }, { status: 400 });
   }
 
-  const parsed = TopicAnnouncementTemplateSchema.partial().safeParse(body);
+  const parsed = partialUpdate(TopicAnnouncementTemplateSchema).safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
       { message: 'Invalid request', issues: parsed.error.issues },
