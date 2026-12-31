@@ -72,13 +72,15 @@ describe('infrastructure feature flag rule routes', () => {
     expect(mocks.authorize).toHaveBeenLastCalledWith(
       'manage_feature_flags',
       true,
-      expect.any(Request)
+      expect.any(Request),
+      { cliSession: 'active' }
     );
     await GET(new Request('http://localhost/rules'));
     expect(mocks.authorize).toHaveBeenLastCalledWith(
       ['view_infrastructure', 'manage_feature_flags'],
       true,
-      expect.any(Request)
+      expect.any(Request),
+      { cliSession: 'signed' }
     );
   });
 

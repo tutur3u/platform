@@ -14,7 +14,8 @@ export async function GET(request: Request) {
   const access = await authorizeInfrastructureAdminRequest(
     ['view_infrastructure', 'manage_feature_flags'],
     true,
-    request
+    request,
+    { cliSession: 'signed' }
   );
   if (!access.ok) return access.response;
   const query = parseRuleListQuery(new URL(request.url).searchParams);
@@ -34,7 +35,8 @@ export async function POST(request: Request) {
   const access = await authorizeInfrastructureAdminRequest(
     'manage_feature_flags',
     true,
-    request
+    request,
+    { cliSession: 'active' }
   );
   if (!access.ok) return access.response;
   if (!hasFeatureFlagWriteIntent(request)) {

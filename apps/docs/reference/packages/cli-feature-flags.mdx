@@ -14,6 +14,13 @@ Reading needs the root `view_infrastructure` or `manage_feature_flags`
 permission. Writing needs `manage_feature_flags`, and the database checks the
 controller of the rule's scope again.
 
+The rule and rule audit routes are the only Infrastructure feature flag routes
+that accept a `ttr login` session. An account that must use a second step needs
+a session that completed it; otherwise the server answers `mfa_required`.
+A write also needs a session that has not ended: the server looks it up for
+every write and answers `session_ended` if it was signed out, revoked or
+expired. Sign in again with `ttr login`.
+
 ```bash
 ttr flags list [KEY] [--scope platform|workspace|user] [--workspace ID | --user ID] [--env production|development] [--all] [--json]
 ttr flags get KEY [--workspace ID | --user ID] [--env ...] [--json]
