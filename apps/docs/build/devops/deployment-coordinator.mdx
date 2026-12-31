@@ -522,13 +522,17 @@ The client therefore sends the job's own `GITHUB_TOKEN` in the
   is never retried anonymously. Cloudflare's request logs redact headers whose
   name contains `token`;
 - the job's state file and step outputs never hold it;
-- Tasks and Mastermind send none, because their publish jobs hold
-  `deployments: write`. The coordinator ignores the header for them and asks
-  anonymously. A contract test refuses any other job that requests the check,
-  or sets `release-read-token`, with a write scope besides `id-token`. Devbox
-  Control holds `deployments: write` and does not opt in.
+- every job that publishes production from a release tag opts in: Coordination,
+  Cron Control, Devbox Control, Mastermind, Tasks, the satellite, serving and
+  wave-1 publishers. Their token is read-only. A contract test refuses a job
+  that requests the check, or sets `release-read-token`, with a write scope
+  besides `id-token`. Recording the deployment needs `deployments: write`, so
+  `record-deployment` does it as a separate job without provider secrets, after
+  the publishing job confirmed its deployment. Never rerun that job alone once a
+  newer release or a rollback is live: it would record the older commit again.
 
-Tasks and Mastermind releases can therefore still be refused at random with
+A coordinator older than this client may ignore the header for Tasks and
+Mastermind and ask anonymously, which GitHub can refuse at random with
 `GITHUB_API_403`. When "Register with the deployment coordinator" fails that
 way, wait, then rerun only the failed job, once. If it is refused again, or any
 other step failed, stop and tell the release authority. Never blank
