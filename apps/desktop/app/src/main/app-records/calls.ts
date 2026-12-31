@@ -44,6 +44,13 @@ function failure(error: unknown): OwnAnswer {
   return { ok: false, why: 'failed' };
 }
 
+/** Whether there is more now than the person was told of. */
+const isMore = (now: Counted, told: Counted): boolean =>
+  told.is === 'known' &&
+  (now.is === 'known'
+    ? now.entries > told.entries || now.trash > told.trash
+    : now.is === 'unknown');
+
 /**
  * What is `left` where files stay behind that nothing opens any more: for the
  * person all of it is gone, and the app deletes the rest at its next look.
@@ -131,10 +138,16 @@ export function recordsTable(
         }
         if (ask === 'deleteAll') {
           if (!exactly(value, [])) return refused;
-          const count = await records.count(app);
-          // False: there was nothing, or the person said no.
-          if (count.is === 'nothing' || !(await sure(app, count)))
-            return { ok: true, value: false };
+          let told: Counted;
+          let count = await records.count(app);
+          // What was added while the question was open is asked about again.
+          do {
+            told = count;
+            // False: there was nothing, or the person said no.
+            if (told.is === 'nothing' || !(await sure(app, told)))
+              return { ok: true, value: false };
+            count = await records.count(app);
+          } while (isMore(count, told));
           await gone(records.deleteAll(app, isCurrent), undefined);
           return { ok: true, value: true };
         }
