@@ -5,6 +5,7 @@ import {
   MICROSOFT_CALENDAR_SCOPES,
 } from '@tuturuuu/microsoft';
 import { fetchMicrosoftCalendars } from '@tuturuuu/microsoft/calendar';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import {
   MAX_LONG_TEXT_LENGTH,
   MAX_NAME_LENGTH,
@@ -293,7 +294,8 @@ export async function GET(request: Request): Promise<NextResponse> {
           `🔍 [DEBUG] Found ${calendars.length} Microsoft calendars to add`
         );
 
-        await saveNewCalendars(supabase, {
+        const sbAdmin = await createAdminClient({ noCookie: true });
+        await saveNewCalendars(sbAdmin, {
           accountId: tokenRecord.id,
           calendars: calendars.flatMap((cal) =>
             cal.id
