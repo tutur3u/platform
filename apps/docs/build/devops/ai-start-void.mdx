@@ -116,10 +116,11 @@ without the base. Test signed-in pages with an existing `tuturuuu.com` session,
 then remove `/ai` from `PENDING_WEB_MOUNTS` in its own change, rebuild the Web
 families and repeat the signed-out round trip.
 
-No automatic or manual publisher in the repository publishes `tuturuuu-ai`:
-`ai-cloudflare.yaml` builds and seals both profiles without deploying, and the
-`ai` recipe in `wave1-native-profiles.json` has no workflow that runs it. Step 1
-needs a qualified publisher first.
+`ai-cloudflare.yaml` builds and seals both profiles without deploying.
+`serving-workers-production.yaml` publishes `tuturuuu-ai` from a `release` dispatch with
+`app: ai`, started by hand or by the
+[main-follow driver](/build/devops/main-follow-rollout) from a release tag. Step 1 uses
+that publisher.
 
 ### Mounted smoke
 

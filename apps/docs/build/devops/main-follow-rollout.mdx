@@ -90,6 +90,20 @@ Two independent switches gate execution. Two variables narrow it, see
   operator calls `POST /v1/main-follow/apps/<app>/release`, or the
   `<app>:production` environment is resumed.
 
+## Add an app
+
+1. Check that the app's build workflow seals a production artifact on
+   `refs/tags/release/<app>/<sha12>`, and that its production environment admits
+   `release/<app>/*` tags.
+2. Add it to the coordinator targets, the affected list, the catalog, `ENROLLED` and the
+   public asset routes, and remove its record from `productionPublicationExemptions`.
+   Tests compare these lists.
+3. Land that change with `MAIN_FOLLOW_DRIVER` disabled. Before enabling the driver, add
+   the app to `MAIN_FOLLOW_LEFT_OUT` and publish the coordinator, which refuses an app it
+   doesn't know.
+4. Remove the app from `MAIN_FOLLOW_LEFT_OUT` once a release by hand was checked live and
+   its way back was tested.
+
 ## Leave an app out
 
 The repository variable `MAIN_FOLLOW_LEFT_OUT` is a comma-separated list of
