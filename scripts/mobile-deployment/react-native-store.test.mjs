@@ -152,7 +152,6 @@ test('a TestFlight rerun continues with the build of the first attempt', async (
           },
         ],
       };
-    if (path.includes('betaTesters')) return { data: [{ id: 'tester' }] };
     if (path.includes('include=betaGroups'))
       return {
         data: { relationships: { betaGroups: { data: [{ id: groupId }] } } },
@@ -304,18 +303,16 @@ test('a group with the right name but another ID receives nothing', async (t) =>
           apple: async (path) => ({
             data: path.startsWith('/v1/builds?')
               ? []
-              : path.includes('/betaTesters?')
-                ? [{ id: '1' }, { id: '2' }]
-                : [
-                    {
-                      id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
-                      attributes: {
-                        name: 'Internal',
-                        isInternalGroup: true,
-                        hasAccessToAllBuilds: true,
-                      },
+              : [
+                  {
+                    id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+                    attributes: {
+                      name: 'Internal',
+                      isInternalGroup: true,
+                      hasAccessToAllBuilds: true,
                     },
-                  ],
+                  },
+                ],
           }),
         }),
       }

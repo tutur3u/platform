@@ -134,15 +134,13 @@ code, and runs wait for each other.
   equal the reviewed values in `distribution/identity.json`.
 - `APPROVED_TESTFLIGHT_GROUP` in
   `scripts/mobile-deployment/react-native-store.mjs` pins the one TestFlight
-  group and its number of testers. App Store Connect gives this group every
-  build, and that setting cannot be changed after a group is created. The build
-  therefore reaches the testers with the upload, without a separate step. The
-  run reads the group again directly before the upload. It stops if the ID, the
-  setting or the number of testers differs, if a tester was replaced during the
-  run, if the app has another internal group, or if Apple's answer is
-  incomplete. It does not notice a tester who was replaced before the run
-  started, so read the group in TestFlight first. To add or remove a tester, change
-  the pinned number in a reviewed change first.
+  group. App Store Connect gives this group every build, and that setting cannot
+  be changed after a group is created. The build therefore reaches the testers
+  with the upload, without a separate step. The run reads the group again
+  directly before the upload. It stops if the ID or the setting differs, if the
+  app has another internal group, or if Apple's answer is incomplete. Who belongs
+  to the group is decided in App Store Connect, which lets only members of the
+  team into an internal group. The run does not read the members.
 
 ### Run it
 
