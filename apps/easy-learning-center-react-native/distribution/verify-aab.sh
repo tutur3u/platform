@@ -15,7 +15,9 @@ same() { [ "$2" = "$3" ] || fail "$1 is '$2', expected '$3'"; }
 manifest() { java -jar "$EASY_BUNDLETOOL_JAR" dump manifest --bundle "$aab" --xpath "$1"; }
 
 unzip -p "$aab" base/assets/app.config > "$dir/app.config"
-node distribution/check-embedded-config.js "$dir/app.config" "$flavor" "$number"
+unzip -p "$aab" base/assets/index.android.bundle > "$dir/bundle"
+node distribution/check-embedded-config.js "$dir/app.config" "$flavor" "$number" \
+  "${EASY_ANDROID_SAMPLE:-false}" "$dir/bundle"
 
 id="$(node -p 'const i = require("./distribution/identity.json"); i.baseId + i.flavors[process.argv[1]].suffix' "$flavor")"
 same "package" "$(manifest /manifest/@package)" "$id"
