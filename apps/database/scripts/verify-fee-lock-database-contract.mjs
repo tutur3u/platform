@@ -34,15 +34,17 @@ const trackedFiles = execFileSync(
 )
   .split('\0')
   .filter(Boolean);
-// Fee lock SQL fixtures: every apps/database/supabase/tests/fee-lock-*.sql
-// file at this commit, so each stacked fee lock PR runs its own tests.
+// SQL fixtures at this commit: every fee-lock-*.sql, so each stacked fee lock PR
+// runs its own tests, and vision-boards.sql, which needs the same database.
 const fixtures = trackedFiles
   .filter((file) =>
-    /^apps\/database\/supabase\/tests\/fee-lock-[a-z0-9-]+\.sql$/.test(file)
+    /^apps\/database\/supabase\/tests\/(?:fee-lock-[a-z0-9-]+|vision-boards)\.sql$/.test(
+      file
+    )
   )
   .map((file) => path.basename(file))
   .sort();
-console.log(`Fee lock fixtures: ${fixtures.join(', ') || 'none yet'}`);
+console.log(`SQL fixtures: ${fixtures.join(', ') || 'none yet'}`);
 const ports = await chooseAvailablePortBlock(identity);
 const metadata = await stageDisposableProject({
   repositoryRoot,
