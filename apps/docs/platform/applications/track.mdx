@@ -62,6 +62,10 @@ foreign, unknown, or malformed reference is rejected with `400 Invalid task` or
 `reference-validation.test.ts` beside each route. `PATCH` and `PUT` on a request
 do not accept these fields.
 
+A break type follows the same rule. Requests, pausing for a break and Web's
+breaks route check it with `validateBreakType` from the same module. Pausing
+checks it first, so a refused break type leaves the session running.
+
 The database enforces the same boundaries as defense in depth: a category guard
 on `public.time_tracking_sessions` (sessions already guard tasks), and task and
 category guards on `private.time_tracking_requests`. Approving or rejecting a

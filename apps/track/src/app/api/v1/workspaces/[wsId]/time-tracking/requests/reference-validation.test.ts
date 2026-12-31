@@ -72,7 +72,12 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 
 import { POST } from './route';
 
-const post = (refs: { taskId?: string; categoryId?: string }) =>
+const post = (refs: {
+  breakTypeId?: string;
+  breakTypeName?: string;
+  categoryId?: string;
+  taskId?: string;
+}) =>
   POST(
     new NextRequest(
       'http://localhost/api/v1/workspaces/ws/time-tracking/requests',
@@ -122,6 +127,19 @@ describe('time tracking request task and category references', () => {
         ['time_tracking_categories.ws_id', 'workspace'],
       ])
     );
+  });
+
+  it('rejects a break type outside the workspace before writing', async () => {
+    const response = await post({
+      breakTypeId: CATEGORY_ID,
+      breakTypeName: 'Lunch',
+    });
+    expect(response.status).toBe(400);
+    expect(m.inserts).toEqual([]);
+    expect(m.filters).toEqual([
+      ['workspace_break_types.id', CATEGORY_ID],
+      ['workspace_break_types.ws_id', 'workspace'],
+    ]);
   });
 
   it('rejects a malformed category id without a lookup', async () => {

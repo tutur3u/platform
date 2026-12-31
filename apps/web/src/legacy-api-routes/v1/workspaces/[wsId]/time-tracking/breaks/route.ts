@@ -1,5 +1,6 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { MAX_NAME_LENGTH } from '@tuturuuu/utils/constants';
+import { validateBreakType } from '@tuturuuu/utils/time-tracking-reference';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -223,6 +224,17 @@ export async function POST(
         { status: 404 }
       );
     }
+
+    const breakTypeError = await validateBreakType({
+      breakTypeId: break_type_id,
+      client: sbAdmin,
+      wsId: normalizedWsId,
+    });
+    if (breakTypeError)
+      return NextResponse.json(
+        { error: breakTypeError.message },
+        { status: breakTypeError.status }
+      );
 
     // Create the break record
     const { data: breakRecord, error: breakError } = await sbAdmin

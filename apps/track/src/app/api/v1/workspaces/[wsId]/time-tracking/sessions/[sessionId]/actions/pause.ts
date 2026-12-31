@@ -1,4 +1,5 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase';
+import { validateBreakType } from '@tuturuuu/utils/time-tracking-reference';
 import { NextResponse } from 'next/server';
 
 import type { PauseActionBody, SessionRecord } from '../schemas';
@@ -23,6 +24,17 @@ export async function handlePauseAction({
 }): Promise<NextResponse> {
   const { breakTypeId, breakTypeName, pendingApproval } = requestBody;
   const isBreakPause = breakTypeId || breakTypeName;
+
+  const breakTypeError = await validateBreakType({
+    breakTypeId,
+    client: sbAdmin,
+    wsId: normalizedWsId,
+  });
+  if (breakTypeError)
+    return NextResponse.json(
+      { error: breakTypeError.message },
+      { status: breakTypeError.status }
+    );
 
   if (!isBreakPause && !canBypass) {
     const thresholdCheck = await checkSessionThreshold(
