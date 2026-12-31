@@ -41,6 +41,11 @@ const routePermissionsReview = {
   reviewed: '2026-12-24',
   review_by: '2027-01-21',
 };
+const mailboxReview = {
+  reviewer: 'independent reviewer (Mail mailbox list)',
+  reviewed: '2026-12-31',
+  review_by: '2027-01-27',
+};
 
 module.exports = {
   'apps/ai/src/app/api/v1/workspaces/[wsId]/ai/playground/route.ts': {
@@ -95,7 +100,7 @@ module.exports = {
   },
   'apps/mail/src/app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/ai/draft/route.ts':
     {
-      ...review,
+      ...mailboxReview,
       digest:
         'b720b1b041438f8785718d5e48bb5ccfc331f798765c04c4bbeda8e2dff09eb9',
       scope:
@@ -110,6 +115,7 @@ module.exports = {
         'apps/mail/src/lib/mail/mailbox-notification-access.ts',
         'apps/mail/src/lib/mail/repository.ts',
         'apps/mail/src/lib/mail/repository/bootstrap.ts',
+        'apps/mail/src/lib/mail/repository/mailbox-access.ts',
         'apps/mail/src/lib/mail/reviewer-access.ts',
         'apps/mail/src/lib/mail/route-utils.ts',
         'packages/ai/src/chat/ai-data-consent.ts',
@@ -126,7 +132,7 @@ module.exports = {
     },
   'apps/mail/src/app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/ai/labels/route.ts':
     {
-      ...review,
+      ...mailboxReview,
       digest:
         '523219eeb36411cd34bcd518ac5777dee2402cc827dae1668429146416b0fb4d',
       scope:
@@ -141,6 +147,7 @@ module.exports = {
         'apps/mail/src/lib/mail/mailbox-notification-access.ts',
         'apps/mail/src/lib/mail/repository.ts',
         'apps/mail/src/lib/mail/repository/bootstrap.ts',
+        'apps/mail/src/lib/mail/repository/mailbox-access.ts',
         'apps/mail/src/lib/mail/reviewer-access.ts',
         'apps/mail/src/lib/mail/route-utils.ts',
         'packages/ai/src/chat/ai-data-consent.ts',

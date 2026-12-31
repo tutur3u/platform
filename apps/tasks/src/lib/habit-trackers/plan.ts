@@ -16,7 +16,7 @@ const isObject = (value: unknown): value is object =>
   typeof value === 'object' && value !== null;
 
 /**
- * The columns from migration 20261229100025. Before it reaches a database they
+ * The columns from migration 20261229100026. Before it reaches a database they
  * are left out altogether, so an app can tell "not private" from "cannot say".
  */
 export function mapPlan(row: Record<string, unknown>): HabitPlan {

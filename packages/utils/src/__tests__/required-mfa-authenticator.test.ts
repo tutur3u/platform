@@ -106,6 +106,32 @@ describe('second step for accounts with an authenticator app', () => {
     }
   );
 
+  it('opens one POST for the app and nothing beside it', async () => {
+    const status = async (path: string, method = 'POST') => {
+      const response = await enforceRequiredMfaRequest(
+        new NextRequest(`https://tuturuuu.com${path}`, {
+          headers: { cookie },
+          method,
+        })
+      );
+      return response?.status ?? 200;
+    };
+    const path = '/api/v1/auth/mfa/totp/complete';
+    expect(await status(path)).toBe(200);
+    for (const method of ['GET', 'HEAD', 'PUT', 'DELETE'])
+      expect(await status(path, method)).toBe(403);
+    for (const other of [
+      `${path}/`,
+      `${path}/anything`,
+      '/api/v1/auth/mfa/totp/COMPLETE',
+      '/api/auth/mfa/totp/factors',
+      '/api/auth/mfa/totp/challenge',
+      '/api/auth/mfa/totp/challenge/verify',
+      '/api/v1/users/me',
+    ])
+      expect(await status(other)).toBe(403);
+  });
+
   it('changes nothing for a half-added authenticator', async () => {
     session('aal1', 'unverified');
     expect(await enforceRequiredMfaRequest(request({ cookie }))).toBeNull();
