@@ -3,10 +3,14 @@ import { MyTasksScreen } from '../../features/tasks/MyTasksScreen';
 import type { MyTaskSectionId, TaskPriority } from '../../features/tasks/types';
 import { failureLine, screenStatus } from '../loadStatus';
 import type { FeatureProps } from '../shell/features';
+import { useHoldSignIn } from '../shell/signInHold';
 import { useReload } from '../shell/useReload';
+import { IconButton } from '../../ui';
+import { getMessages } from '../../l10n';
 import { TaskFormPage } from '../TaskFormPage';
 import { toTaskItems } from '../taskItems';
 import { taskProblem } from '../taskMessages';
+import { BoardPages } from './BoardPages';
 import { TaskDetailPage } from './TaskDetailPage';
 import { TaskNotices, useAccountTasks } from './TasksContext';
 
@@ -17,9 +21,14 @@ export function TasksFeature({ locale, onBack }: FeatureProps) {
     controller.subscribe,
     controller.getSnapshot
   );
+  const detail = state.details.at(-1);
   const { refreshing, refresh } = useReload(controller.syncTasks, {
-    paused: state.form !== null,
+    // An open board reads itself again.
+    paused: state.form !== null || (state.boards !== null && !detail),
   });
+  // Tasks below the page on the screen keep what was typed in them.
+  const covered = state.form ? state.details : state.details.slice(0, -1);
+  useHoldSignIn(covered.some(({ unsaved }) => unsaved));
   const [query, setQuery] = useState('');
   const [priority, setPriority] = useState<TaskPriority | null>(null);
   const [boardId, setBoardId] = useState<string | null>(null);
@@ -36,19 +45,17 @@ export function TasksFeature({ locale, onBack }: FeatureProps) {
     [tasks, locale, loadedAt, pending]
   );
 
+  let page: React.ReactElement | null = null;
   if (state.form) {
-    return (
+    page = (
       <TaskFormPage
         form={state.form}
         locale={locale}
         onClose={controller.closeForm}
       />
     );
-  }
-
-  const detail = state.details.at(-1);
-  if (detail) {
-    return (
+  } else if (detail) {
+    page = (
       <TaskDetailPage
         key={state.details.length}
         detail={detail}
@@ -63,6 +70,18 @@ export function TasksFeature({ locale, onBack }: FeatureProps) {
       />
     );
   }
+  if (state.boards) {
+    return (
+      <BoardPages
+        boards={state.boards}
+        locale={locale}
+        cover={page}
+        onOpenTask={(id) => controller.openTask({ id, workspaceId: null })}
+        onClose={controller.closeBoards}
+      />
+    );
+  }
+  if (page) return page;
 
   return (
     <MyTasksScreen
@@ -78,6 +97,14 @@ export function TasksFeature({ locale, onBack }: FeatureProps) {
       errorDescription={failureLine(failure, locale)}
       locale={locale}
       onBack={onBack}
+      headerRight={
+        <IconButton
+          testID="my-tasks-boards"
+          icon="albums-outline"
+          accessibilityLabel={getMessages(locale).taskBoardsTitle}
+          onPress={controller.openBoards}
+        />
+      }
       notice={<TaskNotices notice={state.notice} locale={locale} />}
       tasks={items}
       searchQuery={query}

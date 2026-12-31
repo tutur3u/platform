@@ -19,6 +19,7 @@ import {
 import { useI18n } from '../../i18n';
 import { call } from '../../this-mac';
 import { SettingsColumn } from './column';
+import { StageHint } from './stage-hint';
 import { ValRow } from './val-switch';
 import { TeamSwitch } from './team-switch';
 
@@ -72,7 +73,13 @@ export default function Labs({
           <SettingsRow
             key={lab}
             label={t(`labs.${lab}`)}
-            hint={t(`labs.${lab}Hint`)}
+            hint={
+              lab === 'stage' ? (
+                <StageHint isOn={isOn(lab) && !turn.isPending} />
+              ) : (
+                t(`labs.${lab}Hint`)
+              )
+            }
           >
             <Switch
               aria-label={t(`labs.${lab}`)}

@@ -27,25 +27,25 @@ class FakeSessionBackend implements SessionBackend {
   readonly challenges: string[] = [];
   refreshes = 0;
   signOuts = 0;
-  private listener: (session: AuthSession | null) => void = () => {};
+  private readonly listeners: ((session: AuthSession | null) => void)[] = [];
 
   private set(session: AuthSession | null) {
     this.currentSession = session;
-    this.listener(session);
+    for (const listener of this.listeners) listener(session);
   }
 
   async start() {}
 
   onSessionChange(listener: (session: AuthSession | null) => void) {
-    this.listener = listener;
+    this.listeners.push(listener);
   }
 
-  async hydrate(refreshToken: string) {
+  async hydrate(refreshToken: string, userId: string) {
     this.hydrated.push(refreshToken);
     this.pending = this.pendingAfterHydrate;
     this.set({
       access_token: 'synthetic-access',
-      user: { id: 'user-1', email, app_metadata: {} },
+      user: { id: userId, email, app_metadata: {} },
     });
   }
 
@@ -75,6 +75,8 @@ class FakeSessionBackend implements SessionBackend {
     this.refreshes++;
   }
 
+  async prepareSignOut() {}
+
   async signOut() {
     this.signOuts++;
     this.pending = false;
@@ -83,8 +85,12 @@ class FakeSessionBackend implements SessionBackend {
   }
 }
 
+/** Unsigned, and read only for whose session it is. */
+const accessToken = `e30.${Buffer.from('{"sub":"user-1"}').toString('base64url')}.c2ln`;
 const okSession = () =>
-  json({ session: { refresh_token: 'synthetic-refresh' } });
+  json({
+    session: { access_token: accessToken, refresh_token: 'synthetic-refresh' },
+  });
 
 function build(routes?: Record<string, () => FakeResponse>) {
   const session = new FakeSessionBackend();
@@ -101,6 +107,7 @@ function build(routes?: Record<string, () => FakeResponse>) {
     locale: 'vi',
     platform: 'android',
     fetch: api.fetch,
+    revoke: async () => undefined,
   });
   const bodies = () =>
     api.requests.map(({ init }) => JSON.parse(String(init.body)));
@@ -202,6 +209,18 @@ describe('response mapping', () => {
       failure: 'rateLimited',
       retryAfter: 30,
     });
+  });
+
+  test.each([
+    ['no token', {}],
+    ['an unreadable token', { access_token: 'synthetic' }],
+  ])('an answer with %s opens nothing', async (_name, part) => {
+    const t = build({
+      [authEndpoints.passwordLogin]: () =>
+        json({ session: { refresh_token: 'synthetic-refresh', ...part } }),
+    });
+    expect(failure(await t.auth.passwordLogin(email, 'pw'))).toBe('unknown');
+    expect(t.session.hydrated).toEqual([]);
   });
 
   test('a rejected check never hydrates a session', async () => {
@@ -310,4 +329,30 @@ describe('second step', () => {
     expect(complete.session.signOuts).toBe(0);
     expect(complete.auth.currentUser).not.toBeNull();
   });
+});
+
+test('a slow start leaves the sign-in that overtook it alone', async () => {
+  const t = build();
+  const { session } = t;
+  session.currentSession = {
+    access_token: 'synthetic-access',
+    user: { id: 'user-0', email, app_metadata: {} },
+  };
+  session.pending = true;
+  let refuse = () => {};
+  session.freshAccessToken = () =>
+    new Promise((resolve) => {
+      refuse = () => resolve(null);
+    });
+  const starting = t.auth.start();
+  await Promise.resolve();
+  session.pendingAfterHydrate = true;
+  expect(await t.auth.passwordLogin(email, 'pw')).toEqual({
+    status: 'secondFactor',
+  });
+  const { signOuts } = session;
+  refuse();
+  await starting;
+  expect(session.signOuts).toBe(signOuts);
+  expect(session.currentSession?.user.id).toBe('user-1');
 });

@@ -69,6 +69,17 @@ export const CHANGES: readonly Change[] = [
     },
   },
   {
+    id: 'mira-stage-placeholder',
+    about: 'tuturuuu',
+    kind: 'new',
+    channels: ['dev'],
+    open: '/settings/labs',
+    text: {
+      en: 'Try Mira’s 3D cat in the chat. It breathes, blinks and looks towards the pointer. Turn on “Mira in 3D” in Settings, Labs.',
+      vi: 'Dùng thử mèo Mira 3D trong khung trò chuyện, biết thở, chớp mắt và nhìn theo con trỏ. Bật “Mira 3D” trong Cài đặt, Thử nghiệm.',
+    },
+  },
+  {
     id: 'dock-icon-same',
     about: 'tuturuuu',
     kind: 'fixed',

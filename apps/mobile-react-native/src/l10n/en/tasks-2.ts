@@ -235,11 +235,13 @@ export const enTasks2 = {
   taskCollabCommentPlaceholder: 'Write a comment in Markdown',
   taskCollabComment: 'Comment',
   taskCollabCommentFailed: 'Could not save the comment',
+  taskCollabCommentChangedTo: 'Changed elsewhere to:',
+  taskCollabCommentGone:
+    'This comment was deleted elsewhere, so your text cannot be saved. You can still copy it.',
   taskCollabEdited: 'edited',
   taskCollabDeleteCommentTitle: 'Delete this comment?',
   taskCollabDeleteCommentDescription:
     'This comment will be removed from the task. This cannot be undone.',
-  taskCollabUnknownUser: 'Unknown user',
   taskCollabLinkedResources: 'Linked resources',
   taskCollabAddLink: 'Add link',
   taskCollabLinkUrlPlaceholder: 'Paste a link',

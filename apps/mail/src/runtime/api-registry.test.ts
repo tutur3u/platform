@@ -435,6 +435,7 @@ vi.mock(
 );
 vi.mock('../app/api/v1/workspaces/[wsId]/mail/mailboxes/route', () =>
   mocks.module({
+    GET: mocks.make('/api/v1/workspaces/[wsId]/mail/mailboxes GET'),
     POST: mocks.make('/api/v1/workspaces/[wsId]/mail/mailboxes POST'),
   })
 );
