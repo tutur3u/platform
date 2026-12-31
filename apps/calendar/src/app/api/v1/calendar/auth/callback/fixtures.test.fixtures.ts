@@ -31,14 +31,16 @@ export function createTokenResponse(
 
 export function createSupabaseClient({
   existingToken = null,
+  savedCalendars = [],
   updateMatches = true,
   workspace = 'personal',
 }: {
   existingToken?: ExistingCalendarToken | null;
+  savedCalendars?: string[];
   updateMatches?: boolean;
   workspace?: WorkspaceKind;
 } = {}) {
-  const calendarConnectionsUpsertMock = vi.fn(async () => ({ error: null }));
+  const connectionsInsertMock = vi.fn(async () => ({ error: null }));
   const tokenInsertMock = vi.fn(async () => ({ error: null }));
   // The update chain records its filters; `updateMatches: false` simulates
   // a guarded write that lost to a concurrent quarantine.
@@ -96,8 +98,17 @@ export function createSupabaseClient({
       }
 
       if (table === 'calendar_connections') {
+        const saved = Promise.resolve({
+          data: savedCalendars.map((calendar_id) => ({
+            auth_token_id: existingToken?.id ?? 'token-id',
+            calendar_id,
+            is_enabled: false,
+          })),
+          error: null,
+        });
         return {
-          upsert: calendarConnectionsUpsertMock,
+          insert: connectionsInsertMock,
+          select: () => ({ eq: () => ({ eq: () => saved }) }),
         };
       }
 
@@ -108,7 +119,7 @@ export function createSupabaseClient({
   };
 
   return {
-    calendarConnectionsUpsertMock,
+    connectionsInsertMock,
     client,
     tokenInsertMock,
     tokenUpdateEqMock,
