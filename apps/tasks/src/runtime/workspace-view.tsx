@@ -3,6 +3,7 @@ import { RealtimeLogProvider } from '@tuturuuu/supabase/next/realtime-log-provid
 import { WorkspacePresenceProvider } from '@tuturuuu/tasks-ui/tu-do/providers/workspace-presence-provider';
 import { TaskDialogWrapper } from '@tuturuuu/tasks-ui/tu-do/shared/task-dialog-wrapper';
 import { TasksRouteProvider } from '@tuturuuu/tasks-ui/tu-do/tasks-route-context';
+import { useWorkspacePreferenceSeed } from '@tuturuuu/tasks-ui/tu-do/shared/workspace-preference-seed';
 import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import { useLocale, useTranslations } from 'next-intl';
 import { type ReactNode, useMemo } from 'react';
@@ -21,11 +22,14 @@ import type { TasksWorkspaceModel } from './workspace-model.server';
 /** The `[wsId]` layout shell over a serializable workspace model. */
 export function WorkspaceView({
   model,
+  snapshotAt,
   children,
 }: {
   model: TasksWorkspaceModel;
+  snapshotAt: number;
   children: ReactNode;
 }) {
+  useWorkspacePreferenceSeed(model.preferences, snapshotAt);
   const t = useTranslations();
   const locale = useLocale();
   const { workspace, user, slug } = model;

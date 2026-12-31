@@ -82,6 +82,7 @@ vi.mock('@tuturuuu/internal-api', () => ({
   getCurrentUserProfile: vi.fn(async () => ({ id: 'user-1' })),
 }));
 vi.mock('@tuturuuu/internal-api/users', () => ({
+  getCurrentUserProfile: vi.fn(async () => ({ id: 'user-1' })),
   getUserConfig: vi.fn(async () => ({ value: 'false' })),
 }));
 vi.mock('@tuturuuu/internal-api/tasks', () => ({
