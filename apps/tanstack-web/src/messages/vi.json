@@ -3240,6 +3240,7 @@
     "day": "Ngày",
     "default_calendar_source": "Nguồn lịch mặc định",
     "default_calendar_source_desc": "Sự kiện mới sẽ dùng lịch này trừ khi bạn chọn nguồn khác.",
+    "default_calendar_unavailable": "Lịch mặc định của bạn không còn dùng được. Vui lòng chọn lịch khác.",
     "default_calendar_updated": "Đã cập nhật lịch mặc định",
     "degraded": "Suy giảm",
     "disconnect": "Ngắt kết nối",

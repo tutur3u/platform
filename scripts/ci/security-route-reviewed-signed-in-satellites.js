@@ -39,6 +39,11 @@ const connectionsReview = {
   reviewed: '2026-12-28',
   review_by: '2027-01-26',
 };
+const defaultCalendarReview = {
+  reviewer: 'independent reviewer (default calendar)',
+  reviewed: '2026-12-31',
+  review_by: '2027-01-29',
+};
 const taskAnswersReview = {
   ...review,
   reviewer: 'independent reviewer (task answers)',
@@ -129,10 +134,10 @@ module.exports = {
     },
 
   'apps/calendar/src/app/api/v1/calendar/auth/accounts/route.ts': {
-    ...review,
-    digest: 'd912f496a90f188704272216e743662bb74d076defcda3cecce8c8b83e0c7875',
+    ...defaultCalendarReview,
+    digest: 'd0179828d72d69f799bd22ff9230712009f507def0c438ebecf33a9d46f30157',
     scope:
-      'GET and DELETE require a Supabase session (cookie or access bearer) or Calendar/Tasks app session. Reads filter by caller and workspace. DELETE checks the same ownership and workspace before clearing that account and disabling its same-workspace connections.',
+      'GET and DELETE require a Supabase session (cookie or access bearer) or Calendar/Tasks app session. Reads filter by caller and workspace. DELETE checks the same ownership and workspace before clearing that account and disabling its same-workspace connections. It then moves the same-workspace default calendars that point at those connections to the workspace’s own calendar.',
     imports: [
       ...workspaceRoleImports,
       ...commonImports,
