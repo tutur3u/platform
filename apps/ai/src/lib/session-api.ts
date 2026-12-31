@@ -3,7 +3,7 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { PermissionId } from '@tuturuuu/types';
 import { getPermissions, getWorkspace } from '@tuturuuu/utils/workspace-helper';
-import { NextResponse } from 'next/server';
+import { NextResponse } from '@tuturuuu/start-bridge/next/server';
 
 export const AI_KEY_CREATION_APPROVAL_REQUIRED =
   'AI_KEY_CREATION_APPROVAL_REQUIRED';

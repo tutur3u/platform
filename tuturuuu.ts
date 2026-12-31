@@ -54,7 +54,7 @@ export const vercelWorkflowTargets = [
     app: 'ai',
     appPath: 'apps/ai',
     buildInfoApp: 'ai',
-    framework: 'next',
+    framework: 'tanstack-start',
     packageName: '@tuturuuu/ai-studio',
   },
   {
@@ -89,7 +89,7 @@ export const vercelWorkflowTargets = [
     app: 'drive',
     appPath: 'apps/drive',
     buildInfoApp: 'drive',
-    framework: 'next',
+    framework: 'tanstack-start',
     packageName: '@tuturuuu/drive',
   },
   {
@@ -165,7 +165,7 @@ export const vercelWorkflowTargets = [
     app: 'tools',
     appPath: 'apps/tools',
     buildInfoApp: 'tools',
-    framework: 'next',
+    framework: 'tanstack-start',
     packageName: '@tuturuuu/tools',
   },
   {
@@ -234,7 +234,7 @@ export const vercelWorkflowTargets = [
     app: 'git',
     appPath: 'apps/git',
     buildInfoApp: 'git',
-    framework: 'next',
+    framework: 'tanstack-start',
     packageName: '@tuturuuu/git',
   },
 ] satisfies VercelWorkflowTarget[];

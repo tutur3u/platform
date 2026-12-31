@@ -51,9 +51,14 @@ export function viteConfig({ app, navigation, serverOnlySpecifiers, og }) {
     ...(navigation === 'router' ? [] : [`navigation: ${quote(navigation)}`]),
     `rscEntries: { ${quote(API_RSC_ENTRY)}: new URL(${quote(`./${API_ENTRY}`)}, import.meta.url), ${quote(PAGES_RSC_ENTRY)}: new URL(${quote(`./${PAGE_MODULES}`)}, import.meta.url) }`,
   ];
-  return `${header(app)}import tailwindcss from '@tailwindcss/vite';
+  return `${header(app)}import { fileURLToPath } from 'node:url';
+import tailwindcss from '@tailwindcss/vite';
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 import { startBridgePreset } from '${BRIDGE.vitePreset}';
+import {
+  startBridgeDevServerPlugin,
+  startBridgeLocalWorkerPlugin,
+} from '${BRIDGE.viteDevServer}';
 import {
   startBridgeNodeBuiltinsPlugin,
   startBridgeRscPlugin,
@@ -67,16 +72,18 @@ const bridge = startBridgePreset({
 ${options.map((option) => `  ${option},`).join('\n')}
 });
 
-export default defineConfig(({ command }) => ({
+export default defineConfig(({ command, isPreview }) => ({
   base: bridge.base,
   experimental: bridge.experimental,
-  define: { ...bridge.define, 'process.env.NODE_ENV': JSON.stringify('production') },
+  define: { ...bridge.define, ...(command === 'build' ? { 'process.env.NODE_ENV': JSON.stringify('production') } : {}) },
   plugins: [
     startBridgeRscPlugin({ ${pluginOptions.join(', ')} }),
     // SSR bundles CommonJS too (postcss via sanitize-html requires 'path'):
     // the same Node built-in conversion the rsc environment always gets.
     startBridgeNodeBuiltinsPlugin(),
-    voidPlugin(),
+    startBridgeDevServerPlugin(),
+    // Void cannot load rsc modules in \`vp dev\`; builds and previews use it.
+    ...(command === 'serve' && !isPreview ? [startBridgeLocalWorkerPlugin({ appDir: fileURLToPath(new URL('.', import.meta.url)) })] : [voidPlugin()]),
     tanstackStart(bridge.tanstackStart),
     rsc(),
     react(),

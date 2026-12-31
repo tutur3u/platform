@@ -1,4 +1,4 @@
-import Image from 'next/image';
+import Image from '@tuturuuu/start-bridge/next/image';
 import { formatBytes, isImageFile } from '../lib/utils';
 
 interface FileCardProps {

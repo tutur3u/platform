@@ -1,5 +1,5 @@
 import { createBridgeHandler } from '@tuturuuu/start-bridge/start/handler';
-import { NextResponse } from 'next/server';
+import { NextResponse } from '@tuturuuu/start-bridge/next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import appConfig from '../../start-bridge.config';
 
@@ -58,5 +58,17 @@ describe('Tools host policy', () => {
     expect(response.status).toBe(200);
     expect(start).toHaveBeenCalledOnce();
     expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it('serves loopback addresses only in the running dev server', async () => {
+    const { handle, ctx, start } = fixture();
+    const status = async (url: string) =>
+      (await handle(new Request(url), {}, ctx)).status;
+    const local = ['http://127.0.0.1:3000/qr', 'http://localhost:3000/qr'];
+    for (const url of local) expect(await status(url)).toBe(404);
+    expect(start).not.toHaveBeenCalled();
+    vi.stubGlobal('__START_BRIDGE_DEV_SERVER__', true);
+    for (const url of local) expect(await status(url)).toBe(200);
+    expect(await status('http://foreign.example/qr')).toBe(404);
   });
 });

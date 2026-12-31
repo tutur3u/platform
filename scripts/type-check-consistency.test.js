@@ -42,15 +42,13 @@ test('compiler eligibility covers the primary and legacy Next build scripts', ()
   assert.equal(hasNextBuild({ build: 'vp build' }), false);
 });
 
-// Mail and Playground retain legacy scripts for reference. Their primary
-// build contracts do not invoke those scripts.
+// Mail retains its legacy script for reference. Its primary build contract
+// does not invoke that script.
 function getNextBuildPackageJsonPaths() {
   return getWorkspacePackageJsonPaths().filter((packageJsonPath) =>
     hasNextBuild(
       readJson(packageJsonPath).scripts ?? {},
-      !['apps/mail/package.json', 'apps/playground/package.json'].includes(
-        packageJsonPath
-      )
+      packageJsonPath !== 'apps/mail/package.json'
     )
   );
 }

@@ -1,7 +1,7 @@
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
 import { guardBrowserApiSession } from '@tuturuuu/utils/required-mfa-api-session';
-import type { NextRequest } from 'next/server';
-import { NextResponse } from 'next/server';
+import type { NextRequest } from '@tuturuuu/start-bridge/next/server';
+import { NextResponse } from '@tuturuuu/start-bridge/next/server';
 import { isMountedPath, MOUNT_BASE_PATH, MOUNT_HOST } from './mounted-surface';
 
 /** The app-relative path of a request on the apex, decoded. */

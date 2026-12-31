@@ -6,7 +6,7 @@ import {
   Rocket,
   Zap,
 } from '@tuturuuu/icons/lucide';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 import { useTranslations } from 'next-intl';
 import {
   Panel,

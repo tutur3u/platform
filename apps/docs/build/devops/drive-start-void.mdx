@@ -6,9 +6,9 @@ audience: developers
 ---
 
 Drive (`apps/drive`) runs on TanStack Start, Vite+ and Void behind
-[`@tuturuuu/start-bridge`](/build/devops/start-bridge). The Next.js build
-(`build:legacy`) and the Vercel project stay in place until the cutover has been
-stable, so the canonical host keeps a one-step route back.
+[`@tuturuuu/start-bridge`](/build/devops/start-bridge). The Worker is
+the app's only build. A rollback restores the previous Worker version and the
+captured hostname attachment, as described under [Rollback](#rollback).
 
 ## Worker profiles
 

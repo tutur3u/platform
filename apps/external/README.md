@@ -1,6 +1,6 @@
 # External App - Tuturuuu SDK Demo
 
-This Next.js application demonstrates how to securely integrate the Tuturuuu SDK using server-side API routes.
+This TanStack Start application demonstrates how to securely integrate the Tuturuuu SDK using server-side API routes.
 
 ## Architecture
 
@@ -16,7 +16,7 @@ its own authenticated user authorization before exposing these SDK operations.
 The API key is **never exposed to the client**. Instead, we use a proxy pattern:
 
 ```
-Client (Browser) → Next.js API Routes (Server) → Tuturuuu SDK → Tuturuuu Platform
+Client (Browser) → API Routes (Server) → Tuturuuu SDK → Tuturuuu Platform
 ```
 
 - **Client**: Makes requests to local API routes (`/api/storage/*`)
@@ -162,5 +162,5 @@ When deploying to production:
 ## Resources
 
 - [Tuturuuu SDK Documentation](https://docs.tuturuuu.com/reference/packages/sdk)
-- [Next.js API Routes](https://nextjs.org/docs/app/building-your-application/routing/route-handlers)
-- [Environment Variables in Next.js](https://nextjs.org/docs/app/building-your-application/configuring/environment-variables)
+- [Start Bridge](../docs/build/devops/start-bridge.mdx)
+- [External on Start + Void](../docs/build/devops/external-start-void.mdx)

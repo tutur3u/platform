@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "node ../../scripts/portless-safe-dev.js",
-    "dev:app": "node ../../scripts/portless-dev-banner.js -- vp dev --configLoader runner --port ${PORT:-7834}",
+    "dev:app": "node ../../scripts/portless-dev-banner.js -- vp dev --configLoader runner --host 127.0.0.1 --port ${PORT:-7834}",
     "build": "bun run build:cloudflare",
     "type-check": "tsc --noEmit -p tsconfig.cloudflare.json",
     "type-check:cloudflare": "tsc --noEmit -p tsconfig.cloudflare.json",

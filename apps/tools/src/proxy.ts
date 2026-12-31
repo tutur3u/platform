@@ -5,8 +5,8 @@ import {
   withSecureLocaleCookie,
 } from '@tuturuuu/utils/locale-cookie';
 import { guardBrowserApiSession } from '@tuturuuu/utils/required-mfa-api-session';
-import type { NextRequest } from 'next/server';
-import { NextResponse } from 'next/server';
+import type { NextRequest } from '@tuturuuu/start-bridge/next/server';
+import { NextResponse } from '@tuturuuu/start-bridge/next/server';
 import createIntlMiddleware from 'next-intl/middleware';
 import { isToolsLocalApiPath } from './lib/local-api-paths';
 import { BASE_URL, LOCALE_COOKIE_NAME } from './constants/common';

@@ -18,8 +18,8 @@ import { useSidebarFooter } from '@tuturuuu/ui/custom/sidebar-footer-context';
 import { Structure as SidebarStructure } from '@tuturuuu/ui/custom/structure';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import { cn } from '@tuturuuu/utils/format';
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import Link from '@tuturuuu/start-bridge/next/link';
+import { usePathname } from '@tuturuuu/start-bridge/next/navigation';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useState } from 'react';
 

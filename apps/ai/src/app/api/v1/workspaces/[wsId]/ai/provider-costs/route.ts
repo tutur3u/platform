@@ -1,4 +1,7 @@
-import { connection, type NextRequest } from 'next/server';
+import {
+  connection,
+  type NextRequest,
+} from '@tuturuuu/start-bridge/next/server';
 import { parseAiStudioDateRange } from '@/lib/observability';
 import { authorizeAiStudioWorkspaceRequest } from '@/lib/session-api';
 

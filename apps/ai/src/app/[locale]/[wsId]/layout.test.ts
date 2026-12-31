@@ -18,16 +18,16 @@ const mocks = vi.hoisted(() => ({
   }),
 }));
 
-vi.mock('next/server', () => ({
+vi.mock('@tuturuuu/start-bridge/next/server', () => ({
   connection: mocks.connection,
 }));
 
-vi.mock('next/headers', () => ({
+vi.mock('@tuturuuu/start-bridge/next/headers', () => ({
   cookies: mocks.cookies,
   headers: mocks.headers,
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@tuturuuu/start-bridge/next/navigation', () => ({
   notFound: mocks.notFound,
   redirect: mocks.redirect,
 }));
