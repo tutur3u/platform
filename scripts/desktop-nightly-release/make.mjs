@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { changeOnce } from '../desktop-dev/make.mjs';
-import { IDENTIFIER, requestFrom } from './contract.mjs';
+import { IDENTIFIER, requestFrom, versionOf } from './contract.mjs';
 import { requirePolicy } from './engine-pin.mjs';
 import {
   approvedNews,
@@ -49,7 +49,13 @@ change(
 
 const news = approvedNews(request);
 const earlier = earlierBuilds(news, request.build);
-const { version } = JSON.parse(read('package.json'));
+const version = versionOf(request);
+const { version: ofSource } = JSON.parse(read('package.json'));
+change(
+  'package.json',
+  `"version": ${JSON.stringify(ofSource)}`,
+  `"version": ${JSON.stringify(version)}`
+);
 const build = nextBuild(
   { version, number: request.build, at: news.at },
   await changesOf(app),

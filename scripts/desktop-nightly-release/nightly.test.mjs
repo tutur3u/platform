@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import {
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   assertApproval,
@@ -14,6 +25,7 @@ import {
 } from './contract.mjs';
 import { assertLock, assertRuns, decide, signers } from './approval.mjs';
 import { requirePolicy } from './engine-pin.mjs';
+import { FINISHED, openFinished, packFinished } from './transport.mjs';
 import { engineIn } from '../desktop-dev/transport.mjs';
 import {
   assertConfig,
@@ -37,7 +49,7 @@ const request = { source, build };
 const at = '2027-01-07T01:00:00Z';
 /** What people were told with a build, and what its approval says about it. */
 const told = (number, day) => ({
-  version: '1.1.0',
+  version: '1.1.' + number,
   number: Number(number),
   at: day + 'T01:00:00Z',
   changes: [
@@ -113,6 +125,8 @@ test('one reviewed commit for at most a day, including time waiting to sign', ()
     { until: at },
     { until: '2027-02-30T00:00:00Z' },
     { news: null },
+    { news: { ...news, version: '1.1.0' } },
+    { news: { ...news, version: '1.1.27010702' } },
   ])
     assert.throws(() => check(wrong));
   for (const time of ['2027-01-07T00:59:59Z', approval.until])
@@ -467,6 +481,44 @@ test('the manual workflow locks its signer and only transfers encrypted files', 
     /approval.mjs check[\s\S]+secrets.NIGHTLY_ENGINE_URL[\s\S]+approval.mjs check[\s\S]+secrets.MACOS_CERTIFICATE_P12_B64[\s\S]+approval.mjs check[\s\S]+lock-signed/u
   );
   assert.equal(yaml.match(/path: .*\.age$/gmu)?.length, 2);
+});
+
+test('the zip and the disk image travel together, and nothing else opens', (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'nightly-finished-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const at = (...names) => join(folder, ...names);
+  for (const name of FINISHED) writeFileSync(at(name), name);
+  packFinished(folder, at('good.tar'));
+  mkdirSync(at('open'));
+  openFinished(at('good.tar'), at('open'));
+  assert.deepEqual(readdirSync(at('open')).sort(), [...FINISHED].sort());
+  for (const name of FINISHED)
+    assert.equal(readFileSync(at('open', name), 'utf8'), name);
+  // A file that is there already stays as it is.
+  writeFileSync(at('open', FINISHED[0]), 'mine');
+  try {
+    openFinished(at('good.tar'), at('open'));
+  } catch {}
+  assert.equal(readFileSync(at('open', FINISHED[0]), 'utf8'), 'mine');
+
+  const pack = (name, ...files) =>
+    execFileSync('/usr/bin/tar', ['-cf', at(name), '-C', folder, ...files]);
+  writeFileSync(at('more'), 'more');
+  pack('one.tar', FINISHED[0]);
+  pack('more.tar', ...FINISHED, 'more');
+  pack('turned.tar', ...FINISHED.toReversed());
+  rmSync(at(FINISHED[1]));
+  symlinkSync('/etc/hosts', at(FINISHED[1]));
+  pack('link.tar', ...FINISHED);
+  rmSync(at(FINISHED[1]));
+  linkSync(at(FINISHED[0]), at(FINISHED[1]));
+  pack('hard.tar', ...FINISHED);
+  for (const name of ['one', 'more', 'turned', 'link', 'hard']) {
+    const into = at('into-' + name);
+    mkdirSync(into);
+    assert.throws(() => openFinished(at(name + '.tar'), into), name);
+    assert.deepEqual(readdirSync(into), [], name);
+  }
 });
 
 test('Nightly cannot use another app’s storage, scheme, updater or channel', () => {
