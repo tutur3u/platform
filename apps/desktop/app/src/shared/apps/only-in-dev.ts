@@ -8,7 +8,9 @@ import type { AppId } from './list.ts';
  * as before; one that the website doesn't have is hidden everywhere. Take the
  * line out once the page may be in every version.
  */
-export const ONLY_IN_DEV: readonly AppId[] = ['vision'];
+export const ONLY_IN_DEV: readonly AppId[] = [
+  'vision', // desktop_vision_board
+];
 
 /** Whether this version has the page of this app, if there is one. */
 export const isInBuild = (
