@@ -7,6 +7,8 @@ const { JudgeLedger, JUDGE_CAPACITY, parseJudgeCapacity, QUICK_CLEANUPS } =
   await import('./ledger.ts');
 const DAY = 24 * 60 * 60 * 1000;
 const NOON = 20_000 * DAY + DAY / 2;
+const FIRST = Date.UTC(2027, 0, 2);
+const NEXT = Date.UTC(2027, 1, 2);
 const BOTH = ['python', 'javascript'];
 
 function readyLedger(capacity = JUDGE_CAPACITY, storage = sqlStorage()) {
@@ -16,18 +18,25 @@ function readyLedger(capacity = JUDGE_CAPACITY, storage = sqlStorage()) {
   return { ledger, storage };
 }
 
-test('the ceilings are five machines, 500 starts and a warning at 250', () => {
+test('the ceilings are five machines, 1000 starts a day and 7200 a month', () => {
   assert.deepEqual(parseJudgeCapacity({}), {
     concurrent: 5,
-    startsPerDay: 500,
-    warnAt: 250,
+    startsPerDay: 1000,
+    startsPerMonth: 7200,
+    monthStartsOn: 2,
   });
-  assert.equal(
-    parseJudgeCapacity({ JUDGE_MAX_STARTS_PER_UTC_DAY: '20' }).warnAt,
-    20
-  );
+  const lower = parseJudgeCapacity({
+    JUDGE_MAX_STARTS_PER_UTC_DAY: '20',
+    JUDGE_MAX_STARTS_PER_UTC_MONTH: '30',
+  });
+  assert.equal(lower.startsPerDay, 20);
+  assert.equal(lower.startsPerMonth, 30);
   for (const env of [
-    { JUDGE_MAX_STARTS_PER_UTC_DAY: '501' },
+    { JUDGE_MAX_STARTS_PER_UTC_DAY: '1001' },
+    { JUDGE_MAX_STARTS_PER_UTC_MONTH: '7201' },
+    { JUDGE_MAX_STARTS_PER_UTC_MONTH: '0' },
+    { JUDGE_MONTH_STARTS_ON: '0' },
+    { JUDGE_MONTH_STARTS_ON: '32' },
     { JUDGE_MAX_CONCURRENT: '6' },
     { JUDGE_MAX_CONCURRENT: '0' },
     { JUDGE_MAX_CONCURRENT: 'many' },
@@ -71,14 +80,12 @@ test('at most five jobs hold a machine, and each slot is used once', () => {
 });
 
 test('the start is stored first, so a restart cannot reset the budget', () => {
-  const capacity = { concurrent: 5, startsPerDay: 3, warnAt: 2 };
+  const capacity = { ...JUDGE_CAPACITY, startsPerDay: 3 };
   const { ledger, storage } = readyLedger(capacity);
-  const warnings = [1, 2, 3].map((n) => {
-    const { warn } = ledger.take(RUN(n), true, NOON + 1, NOON);
+  for (const n of [1, 2, 3]) {
+    ledger.take(RUN(n), true, NOON + 1, NOON);
     ledger.release(RUN(n));
-    return warn;
-  });
-  assert.deepEqual(warnings, [false, true, false], 'one warning a day');
+  }
   const restarted = new JudgeLedger(storage, capacity);
   assert.equal(restarted.status(NOON).mode, 'daily_limit');
   const over = restarted.take(RUN(4), true, NOON + 1, NOON);
@@ -86,6 +93,115 @@ test('the start is stored first, so a restart cannot reset the budget', () => {
   assert.equal(restarted.status(NOON).starts, 3);
   assert.equal(restarted.status(NOON - DAY).mode, 'daily_limit');
   assert.equal(restarted.status(NOON + DAY).mode, 'ready');
+});
+
+/** Takes jobs one after another and counts the machines they were given. */
+function machines(ledger, count, now, first = 1) {
+  let granted = 0;
+  const warnings = [];
+  for (let n = first; n < first + count; n += 1) {
+    const taken = ledger.take(RUN(n), true, now + 1, now);
+    if (taken.slot !== null) granted += 1;
+    warnings.push(...taken.warnings);
+    ledger.release(RUN(n));
+    ledger.reported(RUN(n));
+  }
+  return { granted, warnings };
+}
+
+test('half and four fifths of a day and of a month warn once each', () => {
+  const { ledger } = readyLedger();
+  let first = 1;
+  const seen = [];
+  for (let day = 0; day < 8; day += 1) {
+    const { warnings } = machines(ledger, 1000, FIRST + day * DAY, first);
+    first += 1000;
+    if (day === 0)
+      assert.deepEqual(
+        warnings.map(({ starts }) => starts),
+        [500, 800]
+      );
+    seen.push(...warnings.filter(({ period }) => period === 'month'));
+  }
+  assert.deepEqual(seen, [
+    { period: 'month', starts: 3600, limit: 7200 },
+    { period: 'month', starts: 5760, limit: 7200 },
+  ]);
+});
+
+test('a month grants 7200 starts and the next month starts again', () => {
+  const { ledger, storage } = readyLedger();
+  let first = 1;
+  let granted = 0;
+  for (let day = 0; day < 9; day += 1) {
+    granted += machines(ledger, 1000, FIRST + day * DAY, first).granted;
+    first += 1000;
+  }
+  assert.equal(granted, 7200);
+  const restarted = new JudgeLedger(storage, JUDGE_CAPACITY);
+  const last = NEXT - 1;
+  assert.equal(restarted.status(last).starts, 0, 'a new day does not help');
+  assert.equal(restarted.status(last).mode, 'monthly_limit');
+  assert.equal(restarted.takeCheck(last + 1, last), undefined);
+  restarted.setEnabled(false, last);
+  restarted.setEnabled(true, last);
+  restarted.checked(BOTH, last);
+  assert.equal(restarted.status(last).mode, 'monthly_limit', 'nor a restart');
+  assert.equal(restarted.status(NEXT).mode, 'ready');
+  assert.equal(machines(restarted, 1, NEXT, first).granted, 1);
+  assert.equal(restarted.status(NEXT).startsThisMonth, 1);
+  assert.equal(
+    restarted.status(last).startsThisMonth,
+    1,
+    'a clock reversal opens no old month'
+  );
+});
+
+test('a month may begin on another day than the first', () => {
+  const at = (month, day) => Date.UTC(2027, month, day);
+  for (const [monthStartsOn, last, next] of [
+    [15, at(1, 15) - 1, at(1, 15)],
+    [1, at(1, 1) - 1, at(1, 1)],
+    // February has no 31st, so its last day begins the month.
+    [31, at(1, 28) - 1, at(1, 28)],
+    [31, at(2, 31) - 1, at(2, 31)],
+  ]) {
+    const capacity = { ...JUDGE_CAPACITY, startsPerMonth: 2, monthStartsOn };
+    const { ledger } = readyLedger(capacity);
+    assert.equal(machines(ledger, 3, last - DAY).granted, 2);
+    assert.equal(ledger.status(last).mode, 'monthly_limit');
+    assert.equal(ledger.status(last).monthEndsAt, next);
+    assert.equal(ledger.status(next).mode, 'ready');
+  }
+});
+
+test('moving the first day back does not open a used month again', () => {
+  const capacity = { ...JUDGE_CAPACITY, startsPerMonth: 2 };
+  const { ledger, storage } = readyLedger(capacity);
+  const now = Date.UTC(2027, 0, 10);
+  machines(ledger, 2, now);
+  const moved = new JudgeLedger(storage, { ...capacity, monthStartsOn: 20 });
+  assert.equal(moved.status(now).mode, 'monthly_limit');
+  assert.equal(moved.status(Date.UTC(2027, 0, 25)).mode, 'monthly_limit');
+  assert.equal(moved.status(Date.UTC(2027, 1, 20)).mode, 'ready');
+});
+
+test('a machine counts as stuck after 30 minutes and until it is gone', () => {
+  const { ledger } = readyLedger();
+  ledger.take(RUN(1), true, NOON + 1, NOON);
+  ledger.take(RUN(2), false, NOON + 1, NOON);
+  ledger.reported(RUN(1));
+  assert.equal(ledger.status(NOON + 1_799_999).stuck, 0);
+  assert.equal(ledger.status(NOON + 1_800_000).stuck, 1, 'only the machine');
+  ledger.release(RUN(1));
+  assert.equal(ledger.status(NOON + 1_800_000).stuck, 0);
+});
+
+test('a check counts towards the month too', () => {
+  const { ledger } = readyLedger();
+  ledger.jobFaulted(NOON);
+  assert.ok(ledger.takeCheck(NOON + DAY, NOON + 300_000));
+  assert.equal(ledger.status(NOON).startsThisMonth, 1);
 });
 
 test('a run is never taken twice, also after it is finished', () => {

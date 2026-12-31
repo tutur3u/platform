@@ -204,7 +204,13 @@ const judge = defineConfig({
         process.env.JUDGE_MAX_CONCURRENT ?? '5'
       ),
       JUDGE_MAX_STARTS_PER_UTC_DAY: bindings.text(
-        process.env.JUDGE_MAX_STARTS_PER_UTC_DAY ?? '500'
+        process.env.JUDGE_MAX_STARTS_PER_UTC_DAY ?? '1000'
+      ),
+      JUDGE_MAX_STARTS_PER_UTC_MONTH: bindings.text(
+        process.env.JUDGE_MAX_STARTS_PER_UTC_MONTH ?? '7200'
+      ),
+      JUDGE_MONTH_STARTS_ON: bindings.text(
+        process.env.JUDGE_MONTH_STARTS_ON ?? '2'
       ),
       ...(staging
         ? {

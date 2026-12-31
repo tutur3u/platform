@@ -13,7 +13,9 @@ export default {
   },
   async scheduled(_event, env) {
     const status = await judgeCoordinator(env).wake();
-    if (status.mode !== 'paused' && (status.warning || status.mode !== 'ready'))
+    const { day, month } = status.warnings;
+    const working = status.mode === 'ready' && !day && !month;
+    if (status.stuck || (status.mode !== 'paused' && !working))
       console.warn(JSON.stringify({ event: 'judge.status', ...status }));
   },
 } satisfies ExportedHandler<JudgeEnv>;
