@@ -52,6 +52,24 @@ function numberOf(run) {
 }
 
 /**
+ * Whether people may have the app of a run. Only the first try can sign. A later
+ * one is refused, and then the run as a whole says "failure".
+ */
+function isFinished(run, read) {
+  assert.ok(Number.isSafeInteger(run.run_attempt) && run.run_attempt > 0);
+  if (run.conclusion === 'success') return true;
+  if (run.run_attempt === 1) return false;
+  const first = read('actions/runs/' + run.id + '/attempts/1');
+  assert.ok(
+    first.id === run.id &&
+      first.run_attempt === 1 &&
+      first.status === 'completed',
+    'The first try of a run is unknown'
+  );
+  return first.conclusion === 'success';
+}
+
+/**
  * A number works once, and the next one is higher. The files in history/ keep
  * every number that people may have. The runs that GitHub still lists add those
  * that failed, so a deleted run stops nothing.
@@ -107,7 +125,7 @@ export function assertRuns(request, env, read, earlier) {
       continue;
     }
     assert.ok(number < request.build, 'Build number already used, or lower');
-    if (run.conclusion !== 'success') continue;
+    if (!isFinished(run, read)) continue;
     const record = earlier.find((build) => build.number === Number(number));
     assert.ok(record, 'A finished build is missing in history');
     const { news } = JSON.parse(

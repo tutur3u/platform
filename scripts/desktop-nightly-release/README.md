@@ -22,7 +22,7 @@ It refuses every run until `policy.json` holds both engine checksums and
    node scripts/desktop-nightly-release/news.mjs 27010701 2027-01-07T01:00:00Z
    ```
 
-   Its `news` goes into the approval. Keep its `history` for step 4.
+   Its `news` goes into the approval. Keep its `history` for step 5.
 
    ```json
    {
@@ -36,7 +36,7 @@ It refuses every run until `policy.json` holds both engine checksums and
      "sign": true,
      "publish": false,
      "news": {
-       "version": "1.1.0",
+       "version": "1.1.27010701",
        "at": "2027-01-07T01:00:00Z",
        "ids": ["the-first-change", "the-second-change"],
        "sha256": "of the exact words"
@@ -51,8 +51,17 @@ It refuses every run until `policy.json` holds both engine checksums and
 
 3. Start the workflow on main with the commit and the build number. A number
    works once, also after a failure. The next try takes the next number.
-4. After a green run, add the `history` of step 2 to main as
+4. The run ends with one encrypted file, `Nightly.zip.age`. It holds a tar with
+   `Nightly.zip` and `Nightly.dmg`, both notarized. The run prints the checksums
+   of the zip and of the encrypted file.
+5. After a green run, add the `history` of step 2 to main as
    `history/BUILD.json`. The next build stops without it.
+
+## The version
+
+A Nightly is `1.1.BUILD`, whatever the source calls itself. So each one is newer
+than the one before, which the updater and the website need. `LINE` in
+`contract.mjs` holds the first part and may only go up.
 
 ## What's new
 
@@ -64,6 +73,8 @@ The build job stops, and names the entry, if:
 - an approved entry is missing or not new, a new one was not approved, or nothing
   is new
 - an entry lacks a language, repeats words that were told, or names an unknown app
+- a `picture` is more than a plain name, or its entry has no `headline` or no
+  `shows`. Nightly has no files of pictures, so the page shows the text as a line
 - a text holds a tag of HTML, a picture or a hidden character. The page would drop
   them. Other Markdown is fine, because the page shows it safely.
 
@@ -75,7 +86,8 @@ app and compares them with the checksum in the approval.
 `history/` on main is the lasting record. The runs that GitHub still lists add
 the numbers of failed ones. So a deleted run blocks nothing, but the number of a
 failed run is then free again: don't delete a run before its `history` file is on
-main, and don't use a number twice.
+main, and don't use a number twice. Starting a finished run again signs nothing,
+and its build still has to be in `history/`.
 
 A start by another person, or with a number of another day, is refused and uses
 no number. A wrong number of today by the right person does count: with 27010799
