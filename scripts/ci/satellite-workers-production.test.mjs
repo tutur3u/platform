@@ -425,7 +425,8 @@ test('marketing and workspace register explicit origins and probes, only marketi
   assert.equal(marketing.archive, 'native.tar.gz');
   assert.equal(marketing.artifact(sha), `marketing-native-${sha}-production`);
   assert.deepEqual(marketing.origins, ['https://marketing.tuturuuu.com']);
-  assert.deepEqual(marketing.probes, ['']);
+  // marketing-pages.test.mjs checks the whole list.
+  assert.equal(marketing.probes[0], '');
   // Pinned by version only: its build-info reports web's commit.
   assert.equal(marketing.handUploadedBaseline.commit, undefined);
   assert.equal(

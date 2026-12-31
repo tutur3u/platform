@@ -16,6 +16,7 @@ import {
   requireAppReleaseCi,
   writeObservedMainHead,
 } from './independent-release-ci.mjs';
+import { MARKETING_PROBES } from './marketing-pages.mjs';
 import { prepareUpload } from './marketing-previous-assets.mjs';
 import { githubDeadline, githubRead } from './satellite-github-read.mjs';
 import { executeGatedPublisher } from './satellite-upload-gate.mjs';
@@ -104,7 +105,7 @@ const apps = {
       artifactSuffix: '-production',
       origins: ['https://marketing.tuturuuu.com'],
       keepsPreviousAssets: true,
-      probes: [''],
+      probes: MARKETING_PROBES,
       handUploadedBaseline: {
         // Pinned by version only: build-info answers from web and reports
         // web's commit, so the deployment readback identifies the build.

@@ -396,8 +396,8 @@ stop setting to `disabled` and record the run and receipt for the release owner.
   Cloudflare's injected `/cdn-cgi/challenge-platform/` and `/cdn-cgi/scripts/`
   paths are exempt, and only when the seal holds no file at that path; any
   other `/cdn-cgi/` reference is checked like an app asset. Every such asset
-  the probed pages reference is fetched once per origin, up to 120 distinct
-  URLs; a smoke with more fails as `<page>: more than 120 distinct assets to
+  the probed pages reference is fetched once per origin, up to 240 distinct
+  URLs; a smoke with more fails as `<page>: more than 240 distinct assets to
   check`. The failures read:
   - `<page>: not served by the candidate after K reads (x-tuturuuu-worker-version: <worker>@<version>)`:
     the override never reached that page's machines, or the candidate's entry
