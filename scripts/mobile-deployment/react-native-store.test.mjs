@@ -220,7 +220,6 @@ test('a delivery sends the checked file and stops for a newer Flutter build', as
     if (name === 'publishIos')
       assert.deepEqual(options.automatic, {
         groupId: '490a5c7f-33f7-43c7-b10c-de5c94689c0a',
-        testers: 2,
       });
     if (name.startsWith('publish')) assert.equal(options.number, '1000046');
     return value;

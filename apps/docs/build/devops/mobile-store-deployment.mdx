@@ -41,7 +41,7 @@ need separate acceptance.
 
 Register the development identifier in each store, complete its first-upload
 requirements, and confirm the Play internal tester list and the intended
-TestFlight internal group. The group needs at least one tester. Disable
+TestFlight internal group. Disable
 automatic access to all builds for every internal group, including the selected group. Use dedicated
 credentials scoped to the development app. Keep public release keys separate.
 
@@ -786,10 +786,9 @@ names from the verifier. Regression coverage:
 For an approved iOS-only internal beta, dispatch on `main` with
 `mode=release_ios_internal` and `expected_sha` set to the approved full
 `main` commit and `internal_group` to the approved exact group name.
-Verify the intended tester account before dispatch. The protected job resolves
-and pins that group's ID and requires one internal tester and no other
-automatic internal group assignments. The export must carry Apple's Internal
-Only marker before upload. App Store Connect must confirm that audience before
+The protected job resolves and pins that group's ID and requires it to be
+internal, with no other automatic internal group assignments. The export must
+carry Apple's Internal Only marker before upload. App Store Connect must confirm that audience before
 group assignment. Internal and ordinary releases reserve distinct build numbers
 in the same ledger, and ordinary release and review guards ignore internal
 allocations. It skips Android and macOS publishing and external review.
