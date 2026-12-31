@@ -54,17 +54,32 @@ describe('sign-in', () => {
     await renderApp({});
     expect(screen.queryByText(/Tuturuuu/)).toBeNull();
     await type('emailField', 'p@example.test');
+    // The gear would turn on every key if its icon were new each time.
+    expect(screen.queryByTestId('cross-fade-icon-previous')).toBeNull();
     await press('accountMenu');
     expect(await screen.findByTestId('settingsPage')).toBeOnTheScreen();
     // Nobody is signed in, so there is no account to show or leave.
     expect(screen.queryByText('Account')).toBeNull();
     expect(screen.queryByTestId('signOutItem')).toBeNull();
+    expect(screen.queryByTestId('server-production')).toBeNull();
     await press('language-vi');
     await press('settingsBack');
     expect(screen.getByRole('header', { name: 'Đăng nhập' })).toBeOnTheScreen();
     expect(screen.getByTestId('emailField')).toHaveDisplayValue(
       'p@example.test'
     );
+  });
+
+  test('returns from Settings to the code that was asked for', async () => {
+    const { auth } = await renderApp({});
+    await press('switchMode');
+    await type('emailField', 'p@example.test');
+    await press('submitButton');
+    await type('codeField', '1234');
+    await press('accountMenu');
+    await press('settingsBack');
+    expect(screen.getByTestId('codeField')).toHaveDisplayValue('1234');
+    expect(auth.calls).toEqual(['send:p@example.test']);
   });
 
   test('email code flow and Vietnamese copy', async () => {

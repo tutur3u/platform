@@ -1,5 +1,5 @@
 import Constants from 'expo-constants';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   BackHandler,
   Platform,
@@ -13,6 +13,7 @@ import {
   Button,
   Dialog,
   Divider,
+  Icon,
   List,
   Portal,
   Text,
@@ -36,11 +37,20 @@ export function SettingsAction({
   disabled?: boolean;
 }) {
   const { t } = useStrings();
+  // Paper swaps the colour of a disabled icon for one made for light pages, so
+  // the icon brings its own. The function stays the same between renders:
+  // Paper turns the icon whenever it gets a new one, here on every typed key.
+  const gear = useCallback(
+    ({ size }: { size: number }) => (
+      <Icon source="settings" size={size} color={color} />
+    ),
+    [color]
+  );
   return (
     <Appbar.Action
       testID="accountMenu"
-      icon="settings"
-      color={color}
+      icon={color ? gear : 'settings'}
+      style={disabled && styles.disabled}
       disabled={disabled}
       accessibilityLabel={t('settings')}
       onPress={onPress}
@@ -336,6 +346,7 @@ export function SignOutDialog(props: {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  disabled: { opacity: 0.38 },
   column: {
     width: '100%',
     maxWidth: 560,
