@@ -14,6 +14,7 @@ import {
   getContactsWorkspaceUserLink,
 } from '@/lib/workspace';
 import AttendanceExportCard from './attendance-export-card';
+import AttendanceNoAccess from './attendance-no-access';
 import GroupAttendanceSelector from './group-attendance-selector';
 
 export const metadata: Metadata = {
@@ -46,18 +47,13 @@ export default async function WorkspaceUserAttendancePage({ params }: Props) {
           getContactsWorkspacePermissions(wsId, actor ?? undefined),
         ]);
 
-        if (!user) {
-          console.error('Failed to fetch current workspace user');
-          notFound();
+        if (!permissions?.containsPermission('check_user_attendance')) {
+          return <AttendanceNoAccess />;
         }
-
-        if (!permissions) notFound();
         const { containsPermission } = permissions;
 
-        const canCheckUserAttendance = containsPermission(
-          'check_user_attendance'
-        );
-        if (!canCheckUserAttendance) {
+        if (!user) {
+          console.error('Failed to fetch current workspace user');
           notFound();
         }
 

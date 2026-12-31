@@ -11275,6 +11275,8 @@
     },
     "group_scope_badge": "Không gian điểm danh theo nhóm",
     "members_badge": "{count, plural, =1 {# thành viên} other {# thành viên}}",
+    "no_access_description": "Bạn cần quyền kiểm tra điểm danh để mở trang này. Hãy nhờ quản trị viên cấp quyền.",
+    "no_access_title": "Bạn không có quyền truy cập điểm danh",
     "plural": "Điểm danh",
     "present": "Có mặt",
     "selected_group_label": "Đã chọn: {name}",
