@@ -92,12 +92,11 @@ const started = (options) => {
 const on = { MAIN_TEST_REUSE: 'enabled' };
 const everything = [...TESTS, ...SUMMARIES, 'coverage-upload'];
 
-test('a proven main push starts no test and still uploads coverage', () => {
+test('a proven main push starts no test and no coverage upload', () => {
   const results = simulate({ vars: on, proof: PROOF });
-  for (const id of [...TESTS, ...SUMMARIES, 'test-shards-pr'])
+  for (const id of [...everything, 'test-shards-pr'])
     assert.equal(results[id].result, 'skipped', id);
   assert.equal(results['queue-proof'].result, 'success');
-  assert.equal(results['coverage-upload'].result, 'success');
 });
 
 test('every other main push runs all tests', () => {
@@ -145,7 +144,7 @@ test('a partial rerun of a reused run tests everything or ends red', () => {
     return found;
   };
   const ran = started(first).filter((id) => id !== 'queue-proof');
-  assert.ok(ran.includes('coverage-upload'));
+  assert.ok(ran.includes('cache-gate'));
   const complete = [];
   for (const failed of ran) {
     const before = simulate({ ...first, failed });
@@ -215,21 +214,4 @@ test('only the recorded proof lets jobs skip their tests', () => {
     record.run.trim(),
     /echo "run_id=\$RUN_ID" >> "\$GITHUB_OUTPUT"$/u
   );
-});
-
-test('the coverage of the queue run is passed on before the proof is recorded', () => {
-  const [download, upload, record] = jobs['queue-proof'].steps.slice(-3);
-  assert.equal(record.id, 'record');
-  for (const step of [download, upload]) {
-    assert.equal(step.if, record.if);
-    assert.equal(step['continue-on-error'], undefined);
-  }
-  assert.equal(download.with['run-id'], '${{ steps.proof.outputs.run_id }}');
-  assert.equal(upload.with.path, download.with.path);
-  assert.equal(upload.with['if-no-files-found'], 'error');
-  const [own] = readWorkflow('codecov.yaml').jobs.test.steps.filter((step) =>
-    step.uses?.startsWith('actions/download-artifact@')
-  );
-  assert.equal(own.with.pattern, 'coverage-shard-*');
-  assert.match(upload.with.name, /^coverage-shard-[a-z]+$/u);
 });

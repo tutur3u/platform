@@ -269,17 +269,11 @@ async function reusable({ change = () => {}, env = {}, answer, ...timing }) {
   }
 }
 
-test('main reuses only a complete proof with its coverage', async () => {
+test('main reuses only a complete proof', async () => {
   assert.equal((await reusable({})).output, `run_id=${QUEUE_RUN}\n`);
-  for (const change of [
-    ...Object.entries(incomplete)
-      .filter(([name]) => name !== 'an unfinished run')
-      .map(([, item]) => item),
-    ({ artifacts }) => (artifacts[1].expired = true),
-    ({ artifacts }) => artifacts.pop(),
-    ({ artifacts }) => artifacts.push(artifacts[0]),
-  ])
-    assert.equal((await reusable({ change })).output, 'run_id=\n');
+  for (const [name, change] of Object.entries(incomplete))
+    if (name !== 'an unfinished run')
+      assert.equal((await reusable({ change })).output, 'run_id=\n', name);
 });
 
 test('main runs every test after an API error or outside a first push', async () => {

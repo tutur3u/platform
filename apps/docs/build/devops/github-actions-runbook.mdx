@@ -328,9 +328,9 @@ refused, and the other three gates always need their own `main` run.
 `MAIN_TEST_REUSE` controls this: only the value `enabled` turns it on, and
 removing the variable turns it off. The `queue-proof` job of
 `turbo-unit-tests.yaml` then looks for the same proof before any test machine
-starts. It waits up to six minutes for an unfinished queue run and passes on
-the queue's coverage. Every test runs when the proof or its coverage is
-missing, when a read fails, and on every run whose number ends in 0. That number
+starts. It waits up to six minutes for an unfinished queue run. A reused run
+uploads no coverage, so Codecov gets the numbers of `main` only from commits
+that run their tests there. Every test runs when the proof is missing, when a read fails, and on every run whose number ends in 0. That number
 also counts pull request and queue runs, so it keeps a sample of independent
 results of `main`, not one for every tenth push. `UNIT_TEST_REUSE` set to
 `compare` or `reuse` also needs the tests on `main` and turns the skip off.

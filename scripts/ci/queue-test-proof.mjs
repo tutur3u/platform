@@ -19,7 +19,6 @@ const QUEUE_BRANCH = /^gh-readonly-queue\/main\/pr-[1-9][0-9]*-[a-f0-9]{40}$/u;
 // succeeds without a proof, so its own conclusion says nothing.
 const REUSE_JOB = 'Reuse the Test result of the merge queue';
 const REUSE_STEP = 'Record the proven queue run';
-const COVERAGE = [0, 1, 2, 3].map((index) => `coverage-shard-${index}`);
 const UNFINISHED = ['queued', 'in_progress', 'pending', 'requested', 'waiting'];
 
 // Jobs whose named steps must have run in the queue. A skipped test, such as
@@ -98,22 +97,6 @@ function* queueRun(sha) {
   const latest = yield `actions/runs/${run.id}`;
   if (!fromQueue(latest, sha) || !passed(latest)) return undefined;
   return { run, payload };
-}
-
-// The queue run whose result main can reuse. Main also uploads its coverage.
-function* reusableRun(sha) {
-  const proof = yield* queueRun(sha);
-  if (!proof?.run) return proof;
-  const listing = yield `actions/runs/${proof.run.id}/artifacts?per_page=100`;
-  const artifacts = listing?.artifacts;
-  const complete =
-    Array.isArray(artifacts) &&
-    artifacts.length === listing.total_count &&
-    COVERAGE.every((name) => {
-      const matches = artifacts.filter((item) => item.name === name);
-      return matches.length === 1 && matches[0].expired === false;
-    });
-  return complete ? proof : undefined;
 }
 
 function* evidence(run, payload) {
@@ -204,7 +187,7 @@ export function testsProvenAsync(run, payload, read) {
 
 /**
  * Writes the id of the queue run that a main push can reuse, or nothing. The
- * push can come before the end of the queue run, which still uploads coverage
+ * push can come before the end of the queue run, which still checks coverage
  * after its verdict, so an unfinished run is read again for some minutes.
  */
 export async function main(
@@ -243,7 +226,7 @@ export async function main(
       env.GITHUB_RUN_ATTEMPT === '1';
     const deadline = now() + waitMs;
     while (eligible) {
-      proof = await answerAsync(reusableRun(env.GITHUB_SHA), read);
+      proof = await answerAsync(queueRun(env.GITHUB_SHA), read);
       if (!proof?.waiting || now() + everyMs > deadline) break;
       await pause(everyMs);
     }

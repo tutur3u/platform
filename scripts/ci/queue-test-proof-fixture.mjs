@@ -46,12 +46,8 @@ export function queueFixture(sha) {
     run_attempt: 1,
     head_sha: sha,
   }));
-  const artifacts = SHARDS.map((n) => ({
-    name: `coverage-shard-${n}`,
-    expired: false,
-  }));
   const find = (name) => jobs.find((item) => item.name === name);
-  return { run, jobs, artifacts, find };
+  return { run, jobs, find };
 }
 
 /** Main's own first Test run for `sha`, still working on its shards. */
@@ -122,10 +118,6 @@ export function testAnswers(queue, main, sha) {
     ),
     [`actions/runs/${QUEUE_RUN}`]: queue.run,
     [`actions/runs/${MAIN_RUN}`]: main.run,
-    [`actions/runs/${QUEUE_RUN}/artifacts?per_page=100`]: {
-      total_count: queue.artifacts.length,
-      artifacts: queue.artifacts,
-    },
     [`${file}?event=push&branch=main&head_sha=${sha}&per_page=100`]: runs,
     [`${file}?head_sha=${sha}&per_page=100`]: runs,
     [`actions/runs/${MAIN_RUN}/attempts/${main.run.run_attempt}/jobs?per_page=100`]:
