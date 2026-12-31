@@ -93,10 +93,6 @@ export async function verifySnsEnvelope(envelope: SnsEnvelope) {
     return false;
   }
 
-  if (process.env.MAIL_SES_SNS_SIGNATURE_VERIFICATION === 'disabled') {
-    return true;
-  }
-
   if (!expectedTopicArn) {
     return false;
   }

@@ -49,8 +49,7 @@ function getBearerToken(request) {
 }
 
 function assertAuthorized(request) {
-  if (!API_KEY) return true;
-  return getBearerToken(request) === API_KEY;
+  return API_KEY !== '' && getBearerToken(request) === API_KEY;
 }
 
 async function readJson(request) {
@@ -339,10 +338,6 @@ async function route(request) {
   const editRoute = ['/v1/memories/read', '/v1/memories/update'].includes(
     url.pathname
   );
-  // New private edit surfaces require a configured service credential even when
-  // legacy local routes permit an unconfigured key.
-  if (editRoute && !API_KEY) return unauthorized();
-
   if (!assertAuthorized(request)) {
     return unauthorized();
   }

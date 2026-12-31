@@ -842,7 +842,8 @@ Do not change DNS from code or migrations. The public MX for `tuturuuu.com` is C
 6. Create an SES receipt rule that stores raw MIME in S3 and publishes the SNS notification.
 7. Only after validation, stage the MX/DNS change outside the app repository.
 
-For local SNS fixture tests, set `MAIL_SES_SNS_SIGNATURE_VERIFICATION=disabled`. Do not use that setting in production.
+Every SNS message is checked against the AWS signing certificate, in local
+fixture tests too. Tests sign their envelopes with a key pair of their own.
 
 SES inbound is optional. Without `MAIL_SES_INBOUND_TOPIC_ARN`, `POST
 /api/v1/webhooks/mail/ses` answers `410 Gone` (`SES inbound is not configured`)
