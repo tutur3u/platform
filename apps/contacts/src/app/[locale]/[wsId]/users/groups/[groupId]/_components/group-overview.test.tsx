@@ -27,7 +27,6 @@ describe('GroupOverview', () => {
         canViewPersonalInfo
         canViewPublicInfo
         canManageGroupMembers
-        canManageGroupManagers
         canUpdateUserGroups
         canViewAuditLogs
         canViewUserGroupsPosts
@@ -52,7 +51,6 @@ describe('GroupOverview', () => {
         canViewPersonalInfo
         canViewPublicInfo
         canManageGroupMembers={false}
-        canManageGroupManagers={false}
         canUpdateUserGroups={false}
         canViewAuditLogs={false}
         canViewAllGroups={false}

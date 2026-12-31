@@ -1,9 +1,11 @@
 // An in-memory server with the shape of the notes route the app uses.
 // Synthetic fixtures only. No real people, IDs or notes.
+import { KeptAdds } from '../src/data/kept-adds';
 import type { Fetch } from '../src/data/request';
 import type { WorkspaceAccess } from '../src/data/workspace-access';
 import type { NoteOffers } from '../src/data/note-offers';
 import { FakeChallenge, type FakeResponse, headersOf, json } from './fakes';
+import { FakeEntry } from './kept-entry';
 
 export const ME = 'user-1';
 export const OTHER = 'user-2';
@@ -78,6 +80,7 @@ export class NotesServer {
       fetch: this.fetch,
       challenge: new FakeChallenge(),
       newId: () => `note-${++ids}`,
+      keptAdds: new KeptAdds(new FakeEntry()),
       userId: ME,
       signal: new AbortController().signal,
       sessionEnded: this.sessionEnded,

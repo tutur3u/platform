@@ -39,12 +39,16 @@ test('the build scripts use bun x, because the runners have no bunx', () => {
 
 test('only EASY delivery and Apple status use protected environments', () => {
   const github = path.join(root, '.github');
-  const names = /easy-store-beta|easy-testflight-internal/iu;
+  const names = /easy-store-beta|easy-testflight-internal|easy-play-internal/iu;
   const naming = fs
     .readdirSync(github, { recursive: true })
     .filter((file) => /\.ya?ml$/u.test(file))
     .filter((f) => names.test(fs.readFileSync(path.join(github, f), 'utf8')));
-  const files = [FILE, 'mobile-apple-review.yaml'];
+  const files = [
+    'easy-android-internal.yaml',
+    FILE,
+    'mobile-apple-review.yaml',
+  ];
   const allowed = files.map((f) => path.join('workflows', f));
   assert.deepEqual(naming.sort(), allowed);
 });

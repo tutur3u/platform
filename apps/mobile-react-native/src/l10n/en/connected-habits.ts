@@ -15,7 +15,6 @@ export const enConnectedHabits = {
   connectedNotConfirmed:
     'Not confirmed. The server did not answer, so this may or may not be saved.',
   connectedGone: 'This is not there any more.',
-  connectedMember: 'Member',
   habitEntryGone: 'This entry or habit was deleted.',
   habitsEntryWaits: 'There is another entry for this day.',
   habitsDayTaken: 'That day already has an entry. Change that one instead.',

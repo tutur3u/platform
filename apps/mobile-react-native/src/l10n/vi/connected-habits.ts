@@ -15,7 +15,6 @@ export const viConnectedHabits = {
   connectedNotConfirmed:
     'Chưa xác nhận. Máy chủ không trả lời nên có thể đã lưu hoặc chưa.',
   connectedGone: 'Mục này không còn nữa.',
-  connectedMember: 'Thành viên',
   habitEntryGone: 'Lượt nhập hoặc thói quen này đã bị xóa.',
   habitsEntryWaits: 'Ngày này đã có một lượt nhập khác.',
   habitsDayTaken: 'Ngày đó đã có lượt nhập. Hãy sửa lượt nhập đó.',

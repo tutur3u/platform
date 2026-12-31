@@ -47,6 +47,38 @@ export interface TaskCommentsSectionProps {
   onDeleteComment?: (commentId: string) => TaskHistoryActionReturn;
   onOpenLink?: (url: string) => void;
   onUnsavedChange?: (hasUnsaved: boolean) => void;
+  /** The new comment's text, where the page keeps it itself. */
+  draft?: string;
+  onDraftChange?: (draft: string) => void;
+  /** A changed comment, for a page that keeps it while it is closed. */
+  initialEdit?: CommentEdit | null;
+  onEditChange?: (edit: CommentEdit | null) => void;
+}
+
+export interface CommentEdit {
+  /** The comment as it was when the change began. */
+  readonly comment: TaskComment;
+  /** The text a save may replace: that one, or a newer one once it was named. */
+  readonly baseline: string;
+  readonly draft: string;
+}
+
+const editOf = (comment: TaskComment): CommentEdit => ({
+  comment,
+  baseline: comment.body,
+  draft: comment.body,
+});
+
+/** `comments`, with one that is gone back in its place. */
+function withGone(
+  comments: readonly TaskComment[],
+  gone: TaskComment
+): readonly TaskComment[] {
+  const at = (comment: TaskComment) => Date.parse(comment.createdAt ?? '');
+  const next = comments.findIndex((comment) => at(comment) > at(gone));
+  return next < 0
+    ? [...comments, gone]
+    : [...comments.slice(0, next), gone, ...comments.slice(next)];
 }
 
 /**
@@ -77,16 +109,19 @@ function TaskCommentsSectionInner({
   onDeleteComment,
   onOpenLink,
   onUnsavedChange,
+  draft,
+  onDraftChange,
+  initialEdit = null,
+  onEditChange,
 }: TaskCommentsSectionProps) {
   const theme = useTheme();
   const m = getMessages(locale);
 
-  const [newDraft, setNewDraft] = useState('');
+  const [ownDraft, setOwnDraft] = useState('');
+  const newDraft = draft ?? ownDraft;
   const [composerError, setComposerError] = useState<string | null>(null);
 
-  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
-  const [editDraft, setEditDraft] = useState('');
-  const [editingBaselineBody, setEditingBaselineBody] = useState('');
+  const [edit, setEdit] = useState<CommentEdit | null>(initialEdit);
   const [editError, setEditError] = useState<string | null>(null);
 
   const [pendingDelete, setPendingDelete] = useState<TaskComment | null>(null);
@@ -94,6 +129,11 @@ function TaskCommentsSectionInner({
   const [confirmDiscardEdit, setConfirmDiscardEdit] = useState(false);
   const [pendingEditSwitch, setPendingEditSwitch] =
     useState<TaskComment | null>(null);
+
+  const changeDraft = (text: string) => {
+    setOwnDraft(text);
+    onDraftChange?.(text);
+  };
 
   const mountedRef = useRef(true);
   const addLock = useSubmitLock();
@@ -113,29 +153,33 @@ function TaskCommentsSectionInner({
     comment.author?.id === currentUserId;
 
   const editingComment =
-    editingCommentId !== null
-      ? (comments.find((c) => c.id === editingCommentId) ?? null)
-      : null;
+    comments.find((comment) => comment.id === edit?.comment.id) ?? null;
+  const typed = edit !== null && edit.draft !== edit.comment.body;
+  const isRead = status === 'ready' || status === 'empty';
 
   const canStillEditActive =
-    editingCommentId !== null &&
+    edit !== null &&
     status !== 'no-permission' &&
     canEditComment &&
     Boolean(onEditComment) &&
     (editingComment !== null
       ? isOwnComment(editingComment)
-      : status === 'loading' || status === 'error');
+      : // What was typed outlives its comment, until the person discards it.
+        typed || !isRead);
+  const gone =
+    canStillEditActive && editingComment === null && isRead
+      ? edit.comment
+      : null;
+  const shown = gone ? withGone(comments, gone) : comments;
 
   useEffect(() => {
-    if (editingCommentId !== null && !canStillEditActive) {
-      setEditingCommentId(null);
-      setEditDraft('');
-      setEditingBaselineBody('');
+    if (edit !== null && !canStillEditActive) {
+      setEdit(null);
       setEditError(null);
       setConfirmDiscardEdit(false);
       setPendingEditSwitch(null);
     }
-  }, [editingCommentId, canStillEditActive]);
+  }, [edit, canStillEditActive]);
 
   const canStillDeletePending =
     pendingDelete !== null &&
@@ -151,14 +195,19 @@ function TaskCommentsSectionInner({
     }
   }, [pendingDelete, canStillDeletePending]);
 
-  const editingBaseline =
-    editingComment !== null ? editingComment.body : editingBaselineBody;
-  const hasUnsavedEdit = canStillEditActive && editDraft !== editingBaseline;
+  const hasUnsavedEdit =
+    canStillEditActive && typed && edit.draft !== editingComment?.body;
   const hasUnsaved = newDraft.trim().length > 0 || hasUnsavedEdit;
 
   useEffect(() => {
     onUnsavedChange?.(hasUnsaved);
   }, [hasUnsaved, onUnsavedChange]);
+
+  const latestEditChange = useRef(onEditChange);
+  latestEditChange.current = onEditChange;
+  useEffect(() => {
+    latestEditChange.current?.(edit);
+  }, [edit]);
 
   useEffect(() => {
     if (
@@ -205,7 +254,7 @@ function TaskCommentsSectionInner({
           setComposerError(failure);
           return;
         }
-        setNewDraft('');
+        changeDraft('');
         setComposerError(null);
       } catch (error: unknown) {
         if (!mountedRef.current) return;
@@ -230,14 +279,12 @@ function TaskCommentsSectionInner({
     ) {
       return;
     }
-    if (hasUnsavedEdit && editingCommentId !== comment.id) {
+    if (hasUnsavedEdit && edit.comment.id !== comment.id) {
       setPendingEditSwitch(comment);
       setConfirmDiscardEdit(true);
       return;
     }
-    setEditingCommentId(comment.id);
-    setEditDraft(comment.body);
-    setEditingBaselineBody(comment.body);
+    setEdit(editOf(comment));
     setEditError(null);
     setConfirmDiscardEdit(false);
     setPendingEditSwitch(null);
@@ -250,9 +297,7 @@ function TaskCommentsSectionInner({
       setConfirmDiscardEdit(true);
       return;
     }
-    setEditingCommentId(null);
-    setEditDraft('');
-    setEditingBaselineBody('');
+    setEdit(null);
     setEditError(null);
   };
 
@@ -260,7 +305,7 @@ function TaskCommentsSectionInner({
     if (!editingComment || !onEditComment || !canStillEditActive || offline) {
       return;
     }
-    const trimmed = editDraft.trim();
+    const trimmed = edit.draft.trim();
     if (trimmed.length === 0) return;
     setEditError(null);
     editLock.run(async () => {
@@ -275,11 +320,14 @@ function TaskCommentsSectionInner({
         );
         if (failure !== null) {
           setEditError(failure);
+          // The person has been told, so the next save may replace this text.
+          const now = result && !result.ok ? result.currentBody : undefined;
+          if (now !== undefined) {
+            setEdit((last) => last && { ...last, baseline: now });
+          }
           return;
         }
-        setEditingCommentId(null);
-        setEditDraft('');
-        setEditingBaselineBody('');
+        setEdit(null);
         setEditError(null);
       } catch (error: unknown) {
         if (!mountedRef.current) return;
@@ -337,7 +385,7 @@ function TaskCommentsSectionInner({
   };
 
   const effectiveStatus: ScreenStatus =
-    status === 'ready' && comments.length === 0 ? 'empty' : status;
+    status === 'ready' && shown.length === 0 ? 'empty' : status;
 
   const showComposer =
     (effectiveStatus === 'ready' || effectiveStatus === 'empty') &&
@@ -354,7 +402,7 @@ function TaskCommentsSectionInner({
         status={effectiveStatus}
         locale={locale}
         offline={offline}
-        hasSavedContent={comments.length > 0}
+        hasSavedContent={shown.length > 0}
         loadFailure={loadFailure}
         errorBanner={errorBanner}
         emptyMessage={m.taskCollabNoComments}
@@ -363,12 +411,12 @@ function TaskCommentsSectionInner({
         testIDPrefix="task-comments"
       >
         <View style={{ gap: theme.space['3'] }}>
-          {comments.length > 0 ? (
+          {shown.length > 0 ? (
             <Card padded={false}>
-              {comments.map((comment, idx) => {
+              {shown.map((comment, idx) => {
                 const mine = isOwnComment(comment);
                 const isEditingThis =
-                  canStillEditActive && editingCommentId === comment.id;
+                  canStillEditActive && edit.comment.id === comment.id;
                 const isBusyThis =
                   (isEditingThis && editLock.isLocked) ||
                   (pendingDelete?.id === comment.id && deleteLock.isLocked);
@@ -395,12 +443,20 @@ function TaskCommentsSectionInner({
                     }
                     isEditing={isEditingThis}
                     isBusy={isBusyThis}
-                    editDraft={editDraft}
+                    isGone={comment === gone}
+                    changedBody={
+                      isEditingThis &&
+                      comment.body !== edit.comment.body &&
+                      comment.body !== edit.draft.trim()
+                        ? comment.body
+                        : null
+                    }
+                    editDraft={isEditingThis ? edit.draft : ''}
                     editError={editError}
                     editLocked={editLock.isLocked}
                     onStartEdit={() => handleStartEdit(comment)}
                     onChangeEditDraft={(text) => {
-                      setEditDraft(text);
+                      setEdit((last) => last && { ...last, draft: text });
                       if (editError) setEditError(null);
                     }}
                     onCancelEdit={handleCancelEdit}
@@ -432,7 +488,7 @@ function TaskCommentsSectionInner({
                 testID="task-comment-input"
                 value={newDraft}
                 onChangeText={(text) => {
-                  setNewDraft(text);
+                  changeDraft(text);
                   if (composerError) setComposerError(null);
                 }}
                 placeholder={m.taskCollabCommentPlaceholder}
@@ -511,15 +567,11 @@ function TaskCommentsSectionInner({
           if (pendingEditSwitch) {
             const next = pendingEditSwitch;
             setPendingEditSwitch(null);
-            setEditingCommentId(next.id);
-            setEditDraft(next.body);
-            setEditingBaselineBody(next.body);
+            setEdit(editOf(next));
             setEditError(null);
             return;
           }
-          setEditingCommentId(null);
-          setEditDraft('');
-          setEditingBaselineBody('');
+          setEdit(null);
           setEditError(null);
         }}
       />

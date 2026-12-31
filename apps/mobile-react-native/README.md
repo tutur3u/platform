@@ -68,6 +68,11 @@ app sends that token with the raw nonce to
 
 The Google logo in `assets` is the unmodified one from GoogleSignIn (Apache-2.0).
 
+## Language and light or dark
+
+`tuturuuu-rn-appearance.json` in the app's documents holds only the chosen
+language and light or dark, nothing about an account, and stays after sign-out.
+
 ## Adding a feature to the connected app
 
 `src/connected/shell/features.ts` lists every feature a signed-in person can
@@ -87,6 +92,11 @@ there.
   front, once a minute while it is there, and on pull to refresh. Text that is
   being typed is kept apart from what is loaded. `onlyOnReturn` and `fresh` keep a
   feature that loads a lot, such as notes, from loading every minute.
+- A page with text that is not saved calls `useHoldSignIn(hasUnsavedText)` from
+  `src/connected/shell/signInHold.ts`. An ended session then leaves the page
+  open. The shell says that the person has to sign in again, and that the text
+  will be lost. Until then only a page that opens loads by itself, and only
+  once. Every page still calls `api.sessionEnded()`, also with such text.
 - `useDraftPlace` from `src/connected/shell/DraftsContext.ts` keeps one unsaved
   draft of a feature in memory while the shell is gone, for the same account and
   workspace. Notes uses it.
@@ -124,6 +134,12 @@ there.
 - A subtask is a task of its own, linked to its parent. The app creates it on the
   parent's board under an ID of its own and links it in a second request. A link
   whose answer was lost is looked up before it is sent again.
+- My Tasks opens the boards of the workspace. A board is read 200 tasks at a
+  time and says when there are more. A board with more than 50 tasks, and a list
+  of more than 200 boards, load again only on opening, on return to the app and
+  on pull to refresh, not every minute. Tasks of other workspaces are not shown
+  on a personal board, and the board says so. A task moves to another list only if
+  it is still in the one the board shows.
 - After the form closes, nothing more is sent and the list is read again. My Tasks
   leaves out tasks due more than about a week ahead, and a team's tasks without
   an assignee. If the list lacks the task, the app says why, or that a task or a
@@ -142,8 +158,19 @@ platform origin.
   reading them again does not fetch from Google or Outlook. The screens say when
   the server last copied them, that some may be out of date because a calendar
   failed or its account needs attention, or that nobody knows.
+- While the calendar is open, the app asks the server for new copies
+  (`src/state/calendar-sync.ts`): at once, on pull to refresh, and at most every
+  five minutes. It does so only while `phoneSync` of `calendar/features` is on and
+  a connected calendar is shown. Nothing is sent to Google or Outlook. After a
+  problem or a lost answer only a pull asks again.
 - The server also sends the events of calendars the person switched off. The app
   leaves them out by the same rule as the website (`isCalendarOn`).
+- The person can switch these calendars. The switches are the website's own, on
+  the server, so they count for everyone in the workspace. A switch moves once
+  the server confirmed it. A change is sent once: after a lost answer the app
+  only reads the switches again, and the person decides whether to try again.
+- The server has no search. The search looks at the events in memory and says
+  which months those are.
 - Events are kept in memory by month, for one account and workspace. Only the
   months on screen, with a week on each side, are read.
 - An answer replaces the events of its months, also when it is empty. A failed

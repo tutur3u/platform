@@ -107,7 +107,6 @@
       "84d4f710e3a8df7a200c7a946492390ea4afa72a4c9a83d3c475f57e9e4e6906  apps/mail/src/lib/mail/mailbox-notification-access.ts",
       "7085940c17349d747897d8d27371c1264f46370f00a824d4c85c46f370765ba2  apps/mail/src/lib/mail/repository/shared.ts",
       "9fe406d550723d10a7325ad8ea91f470a447308ed1f6a9a6ab68363d5a31bbea  apps/mail/src/lib/mail/reviewer-access.ts",
-      "69bcb0ab1eb93e77774f2bb488c7d9124c43e1276a77ad66586f4097a57d87ed  apps/mail/src/lib/mail/route-utils.ts",
       "fcf4eeee38953ac3e43b7177aa6aca4e111bb6ee576c29154a209a1c4b611ee6  apps/rewise/src/app/api/ai/chat/google/route-auth.ts",
       "f9ffd2b966a4073399ce2f7e06e9d9d593dae0c6c2cee2577a752f008f9e99d9  apps/tasks/src/lib/app-session-user.ts",
       "a414caad64bed9437b0994267ccabf1bb9d5f9e1b50b9db673ab3ea1c5db3c43  apps/web/src/app/api/v1/infrastructure/ai/provider-credentials/access.ts",
@@ -216,7 +215,6 @@
     "files": [
       "05a3572ab5a5a9025819fabce0751da931c188b88cbed6fcd55c17a0cf61d79e  apps/calendar/src/lib/api-auth.ts",
       "c7f75eae1c6cc52b765aa73593d36cec9eac6c558dfa53b4224b9b54b210c2e0  apps/mail/src/lib/mail/repository.ts",
-      "e742e9ca8406b7f8d804fb6f17afae4279402ce2fcd5f5f7acf8d42c2daba372  apps/mail/src/lib/mail/repository/bootstrap.ts",
       "46115465b4b811db228b195966cd4db3e3862211ca1ccf1fcdfa0d69081e8c77  apps/web/src/legacy-api-routes/v1/users/me/session-auth.ts",
       "3cdad25799029b7c4654984a7c7b89737a5497d1b7b3bec4158a025bd1efe35a  apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/tutoring/sessions/session-create-helpers.ts",
       "c5a1bd74e5c0282a5b084e68eb004ac44ec6bd1f6375383400ddfad6815b1c5f  apps/web/src/lib/api-auth.ts",
@@ -369,16 +367,39 @@
     ]
   },
   {
+    "scope": "Mailbox access, the list of the caller's mailboxes and creating a shared mailbox.",
+    "reviewer": "independent reviewer (Mail mailbox list)",
+    "reviewed": "2026-12-31",
+    "review_by": "2027-01-27",
+    "files": [
+      "e7bf31f0326c551b6a87196a599b0e3c8ec26126c430092a433c28ab162eb539  apps/database/supabase/migrations/20261201042501_mail_admin_operations.sql",
+      "a100a7564224ff81eab69b89498e33a8cf1d4e9f2e97ab1caa21ec4936ed5ce3  apps/database/supabase/migrations/20261217033050_mail_shared_mailbox_rpcs.sql",
+      "3c3ede36fd094cb3b5eaab64de0039f086589cd77818c1f37b198dbca65e67d1  apps/mail/src/lib/mail/repository/bootstrap.ts",
+      "c43d2402a0c763608c92a66d41a97a5af9a777444b77fd233b2111e749c4804c  apps/mail/src/lib/mail/repository/existing-mailboxes.ts",
+      "d7d6469a2b9ad566b0183be9dd85c134ea118699c119638e32d9c0774de3cfa3  apps/mail/src/lib/mail/repository/mailbox-access.ts",
+      "2e477404423d757d0c4cbeb077f88cb013bbb2f13dfa647a351b22d760b7580a  apps/mail/src/lib/mail/repository/shared-mailboxes.ts",
+      "98d4a710a71ff414c2b3e354373b879f98c132a608b5ef2ef71db1fb0f73f817  apps/mail/src/lib/mail/route-utils.ts"
+    ]
+  },
+  {
     "scope": "Mail message listing, draft ownership, attachments and sending.",
     "reviewer": "independent reviewer (Mail messages route)",
     "reviewed": "2026-12-29",
     "review_by": "2027-01-22",
     "files": [
       "4e8cc97474268dee3f50f1ebb4482acf1bea98b45726ca66f356fcec1502788d  apps/mail/src/lib/mail/repository/attachments.ts",
-      "d08413ba4725316e9782a30179577c23ae1be2409981bb66bbec001e96488498  apps/mail/src/lib/mail/repository/drafts.ts",
       "eb28a77513e37f502a1a558ff1b8a61c71aa003b3bdee21cd0253013645dad27  apps/mail/src/lib/mail/repository/messages.ts",
-      "2fa6cd02c0f642020c77bb44f811ef2f054b69c552dd1cbf2ee62a4f50a7830b  apps/mail/src/lib/mail/repository/search.ts",
-      "1205370c22fcecbf0cefc0394b38b5c566c0b5eb53fd778d6e06feac0b76c5ae  apps/mail/src/lib/mail/repository/send.ts"
+      "2fa6cd02c0f642020c77bb44f811ef2f054b69c552dd1cbf2ee62a4f50a7830b  apps/mail/src/lib/mail/repository/search.ts"
+    ]
+  },
+  {
+    "scope": "Draft saving, recipient lists and sending.",
+    "reviewer": "independent reviewer (Mail draft edits)",
+    "reviewed": "2026-12-31",
+    "review_by": "2027-01-22",
+    "files": [
+      "49b0fafcac5ce50973afdf41ac328b2d776ab22485cb915b5752fb1d93870537  apps/mail/src/lib/mail/repository/drafts.ts",
+      "6250e4a83148dda733bb6be800901dfb6e8578a6990024ab3d2d03ae28a1ddd9  apps/mail/src/lib/mail/repository/send.ts"
     ]
   },
   {

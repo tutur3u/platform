@@ -559,6 +559,11 @@ export function LegacyEventModal() {
                 }
                 sourceOptions={sourceOptions}
                 selectedSource={selectedSourceOption}
+                defaultUnavailable={
+                  !isEditing &&
+                  !!sourceData?.defaultUnavailable &&
+                  selectedSourceOption?.id === sourceData.defaultSource.id
+                }
                 onSourceChange={(sourceId) => {
                   setSelectedSourceId(sourceId);
                   setEvent((previous) => ({

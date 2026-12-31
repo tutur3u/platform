@@ -43,7 +43,11 @@ export function driver(
   observe: (checkpoint: string, value: unknown) => void
 ) {
   const store = new MemoryMainFollowStore();
-  const lastCompleted = new Map<OracleApp, { id: string; rev: number }>();
+  const lastCompleted = new Map<
+    OracleApp,
+    { id: string; rev: number; dispatchStep: number }
+  >();
+  const inFlightStep = new Map<OracleApp, number>();
   let now = ORACLE_CONSTANTS.baseTime;
 
   const call = (op: MainFollowOperation, ts: number) =>
@@ -145,6 +149,7 @@ export function driver(
         };
         const first = val.claimed[0];
         if (val.decision === 'claimed' && first) {
+          inFlightStep.set(first.app, stepIdx);
           if (step.confirm) {
             call(
               {
@@ -198,6 +203,7 @@ export function driver(
       if (entry?.inFlight) {
         const rev = shaToRev(entry.inFlight.sha);
         const dispatchId = entry.inFlight.dispatchId;
+        const dispatchStep = inFlightStep.get(step.app)!;
         const res = call(
           {
             op: 'report',
@@ -211,9 +217,11 @@ export function driver(
         );
         const applied =
           res.ok && Boolean((res.value as { applied?: boolean }).applied);
-        if (applied) lastCompleted.set(step.app, { id: dispatchId, rev });
+        if (applied)
+          lastCompleted.set(step.app, { id: dispatchId, rev, dispatchStep });
         observe('complete', {
           step: stepIdx,
+          dispatchStep,
           app: step.app,
           rev,
           outcome: step.outcome,
@@ -225,6 +233,7 @@ export function driver(
       if (entry?.inFlight) {
         const rev = shaToRev(entry.inFlight.sha);
         const dispatchId = entry.inFlight.dispatchId;
+        const dispatchStep = inFlightStep.get(step.app)!;
         const res = call(
           {
             op: 'notifyEnvEvent',
@@ -237,9 +246,11 @@ export function driver(
         );
         const applied =
           res.ok && Boolean((res.value as { applied?: boolean }).applied);
-        if (applied) lastCompleted.set(step.app, { id: dispatchId, rev });
+        if (applied)
+          lastCompleted.set(step.app, { id: dispatchId, rev, dispatchStep });
         observe('complete', {
           step: stepIdx,
+          dispatchStep,
           app: step.app,
           rev,
           outcome: step.outcome,
@@ -264,6 +275,7 @@ export function driver(
           res.ok && Boolean((res.value as { applied?: boolean }).applied);
         observe('complete', {
           step: stepIdx,
+          dispatchStep: prev.dispatchStep,
           app: step.app,
           rev: prev.rev,
           outcome: step.outcome,

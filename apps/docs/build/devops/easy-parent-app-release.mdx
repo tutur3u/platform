@@ -1,13 +1,17 @@
 ---
 title: "EASY parent app release"
 description: "Create the signing keys, build, check and upload the EASY Learning Center parent app, and undo each step."
-updatedAt: "2026-12-30"
+updatedAt: "2026-12-31"
 audience: developers
 ---
 
 The [EASY Parent App Build](https://github.com/tutur3u/platform/blob/main/.github/workflows/easy-parent-app-build.yaml)
 workflow builds, signs and checks the Android or iPhone app
 `com.tuturuuu.partner.easylearningcenter`. Main pushes compile unsigned builds. Scheduled runs and **ship-now** can deliver an internal iPhone preview. The manual **ios**, **android** and **android-sample** choices keep a checked file for handoff.
+
+The [EASY Android Internal Delivery](https://github.com/tutur3u/platform/blob/main/.github/workflows/easy-android-internal.yaml)
+workflow sends the Android app to Google Play internal testing by itself. See
+[Automatic Android delivery](#automatic-android-delivery).
 
 EASY has its own signing keys in dedicated GitHub environments. The workflow never
 contacts the [mobile deployment vault](/build/devops/mobile-store-deployment), so
@@ -200,6 +204,38 @@ file is kept for one day. After that, start a new run with the next build number
 
 Continue only when the whole run is green. The check job's summary shows the ID,
 version, build number, servers and SHA-256.
+
+## Automatic Android delivery
+
+A push to `main` that changes the EASY app or `bun.lock` starts the workflow. It
+stops early when no input of the app changed since the last delivery. Otherwise it
+waits for the release checks of that commit, compiles, signs, checks and uploads
+the app with the real sign-in. Nobody approves a step. It never builds the sample
+app, and only internal testers get the result.
+
+- **Version code:** 100 plus the workflow's run number. A repeated run keeps its
+  number. Codes 5 to 99 are for uploads by hand; Google Play offers testers the
+  highest code, so an upload by hand no longer reaches them once this runs.
+- **Newer commit:** the last step stops without an upload when `main` holds a newer
+  EASY app. The run of that commit delivers it.
+- **Failed release checks:** nothing is delivered. The next change, or **Run
+  workflow** on `main`, delivers everything since the last delivery.
+- **Google access:** no key is stored. Google trusts the identity token of the
+  environment `easy-play-internal` in this one workflow on `main`. The account
+  `easy-beta-publisher` can only see EASY and release it to testing tracks.
+- **Signing key:** the job uses the environment `easy-store-beta`. A required
+  reviewer on that environment stops every delivery until someone approves it.
+
+The repository variable `EASY_ANDROID_DELIVERY` is the switch. Set it to `on` to
+deliver, or to anything else to stop. A run that already reached its last job reads
+the variable again when that job starts.
+
+```bash
+gh variable set EASY_ANDROID_DELIVERY --repo tutur3u/platform --body off
+```
+
+Google Play cannot bring back an older version code. To undo a bad version, revert
+the change on `main`; the revert is delivered as a new version.
 
 ## 4. Upload by hand
 

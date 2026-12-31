@@ -48,17 +48,20 @@ vi.mock('@marsidev/react-turnstile', () => ({
 
 vi.mock('@tuturuuu/ui/input-otp', () => ({
   InputOTP: ({
+    'aria-describedby': describedBy,
     disabled,
     maxLength,
     onChange,
     value,
   }: {
+    'aria-describedby'?: string;
     disabled?: boolean;
     maxLength?: number;
     onChange?: (value: string) => void;
     value?: string;
   }) => (
     <input
+      aria-describedby={describedBy}
       aria-label="otp-input"
       disabled={disabled}
       maxLength={maxLength}

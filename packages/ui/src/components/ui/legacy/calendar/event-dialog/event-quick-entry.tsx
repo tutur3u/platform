@@ -55,6 +55,8 @@ export interface EventQuickEntryProps {
   when: ReactNode;
   sourceOptions: CalendarSourceOption[];
   selectedSource?: CalendarSourceOption;
+  /** The person's default is gone, and `selectedSource` stands in for it. */
+  defaultUnavailable?: boolean;
   onSourceChange: (sourceId: string) => void;
   isSaving: boolean;
   isDeleting: boolean;
@@ -79,6 +81,7 @@ export function EventQuickEntry({
   when,
   sourceOptions,
   selectedSource,
+  defaultUnavailable,
   onSourceChange,
   isSaving,
   isDeleting,
@@ -188,6 +191,16 @@ export function EventQuickEntry({
                 }
               />
             </div>
+            {defaultUnavailable && selectedSource && (
+              <p
+                className="col-start-2 text-muted-foreground text-sm"
+                role="status"
+              >
+                {t('default_calendar_unavailable', {
+                  calendar: selectedSource.label,
+                })}
+              </p>
+            )}
 
             <EventFieldIcon>
               <MapPin />

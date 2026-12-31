@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react-native';
 import { AppState } from 'react-native';
+import { SignInHoldContext } from '../src/connected/shell/signInHold';
 import {
   RELOAD_EVERY_MS,
   type ReloadOptions,
@@ -124,4 +125,28 @@ test('waits while paused, and stops when the screen closes', async () => {
   await unmount();
   await wait(RELOAD_EVERY_MS * 3);
   expect(load).toHaveBeenCalledTimes(2);
+});
+
+test('after a refused session a screen loads once when it opens', async () => {
+  const { calls } = jest.mocked(AppState.addEventListener).mock;
+  const earlier = calls.length;
+  const load = jest.fn(async () => {});
+  await renderHook(() => useReload(load), {
+    wrapper: ({ children }) => (
+      <SignInHoldContext
+        value={{ refused: true, holdSignIn: () => () => undefined }}
+      >
+        {children}
+      </SignInHoldContext>
+    ),
+  });
+  expect(load).toHaveBeenCalledTimes(1);
+  await act(async () => void jest.advanceTimersByTime(RELOAD_EVERY_MS * 2));
+  await act(async () =>
+    calls.slice(earlier).forEach(([, listener]) => {
+      listener('background');
+      listener('active');
+    })
+  );
+  expect(load).toHaveBeenCalledTimes(1);
 });

@@ -231,18 +231,23 @@ test('an entry just after midnight counts at once, without an old streak', async
   expect(screen.queryByText('4 days')).toBeNull();
 });
 
-test("never shows a member's email address", async () => {
-  const server = twoHabits();
-  server.otherName = 'someone@example.test';
-  server.entry('water', '2026-06-10', 250, { user_id: OTHER });
-  await render(page(server));
-  await fireEvent.press(await screen.findByTestId('habit-open-water'));
-  await fireEvent.press(await screen.findByTestId('habit-detail-tabs-entries'));
-  expect(screen.getByText('Member')).toBeTruthy();
-  await fireEvent.press(screen.getByTestId('habit-detail-tabs-leaderboard'));
-  expect(screen.getByText('#1 Member')).toBeTruthy();
-  expect(screen.queryByText(/@/)).toBeNull();
-});
+test.each(['someone@example.test', 'someone\uFF20example.test'])(
+  "never shows a member's email address: %s",
+  async (email) => {
+    const server = twoHabits();
+    server.otherName = email;
+    server.entry('water', '2026-06-10', 250, { user_id: OTHER });
+    await render(page(server));
+    await fireEvent.press(await screen.findByTestId('habit-open-water'));
+    await fireEvent.press(
+      await screen.findByTestId('habit-detail-tabs-entries')
+    );
+    expect(screen.getByText('Unnamed person')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('habit-detail-tabs-leaderboard'));
+    expect(screen.getByText('#1 Unnamed person')).toBeTruthy();
+    expect(screen.queryByText(/@/)).toBeNull();
+  }
+);
 
 test('creates a habit from a template', async () => {
   const server = new HabitsServer();

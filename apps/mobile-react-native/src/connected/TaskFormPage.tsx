@@ -13,6 +13,7 @@ import type {
 } from '../state/task-form-controller';
 import { Dialog, type ScreenStatus, Text, useTheme } from '../ui';
 import { DueDateSheet } from './DueDateSheet';
+import { useHoldSignIn } from './shell/signInHold';
 import { taskProblem, taskReason } from './taskMessages';
 
 export interface TaskFormPageProps {
@@ -40,6 +41,7 @@ function statusOf(state: TaskFormState): ScreenStatus {
 export function TaskFormPage({ form, locale, onClose }: TaskFormPageProps) {
   const m = getMessages(locale);
   const state = useSyncExternalStore(form.subscribe, form.getSnapshot);
+  useHoldSignIn(state.dirty);
   const [choosingDay, setChoosingDay] = useState(false);
   const { draft, lists, failure, loadFailure, mode } = state;
   const banner = failure

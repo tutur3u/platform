@@ -1,10 +1,14 @@
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
-import { ThemeProvider } from '../../ui';
+import { PictureHosts, ThemeProvider } from '../../ui';
 import { ProfileScreen, type UserProfileData } from './ProfileScreen';
 
 const wrap = (ui: React.ReactElement) =>
-  render(<ThemeProvider mode="light">{ui}</ThemeProvider>);
+  render(
+    <PictureHosts value={['example.test']}>
+      <ThemeProvider mode="light">{ui}</ThemeProvider>
+    </PictureHosts>
+  );
 
 const PROFILE: UserProfileData = {
   id: 'u-1',
@@ -112,16 +116,21 @@ describe('ProfileScreen', () => {
     );
 
     await rerender(
-      <ThemeProvider mode="light">
-        <ProfileScreen
-          status="ready"
-          profile={{ ...PROFILE, avatarUrl: 'https://example.test/avatar.png' }}
-          onSaveProfile={jest.fn()}
-          onPickAvatar={jest.fn()}
-          onRemoveAvatar={jest.fn()}
-          onBack={onBack}
-        />
-      </ThemeProvider>
+      <PictureHosts value={['example.test']}>
+        <ThemeProvider mode="light">
+          <ProfileScreen
+            status="ready"
+            profile={{
+              ...PROFILE,
+              avatarUrl: 'https://example.test/avatar.png',
+            }}
+            onSaveProfile={jest.fn()}
+            onPickAvatar={jest.fn()}
+            onRemoveAvatar={jest.fn()}
+            onBack={onBack}
+          />
+        </ThemeProvider>
+      </PictureHosts>
     );
 
     expect(getByTestId('profile-display-name').props.value).toBe('Linh');
@@ -134,20 +143,22 @@ describe('ProfileScreen', () => {
 
     // Subsequent refresh for same profile id must not overwrite typed input
     await rerender(
-      <ThemeProvider mode="light">
-        <ProfileScreen
-          status="ready"
-          profile={{
-            ...PROFILE,
-            displayName: 'Refreshed Name',
-            avatarUrl: 'https://example.test/avatar.png',
-          }}
-          onSaveProfile={jest.fn()}
-          onPickAvatar={jest.fn()}
-          onRemoveAvatar={jest.fn()}
-          onBack={onBack}
-        />
-      </ThemeProvider>
+      <PictureHosts value={['example.test']}>
+        <ThemeProvider mode="light">
+          <ProfileScreen
+            status="ready"
+            profile={{
+              ...PROFILE,
+              displayName: 'Refreshed Name',
+              avatarUrl: 'https://example.test/avatar.png',
+            }}
+            onSaveProfile={jest.fn()}
+            onPickAvatar={jest.fn()}
+            onRemoveAvatar={jest.fn()}
+            onBack={onBack}
+          />
+        </ThemeProvider>
+      </PictureHosts>
     );
 
     expect(getByTestId('profile-display-name').props.value).toBe('Typed Name');

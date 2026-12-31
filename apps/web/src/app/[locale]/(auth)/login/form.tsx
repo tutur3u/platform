@@ -963,13 +963,11 @@ export default function LoginForm({
           message: result.error,
         });
         otpForm.setValue('otp', '');
-        toast.error(t('login.failed_to_verify'), {
-          description: formatDiagnosticDescription(
-            result.error,
-            result.diagnosticCode
-          ),
-        });
         setLoading(false);
+        toast.inlineError(
+          t('login.failed_to_verify'),
+          formatDiagnosticDescription(result.error, result.diagnosticCode)
+        );
         return;
       }
 
@@ -980,10 +978,11 @@ export default function LoginForm({
         message: t('login.invalid_verification_code'),
       });
       otpForm.setValue('otp', '');
-      toast.error(t('login.failed_to_verify'), {
-        description: t('login.invalid_verification_code'),
-      });
       setLoading(false);
+      toast.inlineError(
+        t('login.failed_to_verify'),
+        t('login.invalid_verification_code')
+      );
     }
   };
 
@@ -1113,9 +1112,10 @@ export default function LoginForm({
 
       setLoading(false);
 
-      toast.error(t('login.failed'), {
-        description: t('login.invalid_verification_code'),
-      });
+      toast.inlineError(
+        t('login.failed'),
+        t('login.invalid_verification_code')
+      );
     }
   };
 

@@ -38,6 +38,7 @@ import type {
   HabitTargetPeriod,
   HabitTrackingMode,
 } from './types';
+import { useReportUnsaved } from './useReportUnsaved';
 
 export interface HabitFormScreenProps {
   status: ScreenStatus;
@@ -60,6 +61,8 @@ export interface HabitFormScreenProps {
   onPickStartDate?: (current: string | null) => Promise<string | null> | void;
   onBack?: () => void;
   onRetry?: () => void;
+  /** Told whether something typed is not saved yet. */
+  onUnsavedChange?: (unsaved: boolean) => void;
   errorDescription?: string;
 }
 
@@ -79,6 +82,7 @@ export function HabitFormScreen({
   onPickStartDate,
   onBack,
   onRetry,
+  onUnsavedChange,
   errorDescription,
 }: HabitFormScreenProps) {
   const theme = useTheme();
@@ -105,6 +109,7 @@ export function HabitFormScreen({
     identity,
     isEqual: habitFormDraftEquals,
   });
+  useReportUnsaved(draft.isDirty, onUnsavedChange);
   const { reset: resetDraft, setValues: setDraftValues } = draft;
   const latestRef = useRef(draft.values);
   latestRef.current = draft.values;

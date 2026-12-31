@@ -197,3 +197,90 @@ describe('time tracking sessions route task workspace binding', () => {
     expect(taskQuery.eq).toHaveBeenCalledWith('id', OTHER_WORKSPACE_TASK_ID);
   });
 });
+
+describe('time tracking sessions route cross-user authorization', () => {
+  const read = async (query: string) => {
+    const { GET } =
+      await import('@/legacy-api-routes/v1/workspaces/[wsId]/time-tracking/sessions/route');
+    return GET(
+      new NextRequest(
+        `http://localhost/api/v1/workspaces/ws-1/time-tracking/sessions?${query}`
+      ),
+      { params: Promise.resolve({ wsId: 'ws-1' }) }
+    );
+  };
+  const types = ['running', 'paused', 'recent', 'stats'];
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.resetAllMocks();
+    mocks.normalizeWorkspaceId.mockResolvedValue('ws-1');
+    mocks.verifyWorkspaceMembershipType.mockResolvedValue({ ok: true });
+  });
+
+  it('reads own sessions without a management permission', async () => {
+    const sessionQuery = createQuery({ data: null, error: null });
+    mocks.createAdminClient.mockResolvedValue(
+      createAdminClient({ time_tracking_sessions: [sessionQuery] })
+    );
+
+    const response = await read('type=running&userId=user-1');
+
+    expect(response.status).toBe(200);
+    expect(mocks.getPermissions).not.toHaveBeenCalled();
+    expect(sessionQuery.eq).toHaveBeenCalledWith('user_id', 'user-1');
+  });
+
+  it.each(types)('refuses a plain member (%s)', async (type) => {
+    mocks.getPermissions.mockResolvedValue({ withoutPermission: () => true });
+
+    const response = await read(`type=${type}&userId=user-2`);
+
+    expect(response.status).toBe(403);
+    expect(mocks.createAdminClient).not.toHaveBeenCalled();
+  });
+
+  it('does not count a permission in another workspace', async () => {
+    mocks.getPermissions.mockImplementation(async ({ wsId }) => ({
+      withoutPermission: () => wsId !== 'ws-2',
+    }));
+
+    const response = await read('type=running&userId=user-2');
+
+    expect(response.status).toBe(403);
+    expect(mocks.getPermissions).toHaveBeenCalledExactlyOnceWith({
+      user: { id: 'user-1' },
+      wsId: 'ws-1',
+    });
+    expect(mocks.createAdminClient).not.toHaveBeenCalled();
+  });
+
+  it('lets an authorized manager read another member', async () => {
+    const withoutPermission = vi.fn(() => false);
+    mocks.getPermissions.mockResolvedValue({ withoutPermission });
+    const sessionQuery = createQuery({ data: null, error: null });
+    mocks.createAdminClient.mockResolvedValue(
+      createAdminClient({ time_tracking_sessions: [sessionQuery] })
+    );
+
+    const response = await read('type=running&userId=user-2');
+
+    expect(response.status).toBe(200);
+    expect(withoutPermission).toHaveBeenCalledWith(
+      'manage_time_tracking_requests'
+    );
+    expect(sessionQuery.eq).toHaveBeenCalledWith('user_id', 'user-2');
+  });
+
+  it('answers 404 for a person outside the workspace', async () => {
+    mocks.getPermissions.mockResolvedValue({ withoutPermission: () => false });
+    mocks.verifyWorkspaceMembershipType
+      .mockResolvedValueOnce({ ok: true })
+      .mockResolvedValueOnce({ ok: false });
+
+    const response = await read('type=running&userId=user-2');
+
+    expect(response.status).toBe(404);
+    expect(mocks.createAdminClient).not.toHaveBeenCalled();
+  });
+});

@@ -16,6 +16,7 @@ import type {
 } from '../../state/habit-form-controller';
 import { Dialog, Screen, Text, useTheme } from '../../ui';
 import { screenStatus } from '../requestMessages';
+import { useHoldSignIn } from '../shell/signInHold';
 import { useDayPicker } from '../useDayPicker';
 import {
   habitTemplates,
@@ -56,6 +57,8 @@ export function HabitFormPage({
   const [template, setTemplate] = useState<HabitTemplateDefinition | null>(
     null
   );
+  const [unsaved, setUnsaved] = useState(false);
+  useHoldSignIn(unsaved);
   const [replacing, setReplacing] = useState(false);
   const [today] = useState(() => habitToday(clock()));
   const { pickDay, sheet } = useDayPicker({
@@ -120,6 +123,7 @@ export function HabitFormPage({
           form.habitId || form.unconfirmed ? onClose() : setTemplate(null)
         }
         onRetry={values ? undefined : reload}
+        onUnsavedChange={setUnsaved}
       />
       {sheet}
       <Dialog

@@ -1,3 +1,4 @@
+import { retryAfterSeconds } from '../auth/auth-result';
 import type { SecurityChallenge } from '../auth/security-check';
 import {
   asNonEmptyTrimmedString,
@@ -38,7 +39,9 @@ export class RequestError extends Error {
   constructor(
     readonly failure: RequestFailure,
     /** The server's own words, to tell its answers apart. Never shown. */
-    readonly reason: string | null = null
+    readonly reason: string | null = null,
+    /** Seconds until the server takes it, when it said so. */
+    readonly retryAfter: number | null = null
   ) {
     super(`RequestError(${failure})`);
     this.name = 'RequestError';
@@ -185,13 +188,15 @@ function throwFailure(
   answer: RawResponse,
   serverFault: RequestFailure = 'unavailable'
 ): void {
-  const { status, body } = answer;
+  const { status, headers, body } = answer;
   if (status >= 200 && status < 300) return;
+  const { error, retryAfter }: JsonRecord = parse(body) ?? {};
   throw new RequestError(
     isChallenged(answer)
       ? 'securityCheck'
       : (failureOf(status, body) ?? serverFault),
-    asNonEmptyTrimmedString(parse(body)?.error)
+    asNonEmptyTrimmedString(error),
+    retryAfterSeconds(retryAfter ?? headers.get('retry-after')) ?? null
   );
 }
 

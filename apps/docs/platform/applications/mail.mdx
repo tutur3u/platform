@@ -642,7 +642,10 @@ Regression coverage lives in `repository/raw-source.test.ts`, the source route's
 Close saves the latest draft before dismissing the composer; offline or failed saves
 keep the editor open. Untouched empty composers close without creating a draft.
 Drafts exposes Continue editing and deletion, and reopening keeps the original draft
-identity, recipients, reply headers and attachments. Forwarding a managed mailbox
+identity, recipients, reply headers and attachments. A draft `PATCH` changes only the
+fields it names, and `to`, `cc` and `bcc` each replace their own list; a send treats an
+omitted `cc` or `bcc` as empty. Coverage is in `repository/drafts-update.test.ts`.
+Forwarding a managed mailbox
 message copies its original attachments by default. The source message and draft
 must be in the same mailbox and the caller must be able to read the message and
 send from the mailbox. The editor opens after the attachment copy succeeds. Reply
@@ -1420,6 +1423,20 @@ Bootstrap is read-only in the common case. It reads the personal mailbox,
 memberships and display name in one parallel stage, and writes only to repair a
 stale identity, a missing owner membership, or missing or renamed system labels.
 `bootstrap-personal.test.ts` and `use-mail-bootstrap.test.ts` cover these rules.
+
+### Reading without changing anything
+
+A client that only looks must not set up a mailbox. `GET
+/api/v1/workspaces/:wsId/mail/mailboxes` lists the managed mailboxes that the
+caller can open and never creates or repairs one. It leaves out mailboxes that
+are not active, and distribution groups while the caller has no active personal
+mailbox on the same domain. Opening a mailbox applies the same rule. Connected
+Gmail and Outlook accounts are not part of the list.
+
+`GET` and `HEAD` requests for a mailbox do not write its system labels. Bootstrap
+restores missing or renamed ones, and so does every request that changes
+something. `existing-mailboxes.test.ts` and `bootstrap-access.test.ts` cover
+these rules.
 
 ## Distribution groups
 

@@ -66,4 +66,31 @@ describe('sendMailMessage replay', () => {
     expect(result).toBe(previous);
     expect(mocks.createMailDraft).toHaveBeenCalledOnce();
   });
+
+  it('sends a draft to nobody but the recipients the request names', async () => {
+    mocks.requireMailboxAccess.mockResolvedValue({ mailbox: {} });
+    mocks.getMailMessage.mockResolvedValue(null);
+    mocks.updateMailDraft.mockResolvedValue({ id: 'message', status: 'sent' });
+    const { sendMailMessage } = await import('./send');
+
+    await sendMailMessage({
+      ctx: {} as MailRouteContext,
+      mailboxId: 'mailbox',
+      payload: {
+        draftId: 'message',
+        subject: 'Hello',
+        to: ['person@example.com'],
+      },
+    });
+
+    expect(mocks.updateMailDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          bcc: [],
+          cc: [],
+          to: ['person@example.com'],
+        }),
+      })
+    );
+  });
 });

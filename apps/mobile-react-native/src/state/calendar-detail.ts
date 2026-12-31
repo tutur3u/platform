@@ -9,8 +9,7 @@ export class CalendarDetail<T> {
   constructor(
     private readonly options: {
       read: () => Promise<T>;
-      /** Null when it could not be read. */
-      changed: (value: T | null) => void;
+      changed: (value: T) => void;
       failed: (failure: CalendarFailure) => void;
       now: () => number;
     }
@@ -29,8 +28,13 @@ export class CalendarDetail<T> {
       if (failure === 'stopped' || run !== this.run) return;
       // The next view asks again.
       this.askedAt = null;
-      changed(null);
       failed(failure);
     }
+  }
+
+  /** Puts a newer value in place. An answer still on its way is older. */
+  set(value: T): void {
+    this.run++;
+    this.options.changed(value);
   }
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   generateMailAiDraftSchema,
+  mailDraftPatchPayloadSchema,
   mailDraftPayloadSchema,
   sendMailPayloadSchema,
   suggestMailLabelsSchema,
@@ -11,6 +12,13 @@ describe('mail composition schemas', () => {
     expect(
       mailDraftPayloadSchema.parse({ bodyText: '', subject: '' }).to
     ).toEqual([]);
+  });
+
+  it('keeps the subject and recipients a draft edit leaves out', () => {
+    expect(mailDraftPatchPayloadSchema.parse({ bodyText: 'Hi' })).toEqual({
+      bodyText: 'Hi',
+    });
+    expect(mailDraftPatchPayloadSchema.parse({ to: [] })).toEqual({ to: [] });
   });
 
   it('accepts a stable client message ID for offline draft replay', () => {

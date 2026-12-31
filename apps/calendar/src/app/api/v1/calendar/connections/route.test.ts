@@ -67,11 +67,14 @@ function createPatchSupabase(
   update.select.mockReturnValue(update);
 
   let call = 0;
-  const supabase = {
+  createAdminClientMock.mockResolvedValue({
     from: vi.fn(() => {
       call += 1;
       return withLookup && call === 1 ? lookup : update;
     }),
+  });
+  // The session client has no `from`: only the server reads connections.
+  const supabase = {
     rpc: vi.fn().mockResolvedValue({ data: true, error: null }),
   };
   return { lookup, supabase, update };
@@ -183,7 +186,6 @@ describe('calendar connections route', () => {
     connectionInsert.mockReturnValue(connectionInsertQuery);
 
     const supabase = {
-      from: vi.fn(() => ({ select: vi.fn(() => duplicateQuery) })),
       rpc: vi.fn().mockResolvedValue({ data: true, error: null }),
     };
     resolveSessionAuthContextMock.mockResolvedValue({
@@ -203,7 +205,10 @@ describe('calendar connections route', () => {
     workspaceCalendarQuery.select.mockReturnValue(workspaceCalendarQuery);
     workspaceCalendarInsert.mockReturnValue(workspaceCalendarQuery);
     createAdminClientMock.mockResolvedValue({
-      from: vi.fn(() => ({ insert: connectionInsert })),
+      from: vi.fn(() => ({
+        insert: connectionInsert,
+        select: vi.fn(() => duplicateQuery),
+      })),
       schema: vi.fn(() => ({
         from: vi.fn(() => ({ insert: workspaceCalendarInsert })),
       })),
