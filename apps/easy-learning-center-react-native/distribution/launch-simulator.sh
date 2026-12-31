@@ -1,11 +1,50 @@
 # shellcheck shell=bash
 # Sourced only after the archive, test target and simulator bundle agree.
+# End a command and everything it started after a number of seconds (exit 142).
+# The job's own limit would also end the steps that keep the log.
+limited() {
+  perl -e '
+    my $seconds = shift;
+    my $child = fork;
+    exit 71 unless defined $child;
+    if (!$child) { setpgrp; exec @ARGV; exit 127 }
+    $SIG{ALRM} = sub { kill "TERM", -$child; sleep 5; kill "KILL", -$child; exit 142 };
+    alarm $seconds;
+    waitpid $child, 0;
+    exit($? & 127 ? 128 + ($? & 127) : $? >> 8);
+  ' "$@"
+}
+
+# timed_phase <name> <seconds allowed> <command>
 timed_phase() {
-  local phase="$1" start=$SECONDS status=0
-  shift
-  "$@" || status=$?
+  local phase="$1" limit="$2" start=$SECONDS status=0
+  shift 2
+  limited "$limit" "$@" || status=$?
   echo "EASY launch $phase: $((SECONDS - start))s (exit $status)"
   return "$status"
+}
+
+run_launch_test() {
+  local device="$1" spec="$2" log="$3"
+  local -a status
+  timed_phase test 660 xcodebuild test-without-building -xctestrun "$spec" \
+    -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
+    -collect-test-diagnostics never -test-timeouts-enabled YES \
+    -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 240 \
+    -only-testing:EASYLaunchTests/EASYLaunchTests/testReleaseLaunch 2>&1 | tee "$log" || {
+    status=("${PIPESTATUS[@]}")
+    [[ "${status[1]}" == 0 ]] || return 1
+    return "${status[0]}"
+  }
+}
+
+# Xcode stopped answering. A result, an error or a crash in the log is no hang.
+silent_hang() {
+  awk '
+    /^objc\[[0-9]+\]: / { next }
+    /Test [Cc]ase .* (passed|failed)|[Ee]rror:|[Ff]atal |[Cc]rash([^a-z]|ed|$)|[Ss]ignal [0-9]+|[Ee]xited unexpectedly|[Aa]ssertion failed|EXC_[A-Z]+|SIG[A-Z]+|[Tt]erminated due to|[Kk]illed by/ { other++ }
+    END { exit other > 0 }
+  ' "$1"
 }
 
 initial_launch_timeout() {
@@ -20,33 +59,38 @@ initial_launch_timeout() {
 }
 
 check_release_launch() {
-  local device="$1" sim="$2" bundle_id="$3" spec="$4" attempt log
-  local -a status
+  local device="$1" sim="$2" bundle_id="$3" spec="$4" attempt log status
   for attempt in 1 2; do
     log="launch-$attempt.log"
     if [[ "$attempt" == 2 ]]; then
-      timed_phase shutdown xcrun simctl shutdown "$device"
+      timed_phase shutdown 120 xcrun simctl shutdown "$device"
     fi
-    timed_phase boot xcrun simctl bootstatus "$device" -b
-    timed_phase install xcrun simctl install "$device" "$sim"
-    timed_phase start xcrun simctl launch "$device" "$bundle_id"
+    timed_phase boot 300 xcrun simctl bootstatus "$device" -b
+    timed_phase install 420 xcrun simctl install "$device" "$sim"
+    timed_phase start 300 xcrun simctl launch "$device" "$bundle_id"
     # A failed warm launch or an app that already exited must stop the job.
     sleep 3
-    xcrun simctl terminate "$device" "$bundle_id"
+    timed_phase stop 60 xcrun simctl terminate "$device" "$bundle_id"
     # Keep XCTest's first launch independent of any state written during warmup.
-    xcrun simctl uninstall "$device" "$bundle_id"
+    timed_phase remove 60 xcrun simctl uninstall "$device" "$bundle_id"
 
-    if xcodebuild test-without-building -xctestrun "$spec" \
-      -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
-      -collect-test-diagnostics never -test-timeouts-enabled YES \
-      -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 240 \
-      -only-testing:EASYLaunchTests/EASYLaunchTests/testReleaseLaunch 2>&1 | tee "$log"; then
+    status=0
+    run_launch_test "$device" "$spec" "$log" || status=$?
+    if [[ "$status" == 0 ]]; then
       grep -Eq 'Test [Cc]ase .*testReleaseLaunch.* passed' "$log" || fail "missing release launch result"
       return 0
-    else
-      status=("${PIPESTATUS[@]}")
     fi
-    if [[ "$attempt" != 1 || "${status[0]}" != 65 || "${status[1]}" != 0 ]] ||
+    if [[ "$status" == 142 ]]; then
+      # The app has no account in this check, so a picture shows no personal data.
+      timed_phase picture 30 xcrun simctl io "$device" screenshot \
+        "${RUNNER_TEMP:-.}/easy-launch-hang-$attempt.png" || true
+      if [[ "$attempt" == 1 ]] && silent_hang "$log"; then
+        echo "Xcode test stopped answering. Restarting the simulator once."
+        continue
+      fi
+      fail "release launch hung on attempt $attempt"
+    fi
+    if [[ "$attempt" != 1 || "$status" != 65 ]] ||
       ! initial_launch_timeout "$log"; then
       fail "release launch failed on attempt $attempt"
     fi

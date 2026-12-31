@@ -7,6 +7,14 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 cd "$scratch"
 
+# The real limit first: it passes a result on and ends what a command started.
+result=0; limited 20 bash -c 'exit 3' || result=$?; [[ $result == 3 ]]
+begin=$SECONDS; result=0
+limited 1 bash -c 'sleep 60 & sleep 60' | cat || result=$?
+[[ $result == 142 && $((SECONDS - begin)) -lt 30 ]]
+echo "passed limit"
+
+limited() { shift; "$@"; }
 sleep() { :; }
 xcrun() {
   echo "$2" >> commands
@@ -15,12 +23,16 @@ xcrun() {
 
 xcodebuild() {
   echo test >> commands
-  if [[ "$scenario" == pass || ("$scenario" == retry && $attempt == 2) ]]; then
+  if [[ "$scenario" == pass || ("$scenario" == retry && $attempt == 2) || ("$scenario" == hang && $attempt == 2) ]]; then
     echo "Test Case '-[EASYLaunchTests.EASYLaunchTests testReleaseLaunch]' passed (22 seconds)."
     return 0
   fi
   if [[ "$scenario" == empty ]]; then return 0; fi
   echo "objc[1]: This may cause spurious casting failures and mysterious crashes."
+  case "$scenario" in
+    hang|hang-twice) return 142 ;;
+    hang-crash) echo 'App crashed with SIGABRT'; return 142 ;;
+  esac
   local line=8
   if [[ "$scenario" == relaunch ]]; then line=54; fi
   echo "EASYLaunchTests.swift:$line: error: -[EASYLaunchTests.EASYLaunchTests testReleaseLaunch] : Failed to launch <XCUIApplicationImpl: 0x1 app at /tmp/EASYLearningCenter.app> via Xcode: Timed out while launching application via Xcode."
@@ -38,7 +50,7 @@ xcodebuild() {
 }
 
 warm='bootstatus install launch terminate uninstall'
-for scenario in pass retry twice crash killed bus assertion relaunch other empty incomplete warm-crash; do
+for scenario in pass retry twice crash killed bus assertion relaunch other empty incomplete warm-crash hang hang-twice hang-crash; do
   mkdir "$scenario"
   (
     cd "$scenario"
@@ -53,6 +65,9 @@ for scenario in pass retry twice crash killed bus assertion relaunch other empty
         expected="$warm test shutdown $warm test"
         if [[ "$scenario" == retry ]]; then [[ $result == 0 ]]; else [[ $result != 0 ]]; fi
         ;;
+      hang) expected="$warm test io shutdown $warm test"; [[ $result == 0 ]] ;;
+      hang-twice) expected="$warm test io shutdown $warm test io"; [[ $result != 0 ]] ;;
+      hang-crash) expected="$warm test io"; [[ $result != 0 ]] ;;
       warm-crash) expected='bootstatus install launch terminate'; [[ $result != 0 ]] ;;
       *) [[ $result != 0 ]] ;;
     esac
