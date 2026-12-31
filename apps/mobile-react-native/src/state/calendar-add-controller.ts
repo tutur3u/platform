@@ -289,13 +289,15 @@ export class CalendarAddController extends Store<CalendarAddState> {
   }
 
   private async send(sent: SentAdd, again: boolean): Promise<void> {
+    if (this.signal.aborted) return;
     this.patchForm({ saving: true, problem: null });
     try {
-      await this.kept.write(sent);
+      await this.kept.write(sent, this.signal);
     } catch {
       this.patchForm({ saving: false, problem: 'notKept' });
       return;
     }
+    if (this.signal.aborted) return;
     this.patchForm({ replacing: false });
     let answer: AddAnswer;
     try {

@@ -207,20 +207,23 @@ describe('signed in', () => {
     const keptAdds = new KeptAdds(entry);
     const auth = signedIn();
     const userId = auth.currentUser?.id ?? '';
-    await keptAdds.for(userId, 'mine').write({
-      body: JSON.stringify({
-        requestId: 'id-1',
-        connectionId: 'c-1',
-        title: 'Review',
-        description: '',
-        location: '',
-        start_at: '2027-01-04T02:00:00.000Z',
-        end_at: '2027-01-04T03:00:00.000Z',
-      }),
-      calendar: { connectionId: 'c-1', name: 'Work', accountEmail: email },
-      timeZone: 'UTC',
-      sentAt: Date.now(),
-    });
+    await keptAdds.for(userId, 'mine').write(
+      {
+        body: JSON.stringify({
+          requestId: 'id-1',
+          connectionId: 'c-1',
+          title: 'Review',
+          description: '',
+          location: '',
+          start_at: '2027-01-04T02:00:00.000Z',
+          end_at: '2027-01-04T03:00:00.000Z',
+        }),
+        calendar: { connectionId: 'c-1', name: 'Work', accountEmail: email },
+        timeZone: 'UTC',
+        sentAt: Date.now(),
+      },
+      new AbortController().signal
+    );
     await renderApp({ auth, keptAdds });
     await screen.findByText('Task t-mine');
     await press('openAccount');
