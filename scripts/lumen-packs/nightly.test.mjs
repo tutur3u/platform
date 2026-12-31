@@ -72,6 +72,41 @@ test('withdraw Nightly offers without changing Stable', async () => {
   assert.equal((await ask('latest.json', { method: 'PUT' })).status, 405);
 });
 
+test('one withdrawn zip is missing, and nothing beside it', async () => {
+  const version = '1.1.26123102';
+  const next = '1.1.26123103';
+  const { binding } = bucket({
+    ...files,
+    [`fixed/${version}/${ZIP}`]: 'withdrawn',
+    [`fixed/${version}/${IMAGE}`]: 'its-image',
+    [`fixed/${next}/${ZIP}`]: 'next-zip',
+  });
+  const ask = (path, init) =>
+    worker.fetch(new Request(new URL(path, base), init), { NIGHTLY: binding });
+  for (const init of [
+    {},
+    { method: 'HEAD' },
+    { headers: { Range: 'bytes=0-2' } },
+    { headers: { 'If-None-Match': '"test"' } },
+  ]) {
+    const response = await ask(`${version}/${ZIP}`, init);
+    assert.equal(response.status, 404);
+    assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    assert.equal(await response.text(), '');
+  }
+  for (const [path, body] of [
+    [`${version}/${IMAGE}`, 'its-image'],
+    [`${next}/${ZIP}`, 'next-zip'],
+    [`1.2.3/${ZIP}`, 'nightly-zip'],
+    ['latest.json', files['current/latest.json']],
+    ['latest/releases.json', files['current/releases.json']],
+  ]) {
+    const response = await ask(path);
+    assert.equal(response.status, 200, path);
+    assert.equal(await response.text(), body);
+  }
+});
+
 test('reject adjacent paths, retired links and other channels', async () => {
   for (const path of [
     '/desktop/nightly-more/latest.json',
