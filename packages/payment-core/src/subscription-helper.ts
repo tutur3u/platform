@@ -247,6 +247,12 @@ export async function createFreeSubscription(
 
     return { status: 'created', subscription };
   } catch (error) {
+    // A refusal can mean that a simultaneous request created it first.
+    const current = await hasActiveSubscription(polar, supabase, wsId);
+    if (current.subscription) {
+      return { status: 'already_active', subscription: current.subscription };
+    }
+
     const errorMessage = error instanceof Error ? error.message : String(error);
     console.error('Failed to create free subscription', {
       error: sanitizeLogValue(errorMessage),

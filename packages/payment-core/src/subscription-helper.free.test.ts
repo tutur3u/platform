@@ -164,3 +164,41 @@ describe('createFreeSubscription free-product guard', () => {
     });
   });
 });
+
+describe('createFreeSubscription when Polar refuses the create call', () => {
+  const product = {
+    data: { id: 'prod-free', price_per_seat: null, pricing_model: 'free' },
+    error: null,
+  };
+
+  function setup(after: unknown[]) {
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce({ result: { items: [] } })
+      .mockResolvedValue({ result: { items: after } });
+    const create = vi.fn(async () => {
+      throw new Error('already active');
+    });
+    return { create, polar: { subscriptions: { create, list } } as never };
+  }
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it('returns the one a simultaneous request created', async () => {
+    const existing = { id: 'sub-existing', status: 'active' };
+    const { create, polar } = setup([existing]);
+
+    await expect(
+      createFreeSubscription(polar, makeSupabase(product), 'ws1')
+    ).resolves.toEqual({ status: 'already_active', subscription: existing });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports the refusal when none is active', async () => {
+    const { polar } = setup([{ id: 'sub-ended', status: 'canceled' }]);
+
+    await expect(
+      createFreeSubscription(polar, makeSupabase(product), 'ws1')
+    ).resolves.toEqual({ status: 'error', message: 'already active' });
+  });
+});
