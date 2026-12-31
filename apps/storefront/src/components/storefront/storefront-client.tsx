@@ -2,7 +2,6 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from '@tuturuuu/icons';
-import { InternalApiError } from '@tuturuuu/internal-api';
 import {
   createInventoryCheckoutSession,
   getInventoryPublicOrder,
@@ -23,6 +22,7 @@ import { useQueryState } from 'nuqs';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Link, useRouter } from '@/i18n/navigation';
 import { CashCheckoutFields } from './cash-checkout-fields';
+import { checkoutErrorMessage } from './checkout-error-message';
 import {
   openHostedPolarCheckout,
   openSquarePosCheckout,
@@ -271,18 +271,7 @@ export function StorefrontClient({
     },
     onError: (error) => {
       setIsRedirecting(false);
-      if (
-        error instanceof InternalApiError &&
-        error.code === 'checkout_item_unavailable'
-      ) {
-        toast.error(t('checkoutItemUnavailable'));
-        return;
-      }
-      toast.error(
-        error instanceof Error && error.message
-          ? error.message
-          : t('checkoutError')
-      );
+      toast.error(checkoutErrorMessage(error, t));
     },
     onSuccess: async ({ checkoutMode, checkoutUrl, nextUrl, squarePos }) => {
       const targetUrl = nextUrl ?? checkoutUrl;
