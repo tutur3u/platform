@@ -22,8 +22,11 @@ Lumen for Windows is being replaced by Tuturuuu. No release offers
 an earlier version is put back, these two stay out as well.
 
 **Don't publish the Worker `tuturuuu-lumen-downloads` from `main`.** The live version
-answers 410 for these two files and serves `upgrade.json`. `main` has neither, so a normal
-publish would take both back.
+answers 410 for these two files and knows the address `upgrade.json`. The Worker's code on
+`main` does neither, so a normal publish would undo both.
+
+**Don't run `publish.mjs` either** while `RELEASE_FILES` and `pointerFiles` in
+`scripts/lumen-release/release-files.mjs` name these two files. It would upload them again.
 
 ## The old addresses stay at 0.7.3
 
@@ -164,8 +167,9 @@ check. They take all files of one attempt from one place and check them alike. C
 | --- | --- |
 | `Lumen-macos-arm64.dmg` | first installation on a Mac |
 | `Lumen-macos-arm64.zip`, `releases.json` | updates of the installed Mac app |
-| `lumen-darwin-arm64`, `lumen-linux-*`, `lumen-windows-x64.exe` | standalone executables |
-| `install.sh`, `install.ps1` | standalone installers |
+| `lumen-darwin-arm64`, `lumen-linux-*` | standalone executables |
+| `install.sh` | standalone installer |
+| `lumen-windows-x64.exe`, `install.ps1` | built, not offered |
 | `VERSION`, `SHA256SUMS` | version and checksums |
 | `SHA256SUMS.sig` | release signature that installed copies check before updating |
 

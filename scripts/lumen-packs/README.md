@@ -50,8 +50,8 @@ from a second bucket and Worker, both called `tuturuuu-lumen-downloads`. They
 answer in the same way as the packs.
 
 **Don't publish this Worker from `main` yet.** The live version closes the Windows files
-and serves `upgrade.json`; `main` has neither. See "Windows files stay closed" in
-`apps/lumen/app/release/README.md`.
+and knows the address `upgrade.json`; the Worker's code on `main` does neither. See
+"Windows files stay closed" in `apps/lumen/app/release/README.md`.
 
 | Path | Changes |
 | --- | --- |
