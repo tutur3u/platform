@@ -1,4 +1,4 @@
-import { resolveTuturuuuWebAppUrl } from '@tuturuuu/utils/next-config';
+import { developerWebOrigin } from '../core/local-app-urls';
 
 /**
  * Worker bindings of the local dev server: the developer's process
@@ -10,6 +10,6 @@ export function localDevEnvironment(
 ): Record<string, string | undefined> {
   return {
     ...env,
-    INTERNAL_WEB_API_ORIGIN: resolveTuturuuuWebAppUrl({ env }),
+    INTERNAL_WEB_API_ORIGIN: developerWebOrigin(env),
   };
 }

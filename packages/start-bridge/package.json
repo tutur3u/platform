@@ -10,6 +10,7 @@
     "./base-path": "./src/core/base-path.ts",
     "./mounts": "./src/core/mounts.ts",
     "./dev-server": "./src/core/dev-server.ts",
+    "./local-app-urls": "./src/core/local-app-urls.ts",
     "./apex-stopgap": "./src/core/apex-stopgap.ts",
     "./app-redirect": "./src/core/app-redirect.ts",
     "./mount-isolation": "./src/core/mount-isolation.ts",

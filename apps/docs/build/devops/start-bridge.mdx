@@ -544,10 +544,11 @@ Two plugins from `vite/dev-server` make `vp dev` serve an RSC app:
   runners, because Void 1.1.12 cannot load rsc modules in development. The
   Worker gets the process environment, and central API calls go to the local
   Web app unless `INTERNAL_WEB_API_ORIGIN`, `WEB_APP_URL` or
-  `NEXT_PUBLIC_WEB_APP_URL` names another address, or `NEXT_PUBLIC_APP_URL`
-  names a Web app. This also replaces an app's fixed `webApiOrigin`. With none
-  of them set, `NODE_ENV=production` or a Vercel deployment variable in your
-  shell selects `https://tuturuuu.com`. The plugin passes no D1, R2 or service
+  `NEXT_PUBLIC_WEB_APP_URL` names another address. This also replaces an app's
+  fixed `webApiOrigin`. An app that fixes its own and Web's address in
+  `src/constants/common.ts` (Docs, Sheets, Slides, Wiki) reads both through
+  `localDevAppUrls` from `@tuturuuu/start-bridge/local-app-urls`, so tokens,
+  page reads and sign-in stay local in `vp dev`. The plugin passes no D1, R2 or service
   bindings, so Lettin's database and artwork routes answer an error there.
 
 The dev server accepts `localhost`, `*.localhost`, `127.0.0.1` and `[::1]` over
