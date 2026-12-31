@@ -1,10 +1,5 @@
 import { useEffect, useState } from 'react';
-import {
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import { Button, Dialog, Icon, Portal, Text } from 'react-native-paper';
 import type { Server } from '../data/parent-api';
 import { useStrings } from '../l10n/context';
@@ -95,9 +90,10 @@ export function StagingRefused({ onProduction }: { onProduction: () => void }) {
   const { t } = useStrings();
   const { colors } = useBrandTheme();
   return (
-    <View
+    <ScrollView
       testID="stagingRefused"
-      style={[styles.refused, { backgroundColor: colors.background }]}
+      style={{ backgroundColor: colors.background }}
+      contentContainerStyle={styles.refused}
     >
       <Icon source="error-outline" size={48} color={colors.primary} />
       <Text variant="titleMedium" style={styles.title}>
@@ -111,14 +107,15 @@ export function StagingRefused({ onProduction }: { onProduction: () => void }) {
       >
         {t('useProduction')}
       </Button>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   confirm: { paddingHorizontal: 16 },
+  // Fills the page, and scrolls when large text needs more room.
   refused: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
