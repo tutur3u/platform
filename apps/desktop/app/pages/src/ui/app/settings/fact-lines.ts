@@ -42,7 +42,7 @@ export function versionInfo(
         timeZone: 'UTC',
       }).format(new Date(at))
     : null;
-  const overview: FactLine[] = [
+  const release: FactLine[] = [
     [t('appAbout.version'), versionOf(facts.version) ?? missing],
     [
       t('appAbout.channel'),
@@ -51,9 +51,12 @@ export function versionInfo(
         : missing,
     ],
     [t('appAbout.build'), String(buildNumber(facts.build) ?? missing)],
+  ];
+  const source: FactLine[] = [
     [t('appAbout.revision'), revision(facts.commit)?.slice(0, 12) ?? missing],
     [t('appAbout.time'), date ? `${date} UTC` : missing],
   ];
+  const overview = [...release, ...source];
 
   const versions = facts.runtime;
   const chrome = versionOf(versions?.chrome);
@@ -69,16 +72,15 @@ export function versionInfo(
     ['V8', v8Of(versions?.v8) ?? missing],
     [t('appAbout.system'), systemOf(facts.system) ?? missing]
   );
-  if (facts.hasEngine === true)
-    runtime.push([t('appAbout.engine'), versionOf(facts.engine) ?? missing]);
 
   const tools: FactLine[] = [['Bun', versionOf(bundledWith) ?? missing]];
   const lines = [...overview, ...runtime, ...tools];
+  const builtAt = at === null ? null : Date.parse(at);
   const copy = [
     'Tuturuuu',
     ...lines.map(([name, value]) => `${name}: ${value}`),
   ].join('\n');
-  return { overview, runtime, tools, lines, copy };
+  return { release, source, overview, runtime, tools, lines, copy, builtAt };
 }
 
 /** Flat view for consumers that don't display the disclosure. */

@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
 import {
+  writeFileSync,
   createWriteStream,
   createReadStream,
   mkdirSync,
@@ -168,6 +169,9 @@ async function main(mode) {
     return;
   }
   if (mode === 'decrypt') {
+    // Only this step reads the app's source. Other releases import this file
+    // from a checkout that holds nothing but the scripts.
+    const { serviceBytes } = await import('./shared-input.mjs');
     const key = process.env.CANARY_SIGNING_AGE_KEY;
     if (!key) throw new Error('Missing identity');
     const cipher = join(temp, 'engine.age');
@@ -177,17 +181,16 @@ async function main(mode) {
       String(encryptedEngine.size),
       encryptedEngine.sha256
     );
-    const plain = join(temp, 'lumen');
-    execFileSync(age, ['-d', '-i', '-', '-o', plain, cipher], {
+    const frame = execFileSync(age, ['-d', '-i', '-', cipher], {
       ...options,
+      stdio: ['pipe', 'pipe', 'ignore'],
+      maxBuffer: engine.size + 16385,
       input: key.trim() + '\n',
     });
-    verify(
-      statSync(plain).size,
-      await sha256(plain),
-      String(engine.size),
-      engine.sha256
-    );
+    writeFileSync(join(temp, 'lumen'), serviceBytes(frame, engine), {
+      flag: 'wx',
+      mode: 0o600,
+    });
     mkdirSync(join(temp, 'unsigned'), { mode: 0o700 });
     execFileSync(
       age,

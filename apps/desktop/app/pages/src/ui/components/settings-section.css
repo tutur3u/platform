@@ -80,7 +80,8 @@
   A button that can't be pressed for now but keeps the keyboard's place. It
   looks like a disabled one, and the pointer goes past it as well.
 */
-#data-actions [data-slot="button"][aria-disabled="true"] {
+:is(#data-actions, #backup-actions)
+  [data-slot="button"][aria-disabled="true"] {
   opacity: 0.5;
   pointer-events: none;
 }

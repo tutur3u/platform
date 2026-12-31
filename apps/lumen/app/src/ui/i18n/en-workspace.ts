@@ -166,6 +166,7 @@ export const enWorkspace = {
   'error.local_model_name': "Enter a model name from the runtime’s catalog.",
   'error.local_model_purpose': "This model does not support the selected task.",
   'error.local_model_request_failed': "The runtime refused the model request. Check the name and runtime version.",
+  'error.local_model_loaded': "Lumen does not delete a model that is loaded. Unload it, then try again.",
   'error.local_model_not_found': "That model is no longer installed. Choose another in Settings, Models.",
   'error.local_consent_required': "Choose Download or Install to confirm the download.",
   'error.local_loopback_required': "Setup requires a runtime on this computer. Use its loopback address.",

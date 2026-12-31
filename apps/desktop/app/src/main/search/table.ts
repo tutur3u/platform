@@ -4,7 +4,10 @@ import {
   isPartId,
   type OpenId,
 } from '../../shared/apps/list.ts';
-import { isAvailable } from '../../shared/apps/native-availability.ts';
+import {
+  isAvailable,
+  opensMira,
+} from '../../shared/apps/native-availability.ts';
 import type { OwnAnswer } from '../../shared/own-calls.ts';
 import type { BoxFound } from '../../shared/search/found.ts';
 import { appOfKind } from '../../shared/search/groups.ts';
@@ -73,8 +76,9 @@ export function searchTable(host: {
         found
           // A row that could only be refused is no help.
           ?.filter(({ kind }) => isOpenable(kind))
-          .map(({ kind, id, name, line, at, completed }): BoxFound => ({
+          .map(({ kind, id, name, line, partOf, at, completed }): BoxFound => ({
             ...{ kind, id, name, line, at },
+            ...(partOf !== undefined && { partOf }),
             isDone: completed !== null,
           })) ?? null,
     } as const;
@@ -98,7 +102,7 @@ export function searchTable(host: {
 
   const openApp = (value: unknown): OwnAnswer => {
     const app = exactly(value, ['app'])?.app;
-    if (app === 'lumen' || app === 'research') {
+    if (typeof app === 'string' && opensMira(app)) {
       if (!host.has('lumen')) return REFUSED;
       setImmediate(() => host.openApp('lumen'));
       return { ok: true, value: null };

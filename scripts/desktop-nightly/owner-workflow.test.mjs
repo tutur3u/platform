@@ -162,6 +162,14 @@ test('only the exact encrypted owner artifact reaches the approval job', () => {
     )
   );
   assert.equal(workflow.match(/CANARY_DEVICE_SHA256:/gu).length, 1);
+  assert.equal(workflow.match(/CANARY_SIGNED_ENGINE_SHA256:/gu).length, 1);
+  const engineSum =
+    'CANARY_SIGNED_ENGINE_SHA256: ${{ steps.sign.outputs.engine_sha256 }}';
+  assert.ok(
+    signing.some(
+      (step) => step.includes('id: seal\n') && step.includes(engineSum)
+    )
+  );
   assert.ok(
     signing.some(
       (step) =>

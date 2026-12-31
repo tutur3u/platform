@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { type WebContents, WebContentsView } from 'electron';
 import { pageGone, pageLoads, pageSeen } from './account-renewal.ts';
 import { drawnBeside } from './app-bar.ts';
-import { SESSION_PARTITION } from './config.ts';
+import { account } from './active-account.ts';
 import { placeOf } from './app-place.ts';
 import { appLocale } from './language.ts';
 import type { AppPage, Picture } from './kept-apps.ts';
@@ -52,6 +52,8 @@ export class WebPage implements AppPage {
   readonly view: WebContentsView;
   /** Kept here because a view loses its contents when the page closes. */
   readonly contents: WebContents;
+  /** Where it lives: the store that was the active one when it was made. */
+  readonly store = account.store().key;
   /** The page's own colour, for what the app draws around it. */
   colour: string;
   /** The page has unsaved text and was let go before its target was known. */
@@ -102,7 +104,7 @@ export class WebPage implements AppPage {
     this.#bringToFront = options.bringToFront;
     this.view = new WebContentsView({
       webPreferences: {
-        partition: SESSION_PARTITION,
+        partition: account.partition,
         preload: fileURLToPath(
           new URL('../preload/preload.cjs', import.meta.url)
         ),
@@ -270,6 +272,11 @@ export class WebPage implements AppPage {
     // text included. So the page first tells that it can answer.
     this.#closing = true;
     this.contents.send('page:answer');
+  }
+
+  /** The close is called off. A late answer to it closes nothing any more. */
+  keep(): void {
+    this.#closing = false;
   }
 
   setWaiting(waiting: boolean): void {

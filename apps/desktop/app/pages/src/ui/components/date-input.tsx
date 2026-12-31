@@ -15,6 +15,7 @@ import { flushSync } from 'react-dom';
 import { useI18n } from '../i18n';
 import { readDay, readTime, unfinished, writeDay } from '../lib/date-input';
 import { showDate } from '../lib/dates';
+import type { FirstDay } from './date-calendar';
 import { Loading } from './loading';
 
 const DateCalendar = lazy(() => import('./date-calendar'));
@@ -98,6 +99,7 @@ export function DateInput({
   onChange,
   min,
   max,
+  firstDay,
   className,
   onBlur,
   onKeyDown,
@@ -105,6 +107,7 @@ export function DateInput({
 }: FieldProps & {
   min?: string;
   max?: string;
+  firstDay?: FirstDay;
   /** The field and its calendar were both left. */
   onBlur?: () => void;
 }) {
@@ -182,6 +185,7 @@ export function DateInput({
               value={value}
               min={min}
               max={max}
+              firstDay={firstDay}
               onPick={(day) => {
                 setOpen(false);
                 if (day !== value) onChange(day);

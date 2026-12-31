@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { readFile, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { begins, mayBegin } from '../offline/under-way.ts';
 import {
   type Approval,
   approved,
@@ -178,6 +179,9 @@ async function access(
   dir: string,
   ...args: string[]
 ) {
+  // It connects in a process of its own, so Offline mode waits for its end.
+  if (!mayBegin()) throw new Error('Offline mode');
+  const ended = begins();
   const ttl = mode === 'chunks' ? 480 : 35;
   const stdout = await new Promise<string>((resolve, reject) => {
     const child = execFile(
@@ -211,7 +215,7 @@ async function access(
     } finally {
       input.end();
     }
-  });
+  }).finally(ended);
   if (!/^[a-f0-9]{40}\n$/.test(stdout)) throw new CheckFault('server');
   return stdout.trim();
 }

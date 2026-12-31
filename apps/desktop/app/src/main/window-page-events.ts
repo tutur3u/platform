@@ -9,6 +9,7 @@ import type { Turns } from './turns.ts';
 import { decideNavigation, type NavigationDecision } from './url-policy.ts';
 import type { PageEvents, WebPage } from './web-page.ts';
 import type { WindowState } from './window-lifecycle.ts';
+import { isMiraLink } from './own-links.ts';
 
 interface PageHost {
   window: BaseWindow;
@@ -22,18 +23,23 @@ interface PageHost {
   front: WebPage | null;
   readonly atDesk: boolean;
   active(): WebPage | null;
-  isAtOwnHome(): boolean;
+  showsPlace(): boolean;
   layOut(): void;
   showBar(): void;
   showTitle(): void;
   takeColour(page: WebPage): void;
   opensLumen(page: WebPage, url: string): boolean;
+  /** The app's own Home covers that of the website, if this leads to one. */
+  coverHome(from: string, to: string): void;
+  isWanted(page: WebPage): boolean;
   apply(page: WebPage, decision: NavigationDecision): boolean;
   raise(page: WebPage): void;
   stay(page: WebPage): void;
   bringToFront(page: WebPage): void;
   placeCover(): void;
   closePages(): void;
+  /** A page came, so a sign-in may be over. */
+  comeBack(): void;
 }
 
 export function pageEvents(live: PageHost): PageEvents {
@@ -48,24 +54,40 @@ export function pageEvents(live: PageHost): PageEvents {
     bar,
     desk,
     active,
-    isAtOwnHome,
+    showsPlace,
     layOut,
     showBar,
     showTitle,
     takeColour,
     opensLumen,
+    coverHome,
+    isWanted,
     apply,
     raise,
     stay,
     bringToFront,
     placeCover,
     closePages,
+    comeBack,
   } = live;
+  /** Where each page was before it changed its address without a load. */
+  const last = new WeakMap<WebPage, string>();
   return {
     arrived(page, newDocument) {
+      const url = page.url();
+      const before = last.get(page);
+      last.set(page, url);
       live.apps.arrived(page, newDocument);
-      // Behind the app's own Home it may bring another workspace.
-      if (page !== live.front && !(isAtOwnHome() && page === active())) return;
+      // The website often goes on without loading a page, and asks nobody.
+      if (!newDocument && before && isWanted(page)) {
+        if (isMiraLink(url) && !isMiraLink(before)) {
+          // The page is back where it was, for whoever returns to it.
+          if (opensLumen(page, url)) page.back();
+        } else coverHome(before, url);
+      }
+      if (page === active()) comeBack();
+      // Behind a page of ours it may bring another workspace.
+      if (page !== live.front && !(showsPlace() && page === active())) return;
       layOut();
       showBar();
     },
@@ -73,9 +95,13 @@ export function pageEvents(live: PageHost): PageEvents {
       const ask = page.askBeforeLeaving;
       page.askBeforeLeaving = false;
       if (opensLumen(page, url)) return false;
-      if (!apply(page, decideNavigation(url)) || live.apps.navigate(page, url))
-        return false;
-      return !ask || askToLeave(window, text);
+      const from = page.url();
+      const wasWanted = isWanted(page);
+      if (!apply(page, decideNavigation(url))) return false;
+      const isTaken = live.apps.navigate(page, url);
+      const leaves = isTaken || !ask || askToLeave(window, text);
+      if (leaves && wasWanted) coverHome(from, url);
+      return leaves && !isTaken;
     },
     mayRedirect(page, url) {
       if (apply(page, decideNavigation(url))) return true;
@@ -87,8 +113,11 @@ export function pageEvents(live: PageHost): PageEvents {
       const decision = decidePopup(page.contents, url, referrerUrl);
       // Only for a frame of ours; a foreign one gets no further than here.
       if (!apply(page, decision) || opensLumen(page, url)) return;
+      const from = page.url();
+      const wasWanted = isWanted(page);
       if (page === active()) live.apps.open(url);
       else page.load(url);
+      if (wasWanted) coverHome(from, url);
     },
     hover: (page, url) => live.apps.hover(page, url),
     title: (page) => page === live.front && showTitle(),
@@ -102,6 +131,16 @@ export function pageEvents(live: PageHost): PageEvents {
       return false;
     },
     mayDiscard(page) {
+      // Offline mode comes on. The person may stay with this page instead.
+      if (state.offline.isOn && !state.closing) {
+        raise(page);
+        const leave = askToLeave(window, text);
+        if (!leave) stay(page);
+        else if (live.atDesk) bar.bringForward(desk.view);
+        placeCover();
+        if (leave) state.offline.again();
+        return leave;
+      }
       if (!state.closing && page !== active()) {
         // A page closed to make room stays open while it holds unsaved text.
         if (!live.apps.mustClose(page)) return false;
@@ -137,6 +176,7 @@ export function pageEvents(live: PageHost): PageEvents {
       if (page === live.front) live.front = null;
       turns.answer(page, false);
       if (window.isDestroyed()) return;
+      if (state.offline.isOn && pages.size === 0) state.offline.end(true);
       if (state.closing && pages.size === 0) window.destroy();
       else if (!state.closing && wasActive && !live.atDesk) window.close();
     },

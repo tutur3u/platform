@@ -65,8 +65,7 @@ export function createEngineHost(from: {
         if (isLocked()) throw new Failed('locked');
         if (!page.isCurrent() || !isSame()) throw new Failed('cancelled');
         const now = engine();
-        if (now?.origin !== asked.origin || now.secret !== asked.secret)
-          throw new Failed('offline');
+        if (now !== asked) throw new Failed('offline');
       };
       check();
       const old = first.get(page);

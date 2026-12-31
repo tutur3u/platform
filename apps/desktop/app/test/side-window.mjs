@@ -146,7 +146,7 @@ async function run() {
 
   await sleep(300);
   await only(false, 'usual');
-  const checkSearch = async (folded) => {
+  const checkSearch = async (folded, long = false) => {
     const layout = await ask(`(() => {
       const box = (selector) => document.querySelector(selector).getBoundingClientRect();
       const library = box('.library');
@@ -154,15 +154,30 @@ async function run() {
       const fold = box('.fold');
       return {
         gap: search.top - library.bottom,
+        beside: search.left >= library.right && Math.abs(search.top + search.height/2 - library.top - library.height/2) < 1,
+        below: box('.workspace').bottom > Math.max(search.bottom, library.bottom),
+        short: document.querySelector('.library span.online').scrollWidth > box('.library span.online').width,
+        name: document.querySelector('.search').ariaLabel,
         offset: search.left + search.width / 2 - library.left - library.width / 2,
         line: getComputedStyle(document.querySelector('.workspace')).borderBottomWidth,
         fold: [fold.left, fold.top, fold.right],
       };
     })()`);
-    // The library stands in the middle over the search, with a line below both.
-    assert.ok(layout.gap >= 0 && Math.abs(layout.offset) < 0.6);
+    assert.ok(
+      folded ? layout.gap >= 0 && Math.abs(layout.offset) < 0.6 : layout.beside
+    );
+    assert.ok(layout.below);
+    assert.equal(layout.name, 'Search');
+    if (long) assert.ok(layout.short);
     assert.equal(layout.line, '1px');
-    assert.deepEqual(layout.fold, folded ? [80, 10, 112] : [211, 10, 243]);
+    if (folded) {
+      const [left, top, right] = layout.fold;
+      assert.ok(
+        top >= 52 && left >= 0 && right <= 72,
+        'clear of window controls'
+      );
+      assert.equal(right - left, 32);
+    } else assert.ok(layout.fold[0] >= 80 && layout.fold[2] <= 256);
     hints.length = 0;
     await ask(
       "document.querySelector('.search').blur(); document.querySelector('.search').focus()"
@@ -184,6 +199,16 @@ async function run() {
   bar.setFolded(false);
   wide(256);
 
+  bar.update({
+    ...state,
+    library: 'An exceptionally long workspace name '.repeat(4),
+  });
+  await ask("document.documentElement.style.fontSize = '24px'");
+  await sleep(120);
+  await checkSearch(false, true);
+  await only(false, 'long');
+  await ask("document.documentElement.style.removeProperty('font-size')");
+  bar.update(state);
   lists.at(owner, 'notes');
   await sleep(80);
   assert.equal(await seen('.side-quiet'), 4);
@@ -318,12 +343,21 @@ async function run() {
   assert.equal(await ask(`${list}.scrollTop`), 300);
   await only(true, 'again');
 
+  await click('.side-apps');
+  assert.equal(await seen('.apps'), 1);
   bar.setFolded(true);
   wide(120);
   await sleep(120);
+  // Folded, only Back leads to the apps, and the list is there again.
+  assert.equal(await seen('.side-apps, .apps'), 0);
+  assert.equal(await seen('[data-press=back]'), 1);
   assert.equal(await seen('.side-find, .side-name, .side-end'), 0);
   assert.ok((await seen('[data-row]')) > 0);
   await only(true, 'folded');
+  await click('[data-press=back]');
+  assert.equal(await seen('.apps [data-app=apps]'), 1);
+  await click('.apps [data-app=notes]');
+  await only(true, 'folded again');
   bar.setFolded(false);
   wide(256);
 

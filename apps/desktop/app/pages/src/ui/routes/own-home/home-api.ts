@@ -12,7 +12,7 @@ import { call, onChange, onClear } from '../../this-mac';
 
 /** A row of what Home shows, or a place that it leads to. */
 export type Way =
-  | { what: 'event' | 'task' | 'chat'; key: string }
+  | { what: 'event' | 'task' | 'chat' | 'list'; key: string }
   | { see: 'habits' | 'website' | 'calendar' | 'tasks' | 'mira' };
 
 async function ask(name: string, given?: Way) {
@@ -66,4 +66,25 @@ export function useOpen(): (way: Way) => void {
     onError: () => void toast.error(t('ownHome.failed')),
   });
   return (way) => go.mutate(way);
+}
+
+/** A click on "Try again". An account is asked anew, and this Mac is read anew. */
+export function useAskAgain(): () => void {
+  const { t } = useI18n();
+  const again = useAgain();
+  const go = useMutation({
+    networkMode: 'always',
+    mutationFn: async () => {
+      await ask('home.again');
+      await again();
+    },
+    onError: () => void toast.error(t('ownHome.didNotLoad')),
+  });
+  return () => go.mutate();
+}
+
+/** Asks for all of Home again, after something here was changed or failed. */
+export function useAgain(): () => Promise<void> {
+  const client = useQueryClient();
+  return () => client.invalidateQueries({ queryKey: homeQuery.queryKey });
 }

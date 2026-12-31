@@ -33,6 +33,8 @@ export interface Turn {
   question: string;
   answer: string;
   sources: Source[];
+  /** Files that went with the question, by the names they have now. */
+  files?: { id: string; title: string }[];
   /** Only when pages of the web could have led this answer. Then no other address in it can be pressed. */
   web?: WebPage[];
   provider: string;
@@ -78,6 +80,9 @@ export interface Running {
   chat: string;
   run: string;
   state: RunState;
+  /** Only for an answer that the app itself writes, while its question isn't in the chat. */
+  question?: string;
+  replace?: string;
 }
 
 /** An answer so far. `change` is the number of its last change. */
@@ -87,4 +92,6 @@ export interface SoFar {
   state: RunState;
   text: string;
   code?: string;
+  /** The model has the question and began. */
+  read?: true;
 }

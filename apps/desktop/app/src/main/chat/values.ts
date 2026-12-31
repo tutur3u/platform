@@ -13,11 +13,19 @@ import {
   words,
   yesNo,
 } from '../pages/check.ts';
+import {
+  filesGoFrom,
+  filesOf,
+  type SentFiles,
+  sentFiles,
+  takesFrom,
+} from './files.ts';
+import { messageLimit } from '../../shared/val/conversation.ts';
 import { UNSENT } from './kept-text.ts';
 
 /** What Chat takes from a page and from the engine, and nothing else. */
 
-/** The engine takes no more in one question. */
+/** The engine takes no more in one question, and RMIT Val takes more. */
 export const QUESTION = 2_000;
 export const MOST_CHANGES = 1_000_000;
 
@@ -60,6 +68,7 @@ export type Question = {
   locale: 'en' | 'vi';
   seen: string;
   replace?: string;
+  files?: SentFiles;
 };
 export type CurrentQuestion = Omit<
   Question,
@@ -73,14 +82,15 @@ export const firstQuestion = exactly({
     if (value !== true) throw new Refused();
     return true;
   },
-  question: filled(QUESTION),
+  question: filled(messageLimit),
   locale: oneOf('en', 'vi'),
   picked: orNull(exactly({ provider, model, place: shown })),
-}) as Check<Pick<CurrentQuestion, 'question' | 'locale' | 'picked'>>;
+  files: maybe(sentFiles),
+}) as Check<Pick<CurrentQuestion, 'question' | 'locale' | 'picked' | 'files'>>;
 
 export const currentQuestion = exactly({
   chat: uuid,
-  question: filled(QUESTION),
+  question: filled(messageLimit),
   locale: oneOf('en', 'vi'),
   seen: words(64, /^[0-9a-f]{64}$/),
   replace: maybe(uuid),
@@ -89,6 +99,7 @@ export const currentQuestion = exactly({
     return true;
   },
   picked: orNull(exactly({ provider, model, place: shown })),
+  files: maybe(sentFiles),
 }) as Check<CurrentQuestion>;
 
 export type Label = {
@@ -109,6 +120,14 @@ export const FROM_PAGE = {
   chats: exactly({ q: maybe(words(120)) }) as Check<{ q?: string }>,
   chat: ofChat as Check<{ chat: string }>,
   models: nothing,
+  modelsHere: nothing,
+  warm: exactly({ provider, model }) as Check<{
+    provider: string;
+    model: string;
+  }>,
+  filesGo: filesGoFrom,
+  takes: takesFrom,
+  skills: nothing,
   preferred: nothing,
   running: nothing,
   next: exactly({ run: uuid, after: whole(0, MOST_CHANGES) }) as Check<{
@@ -126,6 +145,7 @@ export const FROM_PAGE = {
     locale: oneOf('en', 'vi'),
     seen: words(64, /^[0-9a-f]{64}$/),
     replace: maybe(uuid),
+    files: maybe(sentFiles),
   }) as Check<Question>,
   join: ofRun as Check<{ chat: string; run: string }>,
   stop: ofRun as Check<{ chat: string; run: string }>,
@@ -221,7 +241,8 @@ const detail = only({
   turns: list(
     only({
       id: uuid,
-      question: words(20_000),
+      // A saved question can be longer than what was asked: words stand in the place of a key.
+      question: words(200_000),
       answer: words(1_000_000),
       sources: list(
         only({ id: words(200), title: cut(400), collectionId: words(200) }),
@@ -234,12 +255,21 @@ const detail = only({
       // Earlier versions of the question that something was kept of.
       priorReceipts: maybe(list(only({ id: uuid }), 10_000)),
       activity: maybe((value) => value),
+      page: maybe((value) => value),
     }),
     300
   ),
 }) as Check<{
   thread: Record<string, unknown> & Chat & { scope: unknown };
-  turns: { id: string; createdAt: number; activity?: unknown }[];
+  turns: {
+    id: string;
+    question: string;
+    answer: string;
+    provider: string;
+    createdAt: number;
+    activity?: unknown;
+    page?: unknown;
+  }[];
 }>;
 /** What the person saw of a chat. It goes back to the engine as it came. */
 const observed = only({
@@ -257,12 +287,14 @@ export function openChat(answer: unknown) {
   const last = turns.at(-1);
   // A page of the web can still lead an answer that comes after it.
   let isLed = false;
-  const shownTurns = turns.map(({ activity, ...turn }) => {
+  const shownTurns = turns.map(({ activity, page, ...turn }) => {
     const web = pagesOf(activity);
     isLed ||= web !== undefined;
     const stages = activityOf(activity);
+    const files = filesOf(page);
     return {
       ...turn,
+      ...(files.length && { files }),
       ...(stages.length && { stages }),
       ...(isLed && { web: web ?? [] }),
     };
@@ -364,6 +396,45 @@ export const searchIndex = index as Check<{ provider: string; model: string }>;
 export const serverAddress = only({ baseURL: words(2_048) }) as Check<{
   baseURL: string;
 }>;
+
+const hereNow = only({
+  baseURL: words(2_048),
+  label: cut(120),
+  models: list((one) => one, 2_000),
+});
+const installed = only({
+  id: model,
+  name: maybe(cut(200)),
+  kind: maybe(words(40)),
+}) as Check<{ id: string; name?: string; kind?: string }>;
+/** The models of a program on this Mac. None when its address is somewhere else. */
+export function modelsHere(answer: unknown, server: string): Model[] {
+  const { baseURL, label, models } = hereNow(answer) as {
+    baseURL: string;
+    label: string;
+    models: unknown[];
+  };
+  if (!isHere(baseURL)) return [];
+  return models.flatMap((one) => {
+    try {
+      const { id, name, kind } = installed(one);
+      if (kind === 'embedding' || EMBEDS.test(id)) return [];
+      return [
+        {
+          provider: server,
+          label,
+          model: id,
+          place: 'device',
+          ...(name && { name }),
+        },
+      ];
+    } catch {
+      return [];
+    }
+  });
+}
+/** It only turns text into numbers for a search, and answers nothing. */
+const EMBEDS = /embed|(^|[/:_-])(bge|e5|gte|all-minilm)([:._-]|$)/i;
 
 /** Only `off` says that the program works alone. No word is no answer. */
 export const linkState = only({ link: maybe(words(40)) }) as Check<{

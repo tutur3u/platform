@@ -1,5 +1,6 @@
 import type { Answer, PageState } from '../main/this-mac/calls.ts';
 import type { Event, Kind, List, Task } from '../main/this-mac/store.ts';
+import type { LocalChoices } from '../shared/choices/calls.ts';
 import type { OwnSidebar, SideEvent, SideList } from '../shared/side/list.ts';
 import type { Language } from './dates.ts';
 import type { Text } from './text.ts';
@@ -17,11 +18,22 @@ declare global {
 }
 
 type Row<T> = Omit<T, 'state'>;
-export type TaskRow = Row<Task>;
+/** Only of a planner with subtasks. */
+type Family = {
+  parent?: string | null;
+  parentName?: string | null;
+  /** Those right below it. */
+  subtasks?: number;
+  subtasksDone?: number;
+};
+export type TaskRow = Row<Task> & Family;
 export type EventRow = Row<Event>;
 /** As in a list: the long text is read only when the entry is opened. */
 export type ListedTask = Omit<TaskRow, 'description'>;
-export type ListedEvent = Omit<EventRow, 'description'>;
+export type ListedEvent = Omit<EventRow, 'description'> & {
+  /** Only in a workspace: a word for the calendar outside that it came from. */
+  origin?: string;
+};
 export type ListRow = Pick<List, 'id' | 'name' | 'status' | 'colour'> & {
   open: number;
 };
@@ -62,6 +74,8 @@ export type Page = {
   showList(id: string): void;
   newEvent(): void;
   showTrash(): void;
+  /** As in Settings now. */
+  choices(): LocalChoices;
   /** The list of the screen in front, for the sidebar of the window. */
   side(list: SideList): void;
 };

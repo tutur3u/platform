@@ -24,7 +24,7 @@ import { isMeetPage } from '../permissions.ts';
 import type { UpdateBlock } from '../private-update/enrollment.ts';
 import { onColours } from '../theme/theme.ts';
 import { unmarkUpdate } from '../unpacked-update.ts';
-import { createUpdateNotice } from '../update-notice.ts';
+import { createUpdateNotice, readFeed } from '../update-notice.ts';
 import { createUpdater } from '../updater.ts';
 import { mayCloseFor } from './blocks.ts';
 import { createChannelDriver } from './channels.ts';
@@ -151,14 +151,7 @@ export function startPublic(
     failed: () => notice.failed(),
     changed: () => heard(),
   });
-  const load = async () => {
-    const answer = await net.fetch(feedUrl ?? '', {
-      cache: 'no-store',
-      credentials: 'omit',
-      signal: AbortSignal.timeout(30_000),
-    });
-    return answer.ok ? answer.text() : '';
-  };
+  const load = () => readFeed(net, feedUrl);
   const looks = (found: string) => {
     feed = found;
     void notice.check();

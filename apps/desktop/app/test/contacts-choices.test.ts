@@ -3,11 +3,16 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
+import { OwnChoices } from '../src/main/choices/own.ts';
 import { readKnown } from '../src/main/choices/stored.ts';
 import { choicesTable } from '../src/main/choices/table.ts';
 import { KnownAnswer } from '../src/main/known-answer.ts';
 import type { Page } from '../src/main/pages/bridge.ts';
-import { APP_CHOICES, choicesOf } from '../src/shared/choices/calls.ts';
+import {
+  APP_CHOICES,
+  choicesOf,
+  USUAL_LOCAL,
+} from '../src/shared/choices/calls.ts';
 
 const CONFIGS = 'https://tuturuuu.com/api/v1/users/me/configs/';
 const LINK = 'USERS_DATABASE_DEFAULT_LINK_STATUS';
@@ -44,6 +49,8 @@ function anAccount(t: TestContext) {
     person: async () =>
       now.person ? { person: now.person, session: '1' } : null,
     known: new KnownAnswer(join(folder, 'choices.json'), readKnown),
+    own: new OwnChoices(join(folder, 'preferences.json')),
+    changed() {},
     language: 'en',
     isOffline: () => false,
     isHere: () => false,
@@ -113,6 +120,6 @@ test('nobody signed in reaches no account', async (t) => {
   assert.deepEqual(answer, { ok: false, why: 'not-allowed' });
   assert.deepEqual(await call('state'), {
     ok: true,
-    value: { signedIn: false, known: null },
+    value: { signedIn: false, known: null, here: USUAL_LOCAL },
   });
 });

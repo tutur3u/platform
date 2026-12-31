@@ -1,0 +1,16 @@
+{
+  "version": "1.0.1",
+  "number": 54,
+  "at": "2026-12-29T06:44:00Z",
+  "changes": [
+    {
+      "id": "small-20261229064400",
+      "about": "tuturuuu",
+      "kind": "fixed",
+      "text": {
+        "en": "Small repairs.",
+        "vi": "Một vài sửa đổi nhỏ."
+      }
+    }
+  ]
+}

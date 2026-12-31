@@ -6,10 +6,13 @@ import { ageLine } from './ask-now';
 import { fixedRules, type QuestionRules, questionRules, wholeRules } from './ask-rules';
 import { countLine, lastLines } from './ask-totals';
 import type { Conversation } from './conversation';
+import { type ChatKind, chatMessages, chatRules } from './plain-chat';
 import type { Locale, TextInput } from './types';
 
 /** Records of the last answer that are named, at most. */
 const NAMED = 10;
+/** Among the rules at the start, a small model did not follow it: it answered from what it knows and cited records for it. */
+const APART_LINE = 'If the question has nothing to do with what is in the records, such as general knowledge, writing or translation, just answer it from what you know, without records and without citations.';
 /** Of the person's own words, enough to tell their language. */
 const BEGAN = 200;
 
@@ -40,6 +43,8 @@ export interface QuestionParts {
   plain?: { excerpts: boolean };
   /** For the answer to a card: the person's own words whose language counts, or empty when they do not go along. */
   began?: string;
+  /** A message that needs no records: it goes as it was written, with a few rules. */
+  chat?: ChatKind;
   /** For a model that may look things up itself: what it is told about that. */
   lookups?: string;
 }
@@ -78,6 +83,7 @@ export function askMessages(store: Store, sent: ReturnType<Conversation['write']
   const when = agenda.current ? today : today + ageLine(store, askRecords(store, sources.map(({ id }) => id)), now, sent.languages.at(-1) ?? locale);
   const evidence = [...texts, near].join('\n');
   const rest = { sources: sent.sources, evidence, when, numberOf: shown, missing: sent.missing, records: sent.records, notes: sent.notes, numbers: sent.numbers };
+  if (parts.chat) return { system: chatRules(parts.chat, locale, today, parts.lookups), messages: chatMessages(sent.messages, question, background), heads: [...sent.heads, 0], ...rest };
   if (parts.plain) {
     const content = `${background}${sent.records || 'Records:\n'}${near}
 ${page}${when}
@@ -85,7 +91,8 @@ ${counted}${sent.notes}${duplicates}${empty.above}
 
 Question: ${question}${empty.after}
 
-${lastLines(locale)}${lens.last()}`;
+${lastLines(locale)}
+${APART_LINE}${lens.last()}`;
     return { system: wholeRules(locale, given, parts.plain.excerpts), messages: [...sent.messages, { role: 'user', content }], heads: [...sent.heads, 0], ...rest };
   }
   const head = sent.records ? sent.opening + sent.records : '';

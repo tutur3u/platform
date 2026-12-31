@@ -1,7 +1,6 @@
-import { session } from 'electron';
 import { accountWeb } from './account-renewal.ts';
 import type { WebFor } from './account-web.ts';
-import { SESSION_PARTITION, START_URL } from './config.ts';
+import { account } from './active-account.ts';
 import { type Identity, identityOf } from './identity.ts';
 import { watchSignIn } from './sign-in-watch.ts';
 
@@ -14,9 +13,7 @@ export function accountPerson(
   settled: (person: string | null) => void,
   isOffline: () => boolean
 ): { webFor: WebFor; person: AskPerson } {
-  const web = session.fromPartition(SESSION_PARTITION);
-  const { cookies } = web;
-  const read = () => cookies.get({ url: START_URL });
+  const read = () => account.read();
   const signIn = watchSignIn({
     read,
     onChanging() {},
@@ -24,7 +21,7 @@ export function accountPerson(
       if (next !== undefined) settled(next?.person ?? null);
     },
   });
-  cookies.on('changed', (_event, cookie) => signIn.changed(cookie));
+  account.follow(signIn);
   const person = async () => identityOf(await read());
-  return { webFor: accountWeb(web, isOffline), person };
+  return { webFor: accountWeb(account, isOffline), person };
 }

@@ -18,6 +18,7 @@ import { CHANNEL, type Channel } from '../../shared/news/entries.ts';
 import type { ChannelDriver } from '../../shared/updates.ts';
 import { appLanguage } from '../language.ts';
 import { whenOpen, whileOpen } from '../lock/state.ts';
+import { gateFetch } from '../offline/gate.ts';
 
 type Public = 'stable' | 'nightly';
 type Edition = { name: string; id: string; base: string; zip: string };
@@ -106,7 +107,7 @@ const thisMac = (): ChannelHost => ({
   system: () => process.getSystemVersion(),
   folders: () => ['/Applications', join(app.getPath('home'), 'Applications')],
   temporary: () => app.getPath('temp'),
-  fetch: (url, init) => net.fetch(url, init),
+  fetch: (url, init) => gateFetch(net, url, init),
   run: (file, args) =>
     execute(file, args, {
       env: { LC_ALL: 'en_US.UTF-8' },

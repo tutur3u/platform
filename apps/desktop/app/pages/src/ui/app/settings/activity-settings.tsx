@@ -39,8 +39,8 @@ export default function ActivitySettings() {
             }
             hint={
               vi
-                ? 'Mở sẵn các bước, thời gian và số lượng có sẵn trong phiên này.'
-                : 'Expand steps, timings and available counts for this session.'
+                ? 'Mở sẵn các bước, thời gian và số lượng có sẵn.'
+                : 'Open steps, timings and available counts from the start.'
             }
           >
             <Switch

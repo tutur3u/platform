@@ -3,11 +3,13 @@ import { Button } from '@tuturuuu/ui/button';
 import { Switch } from '@tuturuuu/ui/switch';
 import { type ReactNode, useState } from 'react';
 import {
-  APP_CHOICES,
-  type AppChoice,
+  ALL_CHOICES,
+  type AnyChoice,
   type ChoosingApp,
   choicesOf,
+  isLocalChoice,
   isValueOf,
+  macChoicesOf,
 } from '../../../../../src/shared/choices/calls';
 import { NotKnown } from '../../components/not-known';
 import {
@@ -28,19 +30,26 @@ import { NotLoaded } from '../settings/not-loaded';
 import { useAppChoices } from './choices-api';
 
 /** These say more than their name can. */
-const HINTS: Partial<Record<AppChoice, MessageKey>> = {
+const HINTS: Partial<Record<AnyChoice, MessageKey>> = {
   'tasks.drafts': 'choices.tasks.drafts.hint',
   'tasks.reviewDates': 'choices.tasks.reviewDates.hint',
+  'calendar.hours': 'choices.calendar.hours.hint',
   'calendar.lunar': 'choices.calendar.lunar.hint',
+  'contacts.order': 'choices.contacts.order.hint',
   'contacts.link': 'choices.contacts.link.hint',
   'contacts.groups': 'choices.contacts.groups.hint',
   'contacts.attention': 'choices.contacts.attention.hint',
 };
-const isYesNo = (choice: AppChoice) =>
-  (APP_CHOICES[choice] as readonly string[]).includes('yes');
+/** Why these need an account, for whoever has none here. */
+const NEEDS_ACCOUNT: Partial<Record<AnyChoice, MessageKey>> = {
+  'tasks.drafts': 'choices.tasks.drafts.signIn',
+};
+const isYesNo = (choice: AnyChoice) =>
+  (ALL_CHOICES[choice] as readonly string[]).includes('yes');
 
 /**
- * What the account has chosen for one app. Every row is there at once, and each
+ * What is chosen for one app: first what only this Mac follows, for everybody,
+ * then what the account has chosen. Every row is there at once, and each
  * works as soon as its answer is there. What is not known, not saved yet or
  * failed alone is said beside the name of the row, and a failure of them all
  * stands at the end, below `children`, so nothing moves.
@@ -66,9 +75,21 @@ export function ChoiceRows({
     signIn,
   } = useAppChoices(app);
   /** Its switch takes the place of the one in the middle, and the keyboard goes with it. */
-  const [turnedOn, setTurnedOn] = useState<AppChoice | null>(null);
+  const [turnedOn, setTurnedOn] = useState<AnyChoice | null>(null);
 
-  function control(choice: AppChoice, label: string): ReactNode {
+  const isNobody = signedIn === false;
+  /** Without an account, those that this Mac can follow itself still work. */
+  const worksHere = choicesOf(app).some(isLocalChoice);
+  const ofThisMac = macChoicesOf(app);
+  const signInButton = (
+    <Button type="button" size="sm" onClick={signIn}>
+      <LogIn aria-hidden="true" />
+      {t('choices.signInNow')}
+    </Button>
+  );
+
+  function control(choice: AnyChoice, label: string): ReactNode {
+    if (isNobody && !isLocalChoice(choice)) return signInButton;
     const value = valueOf(choice);
     const canChange = isReady(choice);
     // The account may hold a value that this app doesn't know. It stays until somebody chooses one here.
@@ -110,7 +131,7 @@ export function ChoiceRows({
           />
         </SelectTrigger>
         <SelectContent>
-          {APP_CHOICES[choice].map((one) => (
+          {ALL_CHOICES[choice].map((one) => (
             <SelectItem key={one} value={one}>
               {t(`choices.value.${one}`)}
             </SelectItem>
@@ -120,7 +141,8 @@ export function ChoiceRows({
     );
   }
 
-  function name(choice: AppChoice, label: string): ReactNode {
+  function name(choice: AnyChoice, label: string): ReactNode {
+    if (isNobody && !isLocalChoice(choice)) return label;
     const failed = hasFailed(choice);
     const answered = isReady(choice);
     // A list that waits says so itself.
@@ -152,34 +174,42 @@ export function ChoiceRows({
     );
   }
 
+  const row = (choice: AnyChoice) => {
+    const label = t(`choices.${choice}`);
+    const hint = (isNobody && NEEDS_ACCOUNT[choice]) || HINTS[choice];
+    return (
+      <SettingsRow
+        key={choice}
+        label={name(choice, label)}
+        hint={hint && t(hint)}
+      >
+        {control(choice, label)}
+      </SettingsRow>
+    );
+  };
+
   return (
     <SettingsColumn>
+      {ofThisMac.length > 0 && (
+        <SettingsSection
+          id={`${app}-mac`}
+          title={t('choices.here')}
+          description={t('choices.macHint')}
+        >
+          {ofThisMac.map(row)}
+        </SettingsSection>
+      )}
       <SettingsSection
         id={`${app}-account`}
-        title={t('choices.account')}
-        description={t('choices.accountHint')}
+        title={t(isNobody && worksHere ? 'choices.here' : 'choices.account')}
+        description={t(
+          isNobody && worksHere ? 'choices.hereHint' : 'choices.accountHint'
+        )}
       >
-        {signedIn === false ? (
-          <SettingsRow label={t('choices.signIn')}>
-            <Button type="button" size="sm" onClick={signIn}>
-              <LogIn aria-hidden="true" />
-              {t('choices.signInNow')}
-            </Button>
-          </SettingsRow>
+        {isNobody && !worksHere ? (
+          <SettingsRow label={t('choices.signIn')}>{signInButton}</SettingsRow>
         ) : (
-          choicesOf(app).map((choice) => {
-            const label = t(`choices.${choice}`);
-            const hint = HINTS[choice];
-            return (
-              <SettingsRow
-                key={choice}
-                label={name(choice, label)}
-                hint={hint && t(hint)}
-              >
-                {control(choice, label)}
-              </SettingsRow>
-            );
-          })
+          choicesOf(app).map(row)
         )}
       </SettingsSection>
       {children}

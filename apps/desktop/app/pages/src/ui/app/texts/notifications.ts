@@ -55,8 +55,6 @@ export const en = {
   'notifications.reason.signedOut': 'Sign in to see your notifications.',
   'notifications.reason.offline':
     'You are offline. Notifications will appear once you reconnect.',
-  'notifications.reason.thisMac':
-    'Switch to your Tuturuuu account to view notifications.',
   'notifications.reason.locked': 'Unlock Tuturuuu to view your notifications.',
   'notifications.reason.unsure': 'Checking your sign-in…',
   'notifications.time.justNow': 'Just now',
@@ -134,8 +132,6 @@ export const vi: Record<keyof typeof en, string> = {
   'notifications.reason.signedOut': 'Hãy đăng nhập để xem thông báo.',
   'notifications.reason.offline':
     'Bạn đang ngoại tuyến. Thông báo sẽ hiện khi có kết nối mạng.',
-  'notifications.reason.thisMac':
-    'Chuyển sang tài khoản Tuturuuu để xem thông báo.',
   'notifications.reason.locked': 'Mở khóa Tuturuuu để xem thông báo.',
   'notifications.reason.unsure': 'Đang kiểm tra trạng thái đăng nhập…',
   'notifications.time.justNow': 'Vừa xong',

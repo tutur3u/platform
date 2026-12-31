@@ -1,7 +1,7 @@
 // Usage: electron test/storage-pictures.mjs OUT, after `bun run build` and
 // `bun run build:pages`, on a computer with a screen. Everything is made up,
 // and the folder of the app is thrown away. It writes pictures of the page
-// "Sync and storage" into OUT: in both languages, light and dark, signed in,
+// "Storage" into OUT: in both languages, light and dark, signed in,
 // signed in with this Mac chosen, and signed out.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -20,7 +20,7 @@ const PEOPLE = {
   'this-mac': { signedIn: true, isHere: true },
   'signed-out': { signedIn: false, isHere: true },
 };
-const TITLES = { en: 'Sync and storage', vi: 'Đồng bộ và lưu trữ' };
+const TITLES = { en: 'Storage', vi: 'Lưu trữ' };
 
 async function until(probe, what) {
   const end = Date.now() + 10_000;

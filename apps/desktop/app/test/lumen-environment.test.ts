@@ -51,6 +51,14 @@ test('the engine gets our folder and nothing it need not know', () => {
         'TMPDIR',
       ]);
     else assert.equal(env.LUMEN_KEYCHAIN, keychain ? undefined : 'off');
+    // Only the app's own word lets the engine work by itself.
+    const asked = { ...given, LUMEN_BACKGROUND: '1' };
+    const base = { folder, keychain, offline: true };
+    assert.equal(surroundings(base, asked).LUMEN_BACKGROUND, undefined);
+    assert.equal(
+      surroundings({ ...base, works: true }, given).LUMEN_BACKGROUND,
+      '1'
+    );
     assert.doesNotMatch(env.PATH ?? '', /evil/);
     assert.doesNotMatch(
       Object.keys(env).join(' '),

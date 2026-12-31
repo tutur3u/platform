@@ -8,6 +8,7 @@ import type { OwnAnswer } from '../../src/shared/own-calls';
 import { I18nProvider } from '../src/ui/i18n';
 import { NotificationsView } from '../src/ui/routes/notifications';
 import { registerNotificationActionCases } from './notification-action-cases';
+import { registerNotificationRenewalCases } from './notification-renewal-cases';
 
 const { window, document } = parseHTML(
   '<!doctype html><html><head></head><body><div id="root"></div></body></html>'
@@ -86,7 +87,7 @@ const ANNA_ITEM: NotificationItem = {
   type: 'task_assigned',
   app: 'tasks',
   title: 'Private task title on screen',
-  description: 'Should disappear on lock, This Mac, or account change',
+  description: 'Should disappear on lock, offline, or account change',
   createdAt: '2026-12-26T09:50:00.000Z',
   read: false,
   needsAction: false,
@@ -130,9 +131,9 @@ const ANNA_STATE: NotificationsState = {
   },
 };
 
-test('NotificationsView clears kept rows on lock, This Mac during failed toggle, workspace switch across accounts, and fast unsure->ready transition', async () => {
+test('NotificationsView clears kept rows on lock, Offline mode during failed toggle, workspace switch across accounts, and fast unsure->ready transition', async () => {
   const { createRoot } = await import('react-dom/client');
-  let mode: 'anna' | 'locked' | 'this-mac' | 'ben' | 'fast-switch' = 'anna';
+  let mode: 'anna' | 'locked' | 'offline' | 'ben' | 'fast-switch' = 'anna';
   let fastStep = 0;
   const benGate: { release: (() => void) | null } = { release: null };
   const loadCalls: Array<Record<string, unknown>> = [];
@@ -140,13 +141,13 @@ test('NotificationsView clears kept rows on lock, This Mac during failed toggle,
   handler = async (name, value) => {
     if (mode === 'locked') return { ok: false, why: 'failed' };
     if (name === 'notifications.state') {
-      if (mode === 'this-mac') {
+      if (mode === 'offline') {
         await new Promise((resolve) => setTimeout(resolve, 25));
         return {
           ok: true,
           value: {
             canRead: false,
-            reason: 'this-mac',
+            reason: 'offline',
             workspaces: [],
             activeWsId: null,
             initial: null,
@@ -201,7 +202,7 @@ test('NotificationsView clears kept rows on lock, This Mac during failed toggle,
     if (name === 'notifications.load') {
       const q = (value ?? {}) as Record<string, unknown>;
       loadCalls.push(q);
-      if (mode === 'this-mac') return { ok: false, why: 'not-allowed' };
+      if (mode === 'offline') return { ok: false, why: 'not-allowed' };
       if (mode === 'fast-switch') {
         await new Promise<void>((resolve) => {
           benGate.release = resolve;
@@ -238,7 +239,7 @@ test('NotificationsView clears kept rows on lock, This Mac during failed toggle,
       return { ok: true, value: ANNA_STATE.initial };
     }
     if (name === 'notifications.setRead') {
-      mode = 'this-mac';
+      mode = 'offline';
       for (const listener of changeListeners) listener();
       return { ok: false, why: 'not-allowed' };
     }
@@ -266,13 +267,13 @@ test('NotificationsView clears kept rows on lock, This Mac during failed toggle,
     );
     expect(document.body.textContent).not.toContain('Mark Studio as read');
 
-    // Restore Anna and test This Mac during failed toggle.
+    // Restore Anna and test Offline mode during failed toggle.
     mode = 'anna';
     for (const listener of changeListeners) listener();
     await waitForRow('Private task title on screen');
     expect(document.body.textContent).toContain('Private task title on screen');
 
-    // 2. Switching to "This Mac" while mark-read fails must clear kept list.
+    // 2. Going offline while mark-read fails must clear kept list.
     const markBtn = container.querySelector(
       'button[aria-label="Mark as read"]'
     );
@@ -283,7 +284,7 @@ test('NotificationsView clears kept rows on lock, This Mac during failed toggle,
       'Private task title on screen'
     );
     expect(document.body.textContent).toContain(
-      'Switch to your Tuturuuu account'
+      'Notifications will appear once you reconnect.'
     );
 
     // 3. Anna selects workspace "Studio", then Ben signs in with only "Ben Personal":
@@ -630,3 +631,4 @@ const actionFixture = {
 export type NotificationActionFixture = typeof actionFixture;
 
 registerNotificationActionCases(actionFixture);
+registerNotificationRenewalCases(actionFixture);

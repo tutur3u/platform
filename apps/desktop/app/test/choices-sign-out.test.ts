@@ -10,6 +10,7 @@ import { registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { followersOf } from './account-store.ts';
 import { signIn, website } from './fake-electron.ts';
 
 const fake = new URL('./fake-electron.ts', import.meta.url).href;
@@ -19,9 +20,11 @@ registerHooks({
       ? { url: fake, format: 'module-typescript', shortCircuit: true }
       : next(specifier, context),
 });
+const { account } = await import('../src/main/active-account.ts');
 const { KnownAnswer } = await import('../src/main/known-answer.ts');
 const { readKnown } = await import('../src/main/choices/stored.ts');
 const { startChoices } = await import('../src/main/choices/start.ts');
+const followers = followersOf(account);
 
 /** Longer than the app waits before it believes that nobody is signed in. */
 const believed = () => new Promise((resolve) => setTimeout(resolve, 700));
@@ -30,7 +33,7 @@ test('signing out or somebody else removes what is known, without the page', asy
   const folder = mkdtempSync(join(tmpdir(), 'choices-'));
   const { cookies } = website;
   t.after(async () => {
-    cookies.removeAllListeners('changed');
+    followers.quit();
     await signIn(null);
     rmSync(folder, { recursive: true });
   });

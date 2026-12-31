@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 import type { AppWindow } from '../src/main/app-window.ts';
+import { followersOf } from './account-store.ts';
 import { signIn, website } from './fake-electron.ts';
 
 const fake = new URL('./fake-electron.ts', import.meta.url).href;
@@ -12,8 +13,10 @@ registerHooks({
       : next(specifier, context),
 });
 
+const { account } = await import('../src/main/active-account.ts');
 const { startNotifications } =
   await import('../src/main/notifications/start.ts');
+const followers = followersOf(account);
 
 const ID_1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
 const WS_A = '11111111-1111-4111-8111-111111111111';
@@ -59,7 +62,7 @@ function sampleResponse() {
   });
 }
 
-test('startNotifications wipes on This Mac and window close, fetches on return, and handles renewal and unreadable cookies', async (t) => {
+test('startNotifications counts on this Mac too, wipes on window close, fetches on return, and handles renewal and unreadable cookies', async (t) => {
   const { cookies } = website;
   const webSession = website as unknown as {
     fetch?: (
@@ -70,7 +73,7 @@ test('startNotifications wipes on This Mac and window close, fetches on return, 
   const origFetch = webSession.fetch;
   const origGet = cookies.get;
   t.after(async () => {
-    cookies.removeAllListeners('changed');
+    followers.quit();
     webSession.fetch = origFetch;
     cookies.get = origGet;
     await signIn(null);
@@ -117,19 +120,23 @@ test('startNotifications wipes on This Mac and window close, fetches on return, 
   assert.equal(fetchCount, 1);
   assert.equal(lastSignal?.aborted, false);
 
-  // Switching to "This Mac" immediately aborts the in-flight request and wipes memory.
+  // The place of the apps changes nothing: the page is told, and no more.
   const toldBefore = toldPages;
   isHere = true;
-  started.hereChanged(true);
+  started.changed();
+  assert.equal(lastSignal?.aborted, false);
+  assert.ok(toldPages > toldBefore);
+
+  // Without a window the request is stopped, and the next window asks anew.
+  const before = appWindow;
+  appWindow = null;
+  started.changed();
   assert.equal(lastSignal?.aborted, true);
   assert.equal(started.unread.unread(), null);
   assert.equal(started.unread.unreadByApp(), null);
-  assert.ok(toldPages > toldBefore);
-
-  // Returning from "This Mac" triggers one quiet fetch and populates the count.
   holdPending = false;
-  isHere = false;
-  started.hereChanged(false);
+  appWindow = before;
+  started.changed();
   await settled();
   assert.equal(fetchCount, 2);
   assert.equal(started.unread.unread(), 1);
@@ -142,25 +149,25 @@ test('startNotifications wipes on This Mac and window close, fetches on return, 
   assert.equal(fetchCount, 3);
   assert.equal(started.unread.unread(), 1);
 
-  // Closing the window while in account mode immediately wipes memory, and nothing
+  // Closing the window immediately wipes memory, and nothing
   // is fetched while no window is open (even on refresh or cookie renewal).
   const seenOnClose: Array<number | null> = [];
   const off = started.unread.onUnread(() => {
     seenOnClose.push(started.unread.unread());
   });
-  started.hereChanged(true);
   appWindow = null;
+  started.changed();
   assert.deepEqual(seenOnClose, [null]);
   assert.equal(started.unread.unreadByApp(), null);
   off();
-  await started.unread.refresh(true);
+  await started.unread.refresh('click');
   cookies.emit('changed', {}, { name: 'sb-test-auth-token' });
   await settled();
   assert.equal(fetchCount, 3);
 
-  // Reopening the window: onHere(false) may fire before appWindow is assigned,
-  // followed by hereChanged() once appWindow is set -> count comes back in 1 fetch.
-  started.hereChanged(false);
+  // Reopening the window: onHere may fire before appWindow is assigned,
+  // followed by changed() once it is set -> count comes back in 1 fetch.
+  started.changed();
   assert.equal(fetchCount, 3);
   appWindow = {
     apps: {
@@ -170,7 +177,7 @@ test('startNotifications wipes on This Mac and window close, fetches on return, 
     },
     open() {},
   } as unknown as AppWindow;
-  started.hereChanged();
+  started.changed();
   await settled();
   assert.equal(fetchCount, 4);
   assert.equal(started.unread.unread(), 1);

@@ -17,6 +17,7 @@ const MOVED: readonly string[] = [
   'contacts',
   'cms',
   'tools',
+  'vision',
 ] satisfies AppId[];
 
 export const hasMoved = (app: string): app is AppId => MOVED.includes(app);

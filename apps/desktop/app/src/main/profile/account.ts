@@ -2,26 +2,30 @@ import { isLocked, onLockNews } from '../lock/state.ts';
 import { pictureAddress } from './picture.ts';
 import type { ReadAnswers } from './website.ts';
 
-/** What the app shows of the person. Only in memory, and never in a log. */
-export type Profile = {
+/** What the website says of the person. Only in memory, and never in a log. */
+export type Person = {
   /** Empty when it isn't known. */
   name: string;
   email: string;
   /** An address that holds the picture itself. Empty without one. */
   picture: string;
+};
+/** What the row and its menu show. */
+export type Profile = Person & {
   /** Null when it isn't known. */
   unread: number | null;
 };
 
-export const NOTHING: Profile = {
-  ...{ name: '', email: '', picture: '' },
-  unread: null,
-};
+export const NOBODY: Person = { name: '', email: '', picture: '' };
+export const NOTHING: Profile = { ...NOBODY, unread: null };
 const LENGTH = 120;
 const GAP_MS = 30_000;
 const EVERY_MS = 5 * 60_000;
 /** The name is still missing, and the sign-in has just changed. */
 const SOON_MS = 2_000;
+
+/** What may be asked now without a click. `once`: only this one time. */
+export type MayAsk = 'always' | 'once' | 'nothing';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -55,30 +59,25 @@ export function readPerson(
   };
 }
 
-export function readUnread(answer: unknown): number | null {
-  const count = isRecord(answer) ? answer.count : null;
-  return typeof count === 'number' && Number.isSafeInteger(count) && count >= 0
-    ? count
-    : null;
-}
-
 /** Null: it could not be read. The signal says that nobody needs it any more. */
 export type ReadPicture = (
   address: string,
   stop: AbortSignal
 ) => Promise<string | null>;
 
-/** Follows the name, the picture and the unread number of the person. */
+/** Follows the name and the picture of the person. */
 export class Account {
   readonly #read: ReadAnswers;
   readonly #readPicture: ReadPicture;
   readonly #changed: () => void;
-  readonly #mayAsk: () => boolean;
+  readonly #mayAsk: () => MayAsk;
+  readonly #asks: (person: string) => void;
   readonly #stopLockNews: () => void;
   readonly #timer: NodeJS.Timeout;
   #again: NodeJS.Timeout | undefined;
   #person: string | null = null;
-  #profile: Profile | null = null;
+  #profile: Person | null = null;
+  #isWhole = false;
   /** Where the picture in it came from, so that each is read only once. */
   #pictureAt: string | null = null;
   /** The sign-in is changing. Until it has settled, nobody is known. */
@@ -93,13 +92,16 @@ export class Account {
     read: ReadAnswers;
     picture: ReadPicture;
     changed(): void;
-    /** False while the person has chosen this Mac: the account hears nothing. */
-    mayAsk(): boolean;
+    /** `nothing` while the person has chosen this Mac, with one exception. */
+    mayAsk(): MayAsk;
+    /** That exception: who it is, and it leaves now. */
+    asks?(person: string): void;
   }) {
     this.#read = host.read;
     this.#readPicture = host.picture;
     this.#changed = host.changed;
     this.#mayAsk = host.mayAsk;
+    this.#asks = host.asks ?? (() => {});
     this.#stopLockNews = onLockNews(() => {
       if (isLocked()) this.#forget();
       else void this.look();
@@ -109,8 +111,13 @@ export class Account {
   }
 
   /** Null until something about this person is known, or nobody is there. */
-  get profile(): Profile | null {
+  get profile(): Person | null {
     return this.#isUnsure ? null : this.#profile;
+  }
+
+  /** The name and the picture are both what the website says now. */
+  get isWhole(): boolean {
+    return !this.#isUnsure && this.#isWhole;
   }
 
   /** Somebody is signed in, and it is known who. */
@@ -155,26 +162,42 @@ export class Account {
    * opened the menu, which may ask from this Mac too.
    */
   async look(byHand = false): Promise<void> {
-    if (!byHand && !this.#mayAsk()) return;
+    const may = byHand ? 'always' : this.#mayAsk();
+    const isOnce = may === 'once';
+    if (may === 'nothing') return;
     const person = this.#person;
-    if (!person || this.#isUnsure || this.#round || isLocked()) return;
+    if (!person || this.#isUnsure || isLocked()) return;
+    if (this.#round) return;
     if (performance.now() - this.#askedAt < GAP_MS) return;
     this.#askedAt = performance.now();
     const round = new AbortController();
     this.#round = round;
-    const answers = await this.#read(round.signal).catch(() => null);
+    let hasLeft = false;
+    const leaves = () => {
+      hasLeft = true;
+      this.#asks(person);
+    };
+    const answers = await this.#read(
+      round.signal,
+      isOnce ? leaves : null
+    ).catch(() => null);
     if (round.signal.aborted) return;
+    // A sign-in that has run out asks nothing, so the one question is still due.
+    if (isOnce && !hasLeft) return void (this.#round = null);
     const mine = answers?.person === person ? answers : null;
     const who = readPerson(mine?.about, person);
-    // The number says nothing of whose it is, so it counts only with the name.
-    const unread = who && readUnread(mine?.count);
-    const { name, email } = who ?? this.#profile ?? NOTHING;
-    this.#set({ ...(this.#profile ?? NOTHING), name, email, unread });
+    const { name, email } = who ?? this.#profile ?? NOBODY;
+    this.#set({ ...(this.#profile ?? NOBODY), name, email });
     this.#missed = name ? 0 : this.#missed + 1;
     if (!name) this.#lookIn(GAP_MS * 2 ** (this.#missed - 1));
     // The name does not wait for the picture.
     if (who) await this.#follow(who.pictureAt, round.signal);
-    if (!round.signal.aborted) this.#round = null;
+    if (round.signal.aborted) return;
+    this.#round = null;
+    // A picture that could not be read may still be the one from before.
+    if (!who || who.pictureAt !== this.#pictureAt || this.#isWhole) return;
+    this.#isWhole = true;
+    this.#changed();
   }
 
   async #follow(address: string | null, stop: AbortSignal): Promise<void> {
@@ -182,9 +205,11 @@ export class Account {
     const picture =
       address && (await this.#readPicture(address, stop).catch(() => null));
     if (stop.aborted) return;
+    // Until then the one from before stays, here and wherever it is kept.
+    if (address && !picture) this.#isWhole = false;
     // One that could not be read is asked for again the next time.
     this.#pictureAt = picture ? address : null;
-    this.#set({ ...(this.#profile ?? NOTHING), picture: picture ?? '' });
+    this.#set({ ...(this.#profile ?? NOBODY), picture: picture ?? '' });
   }
 
   close(): void {
@@ -214,10 +239,11 @@ export class Account {
     this.#askedAt = Number.NEGATIVE_INFINITY;
     this.#missed = 0;
     this.#pictureAt = null;
+    this.#isWhole = false;
     this.#set(null);
   }
 
-  #set(next: Profile | null): void {
+  #set(next: Person | null): void {
     if (next === this.#profile) return;
     this.#profile = next;
     this.#changed();
