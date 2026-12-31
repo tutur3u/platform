@@ -15,7 +15,9 @@ import {
 } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { compareContactAccounts } from './merge-accounts';
 import { mergeBlockedMessage, mergeBlockers } from './merge-blocked';
+import { isPhoneAppMerge, phoneMergeRefusal } from './merge-phone';
 
 type AnySupabaseClient = any;
 
@@ -214,6 +216,11 @@ export async function POST(req: Request, { params }: Params) {
       );
     }
 
+    // Remove this once a merge runs in one step on every surface.
+    if (isPhoneAppMerge(req)) {
+      return NextResponse.json(phoneMergeRefusal(), { status: 409 });
+    }
+
     // Validate request body
     const body = (await req.json()) as MergeUsersRequest & {
       startTableIndex?: number;
@@ -308,6 +315,41 @@ export async function POST(req: Request, { params }: Params) {
       }
     }
 
+    const refuse = (blockedBy: string[]) => {
+      // A merge that continues has moved data before this request.
+      const partial = startTableIndex > 0;
+      const message = mergeBlockedMessage(blockedBy, partial);
+      return NextResponse.json(
+        {
+          success: false,
+          message,
+          error: message,
+          // Clients that keep only the error code can still name the kinds. The
+          // phone app adds "stay unchanged" to it, so a partial merge has none.
+          ...(partial
+            ? { partial }
+            : { code: `CONTACT_MERGE_BLOCKED:${blockedBy.join(',')}` }),
+          blockedBy,
+          sourceUserId: sourceId,
+          targetUserId: targetId,
+        },
+        { status: 409 }
+      );
+    };
+
+    // Before this request writes anything.
+    const accounts = await compareContactAccounts(sbAdmin, wsId, [
+      sourceId,
+      targetId,
+    ]);
+    if (accounts.error) {
+      return NextResponse.json(
+        { message: 'Unable to verify the linked accounts' },
+        { status: 500 }
+      );
+    }
+    if (accounts.different) return refuse(['different_accounts']);
+
     const privateDb = sbAdmin.schema('private') as unknown as {
       rpc: (
         name: 'clear_phased_contact_merge_provenance',
@@ -331,27 +373,7 @@ export async function POST(req: Request, { params }: Params) {
       }
     );
     const blockedBy = provenanceError && mergeBlockers(provenanceError);
-    if (blockedBy) {
-      // A merge that continues has moved data before this request.
-      const partial = startTableIndex > 0;
-      const message = mergeBlockedMessage(blockedBy, partial);
-      return NextResponse.json(
-        {
-          success: false,
-          message,
-          error: message,
-          // Clients that keep only the error code can still name the kinds. The
-          // phone app adds "stay unchanged" to it, so a partial merge has none.
-          ...(partial
-            ? { partial }
-            : { code: `CONTACT_MERGE_BLOCKED:${blockedBy.join(',')}` }),
-          blockedBy,
-          sourceUserId: sourceId,
-          targetUserId: targetId,
-        },
-        { status: 409 }
-      );
-    }
+    if (blockedBy) return refuse(blockedBy);
     // The API can roll out before the migration reaches the workspace database.
     if (provenanceError && provenanceError.code !== 'PGRST202') {
       return NextResponse.json(

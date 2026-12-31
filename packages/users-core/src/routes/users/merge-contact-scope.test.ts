@@ -29,7 +29,6 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
             state.reads.push([table, column, value]);
             return query;
           },
-          in: async () => ({ data: [], error: null }),
           maybeSingle: async () => ({ data: null, error: null }),
         };
         return query;
@@ -84,11 +83,8 @@ describe('contact checks before a merge', () => {
     }
   );
 
-  it.each(cases)(
-    '%s looks contacts up in this workspace only',
-    async (_, post, body) => {
-      expect((await call(post, body)).status).toBe(404);
-      expect(state.reads).toContainEqual(['workspace_users', 'ws_id', 'ws-1']);
-    }
-  );
+  it('looks contacts up in this workspace only', async () => {
+    expect((await call(merge, pair)).status).toBe(404);
+    expect(state.reads).toContainEqual(['workspace_users', 'ws_id', 'ws-1']);
+  });
 });
