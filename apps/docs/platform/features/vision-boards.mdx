@@ -80,8 +80,18 @@ Cron Control's `vision-photo-cleanup` job runs every 30 minutes. It erases board
 after 30 days in the trash, drops photos after 7 days without a board, and removes
 the files named in `private.vision_photo_removals`, at the earliest one hour after
 they were listed. It checks every name and removes nothing if one of them is wrong.
+A file that can't be removed is tried again and again, each time after a longer wait of
+at most one day.
 `VISION_PHOTO_CLEANUP_MODE` other than `delete` stops it. Backups can hold an erased
 board until they expire.
+
+## Limits to know
+
+- Boards and photos belong to the account in `auth.users`, because deleting an account
+  leaves its row in `public.users`. If the ID of an account is ever changed, `owner_id`
+  in `private.vision_boards` and `private.vision_photos` has to change with it.
+- The rollback refuses while a row is there, and an erased board keeps its row. After
+  the first real use, turn the flag off and repair forward.
 
 ## Regression tests
 

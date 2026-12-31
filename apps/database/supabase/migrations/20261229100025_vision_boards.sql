@@ -13,6 +13,7 @@ create table private.vision_boards (
   ws_id uuid not null references public.workspaces (id) on delete cascade,
   -- Made by the app, so the same request twice names the same board.
   id uuid not null,
+  -- Deleting an account leaves its row in public.users, so the key goes to auth.users.
   owner_id uuid not null references auth.users (id) on delete cascade,
   title text not null check (char_length(title) <= 120),
   -- As the app wrote it. The server reads it before it is kept.
@@ -534,17 +535,18 @@ begin
     if found then
       return 'stored';
     end if;
-    perform 1 from private.vision_photos p where p.object_key = p_object_key;
-    if found then
-      return 'stored';
-    end if;
   else
     delete from private.vision_photos p
     where p.object_key = p_object_key and p.state = 'waiting';
   end if;
+  -- A file that is kept must never get onto the list.
+  perform 1 from private.vision_photos p where p.object_key = p_object_key;
+  if found then
+    return 'stored';
+  end if;
   insert into private.vision_photo_removals as r (object_key) values (p_object_key)
   on conflict (object_key) do update set
-    not_before = greatest(r.not_before, excluded.not_before), claimed_until = null;
+    not_before = greatest(r.not_before, excluded.not_before), claimed_until = null, attempts = 0;
   return 'lost';
 end;
 $$;
@@ -616,14 +618,16 @@ begin
   ) then
     raise exception 'A vision photo in use is on the removal list' using errcode = '55000';
   end if;
+  -- A file that can't be removed waits longer each time, up to a day, and comes last.
   return query
     update private.vision_photo_removals r
-    set claimed_until = now() + interval '10 minutes', attempts = r.attempts + 1
+    set claimed_until = now() + least(interval '10 minutes' * 2 ^ least(r.attempts, 8), interval '1 day'),
+      attempts = r.attempts + 1
     where r.object_key in (
       select due.object_key from private.vision_photo_removals due
-      where due.not_before <= now() and due.attempts < 10
+      where due.not_before <= now()
         and (due.claimed_until is null or due.claimed_until < now())
-      order by due.not_before limit 50
+      order by due.attempts, due.not_before limit 50
       for update skip locked
     )
     returning r.object_key;

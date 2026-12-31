@@ -57,6 +57,11 @@ create function pg_temp.queued(p_photo text, p_try text) returns boolean languag
 
 -- Rights ----------------------------------------------------------------------
 select is((
+  select count(*)::integer from pg_constraint
+  where contype = 'f' and confrelid = 'auth.users'::regclass and confdeltype = 'c'
+    and conrelid in ('private.vision_boards'::regclass, 'private.vision_photos'::regclass)
+), 2, 'boards and photos go with the account');
+select is((
   select count(*)::integer from pg_class c join pg_namespace n on n.oid = c.relnamespace
   where n.nspname = 'private' and c.relkind = 'r' and c.relname like 'vision\_%' and c.relrowsecurity
 ), 4, 'all four tables have row level security');
@@ -197,6 +202,12 @@ select is((select count(*)::integer from private.vision_claim_removals()), 0, 'a
 select is(pg_temp.finish('01', 'a'), 'lost', 'a file that arrives now');
 select private.vision_forget_removals((select array_agg(object_key) from private.vision_photo_removals));
 select ok(pg_temp.queued('01', 'a') and not pg_temp.queued('01', 'b'), 'is removed in a later round');
+update private.vision_photo_removals set not_before = now() - interval '1 minute', attempts = 10
+where object_key = pg_temp.key((select mine from place), '01', 'a');
+select is((select count(*)::integer from private.vision_claim_removals() c
+  where c.object_key = pg_temp.key((select mine from place), '01', 'a')), 1, 'a file that failed ten times is tried again');
+select ok((select claimed_until > now() + interval '23 hours' and claimed_until < now() + interval '25 hours' and attempts = 11
+  from private.vision_photo_removals where object_key = pg_temp.key((select mine from place), '01', 'a')), 'but only once a day');
 
 select is(pg_temp.put('12', 'old') ->> 'status', 'ok', 'a board');
 select is(pg_temp.step('12', 'trash', 1), 'ok', 'in the trash');
@@ -210,6 +221,8 @@ select ok(pg_temp.queued('03', 'a'), 'and a photo without a board goes after 7')
 -- Ends of a workspace -------------------------------------------------------------
 select is(pg_temp.reserve('06', 'a'), 'waiting', 'an upload begins');
 select is(pg_temp.reserve('07', 'a') || pg_temp.finish('07', 'a'), 'waitingstored', 'a photo');
+select is(pg_temp.finish('07', 'a', false), 'stored', 'a late failure of the same attempt changes nothing');
+select ok(not pg_temp.queued('07', 'a'), 'and never lists a photo that is kept');
 select is(pg_temp.put('13', 'last', p_photos => array[pg_temp.photo('07')]) ->> 'status', 'ok', 'on a board');
 insert into private.vision_photo_removals (object_key) values (pg_temp.key((select mine from place), '07', 'a'));
 select throws_ok('select private.vision_claim_removals()', '55000', null, 'a photo in use on the list stops the clean-up');
