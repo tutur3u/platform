@@ -327,6 +327,7 @@ test('the advisory allowlist covers only the five reports, queue audit and timer
     '.github/workflows/mail-e2e-report-only.yaml',
     '.github/workflows/main-queue-audit.yaml',
     '.github/workflows/mobile-e2e-framework-report-only.yaml',
+    '.github/workflows/release-schedule-status.yaml',
     '.github/workflows/timer-starter.yaml',
   ]);
   for (const path of ADVISORY_WORKFLOW_PATHS) {
