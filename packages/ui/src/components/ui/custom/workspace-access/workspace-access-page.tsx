@@ -37,7 +37,10 @@ import { WorkspaceAccessInviteDialog } from './workspace-access-invite-dialog';
 import { getWorkspaceAccessLabels } from './workspace-access-labels';
 import { WorkspaceAccessMemberProfileDialog } from './workspace-access-member-profile-dialog';
 import { WorkspaceAccessMembers } from './workspace-access-members';
-import { describeWorkspaceAccessRemovalError } from './workspace-access-removal-error';
+import {
+  describeWorkspaceAccessRemovalError,
+  getWorkspaceAccessRemovalToastOptions,
+} from './workspace-access-removal-error';
 import { WorkspaceAccessPageHeader } from './workspace-access-page-header';
 import { WorkspaceAccessPeopleFilters } from './workspace-access-people-filters';
 import { WorkspaceAccessRoleEditorDialog } from './workspace-access-role-editor-dialog';
@@ -225,6 +228,8 @@ export function WorkspaceAccessPage({
     creator: t('ws-members.creator_removal_refused'),
     fallback: t('common.error'),
     lastManager: t('ws-members.last_manager_removal_refused'),
+    billingOpen: t('ws-members.last_member_billing_open'),
+    planActive: t('ws-members.last_member_plan_active'),
   };
   const removeMemberMutation = useMutation({
     mutationFn: (payload: { email?: null | string; userId?: null | string }) =>
@@ -237,7 +242,11 @@ export function WorkspaceAccessPage({
           lastManager: isLeaving
             ? t('ws-members.last_manager_leave_refused')
             : removalErrorText.lastManager,
-        })
+        }),
+        getWorkspaceAccessRemovalToastOptions(
+          error,
+          t('ws-members.last_member_open_billing')
+        )
       );
     },
     onSuccess: async () => {

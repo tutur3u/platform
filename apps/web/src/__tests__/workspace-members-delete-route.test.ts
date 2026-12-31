@@ -11,8 +11,8 @@ const mocks = vi.hoisted(() => {
     Promise.resolve(ROOT_WORKSPACE_ID)
   );
 
-  const workspaceSubscriptionSingle = vi.fn();
-  const subscriptionProductMaybeSingle = vi.fn();
+  const workspaceSubscriptions = vi.fn();
+  const subscriptionProducts = vi.fn();
   const inviteDeleteByUserId = vi.fn();
   const guardedRemoval = vi.fn();
   const getExternalCustomer = vi.fn();
@@ -90,9 +90,7 @@ const mocks = vi.hoisted(() => {
         return {
           select: vi.fn(() => ({
             eq: vi.fn(() => ({
-              eq: vi.fn(() => ({
-                single: workspaceSubscriptionSingle,
-              })),
+              in: workspaceSubscriptions,
             })),
           })),
         };
@@ -139,11 +137,7 @@ const mocks = vi.hoisted(() => {
           }
 
           return {
-            select: vi.fn(() => ({
-              eq: vi.fn(() => ({
-                maybeSingle: subscriptionProductMaybeSingle,
-              })),
-            })),
+            select: vi.fn(() => ({ in: subscriptionProducts })),
           };
         }),
       };
@@ -172,8 +166,8 @@ const mocks = vi.hoisted(() => {
     polarClient,
     revokeSeat,
     sessionSupabase,
-    subscriptionProductMaybeSingle,
-    workspaceSubscriptionSingle,
+    subscriptionProducts,
+    workspaceSubscriptions,
     withSessionAuth,
   };
 });
@@ -209,17 +203,12 @@ describe('workspace members delete route', () => {
     vi.resetModules();
     vi.clearAllMocks();
 
-    mocks.workspaceSubscriptionSingle.mockResolvedValue({
-      data: {
-        polar_subscription_id: 'sub-1',
-        product_id: 'product-1',
-      },
+    mocks.workspaceSubscriptions.mockResolvedValue({
+      data: [{ polar_subscription_id: 'sub-1', product_id: 'product-1' }],
       error: null,
     });
-    mocks.subscriptionProductMaybeSingle.mockResolvedValue({
-      data: {
-        pricing_model: 'seat_based',
-      },
+    mocks.subscriptionProducts.mockResolvedValue({
+      data: [{ id: 'product-1', pricing_model: 'seat_based' }],
       error: null,
     });
     mocks.getExternalCustomer.mockResolvedValue({

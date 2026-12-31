@@ -5,6 +5,8 @@
 const REMOVAL_REFUSAL_TEXT = {
   WORKSPACE_CREATOR_PROTECTED: 'creator',
   WORKSPACE_LAST_MANAGER: 'lastManager',
+  WORKSPACE_PLAN_ACTIVE: 'planActive',
+  WORKSPACE_BILLING_OPEN: 'billingOpen',
 } as const;
 
 /**
@@ -16,6 +18,26 @@ export interface WorkspaceAccessRemovalErrorText {
   creator: string;
   fallback: string;
   lastManager: string;
+  /** Only where a member can be removed; access levels never refuse with these. */
+  billingOpen?: string;
+  planActive?: string;
+}
+
+/**
+ * A button to Billing for a refusal the reader can settle there. The server
+ * sends the address only to people who may open it.
+ */
+export function getWorkspaceAccessRemovalToastOptions(
+  error: unknown,
+  label: string
+) {
+  const url =
+    typeof error === 'object' && error !== null && 'billingUrl' in error
+      ? error.billingUrl
+      : undefined;
+  return typeof url === 'string'
+    ? { action: { label, onClick: () => window.location.assign(url) } }
+    : undefined;
 }
 
 function errorCode(error: unknown) {
@@ -32,13 +54,14 @@ function errorCode(error: unknown) {
  */
 export function getWorkspaceAccessRemovalRefusalMessage(
   error: unknown,
-  text: Pick<WorkspaceAccessRemovalErrorText, 'creator' | 'lastManager'>
+  text: Omit<WorkspaceAccessRemovalErrorText, 'fallback'>
 ) {
   const code = errorCode(error);
   if (code && Object.hasOwn(REMOVAL_REFUSAL_TEXT, code)) {
-    return text[
-      REMOVAL_REFUSAL_TEXT[code as keyof typeof REMOVAL_REFUSAL_TEXT]
-    ];
+    return (
+      text[REMOVAL_REFUSAL_TEXT[code as keyof typeof REMOVAL_REFUSAL_TEXT]] ??
+      null
+    );
   }
 
   return null;
