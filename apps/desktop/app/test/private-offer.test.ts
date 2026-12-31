@@ -452,7 +452,7 @@ test('an expired offer is no failure, and is never installed', async (t) => {
   resume!();
   await settled();
   isCalm(end);
-  assert.ok(!log.includes('prepare') && !log.includes('quit'));
+  assert.doesNotMatch(log.join(' '), /prepare|quit/);
 
   // A new offer counts at once.
   const next = Date.now() + HOUR;
