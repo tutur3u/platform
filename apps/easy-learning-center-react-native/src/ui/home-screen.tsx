@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStrings } from '../l10n/context';
 import type { Language, Translate } from '../l10n/strings';
 import type { ItemNotice } from '../data/notices';
+import type { Server } from '../data/parent-api';
 import { type Notices, unreadCount } from '../state/notices';
 import type {
   OpenedDaily,
@@ -60,6 +61,11 @@ export function HomeScreen(props: {
   onSignOut: () => Promise<void>;
   preferences: Preferences;
   demo: boolean;
+  /** A tapped alert led here. */
+  fromAlert: boolean;
+  server: Server;
+  /** Only for an account that may choose. */
+  onServer?: (server: Server) => void;
 }) {
   const { t, language } = useStrings();
   const { colors, dark } = useBrandTheme();
@@ -79,7 +85,9 @@ export function HomeScreen(props: {
     }, [controller, notices])
   );
   useEffect(() => void notices.setLanguage(language), [notices, language]);
-  const [section, setSection] = useState<Section>('reports');
+  const [section, setSection] = useState<Section>(
+    props.fromAlert ? 'notifications' : 'reports'
+  );
   const [reportKind, setReportKind] = useState<ReportKind>('monthly');
   const [picking, setPicking] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -130,6 +138,8 @@ export function HomeScreen(props: {
         preferences={props.preferences}
         demo={props.demo}
         account={props.user}
+        server={props.server}
+        onServer={props.onServer}
         onSignOut={props.onSignOut}
         onBack={() => setSettingsOpen(false)}
       />

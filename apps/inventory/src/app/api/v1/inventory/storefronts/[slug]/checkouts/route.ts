@@ -1,5 +1,9 @@
 import { isInventoryEnabled } from '@tuturuuu/inventory-core/access';
 import {
+  assertCheckoutItemsOffered,
+  CheckoutItemUnavailableError,
+} from '@tuturuuu/inventory-core/commerce/checkout-offer';
+import {
   getCheckoutByPublicToken,
   markCheckoutProvider,
 } from '@tuturuuu/inventory-core/commerce/checkouts';
@@ -222,6 +226,8 @@ export async function POST(request: Request, { params }: Params) {
 
       return NextResponse.json(simulatedCheckout, { status: 201 });
     }
+
+    assertCheckoutItemsOffered(checkoutPayload.lines, storefrontPayload);
 
     if (resolvedCheckoutMethod === 'cash' && !cash) {
       return NextResponse.json(
@@ -662,6 +668,13 @@ export async function POST(request: Request, { params }: Params) {
       return NextResponse.json(
         { message: 'Invalid checkout payload', errors: error.issues },
         { status: 400 }
+      );
+    }
+
+    if (error instanceof CheckoutItemUnavailableError) {
+      return NextResponse.json(
+        { code: error.code, message: error.message },
+        { status: 409 }
       );
     }
 

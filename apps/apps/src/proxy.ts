@@ -4,7 +4,7 @@ import {
 } from '@tuturuuu/auth/locale-cookie';
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
 import { guardBrowserApiSession } from '@tuturuuu/utils/required-mfa-api-session';
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from '@tuturuuu/start-bridge/next/server';
 import createIntlMiddleware from 'next-intl/middleware';
 import { BASE_URL, LOCALE_COOKIE_NAME } from './constants/common';
 import { type Locale, routing, supportedLocales } from './i18n/routing';

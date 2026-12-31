@@ -104,6 +104,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EASY_RELEASE_HOLD: ${{ vars.EASY_RELEASE_HOLD }}
         run: node apps/easy-learning-center-react-native/distribution/train.mjs --current
+      # Admin's "Scheduled releases" reads this name.
+      - name: On hold until ${{ steps.early.outputs.hold }}
+        if: steps.early.outputs.hold != ''
+        run: echo held
       - name: Require the exact main commit and its release CI
         id: admit
         if: steps.early.outcome == 'skipped' || steps.early.outputs.ready == 'true'

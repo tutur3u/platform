@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   isNavigationShellEnabled: vi.fn(),
   loadBoardSnapshot: vi.fn(),
   readShellProfile: vi.fn(),
+  readWorkspaceUserConfigs: vi.fn(),
   resolveTaskBoardEntrypoint: vi.fn(),
   headers: vi.fn(),
   notFound: vi.fn(),
@@ -29,6 +30,9 @@ vi.mock('./shell-profile.server', () => ({
     email: actor.email ?? undefined,
   }),
   readShellProfile: mocks.readShellProfile,
+}));
+vi.mock('./user-config-values.server', () => ({
+  readWorkspaceUserConfigs: mocks.readWorkspaceUserConfigs,
 }));
 vi.mock('./board-snapshot.server', () => ({
   loadBoardSnapshot: mocks.loadBoardSnapshot,
@@ -106,6 +110,7 @@ describe('workspaceModel', () => {
     vi.clearAllMocks();
     mocks.getSatelliteAppSessionUser.mockResolvedValue(user);
     mocks.readShellProfile.mockResolvedValue({ id: 'user-1' });
+    mocks.readWorkspaceUserConfigs.mockResolvedValue({});
     mocks.getRequestWorkspace.mockResolvedValue(workspace);
     mocks.getPermissions.mockResolvedValue({
       wsId: workspace.id,
@@ -137,6 +142,34 @@ describe('workspaceModel', () => {
 
     await expect(model).resolves.toMatchObject({ navigationShell: true });
   });
+
+  it('carries the preferences read for the verified actor', async () => {
+    mocks.readWorkspaceUserConfigs.mockResolvedValueOnce({
+      TASK_OPEN_MODE: '',
+    });
+    await expect(workspaceModel('personal')).resolves.toMatchObject({
+      preferences: { TASK_OPEN_MODE: '' },
+    });
+    expect(mocks.readWorkspaceUserConfigs).toHaveBeenCalledWith(
+      user.id,
+      expect.any(AbortSignal)
+    );
+  });
+
+  it.each([
+    ['stalls', () => new Promise<never>(() => {})],
+    ['fails', () => Promise.reject(new Error('offline'))],
+  ])(
+    'opens the page without preferences when their read %s',
+    async (_n, read) => {
+      mocks.readWorkspaceUserConfigs.mockImplementationOnce(read);
+      await expect(workspaceModel('personal')).resolves.toMatchObject({
+        kind: 'workspace',
+        canManageCycles: true,
+        preferences: {},
+      });
+    }
+  );
 
   it('never waits for the navigation shell flag and reports a stalled read as unsettled', async () => {
     mocks.isNavigationShellEnabled.mockImplementationOnce(

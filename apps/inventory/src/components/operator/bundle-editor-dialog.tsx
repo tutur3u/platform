@@ -30,6 +30,7 @@ import {
   type DraftBundleCategoryComponent,
   type DraftBundleComponent,
 } from './bundle-component-picker';
+import { isBundleCurrencyError } from './bundle-currency-error';
 import { InventoryImageUploadField } from './inventory-image-upload';
 import {
   OperatorDialogContent,
@@ -121,7 +122,10 @@ export function BundleEditorDialog({
         slug: details.slug.trim(),
         status: details.status as InventoryBundle['status'],
       }),
-    onError: () => toast.error(t('saveError')),
+    onError: (error) =>
+      toast.error(
+        t(isBundleCurrencyError(error) ? 'bundleCurrencyError' : 'saveError')
+      ),
     onSuccess: () => {
       toast.success(t('saveSuccess'));
       invalidate();

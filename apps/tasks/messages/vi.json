@@ -15506,6 +15506,7 @@
       },
       "duplicate": "Nhân bản",
       "restore": "Khôi phục",
+      "restricted_description": "Chỉ người tạo bảng này hoặc người có quyền \"Quản lý dự án\" mới có thể lưu trữ, khôi phục hoặc xóa bảng.",
       "save_as_template": "Lưu làm mẫu",
       "settings_description": "Lưu trữ các bảng bạn không còn sử dụng, hoặc chuyển vào thùng rác trong 30 ngày trước khi xóa vĩnh viễn.",
       "toast": {

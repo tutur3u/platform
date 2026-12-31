@@ -136,6 +136,43 @@ test('rejects a different account or a public route before conversion', async (t
   await assert.rejects(qualifyFamilyOutput(options), /must be route-free/u);
 });
 
+test('accepts the ./ names of collected modules', async (t) => {
+  const { options, form, saveUpload } = await fixture(t);
+  const modules = {
+    'a5d4d0ae-yoga.wasm': ['application/wasm', 'wasm'],
+    '8a4c78e8-Geist-Regular.ttf.bin': ['application/octet-stream', 'data'],
+  };
+  for (const [name, [type]] of Object.entries(modules))
+    form.set(`./${name}`, new File([name], `./${name}`, { type }));
+  await saveUpload();
+  const { workerConfig } = await qualifyFamilyOutput(options);
+  for (const [name, [, type]] of Object.entries(modules)) {
+    assert.equal(workerConfig.manifest.modules[name].type, type);
+    assert.equal(
+      readFileSync(
+        join(options.destination, bundlePrefix, 'bundle', name),
+        'utf8'
+      ),
+      name
+    );
+  }
+});
+
+test('rejects a module sent under both of its names', async (t) => {
+  const { options, form, saveUpload } = await fixture(t);
+  form.set(
+    './worker.js',
+    new File(['bytes'], './worker.js', {
+      type: 'application/javascript+module',
+    })
+  );
+  await saveUpload();
+  await assert.rejects(
+    qualifyFamilyOutput(options),
+    /duplicate family upload part/u
+  );
+});
+
 test('rejects unexpected modules instead of silently dropping them', async (t) => {
   const { options, form, saveUpload } = await fixture(t);
   form.set(
@@ -150,18 +187,24 @@ test('rejects unexpected modules instead of silently dropping them', async (t) =
 });
 
 test('rejects upload parts that escape the bundle directory', async (t) => {
-  const { options, form, saveUpload } = await fixture(t);
-  form.set(
+  for (const name of [
     '../escape.js',
-    new File(['bytes'], 'escape.js', {
-      type: 'application/javascript+module',
-    })
-  );
-  await saveUpload();
-  await assert.rejects(
-    qualifyFamilyOutput(options),
-    /unsafe family module path/u
-  );
+    './../escape.js',
+    '././escape.js',
+    '/escape.js',
+    './/escape.js',
+  ]) {
+    const { options, form, saveUpload } = await fixture(t);
+    form.set(
+      name,
+      new File(['bytes'], name, { type: 'application/javascript+module' })
+    );
+    await saveUpload();
+    await assert.rejects(
+      qualifyFamilyOutput(options),
+      /unsafe family module path/u
+    );
+  }
 });
 
 test('an empty or fully ignored family asset tree cannot qualify', async (t) => {

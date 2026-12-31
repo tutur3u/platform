@@ -451,9 +451,10 @@ overdue workflow.
 - **Switch.** It works only while the repository variable `TIMER_STARTER` is
   `on`. Any other value, or none, stops it and uses no runner.
 - **List.** `STARTS` in the script names the only workflows it can start. They
-  publish nothing and take no input. A test fails when the list changes.
-- **Due.** GitHub's own timer goes first: it gets 20 minutes for the hourly
-  workflow and 9 hours for the daily ones, which it usually starts 3 to 8 hours
+  release nothing and take no input; `release-schedule-status.yaml` writes one
+  public file for Admin. A test fails when the list changes.
+- **Due.** GitHub's own timer goes first: it gets 10 or 20 minutes for the
+  hourly workflows and 9 hours for the daily ones, which it usually starts 3 to 8 hours
   late. After that, a slot without a
   timed or manual run on `main` is overdue until the next slot is.
 - **Once.** Before it asks GitHub, the run uploads a small artifact named
@@ -461,12 +462,13 @@ overdue workflow.
   asked for again, also after a refused or lost answer; the run then fails and
   names the workflow. Start that workflow by hand if the slot matters.
   GitHub's own timer can still run even later for the same slot. That is
-  harmless for these four.
+  harmless for these five.
 - **Unreadable.** A workflow whose runs or marks cannot be read is not started
   and does not block the others; the run fails at the end and names it.
 - **Release gate.** `scripts/ci/wait-release-main.mjs` counts every run on the
-  release commit. The starter is on its advisory list, because it proves nothing
-  about the code. The four workflows it starts are not: a failed one stops that
+  release commit. The starter and `release-schedule-status.yaml` are on its
+  advisory list, because they prove nothing about the code. The other four
+  workflows it starts are not: a failed one stops that
   gate, whoever started it.
 - **Never.** It runs only `main`'s own code and reads nothing from the run that
   woke it. It has `actions: write` and `contents: read` and no secrets. A

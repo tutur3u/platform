@@ -1,12 +1,12 @@
 'use client';
 
-import { getCurrentUserProfile } from '@tuturuuu/internal-api';
 import {
   type CursorPosition,
   useCursorTracking,
 } from '@tuturuuu/tasks-ui/hooks/useCursorTracking';
 import type { User } from '@tuturuuu/types/primitives/User';
 import { useEffect, useMemo, useState } from 'react';
+import { getSharedCurrentUserProfile } from '../../hooks/shared-current-user-profile';
 import type { ListStatusFilter } from './board-header';
 import CursorOverlay from './cursor-overlay';
 import type { BoardFiltersMetadata, TaskFilters } from './task-filter.types';
@@ -138,7 +138,7 @@ export default function CursorOverlayMultiWrapper({
   useEffect(() => {
     const fetchUser = async () => {
       try {
-        const userData = await getCurrentUserProfile();
+        const userData = await getSharedCurrentUserProfile();
         if (!userData?.id) return;
         setCurrentUser({
           avatar_url: userData.avatar_url,

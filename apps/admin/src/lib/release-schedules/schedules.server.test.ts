@@ -16,15 +16,55 @@ let cloudflare: 'ok' | 'down' = 'ok';
 let served = 'a'.repeat(40);
 let servedAt = '';
 let hold: { path: string; until: Promise<void> } | null = null;
-const worker = 'tuturuuu-calendar';
+const worker = 'tuturuuu-teach';
 
-const files = [
-  ...new Set(
-    inventory.rows.flatMap((row) =>
-      [row.timer, row.workflow].flatMap((file) => file ?? [])
-    )
+let writtenAt = '';
+const startedAt = () =>
+  new Date(Date.parse(writtenAt) - 50 * 60_000).toISOString();
+const statusFile = () => ({
+  schema: 1,
+  writtenAt,
+  webTimer: { enabled: true, leftOut: [] },
+  workflows: Object.fromEntries(
+    [
+      ...new Set(
+        inventory.rows.flatMap((row) =>
+          [
+            row.timer,
+            row.workflow,
+            ...(row.also ?? []).map(({ workflow }) => workflow),
+          ].flatMap((file) => file ?? [])
+        )
+      ),
+    ].map((file) => [
+      file,
+      {
+        state: 'active',
+        // '^' stands for every run of the web timer.
+        patterns: [
+          '^',
+          ...inventory.rows.flatMap((row) => [
+            ...(row.runs ? [row.runs] : []),
+            ...(row.also ?? []).map(({ runs }) => runs),
+          ]),
+        ],
+        runs: [
+          {
+            id: 1,
+            // 06:20 UTC: soon after the start of every timer read here.
+            at: startedAt(),
+            created: startedAt(),
+            outcome: 'succeeded',
+            scheduled: true,
+            matches: ['^'],
+            steps: null,
+            holdUntil: null,
+          },
+        ],
+      },
+    ])
   ),
-];
+});
 
 function answer(url: URL): unknown {
   if (url.origin === 'https://api.cloudflare.com') {
@@ -64,7 +104,7 @@ function answer(url: URL): unknown {
       return {
         projects: [
           {
-            id: 'calendar',
+            id: 'teach',
             provider: 'cloudflare',
             workflows: {
               production: ['catalog-only.yaml'],
@@ -92,28 +132,9 @@ function answer(url: URL): unknown {
       ),
     };
   }
-  if (url.pathname.endsWith('/actions/workflows'))
-    return {
-      total_count: files.length,
-      workflows: files.map((file) => ({
-        path: `.github/workflows/${file}`,
-        state: 'active',
-      })),
-    };
-  if (url.pathname.endsWith('/runs'))
-    return {
-      workflow_runs: [
-        {
-          id: 1,
-          created_at: new Date().toISOString(),
-          head_branch: 'main',
-          status: 'completed',
-          conclusion: 'success',
-          event: 'schedule',
-          display_title: 'private title',
-        },
-      ],
-    };
+  if (url.pathname.endsWith('/release-schedules.json')) return statusFile();
+  // The deployment feed's own reads.
+  if (url.pathname.endsWith('/runs')) return { workflow_runs: [] };
   return { version: '1.0.0', latest: '1.0.0' };
 }
 
@@ -134,6 +155,7 @@ describe('release schedules reader', () => {
     served = 'a'.repeat(40);
     vi.useFakeTimers({ toFake: ['Date'], now: START });
     servedAt = new Date(START - 3_600_000).toISOString();
+    writtenAt = new Date(START).toISOString();
     resetReleaseSchedules();
     resetDeploymentFeedCache();
     vi.stubEnv('DEPLOY_COORDINATOR_ORIGIN', COORDINATOR);
@@ -179,12 +201,12 @@ describe('release schedules reader', () => {
     vi.stubEnv('DEPLOYMENTS_CLOUDFLARE_ACCOUNT_ID', '0'.repeat(32));
     vi.stubEnv('DEPLOYMENTS_CLOUDFLARE_READ_TOKEN', 'cloudflare-token');
     held = false;
-    const calendar = async (actor: string) =>
+    const teach = async (actor: string) =>
       (await getReleaseSchedules(actor)).rows.find(
-        (row) => row.id === 'web-calendar'
+        (row) => row.id === 'web-teach'
       );
     const old = { sha: 'a'.repeat(40), checkedAt: START };
-    expect(await calendar('viewer-1')).toMatchObject({
+    expect(await teach('viewer-1')).toMatchObject({
       status: 'on_schedule',
       live: old,
     });
@@ -200,18 +222,18 @@ describe('release schedules reader', () => {
       stale: true,
       live: old,
     };
-    expect(await calendar('viewer-1')).toMatchObject(unread);
+    expect(await teach('viewer-1')).toMatchObject(unread);
     // The second viewer comes while the reader waits before trying again.
     const before = calls.length;
     vi.setSystemTime(START + 370_000);
-    expect(await calendar('viewer-2')).toMatchObject(unread);
+    expect(await teach('viewer-2')).toMatchObject(unread);
     expect(
       calls.slice(before).some(({ url }) => url.host === 'api.cloudflare.com')
     ).toBe(false);
 
     cloudflare = 'ok';
     vi.setSystemTime(START + 420_000);
-    expect(await calendar('viewer-2')).toMatchObject({
+    expect(await teach('viewer-2')).toMatchObject({
       status: 'on_schedule',
       live: { sha: 'b'.repeat(40), checkedAt: START + 420_000 },
     });
@@ -231,7 +253,7 @@ describe('release schedules reader', () => {
       }),
     };
     const live = (schedules: Awaited<ReturnType<typeof getReleaseSchedules>>) =>
-      schedules.rows.find((row) => row.id === 'web-calendar')?.live;
+      schedules.rows.find((row) => row.id === 'web-teach')?.live;
     const versionReads = () =>
       calls.filter(({ url }) => url.pathname.endsWith(`${worker}/versions`))
         .length;
@@ -267,30 +289,58 @@ describe('release schedules reader', () => {
       false
     );
     // Without the catalog the publish runs are not read either.
-    expect(rows.find((row) => row.id === 'web-calendar')?.status).toBe(
-      'unknown'
+    expect(rows.find((row) => row.id === 'web-teach')?.reasons).toContain(
+      'runs_unread'
     );
   });
 
   it('answers each viewer from their own coordinator read', async () => {
-    const calendar = async (actor: string) =>
+    const teach = async (actor: string) =>
       (await getReleaseSchedules(actor)).rows.find(
-        (row) => row.id === 'web-calendar'
+        (row) => row.id === 'web-teach'
       );
-    expect((await calendar('viewer-1'))?.reasons).toContain('app_held');
+    expect((await teach('viewer-1'))?.reasons).toContain('app_held');
     const publicReads = () =>
-      calls.filter(({ url }) => url.pathname.endsWith('/actions/workflows'))
-        .length;
+      calls.filter(({ url }) =>
+        url.pathname.endsWith('/release-schedules.json')
+      ).length;
     const before = publicReads();
     held = false;
-    expect((await calendar('viewer-2'))?.reasons).not.toContain('app_held');
+    expect((await teach('viewer-2'))?.reasons).not.toContain('app_held');
     expect(publicReads()).toBe(before);
   });
 
-  it('sends no hold note or run title on, and no key to another host', async () => {
+  it('needs no GitHub key and says how old the status file is', async () => {
+    vi.stubEnv('DEPLOYMENTS_GITHUB_READ_TOKEN', '');
+    vi.stubEnv('GITHUB_TOKEN', '');
+    const npm = async () => {
+      resetReleaseSchedules();
+      const { rows, sources } = await getReleaseSchedules('viewer-1');
+      return { row: rows.find(({ id }) => id === 'npm'), sources };
+    };
+    expect(await npm()).toMatchObject({
+      row: { status: 'on_schedule', stale: false },
+      sources: { github: { state: 'ok', checkedAt: START } },
+    });
+    expect(calls.some(({ url }) => url.host === 'api.github.com')).toBe(false);
+
+    const old = START - 4 * 3_600_000;
+    writtenAt = new Date(old).toISOString();
+    expect(await npm()).toMatchObject({
+      row: {
+        status: 'unknown',
+        nextAt: null,
+        stale: true,
+        checkedAt: old,
+        reasons: ['starts_packages', 'github_unread'],
+      },
+      sources: { github: { state: 'stale', checkedAt: old } },
+    });
+  });
+
+  it('sends no hold note on, and no key to another host', async () => {
     const body = JSON.stringify(await getReleaseSchedules('viewer-1'));
     expect(body).not.toContain(NOTE);
-    expect(body).not.toContain('private title');
     const hosts = new Set(
       calls
         .filter(({ headers }) => headers.has('Authorization'))

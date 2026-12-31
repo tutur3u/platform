@@ -20,8 +20,9 @@ const HOUR_MS = 60 * 60_000;
 const TIMEOUT_MS = 20_000;
 const MARK_PAGES = 5;
 
-// Only workflows that publish nothing and take no input. The times are those in
-// their files, in UTC. The first entry that is due wins, so the hourly one is
+// Only workflows that release nothing and take no input. The last one writes
+// one public file about the releases, for Admin's "Scheduled releases" view. The times are those in
+// their files, in UTC. The first entry that is due wins, so the hourly ones are
 // last. Not security-checks.yaml: release checks accept a manual run on main as
 // evidence for its commit (scripts/ci/beta-release.mjs).
 //
@@ -33,6 +34,7 @@ export const STARTS = Object.freeze(
     { file: 'route-permissions.yaml', hour: 20, minute: 0, wait: 540 },
     { file: 'security-scan.yaml', hour: 20, minute: 15, wait: 540 },
     { file: 'security-review-sweep.yaml', hour: null, minute: 30, wait: 20 },
+    { file: 'release-schedule-status.yaml', hour: null, minute: 0, wait: 10 },
   ].map(Object.freeze)
 );
 

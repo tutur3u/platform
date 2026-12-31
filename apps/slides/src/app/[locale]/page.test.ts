@@ -13,8 +13,10 @@ const mocks = vi.hoisted(() => ({
   workspace: vi.fn(),
 }));
 
-vi.mock('next/server', () => ({ connection: mocks.connection }));
-vi.mock('next/navigation', () => ({
+vi.mock('@tuturuuu/start-bridge/next/server', () => ({
+  connection: mocks.connection,
+}));
+vi.mock('@tuturuuu/start-bridge/next/navigation', () => ({
   notFound: () => {
     throw new Error('NOT_FOUND');
   },

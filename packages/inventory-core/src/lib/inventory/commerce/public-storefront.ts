@@ -3,6 +3,7 @@ import 'server-only';
 import type { InventoryPublicStorefrontResponse } from '@tuturuuu/internal-api/inventory';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { cacheLife, cacheTag, revalidateTag } from 'next/cache';
+import { withoutOtherCurrencyBundles } from './bundle-currency';
 
 /**
  * Cache tag for a single public storefront payload. Inventory writes
@@ -55,7 +56,11 @@ async function loadPublicStorefront(slug: string) {
   if (error) throw error;
 
   const payload = (data as InventoryPublicStorefrontResponse | null) ?? null;
-  return payload ? resolveBundleListingImages(payload) : null;
+  if (!payload) return null;
+  return withoutOtherCurrencyBundles(
+    resolveBundleListingImages(payload),
+    sbAdmin
+  );
 }
 
 export async function getPublicStorefront(slug: string) {
@@ -71,7 +76,11 @@ export async function getPublicStorefront(slug: string) {
   if (error) throw error;
 
   const payload = (data as InventoryPublicStorefrontResponse | null) ?? null;
-  return payload ? resolveBundleListingImages(payload) : null;
+  if (!payload) return null;
+  return withoutOtherCurrencyBundles(
+    resolveBundleListingImages(payload),
+    sbAdmin
+  );
 }
 
 /**

@@ -39,7 +39,7 @@ vi.mock(
   })
 );
 
-vi.mock('next/navigation', () => ({
+vi.mock('@tuturuuu/start-bridge/next/navigation', () => ({
   usePathname: () => '/00000000-0000-0000-0000-000000000001',
 }));
 vi.mock('./workspace-select', () => ({ WorkspaceSelect: () => null }));
