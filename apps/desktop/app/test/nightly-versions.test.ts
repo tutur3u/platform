@@ -2,11 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isNewer, readRelease } from '../src/main/update-notice.ts';
 
-const contract = '../../../../scripts/desktop-nightly-release/contract.mjs';
-const { versionOf } = (await import(contract)) as {
-  versionOf(release: { build: string }): string;
-};
-
 test('installed copies take every later Nightly, and never the long form', () => {
   const reads = (version: string) =>
     readRelease(
@@ -15,13 +10,15 @@ test('installed copies take every later Nightly, and never the long form', () =>
         releases: [{ version, updateTo: { pub_date: '2027-01-01T00:00:00Z' } }],
       })
     );
-  // The highest one that people may have when this rule was written.
   const newest = '1.1.26123103';
-  const versions = [newest].concat(
-    ['27010101', '27010102', '27123199', '28010101'].map((number) =>
-      versionOf({ build: number })
-    )
-  );
+  // The scripts of the Nightly have a test that they name builds like these.
+  const versions = [
+    newest,
+    '1.1.27010101',
+    '1.1.27010102',
+    '1.1.27123199',
+    '1.1.28010101',
+  ];
   for (const [index, version] of versions.entries()) {
     assert.match(version, /^\d+\.\d+\.\d+$/u);
     assert.equal(reads(version)?.version, version);
