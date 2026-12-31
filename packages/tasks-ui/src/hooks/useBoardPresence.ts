@@ -2,7 +2,6 @@
 
 import type { RealtimePresenceState } from '@tuturuuu/internal-api/realtime';
 import { createRealtimeClient } from '@tuturuuu/internal-api/realtime';
-import { getCurrentUserProfile } from '@tuturuuu/internal-api/users';
 import type { User } from '@tuturuuu/types/primitives/User';
 import { isPageVisible } from '@tuturuuu/ui/hooks/use-page-visibility';
 import type {
@@ -11,6 +10,7 @@ import type {
 } from '@tuturuuu/ui/hooks/use-workspace-presence';
 import { DEV_MODE } from '@tuturuuu/utils/constants';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getSharedCurrentUserProfile } from './shared-current-user-profile';
 import { getBoardRealtimeChannelName } from './useBoardRealtime.types';
 
 type BoardPresenceChannel = ReturnType<
@@ -113,7 +113,7 @@ export function useBoardPresence(
         if (!user?.id || isCleanedUpRef.current) return false;
 
         if (!userDataRef.current) {
-          const profile = await getCurrentUserProfile().catch((error) => {
+          const profile = await getSharedCurrentUserProfile().catch((error) => {
             if (DEV_MODE) {
               console.error('Error fetching board presence user data:', error);
             }

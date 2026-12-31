@@ -18,6 +18,7 @@ import {
 } from '../lib/tasks/board-read-budget';
 import { isNavigationShellEnabled } from '../lib/navigation-shell/access';
 import { minimalShellProfile, readShellProfile } from './shell-profile.server';
+import { readWorkspaceUserConfigs } from './user-config-values.server';
 
 /** A permission read that did not settle before the deadline. */
 const STALLED: unique symbol = Symbol('stalled');
@@ -52,6 +53,16 @@ async function readWorkspaceModel(id: string, signal: AbortSignal) {
   const profilePromise = readWithinBoardBudget(signal, () =>
     readShellProfile(user, signal)
   ).catch(() => minimalShellProfile(user));
+  // Optional preferences never hold the page: they are reported only if they
+  // have settled when the required reads finish, and load in the browser
+  // otherwise.
+  const preferences: { values: Record<string, string | null> } = { values: {} };
+  void readWorkspaceUserConfigs(user.id, signal).then(
+    (values) => {
+      preferences.values = values;
+    },
+    () => {}
+  );
   // Permissions resolve the route id and authorize the actor on their own, so
   // they overlap the workspace guard too and are read only once it passes.
   const readPermissions = (
@@ -120,6 +131,7 @@ async function readWorkspaceModel(id: string, signal: AbortSignal) {
       permissions !== STALLED &&
       !!permissions?.containsPermission('manage_projects'),
     navigationShell: shellDecision.value,
+    preferences: preferences.values,
   };
 }
 

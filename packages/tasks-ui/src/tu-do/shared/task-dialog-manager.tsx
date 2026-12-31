@@ -1,7 +1,6 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { getCurrentUserProfile } from '@tuturuuu/internal-api';
 import { useUserConfig } from '@tuturuuu/ui/hooks/use-user-config';
 import type { Task } from '@tuturuuu/types/primitives/Task';
 import {
@@ -13,6 +12,7 @@ import { getTasksAppUrl } from '@tuturuuu/ui/lib/tasks-app-url';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { lazy, Suspense, useCallback, useEffect, useRef } from 'react';
+import { getSharedCurrentUserProfile } from '../../hooks/shared-current-user-profile';
 import { useTaskDialogContext } from '../providers/task-dialog-provider';
 import {
   useOptionalWorkspacePresenceContext,
@@ -215,7 +215,7 @@ export function TaskDialogManager({
 
   const { data: currentUser } = useQuery<TaskDialogCurrentUser>({
     queryKey: ['task-dialog-current-user'],
-    queryFn: () => getCurrentUserProfile(),
+    queryFn: () => getSharedCurrentUserProfile(),
     staleTime: 5 * 60 * 1000,
   });
   const { data: draftModeRaw } = useUserConfig('TASK_DRAFT_MODE_ENABLED');

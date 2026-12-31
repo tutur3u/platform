@@ -187,6 +187,7 @@ export function PageView({
         <WorkspaceView
           key={`${model.actorId}:${page.shell.workspace.id}`}
           model={page.shell}
+          snapshotAt={snapshotAt}
         >
           {pendingPath && page.shell.navigationShell ? (
             <TasksContentLoading pathname={pendingPath} />
