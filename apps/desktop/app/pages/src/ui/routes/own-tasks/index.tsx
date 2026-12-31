@@ -501,7 +501,7 @@ export function TasksView({
             {active.isError && <Button variant="outline" size="sm" onClick={() => void again()}>{copy.tryAgain}</Button>}
           </p>}
           {isLoading && at !== 'trash' ? (
-            <p role="status" className="mb-4 text-sm">{t('ownHome.loading')}</p>
+            <Loading className="mb-4" srLabel={t('ownHome.loading')} />
           ) : (
             isPart && <p className="mb-4 text-sm">{t('ownTasks.partly')}</p>
           )}

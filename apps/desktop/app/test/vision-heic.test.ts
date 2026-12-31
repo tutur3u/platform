@@ -57,7 +57,9 @@ test(
   'a damaged photo, or one with too many pixels, is refused',
   onMac,
   async () => {
-    assert.deepEqual(await convertHeic(FILE.subarray(0, 700)), {
+    // It ends before its size. With a size and half a picture, some versions
+    // of macOS draw what is there.
+    assert.deepEqual(await convertHeic(FILE.subarray(0, 300)), {
       why: 'unreadable',
     });
     // Its head says 60,000 by 60,000.

@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { Loading } from '../../components/loading';
 import { SettingsSection } from '../../components/settings-section';
 import { useI18n } from '../../i18n';
 import { SettingsColumn } from './column';
@@ -47,12 +48,10 @@ export function KeyControls() {
           </p>
         )}
         {(data ? data.waiting && !data.providers?.length : !error) && (
-          <p
-            role="status"
-            className="p-4 text-muted-foreground text-sm md:px-5"
-          >
-            {t('aiModels.loadingKeys')}
-          </p>
+          <Loading
+            className="p-4 md:px-5"
+            srLabel={t('aiModels.loadingKeys')}
+          />
         )}
         <ValKey />
       </SettingsSection>
