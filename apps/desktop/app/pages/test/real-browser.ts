@@ -14,7 +14,10 @@ export type Answers = Record<string, unknown>;
 /** Nothing here waits longer than this, so a browser that hangs can't hold up a build. */
 const LONGEST = 20_000;
 
-async function until<T>(look: () => Promise<T>, why: string): Promise<T> {
+async function until<T>(
+  look: () => Promise<T>,
+  why: string
+): Promise<NonNullable<T>> {
   const end = Date.now() + LONGEST;
   for (;;) {
     const found = await look();
