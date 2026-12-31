@@ -939,6 +939,21 @@ build in any future handoff. OAuth tests skipped without integration credentials
 provide no integration coverage. Regression coverage is in
 `scripts/ci/calendar-suite-steps.test.mjs`, loaded by the artifact regressions.
 
+On a first main run the Web and shared Tasks UI steps are skipped while
+`WAVE1_STAGING_PUBLISH_ENABLED` is `false`. Test runs both suites in full for the
+same commit in the merge queue. Pull requests, reruns and manual runs keep them,
+and so does main with any other value of that variable. Calendar's own tests
+always run.
+
+## What starts an app build on main
+
+An app workflow starts on main when its app, a package it uses or a shared build
+input changes. `tuturuuu.ci.ts` holds workflow switches and publication records,
+which a build does not read. On its own it starts no main run of the workflows
+that only build and check an app; a pull request that changes it still runs them.
+Workflows whose main run can publish, is release evidence or reads the file keep
+it as a start path. `scripts/ci/main-app-build-starts.test.mjs` lists both groups.
+
 
 ## Disposable Redis for web unit shards
 
