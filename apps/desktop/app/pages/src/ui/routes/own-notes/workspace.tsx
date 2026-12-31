@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Source } from '../../../../../src/shared/places/contract';
 import { hasSide, useSide } from '../../app/side';
 import { FormattedText, textSchema, toPage } from '../../components/formatted-text';
+import { Loading } from '../../components/loading';
 import { Page } from '../../components/page';
 import { useI18n } from '../../i18n';
 import { NotesAside } from './notes-aside';
@@ -123,9 +124,9 @@ function Reader({ source }: Props) {
           canAdd={false}
         />}
         {shared && !current && <Page>
-          <p role="status">{fault ?? (selected && entries ? t('ownNotes.gone') : entries
-            ? entries.length ? t('ownNotes.select') : t('ownNotes.none')
-            : t('ownNotes.loading'))}</p>
+          {!fault && !entries ? <Loading srLabel={t('ownNotes.loading')} />
+            : <p role="status">{fault ?? (selected ? t('ownNotes.gone')
+              : entries?.length ? t('ownNotes.select') : t('ownNotes.none'))}</p>}
           {fault && (
             <Button size="sm" variant="outline" onClick={() => void retry()}>
               {t('app.retry')}

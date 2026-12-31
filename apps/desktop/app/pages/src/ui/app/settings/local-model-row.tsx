@@ -55,7 +55,8 @@ export function ModelRow({
     service.label,
     model.sizeBytes ? filesize(model.sizeBytes, language) : '',
     load?.state === 'working'
-      ? t('localModels.loadingOne')
+      ? // loading-text-allowed: what the model does, and not a page on its way
+        t('localModels.loadingOne')
       : model.isOn
         ? t('localModels.loaded')
         : fit

@@ -2,6 +2,7 @@ import { Button } from '@tuturuuu/ui/button';
 import { Popover, PopoverAnchor, PopoverContent } from '@tuturuuu/ui/popover';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Skill } from '../../../../../src/shared/skills';
+import { Loading } from '../../components/loading';
 import { useI18n } from '../../i18n';
 import { onClear } from '../../this-mac';
 import { skillsOff } from './calls';
@@ -90,7 +91,7 @@ export function SkillMenu({ chat, text, focus, open, onOpen }: {
             : 'Add editable instructions to your draft. When you send, the selected model receives the text with chat context and relevant records. Your record search service may also receive the question and instructions, including when search runs online. This runs no code and grants no extra access.'}
         </p>
         {failed ? <p role="alert">{vi ? 'Hãy mở lại để kiểm tra kỹ năng và bản nháp.' : 'Reopen to check the skills and draft again.'}</p>
-          : !keys ? <p role="status">{vi ? 'Đang tải…' : 'Loading…'}</p>
+          : !keys ? <Loading />
           : !keys.length ? <p>{vi ? 'Bật kỹ năng trong Cài đặt.' : 'Enable skills in Settings.'}</p>
           : <>
             <div className="flex flex-wrap gap-1">

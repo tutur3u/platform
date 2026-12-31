@@ -15,6 +15,7 @@ import type {
 } from '../../../../src/shared/places/contract';
 import { modeOf } from '../../../../src/shared/places/modes';
 import { Message } from '../app/boundary';
+import { Loading } from '../components/loading';
 import { useI18n } from '../i18n';
 import { call, onChange, onClear } from '../this-mac';
 import { WORKSPACE_PAGES } from './pages';
@@ -152,7 +153,7 @@ export function PlacedPage({
   );
   const View = useViewOf(app);
   const loading = app === 'calendar' || app === 'tasks' ? (
-    <p role="status" className="p-4 text-sm">{t('ownHome.loading')}</p>
+    <Loading className="p-4" srLabel={t('ownHome.loading')} />
   ) : null;
   if (here === null) return loading;
   if (source && View) return <View key={source.place.word} source={source} />;
