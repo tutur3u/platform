@@ -112,16 +112,17 @@ module.exports = {
     ],
   },
   'apps/web/src/legacy-api-routes/auth/logout/route.ts': {
-    reviewer: 'independent reviewer (Web identity)',
-    reviewed: '2026-12-28',
+    reviewer: 'independent reviewer (second step in the desktop app)',
+    reviewed: '2026-12-31',
     review_by: '2027-01-22',
-    digest: 'ac6d7cc40c48bb1d8c82193591c32c1f209d70f27615bb880a3db9520dede0bf',
+    digest: 'ef7ca5babfc4da571f02c3f7a28033afc9d957f6ccfde0fed6d2fa10255bb61d',
     scope:
-      'POST accepts an approved origin or an absent Origin with same-origin Fetch Metadata. Revocation uses the resolved caller and sign-out is local. Successful responses also expire the three Worlds cookies.',
+      'POST accepts an approved origin or an absent Origin with same-origin Fetch Metadata, or the desktop app’s own request, which has no page. Revocation uses the resolved caller and sign-out is local. Successful responses also expire the three Worlds cookies.',
     imports: [
       ...supabaseCookieImports,
       'apps/web/src/legacy-api-routes/v1/auth/accounts/cors.ts',
       'packages/utils/src/first-party-cors.ts',
+      'apps/web/src/lib/auth/desktop-account-action.ts',
       'apps/web/src/lib/auth/sign-out-credentials.ts',
       'packages/supabase/src/next/auth-session-user.ts',
       'apps/web/src/lib/auth/web-identity.ts',
@@ -308,6 +309,25 @@ module.exports = {
       'packages/utils/src/permissions.tsx',
       'packages/utils/src/workspace-helper.ts',
       ...workspaceRolePermissionImports,
+    ],
+  },
+  'apps/web/src/app/api/v1/auth/mfa/totp/complete/route.ts': {
+    reviewer: 'independent reviewer (second step in the desktop app)',
+    reviewed: '2026-12-31',
+    review_by: '2027-01-22',
+    digest: 'a0548e6bd4f0592e17e188603b3864ed891fbc5e58cd7dc836f3ce034ab3ccb8',
+    scope:
+      'POST takes one code for the session in the request’s own cookie. Bearer and app-session credentials are refused, and so is a page without an approved origin. Only the caller’s confirmed authenticators are tried, as one attempt within the address and account limits. It answers complete only once the account MFA check allows the new session and never returns a token.',
+    imports: [
+      ...supabaseCookieImports,
+      'apps/web/src/legacy-api-routes/v1/auth/accounts/cors.ts',
+      'apps/web/src/lib/auth/desktop-account-action.ts',
+      'packages/supabase/src/next/auth-session-user.ts',
+      'packages/supabase/src/next/server.ts',
+      'packages/utils/src/abuse-protection/mfa-subject-limits.ts',
+      'packages/utils/src/first-party-cors.ts',
+      'packages/utils/src/request-verified-user.ts',
+      'packages/utils/src/required-mfa-request.ts',
     ],
   },
 };

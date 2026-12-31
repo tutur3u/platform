@@ -393,6 +393,9 @@ const DEFAULT_ROUTE_POLICIES: ProxyRoutePolicy[] = [
     key: 'auth',
     matches: (req) =>
       req.nextUrl.pathname.startsWith('/api/auth/mfa/') ||
+      /^\/api\/v1\/auth\/mfa\/totp\/complete(?:\/|$)/.test(
+        req.nextUrl.pathname
+      ) ||
       /^\/api\/v1\/auth\/otp\/settings(?:\/|$)/.test(req.nextUrl.pathname),
     rateLimits: AUTH_RATE_LIMITS,
   },
