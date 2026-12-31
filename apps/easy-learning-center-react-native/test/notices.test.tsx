@@ -177,7 +177,9 @@ describe('notifications', () => {
     backend.routes[NOTICES_PATH] = () => status(401);
     backend.routes[CHILDREN_PATH] = () => status(401);
     const { auth } = await start(backend);
-    expect(await screen.findByText('Parent sign in')).toBeOnTheScreen();
+    expect(
+      await screen.findByRole('header', { name: 'Sign in' })
+    ).toBeOnTheScreen();
     expect(auth.signOuts).toBe(1);
   });
 });
@@ -273,7 +275,9 @@ describe('alerts on the phone', () => {
     expect(push.forgotten).toBe(0);
     await act(async () => auth.emit(null));
     expect(push.forgotten).toBe(1);
-    expect(await screen.findByText('Parent sign in')).toBeOnTheScreen();
+    expect(
+      await screen.findByRole('header', { name: 'Sign in' })
+    ).toBeOnTheScreen();
   });
 
   test('stop on a phone that starts signed out, until the next sign-in', async () => {

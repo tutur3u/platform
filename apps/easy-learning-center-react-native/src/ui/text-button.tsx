@@ -8,6 +8,8 @@ export function TextButton(props: {
   /** `link` when it leaves the app. */
   role?: 'button' | 'link';
   disabled?: boolean;
+  small?: boolean;
+  color?: string;
   onPress: () => void;
 }) {
   const { colors } = useTheme();
@@ -25,8 +27,8 @@ export function TextButton(props: {
       ]}
     >
       <Text
-        variant="labelLarge"
-        style={[styles.label, { color: colors.primary }]}
+        variant={props.small ? 'bodySmall' : 'labelLarge'}
+        style={[styles.label, { color: props.color ?? colors.primary }]}
       >
         {props.label}
       </Text>

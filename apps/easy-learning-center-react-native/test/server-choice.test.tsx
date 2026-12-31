@@ -352,7 +352,9 @@ describe('alerts', () => {
       expect(paths(staging)).not.toContain(DEVICE_REMOVE_PATH);
       expect(auth.signOuts).toBe(1);
       expect(store.account).toBeNull();
-      expect(await screen.findByText('Parent sign in')).toBeOnTheScreen();
+      expect(
+        await screen.findByRole('header', { name: 'Sign in' })
+      ).toBeOnTheScreen();
       expect(screen.queryByTestId('stagingBar')).toBeNull();
     }
   );
@@ -471,7 +473,9 @@ describe('the mark', () => {
       auth: new FakeAuth(null),
       chosen: parent.id,
     });
-    expect(await screen.findByText('Parent sign in')).toBeOnTheScreen();
+    expect(
+      await screen.findByRole('header', { name: 'Sign in' })
+    ).toBeOnTheScreen();
     expect(screen.queryByTestId('stagingBar')).toBeNull();
     expect(store.account).toBeNull();
     await act(async () => auth.emit(parent));

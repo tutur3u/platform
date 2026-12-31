@@ -1,12 +1,9 @@
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { useStrings } from '../l10n/context';
 import { useBrandTheme } from './theme';
 
-/**
- * Opens the sample family from the navy sign-in page. The label wraps at large
- * text sizes; Paper's button cuts it off at one line.
- */
+/** Opens the sample family from the bar above the navy sign-in page. */
 export function SampleButton({
   disabled,
   onPress,
@@ -22,36 +19,37 @@ export function SampleButton({
       accessibilityRole="button"
       disabled={disabled}
       onPress={onPress}
-      android_ripple={{ color: colors.onHero }}
       style={({ pressed }) => [
         styles.button,
-        {
-          borderColor: colors.onHero,
-          opacity: disabled ? 0.38 : pressed ? 0.6 : 1,
-        },
+        { opacity: disabled ? 0.38 : pressed ? 0.6 : 1 },
       ]}
     >
-      <Text
-        variant="labelLarge"
-        style={[styles.label, { color: colors.onHero }]}
-      >
-        {t('openDemo')}
-      </Text>
+      <View style={[styles.frame, { borderColor: colors.onHero }]}>
+        <Text
+          variant="labelMedium"
+          // The bar stays one line high.
+          maxFontSizeMultiplier={1.5}
+          style={{ color: colors.onHero }}
+        >
+          {t('demo')}
+        </Text>
+      </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
+  // The touch area is larger than the frame.
   button: {
-    minHeight: 52,
-    marginTop: 16,
-    paddingHorizontal: 24,
-    paddingVertical: 10,
+    minHeight: 48,
+    minWidth: 48,
+    alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    // The same corners as the sign-in button.
-    borderRadius: 10,
-    overflow: 'hidden',
   },
-  label: { textAlign: 'center' },
+  frame: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderRadius: 8,
+  },
 });

@@ -29,9 +29,11 @@ import { useBrandTheme } from './theme';
 export function SettingsAction({
   onPress,
   color,
+  disabled,
 }: {
   onPress: () => void;
   color?: string;
+  disabled?: boolean;
 }) {
   const { t } = useStrings();
   return (
@@ -39,6 +41,7 @@ export function SettingsAction({
       testID="accountMenu"
       icon="settings"
       color={color}
+      disabled={disabled}
       accessibilityLabel={t('settings')}
       onPress={onPress}
     />
@@ -147,43 +150,47 @@ export function SettingsScreen(props: {
         }}
       >
         <View style={styles.column}>
-          <Text variant="titleSmall" style={{ color: colors.primary }}>
-            {t('account')}
-          </Text>
-          <View style={[styles.card, { backgroundColor: colors.surface }]}>
-            {props.account && (
-              <Text variant="bodyMedium" style={styles.account}>
-                {t('signedInAs', { email: props.account.email ?? '' })}
+          {(props.account || props.demo) && (
+            <>
+              <Text variant="titleSmall" style={{ color: colors.primary }}>
+                {t('account')}
               </Text>
-            )}
-            {props.demo && (
-              <Text
-                testID="demoNotice"
-                variant="bodyMedium"
-                style={[styles.account, { color: colors.onSurfaceVariant }]}
-              >
-                {t('demoNotice')}
-              </Text>
-            )}
-            {props.account ? (
-              <List.Item
-                testID="signOutItem"
-                title={t('signOut')}
-                titleStyle={{ color: colors.error }}
-                onPress={() => setConfirming(true)}
-                left={(p) => (
-                  <List.Icon {...p} color={colors.error} icon="logout" />
+              <View style={[styles.card, { backgroundColor: colors.surface }]}>
+                {props.account && (
+                  <Text variant="bodyMedium" style={styles.account}>
+                    {t('signedInAs', { email: props.account.email ?? '' })}
+                  </Text>
                 )}
-              />
-            ) : (
-              <List.Item
-                testID="demoSignIn"
-                title={t('signIn')}
-                onPress={props.onSignIn}
-                left={(p) => <List.Icon {...p} icon="login" />}
-              />
-            )}
-          </View>
+                {props.demo && (
+                  <Text
+                    testID="demoNotice"
+                    variant="bodyMedium"
+                    style={[styles.account, { color: colors.onSurfaceVariant }]}
+                  >
+                    {t('demoNotice')}
+                  </Text>
+                )}
+                {props.account ? (
+                  <List.Item
+                    testID="signOutItem"
+                    title={t('signOut')}
+                    titleStyle={{ color: colors.error }}
+                    onPress={() => setConfirming(true)}
+                    left={(p) => (
+                      <List.Icon {...p} color={colors.error} icon="logout" />
+                    )}
+                  />
+                ) : (
+                  <List.Item
+                    testID="demoSignIn"
+                    title={t('signIn')}
+                    onPress={props.onSignIn}
+                    left={(p) => <List.Icon {...p} icon="login" />}
+                  />
+                )}
+              </View>
+            </>
+          )}
           {props.onServer && (
             <>
               <Text variant="titleSmall" style={{ color: colors.primary }}>

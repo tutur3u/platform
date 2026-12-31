@@ -67,16 +67,16 @@ test('an app for parents offers no sample family', async () => {
   await renderApp({});
   expect(await screen.findByTestId('passwordField')).toBeOnTheScreen();
   expect(screen.queryByTestId('openSample')).toBeNull();
-  expect(screen.queryByText('Explore sample family')).toBeNull();
+  expect(screen.queryByText('Demo')).toBeNull();
 });
 
 test.each([
-  ['en', 'Explore sample family', 'Reads with confidence.', 'Leave sample'],
-  ['vi', 'Xem gia đình mẫu', 'Con đọc tự tin.', 'Đóng gia đình mẫu'],
+  ['en', 'Reads with confidence.', 'Leave sample'],
+  ['vi', 'Con đọc tự tin.', 'Đóng gia đình mẫu'],
 ] as const)('opens and closes the sample in %s', async (...row) => {
-  const [language, button, sentence, leave] = row;
+  const [language, sentence, leave] = row;
   await renderApp({ language, openSample: createPreview });
-  expect(await screen.findByText(button)).toBeOnTheScreen();
+  expect(await screen.findByText('Demo')).toBeOnTheScreen();
   await press('openSample');
   expect(await screen.findByText(sentence)).toBeOnTheScreen();
   expect(screen.queryByTestId('passwordField')).toBeNull();
@@ -132,7 +132,7 @@ test('calls no server, stores nothing and asks for no alerts', async () => {
   expect(auth.calls).toEqual([]);
   expect([auth.signInsBegun, auth.signOuts]).toEqual([0, 0]);
   // The choices made in the sample ended with it.
-  expect(screen.getByText('Explore sample family')).toBeOnTheScreen();
+  expect(screen.getByRole('header', { name: 'Sign in' })).toBeOnTheScreen();
 });
 
 test('signing out of the sample only closes it', async () => {
@@ -183,6 +183,7 @@ test('cannot be opened while a sign-in is running', async () => {
   await type('passwordField', 'synthetic');
   await press('submitButton');
   expect(screen.getByTestId('openSample')).toBeDisabled();
+  expect(screen.getByTestId('accountMenu')).toBeDisabled();
   await press('cancelCheck');
   expect(await screen.findByTestId('openSample')).toBeEnabled();
 
