@@ -421,6 +421,12 @@ called staging, uses the same sign-in.
   `PARENT_PORTAL_TESTER_IDS` (either center) and
   `PARENT_PORTAL_TEST_ACCOUNT_IDS` (staging only). Each holds at most five
   account IDs, separated by commas. Both are empty by default.
+- **How a list goes live:** it is a secret of the protected environment
+  `web-vinext-production-publish`. Every Web release of `api-core` writes the
+  lists it finds there. A list that is missing is switched off with that release.
+  A changed list needs a release of a new commit: publishing the serving commit
+  again does not write it. Set the lists only there, never on the Worker itself.
+  Going back to an earlier version also restores that version's lists.
 - **How the app asks:** the header `X-Easy-Server` says `production` or
   `staging`. Without it the account's usual center answers. A center the account
   cannot use answers 403 and an unknown value 400, never the other center.
