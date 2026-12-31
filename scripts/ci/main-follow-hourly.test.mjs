@@ -237,12 +237,8 @@ test('an enrolled app is free, or its record waits for approved changes', () => 
     'admin',
     'calendar',
     'cms',
-    'drive',
-    'finance',
-    'forms',
     'learn',
     'mail',
-    'nova',
     'storefront',
     'workspace',
   ];

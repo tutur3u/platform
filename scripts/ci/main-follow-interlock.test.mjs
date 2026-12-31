@@ -164,6 +164,10 @@ test('an active app, website or database run makes a start wait without failing'
     'tasks-cloudflare.yaml',
     'mastermind-cloudflare.yaml',
     'web-opennext.yaml',
+    'web-vinext-families-publish.yaml',
+    'deploy-coordinator-cloudflare.yaml',
+    'meet-cloudflare.yaml',
+    'meet-realtime-cloudflare.yaml',
     'supabase-production.yaml',
   ]);
   for (const file of BUSY_WORKFLOWS)
@@ -235,6 +239,9 @@ test('runs that only check do not count as active', () => {
   const onlyByHand = [
     'tasks-cloudflare.yaml',
     'mastermind-cloudflare.yaml',
+    'deploy-coordinator-cloudflare.yaml',
+    'meet-cloudflare.yaml',
+    'meet-realtime-cloudflare.yaml',
     'supabase-production.yaml',
   ];
   const seen = [];
