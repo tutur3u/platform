@@ -6,6 +6,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
+import { showRequestError } from '@/features/forms/request-error';
 import { importFormStudioPayload } from '@/features/forms/studio/studio-utils';
 
 export function FormsImportButton({
@@ -52,18 +53,17 @@ export function FormsImportButton({
         }
       );
 
-      let payload: { id?: string; error?: string } = {};
+      let payload: { id?: string; code?: string; error?: string } = {};
       try {
-        payload = (await response.json()) as { id?: string; error?: string };
+        payload = (await response.json()) as typeof payload;
       } catch {
         payload = { error: t('studio.import_error_generic') };
       }
       if (!response.ok || !payload.id) {
-        toast.error(
-          t('studio.import_failed', {
-            error: payload.error?.trim() || t('studio.import_error_generic'),
-          })
-        );
+        const message = t('studio.import_failed', {
+          error: payload.error?.trim() || t('studio.import_error_generic'),
+        });
+        showRequestError(t, { code: payload.code, message }, message);
         return;
       }
 
