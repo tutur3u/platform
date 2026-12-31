@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   readError: vi.fn(),
   auth: vi.fn(),
   admin: vi.fn(),
+  importOff: vi.fn(),
   membership: vi.fn(),
   inactiveConnectionEnabled: vi.fn(),
   connections: [
@@ -35,6 +36,9 @@ vi.mock('@/lib/api-auth', () => ({ resolveSessionAuthContext: mocks.auth }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: mocks.admin,
 }));
+vi.mock('@/lib/calendar/sync-preferences', () => ({
+  isCalendarImportSwitchedOff: mocks.importOff,
+}));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   verifyWorkspaceMembershipType: mocks.membership,
 }));
@@ -46,6 +50,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.membership.mockResolvedValue({ ok: true });
   mocks.readError.mockReturnValue(null);
+  mocks.importOff.mockResolvedValue(false);
   mocks.inactiveConnectionEnabled.mockReturnValue(false);
   const failedCalendars = ['active', 'paused', 'shared'].map(
     (connectionId) => ({
@@ -153,6 +158,37 @@ describe('calendar sync recovery status', () => {
     expect(JSON.stringify(body)).not.toContain('privatePayload');
     expect(mocks.admin).toHaveBeenCalledExactlyOnceWith({ noCookie: true });
     expect(body.unavailable).toEqual([]);
+  });
+  it('uses the import setting of the person who asks', async () => {
+    const ask = async () => {
+      const response = await GET(
+        new Request('https://calendar.test') as never,
+        { params: Promise.resolve({ wsId }) }
+      );
+      expect(response.status).toBe(200);
+      return (await response.json()).health;
+    };
+    mocks.importOff.mockResolvedValue(true);
+    expect(await ask()).toMatchObject({
+      state: 'paused',
+      reason: 'import_switched_off',
+    });
+    expect(mocks.importOff).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'user', wsId })
+    );
+
+    // Without the setting the warning stays.
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      mocks.importOff.mockRejectedValue(new Error('private detail'));
+      expect(await ask()).toMatchObject({
+        state: 'degraded',
+        reason: 'not_found',
+      });
+      expect(JSON.stringify(log.mock.calls)).not.toContain('private detail');
+    } finally {
+      log.mockRestore();
+    }
   });
   it('preserves account and connection status when history fails', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});

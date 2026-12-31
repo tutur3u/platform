@@ -139,6 +139,15 @@ describe('deriveCalendarSyncStatus kinds', () => {
       input({ status: { health: health({ state: 'paused' }) } }),
       'paused',
     ],
+    [
+      'imports switched off by this person',
+      input({
+        status: {
+          health: health({ state: 'paused', reason: 'import_switched_off' }),
+        },
+      }),
+      'import_off',
+    ],
     ['degraded status', degraded('sync_stalled'), 'attention'],
     [
       'a failed status request',

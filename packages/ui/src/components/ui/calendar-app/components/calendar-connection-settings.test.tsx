@@ -8,11 +8,13 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CalendarSyncProvider } from '../../../../hooks/use-calendar-sync';
+import { toast } from '../../sonner';
 import { CalendarConnectionsSettingsContent } from './calendar-connections-settings-content';
 import { useCalendarConnectionsManager } from './use-calendar-connections-manager';
 
 const api = vi.hoisted(() => ({
   disconnectCalendarAccount: vi.fn(),
+  syncWorkspaceCalendar: vi.fn(),
   updateCalendarConnection: vi.fn(),
 }));
 
@@ -47,7 +49,6 @@ vi.mock('@tuturuuu/internal-api/calendar', async (load) => ({
   }),
   listProviderCalendars: async () => ({ accountStatuses: {}, byAccount: {} }),
   listWorkspaceCalendars: async () => ({ calendars: [], canManage: false }),
-  syncWorkspaceCalendar: async () => ({ ok: true }),
 }));
 vi.mock('@tuturuuu/internal-api/users', () => ({
   getCurrentUserProfile: async () => null,
@@ -94,6 +95,9 @@ function Settings() {
   return (
     <>
       <output>{state.enabledCount}</output>
+      <button onClick={() => state.syncMutation.mutate()} type="button">
+        sync now
+      </button>
       <CalendarConnectionsSettingsContent state={state} />
     </>
   );
@@ -126,8 +130,22 @@ const calendarsOn = () => screen.getByRole('status').textContent;
 
 beforeEach(() => {
   vi.resetAllMocks();
+  api.syncWorkspaceCalendar.mockResolvedValue({ ok: true });
 });
 afterEach(() => cleanup());
+
+describe('sync now', () => {
+  it.each([
+    [{ ok: true }, 'success', 'sync_recovery.completed'],
+    [{ ok: true, skipped: true }, 'info', 'sync_recovery.import_off'],
+  ] as const)('answers %o with %s', async (answer, kind, text) => {
+    await openAccount();
+    api.syncWorkspaceCalendar.mockResolvedValue(answer);
+    fireEvent.click(screen.getByRole('button', { name: 'sync now' }));
+    await waitFor(() => expect(toast[kind]).toHaveBeenCalledWith(text));
+    if (kind === 'info') expect(toast.success).not.toHaveBeenCalled();
+  });
+});
 
 describe('settings of a connected calendar', () => {
   it.each([

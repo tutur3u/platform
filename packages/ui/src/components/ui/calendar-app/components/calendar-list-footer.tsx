@@ -147,6 +147,12 @@ export function CalendarListFooter({
           <span className="min-w-0 flex-1 truncate">{t('sync_paused')}</span>
         </FooterLine>
       );
+    case 'import_off':
+      return (
+        <FooterLine>
+          <span className="min-w-0 flex-1 truncate">{t('import_off')}</span>
+        </FooterLine>
+      );
     case 'attention':
       return (
         <FooterLine>

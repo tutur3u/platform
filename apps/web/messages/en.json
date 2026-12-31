@@ -4030,6 +4030,8 @@
       "contact_support": "Contact support",
       "failed": "Calendar sync failed. Try syncing again. If it keeps failing, contact support.",
       "grant_access": "Grant access",
+      "import_off": "Nothing was synced, because \"Import external changes\" is switched off in your calendar settings.",
+      "import_off_label": "Imports are switched off",
       "not_connected": "Not connected",
       "not_synced": "Your account is connected, but no completed sync is recorded yet. Sync now to import events.",
       "partial_failure": "Some calendars could not sync. Review the sync warning and try again.",
