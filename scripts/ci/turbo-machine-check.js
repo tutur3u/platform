@@ -159,19 +159,15 @@ function createTurbo(cwd, env) {
   };
 }
 
-function outcomes(tasks) {
-  return new Map(
-    tasks
-      .filter((task) => task.task === 'type-check')
-      .map((task) => [task.directory, task.execution?.exitCode])
-  );
-}
+const checks = (tasks) => tasks.filter((task) => task.task === 'type-check');
 
 // Checks everything afresh and notes where this machine and main disagree.
 function compare({ turbo, reuse, commit, digests, head, log, say }) {
   const args = ['type-check', '--continue=always', '--force', paused];
   const { status, tasks } = turbo.record(args);
-  const ended = outcomes(tasks);
+  const ended = new Map(
+    checks(tasks).map((task) => [task.directory, task.execution?.exitCode])
+  );
   const lines = [...reuse].map((dir) => ({
     time: new Date().toISOString(),
     platform: process.platform + '-' + process.arch,
@@ -195,12 +191,13 @@ function compare({ turbo, reuse, commit, digests, head, log, say }) {
 }
 
 function check(options) {
-  const { cwd, input, platform, say, turbo, compareLog } = options;
+  const { cwd, input, platform, arch, say, turbo, compareLog } = options;
   let plan;
   try {
     const { commit, known, run } = parseInput(input);
-    if (platform !== 'linux' && !compareLog)
-      throw new Error('only Linux machines reuse results');
+    // Other platforms install other optional packages than main.
+    if ((platform !== 'linux' || arch !== 'x64') && !compareLog)
+      throw new Error('only Linux x64 machines reuse results');
     // A comparison reuses nothing, so it needs no verdict.
     if (!compareLog) requireVerdict(options.good, run);
     const head = git(cwd, ['rev-parse', '--verify', 'HEAD']).trim();
@@ -237,16 +234,27 @@ function check(options) {
     if (status) return status;
   }
   if (rest.length) {
+    // With --only, a task's hash leaves out the dependencies that main checked.
+    // An older local result would match although such a dependency changed, so
+    // only results that were compiled in this run count.
     const { status, tasks } = turbo.record([
       'type-check',
       '--only',
+      '--force',
       '--continue=always',
       ...filters(rest),
     ]);
     if (status) return status;
-    const ended = outcomes(tasks);
-    if (rest.some((dir) => ended.get(dir) !== 0)) {
-      say('Checking everything: Turbo did not report every result.');
+    const fresh = new Set(
+      checks(tasks)
+        .filter(
+          ({ cache, execution }) =>
+            cache?.status === 'MISS' && execution?.exitCode === 0
+        )
+        .map((task) => task.directory)
+    );
+    if (rest.some((dir) => !fresh.has(dir))) {
+      say('Checking everything: Turbo did not report a new result for each.');
       return turbo.run(['type-check', '--continue=always', paused]);
     }
   }
@@ -280,6 +288,7 @@ async function main(options = {}) {
     input: rest.input ?? fs.readFileSync(0, 'utf8'),
     good: compareLog ? undefined : await verdicts(token, send),
     platform: process.platform,
+    arch: process.arch,
     say: (line) => console.log(line),
     turbo: createTurbo(cwd, process.env),
     bun: () => execFileSync('bun', ['--version'], { encoding: 'utf8' }).trim(),

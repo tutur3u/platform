@@ -219,9 +219,10 @@ and `cacheMaxSize` bounds apply to the shared directory. Do not set
 ### Reuse Type Check results of main
 
 `ttr cache type-check` skips the workspaces that main has already passed with the
-same code and tools. It is off by default and runs on Linux machines only.
+same code and tools. It is off by default and runs on Linux x64 machines only.
 
 ```bash
+bun install --frozen-lockfile
 ttr cache on --token-stdin --expires 2027-03-30   # client ID, line break, secret
 ttr cache status
 ttr resources run -- ttr cache type-check
@@ -247,7 +248,11 @@ not count:
 Generated files such as `next-env.d.ts` or `.next/types` do count, so use a
 checkout in which no app was built. A difference outside the workspaces, a
 missing or different Node version, an unreachable service or any other doubt
-also means that everything runs. Meet always runs.
+also means that everything runs. Meet always runs. Workspaces that are not reused
+are always compiled afresh, never taken from the machine's own Turbo cache.
+
+Nothing compares `node_modules` with `bun.lock`, so install first. Files are
+looked at once, before the check. Do not edit the checkout while it runs.
 
 Results are used for 24 hours after main's check. Main stores new ones only after
 a good verdict of its reuse watch, and ends all reuse when a run contradicts

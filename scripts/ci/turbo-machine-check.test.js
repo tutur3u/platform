@@ -103,6 +103,7 @@ function start(t, options = {}) {
       cwd,
       home: cwd,
       platform: 'linux',
+      arch: 'x64',
       input: JSON.stringify({ commit, results: known, run }),
       good: new Set([run]),
       bun: () => '1.5.0',
@@ -131,6 +132,7 @@ function start(t, options = {}) {
             .map((directory) => ({
               task: 'type-check',
               directory,
+              cache: { status: changes.cache ?? 'MISS' },
               execution: { exitCode: exit[directory] ?? 0 },
             }));
           const failed = tasks.some(({ execution }) => execution.exitCode);
@@ -158,6 +160,7 @@ test('skips what main passed and says where the results came from', (t) => {
   assert.equal(status, 0);
   assert.deepEqual(checked, ['apps/meet']);
   assert.ok(calls[0].includes('--only'));
+  assert.ok(calls[0].includes('--force'));
   assert.match(
     text,
     new RegExp("Reused from main's Linux check of " + commit + ': 3 of 4')
@@ -295,6 +298,7 @@ test('any doubt about the results, tools or platform means a full check', (t) =>
     { options: { good: new Error('Reuse is stopped') } },
     { options: { bun: () => '1.4.9' } },
     { options: { platform: 'darwin' } },
+    { options: { arch: 'arm64' } },
   ]) {
     const result = go(changes);
     assert.ok(result.all, JSON.stringify(changes));
@@ -375,7 +379,8 @@ const dirs = named.length
   ? named.map((arg) => arg.slice('--filter=./'.length))
   : ${JSON.stringify(everyone)};
 const tasks = dirs.map((directory) => ({
-  task: 'type-check', command: 'tsc', directory, execution: { exitCode: 0 },
+  task: 'type-check', command: 'tsc', directory, cache: { status: 'MISS' },
+  execution: { exitCode: 0 },
 }));
 if (dirs.includes('apps/app'))
   tasks.push({ task: 'build', command: 'tsc', directory: 'packages/types' });
@@ -411,6 +416,7 @@ test('the token of a hosted runner reaches GitHub but no task', async (t) => {
       cwd,
       home: cwd,
       platform: 'linux',
+      arch: 'x64',
       input: JSON.stringify({ commit, results, run: 2 }),
       send: github({ good }, sent),
       say: (line) => said.push(line),
@@ -451,6 +457,15 @@ test('a result Turbo does not report leads to a full check', (t) => {
   const { all, text } = start(t).go({ silent: 'apps/meet' });
   assert.ok(all);
   assert.doesNotMatch(text, /Reused/);
+});
+
+// The hash of such a task does not cover dependencies reused from main.
+test('a stored local result is never replayed beside reused ones', (t) => {
+  for (const cache of ['HIT', 'unknown']) {
+    const { all, text } = start(t).go({ cache });
+    assert.ok(all);
+    assert.doesNotMatch(text, /Reused/);
+  }
 });
 
 test('the Node version must be exact, equal in both jobs and installed', (t) => {
