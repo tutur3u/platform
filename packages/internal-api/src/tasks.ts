@@ -484,6 +484,7 @@ export interface WorkspaceTaskBoardDefaultListColumns {
 export type WorkspaceTaskBoardDetail = WorkspaceTaskBoardRow & {
   access_type?: 'member' | 'guest';
   can_delete_permanently?: boolean;
+  can_manage_lifecycle?: boolean;
   guest_permission?: WorkspaceTaskBoardSharePermission | null;
   has_guest_access?: boolean;
   task_lists?: WorkspaceTaskListSummary[];

@@ -1,5 +1,8 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
-import { canPermanentlyDeleteBoard } from '@tuturuuu/tasks-api/server/board/permanent-delete';
+import {
+  canEditTaskBoardAccess,
+  type TaskBoardAccess,
+} from '@tuturuuu/tasks-api/server/board-access';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { SessionAuthContext } from '@/lib/api-auth';
@@ -206,25 +209,26 @@ async function loadBoardWithRolloutFallback({
   };
 }
 
-/** Decides only whether the button shows; the delete route checks again. */
-async function readCanDeletePermanently(
+/**
+ * Decides only which board actions show; every route checks again. A member's
+ * `edit` access already stands for `manage_projects`, so only the others need
+ * the creator lookup.
+ */
+async function readCanManageLifecycle(
   boardId: string,
   sbAdmin: TypedSupabaseClient,
-  user: SessionAuthContext['user'],
-  wsId: string
+  userId: string,
+  access: TaskBoardAccess
 ) {
+  if (access.mode !== 'member') return false;
+  if (canEditTaskBoardAccess(access)) return true;
   try {
-    const { data, error } = await sbAdmin
+    const { data } = await sbAdmin
       .from('workspace_boards')
       .select('creator_id')
       .eq('id', boardId)
       .maybeSingle();
-    if (error || !data) return false;
-    return await canPermanentlyDeleteBoard({
-      creatorId: data.creator_id,
-      user,
-      wsId,
-    });
+    return data?.creator_id === userId;
   } catch {
     return false;
   }
@@ -279,15 +283,12 @@ export async function readTaskBoardDetail(
       return NextResponse.json({ error: 'Board not found' }, { status: 404 });
     }
 
-    const canDeletePermanently =
-      access.access.mode === 'member' && board.deleted_at
-        ? await readCanDeletePermanently(
-            boardId,
-            sbAdmin,
-            auth.user,
-            access.wsId
-          )
-        : false;
+    const canManageLifecycle = await readCanManageLifecycle(
+      boardId,
+      sbAdmin,
+      auth.user.id,
+      access.access
+    );
 
     const normalizedBoard = {
       ...board,
@@ -295,7 +296,8 @@ export async function readTaskBoardDetail(
       default_done_list_id: board.default_done_list_id ?? null,
       default_closed_list_id: board.default_closed_list_id ?? null,
       access_type: access.access.mode,
-      can_delete_permanently: canDeletePermanently,
+      can_delete_permanently: canManageLifecycle && Boolean(board.deleted_at),
+      can_manage_lifecycle: canManageLifecycle,
       guest_permission:
         access.access.mode === 'guest' ? access.access.permission : null,
       has_guest_access: hasGuestAccess,
