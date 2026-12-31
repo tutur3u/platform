@@ -10,6 +10,16 @@ import type { Change } from './entries.ts';
  */
 export const CHANGES: readonly Change[] = [
   {
+    id: 'calendar-days',
+    about: 'calendar',
+    kind: 'new',
+    open: 'app',
+    text: {
+      en: 'See one day, or four days side by side, in Calendar.',
+      vi: 'Xem một ngày, hoặc bốn ngày cạnh nhau, trong Lịch.',
+    },
+  },
+  {
     id: 'more-app-icons',
     about: 'tuturuuu',
     kind: 'new',

@@ -14,6 +14,7 @@ export const MODULES = [
   'agenda',
   'api',
   'calendar',
+  'calview',
   'dates',
   'dom',
   'draft',

@@ -70,6 +70,12 @@ export class FakeElement extends EventTarget {
     parent.children.splice(at, 1, ...parent.children.splice(-1));
     this.parent = null;
   }
+  getAttribute(name: string): string | null {
+    return this.attributes.get(name) ?? null;
+  }
+  click(): void {
+    this.dispatchEvent(new Event('click'));
+  }
   focus(): void {}
   blur(): void {}
   select(): void {}

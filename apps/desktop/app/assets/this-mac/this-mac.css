@@ -922,10 +922,10 @@ legend {
   color: var(--red-ink);
 }
 
-/* Calendar: week. A day has 96 quarter hours; grid.css puts an event on its rows. */
+/* Calendar: one, four or seven days. A day has 96 quarter hours; grid.css puts an event on its rows. */
 .days-head {
   display: grid;
-  grid-template-columns: 56px repeat(7, minmax(0, 1fr));
+  grid-template-columns: 56px repeat(var(--days, 7), minmax(0, 1fr));
   border-bottom: 1px solid var(--line);
   flex: none;
   scrollbar-gutter: stable;
@@ -986,8 +986,16 @@ legend {
 }
 .days-grid {
   display: grid;
-  grid-template-columns: 56px repeat(7, minmax(0, 1fr));
+  grid-template-columns: 56px repeat(var(--days, 7), minmax(0, 1fr));
   position: relative;
+}
+.days-head.one,
+.days-grid.one {
+  --days: 1;
+}
+.days-head.four,
+.days-grid.four {
+  --days: 4;
 }
 .hours {
   display: grid;
@@ -1186,7 +1194,7 @@ legend {
   }
   .days-head,
   .days-grid {
-    grid-template-columns: 44px repeat(7, minmax(0, 1fr));
+    grid-template-columns: 44px repeat(var(--days, 7), minmax(0, 1fr));
   }
   .days-head > * {
     font-size: 12px;
@@ -1194,6 +1202,9 @@ legend {
   .days-head b {
     display: grid;
     margin: 0 auto;
+  }
+  .days-head.one b {
+    width: max-content;
   }
   .day {
     padding-right: 2px;

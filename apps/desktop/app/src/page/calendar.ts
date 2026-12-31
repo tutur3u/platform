@@ -10,6 +10,14 @@ import {
   type View,
 } from './api.ts';
 import {
+  arrowsOf,
+  type CalendarView,
+  moved,
+  rangeOf,
+  titleOf,
+  VIEWS,
+} from './calview.ts';
+import {
   clock,
   DAY_MS,
   dayNames,
@@ -18,9 +26,6 @@ import {
   fromIso,
   isoDate,
   monthOf,
-  monthTitle,
-  weekOf,
-  weekTitle,
 } from './dates.ts';
 import { button, h, iconButton, redraw } from './dom.ts';
 import { aheadOf, calendarSide } from './nextdays.ts';
@@ -42,13 +47,15 @@ const DRAFT = 'draft';
 type Shown = Omit<Draft, 'description'> & { id: string };
 
 export class Calendar implements View {
-  #view: 'week' | 'month' = 'week';
-  /** A day of the week or month that is showing. */
+  #view: CalendarView = 'week';
+  /** The day that is showing, or one of the week or month. */
   #day: Date;
+  /** That day is today, so Day and 4 days go on to the new one after midnight. */
+  #isToday = true;
   #events: ListedEvent[] = [];
   #panel: Panel | null = null;
   #draft: Draft | null = null;
-  /** Open the week at a sensible hour, once for each week. */
+  /** Open the hours at a sensible one, once for each period. */
   #scrollTo = true;
   #round = 0;
   #opening = 0;
@@ -113,7 +120,7 @@ export class Calendar implements View {
     // The person may have left the page at another week.
     if (!this.#events.some((one) => one.id === id)) {
       const { first, start } = event;
-      this.#day = first === null ? new Date(Number(start)) : fromIso(first);
+      this.#dayIs(first === null ? new Date(Number(start)) : fromIso(first));
       this.#scrollTo = true;
     }
     this.#show(event, event);
@@ -145,6 +152,18 @@ export class Calendar implements View {
       void this.open(event.id);
   }
 
+  /** Somebody who chose another day, or has an event open, stays there. */
+  #goOnTo(today: Date): void {
+    if (daysBetween(this.#day, today) === 0) return;
+    this.#day = today;
+    this.#scrollTo = true;
+  }
+
+  #dayIs(day: Date): void {
+    this.#day = day;
+    this.#isToday = daysBetween(day, this.#page.now()) === 0;
+  }
+
   /** Read the next seven days again after midnight, even on a different week. */
   tick(): void {
     if (isoDate(this.#page.now()) !== this.#aheadDay) {
@@ -156,9 +175,11 @@ export class Calendar implements View {
 
   async refresh(): Promise<void> {
     const round = ++this.#round;
+    const now = this.#page.now();
+    const rolling = this.#view === 'day' || this.#view === 'fourDays';
+    if (rolling && this.#isToday && !this.#panel) this.#goOnTo(dayOf(now));
     const { first, days } = this.#range();
     const to = dayOf(first, days);
-    const now = this.#page.now();
     const ahead = aheadOf(now);
     const future = read<ListedEvent[] | null>('events', ahead, null);
     const events = await read<ListedEvent[]>(
@@ -191,13 +212,13 @@ export class Calendar implements View {
     this.#draw();
   }
 
-  /** The next full hour today; in another week, nine o'clock on its Monday. */
+  /** The next full hour today; elsewhere, nine o'clock on the first day. */
   #freeHour(): Date {
     const now = this.#page.now();
     const { first, days } = this.#range();
     const ahead = daysBetween(first, now);
     if (ahead < 0 || ahead >= days) {
-      const day = this.#view === 'week' ? first : monthOf(this.#day);
+      const day = this.#view === 'month' ? monthOf(this.#day) : first;
       return new Date(day.getFullYear(), day.getMonth(), day.getDate(), 9);
     }
     const today = [now.getFullYear(), now.getMonth(), now.getDate()] as const;
@@ -205,10 +226,7 @@ export class Calendar implements View {
   }
 
   #range(): { first: Date; days: number } {
-    if (this.#view === 'week') return { first: weekOf(this.#day), days: 7 };
-    const first = weekOf(monthOf(this.#day));
-    const days = daysBetween(first, monthOf(this.#day, 1));
-    return { first, days: Math.ceil(days / 7) * 7 };
+    return rangeOf(this.#view, this.#day);
   }
 
   #show(event: EventRow | null, draft: Draft): void {
@@ -225,6 +243,8 @@ export class Calendar implements View {
           if (this.#panel !== panel) return;
           this.#drop();
           this.#draw();
+          // Midnight may have passed while the event was being written.
+          void this.refresh();
         },
         deleted: (id, name) => void this.#remove(id, name || t.noTitle),
         drafted: (changed) => {
@@ -289,16 +309,15 @@ export class Calendar implements View {
   }
 
   #go(day: Date, view = this.#view): void {
-    this.#day = day;
+    // From one view to another the day stays what it was.
+    if (day !== this.#day) this.#dayIs(day);
     this.#view = view;
     this.#scrollTo = true;
     void this.refresh();
   }
 
   #move(by: number): void {
-    this.#go(
-      this.#view === 'week' ? dayOf(this.#day, 7 * by) : monthOf(this.#day, by)
-    );
+    this.#go(moved(this.#view, this.#day, by));
   }
 
   #draw(): void {
@@ -314,12 +333,12 @@ export class Calendar implements View {
           },
         ]
       : this.#events;
-    const parts =
-      this.#view === 'week' ? [this.#head, this.#days] : [this.#month];
+    const isMonth = this.#view === 'month';
+    const parts = isMonth ? [this.#month] : [this.#head, this.#days];
     if (this.#main.firstChild !== parts[0])
       this.#main.replaceChildren(...parts, this.#undoRow());
-    if (this.#view === 'week') this.#drawWeek(events);
-    else this.#drawMonth(events);
+    if (isMonth) this.#drawMonth(events);
+    else this.#drawDays(events);
   }
 
   #undoPlace: HTMLElement | null = null;
@@ -330,8 +349,8 @@ export class Calendar implements View {
 
   #drawTop(): void {
     const { t, language } = this.#page;
-    const week = this.#view === 'week';
-    const views = (['week', 'month'] as const).map((view) =>
+    const [before, after] = arrowsOf(this.#view, t);
+    const views = VIEWS.map((view) =>
       h(
         'button',
         {
@@ -346,28 +365,14 @@ export class Calendar implements View {
     redraw(
       this.#top,
       h('strong', null, t.calendar),
-      iconButton(
-        week ? t.weekBefore : t.monthBefore,
-        'back',
-        () => this.#move(-1),
-        { 'data-key': 'before' }
-      ),
+      iconButton(before, 'back', () => this.#move(-1), {
+        'data-key': 'before',
+      }),
       button(t.today, () => this.#go(dayOf(this.#page.now())), {
         'data-key': 'today',
       }),
-      iconButton(
-        week ? t.weekAfter : t.monthAfter,
-        'next',
-        () => this.#move(1),
-        { 'data-key': 'after' }
-      ),
-      h(
-        'h1',
-        null,
-        week
-          ? weekTitle(weekOf(this.#day), language)
-          : monthTitle(this.#day, language)
-      ),
+      iconButton(after, 'next', () => this.#move(1), { 'data-key': 'after' }),
+      h('h1', null, titleOf(this.#view, this.#day, language)),
       h(
         'div',
         { class: 'right' },
@@ -420,10 +425,12 @@ export class Calendar implements View {
       clock(new Date(at ?? 0))
     );
     const place = event.location && span > 4 ? `, ${event.location}` : '';
+    const name = event.title || this.#page.t.noTitle;
+    const title = `${name} ${start}–${end}${place}`;
     return this.#event(
       event,
-      { 'data-from': from, 'data-span': span, 'data-lane': lane },
-      h('span', { class: 'what' }, event.title || this.#page.t.noTitle),
+      { 'data-from': from, 'data-span': span, 'data-lane': lane, title },
+      h('span', { class: 'what' }, name),
       h(
         'small',
         null,
@@ -433,25 +440,29 @@ export class Calendar implements View {
     );
   }
 
-  #drawWeek(events: Shown[]): void {
+  /** The same time grid for one, four or seven days. */
+  #drawDays(events: Shown[]): void {
     const { t, language } = this.#page;
     const now = this.#page.now();
-    const monday = weekOf(this.#day);
-    const days = Array.from({ length: 7 }, (_, at) => dayOf(monday, at));
+    const { first, days: length } = this.#range();
+    const days = Array.from({ length }, (_, at) => dayOf(first, at));
+    const names = dayNames(language);
+    const size = length === 1 ? ' one' : length === 4 ? ' four' : '';
+    this.#head.setAttribute('class', 'days-head' + size);
+    this.#days.setAttribute('aria-label', t[this.#view]);
     const plans = days.map((day) => planOf(events, day));
     const isToday = (day: Date) => daysBetween(day, now) === 0;
     redraw(
       this.#head,
       h('span', null),
-      ...dayNames(language).map((name, at) => {
-        const day = days[at] as Date;
-        return h(
+      ...days.map((day) =>
+        h(
           'div',
           isToday(day) ? { class: 'today', 'aria-current': 'date' } : null,
-          name,
+          names[(day.getDay() + 6) % 7] ?? '',
           h('b', null, String(day.getDate()))
-        );
-      }),
+        )
+      ),
       h('div', { class: 'whole-name' }, t.allDay),
       ...plans.map(({ whole }) =>
         h(
@@ -468,7 +479,7 @@ export class Calendar implements View {
       this.#days,
       h(
         'div',
-        { class: 'days-grid' },
+        { class: 'days-grid' + size },
         h(
           'div',
           { class: 'hours' },
@@ -507,7 +518,7 @@ export class Calendar implements View {
     this.#days.scrollTop = Math.max(0, above);
   }
 
-  /** An empty place in the week: a new event at that half hour. */
+  /** An empty place in a day: a new event at that half hour. */
   #clickedAt(day: Date, click: MouseEvent): void {
     const box = (click.currentTarget as HTMLElement).getBoundingClientRect();
     const half = Math.floor((click.clientY - box.top) / (2 * QUARTER_PX));

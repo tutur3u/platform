@@ -100,9 +100,13 @@ export const monthTitle = (at: Date, language: Language): string =>
     : `${pick(EN_MONTHS, at.getMonth())} ${at.getFullYear()}`;
 
 /** "21–27 December 2026", also over the end of a month or a year. */
-export function weekTitle(monday: Date, language: Language): string {
-  const sunday = dayOf(monday, 6);
-  const [from, to] = [monday, sunday].map((at) => ({
+export function weekTitle(
+  first: Date,
+  language: Language,
+  days: 4 | 7 = 7
+): string {
+  const last = dayOf(first, days - 1);
+  const [from, to] = [first, last].map((at) => ({
     day: at.getDate(),
     month: at.getMonth(),
     year: at.getFullYear(),
