@@ -107,7 +107,7 @@ function loadSharedLocalEnvDefaults({
 }
 
 function shouldLoadSharedLocalEnv(commandArgs) {
-  return commandArgs[0] === 'next' && commandArgs[1] === 'dev';
+  return ['next', 'vp'].includes(commandArgs[0]) && commandArgs[1] === 'dev';
 }
 
 function prepareCommandForOpenFilesLimit({

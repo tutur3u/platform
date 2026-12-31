@@ -1,9 +1,10 @@
 import { useState, useSyncExternalStore } from 'react';
 import type { AuthService } from '../auth/auth-service';
 import type { SecurityChallenge } from '../auth/security-check';
-import type { Language } from '../l10n/strings';
+import { type Language, translator } from '../l10n/strings';
 import type { AppSession } from '../state/app-session';
 import { AppView } from './app-view';
+import { MarkedView } from './marked-view';
 import { usePreferences } from './preferences';
 import { SampleView } from './sample-view';
 
@@ -30,7 +31,10 @@ export function App({
   deviceLanguage: Language;
 }) {
   const { session, openSample } = services;
-  const { user } = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const { user, server } = useSyncExternalStore(
+    session.subscribe,
+    session.getSnapshot
+  );
   const preferences = usePreferences(deviceLanguage);
   const [sample, setSample] = useState<AppServices | null>(null);
 
@@ -44,7 +48,7 @@ export function App({
         onLeave={() => setSample(null)}
       />
     );
-  return (
+  const view = (
     <AppView
       services={services}
       preferences={preferences}
@@ -52,5 +56,17 @@ export function App({
         openSample && (() => setSample(openSample(preferences.language)))
       }
     />
+  );
+  if (!user || server === 'production') return view;
+  const t = translator(preferences.language);
+  return (
+    <MarkedView
+      testID="staging"
+      scheme={preferences.scheme}
+      text={t('staging')}
+      label={`${t('server')}: ${t('staging')}`}
+    >
+      {view}
+    </MarkedView>
   );
 }

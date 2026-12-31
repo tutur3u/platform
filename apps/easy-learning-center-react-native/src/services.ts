@@ -17,12 +17,13 @@ import {
   missingForRelease,
   readEnv,
 } from './config/env';
-import { ParentApi } from './data/parent-api';
+import { ParentApi, type Server } from './data/parent-api';
 import { boundedFetch, type Fetch } from './data/request';
 import { resolveLanguage, translator } from './l10n/strings';
 import { createPush } from './push/device-push';
 import { AppSession } from './state/app-session';
 import type { AppServices } from './ui/app';
+import { stagingStore } from './ui/preferences';
 
 const STORAGE_KEY = 'easy-parent-session';
 
@@ -72,14 +73,23 @@ export function createServices(): AppServices {
     platform: Platform.OS === 'ios' ? 'ios' : 'android',
     fetch: platformFetch,
   });
-  const session = new AppSession(
-    auth,
+  const parentApi = (server: Server) =>
     new ParentApi({
       apiBase: env.apiBaseUrl,
       token: () => auth.accessToken(),
       fetch: platformFetch,
-    }),
-    createPush(env.pushEnabled, translator(language)('notifications'))
+      server,
+    });
+  const api = parentApi('production');
+  const session = new AppSession(
+    auth,
+    api,
+    createPush(env.pushEnabled, translator(language)('notifications')),
+    {
+      ...stagingStore,
+      list: () => api.servers(),
+      staging: parentApi('staging'),
+    }
   );
   void session.start();
 

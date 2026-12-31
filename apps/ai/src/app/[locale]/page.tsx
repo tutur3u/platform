@@ -1,5 +1,5 @@
-import { redirect } from 'next/navigation';
-import { connection } from 'next/server';
+import { redirect } from '@tuturuuu/start-bridge/next/navigation';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 
 export default async function IndexPage() {
   await connection();

@@ -4264,6 +4264,7 @@
     },
     "toast": {
       "analytics_cleared": "Đã xóa analytics",
+      "enter_code": "Nhập mã",
       "failed_to_clear_analytics": "Không thể xóa analytics",
       "failed_to_clear_responses": "Không thể xóa phản hồi",
       "failed_to_save_form": "Không thể lưu biểu mẫu",
@@ -4284,6 +4285,8 @@
       "option_label_required": "Một câu hỏi trong phần {section} cần có đầy đủ nhãn lựa chọn trước khi lưu.",
       "question_title_required": "Câu hỏi {question} trong phần {section} cần có tiêu đề.",
       "responses_cleared": "Đã xóa phản hồi",
+      "second_step_description": "Hãy nhập mã trong một thẻ mới, rồi quay lại đây và thử lại. Mọi nội dung trên trang này vẫn được giữ nguyên.",
+      "second_step_required": "Tài khoản này cần xác minh bước đăng nhập thứ hai",
       "section_needs_question": "Phần {section} phải có ít nhất một câu hỏi.",
       "share_link_copied": "Đã sao chép liên kết chia sẻ"
     }

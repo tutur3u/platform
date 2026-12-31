@@ -62,6 +62,8 @@ async function loadWorker(app, result) {
       target = 'packages/start-bridge/src/core/response-policy.ts';
     else if (specifier === '@tuturuuu/start-bridge/startup')
       target = 'packages/start-bridge/src/server/startup.ts';
+    else if (specifier === '@tuturuuu/start-bridge/dev-server')
+      target = 'packages/start-bridge/src/core/dev-server.ts';
     else if (
       specifier.startsWith('@tuturuuu/utils/') &&
       [

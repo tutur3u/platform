@@ -11,7 +11,7 @@ TanStack Start, Vite+ and Void behind `@tuturuuu/start-bridge`.
 - Runbook: `apps/docs/build/devops/whiteboards-start-void.mdx`.
 
 ```bash
-bun dev:app           # Next dev server on port 7837 (portless: whiteboards.tuturuuu)
+bun dev:app           # Vite+ dev server on port 7837 (portless: whiteboards.tuturuuu)
 bun run routes:check  # bridge route registries are current
 ```
 

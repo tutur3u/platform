@@ -1,9 +1,9 @@
 import type { RealtimePresenceState } from '@tuturuuu/internal-api/realtime';
 import { createRealtimeClient } from '@tuturuuu/internal-api/realtime';
-import { getCurrentUserProfile } from '@tuturuuu/internal-api/users';
 import type { User } from '@tuturuuu/types/primitives/User';
 import { DEV_MODE } from '@tuturuuu/utils/constants';
 import { useEffect, useRef, useState } from 'react';
+import { getSharedCurrentUserProfile } from './shared-current-user-profile';
 
 export interface UserPresenceState {
   user: User;
@@ -46,7 +46,7 @@ export function usePresence(
         } = await createRealtimeClient().auth.getUser();
         if (!user?.id) return;
 
-        const userData = await getCurrentUserProfile();
+        const userData = await getSharedCurrentUserProfile();
 
         await channelRef.current.track({
           user: {
@@ -84,7 +84,7 @@ export function usePresence(
 
         if (!user?.id) return;
 
-        const userData = await getCurrentUserProfile();
+        const userData = await getSharedCurrentUserProfile();
 
         setCurrentUserId(user.id);
 

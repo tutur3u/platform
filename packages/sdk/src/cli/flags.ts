@@ -79,8 +79,10 @@ function fail(
       ? 'Infrastructure could not authenticate the feature flag request.'
       : 'Infrastructure denied the feature flag request.';
     const hint = unauthorized
-      ? `The API requires a valid Supabase user access token and root workspace membership with ${permission}. The CLI app token from ttr login is unsupported here. Use the Infrastructure Feature Flags page with an authorized account.`
-      : `Verify root workspace membership and the ${permission} permission. For writes, the server also checks mutation policy.`;
+      ? 'Run ttr login again.'
+      : result.error === 'mfa_required'
+        ? 'Your account requires a second step. Run ttr login again and complete it.'
+        : `Verify root workspace membership and the ${permission} permission. For writes, the server also checks mutation policy.`;
     emit(options, { error, hint, ok: false }, `Error: ${error}\n${hint}\n`);
     process.exitCode = FLAGS_EXIT.forbidden;
     return;

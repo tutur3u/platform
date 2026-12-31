@@ -1,0 +1,106 @@
+---
+title: Learn judge
+description: Run, deploy, stop and pay for the machines that judge programming exercises.
+---
+
+The Learn judge is the Worker `tuturuuu-learn-judge`. It judges the programming
+exercises of Learn and the Test action on a Learn problem in a Meet coding room.
+Every submission gets one fresh machine from the
+[Playground execution image](/build/devops/playground-execution), destroyed
+after its last test case. Python and JavaScript are the languages it offers.
+
+## How a submission is judged
+
+1. Web queues the submission as a `judge` run. The database refuses every
+   submission while no runner is ready.
+2. `JudgeCoordinator`, a SQLite Durable Object, asks Web for work through the
+   devbox runner protocol. The Worker has no public address: a schedule of one
+   minute and the object's own alarm start it. The runner token is sent only to
+   `https://tuturuuu.com`, and redirects are refused.
+3. A slot (`JudgeSlot`) starts a `standard-1` machine without network access.
+   It passes the program and the input of one test case at a time, visible cases
+   first. Expected answers stay in the Worker and are compared there.
+4. Each case may take 10 seconds. A program over its memory limit ends with a
+   runtime error that names memory.
+5. The result goes back to Web in the order of the test cases. Hidden cases
+   carry their verdict without output.
+
+A test case that could not run is never reported as a wrong answer. The run
+fails instead, and the learner can submit again. A restart of the coordinator
+fails the running jobs and never repeats them.
+
+The coordinator stores run ids, counters and times. Programs, inputs, expected
+answers and output stay in memory and are never logged.
+
+## Limits and cost
+
+| Setting | Value |
+| --- | --- |
+| Machines at the same time | 5 |
+| Machine starts per UTC day | 500; further jobs fail without a machine |
+| Warning | from 250 starts, in the runner's status and the Worker's log |
+| Sandbox check | once a day for every language, one start |
+| Repeated check after a failed check | after 1, 5 and 30 minutes, then hourly |
+| Extra check after a job met a sandbox fault | at most one in 5 minutes |
+
+`JUDGE_MAX_CONCURRENT` and `JUDGE_MAX_STARTS_PER_UTC_DAY` may lower the first
+two. The code refuses higher values. A start is stored before the machine
+starts, so a restart cannot spend more than the limit.
+
+Only the service's own check decides whether it takes work. After a failed check
+the runner reports that it is not ready and Web queues nothing until a check
+passes. A learner's job that meets a sandbox fault fails and brings the next
+check forward; it never ends service by itself. A machine that will not go away
+keeps its slot and is asked again every minute. If that holds for every slot,
+the runner reports that it is not ready.
+
+A machine lives for at most the number of test cases times 10 seconds plus its
+start. At the prices in
+[Usage and cost](/build/devops/playground-execution#usage-and-cost) 500 starts
+on every day of a month stay under US$40. This excludes the base charge and
+Durable Object requests. A coordinator without work polls every 10 seconds; a
+paused one stops its alarm, and the schedule then only reads its state.
+
+## Deploy
+
+1. Build the image with `playground-execution-image.yaml`. The job also runs
+   `qualify-judge.mjs`, which checks the judge mode of the launcher. Upload the
+   image with `playground-execution-registry.yaml`.
+2. Dispatch `learn-judge-staging.yaml` on `main` with the registry reference. It
+   deploys a separate staging Worker, whose coordinator reads a synthetic
+   queue inside the Worker and never contacts Web. `judge-acceptance.mjs` then
+   judges right, wrong and failing programs, slow and memory-heavy programs,
+   five jobs at once, repeated deliveries, a restart in the middle and the daily
+   limit. The workflow leaves the staging judge paused.
+3. Dispatch `learn-judge-production.yaml` with the same reference. `enabled` is
+   off by default, which deploys the Worker without taking jobs. The job runs in
+   the `playground-production` environment and confirms that the Worker has no
+   public address and exactly one schedule.
+
+Production needs one secret, `PLAYGROUND_PRODUCTION_JUDGE_RUNNER_TOKEN`: the
+token of a devbox runner registered for the judge alone. Its owner must be a
+member of the root workspace. Give the runner room for five sandboxes and five
+instances.
+
+## Switch on
+
+1. Register the runner and store its token in the environment.
+2. Deploy with `enabled` on. The coordinator checks both languages on a real
+   machine and then reports `judge.ready` with its languages.
+3. Turn on the `judge` feature of this runner in the devbox administration. Web
+   accepts that only while the runner is online and ready.
+4. Submit a right and a wrong answer in both languages as a learner.
+
+## Stop
+
+- **At once.** Turn off the `judge` feature of the runner, or revoke the runner.
+  Web then queues nothing for it, and Learn says that the judge is not ready.
+- **The Worker.** Deploy with `enabled` off. Running machines end, their jobs
+  fail, queued jobs fail without a machine, and the alarm stops.
+- **Roll back.** Deploy with `enabled` off, then deploy the previous image
+  reference. A deploy replaces running machines, so their jobs fail.
+
+## Tests
+
+`bun run --cwd apps/playground-execution test` covers the judge's verdicts, the
+ledger's limits, delivery, restarts and the shape of the production Worker.

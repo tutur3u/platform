@@ -91,6 +91,9 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
     mocks.verifyWorkspaceMembershipType(...args),
 }));
 
+/** What the shop offers in tests that aren't about the offer itself. */
+export const offeredListings = [{ id: '00000000-0000-4000-8000-000000000001' }];
+
 export function resetCheckoutMocks() {
   vi.clearAllMocks();
   mocks.schema.mockReturnValue({
@@ -99,7 +102,8 @@ export function resetCheckoutMocks() {
   });
   mocks.createAdminClient.mockResolvedValue({ schema: mocks.schema });
   mocks.getPublicStorefront.mockResolvedValue({
-    listings: [],
+    bundles: [],
+    listings: offeredListings,
     storefront: {
       analyticsEnabled: true,
       checkoutMode: 'polar',

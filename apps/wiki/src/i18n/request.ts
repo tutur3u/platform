@@ -66,11 +66,13 @@ async function loadMessages(lang: Locale): Promise<Messages> {
   };
 }
 
-export default getRequestConfig(async ({ locale: explicit, requestLocale }) => {
-  const locale = resolveRequestLocale(
-    routing.locales,
-    explicit ?? (await requestLocale),
-    routing.defaultLocale
-  );
-  return { locale, messages: await loadMessages(locale) };
-});
+export default getRequestConfig(
+  async ({ locale: localeOverride, requestLocale }) => {
+    const locale = resolveRequestLocale(
+      routing.locales,
+      localeOverride ?? (await requestLocale),
+      routing.defaultLocale
+    );
+    return { locale, messages: await loadMessages(locale) };
+  }
+);

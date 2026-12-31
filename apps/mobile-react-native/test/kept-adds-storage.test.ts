@@ -34,9 +34,12 @@ const add = {
   sentAt: Date.now(),
 };
 
+/** Nobody left the account that adds. */
+const open = new AbortController().signal;
+
 test('the entry is for the unlocked phone alone', async () => {
   const kept = new KeptAdds(keptAddsEntry(keptAddsStorage));
-  await kept.for('user-1', 'mine').write(add);
+  await kept.for('user-1', 'mine').write(add, open);
   expect(await kept.for('user-1', 'mine').read()).toEqual(add);
   await kept.forget();
   const { getItemAsync, setItemAsync, deleteItemAsync } =
@@ -55,7 +58,7 @@ test('the entry is for the unlocked phone alone', async () => {
 
 test('the first start after a new installation deletes what is left', async () => {
   const earlier = new KeptAdds(keptAddsEntry(keptAddsStorage));
-  await earlier.for('user-1', 'mine').write(add);
+  await earlier.for('user-1', 'mine').write(add, open);
   let set = false;
   const storage = forgetEarlierInstall(keptAddsStorage, {
     isSet: () => set,
@@ -69,6 +72,6 @@ test('the first start after a new installation deletes what is left', async () =
   const kept = new KeptAdds(keptAddsEntry(storage));
   await kept.tidy();
   expect(await earlier.for('user-1', 'mine').read()).toBeNull();
-  await kept.for('user-1', 'mine').write(add);
+  await kept.for('user-1', 'mine').write(add, open);
   expect(await kept.for('user-1', 'mine').read()).toEqual(add);
 });

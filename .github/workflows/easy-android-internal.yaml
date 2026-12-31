@@ -56,6 +56,7 @@ jobs:
       actions: read
       contents: read
     outputs:
+      current: ${{ steps.current.outputs.current }}
       main_head: ${{ steps.admit.outputs.main_head }}
       number: ${{ steps.plan.outputs.number }}
     steps:
@@ -77,13 +78,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ github.sha }}
         run: node apps/easy-learning-center-react-native/distribution/admit.mjs --wait 150
+      - name: Look for a newer EASY app before building
+        id: current
+        if: steps.plan.outputs.number != ''
+        env:
+          ADMITTED_MAIN_HEAD: ${{ steps.admit.outputs.main_head }}
+          GH_TOKEN: ${{ github.token }}
+        run: node apps/easy-learning-center-react-native/distribution/play-internal.mjs current
 
   # Packages run their own code only here, so this job gets no environment,
   # identity token or secret.
   compile:
     name: Compile Android without signing
     needs: [admit]
-    if: needs.admit.outputs.number != '' && needs.admit.outputs.main_head != ''
+    if: needs.admit.outputs.current == 'true' && needs.admit.outputs.main_head != ''
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:

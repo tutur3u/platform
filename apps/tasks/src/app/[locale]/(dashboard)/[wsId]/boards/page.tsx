@@ -1,7 +1,7 @@
 import { withForwardedInternalApiAuth } from '@tuturuuu/internal-api';
 import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
 import { toWorkspaceSlug } from '@tuturuuu/utils/constants';
-import { getWorkspace } from '@tuturuuu/utils/workspace-helper';
+import { getPermissions, getWorkspace } from '@tuturuuu/utils/workspace-helper';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { connection } from 'next/server';
@@ -36,13 +36,16 @@ export default async function ProjectsPage({ params }: Props) {
     { locale, requestHeaders }
   );
 
-  if (!boardId)
+  if (!boardId) {
+    const permissions = await getPermissions({ wsId: workspace.id, user });
     return (
       <TasksBoardEmpty
         loadedAhead={isLoadedAhead(requestHeaders)}
+        mayCreate={permissions?.containsPermission('manage_projects')}
         wsId={workspace.id}
       />
     );
+  }
 
   const workspaceSlug = toWorkspaceSlug(workspace.id, {
     personal: workspace.personal,

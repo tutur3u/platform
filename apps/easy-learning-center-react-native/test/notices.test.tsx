@@ -15,7 +15,7 @@ import {
   NOTICES_PATH,
   NOTICES_READ_PATH,
 } from '../src/data/parent-api';
-import type { PushClient, PushPermission } from '../src/push/push-client';
+import type { PushClient } from '../src/push/push-client';
 import {
   childA,
   childB,
@@ -24,6 +24,7 @@ import {
   childPath,
   FakeAuth,
   type FakeBackend,
+  FakePush,
   gradeId,
   json,
   noticeIds,
@@ -33,36 +34,6 @@ import {
   status,
   twoChildren,
 } from './fakes';
-
-class FakePush implements PushClient {
-  current: PushPermission;
-  answer: PushPermission = 'granted';
-  device = 'synthetic-device-token-1';
-  forgotten = 0;
-  change = () => {};
-  tap = () => {};
-  constructor(current: PushPermission) {
-    this.current = current;
-  }
-  permission = async () => this.current;
-  request = async () => (this.current = this.answer);
-  token = async () => ({ token: this.device, platform: 'ios' as const });
-  forget = async () => {
-    this.forgotten++;
-  };
-  onChange = (listener: () => void) => {
-    this.change = listener;
-    return () => {
-      this.change = () => {};
-    };
-  };
-  onTap = (listener: () => void) => {
-    this.tap = listener;
-    return () => {
-      this.tap = () => {};
-    };
-  };
-}
 
 function inboxBackend(notices = noticesJson()) {
   const backend = twoChildren();

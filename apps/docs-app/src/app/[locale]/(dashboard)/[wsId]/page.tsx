@@ -1,7 +1,7 @@
 import { FileText } from '@tuturuuu/icons';
 import { Empty } from '@tuturuuu/ui/empty';
-import type { Metadata } from 'next';
-import { connection } from 'next/server';
+import type { Metadata } from '@tuturuuu/start-bridge/next';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import { getTranslations } from 'next-intl/server';
 import { DocsHome } from './_components/docs-home';
 import { isPersonalWorkspaceSlug } from '@/lib/entry';

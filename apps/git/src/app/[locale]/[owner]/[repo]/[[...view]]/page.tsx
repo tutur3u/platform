@@ -1,7 +1,7 @@
 import { runtimeAppBase } from '@tuturuuu/start-bridge/app-url';
 import { createPageMetadata } from '@tuturuuu/utils/common/metadata';
-import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import type { Metadata } from '@tuturuuu/start-bridge/next';
+import { notFound } from '@tuturuuu/start-bridge/next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { RepositoryCode } from '@/components/repository/repository-code';
 import {

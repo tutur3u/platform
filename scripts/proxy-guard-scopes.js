@@ -14,6 +14,9 @@ const UNIT_TEST_NAME = /\.test\.tsx?$/u;
 // its Worker API guard with this test instead.
 const APP_ROUTER_DIRECTORY = 'src/app';
 const NATIVE_GUARD_TEST = 'src/native/worker-api-guard.test.ts';
+// Native Start apps that must keep that test. They are named here because
+// they have neither a Next dependency nor an App Router tree to find them by.
+const NATIVE_GUARD_APPS = ['shortener'];
 
 // Secretless guest showcases and the files that prove their public Worker
 // boundary.
@@ -78,6 +81,7 @@ const PROXY_LOAD_COVERAGE = {
 
 module.exports = {
   APP_ROUTER_DIRECTORY,
+  NATIVE_GUARD_APPS,
   NATIVE_GUARD_TEST,
   PROXY_GUARD_PARITY,
   PROXY_LOAD_COVERAGE,

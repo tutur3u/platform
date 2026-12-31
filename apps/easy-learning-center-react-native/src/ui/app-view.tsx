@@ -11,6 +11,7 @@ import type { Preferences } from './preferences';
 import { HomeScreen } from './home-screen';
 import { paperSettings } from './icon';
 import { LoginScreen } from './login-screen';
+import { StagingRefused, StagingWatch } from './server-choice';
 import { LoadingView } from './state-views';
 import { themes } from './theme';
 
@@ -27,9 +28,11 @@ export function AppView({
   onSignOut?: () => Promise<void>;
 }) {
   const { session } = services;
-  const { ready, user, controller, notices, signOutProblem } =
-    useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const state = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const { ready, user, controller, notices, signOutProblem } = state;
+  const { server, servers, fromAlert } = state;
   const { language, scheme } = preferences;
+  const refused = servers !== null && !servers.includes('staging');
   const inAppSwitcher = useInAppSwitcher();
   const { preview } = services;
 
@@ -49,15 +52,27 @@ export function AppView({
           <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
           {!ready ? (
             <LoadingView />
+          ) : user && server === 'staging' && refused ? (
+            <StagingRefused
+              onProduction={() => session.useServer('production')}
+            />
           ) : user && controller && notices ? (
             <HomeScreen
-              key={user.id}
+              key={`${server} ${user.id}`}
               user={user}
               controller={controller}
               notices={notices}
               onSignOut={onSignOut}
               preferences={preferences}
               demo={!!services.preview}
+              fromAlert={fromAlert}
+              server={server}
+              onServer={
+                // Staging offline can still be left.
+                (servers ? servers.length > 1 : server === 'staging')
+                  ? session.useServer
+                  : undefined
+              }
             />
           ) : services.preview ? (
             <DemoLanding preferences={preferences} preview={services.preview} />
@@ -70,6 +85,9 @@ export function AppView({
               onOpenSample={onOpenSample}
             />
           )}
+          {user && server === 'staging' ? (
+            <StagingWatch session={session} />
+          ) : null}
         </StringsProvider>
       </PaperProvider>
       {/* Outside the provider, so it also covers menus and dialogs. */}

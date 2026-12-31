@@ -1,5 +1,5 @@
 import { getAiStudioRequestId } from '@tuturuuu/ai/studio/request';
-import { connection } from 'next/server';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import {
   authenticatePublicAiRequest,
   listAllowedModels,

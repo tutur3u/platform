@@ -170,7 +170,7 @@ test('nothing is added while the phone cannot say what it kept', async () => {
   expect(state().restored).toBe(true);
 });
 
-test('closing the app before the request left keeps it as well', async () => {
+test('leaving before the phone stored it keeps and sends nothing', async () => {
   const { add, settled, state, stop } = await start();
   add.openForm(day, 'UTC');
   const draft = state().form?.draft;
@@ -181,9 +181,57 @@ test('closing the app before the request left keeps it as well', async () => {
   await saving;
   await settled();
   expect(posts()).toHaveLength(0);
+  expect(entry.value).toBeNull();
+});
+
+test('leaving after the phone stored it keeps it, and sends nothing', async () => {
+  const app = await start();
+  const set = entry.set.bind(entry);
+  jest.spyOn(entry, 'set').mockImplementationOnce(async (value) => {
+    await set(value);
+    app.stop.abort();
+  });
+  await saveNew(app);
+  await app.settled();
+  expect(posts()).toHaveLength(0);
   expect((await start()).state().form?.unconfirmed).toBeTruthy();
   expect(posts()).toHaveLength(0);
 });
+
+test.each([
+  ['before its turn', false],
+  ['while the phone reads', true],
+])(
+  'an event left %s never reaches the phone of the next account',
+  async (_, ownRead) => {
+    const earlier = await start();
+    const next = await start({ userId: 'user-2' });
+    lose = { saved: false };
+    await saveNew(next, 'Of the next account');
+    const kept = entry.value;
+    expect(kept).toContain('Of the next account');
+
+    // The phone answers only after the earlier account was left.
+    const get = entry.get.bind(entry);
+    const reading = Promise.withResolvers<void>();
+    const answer = Promise.withResolvers<void>();
+    jest.spyOn(entry, 'get').mockImplementationOnce(async () => {
+      reading.resolve();
+      await answer.promise;
+      return ownRead ? null : get();
+    });
+    // Another step of the phone comes first, or the save itself reads.
+    if (!ownRead) void earlier.keptAdds.tidy();
+    const saving = saveNew(earlier, 'Of the earlier account');
+    await reading.promise;
+    earlier.stop.abort();
+    answer.resolve();
+    await saving;
+    await earlier.keptAdds.tidy();
+    expect(entry.value).toBe(kept);
+    expect(posts()).toHaveLength(1);
+  }
+);
 
 test('another workspace of the same account does not see it', async () => {
   lose = { saved: false };

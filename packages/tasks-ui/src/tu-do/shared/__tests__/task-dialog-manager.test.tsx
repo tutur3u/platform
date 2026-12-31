@@ -91,8 +91,8 @@ vi.mock('@tuturuuu/internal-api/tasks', () => ({
   listWorkspaceTaskProjectsByIds: mockListWorkspaceTaskProjectsByIds,
   resolveTaskProjectWorkspaceId: mockResolveTaskProjectWorkspaceId,
 }));
-
 vi.mock('@tuturuuu/internal-api/users', () => ({
+  getCurrentUserProfile: mockGetCurrentUserProfile,
   getUserConfig: mockGetUserConfig,
 }));
 

@@ -1,6 +1,6 @@
-import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
-import { connection } from 'next/server';
+import type { Metadata } from '@tuturuuu/start-bridge/next';
+import { notFound } from '@tuturuuu/start-bridge/next/navigation';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import {
   buildSiteOverview,
   siteBodyEditable,

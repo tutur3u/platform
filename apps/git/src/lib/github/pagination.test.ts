@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   requireRegisteredRepository: vi.fn(),
 }));
 
-vi.mock('next/cache', () => ({
+vi.mock('@tuturuuu/start-bridge/next/cache', () => ({
   cacheLife: vi.fn(),
   cacheTag: mocks.cacheTag,
 }));

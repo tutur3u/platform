@@ -307,9 +307,8 @@ describe('createPageMetadata', () => {
 describe('application metadata coverage', () => {
   it('keeps every Next.js application on the shared metadata contract', () => {
     const appsDirectory = resolve(repoRoot, 'apps');
-    // Native Start apps (e.g. Shortener) keep `next.config.ts` only for the
-    // SEO and next-intl registries; cover apps that ship an App Router tree
-    // or still build with `next build`.
+    // A `next.config.ts` alone does not make an app a Next.js app; cover apps
+    // that also ship an App Router tree or still build with `next build`.
     const buildsWithNext = (app: string) =>
       /\bnext build\b/.test(
         JSON.parse(

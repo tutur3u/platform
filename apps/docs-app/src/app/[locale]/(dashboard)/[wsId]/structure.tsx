@@ -2,7 +2,7 @@
 
 import { SidebarStructure } from '@tuturuuu/satellite/sidebar-structure';
 import type { NavLink } from '@tuturuuu/ui/custom/navigation';
-import { usePathname } from 'next/navigation';
+import { usePathname } from '@tuturuuu/start-bridge/next/navigation';
 import type { ReactNode } from 'react';
 import { TTR_URL } from '@/constants/common';
 import { isDocumentPath } from './_lib/document-path';

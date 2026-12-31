@@ -26,10 +26,13 @@ function useLoadAgainOnceSeen(loadedAhead: boolean) {
 
 export function TasksBoardEmpty({
   loadedAhead = false,
+  mayCreate = true,
   wsId,
 }: {
   /** The server left the board out because nobody had seen the page yet. */
   loadedAhead?: boolean;
+  /** Whether this person may create boards in the workspace. */
+  mayCreate?: boolean;
   wsId: string;
 }) {
   const t = useTranslations('ws-task-boards.empty');
@@ -37,9 +40,13 @@ export function TasksBoardEmpty({
 
   return (
     <Empty
-      action={<CreateBoardAnywhereDialog currentWorkspaceId={wsId} />}
+      action={
+        mayCreate ? (
+          <CreateBoardAnywhereDialog currentWorkspaceId={wsId} />
+        ) : undefined
+      }
       announce
-      description={t('description')}
+      description={t(mayCreate ? 'description' : 'ask_for_access')}
       headingLevel={2}
       title={t('title')}
     />
