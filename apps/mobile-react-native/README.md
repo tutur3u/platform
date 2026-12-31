@@ -90,12 +90,16 @@ there.
 - `useReload` from `src/connected/shell/useReload.ts` shows changes made
   elsewhere: it loads when the screen opens, when the app comes back to the
   front, once a minute while it is there, and on pull to refresh. Text that is
-  being typed is kept apart from what is loaded.
+  being typed is kept apart from what is loaded. `onlyOnReturn` and `fresh` keep a
+  feature that loads a lot, such as notes, from loading every minute.
 - A page with text that is not saved calls `useHoldSignIn(hasUnsavedText)` from
   `src/connected/shell/signInHold.ts`. An ended session then leaves the page
   open. The shell says that the person has to sign in again, and that the text
   will be lost. Until then only a page that opens loads by itself, and only
   once. Every page still calls `api.sessionEnded()`, also with such text.
+- `useDraftPlace` from `src/connected/shell/DraftsContext.ts` keeps one unsaved
+  draft of a feature in memory while the shell is gone, for the same account and
+  workspace. Notes uses it.
 - A page inside a feature that Back should close registers with React Native's
   `BackHandler`. The shell runs the same step for the swipe on iPhone, and hides
   its bars while such a page is open.
@@ -177,9 +181,34 @@ platform origin.
 - `calendarOf` keeps what was read with the access of one account in one
   workspace, so a change of either starts from nothing.
 
+## Creating and changing notes
+
+`src/data/notes-api.ts` uses the notes routes on `API_BASE_URL`. A text stays in
+the form until the server confirmed it.
+
+Changing and deleting an existing note are not offered yet: `noteOffers` in
+`src/data/note-offers.ts` has a switch for each. While a switch is off, no button
+leads there and `NotesApi` sends no such request. What follows about changes and
+deleting applies with the switches on.
+
+- After a save without an answer, the next try looks for the note first. It
+  changes the note that is there, and asks before it creates one again. With the
+  switch off, it offers to save other text as a new note instead.
+- A change sends only the title or the text the person changed. A text that was
+  changed, locked or deleted elsewhere is not replaced; it can be saved as a new
+  note. Another title is shown and replaced by saving once more.
+- Deleting compares the note with what is on the screen and stops at a
+  difference.
+- When the session ends or the workspace leaves the list, `UnsavedDrafts` keeps
+  the text in memory. My Tasks says that it is waiting, and Notes opens it
+  again, only for the same account in the same workspace. Saving, discarding and
+  signing out clear it.
+- Text with formatting can be read here, not changed. Its title can.
+
 ## Creating and changing habits
 
-`src/data/habits-api.ts` uses the routes of `apps/mobile` on `TASKS_BASE_URL`.
+`src/data/habits-api.ts` uses the habit routes of `apps/tasks`, on
+`TASKS_BASE_URL`.
 
 - A habit or an entry counts as saved only after the server confirmed it, and is
   sent again only when the person asks. A repeat uses the same key and creates
