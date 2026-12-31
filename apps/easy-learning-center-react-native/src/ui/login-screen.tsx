@@ -24,6 +24,7 @@ import { ContactHelp } from './contact-help';
 import { legalLinks, legalUrl } from './legal-links';
 import { Notice, useAnnouncement } from './notice';
 import { openLink } from './open-link';
+import { SampleButton } from './sample-button';
 import { SecurityCheckHost } from './security-check-host';
 import { TextButton } from './text-button';
 import { useBrandTheme } from './theme';
@@ -48,6 +49,8 @@ export function LoginScreen(props: {
   /** Required configuration this build is missing. */
   missingConfig: string[];
   signOutProblem: SignOutProblem | null;
+  /** Only in the staff app. Offered while no sign-in is running. */
+  onOpenSample?: () => void;
 }) {
   const { t, language } = useStrings();
   const { colors } = useBrandTheme();
@@ -188,6 +191,10 @@ export function LoginScreen(props: {
                 })}
               </View>
             </View>
+            {props.onOpenSample &&
+            (mode === 'password' || mode === 'otpEmail') ? (
+              <SampleButton disabled={busy} onPress={props.onOpenSample} />
+            ) : null}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

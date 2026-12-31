@@ -7,7 +7,7 @@ audience: developers
 
 The [EASY Parent App Build](https://github.com/tutur3u/platform/blob/main/.github/workflows/easy-parent-app-build.yaml)
 workflow builds, signs and checks the Android or iPhone app
-`com.tuturuuu.partner.easylearningcenter`. Main pushes compile unsigned builds. Scheduled runs and **ship-now** can deliver an internal iPhone preview. The manual **ios**, **android** and **android-sample** choices keep a checked file for handoff.
+`com.tuturuuu.partner.easylearningcenter`. Main pushes compile unsigned builds. Scheduled runs and **ship-now** can deliver an internal iPhone preview. The manual **ios**, **android** and **android-sample** choices keep a checked file for handoff. Only the iPhone staff app can also go [from such a run to internal TestFlight](#send-the-staff-app-to-testflight).
 
 The [EASY Android Internal Delivery](https://github.com/tutur3u/platform/blob/main/.github/workflows/easy-android-internal.yaml)
 workflow sends the Android app to Google Play internal testing by itself. See
@@ -30,7 +30,7 @@ EASY's reviewer login directly in App Store Connect.
 |---|---|---|
 | Admit | Checks that the approved commit is on `main` and its release CI passed | No |
 | Compile | The app and all its packages | No: no environment, identity token or secret |
-| Sign | Waits for an approval, then runs only this repository's scripts with Java or Apple's tools | One key, in one step |
+| Sign | Runs only this repository's scripts with Java or Apple's tools. A staff iPhone app waits for an approval first | One key, in one step |
 | Check | Compares ID, name, build number, servers, public keys and signer in the finished file | No |
 
 The sign job takes only the file whose SHA-256 the compile job reported. It
@@ -39,10 +39,12 @@ after a day. The checked file stays 14 days. Anyone with a GitHub account can
 download files of a public repository's runs, so a build must contain public
 values only.
 
-**For file-only runs, GitHub holds a key back until `@vhpx` approves that run.** This covers every
-job of every workflow that names the environment, and administrators cannot skip
-it. It is a deliberate stop with a record. It does not stop someone who is signed
-in as `@vhpx`: that account can approve a run and change the setting.
+**Only `main` can use a key, and administrators cannot skip that.** This covers
+every job of every workflow that names the environment. A review of the change on
+its way to `main` is therefore the protection of the keys. A staff iPhone app also
+waits until `@vhpx` approves its run. That is a deliberate stop with a record. It
+does not stop someone who is signed in as `@vhpx`: that account can approve a run
+and change the setting.
 
 **A file-only run may finish after `main` moves on.** Its commit must be on `main`
 with passing release checks. The sign job compares it with the current `main` and
@@ -52,6 +54,9 @@ differs. It also refuses when GitHub cannot return a complete comparison. Start 
 new run from current `main` after a refusal. The list is `signingFiles` in
 `distribution/train.mjs`.
 
+A plain **ios** run signs in `easy-store-beta` and stops there while that
+environment holds no iPhone key.
+
 **The expected servers and public keys are in a reviewed file**,
 `distribution/identity.json` in the app folder. The build itself takes them from
 repository variables, which can change without a review. If a variable differs
@@ -59,8 +64,8 @@ from the file, the sign job stops.
 
 `scripts/ci/easy-parent-app-build.test.js` checks the workflow's rules and turns
 red when any of them is removed. `CODEOWNERS` lists the scripts that run next to a
-key. The [checks before each approval](#before-approving-a-run) make sure that
-nobody changed them without the security reviewer.
+key. The [checks before each run by hand](#before-starting-or-approving-a-run) make
+sure that nobody changed them without the security reviewer.
 
 ## Settings
 
@@ -73,17 +78,29 @@ nobody changed them without the security reviewer.
 | `EASY_APPLE_PROFILE` | Repository variable, base64 of the `.mobileprovision` file | No |
 | `EASY_APPLE_TEAM_ID` | Repository variable | No |
 
-## 1. Create the environment
+## 1. Create the environments
 
 Do this before any key exists and before anyone starts the build workflow. When a
 run names a missing environment, GitHub may create it without any protection.
 
-The environment releases a secret to `main` only, after `@vhpx` approves the run,
-and administrators cannot bypass that. `81307469` is that account's ID. The same
-account starts the run, so it must be allowed to approve its own.
+`easy-store-beta` holds the keys and releases them to `main` only, without an
+approval, so Android can be delivered without a click. `easy-staff-approval` holds
+nothing. It makes a staff iPhone app wait until `@vhpx` approves it. `81307469` is
+that account's ID. The same account starts the run, so it must be allowed to
+approve its own. Administrators cannot bypass either environment.
 
 ```bash
-gh api -X PUT repos/tutur3u/platform/environments/easy-store-beta --input - <<'JSON'
+environments=repos/tutur3u/platform/environments
+gh api -X PUT "$environments/easy-store-beta" --input - <<'JSON'
+{
+  "reviewers": null,
+  "deployment_branch_policy": {
+    "protected_branches": false,
+    "custom_branch_policies": true
+  }
+}
+JSON
+gh api -X PUT "$environments/easy-staff-approval" --input - <<'JSON'
 {
   "reviewers": [{ "type": "User", "id": 81307469 }],
   "prevent_self_review": false,
@@ -93,33 +110,37 @@ gh api -X PUT repos/tutur3u/platform/environments/easy-store-beta --input - <<'J
   }
 }
 JSON
-gh api -X POST repos/tutur3u/platform/environments/easy-store-beta/deployment-branch-policies \
-  -f name=main -f type=branch
+for name in easy-store-beta easy-staff-approval; do
+  gh api -X POST "$environments/$name/deployment-branch-policies" \
+    -f name=main -f type=branch
+done
 ```
 
-Then open **Settings → Environments → easy-store-beta** and clear *Allow
-administrators to bypass configured protection rules*.
+Then open **Settings → Environments** and clear *Allow administrators to bypass
+configured protection rules* in both.
 
 Read everything back, now and after every later change. A `PUT` that leaves out
 `reviewers` may remove the approval.
 
 ```bash
-gh api repos/tutur3u/platform/environments/easy-store-beta \
-  --jq '{can_admins_bypass, protection_rules, deployment_branch_policy}'
-gh api repos/tutur3u/platform/environments/easy-store-beta/deployment-branch-policies \
-  --jq '.branch_policies'
+for name in easy-store-beta easy-staff-approval; do
+  gh api "$environments/$name" \
+    --jq '{can_admins_bypass, protection_rules, deployment_branch_policy}'
+  gh api "$environments/$name/deployment-branch-policies" --jq '.branch_policies'
+done
 ```
 
-It must show `can_admins_bypass: false`, `@vhpx` as the only required reviewer,
-and `main` as the only branch. The key script reads the same settings and creates
-no key if one differs.
+Both must show `can_admins_bypass: false` and `main` as the only branch. Only
+`easy-staff-approval` has a required reviewer, `@vhpx`. The key script creates a
+key only while `easy-store-beta` has that reviewer too, so add it for that step and
+remove it afterwards.
 
 ## 2. Create the keys
 
 **Before the iPhone key**, the iPhone app must have compiled once on `main`, which
 needs no key. Apple allows only a few certificates, so do not spend one on an app
-that does not compile. Run the [build](#3-build) for `ios`, wait until the compile
-job is green, and reject the waiting sign job.
+that does not compile. Run the [build](#3-build) for `ios`, and wait until the
+compile job is green. Its sign job stops, because it finds no key.
 
 ```bash
 cd apps/easy-learning-center-react-native
@@ -150,8 +171,9 @@ keeps a copy. See [If a key is lost](#if-a-key-is-lost).
 ## 3. Build
 
 Run **EASY Parent App Build** on `main` with the platform, a build number higher
-than every earlier one, and the approved full commit. After compiling, the run
-waits for the approval.
+than every earlier one, and the approved full commit. Do the
+[checks](#before-starting-or-approving-a-run) before you start it: only a staff
+iPhone app waits for an approval after compiling.
 
 **android-sample** builds the Android app from `internal.tsx`, the same offline
 entry as the internal iPhone preview. It shows one made-up family, has no sign-in
@@ -161,18 +183,33 @@ code. `distribution/check-android-entry.sh` refuses the file when the sample and
 the connected app are mixed up. Its artifact is `easy-android-sample-checked` and
 the file is `easy-sample-<number>.aab`.
 
+**staff_sample**, off by default, builds the **ios** or **android** app from
+`staff.tsx`: the connected app with a button on the sign-in page that shows the
+same made-up family. While it is open, the app calls no server, stores nothing
+and says on every page that it is an example. The checks accept the family only
+in this build, so a build for parents that contains any of it fails. The iPhone
+app is limited to internal TestFlight. The artifact is
+`easy-android-staff-checked` or `easy-ios-staff-checked`, and the file is
+`easy-staff-<number>.aab` or `easy-staff-<number>.ipa`. The name of the run also
+says **staff**. The setting cannot be combined with **ship-now** or
+**android-sample**.
+
+Staff sign out before they show the sample. A real session that is still waiting
+for a connection can otherwise open in the middle of a demo.
+
 <Warning>
-Upload an **android-sample** file to internal testing only. Never promote it to
-another track: families would get an app without their data.
+Upload an **android-sample** or **staff_sample** file to internal testing only.
+Never promote it to another track: families would get an app without their data,
+or one that shows a made-up family.
 </Warning>
 
-### Before approving a run
+### Before starting or approving a run
 
-Approve only when all four are true. Refuse every other run that asks for this
-environment.
+Start a run by hand only when 1 to 3 are true. Approve a staff iPhone app only when
+all five are true, and refuse every other run that asks for `easy-staff-approval`.
 
-1. The waiting run is `.github/workflows/easy-parent-app-build.yaml`, started by
-   hand on `main`, at the approved commit.
+1. The run is `.github/workflows/easy-parent-app-build.yaml`, by hand on `main`, at
+   the approved commit.
 2. The files that run next to a key have not changed since the commit the
    security reviewer approved. If one has, it goes to that reviewer first. This
    must print nothing:
@@ -189,21 +226,59 @@ environment.
      scripts/ci/vitest-release-inputs.mjs
    ```
 
-3. The environment still allows only `main`, cannot be bypassed, asks `@vhpx`,
-   and holds at most `EASY_ANDROID_UPLOAD_KEY` and `EASY_APPLE_DISTRIBUTION_KEY`.
-   Read it back as in step 1, then list the names:
+3. Both environments still allow only `main` and cannot be bypassed,
+   `easy-staff-approval` asks `@vhpx`, and `easy-store-beta` holds at most
+   `EASY_ANDROID_UPLOAD_KEY` and `EASY_APPLE_DISTRIBUTION_KEY`. Read them back as in
+   step 1, then list the names:
 
    ```bash
    gh secret list --repo tutur3u/platform --env easy-store-beta
    ```
 
 4. The compile job is green, and its log shows the SHA-256 of the unsigned file.
+5. The name of the run says **staff** only if you want the staff app, and **to
+   TestFlight** only if this run may also upload it. There is no second question
+   before that upload. The staff iPhone app waits in `Approve staff app …`; compare
+   the commit, build number and SHA-256 in that name.
 
-Then approve this one run under **Review deployments** on its page. The unsigned
+Then approve that one run under **Review deployments** on its page. The unsigned
 file is kept for one day. After that, start a new run with the next build number.
 
 Continue only when the whole run is green. The check job's summary shows the ID,
 version, build number, servers and SHA-256.
+
+### Send the staff app to TestFlight
+
+Run **ios** with **staff_sample** and **staff_testflight**, the full commit and
+Apple's next build number: the highest number in TestFlight plus one. The run
+stops before the upload if Apple expects another number.
+
+After the app has compiled and passed the launch check, the job
+`Approve staff app …` waits for `@vhpx`. Its name shows the build number, whether
+the run uploads, the commit and the SHA-256 of the unsigned file. The approval
+uses `easy-staff-approval`, which holds no key. Signing and the upload then use
+`easy-testflight-internal`, and only when that approval succeeded in the first
+attempt of the run. **Never repeat a staff run:** start a new one and approve it.
+
+The job `upload-staff` takes only `easy-ios-staff-checked` from the same run.
+Right before the upload it compares the SHA-256 and proves from the file that
+this is the staff app, limited to internal testing. The automatic delivery
+refuses that file in turn. App, team, group and testers are checked as for
+[automatic previews](#automatic-internal-previews). The job adds no tester and
+submits nothing for review.
+
+It works during a release hold, because a hold pauses automatic deliveries only.
+Without **staff_testflight** the run ends with the checked file.
+
+**Each number has one try.** The run saves `easy-ios-staff-attempt-<number>`
+before the upload and `easy-ios-staff-receipt-<number>` after it. If the result is
+unclear, look in App Store Connect first and never start the upload again before:
+
+| In TestFlight | Next step |
+|---|---|
+| The build is there, and only the receipt job failed | Run only the failed job again |
+| The build is there, and the upload job failed | Ask for a review. Automatic deliveries stay stopped. Never put a staff number into `EASY_INITIAL_RECEIPT` |
+| No build, and no transfer is active | An administrator may delete the attempt. Then start and approve a new run with the same number |
 
 ## Automatic Android delivery
 
@@ -239,7 +314,8 @@ the change on `main`; the revert is delivered as a new version.
 
 ## 4. Upload by hand
 
-Download `easy-android-checked` or `easy-ios-checked` from the run, unzip it, and
+Download `easy-android-checked` or `easy-ios-checked` from the run, for the staff
+app `easy-android-staff-checked` or `easy-ios-staff-checked`. Unzip it, and
 compare the SHA-256 with the summary:
 
 ```bash
@@ -253,7 +329,8 @@ exist in App Store Connect, and the Apple Account needs the Account Holder,
 Admin, App Manager or Developer role.
 
 1. Open Transporter and sign in.
-2. Drag in `easy-<number>.ipa`. Check the name and the ID.
+2. Drag in `easy-<number>.ipa`, for the staff app `easy-staff-<number>.ipa`.
+   Check the name and the ID.
 3. Click **Deliver**.
 4. In App Store Connect, open the app's **TestFlight** tab and wait until the
    build is processed.
@@ -268,6 +345,28 @@ Admin, App Manager or Developer role.
 
 The first upload enrolls the app in Play App Signing. Google then holds the key
 that signs what testers install; EASY's key only proves who uploads.
+
+### The first Android version for parents
+
+The staff, sample and parents' apps share one ID, so Play Console accepts any of
+them in any track. For the first upload to a track that parents can use:
+
+1. In Play Console, note the version code in every track.
+2. Build **android** without **staff_sample**, with a build number higher than
+   every staff and sample file ever uploaded.
+3. Take the file only from the artifact `easy-android-checked`. Its name is
+   `easy-<number>.aab`, never `easy-staff-…` or `easy-sample-…`.
+4. Right before the upload, compare its SHA-256 with the one in the summary of
+   that run:
+
+   ```bash
+   shasum -a 256 easy-<number>.aab
+   ```
+
+5. Upload this file to the track for parents. Never promote a release from
+   internal testing, because it may hold a staff or sample file.
+6. Note the version code in every track again. The track for parents must show
+   the number from step 2, and the other tracks what they had in step 1.
 
 ## Phone alerts
 
@@ -372,6 +471,14 @@ If main advances before upload, the notice gives the next scheduled attempt.
 Apple supplies the next unused number. For the preceding number the workflow
 looks up the matching `easy-ios-receipt-<number>` artifact and verifies the
 workflow, main revision, successful upload job and delivery step on GitHub.
+
+**No automatic delivery follows a [staff upload](#send-the-staff-app-to-testflight).**
+Testers always get the newest build, so a preview would replace their staff app.
+When the last delivery was the staff app, pushes, the timer and **ship-now** end
+with a notice and build nothing. They stop with an error when the last delivery
+cannot be read. Staff get new versions only through the next staff upload, and
+returning to previews needs a reviewed change.
+
 For the one delivery predating receipts, an administrator must verify its Apple
 number and successful main upload log, then set the repository variable
 `EASY_INITIAL_RECEIPT` to `<number>:<40-character-lowercase-main-sha>`.

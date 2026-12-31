@@ -1,9 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
-import { reportId } from '../src/internal/family';
+import { Share } from 'react-native';
+import { invoiceId, reportId } from '../src/internal/family';
+import { translator } from '../src/l10n/strings';
 import { createPreview } from '../src/internal/preview';
 import { App } from '../src/ui/app';
 import { themes } from '../src/ui/theme';
+import { measureTabs } from './fakes';
 
 jest.mock('expo-secure-store', () => ({
   getItem: jest.fn(),
@@ -80,3 +83,33 @@ test('the sample text follows a language change after entering', async () => {
   await press('settingsBack');
   expect(await screen.findByText('Con đọc tự tin.')).toBeOnTheScreen();
 });
+
+test.each([
+  ['en', 'Everything here is an example. No real family is shown.'],
+  ['vi', 'Mọi thông tin ở đây đều là ví dụ, không phải của gia đình có thật.'],
+] as const)(
+  'a receipt shared from it in %s says that it is an example',
+  async (...row) => {
+    const [language, notice] = row;
+    const share = jest
+      .spyOn(Share, 'share')
+      .mockResolvedValue({ action: 'sharedAction' });
+    try {
+      jest.mocked(SecureStore.getItem).mockReturnValue(null);
+      await render(
+        <App services={createPreview()} deviceLanguage={language} />
+      );
+      await press('demoEnter');
+      await measureTabs();
+      await press('tab-invoices');
+      await press(`invoice-${invoiceId}`);
+      await press('viewReceipt');
+      await press('shareReceipt');
+      const { message } = share.mock.calls[0]![0] as { message: string };
+      const title = translator(language)('receiptTitle');
+      expect(message.startsWith(`${notice}\n\n${title}\n`)).toBe(true);
+    } finally {
+      share.mockRestore();
+    }
+  }
+);

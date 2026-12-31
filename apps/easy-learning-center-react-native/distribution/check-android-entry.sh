@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Tell the sample app from the connected app by the JavaScript inside a bundle.
-# Usage: check-android-entry.sh <aab> <true|false: sample expected>
+# Tell the three apps apart by the JavaScript inside a bundle.
+# Usage: check-android-entry.sh <aab> <sample|staff|connected: expected>
 #
 # The sample app carries its marker and no sign-in service, so it can never get
 # the token that a family's data needs. The connected app is the exact opposite.
-# A bundle with both or neither is refused.
+# Only the staff app has both. A bundle with neither is refused.
 set -euo pipefail
 
-aab="${1:?aab}"; sample="${2:?true or false}"
+aab="${1:?aab}"; expected="${2:?expected app}"
 fail() { echo "EASY Android check: $1" >&2; exit 1; }
-[[ "$sample" =~ ^(true|false)$ ]] || fail "sample must be true or false"
+[[ "$expected" =~ ^(sample|staff|connected)$ ]] || fail "expect sample, staff or connected"
 dir="$(mktemp -d)"
 trap 'rm -rf "${dir:?}"' EXIT
 bundle="$dir/index.android.bundle"
@@ -27,8 +27,12 @@ has() {
 }
 marker="$(has EASY_OFFLINE_FAMILY_V1)"
 sign_in="$(has /api/v1/auth/password-login)"
-[ "$marker" != "$sign_in" ] || fail "the app is neither clearly sample nor connected"
-[ "$marker" = "$sample" ] || fail "sample app is '$marker', expected '$sample'"
-if [ "$sample" = true ]; then
-  echo "Sample data only, no sign-in service. Internal testing only."
-fi
+case "$marker/$sign_in" in
+  true/false) found=sample ;;
+  true/true) found=staff ;;
+  false/true) found=connected ;;
+  *) fail "the app has neither sample data nor a sign-in" ;;
+esac
+[ "$found" = "$expected" ] ||
+  fail "this is the $found app, expected the $expected app"
+echo "$found"

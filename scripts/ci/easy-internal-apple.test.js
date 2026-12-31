@@ -29,6 +29,18 @@ test('the signed bundle and copied IPA both require the Xcode internal-only bool
   }
 });
 
+test('every check names its problem', () => {
+  const folder = path.join(root, APP, 'distribution');
+  for (const name of fs.readdirSync(folder)) {
+    if (!name.endsWith('.sh')) continue;
+    assert.doesNotMatch(
+      fs.readFileSync(path.join(folder, name), 'utf8'),
+      /^\s*(?:\[\[.*\]\]|\(\(.*\)\))\s*$/mu,
+      name
+    );
+  }
+});
+
 test('internal delivery binds the complete approved tester set regardless of order', async () => {
   const { audienceBinding } =
     await import('../../apps/easy-learning-center-react-native/distribution/asc-internal.mjs');

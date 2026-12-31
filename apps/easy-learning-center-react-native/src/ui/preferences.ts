@@ -7,28 +7,48 @@ export type ThemeChoice = 'system' | 'light' | 'dark';
 const languageKey = 'easy.ui.language';
 const themeKey = 'easy.ui.theme';
 
-function read(key: string) {
-  try {
-    return SecureStore.getItem(key);
-  } catch {
-    return null;
-  }
+type PreferenceStore = {
+  read: (key: string) => string | null;
+  write: (key: string, value: string) => void;
+};
+
+const deviceStore: PreferenceStore = {
+  read: (key) => {
+    try {
+      return SecureStore.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  write: (key, value) => SecureStore.setItem(key, value),
+};
+
+/** Choices that start from `from` and are forgotten with the page. */
+export function useUnsavedPreferences(from: Preferences): Preferences {
+  const [store] = useState((): PreferenceStore => ({
+    read: (key) => (key === themeKey ? from.theme : from.language),
+    write: () => {},
+  }));
+  return usePreferences(from.language, store);
 }
 
-export function usePreferences(deviceLanguage: Language) {
+export function usePreferences(
+  deviceLanguage: Language,
+  store: PreferenceStore = deviceStore
+) {
   const [picked, setPicked] = useState<Language | null>(() => {
-    const value = read(languageKey);
+    const value = store.read(languageKey);
     return value === 'en' || value === 'vi' ? value : null;
   });
   const [theme, setTheme] = useState<ThemeChoice>(() => {
-    const value = read(themeKey);
+    const value = store.read(themeKey);
     return value === 'dark' || value === 'light' ? value : 'system';
   });
   const [failed, setFailed] = useState<string[]>([]);
   const deviceScheme = useColorScheme();
   const persist = (key: string, value: string) => {
     try {
-      SecureStore.setItem(key, value);
+      store.write(key, value);
       setFailed((old) => old.filter((item) => item !== key));
     } catch {
       setFailed((old) => (old.includes(key) ? old : [...old, key]));
