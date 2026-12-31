@@ -9,7 +9,11 @@ export function adjustLinux(copy) {
   const file = join(copy, 'lumen-engine.test.ts');
   let source = readFileSync(file, 'utf8');
   function once(before, after) {
-    assert.equal(source.split(before).length, 2, 'Unexpected engine test fixture');
+    assert.equal(
+      source.split(before).length,
+      2,
+      'Unexpected engine test fixture'
+    );
     source = source.replace(before, () => after);
   }
 

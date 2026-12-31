@@ -8,7 +8,11 @@ let backend;
 let warnings = 0;
 let encrypted = 0;
 mock.module('electron', () => ({
-  dialog: { showMessageBox: async () => { warnings++; } },
+  dialog: {
+    showMessageBox: async () => {
+      warnings++;
+    },
+  },
   safeStorage: {
     isEncryptionAvailable: () => true,
     isAsyncEncryptionAvailable: async () => true,
@@ -21,7 +25,9 @@ mock.module('electron', () => ({
   },
 }));
 mock.module(join(main, 'language.js'), () => ({ appLanguage: () => 'en' }));
-const { secureStorage, linuxKeychain } = await import(join(main, 'linux-password-store.js'));
+const { secureStorage, linuxKeychain } = await import(
+  join(main, 'linux-password-store.js')
+);
 const { sessionPartition } = await import(join(main, 'linux-session.js'));
 
 test('Mocked basic_text and unknown backends cannot open the sign-in partition', async () => {
@@ -38,13 +44,16 @@ test('Mocked basic_text and unknown backends cannot open the sign-in partition',
   backend = 'gnome_libsecret';
   assert.equal(await secureStorage(), true);
   assert.equal(sessionPartition(), 'persist:tuturuuu-desktop');
-  for (backend of ['basic_text', 'unknown', 'kwallet6']) assert.throws(sessionPartition);
+  for (backend of ['basic_text', 'unknown', 'kwallet6'])
+    assert.throws(sessionPartition);
 });
 
 test('Both desktop consumers use the checked keychain in the staged app', () => {
   const source = readFileSync(join(process.cwd(), 'src/main/main.ts'), 'utf8');
   assert.ok(source.startsWith("import './runtime-env.ts';"));
-  assert.ok(source.includes("habitsTable(app.getPath('userData'), linuxKeychain, kept,"));
+  assert.ok(
+    source.includes("habitsTable(app.getPath('userData'), linuxKeychain, kept,")
+  );
   assert.match(source, /new ThisMac\(\{[^}]*keychain: linuxKeychain,/u);
   assert.equal(source.includes('safeStorage'), false);
 });

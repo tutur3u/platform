@@ -36,10 +36,26 @@ function edit(folder, name, blob, before, after) {
   );
 }
 
+function cleanTestFolder(root, completed) {
+  try {
+    rmSync(root, { recursive: true, force: true, maxRetries: 3 });
+  } catch (error) {
+    if (process.platform === 'win32') {
+      console.warn('Test folder left on runner', root, error.code, error.path);
+    } else if (completed) {
+      throw error;
+    } else {
+      // Preserve the original test failure when cleanup also fails.
+      console.error('Test folder cleanup failed', error);
+    }
+  }
+}
+
 export function serviceTests(folder, bun, work) {
   const root = mkdtempSync(join(work, 'tests-'));
   const cwd = join(root, 'app');
   const temp = join(root, 'tmp');
+  let completed = false;
   try {
     mkdirSync(temp);
     cpSync(folder, cwd, {
@@ -121,12 +137,8 @@ export function serviceTests(folder, bun, work) {
       ],
       { ...options, stdio: 'inherit' }
     );
+    completed = true;
   } finally {
-    try {
-      rmSync(root, { recursive: true, force: true, maxRetries: 3 });
-    } catch (error) {
-      if (process.platform !== 'win32') throw error;
-      console.warn('Test folder left on runner', root, error.code, error.path);
-    }
+    cleanTestFolder(root, completed);
   }
 }

@@ -1,7 +1,10 @@
 """Check the X11 client and Openbox decorations separately."""
 import re
 import time
-from xml.etree import ElementTree
+from functools import cache
+from io import BytesIO
+from pathlib import Path
+from unittest.mock import Mock
 
 
 def frame_actions(props):
@@ -20,11 +23,57 @@ def frame_actions(props):
     return int(extents[3])
 
 
+LAYOUT_LIMIT = 1024 * 1024
+
+
+def check_layout(content):
+    if len(content) > LAYOUT_LIMIT:
+        raise ValueError('Openbox configuration too large')
+    text = content.decode('utf-8')
+    active = re.sub(r'<!--(?:(?!--).)*-->', ' ', text, flags=re.S)
+    if '<!--' in active or '-->' in active or '<![' in active:
+        raise ValueError('Ambiguous Openbox configuration')
+    tags = re.findall(r'<\s*/?\s*titleLayout\b', active)
+    layout = re.search(r'<titleLayout\s*>([A-Za-z]+)</titleLayout\s*>', active)
+    if len(tags) != 2 or not layout or not layout[1].endswith('IMC'):
+        raise ValueError('Unexpected Openbox button layout')
+
+
+def read_layout(open_config):
+    with open_config('rb') as config:
+        check_layout(config.read(LAYOUT_LIMIT + 1))
+
+
+@cache
+def check_layout_cases():
+    good = b'<titleLayout>NLIMC</titleLayout>'
+    comment = b'<!--\n' + good + b'\n-->'
+    read_layout(lambda mode: BytesIO(comment + good))
+    for invalid in (
+        b'', good + good, comment, b'<!--' + good, b'NLIMC</titleLayout>',
+        b'<titleLayout>NLIMC', good + b'<titleLayout>', good + b'</titleLayout>',
+        b'<titleLayout>NL1IMC</titleLayout>', b'<titleLayout>NLMC</titleLayout>',
+        good + b'\xff', good.ljust(LAYOUT_LIMIT + 1),
+    ):
+        try:
+            read_layout(lambda mode: BytesIO(invalid))
+        except ValueError:
+            continue
+        raise AssertionError('Invalid Openbox configuration accepted')
+    for failure in (FileNotFoundError, PermissionError):
+        try:
+            read_layout(Mock(side_effect=failure))
+        except failure:
+            continue
+        raise AssertionError('Unavailable Openbox configuration accepted')
+    print('Openbox title layout checks passed', flush=True)
+
+
 def title_buttons(command, parent, x, y, width, top):
     # The isolated session uses the system Openbox configuration. C is the
     # last of the three right-hand controls. Use its actual mapped rectangle.
-    layout = ElementTree.parse('/etc/xdg/openbox/rc.xml').findtext('.//{*}titleLayout')
-    assert layout and layout.strip().endswith('IMC'), 'Unexpected Openbox button layout'
+    check_layout_cases()
+    read_layout(Path('/etc/xdg/openbox/rc.xml').open)
     tree = command('xwininfo', '-id', parent, '-tree').decode(errors='replace')
     buttons = []
     for ident, w, h, left, upper in re.findall(
