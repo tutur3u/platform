@@ -85,7 +85,7 @@ test('an event is added after its account and its readers were shown', async () 
   await press('event-time-done');
   // One hour, over midnight.
   expect(screen.getByTestId('event-form-end')).toHaveTextContent(
-    'Dec 31, 2026, 00:30'
+    /Dec 31, 2026, 00:30$/u
   );
   await press('event-form-save');
 

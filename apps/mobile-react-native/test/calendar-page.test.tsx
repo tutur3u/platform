@@ -379,6 +379,10 @@ test('the day view places an event in the chosen zone and steps by a day', async
   expect(screen.getByTestId('day-event-standup')).toBeOnTheScreen();
 });
 
+/** The dates stand below the title and between the arrows. */
+const heading = async (dates: string) =>
+  expect(await screen.findAllByText(dates)).toHaveLength(2);
+
 test('the week and three days show the events and step by their length', async () => {
   const server = new CalendarServer();
   server.preferences = {
@@ -392,25 +396,19 @@ test('the week and three days show the events and step by their length', async (
   ];
   await show(server);
   await fireEvent.press(await screen.findByText('Week'));
-  expect(
-    await screen.findByText('Dec 28, 2026 – Jan 3, 2027')
-  ).toBeOnTheScreen();
+  await heading('Dec 28, 2026 – Jan 3, 2027');
   expect(screen.getByText('Party')).toBeOnTheScreen();
   expect(
     screen.getByLabelText('Standup, 04:00 – 04:30, Room 2, Google Calendar')
   ).toBeOnTheScreen();
   expect(screen.getByTestId('multiday-now-2026-12-30')).toBeOnTheScreen();
   await fireEvent.press(screen.getByTestId('calendar-multiday-next'));
-  expect(
-    await screen.findByText('Jan 4, 2027 – Jan 10, 2027')
-  ).toBeOnTheScreen();
+  await heading('Jan 4, 2027 – Jan 10, 2027');
   expect(screen.queryByText('Party')).toBeNull();
   await fireEvent.press(screen.getByTestId('calendar-multiday-today'));
 
   await fireEvent.press(screen.getByText('3 Days'));
-  expect(
-    await screen.findByText('Dec 30, 2026 – Jan 1, 2027')
-  ).toBeOnTheScreen();
+  await heading('Dec 30, 2026 – Jan 1, 2027');
   expect(screen.queryByText('Party')).toBeNull();
   await fireEvent.press(screen.getByTestId('calendar-multiday-next'));
   expect(await screen.findByText('Party')).toBeOnTheScreen();
@@ -429,7 +427,7 @@ test('a week in two months is not shown before both were read', async () => {
   server.events = [standup];
   await show(server);
   await fireEvent.press(await screen.findByText('Week'));
-  await screen.findByText('Dec 28, 2026 – Jan 3, 2027');
+  await heading('Dec 28, 2026 – Jan 3, 2027');
   server.rule = ({ part }) => (part === 'events' ? json({}, 500) : null);
   // Far enough to leave the months that were read before.
   for (let step = 0; step < 15; step++) {
