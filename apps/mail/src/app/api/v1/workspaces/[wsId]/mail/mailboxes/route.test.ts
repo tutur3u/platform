@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   createSharedMailbox: vi.fn(),
   deleteSharedMailbox: vi.fn(),
+  listExistingMailboxes: vi.fn(),
   listMailboxMembers: vi.fn(),
   removeMailboxMember: vi.fn(),
   resolveMailRouteContext: vi.fn(),
@@ -27,10 +28,15 @@ vi.mock('@/lib/mail/repository', () => ({
     mocks.upsertMailboxMember(...args),
 }));
 
+vi.mock('@/lib/mail/repository/existing-mailboxes', () => ({
+  listExistingMailboxes: (...args: unknown[]) =>
+    mocks.listExistingMailboxes(...args),
+}));
+
 import { DELETE as deleteMailbox } from './[mailboxId]/route';
 import { DELETE as deleteMember } from './[mailboxId]/members/[userId]/route';
 import { POST as postMember } from './[mailboxId]/members/route';
-import { POST as createMailbox } from './route';
+import { POST as createMailbox, GET as listMailboxes } from './route';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -79,6 +85,56 @@ describe('shared mailbox & membership API routes', () => {
       auditId: 'audit-create-1',
       mailbox: { address: 'marketing@tuturuuu.com', type: 'shared' },
     });
+  });
+
+  it('GET /mailboxes lists for the caller without asking for a change', async () => {
+    const list = {
+      mailboxes: [
+        {
+          address: 'team@example.invalid',
+          displayName: 'Team',
+          id: 'mb-1',
+          role: 'viewer',
+          type: 'shared',
+        },
+      ],
+      user: { id: 'actor-1' },
+    };
+    mocks.listExistingMailboxes.mockResolvedValue(list);
+
+    const response = await listMailboxes(
+      new NextRequest(
+        'https://mail.tuturuuu.com/api/v1/workspaces/ws/mail/mailboxes'
+      ),
+      { params: Promise.resolve({ wsId: 'ws' }) }
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(list);
+    expect(mocks.listExistingMailboxes).toHaveBeenCalledWith(
+      expect.objectContaining({
+        readOnly: true,
+        user: expect.objectContaining({ id: 'actor-1' }),
+      })
+    );
+  });
+
+  it('/mailboxes refuses a caller without access before it does anything', async () => {
+    mocks.resolveMailRouteContext.mockImplementation(async () => ({
+      ok: false,
+      response: Response.json({ error: 'Forbidden' }, { status: 403 }),
+    }));
+    const url = 'https://mail.tuturuuu.com/api/v1/workspaces/ws/mail/mailboxes';
+    const context = { params: Promise.resolve({ wsId: 'ws' }) };
+    const post = new NextRequest(url, { body: '{', method: 'POST' });
+
+    expect((await listMailboxes(new NextRequest(url), context)).status).toBe(
+      403
+    );
+    expect((await createMailbox(post, context)).status).toBe(403);
+    expect(post.bodyUsed).toBe(false);
+    expect(mocks.listExistingMailboxes).not.toHaveBeenCalled();
+    expect(mocks.createSharedMailbox).not.toHaveBeenCalled();
   });
 
   it('POST /mailboxes rejects non-tuturuuu.com addresses with 400', async () => {
