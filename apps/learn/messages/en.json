@@ -1109,11 +1109,13 @@
     "accept": "Accept invitation",
     "accepting": "Accepting...",
     "description": "Share access to your learner's progress in Learn. Sign in with the email address this invitation was sent to.",
+    "descriptionEasy": "See your child's reports, grades and invoices in the EASY Learning Center app. Sign in with the email address that received this invitation.",
     "emailMismatch": "Sign in with the verified email address this invitation was sent to.",
     "failed": "We could not accept this invitation. Try again.",
     "incomplete": "This invitation link is incomplete. Open the link from your email again.",
     "open": "Open Learn",
     "success": "Invitation accepted. You can now follow your learner's progress.",
+    "successEasy": "Invitation accepted. EASY Learning Center will verify you, then your child appears in the parent app.",
     "title": "Parent invitation",
     "unavailable": "This invitation has expired, was already used or was withdrawn. Ask the school to send a new one."
   },

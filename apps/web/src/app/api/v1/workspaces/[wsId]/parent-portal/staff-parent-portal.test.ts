@@ -215,15 +215,18 @@ describe('staff parent portal', () => {
     expect(deps.rpc).not.toHaveBeenCalled();
   });
 
-  it('maps a changed source to 409 so staff must preview again', async () => {
-    deps.rpc.mockResolvedValue({ data: null, error: { code: '40001' } });
-    const res = await call(
-      { type: 'publish', verificationId: familyId },
-      { body: { items: [{ kind: 'metric', id: sourceId, digest }] } }
-    );
-    expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ error: 'preview_stale' });
-  });
+  it.each(['40001', 'PT409'])(
+    'maps a changed source to 409 so staff must preview again (%s)',
+    async (code) => {
+      deps.rpc.mockResolvedValue({ data: null, error: { code } });
+      const res = await call(
+        { type: 'publish', verificationId: familyId },
+        { body: { items: [{ kind: 'metric', id: sourceId, digest }] } }
+      );
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: 'preview_stale' });
+    }
+  );
 
   it('returns 404 for malformed family ids and unknown families', async () => {
     expect(
@@ -695,13 +698,16 @@ describe('staff parent portal paging, counts and eligibility', () => {
     }
   );
 
-  it('keeps a stale preview a plain 409 without a refusal code', async () => {
-    deps.rpc.mockResolvedValue({ data: null, error: { code: '40001' } });
-    const res = await call(
-      { type: 'publish', verificationId: familyId },
-      { body: { items: [{ kind: 'report', id: sourceId, digest }] } }
-    );
-    expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ error: 'preview_stale' });
-  });
+  it.each(['40001', 'PT409'])(
+    'keeps a stale preview a plain 409 without a refusal code (%s)',
+    async (code) => {
+      deps.rpc.mockResolvedValue({ data: null, error: { code } });
+      const res = await call(
+        { type: 'publish', verificationId: familyId },
+        { body: { items: [{ kind: 'report', id: sourceId, digest }] } }
+      );
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: 'preview_stale' });
+    }
+  );
 });

@@ -1,5 +1,5 @@
 // Synthetic fixtures only. No real people, IDs or accounts.
-import { render } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import type {
   AuthResult,
   AuthService,
@@ -11,7 +11,7 @@ import type { Fetch } from '../src/data/request';
 import type { Language } from '../src/l10n/strings';
 import type { PushClient } from '../src/push/push-client';
 import { AppSession } from '../src/state/app-session';
-import { App } from '../src/ui/app';
+import { App, type AppServices } from '../src/ui/app';
 
 import {
   childA,
@@ -263,6 +263,7 @@ export async function renderApp<Auth extends AuthService = FakeAuth>(options: {
   language?: Language;
   missingConfig?: string[];
   push?: PushClient;
+  openSample?: AppServices['openSample'];
 }) {
   const auth = options.auth ?? (new FakeAuth() as AuthService as Auth);
   const backend = options.backend ?? twoChildren();
@@ -284,8 +285,18 @@ export async function renderApp<Auth extends AuthService = FakeAuth>(options: {
         session,
         challenge: options.challenge ?? new FakeChallenge(),
         missingConfig: options.missingConfig ?? [],
+        openSample: options.openSample,
       }}
     />
   );
   return { auth, backend, session };
+}
+
+/** The tab bar ignores touches until it has been measured. */
+export async function measureTabs() {
+  await fireEvent(
+    await screen.findByTestId('bottom-navigation-bar-content'),
+    'layout',
+    { nativeEvent: { layout: { width: 390, height: 80 } } }
+  );
 }

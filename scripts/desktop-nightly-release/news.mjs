@@ -15,6 +15,7 @@ import {
   ID,
   requestFrom,
   sha256,
+  versionOf,
 } from './contract.mjs';
 
 const root = join(import.meta.dirname, '../..');
@@ -198,9 +199,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   // Only the number is checked here. The approval names the commit.
   requestFrom({ NIGHTLY_BUILD: build, NIGHTLY_SOURCE_SHA: '0'.repeat(40) });
   const app = join(root, APP);
-  const { version } = JSON.parse(
-    readFileSync(join(app, 'package.json'), 'utf8')
-  );
+  const version = versionOf({ build });
   const record = nextBuild(
     { version, number: build, at },
     await changesOf(app),

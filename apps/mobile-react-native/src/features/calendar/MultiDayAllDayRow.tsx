@@ -111,6 +111,7 @@ export function MultiDayAllDayRow({
               entry.event.title,
               m.calendarAllDay,
               span.isMerged ? undefined : entry.event.durationLabel,
+              entry.event.sourceLabel,
             ]
               .filter(Boolean)
               .join(', ')}

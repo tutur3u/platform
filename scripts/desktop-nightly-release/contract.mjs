@@ -14,6 +14,13 @@ export const DATA_NAME = 'Tuturuuu Nightly';
 /** macOS ties the engine's saved keys to this name. Never change it. */
 export const ENGINE_IDENTIFIER = `${IDENTIFIER}.engine`;
 
+/**
+ * Every Nightly is newer than the one before, because its build number is the
+ * last part of its version. Installed copies and the website rely on that.
+ */
+export const LINE = '1.1';
+export const versionOf = ({ build }) => `${LINE}.${build}`;
+
 /** No approval holds for longer than this. */
 export const LONGEST = 24 * 60 * 60 * 1000;
 const VIETNAM = 7 * 60 * 60 * 1000;
@@ -109,6 +116,11 @@ export function assertApproval(text, request, now = Date.now()) {
   assert.ok(start <= now, 'The approval does not hold yet');
   assert.ok(now < end, 'The approval has ended');
   assertNews(news);
+  assert.equal(
+    news.version,
+    versionOf(request),
+    'Not the version of this build'
+  );
   return tree;
 }
 

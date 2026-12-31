@@ -13,13 +13,16 @@ import {
   privateTable,
 } from './shared';
 
-function getRecipientRows(messageId: string, payload: CreateMailDraftPayload) {
+type RecipientKind = 'bcc' | 'cc' | 'to';
+const RECIPIENT_KINDS: RecipientKind[] = ['to', 'cc', 'bcc'];
+
+function getRecipientRows(messageId: string, payload: UpdateMailDraftPayload) {
   const displayNames = new Map(
     Object.entries(payload.recipientDisplayNames ?? {}).map(
       ([address, name]) => [normalizeAddress(address), name.trim()]
     )
   );
-  const toRow = (address: string, kind: 'bcc' | 'cc' | 'to') => {
+  const toRow = (address: string, kind: RecipientKind) => {
     const normalizedAddress = normalizeAddress(address);
     return {
       address: normalizedAddress,
@@ -29,20 +32,25 @@ function getRecipientRows(messageId: string, payload: CreateMailDraftPayload) {
     };
   };
   return [
-    ...payload.to.map((address) => toRow(address, 'to')),
+    ...(payload.to ?? []).map((address) => toRow(address, 'to')),
     ...(payload.cc ?? []).map((address) => toRow(address, 'cc')),
     ...(payload.bcc ?? []).map((address) => toRow(address, 'bcc')),
   ];
 }
 
+/** Replaces the recipients of the kinds `payload` names; the others stay. */
 async function replaceRecipients(
   admin: AnyRecord,
   messageId: string,
-  payload: CreateMailDraftPayload
+  payload: UpdateMailDraftPayload
 ) {
+  const kinds = RECIPIENT_KINDS.filter((kind) => payload[kind] !== undefined);
+  if (kinds.length === 0) return;
+
   const { error: deleteError } = await privateTable(admin, 'mail_recipients')
     .delete()
-    .eq('message_id', messageId);
+    .eq('message_id', messageId)
+    .in('kind', kinds);
 
   if (deleteError) {
     throw new Error(`Failed to clear recipients: ${deleteError.message}`);
@@ -265,14 +273,10 @@ export async function updateMailDraft({
 
   if (!current) return null;
 
-  const nextPayload: CreateMailDraftPayload = {
-    bcc: [],
-    cc: [],
-    subject: current.subject,
-    to: [],
-    ...payload,
+  const nextPayload = {
     bodyHtml: payload.bodyHtml ?? current.body_html,
     bodyText: payload.bodyText ?? current.body_text,
+    subject: payload.subject ?? current.subject,
   };
   const bodyHtml =
     nextPayload.bodyHtml?.trim() || textToHtml(nextPayload.bodyText ?? '');
@@ -319,7 +323,7 @@ export async function updateMailDraft({
     }
   }
 
-  await replaceRecipients(access.admin, draftId, nextPayload);
+  await replaceRecipients(access.admin, draftId, payload);
 
   return getMailMessage({ ctx, mailboxId, messageId: draftId });
 }

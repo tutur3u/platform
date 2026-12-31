@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -11,21 +12,22 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import identity from '../distribution/identity.json';
 import { version } from '../package.json';
 
-const { embeddedConfigProblems, sampleBundleProblems } =
+type Kind = 'sample' | 'staff' | 'connected';
+const { embeddedConfigProblems, bundleProblems } =
   require('../distribution/check-embedded-config') as {
     embeddedConfigProblems: (
       config: unknown,
       expected: {
         flavor: string;
         buildNumber: string;
-        sample?: boolean;
+        kind: Kind;
       }
     ) => string[];
-    sampleBundleProblems: (bundle: Buffer) => string[];
+    bundleProblems: (bundle: Buffer, kind: Kind) => string[];
   };
 
 // What a build would take from variables. None of it is a reviewed value.
@@ -37,7 +39,11 @@ const env = {
   TURNSTILE_BASE_URL: 'https://check.example.test',
 };
 const reviewed = identity.flavors.production.publicConfig;
-const expected = { flavor: 'production', buildNumber: '7' };
+const expected = {
+  flavor: 'production',
+  buildNumber: '7',
+  kind: 'connected' as Kind,
+};
 const built = {
   name: 'EASY Learning Center',
   version,
@@ -96,7 +102,7 @@ describe('configuration inside a built app', () => {
   });
 
   test('a sample app passes only without any server', () => {
-    const sample = { ...expected, sample: true };
+    const sample = { ...expected, kind: 'sample' as Kind };
     expect(embeddedConfigProblems({ ...built, extra: {} }, sample)).toEqual([]);
     // The same file is no connected app.
     expect(
@@ -117,19 +123,53 @@ describe('configuration inside a built app', () => {
     ]);
   });
 
+  test('only the staff app says that it can show the sample family', () => {
+    const staff = { ...expected, kind: 'staff' as Kind };
+    const marked = { ...built, extra: { ...reviewed, staffSample: true } };
+    expect(embeddedConfigProblems(marked, staff)).toEqual([]);
+    expect(embeddedConfigProblems(marked, expected)).toEqual([
+      'staff sample is true, expected false',
+    ]);
+    expect(embeddedConfigProblems(built, staff)).toEqual([
+      'staff sample is false, expected true',
+    ]);
+    // It is a connected app, so its servers are compared as well.
+    const extra = { ...marked.extra, apiBaseUrl: 'https://other.example.test' };
+    expect(embeddedConfigProblems({ ...built, extra }, staff)).toHaveLength(1);
+  });
+
+  const family = 'EASY_OFFLINE_FAMILY_V1\0parent@example.test';
+  const signIn = '/api/v1/auth/password-login';
+  const code = (...text: string[]) => Buffer.from(`\0${text.join('\0')}\0`);
+
   test("a sample app's code names no server either", () => {
-    const code = (text: string) => Buffer.from(`\0EASY_OFFLINE\0${text}\0`);
-    expect(sampleBundleProblems(code('https://tuturuuu.com/privacy'))).toEqual(
-      []
-    );
+    expect(
+      bundleProblems(code(family, 'https://tuturuuu.com/privacy'), 'sample')
+    ).toEqual([]);
     for (const text of [
       new URL(reviewed.supabaseUrl).host,
       reviewed.supabasePublishableKey,
       reviewed.turnstileSiteKey,
-      '/api/v1/auth/password-login',
+      signIn,
     ]) {
-      expect(sampleBundleProblems(code(text))).toHaveLength(1);
+      expect(bundleProblems(code(family, text), 'sample')).toHaveLength(1);
     }
+  });
+
+  test("a parents' app refuses every part of the sample family", () => {
+    expect(bundleProblems(code(signIn), 'connected')).toEqual([]);
+    for (const part of family.split('\0')) {
+      expect(bundleProblems(code(signIn, part), 'connected')).toEqual([
+        `the code contains ${part}`,
+      ]);
+    }
+    expect(bundleProblems(code('other'), 'connected')).toHaveLength(1);
+  });
+
+  test('a staff app needs both the sign-in and the sample family', () => {
+    expect(bundleProblems(code(signIn, family), 'staff')).toEqual([]);
+    expect(bundleProblems(code(signIn), 'staff')).toHaveLength(2);
+    expect(bundleProblems(code(family), 'staff')).toHaveLength(1);
   });
 
   test('the reviewed servers use HTTPS', () => {
@@ -199,6 +239,86 @@ describe.each(['build-android.sh', 'build-ios.sh'])('%s', (script) => {
     const result = run(script, args);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(message);
+  });
+});
+
+describe('the app a build is for', () => {
+  const kind = (sample: string, staff?: string) =>
+    spawnSync(
+      'bash',
+      [
+        '-c',
+        'set -euo pipefail; source distribution/common.sh; kind="$(app_kind "$1")"; entry_of "$kind"',
+        'bash',
+        sample,
+      ],
+      {
+        cwd: join(__dirname, '..'),
+        encoding: 'utf8',
+        env: {
+          NODE_ENV: 'test',
+          PATH: '/usr/bin:/bin',
+          ...(staff !== undefined && { EASY_STAFF_SAMPLE: staff }),
+        },
+      }
+    );
+
+  test('is for parents unless a setting says otherwise', () => {
+    expect(kind('false').stdout).toBe('index.tsx\n');
+    expect(kind('false', 'false').stdout).toBe('index.tsx\n');
+    expect(kind('false', 'true').stdout).toBe('staff.tsx\n');
+    expect(kind('true').stdout).toBe('internal.tsx\n');
+    for (const [sample, staff] of [
+      ['true', 'true'],
+      ['false', 'yes'],
+      ['yes', 'false'],
+    ] as const) {
+      const result = kind(sample, staff);
+      expect(result.status).toBe(1);
+      expect(result.stdout).toBe('');
+    }
+  });
+
+  test('an iPhone build outside testers can get never has the family', () => {
+    const result = run('build-ios.sh', ['compile', 'production', '7'], {
+      EASY_STAFF_SAMPLE: 'true',
+      EASY_TESTFLIGHT_INTERNAL_ONLY: 'false',
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('requires internal TestFlight');
+  });
+
+  /** Every file of the app that Metro would follow from an entry. */
+  const filesFrom = (entry: string) => {
+    const root = join(__dirname, '..');
+    const seen = new Set<string>();
+    const visit = (file: string) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      const text = readFileSync(join(root, file), 'utf8');
+      for (const [, path] of text.matchAll(
+        /(?:from|import|require\(|import\()\s*'(\.[^']+)'/g
+      )) {
+        const base = join(dirname(file), path!);
+        const found = [base, `${base}.ts`, `${base}.tsx`].find(
+          (name) => /\.\w+$/.test(name) && existsSync(join(root, name))
+        );
+        if (!found) throw new Error(`${file} imports an unknown ${path}`);
+        if (/\.tsx?$/.test(found)) visit(found);
+      }
+    };
+    visit(entry);
+    return [...seen];
+  };
+
+  test('only the sample and staff entries reach the sample family', () => {
+    const internal = (entry: string) =>
+      filesFrom(entry).filter((file) => file.startsWith('src/internal/'));
+    expect(filesFrom('index.tsx')).toContain('src/ui/login-screen.tsx');
+    expect(internal('index.tsx')).toEqual([]);
+    expect(internal('staff.tsx')).toEqual(internal('internal.tsx'));
+    expect(internal('staff.tsx')).toContain('src/internal/family.ts');
+    expect(filesFrom('internal.tsx')).not.toContain('src/services.ts');
   });
 });
 

@@ -6,6 +6,7 @@
   "discord-python-ci.yml": "The Discord Modal deployment workflow consumes this result.",
   "docker-setup-check.yaml": "The Docker runtime is paused.",
   "e2e-tests.yaml": "The legacy E2E runtime is paused and coalesces pending main pushes under main-ci-e2e-tests.",
+  "easy-android-internal.yaml": "One queue keeps Google Play version codes rising and lets each upload finish.",
   "easy-parent-app-build.yaml": "One queue serializes TestFlight build number allocation through upload.",
   "external-internal-packages.yaml": "Path-filtered package compatibility coalesces pending main pushes under main-ci-external-internal-packages and has no dispatch entry point.",
   "main-queue-audit.yaml": "Each push needs its own comparison of the landed tree with the tested merge group.",

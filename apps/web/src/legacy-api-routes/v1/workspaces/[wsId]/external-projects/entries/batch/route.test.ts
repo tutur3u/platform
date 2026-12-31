@@ -185,6 +185,37 @@ describe('external project entry batch route', () => {
     ]);
   });
 
+  it('leaves fields the update does not name as they are stored', async () => {
+    mocks.updateWorkspaceExternalProjectEntry.mockResolvedValue({
+      id: entryId,
+    });
+    const { POST } =
+      await import('@/legacy-api-routes/v1/workspaces/[wsId]/external-projects/entries/batch/route');
+
+    await POST(
+      createRequest({
+        operations: [
+          {
+            action: 'update',
+            clientOperationId: 'rename',
+            entryId,
+            payload: { title: 'Renamed' },
+          },
+        ],
+      }),
+      { params: Promise.resolve({ wsId: 'personal' }) }
+    );
+
+    const [, update] =
+      mocks.updateWorkspaceExternalProjectEntry.mock.calls[0] ?? [];
+    // JSON drops undefined values, as the store's request does.
+    expect(JSON.parse(JSON.stringify(update))).toEqual({
+      actorId: 'user-1',
+      title: 'Renamed',
+      workspaceId: 'ws-normalized',
+    });
+  });
+
   it('keeps processing after per-operation failures', async () => {
     mocks.updateWorkspaceExternalProjectEntry.mockRejectedValueOnce(
       new Error('Update failed')

@@ -14,10 +14,15 @@ export interface AuthorizedOptions {
 export async function authorized(
   { token, fetch }: AuthorizedOptions,
   url: string,
-  init: {
+  {
+    limitMs,
+    ...init
+  }: {
     readonly method: string;
     readonly body?: string;
     readonly headers?: Record<string, string>;
+    /** How long to wait, when the usual time is too short. */
+    readonly limitMs?: number;
   },
   beforeSend: () => void = () => {}
 ): Promise<RawResponse | null> {
@@ -27,15 +32,20 @@ export async function authorized(
   });
   if (!bearer) return null;
   beforeSend();
-  return send(fetch, url, {
-    ...init,
-    headers: {
-      Accept: 'application/json',
-      ...(init.body !== undefined && { 'Content-Type': 'application/json' }),
-      ...init.headers,
-      Authorization: `Bearer ${bearer}`,
+  return send(
+    fetch,
+    url,
+    {
+      ...init,
+      headers: {
+        Accept: 'application/json',
+        ...(init.body !== undefined && { 'Content-Type': 'application/json' }),
+        ...init.headers,
+        Authorization: `Bearer ${bearer}`,
+      },
     },
-  });
+    limitMs
+  );
 }
 
 /** Offline before the request itself left the phone. */

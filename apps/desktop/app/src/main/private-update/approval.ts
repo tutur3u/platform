@@ -1,4 +1,5 @@
 import { createPublicKey, verify } from 'node:crypto';
+import type { UpdateFault } from '../../shared/updates.ts';
 import { build, type Pin, pin } from './policy.ts';
 
 export const CHUNK = 64 * 1024 * 1024;
@@ -17,6 +18,27 @@ export type Approval = {
   pin: Pin;
   cipher: { size: number; sha256: string; chunks: string[] };
 };
+
+/**
+ * The offer is ours in every point, but its time is over. It is thrown, so no
+ * caller can take it for an offer that still counts.
+ */
+export class OfferExpired extends Error {
+  readonly endedAt: number;
+  constructor(endedAt: number) {
+    super('Private update expired');
+    this.endedAt = endedAt;
+  }
+}
+
+/** Why a check failed. Only this word is shown and logged. */
+export class CheckFault extends Error {
+  readonly why: UpdateFault;
+  constructor(why: UpdateFault) {
+    super('Private update unavailable');
+    this.why = why;
+  }
+}
 
 export function requireUpdate(ok: unknown): asserts ok {
   if (!ok) throw new Error('Private update unavailable');
@@ -60,7 +82,7 @@ export function approved(
       exact(record.pin, 'arch build cdHash sha256') &&
       Number(build(record.minimumBuild)) < Number(build(record.pin.build)) &&
       Number.isSafeInteger(record.expires) &&
-      record.expires > now &&
+      record.expires > 0 &&
       record.expires <= now + 86400000 &&
       size(record.size) &&
       digest(record.archive) &&
@@ -72,7 +94,10 @@ export function approved(
       cipher.chunks.length === Math.ceil(cipher.size / CHUNK) &&
       cipher.chunks.every(digest)
   );
-  return { ...record, pin: pin(record.pin, arch) };
+  const offered = { ...record, pin: pin(record.pin, arch) };
+  // Last of all: anything else that is wrong is never called expired.
+  if (record.expires <= now) throw new OfferExpired(record.expires);
+  return offered;
 }
 
 export function eligible(record: Approval, current: unknown) {

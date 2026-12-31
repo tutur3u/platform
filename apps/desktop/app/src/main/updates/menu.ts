@@ -10,14 +10,28 @@ import {
 } from '../../shared/updates-text.ts';
 import type { UpdateControl } from './control.ts';
 
-function checked(at: number | null, vi: boolean): string {
-  const text = vi ? updatesVi : updatesEn;
-  if (at === null) return text['appUpdates.neverChecked'];
-  const when = new Intl.DateTimeFormat(vi ? 'vi-VN' : 'en-GB', {
+const timeIn = (vi: boolean, at: number) =>
+  new Intl.DateTimeFormat(vi ? 'vi-VN' : 'en-GB', {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(at);
-  return text['appUpdates.checkedAt'].replace('{when}', when);
+
+function checked(at: number | null, vi: boolean): string {
+  const text = vi ? updatesVi : updatesEn;
+  if (at === null) return text['appUpdates.neverChecked'];
+  return text['appUpdates.checkedAt'].replace('{when}', timeIn(vi, at));
+}
+
+/** In Settings the row says what this is about. Here the line has to. */
+function enrollmentLine(
+  is: NonNullable<UpdateNews['enrollment']>,
+  vi: boolean
+): string {
+  const text = vi ? updatesVi : updatesEn;
+  const state = text[ENROLLMENTS[is]];
+  return is === 'unknown'
+    ? `${text['appUpdates.enrollment']}: ${state}`
+    : state;
 }
 
 /** The same state, choices and words as in Settings, without a page. */
@@ -44,6 +58,16 @@ export function updateItems(
       : []),
     ...(news.available
       ? [line(text['appUpdates.next'].replace('{version}', news.available))]
+      : []),
+    ...(news.is === 'unoffered' && news.offerEndedAt
+      ? [
+          line(
+            text['appUpdates.offerEnded'].replace(
+              '{when}',
+              timeIn(vi, news.offerEndedAt)
+            )
+          ),
+        ]
       : []),
     line(checked(news.checkedAt, vi)),
     { type: 'separator' },
@@ -97,7 +121,7 @@ export function updateItems(
   if (news.enrollment)
     submenu.push(
       { type: 'separator' },
-      line(text[ENROLLMENTS[news.enrollment]])
+      line(enrollmentLine(news.enrollment, vi))
     );
   if (enroll)
     submenu.push({ label: text['appUpdates.enroll'], click: () => enroll() });

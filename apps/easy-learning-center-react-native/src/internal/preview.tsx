@@ -17,15 +17,18 @@ import {
 } from './demo';
 import { parent } from './family';
 
-// This entry never constructs the online services or reads a stored account.
-export function createPreview(): AppServices {
+// This never constructs the online services or reads a stored account.
+export function createPreview(
+  /** Opens the family at once, written in this language. */
+  opened?: Language
+): AppServices {
   let change: (user: ParentUser | null) => void = () => {};
   const unavailable = async (): Promise<AuthResult> => ({
     status: 'failed',
     failure: 'invalidCredentials',
   });
   const auth: AuthService = {
-    currentUser: null,
+    currentUser: opened ? parent : null,
     pendingSecondFactorEmail: null,
     start: async () => {},
     onUserChange: (listener) => {
@@ -44,7 +47,7 @@ export function createPreview(): AppServices {
       return true;
     },
   };
-  let language: Language = 'en';
+  let language: Language = opened ?? 'en';
   const read = new Set<string>();
   const reportsOf = (id: string) => demoReports(id, language);
   const session = new AppSession(auth, {

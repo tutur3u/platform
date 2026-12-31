@@ -95,13 +95,20 @@ function State({
   ...part
 }: Part & { news: UpdateNews; canAccept: boolean }) {
   const { t, language } = useI18n();
-  const { current, available, checkedAt, why } = news;
+  const { is, current, available, checkedAt, offerEndedAt, why } = news;
   return (
     <SettingsRow
       label={<span role="status">{t(stateKey(news))}</span>}
       hint={
         <>
           {why && <div>{t(UPDATE_FAULTS[why])}</div>}
+          {is === 'unoffered' && offerEndedAt && (
+            <div>
+              {t('appUpdates.offerEnded', {
+                when: timeIn(language, offerEndedAt),
+              })}
+            </div>
+          )}
           {current && (
             <div>{t('appUpdates.current', { version: current })}</div>
           )}

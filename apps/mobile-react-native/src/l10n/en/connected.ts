@@ -42,6 +42,8 @@ export const enConnected = {
   connectedSignOutTitle: 'Sign out?',
   connectedSignOutBody:
     'Your session on this phone ends. Entries kept from the previous version stay.',
+  connectedSignOutLoses:
+    'This phone still keeps {items}. Signing out deletes it from this phone.',
   signOutUnconfirmed:
     'You are signed out on this phone, but the server could not be reached to confirm it.',
   signOutIncomplete:

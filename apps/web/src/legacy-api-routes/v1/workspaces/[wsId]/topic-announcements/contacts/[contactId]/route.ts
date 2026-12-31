@@ -1,3 +1,4 @@
+import { partialUpdate } from '@tuturuuu/utils/partial-update';
 import { NextResponse } from 'next/server';
 import { getContactVerificationStatuses } from '../../email';
 import {
@@ -26,7 +27,7 @@ export async function PATCH(request: Request, { params }: Params) {
     return NextResponse.json({ message: 'Invalid JSON' }, { status: 400 });
   }
 
-  const parsed = TopicAnnouncementContactSchema.partial().safeParse(body);
+  const parsed = partialUpdate(TopicAnnouncementContactSchema).safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
       { message: 'Invalid request', issues: parsed.error.issues },

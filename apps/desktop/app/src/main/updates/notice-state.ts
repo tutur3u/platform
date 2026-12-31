@@ -78,6 +78,7 @@ export function noticeOf(
   if (!news?.available) return null;
   const { is, available, failed, progress, why } = news;
   if (is === 'idle' || is === 'checking' || is === 'none') return null;
+  if (is === 'unoffered') return null;
   if (is === 'available' && !extra.canAccept) return null;
   const words = isVi ? vi : en;
   const at: UpdateStep | Exclude<typeof is, 'failed'> =

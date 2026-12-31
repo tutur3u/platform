@@ -223,3 +223,17 @@ it.each(['/learn', '/lms/learn'])(
     });
   }
 );
+
+it('keeps parent portal links apart from Learn links', async () => {
+  setup([
+    link(),
+    link({ id: 'portal-active', learn_access: false, status: 'active' }),
+    link({
+      id: 'portal-pending',
+      learn_access: false,
+      student_workspace_user_id: 'student-2',
+    }),
+  ]);
+  const body = await (await GET()).json();
+  expect(body.links.map((row: { id: string }) => row.id)).toEqual(['link-1']);
+});
