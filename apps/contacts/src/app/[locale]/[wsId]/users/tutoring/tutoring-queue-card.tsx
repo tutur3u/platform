@@ -29,9 +29,14 @@ import {
   TutoringEndWeakSupport,
 } from './tutoring-end-weak-support';
 import { tutoringQueueFilterGroups } from './tutoring-filters';
+import {
+  isOutsideSupportGroup,
+  OutsideSupportLabel,
+  outsideSupportRow,
+} from './tutoring-outside-support';
 import { WorkspacePersonPicker } from './tutoring-people-picker';
 import { TutoringQueueContent } from './tutoring-queue-content';
-import type { SupportGroupHint } from './tutoring-support-group-hint';
+import { supportGroupHint } from './tutoring-support-group-hint';
 
 interface TutoringQueueFilters {
   groupId: string;
@@ -52,6 +57,8 @@ interface TutoringQueueActions {
 
 interface Props {
   actions: TutoringQueueActions;
+  /** Ids of the active groups; null until policy and groups are both loaded. */
+  activeGroupIds: readonly string[] | null;
   canManage: boolean;
   enabled: boolean;
   filters: TutoringQueueFilters;
@@ -61,8 +68,6 @@ interface Props {
   pagination: { page: number; pageSize: number };
   policy: TutoringPolicy;
   schedulingKey: string | null;
-  /** Why needs-tutoring group members may be missing; null hides the note. */
-  supportGroupHint?: SupportGroupHint;
   wsId: string;
 }
 
@@ -92,6 +97,7 @@ function QueueEmptyState({ isFiltered }: { isFiltered: boolean }) {
 
 export function TutoringQueueCard({
   actions,
+  activeGroupIds,
   canManage,
   enabled,
   filters,
@@ -100,12 +106,13 @@ export function TutoringQueueCard({
   pagination,
   policy,
   schedulingKey,
-  supportGroupHint = null,
   wsId,
 }: Props) {
   const t = useTranslations('ws-tutoring');
   const tCommon = useTranslations();
   const locale = useLocale();
+  // Explains an empty needs-tutoring setup once policy and groups are known.
+  const groupHint = supportGroupHint(policy.supportGroupIds, activeGroupIds);
 
   const queueQuery = useQuery({
     enabled,
@@ -136,6 +143,11 @@ export function TutoringQueueCard({
           filters.studentUserId === 'all' ? undefined : filters.studentUserId,
       }),
   });
+
+  // Rows that are being reloaded may still belong to the settings before.
+  const rowsAreCurrent = queueQuery.isSuccess && !queueQuery.isFetching;
+  const isOutside = (item: TutoringQueueItem) =>
+    rowsAreCurrent && isOutsideSupportGroup(item, policy, activeGroupIds);
 
   const summary = queueQuery.data?.summary ?? {
     absent: 0,
@@ -191,6 +203,7 @@ export function TutoringQueueCard({
             <p className="truncate text-muted-foreground text-xs">
               {row.original.group_name || '-'}
             </p>
+            {isOutside(row.original) ? <OutsideSupportLabel /> : null}
           </div>
         ),
       },
@@ -316,10 +329,10 @@ export function TutoringQueueCard({
           <p className="text-muted-foreground text-sm">
             {t('queue_description')}
           </p>
-          {supportGroupHint ? (
+          {groupHint ? (
             <p className="text-muted-foreground text-xs" role="note">
               {t(
-                supportGroupHint === 'none'
+                groupHint === 'none'
                   ? 'queue_support_groups_unset'
                   : 'queue_support_groups_inactive'
               )}
@@ -464,6 +477,9 @@ export function TutoringQueueCard({
           namespace="tutoring-queue-table"
           pageIndex={(queueQuery.data?.page ?? pagination.page) - 1}
           pageSize={queueQuery.data?.pageSize ?? pagination.pageSize}
+          rowWrapper={(row, item) =>
+            isOutside(item) ? outsideSupportRow(row) : row
+          }
           setParams={actions.onParamsChange}
           t={tCommon}
         />

@@ -3,15 +3,18 @@ import {
   type CalendarCopies,
   type CalendarFailure,
   type CalendarPreference,
-  type CalendarReads,
+  type CalendarService,
 } from '../data/calendar-api';
 import type { WorkspaceAccess } from '../data/workspace-access';
 import {
+  type CalendarAccount,
   type CalendarEvent,
   type CalendarSeriesOccurrence,
   type CalendarSources,
+  type CalendarSwitch,
   type FirstDayOfWeek,
   resolveFirstDayOfWeek,
+  withSwitch,
 } from '../logic/calendar';
 import { CalendarDetail } from './calendar-detail';
 import {
@@ -22,12 +25,23 @@ import {
 import { calendarFailureOf, CalendarPart } from './calendar-part';
 import { Store } from './store';
 
+/** A switch that is being saved, or whose last change was not. */
+export interface OpenSwitch extends CalendarSwitch {
+  /** Null while it is being saved. */
+  readonly failure: CalendarFailure | null;
+}
+
 export interface CalendarState {
   readonly events: CalendarPages<CalendarEvent>;
   readonly series: CalendarPages<CalendarSeriesOccurrence>;
   /** Null until they were read once. */
   readonly sources: CalendarSources | null;
   readonly sourcesFailed: boolean;
+  /** By the key of the calendar. `sources` keeps what the server confirmed. */
+  readonly switches: ReadonlyMap<string, OpenSwitch>;
+  /** This person's connected accounts; null until they were read once. */
+  readonly accounts: readonly CalendarAccount[] | null;
+  readonly accountsFailure: CalendarFailure | null;
   /** Null when it could not be read, undefined before the first answer. */
   readonly copies: CalendarCopies | null | undefined;
   /** Null until it is known whether the person chose a zone. */
@@ -42,12 +56,15 @@ export interface CalendarDevice {
 
 /** Shown months are read again after this long. */
 const FRESH_MS = 5 * 60_000;
+/** The zone and the first day of the week rarely change. */
+const PREFERENCES_FRESH_MS = 10 * 60_000;
 
 /** One workspace's calendar for one account, until `signal` is aborted. */
 export class CalendarController extends Store<CalendarState> {
   private readonly events: CalendarPart<CalendarEvent>;
   private readonly series: CalendarPart<CalendarSeriesOccurrence>;
   private readonly sources: CalendarDetail<CalendarSources>;
+  private readonly accounts: CalendarDetail<readonly CalendarAccount[]>;
   private readonly copies: CalendarDetail<CalendarCopies>;
   private preferencesAskedAt = Number.NEGATIVE_INFINITY;
   private readingPreferences = false;
@@ -55,7 +72,7 @@ export class CalendarController extends Store<CalendarState> {
 
   constructor(
     readonly workspaceId: string,
-    private readonly api: CalendarReads,
+    private readonly api: CalendarService,
     private readonly device: () => CalendarDevice,
     private readonly signal: AbortSignal,
     private readonly onSessionEnded: () => void,
@@ -66,6 +83,9 @@ export class CalendarController extends Store<CalendarState> {
       series: new Map(),
       sources: null,
       sourcesFailed: false,
+      switches: new Map(),
+      accounts: null,
+      accountsFailure: null,
       copies: undefined,
       timeZone: null,
       firstDay: resolveFirstDayOfWeek('auto', 'auto', device().locale),
@@ -89,18 +109,36 @@ export class CalendarController extends Store<CalendarState> {
     });
     this.sources = new CalendarDetail({
       read: () => api.sources(workspaceId, signal),
-      // The switches read before still count.
       changed: (sources) =>
-        this.patch(
-          sources ? { sources, sourcesFailed: false } : { sourcesFailed: true }
-        ),
-      failed,
+        this.patch({
+          sources,
+          sourcesFailed: false,
+          switches: withoutSettled(this.getSnapshot().switches, sources),
+        }),
+      // The switches read before still count.
+      failed: (failure) => {
+        this.patch({ sourcesFailed: true });
+        failed(failure);
+      },
+      now,
+    });
+    this.accounts = new CalendarDetail({
+      read: () => api.accounts(workspaceId, signal),
+      changed: (accounts) => this.patch({ accounts, accountsFailure: null }),
+      failed: (accountsFailure) => {
+        this.patch({ accountsFailure });
+        failed(accountsFailure);
+      },
       now,
     });
     this.copies = new CalendarDetail({
       read: () => api.copies(workspaceId, signal),
       changed: (copies) => this.patch({ copies }),
-      failed,
+      failed: (failure) => {
+        // An old time would look as if it had just been checked.
+        this.patch({ copies: null });
+        failed(failure);
+      },
       now,
     });
   }
@@ -110,7 +148,7 @@ export class CalendarController extends Store<CalendarState> {
     if (this.signal.aborted) return;
     const staleBefore = this.now() - FRESH_MS;
     await Promise.all([
-      this.loadPreferences(staleBefore, force),
+      this.showPreferences(),
       this.sources.show(staleBefore, force),
       this.copies.show(staleBefore, force),
       this.events.show(months, staleBefore, force),
@@ -119,13 +157,49 @@ export class CalendarController extends Store<CalendarState> {
   };
 
   /** Reads the settings again. A read that began before this does not count. */
-  readonly reloadPreferences = async (): Promise<void> => {
-    if (this.signal.aborted) return;
+  readonly reloadPreferences = (): Promise<void> => {
     this.readingPreferences = false;
-    if (!(await this.loadPreferences(this.now(), true))) {
-      this.preferencesAskedAt = Number.NEGATIVE_INFINITY;
-    }
+    return this.showPreferences(true);
   };
+
+  /** Reads whose accounts the connected calendars come from. */
+  readonly showAccounts = (force = false): Promise<void> =>
+    this.signal.aborted
+      ? Promise.resolve()
+      : this.accounts.show(this.now() - FRESH_MS, force);
+
+  /**
+   * Saves a switch. It is sent once: while it is being saved another tap does
+   * nothing, and after a failure only the person tries again.
+   */
+  readonly setSwitch = async (change: CalendarSwitch): Promise<void> => {
+    const known = this.getSnapshot().switches.get(change.key);
+    if (this.signal.aborted || (known && !known.failure)) return;
+    this.patchSwitch(change, { ...change, failure: null });
+    try {
+      await this.api.setSwitch(this.workspaceId, change, this.signal);
+    } catch (error) {
+      const failure = calendarFailureOf(error);
+      this.patchSwitch(change, { ...change, failure });
+      this.failed(failure);
+      // Reading again shows whether an unclear change was saved after all, and
+      // what this person can still switch after a refusal.
+      if (['unconfirmed', 'forbidden', 'gone'].includes(failure)) {
+        await this.sources.show(0, true);
+      }
+      return;
+    }
+    const { sources } = this.getSnapshot();
+    if (sources) this.sources.set(withSwitch(sources, change));
+    this.patchSwitch(change, null);
+  };
+
+  private patchSwitch({ key }: CalendarSwitch, open: OpenSwitch | null): void {
+    const switches = new Map(this.getSnapshot().switches);
+    if (open) switches.set(key, open);
+    else switches.delete(key);
+    this.patch({ switches });
+  }
 
   /**
    * Reads an opened event again. False means that the server no longer has it;
@@ -171,15 +245,13 @@ export class CalendarController extends Store<CalendarState> {
   }
 
   /**
-   * Without an answer the phone's own zone and week start are used. False when
-   * something could not be read.
+   * Reads the time zone and the first day of the week when they are old, or at
+   * once with `force`. Without an answer those of the phone are used.
    */
-  private async loadPreferences(
-    staleBefore: number,
-    force: boolean
-  ): Promise<boolean> {
-    if (this.readingPreferences) return true;
-    if (!force && this.preferencesAskedAt >= staleBefore) return true;
+  async showPreferences(force = false): Promise<void> {
+    if (this.signal.aborted || this.readingPreferences) return;
+    const staleBefore = this.now() - PREFERENCES_FRESH_MS;
+    if (!force && this.preferencesAskedAt >= staleBefore) return;
     const run = ++this.preferencesRun;
     this.preferencesAskedAt = this.now();
     this.readingPreferences = true;
@@ -198,12 +270,14 @@ export class CalendarController extends Store<CalendarState> {
       read(null),
       read(this.workspaceId),
     ]);
-    if (run !== this.preferencesRun) return true;
+    if (run !== this.preferencesRun) return;
     this.readingPreferences = false;
+    // A failed answer is asked for again with the next events.
+    if (!complete) this.preferencesAskedAt = Number.NEGATIVE_INFINITY;
     const device = this.device();
     const { timeZone, firstDay } = this.getSnapshot();
     // What was read before still counts when it cannot be read again.
-    if (!complete && timeZone) return false;
+    if (!complete && timeZone) return;
     this.patch({
       timeZone:
         [own.timeZone, workspace.timeZone].find(isTimeZone) ?? device.timeZone,
@@ -211,7 +285,6 @@ export class CalendarController extends Store<CalendarState> {
         ? resolveFirstDayOfWeek(own.firstDay, workspace.firstDay, device.locale)
         : firstDay,
     });
-    return complete;
   }
 
   private patch(change: Partial<CalendarState>): void {
@@ -219,6 +292,22 @@ export class CalendarController extends Store<CalendarState> {
       this.set({ ...this.getSnapshot(), ...change });
     }
   }
+}
+
+/** A failed change is settled once the server has the wanted value anyway. */
+function withoutSettled(
+  switches: ReadonlyMap<string, OpenSwitch>,
+  sources: CalendarSources
+): ReadonlyMap<string, OpenSwitch> {
+  return new Map(
+    [...switches].filter(
+      ([key, { list, enabled, failure }]) =>
+        !failure ||
+        sources[list].some(
+          (source) => source.key === key && source.enabled !== enabled
+        )
+    )
+  );
 }
 
 function isTimeZone(value: string | null): value is string {

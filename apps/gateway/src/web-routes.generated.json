@@ -3077,6 +3077,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/accounts"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/parent-portal/announcements/[announcementId]/send"
     },
     {

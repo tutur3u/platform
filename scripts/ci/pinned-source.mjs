@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { requireMigrationTree } from './pinned-migrations.mjs';
+import { testEvidence } from './queue-test-proof.mjs';
 
 const repo = 'tutur3u/platform';
 const sha = /^[a-f0-9]{40}$/u;
@@ -124,22 +125,22 @@ function evidence(file, source, read) {
   rows.sort(
     (a, b) => b.run_number - a.run_number || b.run_attempt - a.run_attempt
   );
-  const [run, next] = rows;
+  const [latest, next] = rows;
   check(
-    run.status === 'completed' &&
-      run.conclusion === 'success' &&
-      (!next ||
-        next.run_number !== run.run_number ||
-        next.run_attempt !== run.run_attempt),
+    !next ||
+      next.run_number !== latest.run_number ||
+      next.run_attempt !== latest.run_attempt,
     'PIN_GATE'
   );
-  const listing = read(
+  const own = read(
     'actions/runs/' +
-      run.id +
+      latest.id +
       '/attempts/' +
-      run.run_attempt +
+      latest.run_attempt +
       '/jobs?per_page=100'
   );
+  const { run, payload: listing } = testEvidence(latest, own, read);
+  check(run.status === 'completed' && run.conclusion === 'success', 'PIN_GATE');
   const jobs = listing.jobs;
   check(
     Array.isArray(jobs) &&

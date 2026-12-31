@@ -288,6 +288,21 @@ describe('searchText & json', () => {
     expect(asNullableDecimalString(-0)).toBe('0');
     expect(asNullableDecimalString('-0.000')).toBe('0');
     expect(asNullableDecimalString(1e-7)).toBe('0.0000001');
+    expect(asNullableDecimalString('+007.0500')).toBe('7.05');
+    expect(asNullableDecimalString('10.00')).toBe('10');
+
+    // Zeros inside a long fraction stay, and take time in line with its length.
+    const read = (length: number) => {
+      const long = `0.${'0'.repeat(length)}1`;
+      let best = Number.POSITIVE_INFINITY;
+      for (let run = 0; run < 3; run += 1) {
+        const begin = performance.now();
+        expect(asNullableDecimalString(`${long}00`) === long).toBe(true);
+        best = Math.min(best, performance.now() - begin);
+      }
+      return best;
+    };
+    expect(read(300_000)).toBeLessThan(40 * read(30_000) + 200);
     expect(normalizeHexColor('ff00aa')).toBe('#FF00AA');
     expect(normalizeHexColor('#80112233')).toBe('#112233');
     expect(normalizeHexColor('#123')).toBeNull();

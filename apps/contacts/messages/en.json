@@ -4451,6 +4451,92 @@
         "other": "Could not be sent. Try again.",
         "other_class": "You do not have access to this class."
       }
+    },
+    "accounts": {
+      "tab": "Accounts",
+      "filter": "Filter by stage",
+      "no_parent": "No parent yet",
+      "invite": "Invite parent",
+      "invite_for": "Invite a parent of {child}",
+      "invite_another": "Invite another parent",
+      "manage": "Manage",
+      "for_parent": "{action}: {parent}",
+      "invited_days": "{days, plural, one {Invited, 1 day left} other {Invited, # days left}}",
+      "name": "Parent's name",
+      "email": "Parent's email",
+      "sending": "Sending…",
+      "no_match": "No student matches these filters.",
+      "empty": "No students yet",
+      "state": {
+        "all": "All students",
+        "attention": "Needs attention",
+        "none": "Not connected",
+        "invited": "Invited",
+        "verified": "Verified"
+      },
+      "status": {
+        "invited": "Invited",
+        "expired": "Invite expired",
+        "cancelled": "Invite cancelled",
+        "to_verify": "Waiting for verification",
+        "verified": "Verified",
+        "stopped": "Sharing stopped",
+        "unavailable": "Can't be shared with now",
+        "account_deleted": "Parent deleted their account"
+      },
+      "next": {
+        "verify": "Verify",
+        "reverify": "Verify again",
+        "resend": "Send again",
+        "invite_again": "Invite again"
+      },
+      "action": {
+        "invite": "Invite parent",
+        "verify": "Verify",
+        "stop": "Stop sharing",
+        "cancel": "Cancel invite",
+        "remove": "Remove from the list",
+        "disconnect": "Disconnect"
+      },
+      "title": {
+        "invite": "Invite a parent of {child}",
+        "verify": "Is {parent} the parent of {child}?",
+        "stop": "Stop sharing {child} with {parent}?",
+        "cancel": "Cancel the invite to {parent}?",
+        "remove": "Remove {parent} from {child}?",
+        "disconnect": "Disconnect {parent} from {child}?"
+      },
+      "hint": {
+        "invite": "They sign in with this exact email and accept within 14 days. You then verify them before anything is shared.",
+        "verify": "Nothing is sent until you choose to send it.",
+        "stop": "They lose access to everything already sent. Their Tuturuuu account and the student's records stay.",
+        "cancel": "The link in the email stops working. You can invite them again.",
+        "remove": "Their name and email are cleared from this list. The student's records and invoices stay.",
+        "disconnect": "Use this for the wrong person, or when the family asks. They lose access, also in Learn, and need a new invite and verification to come back."
+      },
+      "confirm": {
+        "invite": "Send invite",
+        "verify": "Yes, verify",
+        "stop": "Stop sharing",
+        "cancel": "Cancel invite",
+        "remove": "Remove",
+        "disconnect": "Disconnect"
+      },
+      "done": {
+        "invite": "Invite sent to {email}.",
+        "verify": "Parent verified. Nothing is shared yet.",
+        "stop": "This parent can no longer see anything in the app.",
+        "cancel": "Invite cancelled.",
+        "remove": "Parent removed.",
+        "disconnect": "Parent disconnected."
+      },
+      "error": {
+        "email_failed": "The email could not be sent. Check the address and invite again.",
+        "invite_recent": "An invite was just sent. Wait a minute before sending again.",
+        "parent_exists": "This student already has a parent with this email.",
+        "parent_limit": "A student can have at most 10 parents on this list.",
+        "parent_linked": "This parent is still connected. Disconnect them first."
+      }
     }
   },
   "post-email-data-table": {
@@ -11107,9 +11193,10 @@
     "queue_description": "Make-up and remedial scheduling, plus lesson content due for office review.",
     "queue_load_failed": "Could not load the support queue. Try again.",
     "queue_office_review": "Office review",
+    "queue_outside_support_group": "Not in a needs-tutoring group · check with the teacher",
     "queue_review_due_count": "Content reviews due: {count}",
     "queue_support_group": "In a needs-tutoring group",
-    "queue_support_groups_inactive": "A needs-tutoring group in Settings is archived or deleted, so its learners are not listed here. Restore the group or choose another one.",
+    "queue_support_groups_inactive": "A needs-tutoring group in Settings is archived or deleted, so its learners are not listed here. Restore the group or choose another one. Until then, learners outside these groups are not marked.",
     "queue_support_groups_unset": "No needs-tutoring group is set. Learners in such a group appear here only after you choose the group in Settings → Needs-tutoring groups.",
     "queue_tab": "Needs support",
     "queue_title": "Pending queue (Absent: {absent}, Weak support: {weak})",
@@ -11987,7 +12074,9 @@
     "both_linked_warning": "Both users are linked to different platform accounts. Merging would cause one platform user to lose their workspace association. Please unlink one user first.",
     "bulk_merge": "Merge All",
     "bulk_merge_confirm": "Confirm Bulk Merge",
-    "bulk_merge_confirm_description": "Are you sure you want to merge all {count} duplicate clusters? This action cannot be undone.",
+    "bulk_merge_confirm_description": "{count, plural, =0 {There is no group of exactly two people to merge.} one {This merges # group of two. The merged contact is deleted, and this can't be undone.} other {This merges # groups of two. The merged contacts are deleted, and this can't be undone.}}",
+    "bulk_merge_pair": "“{source}” is merged into “{target}”",
+    "bulk_merge_skipped": "{count, plural, one {# group is left out because more than two people are involved.} other {# groups are left out because more than two people are involved.}} Merge those one person at a time.",
     "cancel": "Cancel",
     "clusters": "clusters",
     "collapse_note": "Show less",
@@ -12089,10 +12178,16 @@
     "merge_blocked_double_marks": "Contacts with a mark or feedback in the same gradebook column were not merged. Clear one of the two in the gradebook, then merge again.",
     "merge_blocked_kind": "{kind, select, absence_credits {absence credits} announcements {topic announcements} bank_accounts {bank account} bill_splits {shared bills} calendar_guests {calendar invitations} email_history {email history} mail_blocks {blocked mail senders} parent_links {parent links} people {People entry} post_history {post history} profile_links {profile links} stock_owners {stock ownership} tutoring_records {tutoring records} tutoring_sessions {tutoring sessions} other {other linked data}}",
     "merge_blocked_partial": "The merge stopped partway, and some data may already have moved to the contact you keep.",
+    "merge_choose_source": "Choose the one person to merge now:",
     "merge_collision_occurred": "Merge completed with data conflicts. Some records were removed.",
+    "merge_compare_hint": "Compare the marks and attendance of both first. Entries of the person who is deleted can be lost, even where the entry that stays is empty. This cannot be undone.",
     "merge_confirm": "Confirm Merge",
-    "merge_confirm_description": "You are about to merge \"{source}\" into \"{target}\". All data from the source user will be transferred and the source user will be deleted. This action cannot be undone.",
-    "merge_confirm_description_multiple": "You are about to merge {count} users into \"{target}\". All data from the source users will be transferred and they will be deleted. This action cannot be undone.",
+    "merge_confirm_description": "You are about to merge \"{source}\" into \"{target}\". The data of \"{source}\" moves to \"{target}\", then \"{source}\" is deleted. Where both have an entry for the same thing, only the entry of \"{target}\" stays. This action cannot be undone.",
+    "merge_group_remaining": "{count, plural, one {# other person in this group was not merged.} other {# other people in this group were not merged.}}",
+    "merge_person_deleted": "Will be deleted",
+    "merge_person_stays": "Stays",
+    "merge_referrals_warning": "The person who will be deleted, \"{source}\", has referred {count, plural, one {# other person} other {# other people}}. This merge removes those referrals, which can change referral discounts. Keep that person instead, or don't merge for now.",
+    "merge_same_person_hint": "First check that both entries are the same person. Different people who share a phone number or email, such as siblings, also appear here.",
     "merge_users": "Merge Users",
     "merge_warning": "This action cannot be undone. The source user will be deleted.",
     "national_id": "National ID",

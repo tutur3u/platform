@@ -134,6 +134,9 @@ describe('Invoices tab', () => {
       expect(share.mock.calls[0]?.[0]).toMatchObject({
         message: expect.stringContaining('Total: ₫150,000'),
       });
+      expect(share.mock.calls[0]?.[0]).toMatchObject({
+        message: expect.stringMatching(/^Payment receipt\n/),
+      });
       await fireEvent.press(screen.getByTestId('closePage'));
       expect(screen.getByTestId('viewReceipt')).toBeOnTheScreen();
     } finally {

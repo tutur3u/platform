@@ -34,6 +34,12 @@ export const signers = {
   [WORKFLOW]: ['sign'],
 };
 
+/**
+ * Signed builds that nobody got, with their run. Their numbers stay used, but
+ * nobody was told their news, so they have no file in history/.
+ */
+export const KEPT_BACK = new Map([['26123101', 52952537288]]);
+
 export function assertLock(text, job) {
   const block =
     '  ' +
@@ -74,7 +80,7 @@ function isFinished(run, read) {
  * every number that people may have. The runs that GitHub still lists add those
  * that failed, so a deleted run stops nothing.
  */
-export function assertRuns(request, env, read, earlier) {
+export function assertRuns(request, env, read, earlier, keptBack = KEPT_BACK) {
   const own = read('actions/runs/' + env.GITHUB_RUN_ID);
   assert.equal(String(own.id), env.GITHUB_RUN_ID);
   assert.equal(own.head_sha, env.GITHUB_SHA);
@@ -89,8 +95,10 @@ export function assertRuns(request, env, read, earlier) {
   // The day of the start, so that a wait past midnight changes nothing.
   assert.ok(isOfDay(request.build, own.created_at), 'A number of another day');
   assert.ok(Number.isSafeInteger(own.run_number) && own.run_number > 0);
-  for (const { number } of earlier)
+  for (const { number } of earlier) {
     assert.ok(number < Number(request.build), 'Build number already told');
+    assert.ok(!keptBack.has(String(number)), 'Nobody got this build');
+  }
 
   let count;
   const seen = new Map();
@@ -126,6 +134,7 @@ export function assertRuns(request, env, read, earlier) {
     }
     assert.ok(number < request.build, 'Build number already used, or lower');
     if (!isFinished(run, read)) continue;
+    if (keptBack.has(number) && keptBack.get(number) === run.id) continue;
     const record = earlier.find((build) => build.number === Number(number));
     assert.ok(record, 'A finished build is missing in history');
     const { news } = JSON.parse(
