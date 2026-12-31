@@ -147,6 +147,8 @@ jobs:
     needs: [verify-main-reachability, production-policy, artifact]
     if: needs.verify-main-reachability.result == 'success' && needs.production-policy.outputs.allowed == 'true' && ((github.ref == 'refs/heads/production' && inputs.release != true) || ((github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/release/')) && github.event_name == 'workflow_dispatch' && inputs.release == true && vars.DEPLOY_COORDINATOR_MODE == 'enforce'))
     runs-on: ubuntu-latest
+    outputs:
+      released: ${{ steps.release.outcome == 'success' }}
     concurrency:
       group: tasks-cloudflare-production-deploy
       cancel-in-progress: false
@@ -271,3 +273,24 @@ jobs:
           project: tasks
           environment: production
           job-status: ${{ job.status }}
+
+  release-outcome:
+    name: Require the requested release
+    needs: [verify-main-reachability, production-policy, artifact, publish]
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.release == true
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      ARTIFACT_RESULT: ${{ needs.artifact.result }}
+      PUBLISH_RESULT: ${{ needs.publish.result }}
+      RELEASED: ${{ needs.publish.outputs.released }}
+    steps:
+      # GitHub reports a run whose jobs were all skipped as successful.
+      - name: Fail when the release did not build and publish
+        run: |
+          echo "build: ${ARTIFACT_RESULT:-none}, publish: ${PUBLISH_RESULT:-none}, released: ${RELEASED:-false}"
+          if [[ "$ARTIFACT_RESULT" != success || "$PUBLISH_RESULT" != success || "$RELEASED" != true ]]; then
+            echo "::error::This release run did not publish Tasks"
+            exit 1
+          fi
