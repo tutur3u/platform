@@ -69,7 +69,9 @@ export function bucket({
       headers: sign({
         method,
         url,
-        headers,
+        // A compressed answer carries a weak ETag (`W/"…"`), which matches
+        // neither the saved ETag nor an If-Match condition.
+        headers: { 'accept-encoding': 'identity', ...headers },
         body,
         date: new Date(),
         region: 'auto',
