@@ -291,7 +291,10 @@ test('the complete signing record and exact approval admit a fresh run', async (
       );
 });
 
-test('only the two named files may differ, from one exact sum to another', async () => {
+test('only two named files of one signing run may differ, from one exact sum to another', async () => {
+  assert.equal(REPLACED.run, '52996230036');
+  const { files } = REPLACED;
+  const allowed = { replaced: { run: signing.run, files } };
   const at = (f, sha, path) =>
     f.answers[`git/trees/${sha}?recursive=1`].tree.find(
       (one) => one.path === path
@@ -299,7 +302,7 @@ test('only the two named files may differ, from one exact sum to another', async
   const put = (f, sha, path, sum) => {
     [at(f, sha, path).mode, at(f, sha, path).sha] = sum.split(' ');
   };
-  const paths = Object.keys(REPLACED);
+  const paths = Object.keys(files);
   assert.deepEqual(paths, [
     'desktop-canary/ci-pin.mjs',
     'desktop-canary/ci-transport.mjs',
@@ -310,16 +313,21 @@ test('only the two named files may differ, from one exact sum to another', async
     });
   const replace = (f) => {
     for (const path of paths) {
-      put(f, 'old', path, REPLACED[path][0]);
-      put(f, 'new', path, REPLACED[path][1]);
+      put(f, 'old', path, files[path][0]);
+      put(f, 'new', path, files[path][1]);
     }
     return f;
   };
-  await replace(changed()).gate();
+  await replace(changed()).gate('approve', allowed);
+  // This signing run is another one than the exception names.
+  await assert.rejects(replace(changed()).gate(), /may not change/u);
   // The approval has to name them.
-  await assert.rejects(replace(fixture()).gate(), /Other scripts/u);
+  await assert.rejects(
+    replace(fixture()).gate('approve', allowed),
+    /Other scripts/u
+  );
   for (const path of paths) {
-    const [older, newer] = REPLACED[path];
+    const [older, newer] = files[path];
     for (const [side, sum] of [
       ['old', `100644 ${head}`],
       ['new', `100644 ${head}`],
@@ -327,17 +335,17 @@ test('only the two named files may differ, from one exact sum to another', async
     ]) {
       const f = replace(changed());
       put(f, side, path, sum);
-      await assert.rejects(f.gate(), /may not change/u);
+      await assert.rejects(f.gate('approve', allowed), /may not change/u);
     }
     const back = replace(changed());
     put(back, 'old', path, newer);
     put(back, 'new', path, older);
-    await assert.rejects(back.gate(), /may not change/u);
+    await assert.rejects(back.gate('approve', allowed), /may not change/u);
   }
   for (const path of FIXED.filter((one) => !paths.includes(one))) {
     const f = replace(changed([path]));
     put(f, 'new', path, `100644 ${tools}`);
-    await assert.rejects(f.gate(), /may not change/u);
+    await assert.rejects(f.gate('approve', allowed), /may not change/u);
   }
 });
 
