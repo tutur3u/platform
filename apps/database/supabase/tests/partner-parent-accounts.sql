@@ -246,13 +246,49 @@ select is((select count(*)::int from private.parent_portal_verifications
 select is(jsonb_array_length(pg_temp.children(3)), 1, 'and the parent reads the student through it');
 rollback to savepoint moved;
 
--- Only the people in an invite read its email; other members do not.
-insert into public.workspace_members (ws_id, user_id) values (pg_temp.aid(10), pg_temp.aid(8)) on conflict do nothing;
-select set_config('request.jwt.claims', jsonb_build_object('sub', pg_temp.aid(8), 'role', 'authenticated')::text, true);
-set local role authenticated;
-select is((select count(*)::int from public.tulearn_parent_invites), 0, 'a member cannot read emails of portal parents');
-reset role;
-select set_config('request.jwt.claims', '{}', true);
+-- Who reads invites directly. 8 is a plain member, 21 has "Manage users", 22 sent both
+-- invites without that right, 23 has it in another workspace only, 24 accepted the portal invite.
+insert into auth.users (id, raw_app_meta_data) select pg_temp.aid(n), '{}' from generate_series(21, 24) n;
+insert into public.users (id) select pg_temp.aid(n) from generate_series(21, 24) n on conflict do nothing;
+insert into public.workspaces (id, name, creator_id, personal) values (pg_temp.aid(60), 'Other center', pg_temp.aid(24), false);
+insert into public.workspace_members (ws_id, user_id, type) values
+  (pg_temp.aid(10), pg_temp.aid(8), 'MEMBER'), (pg_temp.aid(10), pg_temp.aid(21), 'MEMBER'),
+  (pg_temp.aid(10), pg_temp.aid(22), 'MEMBER'), (pg_temp.aid(60), pg_temp.aid(23), 'MEMBER')
+on conflict do nothing;
+update public.workspace_default_permissions set enabled = false where ws_id in (pg_temp.aid(10), pg_temp.aid(60));
+insert into public.workspace_roles (id, ws_id, name) values
+  (pg_temp.aid(61), pg_temp.aid(10), 'Reception'), (pg_temp.aid(62), pg_temp.aid(60), 'Reception');
+insert into public.workspace_role_permissions (role_id, ws_id, permission, enabled) values
+  (pg_temp.aid(61), pg_temp.aid(10), 'manage_users', true), (pg_temp.aid(62), pg_temp.aid(60), 'manage_users', true);
+insert into public.workspace_role_members (role_id, user_id) values
+  (pg_temp.aid(61), pg_temp.aid(21)), (pg_temp.aid(62), pg_temp.aid(23));
+insert into public.tulearn_parent_invites (ws_id, student_workspace_user_id, parent_email, token_hash,
+  invited_by, expires_at, learn_access, status, parent_user_id, accepted_at)
+values
+  (pg_temp.aid(10), pg_temp.aid(13), 'learn.reader@example.com', pg_temp.token(95), pg_temp.aid(22),
+    now() + interval '1 day', true, 'pending', null, null),
+  (pg_temp.aid(10), pg_temp.aid(13), 'portal.reader@example.com', pg_temp.token(96), pg_temp.aid(22),
+    now() + interval '1 day', false, 'accepted', pg_temp.aid(24), now());
+-- The kinds of invites a signed-in person reads, over all rows.
+create function pg_temp.reads(p_person integer) returns text language plpgsql volatile as $$
+declare kinds text;
+begin
+  perform set_config('request.jwt.claims',
+    jsonb_build_object('sub', pg_temp.aid(p_person), 'role', 'authenticated', 'aal', 'aal2')::text, true);
+  set local role authenticated;
+  select coalesce(string_agg(distinct case when learn_access then 'learn' else 'portal' end, ','), 'none')
+  into kinds from public.tulearn_parent_invites;
+  reset role;
+  perform set_config('request.jwt.claims', '{}', true);
+  return kinds;
+end;
+$$;
+select is(pg_temp.reads(21), 'learn', 'a member with "Manage users" reads Learn invites and no portal invites');
+select is(pg_temp.reads(8), 'none', 'a plain member reads neither');
+select is(pg_temp.reads(22), 'none', 'the person who sent both reads neither without that right');
+select is(pg_temp.reads(23), 'none', '"Manage users" in another workspace gives nothing');
+select is(pg_temp.reads(24), 'portal', 'a parent reads the invite they accepted');
+delete from public.tulearn_parent_invites where token_hash in (pg_temp.token(95), pg_temp.token(96));
 
 -- The parent deletes their account.
 insert into private.parent_portal_devices (partner, parent_id, token, platform, language)

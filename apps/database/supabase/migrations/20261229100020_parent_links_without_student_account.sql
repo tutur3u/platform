@@ -20,15 +20,14 @@ drop index public.tulearn_parent_student_links_active_key;
 create unique index tulearn_parent_student_links_active_key
   on public.tulearn_parent_student_links (ws_id, parent_user_id, student_workspace_user_id, learn_access)
   where status = 'active';
--- Emails of portal parents are for managers, who read them through the portal.
+-- A parent reads the invite they accepted, and members with "Manage users" read
+-- Learn invites. Staff read parent portal invites only through the portal.
+-- Apply after 20261229100012: it sets the rule for links, and if it ran later
+-- it would replace this rule for invites.
 alter policy "Users can view own Tulearn invites" on public.tulearn_parent_invites
   using (
     (select auth.uid()) = parent_user_id
-    or (select auth.uid()) = invited_by
-    or (learn_access and exists (
-      select 1 from public.workspace_members wm
-      where wm.ws_id = tulearn_parent_invites.ws_id and wm.user_id = (select auth.uid())
-    ))
+    or (learn_access and public.has_workspace_permission(ws_id, (select auth.uid()), 'manage_users'))
   );
 
 -- Whether a link still names the right student: the contact alone, or the one
