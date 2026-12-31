@@ -119,7 +119,10 @@ export async function qualifyFamilyOutput({
   const scratch = mkdtempSync(join(tmpdir(), 'cf-family-upload-'));
   try {
     const expected = new Map();
-    for (const [name, file] of form) {
+    for (const [part, file] of form) {
+      // The upload names collected modules `./<hash>-<file>`; the manifest lists
+      // the same file without the leading `./`.
+      const name = part.replace(/^\.\//u, '');
       assert.ok(
         name
           .split('/')
