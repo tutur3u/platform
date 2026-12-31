@@ -111,7 +111,16 @@ export async function GET(
     const binding = await resolveWorkspaceExternalProjectBinding(
       resolvedWsId,
       admin
-    );
+    ).catch((error: unknown) => {
+      console.error('Could not read an external project binding', error);
+      return null;
+    });
+    if (!binding) {
+      return NextResponse.json(
+        { error: 'External project delivery is temporarily unavailable' },
+        { headers: { ...privateHeaders, 'Retry-After': '30' }, status: 503 }
+      );
+    }
 
     if (!binding.enabled || !binding.canonical_project) {
       return NextResponse.json(

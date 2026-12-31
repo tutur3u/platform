@@ -44,9 +44,8 @@ Send a JSON object with the following fields:
 
 ### Limits
 
-- `prompt`: 1,000,000 characters
+- Whole request, with `prompt` and all settings: 512 KiB
 - `systemPrompt`: 100,000 characters
-- Whole request: 8 MiB
 
 Longer requests are refused, never shortened.
 
@@ -123,7 +122,7 @@ that. `0` uses the least thinking the model accepts.
 - `400 Invalid accessKey` — The credentials are invalid.
 - `400 Missing prompt` — The prompt field is required.
 - `400 Invalid JSON body` or `Invalid request body` — The body is not JSON, or a field has the wrong type.
-- `413 REQUEST_TOO_LARGE` — The request is above a limit. Shorten the text or split it into several requests.
+- `413 Payload Too Large` or `REQUEST_TOO_LARGE` — The request is above a limit. Shorten the text or split it into several requests.
 - `503 MODEL_UNAVAILABLE` — No model is available for the workspace at the moment.
 - `400 Missing API key` — Internal error, contact support.
 

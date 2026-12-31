@@ -6,6 +6,7 @@ import type {
   Json,
   WorkspaceExternalProjectBinding,
 } from '@tuturuuu/types';
+import { readWithRetry } from '@tuturuuu/utils/read-with-retry';
 import {
   EXTERNAL_PROJECT_CANONICAL_ID_SECRET,
   EXTERNAL_PROJECT_ENABLED_SECRET,
@@ -34,11 +35,13 @@ async function readWorkspaceExternalProjectBindingState(
   enabled: boolean;
   settings: Json | null;
 }> {
-  const { data: binding, error: bindingError } = await admin
-    .from('workspace_external_project_bindings')
-    .select('canonical_project_id, is_enabled, settings')
-    .eq('ws_id', workspaceId)
-    .maybeSingle();
+  const { data: binding, error: bindingError } = await readWithRetry(() =>
+    admin
+      .from('workspace_external_project_bindings')
+      .select('canonical_project_id, is_enabled, settings')
+      .eq('ws_id', workspaceId)
+      .maybeSingle()
+  );
 
   if (bindingError) {
     throw new Error(bindingError.message);

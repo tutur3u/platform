@@ -10,6 +10,7 @@ import {
   PERSONAL_WORKSPACE_SLUG,
   ROOT_WORKSPACE_ID,
 } from '@tuturuuu/utils/constants';
+import { readWithRetry } from '@tuturuuu/utils/read-with-retry';
 import {
   getPermissions,
   normalizeWorkspaceId,
@@ -138,11 +139,13 @@ async function readWorkspaceExternalProjectBinding(
 
   // The bindings table decides. The legacy workspace_secrets pattern only
   // applies when the workspace has no binding row; a failed read never does.
-  const { data: binding, error: bindingError } = await admin
-    .from('workspace_external_project_bindings')
-    .select('canonical_project_id, is_enabled, settings')
-    .eq('ws_id', workspaceId)
-    .maybeSingle();
+  const { data: binding, error: bindingError } = await readWithRetry(() =>
+    admin
+      .from('workspace_external_project_bindings')
+      .select('canonical_project_id, is_enabled, settings')
+      .eq('ws_id', workspaceId)
+      .maybeSingle()
+  );
 
   if (bindingError) {
     throw new Error(bindingError.message);
