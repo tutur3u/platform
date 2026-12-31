@@ -75,8 +75,8 @@ const retainedBuildCommands = {
   admin: 'cd ../.. && bun turbo:local run build --filter=@tuturuuu/admin',
   calendar:
     "cd ../.. && bun turbo:local run build --filter='@tuturuuu/calendar^...' && bun run --cwd apps/calendar build:legacy",
-  external:
-    'cd ../.. && bun turbo:local run build --filter="@tuturuuu/external^..." && bun run --cwd apps/external build:legacy',
+  // External builds only as a Worker; its file keeps provider builds disabled.
+  external: undefined,
   pay: 'cd ../.. && bun turbo:local run build --filter=@tuturuuu/pay',
   'tanstack-web':
     'cd ../.. && bun turbo:local run build --filter=@tuturuuu/tanstack-web',
@@ -112,13 +112,6 @@ test('Retained app configs disable provider-owned GitHub builds', () => {
       ]);
       assert.equal(vercelConfig.crons, undefined);
     }
-    if (app === 'external') {
-      const manifest = JSON.parse(
-        fs.readFileSync(path.join(path.dirname(vercelJsonPath), 'package.json'))
-      );
-      assert.equal(manifest.scripts['build:legacy'], 'next build --turbopack');
-    }
-
     assert.equal(
       vercelConfig.git?.deploymentEnabled,
       false,

@@ -89,7 +89,7 @@ export const vercelWorkflowTargets = [
     app: 'drive',
     appPath: 'apps/drive',
     buildInfoApp: 'drive',
-    framework: 'next',
+    framework: 'tanstack-start',
     packageName: '@tuturuuu/drive',
   },
   {

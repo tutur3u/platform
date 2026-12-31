@@ -33,8 +33,6 @@ export const NEXT_DEFAULT_BUILD_ALLOWLIST = [
   'chat',
   'cms',
   'contacts',
-  'drive',
-  'external',
   'finance',
   'forms',
   'git',
@@ -47,7 +45,6 @@ export const NEXT_DEFAULT_BUILD_ALLOWLIST = [
   'teach',
   'track',
   'web',
-  'whiteboards',
   'workspace',
 ];
 
@@ -61,8 +58,6 @@ export const DIRECT_NEXT_IMPORT_ALLOWLIST = [
   'chat',
   'cms',
   'contacts',
-  'drive',
-  'external',
   'finance',
   'forms',
   'git',
@@ -81,7 +76,6 @@ export const DIRECT_NEXT_IMPORT_ALLOWLIST = [
   'teach',
   'track',
   'web',
-  'whiteboards',
   'workspace',
 ];
 

@@ -250,8 +250,6 @@ test('detects every current satellite using an API fallback', () => {
     'chat',
     'cms',
     'contacts',
-    'drive',
-    'external',
     'finance',
     'forms',
     'git',
@@ -269,7 +267,6 @@ test('detects every current satellite using an API fallback', () => {
     'tasks',
     'teach',
     'track',
-    'whiteboards',
     'workspace',
   ];
   assert.deepEqual(

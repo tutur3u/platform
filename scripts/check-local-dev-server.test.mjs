@@ -113,11 +113,14 @@ test('apps swap Void for the local Worker runner only in vp dev', () => {
   }
   for (const app of [
     'docs-app',
+    'drive',
+    'external',
     'playground',
     'sheets',
     'slides',
     'storefront',
     'tools',
+    'whiteboards',
     'wiki',
   ])
     assert.ok(adopted.includes(app), app);

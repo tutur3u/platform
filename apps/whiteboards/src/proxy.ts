@@ -28,8 +28,8 @@ import { withAppBase } from '@tuturuuu/start-bridge/app-url';
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { isPersonalWorkspace } from '@tuturuuu/utils/workspace-helper';
-import type { NextRequest } from 'next/server';
-import { NextResponse } from 'next/server';
+import type { NextRequest } from '@tuturuuu/start-bridge/next/server';
+import { NextResponse } from '@tuturuuu/start-bridge/next/server';
 import createIntlMiddleware from 'next-intl/middleware';
 import {
   BASE_URL,
