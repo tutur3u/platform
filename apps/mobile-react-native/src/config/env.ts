@@ -1,3 +1,5 @@
+import { parseHttpUrl } from '../logic/shared/url';
+
 /** Build-time configuration, embedded by `app.config.ts`. */
 export type Env = {
   supabaseUrl: string;
@@ -49,6 +51,12 @@ export function readEnv(
     googleWebClientId: text(extra?.googleWebClientId),
   };
 }
+
+/** Where the server keeps people's and workspaces' pictures. */
+export const pictureHosts = (env: Env): string[] => {
+  const storage = parseHttpUrl(env.supabaseUrl);
+  return [...(storage ? [storage.host.toLowerCase()] : []), 'cdn.tuturuuu.com'];
+};
 
 export const isTurnstileConfigured = (env: Env) =>
   env.turnstileSiteKey !== '' && env.turnstileBaseUrl !== '';

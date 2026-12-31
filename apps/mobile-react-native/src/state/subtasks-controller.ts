@@ -25,8 +25,8 @@ export interface SubtasksState {
   readonly busy: boolean;
   /** Why the last change did not go through. */
   readonly problem: SubtasksProblem | null;
-  /** A subtask with another title than the typed one may exist unseen. */
-  readonly left: boolean;
+  /** Another new subtask that is not here yet, or may not be. */
+  readonly left: Pick<NewSubtask, 'title' | 'created'> | null;
 }
 
 /** A new subtask on its way. The server takes it in two steps. */
@@ -69,7 +69,7 @@ export class SubtasksController extends Store<SubtasksState> {
       title: '',
       busy: false,
       problem: null,
-      left: false,
+      left: null,
     });
   }
 
@@ -78,10 +78,9 @@ export class SubtasksController extends Store<SubtasksState> {
     return this.sent;
   }
 
-  /** A new task that may exist without being shown as a subtask. */
-  get leftBehind(): { id: string; notice: 'maybeCreated' } | null {
-    const [first] = this.waiting;
-    return first ? { id: first.id, notice: 'maybeCreated' } : null;
+  /** The new tasks that may exist without being shown as subtasks. */
+  get leftBehind(): readonly { id: string; notice: 'maybeCreated' }[] {
+    return this.waiting.map(({ id }) => ({ id, notice: 'maybeCreated' }));
   }
 
   readonly load = async (): Promise<void> => {
@@ -148,13 +147,30 @@ export class SubtasksController extends Store<SubtasksState> {
         return;
       }
       const next = await this.create(parent, title);
-      next.linkSent = true;
-      const { id, workspaceId } = this.parent;
-      await this.service.linkSubtask(workspaceId, id, next.id, this.signal);
+      await this.link(next);
       this.forget((task) => task === next);
       this.patch({ title: '' });
     }, true);
   };
+
+  private async link(next: NewSubtask): Promise<void> {
+    const { service, signal } = this;
+    const { id, workspaceId } = this.parent;
+    next.linkSent = true;
+    try {
+      await service.linkSubtask(workspaceId, id, next.id, signal);
+    } catch (error) {
+      if (failureOf(error) === 'gone') {
+        const deleted = await service.task(workspaceId, next.id, signal).then(
+          (task) => task.deleted,
+          (reason: unknown) => failureOf(reason) === 'gone'
+        );
+        // The next try then makes a new one.
+        if (deleted) this.forget((task) => task === next);
+      }
+      throw error;
+    }
+  }
 
   private async create(parent: TaskDetail, title: string): Promise<NewSubtask> {
     const { service, signal } = this;
@@ -291,7 +307,7 @@ export class SubtasksController extends Store<SubtasksState> {
     const typed = next.title.trim();
     this.set({
       ...next,
-      left: this.waiting.some(({ title }) => title !== typed),
+      left: this.waiting.find(({ title }) => title !== typed) ?? null,
     });
   }
 }

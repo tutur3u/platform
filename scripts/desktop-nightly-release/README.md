@@ -1,0 +1,119 @@
+# Signing Tuturuuu (Nightly)
+
+`.github/workflows/desktop-preview-release.yaml` builds one approved commit of
+main for Apple silicon, signs and notarizes it, and reads the result back on
+another Mac. It publishes nothing. An app leaves a Mac only encrypted, and
+GitHub deletes it after a day.
+
+It refuses every run until `policy.json` holds both engine checksums and
+`enabled` is `true`, and every signing job on main holds the shared lock below.
+
+## One build
+
+1. Pick a commit on main, at most 7 days old, that already has this workflow
+   unchanged. Secret scan, Type Check, Oxc and the unit tests must be green on
+   exactly that commit.
+2. Add `approvals/BUILD.json` to main through its own reviewed pull request.
+   `BUILD` is YYMMDDNN, of today or yesterday in Vietnam, and higher than every
+   number used before. In a checkout of the chosen commit, this prints the part
+   about "What's new", and the exact words for the reviewers to read:
+
+   ```bash
+   node scripts/desktop-nightly-release/news.mjs 27010701 2027-01-07T01:00:00Z
+   ```
+
+   Its `news` goes into the approval. Keep its `history` for step 4.
+
+   ```json
+   {
+     "schema": 1,
+     "kind": "nightly-sign",
+     "app": "com.tuturuuu.desktop.nightly",
+     "architecture": "arm64",
+     "source_sha": "all 40 characters",
+     "source_tree": "all 40 characters",
+     "build": "27010701",
+     "sign": true,
+     "publish": false,
+     "news": {
+       "version": "1.1.0",
+       "at": "2027-01-07T01:00:00Z",
+       "ids": ["the-first-change", "the-second-change"],
+       "sha256": "of the exact words"
+     },
+     "reviews": [
+       { "reviewer": "who", "source_sha": "the same", "result": "yes" }
+     ],
+     "valid_from": "2027-01-07T01:00:00Z",
+     "until": "2027-01-08T01:00:00Z"
+   }
+   ```
+
+3. Start the workflow on main with the commit and the build number. A number
+   works once, also after a failure. The next try takes the next number.
+4. After a green run, add the `history` of step 2 to main as
+   `history/BUILD.json`. The next build stops without it.
+
+## What's new
+
+The words come from `apps/desktop/app/src/shared/news/changes.ts` of the approved
+commit, where they were written with the change. A build tells every entry
+without `channels`, or with `nightly` among them, that no file in `history/` has.
+The build job stops, and names the entry, if:
+
+- an approved entry is missing or not new, a new one was not approved, or nothing
+  is new
+- an entry lacks a language, repeats words that were told, or names an unknown app
+- a text holds a tag of HTML, a picture or a hidden character. The page would drop
+  them. Other Markdown is fine, because the page shows it safely.
+
+The signing job runs no file of that commit. It reads the words from the finished
+app and compares them with the checksum in the approval.
+
+## Used numbers
+
+`history/` on main is the lasting record. The runs that GitHub still lists add
+the numbers of failed ones. So a deleted run blocks nothing, but the number of a
+failed run is then free again: don't delete a run before its `history` file is on
+main, and don't use a number twice.
+
+A start by another person, or with a number of another day, is refused and uses
+no number. A wrong number of today by the right person does count: with 27010799
+the next one is tomorrow's.
+
+## The engine
+
+`policy.json` pins the engine itself and the encrypted file that holds it. That
+file is one line of JSON with `commit`, `target`, `size` and `sha256`, then the
+program, encrypted with `age` for `scripts/desktop-canary/signing.agepub`.
+
+The secret `NIGHTLY_ENGINE_URL` of the environment `desktop-beta` is the HTTPS
+address of exactly that file. A repository administrator sets it on the release
+authority's word, after the engine was approved and the file uploaded, and before
+the pull request that fills in `policy.json`. A new engine means a new file, a new
+address and new pins. Without the secret, the run stops before the certificate.
+
+## The lock
+
+Every job with the Developer ID certificate runs in the concurrency group
+`desktop-developer-id` with `queue: max`: one signs, up to 100 wait, and none is
+thrown away. GitHub lets them in by the time each began to wait, and does not
+promise that order.
+
+An approval can end while its job waits. So the signing job reads everything
+again when it starts, before the certificate, and after Apple's answer.
+
+A new workflow with the certificate has to be added to `signers` in
+`approval.mjs` and to `SIGNERS` in `scripts/desktop-dev/approval.mjs`. The tests
+of both compare the list with the workflows.
+
+## What runs where
+
+The build job runs code of the commit and has no credentials and no shared cache;
+`build.sh` calls the app's own build directly for that reason. The signing and
+the reading job run scripts of main only and never start the app.
+
+The reading job uses the environment `desktop-stable-check` and its key, because
+that key only opens finished apps for a check, and the job has no certificate. The
+same key also opens Stable's sealed results. Keys of its own would need a new
+environment, a new pair of keys and a second public key file.

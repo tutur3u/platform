@@ -23,6 +23,10 @@ import { TaskApi, type TaskService } from '../src/data/task-api';
 import type { ServerAccess } from '../src/data/workspace-access';
 import type { Locale } from '../src/l10n';
 import { AppSession } from '../src/state/app-session';
+import {
+  type AppearanceFile,
+  AppearanceStore,
+} from '../src/state/appearance-store';
 
 export type FakeResponse = {
   status: number;
@@ -329,6 +333,7 @@ export async function renderApp<Auth extends AuthService = FakeAuth>(
     missingConfig?: string[];
     keptData?: boolean;
     features?: readonly ConnectedFeature[];
+    appearance?: AppearanceFile;
   } = {}
 ) {
   const auth = options.auth ?? (new FakeAuth() as AuthService as Auth);
@@ -361,8 +366,12 @@ export async function renderApp<Auth extends AuthService = FakeAuth>(
         providers:
           options.providers ??
           availabilityFor(() => json({ otpEnabled: false })).availability,
+        pictureHosts: ['pictures.example.test'],
         missingConfig: options.missingConfig ?? [],
         keptData: options.keptData ?? false,
+        appearance: new AppearanceStore(
+          options.appearance ?? { read: () => null, write: () => {} }
+        ),
         locale: options.locale ?? 'en',
         version: { name: '1.0.0', build: '7' },
       }}

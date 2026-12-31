@@ -37,6 +37,8 @@ export interface TaskDetailScreenProps {
   subtasks?: SubtaskDetail;
   /** Said below the subtasks, or in their place while there are none. */
   subtasksNotice?: { readonly text: string; readonly onRetry?: () => void };
+  /** Shown last, below everything about the task itself. */
+  comments?: React.ReactNode;
   relationships?: readonly RelatedTaskLink[];
   readOnly?: boolean;
   /** The task is shown to read, and `onEdit` opens its form. */
@@ -73,6 +75,7 @@ export function TaskDetailScreen({
   lists,
   subtasks,
   subtasksNotice,
+  comments,
   relationships = [],
   readOnly = false,
   editsInForm = false,
@@ -177,6 +180,7 @@ export function TaskDetailScreen({
                 <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
               ) : undefined
             }
+            automaticallyAdjustKeyboardInsets
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{
@@ -375,6 +379,8 @@ export function TaskDetailScreen({
                 )}
               </Section>
             ) : null}
+
+            {comments}
 
             {!readOnly && onDeleteTask ? (
               <Button

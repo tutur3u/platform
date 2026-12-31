@@ -2296,10 +2296,6 @@
     "digest": "cad75f27b25c239febfb375a54d15f0ff702647af58ee18227235416e793f2e8"
   },
   {
-    "file": "apps/mail/src/app/api/v1/workspaces/[wsId]/mail/mailboxes/route.ts",
-    "digest": "e2ec411725a7ab5313f33ea7160cf4a871288ae12c5dc2326976934dcdbf2480"
-  },
-  {
     "file": "apps/mail/src/app/api/v1/workspaces/[wsId]/mail/route.ts",
     "digest": "d9f821d5aa08e2a5a58980d0092517e715826372e142a776d28203bcca7e46b1"
   },

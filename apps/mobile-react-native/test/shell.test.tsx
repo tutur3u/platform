@@ -12,7 +12,14 @@ import {
 import { authorized } from '../src/data/authorized';
 import type { WorkspaceAccess } from '../src/data/workspace-access';
 import { Modal } from '../src/ui';
-import { FakeAuth, json, renderApp, twoWorkspaces } from './fakes';
+import {
+  FakeAuth,
+  json,
+  renderApp,
+  twoWorkspaces,
+  workspaceJson,
+  WORKSPACES_PATH,
+} from './fakes';
 
 const email = 'p@example.test';
 const signedIn = () => new FakeAuth({ id: 'user-1', email });
@@ -78,6 +85,20 @@ test('one entry puts a feature in the apps list, and daily in the bar', async ()
   await start({ ...notes, daily: true });
   await press('tab-notes');
   expect(screen.getByText('Notes of mine, bar')).toBeOnTheScreen();
+});
+
+test.each([
+  ['https://pictures.example.test/a.png', 1],
+  ['https://elsewhere.example.test/a.png', 0],
+])('the picture %s of a workspace is shown %d times', async (url, count) => {
+  const backend = twoWorkspaces();
+  backend.routes[WORKSPACES_PATH] = () =>
+    json([workspaceJson('mine', { personal: true, avatar_url: url })]);
+  await renderApp({ auth: signedIn(), backend });
+  await screen.findByText('Task t-mine');
+  expect(
+    screen.container.queryAll(({ props }) => props.source?.uri === url)
+  ).toHaveLength(count);
 });
 
 test('back closes one thing at a time and leaves the app at the end', async () => {

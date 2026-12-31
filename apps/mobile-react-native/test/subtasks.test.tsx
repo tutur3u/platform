@@ -187,6 +187,44 @@ describe('adding', () => {
     expect(server.tasks.size).toBe(2);
   });
 
+  test('one that was deleted before its link is made anew', async () => {
+    const { server } = await open();
+    await type('Draft');
+    server.rule = (request, next) =>
+      request.method === 'POST' && request.path.endsWith('ships')
+        ? json({}, 403)
+        : next();
+    await press('subtask-add');
+    await screen.findByText(/not a subtask here yet/);
+    server.rule = null;
+    server.tasks.delete('new-1');
+    await press('subtask-add');
+    expect(await screen.findByText(/^Not saved\./)).toBeOnTheScreen();
+    expect(typed()).toBe('Draft');
+    await press('subtask-add');
+    expect(await screen.findByTestId('subtask-open-new-2')).toBeOnTheScreen();
+  });
+
+  test('two that were not linked are named, and followed up', async () => {
+    const { server, session } = await open();
+    server.rule = (request, next) =>
+      request.method === 'POST' && request.path.endsWith('ships')
+        ? json({}, 403)
+        : next();
+    for (const title of ['First', 'Second']) {
+      await type(title);
+      await press('subtask-add');
+      await screen.findByText(/^The task is on its board/);
+    }
+    expect(screen.getByText(/“First” is on its board/)).toBeOnTheScreen();
+    expect(screen.queryByText(/did not confirm/)).toBeNull();
+    const { details } = session.getSnapshot().controller!.getSnapshot();
+    expect(details.at(-1)!.subtasks.leftBehind.map(({ id }) => id)).toEqual([
+      'new-1',
+      'new-2',
+    ]);
+  });
+
   test('a refused task is not called created', async () => {
     const { server } = await open();
     await type('Draft');

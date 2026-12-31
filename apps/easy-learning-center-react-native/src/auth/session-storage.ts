@@ -8,11 +8,16 @@ import type { SupportedStorage } from '@supabase/auth-js';
 export class SessionStorage implements SupportedStorage {
   /** Stands in for the device while a sign-out is in progress. */
   private memory: Map<string, string> | null = null;
+  /** The move into `memory`, which happens once for each sign-out. */
+  private forgetting: Promise<void> | null = null;
   /**
    * Entries the device may still hold after they were meant to be deleted. They
    * are not read again, or the auth client's refresh timer would sign back in.
    */
   private readonly discarded = new Set<string>();
+
+  /** Whether the device may keep this value; a refused one is dropped. */
+  accepts: (value: string) => boolean = () => true;
 
   constructor(private readonly device: SupportedStorage) {}
 
@@ -26,6 +31,7 @@ export class SessionStorage implements SupportedStorage {
       this.memory.set(key, value);
       return;
     }
+    if (!this.accepts(value)) return;
     await this.device.setItem(key, value);
     this.discarded.delete(key);
   }
@@ -38,7 +44,12 @@ export class SessionStorage implements SupportedStorage {
   }
 
   /** Moves the entry off the device; `finishForgetting` retries a failure. */
-  async forget(key: string): Promise<void> {
+  forget(key: string): Promise<void> {
+    this.forgetting ??= this.moveToMemory(key);
+    return this.forgetting;
+  }
+
+  private async moveToMemory(key: string): Promise<void> {
     const memory = new Map<string, string>();
     this.memory = memory;
     const value = this.discarded.has(key)
@@ -56,6 +67,7 @@ export class SessionStorage implements SupportedStorage {
   async finishForgetting(key: string): Promise<void> {
     const removed = this.discard(key);
     this.memory = null;
+    this.forgetting = null;
     await removed;
   }
 

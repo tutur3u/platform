@@ -34,6 +34,8 @@ compile() {
   refuse_credentials
   [ ! -e "$out" ] || fail "$out exists; use a new build number"
   mkdir -p "$out"
+  # app.config.ts leaves every server out of the sample app.
+  export EASY_SAMPLE="${EASY_OFFLINE_DEMO:-false}"
   export APP_VARIANT="$flavor" EASY_BUILD_NUMBER="$number" CI=1
   bun x --no-install expo prebuild --clean --platform ios --no-install
   (cd ios && pod install)
