@@ -4702,7 +4702,7 @@
   },
   {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/topic-announcements/contacts/[contactId]/route.ts",
-    "digest": "dd74feaebe3f6575675a87295d11690c7f7dc80bab65e04cee6005a5c16b4142"
+    "digest": "f4f3977f33b1545e961fd103ee8c048b28e8d24b5baf90785ddfd5ab231e20e9"
   },
   {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/topic-announcements/contacts/[contactId]/verify/route.ts",
@@ -4722,7 +4722,7 @@
   },
   {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/topic-announcements/templates/[templateId]/route.ts",
-    "digest": "a44e7427ac573077136b7be2bd7fb369f7b02185434a4386a18b6a476f2e1492"
+    "digest": "135c485344c0c7748d8ccc25d39b71acc931389010e23b6ee902ce6235e472e6"
   },
   {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/topic-announcements/templates/route.ts",
