@@ -3,7 +3,8 @@
 # End a command and everything it started after a number of seconds (exit 142).
 # The job's own limit would also end the steps that keep the log.
 # Output passes through a pipe of its own, so a process left behind by a
-# finished command cannot keep the reader of this script waiting.
+# finished command cannot keep the reader of this script waiting. Only whole
+# lines are passed on, so a machine line never splits one of the command.
 limited() {
   perl -e '
     use IO::Select;
@@ -24,45 +25,60 @@ limited() {
     }
     close $out;
 
-    # A second process measures the machine, so a slow answer never delays the limit.
+    # A second process measures the machine, so a slow answer never delays the
+    # limit. Its own pipe closes with this process, which ends it as well.
+    pipe my $facts, my $measured or exit 71;
     my $monitor = fork;
     if (defined $monitor && !$monitor) {
       close $in;
+      close $facts;
+      open STDOUT, ">", "/dev/null";
+      open STDERR, ">", "/dev/null";
       while (sleep 30) {
-        my ($load) = `sysctl -n vm.loadavg 2>/dev/null` =~ /([0-9]+[.,][0-9]+)/;
-        my ($free) = `memory_pressure -Q 2>/dev/null` =~ /([0-9]+)%/;
-        my ($busy, $name) = `ps -Aceo pcpu=,comm= -r 2>/dev/null` =~ /^ *([0-9]+)[0-9.,]* +([A-Za-z0-9._-]{1,40})/;
+        my ($load) = `sysctl -n vm.loadavg` =~ /([0-9]+[.,][0-9]+)/;
+        my ($free) = `memory_pressure -Q` =~ /([0-9]+)%/;
+        my ($busy, $name) = `ps -Aceo pcpu=,comm= -r` =~ /^ *([0-9]+)[0-9.,]* +([A-Za-z0-9._-]{1,40})/;
         next unless defined $load && defined $free;
         ($busy, $name) = (0, "other") unless defined $name;
-        print "EASY launch machine: load $load, memory free $free%, busiest $name $busy%\n";
+        syswrite $measured, "EASY launch machine: load $load, memory free $free%, busiest $name $busy%\n";
       }
       exit 0;
     }
+    close $measured;
 
-    my $reader = IO::Select->new($in);
-    my ($open, $status, $late) = (1);
+    my $reader = IO::Select->new($in, $facts);
+    my ($open, $line, $status, $late) = (1, "");
     my $end = time + $seconds;
     while (1) {
-      if ($open && $reader->can_read(0.2)) {
-        my $size = sysread $in, my $text, 65536;
-        if ($size) { print $text } else { $open = 0 }
+      select undef, undef, undef, 0.2 unless $reader->count;
+      for my $ready ($reader->can_read(0.2)) {
+        my $size = sysread $ready, my $text, 65536;
+        if (!$size) {
+          $reader->remove($ready);
+          $open = 0 if $ready == $in;
+        } elsif ($ready == $facts) {
+          print $text;
+        } else {
+          $line .= $text;
+          print $1 if $line =~ s/\A(.*\n)//s;
+        }
       }
-      select undef, undef, undef, 0.2 unless $open;
       if (!defined $status && waitpid($child, WNOHANG) == $child) {
         $status = $?;
         $end = time + 3 unless $late;
       }
       last if defined $status && !$open;
       next if time < $end;
-      if (defined $status && !$late) {
-        print "EASY launch output left open\n";
-        last;
-      }
+      last if defined $status && !$late;
       last if $late && $late == 2;
       $late++;
       kill $late == 1 ? "TERM" : "KILL", -$child;
       $end = time + 5;
     }
+    print "$line\n" if length $line;
+    print "EASY launch output left open\n" if $open && !$late;
+    # The command may have ended while another process of its group ignores TERM.
+    kill "KILL", -$child if $late;
     if ($monitor) { kill "KILL", $monitor; waitpid $monitor, 0 }
     exit 142 if $late;
     exit($status & 127 ? 128 + ($status & 127) : $status >> 8);

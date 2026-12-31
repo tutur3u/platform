@@ -81,6 +81,11 @@ begin=$SECONDS; result=0
 limited 1 bash -c 'sleep 60 & sleep 60' | cat || result=$?
 [[ $result == 142 && $((SECONDS - begin)) -lt 30 ]]
 result=0
+limited 1 bash -c '(trap "" TERM; while :; do sleep 1; done) > /dev/null 2>&1 & echo $!; sleep 60' > output || result=$?
+[[ $result == 142 ]]
+sleep 1
+! kill -0 "$(cat output)" 2> /dev/null || fail "a process outlived the limit"
+result=0
 limited 20 bash -c 'echo first; echo second >&2; exit 4' > output || result=$?
 [[ $result == 4 && "$(paste -sd ' ' output)" == 'first second' ]]
 for start in '' 'set -m; '; do
@@ -89,4 +94,19 @@ for start in '' 'set -m; '; do
   [[ $result == 5 && $((SECONDS - begin)) -lt 20 ]]
   [[ "$(paste -sd ' ' output)" == 'done EASY launch output left open' ]]
 done
+# A measurement between the two halves of a line stays outside that line.
+sleep() { command sleep "$@"; }
+mkdir bin
+printf '#!/bin/sh\necho "{ 9.12 1 1 }"\n' > bin/sysctl
+printf '#!/bin/sh\necho "free percentage: 7%%"\n' > bin/memory_pressure
+printf '#!/bin/sh\necho " 90.0 ReportCrash"\n' > bin/ps
+chmod +x bin/*
+sed 's/while (sleep 30)/while (sleep 1)/' "$app/distribution/launch-simulator.sh" > fast.sh
+grep -q 'while (sleep 1)' fast.sh
+source ./fast.sh
+PATH="$scratch/bin:$PATH" limited 20 bash -c 'printf "Test Case"; sleep 3; echo " passed"; printf end' > output
+grep -qx 'Test Case passed' output
+grep -qx 'end' output
+grep -qx 'EASY launch machine: load 9.12, memory free 7%, busiest ReportCrash 90%' output
+[[ $(grep -c machine output) == $(grep -c '^EASY launch machine: ' output) ]]
 echo "passed limit"
