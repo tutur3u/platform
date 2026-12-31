@@ -387,3 +387,79 @@ test('a running or successful repeat blocks a second signing', async () => {
     await assert.rejects(ask('admit', { repeats: [repeat] }));
   await ask('admit', { repeats: [failed] });
 });
+
+/** The runs that made 1.1.0: five red signings, then one green repeat. */
+const signings110 = [1, 2, 3, 4, 5].map((number) => ({
+  ...failed,
+  id: number,
+  run_number: number,
+  display_title: `stable-one-off 1.1.0 10100 stable-110-run-${number} ${source}`,
+}));
+const repeats110 = [1, 2, 3, 4].map((number) => ({
+  ...failed,
+  id: 10 + number,
+  run_number: number,
+  conclusion: number === 4 ? 'success' : 'failure',
+  display_title: `stable-recheck 1.1.0 10100 stable-110-repeat-${number} ${tools} ${sum('')} 5`,
+}));
+
+test('a green run of an older version does not block this one', async () => {
+  const own = { ...run, run_number: 6 };
+  const history = {
+    own,
+    runs: [own, ...signings110],
+    repeats: repeats110,
+  };
+  for (const mode of ['admit', 'approve', 'finish']) await ask(mode, history);
+  const [first, ...others] = signings110;
+  const green = { ...first, conclusion: 'success' };
+  await ask('admit', { ...history, runs: [own, green, ...others] });
+  // The rules on open runs and on used claims hold for every version.
+  for (const [change, words] of [
+    [{ status: 'queued', conclusion: null }, /not finished/u],
+    [
+      { display_title: `stable-one-off 1.1.0 10100 stable-110-a ${source}` },
+      /had this claim/u,
+    ],
+  ])
+    await assert.rejects(
+      ask('admit', {
+        ...history,
+        runs: [own, { ...first, ...change }, ...others],
+      }),
+      words
+    );
+  await assert.rejects(
+    ask('admit', { ...history, runs: [own, ...others] }),
+    /is missing/u
+  );
+});
+
+test('a green run of this version or without a clear title blocks it', async () => {
+  const own = { ...run, run_number: 6 };
+  const titles = [
+    `stable-one-off 1.1.1 10101 stable-111-b ${source}`,
+    `stable-recheck 1.1.1 10101 stable-111-b ${tools} ${sum('')} 5`,
+    'stable-one-off 1.1.0',
+    'stable-one-off 1.1.0.1 10100 claim',
+    'Desktop Stable 1.1.0 10100 claim',
+    '',
+    null,
+    undefined,
+  ];
+  for (const display_title of titles) {
+    const green = { conclusion: 'success', display_title };
+    const [first, ...others] = signings110;
+    await assert.rejects(
+      ask('admit', { own, runs: [own, { ...first, ...green }, ...others] }),
+      /made already/u,
+      String(display_title)
+    );
+    const repeats = [...repeats110, { ...repeats110[0], ...green }];
+    await assert.rejects(
+      ask('admit', { own, runs: [own, ...signings110], repeats }),
+      /made already/u,
+      String(display_title)
+    );
+  }
+});

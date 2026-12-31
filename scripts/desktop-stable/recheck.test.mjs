@@ -424,6 +424,19 @@ test('the last failure needs a named cause and every earlier run is recorded', a
   await assert.rejects(good.gate());
 });
 
+test('a green repeat of an older version does not block this one', async () => {
+  const f = fixture();
+  prior(f);
+  const [older] = f.runs;
+  const title = (version) =>
+    `stable-recheck ${version} claim-prior ${tools} ${digest('')} 9`;
+  older.conclusion = 'success';
+  older.display_title = title('1.1.0 10100');
+  for (const mode of ['admit', 'approve', 'finish']) await f.gate(mode);
+  older.display_title = title('1.1.1 10101');
+  await assert.rejects(f.gate('admit'), /made already/u);
+});
+
 test('publishing reconstructs one signed app and one complete trial run', async () => {
   const f = fixture();
   f.env.CLEAN_FINDINGS = JSON.stringify(
