@@ -15199,6 +15199,7 @@
       "title": "Edit Board"
     },
     "empty": {
+      "ask_for_access": "Ask a workspace admin for the \"Manage Projects\" permission to create a board.",
       "description": "Create your first board to start organizing tasks.",
       "title": "No boards found"
     },

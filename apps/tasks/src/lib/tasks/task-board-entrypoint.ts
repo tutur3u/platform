@@ -14,12 +14,14 @@ import {
 } from '@tuturuuu/internal-api/client';
 import { SHARED_APP_ORIGIN } from '@tuturuuu/utils/app-mounts';
 import { getTranslations } from 'next-intl/server';
+import { TASK_BOARD_LISTING_REFUSED } from './board-listing-refusal';
 import {
   readWithinBoardBudget,
   withBoardReadBudget,
 } from './board-read-budget';
 import { isLoadedAhead } from './loaded-ahead';
 import {
+  findViewerEntryBoard,
   provisionAuthorizedEntryBoard,
   renameAuthorizedBoardDefaultLists,
 } from './provision-entry-board.server';
@@ -49,16 +51,17 @@ function getTaskTranslations(locale?: string) {
   return locale ? getTranslations({ locale }) : getTranslations();
 }
 
-async function resolveExistingBoardId({
-  workspaceId,
-  api,
-  signal,
-}: BoardEntryScope) {
-  const preferredBoardId = readWithinBoardBudget(signal, () =>
+function readPreferredBoardId({ workspaceId, api, signal }: BoardEntryScope) {
+  return readWithinBoardBudget(signal, () =>
     getUserWorkspaceConfig(workspaceId, TASK_DEFAULT_BOARD_ID_CONFIG_ID, api)
   )
     .then((config) => config?.value ?? null)
     .catch(() => null);
+}
+
+async function resolveExistingBoardId(scope: BoardEntryScope) {
+  const { workspaceId, api, signal } = scope;
+  const preferredBoardId = readPreferredBoardId(scope);
 
   // The listing also repairs a missing personal default board.
   const { boards } = await readWithinBoardBudget(signal, () =>
@@ -191,8 +194,34 @@ async function recoverArchivedNameConflict(
   return createEntryBoard(scope, `${name} (${suffix})`);
 }
 
+/**
+ * Members who may look at boards but not manage them are refused the board
+ * listing. They start on a board they can view and never get one created.
+ */
+async function resolveRefusedListing(scope: BoardEntryScope, refusal: unknown) {
+  const { workspaceId, signal, requestHeaders } = scope;
+  if (
+    !requestHeaders ||
+    !(refusal instanceof InternalApiError) ||
+    refusal.code !== TASK_BOARD_LISTING_REFUSED
+  )
+    throw refusal;
+  const preferredBoardId = await readPreferredBoardId(scope);
+  const entry = await readWithinBoardBudget(signal, () =>
+    findViewerEntryBoard(workspaceId, preferredBoardId, requestHeaders)
+  );
+  // The permission changed meanwhile or could not be read.
+  if (!entry) throw refusal;
+  return entry.boardId;
+}
+
 async function resolveTaskBoardEntrypointOnce(scope: BoardEntryScope) {
-  const existingBoardId = await resolveExistingBoardId(scope);
+  let existingBoardId: string | null;
+  try {
+    existingBoardId = await resolveExistingBoardId(scope);
+  } catch (error) {
+    return resolveRefusedListing(scope, error);
+  }
   if (existingBoardId) return existingBoardId;
   // Colleagues would see a board that nobody asked for. The empty page asks
   // again once the person sees it.

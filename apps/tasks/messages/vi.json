@@ -15199,6 +15199,7 @@
       "title": "Chỉnh sửa Bảng"
     },
     "empty": {
+      "ask_for_access": "Hãy nhờ quản trị viên không gian làm việc cấp quyền \"Quản lý dự án\" để tạo bảng.",
       "description": "Tạo bảng đầu tiên để bắt đầu sắp xếp công việc.",
       "title": "Không tìm thấy bảng"
     },

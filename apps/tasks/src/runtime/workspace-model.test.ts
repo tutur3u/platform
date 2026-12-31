@@ -265,6 +265,30 @@ describe('workspaceModel', () => {
     });
   });
 
+  it('says when the person on an empty page may not create a board', async () => {
+    mocks.getPermissions.mockResolvedValue({
+      wsId: workspace.id,
+      containsPermission: () => false,
+    });
+    const scope = await workspaceModel(workspace.id);
+    if (scope.kind !== 'workspace')
+      throw new Error('Expected workspace access');
+    mocks.headers.mockResolvedValue(new Headers());
+    mocks.resolveTaskBoardEntrypoint.mockResolvedValueOnce(null);
+
+    await expect(
+      entrypointRedirect(scope, {
+        locale: 'en',
+        localePrefixed: false,
+        search: '',
+      })
+    ).resolves.toEqual({
+      kind: 'board-empty',
+      wsId: 'ws-1',
+      mayCreate: false,
+    });
+  });
+
   it('falls back to the resolved workspace id for permissions', async () => {
     mocks.getPermissions
       .mockResolvedValueOnce({
