@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(56);
+select plan(59);
 
 insert into auth.users (id) values
   ('c1100000-0000-4000-8000-000000000001'),
@@ -242,6 +242,15 @@ select is(
   'inactive', 'a revoked session cannot refresh'
 );
 select is(
+  private.cli_session_list('c1100000-0000-4000-8000-000000000001',
+    (select id from t_ids where name = 'remote2')) ->> 'status',
+  'actor_inactive', 'a revoked session is not active'
+);
+select is(
+  private.cli_session_list('c1100000-0000-4000-8000-000000000001', gen_random_uuid()) ->> 'status',
+  'actor_inactive', 'an unknown session is not active'
+);
+select is(
   private.cli_session_refresh('c1100000-0000-4000-8000-000000000001',
     (select id from t_ids where name = 'minter'), 7776000) ->> 'status',
   'active', 'revoking a minted session leaves the minter active'
@@ -267,6 +276,15 @@ select is(
    where user_id = 'c1100000-0000-4000-8000-000000000001' and event = 'remote_token_exchange'),
   array['exchanged', 'replayed', 'expired', 'exchanged'],
   'every exchange outcome is audited'
+);
+
+update private.cli_sessions
+set created_at = now() - interval '10 minutes', expires_at = now() - interval '9 minutes'
+where id = (select id from t_ids where name = 'minter');
+select is(
+  private.cli_session_list('c1100000-0000-4000-8000-000000000001',
+    (select id from t_ids where name = 'minter')) ->> 'status',
+  'actor_inactive', 'an expired session is not active'
 );
 
 select * from finish();
