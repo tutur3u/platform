@@ -227,7 +227,10 @@ const prior = {
   conclusion: 'failure',
 };
 const record = told('27010601', '2027-01-06');
-const checkRuns = (rows, { changes = {}, earlier = [], count, first } = {}) =>
+const checkRuns = (
+  rows,
+  { changes = {}, earlier = [], count, first, keptBack } = {}
+) =>
   assertRuns(
     request,
     env,
@@ -244,7 +247,8 @@ const checkRuns = (rows, { changes = {}, earlier = [], count, first } = {}) =>
         };
       return { workflow_runs: rows, total_count: count ?? rows.length };
     },
-    earlier
+    earlier,
+    keptBack
   );
 
 test('only this first dispatch, with a higher number than every one used', () => {
@@ -286,6 +290,34 @@ test('a finished build needs its history, with the words of its approval', () =>
   assert.throws(() => checkRuns(rows), /missing in history/u);
   const other = { ...record, changes: told('27010602', '2027-01-06').changes };
   assert.throws(() => checkRuns(rows, { earlier: [other] }), /other words/u);
+});
+
+test('a signed build that nobody got needs no history, and its number stays used', () => {
+  const rows = [{ ...prior, conclusion: 'success' }, own];
+  const keptBack = new Map([['27010601', prior.id]]);
+  checkRuns(rows, { keptBack });
+  // Another run with that number, or another number, still needs its history.
+  for (const other of [
+    new Map([['27010601', 13]]),
+    new Map([['27010602', prior.id]]),
+  ])
+    assert.throws(
+      () => checkRuns(rows, { keptBack: other }),
+      /missing in history/u
+    );
+  assert.throws(
+    () => checkRuns(rows, { keptBack, earlier: [record] }),
+    /Nobody got this build/u
+  );
+  const used = titleOf({ source, build });
+  assert.throws(
+    () =>
+      checkRuns(
+        [{ ...rows[0], created_at: own.created_at, display_title: used }, own],
+        { keptBack: new Map([[build, prior.id]]) }
+      ),
+    /already used/u
+  );
 });
 
 test('starting a finished run again does not hide that its build is missing', () => {

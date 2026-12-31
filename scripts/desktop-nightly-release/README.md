@@ -93,6 +93,10 @@ failed run is then free again: don't delete a run before its `history` file is o
 main, and don't use a number twice. Starting a finished run again signs nothing,
 and its build still has to be in `history/`.
 
+A signed build that is never published goes into `KEPT_BACK` in `approval.mjs`
+with the id of its run, and never into `history/`. Its number stays used, and the
+next build tells its news.
+
 A start by another person, or with a number of another day, is refused and uses
 no number. A wrong number of today by the right person does count: with 27010799
 the next one is tomorrow's.
@@ -102,6 +106,11 @@ the next one is tomorrow's.
 `policy.json` pins the engine itself and the encrypted file that holds it. That
 file is one line of JSON with `commit`, `target`, `size` and `sha256`, then the
 program, encrypted with `age` for `scripts/desktop-canary/signing.agepub`.
+
+The engine comes in when the app is signed, so `build.sh` writes its licences and
+source links into the app before. It takes them from `scripts/desktop-stable`,
+where they were written for exactly one engine. The signing job refuses an app
+without them, and any other engine: a new one needs its own texts first.
 
 The secret `NIGHTLY_ENGINE_URL` of the environment `desktop-beta` is the HTTPS
 address of exactly that file. A repository administrator sets it on the release
