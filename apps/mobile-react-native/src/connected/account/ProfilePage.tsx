@@ -53,7 +53,7 @@ export function ProfilePage({
   const [problem, setProblem] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
 
-  const changes: Partial<ProfileNames> = {};
+  const changes: Partial<Record<keyof ProfileNames, string>> = {};
   for (const name of names) {
     const text = typed[name]?.trim();
     if (value && text !== undefined && text !== value[name]) {
