@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compileAssets } from '../src/server/assets';
@@ -109,9 +109,10 @@ export async function openBrowser() {
     process.off('exit', end);
   };
   try {
-    const port = Bun.file(join(folder, 'DevToolsActivePort'));
+    // Not `Bun.file`: in Bun 1.4, one that was missing at first stays empty for good.
+    const port = join(folder, 'DevToolsActivePort');
     const [number, path] = await until(async () => {
-      const lines = (await port.exists()) ? (await port.text()).split('\n') : [];
+      const lines = existsSync(port) ? readFileSync(port, 'utf8').split('\n') : [];
       return lines[1] ? lines : null;
     }, 'Google Chrome did not start');
     const wire = new WebSocket(`ws://127.0.0.1:${number}${path}`);
