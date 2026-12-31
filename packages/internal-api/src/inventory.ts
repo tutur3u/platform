@@ -3515,7 +3515,7 @@ export function syncInventoryPolarProducts(
 ) {
   return getInternalApiClient(options).json<{
     ok: boolean;
-    synced: { bundles: number; listings: number };
+    synced: { bundles: number; listings: number; otherCurrency?: boolean };
   }>(workspaceInventoryPath(wsId, '/polar-product-sync'), {
     headers: jsonHeaders(options?.defaultHeaders),
     method: 'POST',

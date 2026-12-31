@@ -1957,6 +1957,7 @@
         "builderSection": "Khu vực {index}",
         "bulkListingImport": {
           "confirm": "Tạo danh sách nháp",
+          "currencyError": "Giá trong kho tính theo tiền tệ của workspace, còn cửa hàng này bán bằng loại tiền khác. Hãy tạo từng listing với giá theo tiền tệ của cửa hàng.",
           "description": "Chuẩn bị mọi sản phẩm đủ điều kiện cho cửa hàng trong một lần an toàn.",
           "error": "Không thể nhập danh sách cửa hàng",
           "importing": "Đang tạo bản nháp…",
@@ -1968,6 +1969,7 @@
         },
         "bundle": "Combo",
         "bundleComponentsManageDescription": "Gắn sản phẩm có tồn kho và số lượng vào combo đang chọn.",
+        "bundleCurrencyError": "Combo này lấy giá từ kho theo tiền tệ của workspace, còn cửa hàng bán bằng loại tiền khác. Hãy đặt giá cố định cho combo và chỉ cho khách chọn từ các listing của cửa hàng.",
         "bundleImage": "Ảnh combo",
         "bundleImageDescription": "Tải ảnh combo sẵn sàng cho chiến dịch trực tiếp lên Drive của workspace.",
         "bundleName": "Tên combo",
@@ -2654,6 +2656,7 @@
           "loadError": "Không thể tải chi tiết đồng bộ.",
           "never": "Chưa bao giờ",
           "noExternalId": "Đang chờ sản phẩm Polar",
+          "otherCurrency": "Sản phẩm mới chưa được tạo listing vì cửa hàng bán bằng loại tiền khác với workspace. Hãy tự tạo listing với giá theo tiền tệ của cửa hàng.",
           "resync": "Đồng bộ lại",
           "resyncDone": "Đã đồng bộ lại {count} sản phẩm",
           "resyncing": "Đang đồng bộ…",

@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from '@tuturuuu/icons';
+import { InternalApiError } from '@tuturuuu/internal-api';
 import {
   createInventoryCheckoutSession,
   getInventoryPublicOrder,
@@ -270,6 +271,13 @@ export function StorefrontClient({
     },
     onError: (error) => {
       setIsRedirecting(false);
+      if (
+        error instanceof InternalApiError &&
+        error.code === 'checkout_item_unavailable'
+      ) {
+        toast.error(t('checkoutItemUnavailable'));
+        return;
+      }
       toast.error(
         error instanceof Error && error.message
           ? error.message

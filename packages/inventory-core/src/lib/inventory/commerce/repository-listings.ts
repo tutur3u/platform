@@ -8,6 +8,8 @@ import type {
   InventoryStorefrontListingVariantPayload,
   InventoryStorefrontStatus,
 } from '@tuturuuu/internal-api/inventory';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { assertBundleListingCurrency } from './bundle-currency';
 import {
   scheduleInventoryPolarProductArchive,
   scheduleListingPolarSync,
@@ -115,7 +117,7 @@ async function getListingTargetPayload(
   const { data, error } = await inventory
     .from('inventory_storefront_listings')
     .select(
-      'listing_type, product_id, unit_id, warehouse_id, bundle_id, title, price'
+      'listing_type, product_id, unit_id, warehouse_id, bundle_id, title, price, status'
     )
     .eq('id', listingId)
     .eq('storefront_id', storefrontId)
@@ -133,6 +135,7 @@ async function getListingTargetPayload(
     listingType,
     price: payload.price ?? Number(data.price),
     productId: payload.productId ?? data.product_id,
+    status: payload.status ?? (data.status as InventoryListingStatus),
     title: payload.title ?? data.title,
     unitId: payload.unitId ?? data.unit_id,
     warehouseId: payload.warehouseId ?? data.warehouse_id,
@@ -513,6 +516,14 @@ export async function createStorefrontListing(
 ) {
   await assertStorefrontTarget(wsId, storefrontId);
   await assertListingTarget(wsId, payload);
+  if (payload.listingType === 'bundle' && payload.bundleId) {
+    await assertBundleListingCurrency(
+      wsId,
+      storefrontId,
+      payload.bundleId,
+      await createAdminClient()
+    );
+  }
 
   const { inventory } = await createPrivateInventoryClient();
   const listingType = payload.listingType ?? 'product';
@@ -586,6 +597,19 @@ export async function updateStorefrontListing(
   if (!targetPayload) return null;
 
   await assertListingTarget(wsId, targetPayload);
+  // Pausing or archiving must always work; only a published listing is sold.
+  if (
+    targetPayload.listingType === 'bundle' &&
+    targetPayload.bundleId &&
+    targetPayload.status === 'published'
+  ) {
+    await assertBundleListingCurrency(
+      wsId,
+      storefrontId,
+      targetPayload.bundleId,
+      await createAdminClient()
+    );
+  }
 
   const listingType = targetPayload.listingType ?? 'product';
   const update: Record<string, unknown> = {

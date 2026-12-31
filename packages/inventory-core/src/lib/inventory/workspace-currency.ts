@@ -2,6 +2,28 @@ import 'server-only';
 
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 
+type AdminClient = Awaited<ReturnType<typeof createAdminClient>>;
+
+/**
+ * The workspace's currency, USD when none is set. Unlike
+ * `getWorkspaceDefaultCurrency` it throws when the setting can't be read, so
+ * price checks never mistake a failed read for USD.
+ */
+export async function readWorkspaceDefaultCurrency(
+  wsId: string,
+  sbAdmin: AdminClient
+): Promise<string> {
+  const { data, error } = await sbAdmin
+    .from('workspace_configs')
+    .select('value')
+    .eq('ws_id', wsId)
+    .eq('id', 'DEFAULT_CURRENCY')
+    .maybeSingle();
+  if (error) throw error;
+
+  return data?.value?.trim().toUpperCase() || 'USD';
+}
+
 /**
  * Resolve a workspace's default currency from the shared `DEFAULT_CURRENCY`
  * workspace config. Used as the server-side fallback when inventory storefronts

@@ -1957,6 +1957,7 @@
         "builderSection": "Section {index}",
         "bulkListingImport": {
           "confirm": "Create draft listings",
+          "currencyError": "Stock prices are in the workspace's currency, but this storefront sells in another one. Create the listings one by one with a price in the storefront's currency.",
           "description": "Prepare every eligible catalog product for this storefront in one safe pass.",
           "error": "Could not import storefront listings",
           "importing": "Creating drafts…",
@@ -1968,6 +1969,7 @@
         },
         "bundle": "Bundle",
         "bundleComponentsManageDescription": "Attach stock-backed products and quantities to the selected bundle.",
+        "bundleCurrencyError": "This bundle takes prices from your stock, which are in the workspace's currency, but the storefront sells in another one. Give the bundle a fixed price, and offer choices only from the storefront's listings.",
         "bundleImage": "Bundle image",
         "bundleImageDescription": "Upload a campaign-ready bundle image directly to the workspace Drive.",
         "bundleName": "Bundle name",
@@ -2654,6 +2656,7 @@
           "loadError": "Sync details could not be loaded.",
           "never": "Never",
           "noExternalId": "Waiting for a Polar product",
+          "otherCurrency": "New products weren't listed, because your storefront sells in another currency than the workspace. Create their listings by hand with a price in the storefront's currency.",
           "resync": "Re-sync now",
           "resyncDone": "Re-synced {count} products",
           "resyncing": "Re-syncing…",
