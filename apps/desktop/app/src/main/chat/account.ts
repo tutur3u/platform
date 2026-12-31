@@ -1,6 +1,5 @@
 import { RESTORE_LOCAL_DRAFTS } from '../draft-restoration.ts';
-import { session } from 'electron';
-import { SESSION_PARTITION, START_URL } from '../config.ts';
+import { account } from '../active-account.ts';
 import { isLocked } from '../lock/state.ts';
 import { watchSignIn } from '../sign-in-watch.ts';
 import { type KeptHost, KeptText, type Whose } from './kept-text.ts';
@@ -37,12 +36,11 @@ function chatAccount(
   onExpiry?: (until: number) => void,
   bindRetry?: (retry: () => void) => void
 ) {
-  const { cookies } = session.fromPartition(SESSION_PARTITION);
   let person: string | null | undefined;
   let settled: string | null | undefined;
   const signIn = watchSignIn({
     onExpiry,
-    read: () => cookies.get({ url: START_URL }),
+    read: () => account.read(),
     onChanging() {
       person = undefined;
       changing();
@@ -56,7 +54,7 @@ function chatAccount(
     },
   });
   bindRetry?.(() => signIn.retry());
-  cookies.on('changed', (_event, cookie) => signIn.changed(cookie));
+  account.follow(signIn);
   return () => person;
 }
 

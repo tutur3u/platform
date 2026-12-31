@@ -5,8 +5,56 @@
   },
   "mac": [
     {
-      "version": "1.1.0",
+      "version": "1.1.1",
       "publishedAt": null,
+      "text": {
+        "en": {
+          "intro": "If you have 1.1.0, this version comes as an update inside the app.",
+          "notes": [
+            "An app that you open by switching between Stable and Nightly can update itself now. If macOS runs it from a temporary copy, it offers to move to Applications.",
+            "After your sign-in ends, Home no longer shows what your account had there."
+          ],
+          "beforeInstall": [
+            "If 1.1.0 can’t update itself, quit it, download 1.1.1 and replace the app in your Applications folder.",
+            "If you have 1.0, update by hand this once: quit Tuturuuu, download 1.1.1 and replace the app in your Applications folder. What you saved in 1.0 stays on your Mac. After that, Tuturuuu can update itself.",
+            "You can’t yet create, rename or delete projects, edit records or memories, import or export a library, add files as sources, or create or restore a library backup here.",
+            "You can’t export research as a TAR file in 1.1.1. Your research stays on this Mac, and export returns in a later version.",
+            "In 1.1.1 you can read your existing memories, but you can’t add, change or delete them yet. If you need that, stay on the version you have.",
+            "You also can’t add, change or remove AI keys in 1.1.1. Keys you saved in 1.0 stay on your Mac. To stop using an old key, cancel it at the service.",
+            "If you use a model in LM Studio, turn LM Link off first. Without a saved key or a model on your Mac, Chat can’t answer yet.",
+            "Downloads you start, sample packs, model prices and exchange rates still use the internet.",
+            "If you use VoiceOver, it may still find a “Start on this Mac” button from the welcome page behind the app. The button does nothing.",
+            "After you install 1.1.1, later updates install the next time you quit, unless you change this in Settings. If you choose “When idle”, or turn “Update automatically” off and on again, the app can restart by itself while you aren’t using it. To stop that, set “Install updates” to “On next quit”.",
+            "If 1.1.1 doesn’t work for you, you can go back to 1.0.0. If your planner requires a newer version, first choose File → Go back to a copy → Newest copy for 1.0. This copy excludes later changes. Then reinstall 1.0.0."
+          ],
+          "runsOn": "Macs with Apple silicon, macOS 13 or later."
+        },
+        "vi": {
+          "intro": "Nếu đang dùng bản 1.1.0, bạn nhận phiên bản này dưới dạng bản cập nhật ngay trong ứng dụng.",
+          "notes": [
+            "Ứng dụng mở ra khi chuyển giữa Stable và Nightly giờ tự cập nhật được. Nếu macOS chạy ứng dụng từ một bản sao tạm, ứng dụng sẽ đề nghị chuyển vào thư mục Ứng dụng.",
+            "Khi phiên đăng nhập của bạn kết thúc, Trang chủ không còn hiện những gì tài khoản của bạn có ở đó."
+          ],
+          "beforeInstall": [
+            "Nếu bản 1.1.0 không tự cập nhật được, hãy thoát ứng dụng, tải bản 1.1.1 rồi thay ứng dụng trong thư mục Ứng dụng.",
+            "Nếu đang dùng bản 1.0, bạn cần tự cập nhật một lần này: thoát Tuturuuu, tải bản 1.1.1 rồi thay ứng dụng trong thư mục Ứng dụng. Những gì bạn đã lưu trong bản 1.0 vẫn nằm trên máy Mac của bạn. Sau đó, Tuturuuu có thể tự cập nhật.",
+            "Bạn chưa thể tạo, đổi tên hoặc xóa dự án, sửa bản ghi hoặc ghi nhớ, nhập hoặc xuất thư viện, thêm tệp làm nguồn, tạo bản sao lưu hoặc khôi phục thư viện từ bản sao lưu.",
+            "Bạn không thể xuất dữ liệu nghiên cứu thành tệp TAR trong bản 1.1.1. Dữ liệu nghiên cứu vẫn nằm trên máy Mac này và tính năng xuất sẽ trở lại trong một phiên bản sau.",
+            "Trong bản 1.1.1, bạn có thể đọc các ghi nhớ đã có nhưng chưa thể thêm, sửa hay xóa chúng. Nếu cần những việc đó, hãy tiếp tục dùng phiên bản bạn đang có.",
+            "Bạn cũng chưa thể thêm, thay đổi hay gỡ khóa AI trong bản 1.1.1. Các khóa bạn đã lưu trong bản 1.0 vẫn nằm trên máy Mac của bạn. Để ngừng dùng một khóa cũ, hãy hủy khóa đó tại dịch vụ đã cấp.",
+            "Nếu bạn dùng mô hình trong LM Studio, trước hết hãy tắt LM Link. Nếu chưa có khóa đã lưu hoặc mô hình trên máy Mac, Trò chuyện chưa thể trả lời.",
+            "Các mục bạn tải xuống, gói mẫu, giá mô hình và tỷ giá vẫn dùng internet.",
+            "Nếu bạn dùng VoiceOver, công cụ này có thể vẫn tìm thấy nút “Bắt đầu trên máy này” của trang chào mừng nằm phía sau ứng dụng. Nút này không có tác dụng.",
+            "Sau khi bạn cài bản 1.1.1, các bản cập nhật sau đó sẽ được cài vào lần tiếp theo bạn thoát ứng dụng, trừ khi bạn thay đổi trong Cài đặt. Nếu bạn chọn “Khi không dùng Tuturuuu”, hoặc tắt rồi bật lại “Tự động cập nhật”, ứng dụng có thể tự khởi động lại khi bạn không dùng. Để tránh việc này, hãy đặt “Cài đặt bản cập nhật” thành “Khi thoát ứng dụng”.",
+            "Nếu bản 1.1.1 không phù hợp, bạn có thể quay lại bản 1.0.0. Nếu dữ liệu lập kế hoạch cần phiên bản mới hơn, trước tiên hãy chọn Tệp → Quay về bản sao trước → Bản mới nhất mở được bằng 1.0. Bản sao không có các thay đổi về sau. Sau đó, cài lại bản 1.0.0."
+          ],
+          "runsOn": "máy Mac có Apple silicon, macOS 13 trở lên."
+        }
+      }
+    },
+    {
+      "version": "1.1.0",
+      "publishedAt": "2026-12-31T07:05:34Z",
       "text": {
         "en": {
           "intro": "After you install this version by hand, Tuturuuu can update itself.",

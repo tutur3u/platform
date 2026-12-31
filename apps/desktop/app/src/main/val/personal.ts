@@ -1,9 +1,11 @@
 import { dirname, join } from 'node:path';
 import type { BaseWindow } from 'electron';
+import type { NotSaved } from '../../shared/val/actions.ts';
 import type { ValService } from './actions.ts';
 import type { ValEnrollment } from './enroll.ts';
 import { mark } from './approval.ts';
-import { valSlot, type Encryption } from './slot.ts';
+import { keptModels } from './kept-models.ts';
+import { modelsOf, valSlot, type Encryption } from './slot.ts';
 import type { ProtectedVal, TrustedKeySession } from './start.ts';
 import { exchangeVal } from './transport.ts';
 
@@ -20,17 +22,26 @@ export const EXPIRED = Symbol('expired');
 export type ValProfile = string | null | typeof EXPIRED | undefined;
 
 export type PersonalOptions = {
-  /** This app takes no key and sends nothing. The agreement still works. */
-  isKeyless?: true;
   encryption: Encryption;
   prepare(folder: string): Promise<boolean>;
   allowed(): boolean;
   admit(): Promise<boolean>;
-  enter(parent: BaseWindow, signal: AbortSignal): Promise<Buffer | null>;
+  enter(
+    parent: BaseWindow,
+    signal: AbortSignal,
+    /** The window says that it is saving until then. */
+    until: Promise<unknown>
+  ): Promise<Buffer | null>;
   localPath?: string;
   /** The profile has changed by itself: a session ended, or a change took too long. */
   moved?: (profile: ValProfile) => void;
 };
+
+/** The log names the step and nothing of the key. */
+function notSaved(why: NotSaved): NotSaved {
+  console.warn(`[Val] The key was not saved: ${why}`);
+  return why;
+}
 
 export function personalVal(path: string, options: PersonalOptions) {
   const localPath = options.localPath ?? join(dirname(path), 'local.key');
@@ -127,8 +138,7 @@ export function personalVal(path: string, options: PersonalOptions) {
     expires = until;
     person = next;
     wait(now);
-    // To see whose key it is, the file would have to be read.
-    if (!options.isKeyless && !extendsSession && !accountSlot.settle(next))
+    if (!extendsSession && !accountSlot.settle(next))
       console.warn('[Val] Key removal could not be confirmed');
     return next;
   };
@@ -177,7 +187,6 @@ export function personalVal(path: string, options: PersonalOptions) {
       s === active && s.current() && options.encryption.isEncryptionAvailable(),
     async verify(session, signal) {
       const target = targetFor(person);
-      if (options.isKeyless) return false;
       if (!target || active !== session || !session.current() || signal.aborted)
         return false;
       const key = await target.slot.open(target.id);
@@ -187,38 +196,69 @@ export function personalVal(path: string, options: PersonalOptions) {
     },
     async readKeyStatus(s, signal) {
       const target = targetFor(person);
-      if (options.isKeyless) return 'elsewhere';
       return target && s === active && s.current() && !signal.aborted
         ? target.slot.state(target.id)
         : 'unknown';
     },
-    async enrollNative({ parent, current, signal }) {
-      if (options.isKeyless) return 'failed';
-      const owner = person;
-      const target = targetFor(owner);
-      if (!target || !current() || !(await options.admit()) || !current())
-        return 'failed';
-      if (!(await options.prepare(dirname(target.path))) || !current())
-        return 'failed';
-      sheet = new AbortController();
-      const key = await options
-        .enter(parent, AbortSignal.any([signal, sheet.signal]))
-        .finally(() => {
-          sheet = undefined;
-        });
-      if (!key) return 'cancelled';
+    keptModels(session) {
+      const target = targetFor(person);
+      if (!target || session !== active || !session.current()) return null;
+      return keptModels(modelsOf(target.path)).read(target.slot.seal());
+    },
+    keepModels(session, ids) {
+      const target = targetFor(person);
+      if (!target || session !== active || !session.current()) return;
+      keptModels(modelsOf(target.path)).write(target.slot.seal(), ids);
+    },
+    async enrollNative({ parent, current, signal, replace }) {
+      const target = targetFor(person);
+      if (!target || !current()) return notSaved('save-changed');
+      const own = new AbortController();
+      sheet = own;
+      const saving = Promise.withResolvers<void>();
+      let failed: NotSaved | undefined;
+      // Both take a moment, so they run while the person types. A no closes the
+      // window at once, and without both of them nothing is saved.
+      const needs = async (step: Promise<boolean>, why: NotSaved) => {
+        if (await step.catch(() => false)) return true;
+        failed ??= why;
+        own.abort();
+        return false;
+      };
+      const isAdmitted = needs(options.admit(), 'save-engine');
+      const isOutside = needs(
+        options.prepare(dirname(target.path)),
+        'save-backups'
+      );
       try {
-        if (!current() || !(await options.admit()) || !current())
-          return 'cancelled';
-        return (await target.slot.save(target.id, key, current))
-          ? 'saved'
-          : 'failed';
+        const key = await options
+          .enter(parent, AbortSignal.any([signal, own.signal]), saving.promise)
+          .finally(() => {
+            if (sheet === own) sheet = undefined;
+          });
+        if (!key) return failed ? notSaved(failed) : 'cancelled';
+        try {
+          if (!(await isAdmitted) || !(await isOutside))
+            return notSaved(failed ?? 'save-engine');
+          if (!current()) return notSaved('save-changed');
+          // Once more: the app's files may have changed while somebody typed.
+          if (!(await options.admit())) return notSaved('save-engine');
+          if (!current()) return notSaved('save-changed');
+          const before = target.slot.seal();
+          if (await target.slot.save(target.id, key, current, replace))
+            return 'saved';
+          // Written, but not confirmed. Only the next look can tell.
+          if (target.slot.exists() && target.slot.seal() !== before)
+            return 'unknown';
+          return notSaved(current() ? 'save-keychain' : 'save-changed');
+        } finally {
+          key.fill(0);
+        }
       } finally {
-        key.fill(0);
+        saving.resolve();
       }
     },
     async exchange(action, proof, signal, progress) {
-      if (options.isKeyless) return { kind: 'not sent' };
       const owner = person;
       const target = targetFor(owner);
       const valid = () =>

@@ -8,7 +8,6 @@ import {
 
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  AlertTriangle,
   CheckCircle,
   ChevronLeft,
   ChevronRight,
@@ -22,19 +21,9 @@ import type {
   BulkMergeUsersResponse,
   DuplicateCluster,
   DuplicateDetectionResponse,
-  MergeResult,
+  DuplicateUser,
   PhasedMergeResult,
 } from '@tuturuuu/types/primitives';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@tuturuuu/ui/alert-dialog';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import {
@@ -58,8 +47,19 @@ import {
 import { Separator } from '@tuturuuu/ui/separator';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { DuplicateClusterCard } from './duplicate-cluster-card';
+import {
+  clustersAfterMerge,
+  clusterTargetId,
+  mergeAllPairs,
+  removedRecords,
+} from './duplicate-merge';
+import {
+  MergeAllConfirmDialog,
+  MergeConfirmDialog,
+  RemovedRecordsDialog,
+} from './merge-confirm-dialogs';
 import {
   FINAL_PHASE_NAMES,
   TOTAL_FINAL_PHASES,
@@ -71,18 +71,26 @@ import {
 interface Props {
   wsId: string;
   onMergeComplete?: () => void;
+  /** Shows "Merge all". Off by default: people are merged one at a time. */
+  canMergeAll?: boolean;
 }
 
 type DialogState = 'idle' | 'detecting' | 'reviewing' | 'merging';
 type ClusterFilter = 'linked-virtual' | 'all';
 
-export function DuplicateUsersDialog({ wsId, onMergeComplete }: Props) {
+export function DuplicateUsersDialog({
+  wsId,
+  onMergeComplete,
+  canMergeAll = false,
+}: Props) {
   const t = useTranslations('ws-users');
   const blockedText = useMergeBlockedText();
   const queryClient = useQueryClient();
 
   const [isOpen, setIsOpen] = useState(false);
   const [state, setState] = useState<DialogState>('idle');
+  // Set at once, so that a second click cannot start the same merge again.
+  const isMerging = useRef(false);
   const [progress, setProgress] = useState(0);
   const [allClusters, setAllClusters] = useState<DuplicateCluster[]>([]);
   const [clusterFilter, setClusterFilter] =
@@ -93,9 +101,7 @@ export function DuplicateUsersDialog({ wsId, onMergeComplete }: Props) {
   );
   const [showBulkConfirm, setShowBulkConfirm] = useState(false);
   const [showMergeConfirm, setShowMergeConfirm] = useState(false);
-  const [lastMergeResult, setLastMergeResult] = useState<MergeResult | null>(
-    null
-  );
+  const [removed, setRemoved] = useState<ReturnType<typeof removedRecords>>([]);
   const [showCollisionWarning, setShowCollisionWarning] = useState(false);
 
   // Progress tracking for phased merge
@@ -125,34 +131,13 @@ export function DuplicateUsersDialog({ wsId, onMergeComplete }: Props) {
     setCurrentClusterIndex(0);
     setSelectedTargets(new Map());
     setShowMergeConfirm(false);
-    setLastMergeResult(null);
+    setRemoved([]);
     setShowCollisionWarning(false);
     setMergePhase('');
     setCurrentTable('');
     setTablesCompleted(0);
     setFinalPhaseCompleted(0);
   };
-
-  // Check if a cluster has both users linked to different platform accounts
-  const isBothLinkedCluster = useCallback(
-    (cluster: DuplicateCluster, targetId: string) => {
-      const sourceUsers = cluster.users.filter((u) => u.id !== targetId);
-      const targetUser = cluster.users.find((u) => u.id === targetId);
-
-      if (!targetUser) return false;
-
-      // Check if target is linked
-      if (!targetUser.isLinked) return false;
-
-      // Check if any source user is also linked (to a different platform user)
-      return sourceUsers.some(
-        (source) =>
-          source.isLinked &&
-          source.linkedPlatformUserId !== targetUser.linkedPlatformUserId
-      );
-    },
-    []
-  );
 
   const handlePreviousCluster = () => {
     if (currentClusterIndex > 0) {
@@ -218,9 +203,12 @@ export function DuplicateUsersDialog({ wsId, onMergeComplete }: Props) {
 
   const handleMergeSingle = async (
     cluster: DuplicateCluster,
-    targetId: string
+    targetId: string,
+    sourceUser: DuplicateUser
   ) => {
     const MAX_RETRIES = 5;
+    if (isMerging.current) return;
+    isMerging.current = true;
 
     try {
       setState('merging');
@@ -229,18 +217,6 @@ export function DuplicateUsersDialog({ wsId, onMergeComplete }: Props) {
       setCurrentTable('');
       setTablesCompleted(0);
       setFinalPhaseCompleted(0);
-
-      // Get source IDs (all users that are NOT the target)
-      const sourceUsers = cluster.users.filter((u) => u.id !== targetId);
-      if (sourceUsers.length === 0) {
-        throw new Error('No source user found');
-      }
-
-      // For now, merge one at a time (first source user)
-      const sourceUser = sourceUsers[0];
-      if (!sourceUser) {
-        throw new Error('No source user found');
-      }
 
       setMergePhase('Migrating data...');
 
@@ -350,22 +326,28 @@ export function DuplicateUsersDialog({ wsId, onMergeComplete }: Props) {
       setFinalPhaseCompleted(TOTAL_FINAL_PHASES);
 
       if (finalResult.success) {
-        // Check if there were collisions (data loss)
-        if (
-          finalResult.collisionTables &&
-          finalResult.collisionTables.length > 0
-        ) {
-          setLastMergeResult(finalResult);
+        // One person was merged. The rest of the group stays for the next one.
+        const remainingClusters = clustersAfterMerge(
+          allClusters,
+          sourceUser,
+          targetId
+        );
+        const left = remainingClusters.find(
+          (c) => c.clusterId === cluster.clusterId
+        );
+        const description = left
+          ? t('merge_group_remaining', { count: left.users.length - 1 })
+          : undefined;
+
+        const removedNow = removedRecords([finalResult]);
+        if (removedNow.length > 0 || finalResult.collisionTables?.length) {
+          setRemoved(removedNow);
           setShowCollisionWarning(true);
-          toast.warning(t('merge_collision_occurred'));
+          toast.warning(t('merge_collision_occurred'), { description });
         } else {
-          toast.success(t('duplicate_merge_success'));
+          toast.success(t('duplicate_merge_success'), { description });
         }
 
-        // Remove the merged cluster from allClusters
-        const remainingClusters = allClusters.filter(
-          (c) => c.clusterId !== cluster.clusterId
-        );
         setAllClusters(remainingClusters);
 
         // Check if there are any remaining filtered clusters
@@ -391,6 +373,8 @@ export function DuplicateUsersDialog({ wsId, onMergeComplete }: Props) {
       toast.error(t('duplicate_merge_failed'));
       setMergePhase('Failed');
       setState('reviewing');
+    } finally {
+      isMerging.current = false;
     }
   };
 
@@ -401,19 +385,15 @@ export function DuplicateUsersDialog({ wsId, onMergeComplete }: Props) {
       setState('merging');
       setProgress(0);
 
-      // Build merge requests for filtered clusters only
-      const merges = filteredClusters.map((cluster) => {
-        const targetId = selectedTargets.get(cluster.clusterId);
-        const sourceUser = cluster.users.find((u) => u.id !== targetId);
-        return {
-          sourceId: sourceUser!.id,
-          targetId: targetId!,
-        };
-      });
-
       setProgress(20);
 
-      const response = await bulkMergeWorkspaceUsers(wsId, merges);
+      const response = await bulkMergeWorkspaceUsers(
+        wsId,
+        mergeAll.pairs.map(({ source, target }) => ({
+          sourceId: source.id,
+          targetId: target.id,
+        }))
+      );
 
       setProgress(80);
 
@@ -435,6 +415,12 @@ export function DuplicateUsersDialog({ wsId, onMergeComplete }: Props) {
         );
       } else {
         toast.success(t('duplicate_process_complete'));
+      }
+
+      const removedNow = removedRecords(result.results);
+      if (removedNow.length > 0) {
+        setRemoved(removedNow);
+        setShowCollisionWarning(true);
       }
 
       handleMergeComplete();
@@ -470,20 +456,17 @@ export function DuplicateUsersDialog({ wsId, onMergeComplete }: Props) {
 
   const currentCluster = clusters[currentClusterIndex];
   const currentTargetId = currentCluster
-    ? selectedTargets.get(currentCluster.clusterId) ||
-      currentCluster.suggestedTargetId
+    ? clusterTargetId(currentCluster, selectedTargets)
     : '';
-
-  // Get source users for merge confirmation (all non-target users)
-  const sourceUsersForConfirm = currentCluster
-    ? currentCluster.users.filter((u) => u.id !== currentTargetId)
-    : [];
+  const mergeAll = mergeAllPairs(clusters, selectedTargets, allClusters);
 
   return (
     <>
       <Dialog
         open={isOpen}
         onOpenChange={(open) => {
+          // A running merge goes on, so it stays in view until it has ended.
+          if (!open && state === 'merging') return;
           setIsOpen(open);
           if (!open) resetState();
         }}
@@ -692,14 +675,16 @@ export function DuplicateUsersDialog({ wsId, onMergeComplete }: Props) {
                       <ChevronRight className="h-4 w-4" />
                     </Button>
                   </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setShowBulkConfirm(true)}
-                  >
-                    <GitMerge className="h-4 w-4" />
-                    {t('bulk_merge')}
-                  </Button>
+                  {canMergeAll && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setShowBulkConfirm(true)}
+                    >
+                      <GitMerge className="h-4 w-4" />
+                      {t('bulk_merge')}
+                    </Button>
+                  )}
                 </div>
               </div>
 
@@ -748,136 +733,36 @@ export function DuplicateUsersDialog({ wsId, onMergeComplete }: Props) {
         </DialogContent>
       </Dialog>
 
-      {/* Bulk merge confirmation */}
-      <AlertDialog open={showBulkConfirm} onOpenChange={setShowBulkConfirm}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('bulk_merge_confirm')}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t('bulk_merge_confirm_description', {
-                count: filteredClusters.length,
-              })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleBulkMerge}>
-              {t('bulk_merge')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {canMergeAll && (
+        <MergeAllConfirmDialog
+          open={showBulkConfirm}
+          onOpenChange={setShowBulkConfirm}
+          pairs={mergeAll.pairs}
+          skipped={mergeAll.skipped}
+          onConfirm={handleBulkMerge}
+        />
+      )}
 
-      {/* Single merge confirmation */}
-      <AlertDialog open={showMergeConfirm} onOpenChange={setShowMergeConfirm}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('merge_confirm')}</AlertDialogTitle>
-            <AlertDialogDescription asChild>
-              <div className="space-y-3">
-                <p>
-                  {sourceUsersForConfirm.length === 1
-                    ? t('merge_confirm_description', {
-                        source:
-                          sourceUsersForConfirm[0]?.fullName ||
-                          sourceUsersForConfirm[0]?.id ||
-                          'Unknown',
-                        target:
-                          currentCluster?.users.find(
-                            (u) => u.id === currentTargetId
-                          )?.fullName || currentTargetId,
-                      })
-                    : t('merge_confirm_description_multiple', {
-                        count: sourceUsersForConfirm.length,
-                        target:
-                          currentCluster?.users.find(
-                            (u) => u.id === currentTargetId
-                          )?.fullName || currentTargetId,
-                      })}
-                </p>
-                {currentCluster &&
-                  isBothLinkedCluster(currentCluster, currentTargetId) && (
-                    <div className="flex items-start gap-2 rounded-md border border-destructive/50 bg-destructive/10 p-3">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-                      <p className="text-destructive text-sm">
-                        {t('both_linked_warning')}
-                      </p>
-                    </div>
-                  )}
-                <p className="font-medium text-destructive">
-                  {t('merge_warning')}
-                </p>
-              </div>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                setShowMergeConfirm(false);
-                if (currentCluster) {
-                  handleMergeSingle(currentCluster, currentTargetId);
-                }
-              }}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={
-                currentCluster !== undefined &&
-                isBothLinkedCluster(currentCluster, currentTargetId)
-              }
-            >
-              {t('merge_users')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {currentCluster && (
+        <MergeConfirmDialog
+          open={showMergeConfirm}
+          onOpenChange={setShowMergeConfirm}
+          cluster={currentCluster}
+          targetId={currentTargetId}
+          onConfirm={(source) => {
+            // The question takes no second answer while it closes.
+            if (!showMergeConfirm) return;
+            setShowMergeConfirm(false);
+            handleMergeSingle(currentCluster, currentTargetId, source);
+          }}
+        />
+      )}
 
-      {/* Collision warning dialog */}
-      <AlertDialog
+      <RemovedRecordsDialog
         open={showCollisionWarning}
         onOpenChange={setShowCollisionWarning}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-amber-500" />
-              {t('collision_warning_title')}
-            </AlertDialogTitle>
-            <AlertDialogDescription asChild>
-              <div className="space-y-3">
-                <p>{t('collision_warning_description')}</p>
-                {lastMergeResult?.collisionDetails &&
-                  lastMergeResult.collisionDetails.length > 0 && (
-                    <div className="space-y-2">
-                      <p className="font-medium text-sm">
-                        {t('collision_affected_tables')}:
-                      </p>
-                      <ul className="list-inside list-disc space-y-1 text-muted-foreground text-sm">
-                        {lastMergeResult.collisionDetails.map(
-                          (detail, index) => (
-                            <li key={index}>
-                              <span className="font-mono">{detail.table}</span>:{' '}
-                              {t('collision_records_deleted', {
-                                count: detail.deleted_count,
-                              })}
-                            </li>
-                          )
-                        )}
-                      </ul>
-                    </div>
-                  )}
-                <p className="text-muted-foreground text-sm">
-                  {t('collision_warning_note')}
-                </p>
-              </div>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogAction onClick={() => setShowCollisionWarning(false)}>
-              {t('collision_understood')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        removed={removed}
+      />
     </>
   );
 }

@@ -17,6 +17,9 @@ export const ENGINE_IDENTIFIER = `${IDENTIFIER}.engine`;
 /**
  * Every Nightly is newer than the one before, because its build number is the
  * last part of its version. Installed copies and the website rely on that.
+ * macOS and the app take a version only if it is three numbers and higher than
+ * their own. So `1.1.1.270101.0001` is only what people read, never the version
+ * itself: `version.ts` of the app. Another LINE has to be higher, such as 1.2.
  */
 export const LINE = '1.1';
 export const versionOf = ({ build }) => `${LINE}.${build}`;

@@ -5,8 +5,9 @@ import {
   AI_MODELS_CODES,
   type AiModelsState,
 } from '../../src/shared/ai-models';
-import { groupsOf } from '../src/ui/app/settings/model-choice';
-import { ModelControls as Models } from '../src/ui/app/settings/models';
+import { KeyControls } from '../src/ui/app/settings/api-keys';
+import { groupsOf } from '../src/ui/app/settings/model-select';
+import { ModelControls } from '../src/ui/app/settings/models';
 import {
   freeName,
   models,
@@ -44,6 +45,14 @@ const STATE: AiModelsState = {
   ],
 };
 
+/** Both pages that read the same answer, one after the other. */
+const Models = () => (
+  <>
+    <ModelControls />
+    <KeyControls />
+  </>
+);
+
 const draw = (state: Partial<AiModelsState> = {}, language = 'en') => {
   const client = new QueryClient();
   client.setQueryData(modelsQuery.queryKey, { ...STATE, ...state });
@@ -73,34 +82,64 @@ afterEach(() => {
   globalThis.window = before;
 });
 
-test('the page says that the choice for Chat stops nothing else', () => {
+test('both pages have their words in both languages', () => {
   for (const [language, words] of [
     ['en', en],
     ['vi', vi],
   ] as const) {
     const html = draw({}, language);
-    expect(html).toContain(words['aiModels.byItselfHint']);
+    expect(html).toContain(words['aiModels.defaults']);
+    expect(html).toContain(words['aiModels.first']);
     expect(html).toContain(words['aiModels.kept']);
-    expect(html).toContain('Bakery');
-    expect(html).toContain(words['aiModels.key.removing']);
+    expect(html).toContain(`${words['aiModels.keySaved']} · Bakery`);
     expect(html).toContain(words['aiModels.noKey']);
-    expect(html).toContain('small · Ollama');
   }
 });
 
-test('a pause of that work is said instead', () => {
-  const html = draw({ isPaused: true });
-  expect(html).toContain(en['aiModels.pausedHint']);
-  expect(html).not.toContain(en['aiModels.byItselfHint']);
-});
-
 test('a key can be added only where it goes into the keychain', () => {
-  expect(draw()).toContain('Add a key for OpenAI');
+  expect(draw()).toContain('Add a key for Google Gemini');
+  // A service has either a key or a way to add one.
+  expect(draw()).not.toContain('Add a key for OpenAI');
   for (const keys of ['file', 'never', null] as const)
     expect(draw({ keys })).not.toContain('Add a key for');
-  expect(draw({ keys: 'never' })).not.toContain('Actions for Bakery');
-  expect(draw({ keys: 'file' })).toContain('Actions for Bakery');
+  expect(draw({ keys: 'never' })).not.toContain('More for the OpenAI key');
+  expect(draw({ keys: 'file' })).toContain('More for the OpenAI key');
   expect(draw({ providers: null })).toContain(en['aiModels.key_slots_damaged']);
+});
+
+test('one short line says how a key is, and every service looks the same', () => {
+  const [service] = STATE.providers ?? [];
+  if (!service) throw new Error('The example has no service');
+  const one = (more: object, state: Partial<AiModelsState> = {}) =>
+    draw({ ...state, providers: [{ ...service, ...more }] });
+  const key = { id: '0123abcd', label: 'Bakery', state: 'saved' as const };
+  const alone = one({ keys: [key] });
+  expect(alone).toContain(`>${en['aiModels.keySaved']}</p>`);
+  expect(alone).not.toContain('Bakery');
+  for (const state of ['gone', 'removing'] as const)
+    expect(one({ keys: [{ ...key, state }] })).toContain(
+      en[`aiModels.key.${state}`]
+    );
+  expect(one({ keys: [key], refused: true })).toContain(
+    en['aiModels.key.refused']
+  );
+  expect(one({ keys: [key], active: null })).toContain(en['aiModels.noneUsed']);
+  // One name, one line and one control each, and no heading of its own.
+  const rowsOf = (html: string) =>
+    html
+      .split('data-key-row=')
+      .slice(1)
+      .map((row) => row.split('data-not-loaded')[0] ?? '');
+  const rows = rowsOf(draw());
+  expect(rows.length).toBe(2);
+  for (const row of rows) {
+    expect(row.match(/<h4/g)).toHaveLength(1);
+    expect(row.match(/<button/g)).toHaveLength(1);
+  }
+  // Until the engine is there, the list is shown and nothing can be pressed.
+  const waiting = rowsOf(draw({ waiting: true }));
+  expect(waiting.length).toBe(2);
+  for (const row of waiting) expect(row).toMatch(/<button[^>]*disabled=""/);
 });
 
 test('without saving, the page says that a later version brings it, and offers nothing that would fail', () => {
@@ -115,7 +154,7 @@ test('without saving, the page says that a later version brings it, and offers n
       language
     );
     expect(html).toContain(words['aiModels.keptNever']);
-    expect(html).toContain('Bakery');
+    expect(html).toContain(words['aiModels.keySaved']);
     for (const id of ['add', 'kept', 'noneUsed', 'keptUnclear'] as const)
       expect(html).not.toContain(words[`aiModels.${id}`]);
     for (const id of ['addFor', 'keyActions'] as const)
@@ -136,22 +175,6 @@ test('a chosen model that is not ready is said to be so', () => {
   const chat = { provider: 'google', model: 'gone' };
   expect(draw({ chat })).toContain(en['aiModels.notReady']);
   expect(draw({ chat: cloud })).not.toContain(en['aiModels.notReady']);
-});
-
-test('a service with only one model is said to have no more here', () => {
-  const another = { ...cloud, model: 'another' };
-  for (const [language, words] of [
-    ['en', en],
-    ['vi', vi],
-  ] as const) {
-    expect(draw({ models: [local, cloud] }, language)).toContain(
-      words['aiModels.oneModel']
-    );
-    for (const models of [[local], [local, cloud, another]])
-      expect(draw({ models }, language)).not.toContain(
-        words['aiModels.oneModel']
-      );
-  }
 });
 
 test('models on this Mac come first, each service by itself', () => {
@@ -194,43 +217,22 @@ test('a new key gets a name that no other one has', () => {
   expect(freeName({ keys }, name)).toBe('Key 2');
 });
 
-test('a compact unavailable provider explains the engine reason without hiding keys', () => {
-  const provider = 'tuturuuu-ai';
-  const label = 'Tuturuuu AI Studio';
-  const service = { provider, label, active: null, refused: false } as const;
-  for (const [language, reasons] of [
-    [
-      'en',
-      ['needs a key', 'isn’t running or has no model', 'still being checked'],
-    ],
-    ['vi', ['cần có khóa', 'chưa chạy hoặc chưa có mô hình', 'Đang kiểm tra']],
-  ] as const) {
-    for (const need of ['key', 'setup', 'wait'] as const) {
-      const more = [{ provider, label, need }];
-      const state: Partial<AiModelsState> = {
-        keys: 'never',
-        more,
-        providers: [{ ...service, keys: [] }],
-      };
-      const html = draw(state, language);
-      const trigger = html.match(/<button[^>]*aria-disabled="true"[^>]*>/)?.[0];
-      expect(trigger).toBeDefined();
-      expect(trigger).not.toMatch(/\sdisabled=/);
-      const reason = reasons[{ key: 0, setup: 1, wait: 2 }[need]];
-      expect(trigger).toContain('aria-description="');
-      expect(trigger).toContain('title="');
-      expect(trigger).toContain(reason);
-      const saved = {
-        id: 'default',
-        label: 'Existing',
-        state: 'saved' as const,
-      };
-      expect(
-        draw({ ...state, providers: [{ ...service, keys: [saved] }] })
-      ).toContain('Existing');
-      expect(
-        draw({ ...state, models: [{ ...cloud, provider }] })
-      ).not.toContain('aria-disabled="true"');
-    }
-  }
+test('a service without a model says so instead of its key alone', () => {
+  const service = {
+    ...({ provider: 'tuturuuu-ai', label: 'Tuturuuu AI Studio' } as const),
+    ...{ active: 'default', refused: false },
+  };
+  const key = { id: 'default', label: '', state: 'saved' as const };
+  const rowOf = (need: 'key' | 'setup' | 'wait', keys = [key]) => {
+    const { provider, label } = service;
+    const html = draw({
+      more: [{ provider, label, need }],
+      providers: [{ ...service, keys }],
+    });
+    return html.split('data-key-row=')[1] ?? '';
+  };
+  expect(rowOf('setup')).toContain('isn’t running or has no model');
+  expect(rowOf('setup', [])).toContain(en['aiModels.noKey']);
+  for (const need of ['key', 'wait'] as const)
+    expect(rowOf(need)).toContain(en['aiModels.keySaved']);
 });

@@ -36,7 +36,7 @@ import {
   codeHash,
   verify,
 } from '../../apps/desktop/app/src/main/private-update/stage.ts';
-import { buildNumber, engine } from './ci-pin.mjs';
+import { buildNumber, engine, storeFormats } from './ci-pin.mjs';
 import { encryptOwner, recipient } from './ci-transport.mjs';
 
 const day = 86400000;
@@ -131,7 +131,7 @@ export function signedApp(info, expected, number) {
     info.CFBundleIdentifier === ID &&
       info.CFBundleExecutable === PRODUCT &&
       info.TuturuuuBuild === number &&
-      info.TuturuuuStoreFormats === '1 2 3 4 5 6 7 8 9' &&
+      info.TuturuuuStoreFormats === storeFormats &&
       info.LumenDataFormat === engine.lumenFormat &&
       expected.build === number
   );
@@ -177,7 +177,7 @@ async function seal(env) {
     const app = join(dir, NAME);
     // Check the compiled pins and signed receiver resources in this exact ZIP.
     const { inspect } = await import('./ci-audit.mjs');
-    await inspect(app, true);
+    await inspect(app, true, env.CANARY_SIGNED_ENGINE_SHA256);
     const expected = {
       build: buildNumber(env.GITHUB_RUN_NUMBER),
       arch: 'arm64',

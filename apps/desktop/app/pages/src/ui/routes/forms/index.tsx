@@ -1,3 +1,5 @@
+import type { Source } from '../../../../../src/shared/places/contract';
+import { WorkspaceForms } from './workspace';
 import { watchDraft } from '../../../../../src/page/draft';
 import { useQuery } from '@tanstack/react-query';
 import { useBlocker } from '@tanstack/react-router';
@@ -73,7 +75,15 @@ interface Open {
 }
 
 /** One form, named by the address. It saves by itself, on this Mac. */
-export function FormsView() {
+export function FormsView({ source }: {
+  source?: Source;
+} = {}) {
+  return source?.place.is === 'workspace'
+    ? <WorkspaceForms key={source.place.word} source={source} />
+    : <MacForms />;
+}
+
+function MacForms() {
   const { t, language } = useI18n();
   const [, id] = usePlace();
   const list = useQuery(formsQuery);

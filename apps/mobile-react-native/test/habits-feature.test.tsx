@@ -1,9 +1,11 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
   within,
 } from '@testing-library/react-native';
+import { AppState } from 'react-native';
 import { HabitsFeature } from '../src/connected/habits/HabitsFeature';
 import { en, type Locale } from '../src/l10n';
 import { parseWorkspace } from '../src/logic/workspace';
@@ -13,12 +15,16 @@ import { HabitsServer, OTHER, WS } from './habits-server';
 
 const workspace = { ...parseWorkspace(workspaceJson(WS)), personal: false };
 
-const page = (server: HabitsServer, locale: Locale = 'en') => {
+const page = (
+  server: HabitsServer,
+  locale: Locale = 'en',
+  personal = false
+) => {
   const clock = () => ({ now: server.now, timeZone: 'Asia/Ho_Chi_Minh' });
   return (
     <ThemeProvider mode="light" reducedMotion>
       <HabitsFeature
-        workspace={workspace}
+        workspace={{ ...workspace, personal }}
         api={server.access()}
         locale={locale}
         clock={clock}
@@ -92,6 +98,26 @@ test('a failed load offers to try again and is not an empty list', async () => {
   server.rule = null;
   await fireEvent.press(screen.getByText('Retry'));
   expect(await screen.findByText('Water')).toBeTruthy();
+});
+
+test('a failed load over an empty list does not say that it is empty', async () => {
+  const { calls } = jest.mocked(AppState.addEventListener).mock;
+  const earlier = calls.length;
+  const server = new HabitsServer();
+  await render(page(server));
+  await screen.findByText('No habit trackers yet');
+  server.rule = () => ({ status: 503, body: '' });
+  await act(async () =>
+    calls.slice(earlier).forEach(([, listener]) => {
+      listener('background');
+      listener('active');
+    })
+  );
+  expect(await screen.findByText(/not available right now/)).toBeTruthy();
+  expect(screen.queryByText('No habit trackers yet')).toBeNull();
+  server.rule = null;
+  await fireEvent.press(screen.getByText('Retry'));
+  expect(await screen.findByText('No habit trackers yet')).toBeTruthy();
 });
 
 test('each other state has its own words', async () => {
@@ -251,6 +277,21 @@ test('creates a habit from a template', async () => {
   expect(await screen.findByText('Tea')).toBeTruthy();
   expect(screen.getByText('0 of 8 glasses today')).toBeTruthy();
 });
+
+test.each([
+  ['en', false, true, 'Changes apply to everyone in this workspace.'],
+  ['vi', false, true, 'Thay đổi áp dụng cho mọi người'],
+  ['en', true, false, 'Changes apply to everyone'],
+] as const)(
+  'editing says whom it changes (%s, personal: %s)',
+  async (locale, personal, said, words) => {
+    await render(page(twoHabits(), locale, personal));
+    await fireEvent.press(await screen.findByTestId('habit-open-water'));
+    await fireEvent.press(await screen.findByTestId('habit-detail-edit'));
+    await screen.findByTestId('habit-form-name');
+    expect(screen.queryByText(words, { exact: false }) !== null).toBe(said);
+  }
+);
 
 test('changes and archives a habit', async () => {
   const server = twoHabits();

@@ -1,16 +1,33 @@
 /** One instance per widget. IDs are stable across languages and devices. */
+export const pinnedBoardId = 'vision-board' as const;
+/** Drawn from tasks and events. An account has no numbers for them yet. */
+export const localWidgets = [
+  'tasks-today',
+  'tasks-week',
+  'tasks-map',
+  'day-line',
+  'week-ahead',
+] as const;
+/** All of them, on this Mac and in every account. */
 export const cards = [
   'calendar',
   'tasks',
   'recent',
   'habits',
+  ...localWidgets,
   'water',
   'focus',
   'garden',
 ] as const;
+export type LocalCard = (typeof localWidgets)[number];
 export type Card = (typeof cards)[number];
 export type Layout = { id: Card; wide: boolean }[];
-export const localCards: readonly Card[] = ['calendar', 'tasks'];
+/** What the earlier page of this Mac can show. It stays until nobody needs it. */
+export const localCards: readonly Card[] = [
+  'calendar',
+  'tasks',
+  ...localWidgets,
+];
 export const defaults = (available: readonly Card[] = cards): Layout =>
   cards
     .slice(0, 4)

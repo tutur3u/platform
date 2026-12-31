@@ -15,6 +15,7 @@ function open(server = new AccountServer()) {
     {
       apiBase: 'https://platform.example.test/',
       tasksBase: 'https://tasks.example.test/',
+      financeBase: 'https://finance.example.test/',
       calendarBase: 'https://calendar.example.test/',
       token: async () => 'token-1',
       fetch: server.fetch,

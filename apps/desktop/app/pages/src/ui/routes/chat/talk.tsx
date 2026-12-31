@@ -1,3 +1,4 @@
+import { SkillMenu } from './skill-menu';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type ReactNode,
@@ -10,32 +11,48 @@ import {
 } from 'react';
 import { TitleActions } from '../../app/title-actions';
 import { ApiError } from '../../api';
+import { QuoteSelection } from '../../components/chat-quote';
 import { MiraStage } from './stage';
 import { startsSession } from '../../components/conversation-text';
 import { DateText } from '../../components/date-text';
 import { Markdown } from '../../components/markdown';
 import { Button } from '@tuturuuu/ui/button';
 import { ArrowDown, CircleAlert, WifiOff } from '@tuturuuu/icons/lucide';
-import { LumenLogo } from '../../components/lumen-logo';
+import { AppLogo } from '../apps/app-logo';
 import { useI18n } from '../../i18n';
 import { useExpandedActivity } from './activity-line';
-import { beginChat, chatKeys, chatQuery, modelsQuery, preferredQuery } from './calls';
+import {
+  beginChat,
+  chatKeys,
+  chatQuery,
+  chatsQuery,
+  modelsHereQuery,
+  modelsQuery,
+  preferredQuery,
+  type SentFiles,
+  warm,
+} from './calls';
 import { firstChoice, isSame, shortName } from './choose';
 import { Composer, MOST } from './composer';
 import { IconButton } from './copy-button';
+import { DictationBar, SpeechDownload, useDictation } from './dictation';
 import { drafts } from './drafts';
 import { EditQuestion } from './edit-question';
 import { Message, Unfinished } from './messages';
-import { ValMessage } from './val';
-import { ModelMenu } from './model-menu';
-import { replyDraft } from './reply';
-import { SearchLine } from './search-line';
+import { FileRow, FILES_NOTE } from './files';
+import { ModelMenu, recentModels } from './model-menu';
+import { quoteDraft, replyDraft } from './reply';
+import { SearchLine, ValLine } from './search-line';
 import { turnsShown } from './turns-shown';
+import { messageLimit } from '../../../../../src/shared/val/conversation';
 import type { Chosen, Source, Turn } from './types';
 import { LearnedUnder } from '../remembered/learned';
 import { arrived, awaitingReview, remember, rememberUnknown, useAnswer } from './use-answer';
+import { useFiles } from './use-files';
+import { VAL, valModels, valModelsQuery } from './val-models';
 import { useWhy } from './why';
 import './chat.css';
+import './box.css';
 
 const onLine = {
   subscribe(run: () => void) {
@@ -93,9 +110,9 @@ export function Talk({
     draft
   );
   const [notice, setNotice] = useState('');
-  const [val, setVal] = useState<{ model: string; round: number }>();
   const [sending, setSending] = useState(false);
   const [isChoosing, setChoosing] = useState(false);
+  const [isSkill, setSkill] = useState(false);
   const [isAway, setAway] = useState(false);
   /** The question that is being changed. It stays until Lumen has taken it. */
   const [edited, setEdited] = useState<{ id: string; text: string }>();
@@ -106,14 +123,21 @@ export function Talk({
   );
   const open = useQuery({ ...chatQuery(chat ?? ''), enabled: Boolean(chat) });
   const models = useQuery(modelsQuery);
+  const here = useQuery(modelsHereQuery);
+  const chats = useQuery({ ...chatsQuery(''), enabled: isChoosing });
   const preferred = useQuery(preferredQuery);
+  const val = useQuery(valModelsQuery);
   const expanded = useExpandedActivity();
   const answer = useAnswer(chat);
   const { pending } = answer;
   const samples =
     models.error instanceof ApiError &&
     models.error.code === 'not_with_samples';
-  const list = models.data?.models ?? [];
+  // The menu brings all of them. Until then only those of this Mac are known.
+  const list = [
+    ...(models.data?.models ?? here.data ?? []),
+    ...valModels(val.data),
+  ];
   const called = (used: { provider: string; model: string }) => {
     const known = list.find((item) => isSame(item, used));
     return known ? shortName(known) : used.model;
@@ -126,11 +150,29 @@ export function Talk({
       : preferred.data ?? undefined);
   const model = before
     ? list.find((item) => isSame(item, before) && (!picked || item.place === picked.place))
-    : firstChoice(models.data && { ...models.data, usual: null }, null, undefined);
+    : firstChoice(
+        { more: [], search: { place: 'unknown' }, usual: null, models: list },
+        null,
+        undefined
+      );
   /** What was used before and isn't there now, or runs somewhere else now. It is never replaced quietly. */
   const gone = !model && models.data && before ? called(before) : undefined;
   const isCut = model?.place === 'cloud' && !isOnLine;
+  const added = useFiles(model ?? before, ({ key, name }) => setNotice(t(key, { name })));
+  const dictation = useDictation(chat, samples || sending);
   const turns = turnsShown(open.data?.turns ?? [], pending);
+  const isMixed = turns.some((turn) => !isSame(turn, turns[0]!));
+  const hasLearned = (turn: Turn, index: number) =>
+    !samples &&
+    turn.provider !== VAL &&
+    (index === turns.length - 1 || Boolean(turn.hasLearningReceipt));
+  const hasVal = turns.some(({ provider }) => provider === VAL);
+
+  // Only what runs on this Mac is loaded early, and only for the chat that is open.
+  const early = model?.place === 'device' ? model : undefined;
+  useEffect(() => {
+    if (early && !samples) void warm(early);
+  }, [early?.provider, early?.model, samples]);
 
   useLayoutEffect(() => drafts.show(chat), [chat]);
   useEffect(() => {
@@ -151,10 +193,10 @@ export function Talk({
     observer.observe(column);
     return () => observer.disconnect();
   }, []);
-  const reply = useCallback(
-    (answerText: string) => {
+  const putQuote = useCallback(
+    (words: string, add: typeof quoteDraft) => {
       const draft = drafts.of(chat).text;
-      const next = replyDraft(answerText, draft);
+      const next = add(words, draft);
       if (next === undefined) {
         setNotice(t('chat.app.noQuoteRoom'));
         return;
@@ -164,22 +206,39 @@ export function Talk({
     },
     [chat, t]
   );
+  const reply = useCallback(
+    (answer: string) => putQuote(answer, replyDraft),
+    [putQuote]
+  );
+  const quote = useCallback(
+    (words: string) => putQuote(words, quoteDraft),
+    [putQuote]
+  );
 
   async function send(question: string, replace?: string) {
     if (sending || awaitingReview(pending)) return;
     if (isCut) return;
+    if (!replace && added.files.length && !added.isReady) return;
     setNotice('');
     setSending(true);
     atEnd.current = true;
     const person = drafts.person();
+    const at = Date.now();
+    const chosen = picked ?? (before && !isVal ? null : (model ?? null));
     try {
+      const files: SentFiles | undefined = replace
+        ? undefined
+        : await added.take();
+      if (person !== drafts.person()) return;
       const input = {
         question,
         locale: language,
-        picked: picked && {
-          provider: picked.provider,
-          model: picked.model,
-          place: picked.place,
+        ...(files && { files }),
+        // Nobody chose the first one of this Mac, but the box names it, so no other one may answer.
+        picked: chosen && {
+          provider: chosen.provider,
+          model: chosen.model,
+          place: chosen.place,
         },
       };
       if (chat && !open.data) {
@@ -201,7 +260,14 @@ export function Talk({
           id = result.chat;
           made.current = { chat: id, seen: result.seen };
           code = result.code;
-          if (result.run) remember(id, question);
+          if (result.run)
+            remember(
+              id,
+              question,
+              undefined,
+              files?.list.map(({ name }) => name),
+              at
+            );
           void client.invalidateQueries({ queryKey: chatKeys.lists });
           void client.invalidateQueries({ queryKey: chatKeys.running });
         } catch (error) {
@@ -213,6 +279,7 @@ export function Talk({
       if (person !== drafts.person()) return;
       if (code === undefined || code === 'unknown') {
         if (code === undefined) setEdited(undefined);
+        if (!replace) added.clear();
         // Nobody knows yet whether it was taken, so its words stay with its chat.
         if (code === 'unknown' && !replace && !chat) {
           rememberUnknown(id, question);
@@ -229,7 +296,9 @@ export function Talk({
         made.current = undefined;
         setNotice(t('chat.app.stale'));
         await client.invalidateQueries({ queryKey: chatKeys.chat(id) });
-      } else if (code !== 'cancelled') setNotice(why(new ApiError(code)));
+      } else if (code !== 'cancelled')
+        setNotice(t('chat.app.notSent', { why: why(new ApiError(code)) }));
+      if (code === 'files_changed' || code === 'file_unread') added.look();
       if (code === 'place_changed') {
         setNotice(t('chat.app.noneChosen'));
         void preferred.refetch();
@@ -264,9 +333,12 @@ export function Talk({
   );
   const busy = Boolean(pending && pending.failed === undefined);
   const canAsk = !pending && !samples;
+  const canSkill = !busy && !sending && !edited;
   const editedAt = edited ? turns.findIndex(({ id }) => id === edited.id) : -1;
-  const over = text.trim().length - MOST;
-  const here = list.find(({ place }) => place === 'device');
+  const isVal = (model ?? before)?.provider === VAL;
+  const most = isVal ? messageLimit : MOST;
+  const over = text.trim().length - most;
+  const local = list.find(({ place }) => place === 'device');
   const choose = {
     text: t(gone ? 'chat.app.chooseOther' : 'chat.app.choose'),
     press: () => {
@@ -279,7 +351,8 @@ export function Talk({
       return { text: notice, isAlert: true, button: choose };
     if (notice) return { text: notice, isAlert: true };
     if (isUnsaved && text) return { text: t('chat.app.unsaved') };
-    if (models.data && !list.length) return { text: t('chat.app.noModels') };
+    if (models.data && !list.length)
+      return isChoosing ? undefined : { text: t('chat.app.noModels') };
     if (gone)
       return { text: t('chat.app.gone', { model: gone }), button: choose };
     if (models.data && !model && text.trim())
@@ -288,9 +361,9 @@ export function Talk({
       return {
         text: t('chat.app.noInternet'),
         icon: WifiOff,
-        button: here && {
-          text: t('chat.app.useHere', { model: shortName(here) }),
-          press: () => onPick(here),
+        button: local && {
+          text: t('chat.app.useHere', { model: shortName(local) }),
+          press: () => onPick(local),
         },
       };
     if (over > 0)
@@ -309,34 +382,9 @@ export function Talk({
     >
       <TitleActions>
         <div className="chat-top">
-          {samples ? (
-            <span />
-          ) : (
-            <ModelMenu
-              model={model}
-              gone={before?.model}
-              open={isChoosing}
-              onOpen={setChoosing}
-              onVal={
-                !chat && !pending && !sending && !text && isOnLine
-                  ? (model, round) => {
-                      setChoosing(false);
-                      setVal({ model, round });
-                    }
-                  : undefined
-              }
-              onChoose={(next) => {
-                setNotice('');
-                onPick(next);
-              }}
-            />
-          )}
           {actions}
         </div>
       </TitleActions>
-      {val && !chat && !samples && (
-        <ValMessage {...val} close={() => setVal(undefined)} />
-      )}
       {/* A new chat has its field a little above the middle. It is the same field, so nothing that is typed is lost when it moves. */}
       <div
         className={`relative min-h-0 ${isEmpty ? 'flex-[0_1_34%]' : 'flex-1'}`}
@@ -351,16 +399,13 @@ export function Talk({
             setAway(!atEnd.current);
           }}
         >
-          <div className="chat-column flex min-h-full flex-col pt-6 pb-2">
+          <div className="chat-column chat-log flex min-h-full flex-col pt-6 pb-2">
             {isEmpty && (
               <div className="mt-auto grid justify-items-center pb-4">
-                <LumenLogo className="size-12" />
+                <AppLogo app="lumen" className="size-12" />
                 <h1 className="mt-3 text-center font-semibold text-xl">
                   {t('chat.app.start')}
                 </h1>
-                <p className="mt-3 text-center text-muted-foreground text-sm">
-                  {t('chat.app.shared')}
-                </p>
               </div>
             )}
             {chat && open.error && (
@@ -370,15 +415,18 @@ export function Talk({
             )}
             {turns.map((turn, index) => {
               const by =
-                models.data && !(model && isSame(turn, model))
-                  ? called(turn)
-                  : undefined;
+                turn.provider === VAL
+                  ? `${called(turn)} · RMIT Val`
+                  : isMixed || (models.data && !(model && isSame(turn, model)))
+                    ? called(turn)
+                    : undefined;
               if (edited && index === editedAt && !pending)
                 return (
                   <div key={turn.id} className="chat-turn">
                     <EditQuestion
                       text={edited.text}
                       before={turn.question}
+                      most={most}
                       onText={(value) =>
                         setEdited({ id: turn.id, text: value })
                       }
@@ -394,6 +442,7 @@ export function Talk({
               return (
                 <div
                   key={turn.id}
+                  data-chat-turn={turn.id}
                   className={isLater ? 'chat-turn chat-later' : 'chat-turn'}
                   inert={isLater}
                 >
@@ -408,6 +457,8 @@ export function Talk({
                   <Message
                     onReply={canAsk && !sending && !edited ? reply : undefined}
                     turn={turn}
+                    isLast={index === turns.length - 1 && !pending}
+                    hasLearned={hasLearned(turn, index)}
                     expanded={expanded}
                     by={by}
                     onSource={onSource}
@@ -416,13 +467,16 @@ export function Talk({
                       index === turns.length - 1 && canAsk ? again : undefined
                     }
                   />
-                  {!samples &&
-                    (index === turns.length - 1 || turn.hasLearningReceipt) && (
+                  {hasLearned(turn, index) && (
+                    <div className="chat-learned">
                       <LearnedUnder turn={turn.id} />
-                    )}
+                    </div>
+                  )}
                   {!samples &&
                     turn.priorReceipts?.map(({ id }) => (
-                      <LearnedUnder key={id} turn={id} isEarlier />
+                      <div key={id} className="chat-learned">
+                        <LearnedUnder turn={id} isEarlier />
+                      </div>
                     ))}
                 </div>
               );
@@ -433,6 +487,7 @@ export function Talk({
                   pending={pending}
                   expanded={expanded}
                   model={model && shortName(model)}
+                  isHere={model?.place === 'device'}
                   onAgain={
                     pending.failed !== 'unknown' && pending.question && model
                       ? () => void send(pending.question!, pending.replace)
@@ -445,6 +500,9 @@ export function Talk({
             <div ref={end} />
           </div>
         </div>
+        {canAsk && !sending && !edited && turns.length > 0 && (
+          <QuoteSelection onQuote={quote} />
+        )}
         {isAway && (
           <IconButton
             name={t('chat.app.toEnd')}
@@ -487,21 +545,79 @@ export function Talk({
                 )}
               </div>
             )}
+            <SkillMenu
+              key={language}
+              chat={chat}
+              text={text}
+              focus={() => field.current?.focus()}
+              open={isSkill && canSkill}
+              onOpen={setSkill}
+            />
             <Composer
               text={text}
               onText={(value) => drafts.write(chat, value)}
               field={field}
-              isOff={isCut || busy || sending || awaitingReview(pending)}
-              describedBy={note && 'chat-note'}
+              most={most}
+              isOff={isCut || busy || sending || Boolean(dictation.now) || awaitingReview(pending) || !added.isReady}
+              describedBy={
+                [note && 'chat-note', added.files.length && FILES_NOTE]
+                  .filter(Boolean)
+                  .join(' ') || undefined
+              }
               onStop={busy && pending?.run ? answer.stop : undefined}
               onSend={() => {
-                if (!busy && !awaitingReview(pending)) void send(text.trim());
+                if (!busy && !dictation.now && !awaitingReview(pending)) void send(text.trim());
               }}
+              files={
+                <>
+                  <FileRow
+                    {...added}
+                    isSending={sending}
+                    onRemove={added.remove}
+                  />
+                  {dictation.now ? (
+                    <DictationBar
+                      now={dictation.now}
+                      onDone={() => field.current?.focus({ preventScroll: true })}
+                    />
+                  ) : (
+                    <SpeechDownload model={dictation.model} />
+                  )}
+                </>
+              }
+              onFiles={(files) => {
+                setNotice('');
+                added.add(files);
+              }}
+              onDictate={dictation.press}
+              onSkill={canSkill ? () => setSkill(true) : undefined}
+              picker={
+                <ModelMenu
+                  models={list}
+                  recent={recentModels(chats.data ?? [], list)}
+                  more={models.data?.more}
+                  isLoading={models.isFetching}
+                  model={model}
+                  gone={before?.model}
+                  open={isChoosing}
+                  onOpen={(open) => {
+                    setChoosing(open);
+                    if (open) void models.refetch();
+                  }}
+                  onChoose={(next) => {
+                    setNotice('');
+                    onPick(next);
+                  }}
+                />
+              }
             />
-            <SearchLine search={models.data?.search} />
+            {isVal ? <ValLine /> : <SearchLine search={models.data?.search} />}
+            {hasVal && !isVal && model && (
+              <ValLine other={shortName(model)} />
+            )}
             {isEmpty && (
-              <p className="mx-auto mt-3 max-w-lg text-center text-muted-foreground text-sm">
-                {t('chat.app.coming')}
+              <p className="mt-3 text-center text-muted-foreground text-xs">
+                {t('chat.app.shared')}
               </p>
             )}
           </>

@@ -50,6 +50,7 @@ export function appAddress(
     // A page of the workspace, not an app with an address of its own.
     notes: `/${workspace}/notes`,
     habits: `/${workspace}/habits`,
+    vision: `/${workspace}/vision`,
     shortener: `/${workspace}/link-shortener`,
   };
   const path = SINGLE[app] ?? inWorkspace[app] ?? `/${app}/${workspace}`;

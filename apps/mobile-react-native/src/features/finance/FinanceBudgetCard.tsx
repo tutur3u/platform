@@ -36,7 +36,10 @@ export function FinanceMonthlyBudgetSummaryCard({
   const theme = useTheme();
   const m = getMessages(locale);
   const mask = (value: string) => (showAmounts ? value : MASKED_AMOUNT);
-  const barPct = Math.max(0, Math.min(100, summary.usedPercent));
+  // How much is used says as much as the amounts.
+  const barPct = showAmounts
+    ? Math.max(0, Math.min(100, summary.usedPercent))
+    : 0;
   const { label, badgeTone } = resolveHealthPresentation(summary.health, m);
 
   return (
@@ -50,7 +53,7 @@ export function FinanceMonthlyBudgetSummaryCard({
               locale
             )}
           </Text>
-          <Badge label={label} tone={badgeTone} />
+          {showAmounts ? <Badge label={label} tone={badgeTone} /> : null}
         </View>
         <View style={styles.rowBetween}>
           <Text variant="ui-sm">
@@ -71,7 +74,11 @@ export function FinanceMonthlyBudgetSummaryCard({
             { currency: summary.currency },
             locale
           )}
-          accessibilityValue={{ min: 0, max: 100, now: Math.round(barPct) }}
+          accessibilityValue={
+            showAmounts
+              ? { min: 0, max: 100, now: Math.round(barPct) }
+              : { text: m.financeHiddenAmount }
+          }
           style={[
             styles.progressTrack,
             {
@@ -126,7 +133,11 @@ export function FinanceBudgetCard({
   const theme = useTheme();
   const m = getMessages(locale);
   const mask = (value: string) => (showAmounts ? value : MASKED_AMOUNT);
-  const barPct = Math.max(0, Math.min(100, budget.usedPercent));
+  // How much is used says as much as the amounts.
+  const barPct = showAmounts
+    ? Math.max(0, Math.min(100, budget.usedPercent))
+    : 0;
+  const isOver = showAmounts && budget.health === 'over';
   const { label: healthLabel, badgeTone: healthTone } =
     resolveHealthPresentation(budget.health, m);
 
@@ -142,7 +153,7 @@ export function FinanceBudgetCard({
               {budget.periodLabel}
             </Text>
           </View>
-          <Badge label={healthLabel} tone={healthTone} />
+          {showAmounts ? <Badge label={healthLabel} tone={healthTone} /> : null}
         </View>
 
         <View
@@ -169,7 +180,11 @@ export function FinanceBudgetCard({
           testID={`finance-budget-progress-${budget.id}`}
           accessibilityRole="progressbar"
           accessibilityLabel={budget.name}
-          accessibilityValue={{ min: 0, max: 100, now: Math.round(barPct) }}
+          accessibilityValue={
+            showAmounts
+              ? { min: 0, max: 100, now: Math.round(barPct) }
+              : { text: m.financeHiddenAmount }
+          }
           style={[
             styles.progressTrack,
             {
@@ -196,11 +211,8 @@ export function FinanceBudgetCard({
         </View>
 
         <View style={[styles.rowBetween, { gap: theme.space['2'] }]}>
-          <Text
-            variant="small"
-            tone={budget.health === 'over' ? 'destructive' : 'muted'}
-          >
-            {budget.health === 'over'
+          <Text variant="small" tone={isOver ? 'destructive' : 'muted'}>
+            {isOver
               ? formatMessage(
                   m.financeBudgetOver,
                   { amount: mask(budget.remainingLabel) },

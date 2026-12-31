@@ -28,6 +28,16 @@ test('the scene alone creates the window and starts the main React root', () => 
   expect(() => useScene(legacy + 'UIWindow()')).toThrow();
 });
 
+test('the window is covered before iOS keeps a picture of it', () => {
+  const [, hidden, shown] = useScene(legacy).split('override func ');
+  expect(hidden).toMatch(
+    /^sceneDidEnterBackground[^]+window\.addSubview\(view\)[^]+super\.sceneDidEnterBackground/
+  );
+  expect(shown).toMatch(
+    /^sceneWillEnterForeground[^]+cover\?\.removeFromSuperview\(\)[^]+super\.sceneWillEnterForeground/
+  );
+});
+
 test('prebuild installs the scene, and compiling and signing check it', () => {
   const read = (name: string) =>
     readFileSync(join(__dirname, '..', name), 'utf8');

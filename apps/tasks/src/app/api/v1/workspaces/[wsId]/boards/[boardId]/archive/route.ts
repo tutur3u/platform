@@ -1,5 +1,6 @@
 import { CLI_APP_TARGET_APP } from '@tuturuuu/auth/cli-session';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { canManageBoardLifecycle } from '@tuturuuu/tasks-api/server/board/permanent-delete';
 import {
   normalizeWorkspaceId,
   verifyWorkspaceMembershipType,
@@ -64,13 +65,26 @@ export const POST = withSessionAuth<BoardParams>(
 
       const { data: board, error: boardCheckError } = await sbAdmin
         .from('workspace_boards')
-        .select('id, archived_at, deleted_at')
+        .select('id, archived_at, creator_id, deleted_at')
         .eq('id', boardId)
         .eq('ws_id', wsId)
         .single();
 
       if (boardCheckError || !board) {
         return NextResponse.json({ error: 'Board not found' }, { status: 404 });
+      }
+
+      if (
+        !(await canManageBoardLifecycle({
+          creatorId: board.creator_id,
+          user,
+          wsId,
+        }))
+      ) {
+        return NextResponse.json(
+          { error: "You don't have permission to perform this operation" },
+          { status: 403 }
+        );
       }
 
       if (board.archived_at) {
@@ -127,13 +141,26 @@ export const DELETE = withSessionAuth<BoardParams>(
 
       const { data: board, error: boardCheckError } = await sbAdmin
         .from('workspace_boards')
-        .select('id, archived_at, deleted_at')
+        .select('id, archived_at, creator_id, deleted_at')
         .eq('id', boardId)
         .eq('ws_id', wsId)
         .single();
 
       if (boardCheckError || !board) {
         return NextResponse.json({ error: 'Board not found' }, { status: 404 });
+      }
+
+      if (
+        !(await canManageBoardLifecycle({
+          creatorId: board.creator_id,
+          user,
+          wsId,
+        }))
+      ) {
+        return NextResponse.json(
+          { error: "You don't have permission to perform this operation" },
+          { status: 403 }
+        );
       }
 
       if (!board.archived_at) {

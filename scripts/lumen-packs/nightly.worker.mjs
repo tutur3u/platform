@@ -1,9 +1,19 @@
-import { page } from './nightly-page.mjs';
 import { describeNightly, NIGHTLY } from './nightly.mjs';
 import { serve } from './serve.mjs';
 
 const files = serve(NIGHTLY, describeNightly, 'NIGHTLY');
 const origin = 'https://tuturuuu.com';
+
+// The website's download page offers Nightly in its own tab.
+const pages = new Map(
+  [
+    [NIGHTLY, '/download?channel=nightly'],
+    [NIGHTLY + 'vi/', '/vi/download?channel=nightly'],
+  ].flatMap(([path, page]) => [
+    [path, origin + page],
+    [path.slice(0, -1), origin + page],
+  ])
+);
 
 export default {
   async fetch(request, env) {
@@ -13,21 +23,16 @@ export default {
         status: 404,
         headers: { 'Cache-Control': 'no-store' },
       });
-    // Browsers may still have a permanent redirect to the slashless page.
-    const english =
-      url.pathname === NIGHTLY || url.pathname === NIGHTLY.slice(0, -1);
-    if (
-      english ||
-      url.pathname === NIGHTLY + 'vi/' ||
-      url.pathname === NIGHTLY + 'vi'
-    ) {
-      if (!['GET', 'HEAD'].includes(request.method))
-        return new Response(null, {
-          status: 405,
-          headers: { Allow: 'GET, HEAD', 'Cache-Control': 'no-store' },
-        });
-      return page(request, env.NIGHTLY, english ? 'en' : 'vi');
-    }
-    return files.fetch(request, env);
+    const page = pages.get(url.pathname);
+    if (!page) return files.fetch(request, env);
+    if (!['GET', 'HEAD'].includes(request.method))
+      return new Response(null, {
+        status: 405,
+        headers: { Allow: 'GET, HEAD', 'Cache-Control': 'no-store' },
+      });
+    return new Response(null, {
+      status: 302,
+      headers: { 'Cache-Control': 'no-store', Location: page },
+    });
   },
 };

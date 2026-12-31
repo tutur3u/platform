@@ -2164,7 +2164,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/inquiries/[id]/route.ts",
-    "sourceSha256": "35ba2ab05224ce6fd21f3981de720d0a9779881e3e1bdb31545045ff150fd714",
+    "sourceSha256": "892d3d96e7dfac5e491bee87c42b40d674c1e07404434ce5e8a44a7efd22e6fa",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
@@ -2174,7 +2174,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/inquiries/route.ts",
-    "sourceSha256": "58c7fb37a840ee7e1fe42c26b25298fb02fb378ce03d19f97e068be73ec7e0ac",
+    "sourceSha256": "4a3f7e1d54e68a3eb288142afdb7c43fb242a040c4fd98ae6881c50404e4973e",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
@@ -2740,16 +2740,6 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
-    "path": "/api/v1/mira/achievements/unlock",
-    "sideEffects": "unknown",
-    "shadow": "never",
-    "source": "apps/web/src/app/api/v1/mira/achievements/unlock/route.ts",
-    "sourceSha256": "fdf0295797125712e4d2dc6d141bbd5578929e96a2ed0b3242354feda7d6e531",
-    "runtime": "retained-next",
-    "policy": "retained-next-proxy",
-    "reason": "Unflipped; preserve existing Next handler and proxy guards"
-  },
-  {
     "path": "/api/v1/mira/focus/{id}",
     "sideEffects": "unknown",
     "shadow": "never",
@@ -2845,16 +2835,6 @@
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/mira/token/route.ts",
     "sourceSha256": "ff837ffdc20b1d70cb1e4b184d713fb5acf16425a2c171210034334c65164bba",
-    "runtime": "retained-next",
-    "policy": "retained-next-proxy",
-    "reason": "Unflipped; preserve existing Next handler and proxy guards"
-  },
-  {
-    "path": "/api/v1/mira/xp",
-    "sideEffects": "unknown",
-    "shadow": "never",
-    "source": "apps/web/src/app/api/v1/mira/xp/route.ts",
-    "sourceSha256": "c452564bb2f17e5a202ca39dbe20e84b3a1ed7db50ed1f8a3d186c6383fecf62",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
@@ -3095,6 +3075,16 @@
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/partners/easy/parent/notifications/route.ts",
     "sourceSha256": "f8e7d690c76aedfade8ec26aa96603d33e4d5ae0b36e6aa897563db7caf1b0fb",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/partners/easy/parent/servers",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/partners/easy/parent/servers/route.ts",
+    "sourceSha256": "7a8e84c2abe1cb801a8ecba53695ed68393fd6c0b5a2fd425144d5a83508c583",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
@@ -4050,16 +4040,6 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
-    "path": "/api/v1/workspaces/{wsId}/ai/prompts/{promptId}",
-    "sideEffects": "unknown",
-    "shadow": "never",
-    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/ai/prompts/[promptId]/route.ts",
-    "sourceSha256": "c1ce588d7fb4222e6c296d71abb402a22e3f6971369e613aff90a6c0db0ded7b",
-    "runtime": "retained-next",
-    "policy": "retained-next-proxy",
-    "reason": "Unflipped; preserve existing Next handler and proxy guards"
-  },
-  {
     "path": "/api/v1/workspaces/{wsId}/api-keys/{...segments?}",
     "sideEffects": "unknown",
     "shadow": "never",
@@ -4224,7 +4204,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/workspaces/[wsId]/chat/conversations/[conversationId]/external-context/route.ts",
-    "sourceSha256": "190f7bf3ac3622ee0e617495d31a40997c253bee45b0b6996470ee050535543d",
+    "sourceSha256": "566ec512362ad82cbfc287010607af9cea0abffc5d470f401873626b27914271",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
@@ -6110,6 +6090,16 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/v1/workspaces/{wsId}/parent-portal/accounts",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/accounts/route.ts",
+    "sourceSha256": "2c43e85f784bbbfaa4b5f764e5efc857461fdb0170e96322c28b646ed44dc2fd",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/v1/workspaces/{wsId}/parent-portal/announcements/{announcementId}/send",
     "sideEffects": "unknown",
     "shadow": "never",
@@ -6634,7 +6624,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/workspaces/[wsId]/settings/permissions/route.ts",
-    "sourceSha256": "8ebe4700fce28f00888900063f020067a567af784ff352c59302533ee47aef17",
+    "sourceSha256": "b2a242610bfc49f76511bfd813f631cad15ff5d3bff8c082142edfc20b0c5c74",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

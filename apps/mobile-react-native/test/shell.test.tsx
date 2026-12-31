@@ -61,10 +61,12 @@ const notes: ConnectedFeature = {
   component: Notes,
 };
 
+const tasksOnly = connectedFeatures.filter(({ id }) => id === 'tasks');
+
 const start = async (extra: ConnectedFeature = notes) => {
   const app = await renderApp({
     auth: signedIn(),
-    features: [...connectedFeatures, extra],
+    features: [...tasksOnly, extra],
   });
   await screen.findByText('Task t-mine');
   return app;
@@ -296,4 +298,45 @@ test('a page that lets Back pass leaves the step to the one below', () => {
   second.remove();
   first.remove();
   expect(backSteps.getSnapshot()).toBe(0);
+});
+
+test('a feature opens another one, and back leads to it again', async () => {
+  const Start = ({ onOpenFeature }: FeatureProps) => (
+    <>
+      <Text testID="to-notes" onPress={() => onOpenFeature?.('notes')}>
+        Start
+      </Text>
+      <Text testID="to-tasks" onPress={() => onOpenFeature?.('tasks')} />
+      <Text testID="to-nothing" onPress={() => onOpenFeature?.('gone')} />
+    </>
+  );
+  const first: ConnectedFeature = {
+    id: 'start',
+    name: 'navHome',
+    icon: 'home-outline',
+    component: Start,
+    daily: true,
+  };
+  await renderApp({
+    auth: signedIn(),
+    features: [first, ...tasksOnly, notes],
+  });
+  await screen.findByText('Start');
+  await press('to-notes');
+  expect(screen.getByText('Notes of mine, apps')).toBeOnTheScreen();
+  expect(await back()).toBe(true);
+  expect(screen.getByText('Start')).toBeOnTheScreen();
+
+  await press('to-tasks');
+  expect(await screen.findByText('Task t-mine')).toBeOnTheScreen();
+  expect(await back()).toBe(true);
+  expect(screen.getByText('Start')).toBeOnTheScreen();
+
+  await press('to-nothing');
+  expect(screen.getByText('Start')).toBeOnTheScreen();
+
+  // Opened from the apps list, back leads to that list.
+  await openNotes();
+  expect(await back()).toBe(true);
+  expect(screen.getByTestId('app-item-category-work-notes')).toBeOnTheScreen();
 });

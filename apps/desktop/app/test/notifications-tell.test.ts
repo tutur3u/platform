@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test, { type TestContext } from 'node:test';
 import type { AppWindow } from '../src/main/app-window.ts';
+import { followersOf } from './account-store.ts';
 import { signIn, website } from './fake-electron.ts';
 
 const fake = new URL('./fake-electron.ts', import.meta.url).href;
@@ -12,9 +13,11 @@ registerHooks({
       : next(specifier, context),
 });
 
+const { account } = await import('../src/main/active-account.ts');
 const { startNotifications } =
   await import('../src/main/notifications/start.ts');
 const { setLocked } = await import('../src/main/lock/state.ts');
+const followers = followersOf(account);
 
 /** Longer than the app waits for the last event of a sign-in. */
 const settled = () => new Promise((resolve) => setTimeout(resolve, 250));
@@ -64,7 +67,7 @@ async function running(t: TestContext) {
   const before = { fetch: web.fetch, get: cookies.get };
   t.after(async () => {
     setLocked(false);
-    cookies.removeAllListeners('changed');
+    followers.quit();
     web.fetch = before.fetch;
     cookies.get = before.get;
     await signIn(null);
@@ -116,7 +119,7 @@ async function running(t: TestContext) {
     },
     here(isHere: boolean) {
       now.isHere = isHere;
-      started.hereChanged(isHere);
+      started.changed();
     },
   };
 }
@@ -138,7 +141,7 @@ test('the page of Notifications is told, and only after the store is empty', asy
 
   assert.deepEqual(
     app.during(() => app.here(true)),
-    ['count', 'told'],
+    ['told'],
     'only on this Mac'
   );
   assert.deepEqual(
@@ -146,7 +149,9 @@ test('the page of Notifications is told, and only after the store is empty', asy
     ['told'],
     'online again'
   );
-  assert.deepEqual(await app.later(), ['count']);
+  // The number is that of the account, wherever the apps open.
+  assert.deepEqual(await app.later(), []);
+  assert.equal(app.started.unread.unread(), 1);
 
   assert.deepEqual(
     app.during(() => app.becomes('ben')),
@@ -172,7 +177,7 @@ test('no other page is told, so none of them asks its server again', async (t) =
       ...(await app.later()),
     ];
     // The count itself went away and came back each time, as before.
-    assert.deepEqual(seen, Array(6).fill('count'), `the page "${item}"`);
+    assert.deepEqual(seen, Array(4).fill('count'), `the page "${item}"`);
   }
 });
 

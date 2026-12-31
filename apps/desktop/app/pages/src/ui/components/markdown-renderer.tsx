@@ -266,7 +266,12 @@ function Outside({ href, children }: { href: string; children: ReactNode }) {
 const markdownComponents: Components = {
   a: ({ href, children }) => {
     if (href?.startsWith(CITATION_HREF))
-      return <CitationPill index={Number(href.slice(CITATION_HREF.length))} />;
+      return (
+        <>
+          <CitationPill index={Number(href.slice(CITATION_HREF.length))} />
+          <span className="lumen-cite-join" aria-hidden="true" />
+        </>
+      );
     const tag = mentioned(href);
     if (tag !== undefined) return <Mention index={tag}>{children}</Mention>;
     const named = namedSource(href);

@@ -2,11 +2,10 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   rmSync,
-  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -147,25 +146,11 @@ test('the placeholder is the file that was read and measured', () => {
   });
 });
 
-test('no file of a figure is part of the app or of what a build wrote', () => {
-  const app = new URL('../', import.meta.url).pathname;
-  const parts = [app, join(app, 'pages')].flatMap((folder) =>
-    readdirSync(folder, { withFileTypes: true })
-      .filter((one) => one.isDirectory())
-      .filter(({ name }) => !['node_modules', 'pages'].includes(name))
-      .map(({ name }) => join(folder, name))
-  );
-  assert.ok(parts.includes(join(app, 'src')));
-  const files = parts.flatMap((folder) =>
-    readdirSync(folder, { recursive: true, encoding: 'utf8' })
-      .filter((name) => !name.includes('node_modules'))
-      .map((name) => join(folder, name))
-  );
-  assert.ok(files.length > 1_000, `${files.length}`);
-  const figures = files.filter(
-    (file) =>
-      /\.(?:vrm|vrma|glb|gltf)$/i.test(file) ||
-      statSync(file, { throwIfNoEntry: false })?.size === PLACEHOLDER.size
-  );
-  assert.deepEqual(figures, []);
+test('the figure of the app is the known one, or there is none', async () => {
+  // The public source has no figure. A build puts it in, or shows the logo.
+  const path = new URL('../assets/mira-stage/cat.vrm', import.meta.url);
+  const value = existsSync(path) ? 'ready' : 'missing';
+  const table = stageTable({ isOn: () => true });
+  const answer = await table.run('miraStage.check', {}, () => true, page);
+  assert.deepEqual(answer, { ok: true, value });
 });

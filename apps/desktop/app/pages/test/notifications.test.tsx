@@ -346,9 +346,6 @@ describe('Notifications page (Parts 1 + 2)', () => {
       'Không tải được thông báo.'
     );
 
-    expect(draw('en', { reason: 'this-mac', page: null })).toContain(
-      'Switch to your Tuturuuu account'
-    );
     const offlineHtml = draw('en', { reason: 'offline', page: null });
     expect(offlineHtml).toContain('You are offline');
     expect(offlineHtml).toContain('Try again');

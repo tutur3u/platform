@@ -202,6 +202,45 @@ describe('BoardActions', () => {
     }
   );
 
+  it.each([
+    ['menu', {}],
+    ['menu', { archived_at: '2026-12-01T00:00:00.000Z' }],
+    ['menu', { deleted_at: '2026-12-01T00:00:00.000Z' }],
+    ['settings', {}],
+    ['settings', { archived_at: '2026-12-01T00:00:00.000Z' }],
+    ['settings', { deleted_at: '2026-12-01T00:00:00.000Z' }],
+  ] as const)(
+    'leaves lifecycle actions out for people without the right (%s, %o)',
+    (display, state) => {
+      const board = { id: 'board-1', name: 'Roadmap', ws_id: 'ws-1', ...state };
+      const { rerender } = render(
+        <BoardActions
+          board={{ ...board, can_manage_lifecycle: false }}
+          display={display}
+        />
+      );
+      const lifecycle = () =>
+        screen.queryAllByRole('button', {
+          name: /row_actions\.(archive|unarchive|restore)$|^common\.delete$/,
+        });
+
+      expect(lifecycle()).toHaveLength(0);
+      expect(
+        screen.queryAllByRole('button', { name: 'common.edit' })
+      ).toHaveLength(
+        display === 'menu' && Object.keys(state).length === 0 ? 1 : 0
+      );
+
+      rerender(
+        <BoardActions
+          board={{ ...board, can_manage_lifecycle: true }}
+          display={display}
+        />
+      );
+      expect(lifecycle().length).toBeGreaterThan(0);
+    }
+  );
+
   it('leaves the current board after it is moved to trash', () => {
     const onBoardUnavailable = vi.fn();
     actionMocks.softDeleteBoard.mockImplementation(

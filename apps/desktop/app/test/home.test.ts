@@ -1,137 +1,23 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
 import test from 'node:test';
-import type { For, HomeSource } from '../src/main/home/home.ts';
-import type { TaskRow } from '../src/main/home/read.ts';
+import type { Home } from '../src/main/home/home.ts';
 import type { Page } from '../src/main/pages/bridge.ts';
-import type { HomeState, Ticked } from '../src/shared/home.ts';
+import type { Ticked } from '../src/shared/home.ts';
+import {
+  aHome,
+  id,
+  MINE,
+  MINUTE,
+  NOON,
+  setLocked,
+  settle,
+  taskOf,
+  TEAM,
+} from './home-help.ts';
 
-const fake = new URL('./fake-electron.ts', import.meta.url).href;
-registerHooks({
-  resolve: (specifier, context, next) =>
-    specifier === 'electron'
-      ? { url: fake, format: 'module-typescript', shortCircuit: true }
-      : next(specifier, context),
-});
-const { Home } = await import('../src/main/home/home.ts');
 const { homeTable } = await import('../src/main/home/table.ts');
 const { homeAddress } = await import('../src/main/home/address.ts');
 const { Refused, TooLarge } = await import('../src/main/account-web.ts');
-const { setLocked } = await import('../src/main/lock/state.ts');
-
-const id = (end: number) =>
-  `00000000-0000-4000-8000-${String(end).padStart(12, '0')}`;
-const MINE = { id: id(1), name: 'Mine', personal: true };
-const TEAM = { id: id(2), name: 'Team', personal: false };
-const NOON = new Date(2026, 11, 26, 12).getTime();
-const MINUTE = 60_000;
-
-const taskOf = (number: number, name = `Task ${number}`): TaskRow => ({
-  ...{ id: id(number), name, due: null, own: null },
-  board: { id: id(500), name: 'Board' },
-  workspace: { id: MINE.id, name: 'Mine' },
-});
-const settle = async () => {
-  for (let i = 0; i < 20; i += 1)
-    await new Promise((resolve) => setImmediate(resolve));
-};
-
-/** Home of Anna, in her own workspace, with an account that a test can hold. */
-async function aHome(t: test.TestContext, open = true) {
-  const now = { time: NOON, mayAsk: true, isSeen: true, isLarge: false };
-  const count = { changes: 0 };
-  const asked: string[] = [];
-  /** Whether each question may renew the sign-in. */
-  const renews: boolean[] = [];
-  let tasks = [taskOf(10), taskOf(11)];
-  let hold: Promise<void> | null = null;
-  let onlyEvents = false;
-  let fault: Error | null = null;
-  let ticked: (task: TaskRow) => Promise<Ticked> = async () => 'done';
-  const unread = [{ app: 'mail', count: 3 }];
-  const answer = async <Value>(name: string, ask: For, value: () => Value) => {
-    asked.push(`${name} ${ask.person} ${ask.library.name}`);
-    renews.push(ask.mayRenew);
-    if (hold && (!onlyEvents || name === 'events')) await hold;
-    if (fault) throw fault;
-    return value();
-  };
-  const source: HomeSource = {
-    events: (ask) =>
-      answer('events', ask, () => {
-        const title = `${ask.person} in ${ask.library.name}`;
-        const start = new Date(now.time).toISOString();
-        const row = { id: id(20), title, start, end: start, colour: 'red' };
-        return { rows: [row], total: 1 };
-      }),
-    chats: (ask) =>
-      answer('chats', ask, () => {
-        const row = { id: id(30), title: 'Trip', at: '2026-12-25T00:00:00Z' };
-        return { rows: [row], total: 1 };
-      }),
-    tasks: {
-      list: (ask) =>
-        answer('tasks', ask, () => ({
-          ...{ rows: tasks, total: 9, isLarge: now.isLarge },
-        })),
-      tick: (task) => {
-        asked.push(`tick ${task.name}`);
-        return ticked(task);
-      },
-    },
-  };
-  const home = new Home({
-    ...{ source, name: () => 'Anna', unread: () => unread },
-    changed: () => (count.changes += 1),
-    mayAsk: () => now.mayAsk,
-    isSeen: () => now.isSeen,
-    clock: () => now.time,
-  });
-  t.after(() => {
-    home.close();
-    setLocked(false);
-  });
-  if (open) {
-    home.belongsTo('anna');
-    home.opens(MINE);
-    await settle();
-  }
-  const known = (part: keyof HomeState) => {
-    const found = home.state?.[part];
-    assert.ok(found && typeof found === 'object' && 'status' in found);
-    assert.equal(found.status, 'known');
-    return found as Extract<HomeState['tasks'], { status: 'known' }>;
-  };
-  return {
-    ...{ home, now, asked, renews, unread },
-    agenda: () => {
-      const part = home.state?.agenda;
-      return part?.status === 'known' ? part.rows[0]?.title : part?.status;
-    },
-    tasks: () => known('tasks').rows,
-    taskPart: () => known('tasks'),
-    setTasks: (next: TaskRow[]) => (tasks = next),
-    setFault: (next: Error | null) => (fault = next),
-    setTick: (next: typeof ticked) => (ticked = next),
-    /** Holds every answer. Returns what lets them go. */
-    holdAll(eventsOnly = false) {
-      onlyEvents = eventsOnly;
-      let go = () => {};
-      hold = new Promise<void>((resolve) => {
-        go = () => {
-          hold = null;
-          resolve();
-        };
-      });
-      return go;
-    },
-    async later(ms = MINUTE) {
-      now.time += ms;
-      void home.look();
-      await settle();
-    },
-  };
-}
 
 test('starts all three reads quietly and shows them from memory', async (t) => {
   const { home, asked, tasks, agenda } = await aHome(t);
@@ -314,9 +200,9 @@ test('asks nothing while it may not', async (t) => {
 
 const ENDS = {
   'a lock': () => setLocked(true),
-  'an unsure sign-in': (home: InstanceType<typeof Home>) => home.unsure(),
-  'a sign-out': (home: InstanceType<typeof Home>) => home.belongsTo(null),
-  'another account': (home: InstanceType<typeof Home>) => {
+  'an unsure sign-in': (home: Home) => home.unsure(),
+  'a sign-out': (home: Home) => home.belongsTo(null),
+  'another account': (home: Home) => {
     home.belongsTo('ben');
     home.opens(MINE);
   },
@@ -391,6 +277,73 @@ test('keeps what it knows when the account fails, and says so', async (t) => {
   await settle();
   assert.equal(home.state?.tasks.status, 'failed');
 });
+
+test('keeps nothing once the website has ended the sign-in', async (t) => {
+  const { home, later, setFault, taskPart, agenda } = await aHome(t);
+  home.opens(TEAM);
+  home.want(['week']);
+  await settle();
+  assert.equal(home.state?.week?.status, 'known');
+  setFault(new Refused(401), /events/);
+  await later();
+  assert.equal(agenda(), 'failed');
+  assert.equal(home.state?.week?.status, 'failed');
+  setFault(new Error('No network'));
+  await later();
+  // Nor does the workspace that was open before have anything.
+  home.opens(MINE);
+  assert.equal(agenda(), 'loading');
+  assert.equal(home.state?.tasks.status, 'loading');
+  await settle();
+  setFault(null);
+  await later();
+  assert.equal(taskPart().isOld, false);
+});
+
+test('a no of Tasks alone takes only the tasks away', async (t) => {
+  const { home, later, setFault, agenda } = await aHome(t);
+  setFault(new Refused(401), /^(tasks|all|finished)$/);
+  await later();
+  assert.equal(home.state?.tasks.status, 'failed');
+  assert.equal(agenda(), 'anna in Mine');
+});
+
+test('what was asked before the sign-in ended brings no old row back', async (t) => {
+  const { home, later, setFault, holdAll } = await aHome(t);
+  home.want(['week']);
+  await settle();
+  const go = holdAll(/week/);
+  await later(11 * MINUTE);
+  setFault(new Refused(401), /events/);
+  await later();
+  assert.equal(home.state?.week?.status, 'failed');
+  setFault(new Error('No network'));
+  go();
+  await settle();
+  assert.equal(home.state?.week?.status, 'failed');
+});
+
+for (const late of ['chats', 'tasks', 'week'] as const)
+  test(`a late good answer about ${late} brings nothing back after the sign-in ended`, async (t) => {
+    const { home, later, setFault, holdAll } = await aHome(t);
+    home.want(['week']);
+    await settle();
+    const part = () => home.state?.[late === 'chats' ? 'recent' : late]?.status;
+    assert.equal(part(), 'known');
+    const go = holdAll(new RegExp(`^${late}$`));
+    // The week is asked for again only after a while, and after the rest.
+    if (late === 'week') await later(11 * MINUTE);
+    setFault(new Refused(401), /events/);
+    await later();
+    assert.equal(part(), 'failed');
+    go();
+    await settle();
+    assert.equal(part(), 'failed');
+    // The next round after a new sign-in has it again.
+    setFault(null);
+    await later(11 * MINUTE);
+    assert.equal(part(), 'known');
+  });
 
 test("yesterday's agenda is not today's", async (t) => {
   const { home, now, agenda } = await aHome(t);
@@ -498,11 +451,12 @@ test('the page names a row or a place, never an address', async (t) => {
   assert.deepEqual(opened, [
     `${site}/calendar/personal?eventId=${id(20)}&date=${today()}`,
     `${site}/tasks/${MINE.id}/boards/${id(500)}?task=${id(10)}`,
-    `${site}/mira`,
+    // No address opens one chat, and the website's page for all is its Home.
+    null,
     `${site}/mail/personal/inbox?source=sidebar-apps`,
     `${site}/calendar/personal?source=sidebar-apps`,
     `${site}/tasks/personal/tasks?source=sidebar-apps`,
-    `${site}/mira`,
+    null,
     'website',
   ]);
   for (const value of [
@@ -527,8 +481,11 @@ test('the page names a row or a place, never an address', async (t) => {
   for (const name of ['home.state', 'home.refresh', 'home.done', 'home.other'])
     assert.equal((await call(name, { address: site })).ok, false);
   assert.equal(asked.length, 3);
-  assert.deepEqual(table.names, ['home.state', 'home.refresh', 'home.open']);
-  assert.deepEqual(table.afterClick, ['home.open']);
+  assert.deepEqual(table.names, [
+    ...['home.state', 'home.refresh', 'home.open', 'home.again'],
+    ...['home.find', 'home.want'],
+  ]);
+  assert.deepEqual(table.afterClick, ['home.open', 'home.again']);
   // The page asks before it draws, also when nobody is known.
   assert.deepEqual(await call('home.state', {}), { ok: true, value: state });
   home.unsure();
@@ -554,7 +511,7 @@ function today(): string {
 
 test('a delayed calendar cannot block Tasks or chats and session keys are never reused', async (t) => {
   const { home, holdAll } = await aHome(t, false);
-  const resume = holdAll(true);
+  const resume = holdAll(/events/);
   home.belongsTo('anna');
   home.opens(MINE);
   await settle();

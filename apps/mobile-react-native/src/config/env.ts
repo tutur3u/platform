@@ -12,6 +12,8 @@ export type Env = {
   turnstileBaseUrl: string;
   /** Origin of the Tasks app, which owns `/api/v1/users/me/tasks`. */
   tasksBaseUrl: string;
+  /** Origin of the Finance app, which owns wallets, transactions and budgets. */
+  financeBaseUrl: string;
   /** Origin of the Calendar app, which owns the calendar routes. */
   calendarBaseUrl: string;
   /**
@@ -44,6 +46,9 @@ export function readEnv(
     tasksBaseUrl:
       text(extra?.tasksBaseUrl) ||
       (isRelease ? 'https://tasks.tuturuuu.com' : 'http://127.0.0.1:7809'),
+    financeBaseUrl:
+      text(extra?.financeBaseUrl) ||
+      (isRelease ? 'https://finance.tuturuuu.com' : 'http://127.0.0.1:7808'),
     calendarBaseUrl:
       text(extra?.calendarBaseUrl) ||
       (isRelease ? 'https://calendar.tuturuuu.com' : 'http://127.0.0.1:7806'),
@@ -72,6 +77,7 @@ export function missingForRelease(env: Env): string[] {
   }
   if (!isHttps(env.apiBaseUrl)) missing.push('API_BASE_URL');
   if (!isHttps(env.tasksBaseUrl)) missing.push('TASKS_BASE_URL');
+  if (!isHttps(env.financeBaseUrl)) missing.push('FINANCE_BASE_URL');
   if (!isHttps(env.calendarBaseUrl)) missing.push('CALENDAR_BASE_URL');
   // Production sign-in rejects password and code-send without a token.
   if (!env.turnstileSiteKey) missing.push('TURNSTILE_SITE_KEY');

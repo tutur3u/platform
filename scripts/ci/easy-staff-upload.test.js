@@ -473,7 +473,9 @@ test('a staff upload reserves its number during a hold, once', (t) => {
   // The same request on the automatic way still stops at the hold.
   const held = reserve({}, free, '--attempt');
   assert.match(held.stdout, /release hold is active/u);
-  assert.equal(held.output + held.reserved, '');
+  // Only the end of the hold is handed on, for the name of a step.
+  assert.equal(held.output, `hold=${JSON.parse(hold).until}\n`);
+  assert.equal(held.reserved, '');
 });
 
 /** GitHub's answers about one finished upload. */

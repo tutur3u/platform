@@ -225,17 +225,26 @@
   }
 }
 
+.chat-log {
+  animation: chat-appears 140ms ease-out;
+}
 .chat-turn + .chat-turn {
-  margin-top: 1.5rem;
+  margin-top: 1rem;
+}
+.chat-turn > .chat-answer {
+  margin-top: 0.75rem;
 }
 .chat-later {
   opacity: 0.5;
 }
+
+/* What the person wrote: on the right, with its corner drawn out towards them. */
 .chat-asked {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;
+  padding-right: 0.375rem;
 }
 .chat-asked-more {
   display: flex;
@@ -244,32 +253,178 @@
 .chat-asked:is(:hover, :focus-within) .chat-asked-more {
   opacity: 1;
 }
-.chat-bubble-own {
+.chat-bubble-own,
+.chat-answer {
+  position: relative;
+  isolation: isolate;
   min-width: 0;
+  border-radius: 1.125rem;
+}
+.chat-bubble-own {
   max-width: 85%;
-  padding: 0.625rem 1rem;
-  border-radius: 1.125rem 1.125rem 0.375rem 1.125rem;
-  background: color-mix(in oklab, var(--primary) 15%, var(--background));
+  padding: 0.5rem 0.875rem;
+  background: var(--chat-own);
   font-size: 1rem;
   line-height: 1.5rem;
   overflow-wrap: anywhere;
 }
+.chat-log,
+.chat-turn {
+  --chat-own: color-mix(in oklab, var(--blue) 22%, var(--background));
+  --chat-mira: color-mix(in oklab, var(--foreground) 7%, var(--background));
+}
+.dark :is(.chat-log, .chat-turn) {
+  --chat-own: color-mix(in oklab, var(--blue) 32%, var(--background));
+  --chat-mira: color-mix(in oklab, var(--foreground) 15%, var(--background));
+}
+/* Fills the round corner and runs out of it. */
+:is(.chat-bubble-own, .chat-answer)::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  bottom: 0;
+  width: 1.5rem;
+  height: 1.125rem;
+  background: inherit;
+  clip-path: path("M0 0H18C18 10 20 15 24 18H0Z");
+}
+.chat-bubble-own::after {
+  right: -0.375rem;
+}
+.chat-answer::after {
+  left: -0.375rem;
+  transform: scaleX(-1);
+}
+.chat-sent {
+  display: flex;
+  gap: 0.375rem;
+  min-height: 1rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+.chat-sent > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  animation: chat-appears 160ms ease-out;
+}
+.chat-sent svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.chat-sent[data-is="read"] svg {
+  color: var(--blue);
+}
 
+/* Mira's side. The picture stands beside the end of the bubble, and everything else in line with the bubble. */
+.chat-mira {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  column-gap: 0.625rem;
+  margin-top: 0.625rem;
+}
+.chat-mira > * {
+  grid-column: 2;
+}
+.chat-mira > .chat-face {
+  grid-column: 1;
+  align-self: end;
+  width: 1.75rem;
+  height: 1.75rem;
+}
+/* What was learned from an answer stands in line with its bubble. */
+.chat-learned {
+  margin-left: 2.375rem;
+}
+.chat-steps {
+  margin-bottom: 0.375rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  animation: chat-appears 160ms ease-out;
+}
+.chat-steps ol > [data-total] {
+  list-style: none;
+  font-weight: 600;
+}
+.chat-steps ol {
+  margin: 0.25rem 0 0.375rem;
+  padding-left: 1.25rem;
+  list-style: decimal;
+}
 .chat-answer {
-  min-width: 0;
   width: fit-content;
   max-width: min(94%, 47rem);
-  margin-top: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 1.125rem 1.125rem 1.125rem 0.375rem;
-  background: var(--card);
-  color: var(--card-foreground);
-  padding: 0.75rem 1rem 0.375rem;
+  background: var(--chat-mira);
+  color: var(--foreground);
+  padding: 0.5rem 0.875rem;
 }
-.chat-answer:has(pre, table, .chat-sources),
-.chat-answer[data-writing] {
+.chat-answer:has(pre, table) {
   width: 100%;
 }
+
+.chat-dots {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 2.5rem;
+}
+.chat-dots i {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: var(--muted-foreground);
+  animation: chat-types 1.2s ease-in-out infinite;
+}
+.chat-dots i:nth-child(2) {
+  animation-delay: 0.16s;
+}
+.chat-dots i:nth-child(3) {
+  animation-delay: 0.32s;
+}
+@keyframes chat-types {
+  0%,
+  60%,
+  100% {
+    opacity: 0.4;
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-0.1875rem);
+  }
+}
+@keyframes chat-appears {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes chat-sends {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem) scale(0.97);
+  }
+}
+article[data-new] .chat-asked-words {
+  transform-origin: bottom right;
+  animation: chat-sends 220ms cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+.chat-dots {
+  transform-origin: bottom left;
+  animation: chat-sends 200ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-log,
+  .chat-steps,
+  .chat-dots,
+  .chat-dots i,
+  .chat-sent > span,
+  article[data-new] .chat-asked-words {
+    animation: none;
+  }
+}
+
 .chat-answer .lumen-markdown {
   font-size: 1rem;
   line-height: 1.5rem;
@@ -299,6 +454,11 @@
   margin-top: 0.375rem;
 }
 
+/* Keeps the numbers of sources out of text that is selected to quote or copy. */
+.chat-answer .lumen-markdown :is(.lumen-cite, .lumen-cite-missing) {
+  user-select: none;
+}
+
 /* A source stays on its line and keeps the line as high as the others. */
 .chat-answer .lumen-cite {
   display: inline;
@@ -307,7 +467,7 @@
   padding: 0.125rem 0.375rem;
   border: 0;
   border-radius: 0.375rem;
-  background: var(--muted);
+  background: var(--background);
   color: var(--muted-foreground);
   font-size: 0.75rem;
   font-weight: 600;
@@ -315,7 +475,11 @@
   top: -0.0625rem;
   vertical-align: baseline;
 }
-.chat-answer .lumen-cite + .lumen-cite {
+/* The full stop behind a source stays on its line. */
+.chat-answer .lumen-cite-join::before {
+  content: "\2060";
+}
+.chat-answer .lumen-cite + .lumen-cite-join + .lumen-cite {
   margin-inline-start: 0.1875rem;
 }
 .chat-answer :is(a, button).lumen-cite:is(:hover, :focus-visible) {
@@ -329,7 +493,7 @@
   gap: 0;
   border: 0;
   border-radius: 0.75rem;
-  background: var(--muted);
+  background: var(--background);
 }
 .chat-answer [data-streamdown="code-block-header"] {
   display: none;
@@ -349,7 +513,7 @@
   position: absolute;
   top: 0.25rem;
   right: 0.25rem;
-  background: var(--muted);
+  background: var(--background);
 }
 .chat-answer [data-streamdown="table-wrapper"] {
   margin: 0;
@@ -386,15 +550,15 @@
   align-items: center;
   gap: 0.25rem;
   min-height: 2rem;
-  margin: 0.5rem -0.5rem 0 -0.625rem;
+  margin-top: 0.25rem;
   color: var(--muted-foreground);
 }
 .chat-under-more {
   display: flex;
-  margin-left: auto;
 }
-.chat-under-more[data-first="true"] {
-  margin-left: 0.125rem;
+/* The tools of older answers wait for the pointer or the keyboard. */
+article:not([data-last], :hover, :focus-within) > .chat-mira .chat-under-more {
+  opacity: 0;
 }
 .chat-sources-open {
   display: inline-flex;
@@ -418,7 +582,7 @@
   transform: rotate(180deg);
 }
 .chat-sources {
-  margin: 0.25rem -0.625rem 0;
+  max-width: min(94%, 47rem);
   font-size: 0.875rem;
   line-height: 1.25rem;
 }
@@ -434,6 +598,7 @@
 }
 .chat-sources .lumen-cite {
   flex: none;
+  background: var(--muted);
   top: 0;
 }
 .chat-sources li > :is(a, button):hover,
@@ -482,89 +647,4 @@
 }
 .chat-note > svg {
   color: var(--muted-foreground);
-}
-
-/* The only outline on the page. */
-.chat-field {
-  padding: 0.4375rem;
-  border: 1px solid var(--input);
-  border-radius: 1.375rem;
-  background: var(--card);
-}
-.chat-field textarea {
-  display: block;
-  flex: 1;
-  width: 100%;
-  min-width: 0;
-  max-height: 12.75rem;
-  padding: 0.375rem 0.25rem 0.375rem 0.75rem;
-  resize: none;
-  background: none;
-  outline: none;
-  font-size: 1rem;
-  line-height: 1.5rem;
-}
-.chat-field textarea::placeholder {
-  color: var(--muted-foreground);
-}
-.chat-go {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 50%;
-  background: var(--foreground);
-  color: var(--background);
-}
-.chat-go svg {
-  width: 1.125rem;
-  height: 1.125rem;
-}
-.chat-go .fill-current {
-  width: 0.75rem;
-  height: 0.75rem;
-}
-.chat-go[aria-disabled="true"] {
-  background: var(--accent);
-  color: var(--muted-foreground);
-}
-.chat-to-end {
-  position: absolute;
-  bottom: 0.5rem;
-  left: 50%;
-  translate: -50%;
-  border: 1px solid var(--border);
-  border-radius: 50%;
-  background: var(--card);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .chat-doing .chat-dot,
-  .chat-ring {
-    animation: none;
-  }
-}
-@media (hover: none) {
-  .chat-asked-more {
-    opacity: 1;
-  }
-}
-
-.chat-under {
-  flex-wrap: wrap;
-}
-@media (hover: hover) {
-  .chat-under-more {
-    opacity: 0;
-  }
-  .chat-answer:is(:hover, :focus-within) .chat-under-more {
-    opacity: 1;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .chat-under-more,
-  .chat-asked-more {
-    transition: opacity 120ms ease-out;
-  }
 }

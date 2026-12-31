@@ -1,12 +1,16 @@
 import { expect, test } from 'bun:test';
-import type { AppChoices, ChoicesState } from '../../src/shared/choices/calls';
+import {
+  type AppChoices,
+  type ChoicesState,
+  USUAL_LOCAL,
+} from '../../src/shared/choices/calls';
 import { useAppChoices } from '../src/ui/app/choices/choices-api';
 import { drawn, pretendApp } from './pretend-app';
 
 const { answer, settle } = pretendApp('choices.set');
 const SAVED: AppChoices = { 'tasks.drafts': 'no', 'tasks.volume': 'soft' };
 const open = (known: AppChoices | null) => {
-  const state: ChoicesState = { signedIn: true, known };
+  const state: ChoicesState = { signedIn: true, known, here: USUAL_LOCAL };
   return drawn(['app-choices', 'state'], state, () => useAppChoices('tasks'));
 };
 

@@ -14,9 +14,7 @@ import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { type ReactNode, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { LicenceBrowser } from './licence-browser';
-
-/** Written by `build.ts`. A script, because these pages may load scripts of the app and fetch nothing. */
-const LIST = '/assets/licences.js';
+import { noticesQuery } from './notices';
 
 /** The licences of everything the app is made of. The text is written when the app is built and comes with it. */
 export function NoticesDialog({
@@ -29,18 +27,7 @@ export function NoticesDialog({
   const { t } = useI18n();
   const dialog = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-  const notices = useQuery({
-    queryKey: ['notices'],
-    networkMode: 'always',
-    enabled: open,
-    staleTime: Infinity,
-    queryFn: async () => {
-      const list: { default: string } = await import(LIST);
-      if (typeof list.default !== 'string' || !list.default.trim())
-        throw new Error('Empty licence list');
-      return list.default;
-    },
-  });
+  const notices = useQuery({ ...noticesQuery, enabled: open });
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>

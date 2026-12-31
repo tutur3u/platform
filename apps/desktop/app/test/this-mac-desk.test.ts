@@ -641,3 +641,25 @@ test('a deletion that fails leaves the planner as it was', async (t) => {
   assert.deepEqual(boxes().slice(2), []);
   assert.equal(existsSync(mac.root), false);
 });
+
+test('Restart leaves launch controls behind and preserves the current guard', async (t) => {
+  const { app } = await import('./fake-electron.ts');
+  refusal.why = 'arguments';
+  const names = ['NODE_TEST_BLOCK', 'ELECTRON_TEST_BLOCK', 'DYLD_TEST_BLOCK'];
+  const original = { ...process.env };
+  t.after(() => {
+    refusal.why = null;
+    process.env = original;
+  });
+  const { press, shown } = await atDesk(t);
+  assert.match(await shown(), /<header class="top"><h1>[^<]+<\/h1><\/header>/);
+  for (const name of names) process.env[name] = 'fixture';
+  let clean = false;
+  t.mock.method(app, 'relaunch', ({ args }: { args: string[] }) => {
+    assert.deepEqual(args, []);
+    clean = names.every((name) => !(name in process.env));
+  });
+  await press('restart');
+  assert.ok(clean);
+  assert.ok(names.every((name) => process.env[name] === 'fixture'));
+});

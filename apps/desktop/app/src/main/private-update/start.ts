@@ -22,6 +22,7 @@ import type { AppWindow } from '../app-window.ts';
 import { BUNDLE_ID } from '../config.ts';
 import { appLanguage } from '../language.ts';
 import { hasQuestion, isLocked, whileOpen } from '../lock/state.ts';
+import { mayBegin } from '../offline/under-way.ts';
 import { isMeetPage } from '../permissions.ts';
 import { CheckFault, eligible, OfferExpired } from './approval.ts';
 import {
@@ -323,6 +324,7 @@ export function privateUpdates(plain: boolean, host: Host) {
 
   type Intent = 'accept' | 'tick' | 'check' | 'install' | 'quit';
   const check = async (intent: Intent): Promise<boolean | undefined> => {
+    if (!mayBegin()) return;
     const manual = intent === 'install' || intent === 'quit';
     const prefs = preferences(root);
     if (error || (intent === 'tick' && !Object.values(prefs).some(Boolean)))
@@ -448,6 +450,7 @@ export function privateUpdates(plain: boolean, host: Host) {
     if (!window) return;
     const clear = () =>
       unchanged() &&
+      mayBegin() &&
       pending === offer &&
       Date.now() < record.expires &&
       window === host.current() &&
@@ -516,7 +519,7 @@ export function privateUpdates(plain: boolean, host: Host) {
       if (unchanged()) due = deadline(15);
       return;
     }
-    if (!idle() || (await host.refused())) return;
+    if (!idle() || (await host.refused()) || !mayBegin()) return;
     const helper = await prepare(
       live,
       folder,
@@ -530,7 +533,10 @@ export function privateUpdates(plain: boolean, host: Host) {
     try {
       await window.quitForUpdate?.(() => {
         if (!idle() || !helper.ready() || !window.desk().ready()) return false;
-        app.once('quit', helper.commit);
+        // It asks GitHub once the app is gone, so this is the last look.
+        app.once('quit', () =>
+          mayBegin() ? helper.commit() : helper.cancel()
+        );
         committing = true;
         armed = true;
         return true;

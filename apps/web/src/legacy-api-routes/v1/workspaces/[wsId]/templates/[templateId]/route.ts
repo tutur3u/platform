@@ -6,6 +6,7 @@ import {
 import type { TablesUpdate } from '@tuturuuu/types';
 import { isWorkspaceTemplateBackgroundPath } from '@tuturuuu/utils/template-background-path';
 import {
+  getPermissions,
   normalizeWorkspaceId,
   verifyWorkspaceMembershipType,
 } from '@tuturuuu/utils/workspace-helper';
@@ -271,13 +272,51 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       updateData.background_path = backgroundPath;
     }
 
+    // A template that is already public keeps its visibility on other edits.
+    let keepsPublicOnly = false;
+    if (visibility === 'public') {
+      const permissions = await getPermissions({ user, wsId });
+      keepsPublicOnly = !permissions?.containsPermission('manage_projects');
+    }
+
+    if (keepsPublicOnly) {
+      const { data: current, error: currentError } = await sbAdmin
+        .from('board_templates')
+        .select('visibility')
+        .eq('id', templateId)
+        .eq('ws_id', wsId)
+        .eq('created_by', user.id)
+        .maybeSingle();
+
+      if (currentError) {
+        console.error('Failed to read template visibility:', currentError);
+        return NextResponse.json(
+          { error: 'Failed to update template' },
+          { status: 500 }
+        );
+      }
+
+      if (current && current.visibility !== 'public') {
+        return NextResponse.json(
+          { error: 'Public templates require the manage projects permission' },
+          { status: 403 }
+        );
+      }
+    }
+
     // Update the template (RLS will enforce owner-only access)
-    const { data: template, error: updateError } = await sbAdmin
+    let updateQuery = sbAdmin
       .from('board_templates')
       .update(updateData)
       .eq('id', templateId)
       .eq('ws_id', wsId)
-      .eq('created_by', user.id) // Explicit owner check for extra safety
+      .eq('created_by', user.id); // Explicit owner check for extra safety
+
+    if (keepsPublicOnly) {
+      updateQuery = updateQuery.eq('visibility', 'public');
+    }
+
+    const { data: template, error: updateError } = await updateQuery
       .select('id, name, description, visibility, updated_at')
       .maybeSingle();
 

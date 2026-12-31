@@ -1,8 +1,10 @@
-import { RefreshCw } from '@tuturuuu/icons/lucide';
+import { Gift, RefreshCw } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Switch } from '@tuturuuu/ui/switch';
-import { type ReactNode, useId, useState } from 'react';
+import { useId, useState } from 'react';
+import { type Build, buildsHere } from '../../../../../src/shared/news/entries';
+import type { AppFacts } from '../../../../../src/shared/settings';
 import {
   type Channel,
   type ChannelNews,
@@ -17,6 +19,7 @@ import {
   UPDATE_FAULTS,
   UPDATE_WHENS,
 } from '../../../../../src/shared/updates-text';
+import { shownVersion } from '../../../../../src/shared/version';
 import {
   SettingsRow,
   SettingsSection,
@@ -31,7 +34,8 @@ import {
 import { type Language, useI18n } from '../../i18n';
 import { dateLocale } from '../../lib/dates';
 import type { OwnAnswer } from '../../this-mac';
-import { CHANNELS } from './fact-lines';
+import { SettingsColumn } from './column';
+import { CHANNELS, versionInfo } from './fact-lines';
 import {
   acceptUpdate,
   checkForUpdate,
@@ -41,7 +45,9 @@ import {
   retryUpdate,
   updateBySelf,
   updateWhen,
+  useAppFacts,
 } from './mac-api';
+import { withAdded } from './news-added';
 
 type Ask = (does: () => Promise<OwnAnswer>) => void;
 type Part = { isAsking: boolean; ask: Ask };
@@ -110,10 +116,14 @@ function State({
             </div>
           )}
           {current && (
-            <div>{t('appUpdates.current', { version: current })}</div>
+            <div>{t('appUpdates.current', {
+                version: shownVersion({ version: current }),
+              })}</div>
           )}
           {available && (
-            <div>{t('appUpdates.next', { version: available })}</div>
+            <div>{t('appUpdates.next', {
+                version: shownVersion({ version: available }),
+              })}</div>
           )}
           <div>
             {checkedAt === null
@@ -227,13 +237,34 @@ function Channels({
   );
 }
 
+/** Which build runs here. What the app doesn't know is left out. */
+export function Installed({ facts }: { facts: AppFacts }) {
+  const { t, language } = useI18n();
+  const { builtAt } = versionInfo(facts, t, language);
+  const details = [
+    facts.build !== null && t('updates.build', { number: facts.build }),
+    builtAt !== null && t('updates.made', { when: timeIn(language, builtAt) }),
+  ].filter((one) => one !== false);
+  return (
+    <SettingsSection id="updates-installed" title={t('updates.installed')}>
+      <SettingsRow
+        label={[facts.name, facts.shown ?? facts.version].filter(Boolean).join(' ')}
+        hint={details.length > 0 ? details.join(' · ') : undefined}
+      >
+        {null}
+      </SettingsRow>
+    </SettingsSection>
+  );
+}
+
 /** How this app updates, and the way to our other versions. The menu shows the same. */
 export function Updates({
   updates: { update, canAccept = false, channels },
-  children,
+  name = 'Tuturuuu',
 }: {
   updates: UpdateSettings;
-  children?: ReactNode;
+  /** The name of the app that runs. */
+  name?: string;
 }) {
   const { t } = useI18n();
   const [isAsking, setAsking] = useState(false);
@@ -251,17 +282,69 @@ export function Updates({
   };
   const part = { isAsking, ask };
   return (
-    <SettingsSection id="updates" title={t('place.updates')}>
+    <SettingsSection id="updates" title={t('updates.next')}>
       {update ? (
         <>
           <State news={update} canAccept={canAccept} {...part} />
           <Choices news={update} {...part} />
         </>
+      ) : channels.current === 'dev' ? (
+        <SettingsRow
+          label={t('appAbout.updatesByUs')}
+          hint={t('appAbout.updatesByUsHint', { app: name })}
+        >
+          {null}
+        </SettingsRow>
       ) : (
         <SettingsRow label={t('appAbout.updatesByHand')}>{null}</SettingsRow>
       )}
       <Channels channels={channels} {...part} />
-      {children}
     </SettingsSection>
+  );
+}
+
+/** The page "What's new" has the changes, so this only leads there. The newest entry of the news can be another build, so it is compared. */
+export function NewHere({
+  build,
+  running,
+}: {
+  build: Build | undefined;
+  /** The number of the build that runs here. */
+  running: number | null;
+}) {
+  const { t } = useI18n();
+  if (!build || running === null || build.number !== running) return null;
+  if (build.changes.length === 0) return null;
+  return (
+    <SettingsSection id="updates-new" title={t('appAbout.news')}>
+      <SettingsRow label={t('updates.all', { number: build.changes.length })}>
+        <Button asChild variant="outline" size="sm">
+          <a href="#/settings/whats-new">
+            <Gift aria-hidden="true" />
+            {t('updates.whatsNew')}
+          </a>
+        </Button>
+      </SettingsRow>
+    </SettingsSection>
+  );
+}
+
+/** Settings, Updates: the build that runs, the next one, and what is new. */
+export default function UpdatesPage() {
+  const { t } = useI18n();
+  const facts = useAppFacts().data;
+  if (!facts || Array.isArray(facts))
+    return (
+      <p role="status" className="text-muted-foreground text-sm">
+        {t('appAbout.unknown')}
+      </p>
+    );
+  const [build] = withAdded(buildsHere());
+  return (
+    <SettingsColumn>
+      <Installed facts={facts} />
+      <Updates updates={facts.updates} name={facts.name} />
+      <NewHere build={build} running={facts.build} />
+    </SettingsColumn>
   );
 }

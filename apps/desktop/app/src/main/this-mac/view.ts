@@ -7,7 +7,9 @@ import {
   WebContentsView,
 } from 'electron';
 import type { Language } from '../../page/dates.ts';
+import { onChoices } from '../choices/now.ts';
 import { isLocked, lockTurn, whenOpen } from '../lock/state.ts';
+import { filterRequests } from '../offline/gate.ts';
 import { PAGES_SCHEME } from '../pages/files.ts';
 import type { Answer } from './calls.ts';
 import type { SideLists } from '../side/lists.ts';
@@ -47,7 +49,7 @@ function closedSession(language: Language): Session {
     proxyRules: 'http://127.0.0.1:1',
     proxyBypassRules: '<-loopback>',
   });
-  own.webRequest.onBeforeRequest(({ url, resourceType, frame }, reply) => {
+  filterRequests(own, ({ url, resourceType, frame }, reply) => {
     const allowed = [...views].some(([contents, address]) => {
       if (contents.isDestroyed()) return false;
       if (resourceType === 'mainFrame') return url === address;
@@ -214,6 +216,7 @@ export function createPageView(
     if (loaded) contents.send('this-mac:change');
     else missed = true;
   };
+  contents.on('destroyed', onChoices(changed));
   contents.on('did-finish-load', () => {
     loaded = true;
     if (missed) changed();

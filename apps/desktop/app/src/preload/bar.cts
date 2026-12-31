@@ -8,7 +8,6 @@ import type {
   SideRow,
 } from '../shared/side/list.ts';
 import type { SidebarState as State, SideState } from '../shared/side/state.ts';
-
 const element = (selector: string) =>
   document.querySelector<HTMLElement>(selector);
 const isShown = (button: HTMLElement) => button.offsetParent !== null;
@@ -17,8 +16,8 @@ const visible = (selector: string) =>
 const placeOf = (one: Element) => one.getBoundingClientRect().toJSON();
 const buttonOf = (event: Event) =>
   event.target instanceof Element ? event.target.closest('button') : null;
-
 addEventListener('click', (event) => {
+  hideHint();
   const target = buttonOf(event);
   if (target?.classList.contains('side-apps')) {
     togglePicker(target.ariaExpanded !== 'true');
@@ -26,7 +25,6 @@ addEventListener('click', (event) => {
   }
   const { app, press } = target?.dataset ?? {};
   if (app || press === 'back') togglePicker(false);
-  hideHint();
   // A press with the keyboard is a click that no button of the mouse made.
   const byKey = event.detail === 0;
   if (app) ipcRenderer.send('bar:open', app);
@@ -44,7 +42,6 @@ addEventListener('pointerover', (event) => {
   showHint((end as HTMLElement | null) ?? button);
 });
 addEventListener('pointerout', () => ipcRenderer.send('bar:hover', null));
-
 let state: State | null = null;
 function drawProfile(row: HTMLElement, { profile }: State): void {
   const { name = '', initials = '', badge = '' } = profile ?? {};
@@ -61,7 +58,6 @@ function drawProfile(row: HTMLElement, { profile }: State): void {
 function mark(press: string, name: string, value: boolean) {
   element(`[data-press=${press}]`)?.setAttribute(`aria-${name}`, String(value));
 }
-
 function draw(): void {
   if (!state) return;
   const { active, waiting, look } = state;
@@ -70,12 +66,15 @@ function draw(): void {
     root.style.setProperty(name, value);
   root.dataset.signedIn = state.signedIn ? 'yes' : 'no';
   root.dataset.library = state.here ? 'mac' : 'online';
-  const online = document.querySelector('span.online');
-  // Only ever as text.
+  root.dataset.pins = state.pins ?? (state.here ? 'out' : 'in');
+  const online = element('span.online'); // Only ever as text.
   if (online) online.textContent = state.library;
+  drawPicture('.library img', state.picture);
   root.dataset.saves = state.saves ?? 'nowhere';
   root.dataset.folded = state.folded ? 'yes' : 'no';
+  root.dataset.offline = state.offline ? 'yes' : 'no';
   root.dataset.outside = state.outside ? 'yes' : 'no';
+  if (state.folded) togglePicker(false); // Its button isn't there.
   toOutside(document.activeElement);
   const handle = element('.grip');
   if (handle) {
@@ -103,15 +102,15 @@ function draw(): void {
   mark('library', 'busy', state.leaving);
   mark('fold', 'expanded', !state.folded);
 }
-
 /** The only kind of address that may stand in the picture: one that holds it. */
 const PICTURE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
-/** Empty without one. */
-ipcRenderer.on('bar:picture', (_event, picture: string) => {
-  const image = document.querySelector<HTMLImageElement>('.face img');
-  if (PICTURE.test(picture)) image?.setAttribute('src', picture);
-  else image?.removeAttribute('src');
-});
+const drawPicture = (selector: string, picture: string) =>
+  PICTURE.test(picture)
+    ? element(selector)?.setAttribute('src', picture)
+    : element(selector)?.removeAttribute('src');
+ipcRenderer.on('bar:picture', (_event, picture: string) =>
+  drawPicture('.face img', picture)
+);
 // One that can't be drawn: the first letters of the name are back.
 addEventListener(
   'error',
@@ -125,7 +124,6 @@ ipcRenderer.on('bar:state', (_event, next: State) => {
   draw();
 });
 addEventListener('DOMContentLoaded', draw);
-
 let side: SideState | null = null;
 /** What is drawn now, by the id of its row or group. */
 let drawn = new Map<string, { as: string; node: HTMLElement }>();
@@ -160,7 +158,6 @@ function shape(name: string): SVGElement {
   svg.append(use);
   return svg;
 }
-
 /** What the eye sees at the end is said in whole words. */
 function theEnd({ shown = '', mark, said }: SideEnd): HTMLElement {
   const end = make('span', 'side-end');
@@ -173,14 +170,12 @@ function theEnd({ shown = '', mark, said }: SideEnd): HTMLElement {
   end.append(silent(make('span', '', shown)), make('span', 'said', said));
   return end;
 }
-
 const turn = () => {
   const node = make('i', 'turn');
   node.append(shape('next'));
   return node;
 };
 const dots = () => silent(make('i', 'dots', '⋯'));
-
 function theRow(row: SideRow, isOpen: boolean): HTMLElement {
   const { text, line, icon, letters, end, depth = 0, isFolded, menu } = row;
   const { colour } = row;
@@ -212,7 +207,6 @@ function theRow(row: SideRow, isOpen: boolean): HTMLElement {
   if (menu) node.append(dots());
   return node;
 }
-
 function theName(group: SideGroup): HTMLElement {
   const { id, text = '', isFolded, end, menu } = group;
   const canPress = isFolded !== undefined || menu !== undefined;
@@ -240,7 +234,6 @@ function theAction({ id, text, isOff }: SideAction, icon?: string) {
   node.append(make('span', '', text));
   return node;
 }
-
 /** The rows and names that the keyboard goes through. */
 const stops = () => [
   ...document.querySelectorAll<HTMLElement>(
@@ -249,7 +242,6 @@ const stops = () => [
 ];
 const idOf = (node: HTMLElement | undefined) =>
   node?.dataset.row ?? node?.dataset.group;
-
 /** Tab reaches one of them, and the arrows the others. */
 function setStop(to?: HTMLElement): void {
   const all = stops();
@@ -279,7 +271,6 @@ function drawFind(list: SideList, place: HTMLElement): void {
   field.placeholder = search.label;
   field.ariaLabel = search.label;
 }
-
 function drawDo(list: SideList): void {
   const place = inSide('.side-do');
   if (!place) return;
@@ -292,7 +283,6 @@ function drawDo(list: SideList): void {
   }
   drawFind(list, place);
 }
-
 /** Everything that stands in the list, in its order. What is the same stays. */
 function nodesOf(list: SideList): HTMLElement[] {
   const next: typeof drawn = new Map();
@@ -328,7 +318,6 @@ function nodesOf(list: SideList): HTMLElement[] {
   return nodes;
 }
 const quiet = () => [1, 2, 3, 4].map(() => make('div', 'side-quiet'));
-
 function reconcile(place: HTMLElement, nodes: HTMLElement[]) {
   nodes.forEach((node, index) => {
     const there = place.children[index];
@@ -336,7 +325,6 @@ function reconcile(place: HTMLElement, nodes: HTMLElement[]) {
   });
   while (place.children.length > nodes.length) place.lastElementChild?.remove();
 }
-
 function drawList(list: SideList, place: HTMLElement, isNew: boolean): void {
   const active = document.activeElement;
   const nav = inSide('.side-nav');
@@ -368,7 +356,6 @@ function drawList(list: SideList, place: HTMLElement, isNew: boolean): void {
       ?.scrollIntoView({ block: 'nearest' });
   selected = list.selected;
 }
-
 /** No word of the last list may be left, also not for a screen reader. */
 function clearSide(): void {
   clearTimeout(typing);
@@ -386,7 +373,6 @@ function clearSide(): void {
   const said = inSide('.said[role=status]');
   if (said) said.textContent = '';
 }
-
 function drawSide(): void {
   const place = inSide('.side-list');
   const box = element('.side');
@@ -405,10 +391,8 @@ function drawSide(): void {
   if (said && said.textContent !== (list.heard ?? ''))
     said.textContent = list.heard ?? '';
 }
-
-// The picker uses the existing grid, including the person's pins and All apps.
 type Position = { grid: number; pins: number; button: HTMLElement | null };
-let previous: Position | null = null;
+let previous: Position | null = null; // The picker is the grid itself.
 const pickerOpen = () => document.documentElement.dataset.picker === 'yes';
 function togglePicker(open: boolean): void {
   const root = document.documentElement;
@@ -419,7 +403,6 @@ function togglePicker(open: boolean): void {
   if (open) element('.apps button')?.focus();
   else if (document.activeElement?.closest('.apps')) button.focus();
 }
-
 ipcRenderer.on('side:state', (_event, next: SideState) => {
   const wasShown = side?.isShown === true;
   const active = document.activeElement;
@@ -466,7 +449,6 @@ ipcRenderer.on('side:focus', (_event, where: unknown) => {
   field.select();
 });
 addEventListener('DOMContentLoaded', drawSide);
-
 const rowAt = (event: Event) =>
   event.target instanceof Element
     ? event.target.closest<HTMLElement>('.side :is([data-row], [data-group])')
@@ -479,7 +461,6 @@ const fold = (row: HTMLElement) =>
   });
 const openMenu = (row: HTMLElement, x: number, y: number) =>
   ipcRenderer.send('side:menu', side?.number, idOf(row), x, y);
-
 addEventListener('click', (event) => {
   const button = buttonOf(event);
   const action = button?.dataset.action;
@@ -508,6 +489,14 @@ addEventListener('contextmenu', (event) => {
 });
 addEventListener('keydown', (event) => {
   const { key, metaKey, ctrlKey, altKey, shiftKey, repeat } = event;
+  const isBare = !metaKey && !ctrlKey && !altKey;
+  const isBack = key === 'Tab' && shiftKey && isBare;
+  const isOutside = state?.folded && state.outside;
+  if (isBack && isOutside && event.target === element('.library')) {
+    event.preventDefault();
+    ipcRenderer.send('bar:outside');
+    return;
+  }
   // A held key does it once: the next row takes the place of a deleted one.
   const isOnce = ['Enter', 'Backspace', 'Delete'].includes(key);
   if (repeat && isOnce && buttonOf(event)?.closest('.side'))
@@ -554,7 +543,6 @@ addEventListener('keydown', (event) => {
   } else return;
   event.preventDefault();
 });
-
 /** Not while a letter with its accents is still being put together. */
 function searchSoon(ms = TYPING_MS): void {
   clearTimeout(typing);
@@ -577,7 +565,6 @@ addEventListener(
   },
   true
 );
-
 /** What the hint names now. The app draws it over the page beside the sidebar. */
 let hinted: HTMLElement | null = null;
 function hideHint(): void {
@@ -586,7 +573,7 @@ function hideHint(): void {
 }
 /** The whole name, where the sidebar shows none or only its beginning. */
 function showHint(one: HTMLElement | null, byKey = false): void {
-  if (one && one === hinted) return;
+  if (!byKey && one && one === hinted) return;
   hideHint();
   if (!one) return;
   const spans = one.querySelectorAll<HTMLElement>('span:not(.said)');
@@ -612,14 +599,16 @@ function toOutside(from: unknown): boolean {
   return true;
 }
 ipcRenderer.on('bar:focus', (_event, press: 'fold' | 'library') =>
-  element(`[data-press=${press}]`)?.focus()
+  press === 'fold' && state?.folded && state.outside
+    ? ipcRenderer.send('bar:outside')
+    : element(`[data-press=${press}]`)?.focus()
 );
-
 addEventListener('DOMContentLoaded', () => {
   const root = document.documentElement;
   const grip = element('.grip');
   if (!grip) return;
-  let drag: { x: number; width: number; scale: number } | null = null;
+  let drag: { id: number; x: number; width: number; scale: number } | null =
+    null;
   let inside = false;
   const peek = () => {
     if (!state?.automatic) return;
@@ -629,7 +618,16 @@ addEventListener('DOMContentLoaded', () => {
       inside || !!drag || (document.hasFocus() && !!focus)
     );
   };
+  const cancel = () => {
+    if (!drag) return;
+    const { id } = drag;
+    drag = null;
+    if (root.hasPointerCapture(id)) root.releasePointerCapture(id);
+    ipcRenderer.send('bar:cancel-resize');
+    peek();
+  };
   addEventListener('blur', () => {
+    cancel();
     if (!inside || !state?.automatic) ipcRenderer.send('bar:peek', false);
   });
   const hover = (event: PointerEvent) => {
@@ -656,9 +654,12 @@ addEventListener('DOMContentLoaded', () => {
     if (!(to instanceof Node && hinted?.contains(to))) hideHint();
   });
   root.addEventListener('scroll', hideHint, true);
+  root.addEventListener('wheel', hideHint, true);
+  root.addEventListener('pointerdown', hideHint, true);
   root.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
     hideHint();
+    cancel();
     if (!pickerOpen()) return;
     event.preventDefault();
     togglePicker(false);
@@ -673,12 +674,16 @@ addEventListener('DOMContentLoaded', () => {
   });
   grip.addEventListener('pointerdown', (event) => {
     if (!state || event.button !== 0 || drag) return;
-    grip.setPointerCapture(event.pointerId);
+    root.setPointerCapture(event.pointerId);
     const scale = Number.parseFloat(getComputedStyle(root).fontSize) / 16;
-    drag = { x: event.screenX, width: state.width, scale };
+    drag = { id: event.pointerId, x: event.screenX, width: state.width, scale };
   });
   const resize = (event: PointerEvent) => {
-    if (!drag || !grip.hasPointerCapture(event.pointerId)) return;
+    if (
+      drag?.id !== event.pointerId ||
+      !root.hasPointerCapture(event.pointerId)
+    )
+      return;
     const width = drag.width + (event.screenX - drag.x) / drag.scale;
     const finish = event.type === 'pointerup';
     ipcRenderer.send('bar:resize', width, finish);
@@ -687,12 +692,9 @@ addEventListener('DOMContentLoaded', () => {
       peek();
     }
   };
-  grip.addEventListener('pointermove', resize);
-  grip.addEventListener('pointerup', resize);
-  grip.addEventListener('lostpointercapture', () => {
-    if (!drag) return;
-    ipcRenderer.send('bar:resize', drag.width, true);
-    drag = null;
-    peek();
+  root.addEventListener('pointermove', resize);
+  root.addEventListener('pointerup', resize);
+  root.addEventListener('lostpointercapture', (event) => {
+    if (event.pointerId === drag?.id) cancel();
   });
 });

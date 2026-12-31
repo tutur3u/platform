@@ -58,9 +58,10 @@ process.on('SIGTERM', stop).on('SIGINT', stop);
 process.stdout.on('error', stop);
 service.once('spawn', () => process.stdout.write(`${service.pid}\n`));
 service.once('error', () => process.exit(1));
-service.once('exit', () => {
+service.once('exit', (code) => {
   // What the engine started may outlive it. On Windows its tree is gone by now
   // if we ended it, and the system ends the rest together with this program.
   if (!isWindows) end('SIGKILL');
+  if (!closing && [74, 75, 76].includes(code)) process.exit(code);
   process.exit(closing ? 0 : 1);
 });

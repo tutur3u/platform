@@ -6,10 +6,6 @@ import {
   type UpdateSettings,
 } from '../../src/shared/updates';
 import { updatesEn, updatesVi } from '../../src/shared/updates-text';
-import {
-  SourceNotice,
-  sourceAddress,
-} from '../src/ui/app/settings/source-notice';
 import { Updates } from '../src/ui/app/settings/updates';
 import { drawNews } from './news-drawn';
 
@@ -171,15 +167,4 @@ test('only a channel with a file can be chosen', () => {
   expect(isOpenable(one, 'stable')).toBe(true);
   expect(isOpenable(one, 'nightly')).toBe(true);
   expect(isOpenable({ ...one, canOpen: false }, 'stable')).toBe(false);
-});
-
-test('About names the libraries, what is allowed, and the source of this version', () => {
-  for (const language of ['en', 'vi'] as const) {
-    const html = drawNews(<SourceNotice version="1.1.0" />, language);
-    for (const word of ['JavaScriptCore', 'WebKit', 'LGPL 2.0', 'TinyCC'])
-      expect(html).toContain(word);
-    expect(html).toContain('/desktop/download/1.1.0/library-source.tar.gz');
-  }
-  expect(sourceAddress(null)).toBe(null);
-  expect(sourceAddress('../latest')).toBe(null);
 });

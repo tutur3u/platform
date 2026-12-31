@@ -27,11 +27,17 @@ export const editionOf = (product: string): string =>
         .exec(product)?.[1]
         ?.toLowerCase() ?? 'standard');
 
-export function createAppIcon(options: {
+export function createAppIcon<Picture extends object = never>(options: {
   product: string;
   platform: NodeJS.Platform;
   /** Null gives the Dock the packed icon again. */
-  dock: { setIcon(path: string | null): void } | undefined;
+  dock: { setIcon(icon: string | Picture | null): void } | undefined;
+  /**
+   * The packed icon as macOS draws it now. The Dock keeps the picture of an
+   * older build for an app that stays in it, so an update that brings another
+   * icon would not be seen. The app hands the Dock this picture instead.
+   */
+  drawn?: () => Promise<Picture | null>;
   folder?: URL;
 }): AppIcon | null {
   const { dock, platform } = options;
@@ -68,19 +74,32 @@ export function createAppIcon(options: {
   // from here as it is. So the packed one never comes from here.
   const usual = (plain ?? own).large(packed);
   let shown: string | null = null;
+  const giveDrawn = async () => {
+    try {
+      const picture = await options.drawn?.();
+      // Somebody can choose another icon while macOS draws.
+      if (picture && shown === null) dock.setIcon(picture);
+    } catch {
+      console.warn('[look] The packed icon could not be drawn');
+    }
+  };
+  let isFirst = true;
   return {
     packed,
     canHideBadge: plain !== null,
     show(icon, badge) {
       const chosen = setFor(badge).large(icon);
       const path = chosen === usual ? null : chosen;
-      if (path === shown) return;
+      if (path === shown && !isFirst) return;
+      isFirst = false;
       try {
-        dock.setIcon(path);
+        // Nothing covers the packed icon at the start.
+        if (path !== shown) dock.setIcon(path);
         shown = path;
       } catch {
         console.warn('[look] The icon could not be shown');
       }
+      if (shown === null) void giveDrawn();
     },
     pictures: (badge) => setFor(badge).pictures(),
   };

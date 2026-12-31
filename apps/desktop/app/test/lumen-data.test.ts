@@ -8,6 +8,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { nativeContract } from '../src/main/engine/contract.ts';
 import { mayBackUp } from '../src/main/lumen-data/words.ts';
 import { mayAsk } from '../src/main/pages/apart.ts';
 import { APP_IDS } from '../src/shared/apps/list.ts';
@@ -42,7 +43,10 @@ test('only Settings reaches them, after a click, with no value at all', async (t
   assert.deepEqual(table.names, NAMES);
   assert.deepEqual(table.afterClick, NAMES);
   assert.deepEqual(table.asks, NAMES);
-  for (const name of [...NAMES, 'lumenData.restore', 'lumenData.x']) {
+  for (const name of [
+    ...NAMES,
+    ...['restore', 'x'].map((call) => `lumenData.${call}`),
+  ]) {
     const isKnown = NAMES.some((known) => known === name);
     assert.equal(mayAsk('settings', 'settings', name, {}), isKnown);
     for (const app of [
@@ -307,9 +311,21 @@ test('the engine starts for it, and another version is left alone', async (t) =>
   state.mayStart = false;
   assert.deepEqual(await run('lumenData.backup'), { code: 'offline' });
   steps.length = 0;
-  state.engine = { ...engine, version: '0.7.1' };
-  for (const name of NAMES)
-    assert.deepEqual(await run(name), { code: 'other_version' });
+  // Its number says nothing. Only what it promises counts, and all of it.
+  for (const contract of [
+    undefined,
+    null,
+    {},
+    { ...nativeContract, writeFormat: 24 },
+    { ...nativeContract, readFormats: [22, 23] },
+    { ...nativeContract, features: ['chat', 'models', 'web-state'] },
+    { ...nativeContract, protections: [] },
+    { ...nativeContract, more: true },
+  ]) {
+    state.engine = { ...engine, contract };
+    for (const name of NAMES)
+      assert.deepEqual(await run(name), { code: 'other_version' });
+  }
   assert.deepEqual(steps, []);
 });
 

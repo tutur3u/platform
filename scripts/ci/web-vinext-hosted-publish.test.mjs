@@ -404,6 +404,8 @@ test('the workflow uses trusted source and a single protected credential step', 
       'SSO_SAML_TRANSACTION_SECRET',
       'SSO_SIGNER_REQUEST_KEY',
       'SSO_SIGNER_PERMIT_KEY',
+      'PARENT_PORTAL_TESTER_IDS',
+      'PARENT_PORTAL_TEST_ACCOUNT_IDS',
     ]
   );
   const credentialStep = workflow

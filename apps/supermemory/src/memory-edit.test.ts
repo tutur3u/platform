@@ -204,14 +204,23 @@ describe('actual sidecar edit routes', () => {
     );
   });
 
-  it('new private read surface rejects an unconfigured service key', async () => {
+  it('answers 401 on every data route without a configured service key', async () => {
     vi.stubEnv('SUPERMEMORY_API_KEY', '');
     vi.resetModules();
     await import('./server.js');
     const handler = mocks.serve.mock.calls.at(-1)![0].fetch;
-    expect((await handler(request('/v1/memories/read', scope))).status).toBe(
-      401
-    );
+    for (const path of [
+      '/v1/memories/read',
+      '/v1/documents/list',
+      '/v1/search',
+    ]) {
+      expect((await handler(request(path, scope))).status).toBe(401);
+      const unsigned = new Request(`http://memory.test${path}`, {
+        body: '{}',
+        method: 'POST',
+      });
+      expect((await handler(unsigned)).status).toBe(401);
+    }
     expect(mocks.sql).not.toHaveBeenCalled();
   });
 });

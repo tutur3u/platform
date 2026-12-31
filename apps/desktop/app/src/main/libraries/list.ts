@@ -1,8 +1,15 @@
 import { barAddress, barAppAt, isWebItem } from '../app-bar.ts';
 import { placeOf } from '../app-place.ts';
+import { pictureAddress } from '../profile/picture-address.ts';
 
 /** A library of the account, which our website calls a workspace. */
-export type Library = { id: string; name: string; personal: boolean };
+export type Library = {
+  id: string;
+  name: string;
+  personal: boolean;
+  /** Where its picture is, if that is one of our own addresses. */
+  pictureAt?: string;
+};
 
 const MOST = 50;
 /** In characters as a person counts them, and in what they take together. */
@@ -52,16 +59,19 @@ export function cleanName(raw: unknown): string | null {
 }
 
 function readLibrary(row: unknown): Library | null {
-  const { id, name, personal, deleted, access_type } = (row ?? {}) as Record<
-    string,
-    unknown
-  >;
+  const { id, name, personal, deleted, access_type, avatar_url, pictureAt } =
+    (row ?? {}) as Record<string, unknown>;
   // A guest sees one board there, and not the library.
   if (deleted || access_type === 'guest') return null;
   const clean = cleanName(name);
   if (!clean || typeof id !== 'string' || !WORD.test(id)) return null;
   if (id === PERSONAL || id === INTERNAL) return null;
-  const library = { id, name: clean, personal: personal === true };
+  // The account calls it `avatar_url`, and the file of this app `pictureAt`.
+  const picture = pictureAddress(avatar_url ?? pictureAt);
+  const library = {
+    ...{ id, name: clean, personal: personal === true },
+    ...(picture && { pictureAt: picture }),
+  };
   const word = wordOf(library);
   // "docs" or "logout" would lead to something else on the website.
   const place = placeOf(barAddress('platform', word));

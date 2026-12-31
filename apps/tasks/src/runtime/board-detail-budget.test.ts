@@ -56,6 +56,8 @@ vi.mock('../lib/session-security-lookups', () => ({
 
 const access = vi.hoisted(() => vi.fn());
 vi.mock('@tuturuuu/tasks-api/server/board-access', () => ({
+  canEditTaskBoardAccess: (value: { permission?: string }) =>
+    value.permission === 'edit',
   resolveTaskBoardAccess: access,
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({

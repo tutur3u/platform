@@ -1,0 +1,17 @@
+{
+  "version": "1.1.26123103",
+  "number": 26123103,
+  "at": "2026-12-31T16:00:00Z",
+  "changes": [
+    {
+      "id": "switch-puts-in-place",
+      "about": "tuturuuu",
+      "kind": "fixed",
+      "open": "/settings/about",
+      "text": {
+        "en": "An app that you open by switching between Stable and Nightly can update itself now. If macOS runs it from a temporary copy, it offers to move to Applications.",
+        "vi": "Ứng dụng mở ra khi chuyển giữa Stable và Nightly giờ tự cập nhật được. Nếu macOS chạy ứng dụng từ một bản sao tạm, ứng dụng sẽ đề nghị chuyển vào thư mục Ứng dụng."
+      }
+    }
+  ]
+}

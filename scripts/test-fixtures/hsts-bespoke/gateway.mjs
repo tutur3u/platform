@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { setTimeout as wait } from 'node:timers/promises';
 import { loadWorker } from './gateway-loader.mjs';
 
 const secured = (response) =>
@@ -9,6 +11,15 @@ const secured = (response) =>
     ),
     [['strict-transport-security', 'max-age=63072000']]
   );
+test('gateway loads a module that a second file asks for while it links', async () => {
+  // The cookie policy waits for its hosts when the response policy asks for it.
+  const delays = { 'response-policy.ts': 10, 'staging-hosts.ts': 100 };
+  const worker = await loadWorker('apps', undefined, async (file, encoding) => {
+    await wait(delays[file.split('/').at(-1)] ?? 0);
+    return readFile(file, encoding);
+  });
+  assert.equal(typeof worker.fetch, 'function');
+});
 for (const [host, path, status, env] of [
   ['apps.tuturuuu.com', '/', 503, {}],
   ['gateway.example.test', '/api/build-info', 200, {}],

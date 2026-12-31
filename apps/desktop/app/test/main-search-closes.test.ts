@@ -11,7 +11,7 @@ import {
   seen,
   signIn,
 } from './fake-electron.ts';
-import { BUILD, startWithPages } from './news-help.ts';
+import { BUILD, startWithTasks } from './news-help.ts';
 
 type Item = { label?: string; submenu?: Item[]; click?: () => void };
 
@@ -23,7 +23,7 @@ test('another account or planner closes the box with all it found', async (t) =>
       return {};
     },
   });
-  await startWithPages(t, (at) => {
+  await startWithTasks(t, (at) => {
     writeFileSync(join(at, 'started'), '');
     writeFileSync(join(at, 'labs.json'), '{"search":true}');
     writeFileSync(join(at, 'news.json'), JSON.stringify({ build: BUILD.at }));

@@ -22,6 +22,7 @@ import {
   isOfDay,
   titleOf,
   sha256,
+  versionOf,
 } from './contract.mjs';
 import { assertLock, assertRuns, decide, signers } from './approval.mjs';
 import { requirePolicy } from './engine-pin.mjs';
@@ -644,4 +645,10 @@ test('every program inside keeps the name that belongs to it', async () => {
   assertNames(numbered(shipIt), true);
   assert.throws(() => assertNames(numbered(shipIt)));
   assert.throws(() => assertNames(numbered(helper), true));
+});
+
+test('the version of a Nightly has the form that installed copies accept', () => {
+  // The app has a test that it takes each of these after the one before.
+  for (const build of ['27010101', '27010102', '27123199', '28010101'])
+    assert.equal(versionOf({ build }), `1.1.${build}`);
 });

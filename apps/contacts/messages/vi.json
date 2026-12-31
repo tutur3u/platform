@@ -1046,6 +1046,8 @@
       "completed": "Đã đồng bộ lịch",
       "configuration": "Dịch vụ lịch không thể hoàn tất yêu cầu. Hãy thử lại một lần; nếu vẫn thất bại, hãy liên hệ hỗ trợ. Kết nối lại có thể không giải quyết được lỗi dịch vụ này.",
       "failed": "Đồng bộ lịch thất bại. Hãy thử đồng bộ lại. Nếu vẫn thất bại, hãy liên hệ hỗ trợ.",
+      "import_off": "Chưa đồng bộ gì vì bạn đang tắt \"Nhập thay đổi bên ngoài\" trong cài đặt lịch.",
+      "import_off_label": "Đang tắt nhập thay đổi bên ngoài",
       "not_connected": "Chưa kết nối",
       "not_synced": "Tài khoản đã kết nối nhưng chưa ghi nhận lần đồng bộ hoàn tất. Đồng bộ ngay để nhập sự kiện.",
       "partial_failure": "Một số lịch chưa đồng bộ được. Xem cảnh báo đồng bộ và thử lại.",
@@ -4450,6 +4452,92 @@
         "not_found": "Không còn khả dụng.",
         "other": "Chưa gửi được. Hãy thử lại.",
         "other_class": "Bạn không có quyền với lớp này."
+      }
+    },
+    "accounts": {
+      "tab": "Tài khoản",
+      "filter": "Lọc theo giai đoạn",
+      "no_parent": "Chưa có phụ huynh",
+      "invite": "Mời phụ huynh",
+      "invite_for": "Mời phụ huynh của {child}",
+      "invite_another": "Mời thêm phụ huynh",
+      "manage": "Quản lý",
+      "for_parent": "{action}: {parent}",
+      "invited_days": "{days, plural, other {Đã mời, còn # ngày}}",
+      "name": "Tên phụ huynh",
+      "email": "Email phụ huynh",
+      "sending": "Đang gửi…",
+      "no_match": "Không có học viên nào khớp bộ lọc.",
+      "empty": "Chưa có học viên",
+      "state": {
+        "all": "Tất cả học viên",
+        "attention": "Cần xử lý",
+        "none": "Chưa kết nối",
+        "invited": "Đã mời",
+        "verified": "Đã xác minh"
+      },
+      "status": {
+        "invited": "Đã mời",
+        "expired": "Lời mời hết hạn",
+        "cancelled": "Lời mời đã hủy",
+        "to_verify": "Chờ xác minh",
+        "verified": "Đã xác minh",
+        "stopped": "Đã ngừng chia sẻ",
+        "unavailable": "Hiện chưa thể chia sẻ",
+        "account_deleted": "Phụ huynh đã xóa tài khoản"
+      },
+      "next": {
+        "verify": "Xác minh",
+        "reverify": "Xác minh lại",
+        "resend": "Gửi lại",
+        "invite_again": "Mời lại"
+      },
+      "action": {
+        "invite": "Mời phụ huynh",
+        "verify": "Xác minh",
+        "stop": "Ngừng chia sẻ",
+        "cancel": "Hủy lời mời",
+        "remove": "Gỡ khỏi danh sách",
+        "disconnect": "Ngắt kết nối"
+      },
+      "title": {
+        "invite": "Mời phụ huynh của {child}",
+        "verify": "{parent} có đúng là phụ huynh của {child} không?",
+        "stop": "Ngừng chia sẻ {child} với {parent}?",
+        "cancel": "Hủy lời mời gửi {parent}?",
+        "remove": "Gỡ {parent} khỏi {child}?",
+        "disconnect": "Ngắt kết nối {parent} với {child}?"
+      },
+      "hint": {
+        "invite": "Phụ huynh đăng nhập bằng đúng email này và chấp nhận trong 14 ngày. Sau đó bạn xác minh rồi mới chia sẻ.",
+        "verify": "Chưa có gì được gửi cho đến khi bạn bấm gửi.",
+        "stop": "Phụ huynh sẽ không còn xem được mọi mục đã gửi. Tài khoản Tuturuuu của họ và dữ liệu của học viên vẫn giữ nguyên.",
+        "cancel": "Liên kết trong email sẽ không dùng được nữa. Bạn có thể mời lại.",
+        "remove": "Tên và email của phụ huynh sẽ bị xóa khỏi danh sách này. Dữ liệu học tập và hóa đơn của học viên vẫn giữ nguyên.",
+        "disconnect": "Dùng khi nhầm người hoặc gia đình yêu cầu. Người này mất quyền xem, kể cả trong Learn. Muốn kết nối lại, họ cần được mời và xác minh lại."
+      },
+      "confirm": {
+        "invite": "Gửi lời mời",
+        "verify": "Đúng, xác minh",
+        "stop": "Ngừng chia sẻ",
+        "cancel": "Hủy lời mời",
+        "remove": "Gỡ",
+        "disconnect": "Ngắt kết nối"
+      },
+      "done": {
+        "invite": "Đã gửi lời mời tới {email}.",
+        "verify": "Đã xác minh phụ huynh. Chưa có gì được chia sẻ.",
+        "stop": "Phụ huynh này không còn xem được gì trong ứng dụng.",
+        "cancel": "Đã hủy lời mời.",
+        "remove": "Đã gỡ phụ huynh.",
+        "disconnect": "Đã ngắt kết nối phụ huynh."
+      },
+      "error": {
+        "email_failed": "Không gửi được email. Hãy kiểm tra địa chỉ rồi mời lại.",
+        "invite_recent": "Lời mời vừa được gửi. Hãy đợi một phút rồi gửi lại.",
+        "parent_exists": "Học viên này đã có phụ huynh dùng email này.",
+        "parent_limit": "Mỗi học viên có tối đa 10 phụ huynh trong danh sách.",
+        "parent_linked": "Phụ huynh này vẫn đang kết nối. Hãy ngắt kết nối trước."
       }
     }
   },
@@ -11988,7 +12076,9 @@
     "both_linked_warning": "Cả hai người dùng đều được liên kết với các tài khoản nền tảng khác nhau. Việc hợp nhất sẽ khiến một người dùng nền tảng mất liên kết với workspace. Vui lòng hủy liên kết một người dùng trước.",
     "bulk_merge": "Hợp nhất tất cả",
     "bulk_merge_confirm": "Xác nhận hợp nhất hàng loạt",
-    "bulk_merge_confirm_description": "Bạn có chắc chắn muốn hợp nhất tất cả {count} nhóm trùng lặp? Thao tác này không thể hoàn tác.",
+    "bulk_merge_confirm_description": "{count, plural, =0 {Không có nhóm nào gồm đúng hai người để hợp nhất.} other {Sẽ hợp nhất # nhóm hai người. Liên hệ được hợp nhất sẽ bị xóa và thao tác này không thể hoàn tác.}}",
+    "bulk_merge_pair": "“{source}” được hợp nhất vào “{target}”",
+    "bulk_merge_skipped": "{count, plural, other {# nhóm được bỏ qua vì liên quan đến hơn hai người.}} Hãy hợp nhất từng người trong các nhóm đó.",
     "cancel": "Hủy",
     "clusters": "nhóm",
     "collapse_note": "Thu gọn",
@@ -12090,10 +12180,16 @@
     "merge_blocked_double_marks": "Các liên hệ cùng có điểm hoặc nhận xét ở một cột điểm chưa được hợp nhất. Hãy xóa một trong hai trong sổ điểm rồi hợp nhất lại.",
     "merge_blocked_kind": "{kind, select, absence_credits {lượt bù do vắng} announcements {thông báo chủ đề} bank_accounts {tài khoản ngân hàng} bill_splits {hóa đơn chia sẻ} calendar_guests {lời mời lịch} email_history {lịch sử email} mail_blocks {người gửi thư bị chặn} parent_links {liên kết phụ huynh} people {hồ sơ trong People} post_history {lịch sử bài đăng} profile_links {liên kết hồ sơ} stock_owners {quyền sở hữu hàng tồn kho} tutoring_records {dữ liệu phụ đạo} tutoring_sessions {buổi phụ đạo} other {dữ liệu liên kết khác}}",
     "merge_blocked_partial": "Việc hợp nhất đã dừng giữa chừng và một phần dữ liệu có thể đã được chuyển sang liên hệ được giữ lại.",
+    "merge_choose_source": "Chọn một người để hợp nhất lần này:",
     "merge_collision_occurred": "Hợp nhất hoàn tất với xung đột dữ liệu. Một số bản ghi đã bị xóa.",
+    "merge_compare_hint": "Trước tiên hãy so sánh điểm và điểm danh của cả hai. Dữ liệu của người bị xóa có thể mất, kể cả khi mục được giữ lại đang trống. Thao tác này không thể hoàn tác.",
     "merge_confirm": "Xác nhận hợp nhất",
-    "merge_confirm_description": "Bạn sắp hợp nhất \"{source}\" vào \"{target}\". Tất cả dữ liệu từ người dùng nguồn sẽ được chuyển và người dùng nguồn sẽ bị xóa. Thao tác này không thể hoàn tác.",
-    "merge_confirm_description_multiple": "Bạn sắp hợp nhất {count} người dùng vào \"{target}\". Tất cả dữ liệu từ các người dùng nguồn sẽ được chuyển và họ sẽ bị xóa. Thao tác này không thể hoàn tác.",
+    "merge_confirm_description": "Bạn sắp hợp nhất \"{source}\" vào \"{target}\". Dữ liệu của \"{source}\" sẽ được chuyển sang \"{target}\", sau đó \"{source}\" sẽ bị xóa. Nếu cả hai có bản ghi cho cùng một mục, chỉ bản ghi của \"{target}\" được giữ lại. Thao tác này không thể hoàn tác.",
+    "merge_group_remaining": "{count, plural, other {Còn # người khác trong nhóm này chưa được hợp nhất.}}",
+    "merge_person_deleted": "Sẽ bị xóa",
+    "merge_person_stays": "Được giữ lại",
+    "merge_referrals_warning": "Người sẽ bị xóa, \"{source}\", đã giới thiệu {count, plural, other {# người khác}}. Lần hợp nhất này sẽ xóa các lượt giới thiệu đó và có thể làm thay đổi giảm giá giới thiệu. Hãy giữ lại người đó, hoặc tạm thời chưa hợp nhất.",
+    "merge_same_person_hint": "Trước tiên hãy kiểm tra hai mục này có đúng là cùng một người không. Những người khác nhau dùng chung số điện thoại hoặc email, ví dụ anh chị em, cũng xuất hiện ở đây.",
     "merge_users": "Hợp nhất người dùng",
     "merge_warning": "Thao tác này không thể hoàn tác. Người dùng nguồn sẽ bị xóa.",
     "national_id": "CMND/CCCD",

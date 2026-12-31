@@ -76,6 +76,9 @@ describe('finance/decimal', () => {
     expect(minorToDecimalString(-5n, 2)).toBe('-0.05');
     expect(minorToTrimmedDecimalString(10100n, 3)).toBe('10.1');
     expect(minorToTrimmedDecimalString(0n, 2)).toBe('0');
+    expect(minorToTrimmedDecimalString(-10000n, 2)).toBe('-100');
+    expect(minorToTrimmedDecimalString(-5n, 2)).toBe('-0.05');
+    expect(minorToTrimmedDecimalString(100n, 0)).toBe('100');
   });
 
   test('evaluates arithmetic expressions with operator precedence and division-by-zero guard', () => {
