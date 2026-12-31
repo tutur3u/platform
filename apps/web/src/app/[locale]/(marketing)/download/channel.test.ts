@@ -120,6 +120,8 @@ describe.each(['en', 'vi'] as const)('%s desktop channels', (locale) => {
     const download = doc.querySelector('#nightly a[download]');
     expect(hint?.textContent).toBe(copy.voiceover);
     expect(copy.voiceover).toContain('VoiceOver');
+    expect(hint?.closest('[hidden]')).not.toBeNull();
+    await render(doc, Response.json(record));
     expect(hint?.closest('[hidden]')).toBeNull();
     expect(
       hint!.compareDocumentPosition(download!) &

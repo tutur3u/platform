@@ -47,8 +47,8 @@ export const nightlyScript = String.raw`(async function(){
    get('.dl-in p').textContent='Nightly '+r.version;
    get('code').textContent=image.sha256;
    get('a[download]').href=path;
-   // Keeps "92 MB" on one line, and no new line starts with the dot between two facts.
-   status.textContent=[label,Math.ceil(image.size/1048576)+'\u00a0MB',panel.dataset.requirements.replace('{version}',r.macos.replace(/\.0$/,''))].join('\u00a0· ');
+   // Keeps "92 MB" and "Apple silicon" on one line, and no new line starts with a dot.
+   status.textContent=[label,Math.ceil(image.size/1048576)+'\u00a0MB',panel.dataset.requirements.replace('Apple silicon','Apple\u00a0silicon').replace('{version}',r.macos.replace(/\.0$/,''))].join('\u00a0· ');
    for(const part of panel.querySelectorAll('[hidden]'))part.hidden=false;
  }catch{
    status.textContent=panel.dataset.missing;
@@ -69,8 +69,8 @@ export function nightlyPanel(locale: Locale, otherSystem: boolean) {
   return `<div id="nightly" data-locale="${locale === 'vi' ? 'vi-VN' : 'en-GB'}" data-requirements="${escapeText(t('new_desktop.apple_silicon', { version: '{version}' }))}" data-mac="${!otherSystem}" data-other="${text('other')}" data-loading="${text('loading')}" data-missing="${text('missing')}">
  ${otherSystem ? `<p class="lead">${text('other')}</p>` : ''}
  <p class="lead">${text('preview')}</p>
- <p class="dl-hint">${text('voiceover')}</p>
- <div hidden><a class="btn big pop" download>${text('download')}${confetti()}</a></div>
+ <div hidden><p class="dl-hint">${text('voiceover')}</p>
+ <a class="btn big pop" download>${text('download')}${confetti()}</a></div>
  <p class="dl-facts" role="status">${text('missing')}</p>
  <details class="dl-fold" hidden><summary>${escapeText(t('checksum'))}</summary><div class="dl-in"><p></p><code class="dl-sum" dir="ltr"></code></div></details>
  </div>${inline(nightlyScript)}`;
