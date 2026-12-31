@@ -17,7 +17,8 @@ export const DEV = {
 export const mac = {
   programs: [] as string[][],
   isWhole: true,
-  sealId: DEV.id,
+  /** Null: the one that is asked for. Each version of the app asks for its own. */
+  sealId: DEV.id as string | null,
   /** The kind of certificate of our team, once the app has one. */
   signedAs: null as 'Apple Development' | 'Developer ID' | null,
 };
@@ -34,7 +35,8 @@ const answer = (file: string, args: string[]) => {
   if (
     mac.isWhole &&
     mac.signedAs &&
-    rule?.includes(`identifier "${mac.sealId}"`) &&
+    rule &&
+    (mac.sealId === null || rule.includes(`identifier "${mac.sealId}"`)) &&
     rule.includes('certificate leaf[subject.OU] = "8H6TTBD6T8"') &&
     (mac.signedAs === 'Developer ID' || !rule.includes(DEVELOPER_ID))
   )

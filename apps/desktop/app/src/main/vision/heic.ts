@@ -39,6 +39,8 @@ function run([side, pixels]) {
   const count = size.PixelWidth * size.PixelHeight;
   if (!(count > 0)) throw new Error('No size');
   if (count > Number(pixels)) throw new Error('${TOO_MANY}');
+  // Some versions of macOS draw what they can of a file that is cut off.
+  if ($.CGImageSourceGetStatusAtIndex(source, at) !== 0) throw new Error('Not whole');
   const image = $.CGImageSourceCreateThumbnailAtIndex(source, at, $({
     kCGImageSourceCreateThumbnailFromImageAlways: true,
     kCGImageSourceCreateThumbnailWithTransform: true,

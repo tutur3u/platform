@@ -448,7 +448,7 @@ test('what was made before Dev was signed opens after it', async (t) => {
 test('no other app ever turns to the key of Dev for its boards', async (t) => {
   const { appData, paths } = aDev(t);
   // Signed as a release, so the usual rules open. Only the Keychain is left.
-  mac.signedAs = 'Developer ID';
+  Object.assign(mac, { signedAs: 'Developer ID', sealId: null });
   const board = { id: uuid(1), fields: { title: 'x', content: textOf() } };
   for (const data of ['Canary', 'Nightly', 'Desktop']) {
     const folder = join(appData, `Tuturuuu ${data}`);
