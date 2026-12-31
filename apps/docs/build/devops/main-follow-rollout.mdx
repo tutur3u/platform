@@ -301,10 +301,10 @@ rerun cannot lift the stop.
 A missing publisher receipt, failed confirmation or unsuccessful publisher
 fails the driver even if the coordinator later clears its timeout state.
 
-While an app publisher, the website release or the production database run is
-queued or active, the driver releases nothing and ends successfully with a
-warning. The next run tries again. An unreadable check and a recovery during
-active work still fail.
+While an app publisher, the website, gateway, coordinator or Meet release, or the
+production database run is queued or active, the driver releases nothing and ends
+successfully with a warning. The next run tries again. An unreadable check and a
+recovery during active work still fail.
 
 A commit whose migrations differ from production waits. The newest green commit
 before it goes out meanwhile, and the run names the waiting commit in a warning.
@@ -359,11 +359,13 @@ still go out through its own release workflow, after checking that it works
 without the migration.
 
 This check runs before the driver plans and again before it claims an app. The
-website and database workflows do not wait for a release that the driver has
-already started, so disable the driver workflow before a planned database run.
+website, gateway, coordinator, Meet and database workflows do not wait for a
+release that the driver has already started, so disable the driver workflow
+before a planned database run.
 
-The production database workflow also runs after merges, where it only checks.
-Only its runs started by hand count as active.
+The Tasks, Mastermind, coordinator, Meet and database workflows also run on pull
+requests or after merges, where they only check. Only their runs started by hand
+count as active.
 
 If other work starts after the driver has queued an app, a scheduled run ends with
 the same warning. A run started by hand fails instead. An app that is held or

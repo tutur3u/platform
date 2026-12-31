@@ -124,3 +124,37 @@ describe('CalendarConnectionsSettingsContent workspace calendars', () => {
     });
   });
 });
+
+describe('CalendarConnectionsSettingsContent default calendar', () => {
+  const own = {
+    id: 'tuturuuu:own',
+    provider: 'tuturuuu',
+    label: 'Own calendar',
+    color: null,
+  };
+  function renderDefault(defaultUnavailable?: true) {
+    const state = {
+      ...settingsState(false),
+      defaultSourceData: {
+        defaultSource: own,
+        options: [own],
+        defaultUnavailable,
+      },
+    } as unknown as CalendarConnectionsManagerState;
+    render(<CalendarConnectionsSettingsContent state={state} />);
+  }
+
+  it('asks for another calendar when the default is gone', () => {
+    renderDefault(true);
+    expect(screen.getByText('default_calendar_unavailable')).toBeVisible();
+    expect(screen.getByRole('combobox').textContent).toBe(
+      'choose_default_calendar'
+    );
+  });
+
+  it('shows a default that works', () => {
+    renderDefault();
+    expect(screen.queryByText('default_calendar_unavailable')).toBeNull();
+    expect(screen.getByRole('combobox').textContent).toContain('Own calendar');
+  });
+});
