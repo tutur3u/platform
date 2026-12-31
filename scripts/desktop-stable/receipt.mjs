@@ -63,7 +63,7 @@ export function receiptFrom(env, { repeat = false } = {}) {
     published: false,
     needed_before_publishing: [
       repeat
-        ? 'a successful repeat with all six trials and this receipt'
+        ? 'a successful repeat with all seven trials and this receipt'
         : 'a green deletion of the private files',
       'licence clearance',
       'word for this version',

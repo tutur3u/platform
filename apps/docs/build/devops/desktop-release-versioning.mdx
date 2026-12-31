@@ -153,9 +153,9 @@ environment-secret or explicit vault workflow path; do not copy a mobile CI
 token into desktop jobs or weaken that OIDC policy. A Microsoft Store developer
 account alone does not supply the Authenticode certificate used by this workflow.
 
-## Stable 1.1.0 for macOS
+## Stable 1.1.1 for macOS
 
-`desktop-stable-one-off.yaml` builds, signs and tries version 1.1.0 of the public
+`desktop-stable-one-off.yaml` builds, signs and tries version 1.1.1 of the public
 Mac app. It starts only by hand on protected `main` and publishes nothing. The
 repository keeps its own app version. The version and build exist only in the
 built copy.
@@ -203,29 +203,31 @@ built copy.
 - An unreleased app leaves a job only encrypted. `check.agepub` is the public
   half of the key in `desktop-stable-check`. No other channel shares it. People
   signed in to GitHub can download the encrypted files while GitHub retains them.
-- The same source is also signed as 1.1.99, build 10199. It shows that 1.1.0 can
+- The same source is also signed as 1.1.99, build 10199. It shows that 1.1.1 can
   update itself. Every publishing step must call `assertPublishable` in
   `scripts/desktop-stable/contract.mjs`, which refuses that number.
 
-Version 1.1.0 reads `native/releases.json` below the download address. Version
+Versions from 1.1.0 on read `native/releases.json` below the download address. They
+accept only a version with three numbers and ignore any other form. Version
 1.0 reads `latest/releases.json`, which stays withdrawn: people come from 1.0 by
-downloading 1.1.0 on purpose. The checks answer with the older list only on the
+downloading the release on purpose. The checks answer with the older list only on the
 test Mac, to show what an automatic update would do.
 
-There are three new Macs. On the first, 1.0.0 is replaced as people do it: the
+There are four new Macs. On the first, 1.0.0 is replaced as people do it: the
 disk image has the mark of a browser, Finder copies the app over the older one,
 and macOS may ask about the download. The process of the app exists while macOS
 asks, so the app counts as started only once it has a window and macOS asks
 nothing. No local address is used there. On the
-others, 1.0.3 updates to 1.1.0 when it quits, and 1.1.0 to 1.1.99 with
-**Updates > Install now**. Each has made-up tasks, projects, records,
+others, 1.0.3 updates to 1.1.1 when it quits, and 1.1.0 to 1.1.1 and 1.1.1 to
+1.1.99 with **Updates > Install now**. Each has made-up tasks, projects, records,
 a chat, a file, a memory and a key. The library may not change before the person
-answers the question of 1.1.0. On both the empty 1.1.0 profile and the accepted 1.0.0 library, open
+answers the question of 1.1.1. Nobody who has 1.1.0 is asked it. On the empty profiles of 1.1 and the accepted 1.0.0 library, open
 **Settings > AI models and keys** before Chat or Lumen. Verify the signed engine
 and loaded content on every engine-backed Settings page. A stopped page or an
 unreadable window blocks publication. The new version also starts without a network. For
-the way back, 1.1.0 makes a form, returns to its newest copy for 1.0, and then
-the public version is installed again and has to open everything.
+the way back to 1.0, 1.1.1 makes a form, returns to its newest copy for 1.0, and
+then the public version is installed again and has to open everything. The way
+back to 1.1.0 needs no copy, because both open the same planner.
 
 `address.mjs` leads the website's name to the test Mac itself. The local server
 listens on the loopback addresses only, and this is checked before the app
@@ -251,7 +253,7 @@ whose private half its keeper has. The successor is locked to the first one alon
 The signing run must have a successful deletion job. The keeper also
 requires a receipt from a successful signing run or a successful repeat.
 Compare both release sums with that receipt before opening the file.
-The jobs for 1.0.0 and 1.0.3 print
+The jobs for 1.0.0, 1.0.3 and 1.1.0 print
 the SHA-256 and size of the ZIP, the disk image, the checksum file and the signed
 engine, which an approval to publish names.
 
@@ -262,7 +264,7 @@ the receipt stay and the successor goes. A failed deletion job blocks
 publication. With written authorization, rerun only that failed job to
 finish deletion. Only first attempts qualify for publication.
 
-### Repeating the six update trials
+### Repeating the seven update trials
 
 Use `desktop-stable-recheck.yaml` only for the approved signed pair. It has no
 build, signing, publication or artifact deletion step. The original run must
@@ -292,10 +294,10 @@ every step passed or was skipped.
    and `approval_id` (SHA-256 of the exact text without a newline). The gate
    runs from the dispatch commit. The approval needs 150 minutes remaining
    before the trial cutoff. Trials end by 17:00 and the receipt
-   by 18:00 Vietnam time on 1 January 2027. An approval may shorten these
+   by 18:00 Vietnam time on 4 January 2027. An approval may shorten these
    limits. Neither artifact expiry nor 48 hours after the later signing
    completion may be exceeded.
-4. Check all six trials and the receipt on that one green repeat. Inspect
+4. Check all seven trials and the receipt on that one green repeat. Inspect
    `checked_again` and `idle_findings` in its receipt. A label from another
    page can remain accessible to assistive technology.
    Ask for the question field centre three times in one reading, waiting 0.3

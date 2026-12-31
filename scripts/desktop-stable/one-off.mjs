@@ -1,6 +1,6 @@
 // Usage: one-off.mjs admit | approve | recheck LIMIT | finish
 //        one-off.mjs run LIMIT -- PROGRAM WORDS...
-// Decides whether one dispatched run may build, sign and try Stable 1.1.0. It
+// Decides whether one dispatched run may build, sign and try Stable 1.1.1. It
 // holds for this one version and ends by itself. It reads neither the approvals
 // nor the switches of the regular releases, and it allows no publishing.
 //
