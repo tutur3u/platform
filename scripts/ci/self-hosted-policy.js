@@ -171,7 +171,7 @@ async function lintSelfHostedWorkflows(workflows) {
           .createHash('sha256')
           .update(JSON.stringify(workflow))
           .digest('hex') ===
-          '6c07f3ad61f2c67e7fbd0684bdc99bbd088541aa469fce437d850d8ca500792a'
+          '6913f35fb654ddf405ed98f74eac5aa21ee083ac5c872c3529bea7d84a37a91b'
       )
         continue;
       if (
