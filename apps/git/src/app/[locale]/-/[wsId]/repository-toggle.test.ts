@@ -125,10 +125,7 @@ describe('toggleRepositoryAction', () => {
       repositoryId: 'repository-1',
       userId: 'admin-1',
     });
-    expect(mocks.revalidateTag).toHaveBeenCalledWith(
-      'git:tutur3u/platform',
-      'max'
-    );
+    expect(mocks.revalidateTag).toHaveBeenCalledWith('git:tutur3u/platform');
   });
 
   it.each([

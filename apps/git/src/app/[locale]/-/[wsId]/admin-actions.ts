@@ -182,8 +182,7 @@ export async function registerRepositoryAction(
       userId: admin.user.id,
     });
     revalidateTag(
-      `git:${publicMetadata.owner.login.toLowerCase()}/${publicMetadata.name.toLowerCase()}`,
-      'max'
+      `git:${publicMetadata.owner.login.toLowerCase()}/${publicMetadata.name.toLowerCase()}`
     );
     destination = adminPath(wsId, 'repositories', { added: '1' });
   } catch (error) {
@@ -231,8 +230,7 @@ export async function toggleRepositoryAction(
       userId: admin.user.id,
     }).catch(() => undefined);
     revalidateTag(
-      `git:${String(data.owner_login).toLowerCase()}/${String(data.name).toLowerCase()}`,
-      'max'
+      `git:${String(data.owner_login).toLowerCase()}/${String(data.name).toLowerCase()}`
     );
     destination = adminPath(wsId, 'repositories', { updated: '1' });
   } catch (error) {

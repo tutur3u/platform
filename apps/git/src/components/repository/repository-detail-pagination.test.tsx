@@ -10,6 +10,12 @@ import {
   RepositoryDetailPagination,
 } from './repository-detail-pagination';
 
+// The links read the router of the page, which these fragments render without.
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...(await original<typeof import('@tanstack/react-router')>()),
+  useRouter: () => ({ navigate: vi.fn(), options: {} }),
+}));
+
 vi.mock('./repository-markdown', () => ({
   RepositoryMarkdown: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>

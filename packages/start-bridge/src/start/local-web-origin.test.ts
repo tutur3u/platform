@@ -1,3 +1,4 @@
+import { NextResponse } from 'next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AssetsBinding } from '../core/assets';
 import { createBridgeHandler } from './handler';
@@ -20,6 +21,7 @@ async function forwardedTo(env: Partial<Env>) {
       mountHosts: ['tuturuuu.com'],
       basePath: '/sheets',
     },
+    proxy: async () => NextResponse.next(),
     start: { fetch: async () => new Response('page') },
     assets: (bindings) => bindings.ASSETS,
     centralApiOrigin: () => 'https://tuturuuu.com',
