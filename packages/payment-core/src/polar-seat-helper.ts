@@ -1,6 +1,7 @@
 import type { Polar } from '@tuturuuu/payment/polar';
 import { isPolarNotFound } from '@tuturuuu/payment/polar/errors';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
+import { errorCodes } from '@tuturuuu/utils/log-sanitizer';
 import { SEAT_ACTIVE_STATUSES } from './subscription-constants';
 
 function privateSchema(supabase: TypedSupabaseClient) {
@@ -139,11 +140,11 @@ export async function assignSeatToMember(
 
     return { required: true, success: true, seatId: seat.id };
   } catch (error) {
-    console.error(`Failed to assign Polar seat:`, error);
+    console.error('Failed to assign Polar seat:', errorCodes(error));
     return {
       required: true,
       success: false,
-      error: error instanceof Error ? error.message : 'Unknown error',
+      error: 'A seat could not be assigned.',
     };
   }
 }
@@ -206,7 +207,7 @@ export async function revokeSeatFromMember(
     );
   } catch (error) {
     if (isPolarNotFound(error)) return;
-    console.error(`Failed to revoke Polar seat:`, error);
+    console.error('Failed to revoke Polar seat:', errorCodes(error));
     if (options.throwOnFailure) throw error;
   }
 }
@@ -262,7 +263,10 @@ export async function assignSeatsToAllMembers(
       successCount++;
     } catch (error) {
       failureCount++;
-      console.error(`Failed to assign seat to user ${member.user_id}:`, error);
+      console.error(
+        `Failed to assign seat to user ${member.user_id}:`,
+        errorCodes(error)
+      );
     }
   }
 

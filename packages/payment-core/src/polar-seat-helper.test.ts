@@ -168,3 +168,47 @@ describe('terminal seat cleanup states', () => {
     }
   });
 });
+
+describe('refused seat assignment', () => {
+  it('returns a fixed message and logs only error codes', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const refusal = Object.assign(new Error('refused person@example.com'), {
+        statusCode: 422,
+      });
+      const polar = {
+        customers: { getExternal: vi.fn(async () => ({ id: 'customer' })) },
+        customerSeats: { assignSeat: vi.fn().mockRejectedValue(refusal) },
+      } as unknown as Polar;
+      await expect(
+        assignSeatToMember(
+          polar,
+          client(
+            {
+              data: {
+                polar_subscription_id: 'subscription',
+                product_id: 'product',
+              },
+              error: null,
+            },
+            { data: { pricing_model: 'seat_based' }, error: null }
+          ),
+          'workspace',
+          'user'
+        )
+      ).resolves.toEqual({
+        error: 'A seat could not be assigned.',
+        required: true,
+        success: false,
+      });
+      expect(log).toHaveBeenCalledWith(
+        'Failed to assign Polar seat:',
+        expect.objectContaining({ status: '422' })
+      );
+      expect(JSON.stringify(log.mock.calls)).not.toContain('example.com');
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+});
