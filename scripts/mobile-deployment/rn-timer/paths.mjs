@@ -153,6 +153,7 @@ export const OUTSIDE_FILES = new Set([
   'scripts/ci/tasks-production-inputs.ts',
   'scripts/ci/ttr-task-alert.mjs',
   'scripts/ci/turbo-snapshot-archive.js',
+  'scripts/ci/turbo-snapshot-store.js',
   'scripts/ci/turbo-snapshot-strict.js',
   'scripts/ci/turbo-snapshot-task.js',
   'scripts/ci/turbo-snapshot-transfer.js',
