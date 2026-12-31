@@ -127,7 +127,7 @@ test('only encrypted objects cross jobs and signing never launches the app', () 
   assert.match(build, /--publish never/u);
   assert.ok(
     build.includes(
-      'scripts/desktop-canary/{prepare,ci-transport,ci-approval,ci-green,ci-snapshot}.test.mjs'
+      'scripts/desktop-canary/{prepare,ci-transport,ci-approval,ci-green,ci-snapshot,licences}.test.mjs'
     )
   );
   assert.match(build, /node --test scripts\/desktop-canary\/\*\.test\.mjs/u);
