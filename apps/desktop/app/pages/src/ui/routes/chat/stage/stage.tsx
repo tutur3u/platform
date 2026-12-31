@@ -52,15 +52,15 @@ export default function Stage({
   return (
     <div
       ref={row}
-      className="mira-stage"
+      data-mira-stage="row"
       data-place={view ? place : 'none'}
       data-state={shown}
     >
-      <div className="mira-stage-box">
-        <div ref={picture} className="mira-stage-picture" aria-hidden="true">
-          <span className="mira-stage-shape" />
+      <div data-mira-stage="box">
+        <div ref={picture} data-mira-stage="picture" aria-hidden="true">
+          <span data-mira-stage="shape" />
         </div>
-        <p className="mira-stage-name">
+        <p data-mira-stage="name">
           {t('stage.placeholder')}
           <IconButton name={t('stage.hide')} onClick={onHide}>
             <X aria-hidden="true" />
