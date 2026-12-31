@@ -180,8 +180,6 @@ describe('what a Google sign-in brings into a workspace', () => {
 
     expectConnected(response);
     expect(supabase.tokenUpdateMock).toHaveBeenCalledTimes(1);
-    expect(supabase.client.from).not.toHaveBeenCalledWith(
-      'calendar_connections'
-    );
+    expect(supabase.serverFrom).not.toHaveBeenCalled();
   });
 });
