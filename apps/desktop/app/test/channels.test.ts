@@ -121,9 +121,14 @@ function mac(t: test.TestContext, to: To, changes: Partial<ChannelHost> = {}) {
       }
       if (tool === 'xattr') {
         const path = String(args.at(-1));
-        if (args.includes('-d') && !now.staysMarked) now.marked.delete(path);
-        const mark = now.marked.has(path) ? 'com.apple.quarantine\n' : '';
-        return { stdout: `com.apple.provenance\n${mark}`, stderr: '' };
+        if (!now.staysMarked) now.marked.delete(path);
+      }
+      if (tool === 'find') {
+        const path = String(args[0]);
+        const isMarked = now.marked.has(path);
+        // Not the app itself, but something in it.
+        const stdout = isMarked ? `${path}/Contents/Info.plist\n` : '';
+        return { stdout, stderr: '' };
       }
       const stdout =
         tool === 'plutil'

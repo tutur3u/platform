@@ -261,9 +261,10 @@ const MARK = 'com.apple.quarantine';
  * just let through.
  */
 export async function unmark(host: ChannelHost, path: string): Promise<void> {
+  // The first file, folder or link in the app that has the mark.
   const isMarked = async () => {
-    const { stdout } = await host.run('/usr/bin/xattr', [path]);
-    return stdout.split('\n').includes(MARK);
+    const find = [path, '-xattrname', MARK, '-print', '-quit'];
+    return (await host.run('/usr/bin/find', find)).stdout !== '';
   };
   if (!(await isMarked())) return;
   await host.run('/usr/bin/xattr', ['-r', '-s', '-d', MARK, path]);
@@ -439,6 +440,7 @@ export function createChannelDriver(
         await unmark(host, path).catch(() =>
           console.warn('[channels] The app keeps its mark')
         );
+        await verify(host, path, edition);
         return path;
       } catch (error) {
         refusal ??= error;

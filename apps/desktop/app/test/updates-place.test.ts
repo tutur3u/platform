@@ -78,8 +78,8 @@ function mac(t: test.TestContext, changes: Partial<ChannelHost> = {}) {
       const stdout =
         tool === 'plutil'
           ? readFileSync(path, 'utf8')
-          : tool === 'xattr' && marked.has(path)
-            ? 'com.apple.quarantine\n'
+          : tool === 'find' && marked.has(String(args[0]))
+            ? `${args[0]}/Contents/Info.plist\n`
             : '';
       const stderr = tool === 'spctl' ? 'source=Notarized Developer ID\n' : '';
       return { stdout, stderr };
@@ -109,6 +109,7 @@ test('the app that macOS copied loses its mark, and starts anew from there', asy
     await on.offer();
     assert.equal(on.marked.has(path), false);
     assert.ok(on.ran.indexOf('unmark') > on.ran.indexOf('plutil'));
+    assert.ok(on.ran.lastIndexOf('plutil') > on.ran.indexOf('unmark'));
     assert.equal(on.ran.includes('ditto'), false);
     assert.deepEqual(on.again, [{ execPath: '/usr/bin/open', args: [path] }]);
     assert.equal(on.quits.mock.callCount(), 1);

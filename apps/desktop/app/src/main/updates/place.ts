@@ -57,6 +57,7 @@ export async function putInPlace(
     if (!(await isThere(path))) continue;
     await verify(host, path, edition, version);
     await unmark(host, path);
+    await verify(host, path, edition, version);
     return path;
   }
   const [folder] = host.folders();
