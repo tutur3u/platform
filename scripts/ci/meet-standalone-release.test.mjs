@@ -65,6 +65,12 @@ const green = {
   status: 'completed',
   conclusion: 'success',
 };
+// One answer for a listing of runs and for the jobs of its run.
+const answer = {
+  workflow_runs: [green],
+  total_count: 1,
+  jobs: [{ name: 'Unit Tests (24)' }],
+};
 
 test('only pinned main dispatch or existing production invocation is admitted', () => {
   validateInvocation(env);
@@ -171,9 +177,7 @@ test('admission checks ancestry and every exact workflow, with a fixed stop rece
       ok: true,
       text: async () =>
         JSON.stringify(
-          new URL(url).origin === 'https://api.github.com'
-            ? { workflow_runs: [green] }
-            : metadata
+          new URL(url).origin === 'https://api.github.com' ? answer : metadata
         ),
     };
   };
@@ -194,7 +198,7 @@ test('admission checks ancestry and every exact workflow, with a fixed stop rece
       (args) => args.join(' ') === `merge-base --is-ancestor ${live} ${source}`
     )
   );
-  assert.equal(urls.length, 6);
+  assert.equal(urls.length, 7);
   assert.equal(receipts.at(-1).guardCode, 'MEET_RELEASE_ADMITTED');
   await assert.rejects(
     admitRelease({
@@ -509,7 +513,7 @@ test('admission reads run pages up to the bounded size', async () => {
     text: async () =>
       JSON.stringify(
         new URL(url).origin === 'https://api.github.com'
-          ? { workflow_runs: [green], padding: 'x'.repeat(bytes) }
+          ? { ...answer, padding: 'x'.repeat(bytes) }
           : metadata
       ),
   });
@@ -543,9 +547,7 @@ test("the policy job admits a pinned main ancestor from main's head checkout", a
     ok: true,
     text: async () =>
       JSON.stringify(
-        new URL(url).origin === 'https://api.github.com'
-          ? { workflow_runs: [green] }
-          : metadata
+        new URL(url).origin === 'https://api.github.com' ? answer : metadata
       ),
   });
   const receipts = [];
@@ -600,7 +602,7 @@ function exceptionScenario({
           workflow_runs:
             parsed.searchParams.get('status') === 'success' ? [] : [unitRun],
         };
-      else body = { workflow_runs: [green] };
+      else body = answer;
     }
     return { ok: true, text: async () => JSON.stringify(body) };
   };

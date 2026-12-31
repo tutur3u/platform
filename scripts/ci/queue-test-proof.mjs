@@ -10,7 +10,7 @@ import { runExecuted } from './release-relevant-ci.mjs';
 
 const FILE = 'turbo-unit-tests.yaml';
 const PATH = `.github/workflows/${FILE}`;
-const WORKFLOW_ID = 137637844;
+export const WORKFLOW_ID = 137637844;
 const REPOSITORY = { id: 536896722, full_name: 'tutur3u/platform' };
 const SHA = /^[a-f0-9]{40}$/u;
 const QUEUE_BRANCH = /^gh-readonly-queue\/main\/pr-[1-9][0-9]*-[a-f0-9]{40}$/u;
@@ -138,6 +138,20 @@ function* evidence(run, payload) {
   return proof?.run ? proof : own;
 }
 
+// A green run is enough when the reuse job did not start. Otherwise the summary
+// of the tests has to be green, in main's own run or in the proven queue run.
+function* tests(run, payload) {
+  const jobs = payload?.jobs;
+  if (!passed(run) || !jobs?.length || jobs.length !== payload.total_count)
+    return false;
+  const started = jobs.some(
+    (job) => job.name === REUSE_JOB && job.conclusion !== 'skipped'
+  );
+  if (!started) return true;
+  const judged = yield* evidence(run, payload);
+  return Boolean(onlyPassed(judged.payload.jobs, 'Unit Tests (24)'));
+}
+
 function answer(steps, read) {
   let step = steps.next();
   while (!step.done) step = steps.next(read(step.value));
@@ -173,6 +187,19 @@ export function testEvidence(run, payload, read) {
 /** `testEvidence` for a reader that returns a promise. */
 export function testEvidenceAsync(run, payload, read) {
   return answerAsync(evidence(run, payload), read);
+}
+
+/**
+ * Whether a green Test run on main may count by its conclusion. False when it
+ * reused a queue result that is no longer proven, or repeated only some jobs.
+ */
+export function testsProven(run, payload, read) {
+  return answer(tests(run, payload), read);
+}
+
+/** `testsProven` for a reader that returns a promise. */
+export function testsProvenAsync(run, payload, read) {
+  return answerAsync(tests(run, payload), read);
 }
 
 /**

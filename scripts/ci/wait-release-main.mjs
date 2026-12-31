@@ -1,6 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { evaluateRunState, listCommitRuns } from './commit-run-listing.mjs';
+import {
+  testsProven,
+  WORKFLOW_ID as TEST_WORKFLOW,
+} from './queue-test-proof.mjs';
 
 // Advisory workflows never gate promotion. They are matched by file path so a
 // new or renamed workflow stays required until it is listed here.
@@ -48,6 +52,27 @@ export function advisoryWorkflowIds(run, repository) {
       ids.add(id);
   }
   return ids;
+}
+
+// A Test run on main can be green because it reused the merge queue's result.
+function requireTests(run, repository, runs) {
+  const read = (path) =>
+    JSON.parse(run('gh', ['api', `repos/${repository}/${path}`]));
+  for (const entry of runs) {
+    if (
+      entry.workflowDatabaseId !== String(TEST_WORKFLOW) ||
+      entry.conclusion !== 'success'
+    )
+      continue;
+    const test = read(`actions/runs/${entry.databaseId}`);
+    const jobs = read(
+      `actions/runs/${test.id}/attempts/${test.run_attempt}/jobs?per_page=100`
+    );
+    if (!testsProven(test, jobs, read))
+      throw new Error(
+        `No tests are proven for run ${test.id}; production was not promoted`
+      );
+  }
 }
 
 export async function waitReleaseMain({
@@ -99,7 +124,10 @@ export async function waitReleaseMain({
             .join(',')
         : '';
     // Require a second settled observation so late push workflows can register.
-    if (ids && ids === previousReadyIds) return commit;
+    if (ids && ids === previousReadyIds) {
+      requireTests(run, repository, runs);
+      return commit;
+    }
     previousReadyIds = ids;
     await sleep(30_000);
   }

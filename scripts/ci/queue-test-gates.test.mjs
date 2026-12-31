@@ -3,12 +3,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { greenSource } from '../desktop-canary/ci-green.mjs';
+import { waitForChecks } from '../lumen-release/main-checks.mjs';
 import { qualifyBeta } from './beta-release.mjs';
 import { requireAppReleaseCi } from './independent-release-ci.mjs';
 import { checkExactShaGates } from './main-follow-enqueue.mjs';
 import { createTaggerClient } from './main-follow-tagger-client.mjs';
 import { admitRelease } from './meet-standalone-release.mjs';
 import { green } from './npm-hourly.mjs';
+import { waitReleaseMain } from './wait-release-main.mjs';
 import {
   MAIN_RUN,
   QUEUE_RUN,
@@ -52,6 +54,7 @@ function reader(change) {
     run_attempt: 1,
     id: index + 1,
     run_number: index + 1,
+    workflow_id: index + 1,
     path: `.github/workflows/${file}`,
   }));
   runs.push(main.run);
@@ -103,12 +106,13 @@ const http = (read) => async (url) => {
   };
 };
 
-// Meet reads jobs only for an earlier commit with the same inputs.
-async function meet(read) {
-  const release = 'd'.repeat(40);
+// Meet reads the exact commit first, then an earlier one with the same inputs.
+async function meet(read, release) {
   const answers = http((path) => {
+    const file = /workflows\/([^/]+)\//u.exec(path)?.[1];
+    const other = file === 'meet-cloudflare.yaml';
     if (!path.includes(`head_sha=${release}`)) return read(path);
-    const file = /workflows\/([^/]+)\//u.exec(path)[1];
+    if (release === SOURCE && !other) return read(path);
     const [run] = read(
       `actions/workflows/security-checks.yaml/runs?`
     ).workflow_runs;
@@ -155,7 +159,50 @@ async function meet(read) {
     receipt: () => {},
     exceptions: [],
   });
-  return checks['turbo-unit-tests.yaml'].equivalentSha === SOURCE;
+  const { equivalentSha = release } = checks['turbo-unit-tests.yaml'];
+  return equivalentSha === SOURCE;
+}
+
+// Production is promoted when every run of main's commit is green.
+async function promotion(read) {
+  const commit = await waitReleaseMain({
+    repository: 'tutur3u/platform',
+    currentRun: '1',
+    log() {},
+    sleep: async () => {},
+    run: (command, args) => {
+      if (command === 'git') return SOURCE;
+      const path = args
+        .find((arg) => arg.startsWith('repos/'))
+        .replace(PREFIX, '');
+      if (path === 'actions/workflows') return '';
+      const body = read(path);
+      return JSON.stringify(
+        args.includes('--jq')
+          ? {
+              total: body.total_count,
+              runs: body.workflow_runs.map((run) => ({
+                databaseId: String(run.id),
+                workflowDatabaseId: String(run.workflow_id),
+                status: run.status,
+                conclusion: run.conclusion,
+                headSha: run.head_sha,
+              })),
+            }
+          : body
+      );
+    },
+  });
+  return commit === SOURCE;
+}
+
+async function lumen(read) {
+  await waitForChecks(
+    SOURCE,
+    async (path) => JSON.stringify(read(`actions/${path}`)),
+    { tries: 1, say() {} }
+  );
+  return true;
 }
 
 const gates = {
@@ -195,7 +242,10 @@ const gates = {
     ),
   'desktop canary': async (read) =>
     (await greenSource(async (path) => read(path), SOURCE, true)) === SOURCE,
-  meet,
+  'meet at the exact commit': (read) => meet(read, SOURCE),
+  'meet at an earlier commit': (read) => meet(read, 'd'.repeat(40)),
+  lumen,
+  'production promotion': promotion,
 };
 
 for (const [name, gate] of Object.entries(gates)) {

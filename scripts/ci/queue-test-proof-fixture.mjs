@@ -121,6 +121,7 @@ export function testAnswers(queue, main, sha) {
       queue.jobs
     ),
     [`actions/runs/${QUEUE_RUN}`]: queue.run,
+    [`actions/runs/${MAIN_RUN}`]: main.run,
     [`actions/runs/${QUEUE_RUN}/artifacts?per_page=100`]: {
       total_count: queue.artifacts.length,
       artifacts: queue.artifacts,

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { testEvidenceAsync } from './queue-test-proof.mjs';
+import { testEvidenceAsync, testsProvenAsync } from './queue-test-proof.mjs';
 import {
   EQUIVALENT_WORKFLOWS,
   equivalentAncestors,
@@ -490,14 +490,31 @@ export async function admitRelease({
       );
     const admit = (runs, sha) =>
       admitWorkflowRuns(runs, sha, env.GITHUB_RUN_ID);
+    const readPath = (path) =>
+      readJson(
+        `https://api.github.com/repos/tutur3u/platform/${path}`,
+        env.GH_TOKEN,
+        fetcher
+      );
+    const readJobs = ({ id, attempt }) =>
+      readPath(`actions/runs/${id}/attempts/${attempt}/jobs?per_page=100`);
     let closure;
     let references;
     for (const workflow of workflows) {
       try {
-        checks[workflow] = admit(
-          await listRuns(workflow, env.SOURCE_SHA),
-          env.SOURCE_SHA
-        );
+        const runs = await listRuns(workflow, env.SOURCE_SHA);
+        const exact = admit(runs, env.SOURCE_SHA);
+        // A Test run that reused the queue's result ran no tests itself.
+        if (
+          workflow === 'turbo-unit-tests.yaml' &&
+          !(await testsProvenAsync(
+            latestWorkflowRun(runs, env.SOURCE_SHA, env.GITHUB_RUN_ID),
+            await readJobs(exact),
+            readPath
+          ))
+        )
+          stop('MEET_RELEASE_CI_NOT_GREEN');
+        checks[workflow] = exact;
         continue;
       } catch (error) {
         if (
@@ -539,20 +556,10 @@ export async function admitRelease({
           if (error.guardCode === 'MEET_RELEASE_CI_NOT_GREEN') continue;
           throw error;
         }
-        const jobs = await readJson(
-          `https://api.github.com/repos/tutur3u/platform/actions/runs/${admitted.id}/attempts/${admitted.attempt}/jobs?per_page=100`,
-          env.GH_TOKEN,
-          fetcher
-        );
         const tested = await testEvidenceAsync(
           latestWorkflowRun(runs, sha, env.GITHUB_RUN_ID),
-          jobs,
-          (path) =>
-            readJson(
-              `https://api.github.com/repos/tutur3u/platform/${path}`,
-              env.GH_TOKEN,
-              fetcher
-            )
+          await readJobs(admitted),
+          readPath
         );
         if (!runExecuted(workflow, tested.payload)) continue;
         checks[workflow] = { ...admitted, equivalentSha: sha, distance };

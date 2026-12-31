@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { testsProvenAsync } from '../ci/queue-test-proof.mjs';
 
 const REPOSITORY = 'tutur3u/platform';
 /** What has to be green for the push of a commit to main before it is signed. */
@@ -12,11 +13,10 @@ export const CHECKS = [
   'type-check.yaml',
 ].map((name) => `.github/workflows/${name}`);
 
-/** The checks that have not ended yet. Throws once one has ended in any other way than green. */
-export function unfinished({ total_count, workflow_runs }, commit) {
-  if (total_count !== workflow_runs.length)
-    throw new Error('GitHub did not list every check');
-  const pushed = workflow_runs.filter(
+const TEST = '.github/workflows/turbo-unit-tests.yaml';
+
+const pushes = ({ workflow_runs }, commit) =>
+  workflow_runs.filter(
     (run) =>
       run.event === 'push' &&
       run.head_branch === 'main' &&
@@ -24,6 +24,12 @@ export function unfinished({ total_count, workflow_runs }, commit) {
       run.repository.full_name === REPOSITORY &&
       run.head_repository?.full_name === REPOSITORY
   );
+
+/** The checks that have not ended yet. Throws once one has ended in any other way than green. */
+export function unfinished(list, commit) {
+  if (list.total_count !== list.workflow_runs.length)
+    throw new Error('GitHub did not list every check');
+  const pushed = pushes(list, commit);
   return CHECKS.filter((path) => {
     const runs = pushed.filter((run) => run.path === path);
     for (const { status, conclusion } of runs)
@@ -47,6 +53,20 @@ const github = (token) => async (path) => {
   return reply.text();
 };
 
+// A Test run can be green because it reused the merge queue's result. Returns
+// the first run that no executed tests stand behind.
+async function untested(list, commit, ask) {
+  const read = async (path) =>
+    JSON.parse(await ask(path.replace(/^actions\//u, '')));
+  for (const run of pushes(list, commit)) {
+    if (run.path !== TEST) continue;
+    const jobs = await read(
+      `actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`
+    );
+    if (!(await testsProvenAsync(run, jobs, read))) return run;
+  }
+}
+
 /** Waits until every check of this commit is green. Stops at the first red one, or when the time is over. */
 export async function waitForChecks(
   commit,
@@ -63,17 +83,21 @@ export async function waitForChecks(
   });
   let last;
   // GitHub may not answer for a moment. That is no result, so it is asked again.
-  const read = (path) =>
-    ask(path).catch(({ message }) => {
-      last = message;
-    });
+  const lost = ({ message }) => {
+    last = message;
+    return null;
+  };
   for (let count = 1; count <= tries; count++) {
-    const reply = await read(`runs?${query}`);
+    const reply = await ask(`runs?${query}`).catch(lost);
     if (reply) {
       const list = JSON.parse(reply);
       const open = unfinished(list, commit);
       last = `Waiting for ${open.join(', ')}`;
-      if (open.length === 0) return;
+      if (open.length === 0) {
+        const run = await untested(list, commit, ask).catch(lost);
+        if (run === undefined) return;
+        if (run) throw new Error(`No tests are proven for run ${run.id}`);
+      }
     }
     say(last);
     if (count < tries) await wait();

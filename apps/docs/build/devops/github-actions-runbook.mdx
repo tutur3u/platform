@@ -330,14 +330,21 @@ removing the variable turns it off. The `queue-proof` job of
 `turbo-unit-tests.yaml` then looks for the same proof before any test machine
 starts. It waits up to six minutes for an unfinished queue run and passes on
 the queue's coverage. Every test runs when the proof or its coverage is
-missing, when a read fails, on a rerun, and on every run whose number ends in 0,
-which keeps an independent result of `main`. `UNIT_TEST_REUSE` set to `compare`
-or `reuse` also needs the tests on `main` and turns the skip off.
+missing, when a read fails, and on every run whose number ends in 0. That number
+also counts pull request and queue runs, so it keeps a sample of independent
+results of `main`, not one for every tenth push. `UNIT_TEST_REUSE` set to
+`compare` or `reuse` also needs the tests on `main` and turns the skip off.
+
+To repeat the tests of a reused run, choose **Re-run all jobs**. **Re-run failed
+jobs** repeats only the failed job and the jobs after it. Such an attempt ends
+red when it leaves tests out, and the release gates refuse it.
 
 A reused run is green without tests of its own. A gate that needs executed tests
-must read them through `testEvidence` or `testEvidenceAsync` in
-`scripts/ci/queue-test-proof.mjs`, which prove the queue run again. The idea
-comes from [OpenClaw's CI cost
+must read them through `testEvidence` in `scripts/ci/queue-test-proof.mjs`. A
+gate that accepts the conclusion of the run must also require `testsProven`, as
+the Lumen release, the exact commit of a Meet release and the promotion of `main`
+to production do. Both prove the queue run again and have an `Async` form. The
+idea comes from [OpenClaw's CI cost
 reduction](https://vincent.build/openclaw-ci-cost-reduction/).
 
 Some listed app workflows also hold production publication, staging uploads

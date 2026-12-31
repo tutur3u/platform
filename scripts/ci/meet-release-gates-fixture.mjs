@@ -218,7 +218,9 @@ export function admissionFixture() {
                 url
               )
             ? { workflow_runs: [run(sha, { id: 9 })] }
-            : await extra.readJson(url);
+            : url.includes('/actions/runs/9/attempts/')
+              ? { total_count: 1, jobs: [{ name: 'Unit Tests (24)' }] }
+              : await extra.readJson(url);
       return { ok: true, text: async () => JSON.stringify(payload) };
     };
   return { repo, env, live, source, exec, fetcher };

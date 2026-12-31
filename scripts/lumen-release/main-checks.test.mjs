@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { CHECKS, unfinished, waitForChecks } from './main-checks.mjs';
 
@@ -15,7 +16,10 @@ const green = CHECKS.map((path, id) => ({
   head_repository: { full_name },
   status: 'completed',
   conclusion: 'success',
+  run_attempt: 1,
 }));
+const jobs = { total_count: 1, jobs: [{ name: 'Unit Tests (24)' }] };
+const read = ['runs', 'runs/3/attempts/1/jobs'];
 const list = (runs) => ({ total_count: runs.length, workflow_runs: runs });
 const changed = (at, change) =>
   list(green.with(at, { ...green[at], ...change }));
@@ -64,17 +68,52 @@ test('nothing is signed before the checks have ended', async () => {
     await waitForChecks(sha, ask, { tries: 4, wait: async () => {}, say() {} });
     return asked;
   };
-  assert.deepEqual(await wait([list(green)]), ['runs']);
-  assert.deepEqual(await wait([lost, waiting, list(green)]), [
+  assert.deepEqual(await wait([list(green), jobs]), read);
+  assert.deepEqual(await wait([lost, waiting, list(green), jobs]), [
     'runs',
     'runs',
-    'runs',
+    ...read,
+  ]);
+  // A lost list of jobs is no result either.
+  assert.deepEqual(await wait([list(green), lost, list(green), jobs]), [
+    ...read,
+    ...read,
   ]);
   for (const [answers, reason] of [
     [[waiting, waiting, waiting, waiting, list(green)], /did not end in time/u],
     [[lost, lost, lost, lost], /did not end in time.*502/u],
     [[changed(1, { conclusion: 'failure' }), list(green)], /is not green/u],
+    [
+      [list(green), { total_count: 2, jobs: jobs.jobs }],
+      /No tests are proven/u,
+    ],
   ])
     await assert.rejects(wait(answers), reason);
   await assert.rejects(wait([], 'main'), /full commit/u);
+});
+
+test('the job that waits for the checks checks out every file it loads', async () => {
+  const root = new URL('../../', import.meta.url);
+  const files = new Set([new URL('./main-checks.mjs', import.meta.url).href]);
+  for (const file of files)
+    for (const [, path] of (await readFile(new URL(file), 'utf8')).matchAll(
+      /from '(\.[^']+)'/gu
+    ))
+      files.add(new URL(path, file).href);
+  assert.ok(files.size > 1);
+  for (const name of ['lumen-release', 'lumen-unsigned-build']) {
+    const workflow = await readFile(
+      new URL(`.github/workflows/${name}.yaml`, root),
+      'utf8'
+    );
+    const job = workflow.split(/\n {2}checks:\n/u)[1].split(/\n {2}\w/u)[0];
+    const [, listed] =
+      / {10}sparse-checkout: \|\n((?: {12}.+\n)+)/u.exec(job) ?? [];
+    const folders = listed.trim().split(/\s+/u);
+    for (const file of files)
+      assert.ok(
+        folders.some((folder) => file.startsWith(`${root.href}${folder}/`)),
+        `${name}: ${file}`
+      );
+  }
 });

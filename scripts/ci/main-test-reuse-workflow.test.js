@@ -20,7 +20,15 @@ const SUCCESS = {
   'coverage-check-ci': { should_run: 'true', run_checks: 'true' },
 };
 
-function simulate({ event = 'push', vars = {}, proof = '', failed, ...rest }) {
+// `kept` holds the results that a partial rerun takes from the attempt before.
+function simulate({
+  event = 'push',
+  vars = {},
+  proof = '',
+  failed,
+  kept = {},
+  ...rest
+}) {
   const github = {
     event_name: event,
     ref: event === 'push' ? 'refs/heads/main' : 'refs/heads/other',
@@ -41,7 +49,7 @@ function simulate({ event = 'push', vars = {}, proof = '', failed, ...rest }) {
         : {},
     ...rest,
   };
-  const results = {};
+  const results = { ...kept };
   const visit = (id) => {
     if (results[id]) return results[id];
     const job = jobs[id];
@@ -99,7 +107,7 @@ test('every other main push runs all tests', () => {
     'variable unset': { proof: PROOF },
     'variable off': { vars: { MAIN_TEST_REUSE: 'false' }, proof: PROOF },
     rerun: { vars: on, proof: PROOF, run_attempt: 2 },
-    'tenth run': { vars: on, proof: PROOF, run_number: 1230 },
+    'a run number that ends in 0': { vars: on, proof: PROOF, run_number: 1230 },
     'recording unit tests': {
       vars: { ...on, UNIT_TEST_REUSE: 'compare' },
       proof: PROOF,
@@ -112,6 +120,62 @@ test('every other main push runs all tests', () => {
     const ids = started({ ...options });
     for (const id of everything) assert.ok(ids.includes(id), `${name}: ${id}`);
   }
+});
+
+test('a run without planned tests does not start the proof job', () => {
+  const { 'check-ci': planned } = SUCCESS;
+  for (const change of [{ should_run: 'false' }, { run_checks: 'false' }]) {
+    SUCCESS['check-ci'] = { ...planned, ...change };
+    try {
+      const ids = started({ vars: on, proof: PROOF });
+      assert.ok(!ids.includes('queue-proof'));
+    } finally {
+      SUCCESS['check-ci'] = planned;
+    }
+  }
+});
+
+test('a partial rerun of a reused run tests everything or ends red', () => {
+  const first = { vars: on, proof: PROOF };
+  const after = (id) => {
+    const found = new Set([id]);
+    for (const known of found)
+      for (const next of Object.keys(jobs))
+        if (needsOf(jobs[next]).includes(known)) found.add(next);
+    return found;
+  };
+  const ran = started(first).filter((id) => id !== 'queue-proof');
+  assert.ok(ran.includes('coverage-upload'));
+  const complete = [];
+  for (const failed of ran) {
+    const before = simulate({ ...first, failed });
+    const repeated = after(failed);
+    const kept = Object.fromEntries(
+      Object.entries(before).filter(([id]) => !repeated.has(id))
+    );
+    const results = simulate({ ...first, kept, run_attempt: 2 });
+    if (TESTS.every((id) => results[id].result === 'success')) {
+      complete.push(failed);
+      continue;
+    }
+    // A summary that starts without all tests fails in its own steps.
+    const red = ['coverage-result', 'build'].some((id) => {
+      if (results[id].result === 'skipped') return false;
+      const needs = Object.fromEntries(
+        needsOf(jobs[id]).map((need) => [need, results[need]])
+      );
+      return jobs[id].steps.some((step) =>
+        Object.entries(step.env ?? {}).some(
+          ([name, value]) =>
+            step.run.includes(`test "$${name}" = success`) &&
+            (!step.if || truthy(evaluateExpression(step.if, { needs }))) &&
+            evaluateExpression(value, { needs }) !== 'success'
+        )
+      );
+    });
+    assert.ok(red, failed);
+  }
+  assert.ok(complete.includes('check-ci'));
 });
 
 test('the variable changes nothing for any other event', () => {
