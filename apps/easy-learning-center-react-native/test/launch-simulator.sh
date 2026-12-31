@@ -3,16 +3,10 @@
 set -euo pipefail
 source distribution/common.sh
 source distribution/launch-simulator.sh
+app=$PWD
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 cd "$scratch"
-
-# The real limit first: it passes a result on and ends what a command started.
-result=0; limited 20 bash -c 'exit 3' || result=$?; [[ $result == 3 ]]
-begin=$SECONDS; result=0
-limited 1 bash -c 'sleep 60 & sleep 60' | cat || result=$?
-[[ $result == 142 && $((SECONDS - begin)) -lt 30 ]]
-echo "passed limit"
 
 limited() { shift; "$@"; }
 sleep() { :; }
@@ -76,3 +70,12 @@ for scenario in pass retry twice crash killed bus assertion relaunch other empty
     echo "passed $scenario"
   )
 done
+
+# The real limit: it passes a result on and ends what a command started.
+unset -f limited
+source "$app/distribution/launch-simulator.sh"
+result=0; limited 20 bash -c 'exit 3' || result=$?; [[ $result == 3 ]]
+begin=$SECONDS; result=0
+limited 1 bash -c 'sleep 60 & sleep 60' | cat || result=$?
+[[ $result == 142 && $((SECONDS - begin)) -lt 30 ]]
+echo "passed limit"
