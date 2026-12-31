@@ -218,6 +218,10 @@ app, and only internal testers get the result.
   highest code, so an upload by hand no longer reaches them once this runs.
 - **Newer commit:** the last step stops without an upload when `main` holds a newer
   EASY app. The run of that commit delivers it.
+- **Slow release checks:** a run started by a push waits up to 150 minutes for them.
+  After that it ends without a delivery, and the next change includes this one.
+- **Run workflow:** a run started by hand does not wait. Start it after the release
+  checks on `main` have passed; earlier it stops and names the running checks.
 - **Failed release checks:** nothing is delivered. The next change, or **Run
   workflow** on `main`, delivers everything since the last delivery.
 - **Google access:** no key is stored. Google trusts the identity token of the
