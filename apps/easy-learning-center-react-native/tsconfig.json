@@ -9,6 +9,7 @@
   "include": [
     "index.tsx",
     "internal.tsx",
+    "staff.tsx",
     "register.tsx",
     "app.config.ts",
     "src",
