@@ -1,4 +1,6 @@
 name: Learn judge staging deploy
+# The production deploy finds the acceptance of an image digest by this title.
+run-name: "Learn judge staging: ${{ inputs.image_reference }}"
 
 # Manual deploy of the Learn judge Worker to staging, pinned to one registry
 # image digest, followed by its hosted acceptance. Staging judges synthetic

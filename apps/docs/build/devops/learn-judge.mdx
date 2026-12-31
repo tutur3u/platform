@@ -53,7 +53,8 @@ therefore cannot spend more than the limits. Sandbox checks count as starts.
 The monthly count begins again on the 2nd at 00:00 UTC. `JUDGE_MONTH_STARTS_ON`
 changes that day. It follows the day on which the platform's billing period
 begins, so that one invoice does not cover the starts of two months. The
-runner's status names the date.
+runner's status names the date. An earlier day set in the middle of a period
+starts a new count at once.
 
 Only the service's own check decides whether it takes work. After a failed check
 the runner reports that it is not ready and Web queues nothing until a check
@@ -93,7 +94,9 @@ Each uses its own environment: `learn-judge-registry`, `learn-judge-staging` or
    five jobs at once, repeated deliveries, a restart in the middle and both
    limits. The workflow leaves the staging judge paused.
 3. Dispatch `learn-judge-production.yaml` with the same reference. `enabled` is
-   off by default, which deploys the Worker without taking jobs. The job runs in
+   off by default, which deploys the Worker without taking jobs. The workflow
+   refuses unless the last staging run from the same tag with the same reference
+   is green, so start both from one tag. The job runs in
    the `learn-judge-production` environment and confirms that the Worker has no
    public address and exactly one schedule.
 

@@ -1,10 +1,11 @@
 name: Learn judge production deploy
 
 # Manual deploy of the Learn judge Worker to production, pinned to one
-# registry image digest that the judge's staging acceptance passed. The build
-# job holds no credentials. The run starts from a release tag
-# `release/learn-judge/<sha12>`. The deploy job uses the
-# `learn-judge-production` environment. The Worker has no public address.
+# registry image digest. The build job holds no credentials. The run starts from
+# a release tag `release/learn-judge/<sha12>`. It refuses unless the last
+# `Learn judge staging deploy` run from the same tag with the same digest is
+# green. The deploy job uses the `learn-judge-production` environment. The
+# Worker has no public address.
 # `enabled` decides whether it takes learners' jobs; a deploy without it drains
 # the runner.
 on:
@@ -123,6 +124,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ inputs.source_sha }}
         run: node scripts/ci/workflow-release-admission.mjs apps/playground-execution --release-tag=learn-judge
+      - name: Require the staging acceptance of this commit and image digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAYGROUND_IMAGE: ${{ inputs.image_reference }}
+        run: node scripts/ci/learn-judge-staging-proof.mjs
 
   deploy:
     needs: [build, release-admission]
@@ -151,6 +157,11 @@ jobs:
           SOURCE_SHA: ${{ inputs.source_sha }}
           OBSERVED_MAIN_HEAD: ${{ needs.release-admission.outputs.main_head }}
         run: node scripts/ci/workflow-release-admission.mjs apps/playground-execution --release-tag=learn-judge
+      - name: Require the staging acceptance of this commit and image digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAYGROUND_IMAGE: ${{ inputs.image_reference }}
+        run: node scripts/ci/learn-judge-staging-proof.mjs
       - uses: ./.github/actions/setup-bun-with-retry
         with:
           cache-enabled: 'false'
