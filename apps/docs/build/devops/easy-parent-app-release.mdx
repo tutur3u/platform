@@ -63,7 +63,8 @@ repository variables, which can change without a review. If a variable differs
 from the file, the sign job stops.
 
 `scripts/ci/easy-parent-app-build.test.js` checks the workflow's rules and turns
-red when any of them is removed. `CODEOWNERS` lists the scripts that run next to a
+red when any of them is removed. `scripts/ci/easy-train.test.js` covers the
+automatic previews: holds, receipts and the comparison with the last delivery. `CODEOWNERS` lists the scripts that run next to a
 key. The [checks before each run by hand](#before-starting-or-approving-a-run) make
 sure that nobody changed them without the security reviewer.
 
@@ -258,7 +259,12 @@ After the app has compiled and passed the launch check, the job
 the run uploads, the commit and the SHA-256 of the unsigned file. The approval
 uses `easy-staff-approval`, which holds no key. Signing and the upload then use
 `easy-testflight-internal`, and only when that approval succeeded in the first
-attempt of the run. **Never repeat a staff run:** start a new one and approve it.
+attempt of the run. **Never repeat a staff run**, except its receipt job as described
+below: start a new one and approve it. A waiting run holds the workflow's only slot,
+so previews wait until someone approves or refuses it.
+
+**Nobody and no tool approves a staff run before the account's owner has said yes to
+that build.**
 
 The job `upload-staff` takes only `easy-ios-staff-checked` from the same run.
 Right before the upload it compares the SHA-256 and proves from the file that
@@ -516,8 +522,8 @@ non-default language and theme. See `test/preview.test.tsx` and
 
 The internal entry uses fictional data in memory. It never creates the online
 services. The signed app must carry both the offline marker and Apple's
-internal-only distribution flag. Store verification rejects the marker. The
-manual file-only path keeps its reviewer and does not upload. Android stops at the
+internal-only distribution flag. Store verification rejects the marker. A manual run without
+**staff_testflight** does not upload. Only a staff iPhone app waits for an approval. Android stops at the
 unsigned bundle. The Google internal track handoff is disabled pending account approval.
 
 The main-only environment `easy-testflight-internal` holds the dedicated

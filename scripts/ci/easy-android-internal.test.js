@@ -195,6 +195,7 @@ test('refuses every other run before it asks Google for access', async (t) => {
     { EASY_ANDROID_DELIVERY: 'off' },
     { EASY_ANDROID_DELIVERY: undefined },
     { EASY_ANDROID_SAMPLE: 'true' },
+    { EASY_STAFF_SAMPLE: 'true' },
     { BUILD_NUMBER: '108' },
     { EASY_CHECKED_SHA256: 'b'.repeat(64) },
     { EASY_CHECKED_SHA256: '' },

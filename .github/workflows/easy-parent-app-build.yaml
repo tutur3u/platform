@@ -375,7 +375,7 @@ jobs:
           retention-days: 3
           if-no-files-found: warn
 
-  # Manual signing requires approval. Internal iOS uses its own main-only environment.
+  # Only a staff iPhone app waits for an approval. Internal iOS uses its own main-only environment.
   # Both sign jobs install no package, restore no cache and run only this
   # repository's scripts with Java or Apple's tools. Each sees one key, and only
   # in the step that signs.

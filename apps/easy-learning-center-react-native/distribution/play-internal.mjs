@@ -132,6 +132,11 @@ export async function deliver(
   assert.equal(env.RUNNER_ENVIRONMENT, 'github-hosted');
   assert.equal(env.EASY_ANDROID_DELIVERY, 'on', 'The delivery is switched off');
   assert.equal(env.EASY_ANDROID_SAMPLE, 'false', 'This is the sample app');
+  assert.equal(
+    env.EASY_STAFF_SAMPLE ?? 'false',
+    'false',
+    'This is the staff app'
+  );
   const number = buildNumber(env.GITHUB_RUN_NUMBER);
   assert.equal(env.BUILD_NUMBER, number);
   assert.match(env.EASY_CHECKED_SHA256 ?? '', /^[0-9a-f]{64}$/u);
