@@ -323,6 +323,28 @@ test('what was asked before the sign-in ended brings no old row back', async (t)
   assert.equal(home.state?.week?.status, 'failed');
 });
 
+for (const late of ['chats', 'tasks', 'week'] as const)
+  test(`a late good answer about ${late} brings nothing back after the sign-in ended`, async (t) => {
+    const { home, later, setFault, holdAll } = await aHome(t);
+    home.want(['week']);
+    await settle();
+    const part = () => home.state?.[late === 'chats' ? 'recent' : late]?.status;
+    assert.equal(part(), 'known');
+    const go = holdAll(new RegExp(`^${late}$`));
+    // The week is asked for again only after a while, and after the rest.
+    if (late === 'week') await later(11 * MINUTE);
+    setFault(new Refused(401), /events/);
+    await later();
+    assert.equal(part(), 'failed');
+    go();
+    await settle();
+    assert.equal(part(), 'failed');
+    // The next round after a new sign-in has it again.
+    setFault(null);
+    await later(11 * MINUTE);
+    assert.equal(part(), 'known');
+  });
+
 test("yesterday's agenda is not today's", async (t) => {
   const { home, now, agenda } = await aHome(t);
   now.mayAsk = false;

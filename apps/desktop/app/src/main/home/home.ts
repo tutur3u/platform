@@ -29,61 +29,10 @@ import {
   whyShort,
   without,
 } from './kept.ts';
-import type { ChatRow, EventRow, Found, TaskRow } from './read.ts';
+import type { Found, TaskRow } from './read.ts';
+import type { HomeHost, Target } from './source.ts';
 
-/** For whom something is asked. Over: nobody needs the answer any more. */
-export type For = {
-  person: string;
-  library: Library;
-  /** Cuts off only what can't renew the sign-in. */
-  stop: AbortSignal;
-  /** Somebody wants to see Home now. Otherwise the sign-in stays as it is. */
-  mayRenew: boolean;
-  /** Asked right before anything is sent. */
-  isCurrent(): boolean;
-};
-
-/** Asks the account. Each throws if there is no answer. */
-export type HomeSource = {
-  events(ask: For): Promise<Found<EventRow>>;
-  /** Those of today and of the six days after it. */
-  week(ask: For): Promise<Found<EventRow>>;
-  finished(ask: For): Promise<Found<{ at: string }>>;
-  chats(ask: For): Promise<Found<ChatRow>>;
-  /** Null while only the website shows them. */
-  tasks: {
-    /** `isLarge`: the account had to send far more than Home needs. */
-    list(ask: For): Promise<Found<TaskRow> & { isLarge: boolean }>;
-    /** The website's full list. Without tasks due in more than a week. */
-    all(ask: For): Promise<Found<TaskRow>>;
-    /**
-     * Never asked twice: the first one may have worked. Null while only the
-     * website ticks them off.
-     */
-    tick: ((task: TaskRow, ask: For) => Promise<Ticked>) | null;
-  } | null;
-};
-
-/** What a click on Home leads to. Main builds the address from it. */
-export type Target =
-  | { what: 'event'; event: EventRow; library: Library }
-  | { what: 'task'; task: TaskRow }
-  | { what: 'chat' }
-  | { what: 'unread'; app: string }
-  | { what: 'see'; see: 'calendar' | 'tasks' | 'mira'; library: Library };
-
-export type HomeHost = {
-  source: HomeSource;
-  changed(scopeChanged?: boolean): void;
-  /** False in offline mode, and while the person has chosen this Mac. */
-  mayAsk(): boolean;
-  /** Home is in front. Otherwise it asks for nothing new by itself. */
-  isSeen(): boolean;
-  name(): string;
-  /** From the one place that knows. Home never asks the account for it. */
-  unread(): readonly { app: string; count: number }[] | null;
-  clock?: () => number;
-};
+export type { For, HomeHost, HomeSource, Target } from './source.ts';
 
 const GAP_MS = 60_000;
 const EVERY_MS = 5 * 60_000;
@@ -127,6 +76,8 @@ export class Home {
   /** For this workspace only: what a row is, and the key it has. */
   readonly #keys = new Map<string, string>();
   #round: { stop: AbortController; mayRenew: boolean } | null = null;
+  /** How often the website has ended a sign-in. An older question is over. */
+  #endings = 0;
   /** Somebody has come to see Home, and no round has begun since then. */
   #isWanted = false;
   /** What the widgets on Home need beyond the rest. For this visit only. */
@@ -283,6 +234,7 @@ export class Home {
     const { tasks } = source;
     const stop = new AbortController();
     const isCurrent = () => !stop.signal.aborted && this.#host.mayAsk();
+    const endings = this.#endings;
     const ask = {
       ...{ person, library, isCurrent },
       ...{ stop: stop.signal, mayRenew: false },
@@ -316,7 +268,7 @@ export class Home {
       );
       // Nobody has it now, so the next visit asks at once.
       if (!isCurrent()) return void (kept.moreFrom[what] = -Infinity);
-      keep(next);
+      if (endings === this.#endings) keep(next);
       this.#host.changed();
     };
     this.#more = stop;
@@ -453,6 +405,7 @@ export class Home {
     const ask = { person, library, stop: stop.signal, mayRenew, isCurrent };
     const { source } = this.#host;
     const { tasks } = source;
+    const endings = this.#endings;
     /** Publish each part as soon as it arrives and only while it belongs here. */
     const part = async <Row>(
       run: () => Promise<Part<Row>>,
@@ -471,7 +424,8 @@ export class Home {
       });
       if (!isCurrent()) return false;
       if (isMissing && !mayRenew) kept.isShort = true;
-      keep(next);
+      // Tasks also waits for the next round, whichever of them answers first.
+      if (endings === this.#endings) keep(next);
       this.#host.changed();
       return true;
     };
@@ -664,6 +618,7 @@ export class Home {
 
   /** The website has ended the sign-in, so nothing that it brought stays. */
   #ended(library: Library, kept: Kept): void {
+    this.#endings += 1;
     const { askedAt, day } = kept;
     const from = this.#clock() + GAP_MS;
     const moreFrom = { week: from, finished: from, open: from };
