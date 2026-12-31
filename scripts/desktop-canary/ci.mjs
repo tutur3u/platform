@@ -4,6 +4,7 @@ import { makeCanary } from './make.mjs';
 import { writeNews } from './news.mjs';
 import { buildNumber, engine } from './ci-pin.mjs';
 import { addTo } from './licences.mjs';
+import { longVersion } from './shown.mjs';
 
 const temp = process.env.RUNNER_TEMP;
 const folder = join(temp, 'canary');
@@ -30,6 +31,11 @@ if (mode === 'make') {
   const all = join(folder, 'news-history');
   await writeNews(folder, all, {
     version: read(join(root, 'package.json')).version,
+    shown: await longVersion(
+      folder,
+      process.env.CANARY_DAY,
+      process.env.CANARY_COUNT
+    ),
     number: Number(build),
     at: new Date().toISOString().replace(/\.\d{3}Z$/u, 'Z'),
   });

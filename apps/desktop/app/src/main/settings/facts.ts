@@ -11,6 +11,7 @@ import type { AppId } from '../../shared/apps/list.ts';
 import { SOURCE } from '../../shared/build.ts';
 import { buildsHere, CHANNEL } from '../../shared/news/entries.ts';
 import type { AppFacts } from '../../shared/settings.ts';
+import { shownVersion } from '../../shared/version.ts';
 import { PRODUCT_NAME } from '../config.ts';
 import type { AppWindow } from '../app-window.ts';
 import { isOn } from '../offline/gate.ts';
@@ -54,6 +55,7 @@ export const appFacts = (
   return {
     name: PRODUCT_NAME,
     version,
+    shown: version && shownVersion({ version, shown: build?.shown }),
     channel: CHANNEL,
     build: buildNumber(build?.number),
     commit: revision(SOURCE.commit),

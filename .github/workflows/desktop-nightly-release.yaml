@@ -276,6 +276,8 @@ jobs:
     outputs:
       build: ${{ steps.main.outputs.build }}
       source: ${{ steps.main.outputs.source }}
+      day: ${{ steps.main.outputs.day }}
+      count: ${{ steps.main.outputs.count }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -316,6 +318,8 @@ jobs:
   canary-build:
     env:
       CANARY_SOURCE: ${{ needs.canary-admission.outputs.source }}
+      CANARY_DAY: ${{ needs.canary-admission.outputs.day }}
+      CANARY_COUNT: ${{ needs.canary-admission.outputs.count }}
       CANARY_OWNER_RECEIVER: ${{ vars.CANARY_OWNER_RECEIVER }}
     needs: canary-admission
     if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && ((github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.signed_trial && !inputs.withdraw_owner && !inputs.update_test && github.sha == inputs.expected_sha) || github.event_name == 'schedule') && needs.canary-admission.result == 'success' && needs.canary-admission.outputs.build == 'true'
@@ -338,7 +342,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$CANARY_SOURCE"
-          node --test scripts/desktop-canary/{prepare,ci-transport,ci-approval,ci-green,ci-snapshot,licences}.test.mjs scripts/desktop-nightly/{canary-workflow,owner-workflow,release-workflow}.test.mjs
+          node --test scripts/desktop-canary/{prepare,ci-transport,ci-approval,ci-green,ci-snapshot,licences,shown}.test.mjs scripts/desktop-nightly/{canary-workflow,owner-workflow,release-workflow}.test.mjs
           node scripts/desktop-canary/prepare.mjs "$RUNNER_TEMP/canary"
       - name: Fetch the pinned Bun and Electron
         working-directory: ${{ runner.temp }}

@@ -158,7 +158,7 @@ export function assertStamped(text, { version, number, at }) {
 export async function writeNews(
   folder,
   all,
-  { version, number, at, first, base }
+  { version, shown, number, at, first, base }
 ) {
   if (!TIME.test(at)) throw new Error(`Not the time of a build: ${at}`);
   if (!isNumber(number))
@@ -167,6 +167,11 @@ export async function writeNews(
   const load = (file) => import(pathToFileURL(join(source, file)).href);
   const { CHANGES } = await load('changes.ts');
   const { CHANNEL, isIn } = await load('entries.ts');
+  if (shown !== undefined) {
+    const path = join(folder, APP, 'src/shared/version.ts');
+    const { isLong } = await import(pathToFileURL(path).href);
+    if (!isLong(shown)) throw new Error(`Not the version of a build: ${shown}`);
+  }
   const own = readEarlier(all);
   if (Boolean(first) === own.length > 0)
     throw new Error(first ? 'This is not the first build' : 'No earlier build');
@@ -179,6 +184,8 @@ export async function writeNews(
   const [last] = earlier;
   if (last && last.build.at >= at)
     throw new Error('An earlier build has a later time');
+  if (shown && earlier.some(({ build }) => build.shown === shown))
+    throw new Error('An earlier build has this version');
   if (own.some(({ build }) => build.number >= number))
     throw new Error('An earlier build has this number, or a higher one');
   const told = new Set(
@@ -199,7 +206,13 @@ export async function writeNews(
     });
   if (!fresh.length)
     throw new Error('Nothing new in changes.ts: write what people can notice');
-  const build = { version, number, at, changes: fresh };
+  const build = {
+    version,
+    ...(shown && { shown }),
+    number,
+    at,
+    changes: fresh,
+  };
   const record = join(folder, 'news-build');
   const { builds, files } = withPictures(
     [

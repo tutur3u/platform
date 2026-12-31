@@ -54,6 +54,8 @@ export interface Build {
   /** Only on a build of another channel, which this app was built on top of. */
   channel?: Channel;
   version: string;
+  /** What people read instead, such as `1.1.1.261231.0000`: `version.ts`. */
+  shown?: string;
   /** Rises with every build of a channel. An early build has none. */
   number: number | null;
   /** When it was made, such as `2026-12-25T06:41:55Z`. */

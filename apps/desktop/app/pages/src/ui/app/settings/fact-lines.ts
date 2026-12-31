@@ -43,7 +43,7 @@ export function versionInfo(
       }).format(new Date(at))
     : null;
   const release: FactLine[] = [
-    [t('appAbout.version'), versionOf(facts.version) ?? missing],
+    [t('appAbout.version'), versionOf(facts.shown ?? facts.version) ?? missing],
     [
       t('appAbout.channel'),
       typeof channel === 'string' && Object.hasOwn(CHANNELS, channel)

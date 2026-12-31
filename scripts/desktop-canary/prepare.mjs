@@ -45,6 +45,7 @@ export function prepare(destination) {
     'ci.mjs',
     'ci-pin.mjs',
     'licences.mjs',
+    'shown.mjs',
     'engine-notices.txt.br',
     'driver/bundle.mjs',
     'driver/release.mjs',

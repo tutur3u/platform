@@ -8,6 +8,7 @@ import {
   updatesEn,
   updatesVi,
 } from '../../shared/updates-text.ts';
+import { shownVersion } from '../../shared/version.ts';
 import type { UpdateControl } from './control.ts';
 
 const timeIn = (vi: boolean, at: number) =>
@@ -54,10 +55,24 @@ export function updateItems(
     line(text[stateKey(news)]),
     ...(news.why ? [line(text[UPDATE_FAULTS[news.why]])] : []),
     ...(news.current
-      ? [line(text['appUpdates.current'].replace('{version}', news.current))]
+      ? [
+          line(
+            text['appUpdates.current'].replace(
+              '{version}',
+              shownVersion({ version: news.current })
+            )
+          ),
+        ]
       : []),
     ...(news.available
-      ? [line(text['appUpdates.next'].replace('{version}', news.available))]
+      ? [
+          line(
+            text['appUpdates.next'].replace(
+              '{version}',
+              shownVersion({ version: news.available })
+            )
+          ),
+        ]
       : []),
     ...(news.is === 'unoffered' && news.offerEndedAt
       ? [
