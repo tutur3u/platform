@@ -4,6 +4,7 @@ import { TUTURUUU_LOCAL_LOGO_URL } from '@tuturuuu/ui/custom/tuturuuu-logo';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { AppGlyph } from './continue-card-parts';
+import { useSecondStepShown } from './second-step-store';
 
 /**
  * The app a sign-in is for. `name` always comes from a server-validated
@@ -55,7 +56,9 @@ function AppMark({ app }: { app: LoginBrandApp }) {
 /**
  * The column header: the requesting app's mark and "Sign in to {app}" for an
  * app sign-in, the Tuturuuu mark and welcome otherwise, or a fixed-size
- * placeholder while the app is still being verified.
+ * placeholder while the app is still being verified. At the second step the
+ * person already has an account, so the line about signing in or creating one
+ * is left out and the card explains the step.
  */
 export function LoginBrandHeader({
   app,
@@ -67,6 +70,7 @@ export function LoginBrandHeader({
   pending: boolean;
 }) {
   const t = useTranslations();
+  const secondStep = useSecondStepShown();
 
   if (pending) {
     return (
@@ -101,13 +105,17 @@ export function LoginBrandHeader({
         <h1 className={HEADING_CLASS}>
           {multiAccount
             ? t('account_switcher.add_account')
-            : t('login.welcome_to_tuturuuu')}
+            : secondStep
+              ? t('login.sign_in_to_app', { app: 'Tuturuuu' })
+              : t('login.welcome_to_tuturuuu')}
         </h1>
-        <p className="text-balance text-[15px] text-muted-foreground leading-relaxed xl:text-base">
-          {multiAccount
-            ? t('account_switcher.add_account_description')
-            : t('login.sign_in_or_create')}
-        </p>
+        {secondStep ? null : (
+          <p className="text-balance text-[15px] text-muted-foreground leading-relaxed xl:text-base">
+            {multiAccount
+              ? t('account_switcher.add_account_description')
+              : t('login.sign_in_or_create')}
+          </p>
+        )}
       </div>
     </div>
   );

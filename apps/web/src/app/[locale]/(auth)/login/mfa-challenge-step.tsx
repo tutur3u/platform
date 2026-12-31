@@ -9,7 +9,6 @@ import {
   FormField,
   FormItem,
   FormLabel,
-  FormMessage,
 } from '@tuturuuu/ui/form';
 import { type UseFormReturn, useWatch } from '@tuturuuu/ui/hooks/use-form';
 import { useLocale, useTranslations } from 'next-intl';
@@ -149,7 +148,6 @@ export function MfaChallengeStep({
                     value={field.value}
                   />
                 </FormControl>
-                <FormMessage className="text-center" />
               </FormItem>
             )}
           />

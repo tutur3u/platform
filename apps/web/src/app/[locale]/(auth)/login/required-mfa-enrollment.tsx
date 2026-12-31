@@ -21,6 +21,7 @@ import {
   EnrollmentSetupKey,
   EnrollmentStepBar,
 } from './required-mfa-enrollment-parts';
+import { useMarkSecondStep } from './second-step-store';
 
 /** Enrollment stays on the login surface, reachable before database access. */
 export function RequiredMfaEnrollment({
@@ -30,6 +31,7 @@ export function RequiredMfaEnrollment({
   children: ReactNode;
   onVerified(): Promise<void>;
 }) {
+  useMarkSecondStep();
   const t = useTranslations('login');
   const [client] = useState(() => createClient());
   const [code, setCode] = useState('');

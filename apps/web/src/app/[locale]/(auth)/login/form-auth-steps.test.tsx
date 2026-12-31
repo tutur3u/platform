@@ -7,7 +7,9 @@ import {
   within,
 } from '@testing-library/react';
 import { useForm } from '@tuturuuu/ui/hooks/use-form';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { authToast } from './auth-inline-error-store';
 import {
   mocks,
   openEmailStep,
@@ -78,12 +80,43 @@ describe('Sorbet code and password steps', () => {
 
     const alert = await within(card).findByRole('alert');
     expect(alert).toHaveTextContent('login.failed_to_verify');
+    expect(within(card).getAllByText(/Code expired/u)).toHaveLength(1);
     fireEvent.click(
       within(alert).getByRole('button', { name: 'copy_reference' })
     );
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith('AUTH-OTP-1A2B3C')
     );
+  });
+
+  it('says once that an authenticator code is wrong and marks the code', async () => {
+    function Harness() {
+      const form = useForm({ defaultValues: { totp: '' } });
+      const [loading, setLoading] = useState(false);
+      return (
+        <MfaChallengeStep
+          form={form}
+          loading={loading}
+          mobile={null}
+          onSubmit={() => {
+            setLoading(true);
+            form.setError('totp', { message: 'wrong code' });
+            setLoading(false);
+            authToast.error('login.failed', { description: 'wrong code' });
+          }}
+          stepUp={false}
+        />
+      );
+    }
+    render(<Harness />);
+    const input = await screen.findByLabelText('otp-input');
+    fireEvent.change(input, { target: { value: '123456' } });
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'login.verify_button' })
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('wrong code');
+    expect(screen.getAllByText(/wrong code/u)).toHaveLength(1);
   });
 
   it('shows the OTP cooldown as a countdown and a yellow alert with the OAuth suggestion', async () => {
