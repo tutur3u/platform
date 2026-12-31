@@ -358,6 +358,23 @@ select lives_ok($$select private.staff_parent_portal_remove_guardian('easy', pg_
   'staff take it off the list');
 select is(pg_temp.status(13), null, 'and it stays off');
 
+-- An account deleted before the database closed links by itself: the link and its verification still work.
+insert into public.tulearn_parent_student_links
+  (id, ws_id, parent_user_id, student_platform_user_id, student_workspace_user_id, status, accepted_at)
+values (pg_temp.aid(37), pg_temp.aid(10), pg_temp.aid(8), null, pg_temp.aid(13), 'active', now());
+select pg_temp.verify(37, 1);
+select is(pg_temp.status(13), 'account_deleted', 'staff see that an account deleted earlier is gone');
+select throws_ok($$select pg_temp.invite(13, 'Hoa', 'hoa.new@example.com', 8, null, pg_temp.aid(37))$$, '55000',
+  'parent_portal_guardian_linked', 'its link has to end before a new invite');
+select lives_ok($$select private.staff_parent_portal_revoke_family('easy', pg_temp.aid(10),
+  (pg_temp.parents(13) -> 0 ->> 'verificationId')::uuid, pg_temp.aid(1))$$, 'staff stop sharing with it');
+select is(pg_temp.status(13), 'account_deleted', 'and still see why');
+select lives_ok($$select private.staff_parent_portal_disconnect('easy', pg_temp.aid(10), pg_temp.aid(1), pg_temp.aid(37))$$,
+  'they disconnect it');
+select lives_ok($$select private.staff_parent_portal_remove_guardian('easy', pg_temp.aid(10), pg_temp.aid(1), null, pg_temp.aid(37))$$,
+  'and take it off the list');
+select is(pg_temp.status(13), null, 'where it stays off too');
+
 -- Removing a parent clears what the center kept about them.
 select pg_temp.invite(15, 'Unused', 'unused@example.com', 95);
 select throws_ok($$select private.refuse_contact_merge_with_unmoved_data(pg_temp.aid(15), false)$$,

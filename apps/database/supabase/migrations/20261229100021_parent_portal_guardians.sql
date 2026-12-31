@@ -167,10 +167,8 @@ revoke all on function private.parent_portal_account_deleted()
 create trigger parent_portal_account_deleted after delete on auth.users
   for each row execute function private.parent_portal_account_deleted();
 
--- Accounts deleted before the trigger existed.
-select private.parent_portal_close_parents(coalesce(array_agg(distinct l.parent_user_id), '{}'))
-from public.tulearn_parent_student_links l
-where not exists (select 1 from auth.users u where u.id = l.parent_user_id);
+-- Links of accounts deleted before this trigger stay as they are. Staff see
+-- those parents as 'account_deleted' and can stop and disconnect them.
 
 -- Text to search by: lower case, without Vietnamese marks.
 -- tuturuuu: no-grant (internal)
