@@ -1,9 +1,11 @@
 // Synthetic fixtures only. No real people or accounts.
 import { AccountSettingsApi } from '../src/data/account-settings-api';
+import { KeptAdds } from '../src/data/kept-adds';
 import { workspaceAccess } from '../src/data/workspace-access';
 import { AccountSettingsController } from '../src/state/account-settings-controller';
 import { AccountServer } from './account-settings-server';
 import { FakeChallenge, json } from './fakes';
+import { FakeEntry } from './kept-entry';
 
 function open(server = new AccountServer()) {
   const account = new AbortController();
@@ -18,6 +20,7 @@ function open(server = new AccountServer()) {
       fetch: server.fetch,
       challenge: new FakeChallenge(),
       newId: () => 'new-id',
+      keptAdds: new KeptAdds(new FakeEntry()),
     },
     { userId: 'user-1', signal: account.signal, sessionEnded: ended }
   );
