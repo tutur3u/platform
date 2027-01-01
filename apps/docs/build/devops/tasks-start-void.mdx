@@ -67,18 +67,33 @@ Tasks server modules, static assets and existing bindings.
 
 The publisher captures the active deployment and its 100% rollback version,
 uploads the sealed output without bundling, and registers the candidate at
-0% traffic. A version override runs the smoke on the canonical hostname with
-the candidate's assets and verifies the exact SHA. Before shifting traffic, the
-publisher waits up to 45 seconds for two consecutive Cloudflare reads of its
-preview deployment ID, then rechecks the production ref. A stale read of the
+0% traffic. A version override targets the candidate on the canonical
+hostname. Each smoke round starts and ends with five consecutive replies
+showing the exact candidate SHA over at least ten seconds. Build-identity
+requests use fresh TLS connections and a unique cache-busting query. Old,
+unreadable or cached replies break the streak. An unexpected third SHA stops
+the release.
+
+An old reply after smoke or a mismatched Worker version on a smoke response
+voids the round, so the publisher settles again and reruns all smoke checks.
+A smoke failure stops the release. Each settling window lasts up to 120 seconds,
+with at most three rounds in a single four-minute budget. Qualification also
+ends within the first eight minutes of the publication step and leaves at least
+90 seconds on an enforced coordinator lease for activation. Before shifting
+traffic, the publisher also waits up to 45 seconds for two consecutive
+Cloudflare reads of its preview deployment ID and rechecks the production ref. A stale read of the
 prior deployment can clear within that window. A different deployment ID or
 expiry of the window stops activation.
 The publisher then verifies public build identity and runs the smoke once per
 minute for ten minutes. It rolls back when a route check fails or when probes
 exceed the greater of 2 seconds and three times baseline latency in consecutive
 samples. The sanitized release receipt contains both version IDs and the smoke
-results. The explicit `tasks-cloudflare` deployment marker records success only
-after verification.
+results. It retains elapsed time from the staging acknowledgment, round,
+HTTP status, SHA, Worker version stamp, Ray ID, location and cache indicators
+for each identity probe, including failed releases. The Worker version is
+unknown on responses without a version stamp. Those smoke routes rely on the
+identity checks before and after the round. The explicit `tasks-cloudflare`
+deployment marker records success only after verification.
 
 The live edge can return `X-Frame-Options: SAMEORIGIN` even though the Worker
 sets `DENY`. The standalone smoke reports the discrepancy. The publisher

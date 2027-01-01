@@ -17,6 +17,10 @@ import {
   inheritanceSource,
   uploadTasksVersion,
 } from './tasks-cf-upload.mjs';
+import {
+  freshIdentityFetch,
+  qualifyTasksPreview,
+} from './tasks-preview-qualification.mjs';
 import { waitForTasksPreview } from './tasks-preview-readback.mjs';
 import { RollbackRefusedError } from './rollback-floor-guard.mjs';
 import { guardTasksRollback } from './tasks-rollback-guard.mjs';
@@ -87,7 +91,7 @@ function save(receipt) {
   renameSync(pending, receiptPath);
 }
 
-function request(version) {
+function request(version, fetcher = fetch) {
   return (url, init = {}) => {
     const uncached = new URL(url);
     assert.equal(uncached.origin, origin);
@@ -95,18 +99,20 @@ function request(version) {
       uncached.searchParams.set('_tasks_release_check', randomUUID());
     }
     const headers = new Headers(init.headers);
-    headers.set('cache-control', 'no-cache');
+    headers.set('cache-control', version ? 'no-cache, no-store' : 'no-cache');
     if (version) {
       headers.set(
         'Cloudflare-Workers-Version-Overrides',
         `${worker}="${version}"`
       );
     }
-    return fetch(uncached, {
+    const timeout = AbortSignal.timeout(8_000);
+    return fetcher(uncached, {
       ...init,
       headers,
+      ...(version && { cache: 'no-store' }),
       redirect: 'manual',
-      signal: AbortSignal.timeout(8_000),
+      signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
     });
   };
 }
@@ -133,10 +139,10 @@ async function waitForSha(expected, version) {
   throw new Error(`Tasks did not serve ${expected} at the expected route`);
 }
 
-async function smoke(version) {
+async function smoke(fetcher = request()) {
   const report = await runSmoke(
     { origin, app: 'tasks', expectRuntime: 'native' },
-    request(version)
+    fetcher
   );
   for (const result of report.results) {
     console.log(
@@ -413,6 +419,8 @@ function discardCandidate(receipt, version) {
 }
 
 async function publish() {
+  // Reserve the rest of the 22-minute step for activation, observation and recovery.
+  const qualificationDeadline = performance.now() + 8 * 60_000;
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   // Reserve this operation before an upload. An interrupted operation is
   // reconciled from its existing receipt before a new directory is used.
@@ -486,18 +494,34 @@ async function publish() {
     ],
     active.id
   );
+  const stagedAt = performance.now();
   assert.match(preview.id ?? '', uuid);
   receipt.previewDeployment = preview.id;
   save(receipt);
-  await waitForSha(sourceSha, candidate);
-  const preflight = await smoke(candidate);
+  receipt.previewEvidence = [];
+  const preflight = await qualifyTasksPreview({
+    origin,
+    worker,
+    sourceSha,
+    previousSha,
+    version: candidate,
+    previousVersion,
+    stagedAt,
+    endsAt: Math.min(
+      qualificationDeadline,
+      performance.now() + (fence?.previewTimeRemaining() ?? Infinity)
+    ),
+    fetchIdentity: request(candidate, freshIdentityFetch),
+    fetchSmoke: request(candidate),
+    runSmoke: smoke,
+    smokeMatches: (report) => matchesTasksPublicationSmoke(report, baseline),
+    record(entry) {
+      receipt.previewEvidence.push(entry);
+      save(receipt);
+    },
+  });
   receipt.preview = preflight.results;
   save(receipt);
-  assert.equal(await buildSha(candidate), sourceSha);
-  assert.ok(
-    matchesTasksPublicationSmoke(preflight, baseline),
-    'Tasks version override smoke failed'
-  );
 
   const deployed = await setTraffic(
     receipt,
