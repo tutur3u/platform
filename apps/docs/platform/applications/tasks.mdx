@@ -745,6 +745,32 @@ Regression coverage: `apps/mobile/test/features/tasks_boards/collaboration/*`
 (data, cubits, sections, sharing sheets, task detail integration, and the
 `collab_render_test.dart` light and dark renders).
 
+## Habits
+
+Habits are part of every workspace, personal and shared, without a setting.
+An `ENABLE_HABITS` workspace secret has no effect, whatever its value.
+
+- **Who:** every full member. A habit in a shared workspace belongs to its
+  members: each of them can see, change, archive and restore it, and see the
+  entries of the others. Entries, corrections and saved days are always the
+  caller's own. Somebody outside the workspace gets no answer about its habits.
+- **Discovery:** `GET /api/v1/workspaces/:wsId/habits/access` answers a member
+  with `enabled: true`, for phones that ask before they show habits.
+- **Private habits:** they stay on the device. The server refuses them with
+  `422` instead of saving them as ordinary ones. Days off, days a week and
+  earlier goals get `501` while the database has no columns for them.
+- **Repeats:** `creation_key` names one habit for good, so a repeat after the
+  habit was archived returns the archived one. Keys that begin with `mira:` name
+  a template that Mira may make again after it was archived. An entry with an
+  `idempotency_key` counts once, without an end date.
+- **Deletions:** there is no list of deleted entries. An app may only conclude
+  that an entry was deleted after it has read every page of
+  `GET .../entries?limit=...&after=...`.
+
+Regression coverage: `habit-trackers/access.test.ts`,
+`habit-trackers/[trackerId]/restore/route.test.ts` and
+`lib/habit-trackers/writes.test.ts` in `apps/tasks`.
+
 ## Mobile Task settings
 
 The last slot of the mobile Tasks dock is **Settings** (vi: *Cài đặt*). It

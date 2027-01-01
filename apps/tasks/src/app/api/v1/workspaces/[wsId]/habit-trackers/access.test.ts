@@ -4,7 +4,11 @@ import { GET as page } from './[trackerId]/entries/route';
 import { DELETE, GET as read, PATCH } from './[trackerId]/route';
 import { GET as list, POST } from './route';
 
-const mocks = vi.hoisted(() => ({ from: vi.fn(), user: { id: 'me' } }));
+const mocks = vi.hoisted(() => ({
+  from: vi.fn(),
+  member: true,
+  user: { id: 'me' },
+}));
 
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createClient: async () => ({}),
@@ -21,7 +25,7 @@ vi.mock('@/lib/app-session-user', () => ({
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   normalizeWorkspaceId: async (id: string) => id,
-  verifyWorkspaceMembershipType: async () => ({ ok: true }),
+  verifyWorkspaceMembershipType: async () => ({ ok: mocks.member }),
 }));
 
 type Row = Record<string, unknown>;
@@ -68,6 +72,17 @@ function table(name: string) {
     in: (key: string, all: unknown[]) => where((row) => all.includes(row[key])),
     gte: () => query,
     lte: () => query,
+    insert: (next: Row) => {
+      const row = {
+        ...next,
+        id: crypto.randomUUID(),
+        created_at: AT,
+        updated_at: AT,
+      };
+      tables[name]?.push(row);
+      tests.push((one) => one === row);
+      return query;
+    },
     update: (next: Row) => {
       changes = next;
       return query;
@@ -100,11 +115,10 @@ const asked = (method = 'GET', body?: unknown, query = 'private=include') =>
 const at = (wsId: string, trackerId = SECRET) => ({
   params: Promise.resolve({ wsId, trackerId }),
 });
-const choose = (ws_id: string, value: string) =>
-  tables.workspace_secrets?.push({ ws_id, name: 'ENABLE_HABITS', value });
 
 beforeEach(() => {
   mocks.user.id = 'me';
+  mocks.member = true;
   mocks.from.mockImplementation(table);
   failures = {};
   tables = {
@@ -122,45 +136,55 @@ beforeEach(() => {
 });
 
 describe('where habit trackers are on', () => {
-  /** What the phone is told, and whether a list is there. They must agree. */
-  const isOn = async (wsId: string) => {
-    const said = await (await askAccess(asked(), at(wsId))).json();
-    const { status } = await list(asked(), at(wsId));
-    expect(status).toBe(said.enabled ? 200 : 404);
-    return said.enabled;
+  const everyAnswer = async (wsId: string, trackerId: string) => {
+    const fresh = { ...habit(OPEN), id: undefined };
+    return [
+      await askAccess(asked(), at(wsId)),
+      await list(asked(), at(wsId)),
+      await read(asked(), at(wsId, trackerId)),
+      await page(asked('GET', null, 'limit=5'), at(wsId, trackerId)),
+      await PATCH(asked('PATCH', { name: 'Tea' }), at(wsId, trackerId)),
+      await POST(asked('POST', fresh), at(wsId)),
+    ].map(({ status }) => status);
   };
 
-  it('is every personal workspace, until somebody switches them off', async () => {
-    expect(await isOn('home')).toBe(true);
-    choose('home', 'false');
-    expect(await isOn('home')).toBe(false);
-  });
-
-  it('is a team only after somebody switches them on', async () => {
-    expect(await isOn('team')).toBe(false);
-    choose('home', 'true');
-    expect(await isOn('team')).toBe(false);
-    choose('team', 'true');
-    expect(await isOn('team')).toBe(true);
-  });
-
-  it('takes no word of an app for a personal workspace', async () => {
-    const query = 'personal=true&private=include';
-    const body = { personal: true, is_private: false };
-    expect((await list(asked('GET', null, query), at('team'))).status).toBe(404);
-    expect((await POST(asked('POST', body, query), at('team'))).status).toBe(
-      404
-    );
-    tables.workspaces = [];
-    expect(await isOn('home')).toBe(false);
-  });
-
-  it('is nowhere while the settings cannot be read, which is no "no"', async () => {
-    for (const name of ['workspaces', 'workspace_secrets']) {
-      failures = { [name]: { code: '57014' } };
-      expect((await askAccess(asked(), at('home'))).status).toBe(500);
-      expect((await list(asked(), at('home'))).status).toBe(500);
+  it('is every workspace, for an ordinary member, whatever the old setting says', async () => {
+    const good = [200, 200, 200, 200, 200, 201];
+    for (const value of [undefined, 'false', 'true']) {
+      for (const wsId of ['home', 'team']) {
+        tables.workspace_secrets = value
+          ? [{ ws_id: wsId, name: 'ENABLE_HABITS', value }]
+          : [];
+        expect(await everyAnswer(wsId, OPEN)).toEqual(good);
+      }
     }
+    const { enabled } = await (await askAccess(asked(), at('team'))).json();
+    expect(enabled).toBe(true);
+  });
+
+  it('is nowhere for somebody who is no member', async () => {
+    mocks.member = false;
+    for (const wsId of ['home', 'team']) {
+      const before = structuredClone(tables);
+      const answers = await everyAnswer(wsId, OPEN);
+      for (const status of answers) expect([403, 404]).toContain(status);
+      expect(tables).toEqual(before);
+    }
+  });
+
+  it('keeps a habit of one workspace out of another', async () => {
+    tables.workspace_habit_trackers = [habit(SECRET, { ws_id: 'home' })];
+    expect((await read(asked(), at('team'))).status).toBe(404);
+    expect(
+      (await PATCH(asked('PATCH', { name: 'Tea' }), at('team'))).status
+    ).toBe(404);
+    const all = await (await list(asked(), at('team'))).json();
+    expect(all.trackers).toEqual([]);
+  });
+
+  it('says so when the workspace cannot be read', async () => {
+    failures = { workspaces: { code: '57014' } };
+    expect((await list(asked(), at('home'))).status).toBe(500);
   });
 });
 
@@ -194,7 +218,6 @@ describe('a private habit', () => {
   });
 
   it('cannot be made in a team, which is never private', async () => {
-    choose('team', 'true');
     const all = await (await list(asked(), at('team'))).json();
     expect(all.supports_private).toBe(false);
     const { status } = await PATCH(

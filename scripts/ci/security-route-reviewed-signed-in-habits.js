@@ -29,9 +29,7 @@ const habitImports = [
   'packages/supabase/src/request/server.ts',
   'packages/utils/src/constants.ts',
   'packages/utils/src/workspace-helper.ts',
-  'packages/utils/src/workspace-secrets/read.ts',
   'apps/tasks/src/lib/app-session-user.ts',
-  'apps/tasks/src/lib/habits/constants.ts',
   'apps/tasks/src/lib/habit-trackers/access.ts',
   'apps/tasks/src/lib/habit-trackers/edits.ts',
   'apps/tasks/src/lib/habit-trackers/route-utils.ts',
@@ -43,7 +41,7 @@ const habitImports = [
 const base =
   'apps/tasks/src/app/api/v1/workspaces/[wsId]/habit-trackers';
 const signedIn =
-  'a Supabase session or a Platform, Calendar or Tasks app session, workspace membership, and habits switched on in that workspace';
+  'a Supabase session or a Platform, Calendar or Tasks app session, and workspace membership';
 const visible =
   'The habit must belong to the workspace and be visible to the caller.';
 

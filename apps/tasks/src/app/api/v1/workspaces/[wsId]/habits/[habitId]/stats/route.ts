@@ -15,7 +15,6 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { validate } from 'uuid';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
 import { fetchHabitStreak } from '@/lib/calendar/habit-scheduler';
-import { habitsNotFoundResponse, isHabitsEnabled } from '@/lib/habits/access';
 
 interface RouteParams {
   wsId: string;
@@ -47,10 +46,6 @@ export async function GET(
     }
 
     const normalizedWsId = await normalizeWorkspaceId(wsId, supabase);
-
-    if (!(await isHabitsEnabled(normalizedWsId))) {
-      return habitsNotFoundResponse();
-    }
 
     const membership = await verifyWorkspaceMembershipType({
       wsId: normalizedWsId,

@@ -31,14 +31,13 @@ vi.mock('@/lib/habit-trackers/route-utils', async () => {
 
 describe('habit trackers route', () => {
   beforeEach(() => {
-    vi.resetModules();
     vi.clearAllMocks();
 
     mocks.createHabitTrackerRouteContext.mockResolvedValue({
       user: { id: 'user-1' },
       sbAdmin: {},
       wsId: 'ws-1',
-      access: { isOn: true, isPersonal: true, takesPrivate: false },
+      access: { isPersonal: true, takesPrivate: false },
     });
   });
 
@@ -183,8 +182,7 @@ describe('habit trackers route', () => {
     );
   });
 
-  it('returns not found when habits access is disabled', async () => {
-    // Loaded here, after the reset, so that the route knows the same class.
+  it('returns not found when the context refuses', async () => {
     const { HabitTrackerError } = await import('@/lib/habit-trackers/errors');
     mocks.createHabitTrackerRouteContext.mockRejectedValue(
       new HabitTrackerError('Not found', 404)

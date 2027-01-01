@@ -63,7 +63,6 @@ export async function createHabitTrackerRouteContext(
   await verifyWorkspaceMembership(supabase, normalizedWsId, user.id);
 
   const access = await readHabitTrackerAccess(sbAdmin, normalizedWsId);
-  if (!access.isOn) throw new HabitTrackerError('Not found', 404);
 
   if (trackerId) {
     const tracker = await getTrackerOrThrow(

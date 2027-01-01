@@ -935,30 +935,6 @@
       "legacy": true
     },
     {
-      "key": "ENABLE_HABITS",
-      "family": "workspace-secret",
-      "kind": "workspace-gate",
-      "scope": "workspace",
-      "description": "Enables habits features.",
-      "owner": null,
-      "createdAt": null,
-      "apps": ["calendar", "tasks", "web"],
-      "appsComplete": false,
-      "sources": [
-        "apps/admin/src/app/[locale]/(dashboard)/[wsId]/secrets/constants.ts",
-        "apps/calendar/src/lib/habits/constants.ts",
-        "apps/tasks/src/lib/habits/constants.ts",
-        "apps/web/src/lib/habits/constants.ts"
-      ],
-      "defaults": {
-        "development": false,
-        "staging": false,
-        "production": false
-      },
-      "verifiedOnProdAt": null,
-      "legacy": true
-    },
-    {
       "key": "ENABLE_INVENTORY",
       "family": "workspace-secret",
       "kind": "workspace-gate",

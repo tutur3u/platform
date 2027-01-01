@@ -481,17 +481,15 @@
   {
     "scope": "Habit tracker access, reads and writes.",
     "reviewer": "independent reviewer (habit trackers)",
-    "reviewed": "2026-12-31",
+    "reviewed": "2027-01-01",
     "review_by": "2027-01-29",
     "files": [
-      "31cdda4e8bd94d296244b0f8ea4fb192b22539c4c0943ba1179f31cd04fc9261  apps/tasks/src/lib/habit-trackers/access.ts",
+      "d568aa201f7e3bdcb4653cbff0608ffb496e74e08311ab7327f49fdf45011099  apps/tasks/src/lib/habit-trackers/access.ts",
       "2290c8f52fa5e1eb697ea3c4181c0e164f37ec3e36883e72e6bb197a07a04d81  apps/tasks/src/lib/habit-trackers/edits.ts",
-      "3dba8689eeb64f64a294c2e0ab6451ef280c4ffbc1558d131f3d984d2f4e599a  apps/tasks/src/lib/habit-trackers/route-utils.ts",
+      "fa3e6641cda83df52d62ba70ee1bab76974470a7492467f51837b99e3f444ffc  apps/tasks/src/lib/habit-trackers/route-utils.ts",
       "6e6efd5252f2ee4397e2ed831d812457454778516ce1977ed5f91cc808633cf6  apps/tasks/src/lib/habit-trackers/schemas.ts",
       "f279607e51c5de2388958e39e01796536f54ca405d024f949ffad09a4deec4ca  apps/tasks/src/lib/habit-trackers/service.ts",
-      "c395b8589b75a5d73d8037479da9a52ed91f4c614e7ad6ae3646fbc09721633c  apps/tasks/src/lib/habit-trackers/writes.ts",
-      "c35315a9cedf65aa7ef7a8a3a0c3e2fb45ea47c46ed2cdd05571fa1791d5d373  apps/tasks/src/lib/habits/constants.ts",
-      "ba213337ef6a8324cfb610f1583f09b1bedca666febc0baa79e64495a5fda32a  packages/utils/src/workspace-secrets/read.ts"
+      "de3679997e546c03cacc02602d2cbe6c8d3c415c50f91cb8cb1577483a8fe0ac  apps/tasks/src/lib/habit-trackers/writes.ts"
     ]
   },
   {

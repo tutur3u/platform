@@ -46,20 +46,31 @@ const isUniqueViolation = (error: PostgrestError) => error?.code === '23505';
  */
 const isMissingKeyColumn = isMissingColumn;
 
+/**
+ * Mira gives the same key whenever it makes its template again, so for these an
+ * archived habit does not count. Every other key names one habit for good.
+ */
+const namesTemplate = (creationKey: string) => creationKey.startsWith('mira:');
+
+/** The habit made with this key. An archived one counts too, also as paused. */
 async function findTrackerByCreationKey(
   supabase: TypedSupabaseClient,
   wsId: string,
   actorUserId: string,
   creationKey: string
 ): Promise<KeyedLookup<HabitTracker>> {
-  const { data, error } = await supabase
+  let query = supabase
     .from('workspace_habit_trackers')
     .select('*')
     .eq('ws_id', wsId)
     .eq('created_by', actorUserId)
-    .filter('creation_key', 'eq', creationKey)
-    .eq('is_active', true)
-    .is('archived_at', null)
+    .filter('creation_key', 'eq', creationKey);
+  if (namesTemplate(creationKey)) {
+    query = query.eq('is_active', true).is('archived_at', null);
+  }
+  const { data, error } = await query
+    .order('archived_at', { ascending: false, nullsFirst: true })
+    .limit(1)
     .maybeSingle();
   if (isMissingKeyColumn(error)) return { row: null, columnMissing: true };
   if (error) throw new HabitTrackerError('Failed to load habit tracker', 500);
@@ -71,7 +82,8 @@ async function findTrackerByCreationKey(
 
 /**
  * Creates a tracker. With `creation_key`, at most one active tracker exists per
- * workspace creator and key; a repeat or a lost race returns that tracker.
+ * workspace creator and key; a repeat or a lost race returns that tracker. An
+ * app that repeats after the habit was archived gets the archived one back.
  */
 export async function createHabitTracker(
   supabase: TypedSupabaseClient,

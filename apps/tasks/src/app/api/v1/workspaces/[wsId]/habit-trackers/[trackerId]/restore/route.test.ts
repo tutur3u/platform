@@ -4,7 +4,6 @@ import { POST } from './route';
 const mocks = vi.hoisted(() => ({
   signedIn: vi.fn(),
   member: vi.fn(),
-  enabled: vi.fn(),
   from: vi.fn(),
 }));
 
@@ -17,7 +16,10 @@ vi.mock('@/lib/app-session-user', () => ({
 }));
 vi.mock('@/lib/habit-trackers/access', async (original) => ({
   ...(await original<object>()),
-  readHabitTrackerAccess: async () => ({ isOn: await mocks.enabled() }),
+  readHabitTrackerAccess: async () => ({
+    isPersonal: false,
+    takesPrivate: false,
+  }),
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   normalizeWorkspaceId: async (id: string) => id,
@@ -80,7 +82,6 @@ describe('restoring a habit', () => {
     mocks.from.mockImplementation(table);
     mocks.signedIn.mockResolvedValue({ user: { id: 'me' }, authError: null });
     mocks.member.mockResolvedValue({ ok: true });
-    mocks.enabled.mockResolvedValue(true);
   });
 
   it('refuses signed-out people before it reads a habit', async () => {
@@ -104,10 +105,8 @@ describe('restoring a habit', () => {
     expect(habit).toMatchObject({ archived_at: READ, is_active: false });
   });
 
-  it('refuses an impossible ID, and a workspace without habits', async () => {
+  it('refuses an impossible ID', async () => {
     expect((await restore('ws-1', 'habit-1')).status).toBe(400);
-    mocks.enabled.mockResolvedValue(false);
-    expect((await restore()).status).toBe(404);
     expect(mocks.from).not.toHaveBeenCalled();
   });
 

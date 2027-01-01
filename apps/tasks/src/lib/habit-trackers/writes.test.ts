@@ -64,6 +64,8 @@ function supabaseMock(options: {
     const builder: Record<string, unknown> = {};
     const chain = () => builder;
     builder.select = chain;
+    builder.order = chain;
+    builder.limit = chain;
     builder.is = chain;
     builder.eq = (column: string, value: unknown) => {
       filters.push([table, column, value]);
@@ -137,6 +139,39 @@ describe('createHabitTracker', () => {
     ]);
   });
 
+  it('gives an app its archived habit back, and lets Mira begin its template again', async () => {
+    const archived_at = '2026-12-31T00:00:00Z';
+    for (const [creation_key, onlyActive] of [
+      ['mac:4f0c1f0e', false],
+      ['mira:body_weight', true],
+    ] as const) {
+      const mock = supabaseMock({
+        lookups: {
+          workspace_habit_trackers: [
+            {
+              data: onlyActive ? null : trackerRow({ id: 'old', archived_at }),
+              error: null,
+            },
+          ],
+        },
+        write: { data: trackerRow({ id: 'new' }), error: null },
+      });
+      const result = await createHabitTracker(mock.supabase, 'ws-1', 'user-1', {
+        ...trackerInput,
+        creation_key,
+      });
+      expect(result).toMatchObject(
+        onlyActive
+          ? { created: true, tracker: { id: 'new' } }
+          : { created: false, tracker: { id: 'old', archived_at } }
+      );
+      expect(mock.insert).toHaveBeenCalledTimes(onlyActive ? 1 : 0);
+      const active = ['workspace_habit_trackers', 'is_active', true];
+      if (onlyActive) expect(mock.filters).toContainEqual(active);
+      else expect(mock.filters).not.toContainEqual(active);
+    }
+  });
+
   it('returns the race winner when the unique index rejects a second create', async () => {
     const mock = supabaseMock({
       lookups: {
@@ -163,13 +198,13 @@ describe('createHabitTracker', () => {
   it('gives the key back, also of an archived one, and none where none was chosen', () => {
     const archived_at = '2026-12-31T00:00:00Z';
     const key = 'mac:4f0c1f0e';
-    expect(mapTrackerRow(trackerRow({ creation_key: key, archived_at }))).toMatchObject(
-      { creation_key: key, archived_at }
-    );
+    expect(
+      mapTrackerRow(trackerRow({ creation_key: key, archived_at }))
+    ).toMatchObject({ creation_key: key, archived_at });
     for (const none of [undefined, null])
-      expect(mapTrackerRow(trackerRow({ creation_key: none }))).not.toHaveProperty(
-        'creation_key'
-      );
+      expect(
+        mapTrackerRow(trackerRow({ creation_key: none }))
+      ).not.toHaveProperty('creation_key');
   });
 
   it('creates without a key before the migration reaches the database', async () => {
