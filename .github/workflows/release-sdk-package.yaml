@@ -201,10 +201,25 @@ jobs:
           retention-days: 1
           compression-level: 0
 
-  publish-npm:
+  # Reads GitHub and npm once more after preparation. A refusal here skips
+  # publish-npm, so it never counts as an uncertain publication.
+  confirm-source:
     needs: [prepare-publish-npm, verify-source]
-    name: ${{ needs.verify-source.outputs.verified_attempt == github.run_attempt && 'publish-npm' || 'Publication skipped - re-run all jobs to verify this attempt' }}
     if: github.ref == 'refs/heads/main' && needs.prepare-publish-npm.outputs.should_publish == 'true' && needs.verify-source.outputs.verified_attempt == github.run_attempt
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/npm-source.yaml
+    with:
+      source_sha: ${{ inputs.source_sha }}
+      publisher: release-sdk-package.yaml
+      package_name: "tuturuuu"
+      package_version: ${{ needs.prepare-publish-npm.outputs.package_version }}
+
+  publish-npm:
+    needs: [prepare-publish-npm, confirm-source, verify-source]
+    name: ${{ needs.verify-source.outputs.verified_attempt == github.run_attempt && 'publish-npm' || 'Publication skipped - re-run all jobs to verify this attempt' }}
+    if: github.ref == 'refs/heads/main' && needs.prepare-publish-npm.outputs.should_publish == 'true' && needs.confirm-source.outputs.verified_attempt == github.run_attempt && needs.verify-source.outputs.verified_attempt == github.run_attempt
     runs-on: ubuntu-latest
     env:
       PACKAGE_SOURCE_SHA: ${{ inputs.source_sha || github.sha }}

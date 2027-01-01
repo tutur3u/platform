@@ -55,18 +55,23 @@ export function newestGreen(tip, api, eligible = green, limit = 30) {
   return null;
 }
 
-// A later push can advance main while the selected source is being prepared.
+// Later pushes can advance main while a release is prepared. Allow well more
+// first parents than selection searches, at one lookup each.
+const reach = 64;
+
 function requireMainSource(sha, api) {
   assert.match(sha, /^[a-f0-9]{40}$/);
   const tip = api('commits/main').sha;
   assert.match(tip, /^[a-f0-9]{40}$/);
   assert.equal(
-    newestGreen(tip, api, (candidate) => candidate === sha, 32),
+    newestGreen(tip, api, (candidate) => candidate === sha, reach),
     sha,
     'Source must remain on the first-parent history of main'
   );
 }
 
+// A newer verified commit never displaces the selected one. Later hourly runs
+// pick that commit up.
 export function verifySource(sha, api, publisher) {
   requireMainSource(sha, api);
   assert.ok(green(sha, api), 'Selected source must still pass release checks');
@@ -76,12 +81,6 @@ export function verifySource(sha, api, publisher) {
       'Source must advance the published commit'
     );
   }
-  const selected = newestGreen(api('commits/main').sha, api, green, 32);
-  assert.ok(selected, 'No verified main source');
-  if (selected === sha) return true;
-  assert.ok(advances(sha, selected, api), 'Expected newer main source');
-  console.log('Newer npm source ready');
-  return false;
 }
 
 export function runSource(run) {
@@ -126,6 +125,29 @@ export function advances(before, sha, api) {
   );
 }
 
+// A refused publisher counts toward the automatic retry limit, so its check
+// repeats a short read fault first. Never wrap a call that changes anything.
+const pauses = [2000, 8000];
+const sleep = (ms) =>
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+export function steady(read, pause = sleep) {
+  const attempt = (args, left) => {
+    const again = (error) => {
+      if (!left.length) throw error;
+      pause(left[0]);
+      return attempt(args, left.slice(1));
+    };
+    try {
+      const result = read(...args);
+      return result instanceof Promise ? result.catch(again) : result;
+    } catch (error) {
+      return again(error);
+    }
+  };
+  return (...args) => attempt(args, pauses);
+}
+
 export async function published(name, version, request = fetch) {
   const res = await request(
     `https://registry.npmjs.org/${encodeURIComponent(name)}/${encodeURIComponent(version)}`,
@@ -144,6 +166,34 @@ export async function published(name, version, request = fetch) {
     );
   }
   return true;
+}
+
+// Publishers run this twice: before building, and again right before the
+// publish job with the prepared package version.
+export async function verifyRelease({
+  sha,
+  publisher,
+  attempt,
+  name,
+  version,
+  api,
+  exists = published,
+}) {
+  assert.ok(publisher);
+  if (sha) verifySource(sha, api, publisher);
+  else {
+    // A repeated run keeps its commit, which main may have left behind.
+    assert.equal(attempt, '1', 'Manual release requires a fresh dispatch');
+    console.log('Manual release from main');
+  }
+  if (name) {
+    assert.ok(version, 'Missing prepared package version');
+    assert.equal(
+      await exists(name, version),
+      false,
+      `${name}@${version} is already on npm`
+    );
+  }
 }
 
 // Dev versions include the publisher run number. Compare the SDK source trees
@@ -279,50 +329,54 @@ if (import.meta.main) {
     GITHUB_SHA: tip,
     GITHUB_REPOSITORY,
     GITHUB_REF,
+    GITHUB_RUN_ATTEMPT: attempt,
     SOURCE_SHA: sha,
-    PUBLISHER,
+    PUBLISHER: publisher,
+    PACKAGE_NAME: name,
+    PACKAGE_VERSION: version,
   } = process.env;
   assert.equal(GITHUB_REPOSITORY, repo);
   assert.equal(GITHUB_REF, 'refs/heads/main');
   assert.match(tip, /^[a-f0-9]{40}$/);
   const mode = process.argv[2];
-  if (mode === 'verify' && !sha) {
-    console.log('Manual release from main');
+  if (mode === 'verify') {
+    await verifyRelease({
+      sha,
+      publisher,
+      attempt,
+      name,
+      version,
+      api: steady(github),
+      exists: steady(published),
+    });
     appendFileSync(process.env.GITHUB_OUTPUT, 'ready=true\n');
+  } else if (mode === 'select') {
+    const selected = newestGreen(github('commits/main').sha, github);
+    if (selected)
+      appendFileSync(process.env.GITHUB_OUTPUT, `sha=${selected}\n`);
+    else console.log('Waiting for successful checks on main');
   } else {
-    if (mode === 'select') {
-      const selected = newestGreen(github('commits/main').sha, github);
-      if (selected)
-        appendFileSync(process.env.GITHUB_OUTPUT, `sha=${selected}\n`);
-      else console.log('Waiting for successful checks on main');
-    } else {
-      if (mode === 'verify') {
-        assert.ok(PUBLISHER);
-        const ready = verifySource(sha, github, PUBLISHER);
-        appendFileSync(process.env.GITHUB_OUTPUT, 'ready=' + ready + '\n');
-      } else if (verifySource(sha, github)) {
-        assert.equal(mode, 'dispatch');
-        const repoRoot = resolve('npm-source');
-        assert.equal(
-          execFileSync('git', ['rev-parse', 'HEAD'], {
-            cwd: repoRoot,
-            encoding: 'utf8',
-          }).trim(),
-          sha
-        );
-        const packages = workspaces.getPublishableWorkspacePackages(repoRoot);
-        assert.equal(
-          packages.size,
-          workspaces.getReleaseWorkflowFiles(repoRoot).length
-        );
-        await schedule({
-          sha,
-          packages,
-          dependencies: ({ packageDir }) =>
-            workspaces.getWorkspaceDependencies({ repoRoot, packageDir }),
-          api: github,
-        });
-      }
-    }
+    assert.equal(mode, 'dispatch');
+    verifySource(sha, github);
+    const repoRoot = resolve('npm-source');
+    assert.equal(
+      execFileSync('git', ['rev-parse', 'HEAD'], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+      }).trim(),
+      sha
+    );
+    const packages = workspaces.getPublishableWorkspacePackages(repoRoot);
+    assert.equal(
+      packages.size,
+      workspaces.getReleaseWorkflowFiles(repoRoot).length
+    );
+    await schedule({
+      sha,
+      packages,
+      dependencies: ({ packageDir }) =>
+        workspaces.getWorkspaceDependencies({ repoRoot, packageDir }),
+      api: github,
+    });
   }
 }

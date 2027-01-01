@@ -1062,6 +1062,14 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   publish job. Run required lifecycle builds through the remote-cache wrapper in
   the preparation job, then use `npm pack --ignore-scripts` so `prepack` cannot
   silently rebuild outside Turbo.
+- npm releases keep the main commit they selected. `confirm-source` repeats the
+  source check after preparation and refuses a version already on npm. Keep it as
+  its own job before the publisher: a refusal must skip the publisher, because
+  the hourly planner stops at a publisher that started and failed.
+  Never re-run only failed jobs. When a failed publisher or two refusals hold a
+  package back, re-run all jobs of that hourly run; success clears the block. Its
+  commit must still pass its checks and be among the last 64 on main. A manual
+  release needs a new run.
 - Workflow-published package manifests must include provenance-compatible
   `repository` metadata: `type: "git"`,
   `url: "https://github.com/tutur3u/platform"`, and `directory` equal to the

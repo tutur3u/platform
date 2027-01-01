@@ -80,10 +80,23 @@ jobs:
           retention-days: 7
           compression-level: 0
 
-  publish:
+  # Reads GitHub once more after preparation. A refusal here skips
+  # publish, so it never counts as an uncertain publication.
+  confirm-source:
     needs: [prepare, verify-source]
-    name: ${{ needs.verify-source.outputs.verified_attempt == github.run_attempt && 'publish' || 'Publication skipped - re-run all jobs to verify this attempt' }}
     if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && needs.verify-source.outputs.verified_attempt == github.run_attempt
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/npm-source.yaml
+    with:
+      source_sha: ${{ inputs.source_sha }}
+      publisher: release-sdk-dev.yaml
+
+  publish:
+    needs: [prepare, confirm-source, verify-source]
+    name: ${{ needs.verify-source.outputs.verified_attempt == github.run_attempt && 'publish' || 'Publication skipped - re-run all jobs to verify this attempt' }}
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && needs.confirm-source.outputs.verified_attempt == github.run_attempt && needs.verify-source.outputs.verified_attempt == github.run_attempt
     runs-on: ubuntu-latest
     # Covers the ~10 minute post-publish registry visibility window.
     timeout-minutes: 25

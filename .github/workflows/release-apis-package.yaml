@@ -142,6 +142,7 @@ jobs:
     outputs:
       package_version: ${{ steps.version-check.outputs.package_version }}
       should_publish: ${{ steps.version-check.outputs.should_publish }}
+      package_sha256: ${{ steps.pack.outputs.sha256 }}
     permissions:
       contents: read
     steps:
@@ -184,11 +185,15 @@ jobs:
         run: node scripts/ci/prepare-npm-package-manifest.js packages/apis
 
       - name: Pack publish artifact
+        id: pack
         if: steps.version-check.outputs.should_publish == 'true'
         working-directory: packages/apis
         run: |
           mkdir -p "$RUNNER_TEMP/tuturuuu-apis-package"
           npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/tuturuuu-apis-package"
+          sha256=$(sha256sum "$RUNNER_TEMP/tuturuuu-apis-package"/*.tgz | cut -d ' ' -f1)
+          [[ "$sha256" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
 
       - name: Upload publish artifact
         if: steps.version-check.outputs.should_publish == 'true'
@@ -200,10 +205,25 @@ jobs:
           retention-days: 1
           compression-level: 0
 
-  publish-npm:
+  # Reads GitHub and npm once more after preparation. A refusal here skips
+  # publish-npm, so it never counts as an uncertain publication.
+  confirm-source:
     needs: [prepare-publish-npm, verify-source]
-    name: ${{ needs.verify-source.outputs.verified_attempt == github.run_attempt && 'publish-npm' || 'Publication skipped - re-run all jobs to verify this attempt' }}
     if: github.ref == 'refs/heads/main' && needs.prepare-publish-npm.outputs.should_publish == 'true' && needs.verify-source.outputs.verified_attempt == github.run_attempt
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/npm-source.yaml
+    with:
+      source_sha: ${{ inputs.source_sha }}
+      publisher: release-apis-package.yaml
+      package_name: "@tuturuuu/apis"
+      package_version: ${{ needs.prepare-publish-npm.outputs.package_version }}
+
+  publish-npm:
+    needs: [prepare-publish-npm, confirm-source, verify-source]
+    name: ${{ needs.verify-source.outputs.verified_attempt == github.run_attempt && 'publish-npm' || 'Publication skipped - re-run all jobs to verify this attempt' }}
+    if: github.ref == 'refs/heads/main' && needs.prepare-publish-npm.outputs.should_publish == 'true' && needs.confirm-source.outputs.verified_attempt == github.run_attempt && needs.verify-source.outputs.verified_attempt == github.run_attempt
     runs-on: ubuntu-latest
     environment: apis-release-production
 
@@ -255,6 +275,7 @@ jobs:
         env:
           EXPECTED_PACKAGE_NAME: "@tuturuuu/apis"
           EXPECTED_PACKAGE_VERSION: ${{ needs.prepare-publish-npm.outputs.package_version }}
+          EXPECTED_PACKAGE_SHA256: ${{ needs.prepare-publish-npm.outputs.package_sha256 }}
         run: |
           PACKAGE_TARBALL=$(find apis-package -maxdepth 1 -name '*.tgz' -type f | sort)
           TARBALL_COUNT=$(printf '%s\n' "$PACKAGE_TARBALL" | sed '/^$/d' | wc -l | tr -d ' ')
@@ -263,6 +284,9 @@ jobs:
             echo "Expected exactly one package tarball, found ${TARBALL_COUNT}." >&2
             exit 1
           fi
+
+          # The bytes must be the ones the preparation job packed.
+          echo "$EXPECTED_PACKAGE_SHA256  $PACKAGE_TARBALL" | sha256sum --check --strict
 
           node - "$PACKAGE_TARBALL" <<'NODE'
           const { execFileSync } = require('node:child_process');

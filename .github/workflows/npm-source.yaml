@@ -13,6 +13,13 @@ on:
       publisher:
         required: true
         type: string
+      package_name:
+        description: Stable package that must still be missing on npm
+        required: false
+        type: string
+      package_version:
+        required: false
+        type: string
 
 permissions:
   actions: read
@@ -38,11 +45,10 @@ jobs:
         env:
           SOURCE_SHA: ${{ inputs.source_sha }}
           PUBLISHER: ${{ inputs.publisher }}
+          PACKAGE_NAME: ${{ inputs.package_name }}
+          PACKAGE_VERSION: ${{ inputs.package_version }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/npm-hourly.mjs verify
-      - name: Newer npm source ready
-        if: steps.source.outputs.ready == 'false'
-        run: echo 'Newer npm source ready'
       - name: Record the successful source check for this attempt
         id: proof
         if: steps.source.outputs.ready == 'true'

@@ -387,9 +387,9 @@ test('two newer commits between selection and verification preserve a green main
   ]);
   head = third;
   const publisher = 'release-sdk-package.yaml';
-  assert.equal(verifySource(selected, api, publisher), true);
+  verifySource(selected, api, publisher);
   newer = true;
-  assert.equal(verifySource(selected, api, publisher), false);
+  verifySource(selected, api, publisher);
   newer = false;
   sent.length = 0;
   await schedule({ ...options, history: () => selected });
@@ -409,7 +409,7 @@ test('two newer commits between selection and verification preserve a green main
   );
 });
 
-test('verification allows room for two newer first parents', () => {
+test('verification searches a bounded stretch of first parents', () => {
   let calls = 0;
   const ref = (i) => i.toString(16).padStart(40, '0');
   assert.throws(
@@ -422,7 +422,7 @@ test('verification allows room for two newer first parents', () => {
       }),
     /first-parent/
   );
-  assert.equal(calls, 31);
+  assert.equal(calls, 63);
 });
 
 test('a newer source completes a partial publication after its dependency is visible', async () => {
@@ -494,7 +494,7 @@ test('the thirtieth green candidate still verifies after two pending pushes', ()
     };
   };
   assert.equal(newestGreen(ref(3), api), source);
-  assert.equal(verifySource(source, api, 'release-sdk-package.yaml'), true);
+  verifySource(source, api, 'release-sdk-package.yaml');
 });
 
 test('publishers accept fresh and full runs and skip a failed-only repeat', () => {
@@ -548,48 +548,57 @@ test('publishers accept fresh and full runs and skip a failed-only repeat', () =
   }
 });
 
-test('a skipped partial repeat leaves the next hourly stable and dev dispatch eligible', async () => {
-  for (const file of ['release-sdk-package.yaml', 'release-sdk-dev.yaml']) {
-    const { options, sent } = fixture();
-    options.packages = new Map([
+test('only a publisher that started blocks the next hourly stable and dev dispatch', async () => {
+  const skipped = (name) => ({ name, conclusion: 'skipped' });
+  const refused = { name: 'confirm-source / verify', conclusion: 'failure' };
+  for (const [file, job] of [
+    ['release-sdk-package.yaml', 'publish-npm'],
+    ['release-sdk-dev.yaml', 'publish'],
+  ]) {
+    for (const [conclusion, jobs, dispatched] of [
       [
-        'tuturuuu',
-        {
-          name: 'tuturuuu',
-          version: '1.0.0',
-          workflowName: 'release-sdk-package.yaml',
-        },
+        'success',
+        [
+          skipped(
+            'Publication skipped - re-run all jobs to verify this attempt'
+          ),
+        ],
+        true,
       ],
-    ]);
-    options.exists = async () => false;
-    delete options.history;
-    const base = options.api;
-    const run = {
-      id: 101,
-      status: 'completed',
-      head_sha: sha,
-      conclusion: 'success',
-    };
-    options.api = (path, ...args) => {
-      if (path.endsWith('.yaml'))
-        return {
-          state: path.endsWith('/' + file) ? 'active' : 'disabled_manually',
-        };
-      if (path.includes('/runs?branch=main'))
-        return { total_count: 1, workflow_runs: [run] };
-      if (path === 'actions/runs/101/jobs?per_page=100')
-        return {
-          total_count: 1,
-          jobs: [
-            {
-              name: 'Publication skipped - re-run all jobs to verify this attempt',
-              conclusion: 'skipped',
-            },
-          ],
-        };
-      return base(path, ...args);
-    };
-    await schedule(options);
-    assert.deepEqual(sent, [file]);
+      ['failure', [refused, skipped(job)], true],
+      // GitHub can list a skipped job under its unevaluated name.
+      ['failure', [refused, skipped('${{ needs.verify-source }}')], true],
+      ['failure', [{ name: job, conclusion: 'failure' }], false],
+    ]) {
+      const { options, sent } = fixture();
+      options.packages = new Map([
+        [
+          'tuturuuu',
+          {
+            name: 'tuturuuu',
+            version: '1.0.0',
+            workflowName: 'release-sdk-package.yaml',
+          },
+        ],
+      ]);
+      options.exists = async () => false;
+      delete options.history;
+      const base = options.api;
+      const run = { id: 101, status: 'completed', head_sha: sha, conclusion };
+      options.api = (path, ...args) => {
+        if (path.endsWith('.yaml'))
+          return {
+            state: path.endsWith('/' + file) ? 'active' : 'disabled_manually',
+          };
+        if (path.includes('/runs?branch=main'))
+          return { total_count: 1, workflow_runs: [run] };
+        if (path === 'actions/runs/101/jobs?per_page=100')
+          return { total_count: jobs.length, jobs };
+        return base(path, ...args);
+      };
+      if (dispatched) await schedule(options);
+      else await assert.rejects(schedule(options), AggregateError);
+      assert.deepEqual(sent, dispatched ? [file] : []);
+    }
   }
 });
