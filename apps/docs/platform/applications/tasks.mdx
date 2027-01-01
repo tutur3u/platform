@@ -420,6 +420,22 @@ either as complete for such a person.
 A task with a completion time of its own counts from that time, also when the
 person had finished it for themselves earlier.
 
+## Names in task notifications
+
+A task notification names the person who changed the task. The name is chosen
+for each recipient:
+
+- between two full members of the workspace, the name members see;
+- otherwise the display name or handle of the public profile;
+- without a public name, "A member of the workspace", "Someone outside the
+  workspace" or, when the task has no workspace, "Someone".
+
+Guests count as outside the workspace, both as the person who changed the task
+and as a recipient. Notifications that already exist keep their text.
+`get_task_history` and `get_workspace_task_history` return the public name or
+nothing; the history routes resolve the names of members themselves. Regression
+coverage: `apps/database/supabase/tests/task-notification-names.sql`.
+
 ## Personal placement and template backgrounds
 
 Personal placement in Tasks requires current source-task access, including a
