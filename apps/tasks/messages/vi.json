@@ -3768,6 +3768,8 @@
       "link_created": "Đã tạo liên kết chia sẻ",
       "link_deleted": "Đã xóa liên kết chia sẻ",
       "link_updated": "Đã cập nhật liên kết chia sẻ",
+      "no_access": "Bạn chưa có quyền xem công việc này",
+      "no_access_hint": "Hãy nhờ người gửi liên kết chia sẻ công việc này với bạn.",
       "only_invited_people": "Chỉ người được mời",
       "people_with_access": "Người có quyền truy cập",
       "permission_updated": "Đã cập nhật quyền",

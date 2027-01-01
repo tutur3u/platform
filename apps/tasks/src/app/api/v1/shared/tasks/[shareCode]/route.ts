@@ -11,6 +11,7 @@ import {
   MAX_COLOR_LENGTH,
   MAX_LONG_TEXT_LENGTH,
   MAX_TASK_NAME_LENGTH,
+  ROOT_WORKSPACE_ID,
 } from '@tuturuuu/utils/constants';
 import { resolveUserDisplayName } from '@tuturuuu/utils/name-helper';
 import { connection, type NextRequest, NextResponse } from 'next/server';
@@ -135,7 +136,8 @@ export async function GET(
     }
 
     // Eligible: workspace members, recipients of a share, and everyone signed in
-    // while the link is public. A public link alone allows viewing only.
+    // while the link is public. A public link alone allows viewing only, and
+    // only in the internal workspace, the one place such links can be made.
     const access = await resolveLinkedTaskPermission({
       adminClient,
       boardId,
@@ -146,7 +148,8 @@ export async function GET(
     if ('error' in access) return access.error;
     const { isWorkspaceMember, permission } = access;
 
-    const hasPublicAccess = shareLink.public_access === 'view';
+    const hasPublicAccess =
+      shareLink.public_access === 'view' && wsId === ROOT_WORKSPACE_ID;
 
     if (!permission && !hasPublicAccess) {
       return NextResponse.json(

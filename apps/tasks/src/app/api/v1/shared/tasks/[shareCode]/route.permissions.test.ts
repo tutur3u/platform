@@ -1,3 +1,4 @@
+import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -119,6 +120,11 @@ const write = (body: Row = { name: 'New name' }) =>
     context
   );
 
+const moveToWorkspace = (wsId: string) => {
+  const list = state.task.task_lists as { workspace_boards: Row };
+  list.workspace_boards.ws_id = wsId;
+};
+
 const ownShare = (permission: 'view' | 'edit') => ({
   permission,
   shared_with_user_id: USER,
@@ -235,9 +241,10 @@ describe('what a task link allows', () => {
       },
     ],
     [
-      'anyone signed in while the link is public',
+      'anyone signed in while a link of the internal workspace is public',
       false,
       () => {
+        moveToWorkspace(ROOT_WORKSPACE_ID);
         state.link.public_access = 'view';
       },
     ],
@@ -254,6 +261,12 @@ describe('what a task link allows', () => {
 
   it.each<[string, () => void]>([
     ['a stranger', () => undefined],
+    [
+      'a stranger with a public link of any other workspace',
+      () => {
+        state.link.public_access = 'view';
+      },
+    ],
     [
       'someone with a share of another task',
       () => {

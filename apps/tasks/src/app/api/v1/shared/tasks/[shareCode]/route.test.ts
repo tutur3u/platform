@@ -1,3 +1,4 @@
+import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -147,6 +148,7 @@ class QueryBuilder implements PromiseLike<{ data: unknown; error: null }> {
   }
 
   maybeSingle() {
+    if (this.table === 'tasks') return this.single();
     if (this.table === 'user_private_details') {
       return Promise.resolve({ data: { email: 'viewer@example.com' } });
     }
@@ -308,6 +310,10 @@ describe('shared task GET permission-shaped responses', () => {
     ['view invitee', 'view' as const],
   ])('returns a minimal response for a %s', async (_label, permission) => {
     mocks.sharePermission = permission;
+    const task = mocks.shareLink.tasks as {
+      task_lists: { workspace_boards: { ws_id: string } };
+    };
+    task.task_lists.workspace_boards.ws_id = ROOT_WORKSPACE_ID;
 
     const response = await GET(request(), context());
     const body = await response.json();

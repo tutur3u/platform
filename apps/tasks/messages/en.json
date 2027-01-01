@@ -3768,6 +3768,8 @@
       "link_created": "Share link created",
       "link_deleted": "Share link deleted",
       "link_updated": "Share link updated",
+      "no_access": "You don't have access to this task",
+      "no_access_hint": "Ask the person who sent you the link to share the task with you.",
       "only_invited_people": "Only invited people",
       "people_with_access": "People with access",
       "permission_updated": "Permission updated",
