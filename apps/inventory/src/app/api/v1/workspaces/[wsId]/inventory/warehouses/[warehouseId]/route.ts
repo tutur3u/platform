@@ -12,6 +12,10 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { MAX_NAME_LENGTH } from '@tuturuuu/utils/constants';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import {
+  refuseSetupDeleteWithInvoices,
+  setupDeleteRefusedByDatabase,
+} from '@/lib/inventory-setup-usage';
 
 const WarehouseUpdateSchema = z.object({
   name: z.string().trim().min(1).max(MAX_NAME_LENGTH).optional(),
@@ -157,6 +161,13 @@ export async function DELETE(req: Request, { params }: Params) {
     );
   }
 
+  const usedByInvoice = await refuseSetupDeleteWithInvoices(
+    sbAdmin,
+    'warehouse',
+    warehouseId
+  );
+  if (usedByInvoice) return usedByInvoice;
+
   const { data: linkedStockRows, error: linkedStockRowsError } = await inventory
     .from('inventory_products')
     .select('product_id')
@@ -177,6 +188,7 @@ export async function DELETE(req: Request, { params }: Params) {
   if ((linkedStockRows ?? []).length > 0) {
     return NextResponse.json(
       {
+        code: 'WAREHOUSE_HAS_STOCK',
         message: 'Cannot delete warehouse while stock rows are assigned to it',
       },
       { status: 409 }
@@ -202,7 +214,10 @@ export async function DELETE(req: Request, { params }: Params) {
 
   if ((linkedBatches ?? []).length > 0) {
     return NextResponse.json(
-      { message: 'Cannot delete warehouse while batches are assigned to it' },
+      {
+        code: 'WAREHOUSE_HAS_STOCK',
+        message: 'Cannot delete warehouse while batches are assigned to it',
+      },
       { status: 409 }
     );
   }
@@ -216,6 +231,8 @@ export async function DELETE(req: Request, { params }: Params) {
     .maybeSingle();
 
   if (error) {
+    const refused = setupDeleteRefusedByDatabase('warehouse', error);
+    if (refused) return refused;
     console.error('Error deleting inventory warehouse', error);
     return NextResponse.json(
       { message: 'Failed to delete inventory warehouse' },

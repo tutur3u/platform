@@ -4,6 +4,10 @@ import { MAX_NAME_LENGTH } from '@tuturuuu/utils/constants';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
+// Installed phone apps delete through this address. It follows the same rules
+// as the address the website uses.
+export { DELETE } from '../../inventory/warehouses/[warehouseId]/route';
+
 const WarehouseUpdateSchema = z.object({
   name: z.string().trim().min(1).max(MAX_NAME_LENGTH).optional(),
 });
@@ -50,47 +54,6 @@ export async function PUT(req: Request, { params }: Params) {
     console.error('Error updating product warehouse', error);
     return NextResponse.json(
       { message: 'Error updating warehouse' },
-      { status: 500 }
-    );
-  }
-
-  if (!warehouse) {
-    return NextResponse.json(
-      { message: 'Warehouse not found' },
-      { status: 404 }
-    );
-  }
-
-  return NextResponse.json({ message: 'success' });
-}
-
-export async function DELETE(req: Request, { params }: Params) {
-  const { wsId: rawWsId, warehouseId: id } = await params;
-  const authorization = await authorizeInventoryWorkspace(req, rawWsId);
-  if (!authorization.ok) return authorization.response;
-  const { permissions, wsId } = authorization.value;
-  const { containsPermission } = permissions;
-  if (!containsPermission('delete_inventory')) {
-    return NextResponse.json(
-      { message: 'Insufficient permissions to delete warehouses' },
-      { status: 403 }
-    );
-  }
-
-  const inventory = (await createAdminClient()).schema('private');
-
-  const { data: warehouse, error } = await inventory
-    .from('inventory_warehouses')
-    .delete()
-    .eq('id', id)
-    .eq('ws_id', wsId)
-    .select('id')
-    .maybeSingle();
-
-  if (error) {
-    console.error('Error deleting product warehouse', error);
-    return NextResponse.json(
-      { message: 'Internal server error' },
       { status: 500 }
     );
   }

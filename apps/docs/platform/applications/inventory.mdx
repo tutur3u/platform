@@ -669,6 +669,28 @@ review. A missing RPC function/schema remains HTTP 503
 contract availability; the client must not blindly resend a new create identity.
 `offline-create-route.test.ts` covers malformed receipts and resource mismatches.
 
+## Delete units and warehouses
+
+Deleting a unit or warehouse needs inventory deletion or setup access. The server
+refuses with `409` while an invoice line names the record, because the line would
+otherwise lose it. Products that use a unit, and stock or batches in a warehouse,
+refuse it as well. This is the same for everyone and has no exception.
+
+| `code` | Reason |
+| --- | --- |
+| `UNIT_HAS_INVOICES`, `WAREHOUSE_HAS_INVOICES` | An invoice line uses the record. |
+| `UNIT_HAS_PRODUCTS` | A product is stocked in this unit. |
+| `WAREHOUSE_HAS_STOCK` | The warehouse has stock rows or batches. |
+| `UNIT_IN_USE`, `WAREHOUSE_IN_USE` | The database still needs the record elsewhere. |
+
+The website explains each code in English and Vietnamese. Mobile apps show the
+English `message` of the answer. `DELETE …/product-warehouses/:warehouseId`, which
+installed apps call, runs the same handler as `DELETE …/inventory/warehouses/:warehouseId`.
+A record from another workspace is answered as not found before its use is checked.
+To retire a warehouse that appears in invoices, merge it into another one.
+Regression coverage: `inventory-setup-delete.test.ts` and
+`setup-resource-recovery.test.tsx`.
+
 ## Merge products and warehouses
 
 The Inventory web operator exposes **Merge products** above the product table and

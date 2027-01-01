@@ -2009,7 +2009,7 @@
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/warehouses/[warehouseId]/route.ts",
-    "digest": "d3039733f83645c2b9f6a847c1c7e50e9b99f53bb0e187d1dc1c950de3bfa249"
+    "digest": "9d4639d500383588c9f067d47c5732bec60abf9bf9c4fb3e073c0ca0125d3ce9"
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/warehouses/route.ts",
@@ -2033,7 +2033,7 @@
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/product-units/[unitId]/route.ts",
-    "digest": "b4b4250dc2bb76f57542aa109d3f2ad770708bb6b49fbbb67677589f1957b78f"
+    "digest": "ffb689189413509073f00852c71e7f656042d7ba4d218fbe4b291f466115419d"
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/product-units/route.ts",
@@ -2041,7 +2041,7 @@
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/product-warehouses/[warehouseId]/route.ts",
-    "digest": "26c2b47cdefc696c9b1b526c1ff48fc7b2700416a83a2d537a0df94d67f9dddd"
+    "digest": "28c3aaea688a817f1c18b9bc683f8b47417313f38bd102f069784cb1b3f8d308"
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/product-warehouses/route.ts",
