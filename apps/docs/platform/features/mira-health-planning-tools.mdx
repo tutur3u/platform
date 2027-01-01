@@ -111,9 +111,10 @@ and request hasher from both Mira executors in
 
 The tracker column is new and nullable, so existing rows, including duplicate
 trackers already in the data, keep `NULL` keys and cannot violate the index.
-UI writes send no keys and behave as before. The Tasks API ignores keys while
-the column or function is missing, so app and migration rollout order does not
-matter. The migration sequence keeps existing-table scans outside the short DDL
+UI writes send no keys and behave as before. While the `creation_key` column is
+missing, the Tasks API ignores a tracker's key. An entry with a key needs the
+receipt function: without it the API answers 503 and saves nothing, so apply the
+receipt migration before the app. The migration sequence keeps existing-table scans outside the short DDL
 transaction:
 
 1. `20261025125500` adds the nullable column without a default or table rewrite
@@ -280,7 +281,7 @@ stated in the card instead of showing free time.
   capped habit history reported as incomplete instead of zero.
 - `apps/tasks/src/lib/habit-trackers/writes.test.ts`: keyed tracker replay and
   races, receipt-function calls, request-body binding, key reuse (409), a
-  deleted entry (409) and the pre-migration fallback.
+  deleted entry (409) and the 503 refusal while the receipt function is missing.
 - `apps/database/supabase/tests/habit-tracker-idempotency.sql`: the tracker
   index, key release on archive or deactivation and legacy duplicates; for
   entry receipts, the A/B/A daily retry, different keys on one day, key reuse,

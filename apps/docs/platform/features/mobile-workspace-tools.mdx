@@ -707,7 +707,9 @@ many entries are not sent yet.
   hold a value another device saved later for the same day. `removed` means
   the entry was deleted. `never_saved` means settlement blocked the unused key.
   Both return `entry: null`. After an error or timeout, settle the same key
-  again because it may already be blocked.
+  again because it may already be blocked. To save again after `never_saved`,
+  keep one new key with the entry before sending it. If that reply is lost too,
+  settle the new key. A key belongs to one account and one habit.
 - **Changing a plan:** an app sends the `updated_at` it last read as
   `expected_updated_at`, and the person's own day as `today`. Without the first,
   the server refuses to change the goal, days off or weekly target of a habit
