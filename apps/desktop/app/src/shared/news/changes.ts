@@ -10,6 +10,16 @@ import type { Change } from './entries.ts';
  */
 export const CHANGES: readonly Change[] = [
   {
+    id: 'icons-without-signs',
+    about: 'tuturuuu',
+    kind: 'better',
+    text: {
+      en: 'Each version of Tuturuuu has an icon of its own. A sign for the version shows only if you turn it on.',
+      vi: 'Mỗi phiên bản Tuturuuu có biểu tượng riêng. Nhãn phiên bản chỉ hiện khi bạn bật.',
+    },
+    open: '/settings/appearance',
+  },
+  {
     id: 'lock-after-a-day',
     about: 'tuturuuu',
     kind: 'better',
