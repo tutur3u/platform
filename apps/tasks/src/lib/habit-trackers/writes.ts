@@ -8,6 +8,7 @@ import type {
 } from '@tuturuuu/types/primitives/HabitTracker';
 import { HabitTrackerError } from './errors';
 import {
+  assertAddsOnly,
   chosenPlan,
   isMissingColumn,
   isPlanTooLong,
@@ -89,7 +90,9 @@ export async function createHabitTracker(
   supabase: TypedSupabaseClient,
   wsId: string,
   actorUserId: string,
-  input: KeyedTrackerInput
+  input: KeyedTrackerInput,
+  // Without the person's own day, no day on earth is further ahead than this.
+  today = new Date(Date.now() + 864e5).toISOString().slice(0, 10)
 ): Promise<{ tracker: HabitTracker; created: boolean }> {
   const payload: KeyedTrackerInput = sanitizeTrackerInput(input);
   const plan = chosenPlan(planColumns(payload));
@@ -104,6 +107,7 @@ export async function createHabitTracker(
     if (existing.row) return { tracker: existing.row, created: false };
     if (existing.columnMissing) creationKey = undefined;
   }
+  if (plan.plan_history) assertAddsOnly(undefined, plan.plan_history, today);
   const insertPayload: TrackerInsert & { creation_key?: string } = {
     name: payload.name,
     description: payload.description ?? null,

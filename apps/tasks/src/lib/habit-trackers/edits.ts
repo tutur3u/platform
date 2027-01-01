@@ -10,11 +10,15 @@ import { HabitTrackerError } from './errors';
 import {
   chosenPlan,
   comeBack,
+  changedPlanKeys,
   type HabitPlan,
+  hasPlan,
   isMissingColumn,
   isPlanTooLong,
   isReadableHistory,
   mapPlan,
+  nextHistory,
+  PLAN_KEYS,
   planColumns,
   planNotReady,
   planTooLong,
@@ -48,7 +52,8 @@ export async function updateHabitTracker(
   supabase: TypedSupabaseClient,
   wsId: string,
   trackerId: string,
-  input: Partial<HabitTrackerInput> & Expected
+  input: Partial<HabitTrackerInput> & Expected,
+  today = new Date().toISOString().slice(0, 10)
 ) {
   const { data: existing, error: existingError } = await supabase
     .from('workspace_habit_trackers')
@@ -75,7 +80,8 @@ export async function updateHabitTracker(
   }
 
   let plan = planColumns(parsed);
-  if (Object.keys(mapPlan(row)).length === 0) {
+  const keepsPlans = Object.keys(mapPlan(row)).length > 0;
+  if (!keepsPlans) {
     if (Object.keys(chosenPlan(plan)).length > 0) throw planNotReady();
     plan = {};
   }
@@ -122,7 +128,35 @@ export async function updateHabitTracker(
   for (const [key, value] of Object.entries(fields)) {
     if (parsed[key as keyof typeof parsed] !== undefined) changes[key] = value;
   }
+  const planned = keepsPlans ? changedPlanKeys(current, changes) : [];
+  if (planned.length > 0) {
+    const writesPlan = Object.keys(chosenPlan(plan)).length > 0;
+    if (!expected && (hasPlan(current) || writesPlan)) {
+      // An app that cannot say what it last read may undo a newer plan. It shows
+      // this text to the person, who cannot do anything about it by reloading.
+      throw new HabitTrackerError(
+        'Update the app to change the goal of this habit',
+        409
+      );
+    }
+    // The history holds goals and days, not the period or the comparison.
+    const closes = planned.some(
+      (key) => key !== 'target_period' && key !== 'target_operator'
+    );
+    if (expected && closes) {
+      const plan_history = nextHistory(current, plan.plan_history, today);
+      plan = { ...plan, plan_history };
+      changes.plan_history = plan_history;
+    }
+    if (plan.plan_history && !isReadableHistory(plan.plan_history)) {
+      throw planTooLong();
+    }
+  } else if (keepsPlans && !expected) {
+    // A goal that only repeats what was read must not undo a newer one.
+    for (const key of PLAN_KEYS) delete changes[key];
+  }
   if (Object.keys(changes).length === 0) return current;
+  const guard = expected ?? (planned.length > 0 ? current.updated_at : null);
 
   let query = supabase
     .from('workspace_habit_trackers')
@@ -130,11 +164,11 @@ export async function updateHabitTracker(
     .eq('ws_id', wsId)
     .eq('id', trackerId)
     .is('archived_at', null);
-  if (expected) query = query.eq('updated_at', expected);
+  if (guard) query = query.eq('updated_at', guard);
   const { data, error } = await query.select('*').single();
 
   if (isNoRow(error)) {
-    if (expected) throw changedElsewhere('habit');
+    if (guard) throw changedElsewhere('habit');
     throw new HabitTrackerError('Habit tracker not found', 404);
   }
   if (isPlanTooLong(error, plan)) throw planTooLong();

@@ -365,11 +365,23 @@ function countPerfectWeeks(metrics: EffectiveMetric[], tracker: HabitTracker) {
   }
 
   let perfectWeeks = 0;
+  const rules = dayRules(tracker);
 
   for (const metricsForWeek of byWeek.values()) {
-    if (metricsForWeek.length < 7) {
+    const last = metricsForWeek.at(-1)?.period_start;
+    if (!last || parseDateKey(last).getUTCDay() !== 0) continue;
+
+    // The plan at the end of a week decides how many days it needed. A habit
+    // that began within the week can still reach them.
+    const { weekly } = rules(last);
+    if (weekly > 0) {
+      const reached = metricsForWeek.filter(
+        (metric) => metric.success || metric.used_freeze || metric.used_repair
+      ).length;
+      if (reached >= weekly) perfectWeeks += 1;
       continue;
     }
+    if (metricsForWeek.length < 7) continue;
 
     if (
       metricsForWeek.every(

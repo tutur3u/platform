@@ -61,7 +61,13 @@ export async function PATCH(
     );
     const body = habitTrackerUpdateSchema.parse(await request.json());
     assertMayBePrivate(body, access);
-    const tracker = await updateHabitTracker(sbAdmin, wsId, trackerId, body);
+    const tracker = await updateHabitTracker(
+      sbAdmin,
+      wsId,
+      trackerId,
+      body,
+      readQuery(request).options.today
+    );
 
     return NextResponse.json({ tracker });
   } catch (error) {

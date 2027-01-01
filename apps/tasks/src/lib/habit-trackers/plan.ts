@@ -61,6 +61,9 @@ const parts = (history: HabitTrackerPlanHistory | undefined): Parts =>
     ? { was: history.was, pauses: history.pauses }
     : { was: [], pauses: [] };
 
+const restBits = (days: number[] | undefined) =>
+  (days ?? []).reduce((bits, day) => bits | (1 << day), 0);
+
 /**
  * The goal of a day, and whether it was a day off, by the plan that applied on
  * it. The desktop app has the same rules in `habit-plan.ts`: a change never
@@ -68,10 +71,7 @@ const parts = (history: HabitTrackerPlanHistory | undefined): Parts =>
  */
 export function dayRules(tracker: HabitTracker) {
   const { was, pauses } = parts(tracker.plan_history);
-  const now = (tracker.rest_days ?? []).reduce(
-    (bits, day) => bits | (1 << day),
-    0
-  );
+  const now = restBits(tracker.rest_days);
   return (day: string) => {
     const number = dayNumber(day);
     const earlier = was.find(([until]) => number <= until);
@@ -79,11 +79,132 @@ export function dayRules(tracker: HabitTracker) {
     const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
     return {
       goal: earlier ? earlier[1] : tracker.target_value,
+      /** Days to reach in the week, or 0 without such a target. */
+      weekly: earlier ? earlier[3] : (tracker.weekly_days ?? 0),
       off:
         (rest & (1 << weekday)) !== 0 ||
         pauses.some(([from, to]) => from <= number && (!to || number < to)),
     };
   };
+}
+
+/** Everything that decides how a day counts. */
+export const PLAN_KEYS = [
+  'target_value',
+  'target_period',
+  'target_operator',
+  'rest_days',
+  'weekly_days',
+  'plan_history',
+] as const;
+
+const isSame = (a: unknown, b: unknown) =>
+  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** What an edit changes about the plan. Repeating a stored value is no change. */
+export const changedPlanKeys = (
+  current: HabitTracker,
+  changes: Record<string, unknown>
+) =>
+  PLAN_KEYS.filter(
+    (key) => key in changes && !isSame(changes[key], current[key])
+  );
+
+/** Whether a habit has anything that an edit from an old copy could undo. */
+export const hasPlan = ({ rest_days, weekly_days, plan_history }: HabitPlan) =>
+  Object.keys(chosenPlan({ rest_days, weekly_days, plan_history })).length > 0;
+
+/**
+ * The history after a plan changes today, for an app that does not write it. The
+ * plan up to yesterday keeps its days. A second change on one day adds nothing.
+ */
+function closePlan(
+  tracker: HabitTracker,
+  today: string
+): HabitTrackerPlanHistory {
+  const { was, pauses } = parts(tracker.plan_history);
+  const until = dayNumber(today) - 1;
+  const last = was.at(-1)?.[0] ?? dayNumber(tracker.start_date) - 1;
+  if (last >= until) return tracker.plan_history ?? {};
+  return {
+    v: 1,
+    was: [
+      ...was,
+      [
+        until,
+        tracker.target_value,
+        restBits(tracker.rest_days),
+        tracker.weekly_days ?? 0,
+      ],
+    ],
+    pauses,
+  };
+}
+
+/**
+ * Whether a history an app sends keeps every stored plan and pause. It may add
+ * later ones up to yesterday and end an open pause, whatever its date says.
+ */
+const addsOnly = (
+  stored: HabitTrackerPlanHistory | undefined,
+  sent: HabitTrackerPlanHistory,
+  today: string
+) => {
+  const [old, next] = [parts(stored), parts(sent)];
+  const now = dayNumber(today);
+  return (
+    old.was.every((plan, at) => isSame(plan, next.was[at])) &&
+    old.pauses.every(
+      ([from, to], at) =>
+        next.pauses[at]?.[0] === from && (!to || next.pauses[at]?.[1] === to)
+    ) &&
+    next.was
+      .slice(old.was.length)
+      .every(
+        ([until], at) =>
+          until < now && until > (next.was[old.was.length + at - 1]?.[0] ?? -1)
+      ) &&
+    next.pauses.every(([from, to], at) => {
+      if (isSame(next.pauses[at], old.pauses[at])) return true;
+      const before = next.pauses[at - 1];
+      return (
+        (!before || (before[1] !== 0 && before[1] <= from)) &&
+        from <= now &&
+        (to === 0 || (from < to && to <= now))
+      );
+    })
+  );
+};
+
+/** A new habit has nothing stored, so its whole history is added. */
+export function assertAddsOnly(
+  stored: HabitTrackerPlanHistory | undefined,
+  sent: HabitTrackerPlanHistory,
+  today: string
+) {
+  if (!addsOnly(stored, sent, today)) {
+    throw new HabitTrackerError(
+      'The earlier plans of this habit do not fit together',
+      422
+    );
+  }
+}
+
+/**
+ * The history an edit stores. An app that kept its own changes sends them as
+ * further plans. Without any, the plan up to yesterday is closed here.
+ */
+export function nextHistory(
+  tracker: HabitTracker,
+  sent: HabitTrackerPlanHistory | undefined,
+  today: string
+): HabitTrackerPlanHistory {
+  const stored = tracker.plan_history;
+  if (sent) assertAddsOnly(stored, sent, today);
+  const history = sent ?? stored;
+  return parts(history).was.length > parts(stored).was.length
+    ? (history ?? {})
+    : closePlan({ ...tracker, plan_history: history }, today);
 }
 
 /** The history after a habit comes back today, with the time it was away. */

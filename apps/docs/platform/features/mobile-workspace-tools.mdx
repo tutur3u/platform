@@ -695,6 +695,21 @@ many entries are not sent yet.
   first. **Restore** brings one back with its entries, for everyone in a shared
   workspace. Bringing back needs a connection. An entry that was stopped because
   its habit was archived is sent again only when the person asks.
+- **Changing a plan:** an app sends the `updated_at` it last read as
+  `expected_updated_at`, and the person's own day as `today`. Without the first,
+  the server refuses to change the goal, days off or weekly target of a habit
+  that has a plan, and saves nothing of that request. An edit of other fields,
+  such as the name, is saved. An app may send further plans and pauses up to
+  yesterday, in order, but never drop or change a stored one; that answers 422.
+  The same order holds for the history of a new habit. When it sends none, the
+  server keeps the goal up to yesterday. The history does not hold the period or
+  the comparison: changing one of them counts all days by the new rule and
+  leaves the stored goals as they are. A history holds at most 200 earlier plans
+  and 200 pauses; a change or a restore that would add one more answers 413, a
+  longer history in a request answers 400, and both change nothing. A weekly
+  target counts a week as complete by the plan at its end. Regression coverage:
+  `edits-plan.test.ts`, `edits.test.ts` and `streaks.test.ts` in
+  `apps/tasks/src/lib/habit-trackers`.
 - **Not kept:** changes to an entry that exists, and changes to a habit, need a
   connection. Without one, the list appears only after it was read once since
   the app started.
