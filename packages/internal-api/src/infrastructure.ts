@@ -6,6 +6,7 @@ export * from './infrastructure/ai-provider-credentials';
 export * from './infrastructure/apps';
 export * from './infrastructure/auth-recovery';
 export * from './infrastructure/blocked-ips';
+export * from './infrastructure/canary-access';
 export * from './infrastructure/costs';
 export * from './infrastructure/cron';
 export * from './infrastructure/deployment-feed';

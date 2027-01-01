@@ -103,13 +103,15 @@ async function readBoundedJson(
 /**
  * Calls one bounded private maintenance RPC (`p_limit` rows) once per slot.
  * The response must be a small JSON object whose `counters` are integers in
- * [0, MAINTENANCE_BATCH_SIZE]; anything else is an unknown outcome. There is
+ * [0, MAINTENANCE_BATCH_SIZE] and whose `backlog` counts are integers of any
+ * size from 0; anything else is an unknown outcome. There is
  * no in-slot retry: an ambiguous delete is never replayed immediately.
  */
 export async function callMaintenanceRpc(
   context: ProcessorContext,
   rpc: string,
-  counters: readonly string[]
+  counters: readonly string[],
+  backlog: readonly string[] = []
 ): Promise<ProcessorResult> {
   if (!(await withinDeadline(context, context.fence)))
     return { detail: {}, outcome: 'stopped' };
@@ -124,13 +126,13 @@ export async function callMaintenanceRpc(
   )
     return { detail: {}, outcome: 'unknown' };
   const detail: Record<string, number> = {};
-  for (const key of counters) {
+  for (const key of [...counters, ...backlog]) {
     const value = (result.value as Record<string, unknown>)[key];
     if (
       typeof value !== 'number' ||
-      !Number.isInteger(value) ||
+      !Number.isSafeInteger(value) ||
       value < 0 ||
-      value > MAINTENANCE_BATCH_SIZE
+      (value > MAINTENANCE_BATCH_SIZE && !backlog.includes(key))
     )
       return { detail: {}, outcome: 'unknown' };
     detail[key] = value;

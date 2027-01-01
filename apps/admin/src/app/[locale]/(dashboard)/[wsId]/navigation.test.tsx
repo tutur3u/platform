@@ -48,6 +48,31 @@ describe('Infrastructure navigation', () => {
     }
   );
 
+  it.each([
+    [false, 'true', false],
+    [true, undefined, false],
+    [true, 'true', true],
+  ] as const)(
+    'shows Canary access to access managers once it is on (%s, %s)',
+    async (canManageAccess, value, visible) => {
+      vi.stubEnv('DESKTOP_CANARY_ACCESS_ENABLED', value);
+      try {
+        const { getNavigationLinks } = await import('./navigation');
+        const links = flattenLinks(
+          await getNavigationLinks({
+            canManageAccess,
+            personalOrWsId: 'internal',
+          })
+        );
+        expect(
+          links.some((link) => link.href === '/internal/canary-access')
+        ).toBe(visible);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }
+  );
+
   it.each([false, true])(
     'limits EASY navigation to role managers (%s)',
     async (canManageEasy) => {

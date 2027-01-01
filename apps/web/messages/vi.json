@@ -4188,6 +4188,21 @@
     "sync-dashboard": "Bảng điều khiển đồng bộ",
     "sync-history": "Đồng bộ hóa lịch sử"
   },
+  "canary-invitation": {
+    "accept": "Chấp nhận lời mời",
+    "accepted": "Bạn có thể dùng Canary trên máy Mac. Hãy đăng nhập vào ứng dụng Tuturuuu bằng tài khoản này.",
+    "account": "Đang đăng nhập với {email}",
+    "decline": "Từ chối",
+    "description": "Bạn được mời dùng thử Canary, phiên bản thử nghiệm của ứng dụng Tuturuuu cho máy Mac. Canary nhận các thay đổi trước tiên nên một số phần có thể chưa hoạt động.",
+    "ends": "Quyền truy cập kết thúc vào",
+    "failed": "Đã xảy ra lỗi. Vui lòng thử lại sau.",
+    "left": "Quyền truy cập của bạn đã kết thúc và lời mời đã được xóa.",
+    "privacy": "Chúng tôi chỉ lưu địa chỉ của bạn và các ngày cho lời mời này. Bạn có thể từ chối hoặc dừng tại đây bất cứ lúc nào.",
+    "saving": "Đang lưu…",
+    "stop": "Ngừng dùng Canary",
+    "title": "Tuturuuu Canary",
+    "unavailable": "Tài khoản này không có lời mời nào đang mở. Nếu lời mời được gửi đến địa chỉ khác, hãy đăng nhập bằng tài khoản đó."
+  },
   "capabilities": {
     "illustration": "Minh họa sản phẩm tương tác · nội dung mẫu",
     "meet": {

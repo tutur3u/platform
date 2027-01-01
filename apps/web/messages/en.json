@@ -4188,6 +4188,21 @@
     "sync-dashboard": "Sync Dashboard",
     "sync-history": "Sync History"
   },
+  "canary-invitation": {
+    "accept": "Accept invitation",
+    "accepted": "You can use Canary on your Mac. Sign in to the Tuturuuu app with this account.",
+    "account": "Signed in as {email}",
+    "decline": "Decline",
+    "description": "You are invited to try Canary, our test version of the Tuturuuu app for Mac. Canary gets changes first, so parts of it may not work yet.",
+    "ends": "Access ends on",
+    "failed": "Something went wrong. Please try again later.",
+    "left": "Your access has ended and your invitation is deleted.",
+    "privacy": "We keep your address and the dates only for this invitation. You can decline or stop here at any time.",
+    "saving": "Saving…",
+    "stop": "Stop using Canary",
+    "title": "Tuturuuu Canary",
+    "unavailable": "There is no open invitation for this account. If yours went to another address, sign in with that account."
+  },
   "capabilities": {
     "illustration": "Interactive product illustration · sample content",
     "meet": {

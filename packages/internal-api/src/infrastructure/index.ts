@@ -5,6 +5,7 @@ export * from './ai-provider-credentials';
 export * from './apps';
 export * from './auth-recovery';
 export * from './blocked-ips';
+export * from './canary-access';
 export * from './costs';
 export * from './cron';
 export * from './deployment-feed';

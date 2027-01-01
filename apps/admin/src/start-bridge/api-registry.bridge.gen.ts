@@ -63,6 +63,7 @@ export const endpoints: readonly BridgeEndpoint[] = sortEndpoints([
   { pattern: "/api/v1/infrastructure/auth-recovery", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/auth-recovery/route'), ["GET","POST"]) },
   { pattern: "/api/v1/infrastructure/balancer/runs", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/balancer/runs/route'), ["GET","POST"]) },
   { pattern: "/api/v1/infrastructure/blocked-ips", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/blocked-ips/route'), ["GET","POST","DELETE"]) },
+  { pattern: "/api/v1/infrastructure/canary-access", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/canary-access/route'), ["GET","POST"]) },
   { pattern: "/api/v1/infrastructure/changelog/[id]/publish", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/changelog/[id]/publish/route'), ["POST"]) },
   { pattern: "/api/v1/infrastructure/changelog/[id]", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/changelog/[id]/route'), ["GET","PUT","DELETE"]) },
   { pattern: "/api/v1/infrastructure/changelog", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/changelog/route'), ["GET","POST"]) },
