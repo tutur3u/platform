@@ -38,7 +38,7 @@ export function connectHabitTestDatabase(socket: string | undefined) {
         to: 1184,
         from: [1184],
         serialize: String,
-        parse: (value) =>
+        parse: (value: string) =>
           value.replace(' ', 'T').replace(/([+-]\d{2})$/, '$1:00'),
       },
     },

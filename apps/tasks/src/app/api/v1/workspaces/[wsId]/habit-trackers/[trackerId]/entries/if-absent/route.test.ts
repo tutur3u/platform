@@ -89,7 +89,12 @@ const dayConflict = {
 const mutationContext = (entryId: string) => ({
   params: Promise.resolve({ wsId, trackerId, entryId }),
 });
-const remove = (entryId: string, revision: number, timestamp?: string) => {
+type MutateEntry = (
+  entryId: string,
+  revision: number,
+  timestamp?: string
+) => Promise<Response>;
+const remove: MutateEntry = (entryId, revision, timestamp) => {
   const query = new URLSearchParams({ expected_revision: String(revision) });
   if (timestamp) query.set('expected_updated_at', timestamp);
   return DELETE(
@@ -97,7 +102,7 @@ const remove = (entryId: string, revision: number, timestamp?: string) => {
     mutationContext(entryId)
   );
 };
-const edit = (entryId: string, revision: number, timestamp?: string) =>
+const edit: MutateEntry = (entryId, revision, timestamp) =>
   PATCH(
     new Request(`${path}/${entryId}`, {
       method: 'PATCH',
@@ -206,7 +211,7 @@ describe.runIf(Boolean(socket))(
       rival: () => Promise<U>,
       outcome: 'commit' | 'rollback' = 'commit'
     ) {
-      const [{ pid }] = await second`select pg_backend_pid() as pid`;
+      const [waiter] = await second`select pg_backend_pid() as pid`;
       await first`begin`;
       firstInTransaction = true;
       mocks.admin.mockResolvedValueOnce(firstClient);
@@ -217,9 +222,9 @@ describe.runIf(Boolean(socket))(
         pending = rival();
         await expect
           .poll(async () => {
-            const [{ blocked }] =
-              await first`select pg_backend_pid() = any(pg_blocking_pids(${pid})) as blocked`;
-            return blocked;
+            const [lock] =
+              await first`select pg_backend_pid() = any(pg_blocking_pids(${waiter?.pid})) as blocked`;
+            return lock?.blocked;
           })
           .toBe(true);
       } finally {
@@ -634,7 +639,7 @@ describe.runIf(Boolean(socket))(
       }
       const [status] = await first`select exists(select from pg_attribute
       where attrelid = 'public.workspace_habit_tracker_entries'::regclass and attname = 'revision' and not attisdropped) as has_revision`;
-      expect(status.has_revision).toBe(false);
+      expect(status?.has_revision).toBe(false);
       await first.unsafe(migration());
       newSchema = true;
       expect((await write(ifAbsent)).status).toBe(201);
