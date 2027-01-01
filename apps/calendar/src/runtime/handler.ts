@@ -15,6 +15,7 @@ import {
 import { createBridgeStartHandler } from '@tuturuuu/start-bridge/start/server-entry';
 import { resolveTuturuuuWebAppUrl } from '@tuturuuu/utils/next-config';
 import { workerBuildInfo } from '@tuturuuu/utils/worker-build-info';
+import { openCalendarOAuthReturn } from '../lib/calendar/calendar-oauth-return';
 import { isCalendarApexMountUrl } from '../lib/calendar-mount-hosts';
 import { proxy } from '../proxy';
 import { beforeLocalApiOwner, forwardToOwner } from './api-owner-routing';
@@ -76,15 +77,28 @@ export async function handleCalendarRequest(
   configureCalendarAbuseGuard(env);
   const nonce = createNonce();
   try {
+    const url = new URL(request.url);
+    const base = calendarBase(url);
+    const appPath = base?.strip(url.pathname);
+    const connecting =
+      base && appPath ? openCalendarOAuthReturn(request, appPath, base) : null;
+    const answer = await dispatchCalendarRequest(
+      connecting?.request ?? request,
+      env,
+      ctx,
+      nonce,
+      telemetry
+    );
     const response = await applyCalendarResponsePolicy(
       request,
-      await dispatchCalendarRequest(request, env, ctx, nonce, telemetry),
+      connecting?.settle(answer) ?? answer,
       nonce
     );
-    const base = calendarBase(new URL(request.url));
-    return base && !base.isRoot
-      ? scopeMountedResponseCookies(response, base.basePath, mountedCookies)
-      : response;
+    const scoped =
+      base && !base.isRoot
+        ? scopeMountedResponseCookies(response, base.basePath, mountedCookies)
+        : response;
+    return connecting?.withCookies(scoped) ?? scoped;
   } catch (error) {
     reportCalendarSsrError(error, 'handler');
     throw error;

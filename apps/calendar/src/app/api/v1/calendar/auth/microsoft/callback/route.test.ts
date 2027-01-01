@@ -188,6 +188,19 @@ describe('Microsoft Calendar OAuth callback route', () => {
 
     expect(locationOf(response).origin).toBe(CALENDAR_ORIGIN);
     expect(locationOf(response).pathname).toBe('/workspace-1');
+    expect(locationOf(response).search).toBe(
+      '?provider=microsoft&connect_error=cancelled'
+    );
+  });
+
+  it('accepts the long code of a work or school account', async () => {
+    const code = 'c'.repeat(1500);
+    const response = await GET(callback(`code=${code}&state=${signedState()}`));
+
+    expect(locationOf(response).searchParams.get('connected')).toBe('true');
+    expect(acquireTokenByCodeMock).toHaveBeenCalledWith(
+      expect.objectContaining({ code })
+    );
   });
 
   it.each([

@@ -7,6 +7,7 @@ import {
   buildCalendarPostAuthRedirectUrl,
   checkCalendarOAuthRuntime,
 } from '@/lib/calendar/calendar-oauth-runtime';
+import { CONNECT_FAILURE_HEADER } from '@/lib/calendar/calendar-oauth-return';
 import {
   deriveCalendarOAuthPkce,
   verifyCalendarOAuthState,
@@ -127,6 +128,9 @@ export async function GET(request: Request) {
         'Content-Language': locale,
         'Content-Type': 'text/plain; charset=utf-8',
         'Referrer-Policy': 'no-referrer',
+        ...(exchange.providerCode === 'calendar_scope_missing'
+          ? { [CONNECT_FAILURE_HEADER]: 'scope' }
+          : {}),
       },
     });
   }
@@ -228,7 +232,13 @@ export async function GET(request: Request) {
           code: 'calendar_oauth_account_mismatch',
           error: t('oauth_account_mismatch'),
         },
-        { status: 409, headers: { 'Cache-Control': 'no-store' } }
+        {
+          status: 409,
+          headers: {
+            'Cache-Control': 'no-store',
+            [CONNECT_FAILURE_HEADER]: 'provider_account',
+          },
+        }
       );
     }
 

@@ -6,13 +6,11 @@ import {
 } from '@tuturuuu/microsoft';
 import { fetchMicrosoftCalendars } from '@tuturuuu/microsoft/calendar';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import {
-  MAX_LONG_TEXT_LENGTH,
-  MAX_NAME_LENGTH,
-} from '@tuturuuu/utils/constants';
+import { MAX_LONG_TEXT_LENGTH } from '@tuturuuu/utils/constants';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { CALENDAR_CONNECT_ERROR_PARAM } from '@/lib/calendar/calendar-connect-failure';
 import { authorizeCalendarOAuthCallback } from '@/lib/calendar/calendar-oauth-callback-guard';
 import {
   buildCalendarPostAuthRedirectUrl,
@@ -33,7 +31,8 @@ import {
 import { saveNewCalendars } from '@/lib/calendar/save-new-calendars';
 
 const microsoftCallbackQuerySchema = z.object({
-  code: z.string().max(MAX_NAME_LENGTH).optional().nullable(),
+  // Work and school accounts get a code far longer than a name.
+  code: z.string().max(MAX_LONG_TEXT_LENGTH).optional().nullable(),
   state: z.string().max(MAX_LONG_TEXT_LENGTH).optional().nullable(),
   error: z.string().max(MAX_LONG_TEXT_LENGTH).optional().nullable(),
   error_description: z.string().max(MAX_LONG_TEXT_LENGTH).optional().nullable(),
@@ -77,8 +76,11 @@ export async function GET(request: Request): Promise<NextResponse> {
       runtime.publicOrigin,
       redirectWsId,
       {
-        error: 'microsoft_auth_failed',
-        message: error_description || error || 'Unknown error',
+        provider: 'microsoft',
+        [CALENDAR_CONNECT_ERROR_PARAM]:
+          error === 'access_denied' || error === 'consent_declined'
+            ? 'cancelled'
+            : 'unavailable',
       }
     );
 
@@ -120,8 +122,8 @@ export async function GET(request: Request): Promise<NextResponse> {
       runtime.publicOrigin,
       redirectWsId,
       {
-        error: 'microsoft_auth_failed',
-        message: 'PKCE verification failed. Please try again.',
+        provider: 'microsoft',
+        [CALENDAR_CONNECT_ERROR_PARAM]: 'expired',
       }
     );
     return NextResponse.redirect(redirectUrl, 302);

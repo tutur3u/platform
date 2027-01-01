@@ -840,3 +840,27 @@ Regression coverage is in
 existing event-save, draft-recovery and draft-save suites. Source checks alone
 do not establish sent-invitation or provider acceptance; exact-source validation
 and signed-in runtime proof are required before marking this slice delivered.
+
+## Connecting Google or Microsoft in the browser
+
+A person looks at both ends of this journey, so a refusal never ends in a raw
+JSON answer. This covers every workspace on the web. Requests made by scripts
+keep their JSON refusals.
+
+- **The session may end while the person is at Google.** Under
+  `tuturuuu.com/calendar` the app reads Web's access token and cannot renew it.
+  The return waits for up to five minutes in an `HttpOnly` cookie that only the
+  callback receives. Web's sign-in page renews the session, and the callback
+  then runs once. The provider's code never appears in a sign-in URL.
+- **Every check still applies:** signed ten-minute state, the same person, a
+  current workspace member, PKCE and single use. Only a return with a valid
+  state is kept.
+- **Any other refusal opens Calendar** with `connect_error` and `provider` in
+  the address. Calendar explains the reason and offers to start again with a
+  new request.
+- **Microsoft returns to `calendar.tuturuuu.com`,** its registered address,
+  where the session can be renewed in place.
+
+Regression coverage: `apps/calendar/src/runtime/calendar-oauth-journey.test.ts`
+runs the whole return against a mock Google, and
+`apps/calendar/src/runtime/calendar-oauth-return.test.ts` covers the refusals.
