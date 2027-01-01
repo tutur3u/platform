@@ -170,8 +170,14 @@ export const habitTrackerEntryInputSchema = z.object({
 
 export const habitTrackerEntryUpdateSchema = habitTrackerEntryInputSchema
   .omit({ idempotency_key: true })
-  .extend({ expected_updated_at: expectedUpdatedAt })
+  .extend({
+    expected_updated_at: expectedUpdatedAt,
+    expected_revision: z.number().int().positive(),
+  })
   .partial();
+
+export const habitTrackerEntryIfAbsentSchema =
+  habitTrackerEntryInputSchema.required({ idempotency_key: true });
 
 export const habitTrackerEntrySettleSchema = z.strictObject({
   idempotency_key: habitTrackerOperationKeySchema,
@@ -204,6 +210,15 @@ export const habitTrackerListQuerySchema = z.object({
 export const habitTrackerExpectedQuerySchema = z.object({
   expected_updated_at: expectedUpdatedAt.optional(),
 });
+
+export const habitTrackerEntryExpectedQuerySchema =
+  habitTrackerExpectedQuerySchema.extend({
+    expected_revision: z
+      .string()
+      .regex(/^[1-9]\d*$/)
+      .pipe(z.coerce.number().int().positive())
+      .optional(),
+  });
 
 /** With `limit`, the member's own entries come in pages, oldest day first. */
 export const habitTrackerEntryPageSchema = z.object({

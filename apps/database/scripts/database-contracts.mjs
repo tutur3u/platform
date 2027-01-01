@@ -47,6 +47,20 @@ export const contracts = {
         readSource: (file) => readFileSync(path.resolve(repositoryRoot, file)),
       }),
   },
+  'habit-entry': {
+    name: 'Habit entry database contract',
+    fixtures: () => ['tests/habit-entry-if-absent.sql'],
+    roundTrips: [
+      {
+        rollback:
+          'apps/database/rollbacks/20261229100045_habit_entry_if_absent.rollback.sql',
+        migration:
+          'apps/database/supabase/migrations/20261229100045_habit_entry_if_absent.sql',
+        check: 'apps/database/verification/habit-entry-if-absent-rollback.sql',
+        test: 'apps/database/supabase/tests/habit-entry-if-absent.sql',
+      },
+    ],
+  },
   'creator-identity': {
     name: 'Creator identity database contract',
     fixtures: () => [

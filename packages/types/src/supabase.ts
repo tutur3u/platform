@@ -60598,6 +60598,7 @@ export type Database = {
           note: string | null;
           occurred_at: string;
           primary_value: number | null;
+          revision: number;
           tags: string[];
           tracker_id: string;
           updated_at: string;
@@ -60615,6 +60616,7 @@ export type Database = {
           note?: string | null;
           occurred_at?: string;
           primary_value?: number | null;
+          revision?: number;
           tags?: string[];
           tracker_id: string;
           updated_at?: string;
@@ -60631,6 +60633,7 @@ export type Database = {
           note?: string | null;
           occurred_at?: string;
           primary_value?: number | null;
+          revision?: number;
           tags?: string[];
           tracker_id?: string;
           updated_at?: string;
@@ -60708,6 +60711,7 @@ export type Database = {
         Row: {
           created_at: string;
           entry_id: string | null;
+          entry_revision: number | null;
           idempotency_key: string;
           request_hash: string;
           tracker_id: string;
@@ -60718,6 +60722,7 @@ export type Database = {
         Insert: {
           created_at?: string;
           entry_id?: string | null;
+          entry_revision?: number | null;
           idempotency_key: string;
           request_hash: string;
           tracker_id: string;
@@ -60727,6 +60732,7 @@ export type Database = {
         Update: {
           created_at?: string;
           entry_id?: string | null;
+          entry_revision?: number | null;
           idempotency_key?: string;
           request_hash?: string;
           tracker_id?: string;
@@ -68851,6 +68857,20 @@ export type Database = {
         };
         Returns: number;
       };
+      habit_tracker_entry_operation_state: {
+        Args: {
+          p_idempotency_key: string;
+          p_tracker_id: string;
+          p_user_id: string;
+          p_ws_id: string;
+        };
+        Returns: {
+          entry: Json;
+          is_own_version: boolean;
+          request_hash: string;
+          revision: number;
+        }[];
+      };
       hard_delete_soft_deleted_items: {
         Args: Record<PropertyKey, never>;
         Returns: undefined;
@@ -69549,6 +69569,26 @@ export type Database = {
       record_external_app_google_login: {
         Args: { p_session_id: string; p_user_id: string };
         Returns: undefined;
+      };
+      record_habit_tracker_entry_if_absent: {
+        Args: {
+          p_entry_date: string;
+          p_entry_kind: string;
+          p_idempotency_key: string;
+          p_note: string;
+          p_occurred_at: string;
+          p_primary_value: number;
+          p_request_hash: string;
+          p_tags: string[];
+          p_tracker_id: string;
+          p_user_id: string;
+          p_values: Json;
+          p_ws_id: string;
+        };
+        Returns: {
+          entry_id: string;
+          replayed: boolean;
+        }[];
       };
       record_habit_tracker_entry_with_receipt: {
         Args: {

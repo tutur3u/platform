@@ -506,22 +506,24 @@
       "05ebe1eecd8ca783d6d2deb00c39e9887ebcbb42b94cc1a05db5d8c27df271a6  apps/database/supabase/migrations/20261025125800_add_habit_tracker_entry_receipts.sql",
       "ee41c464254e34463a355cb41d069600bfa0e5dbfa71c42c0a6dbddd4ad5d9a5  apps/database/supabase/migrations/20261229100041_habit_reads_through_server.sql",
       "d568aa201f7e3bdcb4653cbff0608ffb496e74e08311ab7327f49fdf45011099  apps/tasks/src/lib/habit-trackers/access.ts",
-      "13e586c5f191992dfec7fb87af17389417ec19265db26e6efa80e1b56f34ed65  apps/tasks/src/lib/habit-trackers/edits.ts",
       "ac5daf2b841c649957d694f6b138300548eaf75f8315b40c264cf177243efd49  apps/tasks/src/lib/habit-trackers/plan.ts",
-      "58c8a6ce0d152a0e1fb4318d0a18bd692912eca27de1df19be77d8b66018ff08  apps/tasks/src/lib/habit-trackers/route-utils.ts",
-      "8bf9ab9ae4b7e0993d5b671cb02755d42b7638125321a986d8a023e9873edfbf  apps/tasks/src/lib/habit-trackers/schemas.ts",
       "ac61322341be921c15a26e0815c6c84e552216a5dc7175f810b16076419957ae  apps/tasks/src/lib/habit-trackers/service.ts",
-      "1cd6a0d82f083c7ffe7a5f5fd4b82082041c5dc3d3c78909e0eff46754b2df24  apps/tasks/src/lib/habit-trackers/writes.ts",
       "7d72d3b1e81e1083d2dbc49a999d753c60c077d63153a3c31547996fcba774b5  packages/supabase/src/next/protected-tables.ts"
     ]
   },
   {
-    "scope": "Habit entry settlement and receipt scope.",
+    "scope": "Conditional habit entry creation, receipt scope and revision checks.",
     "reviewer": "independent reviewer (habit settle)",
     "reviewed": "2027-01-01",
     "review_by": "2027-01-29",
     "files": [
-      "9ac5592fcf54ba902e139e747d7d80625212e107cee86ed4e0aa32c57efba642  apps/tasks/src/lib/habit-trackers/entry-receipts.ts"
+      "5db1eea3cd6693bb6707b94aa59922b0fd83b07429e93164b0eb22af07610ca8  apps/database/supabase/migrations/20261229100045_habit_entry_if_absent.sql",
+      "c45c73cb875e34a064f398a7762599423368a45d8af24cb47aa95d6eaaae660f  apps/tasks/src/lib/habit-trackers/edits.ts",
+      "7d5f942fd260f04c4d8ea64d5cbdc211e816543e4daeb4bd7a40d4ad355a8697  apps/tasks/src/lib/habit-trackers/entry-receipts.ts",
+      "2f112fe9d19ef735f7c85c93466ea815f706bbd242700f9f65cbd18a6df3135e  apps/tasks/src/lib/habit-trackers/errors.ts",
+      "9dab2e6a4dc8fd818e282ec20826772aac37fc033cf193e8b786a82383ee8de2  apps/tasks/src/lib/habit-trackers/route-utils.ts",
+      "5114bf472eb9931289baaa79c30515ea909c28fbc454f5d5c739ff53e3dd6e72  apps/tasks/src/lib/habit-trackers/schemas.ts",
+      "c60c723f7e3533aa5135e12170d56a53b96d53c7de2db755d39d78e0afb82046  apps/tasks/src/lib/habit-trackers/writes.ts"
     ]
   },
   {

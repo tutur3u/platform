@@ -11,6 +11,7 @@ import { maySee, readHabitTrackerAccess } from './access';
 import { HabitTrackerError } from './errors';
 import {
   habitTrackerExpectedQuerySchema,
+  habitTrackerEntryExpectedQuerySchema,
   habitTrackerListQuerySchema,
 } from './schemas';
 import {
@@ -49,6 +50,11 @@ export const readExpected = (request: Request) =>
   habitTrackerExpectedQuerySchema.parse(
     Object.fromEntries(new URL(request.url).searchParams)
   ).expected_updated_at;
+
+export const readExpectedEntryVersion = (request: Request) =>
+  habitTrackerEntryExpectedQuerySchema.parse(
+    Object.fromEntries(new URL(request.url).searchParams)
+  );
 
 /** Who asks, and where. With a habit: only if this person may see it. */
 export async function createHabitTrackerRouteContext(
@@ -91,7 +97,7 @@ export async function createHabitTrackerRouteContext(
 export function habitTrackerErrorResponse(error: unknown) {
   if (error instanceof HabitTrackerError) {
     return NextResponse.json(
-      { error: error.message },
+      { error: error.message, ...(error.code ? { code: error.code } : {}) },
       { status: error.status }
     );
   }

@@ -74,6 +74,7 @@ test('every contract selects existing SQL fixtures', () => {
     'fee-lock',
     'calendar-generation',
     'task-board',
+    'habit-entry',
     'creator-identity',
   ]);
   for (const { name, fixtures } of Object.values(contracts)) {
@@ -94,7 +95,7 @@ test('each contract starts on a restored database', async () => {
     .filter((args) => args[0] === 'restore' || args.includes('-f'))
     .map((args) => (args[0] === 'restore' ? 'restore' : 'test'))
     .join(' ');
-  assert.match(order, /^restore( test)+( restore( test)+){3}$/u);
+  assert.match(order, /^restore( test)+( restore( test)+){4}$/u);
   const users = calls
     .filter((args) => args.includes('-f'))
     .map((args) => [args[args.indexOf('-U') + 1], args.at(-1)]);
@@ -193,6 +194,7 @@ test('one failed contract is reported and the others still run', async () => {
     'fee-lock-tables',
     'calendar-event-guests',
     'task-board-retained-cycles',
+    'habit-entry-if-absent.sql',
     'public-creator-identity',
   ]) {
     const { results } = await run({
@@ -200,7 +202,7 @@ test('one failed contract is reported and the others still run', async () => {
         file.includes(broken) ? PASS.replace('ok 2', 'not ok 2') : PASS,
     });
     const failed = Object.keys(results).filter((id) => !results[id].passed);
-    assert.equal(Object.keys(results).length, 4);
+    assert.equal(Object.keys(results).length, Object.keys(contracts).length);
     assert.equal(failed.length, 1, broken);
     assert.match(results[failed[0]].log, /not ok 2 - second/u);
   }
@@ -220,6 +222,7 @@ test('a crash of psql, Docker or the restore stays with its contract', async () 
     'fee-lock': false,
     'calendar-generation': true,
     'task-board': true,
+    'habit-entry': true,
     'creator-identity': true,
   });
   assert.match(
@@ -235,6 +238,7 @@ test('a crash of psql, Docker or the restore stays with its contract', async () 
     'fee-lock': true,
     'calendar-generation': false,
     'task-board': true,
+    'habit-entry': true,
     'creator-identity': true,
   });
 });

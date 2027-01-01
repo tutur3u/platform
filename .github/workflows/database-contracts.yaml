@@ -14,6 +14,10 @@ on:
       - 'apps/database/rollbacks/**'
       - 'apps/database/verification/**'
       - 'apps/database/supabase/tests/habit-*.sql'
+      - 'apps/tasks/scripts/test-habit-entry-postgres.sh'
+      - 'apps/tasks/scripts/check-habit-vitest-report*.mjs'
+      - 'apps/tasks/src/app/api/v1/workspaces/**/habit-trackers/**'
+      - 'apps/tasks/src/lib/habit-trackers/**'
       - 'apps/database/supabase/tests/task-notification-names.sql'
       - 'apps/database/supabase/tests/20261027151200_definer-execute-inventory.sql'
       - 'apps/database/supabase/fixtures/task-board-sprints/**'
@@ -83,6 +87,14 @@ jobs:
       - name: Check the contract runner and task board profiles
         id: checks
         run: node --test apps/database/scripts/database-contracts.test.mjs apps/database/scripts/task-board-contract-profile.test.mjs
+      - name: Check habit routes with two PostgreSQL connections
+        run: |
+          if ! command -v pg_config || [ ! -x "$(pg_config --bindir)/initdb" ]; then
+            sudo apt-get update
+            sudo apt-get install --yes postgresql libpq-dev
+          fi
+          export PATH="$(pg_config --bindir):$PATH"
+          bash apps/tasks/scripts/test-habit-entry-postgres.sh
       - name: Apply the complete schema once and run every contract on a clean copy
         id: contracts
         # A failed unit test above must not hide the result of a contract.
@@ -107,6 +119,11 @@ jobs:
         run: |
           cat "$RUNNER_TEMP/database-contracts/task-board.log"
           test "$(cat "$RUNNER_TEMP/database-contracts/task-board")" = passed
+      - name: Habit entry database contract
+        if: ${{ !cancelled() && steps.contracts.outcome != 'skipped' }}
+        run: |
+          cat "$RUNNER_TEMP/database-contracts/habit-entry.log"
+          test "$(cat "$RUNNER_TEMP/database-contracts/habit-entry")" = passed
       - name: Creator identity database contract
         if: ${{ !cancelled() && steps.contracts.outcome != 'skipped' }}
         run: |

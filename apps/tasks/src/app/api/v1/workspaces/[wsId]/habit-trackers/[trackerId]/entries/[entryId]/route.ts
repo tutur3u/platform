@@ -8,7 +8,7 @@ import {
   assertValidTrackerId,
   createHabitTrackerRouteContext,
   habitTrackerErrorResponse,
-  readExpected,
+  readExpectedEntryVersion,
 } from '@/lib/habit-trackers/route-utils';
 import { habitTrackerEntryUpdateSchema } from '@/lib/habit-trackers/schemas';
 
@@ -32,7 +32,7 @@ export async function PATCH(
       trackerId
     );
     const body = habitTrackerEntryUpdateSchema.parse(
-      await request.json()
+      await request.json().catch(() => null)
     ) as Parameters<typeof updateHabitTrackerEntry>[5];
     const entry = await updateHabitTrackerEntry(
       sbAdmin,
@@ -62,13 +62,16 @@ export async function DELETE(
       rawWsId,
       trackerId
     );
+    const { expected_updated_at, expected_revision } =
+      readExpectedEntryVersion(request);
     await deleteHabitTrackerEntry(
       sbAdmin,
       wsId,
       trackerId,
       entryId,
       user.id,
-      readExpected(request)
+      expected_updated_at,
+      expected_revision
     );
 
     return NextResponse.json({ success: true });

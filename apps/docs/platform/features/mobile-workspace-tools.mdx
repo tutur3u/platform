@@ -710,6 +710,16 @@ many entries are not sent yet.
   again because it may already be blocked. To save again after `never_saved`,
   keep one new key with the entry before sending it. If that reply is lost too,
   settle the new key. A key belongs to one account and one habit.
+  When the person discards a waiting value, the app settles its key first.
+  For an undo or edit, apps always send `expected_updated_at` and
+  `expected_revision` together.
+- **Saving only on an empty day:** `POST …/entries/if-absent` returns `201`
+  for a new entry and `200` when the same key replays a save. If another
+  operation has filled the day, it returns `409` with `entry_exists`, keeps
+  the saved entry, and leaves the new key available for a later try. It also
+  returns `409` when a key was used for a different request, was settled before
+  it saved an entry, or refers to a save whose entry was removed. It returns
+  `501` when conditional creation is unavailable.
 - **Changing a plan:** an app sends the `updated_at` it last read as
   `expected_updated_at`, and the person's own day as `today`. Without the first,
   the server refuses to change the goal, days off or weekly target of a habit

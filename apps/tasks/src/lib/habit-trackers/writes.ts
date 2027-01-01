@@ -180,12 +180,23 @@ async function entryRequestHash(body: unknown) {
     .join('');
 }
 
-async function loadEntry(supabase: TypedSupabaseClient, entryId: string) {
+const entryWasRemoved = () =>
+  new HabitTrackerError(
+    'This operation was already applied and its entry has since been removed',
+    409
+  );
+
+async function loadEntry(
+  supabase: TypedSupabaseClient,
+  entryId: string,
+  replayed: boolean
+) {
   const { data, error } = await supabase
     .from('workspace_habit_tracker_entries')
     .select('*')
     .eq('id', entryId)
     .single();
+  if (replayed && error?.code === 'PGRST116') throw entryWasRemoved();
   if (error || !data) {
     throw new HabitTrackerError('Failed to load habit tracker entry', 500);
   }
@@ -204,7 +215,8 @@ export async function createHabitTrackerEntry(
   wsId: string,
   trackerId: string,
   actorUserId: string,
-  input: KeyedEntryInput
+  input: KeyedEntryInput,
+  mode: 'overwrite' | 'if-absent' = 'overwrite'
 ): Promise<{ entry: HabitTrackerEntry; replayed: boolean }> {
   const tracker = await getTrackerOrThrow(supabase, wsId, trackerId);
   const sanitized = sanitizeEntryValues(tracker, input);
@@ -213,6 +225,9 @@ export async function createHabitTrackerEntry(
   const values = serializeEntryValues(sanitized.values);
   const note = sanitized.entry.note ?? null;
   const tags = sanitized.entry.tags ?? [];
+  if (mode === 'if-absent' && !idempotencyKey) {
+    throw new HabitTrackerError('An operation key is required', 400);
+  }
 
   if (idempotencyKey) {
     // occurred_at only binds the receipt when the caller chose it; a default
@@ -230,24 +245,35 @@ export async function createHabitTrackerEntry(
     if (requestHash === SETTLED_ENTRY_REQUEST_HASH) {
       throw new HabitTrackerError(
         'Habit entry request digest is reserved',
-        409
+        mode === 'if-absent' ? 400 : 409
       );
     }
-    const { data, error } = await recordEntryWithReceipt(supabase, {
-      p_ws_id: wsId,
-      p_tracker_id: trackerId,
-      p_user_id: actorUserId,
-      p_idempotency_key: idempotencyKey,
-      p_request_hash: requestHash,
-      p_entry_kind: entryKind,
-      p_entry_date: sanitized.entry.entry_date,
-      p_occurred_at: sanitized.entry.occurred_at ?? new Date().toISOString(),
-      p_values: values,
-      p_primary_value: sanitized.primaryValue ?? null,
-      p_note: note,
-      p_tags: tags,
-    });
+    const { data, error } = await recordEntryWithReceipt(
+      supabase,
+      {
+        p_ws_id: wsId,
+        p_tracker_id: trackerId,
+        p_user_id: actorUserId,
+        p_idempotency_key: idempotencyKey,
+        p_request_hash: requestHash,
+        p_entry_kind: entryKind,
+        p_entry_date: sanitized.entry.entry_date,
+        p_occurred_at: sanitized.entry.occurred_at ?? new Date().toISOString(),
+        p_values: values,
+        p_primary_value: sanitized.primaryValue ?? null,
+        p_note: note,
+        p_tags: tags,
+      },
+      mode === 'if-absent' ? 'record_habit_tracker_entry_if_absent' : undefined
+    );
     if (!isMissingReceiptFunction(error)) {
+      if (error?.code === 'P0410') {
+        throw new HabitTrackerError(
+          'This day already has a habit entry',
+          409,
+          'entry_exists'
+        );
+      }
       if (error?.code === 'P0409') {
         throw new HabitTrackerError(
           'This operation key was already used for a different entry',
@@ -264,15 +290,18 @@ export async function createHabitTrackerEntry(
       if (!outcome.entry_id) {
         // The operation was accepted earlier and its entry since deleted; a
         // late retry must not bring it back.
-        throw new HabitTrackerError(
-          'This operation was already applied and its entry has since been removed',
-          409
-        );
+        throw entryWasRemoved();
       }
       return {
-        entry: await loadEntry(supabase, outcome.entry_id),
+        entry: await loadEntry(supabase, outcome.entry_id, outcome.replayed),
         replayed: outcome.replayed,
       };
+    }
+    if (mode === 'if-absent') {
+      throw new HabitTrackerError(
+        'Conditional habit entry creation is unavailable',
+        501
+      );
     }
     throw new HabitTrackerError(
       'Keyed habit entry creation is unavailable',

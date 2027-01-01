@@ -240,11 +240,36 @@ export function settleWorkspaceHabitTrackerEntry(
   );
 }
 
+export function createWorkspaceHabitTrackerEntryIfAbsent(
+  wsId: string,
+  trackerId: string,
+  input: HabitTrackerEntryInput & { idempotency_key: string },
+  options?: InternalApiClientOptions
+) {
+  return getTaskApiClient(options).json<{
+    entry: HabitTrackerEntry;
+    replayed: boolean;
+  }>(
+    `/api/v1/workspaces/${encodePathSegment(wsId)}/habit-trackers/${encodePathSegment(trackerId)}/entries/if-absent`,
+    {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }
+  );
+}
+
+export type HabitTrackerEntryVersion = {
+  expected_updated_at?: string;
+  expected_revision?: number;
+};
+
 export async function updateWorkspaceHabitTrackerEntry(
   wsId: string,
   trackerId: string,
   entryId: string,
-  input: Partial<HabitTrackerEntryInput>,
+  input: Partial<HabitTrackerEntryInput> & HabitTrackerEntryVersion,
   options?: InternalApiClientOptions
 ) {
   const client = getTaskApiClient(options);
@@ -267,7 +292,8 @@ export async function deleteWorkspaceHabitTrackerEntry(
   wsId: string,
   trackerId: string,
   entryId: string,
-  options?: InternalApiClientOptions
+  options?: InternalApiClientOptions,
+  version?: HabitTrackerEntryVersion
 ) {
   const client = getTaskApiClient(options);
   return client.json<{ success: boolean }>(
@@ -275,6 +301,7 @@ export async function deleteWorkspaceHabitTrackerEntry(
     {
       method: 'DELETE',
       cache: 'no-store',
+      query: version,
     }
   );
 }

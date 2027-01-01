@@ -111,11 +111,11 @@ and request hasher from both Mira executors in
 
 The tracker column is new and nullable, so existing rows, including duplicate
 trackers already in the data, keep `NULL` keys and cannot violate the index.
-UI writes send no keys and behave as before. While the `creation_key` column is
-missing, the Tasks API ignores a tracker's key. An entry with a key needs the
-receipt function: without it the API answers 503 and saves nothing, so apply the
-receipt migration before the app. The migration sequence keeps existing-table scans outside the short DDL
-transaction:
+Tracker creation accepts an unkeyed write when the tracker key column is
+unavailable. Keyed entry creation requires the receipt function and returns
+`503` without saving an entry when the function is unavailable. Apply the
+receipt migration before enabling keyed entry saves. The migration sequence
+keeps existing-table scans outside the short DDL transaction:
 
 1. `20261025125500` adds the nullable column without a default or table rewrite
    and adds its check as `NOT VALID`, then commits its exclusive table lock.

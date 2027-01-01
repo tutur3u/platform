@@ -55,7 +55,12 @@ function fixture({
   const receipts = { ...makeTable(receipt, receiptError), upsert: claim };
   const entries = makeTable(savedEntry);
   const trackerRow = makeTable({ id: tracker, ws_id: ws });
-  const rpc = vi.fn(async () => ({ error: { code: probe }, data: null }));
+  const rpc = vi.fn(async (name: string) => ({
+    error: {
+      code: name === 'habit_tracker_entry_operation_state' ? 'PGRST202' : probe,
+    },
+    data: null,
+  }));
   const db = {
     rpc,
     from: (table: string) => {
@@ -128,7 +133,12 @@ describe('habit entry settlement boundaries', () => {
       const test = fixture({
         savedEntry: scope ? { ...entry, ...scope } : null,
       });
-      expect(await test.run()).toEqual({ entry: null, outcome: 'removed' });
+      expect(await test.run()).toEqual({
+        entry: null,
+        outcome: 'removed',
+        is_own_version: false,
+        revision: null,
+      });
     }
   );
 
@@ -153,7 +163,12 @@ describe('habit entry settlement boundaries', () => {
         receipt: { ...accepted, entry_id: null, request_hash: hash },
       });
       for (let attempt = 0; attempt < 2; attempt++) {
-        expect(await test.run()).toEqual({ entry: null, outcome });
+        expect(await test.run()).toEqual({
+          entry: null,
+          outcome,
+          is_own_version: false,
+          revision: null,
+        });
       }
     }
   );

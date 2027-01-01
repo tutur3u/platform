@@ -37,11 +37,17 @@ const habitImports = [
   'apps/tasks/src/lib/habit-trackers/access.ts',
   'apps/tasks/src/lib/habit-trackers/edits.ts',
   'apps/tasks/src/lib/habit-trackers/entry-receipts.ts',
+  'apps/tasks/src/lib/habit-trackers/errors.ts',
   'apps/tasks/src/lib/habit-trackers/plan.ts',
   'apps/tasks/src/lib/habit-trackers/route-utils.ts',
   'apps/tasks/src/lib/habit-trackers/schemas.ts',
   'apps/tasks/src/lib/habit-trackers/service.ts',
   'apps/tasks/src/lib/habit-trackers/writes.ts',
+];
+
+const entryImports = [
+  ...habitImports,
+  'apps/database/supabase/migrations/20261229100045_habit_entry_if_absent.sql',
 ];
 
 const base = 'apps/tasks/src/app/api/v1/workspaces/[wsId]/habit-trackers';
@@ -74,20 +80,27 @@ module.exports = {
     ...review,
     digest: '79c07618070601ba8beb3d0f9f8c44f8b826a15e53c103a3a2d37043b071736b',
     scope: `GET and POST require ${signedIn}. ${visible} Members see each other's entries of a shared habit; pages cover only the caller's own. POST writes an entry for the caller only.`,
-    imports: habitImports,
+    imports: entryImports,
+  },
+  [`${base}/[trackerId]/entries/if-absent/route.ts`]: {
+    ...review,
+    reviewer: 'independent reviewer (habit settle)',
+    digest: 'f7c27f0e9741068c2b6f378270efd74d21b09e4a2a20fd732923cb9c3f22437d',
+    scope: `POST requires ${signedIn}. ${visible} It must be unarchived. The caller owns the receipt and entry. A different operation may not replace an occupied daily summary.`,
+    imports: entryImports,
   },
   [`${base}/[trackerId]/entries/settle/route.ts`]: {
     ...review,
     reviewer: 'independent reviewer (habit settle)',
-    digest: '52c9fc390bfda5f531d5ccff7bf82e875f906ae52d606b35d5aa469452f79614',
-    scope: `POST requires ${signedIn}. ${visible} It must be unarchived. Settlement claims or reads only the caller's key and reads only their entry in that workspace and habit.`,
-    imports: habitImports,
+    digest: '8b958e363b9e9199b6b4677f9cf074463a5c845372d06958438bb1761026e979',
+    scope: `POST requires ${signedIn}. ${visible} It must be unarchived. Settlement claims or reads only the caller's key and reads only their entry and its revision in that workspace and habit.`,
+    imports: entryImports,
   },
   [`${base}/[trackerId]/entries/[entryId]/route.ts`]: {
     ...review,
-    digest: '81d1a5bc08e158a3a7271ed60f31ffb02fa7f20f21ff78c5b334dccbdd2a22d8',
-    scope: `PATCH and DELETE require ${signedIn}. ${visible} Only the caller's own entry is changed. A stale expected version changes nothing.`,
-    imports: habitImports,
+    digest: 'cec261412e5e53c94776979e9f0bbe5d503e4557ca20a1ce1f9c2676302376ca',
+    scope: `PATCH and DELETE require ${signedIn}. ${visible} Only the caller's own entry is changed. An expected revision and timestamp must both match when supplied.`,
+    imports: entryImports,
   },
   [`${base}/[trackerId]/streak-actions/route.ts`]: {
     ...review,

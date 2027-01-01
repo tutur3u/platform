@@ -615,10 +615,12 @@ export {
 export {
   createWorkspaceHabitTracker,
   createWorkspaceHabitTrackerEntry,
+  createWorkspaceHabitTrackerEntryIfAbsent,
   createWorkspaceHabitTrackerStreakAction,
   deleteWorkspaceHabitTracker,
   deleteWorkspaceHabitTrackerEntry,
   getWorkspaceHabitTracker,
+  type HabitTrackerEntryVersion,
   listWorkspaceHabitTrackerEntries,
   listWorkspaceHabitTrackers,
   settleWorkspaceHabitTrackerEntry,

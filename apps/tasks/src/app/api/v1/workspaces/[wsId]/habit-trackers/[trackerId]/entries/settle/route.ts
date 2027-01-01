@@ -29,11 +29,7 @@ export async function POST(
       user.id,
       idempotency_key
     );
-    return NextResponse.json({
-      ...state,
-      is_own_version: false,
-      revision: null,
-    });
+    return NextResponse.json(state);
   } catch (error) {
     return habitTrackerErrorResponse(error);
   }

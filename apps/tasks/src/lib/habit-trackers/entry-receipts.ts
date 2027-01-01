@@ -1,5 +1,6 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { Json } from '@tuturuuu/types';
+import type { HabitTrackerEntry } from '@tuturuuu/types/primitives/HabitTracker';
 import { HabitTrackerError } from './errors';
 import { getTrackerOrThrow, mapEntryRow } from './service';
 
@@ -10,6 +11,9 @@ export const SETTLED_ENTRY_REQUEST_HASH =
 
 type ReceiptError = { code?: string } | null;
 type ReceiptOutcome = { entry_id: string | null; replayed: boolean };
+type RecordFunction =
+  | 'record_habit_tracker_entry_with_receipt'
+  | 'record_habit_tracker_entry_if_absent';
 // The generated RPC types omit the nulls the function accepts.
 type ReceiptArgs = {
   p_ws_id: string | null;
@@ -26,16 +30,17 @@ type ReceiptArgs = {
   p_tags: string[];
 };
 type ReceiptRpc = (
-  fn: 'record_habit_tracker_entry_with_receipt',
+  fn: RecordFunction,
   args: ReceiptArgs
 ) => PromiseLike<{ data: ReceiptOutcome[] | null; error: ReceiptError }>;
 
 export function recordEntryWithReceipt(
   supabase: TypedSupabaseClient,
-  args: ReceiptArgs
+  args: ReceiptArgs,
+  fn: RecordFunction = 'record_habit_tracker_entry_with_receipt'
 ) {
   const rpc = (supabase.rpc as unknown as ReceiptRpc).bind(supabase);
-  return rpc('record_habit_tracker_entry_with_receipt', args);
+  return rpc(fn, args);
 }
 
 export const isMissingReceiptFunction = (error: ReceiptError) =>
@@ -53,13 +58,25 @@ function assertReceiptStorage(error: ReceiptError) {
   }
 }
 
+type SettlementOutcome = 'saved' | 'removed' | 'never_saved';
+
+type EntrySettlement = {
+  entry: HabitTrackerEntry | null;
+  outcome: SettlementOutcome;
+  is_own_version: boolean;
+  revision: number | null;
+};
+
+const missingEntryOutcome = (hash: string) =>
+  hash === SETTLED_ENTRY_REQUEST_HASH ? 'never_saved' : 'removed';
+
 export async function settleHabitTrackerEntry(
   supabase: TypedSupabaseClient,
   wsId: string,
   trackerId: string,
   userId: string,
   idempotencyKey: string
-) {
+): Promise<EntrySettlement> {
   await getTrackerOrThrow(supabase, wsId, trackerId);
 
   // A null workspace must hit the RPC's P0404 guard before it can write.
@@ -101,6 +118,41 @@ export async function settleHabitTrackerEntry(
 
   // A new statement can see the receipt from a competing transaction that
   // committed while the insert waited on the primary key.
+  const { data: state, error: stateError } = await supabase.rpc(
+    'habit_tracker_entry_operation_state',
+    {
+      p_ws_id: wsId,
+      p_tracker_id: trackerId,
+      p_user_id: userId,
+      p_idempotency_key: idempotencyKey,
+    }
+  );
+  if (!isMissingReceiptFunction(stateError)) {
+    assertReceiptStorage(stateError);
+    const current = state?.[0];
+    if (stateError || !current) {
+      throw new HabitTrackerError('Failed to load habit entry state', 500);
+    }
+    if (!current.entry) {
+      return {
+        entry: null,
+        outcome: missingEntryOutcome(current.request_hash),
+        is_own_version: false,
+        revision: null,
+      };
+    }
+    const revision =
+      Number.isSafeInteger(current.revision) && current.revision >= 1
+        ? current.revision
+        : null;
+    return {
+      entry: mapEntryRow(current.entry as Record<string, unknown>),
+      outcome: 'saved',
+      is_own_version: revision !== null && current.is_own_version,
+      revision,
+    };
+  }
+
   const { data: receipt, error: receiptError } = await supabase
     .from(receipts)
     .select('ws_id, entry_id, request_hash')
@@ -115,10 +167,9 @@ export async function settleHabitTrackerEntry(
   if (!receipt.entry_id) {
     return {
       entry: null,
-      outcome:
-        receipt.request_hash === SETTLED_ENTRY_REQUEST_HASH
-          ? ('never_saved' as const)
-          : ('removed' as const),
+      outcome: missingEntryOutcome(receipt.request_hash),
+      is_own_version: false,
+      revision: null,
     };
   }
 
@@ -133,7 +184,10 @@ export async function settleHabitTrackerEntry(
   if (entryError) {
     throw new HabitTrackerError('Failed to load habit tracker entry', 500);
   }
-  return entry
-    ? { entry: mapEntryRow(entry), outcome: 'saved' as const }
-    : { entry: null, outcome: 'removed' as const };
+  return {
+    entry: entry ? mapEntryRow(entry) : null,
+    outcome: entry ? 'saved' : 'removed',
+    is_own_version: false,
+    revision: null,
+  };
 }

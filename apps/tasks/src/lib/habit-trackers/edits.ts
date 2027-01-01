@@ -38,6 +38,7 @@ import { keepWorkoutFacts } from './workouts';
 
 type TrackerUpdate = TablesUpdate<'workspace_habit_trackers'>;
 type Expected = { expected_updated_at?: string };
+type ExpectedEntryVersion = Expected & { expected_revision?: number };
 
 /** What `.single()` answers when no row matched. */
 const isNoRow = (error: { code?: string } | null) => error?.code === 'PGRST116';
@@ -353,19 +354,23 @@ export async function updateHabitTrackerEntry(
   actorUserId: string,
   {
     expected_updated_at: expected,
+    expected_revision: expectedRevision,
     ...input
-  }: Partial<HabitTrackerEntryInput> & Expected
+  }: Partial<HabitTrackerEntryInput> & ExpectedEntryVersion
 ) {
   const tracker = await getTrackerOrThrow(supabase, wsId, trackerId);
   const { data: existing, error: existingError } = await supabase
     .from('workspace_habit_tracker_entries')
-    .select('*')
+    .select(expectedRevision === undefined ? '*' : '*,revision')
     .eq('ws_id', wsId)
     .eq('tracker_id', trackerId)
     .eq('id', entryId)
     .eq('user_id', actorUserId)
     .maybeSingle();
 
+  if (expectedRevision !== undefined && isMissingColumn(existingError)) {
+    throw new HabitTrackerError('Habit entry revisions are unavailable', 501);
+  }
   if (existingError) {
     throw new HabitTrackerError('Failed to load habit tracker entry', 500);
   }
@@ -403,11 +408,21 @@ export async function updateHabitTrackerEntry(
       note: sanitized.entry.note ?? null,
       tags: sanitized.entry.tags ?? [],
     })
-    .eq('id', entryId);
+    .eq('id', entryId)
+    .eq('ws_id', wsId)
+    .eq('tracker_id', trackerId)
+    .eq('user_id', actorUserId);
   if (expected) query = query.eq('updated_at', expected);
+  if (expectedRevision !== undefined)
+    query = query.eq('revision', expectedRevision);
   const { data, error } = await query.select('*').single();
 
-  if (expected && isNoRow(error)) throw changedElsewhere('entry');
+  if (expectedRevision !== undefined && isMissingColumn(error)) {
+    throw new HabitTrackerError('Habit entry revisions are unavailable', 501);
+  }
+  if ((expected || expectedRevision !== undefined) && isNoRow(error)) {
+    throw changedElsewhere('entry');
+  }
   if (error) {
     throw new HabitTrackerError('Failed to update habit tracker entry', 500);
   }
@@ -422,7 +437,8 @@ export async function deleteHabitTrackerEntry(
   trackerId: string,
   entryId: string,
   actorUserId: string,
-  expected?: string
+  expected?: string,
+  expectedRevision?: number
 ) {
   const own = {
     ws_id: wsId,
@@ -435,12 +451,17 @@ export async function deleteHabitTrackerEntry(
     .delete()
     .match(own);
   if (expected) query = query.eq('updated_at', expected);
+  if (expectedRevision !== undefined)
+    query = query.eq('revision', expectedRevision);
   const { data, error } = await query.select('id');
 
+  if (expectedRevision !== undefined && isMissingColumn(error)) {
+    throw new HabitTrackerError('Habit entry revisions are unavailable', 501);
+  }
   if (error) {
     throw new HabitTrackerError('Failed to delete habit tracker entry', 500);
   }
-  if (!expected || data.length > 0) return;
+  if ((!expected && expectedRevision === undefined) || data.length > 0) return;
   const { data: left, error: leftError } = await supabase
     .from('workspace_habit_tracker_entries')
     .select('id')
