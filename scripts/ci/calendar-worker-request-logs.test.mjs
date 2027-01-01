@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import config from '../../apps/gateway/cloudflare.config.ts';
+import {
+  readCommittedConfig,
+  readRedirectConfig,
+} from '../active-app-mounts.mjs';
 import { buildOutputObservability } from './cf-build-output-publisher.mjs';
-import { readJsonc } from './gateway-deploy-config.mjs';
 import { settingsExpectation } from './wave1-native-emitted-observability.mjs';
 import { observabilityFor } from './wave1-native-profile.mjs';
 import {
@@ -19,17 +22,14 @@ test('gateway and redirect deployment configs keep only sampled request summarie
     traces: { enabled: false },
   };
   assert.deepEqual(config.worker.observability, expected);
-  for (const file of ['wrangler.jsonc', 'wrangler.subdomain-redirect.jsonc']) {
-    const wrangler = readJsonc(
-      new URL(`../../apps/gateway/${file}`, import.meta.url)
-    );
+  for (const rendered of [readCommittedConfig(), readRedirectConfig()]) {
     assert.deepEqual(
-      buildOutputObservability(wrangler.observability),
+      buildOutputObservability(rendered.observability),
       expected
     );
-    assert.notEqual(wrangler.logpush, true);
-    assert.equal(wrangler.tail_consumers, undefined);
-    assert.equal(wrangler.streaming_tail_consumers, undefined);
+    assert.notEqual(rendered.logpush, true);
+    assert.equal(rendered.tail_consumers, undefined);
+    assert.equal(rendered.streaming_tail_consumers, undefined);
   }
 });
 

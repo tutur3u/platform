@@ -31,7 +31,7 @@ Logpush is off. Verify that no zone-level Logpush job exports request addresses.
 | --- | --- | --- |
 | `tuturuuu-gateway` | 0.01 | The version publisher activates traffic, then synchronizes settings from the release commit. Apply the policy after the last release carrying older settings. Read back the policy immediately before and after the first activation. Use only commits that preserve the policy for subsequent releases. |
 | `tuturuuu-apex-redirect` | 0.01 | Wrangler's versioned deployment activates traffic before the settings update and can report a settings failure as a warning. Apply and verify the policy before publishing, then read back the settings after publication. |
-| `tuturuuu-calendar` | 1 | Production preflight refuses a settings mismatch before upload or activation. |
+| `tuturuuu-calendar` | 1 | Apply the settings before staging and production publication. Both preflights refuse a mismatch before upload or activation and verify the settings again after activation. |
 
 Capture the active version and script settings for each Worker before release.
 Keep this logging policy in place when rolling back code to the captured

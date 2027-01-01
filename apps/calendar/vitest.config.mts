@@ -26,10 +26,6 @@ export default defineConfig({
     conditions: ['bun', 'node', 'development|production'],
     alias: [
       {
-        find: /^#calendar-handler$/u,
-        replacement: resolve(import.meta.dirname, './src/runtime/handler.ts'),
-      },
-      {
         find: /^server-only$/u,
         replacement: fileURLToPath(
           import.meta.resolve('@tanstack/react-start/server-only')

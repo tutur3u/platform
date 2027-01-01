@@ -16,7 +16,8 @@ Object.assign(process.env, publicEnv);
 async function publisher(t, app = 'apps', { preFetch } = {}) {
   const { prepare, artifactDigest } =
     await import('./wave1-native-artifact.mjs');
-  const { profiles } = await import('./wave1-native-profile.mjs');
+  const { observabilityFor, profiles } =
+    await import('./wave1-native-profile.mjs');
   const ingress = await import('./wave1-ingress-fixture.mjs');
   const dir = fixture(t, app);
   const receipt = prepare(dir, app, 'staging', 'owner-example', sha);
@@ -54,17 +55,11 @@ async function publisher(t, app = 'apps', { preFetch } = {}) {
     admissionReads: 0,
     reads: 0,
     settingsReads: 0,
+    settingsReadVersions: [],
     settingsLagReads: 0,
     settingsErrorReads: 0,
     settingsWaitMs: 0,
-    scriptSettings: {
-      observability: {
-        enabled: true,
-        // Live settings already match the app's profile sampling.
-        head_sampling_rate:
-          profiles.apps[app]?.observability?.head_sampling_rate ?? 0.05,
-      },
-    },
+    scriptSettings: { observability: observabilityFor(app) },
     ledgerQueries: 0,
     ledgerWrites: 0,
     versions: [],
@@ -165,7 +160,9 @@ async function publisher(t, app = 'apps', { preFetch } = {}) {
       if (topology) return response(topology);
       if (u.pathname.endsWith('/script-settings')) {
         assert.equal(u.pathname.split('/').at(-2), receipt.profile.name);
-        assert.equal(state.active, newId, 'Settings read follows deployment');
+        if (app !== 'calendar')
+          assert.equal(state.active, newId, 'Settings read follows deployment');
+        state.settingsReadVersions.push(state.active);
         state.settingsReads++;
         if (state.settingsReads <= state.settingsErrorReads)
           return new Response('{"success":false}', { status: 503 });

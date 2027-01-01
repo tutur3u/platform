@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/dist/server/web/spec-extension/response';
 import type { NextRequest } from 'next/server';
 import { createHash } from 'node:crypto';
-import worker from '../../cloudflare/worker';
 import { expect, vi } from 'vitest';
 import { sharedFakeCalendarOAuthNonceLedger } from '../lib/calendar/calendar-oauth-nonce-ledger.test-utils';
+import { fetchCalendarRequest } from './handler';
 
 const fake = vi.hoisted(() => ({
   auth: { getUser: vi.fn(), getClaims: vi.fn() },
@@ -298,7 +298,7 @@ export const input = {
   codeChallenge: hash(verifier),
 };
 export const request = (url: string, init: RequestInit) =>
-  worker.fetch(
+  fetchCalendarRequest(
     new Request(url, init),
     {
       ASSETS: { fetch: async () => new Response('asset') },

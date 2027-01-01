@@ -44,9 +44,8 @@ vi.mock('../app/api/v1/calendar/auth/microsoft/callback/route', () => ({
 }));
 vi.mock('../app/api/v1/calendar/auth/route', () => ({ GET: suppliers.route }));
 
-import calendarWorker from '../../cloudflare/worker';
 import { createCalendarOAuthState } from '../lib/calendar/calendar-oauth-state';
-import { handleCalendarRequest } from './handler';
+import { fetchCalendarRequest, handleCalendarRequest } from './handler';
 
 const SECRET = 'mock-provider-secret';
 const WS = '00000000-0000-4000-8000-0000000000aa';
@@ -155,7 +154,7 @@ it.each([
     const suffix =
       delimiter + (delimiter === '?' ? query : encodeURIComponent(query));
     try {
-      const response = await calendarWorker.fetch(
+      const response = await fetchCalendarRequest(
         new Request(`${MOUNT}${path}${suffix}`),
         env,
         ctx

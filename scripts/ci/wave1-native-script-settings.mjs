@@ -73,8 +73,7 @@ export class ScriptObservabilityPreflightError extends Error {
   constructor(worker, detail) {
     super(
       `${worker} live script settings differ from the release profile before deploy (${detail}). Nothing was deployed.` +
-        ' Production publication never changes script settings, so the post-activation check would fail with the' +
-        ' new version already serving.' +
+        ' The release requires matching script settings before deployment.' +
         ' Apply a release-authority-ACKed settings PATCH, then dispatch the release again.'
     );
     this.name = 'ScriptObservabilityPreflightError';
@@ -86,7 +85,7 @@ export class ScriptObservabilityPreflightError extends Error {
 /**
  * Preflight check on one script-settings read (the provider result, already
  * success-checked). Refuses before any write when live observability differs
- * from the release profile: publication never writes script settings.
+ * from the release profile.
  */
 export function assertLiveObservabilityBeforeDeploy({
   worker,
