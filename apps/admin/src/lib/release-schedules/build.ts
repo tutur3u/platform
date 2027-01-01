@@ -498,21 +498,21 @@ function buildRow(
   )
     reasons.add(signs ? 'signed_not_public' : 'not_live_yet');
 
-  const desktopSigningStep =
-    entry.id === 'desktop-canary-macos'
-      ? 'job:canary-sign'
-      : entry.id === 'desktop-stable-macos'
-        ? 'job:Sign and notarize the Mac app'
-        : null;
-  const signed = desktopSigningStep
-    ? listed
-        .filter(
-          (run) =>
-            (!entry.runs || run.matches.includes(entry.runs)) &&
-            run.steps?.includes(desktopSigningStep)
+  const oneOff =
+    entry.id === 'desktop-stable-macos'
+      ? entry.also?.find(
+          ({ workflow }) => workflow === 'desktop-stable-one-off.yaml'
         )
-        .sort((a, b) => b.at - a.at)[0]
-    : undefined;
+      : undefined;
+  const signingRuns = oneOff
+    ? runsOf(oneOff.workflow, oneOff.runs).mine
+    : entry.id === 'desktop-canary-macos'
+      ? listed.filter((run) => !entry.runs || run.matches.includes(entry.runs))
+      : [];
+  const signer = oneOff ? 'job:Sign and notarize (release)' : 'job:canary-sign';
+  const signed = signingRuns
+    .filter((run) => run.steps?.includes(signer))
+    .sort((a, b) => b.at - a.at)[0];
 
   const checkedAt = used.length
     ? Math.min(...used.map((reading) => reading.at))

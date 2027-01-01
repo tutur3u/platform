@@ -211,7 +211,6 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
-
   smoke:
     name: Start the signed app
     needs: sign
@@ -266,7 +265,6 @@ jobs:
       - name: Save an archive from Lumen
         continue-on-error: true
         run: node scripts/desktop-nightly/lumen-check.mjs "$RUNNER_TEMP/desktop-nightly/image/Tuturuuu.app" "$RUNNER_TEMP/desktop-nightly-archive" archive
-
   canary-admission:
     if: (github.event_name == 'schedule' && vars.CANARY_CLOCK_ENABLED != 'true') || (github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.signed_trial && !inputs.withdraw_owner && (inputs.canary_clock || vars.CANARY_CLOCK_ENABLED != 'true' || vars.CANARY_OWNER_ENABLED != 'true'))
     permissions:
@@ -307,6 +305,9 @@ jobs:
         run: node scripts/desktop-canary/ci-main.mjs admit
       - name: Canary admission ${{ steps.main.outputs.decision }}
         run: 'true'
+      - name: Reject a tick that exceeds its GitHub request budget
+        if: steps.main.outputs.decision == 'rejected'
+        run: exit 1
       - name: Canary clock pending
         if: inputs.canary_clock && steps.main.outputs.decision == 'pending'
         run: echo pending
@@ -557,7 +558,6 @@ jobs:
           retention-days: 1
           compression-level: 0
           if-no-files-found: error
-
   canary-approval:
     env:
       CANARY_CLOCK: ${{ inputs.canary_clock }}

@@ -166,7 +166,11 @@ function slotDecision(run, jobs) {
     const decision = decisions[0].name.slice('Canary admission '.length);
     if (['selected', 'unchanged', 'manual-required'].includes(decision))
       return 'slot-used';
-    if (['pending', 'reserved', 'expired', 'slot-used'].includes(decision))
+    if (
+      ['pending', 'reserved', 'expired', 'rejected', 'slot-used'].includes(
+        decision
+      )
+    )
       return null;
   }
   // A legacy successful admission in this slot may have built or skipped an

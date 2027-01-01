@@ -389,18 +389,35 @@ export async function recheckSource(env, read = get) {
   }
 }
 
-export async function admitRun(env, read = get, now = Date.now()) {
+class RequestBudgetExceeded extends Error {}
+
+function requestBudget(read, stage, limit) {
   let requests = 0;
-  let limit = 59;
-  const bounded = (path) => {
-    if (env.GITHUB_EVENT_NAME === 'schedule' && ++requests > limit)
-      throw new Error('Canary admission GitHub request budget exhausted');
+  return (path) => {
+    if (++requests > limit)
+      throw new RequestBudgetExceeded(
+        `Canary ${stage} exhausted its GitHub request budget (${limit})`
+      );
     return read(path);
   };
-  const result = await admit(env, bounded, now, { indexed: true });
-  limit = 74;
-  if (result.build) Object.assign(result, await countOfDay(env, bounded));
-  return result;
+}
+
+export async function admitRun(env, read = get, now = Date.now()) {
+  const scheduled = env.GITHUB_EVENT_NAME === 'schedule';
+  const bounded = (stage, limit) =>
+    scheduled ? requestBudget(read, stage, limit) : read;
+  try {
+    const result = await admit(env, bounded('admission', 120), now, {
+      indexed: true,
+    });
+    if (result.build)
+      Object.assign(result, await countOfDay(env, bounded('numbering', 202)));
+    return result;
+  } catch (error) {
+    if (!(error instanceof RequestBudgetExceeded)) throw error;
+    console.error(error.message);
+    return { build: false, decision: 'rejected' };
+  }
 }
 
 if (

@@ -421,3 +421,58 @@ test('a retained Desktop signing receipt survives later Linux ticks', async () =
   assertPublic(status, rows);
   assert.deepEqual(status.workflows[file].runs, [proof]);
 });
+
+test('Stable signing evidence uses the successful release matrix job completion', async () => {
+  const file = 'desktop-stable-one-off.yaml';
+  const rows = inventory.filter(({ id }) => id === 'desktop-stable-macos');
+  const written = await readStatus({
+    rows,
+    now: () => new Date('2026-12-29T10:00:00Z'),
+    async get(path) {
+      if (path.startsWith('/actions/workflows?')) {
+        const workflows = [...wanted(rows).keys()].map((name) => ({
+          path: '.github/workflows/' + name,
+          state: 'active',
+        }));
+        return { workflows, total_count: workflows.length };
+      }
+      if (path.startsWith('/deployments?')) return [];
+      if (path.startsWith('/actions/workflows/'))
+        return {
+          workflow_runs: path.includes(file)
+            ? [
+                {
+                  id: 7,
+                  head_branch: 'main',
+                  event: 'workflow_dispatch',
+                  status: 'completed',
+                  conclusion: 'failure',
+                  display_title: 'stable-one-off 1.0.0',
+                  created_at: '2026-12-29T00:00:00Z',
+                },
+              ]
+            : [],
+        };
+      assert.match(path, /actions\/runs\/7\/jobs/u);
+      return {
+        total_count: 2,
+        jobs: [
+          {
+            name: 'Sign and notarize (successor)',
+            conclusion: 'success',
+            completed_at: '2026-12-29T03:00:00Z',
+          },
+          {
+            name: 'Sign and notarize (release)',
+            conclusion: 'success',
+            completed_at: '2026-12-29T02:00:00Z',
+          },
+        ],
+      };
+    },
+  });
+  assertPublic(written, rows);
+  const [receipt] = written.workflows[file].runs;
+  assert.equal(receipt.at, '2026-12-29T02:00:00.000Z');
+  assert.deepEqual(receipt.steps, ['job:Sign and notarize (release)']);
+});

@@ -8,7 +8,7 @@ import {
   workflow,
 } from './ci-history.mjs';
 import { admit, admitRun } from './ci-main.mjs';
-import { greenFixture } from './green-fixture.mjs';
+import { greenFixture, inputsFixture } from './green-fixture.mjs';
 
 const tip = 'a'.repeat(40);
 const base = 'b'.repeat(40);
@@ -549,4 +549,158 @@ test('request counts for an entire pending, unchanged and selected slot', async 
     assert.ok(counts.reduce((sum, count) => sum + count, 0) < 300);
     t.diagnostic(`${outcome}: ${counts.join(' + ')}`);
   }
+});
+
+test('a green parent with changed surrounding trees can number a build after 45 runs', async (t) => {
+  const earlier = Array.from({ length: 45 }, (_, index) =>
+    run(100 + index, `00:${String(index).padStart(2, '0')}:00`)
+  );
+  const jobs = Object.fromEntries(
+    earlier.map((record, index) => [
+      record.id,
+      [
+        recorded(record, index < 6 ? 'selected' : 'unchanged'),
+        job(record, 'canary-build', index < 6 ? 'failure' : 'skipped'),
+      ],
+    ])
+  );
+  const inputs = inputsFixture({
+    [tip]: Object.fromEntries(
+      [
+        'apps/web/page.ts',
+        'apps/desktop/nonrelease.md',
+        'apps/desktop/app/nonrelease.md',
+        'apps/desktop/app/src/nonrelease.md',
+        'apps/desktop/app/src/main/nonrelease.md',
+        '.github/actions/other/action.yml',
+        '.github/workflows/other.yaml',
+        'scripts/ci/other.mjs',
+        'scripts/lumen-packs/other.mjs',
+        'scripts/mobile-deployment/other.mjs',
+        'packages/utils/src/other.ts',
+      ].map((path) => [path, 'unrelated change'])
+    ),
+  });
+  const fixture = reader({
+    others: earlier,
+    jobs,
+    checks(run) {
+      if (run.id === 1)
+        Object.assign(run, { status: 'queued', conclusion: null });
+    },
+    extra(path) {
+      if (path.startsWith('deployments?')) return [];
+      if (
+        path.startsWith(historyPath) &&
+        decodeURIComponent(path).includes('created=>=')
+      )
+        return result([tick], 'workflow_runs');
+    },
+  });
+  let admission = 0;
+  let numbering = 0;
+  let numberingStarted = false;
+  const built = await admitRun(
+    env,
+    async (path) => {
+      if (decodeURIComponent(path).includes('..2026-12-29T16:59:59Z'))
+        numberingStarted = true;
+      if (numberingStarted) numbering++;
+      else admission++;
+      return path.startsWith('git/trees/') ? inputs(path) : fixture(path);
+    },
+    now
+  );
+  assert.deepEqual(built, {
+    build: true,
+    source: base,
+    decision: 'selected',
+    day: '261229',
+    count: 6,
+  });
+  assert.equal(numbering, 46);
+  assert.ok(admission + numbering > 74);
+  t.diagnostic(
+    `older parent and 45 earlier runs: ${admission - 1} admission + ${numbering + 1} numbering`
+  );
+});
+
+test('a budget rejection is recorded without consuming the slot', async () => {
+  const others = Array.from({ length: 98 }, (_, index) =>
+    run(100 + index, '09:00:00')
+  );
+  const jobs = Object.fromEntries(
+    others.map((record) => [record.id, [recorded(record, 'pending')]])
+  );
+  const fixture = reader({
+    others,
+    jobs,
+    extra(path) {
+      if (path.startsWith('deployments?')) {
+        const page = path.endsWith('page=1') ? 0 : 5;
+        return Array.from({ length: 5 }, (_, index) => ({
+          id: page + index + 1,
+          environment: 'desktop-beta',
+          ref: 'main',
+          sha: tip,
+        }));
+      }
+      if (path.startsWith('deployments/')) {
+        const id = Number(path.split('/')[1]);
+        return [
+          {
+            log_url: `https://github.com/tutur3u/platform/actions/runs/${id}/job/${id}`,
+          },
+        ];
+      }
+      if (path.startsWith('actions/jobs/')) {
+        const id = Number(path.split('/')[2]);
+        return {
+          id,
+          run_id: id,
+          head_sha: tip,
+          name: 'Other job',
+          conclusion: 'success',
+        };
+      }
+    },
+  });
+  let calls = 0;
+  assert.deepEqual(
+    await admitRun(
+      env,
+      (path) => {
+        calls++;
+        return fixture(path);
+      },
+      now
+    ),
+    { build: false, decision: 'rejected' }
+  );
+  assert.equal(calls, 120);
+  const next = reader({
+    others: [previous],
+    jobs: {
+      43: [
+        { ...recorded(previous, 'rejected'), conclusion: 'failure' },
+        job(previous, 'canary-build', 'skipped'),
+      ],
+    },
+    extra: (path) => (path.startsWith('deployments?') ? [] : undefined),
+  });
+  assert.deepEqual(await admitRun(env, next, now), {
+    build: true,
+    source: tip,
+    decision: 'selected',
+    day: '261229',
+    count: 0,
+  });
+  const yaml = readFileSync(
+    new URL('../../.github/workflows/' + workflow, import.meta.url),
+    'utf8'
+  );
+  assert.match(
+    yaml,
+    /name: Canary admission \$\{\{ steps.main.outputs.decision \}\}[^]*?outputs.decision == 'rejected'\n        run: exit 1/u
+  );
 });

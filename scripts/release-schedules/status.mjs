@@ -37,6 +37,8 @@ const inventoryRows = () =>
 /** The web timer's runs all count, whatever their title. */
 const EVERY_RUN = '^';
 const DESKTOP = 'desktop-nightly-release.yaml';
+const STABLE_ONE_OFF = 'desktop-stable-one-off.yaml';
+const STABLE_RELEASE_SIGNER = 'job:Sign and notarize (release)';
 const desktopProof = new Map([
   [
     '^Private Canary from ',
@@ -91,7 +93,13 @@ export function wanted(rows) {
     for (const { workflow, runs, step } of row.also ?? []) {
       const more = at(workflow);
       more.runs = true;
-      more.patterns.set(runs, { steps: step ? [step] : [], hold: false });
+      more.patterns.set(runs, {
+        steps: [
+          step,
+          workflow === STABLE_ONE_OFF ? STABLE_RELEASE_SIGNER : null,
+        ].filter(Boolean),
+        hold: false,
+      });
     }
   }
   return files;
@@ -176,6 +184,21 @@ async function readRuns(get, file, { patterns }, previous) {
         .filter((step) => step.conclusion === 'success')
         .map((step) => String(step.name));
       entry.steps = [...new Set(done.filter((name) => names.has(name)))];
+      if (
+        file === STABLE_ONE_OFF &&
+        entry.steps.includes(STABLE_RELEASE_SIGNER)
+      ) {
+        const signer = jobs.jobs.find(
+          ({ name, conclusion }) =>
+            `job:${name}` === STABLE_RELEASE_SIGNER && conclusion === 'success'
+        );
+        const signedAt = iso(signer?.completed_at);
+        if (signedAt) entry.at = signedAt;
+        else
+          entry.steps = entry.steps.filter(
+            (step) => step !== STABLE_RELEASE_SIGNER
+          );
+      }
       if (asking.some(({ hold }) => hold))
         entry.holdUntil =
           done.flatMap((name) => iso(HOLD.exec(name)?.[1]) ?? [])[0] ?? null;
@@ -213,6 +236,25 @@ async function readRuns(get, file, { patterns }, previous) {
           ...new Set([...(existing.steps ?? []), ...entry.steps]),
         ];
       else runs.push(entry);
+    }
+  }
+  if (file === STABLE_ONE_OFF) {
+    const latest = [...runs, ...(previous ?? [])]
+      .filter(
+        (run) =>
+          run.steps?.includes(STABLE_RELEASE_SIGNER) &&
+          run.matches.some((pattern) => patterns.has(pattern))
+      )
+      .sort((a, b) => b.at.localeCompare(a.at))[0];
+    if (latest) {
+      const existing = runs.find(({ id }) => id === latest.id);
+      if (!existing) runs.push(latest);
+      else {
+        existing.at = latest.at;
+        existing.steps = [
+          ...new Set([...(existing.steps ?? []), STABLE_RELEASE_SIGNER]),
+        ];
+      }
     }
   }
   return runs;
