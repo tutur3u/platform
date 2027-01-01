@@ -93,7 +93,16 @@ function within(
 function shortOf({ at, value }: Snapshot): Snapshot | null {
   if (!('rows' in value)) return null;
   const rows = value.rows.map(({ fields, ...row }): Row => {
-    const { description: _long, ...short } = fields;
+    // A saved task may show its code. Ask again for owner and triage data.
+    const {
+      description: _long,
+      fleetOwner: _owner,
+      fleetBlocked: _blocked,
+      fleetNeeds: _needs,
+      fleetState: _state,
+      fleetUpdated: _updated,
+      ...short
+    } = fields;
     return { ...row, fields: short, seen: '' };
   });
   return { at, value: { rows, next: value.next } };

@@ -10,6 +10,7 @@ import {
 } from '../app.ts';
 import { TooLarge } from '../../account-web.ts';
 import { NoWord, Said } from '../ask.ts';
+import { fleetFields, fleetTask } from './task-fleet.ts';
 
 /**
  * Tasks of a workspace, by the routes that the website itself uses. This is the
@@ -91,7 +92,7 @@ function nextOf({ view, count, tasks }: Given, start: number): string | null {
   return String(start + length - 1);
 }
 
-function taskOf(row: Given): Loaded {
+function taskOf(row: Given, personal = false): Loaded {
   const list = object(row.task_lists ?? {});
   const description = plainText(
     typeof row.description === 'string' ? row.description : null
@@ -100,6 +101,7 @@ function taskOf(row: Given): Loaded {
     id: text(row.id),
     fields: {
       name: text(row.name),
+      ...(personal && fleetFields(row)),
       description: description.text,
       board: text(row.board_id),
       list: text(row.list_id),
@@ -208,6 +210,7 @@ export const tasks: PlaceApp = {
     },
   },
   lists: {
+    fleetTask,
     boards: {
       given: {},
       async run(ask) {
@@ -254,7 +257,10 @@ export const tasks: PlaceApp = {
         if (nextCursor !== null && typeof nextCursor !== 'string')
           throw new NoWord('Nobody knows whether this is all');
         const rows = objects(answer.tasks).map((row) => ({
-          ...{ kind: 'task', ...taskOf(row) },
+          ...{
+            kind: 'task',
+            ...taskOf(row, ask.isPersonal && trash === 'none'),
+          },
           inTrash: trash === 'only',
         }));
         return { rows, next: nextCursor };
@@ -298,7 +304,10 @@ export const tasks: PlaceApp = {
         });
         if (!found) return { rows: [], next: ONE_BY_ONE };
         const rows = found.rows.map(({ description: _long, ...row }) => {
-          const { fields, locked, ...task } = taskOf(row);
+          const { fields, locked, ...task } = taskOf(
+            row,
+            ask.isPersonal && part === 'open'
+          );
           const { description: _none, ...short } = fields;
           return {
             kind: 'task',

@@ -1,6 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 import type { LocalChoices } from '../../../../../src/shared/choices/calls';
 import { call } from '../../this-mac';
+import type { Fleet } from './fleet';
 
 export type Why =
   | 'not-allowed'
@@ -41,6 +42,8 @@ export interface TaskFields {
   end: number | null;
 }
 export interface Task extends TaskFields {
+  /** Present only on tasks from a workspace board. */
+  fleet?: Fleet;
   id: string;
   completed: number | null;
   /** Set while it is in the trash. */
