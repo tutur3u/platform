@@ -6,11 +6,7 @@
  */
 
 import crypto from 'node:crypto';
-import {
-  ConfidentialClientApplication,
-  createMsalConfig,
-  MICROSOFT_CALENDAR_SCOPES,
-} from '@tuturuuu/microsoft';
+import { MICROSOFT_CALENDAR_SCOPES } from '@tuturuuu/microsoft';
 import { MAX_NAME_LENGTH } from '@tuturuuu/utils/constants';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { type NextRequest, NextResponse } from 'next/server';
@@ -22,6 +18,8 @@ import {
   getMicrosoftOAuthConfig,
   isMicrosoftConfigComplete,
 } from '@/lib/calendar/microsoft-config';
+import { microsoftOAuthClient } from '@/lib/calendar/microsoft-oauth-client';
+import { logOAuthFailure } from '@/lib/calendar/oauth-callback-logger';
 import { normalizeWorkspaceId } from '@/lib/workspace-helper';
 
 const microsoftAuthQuerySchema = z.object({
@@ -98,8 +96,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const codeVerifier = generateCodeVerifier();
     const codeChallenge = generateCodeChallenge(codeVerifier);
 
-    const msalConfig = createMsalConfig(config);
-    const cca = new ConfidentialClientApplication(msalConfig);
+    const cca = microsoftOAuthClient(config);
 
     const authUrl = await cca.getAuthCodeUrl({
       scopes: MICROSOFT_CALENDAR_SCOPES,
@@ -133,8 +130,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     });
 
     return response;
-  } catch (error) {
-    console.error('Error generating Microsoft auth URL:', error);
+  } catch {
+    logOAuthFailure('microsoft', 'start', 'provider_unavailable');
     return NextResponse.json(
       { error: 'Failed to generate authentication URL' },
       { status: 500 }

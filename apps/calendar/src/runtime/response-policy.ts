@@ -64,7 +64,12 @@ export async function applyCalendarResponsePolicy(
     if (csp != null) headers.append('Content-Security-Policy', csp);
   }
   headers.set('X-Content-Type-Options', 'nosniff');
-  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  headers.set(
+    'Referrer-Policy',
+    response.headers.get('Referrer-Policy') === 'no-referrer'
+      ? 'no-referrer'
+      : 'strict-origin-when-cross-origin'
+  );
   headers.set('X-Robots-Tag', 'noindex, nofollow');
   const assetPath = appRelativePath(path);
   const isStatic =

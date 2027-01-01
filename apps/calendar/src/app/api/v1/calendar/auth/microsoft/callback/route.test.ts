@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
+  getProfile,
   acquireTokenByCodeMock,
   cookieGetMock,
   resolveSessionAuthContextMock,
   verifyWorkspaceMembershipTypeMock,
 } = vi.hoisted(() => ({
+  getProfile: vi.fn(),
   acquireTokenByCodeMock: vi.fn(),
   cookieGetMock: vi.fn(),
   resolveSessionAuthContextMock: vi.fn(),
@@ -23,9 +25,7 @@ vi.mock('@tuturuuu/microsoft', () => ({
     }
   ),
   createGraphClient: vi.fn(() => ({
-    api: () => ({
-      get: async () => ({ displayName: 'Person', mail: 'person@example.com' }),
-    }),
+    api: () => ({ get: getProfile }),
   })),
   createMsalConfig: vi.fn(() => ({})),
   MICROSOFT_CALENDAR_SCOPES: ['Calendars.ReadWrite'],
@@ -154,6 +154,10 @@ describe('Microsoft Calendar OAuth callback route', () => {
       user: { id: 'user-1' },
     });
     verifyWorkspaceMembershipTypeMock.mockResolvedValue({ ok: true });
+    getProfile.mockResolvedValue({
+      displayName: 'Person',
+      mail: 'person@example.com',
+    });
     acquireTokenByCodeMock.mockResolvedValue({
       accessToken: 'access-token',
       account: { homeAccountId: 'home-account', username: 'person' },
@@ -191,6 +195,17 @@ describe('Microsoft Calendar OAuth callback route', () => {
     expect(locationOf(response).search).toBe(
       '?provider=microsoft&connect_error=cancelled'
     );
+  });
+
+  it('rejects a Microsoft grant without email before reading a legacy row', async () => {
+    const supabase = createSupabaseClient();
+    const session = { ok: true, supabase, user: { id: 'user-1' } };
+    resolveSessionAuthContextMock.mockResolvedValueOnce(session);
+    getProfile.mockResolvedValueOnce({});
+    acquireTokenByCodeMock.mockResolvedValueOnce({ accessToken: 'token' });
+    const response = await GET(callback(`code=abc&state=${signedState()}`));
+    expect(response.status).toBe(502);
+    expect(supabase.from).not.toHaveBeenCalled();
   });
 
   it('accepts the long code of a work or school account', async () => {
