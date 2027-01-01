@@ -12,12 +12,15 @@ import {
 
 type Result = { data: unknown; error: unknown };
 
-function readBinding(binding: Result) {
+function readBinding(
+  binding: Result,
+  project: Result = {
+    data: { adapter: 'yoola', id: 'project-1', is_active: true },
+    error: null,
+  }
+) {
   const results: Record<string, Result> = {
-    canonical_external_projects: {
-      data: { adapter: 'yoola', id: 'project-1', is_active: true },
-      error: null,
-    },
+    canonical_external_projects: project,
     workspace_external_project_bindings: binding,
     workspace_secrets: {
       data: [
@@ -44,6 +47,23 @@ describe('resolveWorkspaceExternalProjectBinding', () => {
     await expect(
       readBinding({ data: null, error: { message: 'timeout' } })
     ).rejects.toThrow('timeout');
+  });
+
+  it('fails when the project of a binding cannot be read', async () => {
+    const binding = {
+      data: {
+        canonical_project_id: 'project-1',
+        is_enabled: true,
+        settings: null,
+      },
+      error: null,
+    };
+    await expect(
+      readBinding(binding, { data: null, error: { message: 'timeout' } })
+    ).rejects.toThrow('timeout');
+    await expect(
+      readBinding(binding, { data: null, error: null })
+    ).resolves.toMatchObject({ enabled: false });
   });
 
   it('keeps a disabled binding disabled', async () => {

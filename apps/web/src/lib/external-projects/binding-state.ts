@@ -95,11 +95,15 @@ export async function resolveWorkspaceExternalProjectBinding(
   let canonicalProject: CanonicalExternalProject | null = null;
 
   if (canonicalId) {
-    const { data } = await admin
-      .from('canonical_external_projects')
-      .select('*')
-      .eq('id', canonicalId)
-      .maybeSingle();
+    // Without its project an enabled site would look switched off.
+    const { data, error } = await readWithRetry(() =>
+      admin
+        .from('canonical_external_projects')
+        .select('*')
+        .eq('id', canonicalId)
+        .maybeSingle()
+    );
+    if (error) throw new Error(error.message);
 
     canonicalProject = data;
   }

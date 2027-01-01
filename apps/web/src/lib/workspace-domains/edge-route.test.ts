@@ -74,7 +74,7 @@ describe('workspace domain edge routes', () => {
   it('serves published content only for an entitled domain', async () => {
     mocks.resolveDomain.mockResolvedValue({
       wsId: 'ws-1',
-      name: 'Phuc',
+      name: 'Example Studio',
       avatarUrl: null,
       siteAvailable: true,
     });
@@ -147,7 +147,7 @@ describe('workspace domain edge routes', () => {
     using logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     mocks.resolveDomain.mockResolvedValue({
       wsId: 'ws-1',
-      name: 'Phuc',
+      name: 'Example Studio',
       avatarUrl: null,
       siteAvailable: true,
     });

@@ -50,7 +50,7 @@ function fakeAdmin({
 
 const WORKSPACE = {
   id: 'ws-1',
-  name: 'Phuc',
+  name: 'Example Studio',
   avatar_url: 'http://insecure.example/a.png',
   logo_url: 'https://cdn.example/logo.png',
   deleted: false,
@@ -64,10 +64,14 @@ describe('resolveWorkspaceDomain', () => {
       workspace: WORKSPACE,
     });
     expect(
-      await resolveWorkspaceDomain(admin, 'Phuc.TTR.gg:443', async () => true)
+      await resolveWorkspaceDomain(
+        admin,
+        'Studio.Example:443',
+        async () => true
+      )
     ).toEqual({
       wsId: 'ws-1',
-      name: 'Phuc',
+      name: 'Example Studio',
       avatarUrl: 'https://cdn.example/logo.png',
       siteAvailable: true,
     });
@@ -81,7 +85,7 @@ describe('resolveWorkspaceDomain', () => {
           serving: true,
           workspace: WORKSPACE,
         }),
-        'phuc.ttr.gg',
+        'studio.example',
         async () => {
           throw new Error('timeout');
         }
@@ -105,7 +109,7 @@ describe('resolveWorkspaceDomain', () => {
             workspace: WORKSPACE,
             failing,
           }),
-          'phuc.ttr.gg',
+          'studio.example',
           async () => true,
           onWorkspace
         )
@@ -125,7 +129,7 @@ describe('resolveWorkspaceDomain', () => {
           serving: true,
           workspace,
         }),
-        'phuc.ttr.gg',
+        'studio.example',
         async () => true
       )
     ).toBeNull();

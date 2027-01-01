@@ -42,7 +42,7 @@ Worker (`apps/workspace-domains`):
 | --- | --- | --- |
 | `RESOLVE_URL` | var | apps/web origin, default `https://tuturuuu.com`. |
 | `WORKSPACE_DOMAINS_EDGE_SECRET` | secret | Same value as apps/web. |
-| `STATIC_HOST_MAP` | secret | Optional bootstrap JSON `{"host": {"wsId": "<uuid>", "name": "<name>"}}`. Used while `WORKSPACE_DOMAINS_EDGE_SECRET` is unset, and as a logged fallback when the resolver fails (network error or 5xx). With the secret set, a resolver 404 is final and the host is not served. Bootstrap hosts get the landing page only. Any other host answers 503 with `Retry-After` while the resolver fails, and so does a site whose content apps/web cannot read (503). Neither answer is cached. |
+| `STATIC_HOST_MAP` | secret | Optional bootstrap JSON `{"host": {"wsId": "<uuid>", "name": "<name>"}}`. Used while `WORKSPACE_DOMAINS_EDGE_SECRET` is unset, and as a logged fallback when the resolver fails (network error or 5xx, but not a 503, which says that apps/web cannot read whether the domain may be served). With the secret set, a resolver 404 is final and the host is not served. Bootstrap hosts get the landing page only. Any other host answers 503 with `Retry-After` while the resolver fails, and so does a site whose content apps/web cannot read (503). Neither answer is cached. |
 
 ## Cloudflare setup
 

@@ -170,7 +170,7 @@ describe('workspace domains worker', () => {
 
   it('falls back to the static map with a warning when the resolver fails', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const t = setup(() => new Response('upstream', { status: 503 }));
+    const t = setup(() => new Response('upstream', { status: 500 }));
     const env = {
       STATIC_HOST_MAP: STATIC_MAP,
       WORKSPACE_DOMAINS_EDGE_SECRET: 's3cret',
@@ -273,6 +273,22 @@ describe('workspace domains worker', () => {
   });
 });
 
+describe('undecided domains', () => {
+  it('serves no static entry while Web cannot tell whether it may', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const t = setup(() => new Response(null, { status: 503 }));
+    const response = await t.call('https://studio.example/', {
+      STATIC_HOST_MAP: JSON.stringify({
+        'studio.example': { wsId: WS_ID, name: 'Example Studio' },
+      }),
+      WORKSPACE_DOMAINS_EDGE_SECRET: 's3cret',
+    });
+    expect(response.status).toBe(503);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.text()).not.toContain('Example Studio');
+  });
+});
+
 describe('site endpoint failures', () => {
   it('asks to try again on every page while the site cannot be read', async () => {
     let siteStatus = 503;
@@ -280,7 +296,7 @@ describe('site endpoint failures', () => {
       request.url.includes('/resolve')
         ? Response.json({
             wsId: WS_ID,
-            name: 'Phuc',
+            name: 'Example Studio',
             avatarUrl: null,
             siteAvailable: true,
           })
@@ -288,14 +304,14 @@ describe('site endpoint failures', () => {
     );
     const env = { WORKSPACE_DOMAINS_EDGE_SECRET: 's3cret' };
     for (const path of ['/', '/about']) {
-      const response = await t.call(`https://vohoangphuc.com${path}`, env);
+      const response = await t.call(`https://studio.example${path}`, env);
       expect(response.status).toBe(503);
       expect(response.headers.get('retry-after')).toBe('30');
       expect(response.headers.get('cache-control')).toBe('no-store');
     }
     // The failure is not kept: the next answer counts at once.
     siteStatus = 404;
-    expect((await t.call('https://vohoangphuc.com/', env)).status).toBe(200);
+    expect((await t.call('https://studio.example/', env)).status).toBe(200);
   });
 
   it('falls back to the landing page when the site endpoint fails', async () => {
