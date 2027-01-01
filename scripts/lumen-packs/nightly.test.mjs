@@ -22,8 +22,10 @@ function bucket(entries) {
       if (!body) return null;
       return { etag: body, httpEtag: '"test"', size: body.length };
     },
-    async get(key, { onlyIf, range }) {
+    async get(key, { onlyIf, range } = {}) {
       const body = data.get(key);
+      if (!body) return null;
+      if (!onlyIf) return { text: async () => body };
       assert.equal(onlyIf.etagMatches, body);
       const { offset = 0, length = body.length } = range ?? {};
       return { body: body.slice(offset, offset + length) };

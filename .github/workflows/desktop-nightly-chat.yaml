@@ -15,6 +15,10 @@ on:
         description: SHA-256 of the zip, from the summary of that run
         required: true
         type: string
+      dmg_sha256:
+        description: SHA-256 of the disk image, from the summary of that run
+        required: false
+        type: string
       cipher_sha256:
         description: SHA-256 of the encrypted file, from the summary of that run
         required: true
@@ -44,7 +48,7 @@ jobs:
       CHECK_APP: nightly
       ZIP_SHA256: ${{ inputs.zip_sha256 }}
       CIPHER_SHA256: ${{ inputs.cipher_sha256 }}
-      OLDER_SHA256: e10af6f7495c4c58c0397f14a51be545599e94de57cc20bd138a88b29b557298
+      DMG_SHA256: ${{ inputs.dmg_sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,19 +72,19 @@ jobs:
         run: node scripts/desktop-nightly-release/transport.mjs recover
       - name: Fetch the version before
         if: matrix.case == 'replaced'
-        run: |
-          set -euo pipefail
-          curl -qfsS --proto '=https' --retry 2 --max-time 300 \
-            -o "$RUNNER_TEMP/older.zip" \
-            "https://tuturuuu.com/desktop/nightly/1.1.26123103/Tuturuuu-Nightly-macos-arm64.zip"
-          echo "OLDER_ZIP=$RUNNER_TEMP/older.zip" >> "$GITHUB_ENV"
+        run: node scripts/desktop-nightly-release/previous-offer.mjs
+      - name: Record a confirmed first offer
+        if: matrix.case == 'replaced' && env.NO_PREVIOUS_NIGHTLY == 'true'
+        run: echo "No earlier Nightly has been offered" >> "$GITHUB_STEP_SUMMARY"
       - name: Name the signed app
         run: echo "CHECK_ZIP=$RUNNER_TEMP/Nightly.zip" >> "$GITHUB_ENV"
       - name: Build the helper that reads and presses
         run: node scripts/desktop-canary/signed-use/open.mjs hands
       - name: Prepare
+        if: env.NO_PREVIOUS_NIGHTLY != 'true'
         run: node scripts/desktop-nightly/chat-check.mjs prepare
       - name: Use the chat
+        if: env.NO_PREVIOUS_NIGHTLY != 'true'
         run: node scripts/desktop-nightly/chat-check.mjs try
       - name: Lock the pictures
         id: seal

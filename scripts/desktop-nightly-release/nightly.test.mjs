@@ -1,3 +1,16 @@
+import {
+  approval,
+  at,
+  build,
+  env,
+  news,
+  newsOf,
+  own,
+  request,
+  source,
+  told,
+  tree,
+} from './nightly-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
@@ -18,13 +31,12 @@ import {
   assertNews,
   requestFrom,
   IDENTIFIER,
-  WORKFLOW,
   isOfDay,
   titleOf,
   sha256,
   versionOf,
 } from './contract.mjs';
-import { assertLock, assertRuns, decide, signers } from './approval.mjs';
+import { assertRuns } from './approval.mjs';
 import { engine, requirePolicy, versionOfEngine } from './engine-pin.mjs';
 import { FINISHED, openFinished, packFinished } from './transport.mjs';
 import { engineIn } from '../desktop-dev/transport.mjs';
@@ -37,53 +49,6 @@ import {
 } from './audit.mjs';
 import { assertNames, NAMES } from './names.mjs';
 
-const source = 'a'.repeat(40);
-const tree = 'b'.repeat(40);
-const build = '27010701';
-const env = {
-  NIGHTLY_BUILD: build,
-  NIGHTLY_SOURCE_SHA: source,
-  GITHUB_RUN_ID: '15',
-  GITHUB_SHA: 'c'.repeat(40),
-};
-const request = { source, build };
-const at = '2027-01-07T01:00:00Z';
-/** What people were told with a build, and what its approval says about it. */
-const told = (number, day) => ({
-  version: '1.1.' + number,
-  number: Number(number),
-  at: day + 'T01:00:00Z',
-  changes: [
-    {
-      id: 'search-' + number,
-      about: 'tuturuuu',
-      kind: 'better',
-      text: { en: 'Search ' + number, vi: 'Tìm kiếm ' + number },
-    },
-  ],
-});
-const newsOf = (record) => ({
-  version: record.version,
-  at: record.at,
-  ids: record.changes.map(({ id }) => id),
-  sha256: sha256(JSON.stringify(record)),
-});
-const news = newsOf(told(build, '2027-01-07'));
-const approval = {
-  schema: 1,
-  kind: 'nightly-sign',
-  app: IDENTIFIER,
-  architecture: 'arm64',
-  source_sha: source,
-  source_tree: tree,
-  build,
-  sign: true,
-  publish: false,
-  news,
-  valid_from: at,
-  until: '2027-01-08T01:00:00Z',
-  reviews: [{ reviewer: 'reader', result: 'yes', source_sha: source }],
-};
 test('only a complete source, valid date and two-digit sequence', () => {
   assert.deepEqual(requestFrom(env), request);
   for (const input of [
@@ -222,20 +187,6 @@ test('the app names the version of its pinned engine, never its commit', () => {
   }
 });
 
-const own = {
-  id: 15,
-  run_number: 5,
-  run_attempt: 1,
-  head_sha: env.GITHUB_SHA,
-  head_branch: 'main',
-  path: '.github/workflows/' + WORKFLOW,
-  event: 'workflow_dispatch',
-  repository: { full_name: 'tutur3u/platform' },
-  actor: { login: 'vhpx' },
-  triggering_actor: { login: 'vhpx' },
-  created_at: '2027-01-07T01:30:00Z',
-  display_title: titleOf(request),
-};
 /** A run of the day before, which failed. */
 const prior = {
   ...own,
@@ -396,143 +347,6 @@ test('deleted runs block nothing, and history still keeps their numbers', () => 
       () => checkRuns([own], { earlier: [told(number, '2027-01-07')] }),
       /already told/u
     );
-});
-
-test('one changed answer about the commit, main, its files or the lock refuses the run', () => {
-  const policy = 'scripts/desktop-nightly-release/policy.json';
-  const approved = `scripts/desktop-nightly-release/approvals/${build}.json`;
-  const workflow = '.github/workflows/' + WORKFLOW;
-  const now = Date.now();
-  const time = (hours) =>
-    new Date(now + hours * 3600_000).toISOString().replace(/\.\d+Z$/u, 'Z');
-  const pin = {
-    size: 7,
-    sha256: 'd'.repeat(64),
-    commit: source,
-    target: 'darwin-arm64',
-    lumenFormat: '23',
-    version: '0.8.0',
-  };
-  const locked = (jobs) =>
-    'jobs:\n' +
-    jobs
-      .map(
-        (job) =>
-          `  ${job}:\n    concurrency:\n      group: desktop-developer-id\n      queue: max\n`
-      )
-      .join('');
-  const setup = () => ({
-    proof: { ok: true, source, dispatch: env.GITHUB_SHA },
-    commit: { sha: source, tree: { sha: tree } },
-    files: {
-      [policy]: JSON.stringify({
-        enabled: true,
-        engine: pin,
-        encryptedEngine: pin,
-      }),
-      [approved]: JSON.stringify({
-        ...approval,
-        valid_from: time(-1),
-        until: time(1),
-      }),
-      ...Object.fromEntries(
-        Object.entries(signers).map(([name, jobs]) => [
-          '.github/workflows/' + name,
-          locked(jobs),
-        ])
-      ),
-    },
-    // What GitHub has, by path and commit, where it differs from this checkout.
-    elsewhere: {},
-  });
-  const run = (change = () => {}) => {
-    const state = setup();
-    change(state);
-    decide(env, {
-      prove: () => state.proof,
-      file: (path) => {
-        if (!Object.hasOwn(state.files, path)) throw new Error('No file');
-        return state.files[path];
-      },
-      history: () => [],
-      read(path) {
-        if (path === 'actions/runs/15') return own;
-        if (path.startsWith('actions/workflows/'))
-          return { workflow_runs: [own], total_count: 1 };
-        if (path === 'git/commits/' + source) return state.commit;
-        const key = path.replace('contents/', '');
-        const text = state.elsewhere[key] ?? state.files[key.split('?')[0]];
-        return {
-          type: 'file',
-          encoding: 'base64',
-          content: Buffer.from(text).toString('base64'),
-        };
-      },
-    });
-  };
-  run();
-  const rewrite = (path, changes) => (state) => {
-    state.files[path] = JSON.stringify({
-      ...JSON.parse(state.files[path]),
-      ...changes,
-    });
-  };
-  for (const change of [
-    rewrite(policy, { enabled: false }),
-    rewrite(policy, { engine: null }),
-    rewrite(policy, { encryptedEngine: null }),
-    // Such as one that ended while the job waited for the certificate.
-    rewrite(approved, { until: time(-0.5) }),
-    rewrite(approved, { valid_from: time(0.5) }),
-    rewrite(approved, { until: time(24) }),
-    (state) => delete state.files[approved],
-    (state) => (state.proof.ok = false),
-    (state) => (state.proof.source = tree),
-    (state) => (state.proof.dispatch = tree),
-    (state) => (state.commit.sha = tree),
-    (state) => (state.commit.tree.sha = source),
-    (state) => (state.elsewhere[`${workflow}?ref=${source}`] = 'other'),
-    ...[policy, approved, workflow].map(
-      (path) => (state) => (state.elsewhere[path + '?ref=main'] = 'other')
-    ),
-    ...Object.keys(signers).map((name) => (state) => {
-      const path = '.github/workflows/' + name;
-      state.files[path] = state.files[path].replace('queue: max', '');
-    }),
-  ])
-    assert.throws(() => run(change));
-});
-
-test('the manual workflow locks its signer and only transfers encrypted files', () => {
-  const folder = join(import.meta.dirname, '../../.github/workflows');
-  const read = (name) => readFileSync(join(folder, name), 'utf8');
-  const yaml = read(WORKFLOW);
-  assert.deepEqual(
-    readdirSync(folder)
-      .filter((name) =>
-        read(name).includes('secrets.MACOS_CERTIFICATE_P12_B64')
-      )
-      .sort(),
-    Object.keys(signers).sort()
-  );
-  assertLock(yaml, 'sign');
-  for (const token of ['queue: max', 'group: desktop-developer-id', '  sign:'])
-    assert.throws(() => assertLock(yaml.replaceAll(token, 'other'), 'sign'));
-  assert.doesNotMatch(
-    yaml,
-    /\bwrite\b|actions\/cache|workflow_call|pull_request|^  (?:schedule|push):/mu
-  );
-  for (const match of yaml.matchAll(/uses: (.+)/gu))
-    assert.match(match[1], /@[0-9a-f]{40}(?: |$)/u);
-  const unsigned = yaml.split('\n  build:\n')[1].split('\n  sign:\n')[0];
-  assert.doesNotMatch(unsigned, /secrets\.|environment:|github.token/u);
-  const signer = yaml.split('\n  sign:\n')[1].split('\n  verify:\n')[0];
-  assert.doesNotMatch(signer, /bun install|inputs.source_sha/u);
-  assert.match(
-    signer,
-    /approval.mjs check[\s\S]+secrets.NIGHTLY_ENGINE_URL[\s\S]+approval.mjs check[\s\S]+secrets.MACOS_CERTIFICATE_P12_B64[\s\S]+approval.mjs check[\s\S]+lock-signed/u
-  );
-  assert.equal(yaml.match(/path: .*\.age$/gmu)?.length, 2);
 });
 
 test('the zip and the disk image travel together, and nothing else opens', (t) => {
