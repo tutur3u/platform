@@ -38,8 +38,15 @@ export function ios({
     (name) => name.endsWith('.app') && !name.endsWith('-Runner.app')
   );
   if (apps.length !== 1) throw new Error('Expected one app.');
-  const install = () =>
-    simctl(['install', phone.udid, path.join(products, apps[0])], 300_000);
+  /** A simulator that has just started can get stuck on a first command. */
+  const twice = (what, args) => {
+    try {
+      simctl(args, 300_000);
+    } catch (error) {
+      console.log(`${what} again: ${error.message}`);
+      simctl(args, 300_000);
+    }
+  };
   let output = '';
 
   return {
@@ -52,17 +59,12 @@ export function ios({
         // screen, and the test would stop there.
       }
       simctl(['keychain', phone.udid, 'reset'], 300_000);
-      // A simulator that has just started can get stuck on its first install.
-      try {
-        install();
-      } catch (error) {
-        console.log(`Install again: ${error.message}`);
-        install();
-      }
+      twice('Install', ['install', phone.udid, path.join(products, apps[0])]);
     },
     picture: (file) =>
       simctl(['io', phone.udid, 'screenshot', '--type=png', file]),
-    appearance: (mode) => simctl(['ui', phone.udid, 'appearance', mode]),
+    appearance: (mode) =>
+      twice('Appearance', ['ui', phone.udid, 'appearance', mode]),
     stop: () => simctl(['shutdown', phone.udid], 120_000),
     async record(file) {
       const recorder = spawn('xcrun', [
