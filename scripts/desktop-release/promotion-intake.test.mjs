@@ -44,6 +44,8 @@ test('signed evidence expires and cannot move between attempts, phases or commit
   const raw = Buffer.from(
     JSON.stringify({
       context: ctx,
+      pin: 'a'.repeat(64),
+      refresh: false,
       issuedAt: now,
       expiresAt: now + 300000,
       packet: { ok: true },
@@ -208,6 +210,8 @@ test(
       headers: { authorization: 'Bearer fixture' },
     });
     const used = new Set();
+    let grant,
+      claimsMade = 0;
     const services = {
       key: privateKey,
       clock: () => at,
@@ -218,20 +222,95 @@ test(
         packet,
         revision: 'a'.repeat(64),
       }),
-      claimPhase: async (_, revision) => {
+      readGrant: async () => grant,
+      claimPhase: async (_, revision, time, pin) => {
+        claimsMade++;
         if (used.has(revision)) return false;
         used.add(revision);
+        grant = { pin, revision, expiresAt: time + 10000, active: true };
         return true;
       },
     };
     const response = await schedulerResponse(request, settings, services);
+    const original = Buffer.from(await response.arrayBuffer());
+    assert.throws(() =>
+      open(
+        original,
+        response.headers.get('x-stable-signature'),
+        settings,
+        grant.expiresAt
+      )
+    );
     const input = open(
-      Buffer.from(await response.arrayBuffer()),
+      original,
       response.headers.get('x-stable-signature'),
       settings,
       at
     );
     assert.equal(assemble(input, settings, at).toolsSha, ctx.toolsSha);
+    const refresh = new Request(request.url + '/refresh', {
+      headers: { authorization: 'Bearer fixture', 'x-stable-grant': grant.pin },
+    });
+    for (let i = 1; i <= 3; i++) {
+      const renewed = await schedulerResponse(refresh, settings, {
+        ...services,
+        clock: () => at + i,
+      });
+      const bytes = Buffer.from(await renewed.arrayBuffer());
+      const sig = renewed.headers.get('x-stable-signature');
+      assert.deepEqual(open(bytes, sig, settings, at + i, grant.pin), input);
+      assert.throws(() =>
+        open(bytes, sig, settings, grant.expiresAt, grant.pin)
+      );
+      assert.throws(() => open(bytes, sig, settings, at + i));
+      assert.throws(() => open(bytes, sig, settings, at + i, '0'.repeat(64)));
+    }
+    for (const delta of [110000, 5000]) {
+      const renewed = await schedulerResponse(refresh, settings, {
+        ...services,
+        readSnapshot: async () => {
+          const next = structuredClone(await services.readSnapshot());
+          next.packet.facts.inputs.checkpoint.expiresAt = at + delta;
+          return next;
+        },
+      });
+      const fresh = open(
+        Buffer.from(await renewed.arrayBuffer()),
+        renewed.headers.get('x-stable-signature'),
+        settings,
+        at,
+        grant.pin
+      );
+      assert.equal(fresh.facts.inputs.checkpoint.expiresAt, at + delta);
+      assert.equal(
+        fresh.facts.inputs.checkpoint.sha256,
+        input.facts.inputs.checkpoint.sha256
+      );
+    }
+    for (const override of [
+      { readGrant: async () => null },
+      { readGrant: async () => ({ ...grant, active: false }) },
+      { readGrant: async () => ({ ...grant, pin: '0'.repeat(64) }) },
+      { clock: () => grant.expiresAt },
+      { verifyOidc: async () => ({ ...claims, run_id: '456' }) },
+      {
+        readSnapshot: async () => ({
+          ...(await services.readSnapshot()),
+          revision: 'b'.repeat(64),
+        }),
+      },
+      {
+        readSnapshot: async () => {
+          const changed = structuredClone(await services.readSnapshot());
+          changed.packet.facts.reservation.signer = 'm4';
+          return changed;
+        },
+      },
+    ])
+      await assert.rejects(
+        schedulerResponse(refresh, settings, { ...services, ...override })
+      );
+    assert.equal(claimsMade, 1);
     await assert.rejects(schedulerResponse(request, settings, services));
     await assert.rejects(
       schedulerResponse(request, settings, {

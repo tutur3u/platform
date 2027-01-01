@@ -770,8 +770,15 @@ inputs. Keep private source, proof files and decryption material out of PR jobs.
 The scheduler validates the hosted workflow identity for each phase. Its
 protected snapshot binds the main commit, run, checkpoint, reservation and
 published history. Sign the original JSON bytes with Ed25519 and verify them
-against the protected public key. Evidence expires after five minutes. Refresh
-the snapshot before signing or authorizing publication. Reject duplicate
+against the protected public key. Evidence lasts at most five minutes. Claim
+each phase once and store the signed grant pin with the revision in the
+protected ledger. Authenticate subsequent GET requests to the phase’s
+`/refresh` endpoint with workflow OIDC and `x-stable-grant`. The read-only
+lookup must return the current active grant, its revision, pin and expiry. A
+refresh may renew input expiry timestamps within the reservation, never
+change input identities or extend the grant. Keep snapshot field order
+stable when serializing the packet. Recheck before signing or authorizing
+publication. Reject duplicate
 claims for a revision and consume each encrypted object once. Storage must
 enforce create-only writes, expiry and atomic consumption. Never substitute
 local paths from a receipt for approved object identities.

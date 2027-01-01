@@ -438,7 +438,12 @@ protectedTest(
         revision: 'c'.repeat(64),
         packet: p,
       }),
-      claimPhase: async () => !claimed && (claimed = true),
+      claimPhase: async (_, revision, time, pin) => {
+        if (claimed) return false;
+        claimed = { revision, pin, active: true, expiresAt: time + 120000 };
+        return true;
+      },
+      readGrant: async () => claimed,
       recordOnce: async () => claimed && !recorded && (recorded = true),
     };
     const url = origin + '/v1/stable/123/package',
@@ -454,6 +459,41 @@ protectedTest(
       env,
       now
     );
+    const { remainingInputs } = await import('./stable-intake.mjs');
+    for (const delta of [110000, 5000]) {
+      const freshResponse = await schedulerResponse(
+        new Request(url + '/refresh', {
+          headers: { ...headers, 'x-stable-grant': claimed.pin },
+        }),
+        env,
+        {
+          ...services,
+          readSnapshot: async () => {
+            const next = structuredClone(await services.readSnapshot());
+            next.packet.facts.inputs.source.expiresAt = now + delta;
+            return next;
+          },
+        }
+      );
+      const fresh = open(
+        Buffer.from(await freshResponse.arrayBuffer()),
+        freshResponse.headers.get('x-stable-signature'),
+        env,
+        now,
+        claimed.pin
+      );
+      const receive = remainingInputs(
+        fresh,
+        (role, facts) => facts.inputs[role],
+        () => now + (delta === 5000 ? 6000 : 61000)
+      );
+      if (delta === 5000) assert.throws(() => receive('source'));
+      else
+        assert.deepEqual(receive('source'), {
+          ...verified.facts.inputs.source,
+          expiresAt: now + delta,
+        });
+    }
     const chosen = plan(assemble(verified, env, now), now);
     const submit = (selection) => {
       const body = JSON.stringify({
