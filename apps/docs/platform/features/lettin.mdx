@@ -306,11 +306,13 @@ URLs use HTTPS; avatar, banner, bio, and username can be cleared explicitly.
 The database contract fixture `public-creator-identity.sql` covers actor grants,
 claims, conflicts, rollback, rename, clearing, and private-field rejection.
 
-The `Creator identity database contract` PR workflow applies the complete schema
-in a disposable Supabase project, runs strict pgTAP assertions, and generates
-actual database types. Its exact-head artifact is the type-generation source;
-manual production schema pushes are prohibited. This contract does not authorize
-production migration or deployment.
+The `Database contracts` workflow applies the complete schema once in a
+disposable Supabase project. Its `Creator identity database contract` step
+reports the pgTAP results for a clean copy of that schema. The shared runner
+restores the schema before generating types for the
+`database-contract-types-<commit SHA>` artifact. Use the artifact for the
+exact commit. This check does not authorize production migration or deployment.
+Manual production schema pushes are prohibited.
 
 The first-class `/api/v1/users/me/profile` endpoint owns identity updates. It
 accepts the authenticated actor, preserves same-origin checks for cookie writes,

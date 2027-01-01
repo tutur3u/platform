@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { readWorkflow } = require('./workflow-yaml-test-helper.js');
 
-const creator = readWorkflow('creator-identity-contract.yaml');
+const creator = readWorkflow('database-contracts.yaml');
 const canonical = readWorkflow('rust-verify.yml');
 const parity = creator.jobs['rust-profile-parity'];
 
@@ -35,8 +35,7 @@ test('resource bounds preserve full locked parity tests and read-only source val
   assert.ok(
     creator.jobs.contract.steps.some(
       (step) =>
-        step.run ===
-        'node apps/database/scripts/verify-creator-identity-contract.mjs'
+        step.run === 'node apps/database/scripts/verify-database-contracts.mjs'
     )
   );
 });
