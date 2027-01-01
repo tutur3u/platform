@@ -85,12 +85,17 @@ keeps it too. Without both, the variable is deleted and every bootstrap host
 answers 404. Secrets and routes stay through a publish. Publishing, secrets and
 routes each need their own release decision.
 
+Every command names its Wrangler version and runs from `apps/workspace-domains`
+with `CLOUDFLARE_ACCOUNT_ID` set to the account of the Worker. Another Wrangler
+version can treat settings differently, and a login with several accounts would
+ask for one.
+
 ### 1. Record what is live
 
 Keep these private, outside the repository. They name customers.
 
-- The serving version and its share: `bunx wrangler deployments status --json`.
-- Its settings: `bunx wrangler versions view <live-id> --json`. Note every binding
+- The serving version and its share: `bunx wrangler@4.152.0 deployments status --json`.
+- Its settings: `bunx wrangler@4.152.0 versions view <live-id> --json`. Note every binding
   by name and kind, the compatibility date and the limits. Keep the value of
   `STATIC_HOST_MAP`.
 - The routes of every zone that point to `tuturuuu-workspace-domains`, and the
@@ -99,6 +104,8 @@ Keep these private, outside the repository. They name customers.
 - For every host in `STATIC_HOST_MAP`, and for two domains with a published site
   once the resolver is on: status, headers and body of `/`, `/robots.txt` and an
   unknown path. Take a screenshot of `/` too.
+- The newest uploaded version: `bunx wrangler@4.152.0 versions list --json`. It is
+  not always the live one.
 - The commit the live version was built from. If nobody can name it, compare the
   live script with the new bundle and review every difference, not only the
   latest change.
@@ -109,10 +116,9 @@ runs and the route reaches it, never that a customer's site is served.
 ### 2. Upload without traffic
 
 ```bash
-cd apps/workspace-domains
-bunx wrangler deploy --dry-run --outdir dist   # bundle check, no upload
-bunx wrangler versions upload --keep-vars
-bunx wrangler versions view <new-id> --json
+bunx wrangler@4.152.0 deploy --dry-run --outdir dist   # bundle check, no upload
+bunx wrangler@4.152.0 versions upload --keep-vars
+bunx wrangler@4.152.0 versions view <new-id> --json
 ```
 
 Compare the new version with the recorded one. Every existing binding must be
@@ -120,11 +126,16 @@ there with the same kind, and `STATIC_HOST_MAP` with the same value. `RESOLVE_UR
 may be new; the repository sets it to the default that the code uses without it.
 Stop on any other difference.
 
+`limits.cpu_ms` needs a decision before the upload. A live version without a
+limit differs from the 50 ms in `wrangler.jsonc`. First check in the Worker's
+metrics that the slowest page stays well below 50 ms of CPU time, and that the
+account's plan allows a limit. A page above the limit fails for the visitor.
+
 ### 3. Check at 0%
 
 ```bash
-bunx wrangler versions deploy <live-id>@100% <new-id>@0%
-bunx wrangler tail --version-id <new-id>       # second terminal
+bunx wrangler@4.152.0 versions deploy <live-id>@100% <new-id>@0%
+bunx wrangler@4.152.0 tail --version-id <new-id>       # second terminal
 ```
 
 Repeat the recorded requests on the real customer hosts with the header
@@ -133,10 +144,16 @@ An override that does not apply is answered by the live version without a
 warning, so each request must show up in the tail. Status, headers and body must
 match the record, except for differences reviewed in step 1.
 
+This step already changes one thing for the live version too:
+`versions deploy` also writes the `observability` setting from `wrangler.jsonc`
+to the Worker, whatever the share of the new version. Compare the settings that
+no version contains with the record right after the command, and decide any
+difference before it.
+
 ### 4. Publish and check again
 
 ```bash
-bunx wrangler versions deploy <new-id>@100%
+bunx wrangler@4.152.0 versions deploy <new-id>@100%
 ```
 
 Read the routes, the remaining settings and the serving version again and compare
@@ -146,14 +163,15 @@ longer than the 60-second cache, and open them again.
 ### Go back
 
 ```bash
-bunx wrangler versions deploy <live-id>@100%
+bunx wrangler@4.152.0 versions deploy <live-id>@100%
 ```
 
 Do this at once when a customer page, a binding or a route differs, and look for
 the cause afterwards. A version carries its code, variables, secrets and
 compatibility date, so this also brings `STATIC_HOST_MAP` back. Routes,
-`workers_dev`, preview URLs and observability are not part of a version: restore
-them from the record. Finish by repeating the recorded requests.
+`workers_dev`, preview URLs and observability are not part of a version, and this
+command writes the repository's observability setting again: compare them with
+the record and restore them from it. Finish by repeating the recorded requests.
 
 ### Turning on the resolver
 
@@ -166,10 +184,14 @@ understand each other are live:
 
 1. Check that apps/web has the same secret and that every host in
    `STATIC_HOST_MAP` is an active, allowed domain in the database.
-2. `bunx wrangler versions secret put WORKSPACE_DOMAINS_EDGE_SECRET` creates a
+2. Make sure that the newest uploaded version is the live one. `versions secret
+   put` copies the newest version, not the live one, so a version that was
+   uploaded and rejected would come back with the secret. If they differ, upload
+   the live commit again (step 2) and compare it first.
+3. `bunx wrangler@4.152.0 versions secret put WORKSPACE_DOMAINS_EDGE_SECRET` creates a
    version without traffic. Do not use `wrangler secret put`, which goes live at
    once.
-3. Continue with steps 2 to 4 above, starting with the settings of that version.
+4. Continue with steps 2 to 4 above, starting with the settings of that version.
 
 ### Routes and behavior
 
