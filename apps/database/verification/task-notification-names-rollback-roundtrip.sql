@@ -1,5 +1,5 @@
 -- Rollback proof for 20261229100040_task_notification_names.sql.
--- verify-task-board-database-contract.mjs runs it on a disposable local stack
+-- verify-database-contracts.mjs task-board runs it on a disposable local stack
 -- after the rollback and before it applies the migration again.
 begin;
 create extension if not exists pgtap with schema extensions;

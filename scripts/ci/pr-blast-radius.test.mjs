@@ -63,6 +63,22 @@ test('calendar-only page avoids 98 of 106 pull_request workflows', () => {
     assert.equal(result.started.includes(unrelated), false, unrelated);
 });
 
+test('changes to task board rollback and verification inputs start database contracts', () => {
+  for (const file of [
+    'apps/database/rollbacks/20261229100040_task_notification_names.rollback.sql',
+    'apps/database/verification/function-catalog.sql',
+    'apps/database/supabase/tests/habit-tracker-write-rls.sql',
+    'apps/database/supabase/tests/task-notification-names.sql',
+    'apps/database/supabase/tests/20261027151200_definer-execute-inventory.sql',
+  ])
+    assert.ok(
+      workflowsForChanges(inventory, [file]).includes(
+        'database-contracts.yaml'
+      ),
+      file
+    );
+});
+
 test('security workflows stay selected: Security Checks always', () => {
   const started = workflowsForChanges(inventory, [CALENDAR_FILE]);
   const security = inventory.find(

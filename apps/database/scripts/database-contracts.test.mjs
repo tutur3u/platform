@@ -105,6 +105,19 @@ test('each contract starts on a restored database', async () => {
     );
 });
 
+test('psql stops on the first SQL error in every contract', async () => {
+  const { calls } = await run();
+  const scripts = calls.filter((args) => args.includes('psql'));
+  assert.ok(scripts.length > 0);
+  for (const args of scripts) {
+    const settings = args.filter(
+      (arg, index) =>
+        args[index - 1] === '-v' && arg.startsWith('ON_ERROR_STOP=')
+    );
+    assert.deepEqual(settings, ['ON_ERROR_STOP=1'], args.at(-1));
+  }
+});
+
 test('task board checks each rollback and the reapplied schema in order', async () => {
   const ids = ['task-board'];
   const { calls, results } = await run({ ids });
@@ -135,6 +148,24 @@ test('task board checks each rollback and the reapplied schema in order', async 
     const migration = migrations.includes(path.basename(args.at(-1)));
     assert.equal(args.includes('-1'), migration);
     assert.equal(args.includes('set role postgres'), migration);
+  }
+});
+
+test('a failed fixture after reapplying a migration fails the task board', async () => {
+  for (const { migration, test: fixture } of rollbackRoundTrips) {
+    let reapplied = false;
+    const { results } = await run({
+      ids: ['task-board'],
+      answer(file) {
+        if (path.basename(file) === path.basename(migration)) reapplied = true;
+        if (reapplied && path.basename(file) === path.basename(fixture))
+          return '1..1\nnot ok 1 - reapplied schema\n';
+        return PASS;
+      },
+    });
+    assert.equal(results['task-board'].passed, false, migration);
+    assert.match(results['task-board'].log, /not ok 1 - reapplied schema/u);
+    assert.match(results['task-board'].log, /Not every planned/u);
   }
 });
 
