@@ -231,7 +231,7 @@ const DESKTOP_DIAGNOSTICS = Object.freeze({
 const diagnosticInputs = {
   intel: [
     'macos-26-intel',
-    '4b8bfeb437df501baa60f05bc61251ca8060f465ec5ccc26c86b1acd0a6af276',
+    '187b4389bae1b6a581b4fa0130252e3073350f984b52d8f9df9c542f5cd5b4f1',
   ],
   package: [
     'ubuntu-24.04',
