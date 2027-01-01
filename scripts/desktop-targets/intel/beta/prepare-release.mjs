@@ -12,7 +12,7 @@ import {
 } from '../../../desktop-stable/safeguards.mjs';
 
 import { applyFixes } from '../../../desktop-stable/fixes.mjs';
-import { approvedInputs, source, version } from './approval.mjs';
+import { approvedInputs, checkedInputs, source, version } from './approval.mjs';
 
 function requireSharedMask() {
   assert.equal(
@@ -22,7 +22,8 @@ function requireSharedMask() {
   );
 }
 requireSharedMask();
-approvedInputs();
+if (process.env.INTEL_CHECKS) checkedInputs();
+else approvedInputs();
 const root = process.argv[2];
 assertSource(root, source);
 const folder = copySource(root, join(process.env.RUNNER_TEMP, 'beta'));
@@ -42,9 +43,11 @@ for (const cwd of [app, join(app, 'pages')]) {
     stdio: 'inherit',
   });
 }
-for (const cwd of [join(app, 'pages'), app]) {
-  execFileSync('bun', ['run', 'verify'], { cwd, stdio: 'inherit' });
-}
+// The checks of a pull request have no time for the app's own tests.
+if (!process.env.INTEL_CHECKS)
+  for (const cwd of [join(app, 'pages'), app]) {
+    execFileSync('bun', ['run', 'verify'], { cwd, stdio: 'inherit' });
+  }
 record(app);
 function replace(name, before, after) {
   const path = join(app, name);

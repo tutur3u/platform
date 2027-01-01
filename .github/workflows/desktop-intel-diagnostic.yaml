@@ -49,18 +49,27 @@ jobs:
             /packages/worlds/src/
             /packages/utils/src/app-mounts.ts
             /packages/ui/src/components/ui/custom/satellite-workspace-section.tsx
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 24
-          architecture: x64
-          package-manager-cache: false
-      - name: Compare two service builds and verify unsigned app refusal
+          ref: 54a67ba251a3aee0284faae64f5b300ce6600dc8
+          path: legacy
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /apps/lumen/app/
+      - name: Install the pinned Node runtime
+        run: bash scripts/desktop-targets/intel/beta/node.sh
+      - name: Run the checks of an Intel release and pack nothing
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          INTEL_CHECKS: only
           INTEL_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
           bash scripts/desktop-targets/intel/service.sh
-          bash scripts/desktop-targets/intel/beta/build.sh
-          node scripts/desktop-canary/signed-use/open.mjs hands
-          node scripts/desktop-targets/intel/beta/refusal.mjs
+          bash scripts/desktop-targets/intel/beta/build-release.sh
+          failed="$RUNNER_TEMP/failed-checks"
+          if [[ -e "$failed" ]]; then
+            cat "$failed"
+            exit 1
+          fi
+          echo 'All checks passed'

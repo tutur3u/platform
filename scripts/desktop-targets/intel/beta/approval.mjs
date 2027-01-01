@@ -29,17 +29,7 @@ export const hash = (data) => createHash('sha256').update(data).digest('hex');
 const env = process.env;
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 
-export function approvedInputs() {
-  assert.equal(env.GITHUB_REPOSITORY, 'tutur3u/platform');
-  assert.equal(env.GITHUB_EVENT_NAME, 'workflow_dispatch');
-  assert.equal(env.GITHUB_REF, 'refs/heads/main');
-  assert.equal(env.GITHUB_REF_PROTECTED, 'true');
-  assert.equal(env.GITHUB_RUN_ATTEMPT, '1');
-  assert.equal(env.GITHUB_ACTOR, 'vhpx');
-  assert.equal(env.GITHUB_TRIGGERING_ACTOR, 'vhpx');
-  assert.equal(env.RUNNER_ENVIRONMENT, 'github-hosted');
-  assert.match(env.EXPECTED_SHA, /^[a-f0-9]{40}$/u);
-  assert.equal(git('rev-parse', 'HEAD'), env.EXPECTED_SHA);
+function pinnedInputs() {
   for (const field of [pin.engineHash, pin.notices, pin.fixes, pin.adapter])
     assert.match(field, /^[0-9a-f]{64}$/u);
   for (const field of [pin.engineTree, pin.engineCommit, pin.engineSource])
@@ -51,6 +41,32 @@ export function approvedInputs() {
     ['fixes.mjs', pin.adapter],
   ])
     assert.equal(hash(readFileSync('scripts/desktop-stable/' + name)), digest);
+}
+
+export function approvedInputs() {
+  assert.equal(env.GITHUB_REPOSITORY, 'tutur3u/platform');
+  assert.equal(env.GITHUB_EVENT_NAME, 'workflow_dispatch');
+  assert.equal(env.GITHUB_REF, 'refs/heads/main');
+  assert.equal(env.GITHUB_REF_PROTECTED, 'true');
+  assert.equal(env.GITHUB_RUN_ATTEMPT, '1');
+  assert.equal(env.GITHUB_ACTOR, 'vhpx');
+  assert.equal(env.GITHUB_TRIGGERING_ACTOR, 'vhpx');
+  assert.equal(env.RUNNER_ENVIRONMENT, 'github-hosted');
+  assert.match(env.EXPECTED_SHA, /^[a-f0-9]{40}$/u);
+  assert.equal(git('rev-parse', 'HEAD'), env.EXPECTED_SHA);
+  pinnedInputs();
+}
+
+/** For the checks of a pull request, which approve, pack and sign nothing. */
+export function checkedInputs() {
+  assert.equal(env.INTEL_CHECKS, 'only');
+  assert.equal(env.GITHUB_REPOSITORY, 'tutur3u/platform');
+  assert.equal(env.GITHUB_EVENT_NAME, 'pull_request');
+  assert.equal(env.GITHUB_RUN_ATTEMPT, '1');
+  assert.equal(env.RUNNER_ENVIRONMENT, 'github-hosted');
+  assert.match(env.INTEL_HEAD, /^[a-f0-9]{40}$/u);
+  assert.equal(git('rev-parse', 'HEAD'), env.INTEL_HEAD);
+  pinnedInputs();
 }
 
 async function read(path) {
