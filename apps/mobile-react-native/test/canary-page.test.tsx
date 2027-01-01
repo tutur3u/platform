@@ -150,9 +150,9 @@ test('a team member without an invitation has access', async () => {
   expect(screen.queryByTestId('canary-leave')).toBeNull();
 });
 
-test('a server without it shows nothing on the account', async () => {
+test.each([403, 404])('%d shows nothing on the account', async (status) => {
   const server = new CanaryServer();
-  server.canaryRule = () => json({}, 404);
+  server.canaryRule = () => json({}, status);
   await start(server);
   expect(screen.queryByTestId('account-news')).toBeNull();
   await press('openAccount');
@@ -238,13 +238,22 @@ describe('the invitation that the notice was about', () => {
   });
 });
 
-test('an answer that the server does not know hides everything', async () => {
+/** Only a server without the invitations leads to the website. */
+const leadsToWebsite = (status: number) => {
+  const button = screen.queryByText('Open website');
+  if (status === 404) expect(button).toBeOnTheScreen();
+  else expect(button).toBeNull();
+};
+
+test.each([403, 404])('%d to an answer hides everything', async (status) => {
   const { server } = await open();
-  server.canaryRule = () => json({}, 404);
+  server.canaryRule = () => json({}, status);
   await press('canary-accept');
   expect(
     await screen.findByText('Canary invitations cannot be shown here')
   ).toBeOnTheScreen();
+  expect(screen.queryByTestId('canary-accept')).toBeNull();
+  leadsToWebsite(status);
   await back();
   expect(screen.queryByTestId('openCanary')).toBeNull();
   await back();
@@ -350,14 +359,14 @@ describe('a link', () => {
     );
   });
 
-  test('without the feature on this server leads to the website', async () => {
+  test.each([403, 404])('shows no invitation after %d', async (status) => {
     const server = new CanaryServer();
-    server.canaryRule = () => json({}, 404);
+    server.canaryRule = () => json({}, status);
     await start(server);
     await follow(LINK);
     expect(
       await screen.findByText('Canary invitations cannot be shown here')
     ).toBeOnTheScreen();
-    expect(screen.getByText('Open website')).toBeOnTheScreen();
+    leadsToWebsite(status);
   });
 });

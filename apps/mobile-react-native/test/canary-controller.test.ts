@@ -176,14 +176,17 @@ test('while Canary is paused the server takes no acceptance', async () => {
   });
 });
 
-test.each([403, 404])('%d to an answer hides it as well', async (status) => {
+test.each([
+  [403, 'forbidden'],
+  [404, 'gone'],
+] as const)('%d to an answer hides it as %s', async (status, hidden) => {
   const server = new CanaryServer();
   const { canary, state, invitation } = await shown(server);
   server.canaryRule = (path, next) =>
     isAnswer(path) ? json({}, status) : next();
   await canary.answer('accept', invitation);
   expect(state()).toMatchObject({
-    supported: false,
+    hidden,
     status: null,
     failure: null,
     problem: null,
@@ -321,15 +324,124 @@ describe('the server of these tests answers as the contract says', () => {
   });
 });
 
-test.each([403, 404])('%d shows nothing about it', async (status) => {
+test.each([
+  [403, 'forbidden'],
+  [404, 'gone'],
+] as const)('%d to a read hides it as %s', async (status, hidden) => {
   const server = new CanaryServer();
   const { canary, state } = await shown(server);
   server.canaryRule = () => json({}, status);
   await canary.load();
   expect(state()).toMatchObject({
-    supported: false,
+    hidden,
     status: null,
     failure: null,
+  });
+});
+
+describe('an earlier read whose answer comes last', () => {
+  beforeEach(() => void jest.useFakeTimers());
+  afterEach(() => void jest.useRealTimers());
+
+  /** Two reads at once. The second one is answered with `newer`. */
+  async function overlap(newer: FakeResponse | null) {
+    const server = new CanaryServer();
+    const app = await shown(server);
+    const waiting: ((answer: FakeResponse | null) => void)[] = [];
+    server.canaryRule = async (_, next) =>
+      (await new Promise<FakeResponse | null>((resolve) =>
+        waiting.push(resolve)
+      )) ?? next();
+    const reads = [app.canary.load(), app.canary.load()];
+    await jest.advanceTimersByTimeAsync(0);
+    expect(waiting).toHaveLength(2);
+    waiting[1]?.(newer);
+    await reads[1];
+    const late = async (answer: FakeResponse) => {
+      server.canaryRule = null;
+      waiting[0]?.(answer);
+      await reads[0];
+    };
+    return { ...app, server, late };
+  }
+  const tooMany = (seconds: number): FakeResponse => ({
+    ...json({}, 429),
+    headers: { 'retry-after': String(seconds) },
+  });
+
+  test.each([
+    [401, json({ code: 'sign_in' }, 401)],
+    [403, json({}, 403)],
+    [404, json({}, 404)],
+    [429, tooMany(90)],
+    [503, json({}, 503)],
+  ])('%d changes nothing', async (_, answer) => {
+    const { state, ended, late, canary, invitation, server } =
+      await overlap(null);
+    const before = state();
+    expect(before).toMatchObject({ load: 'ready', failure: null, wait: null });
+    await late(answer);
+    expect(state()).toBe(before);
+    expect(ended).not.toHaveBeenCalled();
+    expect(jest.getTimerCount()).toBe(0);
+    await canary.answer('accept', invitation);
+    expect(server.answers).toHaveLength(1);
+  });
+
+  test.each([
+    ['a shorter wait leaves the longer one', 90, 30],
+    ['a longer wait holds', 30, 90],
+  ])('%s', async (_, newer, older) => {
+    const { server, canary, state, life, late } = await overlap(tooMany(newer));
+    expect(state()).toMatchObject({ failure: 'rateLimited', wait: newer });
+    await late(tooMany(older));
+    expect(state()).toMatchObject({ failure: 'rateLimited', wait: 90 });
+    const { length } = server.canaryRequests;
+    await jest.advanceTimersByTimeAsync(89_000);
+    await canary.load();
+    expect(server.canaryRequests).toHaveLength(length);
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(server.canaryRequests).toHaveLength(length + 1);
+    expect(state()).toMatchObject({ load: 'ready', failure: null, wait: null });
+    life.abort();
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  test('401 does not end the session during a wait', async () => {
+    const { state, ended, life, late } = await overlap(tooMany(30));
+    await late(json({ code: 'sign_in' }, 401));
+    expect(ended).not.toHaveBeenCalled();
+    expect(state()).toMatchObject({ failure: 'rateLimited', wait: 30 });
+    life.abort();
+  });
+});
+
+test.each(['read', 'answer'] as const)(
+  '401 to the %s of an account that left ends no session',
+  async (kind) => {
+    const server = new CanaryServer();
+    const { canary, life, ended, invitation } = await shown(server);
+    server.canaryRule = () => {
+      life.abort();
+      return json({ code: 'sign_in' }, 401);
+    };
+    await (kind === 'read'
+      ? canary.load()
+      : canary.answer('accept', invitation));
+    expect(ended).not.toHaveBeenCalled();
+  }
+);
+
+test('an answer that was lost, and then a refusal, hides it', async () => {
+  const server = new CanaryServer();
+  const { canary, state, invitation } = await shown(server);
+  server.canaryRule = (path) => (isAnswer(path) ? lose() : json({}, 403));
+  await canary.answer('accept', invitation);
+  expect(state()).toMatchObject({
+    hidden: 'forbidden',
+    status: null,
+    problem: null,
+    answering: null,
   });
 });
 

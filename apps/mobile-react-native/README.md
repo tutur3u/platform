@@ -278,8 +278,11 @@ account, not of a workspace, and installs nothing on the phone.
   the row opens belongs to that one invitation. When another one took its place, it
   says that the first is closed, and answers neither.
 - Every visit reads the server, and until it has answered no button works. After a
-  429 nothing is sent before `Retry-After` is over. A server that answers 403 or
-  404, to a read or an answer, shows nothing about Canary any more.
+  429 nothing is sent before the longest `Retry-After` is over. After a 403 or 404,
+  to a read or an answer, nothing about Canary is shown any more. Only the 404 of
+  a server without the invitations leads to the website.
+- A read whose answer comes after that of a later one changes nothing, and neither
+  ends the session. It can only make a wait longer that is under way.
 - Only `access` from the server says that the person may use Canary. An accepted
   invitation alone does not. A state or an action that this
   version does not know gets no button, and the page leads to the website.

@@ -59,7 +59,7 @@ export function CanaryPage({
 }) {
   const theme = useTheme();
   const m = getMessages(locale);
-  const { load, failure, status, supported, answering, problem, wait } =
+  const { load, failure, status, hidden, answering, problem, wait } =
     useSyncExternalStore(canary.subscribe, canary.getSnapshot);
   /** The invitation the person wants to leave. */
   const [leaving, setLeaving] = useState<CanaryInvitation | null>(null);
@@ -87,7 +87,7 @@ export function CanaryPage({
       <ScreenStateGate
         {...accountGate(
           // Without the feature there is nothing left to wait for.
-          { load, failure, value: supported ? status : true },
+          { load, failure, value: hidden ? true : status },
           () => void canary.load(),
           locale
         )}
@@ -118,12 +118,15 @@ export function CanaryPage({
                 }
               />
             ) : null}
-            {!supported ? (
+            {hidden ? (
               <EmptyState
                 icon="desktop-outline"
                 title={m.canaryUnsupported}
-                actionLabel={m.canaryOpenWeb}
-                onAction={openWeb}
+                // The website refuses this account as well.
+                {...(hidden === 'gone' && {
+                  actionLabel: m.canaryOpenWeb,
+                  onAction: openWeb,
+                })}
               />
             ) : invitation ? (
               <Card>

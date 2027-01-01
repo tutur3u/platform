@@ -12,13 +12,19 @@ import {
 import { Store } from './store';
 import type { LoadState } from './tasks-controller';
 
+/**
+ * `gone` is a server without the invitations, where the website may have them.
+ * With `forbidden` this account gets none, there neither.
+ */
+export type CanaryHidden = 'gone' | 'forbidden';
+
 export interface CanaryState {
   readonly load: LoadState;
   /** Why what is shown may be out of date. */
   readonly failure: RequestFailure | null;
   readonly status: CanaryStatus | null;
-  /** False when this server or account has no such thing. */
-  readonly supported: boolean;
+  /** Why there is nothing to show, whatever was shown before. */
+  readonly hidden: CanaryHidden | null;
   readonly answering: CanaryAnswer | null;
   /** Why the last answer did not go through. */
   readonly problem: RequestFailure | null;
@@ -40,7 +46,7 @@ const unread = {
   load: 'loading',
   failure: null,
   status: null,
-  supported: true,
+  hidden: null,
   answering: null,
   problem: null,
   wait: null,
@@ -49,15 +55,15 @@ const unread = {
 /** A longer timer would end at once. */
 const LONGEST_TIMER = 2 ** 31 - 1;
 
-/** This server or account has no invitations, whatever was shown before. */
-const MISSING = {
-  load: 'ready',
-  failure: null,
-  supported: false,
-  status: null,
-  problem: null,
-} as const;
-const isMissing = (failure: RequestFailure) =>
+const nothing = (hidden: CanaryHidden) =>
+  ({
+    load: 'ready',
+    failure: null,
+    hidden,
+    status: null,
+    problem: null,
+  }) as const;
+const hides = (failure: RequestFailure): failure is CanaryHidden =>
   failure === 'gone' || failure === 'forbidden';
 
 /**
@@ -103,10 +109,12 @@ export class CanaryController extends Store<CanaryState> {
     try {
       this.patch({ status: await api.answer(shown.id, answer, signal) });
     } catch (error) {
+      if (signal.aborted) return;
       const problem = this.failureOf(error);
-      if (isMissing(problem)) return this.patch(MISSING);
+      if (hides(problem)) return this.patch(nothing(problem));
       const isKnown = problem !== 'conflict' && problem !== 'unconfirmed';
       if (!isKnown) await this.read();
+      if (this.getSnapshot().hidden) return;
       this.patch({
         problem: !isKnown && this.isDone(answer, shown) ? null : problem,
       });
@@ -124,12 +132,15 @@ export class CanaryController extends Store<CanaryState> {
     update({ load: 'loading' });
     try {
       const status = await api.status(signal);
-      update({ load: 'ready', failure: null, supported: true, status });
+      update({ load: 'ready', failure: null, hidden: null, status });
     } catch (error) {
+      if (signal.aborted) return;
+      // What is late says nothing about the session or the invitation.
+      if (run !== this.run) return this.prolong(error);
       const failure = this.failureOf(error);
       update(
-        isMissing(failure)
-          ? MISSING
+        hides(failure)
+          ? nothing(failure)
           : {
               load: 'failed',
               failure,
@@ -142,8 +153,8 @@ export class CanaryController extends Store<CanaryState> {
 
   /** Whether the server now holds what the person asked for. */
   private isDone(answer: CanaryAnswer, shown: CanaryInvitation): boolean {
-    const { status, failure, supported } = this.getSnapshot();
-    if (!status || failure || !supported) return false;
+    const { status, failure } = this.getSnapshot();
+    if (!status || failure) return false;
     const { invitation } = status;
     return answer === 'accept'
       ? invitation?.id === shown.id && invitation.state === 'active'
@@ -161,9 +172,18 @@ export class CanaryController extends Store<CanaryState> {
     return failure;
   }
 
+  /** A late answer can only make a wait longer that is under way. */
+  private prolong(error: unknown): void {
+    if (!(error instanceof RequestError) || !error.retryAfter) return;
+    if (error.failure !== 'rateLimited' || Date.now() >= this.waitUntil) return;
+    this.waitFor(error.retryAfter);
+  }
+
   private waitFor(seconds: number): void {
     const { signal } = this.options;
     const until = Date.now() + seconds * 1000;
+    // The longest one that the server asked for holds.
+    if (until <= this.waitUntil) return;
     this.waitUntil = until;
     this.patch({ wait: seconds });
     const stop = () => clearTimeout(timer);
