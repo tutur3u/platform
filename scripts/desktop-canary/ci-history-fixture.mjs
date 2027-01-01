@@ -1,5 +1,5 @@
 import { historyPath, workflow } from './ci-history.mjs';
-import { greenFixture } from './green-fixture.mjs';
+import { greenFixture, registerFixture } from './green-fixture.mjs';
 
 export const tip = 'a'.repeat(40);
 export const base = 'b'.repeat(40);
@@ -12,6 +12,7 @@ export const env = {
   GITHUB_RUN_ID: '44',
   GITHUB_SHA: tip,
   GITHUB_EVENT_NAME: 'schedule',
+  CANARY_SCHEDULE_ENABLED: 'true',
 };
 export const run = (id, time, changes = {}) => ({
   id,
@@ -65,42 +66,13 @@ export function reader({
   return async (path) => {
     let value = extra(path);
     if (value !== undefined) return value;
-    if (
-      path.includes('/security-checks.yaml/runs?') &&
-      path.includes('status=completed')
-    ) {
-      const runs = path.includes('event=schedule')
-        ? [
-            {
-              id: 801,
-              event: 'schedule',
-              path: '.github/workflows/security-checks.yaml',
-              status: 'completed',
-              head_branch: 'main',
-              run_attempt: 1,
-              head_sha: registerSource,
-              created_at: '2026-12-29T07:30:00Z',
-              repository: { full_name: 'tutur3u/platform' },
-              head_repository: { full_name: 'tutur3u/platform' },
-            },
-          ]
-        : [];
-      return result(runs, 'workflow_runs');
-    }
-    if (path === 'actions/runs/801/attempts/1/jobs?per_page=100')
-      return result(
-        [
-          {
-            ...job(
-              { id: 801, head_sha: registerSource },
-              'Findings register',
-              registerConclusion
-            ),
-            completed_at: '2026-12-29T08:00:00Z',
-          },
-        ],
-        'jobs'
-      );
+    const register = registerFixture(
+      path,
+      registerSource,
+      Date.parse(current.created_at),
+      registerConclusion
+    );
+    if (register) return register;
     if (path === 'branches/main')
       value = { name: 'main', protected: true, commit: { sha: tip } };
     else if (path === 'actions/runs/' + current.id) value = current;

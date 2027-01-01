@@ -1,6 +1,6 @@
 import {
   readFreshSecurityRegister,
-  securityRegisterCovers,
+  securityRegisterHold,
 } from '../ci/security-register-gate.mjs';
 import { deploymentJobs } from './deployment-history.mjs';
 import { appendFileSync } from 'node:fs';
@@ -334,6 +334,11 @@ export async function verifyProgression(env, read) {
   }
 }
 
+function securityHold(reason) {
+  console.error('security-hold: ' + reason);
+  return { build: false, decision: 'security-hold' };
+}
+
 export async function admit(
   env,
   read = get,
@@ -341,6 +346,9 @@ export async function admit(
   { indexed = false } = {}
 ) {
   const clock = env.CANARY_CLOCK === 'true';
+  const scheduled = env.GITHUB_EVENT_NAME === 'schedule';
+  if (scheduled && env.CANARY_SCHEDULE_ENABLED !== 'true')
+    return { build: false, decision: 'schedule-disabled' };
   if (
     clock &&
     (env.CANARY_CLOCK_ENABLED !== 'true' ||
@@ -352,16 +360,13 @@ export async function admit(
   )
     throw new Error('Expected an enabled private clock on pinned main');
   await checkMain(env, read);
-  const scheduled = env.GITHUB_EVENT_NAME === 'schedule';
   if (scheduled) {
     const decision = await scheduleDecision(env, read, now);
     if (decision) return { build: false, decision };
   }
-  const register = scheduled
-    ? await readFreshSecurityRegister(read, now)
-    : null;
-  if (scheduled && !register)
-    return { build: false, decision: 'security-hold' };
+  const register =
+    scheduled || clock ? await readFreshSecurityRegister(read, now) : null;
+  if (register?.reason) return securityHold(register.reason);
   const source =
     scheduled || env.CANARY_OWNER_RECEIVER === 'true'
       ? await greenSource(
@@ -372,8 +377,10 @@ export async function admit(
         )
       : env.GITHUB_SHA;
   if (!source) return { build: false, decision: 'pending' };
-  if (scheduled && !(await securityRegisterCovers(register, source)))
-    return { build: false, decision: 'security-hold' };
+  if (register) {
+    const reason = await securityRegisterHold(register, source);
+    if (reason) return securityHold(reason);
+  }
   await sameReleaseInputs(read, source, env.GITHUB_SHA);
   const build = await shouldBuild({ ...env, GITHUB_SHA: source }, read, {
     indexed: scheduled && indexed,
@@ -389,16 +396,13 @@ export async function admit(
 
 export async function recheckSource(env, read = get, now = Date.now()) {
   await checkMain(env, read);
-  if (
-    env.GITHUB_EVENT_NAME === 'schedule' &&
-    !(await securityRegisterCovers(
+  if (env.GITHUB_EVENT_NAME === 'schedule' || env.CANARY_CLOCK === 'true') {
+    const reason = await securityRegisterHold(
       await readFreshSecurityRegister(read, now),
       env.CANARY_SOURCE
-    ))
-  )
-    throw new Error(
-      'security-hold: Scheduled Canary requires a fresh findings register'
     );
+    if (reason) throw new Error('security-hold: ' + reason);
+  }
   if (env.CANARY_OWNER_RECEIVER === 'true') {
     const source = env.CANARY_SOURCE;
     if (env.GITHUB_RUN_ATTEMPT !== '1' || !/^[a-f0-9]{40}$/.test(source ?? ''))

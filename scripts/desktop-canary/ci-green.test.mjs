@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
-import { fileOf, greenFixture, inputsFixture } from './green-fixture.mjs';
+import {
+  fileOf,
+  greenFixture,
+  inputsFixture,
+  registerFixture,
+} from './green-fixture.mjs';
 import { admit, checkMain } from './ci-main.mjs';
 import {
   checks,
@@ -50,12 +55,20 @@ test('clock pins the newest verified first parent and checks publication history
     published,
     markers = [marker],
     current = tip,
+    registerConclusion = 'success',
   } = {}) => {
     const checksAtTip = fixture((run) => {
       if ((pending && run.id === 1) || (noGreen && run.head_sha === base))
         Object.assign(run, { status: 'queued', conclusion: null });
     });
     return async (path) => {
+      const register = registerFixture(
+        path,
+        pending ? base : tip,
+        Date.now(),
+        registerConclusion
+      );
+      if (register) return register;
       if (path === 'branches/main')
         return { name: 'main', protected: true, commit: { sha: current } };
       if (path.startsWith('actions/workflows/desktop-nightly-release.yaml/')) {
@@ -106,6 +119,13 @@ test('clock pins the newest verified first parent and checks publication history
       return checksAtTip(path);
     };
   };
+  assert.deepEqual(
+    await admit(env, history({ registerConclusion: 'failure' })),
+    {
+      build: false,
+      decision: 'security-hold',
+    }
+  );
   assert.deepEqual(await admit(env, history({ pending: true })), {
     source: base,
     build: true,

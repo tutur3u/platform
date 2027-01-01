@@ -106,3 +106,46 @@ export function greenFixture(tip, base, side, change = () => {}) {
     return { jobs: list, total_count: list.length };
   };
 }
+
+export function registerFixture(
+  path,
+  candidate,
+  now = Date.now(),
+  conclusion = 'success'
+) {
+  const repository = { full_name: 'tutur3u/platform' };
+  const run = {
+    id: 801,
+    event: 'schedule',
+    path: '.github/workflows/security-checks.yaml',
+    status: 'completed',
+    head_branch: 'main',
+    run_attempt: 1,
+    head_sha: candidate,
+    created_at: new Date(now - 60_000).toISOString(),
+    repository,
+    head_repository: repository,
+  };
+  if (
+    path.startsWith('actions/workflows/security-checks.yaml/runs?') &&
+    !path.includes('event=push')
+  ) {
+    const runs = path.includes('event=schedule') ? [run] : [];
+    return { total_count: runs.length, workflow_runs: runs };
+  }
+  if (path === 'actions/runs/801/attempts/1/jobs?per_page=100')
+    return {
+      total_count: 1,
+      jobs: [
+        {
+          name: 'Findings register',
+          status: 'completed',
+          conclusion,
+          head_sha: candidate,
+          run_id: run.id,
+          run_attempt: 1,
+          completed_at: new Date(now - 1000).toISOString(),
+        },
+      ],
+    };
+}

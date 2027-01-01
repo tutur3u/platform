@@ -588,40 +588,40 @@ with the ci-green, ci-approval and ci-snapshot tests before a signed trial.
 
 ### Private Canary clock
 
-GitHub checks at :13 and :43. Creation time assigns a tick to an even-hour UTC slot.
-Admission skips expired ticks and considers the newest eligible protected main commit.
-`selected` and `unchanged` use the slot. Pending checks and budget or `security-hold`
-rejections leave it open. Rejections fail the tick and count separately from missed ticks.
+The GitHub cron checks at :13 and :43. It runs admission only with
+`CANARY_SCHEDULE_ENABLED=true` and the external clock off. A missing switch is off.
+The external clock has priority. Drain and disable it before enabling GitHub admission.
+Creation time assigns the even-hour UTC slot. `selected` and `unchanged` use it.
+Expired ticks exit. Pending checks and rejections leave the slot open.
 
-Admission and rechecks require a green Findings register from the newest completed
-scheduled or manual Security Checks run on main. It must be at most 26 hours old and match
-the selected commit's lockfiles. Canaries wait for fixes or written acceptance of blockers.
+Both clocks require a green Findings register from the newest scheduled or manual
+Security Checks run on main. An active run or rerun holds admission. Completed
+evidence expires after 26 hours. Admission and source rechecks compare tracked
+dependency lockfiles between the register and candidate. Security Checks audits the root
+`bun.lock` with Bun and reads available Dependabot alerts. The lockfile comparison does
+not audit separate lockfiles, vendored dependencies, or code-only changes. Canary waits
+for fixes or written acceptance of register findings.
 
-Each tick caps admission at 120 GitHub API requests and starts a separate 102-request
-numbering allowance after selection, using one Vietnam-day page. The register check
-uses three API requests at admission and at each recheck. Different commits may also
-require a Git tree fetch. Two regular ticks with one selected build use at most 444
-admission and numbering requests. With rechecks, the hourly ceiling is 456 with delivery
-and receiver off, 550 with receiver only, or 750 with delivery on. Delayed arrivals can exceed
-these limits. Other workflows share the repository's 1,000-request hourly quota.
-Admission requires matching release inputs for an older green source. List computed
-paths in `ci-green.mjs`. Deployments locate earlier signing and approval jobs.
-Without a baseline, assisted admission can build. Owner admission uses the slot with
-`manual-required` and requires a manual private Canary. Leave `CANARY_CLOCK_ENABLED`
-off unless one external clock owns dispatch. Drain runs before switching. The clock
-requires owner delivery, sets `canary_clock` and `canary`, pins `expected_sha` to
-protected main, and leaves the public version blank. Reserve one attempt per slot and
-verify source, build number and install. Resumed ticks check reservations from two hours before creation.
-
-Before enabling delivery, deliver manually and verify installation. The approval
-environment has a branch rule and no required reviewers. Running jobs time out after
-30 minutes. If reviewers are added, an unanswered approval can fill the queue after
-about two days of ticks and cause a withdrawal to be rejected. Give withdrawals a
-path past waiting ticks first. A manual Canary cancelled before runner assignment can
-make ticks refuse for two hours. If approval was cancelled before starting, verify the
-original attempt never wrote, reconcile the feed and device receipt, and use a fresh
-manual Canary. To stop, disable and read back `CANARY_OWNER_ENABLED`, pause the clock,
-reject approvals and reconcile all outcomes before clearing `CANARY_CLOCK_ENABLED`.
+Scheduled admission caps GitHub API requests at 120 and numbering at 102 after
+selection, with one Vietnam-day page. Register reads use up to 13 requests per
+check when older active runs must be checked separately. Comparing different commits
+can require a Git fetch. For two ticks and one build, budget 476 requests with delivery
+and receiver off, 570 with receiver only, or 810 with delivery on. Delayed or external
+arrivals can raise hourly use. Workflows share the repository's 1,000-request hourly quota.
+An older green source requires matching release inputs. List computed paths in
+`ci-green.mjs`. Deployments locate earlier signing and approval jobs. Assisted builds
+can proceed without a baseline. Owner admission uses the slot with `manual-required`
+and requires a manual Canary. The external clock requires owner delivery, sets
+`canary_clock` and `canary`, pins `expected_sha`, and leaves public version blank. Reserve
+one attempt per slot. Resumed GitHub ticks check clock reservations from two hours before creation.
+Before enabling owner delivery, deliver manually and verify installation. The approval
+environment has a branch rule and no required reviewers, with a 30-minute execution
+timeout. Added reviewers can hold the queue until about two days of ticks fill it.
+Give withdrawals a route past waiting ticks. If a manual Canary was cancelled before
+runner assignment, ticks can refuse for two hours. For an approval cancelled before starting,
+verify it never wrote, reconcile the feed and device receipt, and use a fresh manual Canary.
+To stop, disable and read back `CANARY_OWNER_ENABLED`, pause the clock, reject approvals
+and reconcile outcomes before clearing `CANARY_CLOCK_ENABLED`.
 
 ### Isolated signing trial
 

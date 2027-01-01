@@ -631,7 +631,11 @@ test('a trial cannot displace a pending withdrawal or scheduled build', () => {
   assert.equal(run(marker, { inputs: {} }), 'Verify Canary admission');
   assert.equal(select({ signed_trial: true }), 'desktop-signed-keychain-trial');
   assert.equal(select({ withdraw_owner: true }), 'desktop-private-canary');
-  assert.equal(select({}, 'schedule'), 'desktop-private-canary');
+  assert.equal(select({}, 'schedule'), 'desktop-suppressed-schedule');
+  assert.equal(
+    select({}, 'schedule', { CANARY_SCHEDULE_ENABLED: 'true' }),
+    'desktop-private-canary'
+  );
 });
 
 test('a verified receiver requires strict advancement from the prior source', async () => {
@@ -670,9 +674,12 @@ test('clock admission excludes the GitHub schedule and emits exactly one decisio
     );
   }
   const gate = admit.match(/^    if: (.+)$/mu)[1];
-  const evaluate = (expression, event_name, enabled, decision) =>
+  const evaluate = (expression, event_name, enabled, decision, scheduled) =>
     expressions.evaluateExpression(expression, {
-      vars: { CANARY_CLOCK_ENABLED: enabled },
+      vars: {
+        CANARY_CLOCK_ENABLED: enabled,
+        CANARY_SCHEDULE_ENABLED: scheduled,
+      },
       github: { event_name },
       inputs: {
         canary: event_name === 'workflow_dispatch',
@@ -681,7 +688,9 @@ test('clock admission excludes the GitHub schedule and emits exactly one decisio
       steps: { main: { outputs: { decision } } },
     });
   assert.equal(evaluate(gate, 'schedule', 'true'), false);
-  assert.equal(evaluate(gate, 'schedule', 'false'), true);
+  assert.equal(evaluate(gate, 'schedule', 'false'), false);
+  assert.equal(evaluate(gate, 'schedule', 'false', null, 'true'), true);
+  assert.equal(evaluate(gate, 'schedule', 'true', null, 'true'), false);
   assert.equal(evaluate(gate, 'workflow_dispatch', 'true'), true);
   const signals = [
     ...admit.matchAll(/- name: Canary clock (\w+)\n        if: (.+)/gu),

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import {
   readFreshSecurityRegister,
-  securityRegisterCovers,
+  securityRegisterHold,
 } from './security-register-gate.mjs';
 
 const main = 'a'.repeat(40);
@@ -35,7 +35,7 @@ function evidence({ runs = [scheduled], bad = {}, unread = '' } = {}) {
     if (path.startsWith('actions/workflows/')) {
       assert.match(
         path,
-        /branch=main&status=completed&event=(schedule|workflow_dispatch)&per_page=1$/u
+        /branch=main&event=(schedule|workflow_dispatch)&per_page=100$/u
       );
       const matched = runs.filter((record) =>
         path.includes('event=' + record.event)
@@ -63,7 +63,7 @@ function evidence({ runs = [scheduled], bad = {}, unread = '' } = {}) {
 }
 
 test('register at the freshness boundary is accepted; stale, future, red and missing holds', async () => {
-  assert.equal(await readFreshSecurityRegister(evidence(), now), main);
+  assert.equal((await readFreshSecurityRegister(evidence(), now)).source, main);
   for (const bad of [
     { completed_at: date(26.01) },
     { completed_at: date(-1) },
@@ -74,15 +74,18 @@ test('register at the freshness boundary is accepted; stale, future, red and mis
     { run_attempt: 2 },
     { run_id: 2 },
   ])
-    assert.equal(await readFreshSecurityRegister(evidence({ bad }), now), null);
+    assert.equal(
+      (await readFreshSecurityRegister(evidence({ bad }), now)).source,
+      null
+    );
   assert.equal(
-    await readFreshSecurityRegister(evidence({ runs: [] }), now),
-    null
+    (await readFreshSecurityRegister(evidence({ runs: [] }), now)).reason,
+    'register-missing'
   );
   for (const unread of ['event=schedule', 'event=workflow_dispatch', '/jobs?'])
     assert.equal(
-      await readFreshSecurityRegister(evidence({ unread }), now),
-      null
+      (await readFreshSecurityRegister(evidence({ unread }), now)).reason,
+      'register-unreadable'
     );
 });
 
@@ -96,7 +99,12 @@ test('newer manual register supersedes the scheduled one even when it failed', a
       if (path.includes('/runs/2/')) value.jobs[0].conclusion = conclusion;
       return value;
     }, now);
-    assert.equal(result, conclusion === 'success' ? main : null);
+    assert.deepEqual(
+      result,
+      conclusion === 'success'
+        ? { source: main, reason: null }
+        : { source: null, reason: 'register-failed' }
+    );
     assert.deepEqual(
       seen.filter((path) => path.startsWith('actions/runs/')),
       ['actions/runs/2/attempts/1/jobs?per_page=100']
@@ -140,17 +148,62 @@ test('the candidate and register must have identical root and nested lockfiles',
     const nested = commit('nested lock');
     writeFileSync('bun.lock', 'two');
     const root = commit('root lock');
-    assert.equal(await securityRegisterCovers(base, docs), true);
-    assert.equal(await securityRegisterCovers(docs, nested), false);
-    assert.equal(await securityRegisterCovers(nested, root), false);
     assert.equal(
-      await securityRegisterCovers(base, docs, () => {
+      await securityRegisterHold({ source: base, reason: null }, docs),
+      null
+    );
+    assert.equal(
+      await securityRegisterHold({ source: docs, reason: null }, nested),
+      'lockfiles-changed'
+    );
+    assert.equal(
+      await securityRegisterHold({ source: nested, reason: null }, root),
+      'lockfiles-changed'
+    );
+    assert.equal(
+      await securityRegisterHold({ source: base, reason: null }, docs, () => {
         throw new Error('unreadable');
       }),
-      false
+      'lockfiles-unreadable'
     );
   } finally {
     process.chdir(cwd);
     rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('an active register or rerun suppresses an older green register', async () => {
+  for (const run_attempt of [1, 2]) {
+    const pending = { ...manual, run_attempt, status: 'in_progress' };
+    assert.deepEqual(
+      await readFreshSecurityRegister(
+        evidence({ runs: [scheduled, pending] }),
+        now
+      ),
+      { source: null, reason: 'register-pending' }
+    );
+  }
+});
+
+test('an old rerun remains visible beyond the recent page', async () => {
+  const result = await readFreshSecurityRegister(async (path) => {
+    if (!path.includes('event=schedule'))
+      return { total_count: 0, workflow_runs: [] };
+    if (!path.includes('&status='))
+      return {
+        total_count: 101,
+        workflow_runs: Array.from({ length: 100 }, (_, i) =>
+          run('schedule', i + 2, 1)
+        ),
+      };
+    if (path.endsWith('&status=in_progress'))
+      return {
+        total_count: 1,
+        workflow_runs: [
+          { ...scheduled, status: 'in_progress', run_attempt: 2 },
+        ],
+      };
+    return { total_count: 0, workflow_runs: [] };
+  }, now);
+  assert.deepEqual(result, { source: null, reason: 'register-pending' });
 });

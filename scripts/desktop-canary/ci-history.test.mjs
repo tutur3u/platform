@@ -673,3 +673,16 @@ test('a red security register rejects admission, leaves the slot open and blocks
   });
   assert.equal((await admitRun(env, later, now)).decision, 'selected');
 });
+
+test('landing with the GitHub schedule switch missing performs no admission reads', async () => {
+  for (const value of [undefined, 'false', 'TRUE']) {
+    assert.deepEqual(
+      await admitRun(
+        { ...env, CANARY_SCHEDULE_ENABLED: value },
+        assert.fail,
+        now
+      ),
+      { build: false, decision: 'schedule-disabled' }
+    );
+  }
+});

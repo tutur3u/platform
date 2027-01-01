@@ -97,7 +97,7 @@ export const OTHER_RELEASES = [
     note: 'canary_check_cadence',
     step: 'Revalidate the offer and replace only the private feed snapshot',
     proof:
-      "github.event_name == 'schedule' && vars.CANARY_CLOCK_ENABLED != 'true'",
+      "github.event_name == 'schedule' && vars.CANARY_SCHEDULE_ENABLED == 'true' && vars.CANARY_CLOCK_ENABLED != 'true'",
   },
   {
     id: 'desktop-nightly-macos',

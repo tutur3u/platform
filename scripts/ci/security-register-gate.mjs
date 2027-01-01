@@ -44,37 +44,48 @@ function matchingLocks(register, candidate) {
       'https://github.com/' + repository + '.git',
       ...missing,
     ]);
-  git([
-    'diff',
-    '--no-ext-diff',
-    '--no-renames',
-    '--quiet',
-    register,
-    candidate,
-    '--',
-    ...lockfiles,
-  ]);
-  return true;
+  try {
+    git([
+      'diff',
+      '--no-ext-diff',
+      '--no-renames',
+      '--quiet',
+      register,
+      candidate,
+      '--',
+      ...lockfiles,
+    ]);
+    return true;
+  } catch (error) {
+    if (error.status === 1) return false;
+    throw error;
+  }
 }
 
-async function latestRun(read, event) {
-  const data = await read(
-    `actions/workflows/${workflow}/runs?branch=main&status=completed&event=${event}&per_page=1`
-  );
-  const runs = data.workflow_runs;
+const active = ['queued', 'in_progress', 'requested', 'waiting', 'pending'];
+
+function runQuery(event) {
+  return `actions/workflows/${workflow}/runs?branch=main&event=${event}`;
+}
+
+async function listedRuns(read, event, size, status) {
+  const path =
+    runQuery(event) + '&per_page=' + size + (status ? '&status=' + status : '');
+  const { workflow_runs: runs, total_count: count } = await read(path);
   if (
-    !Number.isSafeInteger(data.total_count) ||
-    data.total_count < 0 ||
+    !Number.isSafeInteger(count) ||
+    count < 0 ||
     !Array.isArray(runs) ||
-    runs.length !== Math.min(data.total_count, 1)
+    runs.length !== Math.min(count, size)
   )
     throw new Error('Incomplete security register history');
-  const [run] = runs;
-  if (
-    run &&
-    (run.event !== event ||
+  for (const run of runs) {
+    if (
+      run.event !== event ||
       run.path !== '.github/workflows/' + workflow ||
-      run.status !== 'completed' ||
+      !(status
+        ? run.status === status
+        : ['completed', ...active].includes(run.status)) ||
       run.head_branch !== 'main' ||
       run.repository?.full_name !== repository ||
       run.head_repository?.full_name !== repository ||
@@ -83,64 +94,94 @@ async function latestRun(read, event) {
       !Number.isSafeInteger(run.id) ||
       run.id < 1 ||
       !Number.isSafeInteger(run.run_attempt) ||
-      run.run_attempt < 1)
-  )
-    throw new Error('Invalid security register run');
-  return run;
+      run.run_attempt < 1
+    )
+      throw new Error('Invalid security register run');
+  }
+  return { runs, count };
 }
 
-/** A candidate is covered by the newest completed register, or stays on hold. */
-export async function readFreshSecurityRegister(read, now = Date.now()) {
-  if (!Number.isFinite(now)) return null;
-  try {
-    const runs = await Promise.all(
-      ['schedule', 'workflow_dispatch'].map((event) => latestRun(read, event))
+async function registerHistory(read, event) {
+  const { runs, count } = await listedRuns(read, event, 100);
+  if (runs.some((run) => active.includes(run.status)))
+    return { pending: true, runs };
+  // Reruns retain their creation date. Beyond the recent page, ask for active
+  // runs directly so an older rerun cannot disappear behind newer receipts.
+  if (count > runs.length) {
+    const unfinished = await Promise.all(
+      active.map((status) => listedRuns(read, event, 1, status))
     );
-    const [run] = runs
-      .filter(Boolean)
+    if (unfinished.some(({ count }) => count > 0))
+      return { pending: true, runs };
+  }
+  return { pending: false, runs };
+}
+
+/** Read the register and a stable reason code suitable for a release job. */
+export async function readFreshSecurityRegister(read, now = Date.now()) {
+  const hold = (reason) => ({ source: null, reason });
+  if (!Number.isFinite(now)) return hold('register-unreadable');
+  try {
+    const histories = await Promise.all(
+      ['schedule', 'workflow_dispatch'].map((event) =>
+        registerHistory(read, event)
+      )
+    );
+    if (histories.some(({ pending }) => pending))
+      return hold('register-pending');
+    const [run] = histories
+      .flatMap(({ runs }) => runs)
       .sort(
         (a, b) =>
           Date.parse(b.created_at) - Date.parse(a.created_at) || b.id - a.id
       );
-    if (!run || Date.parse(run.created_at) > now) return null;
+    if (!run) return hold('register-missing');
+    if (Date.parse(run.created_at) > now) return hold('register-unreadable');
     const { jobs, total_count: total } = await read(
       `actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`
     );
-    if (!Array.isArray(jobs) || jobs.length !== total) return null;
+    if (!Array.isArray(jobs) || jobs.length !== total)
+      return hold('register-unreadable');
     const matches = jobs.filter(({ name }) => name === jobName);
     const [job] = matches;
+    if (!matches.length) return hold('register-missing');
     if (
       matches.length !== 1 ||
       job.status !== 'completed' ||
-      job.conclusion !== 'success' ||
       job.run_id !== run.id ||
       job.run_attempt !== run.run_attempt ||
       job.head_sha !== run.head_sha
     )
-      return null;
-    const age = now - Date.parse(job.completed_at);
+      return hold('register-unreadable');
+    if (job.conclusion !== 'success') return hold('register-failed');
+    const ended = Date.parse(job.completed_at);
     if (
-      !(age >= 0 && age <= maxAge) ||
-      Date.parse(job.completed_at) < Date.parse(run.created_at)
+      !Number.isFinite(ended) ||
+      ended > now ||
+      ended < Date.parse(run.created_at)
     )
-      return null;
-    return run.head_sha;
+      return hold('register-unreadable');
+    if (now - ended > maxAge) return hold('register-stale');
+    return { source: run.head_sha, reason: null };
   } catch {
-    return null;
+    return hold('register-unreadable');
   }
 }
 
-export async function securityRegisterCovers(
+export async function securityRegisterHold(
   register,
   candidate,
   locksMatch = matchingLocks
 ) {
-  if (!sha.test(register ?? '') || !sha.test(candidate ?? '')) return false;
+  if (register.reason) return register.reason;
+  if (!sha.test(register.source ?? '') || !sha.test(candidate ?? ''))
+    return 'lockfiles-unreadable';
   try {
-    return (
-      register === candidate || (await locksMatch(register, candidate)) === true
-    );
+    return register.source === candidate ||
+      (await locksMatch(register.source, candidate)) === true
+      ? null
+      : 'lockfiles-changed';
   } catch {
-    return false;
+    return 'lockfiles-unreadable';
   }
 }

@@ -47,10 +47,9 @@ permissions:
 
 concurrency:
   # Keep pending dispatches and withdrawals when another tick arrives.
-  group: ${{ github.event_name == 'schedule' && vars.CANARY_CLOCK_ENABLED == 'true' && 'desktop-suppressed-schedule' || inputs.signed_trial && 'desktop-signed-keychain-trial' || (inputs.withdraw_owner || github.event_name != 'workflow_dispatch' || inputs.canary) && 'desktop-private-canary' || 'desktop-nightly-release-without-copy' }}
+  group: ${{ github.event_name == 'schedule' && (vars.CANARY_SCHEDULE_ENABLED != 'true' || vars.CANARY_CLOCK_ENABLED == 'true') && 'desktop-suppressed-schedule' || inputs.signed_trial && 'desktop-signed-keychain-trial' || (inputs.withdraw_owner || github.event_name != 'workflow_dispatch' || inputs.canary) && 'desktop-private-canary' || 'desktop-nightly-release-without-copy' }}
   cancel-in-progress: false
   queue: max
-
 jobs:
   build:
     name: Build without credentials
@@ -266,7 +265,7 @@ jobs:
         continue-on-error: true
         run: node scripts/desktop-nightly/lumen-check.mjs "$RUNNER_TEMP/desktop-nightly/image/Tuturuuu.app" "$RUNNER_TEMP/desktop-nightly-archive" archive
   canary-admission:
-    if: (github.event_name == 'schedule' && vars.CANARY_CLOCK_ENABLED != 'true') || (github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.signed_trial && !inputs.withdraw_owner && (inputs.canary_clock || vars.CANARY_CLOCK_ENABLED != 'true' || vars.CANARY_OWNER_ENABLED != 'true'))
+    if: (github.event_name == 'schedule' && vars.CANARY_SCHEDULE_ENABLED == 'true' && vars.CANARY_CLOCK_ENABLED != 'true') || (github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.signed_trial && !inputs.withdraw_owner && (inputs.canary_clock || vars.CANARY_CLOCK_ENABLED != 'true' || vars.CANARY_OWNER_ENABLED != 'true'))
     permissions:
       contents: read
       actions: read
@@ -281,7 +280,7 @@ jobs:
     steps:
       - name: ${{ inputs.canary_clock && 'Reserve Canary clock slot' || 'Verify Canary admission' }}
         env:
-          ALLOWED: ${{ github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && ((github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.signed_trial && !inputs.withdraw_owner && !inputs.update_test && github.sha == inputs.expected_sha) || github.event_name == 'schedule') }}
+          ALLOWED: ${{ github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && ((github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.signed_trial && !inputs.withdraw_owner && !inputs.update_test && github.sha == inputs.expected_sha) || (github.event_name == 'schedule' && vars.CANARY_SCHEDULE_ENABLED == 'true' && vars.CANARY_CLOCK_ENABLED != 'true')) }}
         run: test "$ALLOWED" = true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -294,6 +293,7 @@ jobs:
         env:
           CANARY_CLOCK: ${{ inputs.canary_clock }}
           CANARY_CLOCK_ENABLED: ${{ vars.CANARY_CLOCK_ENABLED }}
+          CANARY_SCHEDULE_ENABLED: ${{ vars.CANARY_SCHEDULE_ENABLED }}
           CANARY_EXPECTED_SHA: ${{ inputs.expected_sha }}
           CANARY_PUBLIC_VERSION: ${{ inputs.public_version }}
           CANARY_FEED_BOOTSTRAP: ${{ vars.CANARY_FEED_BOOTSTRAP }}

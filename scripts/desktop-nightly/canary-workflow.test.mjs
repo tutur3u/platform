@@ -61,7 +61,12 @@ test('Canary and Nightly cannot run together or reuse a run number', () => {
       event_name === 'workflow_dispatch'
         ? { canary: true, update_test: false, expected_sha: 'abc' }
         : {};
-    const scope = { github, inputs, needs };
+    const scope = {
+      github,
+      inputs,
+      needs,
+      vars: { CANARY_SCHEDULE_ENABLED: 'true' },
+    };
     const evaluate = (gate, changes = {}) =>
       expressions.evaluateExpression(gate, { ...scope, ...changes });
     assert.equal(evaluate(group), 'desktop-private-canary');
