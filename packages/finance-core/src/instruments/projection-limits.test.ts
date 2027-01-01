@@ -169,8 +169,10 @@ describe('projection limits', () => {
           return PUBLIC_TABLE_V3.rates;
         },
       };
-      const lots = Array.from({ length: count }, (_, i) => {
-        const input = heldWith(`L${i}`, coupons);
+      const numericLots = Array.from({ length: count }, (_, i) =>
+        heldWith(`L${i}`, coupons)
+      );
+      const lots = numericLots.map((input) => {
         return {
           ...input,
           table,
@@ -183,9 +185,10 @@ describe('projection limits', () => {
           })),
         };
       });
-      // Track the payments themselves so a shallow list copy retains the counters.
+      // A spread keeps the same amount object. Count its numeric conversion
+      // when the chart adds it, even if the payment has been copied.
       let paymentCount = 0;
-      let amountReads = 0;
+      let amountAdditions = 0;
       let payDateReads = 0;
       const chartLots = lots.slice();
       chartLots.flatMap = (callback, thisArg) => {
@@ -198,9 +201,11 @@ describe('projection limits', () => {
           };
           Object.defineProperties(payment, {
             amount: {
-              get() {
-                amountReads++;
-                return amount;
+              value: {
+                valueOf() {
+                  amountAdditions++;
+                  return amount;
+                },
               },
             },
             payDate: {
@@ -224,7 +229,7 @@ describe('projection limits', () => {
         today: START,
       });
       expect(paymentCount).toBeGreaterThan(0);
-      expect(amountReads, 'one amount per payment').toBe(paymentCount);
+      expect(amountAdditions, 'one addition per payment').toBe(paymentCount);
       // Allow twice n log2(n) comparisons with two dates per comparison.
       // The walk consumes each payment and looks ahead once per chart date.
       const sortReads = 4 * paymentCount * Math.ceil(Math.log2(paymentCount));
@@ -235,6 +240,9 @@ describe('projection limits', () => {
       ).toBeLessThanOrEqual(sortReads + paymentCount + series.length);
       expect(series.at(-1)?.date).toBe(lots[0]!.planSaleDate);
       expect(comparison.series).toHaveLength(series.length);
+      expect(comparison).toEqual(
+        buildReturnVsCouponsSeries(numericLots, START, series)
+      );
       expect(Object.keys(scenarios)).toHaveLength(4);
       for (const scenario of Object.values(scenarios))
         expect(scenario.weeklySeries.at(-1)?.date).toBe(addYears(START, years));
