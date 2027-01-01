@@ -64,9 +64,10 @@ export interface KeptEntryList {
   ): Promise<void>;
   /**
    * Puts `entry` in the place of `key` in one step. What waits for a decision
-   * goes on waiting for it. False as for `change`.
+   * goes on waiting for it, and with `hold` anything does. False as for
+   * `change`.
    */
-  renew(key: string, entry: NewWaitingEntry): Promise<boolean>;
+  renew(key: string, entry: NewWaitingEntry, hold: boolean): Promise<boolean>;
   /**
    * Removes what never left the phone. Anything else stays as `undone` until
    * the server no longer has it. False when it is not kept any more.
@@ -206,7 +207,7 @@ export class KeptEntries {
       },
       change: (key, content) =>
         changeOne(key, () => ({ content: plain(content), stopped: null })),
-      renew: async (key, entry) => {
+      renew: async (key, entry, hold) => {
         let found = false;
         await changeRows((rows) => {
           const old = rows.find((row) => row.key === key);
@@ -216,7 +217,9 @@ export class KeptEntries {
             rows.filter((row) => row !== old),
             entry
           ).map((row) =>
-            row.key === entry.key ? { ...row, stopped: old?.stopped } : row
+            row.key === entry.key
+              ? { ...row, stopped: hold ? 'changed' : old?.stopped }
+              : row
           );
         });
         return found;

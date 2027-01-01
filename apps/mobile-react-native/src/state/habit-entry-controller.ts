@@ -38,6 +38,7 @@ import type {
   HabitEntryFormState,
   HabitEntryOutcome,
 } from './habit-entry-options';
+import { KeptCopy } from './kept-copy';
 import { Store } from './store';
 import { isSameMoment } from './undone-entries';
 
@@ -70,9 +71,7 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   /** A kept entry whose key the server may have, or may still get. */
   private unsettled: WaitingEntry | null = null;
   /** What the phone keeps for this form. */
-  private keptEntry: Pick<PendingEntry, 'key' | 'content'> | null = null;
-  /** It waits there for a decision, and is not sent by itself. */
-  private held = false;
+  private readonly copy: KeptCopy;
   /** What the person is asked once the phone has kept what they entered. */
   private question: HabitEntryConflict | null = null;
 
@@ -88,10 +87,10 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     this.habitId = options.habitId;
     this.openedAt = options.clock().now;
     const { resume } = options;
+    this.copy = new KeptCopy(options.kept, options.habitId, resume);
     if (resume) {
       const { key, content, loggedAt, sent } = resume;
       this.pending = { key, content, loggedAt, sent: true };
-      this.keptEntry = { key, content };
       this.unsettled = sent.length > 0 ? resume : null;
     }
   }
@@ -99,6 +98,11 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   /** True for a kept entry, which has no typed text to return to. */
   get resumes(): boolean {
     return this.options.resume !== undefined;
+  }
+
+  /** What the phone keeps it under, which changes when a key is used up. */
+  get keptKey(): string | null {
+    return this.copy.key;
   }
 
   get unconfirmed(): HabitEntryContent | null {
@@ -208,6 +212,7 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     this.question = null;
     this.patch({ failure: null });
     const sent = await this.run(work);
+    await this.copy.release(sent);
     const outcome = this.options.kept ? await this.settle(content, sent) : sent;
     if (this.question) this.patch({ conflict: this.question });
     return outcome;
@@ -219,7 +224,7 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     outcome: HabitEntryOutcome
   ): Promise<HabitEntryOutcome> {
     if (outcome === 'saved') {
-      await this.letGo();
+      await this.copy.letGo();
       return outcome;
     }
     // What becomes of a kept entry is up to the one who sends it again.
@@ -229,20 +234,20 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
       if (!(await this.hold(content))) this.patch({ failure: 'notKept' });
       return outcome;
     }
-    const { pending, keptEntry } = this;
+    const { pending, copy } = this;
     // What is held stays until the person decides, whatever this attempt says.
-    if (this.held) return outcome;
+    if (copy.isHeld) return outcome;
     if (!WAITS.has(outcome)) {
-      await this.letGo();
+      await this.copy.letGo();
       return outcome;
     }
     // Only what was sent first is kept, so the form stays open with the rest.
     if (pending?.sent && !sameContent(pending.content, content)) return outcome;
-    if (keptEntry && sameContent(keptEntry.content, content)) return 'kept';
+    if (copy.has(content)) return 'kept';
     // Changes of an entry that exists are not kept.
     if (this.options.entryId || this.baseFor(content)) return outcome;
     this.pending = this.toSend(content);
-    return (await this.keep()) ? 'kept' : outcome;
+    return (await copy.keep(this.pending)) ? 'kept' : outcome;
   }
 
   /**
@@ -251,24 +256,15 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
    * one stays in the form only. False when the phone could not keep it.
    */
   private async hold(content: HabitEntryContent): Promise<boolean> {
-    const { kept, habitId } = this.options;
-    const { pending, keptEntry } = this;
+    const { pending, copy } = this;
     const isNew = standsForDay(
       this.getSnapshot().detail,
       this.baseFor(content),
       content
     );
-    if (!kept || !(keptEntry || pending?.sent || isNew)) return true;
-    const { key, loggedAt } = (this.pending = this.toSend(content));
-    const sent = pending?.sent ? [pending.content] : [];
-    try {
-      await kept.hold({ key, habitId, content, loggedAt }, sent);
-      this.keptEntry = { key, content };
-      this.held = true;
-      return true;
-    } catch {
-      return false;
-    }
+    if (!(copy.key || pending?.sent || isNew)) return true;
+    this.pending = this.toSend(content);
+    return copy.hold(this.pending, pending?.sent ? [pending.content] : []);
   }
 
   /** An entry that was never sent takes the latest content. */
@@ -285,49 +281,6 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
       loggedAt: this.options.resume?.loggedAt ?? clock().now.toISOString(),
       sent: false,
     };
-  }
-
-  /** Before the entry leaves the phone, so that closing the app loses nothing. */
-  private async keep(): Promise<boolean> {
-    const { kept, habitId } = this.options;
-    if (!kept || !this.pending) return false;
-    const { key, content, loggedAt } = this.pending;
-    const { keptEntry } = this;
-    const isKept =
-      keptEntry?.key === key && sameContent(keptEntry.content, content);
-    // What is held is sent again by itself from here on.
-    if (isKept && !this.held) return true;
-    try {
-      await kept.add({ key, habitId, content, loggedAt });
-      this.keptEntry = { key, content };
-      this.held = false;
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  private async letGo(): Promise<void> {
-    const { keptEntry } = this;
-    this.keptEntry = null;
-    this.held = false;
-    if (!keptEntry) return;
-    const { key, content } = keptEntry;
-    // One that the phone cannot delete is sent again, which changes nothing.
-    await this.options.kept?.confirmed(key, content).catch(() => {});
-  }
-
-  /**
-   * Before a kept entry leaves the phone. Without the note, undoing it later
-   * would take it for one that the server never got, so it is not sent.
-   */
-  private async leaves(): Promise<void> {
-    const { kept } = this.options;
-    if (!kept || !this.keptEntry) return;
-    const may = await kept.sending(this.keptEntry.key).catch(() => null);
-    if (may === null) throw new RequestError('unavailable');
-    // A form may say again what a round has sent meanwhile, under the same key.
-    if (!may && this.options.resume) throw new RequestError('stopped');
   }
 
   /** Finds out what became of an earlier request before anything is sent. */
@@ -357,7 +310,7 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
         }
       }
       // That key logs nothing any more, so what the person wants needs another.
-      await this.renew(key, content);
+      await this.renew(key, content, detail);
       this.unsettled = null;
       return this.write(content, accepted);
     }
@@ -377,17 +330,15 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   }
 
   /** Keeps `content` under a new key in the place of `old`, in one step. */
-  private async renew(old: string, content: HabitEntryContent): Promise<void> {
-    const { kept, habitId } = this.options;
+  private async renew(
+    old: string,
+    content: HabitEntryContent,
+    detail: HabitDetailResponse
+  ): Promise<void> {
     this.pending = null;
-    const { key, loggedAt } = (this.pending = this.toSend(content));
-    const entry = { key, habitId, content, loggedAt };
-    // What the phone does not keep yet is kept before it is sent.
-    if (!kept || !this.keptEntry) return;
-    const done = await kept.renew(old, entry).catch(() => null);
-    if (done === null) throw new RequestError('unavailable');
-    if (!done) throw new RequestError('stopped');
-    this.keptEntry = { key, content };
+    this.pending = this.toSend(content);
+    // Only a day with room for one entry can leave the person a choice.
+    await this.copy.renew(old, this.pending, oneADay(detail));
   }
 
   private async run(work: () => Promise<unknown>): Promise<HabitEntryOutcome> {
@@ -482,8 +433,8 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     const { key, loggedAt } = pending;
     // Another device can log on that day at any moment until the server has it.
     const onlyNew = oneADay(detail);
-    await this.keep();
-    await this.leaves();
+    await this.copy.keep(pending);
+    await this.copy.leaves();
     this.pending = { key, content, loggedAt, sent: true };
     try {
       const saved = await api.createEntry(
@@ -495,7 +446,7 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
         onlyNew
       );
       this.pending = null;
-      await this.letGo();
+      await this.copy.letGo();
       this.sent = content;
       this.loggedId = saved.id;
       this.confirmed(saved, detail);
@@ -515,13 +466,13 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
           if (resume) return;
           this.ask({ kind: 'missing', theirs: null });
         }
-        await this.renew(key, content);
+        await this.renew(key, content, detail);
         this.unsettled = null;
         return this.create(content, detail, null);
       }
       // Without a lost answer there is nothing to repeat.
       if (!repeated || pending.turnedAway) {
-        const isKept = this.keptEntry?.key === key;
+        const isKept = this.copy.key === key;
         this.pending = afterFailure(this.pending, pending, failure, isKept);
       }
       throw error;
@@ -563,7 +514,7 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     again = false
   ): Promise<void> {
     const { api, workspaceId } = this.options;
-    await this.leaves();
+    await this.copy.leaves();
     this.base = entry;
     this.sent = content;
     let saved: HabitEntry;
@@ -661,7 +612,7 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     } catch (error) {
       // The server refused the phone's date, not the kept entry, which waits.
       if (
-        (resume || this.keptEntry) &&
+        (resume || this.copy.key) &&
         requestFailureOf(error, signal) === 'refused'
       ) {
         throw new RequestError('unavailable');

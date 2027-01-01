@@ -3,6 +3,7 @@ import type {
   StoppedEntry,
   WaitingEntry,
 } from '../data/kept-entries';
+import { sameContent } from '../data/habits-api';
 import type { HabitEntryOutcome } from './habit-entry-controller';
 
 /** An answer that sending again by itself would not change. */
@@ -31,7 +32,8 @@ const HABIT_ONLY: ReadonlySet<HabitEntryOutcome> = new Set([
 const MOST_FAILED = 3;
 
 /** One that is taken back while it is sent gets another turn for that. */
-const turnOf = ({ key, undone }: WaitingEntry) => `${undone} ${key}`;
+const turnOf = ({ key, undone }: Pick<WaitingEntry, 'key' | 'undone'>) =>
+  `${undone} ${key}`;
 
 /**
  * Whether the server may still have exactly what was taken back. Once it has
@@ -54,20 +56,38 @@ const isUndoneBefore = (
   habitId === later.habitId &&
   content.entryDate === later.content.entryDate;
 
+export interface SentAs {
+  readonly outcome: HabitEntryOutcome;
+  /** What the phone keeps the entry under now, if that can have changed. */
+  readonly key?: string | null;
+}
+
 /** Sends the kept entries one after the other, oldest first. */
 export class WaitingEntries {
   private shown: readonly WaitingEntry[] = [];
   private running: Promise<HabitEntryOutcome | null> | null = null;
 
+  /** Those that were stopped while the phone could not note it, by turn. */
+  private readonly unkept = new Map<string, WaitingEntry>();
+
   constructor(
     private readonly kept: KeptEntryList,
-    private readonly send: (entry: WaitingEntry) => Promise<HabitEntryOutcome>,
+    private readonly send: (entry: WaitingEntry) => Promise<SentAs>,
     private readonly changed: (entries: readonly WaitingEntry[]) => void
   ) {}
 
   /** Shows what is kept now, or was last, while the phone cannot read it. */
   readonly show = async (): Promise<readonly WaitingEntry[]> => {
-    this.shown = await this.kept.read().catch(() => this.shown);
+    const entries = await this.kept.read().catch(() => this.shown);
+    this.shown = entries.map((entry) => {
+      const unkept = this.unkept.get(turnOf(entry));
+      // The person may have entered something else since.
+      return !entry.stopped &&
+        unkept &&
+        sameContent(unkept.content, entry.content)
+        ? { ...entry, stopped: unkept.stopped }
+        : entry;
+    });
     this.changed(this.shown);
     return this.shown;
   };
@@ -76,6 +96,14 @@ export class WaitingEntries {
   readonly hide = (key: string): void => {
     this.shown = this.shown.filter((entry) => entry.key !== key);
     this.changed(this.shown);
+  };
+
+  /** Sends a stopped one again. Fails when the phone could not note that. */
+  readonly sendAgain = async (key: string): Promise<void> => {
+    await this.kept.stop(key, null);
+    for (const undone of [true, false]) {
+      this.unkept.delete(turnOf({ key, undone }));
+    }
   };
 
   /** Resolves once no round is under way. */
@@ -101,6 +129,7 @@ export class WaitingEntries {
   ): Promise<HabitEntryOutcome | null> {
     const tried = new Set<string>();
     const failed = new Set<string>();
+    await this.noteStopped();
     // Read anew every time, because entries can be added meanwhile.
     for (;;) {
       const entries = await this.show();
@@ -114,7 +143,7 @@ export class WaitingEntries {
       );
       if (!next) return null;
       tried.add(turnOf(next));
-      let outcome = await this.send(next);
+      let { outcome, key } = await this.send(next);
       // Asking again tells whether the server has it, so that no total counts
       // it twice meanwhile.
       if (outcome === 'unconfirmed') {
@@ -122,14 +151,39 @@ export class WaitingEntries {
         const noted = (await this.show()).find(
           (entry) => turnOf(entry) === turnOf(next)
         );
-        if (noted) outcome = await this.send(noted);
+        if (noted) ({ outcome, key } = await this.send(noted));
       }
+      // Undoing or trying again needs the key that the phone has now.
+      if (key && key !== next.key) await this.show();
       const reason = STOPS[outcome];
-      if (reason) await this.kept.stop(next.key, reason).catch(() => {});
+      if (reason) await this.stop({ ...next, key: key ?? next.key }, reason);
       else if (HABIT_ONLY.has(outcome)) {
         failed.add(next.habitId);
         if (failed.size >= MOST_FAILED) return outcome;
       } else if (!GOES_ON.has(outcome)) return outcome;
+    }
+  }
+
+  /** Until the phone can note it, it is not sent by itself either. */
+  private async stop(
+    entry: WaitingEntry,
+    stopped: StoppedEntry
+  ): Promise<void> {
+    const turn = turnOf(entry);
+    this.unkept.set(turn, { ...entry, stopped });
+    await this.kept.stop(entry.key, stopped).then(
+      () => this.unkept.delete(turn),
+      () => {}
+    );
+  }
+
+  /** Once more for those that the phone could not note before. */
+  private async noteStopped(): Promise<void> {
+    if (this.unkept.size === 0) return;
+    for (const entry of await this.show()) {
+      if (entry.stopped && this.unkept.has(turnOf(entry))) {
+        await this.stop(entry, entry.stopped);
+      }
     }
   }
 }

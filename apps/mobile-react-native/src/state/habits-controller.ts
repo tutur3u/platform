@@ -27,7 +27,7 @@ import { knownHabit, rowsWith, turnedDay } from './habits-state';
 import { Store } from './store';
 import type { LoadState } from './tasks-controller';
 import { finishUndo } from './undone-entries';
-import { isOpenUndo, WaitingEntries } from './waiting-entries';
+import { isOpenUndo, type SentAs, WaitingEntries } from './waiting-entries';
 
 export interface HabitRow {
   readonly card: HabitCardSummary;
@@ -220,7 +220,7 @@ export class HabitsController extends Store<HabitsState> {
   readonly retryWaiting = async (key: string): Promise<void> => {
     this.patch({ problem: null });
     try {
-      await this.kept?.stop(key, null);
+      await this.outbox?.sendAgain(key);
     } catch {
       return this.patch({ problem: 'notKept' });
     }
@@ -476,17 +476,16 @@ export class HabitsController extends Store<HabitsState> {
     return result;
   };
 
-  private readonly sendKept = async (
-    entry: WaitingEntry
-  ): Promise<HabitEntryOutcome> => {
-    if (this.life.signal.aborted) return 'stopped';
+  private readonly sendKept = async (entry: WaitingEntry): Promise<SentAs> => {
     const { signal } = this.life;
+    if (signal.aborted) return { outcome: 'stopped' };
     if (entry.undone) return this.finishUndo(entry, signal);
     const sender = this.entryController(entry.habitId, null, entry);
     const stop = () => sender.dispose();
     signal.addEventListener('abort', stop);
     try {
-      return await sender.save(entry.content);
+      const outcome = await sender.save(entry.content);
+      return { outcome, key: sender.keptKey };
     } finally {
       signal.removeEventListener('abort', stop);
       sender.dispose();
@@ -496,16 +495,16 @@ export class HabitsController extends Store<HabitsState> {
   private async finishUndo(
     entry: WaitingEntry,
     signal: AbortSignal
-  ): Promise<HabitEntryOutcome> {
+  ): Promise<SentAs> {
     const { api, workspaceId, clock, history } = this;
     const result = await finishUndo(entry, { api, workspaceId, clock, signal });
     // The day then shows what is there now.
     if (result.outcome === 'conflict') history?.expire();
-    if (result.outcome !== 'saved') return result.outcome;
+    if (result.outcome !== 'saved') return result;
     // One that the phone cannot delete is asked about again, and is gone then.
     await this.kept?.remove(entry.key).catch(() => {});
     if (result.removed) history?.drop(entry.habitId, result.removed.id);
-    return 'saved';
+    return { outcome: 'saved' };
   }
 
   /** Before reading, so that the totals already include what was sent. */

@@ -302,6 +302,12 @@ what is done. What a day, a week and the garden are worth comes from
   then, the person is asked whether to add theirs, and nothing is sent before that.
   An entry that waits for a decision goes on waiting under a new key too, so that
   no round and no restart sends it before the person answered what is asked now.
+- An entry that is sent under a new key, in a habit with one entry a day, is kept
+  as waiting for a decision until the phone has read the day once more. An app that
+  ends in between asks the person instead of sending. Without another entry there,
+  it goes on by itself.
+- When the phone cannot note that an entry has to wait, it remembers that until the
+  app ends, and notes it as soon as it can.
 - Of two entries that look the same, the phone hides and deletes neither until the
   server has said which one belongs to the undo.
 - The first entry of a day, for a habit with one a day, is logged through
