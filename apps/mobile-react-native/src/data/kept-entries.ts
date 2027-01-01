@@ -62,7 +62,10 @@ export interface KeptEntryList {
     entry: NewWaitingEntry,
     sent: readonly HabitEntryContent[]
   ): Promise<void>;
-  /** Puts `entry` in the place of `key` in one step. False as for `change`. */
+  /**
+   * Puts `entry` in the place of `key` in one step. What waits for a decision
+   * goes on waiting for it. False as for `change`.
+   */
   renew(key: string, entry: NewWaitingEntry): Promise<boolean>;
   /**
    * Removes what never left the phone. Anything else stays as `undone` until
@@ -206,13 +209,15 @@ export class KeptEntries {
       renew: async (key, entry) => {
         let found = false;
         await changeRows((rows) => {
-          found = rows.some((row) => row.key === key && row.undone !== true);
-          return found
-            ? added(
-                rows.filter((row) => row.key !== key),
-                entry
-              )
-            : [...rows];
+          const old = rows.find((row) => row.key === key);
+          found = old !== undefined && old.undone !== true;
+          if (!found) return [...rows];
+          return added(
+            rows.filter((row) => row !== old),
+            entry
+          ).map((row) =>
+            row.key === entry.key ? { ...row, stopped: old?.stopped } : row
+          );
         });
         return found;
       },

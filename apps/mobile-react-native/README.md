@@ -300,6 +300,10 @@ what is done. What a day, a week and the garden are worth comes from
   decides.
 - Comparing only reads, also after a restart. When the other entry is gone by
   then, the person is asked whether to add theirs, and nothing is sent before that.
+  An entry that waits for a decision goes on waiting under a new key too, so that
+  no round and no restart sends it before the person answered what is asked now.
+- Of two entries that look the same, the phone hides and deletes neither until the
+  server has said which one belongs to the undo.
 - The first entry of a day, for a habit with one a day, is logged through
   `entries/if-absent`. It leaves a day alone that another device filled at the last
   moment, and the person compares both. What they entered is kept on the phone

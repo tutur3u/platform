@@ -76,6 +76,8 @@ export function HabitEntryPage({
     setReplacing(true);
     try {
       const outcome = await watch(form.replaceTheirs());
+      // The server changed since, so there is another question to answer.
+      if (outcome === 'conflict') return;
       // A kept entry stays in the list until it went through.
       if (outcome === 'saved' || outcome === 'kept' || form.resumes) onClose();
     } catch {

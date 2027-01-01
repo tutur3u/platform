@@ -19,6 +19,7 @@ import type { HabitHistory } from './habit-history';
 import type { HabitsController } from './habits-controller';
 import { Store } from './store';
 import { isCopyOf } from './undone-entries';
+import { isOpenUndo } from './waiting-entries';
 
 export interface HabitDayOptions {
   readonly workspaceId: string;
@@ -62,6 +63,8 @@ export class HabitDay extends Store<HabitDayState> {
       }
       const entry = lastEntryOn(history.of(tracker.id) ?? [], day);
       if (!entry) return;
+      // It can be the one that is being undone already, or its twin.
+      if (this.isUnclear(entry)) return void habits.refresh();
       try {
         await api.deleteEntry(workspaceId, entry, this.life.signal);
       } catch (error) {
@@ -195,20 +198,38 @@ export class HabitDay extends Store<HabitDayState> {
     const { habits, history } = this.options;
     const { waiting } = habits.getSnapshot();
     const entries = history.of(tracker.id) ?? [];
-    const known = [undone.content, ...undone.sent];
-    // Another entry can carry the same moment, so what it says counts as well.
-    const copy = entries.find(
-      (entry) =>
-        isCopyOf(entry, undone) &&
-        known.some((content) => sameContent(content, entry))
-    );
-    // Without the undo on the phone, the copy is still what the person has.
-    if (!copy || waiting.some((entry) => entry.key === undone.key)) {
+    const [copy, twin] = this.copiesOf(undone);
+    // Without the undo on the phone, the copy is still what the person has. Of
+    // two that look the same only the server knows which one goes.
+    if (!copy || twin || waiting.some(({ key }) => key === undone.key)) {
       return;
     }
     const left = entries.filter((entry) => entry !== copy);
     habits.showRemoved(tracker.id, copy.id, this.totalOf(tracker, left));
     void habits.refresh();
+  }
+
+  /**
+   * What the server lists that can be `undone`. Another entry can carry the
+   * same moment, so what it says counts as well.
+   */
+  private copiesOf(undone: WaitingEntry): HabitEntry[] {
+    const known = [undone.content, ...undone.sent];
+    const entries = this.options.history.of(undone.habitId) ?? [];
+    return entries.filter(
+      (entry) =>
+        isCopyOf(entry, undone) &&
+        known.some((content) => sameContent(content, entry))
+    );
+  }
+
+  /** Whether an undo that is under way may be about `entry` or its twin. */
+  private isUnclear(entry: HabitEntry): boolean {
+    return this.options.habits.getSnapshot().undoing.some((undone) => {
+      if (!isOpenUndo(undone.undone, undone.stopped)) return false;
+      const copies = this.copiesOf(undone);
+      return copies.length > 1 && copies.some(({ id }) => id === entry.id);
+    });
   }
 
   /** What was logged last on `day` and is still waiting on the phone. */

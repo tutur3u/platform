@@ -67,6 +67,24 @@ describe('undoing what the server may already have', () => {
     expect(stored('water')).toEqual([[TODAY, 1]]);
   });
 
+  test('of two that look the same only the one from this phone goes', async () => {
+    const app = await start();
+    const other = server.entry('water', TODAY, 2);
+    loseAnswers();
+    await app.add('water', 2);
+    offline();
+    await app.undo('water');
+    // Nobody can tell yet which one it is.
+    expect(app.total('water')).toBe(4);
+    await app.undo('water');
+    expect(server.writes.some(({ method }) => method === 'DELETE')).toBe(false);
+    server.rule = null;
+    await app.habits.refresh();
+    expect(server.entries.map(({ id }) => id)).toEqual([other.id]);
+    expect(app.total('water')).toBe(2);
+    expect(app.state().undoing).toEqual([]);
+  });
+
   test('a restart without a connection keeps it', async () => {
     (await undone('water', 2)).close();
     (await start()).close();

@@ -1,6 +1,11 @@
 // Typed text in the forms of habits, when the session ends.
 // Synthetic fixtures only. No real people, accounts or habits.
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react-native';
 import { HabitsFeature } from '../src/connected/habits/HabitsFeature';
 import { SignInHoldContext } from '../src/connected/shell/signInHold';
 import { parseWorkspace } from '../src/logic/workspace';
@@ -125,4 +130,39 @@ test('a question says when only the page has what was typed', async () => {
     screen.getByTestId('habit-entry-sheet-primary-input').props.value
   ).toBe('70');
   expect(server.writes).toEqual([]);
+});
+
+test('another question follows when the other entry goes meanwhile', async () => {
+  const { server } = await open();
+  await press('habit-log-weight');
+  await type('habit-entry-sheet-primary-input', '70');
+  server.rule = ({ path }, next) => {
+    if (path.endsWith('/if-absent') && server.entries.length === 0) {
+      server.entry('weight', '2026-06-10', 71, {
+        occurred_at: '2026-06-10T04:00:00Z',
+      });
+    }
+    return next();
+  };
+  await press('habit-entry-sheet-save');
+  await screen.findByTestId('habit-entry-conflict-replace');
+  await fireEvent.press(screen.getByText('Keep editing'));
+  await fireEvent.press(screen.getByLabelText('Back'));
+  await fireEvent.press(screen.getByText('Discard'));
+
+  await fireEvent.press(await screen.findByTestId(/^habits-review-/));
+  server.rule = ({ path }, next) => {
+    const answer = next();
+    if (path.endsWith('/settle')) server.entries = [];
+    return answer;
+  };
+  await press('habit-entry-conflict-replace');
+  expect(await screen.findByText('Add this entry?')).toBeOnTheScreen();
+  expect(server.entries).toEqual([]);
+  server.rule = null;
+  await press('habit-entry-conflict-replace');
+  await waitFor(() =>
+    expect(server.entries).toMatchObject([{ values: { value: 70 } }])
+  );
+  await waitFor(() => expect(server.phone.value).toBeNull());
 });

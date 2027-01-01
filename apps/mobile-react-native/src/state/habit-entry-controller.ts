@@ -388,7 +388,6 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     if (done === null) throw new RequestError('unavailable');
     if (!done) throw new RequestError('stopped');
     this.keptEntry = { key, content };
-    this.held = false;
   }
 
   private async run(work: () => Promise<unknown>): Promise<HabitEntryOutcome> {
