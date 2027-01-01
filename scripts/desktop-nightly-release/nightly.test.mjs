@@ -25,7 +25,7 @@ import {
   versionOf,
 } from './contract.mjs';
 import { assertLock, assertRuns, decide, signers } from './approval.mjs';
-import { requirePolicy, versionOfEngine } from './engine-pin.mjs';
+import { engine, requirePolicy, versionOfEngine } from './engine-pin.mjs';
 import { FINISHED, openFinished, packFinished } from './transport.mjs';
 import { engineIn } from '../desktop-dev/transport.mjs';
 import {
@@ -170,6 +170,7 @@ test('off and absent pins stop even a valid request, and both engine layers are 
     size: bytes.length,
     sha256: sha256(bytes),
     lumenFormat: '23',
+    version: '0.8.0',
   };
   const encryptedEngine = { size: 8, sha256: 'f'.repeat(64) };
   const check = (changes) =>
@@ -185,6 +186,7 @@ test('off and absent pins stop even a valid request, and both engine layers are 
     ...[
       { size: 0 },
       { commit: '' },
+      { version: '' },
       { sha256: '' },
       { target: 'darwin-x64' },
       { lumenFormat: '22' },
@@ -204,20 +206,14 @@ test('off and absent pins stop even a valid request, and both engine layers are 
   assert.throws(() => engineIn(Buffer.concat([frame(engine), bytes]), engine));
 });
 
-test('the app is built for the version that its engine says, never for a commit', () => {
-  assert.equal(versionOfEngine(), '0.7.0');
-  const known = { commit: source, sha256: 'a'.repeat(64), size: 7 };
-  assert.equal(versionOfEngine(known, { ...known, name: '0.8.0' }), '0.8.0');
-  for (const changes of [
-    { commit: tree },
-    { sha256: 'b'.repeat(64) },
-    { size: 8 },
-    { name: source },
-    { name: undefined },
-  ])
-    assert.throws(() =>
-      versionOfEngine(known, { ...known, name: '0.8.0', ...changes })
-    );
+test('the app names the version of its pinned engine, never its commit', () => {
+  // Read from the package at this commit. A new pin needs both again.
+  assert.deepEqual(
+    [engine.commit, versionOfEngine()],
+    ['38c0cf224a1b303787b1b5ad70960aab55b05f1a', '0.7.3']
+  );
+  for (const version of [undefined, source, '0.8', 'v0.8.0'])
+    assert.throws(() => versionOfEngine({ ...engine, version }));
   // The note is written once and read back from the finished app.
   for (const file of ['make.mjs', 'audit.mjs']) {
     const text = readFileSync(join(import.meta.dirname, file), 'utf8');
@@ -415,6 +411,7 @@ test('one changed answer about the commit, main, its files or the lock refuses t
     commit: source,
     target: 'darwin-arm64',
     lumenFormat: '23',
+    version: '0.8.0',
   };
   const locked = (jobs) =>
     'jobs:\n' +
