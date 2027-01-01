@@ -5,6 +5,7 @@ set local lock_timeout = '5s';
 set local statement_timeout = '15s';
 
 lock table public.workspace_habit_trackers in access exclusive mode;
+-- tuturuuu: reviewed(dynamic-sql-review): read-only guard query; it raises while a habit has a plan, no EXECUTE or input.
 do $$
 begin
   if exists (
