@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
-import { CHECKS, OLDER, RELEASE } from '../desktop-stable/contract.mjs';
+import {
+  CHECKS,
+  OLDER,
+  RELEASE,
+  WITHDRAWN,
+} from '../desktop-stable/contract.mjs';
 import { receiptFrom } from '../desktop-stable/receipt.mjs';
 import { SEALED } from '../desktop-stable/transport.mjs';
 import { verifyFindings } from '../desktop-idle/visibility.mjs';
@@ -88,6 +93,11 @@ export async function readBuild(value, read) {
 
 export function checkBuild(run, report, value, repeat) {
   const { licence, signing_claim } = value;
+  assert.notEqual(
+    String(licence.run_id),
+    WITHDRAWN.signing,
+    'These files are withdrawn'
+  );
   if (value.checked_run) {
     const { deadline } = assertSigned(run, report, {
       id: licence.run_id,

@@ -3,7 +3,7 @@
 // the one of publishing both decide with this. Nothing here asks GitHub itself.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { OLDER, RECHECK_LIMITS, RELEASE } from './contract.mjs';
+import { OLDER, RECHECK_LIMITS, RELEASE, WITHDRAWN } from './contract.mjs';
 import { fixesNow } from './fixes.mjs';
 
 // SHA-256 of compact JSON [source_sha, signing, fixes]. The two sign jobs
@@ -12,6 +12,11 @@ import { fixesNow } from './fixes.mjs';
 const RECORD =
   'c782aa33eeb786f023e57ec7e77dc382f950e98a4d6fdfc2d2d3ebf0bdeaaf9f';
 export function assertRecord(source, signing, pin = RECORD) {
+  assert.notEqual(
+    String(signing?.run),
+    WITHDRAWN.signing,
+    'These files are withdrawn'
+  );
   const bytes = JSON.stringify([source, signing, fixesNow()]);
   assert.equal(
     createHash('sha256').update(bytes).digest('hex'),
