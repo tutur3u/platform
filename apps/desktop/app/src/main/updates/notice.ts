@@ -1,5 +1,6 @@
 import type { NoticeAct } from '../../shared/update-notice.ts';
 import type { AppWindow } from '../app-window.ts';
+import type { Word } from '../news/updated.ts';
 import type { UpdateControl } from './control.ts';
 import type { LaterFile } from './later-file.ts';
 import { noticeOf, updatedNotice } from './notice-state.ts';
@@ -15,7 +16,11 @@ type Host = {
   /** Opens what is new in this version. */
   openNews?(): void;
   window(): AppWindow | null;
-  view(window: AppWindow, does: (act: NoticeAct) => void): NoticeView;
+  view(
+    window: AppWindow,
+    does: (act: NoticeAct) => void,
+    shown: () => void
+  ): NoticeView;
 };
 
 export type UpdateNotice = {
@@ -28,10 +33,11 @@ export type UpdateNotice = {
   /** Brings it back, with the keyboard in it. */
   show(): void;
   /**
-   * The app has just become this version. False if there is no window, or a newer
-   * version is being told of. It belongs to this one window and comes only once.
+   * The app has just become this version. Null if there is no window, or a newer
+   * version is being told of. It belongs to this one window. `moved` runs when
+   * it shows, and when the person has answered it.
    */
-  tellUpdated(version: string): boolean;
+  tellUpdated(version: string, moved: () => void): Word | null;
   /** Somebody has seen what is new, so the word about it goes. */
   toldUpdated(): void;
 };
@@ -48,7 +54,12 @@ export function createNotice({
   let view: NoticeView | null = null;
   let timer: NodeJS.Timeout | null = null;
   let hasStayed = false;
-  let updated: { version: string; window: AppWindow } | null = null;
+  let updated: {
+    version: string;
+    window: AppWindow;
+    isAnswered: boolean;
+    moved(): void;
+  } | null = null;
 
   const stateNow = () => {
     const { update, canAccept = false } = control.read();
@@ -72,7 +83,7 @@ export function createNotice({
     const shown =
       updated && !isNext ? updatedNotice(updated.version, isVi()) : state;
     if (!shown || !(isNext || updated) || !current?.notices) return drop();
-    view ??= createView(current, act);
+    view ??= createView(current, act, () => updated?.moved());
     view.show(shown);
   };
   const install = async () => {
@@ -85,7 +96,10 @@ export function createNotice({
   };
   const toldUpdated = () => {
     if (!updated) return;
+    const { moved } = updated;
+    updated.isAnswered = true;
     updated = null;
+    moved();
     draw();
   };
   const act = (what: NoticeAct) => {
@@ -117,14 +131,21 @@ export function createNotice({
       draw();
       view?.focus();
     },
-    tellUpdated(next) {
+    tellUpdated(next, moved) {
       const current = window();
       const { state, version } = stateNow();
       if (!current?.notices || (state && version && !later.has(version)))
-        return false;
-      updated = { version: next, window: current };
+        return null;
+      const one = { version: next, window: current, isAnswered: false, moved };
+      updated = one;
       draw();
-      return true;
+      return {
+        get is() {
+          if (one.isAnswered) return 'answered';
+          if (updated !== one || !view || view.isClosed) return 'gone';
+          return view.isShown ? 'shown' : 'coming';
+        },
+      };
     },
     toldUpdated,
   };

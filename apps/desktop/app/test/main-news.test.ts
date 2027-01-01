@@ -12,7 +12,7 @@ test('an update is told of once in the corner, and leads to what is new', async 
     (folder) => writeFileSync(join(folder, 'started'), '')
   );
   assert.equal(notice(), null);
-  stand();
+  await stand();
   assert.equal(notice()?.title, `Updated to ${app.getVersion()}`);
   // Nothing lies over the page, and nothing counts as read.
   assert.deepEqual(overHome(), []);
@@ -31,7 +31,7 @@ test('an update is told of once in the corner, and leads to what is new', async 
   await sleep(20);
   app.emit('activate');
   await sleep(50);
-  stand();
+  await stand();
   assert.equal(notice(), null);
   assert.deepEqual(overHome(), []);
 });

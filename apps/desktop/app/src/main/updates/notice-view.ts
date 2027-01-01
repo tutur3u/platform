@@ -20,6 +20,8 @@ const TOO_SOON_MS = 500;
 export type NoticeView = {
   readonly window: AppWindow;
   readonly isClosed: boolean;
+  /** Somebody can see the card, as far as this view knows. */
+  readonly isShown: boolean;
   show(state: NoticeState): void;
   focus(): void;
   close(): void;
@@ -32,6 +34,7 @@ export type NoticeView = {
 export function createNoticeView(
   window: AppWindow,
   does: (act: NoticeAct) => void,
+  shown: () => void = () => {},
   now: () => number = Date.now
 ): NoticeView {
   const view = new WebContentsView({
@@ -112,6 +115,7 @@ export function createNoticeView(
     place();
     view.setVisible(true);
     if (wantsFocus) focus();
+    shown();
   });
   contents.ipc.on('update-notice:do', (_event, value: unknown) => {
     const act = NOTICE_ACTS.find((one) => one === value);
@@ -134,12 +138,15 @@ export function createNoticeView(
   frame.on('closed', close);
   place();
   notices?.add(view);
-  void contents.loadURL(NOTICE_PAGE).catch(() => {});
+  void contents.loadURL(NOTICE_PAGE).catch(close);
 
   return {
     window,
     get isClosed() {
       return isClosed;
+    },
+    get isShown() {
+      return !isClosed && height > 0;
     },
     show(next) {
       const act = next.main?.act ?? null;

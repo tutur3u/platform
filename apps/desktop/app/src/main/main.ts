@@ -233,9 +233,9 @@ function showWindow(initialUrl?: string): void {
     void lumen?.close();
     for (const one of [settings, searchBox?.pages, pages]) void one?.close();
   });
-  sayUpdated(appWindow.window, isNewcomer, {
+  sayUpdated(appWindow, isNewcomer, {
     isCovered: () => !!settings?.isOpen || !!searchBox?.pages.isOpen,
-    tell: (version) => updates?.tellUpdated(version) ?? false,
+    updates: () => updates,
   });
 }
 

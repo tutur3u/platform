@@ -76,6 +76,8 @@ export const NO_UPDATES: UpdateSettings = {
 };
 
 export type Updates = Pick<UpdateNotice, 'tellUpdated' | 'toldUpdated'> & {
+  /** No updater may still bring the last build back. */
+  isKept(): boolean;
   control: UpdateControl;
   items(): MenuItemConstructorOptions[];
   /** There is another window. */
@@ -104,7 +106,11 @@ export function startUpdates(host: Host): Updates {
   onColours(notice.draw);
   /** The menu of a private updater that is not connected to the store. */
   let ownItems: () => MenuItemConstructorOptions[] = () => [];
+  let isKept = () => true;
   const privateHost = {
+    keptWhen(is: () => boolean) {
+      isKept = is;
+    },
     menu(items: () => MenuItemConstructorOptions[]) {
       ownItems = items;
       host.changed();
@@ -141,6 +147,7 @@ export function startUpdates(host: Host): Updates {
         : ownItems();
     },
     windowChanged: notice.draw,
+    isKept: () => isKept(),
     tellUpdated: notice.tellUpdated,
     toldUpdated: notice.toldUpdated,
   };

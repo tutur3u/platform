@@ -45,8 +45,11 @@ says **Updated to** and the version, with a link to **What's new** and an **X**.
 - It doesn't matter how the version came: by itself, from a download that replaced
   the app, or over versions that were left out.
 - It waits until the window has been visible and unlocked for three seconds without
-  Settings, the search box or a question in front. An app that ends before that has
-  told nobody, so the next start does.
+  Settings, the search box or a question in front, and until the planner answers. In
+  Canary it also waits until the updater has confirmed the new build, because until
+  then the last one may come back. A build that is never confirmed says nothing.
+- It counts as told once the notice was really on screen. If the app ends before
+  that, or the notice can't be drawn, it comes again later or at the next start.
 - It comes once for each version of a channel, in one window. A new installation, an
   update that failed and a way back to an older version say nothing.
 - It never takes the keyboard. A newer version that is on its way comes before it.

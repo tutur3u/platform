@@ -82,16 +82,20 @@ export async function startWithPages(
     notice: (): { title: string; main: { act: string } } | null => {
       const page = noticePage();
       page?.emit('dom-ready');
+      page?.ipc.emit('update-notice:height', {}, 90);
       const [state] = page?.last.get('update-notice:state') ?? [];
       return (state as { title: string; main: { act: string } }) ?? null;
     },
     /** The time passes that a new version has to stand. */
-    stand(): void {
+    async stand(): Promise<void> {
       const { calls } = (setInterval as unknown as Mock<typeof setInterval>)
         .mock;
-      for (let past = 0; past < STANDS_MS; past += LOOK_MS)
+      for (let past = 0; past < STANDS_MS; past += LOOK_MS) {
+        await sleep(5);
         for (const { arguments: given } of [...calls])
           if (given[1] === LOOK_MS) (given[0] as () => void)();
+      }
+      await sleep(20);
     },
     /** Somebody presses this in the notice. */
     press: (act: string) => noticePage()?.ipc.emit('update-notice:do', {}, act),

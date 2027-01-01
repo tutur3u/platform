@@ -21,14 +21,14 @@ test('an update is told of only after somebody unlocks the app', async (t) => {
     }
   );
   assert.equal(seen.proofs.length, 1);
-  stand();
+  await stand();
   assert.deepEqual(places(), []);
   assert.equal(notice(), null);
   // An app that ends here tells it at its next start.
   assert.equal(existsSync(note), false);
   seen.proofs[0]?.(true);
   await sleep(200);
-  stand();
+  await stand();
   assert.equal(notice()?.title, `Updated to ${app.getVersion()}`);
   assert.equal(existsSync(note), true);
   assert.equal(places().includes('/home'), HOME_FOR_ALL);

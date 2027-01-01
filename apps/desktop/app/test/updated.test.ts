@@ -1,11 +1,22 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
+import { setImmediate as turn } from 'node:timers/promises';
 import {
+  AGAIN_MS,
+  LOOK_MS,
   STANDS_MS,
   tellUpdate,
   UpdatedOnce,
+  type Word,
 } from '../src/main/news/updated.ts';
 import type { Build } from '../src/shared/news/entries.ts';
 import { temporary } from './this-mac-help.ts';
@@ -85,62 +96,137 @@ test('a damaged file says nothing once, and then counts again', (t) => {
   }
 });
 
-test('a folder that can not be written tells it once in this run', (t) => {
+test('a folder that can not be written is tried again', (t) => {
   const warn = t.mock.method(console, 'warn', () => {});
-  const app = new UpdatedOnce('/dev/null/updated.json', '1.1.1', []);
-  // Nobody can say what ran before.
+  const folder = join(temporary(t), 'later');
+  const file = join(folder, 'updated.json');
+  const app = new UpdatedOnce(file, '1.1.2', builds('1.1.2', 2));
+  app.note();
+  // Told in this run, and nothing says so on the disk yet.
   assert.equal(app.isUpdate(false), false);
   assert.equal(warn.mock.callCount(), 1);
+  mkdirSync(folder);
+  app.save();
+  assert.match(readFileSync(file, 'utf8'), /highest/);
+  rmSync(file);
+  app.save();
+  assert.equal(existsSync(file), false);
 });
 
-test('it waits until somebody has seen the app for a moment', (t) => {
+/** An update that a window tells of, and what the test makes of it. */
+function teller(t: TestContext, file = fileOf(t)) {
   t.mock.timers.enable({ apis: ['setInterval'] });
-  const file = fileOf(t);
-  const app = new UpdatedOnce(file, '1.1.2', builds('1.1.2', 2));
-  const at = { isSeen: false, hasRoom: false };
+  const at = {
+    ...{ isSeen: true, isProven: true, hasRoom: true },
+    is: 'coming' as Word['is'],
+  };
   const told: string[] = [];
+  let moved = () => {};
   const host = {
     isSeen: () => at.isSeen,
-    tell: (version: string) => at.hasRoom && told.push(version) > 0,
+    isProven: async () => at.isProven,
+    tell(version: string, moves: () => void) {
+      if (!at.hasRoom) return null;
+      told.push(version);
+      at.is = 'coming';
+      moved = moves;
+      return {
+        get is() {
+          return at.is;
+        },
+      };
+    },
   };
+  const app = new UpdatedOnce(file, '1.1.2', builds('1.1.2', 2));
+  return {
+    ...{ app, at, file, host, told },
+    isNoted: () => existsSync(file),
+    becomes(is: Word['is']) {
+      at.is = is;
+      moved();
+    },
+    async pass(ms: number) {
+      for (let past = 0; past < ms; past += LOOK_MS) {
+        t.mock.timers.tick(LOOK_MS);
+        await turn();
+      }
+    },
+  };
+}
+
+test('it waits until somebody has seen the app for a moment', async (t) => {
+  const { app, at, becomes, host, isNoted, pass, told } = teller(t);
+  at.isSeen = false;
   tellUpdate(app, false, host);
-  t.mock.timers.tick(60_000);
+  await pass(60_000);
   at.isSeen = true;
-  t.mock.timers.tick(STANDS_MS - 1_000);
+  await pass(STANDS_MS - 1_000);
   // Covered or locked again: it begins anew.
   at.isSeen = false;
-  t.mock.timers.tick(1_000);
+  await pass(1_000);
   at.isSeen = true;
-  t.mock.timers.tick(STANDS_MS - 1_000);
-  at.hasRoom = true;
-  // A version that ends before this has told nobody, and says so next time.
+  await pass(STANDS_MS - 1_000);
   assert.deepEqual(told, []);
-  assert.equal(existsSync(file), false);
   at.hasRoom = false;
-  t.mock.timers.tick(10_000);
-  assert.equal(existsSync(file), false);
+  await pass(AGAIN_MS);
   at.hasRoom = true;
-  t.mock.timers.tick(1_000);
+  await pass(1_000);
   assert.deepEqual(told, ['1.1.2']);
-  assert.match(readFileSync(file, 'utf8'), /highest/);
-  t.mock.timers.tick(60_000);
+  assert.equal(isNoted(), false);
+  becomes('shown');
+  assert.equal(isNoted(), true);
+  await pass(60_000);
   assert.equal(told.length, 1);
 });
 
-test('two windows tell it once, and a closed one not at all', (t) => {
-  t.mock.timers.enable({ apis: ['setInterval'] });
-  const app = new UpdatedOnce(fileOf(t), '1.1.2', builds('1.1.2', 2));
-  const told: string[] = [];
-  const host = (name: string) => ({
-    isSeen: () => true,
-    tell: () => told.push(name) > 0,
-  });
-  const close = tellUpdate(app, false, host('closed'));
-  tellUpdate(app, false, host('first'));
-  tellUpdate(app, false, host('second'));
+test('a version that may still go back says nothing until it is proven', async (t) => {
+  const { app, at, becomes, host, isNoted, pass, told } = teller(t);
+  at.isProven = false;
+  tellUpdate(app, false, host);
+  await pass(5 * AGAIN_MS);
+  assert.deepEqual([told, isNoted()], [[], false]);
+  at.isProven = true;
+  await pass(AGAIN_MS);
+  becomes('shown');
+  assert.deepEqual([told, isNoted()], [['1.1.2'], true]);
+});
+
+test('a notice that never showed counts as not told, now and after a restart', async (t) => {
+  const { app, at, becomes, file, host, isNoted, pass, told } = teller(t);
+  const close = tellUpdate(app, false, host);
+  await pass(STANDS_MS);
+  assert.equal(told.length, 1);
+  becomes('gone');
+  await pass(AGAIN_MS - 1_000);
+  assert.equal(told.length, 1);
+  await pass(1_000);
+  assert.equal(told.length, 2);
+  // Under a lock it is there, and nobody has seen it.
+  at.isSeen = false;
+  becomes('shown');
+  await pass(AGAIN_MS);
+  assert.equal(isNoted(), false);
   close();
-  t.mock.timers.tick(STANDS_MS * 2);
-  tellUpdate(app, false, host('later'));
-  t.mock.timers.tick(STANDS_MS * 2);
-  assert.deepEqual(told, ['first']);
+  becomes('shown');
+  at.isSeen = true;
+  await pass(AGAIN_MS);
+  assert.equal(isNoted(), false);
+  assert.equal(starts(file, '1.1.2', { number: 2 }), '1.1.2');
+});
+
+test('the X counts at once, and a window that is closed tells nothing', async (t) => {
+  const { app, at, becomes, host, isNoted, pass, told } = teller(t);
+  const close = tellUpdate(app, false, host);
+  close();
+  await pass(AGAIN_MS);
+  assert.equal(told.length, 0);
+  tellUpdate(app, false, host);
+  await pass(STANDS_MS);
+  at.isSeen = false;
+  becomes('answered');
+  assert.equal(isNoted(), true);
+  at.isSeen = true;
+  tellUpdate(app, false, host);
+  await pass(AGAIN_MS);
+  assert.equal(told.length, 1);
 });

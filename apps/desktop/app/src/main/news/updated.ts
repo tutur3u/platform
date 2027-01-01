@@ -6,6 +6,8 @@ import { shownVersion } from '../../shared/version.ts';
 export const STANDS_MS = 3_000;
 /** How often it looks whether somebody can see it. */
 export const LOOK_MS = 500;
+/** After a version that isn't proven yet, or a notice that never showed. */
+export const AGAIN_MS = 10_000;
 
 /** The parts of the version, and the build for two with the same version. */
 type Rank = readonly number[];
@@ -39,6 +41,7 @@ export class UpdatedOnce {
   /** Null: no version has ever noted itself here. */
   #highest: Rank | null = null;
   #isDamaged = false;
+  #isSaved = true;
   /** As people read it. */
   readonly version: string;
 
@@ -82,38 +85,90 @@ export class UpdatedOnce {
       if (!isAbove(this.#rank, this.#highest)) return;
     this.#isDamaged = false;
     this.#highest = this.#rank;
+    this.#isSaved = false;
+    this.save();
+  }
+
+  /** Writes what the disk did not take before. */
+  save(): void {
+    if (this.#isSaved) return;
     try {
       const beside = `${this.#path}.new`;
-      writeFileSync(beside, JSON.stringify({ highest: this.#rank }), {
+      writeFileSync(beside, JSON.stringify({ highest: this.#highest }), {
         mode: 0o600,
       });
       renameSync(beside, this.#path);
+      this.#isSaved = true;
     } catch {
       console.warn('[news] The version that runs could not be noted');
     }
   }
 }
 
+/** What became of the word about an update, for as long as it is on its way. */
+export type Word = {
+  /**
+   * `coming`: nobody can see it yet. `answered`: closed or followed by the
+   * person. `gone`: it never showed, or something else took its place.
+   */
+  readonly is: 'coming' | 'shown' | 'answered' | 'gone';
+};
+
+type Teller = {
+  /** The window is in front of somebody, and nothing lies over it. */
+  isSeen(): boolean;
+  /** This version runs as it should, and no updater may still take it back. */
+  isProven(): Promise<boolean>;
+  /** Null: there is no room for it now. `moved` runs when the word has moved on. */
+  tell(version: string, moved: () => void): Word | null;
+};
+
 /**
- * Tells of the update as soon as somebody can see it. `tell` says whether there
- * was room for it. Gives back how to stop.
+ * Tells of the update as soon as somebody can see it, and notes it only once it
+ * was really there. Gives back how to stop.
  */
 export function tellUpdate(
   once: UpdatedOnce,
   isNewcomer: boolean,
-  { isSeen, tell }: { isSeen(): boolean; tell(version: string): boolean }
+  { isSeen, isProven, tell }: Teller
 ): () => void {
   if (!once.isUpdate(isNewcomer)) return () => {};
   let stood = 0;
-  const look = setInterval(() => {
-    stood = isSeen() ? stood + LOOK_MS : 0;
-    if (stood < STANDS_MS) return;
-    // Another window may have told it meanwhile.
-    if (!once.isUpdate(false)) return clearInterval(look);
-    if (!tell(once.version)) return;
+  let isAsking = false;
+  let isOver = false;
+  let word: Word | null = null;
+  const stop = () => {
+    isOver = true;
     clearInterval(look);
-    once.note();
+  };
+  /** True as long as a word is on its way. */
+  const follow = (): boolean => {
+    if (isOver || !word) return false;
+    if (word.is === 'answered' || (word.is === 'shown' && isSeen())) {
+      once.note();
+      stop();
+    } else if (word.is === 'gone') {
+      word = null;
+      stood = STANDS_MS - AGAIN_MS;
+      return false;
+    }
+    return true;
+  };
+  const begin = async () => {
+    isAsking = true;
+    const isGood = await isProven().catch(() => false);
+    isAsking = false;
+    if (isOver) return;
+    if (!isGood) stood = STANDS_MS - AGAIN_MS;
+    else if (isSeen()) word = tell(once.version, follow);
+  };
+  const look = setInterval(() => {
+    if (follow() || isOver || isAsking) return;
+    // Another window may have told it meanwhile.
+    if (!once.isUpdate(false)) return stop();
+    stood = isSeen() ? stood + LOOK_MS : Math.min(stood, 0);
+    if (stood >= STANDS_MS) void begin();
   }, LOOK_MS);
   look.unref();
-  return () => clearInterval(look);
+  return stop;
 }

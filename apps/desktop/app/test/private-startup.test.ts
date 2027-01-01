@@ -154,8 +154,12 @@ async function startOf(t: TestContext, given: Partial<typeof fake>) {
     first = run;
     return { unref: nothing };
   });
+  let isKept = () => true;
   const updates = () =>
     privateUpdates(true, {
+      keptWhen: (is) => {
+        isKept = is;
+      },
       ...{ current: () => null, menu: nothing },
       ...{ blocked: () => false, refused: async () => null },
     });
@@ -166,13 +170,18 @@ async function startOf(t: TestContext, given: Partial<typeof fake>) {
     await turn();
     return fake.log.includes('latest');
   };
-  return { looks, returns: () => returnsToLastBuild(true), said, updates };
+  return {
+    ...{ looks, said, updates },
+    isKept: () => isKept(),
+    returns: () => returnsToLastBuild(true),
+  };
 }
 
 test('an app in its place starts and looks for updates', async (t) => {
-  const { looks, returns, said, updates } = await startOf(t, {});
+  const { isKept, looks, returns, said, updates } = await startOf(t, {});
   assert.equal(await returns(), false);
   updates();
+  assert.equal(isKept(), true);
   assert.deepEqual(fake.log, []);
   assert.equal(await looks(), true);
   // The last app runs here, so a new one that was not taken can go.
@@ -228,20 +237,21 @@ for (const [what, given] of Object.entries({
   });
 
 test('an app that is told to stay does not quit again, and updates nothing', async (t) => {
-  const { looks, returns, updates } = await startOf(t, {
+  const { isKept, looks, returns, updates } = await startOf(t, {
     pendingSwap: () => ({}),
   });
   process.env.STAYED = '1';
   assert.equal(await returns(), false);
   assert.equal(process.env.STAYED, undefined);
   updates();
+  assert.equal(isKept(), false);
   assert.equal(await looks(), false);
   assert.deepEqual(fake.log, []);
 });
 
 test('a new build takes another one only after its own record is there', async (t) => {
   const record = Promise.withResolvers<boolean>();
-  const { looks, returns, updates } = await startOf(t, {
+  const { isKept, looks, returns, updates } = await startOf(t, {
     pendingSwap: () => assert.fail('the helper still watches this start'),
     awaitConfirmed: () => record.promise,
   });
@@ -251,8 +261,10 @@ test('a new build takes another one only after its own record is there', async (
   for (let count = 0; count < 5; count += 1) await turn();
   // It has said that it works. The helper may be gone, or the disk is full.
   assert.deepEqual(fake.log, ['receipt']);
+  assert.equal(isKept(), false);
   assert.equal(await looks(), false);
   record.resolve(true);
   await turn();
+  assert.equal(isKept(), true);
   assert.equal(await looks(), true);
 });
