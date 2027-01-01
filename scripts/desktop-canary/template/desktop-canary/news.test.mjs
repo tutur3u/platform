@@ -315,7 +315,7 @@ const TOLD = {
   3: 'notes-page contacts-page chat-page window-place link-says-next lock-only-by-you',
 };
 
-test('the first build with this page opens it once, for its own changes', async (t) => {
+test('the first build with this page tells of its own changes, until it was open', async (t) => {
   const { folder, all } = aCopy(t);
   cpSync(join(root, APP, 'src/main/news'), join(folder, APP, 'src/main/news'), {
     recursive: true,
@@ -356,14 +356,17 @@ test('the first build with this page opens it once, for its own changes', async 
   assert.ok(cards.length > 0);
   for (const card of cards) assert.equal(card.pictures.length, 4, card.id);
 
-  // It opens by itself after the update, and not at the next start.
-  const { NewsOnce, NEWS_PLACE } = await import(
+  // It says so after the update, until somebody has looked.
+  const { NewsOnce } = await import(
     pathToFileURL(join(folder, APP, 'src/main/news/news-once.ts')).href
   );
   const seen = join(folder, 'news.json');
   const builds = [newest, ...before];
-  assert.equal(new NewsOnce(seen, builds).next(), NEWS_PLACE);
-  assert.equal(new NewsOnce(seen, builds).next(), null);
+  assert.equal(new NewsOnce(seen, builds).hasNews, true);
+  const again = new NewsOnce(seen, builds);
+  assert.equal(again.hasNews, true);
+  again.seen();
+  assert.equal(new NewsOnce(seen, builds).hasNews, false);
 });
 
 test('the source itself has what a first build needs', async (t) => {

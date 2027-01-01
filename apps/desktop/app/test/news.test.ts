@@ -43,35 +43,25 @@ const build = (day: number, changes: Change[]): Build => ({
   changes,
 });
 
-test('a build with a card opens once, also after a restart', (t) => {
+test('what somebody has seen stays seen, also after a restart', (t) => {
   const file = join(temporary(t), 'news.json');
   const first = [build(26, [card('a')])];
   const app = new NewsOnce(file, first);
-  assert.equal(app.next(), NEWS_PLACE);
-  assert.equal(app.next(), null);
+  assert.equal(app.hasNews, true);
+  app.seen();
   assert.equal(readFileSync(file, 'utf8'), '{"build":"2026-12-26T06:00:00Z"}');
   assert.equal(statSync(file).mode & 0o777, 0o600);
-  assert.equal(new NewsOnce(file, first).next(), null);
-  const second = [build(27, [card('b')]), ...first];
-  assert.equal(new NewsOnce(file, second).next(), NEWS_PLACE);
+  assert.equal(new NewsOnce(file, first).hasNews, false);
+  const second = [build(27, [line('b')]), ...first];
+  // It says so until somebody looks, however often the app starts.
+  assert.equal(new NewsOnce(file, second).hasNews, true);
+  const next = new NewsOnce(file, second);
+  assert.equal(next.hasNews, true);
+  next.seen();
   // Back to an older app, and to an app that has nothing to tell.
-  assert.equal(new NewsOnce(file, first).next(), null);
-  assert.equal(new NewsOnce(file, []).next(), null);
-  assert.equal(new NewsOnce(file, second).next(), null);
-});
-
-test('a build of single lines opens nothing, and only says it is there', (t) => {
-  const file = join(temporary(t), 'news.json');
-  const lines = [build(26, [line('a')])];
-  const app = new NewsOnce(file, lines);
-  assert.equal(app.next(), null);
-  assert.equal(app.hasNews, true);
-  // It does not count as seen, so it still says so after a restart.
-  assert.equal(new NewsOnce(file, lines).hasNews, true);
-  // Somebody who left out a build with a card sees it with the next one.
-  const later = [build(28, [line('c')]), build(27, [card('b')]), ...lines];
-  assert.equal(new NewsOnce(file, later).next(), NEWS_PLACE);
-  assert.equal(new NewsOnce(file, later).hasNews, false);
+  assert.equal(new NewsOnce(file, first).hasNews, false);
+  assert.equal(new NewsOnce(file, []).hasNews, false);
+  assert.equal(new NewsOnce(file, second).hasNews, false);
 });
 
 test('for somebody new nothing is new, and the test app says what it is', (t) => {
@@ -83,8 +73,7 @@ test('for somebody new nothing is new, and the test app says what it is', (t) =>
     const opens = channel === 'dev' ? NEWS_PLACE : null;
     assert.equal(app.welcome(channel), opens, channel);
     assert.equal(app.hasNews, false);
-    assert.equal(app.next(), null);
-    assert.equal(new NewsOnce(file, builds).next(), null);
+    assert.equal(new NewsOnce(file, builds).hasNews, false);
   }
 });
 
@@ -106,7 +95,7 @@ test('it says that something is new until the page was open', (t) => {
   assert.equal(new NewsOnce(file, newer).hasNews, true);
 });
 
-test('a file that is damaged, older or not writable opens it once', (t) => {
+test('a file that is damaged, older or not writable says it once more', (t) => {
   const file = join(temporary(t), 'news.json');
   const warn = t.mock.method(console, 'warn', () => {});
   const builds = [build(26, [card('a')])];
@@ -118,12 +107,12 @@ test('a file that is damaged, older or not writable opens it once', (t) => {
     '{"last":"2026-12-25"}',
   ]) {
     writeFileSync(file, text);
-    assert.equal(new NewsOnce(file, builds).next(), NEWS_PLACE, text);
+    assert.equal(new NewsOnce(file, builds).hasNews, true, text);
   }
   assert.equal(warn.mock.callCount(), 0);
   const app = new NewsOnce('/dev/null/news.json', builds);
-  assert.equal(app.next(), NEWS_PLACE);
-  assert.equal(app.next(), null);
+  app.seen();
+  assert.equal(app.hasNews, false);
   assert.equal(warn.mock.callCount(), 1);
 });
 

@@ -55,6 +55,8 @@ import {
 } from './stage.ts';
 
 type Host = {
+  /** Whether this build stays, which a first start has yet to show. */
+  keptWhen?(is: () => boolean): void;
   attach?(driver: UpdateDriver): () => void;
   menu(items: () => MenuItemConstructorOptions[]): void;
   current(): AppWindow | null;
@@ -194,6 +196,7 @@ export function privateUpdates(plain: boolean, host: Host) {
   const trial = process.env.TUTURUUU_UPDATE_TRIAL;
   delete process.env.TUTURUUU_UPDATE_TRIAL;
   let proven = !trial && !hasStayed;
+  host.keptWhen?.(() => proven);
   if (trial) {
     void acknowledge(host, root, live, trial).then(
       (ok) => {
