@@ -5,6 +5,13 @@ import { CHANGES } from './changes.ts';
 /** Which of our apps this is. `scripts/desktop-canary/make.mjs` changes it. */
 export type Channel = 'stable' | 'nightly' | 'canary' | 'dev';
 export const CHANNEL: Channel = 'nightly';
+/**
+ * Tuturuuu (Canary) and Tuturuuu (Dev) go to people whom we know. They have
+ * some things that Nightly and the public version wait for, and each of those
+ * moves on by a change of its own.
+ */
+export const isPrivate = (channel: Channel): boolean =>
+  channel === 'canary' || channel === 'dev';
 
 export type Text = { en: string; vi: string };
 /** What the change is about. The second one is the app as a whole. */
@@ -51,7 +58,11 @@ export interface Change {
 }
 
 export interface Build {
+  /** Only on a build of another channel, which this app was built on top of. */
+  channel?: Channel;
   version: string;
+  /** What people read instead, such as `1.1.1.261231.0000`: `version.ts`. */
+  shown?: string;
   /** Rises with every build of a channel. An early build has none. */
   number: number | null;
   /** When it was made, such as `2026-12-25T06:41:55Z`. */

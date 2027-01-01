@@ -32,6 +32,7 @@ export const SIGNERS = {
     /^Sign and notarize the Mac app$/u,
     /^(?:canary-sign|signed-keychain-trial)$/u,
   ],
+  'desktop-preview-release.yaml': [/^Sign and notarize Nightly$/u],
   'desktop-beta.yaml': [/^Sign and stage the macOS beta$/u],
   'lumen-release.yaml': [/^Sign and notarize the Mac app$/u],
   'lumen-linux-release.yaml': [/^Sign and notarize the Mac app$/u],

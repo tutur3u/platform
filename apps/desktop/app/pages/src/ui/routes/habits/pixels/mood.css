@@ -1,0 +1,66 @@
+/*
+  One colour for each mood from 0 to 10: red, yellow, green, blue. They get lighter up to the middle and darker again
+  after it, so that any two that are three or more apart stay apart for colour-blind readers, too. `ink` is the text
+  on a colour, at least 4.5:1.
+*/
+:root {
+  --mood-0: #85281d;
+  --mood-ink-0: #ffffff;
+  --mood-1: #a53911;
+  --mood-ink-1: #ffffff;
+  --mood-2: #a7694b;
+  --mood-ink-2: #09090b;
+  --mood-3: #cc9764;
+  --mood-ink-3: #09090b;
+  --mood-4: #fdb621;
+  --mood-ink-4: #09090b;
+  --mood-5: #ffea6c;
+  --mood-ink-5: #09090b;
+  --mood-6: #97ea9b;
+  --mood-ink-6: #09090b;
+  --mood-7: #0fe3c4;
+  --mood-ink-7: #09090b;
+  --mood-8: #0ca6d1;
+  --mood-ink-8: #09090b;
+  --mood-9: #016db0;
+  --mood-ink-9: #ffffff;
+  --mood-10: #2f489f;
+  --mood-ink-10: #ffffff;
+}
+
+:root.dark {
+  --mood-0: #763638;
+  --mood-ink-0: #ffffff;
+  --mood-1: #9c3002;
+  --mood-ink-1: #ffffff;
+  --mood-2: #a6562f;
+  --mood-ink-2: #ffffff;
+  --mood-3: #be6d00;
+  --mood-ink-3: #09090b;
+  --mood-4: #cf9005;
+  --mood-ink-4: #09090b;
+  --mood-5: #f3d20e;
+  --mood-ink-5: #09090b;
+  --mood-6: #becf78;
+  --mood-ink-6: #09090b;
+  --mood-7: #09c2b9;
+  --mood-ink-7: #09090b;
+  --mood-8: #14abac;
+  --mood-ink-8: #09090b;
+  --mood-9: #067bb2;
+  --mood-ink-9: #ffffff;
+  --mood-10: #3e53b7;
+  --mood-ink-10: #ffffff;
+}
+
+[data-mood='0'] { background: var(--mood-0); color: var(--mood-ink-0); }
+[data-mood='1'] { background: var(--mood-1); color: var(--mood-ink-1); }
+[data-mood='2'] { background: var(--mood-2); color: var(--mood-ink-2); }
+[data-mood='3'] { background: var(--mood-3); color: var(--mood-ink-3); }
+[data-mood='4'] { background: var(--mood-4); color: var(--mood-ink-4); }
+[data-mood='5'] { background: var(--mood-5); color: var(--mood-ink-5); }
+[data-mood='6'] { background: var(--mood-6); color: var(--mood-ink-6); }
+[data-mood='7'] { background: var(--mood-7); color: var(--mood-ink-7); }
+[data-mood='8'] { background: var(--mood-8); color: var(--mood-ink-8); }
+[data-mood='9'] { background: var(--mood-9); color: var(--mood-ink-9); }
+[data-mood='10'] { background: var(--mood-10); color: var(--mood-ink-10); }

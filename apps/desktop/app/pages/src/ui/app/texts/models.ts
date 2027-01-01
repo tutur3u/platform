@@ -1,12 +1,8 @@
 /** Settings, AI models and keys. */
 export const en = {
-  'aiModels.unavailable': 'Unavailable',
   'aiModels.loading': 'Looking for your models…',
-  'aiModels.chat': 'Chat',
-  'aiModels.first': 'Model for new chats',
-  'aiModels.firstHint': 'You can pick another one in each chat.',
-  'aiModels.oneModel':
-    'For some services on the internet, this version of the app offers only one model.',
+  'aiModels.defaults': 'Which model does what',
+  'aiModels.first': 'New chats',
   'aiModels.notReady':
     'This model isn’t ready now. Until it is, Chat takes one on this Mac, or none.',
   'aiModels.automatic': 'Automatic, on this Mac',
@@ -18,40 +14,40 @@ export const en = {
   'aiModels.at.unsure': 'Maybe not on this Mac',
   'aiModels.at.network': 'On your network',
   'aiModels.at.cloud': 'Cloud',
-  'aiModels.byItself': 'What Lumen does by itself',
-  'aiModels.byItselfHint':
-    'This has models of its own. Your choice for Chat doesn’t change or stop it.',
-  'aiModels.pausedHint':
-    'This version of the app has paused all of this. Your choice for Chat doesn’t start it. These are the models it has.',
   'aiModels.suggestions': 'Suggestions',
   'aiModels.connections': 'Connections',
   'aiModels.background': 'Background work',
-  'aiModels.jobOff': 'Off',
-  'aiModels.noModel': 'No model',
   'aiModels.keys': 'Keys',
   'aiModels.kept':
-    'Your keys are in the keychain of this Mac. This page never sees them.',
+    'Your keys are saved on this Mac, protected by Keychain.',
   'aiModels.keptInFile':
-    'Lumen keeps keys in a file on this Mac instead of the keychain, so no key can be added here.',
+    'Lumen stores keys in an unencrypted file on this Mac. Anyone who can read that file can see the keys. You can’t add keys here.',
   'aiModels.keptNever':
     'This version of the app can’t save or change keys. A later version will let you save one.',
   'aiModels.keptUnclear':
     'No key can be added right now, because it isn’t clear where it would be kept.',
   'aiModels.noKey': 'No key yet',
   'aiModels.noneUsed': 'No key is in use. Choose one of them, or add a key.',
+  'aiModels.keySaved': 'Key saved',
+  'aiModels.connected': 'Connected',
+  'aiModels.connecting': 'Connecting…',
+  'aiModels.notConnected':
+    'Key saved, but no models came back. Check your connection or the key.',
+  'aiModels.loadingKeys': 'Loading your keys…',
+  'aiModels.check': 'Check key',
+  'aiModels.replace': 'Replace key',
+  'aiModels.addAnother': 'Add another key',
   'aiModels.add': 'Add key',
   'aiModels.addFor': 'Add a key for {service}',
   'aiModels.keyName': 'Name of the key',
   'aiModels.keyNumber': 'Key {n}',
   'aiModels.firstKey': 'Default',
-  'aiModels.typeKey': 'Continue',
   'aiModels.saveName': 'Save',
   'aiModels.cancel': 'Cancel',
-  'aiModels.keyActions': 'Actions for {name}, {service}',
+  'aiModels.keyActions': 'More for the {service} key',
   'aiModels.use': 'Use this key',
   'aiModels.rename': 'Rename',
-  'aiModels.remove': 'Remove',
-  'aiModels.inUse': 'In use',
+  'aiModels.remove': 'Delete key',
   'aiModels.key.gone':
     'It wasn’t found in the keychain. Remove it here and add it again.',
   'aiModels.key.removing':
@@ -107,14 +103,9 @@ export const en = {
 } as const;
 
 export const vi: Record<keyof typeof en, string> = {
-  'aiModels.unavailable': 'Chưa khả dụng',
   'aiModels.loading': 'Đang tìm các mô hình của bạn…',
-  'aiModels.chat': 'Trò chuyện',
-  'aiModels.first': 'Mô hình cho cuộc trò chuyện mới',
-  'aiModels.firstHint':
-    'Bạn có thể chọn mô hình khác trong từng cuộc trò chuyện.',
-  'aiModels.oneModel':
-    'Với một số dịch vụ trên internet, phiên bản này của ứng dụng chỉ có một mô hình.',
+  'aiModels.defaults': 'Mô hình cho từng việc',
+  'aiModels.first': 'Cuộc trò chuyện mới',
   'aiModels.notReady':
     'Mô hình này hiện chưa sẵn sàng. Trong lúc đó, Trò chuyện dùng một mô hình trên máy Mac này, hoặc không dùng mô hình nào.',
   'aiModels.automatic': 'Tự động, trên máy Mac này',
@@ -126,21 +117,14 @@ export const vi: Record<keyof typeof en, string> = {
   'aiModels.at.unsure': 'Có thể không ở máy Mac này',
   'aiModels.at.network': 'Trong mạng của bạn',
   'aiModels.at.cloud': 'Đám mây',
-  'aiModels.byItself': 'Những việc Lumen tự làm',
-  'aiModels.byItselfHint':
-    'Các việc này có mô hình riêng. Lựa chọn của bạn cho Trò chuyện không đổi và không dừng các việc này.',
-  'aiModels.pausedHint':
-    'Phiên bản này của ứng dụng đã tạm dừng tất cả các việc này. Lựa chọn của bạn cho Trò chuyện không làm chúng chạy lại. Đây là các mô hình của chúng.',
   'aiModels.suggestions': 'Gợi ý',
   'aiModels.connections': 'Liên kết',
   'aiModels.background': 'Việc chạy nền',
-  'aiModels.jobOff': 'Tắt',
-  'aiModels.noModel': 'Chưa có mô hình',
   'aiModels.keys': 'Khóa',
   'aiModels.kept':
-    'Khóa của bạn nằm trong chuỗi khóa của máy Mac này. Trang này không bao giờ thấy khóa.',
+    'Khóa của bạn được lưu trên máy Mac này và được Keychain bảo vệ.',
   'aiModels.keptInFile':
-    'Lumen giữ khóa trong một tệp trên máy Mac này thay vì chuỗi khóa, nên không thêm được khóa ở đây.',
+    'Lumen lưu khóa trong một tệp không mã hóa trên máy Mac này. Ai đọc được tệp cũng xem được khóa. Bạn không thể thêm khóa ở đây.',
   'aiModels.keptNever':
     'Phiên bản này của ứng dụng chưa lưu hay thay đổi được khóa. Một phiên bản sau sẽ cho bạn lưu khóa.',
   'aiModels.keptUnclear':
@@ -148,19 +132,26 @@ export const vi: Record<keyof typeof en, string> = {
   'aiModels.noKey': 'Chưa có khóa',
   'aiModels.noneUsed':
     'Chưa có khóa nào được dùng. Hãy chọn một khóa hoặc thêm khóa.',
+  'aiModels.keySaved': 'Đã lưu khóa',
+  'aiModels.connected': 'Đã kết nối',
+  'aiModels.connecting': 'Đang kết nối…',
+  'aiModels.notConnected':
+    'Đã lưu khóa nhưng chưa nhận được mô hình nào. Hãy kiểm tra kết nối hoặc khóa.',
+  'aiModels.loadingKeys': 'Đang tải danh sách khóa…',
+  'aiModels.check': 'Kiểm tra khóa',
+  'aiModels.replace': 'Thay khóa',
+  'aiModels.addAnother': 'Thêm một khóa khác',
   'aiModels.add': 'Thêm khóa',
   'aiModels.addFor': 'Thêm khóa cho {service}',
   'aiModels.keyName': 'Tên của khóa',
   'aiModels.keyNumber': 'Khóa {n}',
   'aiModels.firstKey': 'Mặc định',
-  'aiModels.typeKey': 'Tiếp tục',
   'aiModels.saveName': 'Lưu',
   'aiModels.cancel': 'Hủy',
-  'aiModels.keyActions': 'Thao tác cho {name}, {service}',
+  'aiModels.keyActions': 'Thao tác khác cho khóa {service}',
   'aiModels.use': 'Dùng khóa này',
   'aiModels.rename': 'Đổi tên',
-  'aiModels.remove': 'Gỡ',
-  'aiModels.inUse': 'Đang dùng',
+  'aiModels.remove': 'Xóa khóa',
   'aiModels.key.gone':
     'Không tìm thấy khóa này trong chuỗi khóa. Hãy gỡ ở đây rồi thêm lại.',
   'aiModels.key.removing':

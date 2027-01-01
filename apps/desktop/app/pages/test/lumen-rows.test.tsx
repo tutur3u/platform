@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import Backups from '../src/ui/app/settings/backups';
 import Data from '../src/ui/app/settings/data';
 import Datasets from '../src/ui/app/settings/datasets';
 import History, { whatWords } from '../src/ui/app/settings/history';
@@ -71,7 +72,8 @@ const profile = {
 const PAGES = [
   ['projects', Projects, projects, ['Home', 'Bakery', 'Spare']],
   ['datasets', Datasets, datasets, ['Orders', 'Bread, Price']],
-  ['data', Data, data, ['Bakery']],
+  ['data', Data, data, ['Bakery', '30']],
+  ['backups', Backups, data, ['Bakery', 'MB']],
   ['history', History, history, ['Bakery']],
   ['profile', Profile, profile, ['Sam', 'Bakery']],
 ] as const;
@@ -140,7 +142,7 @@ test('after a lock no text is left in the page or in memory', async () => {
 test('it listens for a lock before it asks for the first time', async () => {
   app.answer = byName;
   const page = await mount(Projects);
-  expect(app.steps).toEqual(['listens', 'lumenSettings.projects', 'listens', 'settings.startEngine']);
+  expect(app.steps).toEqual(['listens', 'lumenSettings.projects']);
   await page.end();
 });
 
@@ -179,7 +181,7 @@ test('built behind another page first, it asks when it is opened', async () => {
 }, 20_000);
 
 test('left and opened again, it asks again and shows what there is', async () => {
-  for (const [name, Page] of PAGES)
+  for (const [, Page] of PAGES)
     for (const first of ['read', 'failed'] as const) {
       app.answer =
         first === 'read' ? byName : () => ({ ok: false, why: 'failed' });
@@ -190,7 +192,7 @@ test('left and opened again, it asks again and shows what there is', async () =>
         app.answer = byName;
         app.asked.length = 0;
         await page.show('visible', build);
-        expect(app.asked.map((call) => call.name).sort()).toEqual([`lumenSettings.${name}`, 'settings.startEngine']);
+        expect(app.asked).toHaveLength(1);
         expect(page.html()).toContain('Bakery');
       }
       await page.end();

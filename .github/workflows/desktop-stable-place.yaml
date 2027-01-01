@@ -1,0 +1,117 @@
+name: Check where Tuturuuu Stable 1.1.1 runs
+run-name: stable-place 1.1.1 10101 ${{ github.sha }}
+
+# Opens the signed files of one run on hosted Macs as a person does. No build,
+# signing, publication or deletion takes place here.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: desktop-stable-place
+  cancel-in-progress: false
+
+env:
+  RELEASE_SOURCE_SHA: '01f67b744e4dcb198e8fdcba5f8e54cc2fa4988b'
+  SIGNING_RUN: '52996230036'
+
+jobs:
+  place:
+    name: Opened as ${{ matrix.case }}
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor == 'vhpx' && github.triggering_actor == 'vhpx'
+    environment: desktop-stable-check
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [download, marked, same, other, nightly]
+    runs-on: macos-26
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      actions: read
+    env:
+      PLACE_CASE: ${{ matrix.case }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.SIGNING_RUN }}
+          artifact-ids: '18344132482'
+          merge-multiple: true
+          path: ${{ runner.temp }}/incoming/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: matrix.case == 'download'
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.SIGNING_RUN }}
+          artifact-ids: '18343875902'
+          merge-multiple: true
+          path: ${{ runner.temp }}/incoming/successor
+      - name: Get the pinned age
+        run: node scripts/desktop-canary/ci-transport.mjs tool
+      # Only these two steps have the key. It is handed on to age alone.
+      - name: Open the release files
+        env:
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+          RELEASE_TAR_SHA256: 6671dde230385118821545687a5eb6702d11092ece6406c90015efcf6d0988b0
+          RELEASE_SEALED_SHA256: a41faca706cea36637e6a4ff7291e1cbe23b4ecb47c09d817a02e84728e70e51
+        run: node scripts/desktop-stable/transport.mjs open-release
+      - name: Open the private successor
+        if: matrix.case == 'download'
+        env:
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+          SUCCESSOR_TAR_SHA256: ebd04c06404c893ec4f102aa0f079b321b17cab2420ead1023733e02e5ee0c8c
+          SUCCESSOR_SEALED_SHA256: e745d4f41b83d5fe9cdaef6cf1fdcf3cdc5c9356b3e4e450dd5aedac63344fcf
+        run: node scripts/desktop-stable/transport.mjs open-successor
+      - name: Fetch public 1.1.0
+        if: matrix.case == 'other'
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/older"
+          curl -qfsS --proto '=https' --retry 2 --max-time 300 \
+            -o "$RUNNER_TEMP/older/Tuturuuu-macos-arm64.zip" \
+            "https://tuturuuu.com/desktop/download/1.1.0/Tuturuuu-macos-arm64.zip"
+      - name: Fetch Nightly
+        if: matrix.case == 'nightly'
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/nightly"
+          curl -qfsS --proto '=https' --retry 2 --max-time 300 \
+            -o "$RUNNER_TEMP/nightly/Tuturuuu-Nightly-macos-arm64.zip" \
+            "https://tuturuuu.com/desktop/nightly/1.1.26123103/Tuturuuu-Nightly-macos-arm64.zip"
+      - name: Build the helper that reads and presses
+        run: node scripts/desktop-canary/signed-use/open.mjs hands
+      - name: Read the signed files
+        run: node scripts/desktop-stable/place.mjs check
+      - name: Open it as a person does
+        timeout-minutes: 20
+        run: node scripts/desktop-stable/place.mjs try
+      - name: This Mac is as before
+        if: always()
+        timeout-minutes: 2
+        run: node scripts/desktop-stable/address.mjs down
+      - name: Network is back
+        id: network
+        if: always()
+        timeout-minutes: 3
+        run: node scripts/desktop-canary/signed-use/end.mjs network
+      - name: Lock the pictures
+        id: seal
+        if: always() && steps.network.outcome == 'success'
+        run: node scripts/desktop-stable/transport.mjs pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.seal.outcome == 'success'
+        with:
+          name: stable-place-${{ matrix.case }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/pictures.age
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3

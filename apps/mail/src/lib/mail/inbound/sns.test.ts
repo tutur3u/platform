@@ -4,8 +4,6 @@ import { parseSnsEnvelope, verifySnsEnvelope } from './sns';
 import type { SesNotification, SnsEnvelope } from './types';
 
 const originalTopicArn = process.env.MAIL_SES_INBOUND_TOPIC_ARN;
-const originalSignatureVerification =
-  process.env.MAIL_SES_SNS_SIGNATURE_VERIFICATION;
 const TEST_TOPIC_ARN =
   'arn:aws:sns:us-west-2:123456789012:tuturuuu-mail-inbound';
 const TEST_SIGNING_CERT_URL =
@@ -103,7 +101,6 @@ function stubCertificateFetch() {
 describe('verifySnsEnvelope', () => {
   beforeEach(() => {
     delete process.env.MAIL_SES_INBOUND_TOPIC_ARN;
-    delete process.env.MAIL_SES_SNS_SIGNATURE_VERIFICATION;
   });
 
   afterEach(() => {
@@ -113,13 +110,7 @@ describe('verifySnsEnvelope', () => {
       process.env.MAIL_SES_INBOUND_TOPIC_ARN = originalTopicArn;
     }
 
-    if (originalSignatureVerification === undefined) {
-      delete process.env.MAIL_SES_SNS_SIGNATURE_VERIFICATION;
-    } else {
-      process.env.MAIL_SES_SNS_SIGNATURE_VERIFICATION =
-        originalSignatureVerification;
-    }
-
+    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -180,6 +171,21 @@ describe('verifySnsEnvelope', () => {
       signal: expect.any(AbortSignal),
     });
   });
+
+  it.each([undefined, 'disabled'])(
+    'checks the signature of every envelope (setting: %s)',
+    async (setting) => {
+      vi.stubEnv('MAIL_SES_SNS_SIGNATURE_VERIFICATION', setting);
+      configureExpectedTopicArn();
+      stubCertificateFetch();
+      const envelope = createSignedEnvelope(TEST_SIGNING_CERT_URL);
+
+      await expect(
+        verifySnsEnvelope({ ...envelope, Message: '{}' })
+      ).resolves.toBe(false);
+      await expect(verifySnsEnvelope(envelope)).resolves.toBe(true);
+    }
+  );
 
   it('keeps parsing the SES notification from the SNS envelope message', () => {
     const envelope = createSignedEnvelope(TEST_SIGNING_CERT_URL);

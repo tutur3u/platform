@@ -1,3 +1,4 @@
+import { canManageBoardLifecycle } from '@tuturuuu/tasks-api/server/board/permanent-delete';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { validate } from 'uuid';
@@ -43,13 +44,26 @@ export const POST = withSessionAuth<BoardParams>(
       // Verify board exists and belongs to workspace
       const { data: board, error: boardCheckError } = await supabase
         .from('workspace_boards')
-        .select('id, ws_id, deleted_at')
+        .select('id, ws_id, creator_id, deleted_at')
         .eq('id', boardId)
         .eq('ws_id', wsId)
         .single();
 
       if (boardCheckError || !board) {
         return NextResponse.json({ error: 'Board not found' }, { status: 404 });
+      }
+
+      if (
+        !(await canManageBoardLifecycle({
+          creatorId: board.creator_id,
+          user,
+          wsId,
+        }))
+      ) {
+        return NextResponse.json(
+          { error: "You don't have permission to perform this operation" },
+          { status: 403 }
+        );
       }
 
       // Check if already in trash
@@ -64,7 +78,8 @@ export const POST = withSessionAuth<BoardParams>(
       const { error: deleteError } = await supabase
         .from('workspace_boards')
         .update({ deleted_at: new Date().toISOString() })
-        .eq('id', boardId);
+        .eq('id', boardId)
+        .eq('ws_id', wsId);
 
       if (deleteError) {
         console.error('Supabase error:', deleteError);

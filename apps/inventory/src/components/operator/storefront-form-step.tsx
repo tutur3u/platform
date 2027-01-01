@@ -33,8 +33,8 @@ import { StorefrontAccentField } from './storefront-accent-field';
 import {
   checkoutModes,
   cornerStyles,
+  getStorefrontCurrencyOptions,
   layoutStyles,
-  polarCurrencyOptions,
   polarEnvironments,
   storefrontStatuses,
   storefrontVisibilities,
@@ -145,7 +145,7 @@ export function StorefrontBrandFields({
         onChange={(currency) =>
           setForm((current) => ({ ...current, currency }))
         }
-        options={polarCurrencyOptions}
+        options={getStorefrontCurrencyOptions(form.currency)}
         placeholder={t('placeholders.currency')}
         value={form.currency}
       />

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  byApp,
   dayTitle,
   localDay,
   onlyAbout,
@@ -53,4 +54,16 @@ test('one app leaves out what is not about it, and builds without it', () => {
     only?.changes.map(({ about }) => about),
     ['notes']
   );
+});
+
+test('the changes of an app stand together, what is new first', () => {
+  const { changes } = build('2026-12-25T02:00:00Z', 'notes', 'chat', 'notes');
+  const [first, chat, last] = changes;
+  assert.ok(first && chat && last);
+  const fixed = { ...first, id: 'fixed', kind: 'fixed' } as const;
+  assert.deepEqual(byApp([fixed, chat, last]), [
+    ['notes', [last, fixed]],
+    ['chat', [chat]],
+  ]);
+  assert.deepEqual(byApp([]), []);
 });

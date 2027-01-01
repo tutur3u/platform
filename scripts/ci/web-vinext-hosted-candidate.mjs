@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { activeMountNames } from './web-mount-publication.mjs';
 import { WEB_ACTIVE_MOUNTS_BINDING } from './web-mount-serving.mjs';
+import { boundParentStaging } from './web-parent-staging-lists.mjs';
 import { applyWebSso, versionWebSso } from './web-sso-bindings.mjs';
 import {
   boundCreditsId,
@@ -82,6 +83,7 @@ export function assertCandidate(target, before, candidate) {
   updateMountBinding(bindings, target.activeMounts);
   updateCreditsBinding(bindings, target.family, target.creditsHyperdriveId);
   applyWebSso(bindings, before.sso, next.bindings);
+  Object.assign(bindings, before.parentStaging);
   assert.deepEqual(
     bindingMap(next.bindings),
     bindings,
@@ -127,6 +129,7 @@ export function expectedSettings(target, before, candidate) {
     updateMountBinding(bindings, target.activeMounts);
     updateCreditsBinding(bindings, target.family, target.creditsHyperdriveId);
     applyWebSso(bindings, before.sso, candidate.resources.bindings);
+    Object.assign(bindings, before.parentStaging);
     expected.bindings = Object.values(bindings);
     expected.annotations = candidate.annotations;
   }
@@ -206,6 +209,7 @@ export function assertSettingsProjection({
         version: current,
         sha: currentSha,
         sso: versionWebSso(family, projected.resources.bindings),
+        parentStaging: boundParentStaging(family, projected.resources.bindings),
       },
       projected
     );

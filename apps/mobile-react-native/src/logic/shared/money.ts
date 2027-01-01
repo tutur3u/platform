@@ -213,6 +213,15 @@ export function minorToDecimalString(minor: bigint, scale: number): string {
   return `${sign}${digits.slice(0, splitAt)}.${digits.slice(splitAt)}`;
 }
 
+/** Drops the zeros at the end of a fraction, and a point left without one. */
+export function trimFraction(decimal: string): string {
+  if (!decimal.includes('.')) return decimal;
+  let end = decimal.length;
+  while (decimal[end - 1] === '0') end -= 1;
+  if (decimal[end - 1] === '.') end -= 1;
+  return decimal.slice(0, end);
+}
+
 /** Converts a minor amount to a trimmed decimal string (no trailing fraction zeros). */
 export function minorToTrimmedDecimalString(
   minor: bigint,
@@ -220,7 +229,7 @@ export function minorToTrimmedDecimalString(
 ): string {
   const fixed = minorToDecimalString(minor, scale);
   if (scale <= 0) return fixed;
-  const trimmed = fixed.replace(/\.?0+$/, '');
+  const trimmed = trimFraction(fixed);
   return trimmed === '-0' || trimmed.length === 0 ? '0' : trimmed;
 }
 

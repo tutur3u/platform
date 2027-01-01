@@ -2,7 +2,11 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { getVerifiedAuthUser } from '@tuturuuu/supabase/next/user';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
-import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
+import {
+  getPermissions,
+  verifyWorkspaceMembershipType,
+} from '@tuturuuu/utils/workspace-helper';
+import { readTimeTrackingPage } from '@tuturuuu/utils/time-tracking-page';
 import type { NextRequest } from 'next/server';
 import { connection, NextResponse } from 'next/server';
 import { withSessionAuth } from '@/lib/api-auth';
@@ -38,11 +42,18 @@ export const GET = withSessionAuth(
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
 
+      const permissions = await getPermissions({ user, wsId });
+      if (!permissions?.containsPermission('manage_time_tracking_requests')) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
+
       // Parse remaining query parameters
       const period =
         (searchParams.get('period') as 'day' | 'week' | 'month') || 'day';
-      const page = parseInt(searchParams.get('page') || '1', 10);
-      const limit = parseInt(searchParams.get('limit') || '100', 10);
+      const { limit, page } = readTimeTrackingPage(
+        { limit: searchParams.get('limit'), page: searchParams.get('page') },
+        100
+      );
       const search = searchParams.get('search') || '';
       const startDate = searchParams.get('startDate') || '';
       const endDate = searchParams.get('endDate') || '';
@@ -71,7 +82,7 @@ export const GET = withSessionAuth(
       // Prepare pagination parameters
       const params: PaginationParams = {
         page,
-        limit: Math.min(limit, 1000), // Cap at 1000 records per request
+        limit,
         search: search || undefined,
         startDate: startDate || undefined,
         endDate: endDate || undefined,

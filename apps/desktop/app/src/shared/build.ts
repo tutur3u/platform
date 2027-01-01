@@ -6,7 +6,7 @@
 export type Source = {
   /** The commit of the app. */
   commit: string | null;
-  /** The version of Lumen's engine inside. */
+  /** The reviewed source commit of the shared engine. */
   engine: string | null;
   /** The format of its data: the steps that its database has taken. */
   format: number | null;

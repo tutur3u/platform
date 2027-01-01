@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path';
 import { checkedWorker, workerEnvironment } from '../desktop/verified';
 import { LumenError } from '../errors';
-import { OFFLINE } from '../net/offline';
+import { canSwitch, OFFLINE, offlineIn } from '../net/offline';
 import { standalone } from '../standalone';
 import { awakeTimeout } from './awake';
 import { codeMime, languageOf, NOTEBOOK } from './code-types';
@@ -139,6 +139,8 @@ export async function readApart<T extends object>(bytes: Buffer, what: string, s
     const env = Object.fromEntries(['TMPDIR', 'TEMP', 'TMP', 'SystemRoot'].flatMap((key) => process.env[key] ? [[key, process.env[key]]] : []));
     // An empty value counts as on, so it goes along as well.
     if (process.env[OFFLINE] !== undefined) env[OFFLINE] = process.env[OFFLINE];
+    // The switch cannot reach a process that runs already, and reading a file needs no network.
+    if (canSwitch() && !offlineIn(env[OFFLINE])) env[OFFLINE] = '1';
     const verified = workerEnvironment();
     const child = verified
       ? await checkedWorker('document', Buffer.concat([Buffer.from(JSON.stringify([...args, bytes.length]) + '\n'), bytes]), signal, limits.ms + 5000)

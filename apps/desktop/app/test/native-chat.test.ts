@@ -118,3 +118,12 @@ test('native consent explains extra requests and limits', async (t) => {
     assert.equal(sent().length, 0);
   }
 });
+
+test('a replacement session during consent cannot receive the question', async (t) => {
+  const { now, ask, sent } = await aChatApp(t);
+  now.onAsk = async () => {
+    if (now.engine) now.engine = { ...now.engine };
+  };
+  assert.deepEqual(await ask(CLOUD), { code: 'offline' });
+  assert.equal(sent().length, 0);
+});

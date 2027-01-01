@@ -15,11 +15,14 @@ import { drafts } from './drafts';
 import { look } from '../remembered/calls';
 import { follow } from './follow';
 import type { Running, SoFar } from './types';
+import { VAL } from './val-models';
 
 /** A question whose answer isn't in the chat yet. */
 export interface Pending {
   /** Missing after the page was loaded again: then only the answer is known. */
   question?: string;
+  /** The names of the files that go with it. */
+  files?: string[];
   /** The message it is asked in the place of. */
   replace?: string;
   run?: string;
@@ -27,15 +30,26 @@ export interface Pending {
   /** How it ended, when it brought no answer. */
   failed?: string;
   first?: boolean;
+  /** When it was sent. Missing after the page was loaded again. */
+  at?: number;
 }
 
 /** What was asked since the page was loaded, by chat. It stays while another chat is open. */
 const asked = new Map<
   string,
-  Pick<Pending, 'question' | 'replace' | 'failed'> & { person: number }
+  Pick<Pending, 'question' | 'files' | 'replace' | 'failed' | 'at'> & { person: number }
 >();
-export const remember = (chat: string, question: string, replace?: string) =>
-  asked.set(chat, { question, replace, person: drafts.person() });
+export const remember = (
+  chat: string,
+  question: string,
+  replace?: string,
+  files?: string[],
+  at?: number
+) =>
+  asked.set(chat, {
+    ...{ question, files, replace, at },
+    person: drafts.person(),
+  });
 
 export function rememberUnknown(chat: string, question: string) {
   asked.set(chat, { question, person: drafts.person(), failed: 'unknown' });
@@ -82,7 +96,9 @@ export function useAnswer(chat: string | undefined) {
       }
       const { turns } = await client.fetchQuery(query);
       const last = turns.at(-1);
-      if (last && person === drafts.person()) void look(client, id, last.id);
+      // Nothing is learned from what was asked of Val.
+      if (last && last.provider !== VAL && person === drafts.person())
+        void look(client, id, last.id);
       void seenAnswer(id)
         .catch(() => {})
         .then(() => client.invalidateQueries({ queryKey: chatKeys.running }));
@@ -141,6 +157,9 @@ export function useAnswer(chat: string | undefined) {
           if (!left && person === drafts.person()) setPending(undefined);
           return;
         }
+        // This page was loaded again, and the question must not be lost.
+        if (mine.question && !asked.has(chat))
+          remember(chat, mine.question, mine.replace);
         return watch(chat, mine.run, true);
       })
       .catch(() => {});
@@ -154,8 +173,15 @@ export function useAnswer(chat: string | undefined) {
   const send = useCallback(
     async (question: Question): Promise<string | undefined> => {
       const person = drafts.person();
-      remember(question.chat, question.question, question.replace);
-      setPending({ question: question.question, replace: question.replace });
+      const files = question.files?.list.map(({ name }) => name);
+      const at = Date.now();
+      remember(question.chat, question.question, question.replace, files, at);
+      setPending({
+        question: question.question,
+        files,
+        replace: question.replace,
+        at,
+      });
       try {
         const { run } = await ask(question);
         if (person !== drafts.person()) return 'cancelled';

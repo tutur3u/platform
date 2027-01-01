@@ -121,7 +121,7 @@ export async function POST(
   };
 
   // Check if config already exists
-  const { data: existingConfig } = await access.context.supabase
+  const { data: existingConfig } = await access.context.sbAdmin
     .from('wallet_interest_configs')
     .select('id')
     .eq('wallet_id', walletId)
@@ -139,7 +139,7 @@ export async function POST(
     input.tracking_start_date ?? formatDateString(new Date());
 
   // Create config
-  const { data: config, error: configError } = await access.context.supabase
+  const { data: config, error: configError } = await access.context.sbAdmin
     .from('wallet_interest_configs')
     .insert({
       wallet_id: walletId,
@@ -168,7 +168,7 @@ export async function POST(
     input.initial_rate ?? getDefaultRate(input.provider, input.zalopay_tier);
 
   // Create initial rate entry
-  const { error: rateError } = await access.context.supabase
+  const { error: rateError } = await access.context.sbAdmin
     .from('wallet_interest_rates')
     .insert({
       config_id: config.id,

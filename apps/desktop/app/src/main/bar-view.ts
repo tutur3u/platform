@@ -14,21 +14,35 @@ import {
 } from './app-bar.ts';
 import { giveFont } from './bar-font.ts';
 import { appLocale, onLanguage } from './language.ts';
+import { LOGO } from './libraries/icons.ts';
+import { smallPicture } from './libraries/small-picture.ts';
+import { isOn } from './offline/gate.ts';
 import type { Strings } from './strings.ts';
 import { sidebarLook } from './theme/theme.ts';
 
 /** The buttons that open no app. */
-const PRESSES = ['library', 'fold', 'search', 'back', 'auto'] as const;
+const PRESSES = [
+  'library',
+  'fold',
+  'search',
+  'back',
+  'auto',
+  'offline',
+] as const;
 export type Press = (typeof PRESSES)[number];
 
 /** What the sidebar shows as open. */
 export type BarState = {
   active: string | null;
   signedIn: boolean;
-  /** The person has chosen this Mac, and not the library of their account. */
+  /** What is in front is of this Mac, and not of a library of the account. */
   here: boolean;
+  /** The apps of this Mac or of the account. Without it, as `here` says. */
+  pins?: 'out' | 'in';
   /** The name of the account's library, perhaps written by other people. */
   library: string;
+  /** An address that holds its picture. Without one it has the logo. */
+  picture?: string;
   /** The app in front saves on this Mac. Null: it does not, or none is there. */
   saves: Saves | null;
   /** The other library is on its way. */
@@ -74,6 +88,8 @@ export type BarView = {
   setOutside(outside: boolean): void;
   /** Draws it again, with the apps that are in it now. */
   draw(): void;
+  /** Draws a picture small, in its own page. */
+  small(picture: string): Promise<string | null>;
   close(): void;
 };
 
@@ -163,7 +179,8 @@ export function createBarView(options: {
   const send = () => {
     if (state && !contents.isDestroyed())
       contents.send('bar:state', {
-        ...state,
+        ...{ ...state, picture: state.picture || LOGO },
+        offline: isOn(),
         ...{
           waiting,
           folded,
@@ -244,6 +261,7 @@ export function createBarView(options: {
       send();
     },
     draw,
+    small: (whole) => smallPicture(contents, whole),
     close() {
       if (!contents.isDestroyed()) contents.close();
     },

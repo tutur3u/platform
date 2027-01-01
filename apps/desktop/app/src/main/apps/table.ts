@@ -8,6 +8,8 @@ const CALLS: Record<AppsCall, string> = {
   open: 'apps.open',
   openHere: 'apps.openHere',
   openShop: 'apps.openShop',
+  onlineTasks: 'apps.onlineTasks',
+  onlineTrack: 'apps.onlineTrack',
   signIn: 'apps.signIn',
   pin: 'apps.pin',
   move: 'apps.move',
@@ -24,7 +26,9 @@ export function appsTable(
   return {
     names: Object.values(CALLS),
     afterClick: AFTER_A_CLICK.map((name) => CALLS[name]),
-    run(name, value) {
+    run(name, value, current) {
+      if (name.startsWith('apps.online') && !current())
+        return { ok: false, why: 'failed' };
       const now = window();
       if (!now) return { ok: false, why: 'failed' };
       if (now !== last) calls = null;

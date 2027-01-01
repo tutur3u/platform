@@ -129,6 +129,8 @@ export function geminiLive({ fetch: fetcher, address = GOOGLE, pauses = RETRY_MS
     // another host or API. The key goes in a header, never in the address.
     const client = new GoogleGenAI({ apiKey, enterprise: false, httpOptions: { baseUrl: `${address}/`, apiVersion: VERSION } });
     const open = async (): Promise<Connection> => {
+      // Also each time the talk is taken up again.
+      refuseOffline();
       try {
         return await client.interactions.connect(id, { transport: 'websocket', api_version: VERSION });
       } catch (error) {

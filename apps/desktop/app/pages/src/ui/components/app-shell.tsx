@@ -175,7 +175,7 @@ export function AppShell() {
           </div>
         </header>
         <SampleStrip />
-        <main ref={main} data-shell="" className="min-h-0 flex-1 overflow-auto">
+        <main ref={main} data-shell="" className="relative min-h-0 flex-1 overflow-auto">
           <Outlet />
         </main>
         <FirstReadLine />

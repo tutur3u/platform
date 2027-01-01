@@ -244,6 +244,12 @@ Roll out one group at a time and verify live smoke responses before the next.
 
 ### Smoke verification
 
+Before a release gets visitors, the publisher reads every page of
+`scripts/ci/marketing-pages.mjs` from the new version in English and Vietnamese,
+with all of its scripts and styles, and compares the status and redirect with the
+serving version. Add a new page to that list; a test compares it with the app.
+After the release, check the pages on `https://tuturuuu.com` as well:
+
 Verify status codes and runtime identification header `x-tuturuuu-runtime: native`:
 
 ```bash

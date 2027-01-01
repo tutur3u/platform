@@ -5,6 +5,7 @@ import {
   APP_CHOICES,
   type ChoicesState,
   choicesOf,
+  USUAL_LOCAL,
 } from '../../src/shared/choices/calls';
 import ContactsSettings from '../src/ui/app/settings/contacts';
 import { en, vi } from '../src/ui/app/texts/contacts-settings';
@@ -35,10 +36,11 @@ const draw = (state: ChoicesState, language = 'en') => {
   }
 };
 
-test('without an account the page asks to sign in and shows no choice', () => {
-  const html = draw({ signedIn: false, known: null });
+test('without an account the page asks to sign in and shows only the order', () => {
+  const html = draw({ signedIn: false, known: null, here: USUAL_LOCAL });
   expect(html).toContain('Sign in');
-  expect(html).not.toContain('role="combobox"');
+  expect(html.split('role="combobox"').length).toBe(2);
+  expect(html).toContain(`aria-label="${en['choices.contacts.order']}"`);
   expect(html).not.toContain(en['choices.contacts.link']);
 });
 
@@ -47,7 +49,7 @@ test('with an account every choice has its row and a named select', () => {
     ['en', en],
     ['vi', vi],
   ] as const) {
-    const html = draw({ signedIn: true, known: null }, language);
+    const html = draw({ signedIn: true, known: null, here: USUAL_LOCAL }, language);
     for (const choice of choicesOf('contacts'))
       expect(html).toContain(
         `aria-label="${words[`choices.${choice}` as keyof typeof en]}"`

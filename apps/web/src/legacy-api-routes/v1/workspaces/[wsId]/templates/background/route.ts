@@ -1,4 +1,7 @@
-import { createDynamicAdminClient } from '@tuturuuu/supabase/next/server';
+import {
+  createAdminClient,
+  createDynamicAdminClient,
+} from '@tuturuuu/supabase/next/server';
 import { sanitizePathStrict } from '@tuturuuu/utils/storage-path';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
@@ -55,6 +58,30 @@ export const DELETE = withSessionAuth(
         return NextResponse.json(
           { error: 'Invalid background path' },
           { status: 400 }
+        );
+      }
+
+      const sbAdmin = await createAdminClient();
+      // A template is saved without its old image before the image is removed.
+      const { data: template, error: templateError } = await sbAdmin
+        .from('board_templates')
+        .select('id')
+        .eq('ws_id', normalizedWsId)
+        .eq('background_path', path)
+        .limit(1)
+        .maybeSingle();
+
+      if (templateError) {
+        return NextResponse.json(
+          { error: 'Failed to check background image' },
+          { status: 500 }
+        );
+      }
+
+      if (template) {
+        return NextResponse.json(
+          { error: 'Background image is used by a template' },
+          { status: 409 }
         );
       }
 

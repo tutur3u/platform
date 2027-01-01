@@ -225,8 +225,9 @@ jobs:
         if: ${{ inputs.source_sha != '' }}
         run: |
           set -euo pipefail
-          test "$GITHUB_REF" = refs/heads/main
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          # Releases start from main by hand, or from the tag of this commit.
+          [[ "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF" == "refs/tags/release/tools/${SOURCE_SHA:0:12}" ]]
           git merge-base --is-ancestor "$SOURCE_SHA" "$GITHUB_SHA"
           git checkout --detach "$SOURCE_SHA"
       - uses: ./.github/actions/setup-bun-with-retry

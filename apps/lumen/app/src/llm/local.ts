@@ -299,7 +299,7 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
    * several tries, and nothing may go to an address that no longer counts: another one was entered since, or the project
    * was told to stay on this computer. Once a try has gone out, a stop is no longer "nothing was sent".
    */
-  function beforeEachTry<T extends { still?: () => void }>(input: T, baseURL = localBaseURL(store, provider)) {
+  function beforeEachTry<T extends { still?: () => void }>(input: T, baseURL = localBaseURL(store, provider), unasked = false) {
     let left = false;
     /** A proof still comes before the request, and `last` after that. */
     let waits = false;
@@ -315,13 +315,13 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
     };
     /** Whoever asks may note with its own check that the words are out, so that one is asked only once nothing else can hold them back. */
     const still = () => {
-      if (proof.needed) { here(); waits = true; } else last();
+      if (proof.needed(provider.id, unasked)) { here(); waits = true; } else last();
     };
     /** The project was allowed to use the cloud after `still`, so no proof comes any more. */
     const unproven = () => { if (waits) last(); };
     /** A project can be told to stay here, or a link be turned on, between two tries. The first one has left then. */
     const refused = (error: unknown) => left && error instanceof LumenError && (NOT_HERE.has(error.code) || error.code === 'project_stays_here') ? new LumenError('reply_stopped', 409) : error;
-    return { ...input, baseURL, here, still, last, unproven, refused };
+    return { ...input, baseURL, unasked, here, still, last, unproven, refused };
   }
   type Checked<T extends { still?: () => void }> = ReturnType<typeof beforeEachTry<T>>;
 
@@ -334,11 +334,11 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
     if (provider.id === 'lmstudio') refuseLmStudio();
     const base = proof.through(provider.id, model, baseFetch, checks);
     // Asked before a model is loaded, which can take minutes, and again right before each request.
-    if (proof.needed && (provider.id !== 'lmstudio' || !findModel(await studio.models(baseURL, signal) ?? [], model)?.loaded.length)) {
+    if (proof.needed(provider.id, checks?.unasked) && (provider.id !== 'lmstudio' || !findModel(await studio.models(baseURL, signal) ?? [], model)?.loaded.length)) {
       await proof.prove(provider.id, new URL(baseURL).origin, model, signal).catch((error) => { throw checks?.refused?.(error) ?? error; });
     }
     if (provider.id !== 'lmstudio') {
-      if (provider.id === 'ollama' && !proof.needed) await checkRunsHere(baseURL, model, signal, baseFetch);
+      if (provider.id === 'ollama' && !proof.needed(provider.id)) await checkRunsHere(baseURL, model, signal, baseFetch);
       const context = await ollama.ready(baseURL, model, loadPart(settingsOf(model)), signal);
       usual.set(model, testedRun(model)?.reasoning);
       return { name: model, context, send: ollamaChat(context, base, ollama.owns(baseURL, model, context) ? KEEP_LOADED : undefined, checks?.still) };
@@ -591,11 +591,11 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
     ready: async () => (await probeLocal(provider, localBaseURL(store, provider), baseFetch)).state === 'running',
     generate: (input) => generate(beforeEachTry(input)),
     stream: (input, output) => stream(beforeEachTry(input), output),
-    prepareText: async (model) => {
+    prepareText: async (model, use) => {
       checkModel(model);
       const baseURL = localBaseURL(store, provider);
       return async (request) => {
-        const input = beforeEachTry(request, baseURL);
+        const input = beforeEachTry(request, baseURL, use === 'background');
         try {
           input.here();
           const { name, send } = await loaded(baseURL, model, input.signal, input).catch((error) => { input.here(); throw error; });
@@ -618,6 +618,17 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
       try {
         const { context, bytes = provider.id === 'ollama' ? await ollama.size(baseURL, model, signal) : undefined } = await loaded(baseURL, model, signal);
         return context ? { ...runRoom(model, settingsOf(model), context), ...(bytes ? { bytes } : {}) } : undefined;
+      } catch (error) {
+        throw failure(error, signal);
+      }
+    },
+    warm: async (model, signal) => {
+      checkModel(model);
+      const baseURL = localBaseURL(store, provider);
+      try {
+        // Nobody asked for this, so it needs the proof in every project: no other computer, also not one behind LM Studio.
+        await proof.prove(provider.id, new URL(baseURL).origin, model, signal);
+        await loaded(baseURL, model, signal, { unasked: true, still: () => signal.throwIfAborted() });
       } catch (error) {
         throw failure(error, signal);
       }

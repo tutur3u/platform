@@ -15,6 +15,7 @@ import { NextResponse } from 'next/server';
 import { withPrivateCalendarResponse } from '@/lib/private-calendar-response';
 import { z } from 'zod';
 import { resolveSessionAuthContext } from '@/lib/api-auth';
+import { releaseDefaultCalendar } from '@/lib/calendar/release-default-calendar';
 import { normalizeWorkspaceId } from '@/lib/workspace-helper';
 
 const accountsQuerySchema = z.object({
@@ -178,6 +179,18 @@ export async function DELETE(request: Request): Promise<NextResponse> {
     if (connectionsError) {
       console.error('Error disabling calendar connections:', connectionsError);
       // We don't return error here because the main account is already disconnected
+    }
+
+    try {
+      await releaseDefaultCalendar({
+        sbAdmin,
+        wsId: normalizedWsId,
+        accountId,
+      });
+    } catch (releaseError) {
+      // The account is already disconnected, and the event window still offers
+      // every other calendar when a default can no longer be used.
+      console.error('Error releasing the default calendar:', releaseError);
     }
 
     return NextResponse.json(

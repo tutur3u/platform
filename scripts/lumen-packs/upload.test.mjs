@@ -106,11 +106,31 @@ test('requests go to the one bucket and carry no token value', async () => {
   assert.equal(init.headers['x-amz-content-sha256'], sha256('x'));
   assert.match(
     init.headers.authorization,
-    /SignedHeaders=host;if-none-match;/u
+    /SignedHeaders=accept-encoding;host;if-none-match;/u
   );
   assert.ok(!JSON.stringify(init.headers).includes(token.value));
   assert.throws(() => bucket({ account: 'x', token }), /account/u);
   assert.throws(() => bucket({ account: 'a'.repeat(32) }), /token/u);
+});
+
+test('storage is asked for plain bytes, so a read keeps its strong ETag', async () => {
+  const strong = `"${'c'.repeat(32)}"`;
+  const call = bucket({
+    account: 'a'.repeat(32),
+    token: { id: 'b'.repeat(32), value: 'fixture-value' },
+    // As storage does: a client that accepts compression gets a weak ETag.
+    send: async (_url, init) =>
+      new Response('{}', {
+        headers: {
+          etag:
+            init.headers['accept-encoding'] === 'identity'
+              ? strong
+              : `W/${strong}`,
+        },
+      }),
+  });
+  const answer = await call('GET', 'current/latest.json');
+  assert.equal(answer.headers.get('etag'), strong);
 });
 
 test('packs go first and latest.json goes last', async (t) => {

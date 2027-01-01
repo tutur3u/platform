@@ -1,0 +1,285 @@
+name: EASY Android Internal Delivery
+run-name: EASY Android internal ${{ github.run_number }}
+
+# Builds, signs, checks and sends the EASY Android app to Google Play internal
+# testing without a person in between. It has no other track and no input. The
+# repository variable EASY_ANDROID_DELIVERY turns it on.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/easy-learning-center-react-native/**'
+      - 'bun.lock'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+  queue: max
+
+permissions:
+  contents: read
+
+# Public values that end up inside the app. The sign and check jobs compare them
+# with the reviewed values in the app's distribution/identity.json.
+env:
+  NEXT_PUBLIC_SUPABASE_URL: ${{ vars.PRODUCTION_SUPABASE_URL }}
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY }}
+  API_BASE_URL: https://tuturuuu.com
+  TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
+  TURNSTILE_BASE_URL: https://tuturuuu.com
+  EASY_ANDROID_SAMPLE: 'false'
+  EASY_OFFLINE_DEMO: 'false'
+
+jobs:
+  check-ci:
+    if: vars.EASY_ANDROID_DELIVERY == 'on'
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+    uses: ./.github/workflows/ci-check.yml
+    with:
+      workflow_name: easy-android-internal.yaml
+
+  admit:
+    name: Admit the main commit and compare it with the last delivery
+    needs: [check-ci]
+    if: >-
+      github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      needs.check-ci.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    # The tests on main can take well over an hour. The step waits 150 minutes.
+    timeout-minutes: 170
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      current: ${{ steps.current.outputs.current }}
+      main_head: ${{ steps.admit.outputs.main_head }}
+      number: ${{ steps.plan.outputs.number }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Look for changes since the last delivery
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node apps/easy-learning-center-react-native/distribution/play-internal.mjs plan
+      - name: Require the exact main commit and its release CI
+        id: admit
+        if: steps.plan.outputs.number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: node apps/easy-learning-center-react-native/distribution/admit.mjs --wait 150
+      - name: Look for a newer EASY app before building
+        id: current
+        if: steps.plan.outputs.number != ''
+        env:
+          ADMITTED_MAIN_HEAD: ${{ steps.admit.outputs.main_head }}
+          GH_TOKEN: ${{ github.token }}
+        run: node apps/easy-learning-center-react-native/distribution/play-internal.mjs current
+
+  # Packages run their own code only here, so this job gets no environment,
+  # identity token or secret.
+  compile:
+    name: Compile Android without signing
+    needs: [admit]
+    if: needs.admit.outputs.current == 'true' && needs.admit.outputs.main_head != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BUILD_NUMBER: ${{ needs.admit.outputs.number }}
+    outputs:
+      sha256: ${{ steps.compile.outputs.sha256 }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Setup Bun
+        uses: ./.github/actions/setup-bun-with-retry
+        with:
+          cache-enabled: 'false'
+          bun-version: 1.5.0
+      - name: Setup Java
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install packages
+        run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+      - name: Compile
+        id: compile
+        working-directory: apps/easy-learning-center-react-native
+        run: |
+          set -euo pipefail
+          export EASY_BUILD_DIR="$RUNNER_TEMP/easy"
+          bash distribution/build-android.sh compile production "$BUILD_NUMBER"
+          file="$EASY_BUILD_DIR/android-production-$BUILD_NUMBER/unsigned.aab"
+          echo "sha256=$(shasum -a 256 "$file" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Hand over the unsigned bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: easy-android-unsigned
+          path: ${{ runner.temp }}/easy/android-production-${{ env.BUILD_NUMBER }}/unsigned.aab
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  sign:
+    name: Sign Android
+    needs: [admit, compile]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: easy-store-beta
+    permissions:
+      actions: read
+      contents: read
+    env:
+      BUILD_NUMBER: ${{ needs.admit.outputs.number }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require the exact main commit and its release CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.sha }}
+          OBSERVED_MAIN_HEAD: ${{ needs.admit.outputs.main_head }}
+        run: node apps/easy-learning-center-react-native/distribution/admit.mjs
+      - name: Setup Java
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Take the unsigned bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: easy-android-unsigned
+          path: ${{ runner.temp }}/easy/android-production-${{ env.BUILD_NUMBER }}
+      - name: Sign
+        working-directory: apps/easy-learning-center-react-native
+        env:
+          EASY_ANDROID_UPLOAD_CERTIFICATE: ${{ vars.EASY_ANDROID_UPLOAD_CERTIFICATE }}
+          EASY_ANDROID_UPLOAD_KEY: ${{ secrets.EASY_ANDROID_UPLOAD_KEY }}
+          EASY_COMPILED_SHA256: ${{ needs.compile.outputs.sha256 }}
+        run: EASY_BUILD_DIR="$RUNNER_TEMP/easy" bash distribution/build-android.sh sign production "$BUILD_NUMBER"
+      - name: Hand over the signed bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: easy-android-signed
+          path: ${{ runner.temp }}/easy/android-production-${{ env.BUILD_NUMBER }}/signed.aab
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  check:
+    name: Check the signed Android bundle
+    needs: [admit, sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      BUILD_NUMBER: ${{ needs.admit.outputs.number }}
+    outputs:
+      sha256: ${{ steps.check.outputs.sha256 }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Setup Java
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Take the signed bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: easy-android-signed
+          path: ${{ runner.temp }}/easy
+      - name: Compare the bundle with what was meant to be built
+        id: check
+        working-directory: apps/easy-learning-center-react-native
+        env:
+          BUNDLETOOL_SHA256: a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
+          BUNDLETOOL_VERSION: 1.18.3
+          EASY_ANDROID_UPLOAD_CERTIFICATE: ${{ vars.EASY_ANDROID_UPLOAD_CERTIFICATE }}
+        run: |
+          set -euo pipefail
+          export EASY_BUNDLETOOL_JAR="$RUNNER_TEMP/bundletool.jar"
+          curl -fsSL --retry 3 -o "$EASY_BUNDLETOOL_JAR" \
+            "https://github.com/google/bundletool/releases/download/$BUNDLETOOL_VERSION/bundletool-all-$BUNDLETOOL_VERSION.jar"
+          echo "$BUNDLETOOL_SHA256  $EASY_BUNDLETOOL_JAR" | shasum -a 256 -c -
+          file="$RUNNER_TEMP/easy/easy-$BUILD_NUMBER.aab"
+          mv "$RUNNER_TEMP/easy/signed.aab" "$file"
+          bash distribution/verify-aab.sh "$file" production "$BUILD_NUMBER" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "sha256=$(shasum -a 256 "$file" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Keep the checked bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: easy-android-checked
+          path: ${{ runner.temp }}/easy/easy-${{ env.BUILD_NUMBER }}.aab
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  # Google accepts the identity token of this environment in this workflow on
+  # main, and gives back access to the EASY app only. No key is stored.
+  deliver:
+    name: Send Android to Google Play internal testing
+    needs: [admit, check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: easy-play-internal
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      BUILD_NUMBER: ${{ needs.admit.outputs.number }}
+    outputs:
+      result: ${{ steps.deliver.outputs.result }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Take the checked bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: easy-android-checked
+          path: ${{ runner.temp }}/easy
+      - name: Send to internal testing
+        id: deliver
+        env:
+          EASY_ANDROID_DELIVERY: ${{ vars.EASY_ANDROID_DELIVERY }}
+          EASY_CHECKED_SHA256: ${{ needs.check.outputs.sha256 }}
+          GH_TOKEN: ${{ github.token }}
+        run: node apps/easy-learning-center-react-native/distribution/play-internal.mjs deliver "$RUNNER_TEMP/easy/easy-$BUILD_NUMBER.aab"
+
+  # The next run compares its commit with the last one where this job passed.
+  record:
+    name: Record the delivery
+    needs: [admit, check, deliver]
+    if: needs.deliver.outputs.result == 'delivered'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Write the summary
+        env:
+          BUILD_NUMBER: ${{ needs.admit.outputs.number }}
+          SHA256: ${{ needs.check.outputs.sha256 }}
+        run: echo "EASY Android $BUILD_NUMBER is with the internal testers. SHA-256 $SHA256" >> "$GITHUB_STEP_SUMMARY"

@@ -9,6 +9,7 @@ import {
   escapeLikePattern,
   sanitizeSearchQuery,
 } from '@tuturuuu/utils/search-helper';
+import { resolveTimeTrackingReadUser } from '@tuturuuu/utils/time-tracking-read-user';
 import {
   getPermissions,
   verifyWorkspaceMembershipType,
@@ -19,7 +20,6 @@ import utc from 'dayjs/plugin/utc';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
-import { resolveTimeTrackingReadUser } from '@/lib/time-tracking/cross-user-read-authorization';
 import {
   getWorkspaceConfig,
   isPersonalWorkspace,
@@ -509,7 +509,12 @@ export const GET = withSessionAuth<{ wsId: string }>(
         user,
         wsId: normalizedWsId,
       });
-      if (!readUser.ok) return readUser.response;
+      if (!readUser.ok) {
+        return NextResponse.json(
+          { error: readUser.error },
+          { status: readUser.status }
+        );
+      }
 
       const queryUserId = readUser.userId;
       const sbAdmin = await createAdminClient();

@@ -1,4 +1,7 @@
-import type { ProviderCalendar } from './calendar';
+import type {
+  ProviderCalendar,
+  WorkspaceCalendarEventsQuery,
+} from './calendar';
 import {
   encodePathSegment,
   getInternalApiClient,
@@ -75,6 +78,23 @@ export async function listProviderCalendars(
   };
 }
 
+export interface WorkspaceCalendarHabitEventsResponse {
+  habitEventIds?: string[];
+  completedHabitEventIds?: string[];
+}
+
+export async function listWorkspaceCalendarHabitEvents(
+  wsId: string,
+  query: WorkspaceCalendarEventsQuery,
+  options?: InternalApiClientOptions
+) {
+  const client = getInternalApiClient(options);
+  return client.json<WorkspaceCalendarHabitEventsResponse>(
+    `/api/v1/workspaces/${encodePathSegment(wsId)}/calendar/habit-events`,
+    { query, cache: 'no-store' }
+  );
+}
+
 export interface CalendarSyncHealth {
   state: 'paused' | 'disconnected' | 'syncing' | 'healthy' | 'degraded';
   reason: string;
@@ -111,6 +131,9 @@ export interface CalendarSyncResult {
     microsoft?: { inserted?: number; updated?: number; deleted?: number };
   };
   alreadyRunning?: boolean;
+  /** Nothing ran, because the person switched this sync off. */
+  skipped?: boolean;
+  message?: string;
   partialFailure?: boolean;
   code?: string;
   retryAfterSeconds?: number | null;

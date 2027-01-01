@@ -4,6 +4,7 @@ import { noteLines } from './note-lines.ts';
 import { isAppKind, kindNamed } from './apps/kinds.ts';
 import { APPS } from './apps/list.ts';
 import { type Kind, type Store, TABLE } from './store.ts';
+import { parentOf } from './subtasks.ts';
 import { around, rank, readQuery } from './text-match.ts';
 
 /** What the page shows of an entry that was found. */
@@ -13,6 +14,8 @@ export type Found = {
   name: string;
   /** The part of its text that matches, if its name does not. */
   line: string;
+  /** The name of the task that this one is part of. */
+  partOf?: string;
   /** Of a task. */
   list: string | null;
   completed: number | null;
@@ -85,8 +88,8 @@ const latest = new WeakMap<Store, Map<string, object>>();
 export async function search(
   store: Store,
   typed: string,
-  only?: string,
-  asker = only ?? 'planner',
+  only?: string | readonly string[],
+  asker = typeof only === 'string' ? only : 'planner',
   /** False: no entry is read any more. */
   isCurrent = () => true
 ): Promise<Found[] | null> {
@@ -108,13 +111,12 @@ export async function search(
     const isThere = isAppKind(kind)
       ? store.hasTable(kindNamed(kind).table)
       : store.has(kind as Kind);
-    if (!isThere || (only && kind !== only)) continue;
-    const next = store.db.prepare(
-      `${select} WHERE id > ? AND deleted_at IS NULL AND state = 'here'
-       ORDER BY id LIMIT ${AT_ONCE}`
-    );
+    if (!isThere || (only && ![only].flat().includes(kind))) continue;
+    const sql = `${select} WHERE id > ? AND deleted_at IS NULL AND state = 'here'
+       ORDER BY id LIMIT ${AT_ONCE}`;
     for (let last = ''; ;) {
-      const rows = next.all(last) as Row[];
+      // Each batch may resume after a yield. Re-enter the guarded store.
+      const rows = store.db.prepare(sql).all(last) as Row[];
       for (const { id, name, more, completed, changed_at } of rows) {
         const found = rank(query, name, more);
         // What is done comes after what is open and matches as well.
@@ -188,11 +190,13 @@ function describe(
     const task = store.read('task', id);
     if (!task || task.deleted_at) return null;
     const { name, description, list, completed, end } = task;
+    const { parentName } = parentOf(store, id);
     return {
       kind,
       id,
       name,
       line: line(description),
+      ...(parentName !== undefined && { partOf: parentName }),
       list,
       completed,
       at: end,

@@ -12,9 +12,6 @@ export const ANCESTRY_LIMITS = {
   requestReserveMs: 2 * 60_000,
 };
 const TOKEN_ORIGIN = 'https://deploy.tuturuuu.com';
-// Their release jobs hold deployments: write; that token must not leave the
-// job, so the coordinator asks GitHub anonymously for them.
-export const ANONYMOUS_ANCESTRY_PROJECTS = new Set(['tasks', 'mastermind']);
 
 // A dispatched release tag is checked for reachability from main when it
 // registers and before each forward write. Its job opts in through the action's
@@ -33,8 +30,7 @@ export function ancestryHeaders({ env, config, cas }) {
     !token ||
     config.origin !== TOKEN_ORIGIN ||
     config.environment !== 'production' ||
-    (cas?.ancestryProof?.status !== 'ahead' && !isReleaseTagDispatch(env)) ||
-    ANONYMOUS_ANCESTRY_PROJECTS.has(config.project)
+    (cas?.ancestryProof?.status !== 'ahead' && !isReleaseTagDispatch(env))
   )
     return {};
   return { [ANCESTRY_TOKEN_HEADER]: token };

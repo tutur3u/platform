@@ -4,7 +4,6 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   calendarList: vi.fn(),
   exchange: vi.fn<typeof fetch>(),
-  fullSync: vi.fn(),
 }));
 
 vi.mock('@tuturuuu/google', () => ({
@@ -26,9 +25,6 @@ vi.mock('next-intl/server', () => ({
   getTranslations: async () => (key: string) => key,
 }));
 vi.mock('@/lib/api-auth', () => ({ resolveSessionAuthContext: mocks.auth }));
-vi.mock('@tuturuuu/trigger/google-calendar-full-sync', () => ({
-  performFullSyncForWorkspace: mocks.fullSync,
-}));
 vi.mock('@tuturuuu/supabase/next/server', async () => {
   const { sharedFakeCalendarOAuthNonceLedger } =
     await import('@/lib/calendar/calendar-oauth-nonce-ledger.test-utils');
@@ -53,8 +49,13 @@ import {
 import { GET } from './route';
 
 /** One finished Google sign-in in a workspace of this kind. */
-async function signIn(workspace: WorkspaceKind, again = false) {
+async function signIn(
+  workspace: WorkspaceKind,
+  again = false,
+  savedCalendars: string[] = []
+) {
   const supabase = createSupabaseClient({
+    savedCalendars,
     existingToken: again
       ? { id: 'token-id', refresh_token: 'stored-refresh-token' }
       : null,
@@ -94,9 +95,12 @@ describe('what a Google sign-in brings into a workspace', () => {
     vi.stubGlobal('fetch', mocks.exchange);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     mocks.exchange.mockImplementation(async () => createTokenResponse());
-    mocks.fullSync.mockResolvedValue([]);
     mocks.calendarList.mockResolvedValue({
-      data: { items: [{ id: 'person@example.com', summary: 'Main' }] },
+      data: {
+        items: [
+          { id: 'person@example.com', summary: 'Main', accessRole: 'owner' },
+        ],
+      },
     });
   });
 
@@ -106,43 +110,58 @@ describe('what a Google sign-in brings into a workspace', () => {
     vi.restoreAllMocks();
   });
 
-  it('copies the main calendar into a personal workspace', async () => {
-    const { response, supabase } = await signIn('personal');
-
-    expectConnected(response);
-    expect(supabase.tokenInsertMock).toHaveBeenCalledTimes(1);
-    expect(mocks.fullSync).toHaveBeenCalledWith(
-      'primary',
-      'workspace-1',
-      'access-token',
-      'refresh-token'
-    );
-  });
-
-  it.each(notKnownPersonal)(
-    'saves the account and copies nothing when the workspace is: %s',
+  it.each(['personal', ...notKnownPersonal] as const)(
+    'saves the account when the workspace is: %s',
     async (kind) => {
       const { response, supabase } = await signIn(kind);
 
       expectConnected(response);
       expect(supabase.tokenInsertMock).toHaveBeenCalledTimes(1);
-      expect(mocks.fullSync).not.toHaveBeenCalled();
     }
   );
 
   it('offers every calendar of the account to a personal workspace', async () => {
     const { supabase } = await signIn('personal');
 
-    expect(supabase.calendarConnectionsUpsertMock).toHaveBeenCalledWith(
-      [
-        expect.objectContaining({
-          calendar_id: 'person@example.com',
-          is_enabled: true,
-          ws_id: 'workspace-1',
-        }),
-      ],
-      { onConflict: 'ws_id, calendar_id' }
-    );
+    expect(supabase.connectionsInsertMock).toHaveBeenCalledExactlyOnceWith([
+      {
+        access_role: 'owner',
+        auth_token_id: 'token-id',
+        calendar_id: 'person@example.com',
+        calendar_name: 'Main',
+        color: '#4285F4',
+        is_enabled: true,
+        provider: 'google',
+        ws_id: 'workspace-1',
+      },
+    ]);
+  });
+
+  it.each([
+    ['is a reader', { accessRole: 'reader' }],
+    ['has no known role', {}],
+  ])('saves a calendar as read-only when the account %s', async (_, role) => {
+    mocks.calendarList.mockResolvedValue({
+      data: { items: [{ id: 'holidays', summary: 'Holidays', ...role }] },
+    });
+    const { supabase } = await signIn('personal');
+
+    expect(supabase.connectionsInsertMock).toHaveBeenCalledExactlyOnceWith([
+      expect.objectContaining({
+        access_role: 'reader',
+        calendar_id: 'holidays',
+      }),
+    ]);
+  });
+
+  it('switches nothing back on when an account signs in again', async () => {
+    const { response, supabase } = await signIn('personal', true, [
+      'person@example.com',
+    ]);
+
+    expectConnected(response);
+    expect(mocks.calendarList).toHaveBeenCalledTimes(1);
+    expect(supabase.connectionsInsertMock).not.toHaveBeenCalled();
   });
 
   it.each(notKnownPersonal)(
@@ -152,7 +171,7 @@ describe('what a Google sign-in brings into a workspace', () => {
 
       expectConnected(response);
       expect(mocks.calendarList).not.toHaveBeenCalled();
-      expect(supabase.calendarConnectionsUpsertMock).not.toHaveBeenCalled();
+      expect(supabase.connectionsInsertMock).not.toHaveBeenCalled();
     }
   );
 
@@ -161,16 +180,6 @@ describe('what a Google sign-in brings into a workspace', () => {
 
     expectConnected(response);
     expect(supabase.tokenUpdateMock).toHaveBeenCalledTimes(1);
-    expect(supabase.client.from).not.toHaveBeenCalledWith(
-      'calendar_connections'
-    );
-  });
-
-  it('copies nothing into a team when the account signs in again', async () => {
-    const { response, supabase } = await signIn('team', true);
-
-    expectConnected(response);
-    expect(supabase.tokenUpdateMock).toHaveBeenCalledTimes(1);
-    expect(mocks.fullSync).not.toHaveBeenCalled();
+    expect(supabase.serverFrom).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,5 @@
 import type { Language } from '../../page/dates.ts';
+import type { FilesGo } from '../../shared/chat-files.ts';
 import { type Model, plain, type Search } from './values.ts';
 
 export type Question = { message: string; detail: string; buttons: string[] };
@@ -44,6 +45,13 @@ const en = {
   /** A model on the internet can look for more records with its own words. */
   searchMore:
     'The model can search for more records while it answers. Its search words go the same way.',
+  /** Who gets the files. Kept files are read for the search and in the background as well, so this can name more than the model. */
+  files: (who: string) =>
+    `Your files go to ${who}. A copy of them is kept in Records.`,
+  /** The answer and the search stay here, and only the files are read elsewhere. */
+  sendFiles: 'Send your files? They leave this Mac.',
+  linked: (who: string) => `${who}, maybe on another computer`,
+  near: (who: string) => `${who} on another computer`,
   no: 'Cancel',
   yes: 'Send',
   remove: (title: string) => `Delete “${title}”?`,
@@ -82,6 +90,11 @@ const vi: typeof en = {
     'Để tìm các bản ghi phù hợp, Trò chuyện tìm kiếm bằng câu hỏi của bạn. Trò chuyện không xác định được phần tìm kiếm đó chạy ở đâu. Câu hỏi của bạn có thể được gửi qua internet và có thể tốn tiền.',
   searchMore:
     'Trong khi trả lời, mô hình có thể tìm thêm bản ghi. Các từ mà mô hình dùng để tìm cũng được gửi theo cách đó.',
+  files: (who) =>
+    `Các tệp của bạn được gửi tới ${who}. Một bản được giữ trong Bản ghi.`,
+  sendFiles: 'Gửi các tệp của bạn? Chúng sẽ rời khỏi máy Mac này.',
+  linked: (who) => `${who}, có thể trên một máy tính khác`,
+  near: (who) => `${who} trên một máy tính khác`,
   no: 'Hủy',
   yes: 'Gửi',
   remove: (title) => `Xóa “${title}”?`,
@@ -99,10 +112,25 @@ const searches = (text: typeof en, { place, who, address }: Searched) => {
   return [text.searchUnknown];
 };
 
+const filesLine = (
+  language: Language,
+  text: typeof en,
+  goes: Pick<FilesGo, 'receivers'> | undefined
+) => {
+  if (!goes?.receivers.length) return [];
+  const who = goes.receivers.map(({ label, place }) => {
+    const name = plain(label, 40);
+    if (place === 'linked') return text.linked(name);
+    return place === 'network' ? text.near(name) : name;
+  });
+  return [text.files(new Intl.ListFormat(language).format(who))];
+};
+
 /**
  * `address` is that of a server in the network. Nothing else has one here.
  * `again`: Lumen looks for changes to records after the answer.
  * `search`: who gets the question to look for records that fit.
+ * `files`: who gets the files that go with it. Without a name they stay here.
  */
 export function maySend(
   language: Language,
@@ -111,11 +139,13 @@ export function maySend(
     address,
     again,
     search,
+    files,
   }: {
     model: Model;
     address: string | null;
     again: boolean;
     search: Searched;
+    files?: Pick<FilesGo, 'receivers'>;
   }
 ): Question {
   const text = TEXT[language];
@@ -127,6 +157,13 @@ export function maySend(
       : search.place === 'unknown'
         ? text.each
         : text.onceSearch;
+  const along = filesLine(language, text, files);
+  if (place === 'device' && search.place === 'device')
+    return {
+      message: text.sendFiles,
+      detail: [text.here(title), ...along, once].join('\n\n'),
+      buttons,
+    };
   if (place === 'device')
     return {
       message:
@@ -137,7 +174,12 @@ export function maySend(
                 ? plain(search.who ?? '', 40)
                 : text.computer
             ),
-      detail: [text.here(title), ...searches(text, search), once].join('\n\n'),
+      detail: [
+        text.here(title),
+        ...searches(text, search),
+        ...along,
+        once,
+      ].join('\n\n'),
       buttons,
     };
   return {
@@ -149,6 +191,7 @@ export function maySend(
           ? text.costs
           : text.at(plain(address, 200)),
       text.gets,
+      ...along,
       ...searches(text, search),
       ...(place === 'cloud' && search.place !== 'device'
         ? [text.searchMore]

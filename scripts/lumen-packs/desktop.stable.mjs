@@ -15,7 +15,8 @@ import {
   checkLegacy,
   journal,
   owned,
-  PREVIOUS_ETAG,
+  PREVIOUS,
+  readBefore,
   readPrevious,
   record,
   rollback,
@@ -168,11 +169,7 @@ async function writeTarget(plan, name, call) {
     }
     return response;
   };
-  await store(
-    capture,
-    item,
-    name === 'feed' ? { 'if-none-match': '*' } : { 'if-match': PREVIOUS_ETAG }
-  );
+  await store(capture, item, { 'if-match': PREVIOUS[name].etag });
   if (!(await owned(plan, name, await read(call, item.key))))
     throw new Error(`${item.path} vanished after upload`);
 }
@@ -181,9 +178,7 @@ async function publishStep(name, plan, call) {
   await checkLegacy(call);
   if (await stopped(plan)) throw new Error('Rollback has started');
   if (name === 'files') {
-    if (await read(call, NATIVE_FEED.key))
-      throw new Error('Native feed must be absent before files');
-    await journal(plan, await readPrevious(call));
+    await journal(plan, await readBefore(call));
     // Check both immutable objects before creating either one on a restart.
     for (const item of plan.items) {
       const live = await read(call, item.key);
@@ -199,7 +194,7 @@ async function publishStep(name, plan, call) {
       done.push(`${written ? 'uploaded' : 'unchanged'} ${item.path}`);
     }
     await checkLegacy(call);
-    await readPrevious(call);
+    await readBefore(call);
     return done;
   }
 
@@ -212,17 +207,13 @@ async function publishStep(name, plan, call) {
     throw new Error('native/releases.json must name this version first');
   const item = target(plan, name);
   if (name === 'latest') {
-    const marker = await read(call, LATEST.key);
-    if (marker?.etag !== PREVIOUS_ETAG) {
-      if (!marker || !(await owned(plan, 'latest', marker)))
-        throw new Error('Missing current/latest.json');
+    // Never reapply a marker that another writer has already reverted.
+    if (await owned(plan, 'latest', await read(call, LATEST.key))) {
       await checkLegacy(call);
       return [`unchanged ${item.path}`];
     }
-    // Never reapply a marker that another writer has already reverted.
-    await owned(plan, 'latest', null);
   }
-  await readPrevious(call);
+  await readPrevious(call, 'latest');
   if (name === 'feed' && hasFeed) {
     await checkLegacy(call);
     return [`unchanged ${item.path}`];
@@ -231,7 +222,7 @@ async function publishStep(name, plan, call) {
   await checkLegacy(call);
   await writeTarget(plan, name, call);
   await checkLegacy(call);
-  if (name === 'feed') await readPrevious(call);
+  if (name === 'feed') await readPrevious(call, 'latest');
   else if (!(await owned(plan, 'feed', await read(call, NATIVE_FEED.key))))
     throw new Error('Native feed vanished after latest upload');
   return [`uploaded ${item.path}`];

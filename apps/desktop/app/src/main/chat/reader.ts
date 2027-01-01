@@ -24,10 +24,12 @@ export type SoFar = {
   state: 'waiting' | 'writing' | 'done' | 'failed';
   text: string;
   code?: string;
+  /** The model has the question and began. */
+  read?: true;
   stages?: Stage[];
 };
 
-export type Times = { silence?: number; next?: number };
+export type Times = { silence?: number; next?: number; keep?: number[] };
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -42,7 +44,7 @@ export class Reader {
   #wake = new Set<() => void>();
   #turn = 0;
   #answeredAt = Number.NEGATIVE_INFINITY;
-  readonly #times: Required<Times>;
+  readonly #times: Required<Omit<Times, 'keep'>>;
 
   constructor(
     run: { chat: string; run: string; page: Page },
@@ -103,7 +105,8 @@ export class Reader {
         this.#set({ stages: [...before.slice(-31), stage] });
       return;
     }
-    if (type === 'delta' && typeof text === 'string')
+    if (type === 'read') this.#set({ read: true });
+    else if (type === 'delta' && typeof text === 'string')
       this.#set({
         state: 'writing',
         text: (this.#far.text + text).slice(0, SHOWN),
@@ -111,9 +114,10 @@ export class Reader {
     else if (type === 'again') this.#set({ text: '' });
     else if (type === 'waiting') this.#set({ state });
     else if (type === 'joined') {
-      const all = (far as { text?: unknown } | undefined)?.text;
+      const { text: all, read } = (far ?? {}) as Record<string, unknown>;
       this.#set({
         state,
+        ...(typeof read === 'number' && { read: true }),
         stages: activityOf(far),
         text: typeof all === 'string' ? all.slice(0, SHOWN) : '',
       });

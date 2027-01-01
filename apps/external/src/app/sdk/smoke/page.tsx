@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 import { TuturuuuClient } from 'tuturuuu';
 import { ValidationError } from 'tuturuuu/errors';
 import { StorageClient } from 'tuturuuu/storage';

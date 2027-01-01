@@ -117,7 +117,9 @@ describe('returning to the app', () => {
     app.backend.routes[CHILDREN_PATH] = () => status(401);
     await go('background');
     await go('active');
-    expect(await screen.findByText('Parent sign in')).toBeOnTheScreen();
+    expect(
+      await screen.findByRole('header', { name: 'Sign in' })
+    ).toBeOnTheScreen();
     expect(app.auth.signOuts).toBe(1);
   });
 

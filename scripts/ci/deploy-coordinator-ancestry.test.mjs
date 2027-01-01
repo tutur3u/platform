@@ -7,7 +7,6 @@ import {
   ancestryHeaders,
   ANCESTRY_LIMITS,
   ANCESTRY_TOKEN_HEADER,
-  ANONYMOUS_ANCESTRY_PROJECTS,
 } from './deploy-coordinator-ancestry.mjs';
 import { ENV, run } from './deploy-coordinator-client-fixture.mjs';
 import {
@@ -16,6 +15,17 @@ import {
   heartbeat,
 } from './deploy-coordinator-client.mjs';
 
+// Every job that publishes production from a release tag.
+const TAG_PUBLISHERS = [
+  'coordination-cloudflare.yaml#deploy',
+  'cron-control-cloudflare.yaml#deploy',
+  'devbox-control-cloudflare.yaml#deploy',
+  'mastermind-cloudflare.yaml#deploy',
+  'satellite-workers-production.yaml#publish',
+  'serving-worker-publish.yaml#publish',
+  'tasks-cloudflare.yaml#publish',
+  'wave1-native-production.yaml#publish',
+];
 const ID = '11111111-1111-4111-8111-111111111111';
 const LIVE = 'a'.repeat(40);
 const NEXT = 'b'.repeat(40);
@@ -93,8 +103,6 @@ describe('release ancestry token', () => {
       'plain http': { origin: 'http://deploy.tuturuuu.com' },
       staging: { environment: 'staging' },
       preview: { environment: 'preview' },
-      tasks: { project: 'tasks' },
-      mastermind: { project: 'mastermind' },
       'no compare-and-set': { cas: undefined },
       'first deploy': { cas: { observedCurrentSha: null } },
       'same commit': {
@@ -133,8 +141,6 @@ describe('release ancestry token', () => {
       'no token': { env: { GH_TOKEN: undefined } },
       'another host': { origin: 'https://deploy.tuturuuu.com.evil.test' },
       staging: { environment: 'staging' },
-      tasks: { project: 'tasks' },
-      mastermind: { project: 'mastermind' },
     })) {
       const { env: e = {}, ...rest } = change;
       assert.deepEqual(
@@ -291,8 +297,6 @@ describe('release ancestry token', () => {
 
   test('stays in the job for a forward check that does not opt in', async () => {
     for (const change of [
-      { DC_PROJECT: 'tasks' },
-      { DC_PROJECT: 'mastermind' },
       { DC_ENVIRONMENT: 'staging' },
       { DC_RELEASE_READ_TOKEN: 'false' },
       { DC_RELEASE_READ_TOKEN: undefined },
@@ -352,43 +356,35 @@ describe('release ancestry token', () => {
     ]);
   });
 
-  // A job that names a live SHA sends its token, so that token must be
-  // read-only unless its project stays anonymous.
+  // A job that names a live SHA or opts in sends its token, so that token must
+  // be read-only.
   test('is read-only in every job that requests the ancestry check', () => {
     const jobs = ancestryJobs(readWorkflows());
-    for (const { name, project, permissions } of jobs)
+    for (const { name, permissions } of jobs)
       assert.ok(
-        isReadOnly(permissions) || ANONYMOUS_ANCESTRY_PROJECTS.has(project),
+        isReadOnly(permissions),
         `${name}: ${JSON.stringify(permissions)}`
       );
     assert.deepEqual([...new Set(jobs.map(({ name }) => name))].sort(), [
-      'mastermind-cloudflare.yaml#deploy',
-      'satellite-workers-production.yaml#publish',
-      'serving-worker-publish.yaml#publish',
-      'tasks-cloudflare.yaml#publish',
-      'wave1-native-production.yaml#publish',
+      ...TAG_PUBLISHERS,
     ]);
   });
 
   // The release-tag opt-in sends the token without a compare-and-set, so it
-  // is allowed only where the token is read-only, never for a writable job
-  // kept anonymous.
+  // is allowed only where the token is read-only.
   test('opts in to the release-tag token only from read-only jobs', () => {
     const optedIn = ancestryJobs(readWorkflows()).filter(
       ({ releaseReadToken }) => releaseReadToken !== undefined
     );
-    for (const { name, project, permissions, releaseReadToken } of optedIn) {
+    for (const { name, permissions, releaseReadToken } of optedIn) {
       assert.equal(releaseReadToken, 'true', name);
       assert.ok(
         isReadOnly(permissions),
         `${name}: ${JSON.stringify(permissions)}`
       );
-      assert.ok(!ANONYMOUS_ANCESTRY_PROJECTS.has(project), name);
     }
     assert.deepEqual([...new Set(optedIn.map(({ name }) => name))].sort(), [
-      'satellite-workers-production.yaml#publish',
-      'serving-worker-publish.yaml#publish',
-      'wave1-native-production.yaml#publish',
+      ...TAG_PUBLISHERS,
     ]);
   });
 
@@ -435,6 +431,7 @@ describe('release ancestry token', () => {
     assert.deepEqual(direct.sort(), [
       'satellite-workers-production.yaml#publish: node scripts/ci/satellite-workers-production.mjs publish',
       'serving-worker-publish.yaml#publish: node scripts/ci/serving-workers.mjs publish "$APP" "$SOURCE_SHA" "$RUNNER_TEMP/serving-cf"',
+      'tasks-cloudflare.yaml#publish: node scripts/ci/tasks-native-publish.mjs publish',
       'wave1-native-production.yaml#publish: node scripts/ci/wave1-native-production.mjs "$APP" "$SOURCE_SHA" upload',
     ]);
   });

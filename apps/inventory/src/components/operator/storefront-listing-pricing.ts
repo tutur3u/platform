@@ -35,10 +35,13 @@ export function getPreferredListingStock(
   );
 }
 
+/** Null when stock is priced in another currency than the storefront's. */
 export function getStockPriceMinor(
   product: InventoryProductSummary | undefined,
-  currency: string
+  currency: string,
+  workspaceCurrency: string
 ) {
+  if (currency.toUpperCase() !== workspaceCurrency.toUpperCase()) return null;
   const stock = getPreferredListingStock(product);
   return stock ? majorToMinor(stock.price, currency) : null;
 }

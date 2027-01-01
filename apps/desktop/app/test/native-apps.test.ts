@@ -30,7 +30,7 @@ function setup(t: TestContext, signedIn: boolean | null) {
     isSignedIn: () => signedIn,
     isHere: () => signedIn === false,
     appInFront: () => 'lumen',
-    own: () => ['lumen'],
+    own: () => ['lumen', 'tasks'],
     kept: () => ['notes'],
     hasOwn: () => true,
     isOffline: () => false,
@@ -57,10 +57,13 @@ function setup(t: TestContext, signedIn: boolean | null) {
 test('old shortcuts require a local page and known session', (t) => {
   assert.ok(isAppId('lumen'));
   assert.ok(isPartId('research'));
+  assert.ok(isPartId('mira'));
   assert.equal(homeOf('research'), 'lumen');
+  assert.equal(homeOf('mira'), 'lumen');
+  assert.equal(homeOf('rewise'), 'lumen');
   for (const signedIn of [false, true, null]) {
     const { window, read, saved, call } = setup(t, signedIn);
-    for (const app of ['lumen', 'research'] as const) {
+    for (const app of ['lumen', 'research', 'mira', 'rewise'] as const) {
       if (signedIn === null)
         assert.throws(() => call('open', { app }), AppsRefused);
       assert.throws(
@@ -126,7 +129,8 @@ test('legacy native shortcuts open local chat once without rewriting the file', 
     );
     call('open', { app: 'research' });
     call('open', { app: 'lumen' });
-    assert.deepEqual(calls, ['here lumen', 'here lumen']);
+    call('open', { app: 'mira' });
+    assert.deepEqual(calls, ['here lumen', 'here lumen', 'here lumen']);
     assert.equal(read(), saved);
     if (account) {
       call('move', { app: 'lumen', place: 1 });

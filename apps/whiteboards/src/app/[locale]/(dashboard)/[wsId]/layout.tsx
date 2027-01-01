@@ -12,9 +12,9 @@ import { RealtimeLogProvider } from '@tuturuuu/supabase/next/realtime-log-provid
 import { WorkspacePresenceProvider } from '@tuturuuu/tasks-ui/tu-do/providers/workspace-presence-provider';
 import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import { toWorkspaceSlug } from '@tuturuuu/utils/constants';
-import { cookies, headers } from 'next/headers';
-import { notFound, redirect } from 'next/navigation';
-import { connection } from 'next/server';
+import { cookies, headers } from '@tuturuuu/start-bridge/next/headers';
+import { notFound, redirect } from '@tuturuuu/start-bridge/next/navigation';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import { type ReactNode, Suspense } from 'react';
 import { SidebarProvider } from '@/context/sidebar-context';
 import { getWhiteboardsUser, getWhiteboardsWorkspace } from '@/lib/workspace';

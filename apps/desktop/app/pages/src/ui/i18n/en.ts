@@ -1,12 +1,16 @@
 import { tools } from './en-tools';
 import { en as notesWords } from '../app/texts/notes';
+import { en as tasksWords } from '../app/texts/tasks';
 import { en as textWords } from '../app/texts/text';
 import { en as enApps } from '../app/texts/apps';
 import { en as enChatApp } from '../app/texts/chat';
+import { en as enChatBox } from '../app/texts/chat-box';
 import { en as enCms } from '../app/texts/cms';
 import { en as enSearch } from '../app/texts/search';
 import { en as enForms } from '../app/texts/forms';
 import { en as enFrame } from '../app/texts/frame';
+import { en as enDictating } from '../app/texts/dictation';
+import { en as enLocalModels } from '../app/texts/local-models';
 import { en as enAiModels } from '../app/texts/models';
 import { en as enTools } from '../app/texts/tools';
 import { en as enDocs } from '../app/texts/docs';
@@ -14,6 +18,7 @@ import { en as enOffice } from '../app/texts/office';
 import { en as enSheets } from '../app/texts/sheets';
 import { en as enSlides } from '../app/texts/slides';
 import { en as enWhiteboards } from '../app/texts/whiteboards';
+import { en as enVision } from '../app/texts/vision';
 import { en as enShowcase } from '../app/texts/showcase';
 import { en as enLms } from '../app/texts/lms';
 import { en as enNotifications } from '../app/texts/notifications';
@@ -97,6 +102,7 @@ import { enLogs } from './en-logs';
 
 export const en = {
   ...notesWords,
+  ...tasksWords,
   ...textWords,
   ...enApps,
   ...enChoices,
@@ -175,18 +181,19 @@ export const en = {
   ...enGuidance,
   ...enNoticed,
   ...enFacts,
-  ...enChatApp,
+  ...enChatApp, ...enChatBox,
   ...enForms,
   ...enFrame,
   ...enCms,
   ...enSearch,
-  ...enAiModels,
+  ...enAiModels, ...enDictating, ...enLocalModels,
   ...enTools,
   ...enDocs,
   ...enOffice,
   ...enSheets,
   ...enSlides,
   ...enWhiteboards,
+  ...enVision,
   ...enShowcase,
   ...enLms,
   ...enStorefront,

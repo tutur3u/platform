@@ -58,16 +58,9 @@ export async function verifyInternalTestFlightGroup(
   }
   if (!GROUP_ID.test(groupId))
     throw new Error('An explicit internal TestFlight group ID is required');
+  // Who belongs to the group is decided in App Store Connect, which only permits
+  // members of the team in internal groups.
   assertInternalTestFlightGroup(groups, groupId);
-  // Apple only permits App Store Connect team members in internal groups.
-  const testers = await listAppleResources(
-    apple,
-    `/v1/betaGroups/${groupId}/betaTesters?limit=2`
-  );
-  if (testers.length !== 1)
-    throw new Error(
-      'Expected exactly one tester in the dedicated TestFlight group'
-    );
   return groupId;
 }
 

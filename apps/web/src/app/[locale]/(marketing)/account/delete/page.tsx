@@ -239,6 +239,9 @@ export default function DeleteAccountPage() {
                           <li>• {t('delete-account-data-chats')}</li>
                           <li>• {t('delete-account-data-settings')}</li>
                           <li>• {t('delete-account-data-subscriptions')}</li>
+                          {preCheck?.endsParentAccess && (
+                            <li>• {t('delete-account-data-parent-access')}</li>
+                          )}
                         </ul>
                       </div>
                     </div>

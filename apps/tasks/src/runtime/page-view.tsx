@@ -18,6 +18,7 @@ import {
 } from './lazy-pages';
 import type { TasksPage, TasksPageModel } from './page-model.server';
 import { usePendingTasksPath } from './page-transition';
+import { SharedTaskBoundary } from './shared-task-boundary';
 import { WorkspaceView } from './workspace-view';
 
 type WorkspacePage = Extract<TasksPage, { kind: 'workspace' }>['page'];
@@ -42,6 +43,18 @@ function PublicBoardMissing() {
       <div className="max-w-lg space-y-3 text-center">
         <h1 className="font-semibold text-3xl">{t('unavailable_title')}</h1>
         <p className="text-muted-foreground">{t('unavailable_description')}</p>
+      </div>
+    </main>
+  );
+}
+
+function SharedTaskNoAccess() {
+  const t = useTranslations('common.task_sharing');
+  return (
+    <main className="flex min-h-screen items-center justify-center p-4">
+      <div className="text-center">
+        <h1 className="mb-2 font-semibold text-2xl">{t('no_access')}</h1>
+        <p className="text-muted-foreground">{t('no_access_hint')}</p>
       </div>
     </main>
   );
@@ -93,7 +106,11 @@ function WorkspacePageContent({
       );
     case 'board-empty':
       return (
-        <TasksBoardEmpty loadedAhead={page.loadedAhead} wsId={page.wsId} />
+        <TasksBoardEmpty
+          loadedAhead={page.loadedAhead}
+          mayCreate={page.mayCreate}
+          wsId={page.wsId}
+        />
       );
     case 'board':
       return (
@@ -183,6 +200,7 @@ export function PageView({
         <WorkspaceView
           key={`${model.actorId}:${page.shell.workspace.id}`}
           model={page.shell}
+          snapshotAt={snapshotAt}
         >
           {pendingPath && page.shell.navigationShell ? (
             <TasksContentLoading pathname={pendingPath} />
@@ -201,14 +219,14 @@ export function PageView({
       return <PublicBoardMissing />;
     case 'shared-task':
       return (
-        <PageChunk>
-          <SharedTaskContent
-            response={page.response}
-            shareCode={page.shareCode}
-            currentUser={page.currentUser}
-          />
-        </PageChunk>
+        <SharedTaskBoundary response={page.response}>
+          <PageChunk>
+            <SharedTaskContent response={page.response} />
+          </PageChunk>
+        </SharedTaskBoundary>
       );
+    case 'shared-task-no-access':
+      return <SharedTaskNoAccess />;
     case 'shared-task-missing':
       return (
         <SharedMessage

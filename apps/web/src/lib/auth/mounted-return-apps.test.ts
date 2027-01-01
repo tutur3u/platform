@@ -127,14 +127,18 @@ async function open(
 async function openSignInPage(app: App, next: string) {
   const page = await load(SIGN_IN_PAGES, app);
   if (page) {
-    const message = await page
+    // The bridge's `redirect` throws a response, the stand-in above an error.
+    const target = await page
       .default({ searchParams: Promise.resolve({ next }) })
       .then(
-        () => '',
-        (error: Error) => error.message
+        () => null,
+        (thrown: Error | Response) =>
+          thrown instanceof Response
+            ? thrown.headers.get('location')
+            : thrown.message.match(/^redirect:(.*)$/u)?.[1]
       );
-    expect(message).toMatch(/^redirect:/u);
-    return new URL(message.slice('redirect:'.length));
+    expect(target).toBeTruthy();
+    return new URL(target ?? '');
   }
   const builders = await load(PUBLIC_URLS, app);
   const createPublicUrl = Object.values(builders ?? {})[0];
@@ -155,12 +159,10 @@ async function throughSignInPage(app: App, base: string, location: URL) {
   );
   const render = () =>
     openSignInPage(app, location.searchParams.get('next') ?? '');
-  return mounted
-    ? withBridgeRequest(
-        { appBase: base, request: new Request(location) },
-        render
-      )
-    : render();
+  return withBridgeRequest(
+    { appBase: mounted ? base : '', request: new Request(location) },
+    render
+  );
 }
 
 /** The central login address and token target for a page on an app's host. */

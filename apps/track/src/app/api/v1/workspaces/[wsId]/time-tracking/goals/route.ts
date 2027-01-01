@@ -1,4 +1,5 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { resolveTimeTrackingReadUser } from '@tuturuuu/utils/time-tracking-read-user';
 import {
   normalizeWorkspaceId,
   verifyWorkspaceMembershipType,
@@ -6,7 +7,6 @@ import {
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { resolveSessionAuthContext } from '@/lib/api-auth';
-import { resolveTimeTrackingReadUser } from '@/lib/time-tracking/cross-user-read-authorization';
 
 const GoalBodySchema = z.object({
   categoryId: z.string().nullable().optional(),
@@ -59,7 +59,12 @@ export async function GET(
       user,
       wsId: normalizedWsId,
     });
-    if (!readUser.ok) return readUser.response;
+    if (!readUser.ok) {
+      return NextResponse.json(
+        { error: readUser.error },
+        { status: readUser.status }
+      );
+    }
 
     const queryUserId = readUser.userId;
     const sbAdmin = await createAdminClient();

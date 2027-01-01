@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { requirePinnedSource } from './pinned-source.mjs';
+import {
+  mainFixture,
+  QUEUE_RUN,
+  queueFixture,
+  REFUSED,
+  testAnswers,
+} from '../ci/queue-test-proof-fixture.mjs';
 const app = 'desktop';
 const run = (sha, overrides = {}) => ({
   id: Number.parseInt(sha.slice(0, 6), 16),
@@ -137,6 +144,31 @@ test('only Desktop can use the local data check instead of server migration evid
   assert.deepEqual(Object.keys(proof.gates), gates);
   assert.equal(requests.length, 10);
 });
+test('a busy main does not hide a source that is still young enough', async () => {
+  const chain = (between) => {
+    const ids = [
+      main,
+      dispatch,
+      ...Array.from({ length: between }, (_, i) =>
+        (i + 1).toString(16).padStart(40, 'a')
+      ),
+      source,
+      live,
+    ];
+    return ids.map((id, i) => commit(id, ...ids.slice(i + 1, i + 2)));
+  };
+  const read = async (between) => {
+    const { input, data } = await fixture();
+    const rows = chain(between);
+    for (let i = 0; i < rows.length; i += 100)
+      data.set(historyPath(rows[i].sha), rows.slice(i, i + 100));
+    return () => requirePinnedSource(input);
+  };
+  // Main, the dispatch and the source are steps of the walk as well.
+  assert.equal((await read(1021))().source, source);
+  assert.throws(await read(1022), { code: 'PIN_HISTORY' });
+});
+
 test('history follows the first parent across pages, excluding merged side parents and unconnected dispatches', async () => {
   const { input, rows, data } = await fixture();
   data.set(historyPath(main), rows.slice(0, 2));
@@ -264,3 +296,28 @@ test('Type Check requires exactly one successful run and one skipped job', async
     assert.throws(() => requirePinnedSource(input), { code: 'PIN_GATE' });
   }
 });
+
+async function unfinishedMain(change = () => {}) {
+  const { input, data } = await fixture();
+  const queue = queueFixture(source);
+  const own = mainFixture(source);
+  change(queue, own);
+  for (const [path, answer] of Object.entries(testAnswers(queue, own, source)))
+    data.set(path, answer);
+  return input;
+}
+
+test('the queue run proves Test while the main run of the same commit is unfinished', async () => {
+  const { gates: proven } = requirePinnedSource(await unfinishedMain());
+  assert.deepEqual(proven['turbo-unit-tests.yaml'], {
+    runId: QUEUE_RUN,
+    attempt: 1,
+  });
+});
+
+for (const [name, change] of Object.entries(REFUSED)) {
+  test(`a pin is refused with ${name}`, async () => {
+    const input = await unfinishedMain(change);
+    assert.throws(() => requirePinnedSource(input), { code: 'PIN_GATE' });
+  });
+}

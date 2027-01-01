@@ -1,5 +1,10 @@
 import React from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
+import {
+  FlatList,
+  type RefreshControlProps,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
 import {
   Badge,
@@ -14,11 +19,9 @@ import {
   useTheme,
   type ScreenStatus,
 } from '../../ui';
-import {
-  formatExpenseTotal,
-  formatMoney,
-  moneyAccessibilityLabel,
-} from './formatMoney';
+import { FinanceFlowCards } from './FinanceFlowCards';
+import { formatMoney, moneyAccessibilityLabel } from './formatMoney';
+import { LoadMoreFooter } from './LoadMoreFooter';
 import { TransactionRowCard } from './TransactionRowCard';
 import type {
   FinanceFlowTotals,
@@ -35,11 +38,17 @@ export interface WalletDetailScreenProps {
   workspaceCurrency: string;
   periodLabel: string;
   flowTotals?: FinanceFlowTotals | null;
+  /** Said in place of totals that could not be read. */
+  flowNotice?: string | null;
   transactions: readonly FinanceTransaction[];
   showAmounts?: boolean;
   canCreateTransaction?: boolean;
   canEditWallet?: boolean;
   hasMore?: boolean;
+  loadingMore?: boolean;
+  moreError?: string | null;
+  /** Said in place of transactions that are not there to show. */
+  listNotice?: string | null;
   onToggleAmounts: () => void;
   onEditWallet?: () => void;
   onCreateTransaction?: () => void;
@@ -49,6 +58,8 @@ export interface WalletDetailScreenProps {
   onBack?: () => void;
   onRetry?: () => void;
   errorDescription?: string;
+  /** Pull to refresh. */
+  refreshControl?: React.ReactElement<RefreshControlProps>;
 }
 
 export function WalletDetailScreen({
@@ -60,11 +71,15 @@ export function WalletDetailScreen({
   workspaceCurrency,
   periodLabel,
   flowTotals,
+  flowNotice,
   transactions,
   showAmounts = false,
   canCreateTransaction = true,
   canEditWallet = true,
   hasMore = false,
+  loadingMore = false,
+  moreError,
+  listNotice,
   onToggleAmounts,
   onEditWallet,
   onCreateTransaction,
@@ -74,6 +89,7 @@ export function WalletDetailScreen({
   onBack,
   onRetry,
   errorDescription,
+  refreshControl,
 }: WalletDetailScreenProps) {
   const theme = useTheme();
   const m = getMessages(locale);
@@ -143,6 +159,7 @@ export function WalletDetailScreen({
         {wallet ? (
           <FlatList
             data={transactions}
+            refreshControl={refreshControl}
             keyExtractor={(tx) => tx.id}
             contentContainerStyle={{
               paddingHorizontal: theme.mobile.gutter,
@@ -158,10 +175,15 @@ export function WalletDetailScreen({
                     gap: theme.space['2'],
                   }}
                 >
-                  <Badge
-                    label={`${wallet.type === 'CREDIT' ? m.financeWalletTypeCredit : m.financeWalletTypeStandard} · ${wallet.currency}`}
-                    tone="primary"
-                  />
+                  <View style={[styles.actionsRow, { gap: theme.space['2'] }]}>
+                    <Badge
+                      label={`${wallet.type === 'CREDIT' ? m.financeWalletTypeCredit : m.financeWalletTypeStandard} · ${wallet.currency}`}
+                      tone="primary"
+                    />
+                    {wallet.archived ? (
+                      <Badge label={m.financeArchived} tone="neutral" />
+                    ) : null}
+                  </View>
                   <Text
                     variant="title"
                     tone="onPrimary"
@@ -213,44 +235,34 @@ export function WalletDetailScreen({
                   </View>
                 </Card>
 
-                {flowTotals ? (
+                {flowTotals || flowNotice ? (
                   <Section title={periodLabel} grouped={false}>
-                    <View style={[styles.flowRow, { gap: theme.space['3'] }]}>
-                      <Card style={[styles.flex, { gap: theme.space['1'] }]}>
-                        <Text variant="label" tone="muted">
-                          {m.financeIn}
-                        </Text>
-                        <Text variant="numeric" tone="green">
-                          {formatMoney(flowTotals.income, flowTotals.currency, {
-                            signed: true,
-                            showAmounts,
-                          })}
-                        </Text>
-                      </Card>
-                      <Card style={[styles.flex, { gap: theme.space['1'] }]}>
-                        <Text variant="label" tone="muted">
-                          {m.financeOut}
-                        </Text>
-                        <Text variant="numeric" tone="destructive">
-                          {formatExpenseTotal(
-                            flowTotals.expense,
-                            flowTotals.currency,
-                            {
-                              approximate: flowTotals.approximate,
-                              showAmounts,
-                            }
-                          )}
-                        </Text>
-                      </Card>
-                    </View>
+                    {flowTotals ? (
+                      <FinanceFlowCards
+                        totals={flowTotals}
+                        locale={locale}
+                        showAmounts={showAmounts}
+                        incomeLabel={m.financeIn}
+                        expenseLabel={m.financeOut}
+                      />
+                    ) : (
+                      <Text variant="body-sm" tone="muted">
+                        {flowNotice}
+                      </Text>
+                    )}
                   </Section>
+                ) : null}
+                {wallet.limited ? (
+                  <Text variant="small" tone="muted">
+                    {m.financeWalletLimited}
+                  </Text>
                 ) : null}
               </View>
             }
             ListEmptyComponent={
               <EmptyState
                 icon="receipt-outline"
-                title={m.financeNoTransactions}
+                title={listNotice ?? m.financeNoTransactions}
                 actionLabel={
                   canCreateTransaction && onCreateTransaction
                     ? m.financeAddFirstTransaction
@@ -272,11 +284,11 @@ export function WalletDetailScreen({
             )}
             ListFooterComponent={
               hasMore && onLoadMore ? (
-                <Button
+                <LoadMoreFooter
                   label={m.commonLoadMore}
-                  variant="outline"
+                  loading={loadingMore}
+                  error={moreError}
                   onPress={onLoadMore}
-                  fullWidth
                 />
               ) : null
             }
@@ -288,8 +300,6 @@ export function WalletDetailScreen({
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
   headerRow: { flexDirection: 'row', alignItems: 'center' },
   actionsRow: { flexDirection: 'row', flexWrap: 'wrap' },
-  flowRow: { flexDirection: 'row' },
 });

@@ -89,6 +89,31 @@ describe('FinanceBudgetsScreen', () => {
     });
   });
 
+  test('hidden amounts leave no trace in the bar, the colour or the wording', async () => {
+    await render(
+      <ThemeProvider reducedMotion>
+        <FinanceBudgetsScreen
+          scopeKey="acc-1:ws-1"
+          status="ready"
+          currency="USD"
+          todayIso="2026-12-25"
+          monthlySummaries={monthlySummaries}
+          budgets={budgets}
+          showAmounts={false}
+        />
+      </ThemeProvider>
+    );
+
+    expect(screen.queryAllByText(/near limit|on track|over/i)).toEqual([]);
+    for (const { id } of budgets) {
+      const meter = screen.getByTestId(`finance-budget-progress-${id}`);
+      expect(meter.props.accessibilityValue).toEqual({
+        text: 'Hidden amount',
+      });
+      expect(meter.children[0]).toHaveStyle({ width: '0%' });
+    }
+  });
+
   test('obscures amount input when showAmounts=false and preserves alertThreshold, currency, and ISO startDate on edit', async () => {
     const onSaveBudget = jest.fn().mockResolvedValue(undefined);
 

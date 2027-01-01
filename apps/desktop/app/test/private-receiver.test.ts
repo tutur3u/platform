@@ -306,6 +306,7 @@ test('startup, busy deferral, overdue wake, offline and final veto before a heal
       },
     },
     BaseWindow: { getAllWindows: () => [window.window] },
+    net: { isOnline: () => true },
     powerMonitor: {
       getSystemIdleTime: () => 0,
       on(_event: string, fn: () => void) {
@@ -371,7 +372,7 @@ test('startup, busy deferral, overdue wake, offline and final veto before a heal
     '../update-activity.ts':
       'export const activity={quietFor:seconds=>receiverFixture.quietFor(seconds)}',
     electron:
-      'export const {app, BaseWindow, powerMonitor, webContents, dialog}=receiverFixture',
+      'export const {app, BaseWindow, powerMonitor, webContents, dialog, net}=receiverFixture',
     '../../shared/news/entries.ts': "export const CHANNEL='canary'",
     '../config.ts': "export const BUNDLE_ID='com.tuturuuu.desktop.canary'",
     '../language.ts': "export const appLanguage=()=> 'en'",

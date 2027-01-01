@@ -44,8 +44,10 @@ export const authHelp = {
     usage: 'ttr sessions <list|revoke <session-id>> [--json]',
   },
   logout: {
-    description: 'Clears the saved Tuturuuu CLI session and selected context.',
-    examples: ['ttr logout'],
-    usage: 'ttr logout',
+    description:
+      'Ends this CLI session on the server, then clears the saved session and selected context. Access already issued can work until it expires. If the server cannot confirm, the saved session is still cleared and the command exits with 5.',
+    examples: ['ttr logout', 'ttr logout --json'],
+    options: ['--json                       print JSON'],
+    usage: 'ttr logout [--json]',
   },
 } satisfies Record<string, HelpTopic>;

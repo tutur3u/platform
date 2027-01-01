@@ -12,7 +12,14 @@ import {
 import { authorized } from '../src/data/authorized';
 import type { WorkspaceAccess } from '../src/data/workspace-access';
 import { Modal } from '../src/ui';
-import { FakeAuth, json, renderApp, twoWorkspaces } from './fakes';
+import {
+  FakeAuth,
+  json,
+  renderApp,
+  twoWorkspaces,
+  workspaceJson,
+  WORKSPACES_PATH,
+} from './fakes';
 
 const email = 'p@example.test';
 const signedIn = () => new FakeAuth({ id: 'user-1', email });
@@ -54,10 +61,12 @@ const notes: ConnectedFeature = {
   component: Notes,
 };
 
+const tasksOnly = connectedFeatures.filter(({ id }) => id === 'tasks');
+
 const start = async (extra: ConnectedFeature = notes) => {
   const app = await renderApp({
     auth: signedIn(),
-    features: [...connectedFeatures, extra],
+    features: [...tasksOnly, extra],
   });
   await screen.findByText('Task t-mine');
   return app;
@@ -78,6 +87,20 @@ test('one entry puts a feature in the apps list, and daily in the bar', async ()
   await start({ ...notes, daily: true });
   await press('tab-notes');
   expect(screen.getByText('Notes of mine, bar')).toBeOnTheScreen();
+});
+
+test.each([
+  ['https://pictures.example.test/a.png', 1],
+  ['https://elsewhere.example.test/a.png', 0],
+])('the picture %s of a workspace is shown %d times', async (url, count) => {
+  const backend = twoWorkspaces();
+  backend.routes[WORKSPACES_PATH] = () =>
+    json([workspaceJson('mine', { personal: true, avatar_url: url })]);
+  await renderApp({ auth: signedIn(), backend });
+  await screen.findByText('Task t-mine');
+  expect(
+    screen.container.queryAll(({ props }) => props.source?.uri === url)
+  ).toHaveLength(count);
 });
 
 test('back closes one thing at a time and leaves the app at the end', async () => {
@@ -275,4 +298,45 @@ test('a page that lets Back pass leaves the step to the one below', () => {
   second.remove();
   first.remove();
   expect(backSteps.getSnapshot()).toBe(0);
+});
+
+test('a feature opens another one, and back leads to it again', async () => {
+  const Start = ({ onOpenFeature }: FeatureProps) => (
+    <>
+      <Text testID="to-notes" onPress={() => onOpenFeature?.('notes')}>
+        Start
+      </Text>
+      <Text testID="to-tasks" onPress={() => onOpenFeature?.('tasks')} />
+      <Text testID="to-nothing" onPress={() => onOpenFeature?.('gone')} />
+    </>
+  );
+  const first: ConnectedFeature = {
+    id: 'start',
+    name: 'navHome',
+    icon: 'home-outline',
+    component: Start,
+    daily: true,
+  };
+  await renderApp({
+    auth: signedIn(),
+    features: [first, ...tasksOnly, notes],
+  });
+  await screen.findByText('Start');
+  await press('to-notes');
+  expect(screen.getByText('Notes of mine, apps')).toBeOnTheScreen();
+  expect(await back()).toBe(true);
+  expect(screen.getByText('Start')).toBeOnTheScreen();
+
+  await press('to-tasks');
+  expect(await screen.findByText('Task t-mine')).toBeOnTheScreen();
+  expect(await back()).toBe(true);
+  expect(screen.getByText('Start')).toBeOnTheScreen();
+
+  await press('to-nothing');
+  expect(screen.getByText('Start')).toBeOnTheScreen();
+
+  // Opened from the apps list, back leads to that list.
+  await openNotes();
+  expect(await back()).toBe(true);
+  expect(screen.getByTestId('app-item-category-work-notes')).toBeOnTheScreen();
 });

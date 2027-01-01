@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import test, { type TestContext } from 'node:test';
 import type { EngineNow } from '../src/main/engine/calls.ts';
+import { nativeContract } from '../src/main/engine/contract.ts';
 import { setLocked } from '../src/main/lock/state.ts';
 import { mayAsk } from '../src/main/pages/apart.ts';
 import { createOwnCalls } from '../src/main/pages/own-calls.ts';
@@ -115,7 +116,7 @@ async function setup(t: TestContext) {
   });
   const session: EngineNow = {
     origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-    ...{ secret: 'made-up', version: '0.7.0' },
+    ...{ secret: 'made-up', contract: nativeContract },
   };
   const engine = { now: null as EngineNow | null };
   const table = createRememberedChanges({

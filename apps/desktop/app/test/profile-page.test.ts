@@ -3,36 +3,32 @@ import test from 'node:test';
 import { isChoice, menuPageUrl } from '../src/main/profile/menu-page.ts';
 import { initialsOf, profileWords } from '../src/shared/profile/words.ts';
 
-const ALL = { news: true, settings: true };
+const ALL = { news: true, settings: true, offline: true };
 
-test('each entry has a name of its own, and the way out stays in sight', () => {
+test('the menu has only the person, the news, Offline mode and Settings', () => {
+  const entries = (has: typeof ALL) => {
+    const html = decodeURIComponent(menuPageUrl('en', has));
+    return [...html.matchAll(/ data-choice="([\w-]+)"/g)].map(([, it]) => it);
+  };
+  assert.deepEqual(entries(ALL), [
+    ...['profile', 'notifications', 'news', 'offline', 'settings'],
+  ]);
+  // Without Settings, nothing else leads to them.
+  assert.deepEqual(entries({ news: false, settings: false, offline: false }), [
+    ...['profile', 'notifications', 'plan', 'accounts', 'signOut'],
+  ]);
   const html = decodeURIComponent(menuPageUrl('en', ALL));
-  assert.deepEqual(
-    [...html.matchAll(/ data-choice="([\w-]+)"/g)].map(([, name]) => name),
-    [
-      ...['workspace', 'publicProfile', 'settings', 'news'],
-      ...['sidebar-open', 'sidebar-folded'],
-      ...['theme-system', 'theme-light', 'theme-dark'],
-      ...['notifications', 'plan', 'accounts', 'signOut'],
-    ]
-  );
-  assert.equal(isChoice('profile'), false);
-  assert.doesNotMatch(html, /data-choice="profile"/);
+  // It is a switch, and says so to a screen reader.
+  assert.match(html, /role="menuitemcheckbox"[^>]* data-choice="offline"/);
   assert.match(html, /data-choice="settings" aria-keyshortcuts="Meta\+,"/);
-  // The chosen one of a row is filled as well, so the keyboard gets an edge of its own.
-  assert.match(
-    html,
-    /\n\[role=menuitemradio\]:focus-visible \{ box-shadow: inset 0 0 0 1px var\(--ink\); \}/
-  );
-  // In a low window the list scrolls behind it.
+  // The mark says what it means, and is there only once the preload shows it.
+  assert.match(html, /<b class="new" role="img" aria-label="New" hidden><\/b>/);
+  // In a low window it scrolls.
   const [, card = ''] = /\nmain \{([^}]*)\}/.exec(html) ?? [];
   assert.match(
     card,
     / max-height: calc\(100vh - .*; overflow-y: auto; scrollbar-width: thin;/
   );
-  assert.match(html, /\n\.last \{ position: sticky; bottom: 0;/);
-  const [, last = ''] = /<div class="last">(.*?)<\/div>/s.exec(html) ?? [];
-  assert.match(last, /data-choice="signOut"/);
 });
 
 test('the page of the menu names nobody and can load nothing', () => {
@@ -43,12 +39,16 @@ test('the page of the menu names nobody and can load nothing', () => {
       /default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:"/
     );
     assert.doesNotMatch(html, /<script|https?:|url\(/);
-    for (const word of Object.values(profileWords(language)))
-      if (!word.includes('{n}')) assert.ok(html.includes(word), word);
+    const waits = decodeURIComponent(
+      menuPageUrl(language, { ...ALL, offline: 'waits' })
+    );
     const without = decodeURIComponent(
       menuPageUrl(language, { news: false, settings: false })
     );
-    assert.doesNotMatch(without, /"(news|settings)"/);
+    for (const word of Object.values(profileWords(language)))
+      if (!word.includes('{n}'))
+        assert.ok(`${html}${waits}${without}`.includes(word), word);
+    assert.doesNotMatch(without, /"(news|settings|offline)"/);
   }
 });
 

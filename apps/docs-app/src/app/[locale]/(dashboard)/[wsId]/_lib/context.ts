@@ -6,7 +6,7 @@ import {
   listWorkspaceDocuments,
 } from '@tuturuuu/internal-api/documents';
 import { InternalApiError } from '@tuturuuu/internal-api/client';
-import { notFound } from 'next/navigation';
+import { notFound } from '@tuturuuu/start-bridge/next/navigation';
 import { cache } from 'react';
 import { docsApiOptions, requireDocsSession } from '@/lib/docs-api';
 import { isPersonalWorkspaceSlug } from '@/lib/entry';

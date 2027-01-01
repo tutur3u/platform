@@ -21,10 +21,18 @@ const previews: Record<Card, [string, string]> = {
   calendar: ['Today’s events', 'Sự kiện hôm nay'],
   tasks: ['Open tasks', 'Việc chưa xong'],
   recent: ['Recent conversations', 'Cuộc trò chuyện gần đây'],
-  habits: ['Goals reached today', 'Mục tiêu đã đạt hôm nay'],
+  habits: ['Today’s habits, with quick entry', 'Thói quen hôm nay, ghi nhanh'],
   focus: ['Timer and minutes', 'Hẹn giờ và số phút'],
   water: ['Water intake', 'Lượng nước đã uống'],
   garden: ['Plants and XP', 'Cây và XP'],
+  'tasks-today': [
+    'A ring that fills as you finish',
+    'Vòng tròn đầy dần khi bạn làm xong',
+  ],
+  'tasks-week': ['The last 7 days', '7 ngày qua'],
+  'tasks-map': ['Finished tasks over 12 weeks', 'Việc đã xong trong 12 tuần'],
+  'day-line': ['Today from morning to evening', 'Hôm nay từ sáng đến tối'],
+  'week-ahead': ['Events on each day', 'Số sự kiện mỗi ngày'],
 };
 
 function button(text: string, run: () => void, label = text) {

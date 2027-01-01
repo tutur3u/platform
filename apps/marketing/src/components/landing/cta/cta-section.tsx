@@ -8,7 +8,7 @@ import {
   Shield,
 } from '@tuturuuu/icons/lucide';
 import { motion } from 'framer-motion';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Grain, GridSubstrate } from '../shared/atmosphere';
 

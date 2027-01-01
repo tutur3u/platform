@@ -47,7 +47,10 @@ function RowText({ row }: { row: Row }) {
         {appName(row.app, language)}
       </span>
     );
-  const { name, line, isDone } = row.found;
+  const { name, line: text, partOf, isDone } = row.found;
+  const line = [partOf && t('box.partOf', { name: partOf }), text]
+    .filter(Boolean)
+    .join(' · ');
   const when = isDone ? t('box.done') : whenOf(row.found, language, new Date());
   const hint = row.onlyApp
     ? t('box.opensApp', { app: appName(row.app, language) })

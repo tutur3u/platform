@@ -1412,11 +1412,6 @@
     {
       "family": "api-core",
       "localized": false,
-      "pattern": "/api/v1/mira/achievements/unlock"
-    },
-    {
-      "family": "api-core",
-      "localized": false,
       "pattern": "/api/v1/mira/focus/[id]"
     },
     {
@@ -1463,11 +1458,6 @@
       "family": "api-core",
       "localized": false,
       "pattern": "/api/v1/mira/token"
-    },
-    {
-      "family": "api-core",
-      "localized": false,
-      "pattern": "/api/v1/mira/xp"
     },
     {
       "family": "api-core",
@@ -1588,6 +1578,11 @@
       "family": "api-core",
       "localized": false,
       "pattern": "/api/v1/partners/easy/parent/notifications"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/partners/easy/parent/servers"
     },
     {
       "family": "api-core",
@@ -2058,11 +2053,6 @@
       "family": "api-core",
       "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/ai/model-favorites"
-    },
-    {
-      "family": "api-core",
-      "localized": false,
-      "pattern": "/api/v1/workspaces/[wsId]/ai/prompts/[promptId]"
     },
     {
       "family": "api-core",
@@ -3088,6 +3078,11 @@
       "family": "api-core",
       "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/office/items"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/accounts"
     },
     {
       "family": "api-core",

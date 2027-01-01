@@ -56,7 +56,9 @@ for (const app of [
       step.run?.includes('cf-worker-settings.mjs after')
     );
     const marker = steps.findIndex((step) =>
-      step.run?.includes('record-deployment-marker.ts')
+      app === 'deploy-coordinator'
+        ? step.run?.includes('record-deployment-marker.ts')
+        : step.id === 'verified'
     );
     const mutations = steps
       .map((step, index) =>

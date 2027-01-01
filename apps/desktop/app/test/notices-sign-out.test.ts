@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { CHOICES, type Choices } from '../src/shared/notices/calls.ts';
+import { followersOf } from './account-store.ts';
 import { signIn, website } from './fake-electron.ts';
 
 const fake = new URL('./fake-electron.ts', import.meta.url).href;
@@ -20,8 +21,10 @@ registerHooks({
       ? { url: fake, format: 'module-typescript', shortCircuit: true }
       : next(specifier, context),
 });
+const { account } = await import('../src/main/active-account.ts');
 const { KnownChoices } = await import('../src/main/notices/known.ts');
 const { startNotices } = await import('../src/main/notices/start.ts');
+const followers = followersOf(account);
 
 const choices = Object.fromEntries(
   CHOICES.map((choice) => [choice, true])
@@ -33,7 +36,7 @@ test('signing out removes what is known, without the page', async (t) => {
   const folder = mkdtempSync(join(tmpdir(), 'notices-'));
   const { cookies } = website;
   t.after(async () => {
-    cookies.removeAllListeners('changed');
+    followers.quit();
     await signIn(null);
     rmSync(folder, { recursive: true });
   });

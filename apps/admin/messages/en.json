@@ -3778,6 +3778,7 @@
     "day": "Day",
     "default_calendar_source": "Default calendar source",
     "default_calendar_source_desc": "New events use this calendar unless you choose another source.",
+    "default_calendar_unavailable": "Your default calendar is no longer available. Please choose another one.",
     "default_calendar_updated": "Default calendar updated",
     "degraded": "Degraded",
     "deletes": "Deletes",
@@ -3982,6 +3983,8 @@
       "calendar_paused": "Sync paused for this calendar. Saved events remain available.",
       "calendar_switched_off": "Calendar switched off. Its saved events are hidden, and only its owner can switch it on again.",
       "calendar_unavailable": "This calendar is unavailable or access was removed. Restore access with your provider, or pause its sync.",
+      "import_off": "Nothing was synced, because \"Import external changes\" is switched off in your calendar settings.",
+      "import_off_label": "Imports are switched off",
       "pause_calendar": "Pause sync for this calendar",
       "pause_failed": "Could not pause this calendar. Please try again.",
       "pause_switches_off": "Pausing switches this calendar off for everyone and hides its saved events. Only its owner can switch it on again.",
@@ -25560,6 +25563,7 @@
       },
       "rhythm": {
         "hourly": "Every hour at :{minute}",
+        "every_minutes": "Every {minutes} minutes",
         "every_hours": "Every {hours} hours",
         "per_day": "{count} times a day",
         "daily": "Once a day",
@@ -25578,8 +25582,7 @@
         "testflight": "TestFlight, internal",
         "testflight_external": "TestFlight, external",
         "google_play": "Google Play",
-        "store": "App stores",
-        "changelog": "Version and changelog"
+        "store": "App stores"
       },
       "platforms": {
         "macos-arm64": "Mac, Apple silicon",
@@ -25594,14 +25597,15 @@
         "running": "Running now",
         "failed": "Last attempt failed",
         "late": "Behind schedule",
-        "started_otherwise": "Ran, started another way",
         "missed": "Missed",
         "skipped": "Skipped",
         "blocked": "Blocked",
         "off": "Switched off",
-        "by_hand": "Started by hand",
+        "by_hand": "Released by hand",
         "not_released": "Not released",
-        "unknown": "Unknown"
+        "unknown": "Could not be read",
+        "no_timer": "No timer",
+        "elsewhere": "Released elsewhere"
       },
       "outcomes": {
         "succeeded": "Job succeeded",
@@ -25609,48 +25613,67 @@
         "cancelled": "Job cancelled",
         "skipped": "Job skipped",
         "running": "Job running",
-        "unknown": "Result unknown"
+        "waiting": "Waiting for approval",
+        "unknown": "Result unknown",
+        "nothing": "Job ran, released nothing"
       },
       "reasons": {
-        "shared_timer": "One timer checks all web apps; this app is released only when it has changes",
-        "started_otherwise": "The last job was started another way, not by this timer",
+        "left_out": "Left out of the automatic releases for now",
+        "holds_database_access": "By hand on purpose: holds database access",
+        "not_on_timer": "Not on the automatic timer yet; released by hand",
+        "policy_held": "Automatic releases of this app are on hold",
+        "shared_timer": "One timer releases one web app at a time. The next time is the timer's, not this app's turn",
+        "started_otherwise": "The last job was started another way, not by GitHub's timer",
         "timer_off": "The timer is switched off in GitHub",
         "timer_off_by_hand": "The timer was switched off by hand in GitHub",
         "timer_off_inactive": "GitHub switched the timer off because the repository was inactive",
         "publisher_off": "The release job is switched off in GitHub",
         "channel_off": "Publishing to this channel is off",
-        "own_clock": "Our own release clock may start this; this page can't read it",
-        "hold_unreadable": "A release hold can't be read here",
-        "local_build": "Built on request on our own machines",
-        "other_repository": "Released from another repository",
-        "no_publisher": "No release job is registered",
-        "not_registered": "Not in the release registry",
+        "local_build": "Built and installed by hand on our own Mac, up to four times a day.",
+        "other_repository": "Released from another repository; its schedule is not shown here",
+        "no_publisher": "This repository has no release job for it",
         "driver_stopped": "Automatic web releases are stopped",
         "driver_off": "Automatic web releases are switched off",
+        "driver_failed": "The last run of the web timer did not succeed",
         "app_held": "This app is on hold",
         "app_stopped": "Releases of this app are stopped",
         "live_differs": "The live version is not the one last released here",
         "last_attempt_failed": "The last job failed",
+        "last_attempt_cancelled": "The last job was cancelled",
+        "waits_after_failure": "The web timer may pass this app over until a release by hand succeeds",
         "start_late": "GitHub starts this timer late or skips some starts",
         "start_missed": "The timer started no job at the last planned time",
         "start_skipped": "The last planned job was skipped",
-        "source_unavailable": "Some data could not be read",
-        "not_live_yet": "The last job did not change what people can get"
+        "source_unavailable": "Some data about this timer is missing",
+        "not_live_yet": "The last job did not change what people can get",
+        "clock_quiet": "No automatic run found recently",
+        "on_hold": "Releases are on hold",
+        "no_automatic": "No automatic releases yet.",
+        "windows_not_ready": "Not released yet. Lumen doesn't run inside the Windows app yet, and the app isn't in the Microsoft Store.",
+        "linux_not_ready": "Not released yet. Lumen doesn't run inside the Linux app yet, and the signing key is missing.",
+        "build_only": "Its job here only builds and checks; it releases nothing",
+        "starts_packages": "This job only starts the package releases; one of them can still fail",
+        "nothing_released": "The last start released nothing",
+        "github_unread": "The timers and runs from GitHub could not be read, or are too old",
+        "coordinator_unread": "The release coordinator could not be read",
+        "deployments_unread": "The live version could not be read",
+        "runs_unread": "Failed releases that were started by hand may be missing here",
+        "signed_not_public": "A newer version is signed, but not public yet"
       },
       "sources": {
         "github": "GitHub",
         "coordinator": "Release coordinator",
         "deployments": "Deployments",
-        "versions": "Public versions",
-        "clock": "Release clock"
+        "versions": "Public versions"
       },
       "source_states": {
         "ok": "read · {time}",
         "stale": "old data · {time}",
         "partial": "partly read · {time}",
-        "unavailable": "could not be read",
-        "unreadable": "unknown, only on our own machines"
-      }
+        "unavailable": "could not be read"
+      },
+      "hold_until": "At least until {time}",
+      "not_tracked": "Not checked here"
     }
   },
   "infrastructure-costs": {

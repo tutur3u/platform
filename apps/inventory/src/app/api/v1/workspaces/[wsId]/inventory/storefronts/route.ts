@@ -8,6 +8,10 @@ import {
   StorefrontStatusSchema,
   storefrontPayloadSchema,
 } from '@tuturuuu/inventory-core/commerce/schemas';
+import {
+  canUseStorefrontCurrency,
+  StorefrontCurrencyError,
+} from '@tuturuuu/inventory-core/commerce/storefront-currency';
 import { canManageInventorySetup } from '@tuturuuu/inventory-core/permissions';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -46,6 +50,16 @@ export async function POST(request: Request, { params }: Params) {
     }
 
     const payload = storefrontPayloadSchema.parse(await request.json());
+    if (payload.currency && !canUseStorefrontCurrency(payload.currency)) {
+      const refused = new StorefrontCurrencyError(
+        'storefront_currency_unsupported'
+      );
+      return NextResponse.json(
+        { code: refused.code, message: refused.message },
+        { status: 409 }
+      );
+    }
+
     const data = await createStorefront(authorization.value.wsId, payload);
     return NextResponse.json({ data }, { status: 201 });
   } catch (error) {

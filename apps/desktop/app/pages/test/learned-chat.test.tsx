@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { chatQuery } from '../src/ui/routes/chat/calls';
 import { useAnswer } from '../src/ui/routes/chat/use-answer';
 import { look, type Learned } from '../src/ui/routes/remembered/calls';
-import { LearnedUnder } from '../src/ui/routes/remembered/learned';
+import { LearnedProblem, LearnedUnder } from '../src/ui/routes/remembered/learned';
 import { lumenPage } from './lumen-rows-page';
 
 const { app, mount, settle } = lumenPage();
@@ -236,7 +236,12 @@ test('reads that nobody waits for any more leave their place to the next', async
 
 test('a read that fails says so, and can be tried again', async () => {
   app.answer = () => no('busy');
-  const page = await mount(() => <LearnedUnder turn="old" isEarlier />);
+  const page = await mount(() => (
+    <>
+      <LearnedProblem turns={['old']} />
+      <LearnedUnder turn="old" isEarlier />
+    </>
+  ));
   try {
     await page.until('couldn’t be loaded');
     app.answer = () => ok({ mode: 'off', items: [item('a', 'accepted')] });

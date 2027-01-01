@@ -11,7 +11,7 @@ import {
 } from '@tuturuuu/icons';
 import { Avatar, AvatarFallback, AvatarImage } from '@tuturuuu/ui/avatar';
 import { Badge } from '@tuturuuu/ui/badge';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 import { memo } from 'react';
 import type { CollectionRow } from './repository-collection-types';
 

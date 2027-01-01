@@ -1,6 +1,6 @@
 import { AiStudioError, toOpenAiError } from '@tuturuuu/ai/studio/errors';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import { connection } from 'next/server';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import { authenticatePublicAiRequest } from '@/lib/public-credential';
 
 const DAY = 86_400_000;

@@ -1,5 +1,10 @@
 import { statfs } from 'node:fs/promises';
 import {
+  macCapacity,
+  type MacCapacity,
+  physicalFloor,
+} from './resources-macos-capacity';
+import {
   type BandedDisk,
   type DiskLines,
   type DiskZone,
@@ -101,7 +106,7 @@ export async function resourceDiskEnvironment(
   return safe;
 }
 
-export interface DiskProbe {
+export interface DiskProbe extends MacCapacity {
   freeBytes: number;
   totalBytes: number;
   inodeFreePercent: number | null;
@@ -123,6 +128,7 @@ export async function probeDisk(path: string): Promise<DiskProbe> {
   if (files > 0 && (!Number.isFinite(free) || free < 0 || free > files))
     throw new Error('statfs returned no usable inode counts');
   return {
+    ...(await macCapacity(path, totalBytes)),
     freeBytes,
     totalBytes,
     inodeFreePercent: files > 0 ? (free / files) * 100 : null,
@@ -231,16 +237,22 @@ async function readZone(
   return reading;
 }
 
-export type DiskGate =
+interface DiskReadings {
+  availableGiB?: number | null;
+  physicalFloorGiB?: number;
+}
+export type DiskGate = DiskReadings &
   // `gentle` is set between the low and the full line of a host with bands.
-  | { admit: true; freeGiB: number | undefined; gentle?: string }
-  | {
-      admit: false;
-      unknown: boolean;
-      reason: string;
-      freeGiB?: number;
-      resumeGiB?: number;
-    };
+  (
+    | { admit: true; freeGiB: number | undefined; gentle?: string }
+    | {
+        admit: false;
+        unknown: boolean;
+        reason: string;
+        freeGiB?: number;
+        resumeGiB?: number;
+      }
+  );
 export async function diskGate(
   path: string,
   env: NodeJS.ProcessEnv = process.env,
@@ -289,9 +301,47 @@ export async function diskGate(
       reason: `free disk on the job volume is unknown (${errnoCode(error)}), so the job does not start`,
     };
   }
+  const freeGiB = volume.freeBytes / GiB;
+  let readings: DiskReadings = {};
+  if (volume.importantBytes !== undefined) {
+    let physical: number;
+    try {
+      physical = physicalFloor(env);
+    } catch (error) {
+      return { admit: false, unknown: true, reason: String(error) };
+    }
+    readings = {
+      availableGiB:
+        volume.importantBytes === null ? null : volume.importantBytes / GiB,
+      physicalFloorGiB: physical / GiB,
+    };
+    if (volume.freeBytes < physical)
+      return {
+        ...readings,
+        admit: false,
+        unknown: false,
+        freeGiB,
+        reason: `${freeGiB.toFixed(1)} GiB physically free, need ${physical / GiB} GiB`,
+      };
+    // Explicit bands remain physical. Never credit purgeable storage toward
+    // a storage byte, percentage or inode threshold.
+    if (!reading && volume.importantBytes !== null) {
+      const floor = resourceDiskFloorGiB(env);
+      if (volume.importantBytes < floor * GiB)
+        return {
+          ...readings,
+          admit: false,
+          unknown: false,
+          freeGiB,
+          reason: `${(volume.importantBytes / GiB).toFixed(1)} GiB available on macOS, need ${floor} GiB`,
+        };
+      minBytes = bytes(env.TTR_STORAGE_MIN_FREE, defaultStorageBytes);
+    }
+  }
   if (reading) {
     return reading.zone === 'wait'
       ? {
+          ...readings,
           admit: false,
           unknown: false,
           reason: reading.reason,
@@ -299,16 +349,18 @@ export async function diskGate(
           resumeGiB: reading.resumeGiB,
         }
       : {
+          ...readings,
           admit: true,
           freeGiB: reading.freeGiB,
           ...(reading.zone === 'gentle' ? { gentle: reading.reason } : {}),
         };
   }
-  const freeGiB = volume.freeBytes / GiB;
   const freePercent = (volume.freeBytes / volume.totalBytes) * 100;
   if (volume.freeBytes < minBytes || freePercent < minPercent)
     return {
+      ...readings,
       admit: false,
+      ...(volume.importantBytes !== undefined ? { freeGiB } : {}),
       unknown: false,
       reason: `${freeGiB.toFixed(1)} GiB (${freePercent.toFixed(1)}%) free on the job volume is below ${(minBytes / GiB).toFixed(1)} GiB / ${minPercent}%; run ttr storage suggest`,
     };
@@ -317,11 +369,13 @@ export async function diskGate(
     volume.inodeFreePercent < minInodePercent
   )
     return {
+      ...readings,
       admit: false,
+      ...(volume.importantBytes !== undefined ? { freeGiB } : {}),
       unknown: false,
       reason: `${volume.inodeFreePercent.toFixed(1)}% free inodes on the job volume is below ${minInodePercent}%; run ttr storage suggest`,
     };
-  return { admit: true, freeGiB };
+  return { ...readings, admit: true, freeGiB };
 }
 
 /** Read-only: status never changes which volumes count as low. */
@@ -330,15 +384,17 @@ async function bandedDiskStatus(
   env: NodeJS.ProcessEnv,
   banded: BandedDisk,
   probe: (path: string) => Promise<DiskProbe>
-): Promise<{
-  floorGiB: number | null;
-  admit: boolean;
-  unknown?: boolean;
-  reason?: string;
-  freeGiB?: number;
-  resumeGiB?: number;
-  zone?: DiskZone;
-}> {
+): Promise<
+  {
+    floorGiB: number | null;
+    admit: boolean;
+    unknown?: boolean;
+    reason?: string;
+    freeGiB?: number;
+    resumeGiB?: number;
+    zone?: DiskZone;
+  } & DiskReadings
+> {
   let lines: DiskLines;
   try {
     lines = bandLines(banded, env);
@@ -355,14 +411,36 @@ async function bandedDiskStatus(
   }
   const floorGiB = lines.low.bytes / GiB;
   try {
+    const volume = await probe(path);
+    const physical =
+      volume.importantBytes === undefined ? undefined : physicalFloor(env);
+    const readings =
+      physical === undefined
+        ? {}
+        : {
+            availableGiB:
+              volume.importantBytes == null
+                ? null
+                : volume.importantBytes / GiB,
+            physicalFloorGiB: physical / GiB,
+          };
+    if (physical !== undefined && volume.freeBytes < physical)
+      return {
+        ...readings,
+        floorGiB,
+        admit: false,
+        freeGiB: volume.freeBytes / GiB,
+        reason: `need ${physical / GiB} GiB physically free`,
+      };
     const { zone, freeGiB, resumeGiB, reason } = await readZone(
       path,
-      await probe(path),
+      volume,
       banded,
       lines,
       false
     );
     return {
+      ...readings,
       floorGiB,
       admit: zone !== 'wait',
       freeGiB,
@@ -409,6 +487,6 @@ export async function resourceDiskStatus(
   }
   return {
     floorGiB,
-    ...(await diskGate(path, env)),
+    ...(await diskGate(path, env, probe)),
   };
 }

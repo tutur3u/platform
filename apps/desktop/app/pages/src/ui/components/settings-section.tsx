@@ -12,6 +12,7 @@ export const showPart = (id?: string) => {
 export function SettingsSection({
   id,
   title,
+  isTitleHidden = false,
   description,
   children,
   action,
@@ -23,6 +24,8 @@ export function SettingsSection({
   action?: ReactNode;
   /** Stands before the title. */ lead?: ReactNode;
   title: string;
+  /** The page has this name already, so only a screen reader hears it. */
+  isTitleHidden?: boolean;
   description?: string;
   children: ReactNode;
 }) {
@@ -41,7 +44,11 @@ export function SettingsSection({
         >
           <h3
             id={id ? `${id}-title` : undefined}
-            className="font-semibold text-base tracking-tight"
+            className={
+              isTitleHidden
+                ? 'sr-only'
+                : 'font-semibold text-base tracking-tight'
+            }
           >
             {title}
           </h3>

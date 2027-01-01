@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { NextResponse } from 'next/dist/server/web/spec-extension/response';
+import { NextResponse } from '@tuturuuu/start-bridge/next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import productionVars from '../../cloudflare/production-profile.json';
 
@@ -94,6 +94,21 @@ describe('Drive Worker bridge boundary (Start/RSC adapters are fixtures)', () =>
     expect(response.status).toBe(503);
     expect(runtime.loadModule).not.toHaveBeenCalled();
     expect(runtime.start).not.toHaveBeenCalled();
+  });
+
+  it('serves loopback addresses with a local environment only in the dev server', async () => {
+    const local = 'http://localhost:7817/personal';
+    const localEnv = { ASSETS: env.ASSETS };
+    vi.stubGlobal('__driveTestRsc', { loadModule: runtime.loadModule });
+    expect((await worker.fetch(new Request(local), localEnv, ctx)).status).toBe(
+      404
+    );
+    vi.stubGlobal('__START_BRIDGE_DEV_SERVER__', true);
+    const response = await worker.fetch(new Request(local), localEnv, ctx);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('start:/personal');
+    const foreign = new Request('http://foreign.example/personal');
+    expect((await worker.fetch(foreign, localEnv, ctx)).status).toBe(404);
   });
 
   it('passes English and Vietnamese root requests through the real shared bridge', async () => {

@@ -167,8 +167,22 @@ async function handleLegacyWorldEvent(
   });
 }
 
+function parseJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Clients get a fixed code; the cause stays in the server log. */
+function reportFailure(ws: HiveWebSocket, error: unknown) {
+  console.error('Hive realtime request failed', error);
+  if (ws.readyState === 1) send(ws, { error: 'internal_error', type: 'error' });
+}
+
 async function handleMessage(ws: HiveWebSocket, raw: string) {
-  const parsed = hiveRealtimeClientMessageSchema.safeParse(JSON.parse(raw));
+  const parsed = hiveRealtimeClientMessageSchema.safeParse(parseJson(raw));
 
   if (!parsed.success) {
     send(ws, { error: 'malformed_event', type: 'error' });
@@ -268,12 +282,9 @@ export function createHiveRealtimeServer(options: ServerOptions = {}) {
           if (remainingRoom) publishPresence(ws.data.token.serverId);
         },
         message(ws, message) {
-          handleMessage(ws, String(message)).catch((error) => {
-            send(ws, {
-              error: error instanceof Error ? error.message : 'unknown_error',
-              type: 'error',
-            });
-          });
+          handleMessage(ws, String(message)).catch((error) =>
+            reportFailure(ws, error)
+          );
         },
         open(ws) {
           const room = roomRegistry.getOrCreate(ws.data.token.serverId);
@@ -282,7 +293,7 @@ export function createHiveRealtimeServer(options: ServerOptions = {}) {
             ws.data.token.userId,
             createDefaultAwareness(ws.data.token)
           );
-          void handleSyncHello(ws);
+          handleSyncHello(ws).catch((error) => reportFailure(ws, error));
           publishPresence(ws.data.token.serverId);
         },
       },

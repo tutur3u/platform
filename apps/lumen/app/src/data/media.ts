@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LumenError } from '../errors';
+import { installedProgram } from '../system-programs';
 import { askedKey } from '../generate/asked-key';
 import { pinnedFetch, type Fetch } from '../net/pinned-fetch';
 import { redactPieces, redactStoredText } from '../secrets/redact';
@@ -44,15 +45,15 @@ function whisperModel() {
 }
 
 /** Whether speech can become words with what is on this computer. */
-export const canHear = () => !workerEnvironment() && Boolean(Bun.which('ffmpeg') && Bun.which('whisper-cli') && whisperModel());
+export const canHear = () => !workerEnvironment() && Boolean(installedProgram('ffmpeg') && installedProgram('whisper-cli') && whisperModel());
 
 async function localMedia(path: string, mime: string, signal: AbortSignal, locale: string) {
   if (workerEnvironment()) return undefined;
   if (mime.startsWith('image/')) {
     return inTurn(async () => pictureWords(await Bun.file(path).bytes(), locale, signal), signal);
   }
-  const ffmpeg = Bun.which('ffmpeg');
-  const whisper = Bun.which('whisper-cli');
+  const ffmpeg = installedProgram('ffmpeg');
+  const whisper = installedProgram('whisper-cli');
   const model = whisperModel();
   if (!ffmpeg || !whisper || !model) return undefined;
   const scratch = await mkdtemp(join(tmpdir(), 'lumen-transcribe-'));

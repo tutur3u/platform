@@ -129,17 +129,35 @@ export async function POST(req: Request, { params }: Params) {
 
   const { promoId } = parsed.data;
 
-  // Verify promotion belongs to workspace
-  const { data: promo, error: promoError } = await privateDb
-    .from('workspace_promotions')
-    .select('id')
-    .eq('id', promoId)
-    .eq('ws_id', wsId)
-    .maybeSingle();
+  // The contact and the promotion must both belong to this workspace.
+  const [user, promotion] = await Promise.all([
+    sbAdmin
+      .from('workspace_users')
+      .select('id')
+      .eq('id', userId)
+      .eq('ws_id', wsId)
+      .maybeSingle(),
+    privateDb
+      .from('workspace_promotions')
+      .select('id')
+      .eq('id', promoId)
+      .eq('ws_id', wsId)
+      .maybeSingle(),
+  ]);
 
-  if (promoError || !promo) {
+  if (user.error || promotion.error) {
+    console.error(
+      'Error checking promotion link:',
+      user.error || promotion.error
+    );
     return NextResponse.json(
-      { message: 'Promotion not found' },
+      { message: 'Error checking promotion link' },
+      { status: 500 }
+    );
+  }
+  if (!user.data || !promotion.data) {
+    return NextResponse.json(
+      { message: 'User or promotion not found' },
       { status: 404 }
     );
   }

@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   admin: vi.fn(),
   definition: vi.fn(),
   rpc: vi.fn(),
+  snapshot: vi.fn(),
   existing: vi.fn(),
   turnstile: vi.fn(),
   user: vi.fn(),
@@ -21,7 +22,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: mocks.admin,
 }));
 vi.mock('@tuturuuu/cloudflare/turnstile/server', () => ({
-  isTurnstileError: () => false,
+  isTurnstileError: (error: Error) => error?.name === 'TurnstileError',
   verifyTurnstileToken: mocks.turnstile,
 }));
 vi.mock('@/features/forms/response-copy-email', async (importOriginal) => ({
@@ -32,14 +33,14 @@ vi.mock('@/features/forms/response-copy-email', async (importOriginal) => ({
   maybeSendResponseCopyEmail: mocks.copy,
 }));
 vi.mock('@/features/forms/shared-form-loader', () => ({
-  loadSharedFormSnapshot: vi.fn(),
+  loadSharedFormSnapshot: mocks.snapshot,
 }));
 vi.mock('@/features/forms/server', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/forms/server')>()),
   fetchFormDefinition: mocks.definition,
 }));
 
-import { POST } from './route';
+import { GET, POST } from './route';
 
 const FORM_ID = '50000000-0000-0000-0000-000000000001';
 const WS_ID = '50000000-0000-0000-0000-000000000002';
@@ -368,10 +369,41 @@ describe('shared form submission', () => {
   it('fails closed when the transaction reply is missing', async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { message: 'timeout' } });
 
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+
     const response = await submit(session(1));
 
     expect(response.status).toBe(500);
-    expect(await response.json()).toEqual({ error: 'timeout' });
+    expect(await response.json()).toEqual({ error: 'Internal server error' });
+    expect(log).toHaveBeenCalledOnce();
+    log.mockRestore();
+  });
+
+  it('answers a failed load with a fixed message', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.snapshot.mockRejectedValue(new Error('relation "forms"'));
+
+    const response = await GET(new NextRequest('https://forms.test/api'), {
+      params: Promise.resolve({ shareCode: 'share' }),
+    });
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: 'Internal server error' });
+    expect(log).toHaveBeenCalledOnce();
+    log.mockRestore();
+  });
+
+  it('answers 400 when the human check fails', async () => {
+    mocks.turnstile.mockRejectedValue(
+      Object.assign(new Error('Turnstile verification failed'), {
+        name: 'TurnstileError',
+      })
+    );
+
+    const response = await submit(session(1));
+
+    expect(response.status).toBe(400);
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
   it('keeps the submitted-session check before the transaction', async () => {

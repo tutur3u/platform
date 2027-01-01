@@ -50,10 +50,32 @@ export function signInEndsAt(cookies: readonly CookieLike[]): number {
   return Number.isSafeInteger(at) ? at : Number.NaN;
 }
 
+/**
+ * The token itself, for a request that must go without cookies. Only if it is
+ * this person's and lasts longer than `lastsMs`. Never keep, log or show it.
+ */
+export function tokenOf(
+  cookies: readonly CookieLike[],
+  person: string,
+  lastsMs: number,
+  now = Date.now()
+): string | null {
+  if (identityOf(cookies)?.person !== person) return null;
+  if (signInLastsMs(cookies, now) <= lastsMs) return null;
+  return signInOf(cookies)?.token ?? null;
+}
+
 /** Null when signed out and undefined when the cookie cannot be read. */
 function claimsOf(
   cookies: readonly CookieLike[]
 ): Record<string, unknown> | null | undefined {
+  const signIn = signInOf(cookies);
+  return signIn && signIn.claims;
+}
+
+function signInOf(
+  cookies: readonly CookieLike[]
+): { token: string; claims: Record<string, unknown> } | null | undefined {
   const parts = cookies
     .filter(isAuthCookie)
     .map(({ name, value }) => ({
@@ -67,12 +89,13 @@ function claimsOf(
     const json = joined.startsWith('base64-')
       ? Buffer.from(joined.slice('base64-'.length), 'base64url').toString()
       : joined;
-    const { access_token: token } = JSON.parse(json);
+    const { access_token: given } = JSON.parse(json);
+    const token = String(given);
     const claims: unknown = JSON.parse(
-      Buffer.from(String(token).split('.')[1] ?? '', 'base64url').toString()
+      Buffer.from(token.split('.')[1] ?? '', 'base64url').toString()
     );
     return typeof claims === 'object' && claims !== null
-      ? { ...claims }
+      ? { token, claims: { ...claims } }
       : undefined;
   } catch {
     return undefined;

@@ -1,0 +1,87 @@
+name: Windows programs
+
+# Checks on Windows that Lumen starts programs by their full path. It runs only for the pull request that brings this
+# check, with read access and without secrets.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    paths:
+      - .github/workflows/windows-programs.yaml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    if: (github.repository == 'tutur3u/platform' && github.run_attempt == 1 && github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feat/windows-full-paths') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      CHECK: scripts/desktop-targets/windows-programs
+    steps:
+      - name: Keep files as committed
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+          sparse-checkout: |
+            /apps/lumen/app/
+            /scripts/desktop-targets/windows-programs/
+          sparse-checkout-cone-mode: false
+      - name: Name the source and get the pinned Bun
+        shell: bash
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          test -z "$(git status --porcelain)"
+          echo "commit $HEAD_SHA"
+          echo "Lumen $(git rev-parse HEAD:apps/lumen/app)"
+          echo "check $(git rev-parse "HEAD:$CHECK")"
+          curl --proto '=https' --proto-redir '=https' -fsSL https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-windows-x64.zip -o "$RUNNER_TEMP/bun.zip"
+          echo "cd2c0fccc78f3ede1f50ca827a15f063eda13d4d150a3d0674f4f6e323d864a5  $RUNNER_TEMP/bun.zip" | sha256sum -c -
+      - name: Unpack Bun
+        shell: pwsh
+        run: Expand-Archive -LiteralPath (Join-Path $env:RUNNER_TEMP 'bun.zip') -DestinationPath $env:RUNNER_TEMP
+      - name: Check Bun
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "cb1d8e6564e655e49d30cead359750a1cbbd12f42651caa4b62244d7bd93c244  $RUNNER_TEMP/bun-windows-x64/bun.exe" | sha256sum -c -
+          cygpath -w "$RUNNER_TEMP/bun-windows-x64" >> "$GITHUB_PATH"
+      - name: Prepare the programs
+        id: build
+        shell: bash
+        run: bun "$CHECK/build.ts" "$RUNNER_TEMP/programs"
+      - name: Test the lookup of programs
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          bun "$CHECK/tests.ts" apps/lumen/app test/system-programs.test.ts \
+            'a program in the current folder or a relative PATH entry is never chosen' \
+            'a program named like Explorer or PowerShell in the current folder is never started'
+      - name: Test the lookup of processes
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          bun "$CHECK/tests.ts" apps/lumen/app test/windows-process.test.ts \
+            'startup parser baseline' \
+            'startup parser direct lookup' \
+            'both clocks report the same UTC millisecond' \
+            'a Windows child preserves quoted multiline text and an empty argument' \
+            'live record requires two process reads with the second budget'
+      - name: Run the comparison
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: bun "$CHECK/run.ts" plain "$RUNNER_TEMP/programs"
+      - name: Run Lumen's own code
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: bun "$CHECK/run.ts" app "$RUNNER_TEMP/programs"

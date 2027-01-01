@@ -3,7 +3,8 @@ import { readLayout, type HomeLayout } from './homeLayout';
 export interface HomePreferences {
   scope: string;
   load: () => Promise<HomeLayout>;
-  save: (layout: HomeLayout) => Promise<void>;
+  /** Left out where the layout cannot be changed. */
+  save?: (layout: HomeLayout) => Promise<void>;
 }
 
 /** Only layout choices are persisted. Use the authenticated account UUID. */

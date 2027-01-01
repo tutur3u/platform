@@ -30,13 +30,17 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   }),
   getWorkspace: mocks.getWorkspace,
 }));
-vi.mock('next/headers', () => ({ cookies: async () => ({}) }));
-vi.mock('next/navigation', () => ({
+vi.mock('@tuturuuu/start-bridge/next/headers', () => ({
+  cookies: async () => ({}),
+}));
+vi.mock('@tuturuuu/start-bridge/next/navigation', () => ({
   redirect: (path: string) => {
     throw new Error(`redirect:${path}`);
   },
 }));
-vi.mock('next/server', () => ({ connection: async () => undefined }));
+vi.mock('@tuturuuu/start-bridge/next/server', () => ({
+  connection: async () => undefined,
+}));
 vi.mock('@/app/[locale]/navbar-actions', () => ({ default: () => null }));
 vi.mock('@/app/[locale]/user-nav', () => ({ UserNav: () => null }));
 vi.mock('@/context/sidebar-context', () => ({

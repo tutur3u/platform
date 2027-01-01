@@ -1,6 +1,6 @@
 import { Badge } from '@tuturuuu/ui/badge';
 import { Card } from '@tuturuuu/ui/card';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 import type {
   GitHubPullFile,
   GitHubPullReview,

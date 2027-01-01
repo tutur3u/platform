@@ -58,12 +58,17 @@ export async function POST(request: Request, { params }: Params) {
 
     // Surface any products that aren't listed yet so they become sellable and
     // sync to Polar through the listing path, then reconcile every listing.
-    const listed = await backfillProductListings(authorization.value.wsId);
+    const { created: listed, otherCurrency } = await backfillProductListings(
+      authorization.value.wsId
+    );
     const result = await reconcileWorkspacePolarProducts(
       authorization.value.wsId
     );
 
-    return NextResponse.json({ ok: true, synced: { ...result, listed } });
+    return NextResponse.json({
+      ok: true,
+      synced: { ...result, listed, otherCurrency },
+    });
   } catch (error) {
     console.error('Failed to sync inventory products to Polar', error);
     return NextResponse.json(

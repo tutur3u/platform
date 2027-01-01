@@ -120,6 +120,7 @@ const HEAVY_PR_WORKFLOWS = [
   'web-start-candidate.yaml',
   'whiteboards-cloudflare.yaml',
   'wiki-cloudflare.yaml',
+  'windows-programs.yaml',
   'slides-cloudflare.yaml',
   'sheets-cloudflare.yaml',
   'workspace-cloudflare.yaml',

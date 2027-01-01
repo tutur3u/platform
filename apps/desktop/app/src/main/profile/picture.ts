@@ -1,27 +1,13 @@
 import { session } from 'electron';
 import { inTime, readBytes } from '../account-web.ts';
-import { OAUTH_START_URL } from '../config.ts';
+import { gateFetch } from '../offline/gate.ts';
 
-/** Where the website keeps the pictures that people have uploaded. */
-const FOLDER = `${new URL(OAUTH_START_URL).origin}/storage/v1/object/public/avatars/`;
-/** Plain names of folders and of a file. None begins with a dot. */
-const NAME = /^[\w-][\w.-]{0,99}(?:\/[\w-][\w.-]{0,99}){0,3}$/;
+export { pictureAddress } from './picture-address.ts';
+
 /** As much as the website lets a finished picture have. */
 const MOST_BYTES = 1_000_000;
 /** Its pictures are far smaller. A small file can hold a huge one. */
 const MOST_WIDE = 4096;
-
-/**
- * The address as it is, if it leads to one of our own pictures, or null. It is
- * compared letter by letter, so nothing in it can lead anywhere else.
- */
-export const pictureAddress = (value: unknown): string | null =>
-  typeof value === 'string' &&
-  value.startsWith(FOLDER) &&
-  NAME.test(value.slice(FOLDER.length)) &&
-  new URL(value).href === value
-    ? value
-    : null;
 
 type Found = { kind: 'png' | 'jpeg' | 'webp'; width: number; height: number };
 
@@ -88,7 +74,7 @@ export async function readPicture(
 ): Promise<string | null> {
   const web = session.fromPartition('app-picture', { cache: false });
   return inTime(async (stop) => {
-    const answer = await web.fetch(address, {
+    const answer = await gateFetch(web, address, {
       ...{ method: 'GET', credentials: 'omit', cache: 'no-store' },
       ...{ redirect: 'error', signal: stop },
     });

@@ -28,16 +28,18 @@ export class Undo {
     return place;
   }
 
-  show(text: string, undo: () => Promise<void>): void {
+  /** Without `undo`, it only says what happened. */
+  show(text: string, undo?: () => Promise<void>): void {
     this.#fill((hide) =>
       h(
         'div',
         { class: 'happened', role: 'status' },
         h('span', null, text),
-        button(this.#t.undo, () => {
-          hide();
-          void undo();
-        })
+        undo &&
+          button(this.#t.undo, () => {
+            hide();
+            void undo();
+          })
       )
     );
     this.#hideSoon();

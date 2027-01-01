@@ -57,7 +57,6 @@ exchanged for a session. Inventory as of 26 Oct 2026:
 | Chat file and time-tracking image signed URLs | `ai/chat/file-urls`, `ai/chat/signed-read-url`, `time-tracking/requests/[id]/image-urls` | 3600 s | Clamp to at most 15 min |
 | AI image and QR tool outputs | `packages/ai/src/tools/executors/{image,qr}.ts` | 30 days | Clamp, or serve through an authorized route |
 | User avatar signed URL | `packages/users-core/src/routes/users/avatar.ts` | 1 year | Clamp, or serve public avatars through an authorized route |
-| Task update attachment signed URL | `apps/tasks/.../updates/[updateId]/attachments/route.ts` | 1 year | Clamp |
 
 The Meet `*-check.ts` tickets (600–1800 s) are integration-check fixtures, not
 browser capabilities. The clamps are scheduled with the storage helper

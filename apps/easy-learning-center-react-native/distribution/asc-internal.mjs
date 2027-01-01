@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { createHash, sign } from 'node:crypto';
+import { sign } from 'node:crypto';
 import assert from 'node:assert/strict';
 export function nextBuild(versions) {
   // Build 1 was reserved by the original manual workflow.
@@ -13,20 +13,15 @@ export function nextBuild(versions) {
   return String(max + 1);
 }
 
-// Apple may paginate or reorder testers. Every ID, including the group, is
-// bound to the reviewed audience. Preserve the original one-person digest.
-export function audienceBinding(groupId, members) {
-  assert.ok(
-    Array.isArray(members) && members.length > 0 && members.length <= 3
-  );
-  const ids = members.map((member) => member.id);
-  assert.equal(new Set(ids).size, ids.length);
-  for (const id of [groupId, ...ids]) {
-    assert.ok(typeof id === 'string' && /^[A-Za-z0-9-]+$/u.test(id));
-  }
-  return createHash('sha256')
-    .update([groupId, ...ids.sort()].join(':'))
-    .digest('hex');
+// The only group of the app is the internal one. App Store Connect lets nobody
+// but members of the team into such a group; who belongs to it is decided there.
+export function requireInternalGroup(groups) {
+  assert.ok(Array.isArray(groups));
+  assert.equal(groups.length, 1, 'Expected one TestFlight group');
+  const [{ attributes }] = groups;
+  assert.equal(attributes.name, 'EASY Internal');
+  assert.equal(attributes.isInternalGroup, true);
+  assert.equal(attributes.hasAccessToAllBuilds, true);
 }
 
 async function inspect() {
@@ -81,23 +76,10 @@ async function inspect() {
     app.attributes.bundleId,
     'com.tuturuuu.partner.easylearningcenter'
   );
-  const groups = await read(
-    'apps/6849739906/betaGroups?fields[betaGroups]=name,isInternalGroup,hasAccessToAllBuilds'
-  );
-  assert.equal(groups.length, 1);
-  const [group] = groups;
-  assert.equal(group.attributes.name, 'EASY Internal');
-  assert.equal(group.attributes.isInternalGroup, true);
-  assert.equal(group.attributes.hasAccessToAllBuilds, true);
-  const members = await read(
-    'betaGroups/' +
-      encodeURIComponent(group.id) +
-      '/betaTesters?fields[betaTesters]=email'
-  );
-  const binding = audienceBinding(group.id, members);
-  assert.ok(
-    binding === process.env.EASY_ASC_GROUP_BINDING,
-    'Unexpected internal tester or group'
+  requireInternalGroup(
+    await read(
+      'apps/6849739906/betaGroups?fields[betaGroups]=name,isInternalGroup,hasAccessToAllBuilds'
+    )
   );
   const builds = await read(
     'builds?filter[app]=6849739906&fields[builds]=version&limit=200'

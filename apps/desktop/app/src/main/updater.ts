@@ -1,5 +1,6 @@
 import type { UpdateNow } from '../shared/settings.ts';
 import { UPDATE_RELEASES_URL } from './config.ts';
+import { begins, mayBegin } from './offline/under-way.ts';
 
 /** The part of Electron's `autoUpdater` this app relies on. */
 export type UpdateBackend = {
@@ -96,11 +97,17 @@ export function createUpdater({
   if (!isReleaseFeed(feedUrl)) return inert('invalid-feed');
 
   let now: UpdateNow = { is: 'idle', at: null };
+  /** While macOS asks or downloads, Offline mode has to wait for it. */
+  let ended: (() => void) | null = null;
   const become = (is: UpdateNow['is']) => {
+    const isAnswer = is !== 'checking' && is !== 'loading';
+    if (isAnswer) {
+      ended?.();
+      ended = null;
+    }
     // A new version that is here already stays the news.
     if ((now.is === 'ready' && !refused) || (refused && is !== 'failed'))
       return;
-    const isAnswer = is !== 'checking' && is !== 'loading';
     now = { is, at: isAnswer ? Date.now() : now.at };
     changed();
   };
@@ -144,7 +151,8 @@ export function createUpdater({
         return refused;
       },
       check() {
-        if (downloaded || refused) return;
+        if (!mayBegin() || downloaded || refused) return;
+        ended ??= begins();
         try {
           backend.checkForUpdates();
         } catch (error) {

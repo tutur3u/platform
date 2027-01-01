@@ -44,7 +44,7 @@ export class FakeCover {
   setColour(colour: string) {
     this.colour = colour;
   }
-  has = (app: string): boolean => app === 'forms' || app === 'tools';
+  has = (app: string): boolean => ['forms', 'tasks', 'tools'].includes(app);
   go(place: string) {
     this.places.push(place);
     this.item = place.split('/')[1];
@@ -52,6 +52,13 @@ export class FakeCover {
   back() {
     this.older -= 1;
     return this.older >= 0;
+  }
+  /** False: something that was typed could not be saved. */
+  saves = true;
+  saved = 0;
+  async save() {
+    this.saved += 1;
+    return this.saves;
   }
   told = 0;
   changed() {

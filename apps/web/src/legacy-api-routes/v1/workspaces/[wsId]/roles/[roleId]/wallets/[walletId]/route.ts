@@ -2,6 +2,7 @@ import { createClient } from '@tuturuuu/supabase/next/server';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { type NextRequest, NextResponse } from 'next/server';
 import * as z from 'zod';
+import { getRoleWalletWriteAccess } from '@/lib/role-wallet-access';
 
 interface Params {
   params: Promise<{
@@ -78,7 +79,15 @@ export async function PUT(req: NextRequest, { params }: Params) {
 
     const { viewing_window, custom_days } = validationResult.data;
 
-    const { data, error } = await supabase
+    const access = await getRoleWalletWriteAccess({
+      roleId,
+      supabase,
+      walletId,
+      wsId: permissions.wsId,
+    });
+    if (access.response) return access.response;
+
+    const { data, error } = await access.admin
       .from('workspace_role_wallet_whitelist')
       .update({
         viewing_window,

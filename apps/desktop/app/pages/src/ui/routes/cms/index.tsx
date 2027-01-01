@@ -1,3 +1,5 @@
+import type { Source } from '../../../../../src/shared/places/contract';
+import { WorkspaceCms } from './workspace';
 import { watchDraft } from '../../../../../src/page/draft';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useBlocker } from '@tanstack/react-router';
@@ -98,7 +100,15 @@ function Rows({
 }
 
 /** Sections and their content on the left, one of them on the right. All of it is a draft on this Mac. */
-export function CmsView({ chosen: first }: { chosen?: string } = {}) {
+export function CmsView({ source, chosen }: {
+  source?: Source; chosen?: string;
+} = {}) {
+  return source?.place.is === 'workspace'
+    ? <WorkspaceCms key={source.place.word} source={source} />
+    : <MacCms chosen={chosen} />;
+}
+
+function MacCms({ chosen: first }: { chosen?: string } = {}) {
   const { t } = useI18n();
   const client = useQueryClient();
   const reason = useReason();

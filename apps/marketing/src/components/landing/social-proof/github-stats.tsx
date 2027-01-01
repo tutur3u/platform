@@ -2,7 +2,7 @@
 
 import { GitBranch } from '@tuturuuu/icons/lucide';
 import { motion } from 'framer-motion';
-import Image from 'next/image';
+import Image from '@tuturuuu/start-bridge/next/image';
 import { useTranslations } from 'next-intl';
 import { Grain } from '../shared/atmosphere';
 import { CountUp } from '../shared/count-up';

@@ -6,12 +6,11 @@ import { useI18n } from '../../i18n';
 import { lumenQueries, PROFILE_FIELDS } from './lumen-calls';
 import { LumenPage } from './lumen-page';
 
-/** Settings, My profile. */
+/** Settings, Profiles. */
 export default function Profile() {
   const { t } = useI18n();
   return (
     <LumenPage
-      kind="profile"
       query={lumenQueries.profile}
       line={({ project }) =>
         t('lumenRows.profile.line', { project: project.name })
@@ -20,7 +19,7 @@ export default function Profile() {
       {({ me, complete }) => (
         <SettingsSection
           id="profile-me"
-          title={t('place.profile')}
+          title={t('lumenRows.profile')}
           description={t('lumenRows.complete', { n: complete })}
         >
           {PROFILE_FIELDS.map((field) => (

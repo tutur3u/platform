@@ -1,0 +1,66 @@
+/* In the message box, above the words: the microphone is on, or the words are on their way. */
+.dictation {
+  margin-bottom: 0.375rem;
+  border-radius: 0.875rem;
+  background: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.dictation-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.375rem 0.5rem 0.375rem 0.75rem;
+}
+.dictation-row > svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted-foreground);
+}
+.dictation-on {
+  flex: none;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin: 0 0.1875rem;
+  border-radius: 50%;
+  background: var(--destructive);
+}
+.dictation-time {
+  margin-inline-start: 0.5rem;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.dictation-level {
+  flex: none;
+  overflow: hidden;
+  width: 4.5rem;
+  height: 0.25rem;
+  border-radius: 0.125rem;
+  background: var(--border);
+}
+.dictation-level > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--foreground);
+  transform-origin: left;
+  scale: 0 1;
+}
+.dictation-said,
+.dictation-hint {
+  padding: 0 0.75rem 0.625rem;
+  color: var(--muted-foreground);
+}
+.dictation-said {
+  overflow-y: auto;
+  max-height: 7.5rem;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .dictation-level {
+    width: 2.5rem;
+  }
+}

@@ -40,7 +40,7 @@ async function pressTab(key: string) {
 describe('sign-in', () => {
   test('validates and signs in with password', async () => {
     const { auth } = await renderApp({});
-    expect(screen.getByText('Parent sign in')).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Sign in' })).toBeOnTheScreen();
     await press('submitButton');
     expect(screen.getByText('Enter a valid email address.')).toBeOnTheScreen();
     await type('emailField', 'p@example.test');
@@ -50,9 +50,41 @@ describe('sign-in', () => {
     expect(await screen.findByTestId(`report-${reportId}`)).toBeOnTheScreen();
   });
 
+  test('keeps the page plain and what is typed while Settings is open', async () => {
+    await renderApp({});
+    expect(screen.queryByText(/Tuturuuu/)).toBeNull();
+    await type('emailField', 'p@example.test');
+    // The gear would turn on every key if its icon were new each time.
+    expect(screen.queryByTestId('cross-fade-icon-previous')).toBeNull();
+    await press('accountMenu');
+    expect(await screen.findByTestId('settingsPage')).toBeOnTheScreen();
+    // Nobody is signed in, so there is no account to show or leave.
+    expect(screen.queryByText('Account')).toBeNull();
+    expect(screen.queryByTestId('signOutItem')).toBeNull();
+    expect(screen.queryByTestId('server-production')).toBeNull();
+    await press('language-vi');
+    await press('settingsBack');
+    expect(screen.getByRole('header', { name: 'Đăng nhập' })).toBeOnTheScreen();
+    expect(screen.getByTestId('emailField')).toHaveDisplayValue(
+      'p@example.test'
+    );
+  });
+
+  test('returns from Settings to the code that was asked for', async () => {
+    const { auth } = await renderApp({});
+    await press('switchMode');
+    await type('emailField', 'p@example.test');
+    await press('submitButton');
+    await type('codeField', '1234');
+    await press('accountMenu');
+    await press('settingsBack');
+    expect(screen.getByTestId('codeField')).toHaveDisplayValue('1234');
+    expect(auth.calls).toEqual(['send:p@example.test']);
+  });
+
   test('email code flow and Vietnamese copy', async () => {
     const { auth } = await renderApp({ language: 'vi' });
-    expect(screen.getByText('Đăng nhập phụ huynh')).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Đăng nhập' })).toBeOnTheScreen();
     await pressText('Gửi mã đăng nhập qua email');
     await type('emailField', 'p@example.test');
     await press('submitButton');
@@ -162,7 +194,9 @@ describe('home', () => {
     const backend = new FakeBackend({ [CHILDREN_PATH]: () => status(401) });
     const auth = new FakeAuth(parent);
     await renderApp({ auth, backend });
-    expect(await screen.findByText('Parent sign in')).toBeOnTheScreen();
+    expect(
+      await screen.findByRole('header', { name: 'Sign in' })
+    ).toBeOnTheScreen();
     expect(auth.signOuts).toBe(1);
   });
 
@@ -217,7 +251,9 @@ describe('home', () => {
     await act(async () => auth.emit(parent));
     await screen.findByTestId(`report-${reportId}`);
     await act(async () => auth.emit(null));
-    expect(await screen.findByText('Parent sign in')).toBeOnTheScreen();
+    expect(
+      await screen.findByRole('header', { name: 'Sign in' })
+    ).toBeOnTheScreen();
     expect(screen.queryByText(message)).toBeNull();
   });
 

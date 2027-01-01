@@ -311,6 +311,43 @@ test('Tasks forward effects require a clean lease child and the exact main ref',
   assert.deepEqual(calls, ['lease']);
 });
 
+test('only an opted-in release-tag forward check gets the job read token', () => {
+  const tag = `refs/tags/release/tasks/${source.slice(0, 12)}`;
+  const tagged = {
+    ...dispatch,
+    GITHUB_REF: tag,
+    GITHUB_WORKFLOW_REF: `tutur3u/platform/.github/workflows/tasks-cloudflare.yaml@${tag}`,
+    GH_TOKEN: 'fixture-gh',
+    DC_RELEASE_READ_TOKEN: 'true',
+    CLOUDFLARE_API_TOKEN: 'fixture-cf',
+  };
+  const seen = (env) => {
+    const calls = [];
+    const fence = tasksReleaseFence(env, source, {
+      exec: (_command, [, phase], options) => {
+        assert.equal(options.env.CLOUDFLARE_API_TOKEN, undefined);
+        calls.push([phase, options.env.GH_TOKEN]);
+      },
+    });
+    fence.lease();
+    fence.recovery();
+    return calls;
+  };
+  const without = [
+    ['check', undefined],
+    ['check-tasks-recovery', undefined],
+  ];
+  assert.deepEqual(seen(tagged), [['check', 'fixture-gh'], without[1]]);
+  assert.deepEqual(
+    seen({ ...tagged, DC_RELEASE_READ_TOKEN: undefined }),
+    without
+  );
+  assert.deepEqual(
+    seen({ ...dispatch, GH_TOKEN: 'x', DC_RELEASE_READ_TOKEN: 'true' }),
+    without
+  );
+});
+
 test('the Tasks publisher wires the guarded upload and keeps recovery off the main pin', () => {
   const publication = readFileSync(
     new URL('./tasks-native-publish.mjs', import.meta.url),

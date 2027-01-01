@@ -13,14 +13,16 @@ const mocks = vi.hoisted(() => ({
   currentUser: vi.fn(),
 }));
 
-vi.mock('next/server', () => ({ connection: async () => {} }));
-vi.mock('next/headers', () => ({
+vi.mock('@tuturuuu/start-bridge/next/server', () => ({
+  connection: async () => {},
+}));
+vi.mock('@tuturuuu/start-bridge/next/headers', () => ({
   headers: async () => new Headers(),
   cookies: async () => ({
     get: () => undefined,
   }),
 }));
-vi.mock('next/navigation', () => ({
+vi.mock('@tuturuuu/start-bridge/next/navigation', () => ({
   notFound: () => {
     throw new Error('NOT_FOUND');
   },

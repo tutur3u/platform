@@ -33,6 +33,7 @@ import { AppIconChoices, BadgeRow, someOf } from './app-icon';
 import { SettingsColumn } from './column';
 import { Customize } from './customize';
 import { changesOf, type USUAL, usualOf } from './look-defaults';
+import { SidebarMode } from './sidebar-mode';
 import { ThemeMaker } from './theme-maker';
 import { Themes } from './themes';
 import { useRestored } from './undo-restore';
@@ -318,6 +319,7 @@ export default function Appearance({ part }: { part?: string }) {
         </SettingsSection>
       )}
       <SettingsSection title={t('appearance.sidebar')}>
+        <SidebarMode />
         <SettingsRow
           label={t('appearance.appRows')}
           hint={t('appearance.appRowsHint')}

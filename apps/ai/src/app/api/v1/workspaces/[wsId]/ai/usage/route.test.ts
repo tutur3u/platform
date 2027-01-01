@@ -8,12 +8,14 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/session-api', () => ({
   authorizeAiStudioWorkspaceRequest: mocks.authorize,
 }));
-vi.mock('next/server', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('next/server')>()),
+vi.mock('@tuturuuu/start-bridge/next/server', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@tuturuuu/start-bridge/next/server')
+  >()),
   connection: vi.fn(),
 }));
 
-import { NextRequest } from 'next/server';
+import { NextRequest } from '@tuturuuu/start-bridge/next/server';
 import { GET } from './route';
 
 describe('AI Studio usage aggregation API', () => {

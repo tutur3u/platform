@@ -198,12 +198,20 @@ describe('workspace boards-data route', () => {
       mocks.verifyWorkspaceMembershipType.mockResolvedValue({ ok });
 
       const response = await GET(buildRequest(), routeContext());
-      const body: { data: { can_delete_permanently: boolean }[] } =
-        await response.json();
+      const body: {
+        data: {
+          can_delete_permanently: boolean;
+          can_manage_lifecycle: boolean;
+        }[];
+      } = await response.json();
 
       expect(body.data.map((board) => board.can_delete_permanently)).toEqual(
         expected
       );
+      expect(body.data.map((board) => board.can_manage_lifecycle)).toEqual([
+        ok,
+        ok,
+      ]);
     }
   });
 

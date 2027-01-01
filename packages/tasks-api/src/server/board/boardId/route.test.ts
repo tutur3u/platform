@@ -2,7 +2,9 @@ import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const createAdminClientMock = vi.fn();
+const boardMaybeSingleMock = vi.fn();
 const createClientMock = vi.fn();
+const getPermissionsMock = vi.fn();
 const normalizeWorkspaceIdMock = vi.fn();
 const resolveAuthenticatedSessionUserMock = vi.fn();
 const ticketKeyCatalogMock = vi.fn();
@@ -26,6 +28,8 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 }));
 
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+  getPermissions: (...args: Parameters<typeof getPermissionsMock>) =>
+    getPermissionsMock(...args),
   normalizeWorkspaceId: (
     ...args: Parameters<typeof normalizeWorkspaceIdMock>
   ) => normalizeWorkspaceIdMock(...args),
@@ -51,6 +55,11 @@ describe('task board boardId route PUT', () => {
       error: null,
     });
 
+    boardMaybeSingleMock.mockResolvedValue({
+      data: { creator_id: 'user-1' },
+      error: null,
+    });
+    getPermissionsMock.mockResolvedValue({ containsPermission: () => false });
     taskListMaybeSingleMock.mockResolvedValue({
       data: { id: 'list-2' },
       error: null,
@@ -69,7 +78,12 @@ describe('task board boardId route PUT', () => {
       })),
       from: vi.fn((table: string) => {
         if (table === 'workspace_boards') {
+          const boardQuery = {
+            eq: vi.fn(() => boardQuery),
+            maybeSingle: boardMaybeSingleMock,
+          };
           return {
+            select: vi.fn(() => boardQuery),
             update: updateMock,
           };
         }
@@ -444,6 +458,55 @@ describe('task board boardId route PUT', () => {
         deleted_at: null,
       })
     );
+  });
+
+  it.each([
+    [{ archived: true }, 403],
+    [{ archived: false }, 403],
+    [{ deleted: true }, 403],
+    [{ restore: true }, 403],
+    [{ name: 'Roadmap', archived: true }, 403],
+    [{ name: 'Roadmap' }, 200],
+  ])(
+    'answers %o from a member who neither created nor manages the board with %i',
+    async (body, status) => {
+      boardMaybeSingleMock.mockResolvedValue({
+        data: { creator_id: 'user-2' },
+        error: null,
+      });
+      const boardId = '00000000-0000-4000-8000-000000000456';
+      const put = () =>
+        PUT(
+          new NextRequest(
+            `http://localhost/api/v1/workspaces/ws-1/task-boards/${boardId}`,
+            { body: JSON.stringify(body), method: 'PUT' }
+          ),
+          { params: Promise.resolve({ boardId, wsId: 'ws-1' }) }
+        );
+
+      expect((await put()).status).toBe(status);
+      expect(updateMock).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+
+      getPermissionsMock.mockResolvedValue({
+        containsPermission: (id: string) => id === 'manage_projects',
+      });
+      expect((await put()).status).toBe(200);
+    }
+  );
+
+  it('answers 404 for lifecycle changes of a board outside the workspace', async () => {
+    boardMaybeSingleMock.mockResolvedValue({ data: null, error: null });
+    const boardId = '00000000-0000-4000-8000-000000000456';
+    const response = await PUT(
+      new NextRequest(
+        `http://localhost/api/v1/workspaces/ws-1/task-boards/${boardId}`,
+        { body: JSON.stringify({ archived: true }), method: 'PUT' }
+      ),
+      { params: Promise.resolve({ boardId, wsId: 'ws-1' }) }
+    );
+
+    expect(response.status).toBe(404);
+    expect(updateMock).not.toHaveBeenCalled();
   });
 
   it('accepts preauthenticated task app-session context for mobile board updates', async () => {
