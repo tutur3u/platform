@@ -311,6 +311,8 @@ what is done. What a day, a week and the garden are worth comes from
 - When the phone cannot write that note, it sends nothing. When it cannot note
   afterwards that an entry has to wait, it remembers that until the app ends, and
   the first note speaks for it after that.
+- Deleting a waiting entry that was sent settles its key first, like an undo. A late
+  copy of the request then logs nothing, also once the day is empty.
 - Of two entries that look the same, the phone hides and deletes neither until the
   server has said which one belongs to the undo.
 - The first entry of a day, for a habit with one a day, is logged through

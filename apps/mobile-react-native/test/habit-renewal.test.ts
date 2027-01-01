@@ -493,3 +493,52 @@ describe('a phone that cannot note that an entry has to wait', () => {
     expect(app.state().waiting).toEqual([]);
   });
 });
+
+describe('deleting an entry that the day had no room for', () => {
+  async function refused() {
+    const app = await start();
+    let late = (): { status: number } => {
+      throw new Error('nothing was sent');
+    };
+    server.rule = ({ path }, next) => {
+      if (path.endsWith('/if-absent')) {
+        late = next;
+        server.entry('mood', TODAY, 3, theirs);
+      }
+      return next();
+    };
+    await app.mood(4);
+    server.rule = null;
+    const [entry] = app.state().waiting;
+    expect(entry).toMatchObject({ stopped: 'changed' });
+    return { app, key: entry?.key ?? '', arriveLate: () => late() };
+  }
+
+  test('settles its key, so that a late copy logs nothing', async () => {
+    const { app, key, arriveLate } = await refused();
+    await app.habits.dropWaiting(key);
+    await app.habits.settled();
+    await app.habits.refresh();
+    expect(stored('mood')).toEqual([[TODAY, 3]]);
+    expect(app.state()).toMatchObject({ waiting: [], undoing: [] });
+    expect(phone.value).toBeNull();
+    server.entries = [];
+    expect(arriveLate().status).toBe(409);
+    expect(stored('mood')).toEqual([]);
+  });
+
+  test('waits for the connection to do so, also after a restart', async () => {
+    const { app, key, arriveLate } = await refused();
+    offline();
+    await app.habits.dropWaiting(key);
+    await app.habits.refresh();
+    expect(app.state()).toMatchObject({ waiting: [], undoing: [{ key }] });
+    app.close();
+    server.rule = null;
+    await start();
+    expect(phone.value).toBeNull();
+    server.entries = [];
+    expect(arriveLate().status).toBe(409);
+    expect(stored('mood')).toEqual([]);
+  });
+});
