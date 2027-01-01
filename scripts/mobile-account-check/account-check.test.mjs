@@ -392,6 +392,30 @@ test('the pictures have the totals that the UI test waits for', async () => {
   assert.equal(list.trackers[0].current_member.current_period_total, 750);
 });
 
+test('a mood can be logged, taken back and logged again', async () => {
+  const { call, today, trackers } = await logTwice({ several: true });
+  const path = `${trackers}/show-mood/entries`;
+  const entriesOfToday = async () =>
+    (await (await call(path)).json()).entries.filter(
+      ({ entry_date }) => entry_date === today
+    );
+  for (const idempotency_key of ['first', 'second']) {
+    const added = await call(`${path}/if-absent`, {
+      method: 'POST',
+      body: JSON.stringify({
+        entry_date: today,
+        values: { rating: 4 },
+        idempotency_key,
+      }),
+    });
+    assert.equal(added.status, 201);
+    const [entry, ...others] = await entriesOfToday();
+    assert.deepEqual([entry.primary_value, others], [4, []]);
+    await call(`${path}/${entry.id}`, { method: 'DELETE' });
+    assert.deepEqual(await entriesOfToday(), []);
+  }
+});
+
 test('the UI test waits longer than the work for one report takes', () => {
   const [, seconds] = /timeoutInterval = (\d+)/u.exec(
     read(`${HERE}/AccountCheckTests.swift`)
@@ -407,6 +431,7 @@ const SIMULATOR = {
 const ips = (change = {}, bundleID = SIMULATOR.bundleId) =>
   `${JSON.stringify({ bundleID, app_name: 'App', os_version: 'secret-os' })}\n${JSON.stringify(
     {
+      procLaunch: '2027-01-01 13:00:00.0000 +0000',
       captureTime: '2027-01-01 13:26:41.1234 +0000',
       procPath:
         '/Users/secret/CoreSimulator/Devices/0000-TEST/data/App.app/App',
@@ -452,8 +477,12 @@ test('a report that may be about something else is skipped', () => {
     ips({}, null),
     ips({ procPath: '/CoreSimulator/Devices/0000-OTHER/data/App.app/App' }),
     ips({ procPath: undefined }),
-    ips({ captureTime: '2027-01-01 12:59:00.0000 +0000' }),
+    ips({ captureTime: '2027-01-01 12:59:59.9999 +0000' }),
+    ips({ captureTime: '2027-01-01 13:26:41 +0000' }),
     ips({ captureTime: 'today' }),
+    // Written in this scenario about the app of the one before.
+    ips({ procLaunch: '2027-01-01 12:59:59.9999 +0000' }),
+    ips({ procLaunch: undefined }),
     'not a report',
     '',
   ])

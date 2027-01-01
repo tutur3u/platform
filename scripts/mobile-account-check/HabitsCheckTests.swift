@@ -91,6 +91,9 @@ final class HabitsCheckTests: AccountCheckTests {
     sees("filling in an earlier day")
     picture("earlier-day")
     press("habits-day-today")
+    if UIDevice.current.userInterfaceIdiom == .pad {
+      for _ in 1...10 { moodAndBack() }
+    }
     press("habit-mood-show-mood", until: "habits-mood-4")
     picture("mood")
     press("habits-mood-4")
@@ -145,6 +148,37 @@ final class HabitsCheckTests: AccountCheckTests {
   func picture(_ name: String) {
     wait(1.5)
     report("picture", name)
+  }
+
+  /// A finished habit leaves the list, and comes back when it is undone. A
+  /// fault in that transition may not show every time.
+  func moodAndBack() {
+    press("habit-mood-show-mood", until: "habits-mood-4")
+    press("habits-mood-4")
+    seesAlive("Completed today · 2", "2 of 5 done today", "Level 3, 260 points")
+    isGone("Mood, ")
+    press("habits-completed", until: "habit-undo-show-mood")
+    pressWhenEnabled("habit-undo-show-mood")
+    seesAlive(
+      "Completed today · 1", "1 of 5 done today", "Level 3, 230 points",
+      "Mood, No check-in yet")
+    press("habits-completed")
+    isGone("Read ten pages")
+  }
+
+  func seesAlive(_ texts: String...) {
+    for text in texts { sees(text) }
+    XCTAssertEqual(app.state, .runningForeground, "The app is not open any more")
+  }
+
+  /// A habit that is being saved takes no other tap.
+  func pressWhenEnabled(_ id: String) {
+    let target = element(id)
+    let limit = Date().addingTimeInterval(60)
+    while Date() < limit, !(target.exists && target.isEnabled) {
+      Thread.sleep(forTimeInterval: 0.1)
+    }
+    press(id)
   }
 
   /// One entry from here, and two more from the second device.

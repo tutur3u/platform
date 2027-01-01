@@ -13,15 +13,16 @@ const allowed = (text, pattern) =>
 /** `2027-01-01 13:26:41.1234 +0000`, as macOS writes it. */
 function timeOf(text) {
   const [, day, time, hours, minutes] =
-    /^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)(?:\.\d+)? ([+-]\d\d)(\d\d)$/u.exec(
+    /^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d\.\d{3})\d* ([+-]\d\d)(\d\d)$/u.exec(
       text ?? ''
     ) ?? [];
   return day ? Date.parse(`${day}T${time}${hours}:${minutes}`) : Number.NaN;
 }
 
 /**
- * Null unless the report is certainly about this app on this simulator, after
- * `since`. Only the listed fields leave this function.
+ * Null unless the report is certainly about this app on this simulator, and
+ * the app was started and crashed after `since`. Only the listed fields leave
+ * this function.
  */
 export function crashSummary(text, { bundleId, udid, since }) {
   try {
@@ -31,8 +32,9 @@ export function crashSummary(text, { bundleId, udid, since }) {
     const home = `/CoreSimulator/Devices/${udid}/`;
     if (header.bundleID !== bundleId) return null;
     if (!report.procPath?.includes(home)) return null;
-    // The report has whole seconds here.
-    if (!(timeOf(report.captureTime) >= since - 1000)) return null;
+    // macOS can write a report late, so the start of the app counts as well.
+    for (const time of [report.procLaunch, report.captureTime])
+      if (!(timeOf(time) >= since)) return null;
     const frames = (list) =>
       (Array.isArray(list) ? list : []).slice(0, MOST_FRAMES).map((frame) => ({
         image: allowed(report.usedImages?.[frame.imageIndex]?.name, IMAGE),
