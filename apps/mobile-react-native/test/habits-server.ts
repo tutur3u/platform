@@ -66,6 +66,8 @@ export class HabitsServer {
   readonly receipts = new Map<string, { body: string; entry: string }>();
   readonly requests: HabitRequest[] = [];
   rule: Rule | null = null;
+  /** The phone's access token; throws while it cannot get one. */
+  token: () => Promise<string | null> = async () => 'token-1';
   /** What the server sends as the other member's name. */
   otherName = 'Someone else';
   readonly challenge = new FakeChallenge();
@@ -86,7 +88,7 @@ export class HabitsServer {
       tasksBase: 'https://tasks.example.test/',
       financeBase: 'https://finance.example.test/',
       calendarBase: 'https://calendar.example.test/',
-      token: async () => 'token-1',
+      token: () => this.token(),
       fetch: this.fetch,
       challenge: this.challenge,
       newId: () => `operation-${++ids}`,

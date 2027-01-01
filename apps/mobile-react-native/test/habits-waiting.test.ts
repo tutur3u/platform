@@ -2,6 +2,7 @@ import { KeptEntries } from '../src/data/kept-entries';
 import { HabitsController } from '../src/state/habits-controller';
 import { shownTotal } from '../src/connected/habits/habitItems';
 import { HabitsServer, ME, WS } from './habits-server';
+import { OfflineError } from '../src/data/request';
 import { json } from './fakes';
 import { FakeEntry } from './kept-entry';
 
@@ -408,6 +409,42 @@ describe('saving again in the same form', () => {
     expect(stored()).toEqual([[TODAY, 2]]);
     expect(phone.value).toBeNull();
   });
+
+  test.each([
+    ['the server has too many requests', 'rateLimited'],
+    ['the connection is lost before it is sent', 'offline'],
+  ] as const)(
+    'after an ended session keeps one entry when %s',
+    async (_, outcome) => {
+      const { form, close, entries } = await openForm();
+      const kept = () => entries.for(ME, WS).read();
+      server.rule = ({ method }, next) =>
+        method === 'POST' ? json({}, 401) : next();
+      expect(await form.save(says(2))).toBe('signInAgain');
+      const first = await kept();
+      expect(first).toHaveLength(1);
+
+      const { token } = server;
+      server.rule = ({ method }, next) => {
+        if (method === 'POST') return json({}, 429);
+        if (outcome === 'offline') {
+          server.token = async () => {
+            throw new OfflineError();
+          };
+        }
+        return next();
+      };
+      expect(await form.save(says(5))).toBe(outcome);
+      expect(await kept()).toEqual(first);
+
+      server.rule = null;
+      server.token = token;
+      expect(await form.save(says(5))).toBe('saved');
+      await close();
+      expect(stored()).toEqual([[TODAY, 5]]);
+      expect(phone.value).toBeNull();
+    }
+  );
 
   test('after an ended session takes a corrected amount', async () => {
     const { form, close } = await openForm();

@@ -144,6 +144,18 @@ describe('the list', () => {
     expect(state()).toMatchObject({ load: 'failed', habits: null });
   });
 
+  test.each([
+    ['access was taken away', 403, 'forbidden'],
+    ['habits were turned off', 404, 'notEnabled'],
+  ])('shows nothing any more once %s', async (_, status, failure) => {
+    const server = habits();
+    const { controller, state, names } = await list(server);
+    expect(names()).toHaveLength(2);
+    server.rule = () => json({ error: 'No' }, status);
+    expect(await controller.refresh()).toBe(failure);
+    expect(state()).toMatchObject({ failure, habits: null });
+  });
+
   test('a second tap while one comes back sends nothing', async () => {
     const server = habits();
     const { controller } = await list(server);

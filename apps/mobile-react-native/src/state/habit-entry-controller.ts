@@ -78,7 +78,7 @@ interface PendingEntry {
   readonly loggedAt: string;
   /** The server may have it, so its content and its time are fixed. */
   readonly sent: boolean;
-  /** Every answer so far said that the person has to sign in again. */
+  /** So far no attempt got as far as logging it. */
   readonly turnedAway?: boolean;
 }
 
@@ -94,6 +94,13 @@ const WAITS: ReadonlySet<HabitEntryOutcome> = new Set([
 const UNDECIDED: ReadonlySet<HabitEntryOutcome> = new Set([
   'stopped',
   'signInAgain',
+]);
+
+/** Nothing was logged, and the same entry can still get through. */
+const TURNED_AWAY: ReadonlySet<HabitEntryOutcome> = new Set([
+  'signInAgain',
+  'rateLimited',
+  'offline',
 ]);
 
 /** The server lists this many entries of a habit at most. */
@@ -407,10 +414,15 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
       // Without a lost answer there is nothing to repeat.
       if (!repeated || pending.turnedAway) {
         // While the phone keeps the entry, a later save must use its key again.
-        const stays = this.keptEntry?.key === key && UNDECIDED.has(failure);
-        if (stays && failure === 'signInAgain') {
+        const kept = this.keptEntry?.key === key;
+        if (kept && TURNED_AWAY.has(failure)) {
           this.pending = { ...pending, sent: true, turnedAway: true };
-        } else if (!stays && failure !== 'unconfirmed') this.pending = null;
+        } else if (
+          failure !== 'unconfirmed' &&
+          !(kept && (WAITS.has(failure) || UNDECIDED.has(failure)))
+        ) {
+          this.pending = null;
+        }
       }
       throw error;
     }
