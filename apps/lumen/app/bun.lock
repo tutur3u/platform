@@ -74,6 +74,9 @@
     "@swc/core",
     "protobufjs",
   ],
+  "patchedDependencies": {
+    "mermaid@11.17.2": "patches/mermaid@11.17.2.patch",
+  },
   "overrides": {
     "@tuturuuu/ai": "file:./vendor/no-ai",
     "buffers": "file:./vendor/no-buffers",

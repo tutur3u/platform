@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { createRequire } = require('node:module');
-const { resolve } = require('node:path');
+const { dirname, resolve } = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { test } = require('node:test');
 const { existsSync, readFileSync, realpathSync } = require('node:fs');
@@ -364,4 +364,88 @@ test('selector patches stay bound to the locked versions', () => {
     const [major, minor] = version.split('.').map(Number);
     assert.ok(major > 4 || (major === 4 && minor >= 1), version);
   }
+});
+
+test('Mermaid patches cover every locked version', () => {
+  const patches = new Set();
+  for (const directory of ['.', 'apps/desktop/app/pages', 'apps/lumen/app']) {
+    const from = (file) => resolve(root, directory, file);
+    const manifest = JSON.parse(readFileSync(from('package.json'), 'utf8'));
+    const lock = readFileSync(from('bun.lock'), 'utf8');
+    const versions = new Set(
+      [...lock.matchAll(/\["mermaid@([^"]+)"/gu)].map((match) => match[1])
+    );
+    assert.ok(versions.size > 0, directory);
+    for (const version of versions) {
+      const key = `mermaid@${version}`;
+      const file = `patches/${key}.patch`;
+      assert.equal(manifest.patchedDependencies[key], file, directory);
+      assert.ok(lock.includes(`    "${key}": "${file}",`), directory);
+      patches.add(readFileSync(from(file), 'utf8'));
+    }
+  }
+  // Both versions carry the same file, so they share one patch.
+  assert.equal(patches.size, 1);
+});
+
+/** The files that hold a YAML reader, from all that `entry` can import. */
+function yamlReaders(entry) {
+  const files = new Set([entry]);
+  for (const file of files) {
+    const source = readFileSync(file, 'utf8');
+    for (const match of source.matchAll(
+      /(?:from|import)\s*\(?\s*"(\.[^"]+)"/gu
+    )) {
+      files.add(resolve(dirname(file), match[1]));
+    }
+  }
+  return [...files].filter((file) =>
+    readFileSync(file, 'utf8').includes('duplicated mapping key')
+  );
+}
+
+test('Mermaid reads YAML with its patched js-yaml', async () => {
+  // Bun links packages, so continue from where a manifest really is.
+  const follow = (from, name) =>
+    createRequire(dependencyRequire(from, name).resolve('./package.json'));
+  const workspace = (path) =>
+    createRequire(resolve(root, path, 'package.json'));
+  const excalidraw = workspace('packages/whiteboard').resolve(
+    '@excalidraw/excalidraw'
+  );
+  const consumers = {
+    web: workspace('apps/web'),
+    workspace: workspace('apps/workspace'),
+    rewise: workspace('apps/rewise'),
+    streamdown: follow(workspace('packages/ui'), '@streamdown/mermaid'),
+    whiteboard: follow(
+      createRequire(excalidraw),
+      '@excalidraw/mermaid-to-excalidraw'
+    ),
+  };
+  const count = (length) => Array.from({ length }, (_, index) => index + 1);
+  const versions = new Set();
+  for (const [name, from] of Object.entries(consumers)) {
+    versions.add(follow(from, 'mermaid')('./package.json').version);
+    const readers = yamlReaders(realpathSync(from.resolve('mermaid')));
+    assert.equal(readers.length, 1, name);
+    const reader = await import(pathToFileURL(readers[0]).href);
+    const read = (source) =>
+      reader.load(source, { schema: reader.JSON_SCHEMA });
+    assert.deepEqual(read('title: Plan\nconfig:\n  theme: dark'), {
+      title: 'Plan',
+      config: { theme: 'dark' },
+    });
+    assert.deepEqual(read('{ shape: rect, label: "First step", w: 120 }'), {
+      shape: 'rect',
+      label: 'First step',
+      w: 120,
+    });
+    assert.deepEqual(read(`? [${count(3)}]\n: short`), { '1,2,3': 'short' });
+    // js-yaml shortens a list with more than 20 items when it is a key.
+    assert.deepEqual(read(`? [${count(21)}]\n: long`), {
+      [`${count(20)}...`]: 'long',
+    });
+  }
+  assert.deepEqual([...versions].sort(), ['11.17.2', '12.2.0']);
 });

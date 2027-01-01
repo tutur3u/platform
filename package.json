@@ -390,6 +390,8 @@
     "@excalidraw/excalidraw@0.18.1": "patches/@excalidraw%2Fexcalidraw@0.18.1.patch",
     "@cloudflare/config@1.0.0": "patches/@cloudflare%2Fconfig@1.0.0.patch",
     "cheerio-select@2.1.0": "patches/cheerio-select@2.1.0.patch",
-    "css-select@5.2.2": "patches/css-select@5.2.2.patch"
+    "css-select@5.2.2": "patches/css-select@5.2.2.patch",
+    "mermaid@11.17.2": "patches/mermaid@11.17.2.patch",
+    "mermaid@12.2.0": "patches/mermaid@12.2.0.patch"
   }
 }
