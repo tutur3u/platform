@@ -219,7 +219,7 @@ describe('Google Calendar OAuth callback route', () => {
 
   it.each(tokenExchangeFailures)(
     'stops before writes or sync on $reason',
-    async ({ reason, status, providerResponse, message }) => {
+    async ({ reason, providerResponse, message }) => {
       tokenFetchMock.mockResolvedValueOnce(providerResponse());
       const { client } = createSupabaseClient();
       mockResolvedAuthContext(client);
@@ -233,8 +233,8 @@ describe('Google Calendar OAuth callback route', () => {
       expect(response.headers.get('cache-control')).toBe('no-store');
       expect(await response.text()).toMatch(message);
       expect(console.error).toHaveBeenCalledExactlyOnceWith(
-        'calendar.oauth.google_code_exchange_failed',
-        { providerCode: reason, status }
+        'calendar.oauth.failure',
+        { provider: 'google', stage: 'exchange', code: reason }
       );
       expect(tokenFetchMock).toHaveBeenCalledTimes(1);
       expect(client.from).not.toHaveBeenCalled();

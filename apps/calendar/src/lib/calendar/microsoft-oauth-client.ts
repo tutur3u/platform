@@ -4,16 +4,12 @@ import {
   type MicrosoftOAuthConfig,
 } from '@tuturuuu/microsoft';
 
-export function microsoftOAuthClient(
-  config: MicrosoftOAuthConfig,
-  native: boolean
-) {
+export function microsoftOAuthClient(config: MicrosoftOAuthConfig) {
   const options = createMsalConfig(config);
-  if (native) {
-    options.system = {
-      ...options.system,
-      loggerOptions: { loggerCallback: () => {}, piiLoggingEnabled: false },
-    };
-  }
+
+  options.system = {
+    ...options.system,
+    loggerOptions: { loggerCallback: () => {}, piiLoggingEnabled: false },
+  };
   return new ConfidentialClientApplication(options);
 }

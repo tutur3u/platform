@@ -1,5 +1,6 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
-import { calendarOAuthError } from './oauth-callback-logger';
+import type { CalendarOAuthProvider } from './calendar-oauth-state';
+import { logOAuthFailure } from './oauth-callback-logger';
 
 /**
  * Whether the workspace is known to be personal. A team says no, and so does a
@@ -8,7 +9,8 @@ import { calendarOAuthError } from './oauth-callback-logger';
  */
 export async function isKnownPersonalWorkspace(
   supabase: Pick<TypedSupabaseClient, 'from'>,
-  wsId: string
+  wsId: string,
+  provider: CalendarOAuthProvider | 'unknown' = 'unknown'
 ): Promise<boolean> {
   try {
     const { data, error } = await supabase
@@ -19,11 +21,8 @@ export async function isKnownPersonalWorkspace(
 
     if (error) throw error;
     return data?.personal === true;
-  } catch (error) {
-    calendarOAuthError('Could not read the kind of the workspace', {
-      wsId,
-      error: error instanceof Error ? error.message : 'Unknown error',
-    });
+  } catch {
+    logOAuthFailure(provider, 'workspace', 'database_error');
     return false;
   }
 }

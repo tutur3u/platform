@@ -12,6 +12,7 @@ import { z } from 'zod';
 import type { CalendarOAuthProvider } from './calendar-oauth-state';
 import { getGoogleCalendarOAuthConfig } from './google-oauth-config';
 import { getMicrosoftOAuthConfig } from './microsoft-config';
+import { packTicket, unpackTicket } from './native-ticket-bytes';
 
 export const nativeClients = {
   stable: 'com.tuturuuu.desktop',
@@ -148,7 +149,7 @@ export function readNativeFlow(
 }
 
 export function sealTicket(flow: Flow, code: string) {
-  if (!code || code.length > MAX_TICKET) return null;
+  if (!code || Buffer.byteLength(code) > MAX_TICKET) return null;
   const secret = secretFor(flow.provider);
   if (!secret) return null;
   const iv = randomBytes(12);
@@ -157,9 +158,10 @@ export function sealTicket(flow: Flow, code: string) {
     key(flow.provider, 'ticket', secret),
     iv
   );
+  cipher.setAAD(Buffer.from(flow.flowId));
   const encoded = Buffer.concat([
     iv,
-    cipher.update(JSON.stringify({ ...flow, code }), 'utf8'),
+    cipher.update(packTicket(flow, code)),
     cipher.final(),
     cipher.getAuthTag(),
   ]).toString('base64url');
@@ -180,13 +182,13 @@ export function openTicket({ ticket, flowId }: z.infer<typeof nativeFinish>) {
       key(provider, 'ticket', secret),
       bytes.subarray(0, 12)
     );
+    cipher.setAAD(Buffer.from(flowId));
     cipher.setAuthTag(bytes.subarray(-16));
     const plaintext = Buffer.concat([
       cipher.update(bytes.subarray(12, -16)),
       cipher.final(),
     ]);
-    const flow = ticketSchema.parse(JSON.parse(plaintext.toString()));
-    return flow.flowId === flowId && flow.provider === provider ? flow : null;
+    return ticketSchema.parse({ ...unpackTicket(plaintext), flowId, provider });
   } catch {
     return null;
   }

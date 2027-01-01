@@ -508,11 +508,17 @@ external browser never needs to sign in to Tuturuuu for this flow.
    verifier encoded as unpadded base64url). Open the returned `authUrl` and
    keep `flowId` and the ISO timestamp `expiresAt`. Google always asks for
    consent. Both providers use a separate server-derived PKCE verifier.
-2. The registered callback checks the signed state and opens only the
-   initiating app channel. Its `calendar-connected` link carries the flow
-   id and an encrypted ticket of at most 8 KiB, or a cancelled or failed
-   result. Invalid or expired state opens no app. The browser neither parks
-   the code in a cookie nor exchanges it.
+   A reconnect requires a stored provider email. An account without one
+   returns `other_account` before consent.
+2. After checking the signed state, the callback shows the calendar provider
+   and the initiating Tuturuuu account’s public display name. Check the name
+   before selecting **Open Tuturuuu**. This applies to every channel, including
+   development builds. The app opens only after a click. **Cancel** returns
+   `result=cancelled` without a ticket. An unreadable or empty name, invalid
+   state or expired flow prevents handoff.
+   The `calendar-connected` link carries the flow ID and an encrypted ticket
+   of at most 8 KiB, or a cancelled or failed result. The browser neither
+   parks the code in a cookie nor exchanges it.
 3. Match the pending flow and POST `flowId`, `ticket` and `verifier` to
    `/api/v1/calendar/auth/native/finish` within ten minutes of start.
    A 401 allows the same person to sign back in and retry. The server checks
@@ -525,8 +531,9 @@ external browser never needs to sign in to Tuturuuu for this flow.
    lost, refresh the account list before starting another connection.
 
 Keep codes, state, tickets and verifiers out of logs. The mock-provider
-journeys in `apps/calendar/src/runtime/native-calendar.test.ts` cover both
-session types, app channels, account matching and replay.
+journeys in `apps/calendar/src/runtime/native-calendar.test.ts` and
+`native-calendar-return.test.ts` cover both session types, app channels,
+account matching, confirmation, link length and replay.
 
 ## CI And Deployment
 

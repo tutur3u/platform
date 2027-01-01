@@ -19,6 +19,11 @@ const fake = vi.hoisted(() => ({
   account: vi.fn(),
   providerEmail: vi.fn(),
   lookup: vi.fn(),
+  limit: vi.fn(),
+  profile: vi.fn(),
+  row: {} as Record<string, string>,
+  written: vi.fn(),
+  updateError: vi.fn(),
 }));
 vi.mock('@tuturuuu/start-bridge/start/server-entry', () => ({
   createBridgeStartHandler: () => ({ fetch: vi.fn() }),
@@ -56,9 +61,7 @@ vi.mock('@/lib/abuse-risk', () => ({
   getAdaptiveRateLimitConfig: (config: unknown) => ({ config }),
   recordResponseAbuseSignal: () => {},
 }));
-vi.mock('@/lib/rate-limit', () => ({
-  checkRateLimit: async () => ({ allowed: true, headers: {} }),
-}));
+vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: fake.limit }));
 vi.mock('@tuturuuu/utils/abuse-protection', async (original) => ({
   ...(await original<object>()),
   isIPBlocked: async () => null,
@@ -97,6 +100,14 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
     schema: sharedFakeCalendarOAuthNonceLedger().client.schema,
     auth: { getUser: fake.getUser, getClaims: fake.getClaims },
     from: (table: string) => {
+      if (table === 'users')
+        return {
+          select: (fields: string) => ({
+            eq: (key: string, value: string) => ({
+              maybeSingle: () => fake.profile(fields, key, value),
+            }),
+          }),
+        };
       if (table !== 'calendar_connections')
         throw new Error('unexpected admin table');
       return {
@@ -228,18 +239,37 @@ export function setup() {
   vi.stubEnv('MICROSOFT_CLIENT_SECRET', 'mock-microsoft-secret');
   vi.stubEnv('MICROSOFT_REDIRECT_URI', root + auth + '/microsoft/callback');
   fake.member.mockResolvedValue({ ok: true });
-  fake.providerEmail.mockReturnValue('owner@example.com');
-  fake.account.mockResolvedValue({
-    data: { account_email: 'owner@example.com' },
-  });
+  const account_email = 'owner@example.com';
+  fake.providerEmail.mockReturnValue(account_email);
+  fake.account.mockResolvedValue({ data: { account_email } });
   fake.lookup.mockResolvedValue({ data: null, error: { code: 'PGRST116' } });
   fake.insert.mockResolvedValue({ error: null });
   fake.connections.mockResolvedValue({ error: null });
-  const update = {
-    eq: () => update,
-    select: async () => ({ data: [{ id: accountId }], error: null }),
+  fake.limit.mockResolvedValue({ allowed: true, headers: {} });
+  fake.profile.mockResolvedValue({ data: { display_name: 'Mai Nguyen' } });
+  fake.row = {
+    id: accountId,
+    user_id: 'person',
+    ws_id: wsId,
+    provider: 'google',
+    account_email,
   };
-  fake.update.mockReturnValue(update);
+  fake.update.mockImplementation((fields) => {
+    let matches = true;
+    const update = {
+      eq: (key: string, value: string) => {
+        matches &&= fake.row[key] === value;
+        return update;
+      },
+      select: async () => {
+        const error = fake.updateError();
+        if (error) return { data: null, error };
+        if (matches) fake.written(fields);
+        return { data: matches ? [{ id: fake.row.id }] : [], error: null };
+      },
+    };
+    return update;
+  });
   fake.microsoft.mockResolvedValue({
     scopes: ['Calendars.ReadWrite'],
     accessToken: 'ms-access',
@@ -257,7 +287,7 @@ export function setup() {
   vi.stubGlobal('fetch', fake.google);
 }
 
-const verifier = 'v'.repeat(43);
+export const verifier = 'v'.repeat(43);
 export const hash = (value: string) =>
   createHash('sha256').update(value).digest('base64url');
 export const input = {
@@ -287,6 +317,7 @@ export function post(
     body: JSON.stringify(body),
     headers: {
       'content-type': 'application/json',
+      'content-length': String(Buffer.byteLength(JSON.stringify(body))),
       ...(base === mount
         ? {
             cookie,
@@ -346,12 +377,7 @@ export async function returned(callback: URL, extra?: string) {
   const { res, html } = await visit(callback, extra);
   expect(res.status).toBe(200);
   expect(html).toContain('Mở Tuturuuu');
-  const nonce = html.match(/<script nonce="([^"]+)"/u)?.[1];
-  expect(nonce).toBeTruthy();
-  expect(res.headers.get('content-security-policy')).toContain(
-    "script-src 'nonce-" + nonce + "'"
-  );
-  expect(html).toContain('location.replace');
+  expect(html).not.toMatch(/<script|http-equiv|location\.|onload=/iu);
   return new URL(html.match(/href="([^"]+)"/u)![1]!.replaceAll('&amp;', '&'));
 }
 export async function journey(

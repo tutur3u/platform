@@ -4,6 +4,7 @@ import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { CalendarOAuthProvider } from './calendar-oauth-state';
 import { reactivateCalendarAuthToken } from './calendar-token-reconnect';
 import { isKnownPersonalWorkspace } from './known-personal-workspace';
+import { logOAuthFailure } from './oauth-callback-logger';
 import { saveNewCalendars } from './save-new-calendars';
 
 export interface ConnectionTarget {
@@ -44,10 +45,14 @@ export async function saveConnectedAccount(
     calendars,
   }: Credential
 ): Promise<SaveResult> {
-  if (native && !email)
-    return accountId
-      ? { kind: 'other_account' }
-      : { kind: 'failure', message: 'Missing provider identity', status: 502 };
+  if (native && !email) {
+    logOAuthFailure(provider, 'profile', 'missing_identity');
+    return {
+      kind: 'failure',
+      message: 'Missing provider identity',
+      status: 502,
+    };
+  }
   const query = supabase
     .from('calendar_auth_tokens')
     .select('*')
@@ -57,25 +62,30 @@ export async function saveConnectedAccount(
   const { data: existing, error } = await (
     email ? query.eq('account_email', email) : query.is('account_email', null)
   ).single();
-  if (error && error.code !== 'PGRST116')
+  if (error && error.code !== 'PGRST116') {
+    logOAuthFailure(provider, 'lookup', 'database_error');
     return {
       kind: 'failure',
       message: 'Failed to fetch existing token',
       status: 500,
     };
+  }
 
   // A reconnect can only reactivate the requested row, even if the newly
   // selected provider account already belongs to this person.
-  if (accountId && (!email || existing?.id !== accountId))
+  if (accountId && (!email || existing?.id !== accountId)) {
+    logOAuthFailure(provider, 'lookup', 'other_account');
     return { kind: 'other_account' };
-  if (native && !refreshToken) return { kind: 'scope_missing' };
-  if (provider === 'microsoft' && !refreshToken)
+  }
+  if (!refreshToken && (native || provider === 'microsoft')) {
+    logOAuthFailure(provider, 'exchange', 'scope_missing');
+    if (native) return { kind: 'scope_missing' };
     return {
       kind: 'failure',
       message: 'Microsoft offline access was not granted. Please reconnect.',
       status: 502,
     };
-
+  }
   const consent = {
     kind: 'consent',
     account: existing?.id ?? email ?? userId,
@@ -108,13 +118,18 @@ export async function saveConnectedAccount(
       refreshToken ? undefined : { createdAt: existing.created_at },
       native && email ? { userId, wsId, provider, email } : undefined
     );
-    if (write.error)
+    if (write.error) {
+      logOAuthFailure(provider, 'update', 'database_error');
       return {
         kind: 'failure',
         message: 'Failed to update token',
         status: 500,
       };
-    if (!write.matched && native) return { kind: 'other_account' };
+    }
+    if (!write.matched && native) {
+      logOAuthFailure(provider, 'update', 'other_account');
+      return { kind: 'other_account' };
+    }
     if (!write.matched && !refreshToken) return consent;
   } else {
     const { error: insertError } = await supabase
@@ -129,14 +144,16 @@ export async function saveConnectedAccount(
         is_active: true,
         created_at: new Date().toISOString(),
       });
-    if (insertError)
+    if (insertError) {
+      logOAuthFailure(provider, 'insert', 'database_error');
       return {
         kind: 'failure',
         message: 'Failed to insert token',
         status: 500,
       };
+    }
   }
-  const personal = await isKnownPersonalWorkspace(supabase, wsId);
+  const personal = await isKnownPersonalWorkspace(supabase, wsId, provider);
   try {
     if (!native) {
       const active = supabase
@@ -165,7 +182,7 @@ export async function saveConnectedAccount(
     }
   } catch {
     // Account linking succeeds independently of best-effort calendar discovery.
-    console.warn('calendar.oauth.discovery_failed', { provider });
+    logOAuthFailure(provider, 'discovery', 'unavailable');
   }
   return { kind: 'saved', accountId: savedId };
 }

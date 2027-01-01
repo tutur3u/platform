@@ -2,7 +2,10 @@ import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper'
 import { NextResponse } from 'next/server';
 import { withSessionAuth } from '@/lib/api-auth';
 import { consumeCalendarOAuthNonce } from '@/lib/calendar/calendar-oauth-nonce-store';
-import { deriveCalendarOAuthPkce } from '@/lib/calendar/calendar-oauth-state';
+import {
+  type CalendarOAuthProvider,
+  deriveCalendarOAuthPkce,
+} from '@/lib/calendar/calendar-oauth-state';
 import { exchangeGoogleCalendarCode } from '@/lib/calendar/google-oauth-code-exchange';
 import { getGoogleCalendarOAuthConfig } from '@/lib/calendar/google-oauth-config';
 import { getMicrosoftOAuthConfig } from '@/lib/calendar/microsoft-config';
@@ -12,12 +15,14 @@ import {
   openTicket,
 } from '@/lib/calendar/native-flow';
 import { nativeError } from '@/lib/calendar/native-response';
+import { logOAuthFailure } from '@/lib/calendar/oauth-callback-logger';
 import type { SaveResult } from '@/lib/calendar/save-connected-account';
 import { saveGoogleAccount } from '@/lib/calendar/save-google-account';
 import { saveMicrosoftAccount } from '@/lib/calendar/save-microsoft-account';
 
 export const POST = withSessionAuth(
   async (request, { supabase, user }) => {
+    let selected: CalendarOAuthProvider | 'unknown' = 'unknown';
     try {
       if (
         request.headers
@@ -33,6 +38,7 @@ export const POST = withSessionAuth(
       if (!parsed.success) return nativeError('forbidden', 400);
       const flow = openTicket(parsed.data);
       if (!flow) return nativeError('forbidden', 400);
+      selected = flow.provider;
       if (flow.userId !== user.id) return nativeError('other_account', 409);
       if (!matchesVerifier(flow, parsed.data.verifier))
         return nativeError('forbidden', 403);
@@ -53,8 +59,10 @@ export const POST = withSessionAuth(
         userId,
         supabase,
       });
-      if (membership.error === 'membership_lookup_failed')
+      if (membership.error === 'membership_lookup_failed') {
+        logOAuthFailure(provider, 'membership', 'database_error');
         return nativeError('provider_unavailable', 503);
+      }
       if (!membership.ok) return nativeError('forbidden', 403);
 
       const consumed = await consumeCalendarOAuthNonce({
@@ -84,6 +92,7 @@ export const POST = withSessionAuth(
           codeVerifier,
         });
         if (!exchange.ok) {
+          logOAuthFailure(provider, 'exchange', exchange.providerCode);
           if (exchange.providerCode === 'calendar_scope_missing')
             return nativeError('scope_missing', 422);
           if (exchange.providerCode === 'access_denied')
@@ -110,6 +119,7 @@ export const POST = withSessionAuth(
         return nativeError('provider_unavailable', 502);
       return NextResponse.json({ accountId: saved.accountId, provider, wsId });
     } catch {
+      logOAuthFailure(selected, 'finish', 'provider_unavailable');
       return nativeError('provider_unavailable', 502);
     }
   },

@@ -2,7 +2,10 @@ import { MICROSOFT_CALENDAR_SCOPES } from '@tuturuuu/microsoft';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { withSessionAuth } from '@/lib/api-auth';
-import { deriveCalendarOAuthPkce } from '@/lib/calendar/calendar-oauth-state';
+import {
+  type CalendarOAuthProvider,
+  deriveCalendarOAuthPkce,
+} from '@/lib/calendar/calendar-oauth-state';
 import { buildGoogleCalendarAuthUrl } from '@/lib/calendar/google-calendar-auth-url';
 import { getGoogleCalendarOAuthConfig } from '@/lib/calendar/google-oauth-config';
 import { resolveGoogleCalendarOAuthRedirectUri } from '@/lib/calendar/google-oauth-urls';
@@ -13,10 +16,12 @@ import {
 import { microsoftOAuthClient } from '@/lib/calendar/microsoft-oauth-client';
 import { createNativeFlow, nativeStart } from '@/lib/calendar/native-flow';
 import { nativeError } from '@/lib/calendar/native-response';
+import { logOAuthFailure } from '@/lib/calendar/oauth-callback-logger';
 import { normalizeWorkspaceId } from '@/lib/workspace-helper';
 
 export const POST = withSessionAuth(
   async (request, { supabase, user }) => {
+    let selected: CalendarOAuthProvider | 'unknown' = 'unknown';
     try {
       if (
         request.headers
@@ -31,6 +36,7 @@ export const POST = withSessionAuth(
       );
       if (!parsed.success) return nativeError('forbidden', 400);
       const { provider, accountId } = parsed.data;
+      selected = provider;
       const wsId = await normalizeWorkspaceId(
         parsed.data.wsId,
         supabase,
@@ -41,8 +47,10 @@ export const POST = withSessionAuth(
         userId: user.id,
         supabase,
       });
-      if (membership.error === 'membership_lookup_failed')
+      if (membership.error === 'membership_lookup_failed') {
+        logOAuthFailure(provider, 'membership', 'database_error');
         return nativeError('provider_unavailable', 503);
+      }
       if (!membership.ok) return nativeError('forbidden', 403);
 
       let loginHint: string | null = null;
@@ -55,8 +63,13 @@ export const POST = withSessionAuth(
           .eq('provider', provider)
           .eq('id', accountId)
           .maybeSingle();
-        if (error) return nativeError('provider_unavailable', 503);
+        if (error) {
+          logOAuthFailure(provider, 'lookup', 'database_error');
+          return nativeError('provider_unavailable', 503);
+        }
         if (!data) return nativeError('other_account', 404);
+        if (!data.account_email?.trim())
+          return nativeError('other_account', 409);
         loginHint = data.account_email;
       }
 
@@ -95,7 +108,7 @@ export const POST = withSessionAuth(
         flow.flowId,
         config.clientSecret
       );
-      const msal = microsoftOAuthClient(config, true);
+      const msal = microsoftOAuthClient(config);
       const authUrl = await msal.getAuthCodeUrl({
         scopes: MICROSOFT_CALENDAR_SCOPES,
         redirectUri: flow.redirectUri,
@@ -111,6 +124,7 @@ export const POST = withSessionAuth(
         expiresAt: new Date(flow.expiresAt).toISOString(),
       });
     } catch {
+      logOAuthFailure(selected, 'start', 'provider_unavailable');
       return nativeError('provider_unavailable', 503);
     }
   },

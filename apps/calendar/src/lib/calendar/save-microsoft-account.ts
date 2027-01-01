@@ -6,6 +6,7 @@ import {
 import { fetchMicrosoftCalendars } from '@tuturuuu/microsoft/calendar';
 import { microsoftOAuthClient } from './microsoft-oauth-client';
 import { microsoftRefreshCredential } from './microsoft-refresh-credential';
+import { logOAuthFailure } from './oauth-callback-logger';
 import {
   type ConnectionTarget,
   saveConnectedAccount,
@@ -18,19 +19,26 @@ export async function saveMicrosoftAccount(
   code: string,
   codeVerifier: string
 ): Promise<SaveResult> {
-  const cca = microsoftOAuthClient(config, target.native);
-  const token = await cca.acquireTokenByCode({
-    code,
-    scopes: MICROSOFT_CALENDAR_SCOPES,
-    redirectUri: config.redirectUri,
-    codeVerifier,
-  });
-  if (!token)
+  const cca = microsoftOAuthClient(config);
+  const token = await cca
+    .acquireTokenByCode({
+      code,
+      scopes: MICROSOFT_CALENDAR_SCOPES,
+      redirectUri: config.redirectUri,
+      codeVerifier,
+    })
+    .catch(() => undefined);
+  if (!token) {
+    logOAuthFailure('microsoft', 'exchange', 'provider_unavailable');
     return {
       kind: 'failure',
-      message: 'No token received from Microsoft',
+      message:
+        token === null
+          ? 'No token received from Microsoft'
+          : 'Authentication failed',
       status: 500,
     };
+  }
   if (
     target.native &&
     !token.scopes?.some((scope) =>
@@ -38,10 +46,19 @@ export async function saveMicrosoftAccount(
         scope
       )
     )
-  )
+  ) {
+    logOAuthFailure('microsoft', 'exchange', 'scope_missing');
     return { kind: 'scope_missing' };
+  }
   const graph = createGraphClient(token.accessToken);
-  const profile = await graph.api('/me').get();
+  const profile = await graph
+    .api('/me')
+    .get()
+    .catch(() => null);
+  if (!profile) {
+    logOAuthFailure('microsoft', 'profile', 'provider_unavailable');
+    return { kind: 'failure', message: 'Authentication failed', status: 500 };
+  }
   const email =
     profile.mail || profile.userPrincipalName || token.account?.username;
   const name = profile.displayName || token.account?.name;

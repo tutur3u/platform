@@ -67,7 +67,7 @@ export async function consumeCalendarOAuthNonce({
 
     if (error) {
       console.error(`Failed to record calendar OAuth ${operation}`, {
-        code: error.code ?? null,
+        code: 'database_error',
         provider,
       });
       return 'unavailable';
@@ -83,9 +83,9 @@ export async function consumeCalendarOAuthNonce({
       }
     );
     return 'unavailable';
-  } catch (error) {
+  } catch {
     console.error(`Failed to record calendar OAuth ${operation}`, {
-      error: error instanceof Error ? error.message : 'Unknown error',
+      code: 'unavailable',
       provider,
     });
     return 'unavailable';

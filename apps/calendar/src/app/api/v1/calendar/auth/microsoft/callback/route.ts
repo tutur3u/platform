@@ -18,7 +18,7 @@ import { nativeReturnPage } from '@/lib/calendar/native-return';
 import { saveMicrosoftAccount } from '@/lib/calendar/save-microsoft-account';
 import {
   calendarOAuthDebug,
-  calendarOAuthError,
+  logOAuthFailure,
 } from '@/lib/calendar/oauth-callback-logger';
 
 const microsoftCallbackQuerySchema = z.object({
@@ -62,9 +62,11 @@ export async function GET(request: Request): Promise<NextResponse> {
   const cancelled = error === 'access_denied' || error === 'consent_declined';
   if (error) {
     // The provider's own text can name the account, so it stays out of logs.
-    calendarOAuthError('Microsoft OAuth error', {
-      reason: cancelled ? 'cancelled' : 'provider_error',
-    });
+    logOAuthFailure(
+      'microsoft',
+      'callback',
+      cancelled ? 'cancelled' : 'provider_unavailable'
+    );
     const redirectUrl = buildCalendarPostAuthRedirectUrl(
       runtime.publicOrigin,
       redirectWsId,
@@ -107,7 +109,7 @@ export async function GET(request: Request): Promise<NextResponse> {
   const codeVerifier = cookieStore.get('ms_pkce_verifier')?.value;
 
   if (!codeVerifier) {
-    calendarOAuthError('❌ [DEBUG] Missing PKCE code verifier');
+    logOAuthFailure('microsoft', 'callback', 'missing_verifier');
     const redirectUrl = buildCalendarPostAuthRedirectUrl(
       runtime.publicOrigin,
       redirectWsId,
@@ -161,11 +163,8 @@ export async function GET(request: Request): Promise<NextResponse> {
     redirectResponse.cookies.delete('ms_pkce_verifier');
 
     return redirectResponse;
-  } catch (error) {
-    calendarOAuthError('❌ [DEBUG] Error during Microsoft OAuth callback:', {
-      error: error instanceof Error ? error.message : 'Unknown error',
-      stack: error instanceof Error ? error.stack : undefined,
-    });
+  } catch {
+    logOAuthFailure('microsoft', 'callback', 'provider_unavailable');
     return NextResponse.json(
       { error: 'Authentication failed' },
       { status: 500 }

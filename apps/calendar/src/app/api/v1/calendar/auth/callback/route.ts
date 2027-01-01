@@ -23,7 +23,7 @@ import { nativeReturnPage } from '@/lib/calendar/native-return';
 import { saveGoogleAccount } from '@/lib/calendar/save-google-account';
 import {
   calendarOAuthDebug,
-  calendarOAuthError,
+  logOAuthFailure,
 } from '@/lib/calendar/oauth-callback-logger';
 import { resolveCalendarLocale } from '@/runtime/request-locale';
 
@@ -53,7 +53,7 @@ export async function GET(request: Request) {
 
   const oauthConfig = getGoogleCalendarOAuthConfig();
   if (!oauthConfig.ok) {
-    calendarOAuthError('Google Calendar OAuth is not configured');
+    logOAuthFailure('google', 'callback', 'unavailable');
     return NextResponse.json(
       {
         code: 'google_calendar_not_configured',
@@ -106,10 +106,7 @@ export async function GET(request: Request) {
   });
 
   if (!exchange.ok) {
-    console.error('calendar.oauth.google_code_exchange_failed', {
-      providerCode: exchange.providerCode,
-      status: exchange.status,
-    });
+    logOAuthFailure('google', 'exchange', exchange.providerCode);
     const locale = resolveCalendarLocale(request);
     const t = await getTranslations({ locale, namespace: 'calendar' });
     let message = t('oauth_google_unavailable');
@@ -227,11 +224,8 @@ export async function GET(request: Request) {
       }),
       302
     );
-  } catch (error) {
-    calendarOAuthError('❌ [DEBUG] Error during OAuth callback:', {
-      error: error instanceof Error ? error.message : 'Unknown error',
-      stack: error instanceof Error ? error.stack : undefined,
-    });
+  } catch {
+    logOAuthFailure('google', 'callback', 'provider_unavailable');
     return NextResponse.json(
       { error: 'authentication failed' },
       { status: 500 }

@@ -141,6 +141,9 @@ it('checks membership at start and again before consuming', async () => {
   const { body } = await journey(root);
   fake.member.mockResolvedValueOnce({ ok: false });
   expect((await post(root, 'finish', body)).status).toBe(403);
+  expect(fake.member).toHaveBeenCalledTimes(3);
+  for (const [args] of fake.member.mock.calls)
+    expect(args).toMatchObject({ userId: 'person', wsId });
   expect(ledger.calls).toHaveLength(0);
 });
 
@@ -194,6 +197,7 @@ it('refuses forged and ambiguous state without parking or opening an app', async
     expect(html).not.toContain(state);
     expect(html).not.toMatch(/calendar-connected|<script|href=/u);
   }
+  expect(fake.profile).not.toHaveBeenCalled();
   expect(fake.updateSession).toHaveBeenCalledOnce();
 });
 
@@ -237,9 +241,7 @@ it('bounds the ticket and refuses unsupported clients or challenges', async () =
       400
     );
   const { callback } = await start(root, { provider: 'microsoft' });
-  const long = await returned(callback, 'code=' + 'c'.repeat(1500));
-  expect(long.searchParams.get('ticket')).toMatch(/^[A-Za-z0-9._-]{1,8192}$/u);
-  const link = await returned(callback, 'code=' + 'c'.repeat(7000));
+  const link = await returned(callback, 'code=' + '.'.repeat(7000));
   expect(link.searchParams.get('result')).toBe('failed');
   expect(link.searchParams.has('ticket')).toBe(false);
 });
@@ -272,11 +274,13 @@ it.each(['google', 'microsoft'])(
   'returns the requested %s reconnect id',
   async (provider) => {
     const { body } = await journey(root, { provider, accountId });
+    fake.row.provider = provider;
     fake.lookup.mockResolvedValue({ data: { id: accountId }, error: null });
     const res = await post(root, 'finish', body);
     expect(await res.json()).toEqual({ accountId, provider, wsId });
     expect(fake.insert).not.toHaveBeenCalled();
     expect(fake.update).toHaveBeenCalledOnce();
+    expect(fake.written).toHaveBeenCalledOnce();
   }
 );
 it.each(['google', 'microsoft'])(
@@ -347,6 +351,10 @@ it('never returns or logs the provider failure, state, code or ticket', async ()
   );
   const response = await post(root, 'finish', body);
   expect(await response.json()).toEqual({ code: 'provider_unavailable' });
+  expect(console.error).toHaveBeenCalledExactlyOnceWith(
+    'calendar.oauth.failure',
+    { provider: 'microsoft', stage: 'exchange', code: 'provider_unavailable' }
+  );
   const output = JSON.stringify(captured.map((spy) => spy.mock.calls));
   for (const value of [
     'private-provider-detail',

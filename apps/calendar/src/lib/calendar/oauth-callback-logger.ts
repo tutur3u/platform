@@ -1,4 +1,6 @@
 import { sanitizeLogValue } from '@tuturuuu/utils/log-sanitizer';
+import type { CalendarOAuthProvider } from './calendar-oauth-state';
+import type { exchangeGoogleCalendarCode } from './google-oauth-code-exchange';
 
 const OAUTH_DEBUG_ENV_KEY = 'TUTURUUU_CALENDAR_OAUTH_DEBUG';
 
@@ -10,6 +12,37 @@ export function calendarOAuthDebug(...args: unknown[]) {
   console.debug(...args.map((arg) => sanitizeLogValue(arg)));
 }
 
-export function calendarOAuthError(...args: unknown[]) {
-  console.error(...args.map((arg) => sanitizeLogValue(arg)));
+type ExchangeCode = Extract<
+  Awaited<ReturnType<typeof exchangeGoogleCalendarCode>>,
+  { ok: false }
+>['providerCode'];
+
+// Keep messages, URLs and provider exception objects out of connection logs.
+export function logOAuthFailure(
+  provider: CalendarOAuthProvider | 'unknown',
+  stage:
+    | 'start'
+    | 'account_name'
+    | 'callback'
+    | 'membership'
+    | 'exchange'
+    | 'profile'
+    | 'lookup'
+    | 'insert'
+    | 'update'
+    | 'workspace'
+    | 'discovery'
+    | 'finish',
+  code:
+    | ExchangeCode
+    | 'cancelled'
+    | 'unavailable'
+    | 'provider_unavailable'
+    | 'missing_verifier'
+    | 'missing_identity'
+    | 'scope_missing'
+    | 'database_error'
+    | 'other_account'
+) {
+  console.error('calendar.oauth.failure', { provider, stage, code });
 }

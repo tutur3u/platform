@@ -1796,9 +1796,13 @@
       "title": "Khách mời"
     },
     "native_return": {
+      "cancel": "Hủy",
+      "cancelled": "Đã hủy kết nối lịch",
       "expired": "Lượt kết nối này không hợp lệ hoặc đã hết hạn. Hãy bắt đầu lại trong ứng dụng.",
+      "failed": "Không thể kết nối lịch",
       "open": "Mở Tuturuuu",
-      "title": "Quay lại Tuturuuu để hoàn tất kết nối lịch"
+      "title": "Kết nối lịch {provider} với tài khoản Tuturuuu này?",
+      "unavailable": "Không thể xác minh tài khoản Tuturuuu. Hãy bắt đầu lại trong ứng dụng."
     },
     "new": "Tạo mới",
     "new_menu": {

@@ -1,6 +1,7 @@
 import { google, OAuth2Client } from '@tuturuuu/google';
 import type { exchangeGoogleCalendarCode } from './google-oauth-code-exchange';
 import type { GoogleCalendarOAuthConfig } from './google-oauth-config';
+import { logOAuthFailure } from './oauth-callback-logger';
 import {
   type ConnectionTarget,
   saveConnectedAccount,
@@ -25,6 +26,13 @@ export async function saveGoogleAccount(
     email = data.email || null;
     name = data.name || null;
   } catch {
+    logOAuthFailure('google', 'profile', 'provider_unavailable');
+    if (target.native)
+      return {
+        kind: 'failure',
+        message: 'Google profile unavailable',
+        status: 502,
+      };
     // Web supports legacy Google accounts without a provider email.
   }
   return saveConnectedAccount(target, {
