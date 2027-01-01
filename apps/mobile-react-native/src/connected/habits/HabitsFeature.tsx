@@ -19,7 +19,7 @@ import {
   type OpenHabit,
 } from '../../state/habits-controller';
 import { Banner, EmptyState, Screen } from '../../ui';
-import { readProblem, screenStatus } from '../requestMessages';
+import { screenStatus } from '../requestMessages';
 import type { FeatureProps } from '../shell/features';
 import { useReload } from '../shell/useReload';
 import { ArchivedHabitsPage } from './ArchivedHabitsPage';
@@ -192,10 +192,10 @@ export function HabitsFeature({
         problem
           ? entryChangeProblem(problem, locale)
           : habits && failure && failure !== 'offline'
-            ? readProblem(failure, locale)
+            ? habitReadProblem(failure, locale)
             : null
       }
-      errorDescription={failure ? readProblem(failure, locale) : undefined}
+      errorDescription={failure ? habitReadProblem(failure, locale) : undefined}
       locale={locale}
       tabs={['overview']}
       activeTab="overview"

@@ -212,23 +212,46 @@ test("changes and deletes only the person's own entries", async () => {
   expect(server.entries).toHaveLength(2);
 });
 
-test('an entry just after midnight counts at once, without an old streak', async () => {
+test('an entry just after midnight counts at once, with its streak', async () => {
   const server = twoHabits();
   server.entry('read', '2026-06-10', true);
-  // 00:30 on 11 June for the person, still 10 June for the server.
+  // 00:30 on 11 June for the person, still 10 June by UTC.
   server.now = new Date('2026-06-10T17:30:00Z');
   await render(page(server));
   await fireEvent.press(await screen.findByTestId('habit-check-read'));
   expect(await screen.findByText('Done today')).toBeTruthy();
-  expect(screen.queryByText(/in a row|No streak yet/)).toBeNull();
+  expect(await screen.findByText('2 days in a row')).toBeTruthy();
 
   await fireEvent.press(screen.getByTestId('habit-open-read'));
   await fireEvent.press(
     await screen.findByTestId('habit-detail-tabs-leaderboard')
   );
   expect(screen.getByText('#1 Someone else')).toBeTruthy();
-  expect(screen.queryByText('77')).toBeNull();
-  expect(screen.queryByText('4 days')).toBeNull();
+  expect(screen.getByText('77')).toBeTruthy();
+  expect(screen.getByText('4 days')).toBeTruthy();
+});
+
+test('a phone with a wrong date is told to check it', async () => {
+  const server = twoHabits();
+  const { now } = server;
+  const right = server.access();
+  const wrong = () => ({
+    now: new Date(now.getTime() + 5 * 864e5),
+    timeZone: 'Asia/Ho_Chi_Minh',
+  });
+  await render(
+    <ThemeProvider mode="light" reducedMotion>
+      <HabitsFeature
+        workspace={workspace}
+        api={right}
+        locale="en"
+        clock={wrong}
+      />
+    </ThemeProvider>
+  );
+  expect(
+    await screen.findByText(/Check that the date on this phone is right/)
+  ).toBeTruthy();
 });
 
 test.each(['someone@example.test', 'someone\uFF20example.test'])(

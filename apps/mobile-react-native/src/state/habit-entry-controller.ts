@@ -11,10 +11,10 @@ import {
 } from '../data/workspace-requests';
 import {
   type HabitClock,
-  habitDetailTotal,
   type HabitDetailResponse,
   type HabitEntry,
   habitToday,
+  habitTotal,
   habitTotalWith,
   habitTotalWithout,
 } from '../logic/habits';
@@ -103,6 +103,12 @@ const TURNED_AWAY: ReadonlySet<HabitEntryOutcome> = new Set([
   'offline',
 ]);
 
+/** These say nothing about the entry, which a round may have sent meanwhile. */
+const NOT_REFUSED: ReadonlySet<HabitEntryOutcome> = new Set([
+  'securityCheck',
+  'forbidden',
+]);
+
 /** The server lists this many entries of a habit at most. */
 export const LISTED_ENTRIES = 50;
 
@@ -157,7 +163,7 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   }
 
   readonly load = async (): Promise<void> => {
-    const { entryId, clock, userId, resume } = this.options;
+    const { entryId, clock, resume } = this.options;
     this.patch({ load: 'loading', failure: null });
     try {
       const detail = await this.readOrKnown();
@@ -176,7 +182,7 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
         load: 'ready',
         detail,
         entry: entry ?? null,
-        total: habitDetailTotal(detail, userId, clock()),
+        total: habitTotal(detail),
       });
     } catch (error) {
       this.patch({
@@ -415,7 +421,11 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
       if (!repeated || pending.turnedAway) {
         // While the phone keeps the entry, a later save must use its key again.
         const kept = this.keptEntry?.key === key;
-        if (kept && TURNED_AWAY.has(failure)) {
+        const mayBeSent = kept || pending.turnedAway;
+        if (
+          (mayBeSent && NOT_REFUSED.has(failure)) ||
+          (kept && TURNED_AWAY.has(failure))
+        ) {
           this.pending = { ...pending, sent: true, turnedAway: true };
         } else if (
           failure !== 'unconfirmed' &&
@@ -511,10 +521,22 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     throw new RequestError('conflict');
   }
 
-  private read(): Promise<HabitDetailResponse> {
-    const { api, workspaceId, habitId, clock } = this.options;
+  private async read(): Promise<HabitDetailResponse> {
+    const { api, workspaceId, habitId, clock, resume } = this.options;
+    const { signal } = this.life;
     const today = habitToday(clock());
-    return api.detail(workspaceId, habitId, today, this.life.signal);
+    try {
+      return await api.detail(workspaceId, habitId, today, signal);
+    } catch (error) {
+      // The server refused the phone's date, not the kept entry, which waits.
+      if (
+        (resume || this.keptEntry) &&
+        requestFailureOf(error, signal) === 'refused'
+      ) {
+        throw new RequestError('unavailable');
+      }
+      throw error;
+    }
   }
 
   /** Only to log something new; whoever changes an entry has to see it. */
