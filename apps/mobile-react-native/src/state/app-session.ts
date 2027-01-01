@@ -3,6 +3,7 @@ import type { AccountReads } from '../data/account-api';
 import type { KeptAdds } from '../data/kept-adds';
 import type { TaskService } from '../data/task-api';
 import { hideAmounts } from './amounts-visibility';
+import type { LastWorkspace } from './last-workspace';
 import { Store } from './store';
 import { TasksController } from './tasks-controller';
 import { UnsavedDrafts } from './unsaved-drafts';
@@ -52,7 +53,8 @@ export class AppSession extends Store<AppSessionState> {
     private readonly kept: readonly Pick<
       KeptAdds,
       'forget' | 'keepOnlyFor'
-    >[] = []
+    >[] = [],
+    private readonly lastWorkspace?: LastWorkspace
   ) {
     super({
       ready: false,
@@ -81,6 +83,7 @@ export class AppSession extends Store<AppSessionState> {
     const ended = this.end(null);
     // Nothing can be kept any more, now that the account is closed.
     for (const kept of this.kept) void kept.forget();
+    void this.lastWorkspace?.forget();
     return ended;
   };
 
@@ -168,9 +171,17 @@ export class AppSession extends Store<AppSessionState> {
   private open(user: AccountUser | null) {
     if (!user) return { user: null, controller: null };
     for (const kept of this.kept) void kept.keepOnlyFor(user.id);
+    const last = this.lastWorkspace;
+    void last?.keepOnlyFor(user.id);
     const controller = new TasksController(this.api, this.expire, {
       userId: user.id,
       service: this.tasks,
+      ...(last && {
+        last: {
+          read: () => last.read(user.id),
+          keep: (id: string) => last.keep(user.id, id),
+        },
+      }),
     });
     void controller.refresh();
     return { user, controller, notice: null };
