@@ -17,6 +17,8 @@ export const appApiPatterns = [
   "/api/v1/calendar/auth/list-calendars",
   "/api/v1/calendar/auth/microsoft",
   "/api/v1/calendar/auth/microsoft/callback",
+  "/api/v1/calendar/auth/native/finish",
+  "/api/v1/calendar/auth/native/start",
   "/api/v1/calendar/auth/provider-calendars",
   "/api/v1/calendar/auth/sync",
   "/api/v1/calendar/auth/sync-to-google",

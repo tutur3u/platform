@@ -56,12 +56,18 @@ const noTasks = {
 export interface TaskWriter {
   readonly userId: string;
   readonly service: TaskService;
+  /** The workspace this person chose last on this phone. */
+  readonly last?: {
+    read(): string | null;
+    keep(workspaceId: string): void;
+  };
 }
 
 /**
- * One account's workspaces and the tasks of the selected one. Everything stays
- * in memory. An answer for an earlier selection, account or refresh is dropped,
- * and no change is sent once the workspace or account on screen is another one.
+ * One account's workspaces and the tasks of the selected one. Everything but the
+ * ID of the chosen workspace stays in memory. An answer for an earlier selection,
+ * account or refresh is dropped, and no change is sent once the workspace or
+ * account on screen is another one.
  */
 export class TasksController extends Store<TasksState> {
   private disposed = false;
@@ -157,8 +163,10 @@ export class TasksController extends Store<TasksState> {
       workspacesFailure: null,
     });
     const { selected } = this.getSnapshot();
+    // Only a workspace the server lists is opened, however it was chosen.
+    const wanted = selected ? selected.id : this.writer.last?.read();
     const next =
-      workspaces.find(({ id }) => id === selected?.id) ??
+      workspaces.find(({ id }) => id === wanted) ??
       workspaces.find(({ personal }) => personal) ??
       workspaces[0] ??
       null;
@@ -171,8 +179,10 @@ export class TasksController extends Store<TasksState> {
     return false;
   };
 
-  readonly select = (workspace: Workspace | null): Promise<void> =>
-    this.show(workspace, null);
+  readonly select = (workspace: Workspace | null): Promise<void> => {
+    if (workspace && !this.disposed) this.writer.last?.keep(workspace.id);
+    return this.show(workspace, null);
+  };
 
   /** Shows nothing of the earlier workspace while the new one loads. */
   private async show(workspace: Workspace | null, notice: TaskNotice | null) {

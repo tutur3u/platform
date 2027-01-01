@@ -3,6 +3,7 @@ import { BASE_URL } from '@/constants/common';
 import { CALENDAR_PRODUCTION_MOUNT_HOSTS } from '@/lib/calendar-mount-hosts';
 
 const GOOGLE_CALENDAR_CALLBACK_PATH = '/api/v1/calendar/auth/callback';
+const MOUNT_ORIGIN = `https://${CALENDAR_PRODUCTION_MOUNT_HOSTS[0]}/calendar`;
 const DEFAULT_WEB_ORIGIN = 'https://tuturuuu.com';
 
 type HeaderCarrier = {
@@ -129,7 +130,7 @@ export function resolveMountedGoogleCalendarOrigin() {
     maybeBridgeRequest()?.appBase !== '/calendar'
   )
     return null;
-  return `https://${CALENDAR_PRODUCTION_MOUNT_HOSTS[0]}/calendar`;
+  return MOUNT_ORIGIN;
 }
 
 /** Mounted requests use the registered apex URL; other requests use app configuration. */
@@ -139,6 +140,20 @@ export function resolveGoogleCalendarOAuthRedirectUri(
 ) {
   const mountedOrigin = resolveMountedGoogleCalendarOrigin();
   if (mountedOrigin) return `${mountedOrigin}${GOOGLE_CALENDAR_CALLBACK_PATH}`;
+  return rootRedirectUri(request, baseUrl);
+}
+
+// Native clients can finish on either host. Match the exact configured URLs
+// independent of the finish request and its forwarding headers.
+export function isGoogleCalendarRedirectUri(uri: string) {
+  return (
+    uri === rootRedirectUri() ||
+    (process.env.CALENDAR_DEPLOYMENT_PROFILE === 'production' &&
+      uri === MOUNT_ORIGIN + GOOGLE_CALENDAR_CALLBACK_PATH)
+  );
+}
+
+function rootRedirectUri(request?: HeaderCarrier, baseUrl: string = BASE_URL) {
   const configured = normalizeHttpUrl(process.env.GOOGLE_REDIRECT_URI);
   if (configured) return configured;
 

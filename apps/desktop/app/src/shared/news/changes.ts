@@ -10,6 +10,16 @@ import type { Change } from './entries.ts';
  */
 export const CHANGES: readonly Change[] = [
   {
+    id: 'says-it-was-updated',
+    about: 'tuturuuu',
+    kind: 'better',
+    text: {
+      en: 'After an update, a small notice names the new version and leads to what’s new. What’s new no longer opens over your work.',
+      vi: 'Sau khi cập nhật, một thông báo nhỏ cho biết phiên bản mới và dẫn đến mục Có gì mới. Mục Có gì mới không còn tự mở đè lên việc bạn đang làm.',
+    },
+    open: '/settings/whats-new',
+  },
+  {
     id: 'icons-without-signs',
     about: 'tuturuuu',
     kind: 'better',
@@ -34,15 +44,14 @@ export const CHANGES: readonly Change[] = [
     about: 'tuturuuu',
     kind: 'better',
     text: {
-      en: 'After you open another version of Tuturuuu from Settings, the one you came from quits by itself. It waits until nothing is running or unsaved, and stays if you go back to it.',
-      vi: 'Sau khi bạn mở một phiên bản Tuturuuu khác từ Cài đặt, phiên bản trước đó sẽ tự thoát. Ứng dụng chờ đến khi không còn việc đang chạy hoặc chưa lưu, và vẫn mở nếu bạn quay lại.',
+      en: 'After you open another version of Tuturuuu from Settings, the one you came from quits by itself. It waits until nothing is running or unsaved, and stays if you go back to it. Both versions need this update.',
+      vi: 'Sau khi bạn mở một phiên bản Tuturuuu khác từ Cài đặt, phiên bản trước đó sẽ tự thoát. Ứng dụng chờ đến khi không còn việc đang chạy hoặc chưa lưu, và vẫn mở nếu bạn quay lại. Cả hai phiên bản đều cần có bản cập nhật này.',
     },
   },
   {
     id: 'mira-messages',
     about: 'chat',
     kind: 'better',
-    channels: ['canary', 'dev'],
     open: 'app',
     text: {
       en: 'Mira chats like a messenger now, and answers everyday messages much sooner. Each message says whether it was delivered and read, and your records are searched only when a question needs them.',
@@ -74,7 +83,6 @@ export const CHANGES: readonly Change[] = [
     id: 'mira-message-box',
     about: 'chat',
     kind: 'new',
-    channels: ['canary', 'dev'],
     open: 'app',
     text: {
       en: 'The message box is new. Pick a model from one list you can search, your own on this Mac first. Add up to five files, and see what the model can use and who gets them before you send.',
@@ -85,7 +93,6 @@ export const CHANGES: readonly Change[] = [
     id: 'models-on-this-mac',
     about: 'lumen',
     kind: 'new',
-    channels: ['canary', 'dev'],
     open: '/settings/models',
     text: {
       en: 'Settings, Models shows every model on this Mac with its size and whether it fits. Download, pause, load or delete models there, and choose one for each task.',
@@ -118,7 +125,6 @@ export const CHANGES: readonly Change[] = [
     id: 'folded-sidebar-one-way-to-apps',
     about: 'tuturuuu',
     kind: 'better',
-    channels: ['canary', 'dev'],
     text: {
       en: 'The folded sidebar no longer has an extra Apps button. The back arrow and search still lead to all apps.',
       vi: 'Thanh bên thu gọn không còn nút Ứng dụng thừa. Mũi tên quay lại và tìm kiếm vẫn dẫn đến mọi ứng dụng.',
@@ -128,7 +134,6 @@ export const CHANGES: readonly Change[] = [
     id: 'engine-ready-early',
     about: 'tuturuuu',
     kind: 'better',
-    channels: ['canary', 'dev'],
     text: {
       en: 'The local engine gets ready right after the window opens, so Settings and Chat no longer wait for it.',
       vi: 'Bộ máy xử lý trên máy sẵn sàng ngay sau khi cửa sổ mở, nên Cài đặt và Trò chuyện không còn phải chờ.',
@@ -160,7 +165,6 @@ export const CHANGES: readonly Change[] = [
     id: 'chat-details-stay',
     about: 'lumen',
     kind: 'fixed',
-    channels: ['canary', 'dev'],
     open: '/settings/chat-display',
     text: {
       en: '“Show thinking and tool details” stays as you set it after a restart, an update or a change of account.',
@@ -171,7 +175,6 @@ export const CHANGES: readonly Change[] = [
     id: 'records-edit',
     about: 'chat',
     kind: 'new',
-    channels: ['canary', 'dev'],
     text: {
       en: 'Add, edit and delete records in Lumen. Undo brings a deleted record back.',
       vi: 'Thêm, sửa và xóa bản ghi trong Lumen. Nút Hoàn tác khôi phục bản ghi vừa xóa.',
@@ -181,7 +184,6 @@ export const CHANGES: readonly Change[] = [
     id: 'memories-edit',
     about: 'chat',
     kind: 'new',
-    channels: ['canary', 'dev'],
     text: {
       en: 'Add, edit and delete saved memories in Lumen. You can undo a delete for a short time.',
       vi: 'Thêm, sửa và xóa ghi nhớ trong Lumen. Bạn có thể hoàn tác việc xóa trong thời gian ngắn.',
@@ -191,7 +193,6 @@ export const CHANGES: readonly Change[] = [
     id: 'projects-manage',
     about: 'tuturuuu',
     kind: 'new',
-    channels: ['canary', 'dev'],
     text: {
       en: 'Create, rename, open and delete projects in Settings, and restore deleted ones.',
       vi: 'Tạo, đổi tên, mở và xóa dự án trong Cài đặt, rồi khôi phục khi cần.',
@@ -213,7 +214,7 @@ export const CHANGES: readonly Change[] = [
     about: 'tuturuuu',
     kind: 'fixed',
     channels: ['nightly'],
-    open: '/settings/about',
+    open: '/settings/updates',
     text: {
       en: 'An app that you open by switching between Stable and Nightly can update itself now. If macOS runs it from a temporary copy, it offers to move to Applications.',
       vi: 'Ứng dụng mở ra khi chuyển giữa Stable và Nightly giờ tự cập nhật được. Nếu macOS chạy ứng dụng từ một bản sao tạm, ứng dụng sẽ đề nghị chuyển vào thư mục Ứng dụng.',
@@ -296,7 +297,6 @@ export const CHANGES: readonly Change[] = [
     id: 'mira-lumen-logo',
     about: 'tuturuuu',
     kind: 'better',
-    channels: ['dev'],
     text: {
       en: 'Mira now carries the Lumen logo everywhere in the app.',
       vi: 'Mira giờ dùng logo Lumen ở mọi nơi trong ứng dụng.',
@@ -317,7 +317,6 @@ export const CHANGES: readonly Change[] = [
     id: 'lumen-backup-export',
     about: 'lumen',
     kind: 'new',
-    channels: ['dev'],
     open: '/settings/backups',
     text: {
       en: 'You can back up a Lumen project in Settings, under Backups. Under Data, you can save its records, or its records and original files, as a file.',
@@ -328,7 +327,6 @@ export const CHANGES: readonly Change[] = [
     id: 'updates-own-page',
     about: 'tuturuuu',
     kind: 'new',
-    channels: ['dev'],
     open: '/settings/updates',
     text: {
       en: 'Settings has a page “Updates”: which build you have, when it was made, what is new in it, and how the next one gets here.',
@@ -339,7 +337,6 @@ export const CHANGES: readonly Change[] = [
     id: 'settings-own-tabs',
     about: 'tuturuuu',
     kind: 'better',
-    channels: ['dev'],
     open: '/settings/sync',
     text: {
       en: 'Settings has shorter names, and Sync, Storage, Models, API Keys, Data and Backups each have a page of their own. Search still finds them by their old names.',
@@ -372,7 +369,6 @@ export const CHANGES: readonly Change[] = [
     id: 'open-source-one-page',
     about: 'tuturuuu',
     kind: 'better',
-    channels: ['dev'],
     open: '/settings/open-source',
     text: {
       en: 'The page “Open source” now also names the libraries inside Lumen and their licences, and says what you may change in the app.',
@@ -383,7 +379,6 @@ export const CHANGES: readonly Change[] = [
     id: 'habits-faces-and-completed',
     about: 'habits',
     kind: 'better',
-    channels: ['dev'],
     open: 'app',
     text: {
       en: 'Habits is calmer: your moods are coloured faces that you pick with one press, and what you finished today moves down to “Completed today”.',
@@ -394,7 +389,6 @@ export const CHANGES: readonly Change[] = [
     id: 'one-scroll-area',
     about: 'tuturuuu',
     kind: 'fixed',
-    channels: ['dev'],
     text: {
       en: 'A long page now scrolls in one area. Its title stays at the top, and there is no empty space below the end.',
       vi: 'Trang dài nay chỉ cuộn trong một vùng. Tiêu đề luôn ở trên cùng và không còn khoảng trống bên dưới phần cuối.',
@@ -415,7 +409,6 @@ export const CHANGES: readonly Change[] = [
     id: 'one-mira',
     about: 'lumen',
     kind: 'better',
-    channels: ['canary', 'dev'],
     text: {
       en: 'Your assistant has one name: the app Lumen is now Mira, with the same chats, records and projects as before. A pinned Lumen stays pinned as Mira. Lumen is the engine below it and keeps its name in Settings. Rewise has become a part of Mira, so it has no entry of its own any more.',
       vi: 'Trợ lý của bạn nay chỉ có một tên: ứng dụng Lumen nay là Mira, với các cuộc trò chuyện, bản ghi và dự án như trước. Lumen đã ghim vẫn được ghim với tên Mira. Lumen là phần lõi bên dưới và giữ tên trong Cài đặt. Rewise nay là một phần của Mira nên không còn mục riêng.',
@@ -465,11 +458,10 @@ export const CHANGES: readonly Change[] = [
     id: 'calendar-day',
     about: 'calendar',
     kind: 'new',
-    channels: ['dev'],
     open: 'app',
     text: {
-      en: 'Calendar has a Day view next to Week and Month, on this Mac and in your workspaces. In Settings, under Calendar, you can choose to open with it.',
-      vi: 'Lịch có thêm chế độ xem Ngày bên cạnh Tuần và Tháng, trên máy Mac này và trong không gian làm việc. Trong Cài đặt, mục Lịch, bạn có thể chọn mở Lịch theo ngày.',
+      en: 'Calendar has a Day view next to Week and Month. In Settings, under Calendar, you can choose to open with it.',
+      vi: 'Lịch có thêm chế độ xem Ngày bên cạnh Tuần và Tháng. Trong Cài đặt, mục Lịch, bạn có thể chọn mở Lịch theo ngày.',
     },
   },
   {
@@ -498,7 +490,6 @@ export const CHANGES: readonly Change[] = [
     id: 'settings-groups-fold',
     about: 'tuturuuu',
     kind: 'better',
-    channels: ['dev'],
     open: '/settings/appearance',
     text: {
       en: 'The groups in the Settings sidebar fold open and shut, and stay as you left them. Lumen is now one of the apps there.',
@@ -509,7 +500,6 @@ export const CHANGES: readonly Change[] = [
     id: 'plan-tab',
     about: 'tuturuuu',
     kind: 'new',
-    channels: ['dev'],
     open: '/settings/plan',
     text: {
       en: 'Settings has a page for your plan: what you have, when it renews, how many AI credits are left, and what the other plans cost.',
@@ -520,7 +510,6 @@ export const CHANGES: readonly Change[] = [
     id: 'security-tab',
     about: 'tuturuuu',
     kind: 'new',
-    channels: ['dev'],
     open: '/settings/security',
     text: {
       en: 'Settings has a page for security: whether an authenticator app is on, and every place where you’re signed in.',
@@ -542,7 +531,6 @@ export const CHANGES: readonly Change[] = [
     id: 'sign-in-with-one-click',
     about: 'tuturuuu',
     kind: 'better',
-    channels: ['dev'],
     text: {
       en: '“Sign in” now opens the sign-in page with one click.',
       vi: 'Nay chỉ cần bấm “Đăng nhập” một lần là trang đăng nhập mở ra.',
@@ -613,7 +601,6 @@ export const CHANGES: readonly Change[] = [
     id: 'public-profile-tab',
     about: 'tuturuuu',
     kind: 'new',
-    channels: ['dev'],
     open: '/settings/public-profile',
     text: {
       en: 'Settings has a page for your profile: your picture, name, username and what you wrote about yourself.',
@@ -687,7 +674,6 @@ export const CHANGES: readonly Change[] = [
     id: 'offline-mode',
     about: 'tuturuuu',
     kind: 'new',
-    channels: ['dev'],
     text: {
       en: 'Offline mode, in the menu at your name: you stay signed in, your apps use what is on this Mac, and Tuturuuu connects to nothing until you turn it off. Mira can’t run in it yet.',
       vi: 'Chế độ ngoại tuyến, trong trình đơn ở tên của bạn: bạn vẫn đăng nhập, các ứng dụng dùng những gì có trên máy Mac này, và Tuturuuu không kết nối tới đâu cho đến khi bạn tắt chế độ này. Mira chưa chạy được trong chế độ này.',
@@ -697,7 +683,6 @@ export const CHANGES: readonly Change[] = [
     id: 'workspace-pictures',
     about: 'tuturuuu',
     kind: 'better',
-    channels: ['dev'],
     text: {
       en: 'The sidebar and its list of workspaces show each workspace’s own picture, or the Tuturuuu logo if it has none. The pictures are there offline too.',
       vi: 'Thanh bên và danh sách không gian làm việc hiện ảnh riêng của từng không gian, hoặc logo Tuturuuu nếu chưa có ảnh. Ảnh vẫn hiện khi không có mạng.',

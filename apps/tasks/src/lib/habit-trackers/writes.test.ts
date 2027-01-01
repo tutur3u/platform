@@ -1,5 +1,6 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { describe, expect, it, vi } from 'vitest';
+import { SETTLED_ENTRY_REQUEST_HASH } from './entry-receipts';
 import { mapTrackerRow } from './service';
 import { createHabitTracker, createHabitTrackerEntry } from './writes';
 
@@ -348,24 +349,51 @@ describe('createHabitTrackerEntry', () => {
     expect(mock.insert).not.toHaveBeenCalled();
   });
 
-  it('falls back to an unkeyed write before the migration is deployed', async () => {
+  it.each(['PGRST202', '42883'])(
+    'refuses a keyed write when the receipt RPC is missing (%s)',
+    async (code) => {
+      const mock = supabaseMock({
+        lookups: { workspace_habit_trackers: [tracker] },
+        rpc: { data: null, error: { code } },
+      });
+      await expect(
+        createHabitTrackerEntry(
+          mock.supabase,
+          'ws-1',
+          'tracker-1',
+          'user-1',
+          keyed
+        )
+      ).rejects.toMatchObject({ status: 503 });
+      expect(mock.insert).not.toHaveBeenCalled();
+      expect(mock.update).not.toHaveBeenCalled();
+    }
+  );
+
+  it('never sends a create hash equal to the reserved settlement digest', async () => {
     const mock = supabaseMock({
       lookups: { workspace_habit_trackers: [tracker] },
-      rpc: { data: null, error: { code: 'PGRST202' } },
-      write: { data: entryRow(), error: null },
     });
-    const result = await createHabitTrackerEntry(
-      mock.supabase,
-      'ws-1',
-      'tracker-1',
-      'user-1',
-      keyed
+    const bytes = Uint8Array.from(
+      Buffer.from(SETTLED_ENTRY_REQUEST_HASH, 'hex')
     );
-    expect(result.replayed).toBe(false);
-    expect(mock.insert).toHaveBeenCalledTimes(1);
-    expect(mock.insert.mock.calls[0]?.[1]).not.toHaveProperty(
-      'idempotency_key'
-    );
+    const digest = vi
+      .spyOn(crypto.subtle, 'digest')
+      .mockResolvedValueOnce(bytes.buffer);
+    try {
+      await expect(
+        createHabitTrackerEntry(
+          mock.supabase,
+          'ws-1',
+          'tracker-1',
+          'user-1',
+          keyed
+        )
+      ).rejects.toMatchObject({ status: 409 });
+      expect(mock.rpc).not.toHaveBeenCalled();
+    } finally {
+      digest.mockRestore();
+    }
   });
 
   it('keeps unkeyed entries unchanged', async () => {

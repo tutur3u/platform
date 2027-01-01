@@ -75,7 +75,9 @@ older operation must not undo a newer one. Migrations
   receipt in `workspace_habit_tracker_entry_receipts`, bound to the tracker,
   member, key and a SHA-256 of the request body. The function
   `record_habit_tracker_entry_with_receipt` claims the receipt and writes the
-  entry in one transaction, so a crash leaves neither.
+  entry in one transaction, so a crash leaves neither. A keyed create answers
+  503 if the receipt function is unavailable. Settling an unused key creates
+  a receipt without an entry, which blocks a late create with that key.
   - A repeated key with the same body returns the entry with `replayed: true`
     (HTTP 200) without writing, and Mira reports `alreadyLogged: true`.
   - Daily summaries keep one mutable row per day, but receipts are separate:
@@ -109,9 +111,10 @@ and request hasher from both Mira executors in
 
 The tracker column is new and nullable, so existing rows, including duplicate
 trackers already in the data, keep `NULL` keys and cannot violate the index.
-UI writes send no keys and behave as before. The Tasks API ignores keys while
-the column or function is missing, so app and migration rollout order does not
-matter. The migration sequence keeps existing-table scans outside the short DDL
+UI writes send no keys and behave as before. While the `creation_key` column is
+missing, the Tasks API ignores a tracker's key. An entry with a key needs the
+receipt function: without it the API answers 503 and saves nothing, so apply the
+receipt migration before the app. The migration sequence keeps existing-table scans outside the short DDL
 transaction:
 
 1. `20261025125500` adds the nullable column without a default or table rewrite
@@ -278,7 +281,7 @@ stated in the card instead of showing free time.
   capped habit history reported as incomplete instead of zero.
 - `apps/tasks/src/lib/habit-trackers/writes.test.ts`: keyed tracker replay and
   races, receipt-function calls, request-body binding, key reuse (409), a
-  deleted entry (409) and the pre-migration fallback.
+  deleted entry (409) and the 503 refusal while the receipt function is missing.
 - `apps/database/supabase/tests/habit-tracker-idempotency.sql`: the tracker
   index, key release on archive or deactivation and legacy duplicates; for
   entry receipts, the A/B/A daily retry, different keys on one day, key reuse,

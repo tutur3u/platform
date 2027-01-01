@@ -2,8 +2,8 @@ name: Playground execution production deploy
 
 # Manual deploy of the Playground execution Worker to production on its
 # custom domain, pinned to one registry image digest that staging qualified.
-# The build job holds no credentials. The deploy job runs behind the
-# reviewer-gated `playground-production` environment, whose reviewer confirms
+# The build job holds no credentials. The deploy job runs in the
+# `playground-production` environment. Whoever dispatches it first confirms
 # the digest passed staging qualification. The admission gate is durable: it
 # starts paused, a redeploy pauses it before rolling out, and the smoke pauses
 # it again, so a deploy never leaves Runs admitted. Enabling admission is a

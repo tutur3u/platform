@@ -1,5 +1,6 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { CalendarOAuthProvider } from './calendar-oauth-state';
+import { oauthDatabaseCode } from './oauth-callback-logger';
 
 export type CalendarOAuthNonceConsumption =
   | 'consumed'
@@ -67,7 +68,7 @@ export async function consumeCalendarOAuthNonce({
 
     if (error) {
       console.error(`Failed to record calendar OAuth ${operation}`, {
-        code: error.code ?? null,
+        code: oauthDatabaseCode(error.code),
         provider,
       });
       return 'unavailable';
@@ -83,9 +84,9 @@ export async function consumeCalendarOAuthNonce({
       }
     );
     return 'unavailable';
-  } catch (error) {
+  } catch {
     console.error(`Failed to record calendar OAuth ${operation}`, {
-      error: error instanceof Error ? error.message : 'Unknown error',
+      code: 'unavailable',
       provider,
     });
     return 'unavailable';

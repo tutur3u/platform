@@ -10,6 +10,7 @@ import {
 } from '../app.ts';
 import { TooLarge } from '../../account-web.ts';
 import { NoWord, Said } from '../ask.ts';
+import { fleetActivity } from './fleet-activity.ts';
 import { fleetFields, fleetTask } from './task-fleet.ts';
 
 /**
@@ -183,6 +184,12 @@ function check(fields: Fields, act: 'add' | 'change'): void {
 export const tasks: PlaceApp = {
   app: 'tasks',
   routes: {
+    fleetActivity: {
+      method: 'GET',
+      on: 'web',
+      path: `${BASE}/mastermind/fleet`,
+      isShared: true,
+    },
     boards: {
       ...{ method: 'GET', on: 'tasks', path: `${BASE}/boards-with-lists` },
       isShared: true,
@@ -210,6 +217,7 @@ export const tasks: PlaceApp = {
     },
   },
   lists: {
+    fleetActivity,
     fleetTask,
     boards: {
       given: {},

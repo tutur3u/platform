@@ -1,199 +1,27 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
-import type { HabitTrackerInput } from '@tuturuuu/types/primitives/HabitTracker';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   listOwnHabitTrackerEntries,
+  archiveHabitTracker,
+  deleteHabitTrackerEntry,
   restoreHabitTracker,
   updateHabitTracker,
   updateHabitTrackerEntry,
 } from './edits';
+import {
+  type Row,
+  type SupabaseTables,
+  Query,
+  database,
+  READ,
+  habit,
+  plan,
+  entry,
+  habits,
+  input,
+} from './edits.test-fixture';
 import { getHabitTrackerDetail, listHabitTrackerCards } from './service';
 import { createHabitTracker } from './writes';
-
-type Row = Record<string, unknown>;
-type SupabaseTables = TypedSupabaseClient;
-type Failure = { code: string; message?: string };
-
-/** The tables in memory, with the filters that this code uses. */
-class Query {
-  private tests: ((row: Row) => boolean)[] = [];
-  private keys: { key: string; up: boolean }[] = [];
-  private span: [number, number] = [0, 999];
-  private changes?: Row;
-  private added?: Row;
-  private broken = false;
-
-  constructor(
-    private rows: Row[],
-    private failure?: Failure
-  ) {}
-
-  private where(test: (row: Row) => boolean) {
-    this.tests.push(test);
-    return this;
-  }
-  select(_columns?: string) {
-    return this;
-  }
-  /** Reads fail too, as from a column that is not there. */
-  failing() {
-    this.broken = true;
-    return this;
-  }
-  update(changes: Row) {
-    this.changes = changes;
-    return this;
-  }
-  insert(row: Row) {
-    this.added = row;
-    return this;
-  }
-  eq(key: string, value: unknown) {
-    return this.where((row) => row[key] === value);
-  }
-  is(key: string, value: unknown) {
-    return this.where((row) => (row[key] ?? null) === value);
-  }
-  in(key: string, values: unknown[]) {
-    return this.where((row) => values.includes(row[key]));
-  }
-  gte(key: string, value: string) {
-    return this.where((row) => String(row[key]) >= value);
-  }
-  lte(key: string, value: string) {
-    return this.where((row) => String(row[key]) <= value);
-  }
-  or(text: string) {
-    const [, day = '', same, id = ''] =
-      /^entry_date\.gt\.(.+),and\(entry_date\.eq\.(.+),id\.gt\.(.+)\)$/.exec(
-        text
-      ) ?? [];
-    expect(same).toBe(day);
-    return this.where(
-      (row) =>
-        String(row.entry_date) > day ||
-        (row.entry_date === day && String(row.id) > id)
-    );
-  }
-  order(key: string, { ascending }: { ascending: boolean }) {
-    this.keys.push({ key, up: ascending });
-    return this;
-  }
-  limit(count: number) {
-    this.span = [0, count - 1];
-    return this;
-  }
-  range(from: number, to: number) {
-    this.span = [from, Math.min(to, from + 999)];
-    return this;
-  }
-  private run() {
-    const writes = this.changes ?? this.added;
-    if ((writes || this.broken) && this.failure) {
-      return { data: null, error: this.failure };
-    }
-    if (this.added) {
-      this.rows.push(this.added);
-      return { data: [this.added], error: null };
-    }
-    const found = this.rows.filter((row) =>
-      this.tests.every((test) => test(row))
-    );
-    if (this.changes) {
-      for (const row of found) Object.assign(row, this.changes);
-    }
-    found.sort((left, right) => {
-      for (const { key, up } of this.keys) {
-        const [a, b] = [String(left[key]), String(right[key])];
-        if (a !== b) return a < b === up ? -1 : 1;
-      }
-      return 0;
-    });
-    return {
-      data: found.slice(this.span[0], this.span[1] + 1),
-      error: null,
-    };
-  }
-  async maybeSingle() {
-    const { data, error } = this.run();
-    return { data: data?.[0] ?? null, error };
-  }
-  async single() {
-    const { data, error } = this.run();
-    if (error) return { data: null, error };
-    return data?.length === 1
-      ? { data: data[0], error: null }
-      : { data: null, error: { code: 'PGRST116' } };
-  }
-  // biome-ignore lint/suspicious/noThenProperty: a query can be awaited
-  then<T>(done: (answer: ReturnType<Query['run']>) => T) {
-    return Promise.resolve(this.run()).then(done);
-  }
-}
-
-function database(tables: Record<string, Row[]>, failure?: Failure) {
-  return {
-    from: (table: string) => new Query(tables[table] ?? [], failure),
-    rpc: async () => ({ data: [], error: null }),
-  } as unknown as TypedSupabaseClient;
-}
-
-const READ = '2026-12-30T05:00:00.123456+00:00';
-const habit = {
-  id: 'habit-1',
-  ws_id: 'ws-1',
-  name: 'Water',
-  color: 'BLUE',
-  icon: 'Droplets',
-  tracking_mode: 'event_log',
-  target_period: 'daily',
-  target_operator: 'gte',
-  target_value: 2,
-  primary_metric_key: 'glasses',
-  aggregation_strategy: 'sum',
-  input_schema: [{ key: 'glasses', label: 'Glasses', type: 'number' }],
-  quick_add_values: [1],
-  start_date: '2026-12-01',
-  composer_config: {},
-  is_active: true,
-  archived_at: null,
-  created_at: READ,
-  updated_at: READ,
-};
-const plan = {
-  is_private: false,
-  rest_days: [],
-  weekly_days: null,
-  plan_history: {},
-};
-const entry = (id: string, day: string, amount = 1, user = 'me') => ({
-  id,
-  ws_id: 'ws-1',
-  tracker_id: 'habit-1',
-  user_id: user,
-  entry_kind: 'event_log',
-  entry_date: day,
-  occurred_at: `${day}T05:00:00+00:00`,
-  values: { glasses: amount },
-  primary_value: amount,
-  note: 'after lunch',
-  tags: [],
-  created_at: READ,
-  updated_at: READ,
-});
-const habits = (...rows: Row[]) => ({ workspace_habit_trackers: rows });
-const input: HabitTrackerInput = {
-  name: 'Water',
-  color: 'BLUE',
-  icon: 'Droplets',
-  tracking_mode: 'event_log',
-  target_period: 'daily',
-  target_operator: 'gte',
-  target_value: 2,
-  primary_metric_key: 'glasses',
-  aggregation_strategy: 'sum',
-  input_schema: [{ key: 'glasses', label: 'Glasses', type: 'number' }],
-};
 
 describe('editing a habit', () => {
   it('writes only what the request names', async () => {
@@ -202,7 +30,8 @@ describe('editing a habit', () => {
       database(habits(row)),
       'ws-1',
       'habit-1',
-      { target_value: 3 }
+      { target_value: 3, expected_updated_at: READ },
+      '2026-12-30'
     );
     expect(saved).toMatchObject({ target_value: 3, rest_days: [0] });
     expect(row).toEqual({
@@ -210,6 +39,8 @@ describe('editing a habit', () => {
       ...plan,
       rest_days: [0],
       target_value: 3,
+      // The goal up to 29 December, which is day 2554.
+      plan_history: { v: 1, was: [[2554, 2, 1, 0]], pauses: [] },
     });
   });
 
@@ -258,10 +89,19 @@ describe('editing a habit', () => {
   it('keeps days off beside days in a week', async () => {
     const row: Row = { ...habit, ...plan };
     const db = database(habits(row));
-    await updateHabitTracker(db, 'ws-1', 'habit-1', { weekly_days: 3 });
-    await updateHabitTracker(db, 'ws-1', 'habit-1', { rest_days: [6, 0, 6] });
+    await updateHabitTracker(db, 'ws-1', 'habit-1', {
+      weekly_days: 3,
+      expected_updated_at: READ,
+    });
+    await updateHabitTracker(db, 'ws-1', 'habit-1', {
+      rest_days: [6, 0, 6],
+      expected_updated_at: READ,
+    });
     expect(row).toMatchObject({ rest_days: [0, 6], weekly_days: 3 });
-    await updateHabitTracker(db, 'ws-1', 'habit-1', { weekly_days: null });
+    await updateHabitTracker(db, 'ws-1', 'habit-1', {
+      weekly_days: null,
+      expected_updated_at: READ,
+    });
     expect(row).toMatchObject({ rest_days: [0, 6], weekly_days: null });
   });
 
@@ -275,6 +115,7 @@ describe('editing a habit', () => {
       updateHabitTracker(db, 'ws-1', 'habit-1', {
         target_value: 3,
         plan_history: { v: 1, was: [[2555, 2, 0, 0]], pauses: [] },
+        expected_updated_at: READ,
       })
     ).rejects.toMatchObject({ status: 413 });
     expect(row.target_value).toBe(2);
@@ -354,19 +195,23 @@ describe('an empty list', () => {
       listHabitTrackerCards(tables, 'ws-1', 'me', 'self');
     const ready = database(habits());
     expect((await list(ready)).supports_plan).toBe(true);
-    const old = {
-      ...ready,
-      from: (table: string) => {
-        const query = new Query([]);
-        const { select } = query;
-        query.select = (columns?: string) =>
-          columns === 'weekly_days' && table === 'workspace_habit_trackers'
-            ? new Query([], { code: '42703' }).failing()
-            : select.call(query);
-        return query;
-      },
-    } as unknown as SupabaseTables;
-    expect((await list(old)).supports_plan).toBe(false);
+    const without = (missing: string) =>
+      ({
+        ...ready,
+        from: (table: string) => {
+          const query = new Query([]);
+          const { select } = query;
+          query.select = (columns?: string) =>
+            columns?.split(', ').includes(missing) &&
+            table === 'workspace_habit_trackers'
+              ? new Query([], { code: '42703' }).failing()
+              : select.call(query);
+          return query;
+        },
+      }) as unknown as SupabaseTables;
+    for (const column of Object.keys(plan)) {
+      expect((await list(without(column))).supports_plan).toBe(false);
+    }
   });
 });
 
@@ -406,6 +251,201 @@ describe('archived habits', () => {
     expect(await back([[9, 10]], '2026-12-30')).toEqual([[9, 10]]);
   });
 
+  it('count the days away by the own calendar of the person', async () => {
+    // 00:30 on 2 January in Vietnam. Day 2558 is that day.
+    vi.useFakeTimers({ now: new Date('2027-01-01T17:30:00Z') });
+    try {
+      const away = async (
+        gone: string | undefined,
+        back: string,
+        hours = 0
+      ) => {
+        const row: Row = { ...habit, ...plan };
+        const db = database(habits(row));
+        for (let time = 0; time < 2; time++) {
+          vi.setSystemTime(new Date('2027-01-01T17:30:00Z'));
+          await archiveHabitTracker(db, 'ws-1', 'habit-1', { today: gone });
+          vi.advanceTimersByTime(hours * 36e5);
+          await restoreHabitTracker(db, 'ws-1', 'habit-1', back);
+        }
+        return row.plan_history;
+      };
+      for (const gone of ['2027-01-02', undefined]) {
+        // An empty history stays empty, so an older app can edit the goal.
+        expect(await away(gone, '2027-01-02')).toEqual({});
+        // The second time starts no earlier than the first one ended.
+        expect(await away(gone, '2027-01-04', 40)).toEqual({
+          v: 1,
+          was: [],
+          pauses: [[2558, 2560]],
+        });
+      }
+      // A teammate to the east brings it back after minutes, on a later day.
+      expect(await away('2027-01-01', '2027-01-02')).toEqual({});
+      // 00:30 and 17:00 on 1 January, eight hours behind UTC.
+      const row: Row = { ...habit, ...plan };
+      const db = database(habits(row));
+      vi.setSystemTime(new Date('2027-01-01T08:30:00Z'));
+      await archiveHabitTracker(db, 'ws-1', 'habit-1');
+      vi.setSystemTime(new Date('2027-01-02T01:00:00Z'));
+      await restoreHabitTracker(db, 'ws-1', 'habit-1');
+      expect(row.plan_history).toEqual({});
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('can always be archived, also with a full history', async () => {
+    const pauses = Array.from({ length: 200 }, (_, at) => [at * 2, at * 2 + 1]);
+    const row: Row = {
+      ...habit,
+      ...plan,
+      plan_history: { v: 1, was: [], pauses },
+    };
+    const today = '2026-12-30';
+    await archiveHabitTracker(database(habits(row)), 'ws-1', 'habit-1', {
+      today,
+    });
+    expect(row.archived_at).toBeTruthy();
+    expect(row.plan_history).toEqual({ v: 1, was: [], pauses });
+  });
+
+  it('are not archived or restored from an old copy', async () => {
+    const row: Row = { ...habit };
+    const db = database(habits(row));
+    const old = '2026-12-29T05:00:00+00:00';
+    const archive = (expected: string) =>
+      archiveHabitTracker(db, 'ws-1', 'habit-1', { expected });
+    const restore = (expected: string) =>
+      restoreHabitTracker(db, 'ws-1', 'habit-1', '2026-12-30', expected);
+    await expect(archive(old)).rejects.toMatchObject({ status: 409 });
+    expect(row.archived_at).toBeNull();
+    await archive(READ);
+    // A repeat after a lost answer finds it done.
+    await archive(old);
+    await expect(restore(old)).rejects.toMatchObject({ status: 409 });
+    expect(row.archived_at).toBeTruthy();
+    await restore(READ);
+    expect((await restore(old)).archived_at).toBeNull();
+  });
+
+  it('come back once when two requests ask at the same time', async () => {
+    const row: Row = { ...habit, archived_at: READ, is_active: false };
+    let others = 1;
+    const db = {
+      from: () => {
+        const query = new Query([row]);
+        const { update } = query;
+        query.update = (changes) => {
+          if (others-- > 0) {
+            Object.assign(row, { archived_at: null, updated_at: 'later' });
+          }
+          return update.call(query, changes);
+        };
+        return query;
+      },
+    } as unknown as SupabaseTables;
+    const back = await restoreHabitTracker(db, 'ws-1', 'habit-1');
+    expect(back).toMatchObject({ archived_at: null, updated_at: 'later' });
+  });
+
+  it('are not archived over a change that arrives meanwhile', async () => {
+    const archive = async (meanwhile: Row) => {
+      const row: Row = { ...habit, ...plan };
+      const db = {
+        from: () => {
+          const query = new Query([row]);
+          const { update } = query;
+          query.update = (changes) => {
+            Object.assign(row, { updated_at: 'later' }, meanwhile);
+            return update.call(query, changes);
+          };
+          return query;
+        },
+      } as unknown as SupabaseTables;
+      const answer = await archiveHabitTracker(db, 'ws-1', 'habit-1', {
+        today: '2026-12-30',
+      }).catch((error: unknown) => error);
+      return { answer, row };
+    };
+    const plan_history = { v: 1, was: [[2550, 1, 0, 0]], pauses: [] };
+    const edited = await archive({ plan_history });
+    expect(edited.answer).toMatchObject({ status: 409 });
+    expect(edited.row).toMatchObject({ archived_at: null, plan_history });
+    const gone = await archive({ archived_at: 'then' });
+    expect(gone.answer).toBeUndefined();
+    expect(gone.row.archived_at).toBe('then');
+  });
+
+  it('are archived without a pause while the database cannot keep one', async () => {
+    const row: Row = { ...habit, ...plan };
+    let refused = 0;
+    const db = {
+      from: () => {
+        const query = new Query([row], { code: 'PGRST204' });
+        const { update } = query;
+        query.update = (changes) => {
+          if ('plan_history' in changes) {
+            refused += 1;
+            return update.call(query, changes);
+          }
+          return update.call(new Query([row]), changes);
+        };
+        return query;
+      },
+    } as unknown as SupabaseTables;
+    await archiveHabitTracker(db, 'ws-1', 'habit-1', { today: '2026-12-30' });
+    expect(refused).toBe(1);
+    expect(row.archived_at).toBeTruthy();
+    expect(row.plan_history).toEqual({});
+  });
+
+  it('stay archived with their history when it can take no more', async () => {
+    const back = async (count: number) => {
+      const row: Row = {
+        ...habit,
+        ...plan,
+        archived_at: READ,
+        is_active: false,
+        plan_history: {
+          v: 1,
+          was: [[9, 4, 0, 0]],
+          pauses: Array.from({ length: count }, (_, at) => [
+            10 + at * 2,
+            11 + at * 2,
+          ]),
+        },
+      };
+      const before = structuredClone(row);
+      const answer = await restoreHabitTracker(
+        database(habits(row)),
+        'ws-1',
+        'habit-1',
+        '2027-01-01'
+      ).catch((error: unknown) => error);
+      return { answer, before, row };
+    };
+    const last = await back(199);
+    expect(last.answer).toMatchObject({
+      archived_at: null,
+      plan_history: { was: [[9, 4, 0, 0]] },
+    });
+    const full = await back(200);
+    expect(full.answer).toMatchObject({ status: 413 });
+    expect(full.row).toEqual(full.before);
+  });
+
+  it('say when the database cannot keep the pause yet', async () => {
+    const row = { ...habit, ...plan, archived_at: READ };
+    await expect(
+      restoreHabitTracker(
+        database(habits(row), { code: 'PGRST204' }),
+        'ws-1',
+        'habit-1'
+      )
+    ).rejects.toMatchObject({ status: 501 });
+  });
+
   it('stay archived when another habit took the place', async () => {
     const row = { ...habit, archived_at: READ };
     await expect(
@@ -419,6 +459,25 @@ describe('archived habits', () => {
 });
 
 describe('entries', () => {
+  it('are not deleted when another device changed them', async () => {
+    const rows: Row[] = [
+      entry('a', '2026-12-02', 15),
+      entry('b', '2026-12-02'),
+    ];
+    const db = database({ workspace_habit_tracker_entries: rows });
+    const remove = (id: string, expected?: string, user = 'me') =>
+      deleteHabitTrackerEntry(db, 'ws-1', 'habit-1', id, user, expected);
+    await expect(
+      remove('a', '2026-12-01T05:00:00+00:00')
+    ).rejects.toMatchObject({ status: 409 });
+    await remove('a', READ, 'other');
+    expect(rows).toHaveLength(2);
+    await remove('a', READ);
+    await remove('a', READ);
+    await remove('b');
+    expect(rows).toEqual([]);
+  });
+
   const own = [
     entry('c', '2026-12-02'),
     entry('a', '2026-12-02'),

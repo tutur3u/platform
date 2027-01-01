@@ -24,7 +24,7 @@ export function FleetDetail({ card: { task, fleet }, place, onOpen }: Props) {
     gcTime: 0, retry: false, refetchOnWindowFocus: false,
     refetchOnReconnect: false, networkMode: 'always',
   });
-  if (request.isPending || request.isFetching)
+  if (request.isPending)
     return <Loading className="my-4" srLabel={t('ownHome.loading')} />;
   const fields = request.data;
   if (!fields || request.isError) return (
@@ -42,9 +42,10 @@ export function FleetDetail({ card: { task, fleet }, place, onOpen }: Props) {
     [t('fleet.needs'), current?.needs == null ? unknown
       : current.needs ? String(fields.reason || t('fleet.check')) : t('fleet.none')],
   ];
-  if (current?.blocked) values.push([t('fleet.blocked'), String(fields.blocker || unknown)]);
+  if (current?.blocked && typeof fields.blocker === 'string' && fields.blocker)
+    values.push([t('fleet.blocked'), fields.blocker]);
   return (
-    <div className="space-y-3 px-4 pt-3 pb-4 sm:pl-9">
+    <div aria-busy={request.isFetching} className="space-y-3 px-4 pt-3 pb-4 sm:pl-9">
       <dl className="grid gap-3 text-sm sm:grid-cols-2">
         {values.map(([label, value]) => (
           <div key={label} className="min-w-0">

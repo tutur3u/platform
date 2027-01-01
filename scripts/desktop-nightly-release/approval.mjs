@@ -1,3 +1,6 @@
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { budgetedRead } from './daily-slot.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,6 +23,9 @@ import { requirePolicy } from './engine-pin.mjs';
 import { checksumOf, earlierBuilds } from './news.mjs';
 
 const POLICY = 'scripts/desktop-nightly-release/policy.json';
+const STOP = 'scripts/desktop-nightly-release/stop.json';
+import { signingInputs } from './signing-inputs.mjs';
+
 const local = (path) =>
   readFileSync(join(import.meta.dirname, '../..', path), 'utf8');
 export const approvalText = (request) => local(approvalPath(request));
@@ -161,15 +167,94 @@ function remote(read, path, ref) {
   return Buffer.from(file.content, 'base64').toString('utf8');
 }
 
+export function worktreeBlob(path) {
+  const bytes = readFileSync(join(import.meta.dirname, '../..', path));
+  return createHash('sha1')
+    .update('blob ' + bytes.length + '\0')
+    .update(bytes)
+    .digest('hex');
+}
+
+function gitTree(commit, paths) {
+  assert.match(commit, /^[a-f0-9]{40}$/u);
+  const options = {
+    cwd: join(import.meta.dirname, '../..'),
+    encoding: 'utf8',
+    timeout: 60_000,
+  };
+  execFileSync(
+    'git',
+    [
+      'fetch',
+      '--no-tags',
+      '--no-write-fetch-head',
+      '--depth=1',
+      '--filter=blob:none',
+      'origin',
+      commit,
+    ],
+    options
+  );
+  const root = execFileSync(
+    'git',
+    ['rev-parse', commit + '^{tree}'],
+    options
+  ).trim();
+  const listing = execFileSync(
+    'git',
+    ['ls-tree', '-r', '-z', commit, '--', ...paths],
+    options
+  );
+  const blobs = new Map();
+  for (const entry of listing.split('\0').filter(Boolean)) {
+    const match = /^100(?:644|755) blob ([a-f0-9]{40})\t(.+)$/u.exec(entry);
+    if (!match) throw new Error('Unexpected signing tree entry');
+    blobs.set(match[2], match[1]);
+  }
+  return { sha: root, blobs };
+}
+
 const github = {
   read: (path) => freshReleaseRead(['api', 'repos/' + REPOSITORY + '/' + path]),
-  prove: requirePinnedSource,
+  prove: (request, read) =>
+    requirePinnedSource({
+      ...request,
+      gh: ([, path]) => read(path.slice(('repos/' + REPOSITORY + '/').length)),
+    }),
+  treeAt: gitTree,
+  blobAt: worktreeBlob,
   file: local,
   history: earlierBuilds,
 };
 
+function requireFirstParentAdvance(read, head, previous) {
+  let next = head;
+  for (let page = 0; page < 2; page++) {
+    const commits = read('commits?sha=' + next + '&per_page=100');
+    assert.equal(commits[0]?.sha, next, 'Unreadable main ancestry');
+    const bySha = new Map(commits.map((commit) => [commit.sha, commit]));
+    while (bySha.has(next)) {
+      const entry = bySha.get(next);
+      bySha.delete(next);
+      next = entry.parents?.[0]?.sha;
+      if (next === previous) return;
+      assert.match(
+        next ?? '',
+        /^[a-f0-9]{40}$/u,
+        'Main first-parent history was rewritten'
+      );
+    }
+  }
+  throw new Error('Main first-parent advance could not be proved');
+}
+
 /** Runs again in every job, so a wait for the certificate cannot outlast it. */
-export function decide(env, { read, prove, file, history } = github) {
+export function decide(
+  env,
+  { read: readGitHub, prove, file, history, treeAt, blobAt } = github
+) {
+  const budget = budgetedRead(readGitHub);
+  const { read } = budget;
   const policy = file(POLICY);
   requirePolicy(policy);
   const request = requestFrom(env);
@@ -177,28 +262,62 @@ export function decide(env, { read, prove, file, history } = github) {
   const tree = assertApproval(text, request);
   const dispatch = env.GITHUB_SHA;
   const source = request.source;
-  const proof = prove({ app: 'desktop', source, dispatch });
+  const proof = prove({ app: 'desktop', source, dispatch }, read);
   assert.ok(proof.ok && proof.source === source && proof.dispatch === dispatch);
   const workflow = '.github/workflows/' + WORKFLOW;
-  assert.equal(
-    remote(read, workflow, source),
-    file(workflow),
-    'Workflow differs from source'
-  );
-  const commit = read('git/commits/' + source);
-  assert.equal(commit.sha, source);
-  assert.equal(commit.tree.sha, tree);
+  const paths = [workflow, ...signingInputs(file(workflow))];
+  const reviewed = treeAt(source, paths);
+  const main =
+    proof.mainHead === source ? reviewed : treeAt(proof.mainHead, paths);
+  assert.equal(reviewed.sha, tree, 'Reviewed signing tree differs');
+  for (const path of paths) {
+    const blob = blobAt(path);
+    assert.match(blob, /^[a-f0-9]{40}$/u);
+    assert.equal(
+      reviewed.blobs.get(path),
+      blob,
+      'Reviewed signing input differs'
+    );
+    assert.equal(main.blobs.get(path), blob, 'Live signing input differs');
+  }
   const { news } = JSON.parse(text);
   assertRuns(request, env, read, history(news, request.build));
-  for (const [name, jobs] of Object.entries(signers)) {
-    const path = '.github/workflows/' + name;
-    const contents = file(path);
-    assert.equal(remote(read, path, 'main'), contents);
-    for (const job of jobs) assertLock(contents, job);
+  const readMain = () => {
+    const head = read('git/ref/heads/main').object?.sha;
+    assert.match(head ?? '', /^[a-f0-9]{40}$/u, 'Unreadable main ref');
+    return head;
+  };
+  let currentMain = readMain();
+  let vetted = proof.mainHead;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (currentMain !== vetted) {
+      requireFirstParentAdvance(read, currentMain, vetted);
+      const latest = treeAt(currentMain, paths);
+      for (const path of paths)
+        assert.equal(
+          latest.blobs.get(path),
+          reviewed.blobs.get(path),
+          'Live signing input differs'
+        );
+      vetted = currentMain;
+    }
+    for (const [name, jobs] of Object.entries(signers)) {
+      const path = '.github/workflows/' + name;
+      const contents = file(path);
+      assert.equal(remote(read, path, currentMain), contents);
+      for (const job of jobs) assertLock(contents, job);
+    }
+    assert.equal(remote(read, approvalPath(request), currentMain), text);
+    assertApproval(text, request);
+    assert.deepEqual(
+      JSON.parse(remote(read, STOP, currentMain)),
+      { stop: false },
+      'Nightly release is stopped'
+    );
+    currentMain = readMain();
+    if (currentMain === vetted) return { requests: budget.used };
   }
-  assert.equal(remote(read, POLICY, 'main'), policy);
-  assert.equal(remote(read, approvalPath(request), 'main'), text);
-  assertApproval(text, request);
+  throw new Error('Main kept advancing during signing admission');
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

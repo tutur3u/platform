@@ -30,44 +30,45 @@ export const execution = new Map([
 // under .github that they name. The scripts of those checks are not listed: the
 // source has already passed with its own copy. ci-green.test.mjs reads the
 // workflows and fails for a path that is missing here.
-export const workflowInputs = [
-  '.github/actions/pr-runner-hygiene',
-  '.github/actions/run-with-turbo-remote-cache',
-  '.github/actions/setup-bun-with-retry',
-  '.github/actions/setup-turbo-fallback-cache',
-  '.github/security',
-  '.github/workflows/check-migration-timestamps.yml',
-  '.github/workflows/ci-check.yml',
-  '.github/workflows/ci-plan.yaml',
-  '.github/workflows/codecov.yaml',
-  '.github/workflows/codex-plugin.yaml',
-  '.github/workflows/desktop-nightly-release.yaml',
-  '.github/workflows/docs-seo-check.yaml',
-  '.github/workflows/i18n-validation.yaml',
-  '.github/workflows/main-fast-checks.yaml',
-  '.github/workflows/mobile-api-mappings.yaml',
-  '.github/workflows/oxc-check.yaml',
-  '.github/workflows/security-checks.yaml',
-  '.github/workflows/turbo-unit-tests.yaml',
-  '.github/workflows/type-check.yaml',
-];
+export const workflowInputs = new Map([
+  ['.github/actions/pr-runner-hygiene', 'tree'],
+  ['.github/actions/run-with-turbo-remote-cache', 'tree'],
+  ['.github/actions/setup-bun-with-retry', 'tree'],
+  ['.github/actions/setup-turbo-fallback-cache', 'tree'],
+  ['.github/security', 'tree'],
+  ['.github/workflows/check-migration-timestamps.yml', 'blob'],
+  ['.github/workflows/ci-check.yml', 'blob'],
+  ['.github/workflows/ci-plan.yaml', 'blob'],
+  ['.github/workflows/codecov.yaml', 'blob'],
+  ['.github/workflows/codex-plugin.yaml', 'blob'],
+  ['.github/workflows/desktop-nightly-release.yaml', 'blob'],
+  ['.github/workflows/docs-seo-check.yaml', 'blob'],
+  ['.github/workflows/i18n-validation.yaml', 'blob'],
+  ['.github/workflows/main-fast-checks.yaml', 'blob'],
+  ['.github/workflows/mobile-api-mappings.yaml', 'blob'],
+  ['.github/workflows/oxc-check.yaml', 'blob'],
+  ['.github/workflows/security-checks.yaml', 'blob'],
+  ['.github/workflows/turbo-unit-tests.yaml', 'blob'],
+  ['.github/workflows/type-check.yaml', 'blob'],
+]);
 
 // The scripts that build, sign and deliver a Canary. Scripts of other systems
 // and channels are not used here. The same test checks their imports and the
 // scripts that the release workflow names.
-export const scriptInputs = [
-  'scripts/desktop-canary',
-  'scripts/desktop-deployment',
-  'scripts/desktop-nightly',
-  'scripts/lumen-packs/desktop.mjs',
-  'scripts/lumen-packs/downloads.mjs',
-  'scripts/mobile-deployment/build-name.mjs',
-  'scripts/ci/normalize-release-notes.js',
-  'scripts/ci/release-note-policy.js',
-  'scripts/safe-fs.js',
-  'packages/utils/src/release-note-policy-core.cjs',
-  'packages/utils/src/release-note-policy.json',
-];
+export const scriptInputs = new Map([
+  ['scripts/desktop-canary', 'tree'],
+  ['scripts/desktop-deployment', 'tree'],
+  ['scripts/desktop-nightly', 'tree'],
+  ['scripts/lumen-packs/desktop.mjs', 'blob'],
+  ['scripts/lumen-packs/downloads.mjs', 'blob'],
+  ['scripts/mobile-deployment/build-name.mjs', 'blob'],
+  ['scripts/ci/security-register-gate.mjs', 'blob'],
+  ['scripts/ci/normalize-release-notes.js', 'blob'],
+  ['scripts/ci/release-note-policy.js', 'blob'],
+  ['scripts/safe-fs.js', 'blob'],
+  ['packages/utils/src/release-note-policy-core.cjs', 'blob'],
+  ['packages/utils/src/release-note-policy.json', 'blob'],
+]);
 
 const kinds = new Map([
   ['040000', 'tree'],
@@ -89,7 +90,7 @@ async function releaseInputs(read, commit, trees) {
       );
     return trees.get(id);
   };
-  async function identity(path) {
+  async function identity(path, expectedType) {
     let entry = { type: 'tree', sha: commit };
     for (const name of path.split('/')) {
       assert.equal(entry.type, 'tree', 'Missing release input: ' + path);
@@ -105,14 +106,19 @@ async function releaseInputs(read, commit, trees) {
         'Invalid release input: ' + path
       );
     }
+    assert.equal(
+      entry.type,
+      expectedType,
+      'Unexpected release input type: ' + path
+    );
     return [entry.mode, entry.type, entry.sha].join(' ');
   }
   return Promise.all(
     [
       ...workflowInputs,
       ...scriptInputs,
-      'apps/desktop/app/src/main/private-update',
-    ].map(async (path) => [path, await identity(path)])
+      ['apps/desktop/app/src/main/private-update', 'tree'],
+    ].map(async ([path, type]) => [path, await identity(path, type)])
   );
 }
 

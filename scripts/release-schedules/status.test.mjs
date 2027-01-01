@@ -388,3 +388,126 @@ test('the workflow starts by itself or by hand and takes no input', () => {
   assert.match(workflow, /cancel-in-progress: false/u);
   assert.doesNotMatch(workflow, /queue: max/u);
 });
+
+test('a retained Desktop signing receipt survives later Linux ticks', async () => {
+  const file = 'desktop-nightly-release.yaml';
+  const pattern = '^Private Canary from ';
+  const proof = {
+    id: 1,
+    at: '2026-12-28T05:00:00.000Z',
+    created: '2026-12-28T05:00:00.000Z',
+    outcome: 'succeeded',
+    scheduled: false,
+    matches: [pattern],
+    steps: ['job:canary-sign'],
+    holdUntil: null,
+  };
+  const rows = inventory.filter(({ id }) => id === 'desktop-canary-macos');
+  const status = await readStatus({
+    rows,
+    now: () => new Date('2026-12-29T10:00:00Z'),
+    previous: { workflows: { [file]: { runs: [proof] } } },
+    async get(path) {
+      if (path.startsWith('/actions/workflows?'))
+        return {
+          total_count: 1,
+          workflows: [{ path: '.github/workflows/' + file, state: 'active' }],
+        };
+      if (path.startsWith('/actions/workflows/')) return { workflow_runs: [] };
+      if (path.startsWith('/deployments?')) return [];
+      assert.fail(path);
+    },
+  });
+  assertPublic(status, rows);
+  assert.deepEqual(status.workflows[file].runs, [proof]);
+});
+
+test('Stable signing evidence uses the successful release matrix job completion', async () => {
+  const file = 'desktop-stable-one-off.yaml';
+  const rows = inventory.filter(({ id }) => id === 'desktop-stable-macos');
+  const written = await readStatus({
+    rows,
+    now: () => new Date('2026-12-29T10:00:00Z'),
+    async get(path) {
+      if (path.startsWith('/actions/workflows?')) {
+        const workflows = [...wanted(rows).keys()].map((name) => ({
+          path: '.github/workflows/' + name,
+          state: 'active',
+        }));
+        return { workflows, total_count: workflows.length };
+      }
+      if (path.startsWith('/deployments?')) return [];
+      if (path.startsWith('/actions/workflows/'))
+        return {
+          workflow_runs: path.includes(file)
+            ? [
+                {
+                  id: 7,
+                  head_branch: 'main',
+                  event: 'workflow_dispatch',
+                  status: 'completed',
+                  conclusion: 'failure',
+                  display_title: 'stable-one-off 1.0.0',
+                  created_at: '2027-01-01T04:37:26Z',
+                },
+              ]
+            : [],
+        };
+      assert.match(path, /actions\/runs\/7\/jobs/u);
+      return {
+        total_count: 2,
+        jobs: [
+          {
+            name: 'Sign and notarize (successor)',
+            conclusion: 'success',
+            completed_at: '2027-01-01T04:59:05Z',
+          },
+          {
+            name: 'Sign and notarize (release)',
+            conclusion: 'success',
+            completed_at: '2027-01-01T04:54:58Z',
+          },
+        ],
+      };
+    },
+  });
+  assertPublic(written, rows);
+  const [receipt] = written.workflows[file].runs;
+  assert.equal(receipt.at, '2027-01-01T04:37:26.000Z');
+  assert.equal(receipt.signedAt, '2027-01-01T04:54:58.000Z');
+  assert.deepEqual(receipt.steps, ['job:Sign and notarize (release)']);
+});
+
+test('the public Canary schedule reports effective GitHub admission', async () => {
+  const rows = inventory.filter(({ id }) => id === 'desktop-canary-macos');
+  for (const [env, enabled] of [
+    [{}, false],
+    [{ CANARY_SCHEDULE_ENABLED: 'false' }, false],
+    [{ CANARY_SCHEDULE_ENABLED: 'true', CANARY_CLOCK_ENABLED: 'true' }, false],
+    [{ CANARY_SCHEDULE_ENABLED: 'true', CANARY_CLOCK_ENABLED: 'false' }, true],
+  ]) {
+    const document = await readStatus({
+      rows,
+      env,
+      now: () => new Date('2027-01-01T10:00:00Z'),
+      async get(path) {
+        if (path.startsWith('/actions/workflows?'))
+          return {
+            total_count: 1,
+            workflows: [
+              {
+                path: '.github/workflows/desktop-nightly-release.yaml',
+                state: 'active',
+              },
+            ],
+          };
+        if (path.startsWith('/actions/workflows/'))
+          return { workflow_runs: [] };
+        if (path.startsWith('/deployments?')) return [];
+        assert.fail(path);
+      },
+    });
+    assertPublic(document, rows);
+    assert.equal(document.canaryScheduleEnabled, enabled);
+  }
+});

@@ -171,6 +171,41 @@ describe('habit tracker streaks', () => {
     expect(summary.streak.current_streak).toBe(3);
   });
 
+  it('counts a week by the days it needed at its end', () => {
+    // Monday 2 March 2026 is day 2252. Three days are reached in both weeks.
+    const entries = ['02', '04', '06', '09', '11', '13'].map((day) =>
+      createEntry(`2026-03-${day}`)
+    );
+    const perfect = (plan: Partial<HabitTracker>) =>
+      computeHabitTrackerStreakSummary(
+        createTracker({ start_date: '2026-03-02', ...plan }),
+        entries,
+        []
+      ).streak.perfect_week_count;
+    expect(perfect({})).toBe(0);
+    expect(perfect({ weekly_days: 3 })).toBe(2);
+    expect(perfect({ weekly_days: 4 })).toBe(0);
+    expect(
+      perfect({
+        weekly_days: 4,
+        plan_history: { v: 1, was: [[2258, 1, 0, 3]], pauses: [] },
+      })
+    ).toBe(1);
+  });
+
+  it('counts a first week that began late only by its weekly target', () => {
+    // 20 March 2026 is a Friday.
+    const perfect = (plan: Partial<HabitTracker>) =>
+      computeHabitTrackerStreakSummary(
+        createTracker(plan),
+        ['20', '21', '22'].map((day) => createEntry(`2026-03-${day}`)),
+        []
+      ).streak.perfect_week_count;
+    expect(perfect({})).toBe(0);
+    expect(perfect({ weekly_days: 2 })).toBe(1);
+    expect(perfect({ weekly_days: 4 })).toBe(0);
+  });
+
   it('sorts leaderboard by current streak then best streak then consistency', () => {
     const tracker = createTracker();
     const alice: HabitTrackerMember = {

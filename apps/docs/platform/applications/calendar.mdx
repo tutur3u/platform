@@ -392,7 +392,7 @@ Valid local development callback URLs such as
 through `GOOGLE_REDIRECT_URI`, but wildcard listener URLs must never be emitted
 as Google `redirect_uri` values or browser redirects.
 
-Google and Microsoft connections share these security rules (regression
+Google and Microsoft browser connections share these security rules (regression
 coverage lives beside the routes under `apps/calendar/src/app/api/v1/calendar/auth/`
 and in `apps/calendar/src/lib/calendar/calendar-oauth-*.test.ts`):
 
@@ -480,7 +480,7 @@ and `CALENDAR_OAUTH_NONCE_IT_USER_ID` (a synthetic local auth user):
 It is skipped when those variables are absent. Never point it at a shared or
 remote project.
 
-Normal Google Calendar connect and reconnect URLs request
+Normal Google Calendar browser connect and reconnect URLs request
 `access_type=offline` and `include_granted_scopes=true`, but they must not force
 `prompt=consent` by default. Google may return a refresh token only during the
 first authorization, so the callback must preserve an existing stored
@@ -494,6 +494,50 @@ inside its settings dialog under Calendar -> Integrations. The dialog uses the
 page's `CalendarSyncProvider`, so it and the sidebar share one list of
 connections. Don't mount a second provider there or fork host-local connection
 controls.
+
+### Connect from Desktop or Mobile
+
+Desktop posts same-origin JSON under `https://tuturuuu.com/calendar` with the
+shared session. Mobile posts to `https://calendar.tuturuuu.com` with its
+Supabase bearer token. Both must complete any required second step. The
+external browser never needs to sign in to Tuturuuu for this flow.
+
+1. Keep a fresh 43-character verifier in the app. POST to
+   `/api/v1/calendar/auth/native/start` with `wsId`, `provider`, `client`,
+   the optional reconnect `accountId` and `codeChallenge` (SHA-256 of the
+   verifier encoded as unpadded base64url). Open the returned `authUrl` and
+   keep `flowId` and the ISO timestamp `expiresAt`. Google always asks for
+   consent. Both providers use a separate server-derived PKCE verifier.
+   A reconnect requires a stored provider email. An account without one
+   returns `other_account` before consent.
+2. After checking the signed state, the callback shows the calendar provider
+   and the initiating Tuturuuu account’s sign-in email. The display name
+   appears below it when available. The server reads the address from Auth
+   for this confirmation only. A missing or unsafe email, a lookup error or
+   an invalid or expired flow prevents handoff.
+   Check the email before selecting **Open Tuturuuu**. The links become
+   available after one second, including with reduced motion. Every channel
+   requires a click. **Cancel** returns `result=cancelled` without a ticket.
+   The `calendar-connected` link carries the flow ID and an encrypted ticket
+   of at most 8 KiB, or a cancelled or failed result. The browser neither
+   parks the code in a cookie nor exchanges it.
+3. Match the pending flow and POST `flowId`, `ticket` and `verifier` to
+   `/api/v1/calendar/auth/native/finish` within ten minutes of start.
+   A 401 allows the same person to sign back in and retry. The server checks
+   the person, verifier, expiry, registered callback address and current
+   membership before consuming the nonce and exchanging the code. Native
+   connections and Microsoft browser connections require a provider email.
+   A reconnect must match the requested
+   provider account before any credentials or calendar connections are saved.
+   Success returns `accountId`, `provider` and `wsId`.
+4. A repeat finish returns `used`. The single-use ledger records consumption
+   before exchange and cannot confirm a successful save. If the response was
+   lost, refresh the account list before starting another connection.
+
+Keep codes, state, tickets and verifiers out of logs. The mock-provider
+journeys in `apps/calendar/src/runtime/native-calendar.test.ts` and
+`native-calendar-return.test.ts` cover both session types, app channels,
+account matching, confirmation, link length and replay.
 
 ## CI And Deployment
 
@@ -840,3 +884,29 @@ Regression coverage is in
 existing event-save, draft-recovery and draft-save suites. Source checks alone
 do not establish sent-invitation or provider acceptance; exact-source validation
 and signed-in runtime proof are required before marking this slice delivered.
+
+## Connecting Google or Microsoft in the browser
+
+A person looks at both ends of this journey, so a refusal never ends in a raw
+JSON answer. This covers every workspace on the web. Requests made by scripts
+keep their JSON refusals.
+
+- **The session may end while the person is at Google.** Under
+  `tuturuuu.com/calendar` the app reads Web's access token and cannot renew it.
+  The return waits for up to five minutes in an `HttpOnly` cookie that only the
+  callback receives; each attempt has its own, so two tabs never mix. Web's sign-in page renews the session, and the callback
+  then runs once. The provider's code never appears in a sign-in URL.
+- **Every check still applies:** signed ten-minute state, the same person, a
+  current workspace member, PKCE and single use. Only a return with a valid
+  state is kept.
+- **After an app sign-out** the return isn't kept. Calendar asks the person to
+  confirm the account first, and the connection starts again.
+- **Any other refusal opens Calendar** with `connect_error` and `provider` in
+  the address. Calendar explains the reason and offers to start again with a
+  new request.
+- **Microsoft returns to `calendar.tuturuuu.com`,** its registered address,
+  where the session can be renewed in place.
+
+Regression coverage: `apps/calendar/src/runtime/calendar-oauth-journey.test.ts`
+runs the whole return against a mock Google, and
+`apps/calendar/src/runtime/calendar-oauth-return.test.ts` covers the refusals.

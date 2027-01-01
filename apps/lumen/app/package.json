@@ -89,5 +89,8 @@
     "buffers": "file:./vendor/no-buffers",
     "htmlparser2": "12.0.0",
     "tar": "8.0.2"
+  },
+  "patchedDependencies": {
+    "mermaid@11.17.2": "patches/mermaid@11.17.2.patch"
   }
 }

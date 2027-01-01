@@ -9,6 +9,7 @@ import {
 import { useI18n } from '../../i18n';
 import type { List, TaskRow } from './calls';
 import { type Card, GROUPS, type Group, triage } from './fleet';
+import { FleetActivity } from './fleet-activity';
 import { FleetDetail } from './fleet-detail';
 import { dueText } from './words';
 
@@ -25,6 +26,7 @@ type Props = {
 /** Working set of this personal workspace. Never ask for tasks on this Mac. */
 export function FleetBoard({ place, tasks, lists, at, stale, onOpen }: Props) {
   const { t, language } = useI18n();
+  const [activity, setActivity] = useState(false);
   const [board, setBoard] = useState('');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Group | 'all'>('all');
@@ -41,9 +43,33 @@ export function FleetBoard({ place, tasks, lists, at, stale, onOpen }: Props) {
     select('');
     setLimit(PAGE);
   }
+  const nav = (
+    <div role="group" aria-label={t('ownTasks.fleet')} className="flex gap-1">
+      <Button
+        size="sm" aria-pressed={!activity} variant={activity ? 'ghost' : 'secondary'}
+        onClick={() => setActivity(false)}
+      >
+        {t('ownTasks.title')}
+      </Button>
+      <Button
+        size="sm" aria-pressed={activity} variant={activity ? 'secondary' : 'ghost'}
+        disabled={stale && !activity}
+        onClick={() => { select(''); setActivity(true); }}
+      >
+        {t('fleet.activity.title')}
+      </Button>
+    </div>
+  );
+  if (activity) return (
+    <div className="space-y-4">
+      {nav}
+      <FleetActivity place={place} stale={stale} />
+    </div>
+  );
   const now = new Date();
   return (
     <div className="space-y-4">
+      {nav}
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-44 flex-1">
           <Input

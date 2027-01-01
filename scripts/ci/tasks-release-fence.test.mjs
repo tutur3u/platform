@@ -56,6 +56,39 @@ test('the Tasks writer admits only its protected exact main dispatch', () => {
   }
 });
 
+test('Tasks preview leaves time in the same coordinator grant for activation', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'tasks-preview-grant-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const stateFile = join(directory, 'lease.json');
+  const fence = tasksReleaseFence(
+    { ...dispatch, DC_STATE_FILE: stateFile },
+    source
+  );
+  const grant = {
+    jobId: 'deployment',
+    attemptId: 'attempt',
+    epoch: 1,
+    workerId: 'tuturuuu-tasks',
+    targetLockId: 'tasks:production:default',
+    leaseDeadline: new Date(180_000).toISOString(),
+  };
+  writeFileSync(
+    stateFile,
+    JSON.stringify({ deploymentId: grant.jobId, grant })
+  );
+  assert.equal(fence.previewTimeRemaining(60_000), 30_000);
+  assert.equal(fence.previewTimeRemaining(100_000), 0);
+
+  const renewed = { ...grant, leaseDeadline: new Date(360_000).toISOString() };
+  writeFileSync(`${stateFile}.renewal`, JSON.stringify(renewed));
+  assert.equal(fence.previewTimeRemaining(60_000), 210_000);
+  writeFileSync(
+    `${stateFile}.renewal`,
+    JSON.stringify({ ...renewed, epoch: 2 })
+  );
+  assert.equal(fence.previewTimeRemaining(60_000), 30_000);
+});
+
 test('Tasks admission rejects a downgrade before capturing a release receipt', async () => {
   const previousSha = 'b'.repeat(40);
   const check = (status) =>

@@ -84,6 +84,7 @@ export interface Inventory {
 export interface Readings {
   states: Reading<ReadonlyMap<string, WorkflowSwitch>> | null;
   webTimer: Reading<WebTimer> | null;
+  canarySchedule?: Reading<boolean>;
   runs: ReadonlyMap<
     string,
     Reading<{ patterns: readonly string[]; runs: WorkflowRun[] }>
@@ -188,7 +189,6 @@ function buildRow(
   now: number
 ): ReleaseScheduleRow {
   const reasons = new Set<ReleaseScheduleReason>();
-  if (entry.note) reasons.add(entry.note);
   // Every reading this row depends on; a missing one makes it unknown.
   const used: { at: number; failed: boolean; freshMs?: number }[] = [];
   let missing = false;
@@ -209,6 +209,13 @@ function buildRow(
     if (reading.failed) miss(unread);
     return reading.value;
   };
+  const canary = entry.id === 'desktop-canary-macos';
+  const canarySchedule = canary
+    ? need(data.canarySchedule, 'github_unread')
+    : true;
+  const showCadence =
+    canarySchedule === true && !(canary && data.canarySchedule?.failed);
+  if (entry.note && showCadence) reasons.add(entry.note);
   /** This row's runs of one workflow, newest first. */
   const runsOf = (file: string, wanted: string | null) => {
     const value = need(data.runs.get(file), 'github_unread');
@@ -357,6 +364,14 @@ function buildRow(
       } else status = 'by_hand';
       break;
     case 'timer': {
+      if (canary && !showCadence) {
+        status =
+          canarySchedule === false && !data.canarySchedule?.failed
+            ? 'off'
+            : 'unknown';
+        if (status === 'off') reasons.add('timer_off');
+        break;
+      }
       const timer = switchOf(entry.timer);
       const follow = entry.follow
         ? need(data.follow, 'coordinator_unread')
@@ -498,6 +513,24 @@ function buildRow(
   )
     reasons.add(signs ? 'signed_not_public' : 'not_live_yet');
 
+  const oneOff =
+    entry.id === 'desktop-stable-macos'
+      ? entry.also?.find(
+          ({ workflow }) => workflow === 'desktop-stable-one-off.yaml'
+        )
+      : undefined;
+  const signingRuns = oneOff
+    ? runsOf(oneOff.workflow, oneOff.runs).mine
+    : entry.id === 'desktop-canary-macos'
+      ? listed.filter((run) => !entry.runs || run.matches.includes(entry.runs))
+      : [];
+  const signer = oneOff ? 'job:Sign and notarize (release)' : 'job:canary-sign';
+  const signed = signingRuns
+    .filter(
+      (run) => run.steps?.includes(signer) && (!oneOff || run.signedAt != null)
+    )
+    .sort((a, b) => (b.signedAt ?? b.at) - (a.signedAt ?? a.at))[0];
+
   const checkedAt = used.length
     ? Math.min(...used.map((reading) => reading.at))
     : null;
@@ -508,9 +541,16 @@ function buildRow(
     platform: entry.platform,
     status,
     reasons: [...reasons],
-    cron: entry.cron,
+    cron: showCadence ? entry.cron : null,
     nextAt,
     last,
+    ...(signed && {
+      lastSigned: {
+        at: signed.signedAt ?? signed.at,
+        outcome: 'succeeded',
+        url: signed.url,
+      },
+    }),
     holdUntil,
     timerStartedAt,
     live,

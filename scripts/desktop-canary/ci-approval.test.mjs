@@ -29,7 +29,7 @@ import {
   snapshotArchive,
 } from './ci-approval.mjs';
 import { admit, recheckSource } from './ci-main.mjs';
-import { greenFixture } from './green-fixture.mjs';
+import { greenFixture, registerFixture } from './green-fixture.mjs';
 import { storeFormats } from './ci-pin.mjs';
 import { ownerRecipient } from './ci-transport.mjs';
 import {
@@ -491,6 +491,8 @@ test('admit, authorize sealing and sign an offer for the pinned green parent as 
       Object.assign(run, { status: 'queued', conclusion: null });
   });
   const read = async (path) => {
+    const register = registerFixture(path, event.source);
+    if (register) return register;
     if (path === 'branches/main')
       return { name: 'main', protected: true, commit: { sha: current } };
     if (path.startsWith('actions/workflows/desktop-nightly-release.yaml/'))
@@ -520,6 +522,15 @@ test('admit, authorize sealing and sign an offer for the pinned green parent as 
     current = (job === 'canary-sign' ? '1' : '2').repeat(40);
     const stage = { ...clock, GITHUB_JOB: job, CANARY_SOURCE: selected.source };
     await recheckSource(stage, read);
+    await assert.rejects(
+      recheckSource(
+        stage,
+        (path) =>
+          registerFixture(path, selected.source, Date.now(), 'failure') ??
+          read(path)
+      ),
+      /security-hold: register-failed/u
+    );
     if (job === 'canary-sign')
       authorizeSeal(stage, hash('policy'), hash('age'));
     else {

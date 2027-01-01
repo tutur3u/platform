@@ -1,10 +1,5 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
-import {
-  type Build,
-  buildsHere,
-  CHANNEL,
-  partsOf,
-} from '../../shared/news/entries.ts';
+import { type Build, buildsHere, CHANNEL } from '../../shared/news/entries.ts';
 
 export const NEWS_PLACE = '/settings/whats-new';
 
@@ -51,17 +46,6 @@ export class NewsOnce {
   welcome(channel = CHANNEL): string | null {
     this.seen();
     return channel === 'dev' ? NEWS_PLACE : null;
-  }
-
-  /**
-   * The page to open by itself, or null. It counts as seen from here on. Only
-   * a large card is worth it: anything smaller waits until somebody looks.
-   */
-  next(): string | null {
-    if (!this.#unseen.some((build) => partsOf(build).cards.length > 0))
-      return null;
-    this.seen();
-    return NEWS_PLACE;
   }
 
   /** The page is open, whichever way led there. */

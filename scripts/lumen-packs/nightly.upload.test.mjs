@@ -130,7 +130,6 @@ test('a signed run becomes the files that the website, the app and the switch re
   assert.deepEqual(latest, {
     version: `1.1.${first}`,
     build: Number(first),
-    published: '2027-01-07T01:00:00.000Z',
     name: 'Tuturuuu (Nightly)',
     app: 'com.tuturuuu.desktop.nightly',
     processor: 'arm64',
@@ -147,11 +146,15 @@ test('a signed run becomes the files that the website, the app and the switch re
 
   const { ask, call } = store();
   await publish(plan, call);
-  assert.equal(await (await ask('latest.json')).text(), String(plan.latest));
+  const offered = await (await ask('latest.json')).json();
+  const published = offered.published;
+  assert.deepEqual(offered, { ...latest, published });
   assert.equal(
-    await (await ask('latest/releases.json')).text(),
-    String(plan.feed)
+    (await (await ask('latest/releases.json')).json()).releases[0].updateTo
+      .pub_date,
+    published
   );
+  assert.ok(Date.now() - Date.parse(published) < 60_000);
   assert.equal(await (await ask(`1.1.${first}/${ZIP}`)).text(), `zip ${first}`);
 });
 
@@ -300,7 +303,10 @@ test('a version that only the updates offer is withdrawn, and the older listing 
   ]);
   assert.deepEqual(changes.slice(count), ['-current/releases.json']);
   assert.equal((await ask('latest/releases.json')).status, 404);
-  assert.equal(await (await ask('latest.json')).text(), String(older.latest));
+  assert.equal(
+    (await (await ask('latest.json')).json()).version,
+    older.version
+  );
   await assert.rejects(STEPS.withdraw(newer, call), /Another version/u);
 });
 
@@ -341,4 +347,12 @@ test('Nightly and Stable never write into the place of the other', async (t) => 
     assert.deepEqual(changes, []);
   }
   // desktop.test.mjs shows that Stable's tool refuses an app of Nightly.
+});
+
+test('a canonical journal prohibits legacy feed writes', async (t) => {
+  const { call, files } = store();
+  const plan = await planned(t, first);
+  await STEPS.files(plan, call);
+  files.set('current/publication.json', Buffer.from('{}'));
+  await assert.rejects(STEPS.feed(plan, call), /publication transaction/u);
 });

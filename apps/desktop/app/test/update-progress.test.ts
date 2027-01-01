@@ -8,7 +8,7 @@ import { createUpdateControl } from '../src/main/updates/control.ts';
 import { LaterFile } from '../src/main/updates/later-file.ts';
 import { createNotice } from '../src/main/updates/notice.ts';
 import { NOTICE_PAGE } from '../src/main/updates/notice-page.ts';
-import { noticeOf } from '../src/main/updates/notice-state.ts';
+import { noticeOf, updatedNotice } from '../src/main/updates/notice-state.ts';
 import type { NoticeAct, NoticeState } from '../src/shared/update-notice.ts';
 import type { UpdateNews } from '../src/shared/updates.ts';
 import { BaseWindow, seen, View } from './fake-electron.ts';
@@ -104,6 +104,8 @@ function notices(t: TestContext, first: Partial<UpdateNews> = {}) {
   const log: string[] = [];
   const shown: NoticeState[] = [];
   let press = (_act: NoticeAct) => {};
+  let draws = () => {};
+  let crash = () => {};
   const control = createUpdateControl({
     channel: 'canary',
     changed: () => notice.draw(),
@@ -114,15 +116,27 @@ function notices(t: TestContext, first: Partial<UpdateNews> = {}) {
       control,
       later: new LaterFile(path),
       isVi: () => false,
+      openNews: () => void log.push('news'),
       window: () => at.window,
-      view(window, does) {
+      view(window, does, shows) {
         log.push('open');
         press = does;
+        draws = () => {
+          isShown = true;
+          shows();
+        };
+        let isShown = false;
         let isClosed = false;
+        crash = () => {
+          isClosed = true;
+        };
         return {
           window,
           get isClosed() {
             return isClosed;
+          },
+          get isShown() {
+            return isShown;
           },
           show: (state) => void shown.push(state),
           focus: () => void log.push('focus'),
@@ -156,6 +170,8 @@ function notices(t: TestContext, first: Partial<UpdateNews> = {}) {
   return {
     ...{ announce, at, become, log, path, restart, shown },
     notice: () => notice,
+    crash: () => crash(),
+    draws: () => draws(),
     press: (act: NoticeAct) => press(act),
   };
 }
@@ -237,11 +253,103 @@ test('without a window nothing is drawn, and a new one gets the notice', (t) => 
   assert.deepEqual(log, ['open', 'close', 'open']);
 });
 
+test('the word about an update has a way to what is new and an X', () => {
+  const en = updatedNotice('1.1.2.270101.0003', false);
+  assert.equal(en.title, 'Updated to 1.1.2.270101.0003');
+  assert.deepEqual(en.main, { act: 'news', label: 'What’s new' });
+  assert.equal(en.later, 'Close');
+  const vi = updatedNotice('1.2.0', true);
+  assert.equal(vi.title, 'Đã cập nhật lên 1.2.0');
+  assert.deepEqual(vi.main, { act: 'news', label: 'Có gì mới' });
+  assert.equal(vi.later, 'Đóng');
+});
+
+test('it goes with the X, with the page of the news, and with its window', (t) => {
+  const { at, draws, log, notice, press, shown } = notices(t, {
+    ...{ is: 'none', available: null },
+  });
+  const moves: unknown[] = [];
+  const tells = () => {
+    const word = notice().tellUpdated('53', () => moves.push(word?.is));
+    return word;
+  };
+  const first = tells();
+  assert.equal(first?.is, 'coming');
+  draws();
+  assert.equal(first?.is, 'shown');
+  assert.equal(shown.at(-1)?.title, 'Updated to 53');
+  press('later');
+  press('later');
+  assert.deepEqual(log.splice(0), ['open', 'close']);
+  assert.equal(first?.is, 'answered');
+  tells();
+  press('news');
+  assert.deepEqual(log.splice(0), ['open', 'close', 'news']);
+  tells();
+  notice().toldUpdated();
+  assert.deepEqual(log.splice(0), ['open', 'close']);
+  assert.deepEqual(moves, ['shown', 'answered', 'answered', 'answered']);
+  const last = tells();
+  at.window = { notices: {} } as AppWindow;
+  notice().draw();
+  notice().draw();
+  assert.deepEqual(log.splice(0), ['open', 'close']);
+  assert.equal(last?.is, 'gone');
+  at.window = null;
+  assert.equal(tells(), null);
+  assert.equal(moves.length, 4);
+});
+
+test('a view that is lost takes its word along, and no redraw brings it back', (t) => {
+  const { crash, draws, log, notice, press, shown } = notices(t, {
+    ...{ is: 'none', available: null },
+  });
+  const moves: string[] = [];
+  const tells = () =>
+    notice().tellUpdated('53', () => void moves.push('moved'));
+  const first = tells();
+  crash();
+  assert.equal(first?.is, 'gone');
+  // New colours or another language draw again.
+  notice().draw();
+  notice().draw();
+  assert.deepEqual([log.splice(0), shown.length], [['open', 'close'], 1]);
+  const second = tells();
+  assert.equal(second?.is, 'coming');
+  // Lost again, and the next word comes before anything is drawn.
+  crash();
+  const third = tells();
+  assert.deepEqual([second?.is, third?.is], ['gone', 'coming']);
+  draws();
+  press('later');
+  assert.equal(third?.is, 'answered');
+  assert.deepEqual(moves, ['moved', 'moved']);
+  assert.deepEqual(log, ['open', 'close', 'open', 'close']);
+});
+
+test('the next version comes before the word about this one', (t) => {
+  const { become, log, notice, press, shown } = notices(t, { is: 'ready' });
+  const tells = () => notice().tellUpdated('52', () => {});
+  assert.equal(tells(), null);
+  press('later');
+  // Nobody is told of the next one, so there is room.
+  const word = tells();
+  assert.equal(word?.is, 'coming');
+  assert.equal(shown.at(-1)?.title, 'Updated to 52');
+  become({ is: 'loading', available: '54' });
+  assert.equal(shown.at(-1)?.title, 'Downloading version 54');
+  // It was never read, so it may come again later.
+  assert.equal(word?.is, 'gone');
+  become({ is: 'none', available: null });
+  assert.deepEqual(log, ['open', 'close', 'open', 'close']);
+});
+
 function aView() {
   const window = new BaseWindow();
   const stage = new View();
   let left = 0;
   let clock = 0;
+  let showed = 0;
   const acts: NoticeAct[] = [];
   const app = {
     window,
@@ -254,6 +362,7 @@ function aView() {
   const view = createNoticeView(
     app,
     (act) => void acts.push(act),
+    () => void (showed += 1),
     () => clock
   );
   const contents = seen.contents.at(-1);
@@ -263,6 +372,7 @@ function aView() {
   return {
     ...{ acts, card, contents, stage, view, window },
     left: () => left,
+    showed: () => showed,
     pass: (ms: number) => {
       clock += ms;
     },
@@ -273,14 +383,15 @@ const ready = noticeOf(news({ is: 'ready' }), false, none);
 
 test('the notice takes only its corner, and never the keyboard', () => {
   assert.ok(ready);
-  const { card, contents, left, stage, view, window } = aView();
+  const { card, contents, left, showed, stage, view, window } = aView();
   view.show(ready);
   assert.equal(card.shown, false);
+  assert.equal(view.isShown, false);
   for (const wrong of [0, -4, 1.5, 'tall', null])
     contents.ipc.emit('update-notice:height', {}, wrong);
-  assert.equal(card.shown, false);
+  assert.deepEqual([card.shown, showed()], [false, 0]);
   contents.ipc.emit('update-notice:height', {}, 120);
-  assert.equal(card.shown, true);
+  assert.deepEqual([card.shown, view.isShown, showed()], [true, true, 1]);
   assert.deepEqual(card.bounds, { x: 912, y: 724, width: 352, height: 120 });
   assert.equal(contents.focused, 0);
   view.focus();
@@ -293,7 +404,7 @@ test('the notice takes only its corner, and never the keyboard', () => {
   assert.equal(contents.preferences.sandbox, true);
   assert.deepEqual(contents.newWindow(), { action: 'deny' });
   window.destroy();
-  assert.equal(view.isClosed, true);
+  assert.deepEqual([view.isClosed, view.isShown], [true, false]);
   assert.equal(contents.destroyed, true);
   assert.equal(stage.children.length, 1);
 });

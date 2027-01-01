@@ -25548,6 +25548,7 @@
       "stale_since": "Dữ liệu cũ, đọc lần cuối: {time}",
       "more_packages": "Thêm {count} gói",
       "last_run": "Lần chạy gần nhất",
+      "last_signed": "Ký gần nhất lúc {time}",
       "evidence": "Nguồn",
       "sources_label": "Nguồn dữ liệu",
       "filters": {
@@ -25651,6 +25652,7 @@
         "start_skipped": "Lượt gần nhất đã bị bỏ qua",
         "source_unavailable": "Thiếu một số dữ liệu về lịch này",
         "not_live_yet": "Tác vụ gần nhất chưa thay đổi bản người dùng nhận được",
+        "canary_check_cadence": "Kiểm tra mỗi 30 phút, tối đa một bản dựng theo lịch mỗi 2 giờ",
         "clock_quiet": "Gần đây không tìm thấy lượt chạy tự động nào",
         "on_hold": "Đang tạm giữ phát hành",
         "no_automatic": "Chưa có bản phát hành tự động.",

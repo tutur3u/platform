@@ -10,6 +10,7 @@ import {
 } from 'react';
 import type { OwnAnswer } from '../../src/shared/own-calls';
 import { en } from '../src/ui/app/texts/own-home';
+import { en as tasks } from '../src/ui/app/texts/tasks';
 import { I18nProvider } from '../src/ui/i18n';
 import type { Task, TaskRow } from '../src/ui/routes/own-tasks/calls';
 import { NewTask } from '../src/ui/routes/own-tasks/new-task';
@@ -23,6 +24,7 @@ import {
   type OpenTask,
   TaskForm,
 } from '../src/ui/routes/own-tasks/task-form';
+import { BeforeFirst } from '../src/ui/routes/own-tasks/task-picker';
 import { useTick } from '../src/ui/routes/own-tasks/tick';
 
 const { window, document } = parseHTML(
@@ -92,13 +94,15 @@ const OPEN: Task = {
   ...{ description: '', deleted_at: null },
 };
 
-async function drawn(node: ReactNode) {
+/** A call that fails is asked only once. */
+const NEVER_AGAIN = { defaultOptions: { queries: { retry: false } } };
+async function drawn(node: ReactNode, client = new QueryClient(NEVER_AGAIN)) {
   const { createRoot } = await import('react-dom/client');
   const place = document.createElement('div');
   const root = createRoot(place);
   root.render(
     <I18nProvider>
-      <QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>
+      <QueryClientProvider client={client}>{node}</QueryClientProvider>
     </I18nProvider>
   );
   await settle();
@@ -312,4 +316,83 @@ test('a task stands where its first folded-in date belongs', () => {
   expect(firstDue(TRIP, waits, () => true)).toBe(5);
   expect(firstDue({ ...TRIP, end: 3 }, waits, () => true)).toBe(3);
   expect(firstDue(TRIP, waits, ({ id }) => id !== 'Pack')).toBeNull();
+});
+
+test('what the first subtask means is said before it, and not after', async () => {
+  for (const [has, words] of [
+    [false, tasks['ownTasks.beforeFirst']],
+    [true, ''],
+  ] as const) {
+    answers = { hasSubtasks: say(has) };
+    const { place, stop } = await drawn(<BeforeFirst />);
+    expect(place.textContent).toBe(words);
+    stop();
+  }
+  // Nobody can say it, so that is said instead.
+  answers = { hasSubtasks: { ok: false, why: 'failed' } };
+  const { place, stop } = await drawn(<BeforeFirst />);
+  expect(place.textContent).toBe(tasks['ownTasks.why.failed']);
+  stop();
+});
+
+test('nothing is added before it is known what a first subtask means', async () => {
+  let isKnown = (_: OwnAnswer) => {};
+  calls = [];
+  answers = {
+    hasSubtasks: new Promise<OwnAnswer>((done) => {
+      isKnown = done;
+    }) as unknown as OwnAnswer,
+    add: say({ ...OPEN, id: 'new', name: 'Pack', isFirst: true }),
+  };
+  const client = new QueryClient(NEVER_AGAIN);
+  const list = createRef<Begun>();
+  let wasAdded = 0;
+  const node = (
+    <SubtaskList
+      ref={list}
+      place={null}
+      task={OPEN}
+      lists={[]}
+      now={new Date()}
+      changed={() => {}}
+      open={() => {}}
+      tick={() => {}}
+      added={() => {
+        wasAdded += 1;
+      }}
+    />
+  );
+  const { place, stop } = await drawn(node, client);
+  const field = place.querySelector('input') as unknown as HTMLInputElement;
+  const key = Object.keys(field).find((one) => one.startsWith('__reactProps'));
+  const props = () =>
+    (field as unknown as Record<string, {
+      onChange(event: unknown): void;
+      onKeyDown(event: unknown): void;
+    }>)[key ?? ''];
+  const enter = () =>
+    props()?.onKeyDown({
+      ...{ key: 'Enter', nativeEvent: {}, preventDefault() {} },
+    });
+  const sent = () => calls.filter(({ name }) => name === 'add').length;
+  props()?.onChange({ target: { value: 'Pack' } });
+  await settle();
+  enter();
+  await settle();
+  // The page doesn't leave it behind either.
+  expect(await list.current?.add()).toBe(false);
+  expect(list.current?.isWaiting()).toBe(true);
+  expect([sent(), wasAdded]).toEqual([0, 0]);
+  isKnown(say(false));
+  await settle();
+  expect(place.textContent).toContain(tasks['ownTasks.beforeFirst']);
+  enter();
+  await settle();
+  expect([sent(), wasAdded]).toEqual([1, 1]);
+  stop();
+  // Opened again at once, it is not said a second time.
+  answers = { hasSubtasks: new Promise(() => {}) as unknown as OwnAnswer };
+  const again = await drawn(<BeforeFirst />, client);
+  expect(again.place.textContent).toBe('');
+  again.stop();
 });

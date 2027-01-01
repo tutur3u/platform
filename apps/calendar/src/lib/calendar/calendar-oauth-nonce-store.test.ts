@@ -57,6 +57,34 @@ describe('calendar OAuth nonce store', () => {
     ).resolves.toBe('unavailable');
   });
 
+  it.each([
+    ['42P01', '42P01'],
+    ['22023', '22023'],
+    ['23505', '23505'],
+    ['PGRST202', 'PGRST202'],
+    ['PGRST02', 'database_error'],
+    ['PGRST1234', 'database_error'],
+    ['PGRST20A', 'database_error'],
+    ['PGRST202\n', 'database_error'],
+    ['42p01', 'database_error'],
+    ['42P01\n', 'database_error'],
+    ['x@y.z', 'database_error'],
+  ])(
+    'keeps only SQLSTATE and PostgREST codes in the ledger failure log for %j',
+    async (code, expected) => {
+      const ledger = createFakeCalendarOAuthNonceLedger();
+      ledger.failure = { code, message: 'private@example.com' };
+      await consumeCalendarOAuthNonce({ ...input, client: ledger.client });
+      expect(console.error).toHaveBeenCalledExactlyOnceWith(
+        'Failed to record calendar OAuth state use',
+        {
+          provider: 'google',
+          code: expected,
+        }
+      );
+    }
+  );
+
   it('fails closed on an unexpected RPC response', async () => {
     const client = {
       schema: () => ({ rpc: async () => ({ data: null, error: null }) }),

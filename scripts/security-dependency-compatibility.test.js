@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { createRequire } = require('node:module');
-const { resolve } = require('node:path');
+const { dirname, resolve } = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { test } = require('node:test');
 const { existsSync, readFileSync, realpathSync } = require('node:fs');
@@ -211,4 +211,241 @@ test('OpenCode plugin lockfile keeps patched toml', () => {
       `${path} must be toml >= 5.0.1, found ${version}`
     );
   }
+});
+
+// The patched domutils 4 and parse5 8 are ESM only. Parse real HTML through the
+// CommonJS entry of each consumer that an override moves across a major version.
+// cheerio-select and css-select 5 read isTag from domutils, which 4.x does not
+// export, so patches/ takes it from domhandler.
+test('HTML parser overrides retain consumer behavior', () => {
+  const html =
+    '<!doctype html><title>T</title><ul><li class="a">one</li><li>two &amp; 2</li></ul>';
+  const from = (path) => createRequire(resolve(root, path, 'package.json'));
+  // Nested dependencies resolve from the isolated linker's store path.
+  const nested = (parent, name) =>
+    createRequire(
+      realpathSync(dependencyRequire(parent, name).resolve('./package.json'))
+    );
+
+  const cheerio = from('apps/teach');
+  for (const entry of ['cheerio', 'cheerio/slim']) {
+    const $ = cheerio(entry).load(html);
+    assert.equal($('ul > li.a + li').text(), 'two & 2', entry);
+    assert.equal($('li:first').next().text(), 'two & 2', entry);
+    $('li.a').remove();
+    assert.equal($('li').length, 1, entry);
+    assert.match($.html(), /<li>two &amp; 2<\/li>/, entry);
+  }
+
+  const render = nested(from('apps/web'), '@react-email/render');
+  const { convert } = render('html-to-text');
+  assert.match(convert(html), /one\s+\*? ?two & 2/);
+
+  const ai = from('packages/ai');
+  const matrix = nested(ai, '@beeper/chat-adapter-matrix');
+  const { parse } = matrix('node-html-parser');
+  assert.equal(parse(html).querySelector('ul > li + li').text, 'two & 2');
+
+  const expo = nested(from('apps/mobile-react-native'), 'jest-expo');
+  const { JSDOM } = nested(expo, 'jest-environment-jsdom')('jsdom');
+  const { document } = new JSDOM(html).window;
+  assert.equal(document.title, 'T');
+  assert.equal(document.querySelectorAll('li')[1].textContent, 'two & 2');
+  document.body.innerHTML = '<template><b>x</b></template><p>y';
+  assert.equal(
+    document.body.innerHTML,
+    '<template><b>x</b></template><p>y</p>'
+  );
+  console.log('PASS cheerio, html-to-text, node-html-parser and jsdom parsing');
+});
+
+test('patched selector packages match real selectors on domutils 4', async () => {
+  const teach = createRequire(resolve(root, 'apps/teach/package.json'));
+  const html =
+    '<div id="x"><p class="a">1</p><p data-k="v">2</p><section><p><b>3</b></p></section></div><div id="y"><p class="a">4</p></div>';
+  const cases = [
+    ['b', '3'],
+    ['.a', '14'],
+    ['[data-k="v"]', '2'],
+    ['div section p', '3'],
+    ['#x > p', '12'],
+    ['p:has(b)', '3'],
+    ['p:has(> b)', '3'],
+    ['p:not(.a)', '23'],
+    ['p.a + p, #y .a', '24'],
+  ];
+  const builds = [
+    teach('cheerio'),
+    teach('cheerio/slim'),
+    await import(
+      pathToFileURL(resolve(teach.resolve('cheerio'), '../../esm/index.js'))
+        .href
+    ),
+  ];
+  for (const { load } of builds) {
+    const $ = load(html);
+    for (const [selector, text] of cases) {
+      assert.equal($(selector).text(), text, selector);
+    }
+    const roots = $('#x, #y').toArray();
+    assert.equal(roots.length, 2);
+    assert.equal($(roots).find('.a').text(), '14');
+    assert.equal($('p:not(.a)', roots).text(), '23');
+    assert.equal($(roots).find('p:first').text(), '1');
+    assert.equal($(roots).filter(':has(b)').attr('id'), 'x');
+    assert.equal($('p').filter('.a:last').text(), '4');
+    assert.equal($('b').closest('div').is('#x'), true);
+  }
+
+  const ai = createRequire(resolve(root, 'packages/ai/package.json'));
+  const { parse } = createRequire(
+    realpathSync(
+      dependencyRequire(ai, '@beeper/chat-adapter-matrix').resolve(
+        './package.json'
+      )
+    )
+  )('node-html-parser');
+  const document = parse(html);
+  for (const [selector, text] of cases) {
+    const found = document.querySelectorAll(selector);
+    assert.equal(found.map((node) => node.text).join(''), text, selector);
+  }
+
+  // html-to-text has its own selector engine, without :has, :not and
+  // descendant combinators.
+  const web = createRequire(resolve(root, 'apps/web/package.json'));
+  const { convert } = createRequire(
+    realpathSync(
+      dependencyRequire(web, '@react-email/render').resolve('./package.json')
+    )
+  )('html-to-text');
+  for (const [selector, text] of [
+    ['b', '3'],
+    ['.a', '14'],
+    ['[data-k="v"]', '2'],
+    ['section > p', '3'],
+    ['#x > p', '12'],
+  ]) {
+    const baseElements = { selectors: [selector] };
+    assert.equal(convert(html, { baseElements }).replace(/\s/g, ''), text);
+  }
+  console.log('PASS patched selectors in cheerio, node-html-parser and email');
+});
+
+// An override pins each patched version. Bun only warns when an update leaves a
+// patch unused, so compare the manifest, the lockfile and the patch files.
+test('selector patches stay bound to the locked versions', () => {
+  const manifest = JSON.parse(
+    readFileSync(resolve(root, 'package.json'), 'utf8')
+  );
+  const lock = readFileSync(resolve(root, 'bun.lock'), 'utf8');
+  const locked = (name) => [
+    ...new Set(
+      [...lock.matchAll(/^ {4}"[^"]+": \["(@?[^@"]+)@([^"]+)"/gmu)]
+        .filter((match) => match[1] === name)
+        .map((match) => match[2])
+    ),
+  ];
+  for (const [selector, name, version, isPatched] of [
+    ['cheerio-select', 'cheerio-select', '2.1.0', () => true],
+    ['css-select@5', 'css-select', '5.2.2', (v) => v.startsWith('5.')],
+  ]) {
+    const key = `${name}@${version}`;
+    const file = `patches/${key}.patch`;
+    assert.equal(manifest.overrides[selector], version);
+    assert.equal(manifest.patchedDependencies[key], file);
+    assert.ok(lock.includes(`    "${key}": "${file}",`), key);
+    assert.match(readFileSync(resolve(root, file), 'utf8'), /domhandler/);
+    assert.deepEqual(locked(name).filter(isPatched), [version]);
+  }
+  const domutils = locked('domutils');
+  assert.ok(domutils.length > 0);
+  for (const version of domutils) {
+    const [major, minor] = version.split('.').map(Number);
+    assert.ok(major > 4 || (major === 4 && minor >= 1), version);
+  }
+});
+
+test('Mermaid patches cover every locked version', () => {
+  const patches = new Set();
+  for (const directory of ['.', 'apps/desktop/app/pages', 'apps/lumen/app']) {
+    const from = (file) => resolve(root, directory, file);
+    const manifest = JSON.parse(readFileSync(from('package.json'), 'utf8'));
+    const lock = readFileSync(from('bun.lock'), 'utf8');
+    const versions = new Set(
+      [...lock.matchAll(/\["mermaid@([^"]+)"/gu)].map((match) => match[1])
+    );
+    assert.ok(versions.size > 0, directory);
+    for (const version of versions) {
+      const key = `mermaid@${version}`;
+      const file = `patches/${key}.patch`;
+      assert.equal(manifest.patchedDependencies[key], file, directory);
+      assert.ok(lock.includes(`    "${key}": "${file}",`), directory);
+      patches.add(readFileSync(from(file), 'utf8'));
+    }
+  }
+  // Both versions carry the same file, so they share one patch.
+  assert.equal(patches.size, 1);
+});
+
+/** The files that hold a YAML reader, from all that `entry` can import. */
+function yamlReaders(entry) {
+  const files = new Set([entry]);
+  for (const file of files) {
+    const source = readFileSync(file, 'utf8');
+    for (const match of source.matchAll(
+      /(?:from|import)\s*\(?\s*"(\.[^"]+)"/gu
+    )) {
+      files.add(resolve(dirname(file), match[1]));
+    }
+  }
+  return [...files].filter((file) =>
+    readFileSync(file, 'utf8').includes('duplicated mapping key')
+  );
+}
+
+test('Mermaid reads YAML with its patched js-yaml', async () => {
+  // Bun links packages, so continue from where a manifest really is.
+  const follow = (from, name) =>
+    createRequire(dependencyRequire(from, name).resolve('./package.json'));
+  const workspace = (path) =>
+    createRequire(resolve(root, path, 'package.json'));
+  const excalidraw = workspace('packages/whiteboard').resolve(
+    '@excalidraw/excalidraw'
+  );
+  const consumers = {
+    web: workspace('apps/web'),
+    workspace: workspace('apps/workspace'),
+    rewise: workspace('apps/rewise'),
+    streamdown: follow(workspace('packages/ui'), '@streamdown/mermaid'),
+    whiteboard: follow(
+      createRequire(excalidraw),
+      '@excalidraw/mermaid-to-excalidraw'
+    ),
+  };
+  const count = (length) => Array.from({ length }, (_, index) => index + 1);
+  const versions = new Set();
+  for (const [name, from] of Object.entries(consumers)) {
+    versions.add(follow(from, 'mermaid')('./package.json').version);
+    const readers = yamlReaders(realpathSync(from.resolve('mermaid')));
+    assert.equal(readers.length, 1, name);
+    const reader = await import(pathToFileURL(readers[0]).href);
+    const read = (source) =>
+      reader.load(source, { schema: reader.JSON_SCHEMA });
+    assert.deepEqual(read('title: Plan\nconfig:\n  theme: dark'), {
+      title: 'Plan',
+      config: { theme: 'dark' },
+    });
+    assert.deepEqual(read('{ shape: rect, label: "First step", w: 120 }'), {
+      shape: 'rect',
+      label: 'First step',
+      w: 120,
+    });
+    assert.deepEqual(read(`? [${count(3)}]\n: short`), { '1,2,3': 'short' });
+    // js-yaml shortens a list with more than 20 items when it is a key.
+    assert.deepEqual(read(`? [${count(21)}]\n: long`), {
+      [`${count(20)}...`]: 'long',
+    });
+  }
+  assert.deepEqual([...versions].sort(), ['11.17.2', '12.2.0']);
 });

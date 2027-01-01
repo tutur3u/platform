@@ -43,7 +43,11 @@ async function open(place: Partial<Source['place']>) {
     group.add(run);
     return () => group.delete(run);
   };
-  const state = { isIn: true, isLocked: false, missing: false };
+  const news = new Set<() => void>();
+  const state = {
+    isIn: true, isLocked: false, missing: false,
+    detail: Promise.resolve(), activity: [] as Row[],
+  };
   const asked: string[] = [];
   const requests: string[] = [];
   const mac: Record<string, unknown> = {
@@ -88,6 +92,9 @@ async function open(place: Partial<Source['place']>) {
     async list(name): Promise<Read<Page>> {
       requests.push(name);
       if (!state.isIn) return { is: 'closed', why: 'sign-in' };
+      if (name === 'fleetActivity')
+        return { is: 'here', value: { rows: state.activity, next: null } };
+      if (name === 'fleetTask') await state.detail;
       const one = state.missing && name === 'fleetTask' ? undefined : ROWS[name];
       return { is: 'here', value: { rows: one ? [one] : [], next: null } };
     },
@@ -96,7 +103,7 @@ async function open(place: Partial<Source['place']>) {
       throw new Error('This page saves nothing');
     },
     tryAgain: async () => {},
-    onNews: () => () => {},
+    onNews: listen(news),
   };
   const { createRoot } = await import('react-dom/client');
   const { I18nProvider } = await import('../src/ui/i18n');
@@ -122,6 +129,7 @@ async function open(place: Partial<Source['place']>) {
   await pause(250);
   return {
     ...{ state, asked, requests },
+    news: () => { for (const run of news) run(); },
     card: () => document.querySelector<HTMLButtonElement>('[data-task][aria-expanded]'),
     shown: () => document.body.textContent ?? '',
     button: (words = 'Include this Mac') =>
@@ -245,8 +253,18 @@ test('Fleet opens from Tasks, reads only the selected card and closes on refusal
     expect(reads()).toHaveLength(1);
     expect(page.shown()).toContain('Reviewer');
     expect(page.shown()).toContain('Select a day');
+    const openTask = page.button('Open task');
+    expect(openTask).toBeDefined();
+    openTask?.focus();
+    let resume = () => {};
+    page.state.detail = new Promise<void>(resolve => { resume = resolve; });
     page.button('Refresh')?.click();
-    await pause(180);
+    await pause(100);
+    expect(reads().length).toBeGreaterThan(1);
+    expect(page.button('Open task')).toBe(openTask);
+    resume();
+    await pause(100);
+    expect(page.button('Open task')).toBe(openTask);
     expect(page.card()?.getAttribute('aria-expanded')).toBe('true');
     expect(page.card()?.disabled).toBe(false);
     expect(page.shown()).toContain('Select a day');
@@ -268,6 +286,121 @@ test('Fleet opens from Tasks, reads only the selected card and closes on refusal
     expect(page.shown()).not.toContain('Kept online');
     expect(page.shown()).not.toContain('Reviewer');
     expect(page.shown()).not.toContain('Q-42');
+    expect(page.asked).not.toContain('tasks');
+  } finally {
+    await page.close();
+  }
+});
+
+test('a lock or change of account clears the expanded Fleet card and its reason', async () => {
+  const page = await open({ isPersonal: true });
+  try {
+    for (const change of ['lock', 'account']) {
+      page.button('Fleet')?.click();
+      await pause(100);
+      page.card()?.click();
+      await pause(100);
+      expect(page.shown()).toContain('Select a day');
+      page.state.isLocked = change === 'lock';
+      page.tell('clear');
+      await pause(80);
+      expect(page.shown()).not.toContain('Select a day');
+      expect(page.shown()).not.toContain('Q-42');
+      page.state.isLocked = false;
+      page.state.isIn = change === 'lock';
+      page.tell('change');
+      await pause(200);
+      expect(page.shown()).not.toContain('Select a day');
+      expect(page.shown()).not.toContain('Q-42');
+      if (change === 'account') expect(page.shown()).not.toContain('Kept online');
+    }
+  } finally {
+    await page.close();
+  }
+});
+
+function snapshot() {
+  const checkedAt = Date.now();
+  const updated = checkedAt - 180_000;
+  return [
+    row('fleetSummary', 'overview', {
+      name: 'Coordinator', state: 'running', generatedAt: updated,
+      receivedAt: updated, checkedAt, waiting: 0, idle: 0, running: 2, queued: 0, failed: 0,
+    }),
+    row('fleetThread', 'thread', {
+      title: 'Review sample', project: 'Tasks', state: 'running', resolution: null,
+      machine: 'Test laptop', updated,
+    }),
+    row('fleetMachine', 'machine', {
+      name: 'Test laptop', state: 'online', coverage: 'partial', seen: updated,
+    }),
+    row('fleetQuestion', 'question', {
+      title: 'Check the plan', thread: 'Review sample', urgency: 'high',
+      action: 'reply', pickedUp: false, revision: 2, answered: updated,
+      created: updated, deadline: null,
+    }),
+    row('fleetRelease', 'release', {
+      main: 'frozen', head: '1234abc', queued: 0, production: 'healthy',
+      deployed: 'abcdef0', migrations: null, pending: null,
+    }),
+  ];
+}
+
+test('Activity reads on demand, separates pickup from an answer, and forgets a refused snapshot', async () => {
+  const page = await open({ isPersonal: true });
+  const reads = () => page.requests.filter(name => name === 'fleetActivity').length;
+  try {
+    page.state.activity = snapshot();
+    page.button('Fleet')?.click();
+    await pause(100);
+    expect(reads()).toBe(0);
+    const activity = page.button('Activity');
+    expect(activity).toBeDefined();
+    expect(activity?.hasAttribute('disabled')).toBe(false);
+    activity?.click();
+    await pause(120);
+    expect(reads()).toBe(1);
+    expect(page.shown()).toContain('Out of date');
+    expect(page.shown()).toContain('Review sample');
+    expect(page.shown()).toContain('list may be incomplete');
+    expect(page.shown()).not.toContain('Q-42');
+    page.button('Questions')?.click();
+    await pause(60);
+    expect(page.shown()).toContain('Check the plan');
+    expect(page.shown()).toContain('Revision 2');
+    expect(page.shown()).toContain('Awaiting pickup');
+    expect(page.shown()).not.toContain('Answer received');
+    expect(page.button('Approve')).toBeUndefined();
+    page.button('Machines')?.click();
+    await pause(60);
+    expect(page.shown()).toContain('Partial list');
+    page.button('Releases')?.click();
+    await pause(60);
+    expect(page.shown()).toContain('1234abc');
+    expect(page.shown()).toContain('Healthy');
+    expect(page.shown()).toContain('Unknown');
+    page.news();
+    await pause(120);
+    expect(reads()).toBe(1);
+    page.state.activity = [row('fleetUnavailable', 'absent', { reason: 'access' })];
+    page.button('Refresh')?.click();
+    await pause(180);
+    expect(reads()).toBe(2);
+    expect(page.shown()).toContain('cannot read fleet activity');
+    expect(page.shown()).not.toContain('1234abc');
+    expect(page.shown()).not.toContain('Coordinator');
+    page.button('Tasks')?.click();
+    await pause(80);
+    expect(page.shown()).toContain('Q-42');
+    page.state.activity = snapshot();
+    page.button('Activity')?.click();
+    await pause(100);
+    expect(reads()).toBe(3);
+    expect(page.shown()).toContain('Review sample');
+    page.tell('clear');
+    await pause(90);
+    expect(page.shown()).not.toContain('Review sample');
+    expect(page.shown()).not.toContain('Coordinator');
     expect(page.asked).not.toContain('tasks');
   } finally {
     await page.close();

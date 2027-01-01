@@ -5,6 +5,7 @@ import {
   assertGitHubAncestor,
   githubApi,
   latestRun,
+  parseReleaseTagRef,
   readObservedMainHeads,
   requireAppReleaseCi,
   requireMainDispatchPin,
@@ -67,7 +68,9 @@ const repositoryGit = (args) =>
 
 /**
  * Admits a workflow run before any provider write by pinning the commit to
- * refs/heads/main and requiring passing release CI for appDir.
+ * refs/heads/main and requiring passing release CI for appDir. With releaseTag
+ * only a dispatch from refs/tags/release/<releaseTag>/<sha12> is admitted; its
+ * commit may be older than the main head.
  */
 export function admitWorkflowRelease({
   appDir,
@@ -76,12 +79,21 @@ export function admitWorkflowRelease({
   pinOnly = false,
   requireExplicitSource = false,
   sourceOnMain = false,
+  releaseTag = '',
   gh = githubApi,
   git = repositoryGit,
   head,
 } = {}) {
   assert.match(appDir ?? '', APP_DIR, 'Invalid app directory');
   const eventName = env.GITHUB_EVENT_NAME ?? '';
+  if (releaseTag) {
+    assert.ok(!sourceOnMain, 'A release tag already names its commit');
+    assert.ok(
+      eventName === 'workflow_dispatch' &&
+        parseReleaseTagRef(env.GITHUB_REF)?.scope === releaseTag,
+      `Release requires a dispatch from refs/tags/release/${releaseTag}/<sha12>`
+    );
+  }
   let source;
   let mainHead;
 
@@ -102,7 +114,7 @@ export function admitWorkflowRelease({
       sourceOnMain ? { ...env, GITHUB_SHA: source } : env,
       source,
       gh,
-      { head, git }
+      { head, git, expectedScope: releaseTag || undefined }
     ));
   } else if (eventName === 'workflow_run' && allowWorkflowRun) {
     assert.equal(env.GITHUB_REPOSITORY, REPOSITORY);
@@ -154,8 +166,11 @@ function parseArgs(argv) {
   let pinOnly = false;
   let requireExplicitSource = false;
   let sourceOnMain = false;
+  let releaseTag = '';
   for (const arg of argv) {
-    if (arg === '--allow-workflow-run') allowWorkflowRun = true;
+    const tag = /^--release-tag=([a-z0-9][a-z0-9-]{0,63})$/u.exec(arg);
+    if (tag) releaseTag = tag[1];
+    else if (arg === '--allow-workflow-run') allowWorkflowRun = true;
     else if (arg === '--pin-only') pinOnly = true;
     else if (arg === '--require-explicit-source') requireExplicitSource = true;
     else if (arg === '--source-on-main') sourceOnMain = true;
@@ -168,6 +183,7 @@ function parseArgs(argv) {
     pinOnly,
     requireExplicitSource,
     sourceOnMain,
+    releaseTag,
   };
 }
 

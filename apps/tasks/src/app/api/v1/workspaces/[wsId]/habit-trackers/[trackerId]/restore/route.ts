@@ -4,6 +4,7 @@ import {
   assertValidTrackerId,
   createHabitTrackerRouteContext,
   habitTrackerErrorResponse,
+  readExpected,
   readQuery,
 } from '@/lib/habit-trackers/route-utils';
 
@@ -28,7 +29,8 @@ export async function POST(
       sbAdmin,
       wsId,
       trackerId,
-      readQuery(request).options.today
+      readQuery(request).options.today,
+      readExpected(request)
     );
 
     return NextResponse.json({ tracker });

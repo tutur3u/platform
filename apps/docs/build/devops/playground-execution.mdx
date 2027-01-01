@@ -32,14 +32,15 @@ archive.
 ## Upload the image to the registry
 
 Dispatch `Playground execution registry upload`
-(`playground-execution-registry.yaml`) on `main` with the image run ID and its
+(`playground-execution-registry.yaml`) on a release tag
+`release/learn-judge/<sha12>` with the image run ID and its
 full source SHA. The job accepts only a successful image run of that commit on
 `main`. It verifies the archive SHA-256 and image ID against the receipt, then
 pushes with the lockfile-pinned `cf containers push --tag`, retrying a failed
-push at most three times. It checks out the dispatched `main` tip, and the image
-commit must be an ancestor of it. It runs in the reviewer-gated `playground-registry` environment. Its
-only credential is the environment secret
-`PLAYGROUND_REGISTRY_CLOUDFLARE_API_TOKEN`: a short-lived token scoped to the
+push at most three times. It checks out the tagged commit, which must be on
+`main`, and the image commit must be an ancestor of it. It runs in the
+`learn-judge-registry` environment. Its only credential is the environment secret
+`LEARN_JUDGE_REGISTRY_CLOUDFLARE_API_TOKEN`: a short-lived token scoped to the
 Tuturuuu account and Containers registry write. The account comes from the
 `CLOUDFLARE_ACCOUNT_ID` variable. The job uploads a receipt with the registry
 reference `registry.cloudflare.com/<account>/tuturuuu-playground@sha256:<digest>`
@@ -67,7 +68,7 @@ pinned by digest. The build job has no credentials: it runs the Worker tests,
 builds the staging Worker with `cf build` (driven by the app's
 `vite.config.ts` and `@cloudflare/vite-plugin`), and checks that the emitted
 output names only that image and every Durable Object class. The deploy job
-runs in the reviewer-gated `playground-staging` environment. It deploys the
+runs in the `playground-staging` environment. It deploys the
 prebuilt output with `cf deploy --prebuilt --no-provision`, uploading the
 ingress and operator secrets from the environment through a temporary
 secrets file, then runs hosted qualification and confirms admission is still
@@ -137,15 +138,14 @@ like the ingress host: a job that binds no environment reads an
 environment's variables as empty, which `workflow-environment-scope.test.js`
 refuses for any name carrying an environment's prefix. It checks that the emitted output names only that digest, the custom domain
 `playground-execution.tuturuuu.com` and the source origin, with no qualifier
-class and no staging name. The deploy job runs in the reviewer-gated
+class and no staging name. The deploy job runs in the
 `playground-production` environment with `PLAYGROUND_PRODUCTION_CLOUDFLARE_API_TOKEN`,
 `PLAYGROUND_PRODUCTION_INGRESS_SECRET` and `PLAYGROUND_PRODUCTION_OPERATOR_SECRET`.
 `cf deploy --prebuilt --no-provision` attaches the custom domain on the
 `tuturuuu.com` zone, so the token also needs that zone's Workers route
 permission.
 
-The environment's reviewer
-confirms the digest passed staging qualification before approving. The
+Before you dispatch it, confirm that the digest passed staging qualification. The
 admission gate is durable: it starts paused, and when the domain already
 serves the Worker the job pauses admission before rolling out containers.
 The smoke waits for the custom domain to

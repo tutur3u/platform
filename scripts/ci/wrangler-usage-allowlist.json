@@ -2197,10 +2197,10 @@
       "uses": 1,
       "gap": "pending-migration",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/8157",
-        "reason": "Workspace custom-domain edge Worker: a route-less Worker whose per-hostname routes apps/web attaches. It is bundled with wrangler deploy --dry-run for operator deploys and moves to cloudflare.config.ts in its per-service parity PR."
+        "decision": "https://github.com/tutur3u/platform/pull/8997",
+        "reason": "Workspace custom-domain edge Worker: keeps variables that exist only on the live Worker (keep_vars) and sets no CPU limit, which accounts on Workers Free refuse. Bundled with wrangler deploy --dry-run; operators publish it with version commands from the runbook."
       },
-      "digest": "aed31aa25b7e6ee1353f8f2989474b0ae73adf6bd7c8105e16417763c7b2a2ff"
+      "digest": "06a30999e05073fc8c8a57bc86808c68b04dab488e9349749be39925cf1865b6"
     },
     "apps/workspace/.gitignore": {
       "lines": 2,
