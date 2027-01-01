@@ -14,7 +14,7 @@ const windows = (PATH: string, files: string[], cwd = 'D:\\Work') =>
 /** The script inside `-EncodedCommand`. */
 const script = (command: string[]) => Buffer.from(command[command.indexOf('-EncodedCommand') + 1]!, 'base64').toString('utf16le');
 /** Words of the form Verb-Noun, which PowerShell would look up as commands. */
-const commands = (text: string) => text.match(/(?<![\w$.\[-])[A-Z][a-z]+-[A-Z][A-Za-z]+\b/g) ?? [];
+const commands = (text: string) => text.match(/(?<![\w$.[-])[A-Z][a-z]+-[A-Z][A-Za-z]+\b/g) ?? [];
 
 test('the Windows folder is taken only from a full path with its drive', () => {
   expect(windowsFolder({ SystemRoot: 'E:\\Windows\\' })).toBe('E:\\Windows');
