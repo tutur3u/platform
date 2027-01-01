@@ -817,7 +817,7 @@
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/callback/route.ts",
-    "digest": "cc7afecc966d209d83f70cd84eb6ac0485b35c76720384cdf38cba72acfa4877"
+    "digest": "f430dc8f2c706348cef3423d79446c20ec67be1add2b5faf3dc127f8e8fc7ae2"
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/fetch/route.ts",

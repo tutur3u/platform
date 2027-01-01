@@ -17,6 +17,12 @@ type ExchangeCode = Extract<
   { ok: false }
 >['providerCode'];
 
+export function oauthDatabaseCode(code: unknown) {
+  return typeof code === 'string' && /^[0-9A-Z]{5}$/u.test(code)
+    ? code
+    : 'database_error';
+}
+
 // Keep messages, URLs and provider exception objects out of connection logs.
 export function logOAuthFailure(
   provider: CalendarOAuthProvider | 'unknown',
@@ -43,6 +49,20 @@ export function logOAuthFailure(
     | 'scope_missing'
     | 'database_error'
     | 'other_account'
+    | { databaseCode: unknown },
+  status?: number | null
 ) {
-  console.error('calendar.oauth.failure', { provider, stage, code });
+  console.error('calendar.oauth.failure', {
+    provider,
+    stage,
+    code:
+      typeof code === 'string' ? code : oauthDatabaseCode(code.databaseCode),
+    ...(provider === 'google' &&
+    typeof status === 'number' &&
+    Number.isInteger(status) &&
+    status >= 100 &&
+    status <= 599
+      ? { status }
+      : {}),
+  });
 }

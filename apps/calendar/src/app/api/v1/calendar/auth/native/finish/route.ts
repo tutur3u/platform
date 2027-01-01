@@ -8,6 +8,7 @@ import {
 } from '@/lib/calendar/calendar-oauth-state';
 import { exchangeGoogleCalendarCode } from '@/lib/calendar/google-oauth-code-exchange';
 import { getGoogleCalendarOAuthConfig } from '@/lib/calendar/google-oauth-config';
+import { isGoogleCalendarRedirectUri } from '@/lib/calendar/google-oauth-urls';
 import { getMicrosoftOAuthConfig } from '@/lib/calendar/microsoft-config';
 import {
   matchesVerifier,
@@ -54,6 +55,12 @@ export const POST = withSessionAuth(
         flowId,
         expiresAt,
       } = flow;
+      const allowed =
+        provider === 'google'
+          ? isGoogleCalendarRedirectUri(redirectUri)
+          : redirectUri === getMicrosoftOAuthConfig().redirectUri;
+      if (!allowed) return nativeError('forbidden', 400);
+
       const membership = await verifyWorkspaceMembershipType({
         wsId,
         userId,
@@ -92,7 +99,12 @@ export const POST = withSessionAuth(
           codeVerifier,
         });
         if (!exchange.ok) {
-          logOAuthFailure(provider, 'exchange', exchange.providerCode);
+          logOAuthFailure(
+            provider,
+            'exchange',
+            exchange.providerCode,
+            exchange.status
+          );
           if (exchange.providerCode === 'calendar_scope_missing')
             return nativeError('scope_missing', 422);
           if (exchange.providerCode === 'access_denied')

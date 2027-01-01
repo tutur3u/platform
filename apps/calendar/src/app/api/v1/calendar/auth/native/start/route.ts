@@ -64,7 +64,7 @@ export const POST = withSessionAuth(
           .eq('id', accountId)
           .maybeSingle();
         if (error) {
-          logOAuthFailure(provider, 'lookup', 'database_error');
+          logOAuthFailure(provider, 'lookup', { databaseCode: error.code });
           return nativeError('provider_unavailable', 503);
         }
         if (!data) return nativeError('other_account', 404);

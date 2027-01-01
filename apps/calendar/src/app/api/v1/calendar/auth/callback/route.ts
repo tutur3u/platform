@@ -106,7 +106,12 @@ export async function GET(request: Request) {
   });
 
   if (!exchange.ok) {
-    logOAuthFailure('google', 'exchange', exchange.providerCode);
+    logOAuthFailure(
+      'google',
+      'exchange',
+      exchange.providerCode,
+      exchange.status
+    );
     const locale = resolveCalendarLocale(request);
     const t = await getTranslations({ locale, namespace: 'calendar' });
     let message = t('oauth_google_unavailable');

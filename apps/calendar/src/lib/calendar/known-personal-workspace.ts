@@ -19,7 +19,10 @@ export async function isKnownPersonalWorkspace(
       .eq('id', wsId)
       .maybeSingle();
 
-    if (error) throw error;
+    if (error) {
+      logOAuthFailure(provider, 'workspace', { databaseCode: error.code });
+      return false;
+    }
     return data?.personal === true;
   } catch {
     logOAuthFailure(provider, 'workspace', 'database_error');

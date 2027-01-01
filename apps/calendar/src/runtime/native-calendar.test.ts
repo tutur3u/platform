@@ -379,3 +379,21 @@ it('will not open the other provider callback, and HEAD never delivers a ticket'
   expect(html).toContain('expired');
   expect(html).not.toMatch(/calendar-connected|<script|href=/u);
 });
+
+it('logs a numeric Google status without the response body', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const { body } = await journey(root);
+  fake.google.mockResolvedValueOnce(
+    Response.json(
+      { error: 'invalid_grant', error_description: 'private@example.com' },
+      { status: 400 }
+    )
+  );
+  expect((await post(root, 'finish', body)).status).toBe(410);
+  expect(log).toHaveBeenCalledExactlyOnceWith('calendar.oauth.failure', {
+    provider: 'google',
+    stage: 'exchange',
+    code: 'invalid_grant',
+    status: 400,
+  });
+});

@@ -511,20 +511,23 @@ external browser never needs to sign in to Tuturuuu for this flow.
    A reconnect requires a stored provider email. An account without one
    returns `other_account` before consent.
 2. After checking the signed state, the callback shows the calendar provider
-   and the initiating Tuturuuu account’s sign-in email above its display name.
-   Check the email before selecting **Open Tuturuuu**. The server reads it
-   from Auth for this confirmation only. If either field is missing or the
-   state is invalid or expired, the page withholds the ticket. This applies
-   to every channel, including development builds. The app opens only after
-   a click. **Cancel** returns `result=cancelled` without a ticket.
+   and the initiating Tuturuuu account’s sign-in email. The display name
+   appears below it when available. The server reads the address from Auth
+   for this confirmation only. A missing or unsafe email, a lookup error or
+   an invalid or expired flow prevents handoff.
+   Check the email before selecting **Open Tuturuuu**. The links become
+   available after one second, including with reduced motion. Every channel
+   requires a click. **Cancel** returns `result=cancelled` without a ticket.
    The `calendar-connected` link carries the flow ID and an encrypted ticket
    of at most 8 KiB, or a cancelled or failed result. The browser neither
    parks the code in a cookie nor exchanges it.
 3. Match the pending flow and POST `flowId`, `ticket` and `verifier` to
    `/api/v1/calendar/auth/native/finish` within ten minutes of start.
    A 401 allows the same person to sign back in and retry. The server checks
-   the person, verifier, expiry and current membership before consuming the
-   nonce and exchanging the code. A reconnect must match the requested
+   the person, verifier, expiry, registered callback address and current
+   membership before consuming the nonce and exchanging the code. Native
+   connections and Microsoft browser connections require a provider email.
+   A reconnect must match the requested
    provider account before any credentials or calendar connections are saved.
    Success returns `accountId`, `provider` and `wsId`.
 4. A repeat finish returns `used`. The single-use ledger records consumption

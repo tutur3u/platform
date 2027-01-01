@@ -54,7 +54,6 @@ async function confirmationAccount(userId: string) {
     const email = identity.data.user.email;
     // Do not truncate or rewrite the sign-in address into a different one.
     if (
-      !name ||
       !email ||
       email.length > 254 ||
       /[\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(email)
@@ -109,9 +108,12 @@ export async function nativeReturnPage(
           '{provider}',
           provider === 'google' ? 'Google' : 'Microsoft'
         );
+        const nameLine = account.name
+          ? `<dt>${t.name}</dt><dd class="name"><bdi dir="auto">${escapeHtml(account.name)}</bdi></dd>`
+          : '';
         action = `<dl>
 <dt>${t.email}</dt><dd class="email"><bdi dir="ltr">${escapeHtml(account.email)}</bdi></dd>
-<dt>${t.name}</dt><dd class="name"><bdi dir="auto">${escapeHtml(account.name)}</bdi></dd>
+${nameLine}
 </dl>
 <a href="${href}ticket=${ticket}">${t.open}</a>
 <a class="cancel" href="${href}result=cancelled">${t.cancel}</a>`;
@@ -132,7 +134,9 @@ dd{margin:.25rem 0 1rem;line-height:1.6}
 .email{font-weight:650;font-size:1.125rem}
 .email bdi{unicode-bidi:isolate-override}
 .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-a{display:inline-block;padding:.8rem 1.25rem;color:Canvas;background:CanvasText;border-radius:.5rem;text-decoration:none}
+/* Delay interaction without motion. Hidden links cannot receive keyboard focus. */
+@keyframes hold{from,to{visibility:hidden;pointer-events:none}}
+a{animation:hold 1s step-end;display:inline-block;padding:.8rem 1.25rem;color:Canvas;background:CanvasText;border-radius:.5rem;text-decoration:none}
 .cancel{color:CanvasText;background:Canvas}
 </style>
 </head><body><main><h1>${title}</h1>${action}</main></body></html>`,
@@ -143,6 +147,7 @@ a{display:inline-block;padding:.8rem 1.25rem;color:Canvas;background:CanvasText;
         'Content-Language': locale,
         'Cache-Control': 'no-store',
         'Referrer-Policy': 'no-referrer',
+        'Cross-Origin-Opener-Policy': 'same-origin',
         'Content-Security-Policy': `default-src 'none'; script-src 'none'; style-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
       },
     }

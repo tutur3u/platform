@@ -18,6 +18,7 @@ import { sharedFakeCalendarOAuthNonceLedger } from '../lib/calendar/calendar-oau
 
 beforeEach(setup);
 afterEach(() => {
+  fake.admin.getUserById.mockReset();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -36,6 +37,12 @@ it.each(['google', 'microsoft'])(
       'code=test&display_name=wrong&provider=wrong&userId=wrong'
     );
     expect(res.status).toBe(200);
+    expect(res.headers.get('cross-origin-opener-policy')).toBe('same-origin');
+    expect(html).not.toMatch(/window\.opener|postMessage|target="_blank"/iu);
+    expect(html).toContain('animation:hold 1s step-end');
+    expect(html).toContain(
+      '@keyframes hold{from,to{visibility:hidden;pointer-events:none}}'
+    );
     expect(fake.admin.getUserById).toHaveBeenCalledExactlyOnceWith('person');
     expect(html).toContain('Email đăng nhập');
     expect(html).toContain('Tên hiển thị');
@@ -61,6 +68,12 @@ it.each(['google', 'microsoft'])(
     expect(res.headers.get('content-security-policy')).toContain(
       "style-src 'nonce-" + nonce + "'"
     );
+    expect(res.headers.get('content-security-policy')).toContain(
+      "frame-ancestors 'none'"
+    );
+    expect(res.headers.get('content-security-policy')).toContain(
+      "default-src 'none'"
+    );
     expect(links).toHaveLength(2);
     expect(links[0]).toContain('&ticket=');
     expect(links[1]).toBe(
@@ -80,18 +93,44 @@ it.each(['google', 'microsoft'])(
   }
 );
 
-it('withholds the ticket if the account cannot be named', async () => {
+it.each(['google', 'microsoft'])(
+  'connects %s using only the sign-in email when no display name is available',
+  async (provider) => {
+    for (const data of [
+      null,
+      { display_name: null },
+      { display_name: '  ' },
+      { display_name: '\u202E\t' },
+    ]) {
+      fake.profile.mockResolvedValueOnce({ data, error: null });
+      const { callback, flowId } = await start(root, { provider });
+      const { res, html } = await visit(callback);
+      expect(res.status).toBe(200);
+      expect(html).toContain('signin@example.com');
+      expect(html).not.toContain('Tên hiển thị');
+      expect(html).not.toContain('<dd class="name">');
+      const link = new URL(
+        html.match(/href="([^"]+)"/u)![1]!.replaceAll('&amp;', '&')
+      );
+      expect(link.protocol).toBe('com.tuturuuu.desktop:');
+      const ticket = link.searchParams.get('ticket');
+      expect(
+        (await post(root, 'finish', { flowId, ticket, verifier })).status
+      ).toBe(200);
+    }
+  }
+);
+
+it('withholds the ticket on a profile lookup failure', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   const { callback } = await start(root);
   fake.profile
-    .mockResolvedValueOnce({ data: null })
-    .mockResolvedValueOnce({ data: { display_name: ' ' } })
     .mockResolvedValueOnce({
       data: { display_name: 'untrusted' },
       error: { message: 'private' },
     })
     .mockRejectedValueOnce(new Error('private'));
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 2; i++) {
     const { res, html } = await visit(callback);
     expect(res.status).toBe(503);
     expect(html).not.toMatch(
@@ -211,7 +250,10 @@ it.each(['lookup', 'insert', 'update'])(
   async (stage) => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { body } = await journey(root);
-    const error = { code: 'private', message: 'owner@example.com' };
+    const error = {
+      code: stage === 'insert' ? '23505' : 'private',
+      message: 'owner@example.com',
+    };
     if (stage === 'lookup')
       fake.lookup.mockResolvedValueOnce({ data: null, error });
     if (stage === 'insert') fake.insert.mockResolvedValueOnce({ error });
@@ -227,7 +269,7 @@ it.each(['lookup', 'insert', 'update'])(
     expect(log).toHaveBeenCalledExactlyOnceWith('calendar.oauth.failure', {
       provider: 'google',
       stage,
-      code: 'database_error',
+      code: stage === 'insert' ? '23505' : 'database_error',
     });
     expect(fake.connections).not.toHaveBeenCalled();
   }
@@ -309,7 +351,9 @@ it('withholds the handoff when auth cannot supply a safe sign-in email for the i
   for (let i = 0; i < 6; i++) {
     const { res, html } = await visit(callback);
     expect(res.status).toBe(503);
-    expect(html).not.toMatch(/Mai Nguyen|@|href=|ticket=/u);
+    expect(html.replace('@keyframes hold', '')).not.toMatch(
+      /Mai Nguyen|@|href=|ticket=/u
+    );
   }
   expect(JSON.stringify(logs.map((log) => log.mock.calls))).not.toContain(
     email

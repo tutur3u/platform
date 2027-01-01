@@ -45,7 +45,7 @@ export async function saveConnectedAccount(
     calendars,
   }: Credential
 ): Promise<SaveResult> {
-  if (native && !email) {
+  if ((native || provider === 'microsoft') && !email?.trim()) {
     logOAuthFailure(provider, 'profile', 'missing_identity');
     return {
       kind: 'failure',
@@ -63,7 +63,7 @@ export async function saveConnectedAccount(
     email ? query.eq('account_email', email) : query.is('account_email', null)
   ).single();
   if (error && error.code !== 'PGRST116') {
-    logOAuthFailure(provider, 'lookup', 'database_error');
+    logOAuthFailure(provider, 'lookup', { databaseCode: error.code });
     return {
       kind: 'failure',
       message: 'Failed to fetch existing token',
@@ -119,7 +119,7 @@ export async function saveConnectedAccount(
       native && email ? { userId, wsId, provider, email } : undefined
     );
     if (write.error) {
-      logOAuthFailure(provider, 'update', 'database_error');
+      logOAuthFailure(provider, 'update', { databaseCode: write.error.code });
       return {
         kind: 'failure',
         message: 'Failed to update token',
@@ -145,7 +145,7 @@ export async function saveConnectedAccount(
         created_at: new Date().toISOString(),
       });
     if (insertError) {
-      logOAuthFailure(provider, 'insert', 'database_error');
+      logOAuthFailure(provider, 'insert', { databaseCode: insertError.code });
       return {
         kind: 'failure',
         message: 'Failed to insert token',
