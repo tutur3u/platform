@@ -120,6 +120,23 @@ async function messages(app, locale) {
   return JSON.parse(await readFile(file, 'utf8')).common.task_sharing;
 }
 
+/** What `load` answers, or nothing after 30 seconds, when it is called off. */
+async function inTime(load) {
+  const stop = new AbortController();
+  let timer;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(() => {
+      resolve();
+      stop.abort();
+    }, 30_000);
+  });
+  try {
+    return await Promise.race([load(stop.signal), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function runLinkPageChecks({ app, browser, startWorker, t }) {
   const { accessToken, cookie } = buildSyntheticSessionCookie();
   const database = createDatabase();
@@ -167,6 +184,7 @@ export async function runLinkPageChecks({ app, browser, startWorker, t }) {
       locale,
       serviceWorkers: 'block',
     });
+    const stuck = [];
     await context.route('**/*', async (route) => {
       const request = route.request();
       const url = new URL(request.url());
@@ -177,12 +195,21 @@ export async function runLinkPageChecks({ app, browser, startWorker, t }) {
       headers.set('cookie', `${cookie}; NEXT_LOCALE=${locale}`);
       const write = !['GET', 'HEAD'].includes(request.method());
       if (write) headers.set('origin', SITE);
-      const response = await worker.fetch(url.href, {
-        method: request.method(),
-        headers,
-        body: write ? request.postData() : undefined,
-        redirect: 'manual',
+      const loaded = await inTime(async (signal) => {
+        const response = await worker.fetch(url.href, {
+          method: request.method(),
+          headers,
+          body: write ? request.postData() : undefined,
+          redirect: 'manual',
+          signal,
+        });
+        return { body: Buffer.from(await response.arrayBuffer()), response };
       });
+      if (!loaded) {
+        stuck.push(url.pathname);
+        return route.abort();
+      }
+      const { body, response } = loaded;
       const answer = Object.fromEntries(response.headers);
       // The body is decoded already.
       delete answer['content-encoding'];
@@ -190,7 +217,7 @@ export async function runLinkPageChecks({ app, browser, startWorker, t }) {
       return route.fulfill({
         status: response.status,
         headers: answer,
-        body: Buffer.from(await response.arrayBuffer()),
+        body,
       });
     });
     const page = await context.newPage();
@@ -201,12 +228,16 @@ export async function runLinkPageChecks({ app, browser, startWorker, t }) {
     });
     assert.equal(response.status(), 200, `${path} ${locale}`);
     assert.equal(await page.locator('html').getAttribute('lang'), locale);
-    return { context, errors, page };
-  }
-  /** Waits for answers the page still loads, so none outlives the Worker. */
-  async function close(context) {
-    await context.unrouteAll({ behavior: 'wait' });
-    await context.close();
+    /** Waits for answers the page still loads, so none outlives the Worker. */
+    async function close() {
+      // A page route goes first: anything new stays unanswered until the page
+      // closes. Refusing it could raise an error that the page does not have.
+      await page.route('**/*', () => {});
+      await context.unrouteAll({ behavior: 'wait' });
+      await context.close();
+      assert.deepEqual(stuck, [], 'the Worker answered every request');
+    }
+    return { close, errors, page };
   }
   const shows = (page, text) =>
     page.getByText(text, { exact: true }).first().waitFor({ timeout: 15000 });
@@ -219,7 +250,7 @@ export async function runLinkPageChecks({ app, browser, startWorker, t }) {
       database.state.member = false;
       const before = 'Fixture task';
       database.state.name = before;
-      const { context, errors, page } = await open(link, { locale });
+      const { close, errors, page } = await open(link, { locale });
       await shows(page, before);
       await shows(page, text.view_only);
       await shows(page, text.view_here);
@@ -249,15 +280,15 @@ export async function runLinkPageChecks({ app, browser, startWorker, t }) {
       });
       await page.reload();
       await shows(page, after);
+      await close();
       assert.deepEqual(errors, []);
-      await close(context);
     });
 
     await t.test(`${locale}: a task that fails to load says so`, async () => {
       const blocked = await pageScript(app, 'task_sharing.view_only');
       for (const member of [true, false]) {
         database.state.member = member;
-        const { context, page } = await open(link, { blocked, locale });
+        const { close, page } = await open(link, { blocked, locale });
         await shows(page, text.open_failed);
         const board = page.getByRole('link', { name: text.open_board });
         assert.equal(await board.count(), member ? 1 : 0);
@@ -266,19 +297,19 @@ export async function runLinkPageChecks({ app, browser, startWorker, t }) {
             await board.getAttribute('href'),
             `/tasks/${WS_ID}/boards/${BOARD_ID}`
           );
-        await close(context);
+        await close();
       }
     });
 
     await t.test(`${locale}: a failing page shows the error page`, async () => {
       // React refuses an object as text, on the server and in the browser.
       database.state.name = { broken: true };
-      const { context, page } = await open(
+      const { close, page } = await open(
         `/shared/task-boards/${BOARD_CODE}`,
         { locale }
       );
       await page.locator('#ttr-sp-title-error').waitFor({ timeout: 15000 });
-      await close(context);
+      await close();
     });
   }
 }
