@@ -75,9 +75,12 @@ beforeEach(async () => {
     set: async ({ name, value }) => void entries.set(name, value),
     delete: async ({ name }) => entries.delete(name),
   };
+  const options: AppOptions = { keychain, logsPath: ':memory:', fetch: provider as AppOptions['fetch'], localFetch: localServer as AppOptions['localFetch'] };
+  // As on a real first start: Lumen makes its database once, then the keys are saved, then it opens again.
+  openApp(temporary.home, options).close();
   const keys = new SecretStore(temporary.home, keychain);
   for (const name of ['openai', 'anthropic']) await keys.set(name, canaryKey());
-  app = openApp(temporary.home, { keychain, logsPath: ':memory:', fetch: provider as AppOptions['fetch'], localFetch: localServer as AppOptions['localFetch'] });
+  app = openApp(temporary.home, options);
   app.store.createRecords('default-notes', Array.from({ length: 4 }, (_, i) => ({ title: `Harbour ${i}`, body: 'The harbour library opens in May.' })));
   await save(choice(FIRST.provider, FIRST.model));
 });

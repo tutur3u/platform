@@ -388,6 +388,25 @@ module.exports = {
       'packages/utils/src/workspace-task-read-access.ts',
     ],
   },
+  'apps/tasks/src/app/api/v1/task-projects/resolve-workspace/route.ts': {
+    reviewer: 'independent reviewer (task projects)',
+    reviewed: '2027-01-01',
+    review_by: '2027-01-29',
+    digest: '6907e7d4b152b0f562916379c0ad91dc01adfac7e3162de74ca42f425210c5f0',
+    scope:
+      'POST requires a Supabase session (cookie or access bearer) or Platform/Calendar/Tasks app session (including Platform-target CLI access). Projects are looked up only in workspaces where the caller is a full member (type MEMBER, not a guest), and a board counts only if the caller is a full member of its workspace. IDs from other workspaces count as not found. Only a workspace ID is returned.',
+    imports: [
+      'packages/auth/src/cli-session.ts',
+      'packages/supabase/src/request/server.ts',
+      ...workspaceRoleImports,
+      ...commonImports,
+      'apps/tasks/src/lib/app-session-user.ts',
+      'packages/auth/src/supabase-session-user.ts',
+      'packages/utils/src/permissions.tsx',
+      'packages/utils/src/workspace-helper.ts',
+      ...workspaceRolePermissionImports,
+    ],
+  },
   'apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/[taskId]/embedding/route.ts':
     {
       ...taskAnswersReview,

@@ -406,7 +406,9 @@ export class RecordStore {
       bringBack: ['do', 'kind', 'id'],
     };
     const what = change.do as Change['do'];
-    if (!Object.hasOwn(names, what) || !sameNames(change, names[what]))
+    // A list with one word in it would find the name as well.
+    const isKnown = typeof what === 'string' && Object.hasOwn(names, what);
+    if (!isKnown || !sameNames(change, names[what]))
       throw new NotAllowed('changes', 'not a change');
     const kind = this.#kind(app, change.kind);
     const db = this.#reader(app);

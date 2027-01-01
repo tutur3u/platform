@@ -49,6 +49,10 @@ build. Check after each deployment that it is still there.
 from a second bucket and Worker, both called `tuturuuu-lumen-downloads`. They
 answer in the same way as the packs.
 
+**Don't publish this Worker from `main` yet.** The live version closes the Windows files
+and knows the address `upgrade.json`; the Worker's code on `main` does neither. See
+"Windows files stay closed" in `apps/lumen/app/release/README.md`.
+
 | Path | Changes |
 | --- | --- |
 | `<X.Y.Z>/<file>`, the 12 files of a release | never |

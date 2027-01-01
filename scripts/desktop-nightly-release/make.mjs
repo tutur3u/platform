@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { changeOnce } from '../desktop-dev/make.mjs';
 import { IDENTIFIER, requestFrom, versionOf } from './contract.mjs';
-import { requirePolicy } from './engine-pin.mjs';
+import { requirePolicy, versionOfEngine } from './engine-pin.mjs';
 import {
   approvedNews,
   assertApproved,
@@ -38,7 +38,7 @@ write(file, JSON.stringify(builder, null, 2) + '\n');
 
 const source = {
   commit: request.source,
-  engine: engine.commit,
+  engine: versionOfEngine(engine),
   format: Number(engine.lumenFormat),
 };
 change(

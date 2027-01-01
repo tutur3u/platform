@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { PARTS } from '../src/main/app-records/apps/list.ts';
 import { callsOf, recordsTable } from '../src/main/app-records/calls.ts';
 import {
   AppsRefused,
@@ -90,6 +91,34 @@ test('a page gets answers of its app, and no text from inside', async (t) => {
     value: true,
   });
   assert.deepEqual(await mac.things(), []);
+});
+
+test('what is added while the question is open is asked about again', async (t) => {
+  const mac = start(t);
+  await mac.save(thing('Rice'));
+  const told: object[] = [];
+  const table = recordsTable(
+    mac.records,
+    async (_app, count) => {
+      told.push(count);
+      if (told.length === 1) await mac.save(thing('Tea'));
+      return told.length === 1;
+    },
+    async () => null,
+    async () => false,
+    () => true
+  );
+  const answer = await table.run('inventory.deleteAll', {}, () => true, page);
+  assert.deepEqual(answer, { ok: true, value: false });
+  assert.deepEqual(told, [
+    { is: 'known', entries: 1, trash: 0 },
+    { is: 'known', entries: 2, trash: 0 },
+  ]);
+  assert.deepEqual(await mac.things(), ['Rice', 'Tea']);
+});
+
+test('no app has records yet, in no version', () => {
+  assert.deepEqual(PARTS, []);
 });
 
 test('without its page, only the app itself reaches the records', async (t) => {

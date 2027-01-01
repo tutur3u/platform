@@ -148,7 +148,7 @@ async function sessionNow(started, engine) {
  * website, which starts no engine and asks for an account.
  */
 export const LUMEN_ITEM = ['Go', 'Lumen'];
-async function engineOf(started, { field, engine }) {
+export async function engineOf(started, { field, engine }) {
   could(started.hands('menu', ...LUMEN_ITEM), LUMEN_ITEM.join(' > '));
   const session = await until(120, () => sessionNow(started, engine));
   need(session, 'The engine of this start does not answer');

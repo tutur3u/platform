@@ -48,10 +48,8 @@ update checks are off. Upgrading alone never installs a launcher.
 ## Install
 
 The standard installer creates the launcher for the current user. Run
-`./install.sh` on macOS or Linux, or `.\install.ps1` on Windows with Bun 1.3
-or newer. On Windows you can also choose **Run with PowerShell** in Explorer
-if your system policy allows scripts. Use a private, local Windows profile
-folder for your data so files inherit the right access permissions.
+`./install.sh` on macOS or Linux with Bun 1.3 or newer. Lumen for Windows is
+being replaced by Tuturuuu.
 
 | Setting | macOS and Linux | Windows |
 | --- | --- | --- |
