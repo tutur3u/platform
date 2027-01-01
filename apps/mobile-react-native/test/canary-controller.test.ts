@@ -9,7 +9,7 @@ import { KeptEntries } from '../src/data/kept-entries';
 import { workspaceAccess } from '../src/data/workspace-access';
 import { CanaryController } from '../src/state/canary-controller';
 import { active, CanaryServer, invited, isAnswer } from './canary-server';
-import { FakeChallenge, json } from './fakes';
+import { FakeChallenge, type FakeResponse, json } from './fakes';
 import { FakeEntry } from './kept-entry';
 
 /** What one account sees on this phone. */
@@ -176,6 +176,151 @@ test('while Canary is paused the server takes no acceptance', async () => {
   });
 });
 
+test.each([403, 404])('%d to an answer hides it as well', async (status) => {
+  const server = new CanaryServer();
+  const { canary, state, invitation } = await shown(server);
+  server.canaryRule = (path, next) =>
+    isAnswer(path) ? json({}, status) : next();
+  await canary.answer('accept', invitation);
+  expect(state()).toMatchObject({
+    supported: false,
+    status: null,
+    failure: null,
+    problem: null,
+    answering: null,
+  });
+  expect(server.canaryRequests).toHaveLength(2);
+});
+
+describe('429', () => {
+  const tooMany = (seconds?: number): FakeResponse => ({
+    ...json({}, 429),
+    ...(seconds && { headers: { 'retry-after': String(seconds) } }),
+  });
+  beforeEach(() => void jest.useFakeTimers());
+  afterEach(() => void jest.useRealTimers());
+
+  test.each([
+    [90, 90],
+    [undefined, 60],
+  ])('to a read with %p waits %d seconds', async (header, seconds) => {
+    const server = new CanaryServer();
+    const { canary, state, life, invitation } = await shown(server);
+    server.canaryRule = () => tooMany(header);
+    await canary.load();
+    expect(state()).toMatchObject({ failure: 'rateLimited', wait: seconds });
+    const { length } = server.canaryRequests;
+    await jest.advanceTimersByTimeAsync((seconds - 1) * 1000);
+    canary.expire();
+    await canary.load();
+    await canary.answer('accept', invitation);
+    expect(server.canaryRequests).toHaveLength(length);
+    expect(state()).toMatchObject({ load: 'failed', failure: 'rateLimited' });
+
+    server.canaryRule = null;
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(server.canaryRequests).toHaveLength(length + 1);
+    expect(state()).toMatchObject({ load: 'ready', failure: null, wait: null });
+    life.abort();
+  });
+
+  test('to an answer waits, and the person presses again', async () => {
+    const server = new CanaryServer();
+    const { canary, state, life, invitation } = await shown(server);
+    server.canaryRule = (path, next) => (isAnswer(path) ? tooMany(30) : next());
+    await canary.answer('accept', invitation);
+    expect(state()).toMatchObject({ problem: 'rateLimited', wait: 30 });
+    await canary.answer('accept', invitation);
+    expect(server.answers).toHaveLength(1);
+    server.canaryRule = null;
+    await jest.advanceTimersByTimeAsync(30_000);
+    expect(state()).toMatchObject({ problem: null, wait: null });
+    expect(server.answers).toHaveLength(1);
+    await canary.answer('accept', invitation);
+    expect(server.answers).toHaveLength(2);
+    expect(state().status?.invitation?.state).toBe('active');
+    life.abort();
+  });
+
+  test('ends with the account', async () => {
+    const server = new CanaryServer();
+    const { canary, life } = await shown(server);
+    server.canaryRule = () => tooMany(30);
+    await canary.load();
+    life.abort();
+    expect(jest.getTimerCount()).toBe(0);
+  });
+});
+
+test('answers nothing while the server is read again', async () => {
+  const server = new CanaryServer();
+  const { canary, invitation } = await shown(server);
+  canary.expire();
+  await canary.answer('accept', invitation);
+  const reading = canary.load();
+  await canary.answer('accept', invitation);
+  expect(server.answers).toEqual([]);
+  await reading;
+  await canary.answer('accept', invitation);
+  expect(server.answers).toHaveLength(1);
+});
+
+describe('the server of these tests answers as the contract says', () => {
+  const other = { id: 'invitation-2' };
+  const off = { available: false };
+  test.each([
+    ['accept', 'open', invited(), 200, 'accepted', 'active'],
+    ['decline', 'open', invited(), 200, 'declined', null],
+    ['leave', 'open', invited(), 409, 'changed', 'invited'],
+    ['accept', 'accepted', active(), 200, 'accepted', 'active'],
+    ['decline', 'accepted', active(), 409, 'changed', 'active'],
+    ['leave', 'accepted', active(), 200, 'left', null],
+    ['accept', 'gone', null, 409, 'changed', null],
+    ['decline', 'gone', null, 200, 'declined', null],
+    ['leave', 'gone', null, 200, 'left', null],
+    ['accept', 'replaced', invited(other), 409, 'changed', 'invited'],
+    ['decline', 'replaced', invited(other), 409, 'changed', 'invited'],
+    ['leave', 'replaced', active(other), 409, 'changed', 'active'],
+    ['accept', 'paused', invited(off), 409, 'unavailable', 'invited'],
+    ['decline', 'paused', invited(off), 200, 'declined', null],
+    ['leave', 'paused', active(off), 200, 'left', null],
+  ] as const)('%s, %s', async (action, _, invitation, status, says, state) => {
+    const server = new CanaryServer();
+    server.invitation = invitation;
+    const answer = await server.fetch(
+      'https://platform.example.test/api/v1/desktop/canary-invitation/answer',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          id: 'invitation-1',
+          action,
+          expectedState: action === 'leave' ? 'active' : 'invited',
+        }),
+      }
+    );
+    const body = JSON.parse(await answer.text());
+    expect(answer.status).toBe(status);
+    expect(status === 200 ? body.outcome : body.code).toBe(says);
+    expect(body.status.invitation?.state ?? null).toBe(state);
+  });
+
+  test('a state that does not belong to the answer is wrong input', async () => {
+    const server = new CanaryServer();
+    const answer = await server.fetch(
+      'https://platform.example.test/api/v1/desktop/canary-invitation/answer',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          id: 'invitation-1',
+          action: 'leave',
+          expectedState: 'invited',
+        }),
+      }
+    );
+    expect(answer.status).toBe(400);
+  });
+});
+
 test.each([403, 404])('%d shows nothing about it', async (status) => {
   const server = new CanaryServer();
   const { canary, state } = await shown(server);
@@ -243,29 +388,6 @@ describe('another account', () => {
     expect(state().status?.invitation?.state).toBe('invited');
     await canary.load();
     expect(server.canaryRequests).toHaveLength(2);
-  });
-});
-
-test('a late read does not undo an answer', async () => {
-  const server = new CanaryServer();
-  const { canary, state, invitation } = await shown(server);
-  let arrive = () => {};
-  const late = new Promise<void>((resolve) => {
-    arrive = resolve;
-  });
-  server.canaryRule = async (path, next) => {
-    const answer = next();
-    if (!isAnswer(path)) await late;
-    return answer;
-  };
-  const reading = canary.load();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  await canary.answer('accept', invitation);
-  arrive();
-  await reading;
-  expect(state()).toMatchObject({
-    load: 'ready',
-    status: { invitation: { state: 'active' } },
   });
 });
 

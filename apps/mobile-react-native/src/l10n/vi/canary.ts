@@ -2,6 +2,8 @@ export const viCanary = {
   canaryTitle: 'Tuturuuu Canary',
   canaryInvited: 'Bạn có một lời mời',
   canaryHasAccess: 'Bạn có quyền sử dụng',
+  canaryAccepted: 'Bạn đã chấp nhận lời mời',
+  canaryClosed: 'Lời mời này không còn mở',
   canaryIntro:
     'Bạn được mời dùng thử Canary, phiên bản thử nghiệm của ứng dụng Tuturuuu cho máy Mac. Canary nhận các thay đổi trước tiên nên một số phần có thể chưa hoạt động.',
   canaryActive:
@@ -10,7 +12,7 @@ export const viCanary = {
     'Canary chỉ dành cho máy Mac. Không có gì được cài đặt trên thiết bị này.',
   canaryPaused: 'Hiện chưa thể dùng Canary.',
   canaryRespondBy: 'Hạn trả lời: {date}',
-  canaryEnds: 'Quyền sử dụng kết thúc vào {date}',
+  canaryEnds: 'Lời mời kết thúc vào {date}',
   canaryAccept: 'Chấp nhận',
   canaryDecline: 'Từ chối',
   canaryLeave: 'Ngừng dùng Canary',

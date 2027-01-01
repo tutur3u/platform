@@ -25,7 +25,7 @@ import {
 import { changeProblem } from '../requestMessages';
 import { useBack } from '../shell/useBack';
 import { useReload } from '../shell/useReload';
-import { accountGate } from './accountMessages';
+import { accountChangeProblem, accountGate } from './accountMessages';
 
 const words = {
   conflict: 'canaryChanged',
@@ -42,12 +42,15 @@ const labels: Record<CanaryAnswer, MessageKey> = {
 /** The invitation to the test version of the Mac app, and the answer to it. */
 export function CanaryPage({
   canary,
+  invitationId,
   email,
   webBase,
   locale,
   onClose,
 }: {
   readonly canary: CanaryController;
+  /** The one that the person was told about. Null for whichever is open. */
+  readonly invitationId: string | null;
   readonly email: string | null;
   /** The address of the website. */
   readonly webBase: string;
@@ -56,7 +59,7 @@ export function CanaryPage({
 }) {
   const theme = useTheme();
   const m = getMessages(locale);
-  const { load, failure, status, supported, answering, problem } =
+  const { load, failure, status, supported, answering, problem, wait } =
     useSyncExternalStore(canary.subscribe, canary.getSnapshot);
   /** The invitation the person wants to leave. */
   const [leaving, setLeaving] = useState<CanaryInvitation | null>(null);
@@ -67,8 +70,13 @@ export function CanaryPage({
     const url = `${webBase.replace(/\/+$/, '')}/${locale}/account/canary`;
     Linking.openURL(url).catch(() => {});
   };
-  const invitation = status?.invitation ?? null;
-  const isOutdated = failure !== null;
+  const isCurrent = load === 'ready' && failure === null;
+  const open = status?.invitation ?? null;
+  // The page stays with the invitation that it showed first.
+  const [boundId, setBoundId] = useState(invitationId);
+  if (boundId === null && isCurrent && open) setBoundId(open.id);
+  const isClosed = boundId !== null && open?.id !== boundId;
+  const invitation = isClosed ? null : open;
   return (
     <Screen
       testID="canaryPage"
@@ -91,11 +99,23 @@ export function CanaryPage({
           }}
         >
           <View style={[styles.column, { gap: theme.space['4'] }]}>
-            {problem ? (
+            {/* A closed one cannot be answered again, and says so itself. */}
+            {problem &&
+            !(
+              isClosed &&
+              (problem === 'conflict' || problem === 'unconfirmed')
+            ) ? (
               <Banner
                 testID="canary-problem"
                 tone={problem === 'offline' ? 'offline' : 'error'}
-                title={changeProblem(problem, locale, words)}
+                title={
+                  problem === 'rateLimited'
+                    ? accountChangeProblem(
+                        { failure: problem, retryAfter: wait },
+                        locale
+                      )
+                    : changeProblem(problem, locale, words)
+                }
               />
             ) : null}
             {!supported ? (
@@ -109,6 +129,7 @@ export function CanaryPage({
               <Card>
                 <InvitationText
                   invitation={invitation}
+                  hasAccess={status?.access != null}
                   email={email}
                   locale={locale}
                 />
@@ -125,7 +146,9 @@ export function CanaryPage({
                       label={m[labels[answer]]}
                       variant={answer === 'accept' ? 'primary' : 'outline'}
                       loading={answering === answer}
-                      disabled={answering !== null || isOutdated}
+                      disabled={
+                        answering !== null || !isCurrent || wait !== null
+                      }
                       onPress={() => {
                         if (answer === 'leave') setLeaving(invitation);
                         else void canary.answer(answer, invitation);
@@ -142,6 +165,12 @@ export function CanaryPage({
                   ) : null}
                 </View>
               </Card>
+            ) : isClosed ? (
+              <EmptyState
+                icon="mail-open-outline"
+                title={m.canaryClosed}
+                description={status?.access ? m.canaryActive : m.canaryNoneBody}
+              />
             ) : status?.access ? (
               <EmptyState
                 icon="desktop-outline"
@@ -178,10 +207,13 @@ export function CanaryPage({
 
 function InvitationText({
   invitation: { state, respondBy, endsAt, available },
+  hasAccess,
   email,
   locale,
 }: {
   readonly invitation: CanaryInvitation;
+  /** Only the server says so; an accepted invitation alone does not. */
+  readonly hasAccess: boolean;
   readonly email: string | null;
   readonly locale: Locale;
 }) {
@@ -200,14 +232,14 @@ function InvitationText({
         {state === 'invited'
           ? m.canaryInvited
           : state === 'active'
-            ? m.canaryHasAccess
+            ? m.canaryAccepted
             : m.canaryUnknown}
       </Text>
       {available ? null : (
         <Banner testID="canary-paused" tone="warning" title={m.canaryPaused} />
       )}
       {state === 'invited' ? <Text>{m.canaryIntro}</Text> : null}
-      {state === 'active' && available ? <Text>{m.canaryActive}</Text> : null}
+      {state === 'active' && hasAccess ? <Text>{m.canaryActive}</Text> : null}
       <Text>{m.canaryMacOnly}</Text>
       <View style={{ gap: theme.space['1'] }}>
         {email ? (

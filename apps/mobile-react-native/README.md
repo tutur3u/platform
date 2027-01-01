@@ -274,8 +274,14 @@ account, not of a workspace, and installs nothing on the phone.
 - An answer names the state that the person saw. It is sent once and is never
   kept for later. After a conflict or a lost answer the server is read again, and
   only the person answers once more.
-- While what is shown may be out of date, no answer can be given. A server that
-  answers 403 or 404 shows nothing about Canary. A state or an action that this
+- The mark on the account button and the row under it are the notice. The page that
+  the row opens belongs to that one invitation. When another one took its place, it
+  says that the first is closed, and answers neither.
+- Every visit reads the server, and until it has answered no button works. After a
+  429 nothing is sent before `Retry-After` is over. A server that answers 403 or
+  404, to a read or an answer, shows nothing about Canary any more.
+- Only `access` from the server says that the person may use Canary. An accepted
+  invitation alone does not. A state or an action that this
   version does not know gets no button, and the page leads to the website.
 - `useCanaryLink.ts` follows `<application id>://account/canary` and the same page
   on `tuturuuu.com`. A link only opens the page. What follows after `?` or `#` is

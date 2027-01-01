@@ -61,26 +61,34 @@ export class CanaryServer extends AccountServer {
     invitation: this.invitation,
   });
 
+  /** As the table of the contract says. */
   private take({ id, action, expectedState }: Body): FakeResponse {
-    const { invitation } = this;
+    const wanted = action === 'leave' ? 'active' : 'invited';
     if (
-      !invitation ||
-      invitation.id !== id ||
-      invitation.state !== expectedState
+      !['accept', 'decline', 'leave'].includes(String(action)) ||
+      expectedState !== wanted
     ) {
-      return json({ code: 'changed', status: this.status() }, 409);
+      return json({}, 400);
     }
+    const { invitation } = this;
+    const refuse = (code: string) => json({ code, status: this.status() }, 409);
     if (action === 'accept') {
-      if (!invitation.available) {
-        return json({ code: 'unavailable', status: this.status() }, 409);
-      }
-      this.invitation = active();
-      this.access = 'invitation';
-    } else {
-      this.invitation = null;
-      this.access = null;
+      if (!invitation || invitation.id !== id) return refuse('changed');
+      if (!invitation.available) return refuse('unavailable');
+      // Also a repeat of what this account accepted already.
+      this.invitation = active({ id });
+      this.access ??= 'invitation';
+      return json({ outcome: 'accepted', status: this.status() });
     }
-    return json({ outcome: 'done', status: this.status() });
+    if (invitation) {
+      if (invitation.id !== id || invitation.state !== wanted) {
+        return refuse('changed');
+      }
+      this.invitation = null;
+      if (this.access === 'invitation') this.access = null;
+    }
+    const outcome = action === 'leave' ? 'left' : 'declined';
+    return json({ outcome, status: this.status() });
   }
 }
 

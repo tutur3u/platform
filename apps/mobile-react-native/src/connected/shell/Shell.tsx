@@ -94,8 +94,14 @@ export function Shell({
   /** The tab that opened it, when that was not the apps list. */
   const [openedFrom, setOpenedFrom] = useState<string | null>(null);
   const [page, setPage] = useState<'workspaces' | 'account' | null>(null);
-  /** Over any other page, which keeps what was typed there. */
-  const [canaryOpen, setCanaryOpen] = useState(false);
+  /**
+   * Over any other page, which keeps what was typed there. `id` is the invitation
+   * that the person was told about, and every visit reads the server anew.
+   */
+  const [canaryVisit, setCanaryVisit] = useState<{
+    readonly id: string | null;
+    readonly visit: number;
+  } | null>(null);
   const [appQuery, setAppQuery] = useState('');
 
   useReload(controller.syncWorkspaces, { onlyOnReturn: true, loaded: true });
@@ -167,18 +173,33 @@ export function Shell({
     canary.subscribe,
     canary.getSnapshot
   );
-  useReload(canary.load, { onlyOnReturn: true, paused: canaryOpen });
+  const openCanary = useCallback(
+    (id: string | null) => {
+      canary.expire();
+      setCanaryVisit((last) => ({ id, visit: (last?.visit ?? 0) + 1 }));
+    },
+    [canary]
+  );
+  useReload(canary.load, {
+    onlyOnReturn: true,
+    paused: canaryVisit !== null,
+  });
   useEffect(() => {
     if (!canaryAsked) return;
-    setCanaryOpen(true);
+    // A link carries no ID, so the page shows whichever invitation is open.
+    openCanary(null);
     onCanaryOpened();
-  }, [canaryAsked, onCanaryOpened]);
+  }, [canaryAsked, onCanaryOpened, openCanary]);
   const isInvited = canaryStatus?.invitation?.state === 'invited';
   const canaryText = isInvited
     ? m.canaryInvited
-    : canaryStatus?.invitation || canaryStatus?.access
+    : canaryStatus?.access
       ? m.canaryHasAccess
-      : null;
+      : canaryStatus?.invitation
+        ? canaryStatus.invitation.state === 'active'
+          ? m.canaryAccepted
+          : m.canaryUnknown
+        : null;
 
   const current = features.find(
     ({ id }) => id === (tab === APPS ? opened : tab)
@@ -217,7 +238,7 @@ export function Shell({
           ) : null}
           {/* Measures again, so that screens add no space for the bars. */}
           <SafeAreaProvider style={styles.flex}>
-            <View style={page || canaryOpen ? styles.hidden : styles.flex}>
+            <View style={page || canaryVisit ? styles.hidden : styles.flex}>
               {!current || !Feature ? (
                 <AppListScreen
                   status="ready"
@@ -253,15 +274,17 @@ export function Shell({
               )}
             </View>
             {page === 'workspaces' ? (
-              <WorkspacesPage
-                controller={controller}
-                state={state}
-                locale={locale}
-                onClose={() => setPage(null)}
-              />
+              <View style={canaryVisit ? styles.hidden : styles.flex}>
+                <WorkspacesPage
+                  controller={controller}
+                  state={state}
+                  locale={locale}
+                  onClose={() => setPage(null)}
+                />
+              </View>
             ) : null}
             {page === 'account' ? (
-              <View style={canaryOpen ? styles.hidden : styles.flex}>
+              <View style={canaryVisit ? styles.hidden : styles.flex}>
                 <AccountPages
                   settings={settings}
                   appearance={appearance}
@@ -273,17 +296,21 @@ export function Shell({
                   unsaved={unsaved}
                   onSignOut={onSignOut}
                   canary={canaryText}
-                  onOpenCanary={() => setCanaryOpen(true)}
+                  onOpenCanary={() =>
+                    openCanary(canaryStatus?.invitation?.id ?? null)
+                  }
                 />
               </View>
             ) : null}
-            {canaryOpen ? (
+            {canaryVisit ? (
               <CanaryPage
+                key={canaryVisit.visit}
                 canary={canary}
+                invitationId={canaryVisit.id}
                 email={user.email}
                 webBase={server.apiBase}
                 locale={locale}
-                onClose={() => setCanaryOpen(false)}
+                onClose={() => setCanaryVisit(null)}
               />
             ) : null}
           </SafeAreaProvider>

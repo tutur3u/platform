@@ -153,8 +153,14 @@ describe('signed in', () => {
     const { backend } = await renderApp({ auth: signedIn() });
     expect(await screen.findByText('Task t-mine')).toBeOnTheScreen();
     expect(screen.queryByTestId('my-task-snooze-t-mine')).toBeNull();
-    expect(new Set(backend.requests.map(({ init }) => init.method))).toEqual(
-      new Set(['GET'])
+    expect(
+      backend.requests.map(({ init, path }) => `${init.method} ${path}`).sort()
+    ).toEqual(
+      [
+        `GET ${WORKSPACES_PATH}`,
+        `GET ${tasksPath('mine', true)}`,
+        'GET /api/v1/desktop/canary-invitation/status',
+      ].sort()
     );
   });
 

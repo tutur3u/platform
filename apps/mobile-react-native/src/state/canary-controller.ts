@@ -5,6 +5,7 @@ import type {
   CanaryStatus,
 } from '../data/canary-invitation-api';
 import {
+  RequestError,
   type RequestFailure,
   requestFailureOf,
 } from '../data/workspace-requests';
@@ -21,7 +22,12 @@ export interface CanaryState {
   readonly answering: CanaryAnswer | null;
   /** Why the last answer did not go through. */
   readonly problem: RequestFailure | null;
+  /** Seconds the server asked to wait for. Nothing is sent before they are over. */
+  readonly wait: number | null;
 }
+
+/** When the server does not say how long. */
+const USUAL_WAIT = 60;
 
 export interface CanaryOptions {
   readonly api: CanaryInvitationService;
@@ -37,7 +43,22 @@ const unread = {
   supported: true,
   answering: null,
   problem: null,
+  wait: null,
 } as const;
+
+/** A longer timer would end at once. */
+const LONGEST_TIMER = 2 ** 31 - 1;
+
+/** This server or account has no invitations, whatever was shown before. */
+const MISSING = {
+  load: 'ready',
+  failure: null,
+  supported: false,
+  status: null,
+  problem: null,
+} as const;
+const isMissing = (failure: RequestFailure) =>
+  failure === 'gone' || failure === 'forbidden';
 
 /**
  * One account's invitation to desktop Canary. An answer leaves the phone once,
@@ -47,13 +68,22 @@ const unread = {
 export class CanaryController extends Store<CanaryState> {
   /** A read that began before an answer says nothing about it. */
   private run = 0;
+  private waitUntil = 0;
 
   constructor(private readonly options: CanaryOptions) {
     super(unread);
   }
 
+  /** Nothing can be answered until the server was read once more. */
+  readonly expire = (): void => {
+    if (!this.getSnapshot().answering) this.patch({ load: 'loading' });
+  };
+
   readonly load = async (): Promise<void> => {
-    if (!this.getSnapshot().answering) await this.read();
+    if (this.getSnapshot().answering) return;
+    if (Date.now() < this.waitUntil) {
+      this.patch({ load: 'failed', failure: 'rateLimited' });
+    } else await this.read();
   };
 
   /** `shown` is the invitation the person saw when they answered. */
@@ -62,9 +92,10 @@ export class CanaryController extends Store<CanaryState> {
     shown: CanaryInvitation
   ): Promise<void> => {
     const { api, signal } = this.options;
-    const { status, failure, answering } = this.getSnapshot();
+    const { load, status, failure, answering, wait } = this.getSnapshot();
     const now = status?.invitation;
-    if (answering || failure || signal.aborted) return;
+    if (answering || load !== 'ready' || failure || wait) return;
+    if (signal.aborted) return;
     if (now?.id !== shown.id || now.state !== shown.state) return;
     if (!now.answers.includes(answer)) return;
     this.run += 1;
@@ -73,6 +104,7 @@ export class CanaryController extends Store<CanaryState> {
       this.patch({ status: await api.answer(shown.id, answer, signal) });
     } catch (error) {
       const problem = this.failureOf(error);
+      if (isMissing(problem)) return this.patch(MISSING);
       const isKnown = problem !== 'conflict' && problem !== 'unconfirmed';
       if (!isKnown) await this.read();
       this.patch({
@@ -95,10 +127,9 @@ export class CanaryController extends Store<CanaryState> {
       update({ load: 'ready', failure: null, supported: true, status });
     } catch (error) {
       const failure = this.failureOf(error);
-      const isMissing = failure === 'gone' || failure === 'forbidden';
       update(
-        isMissing
-          ? { load: 'ready', failure: null, supported: false, status: null }
+        isMissing(failure)
+          ? MISSING
           : {
               load: 'failed',
               failure,
@@ -122,7 +153,36 @@ export class CanaryController extends Store<CanaryState> {
   private failureOf(error: unknown): RequestFailure {
     const failure = requestFailureOf(error, this.options.signal);
     if (failure === 'signInAgain') this.options.onSessionEnded();
+    if (failure === 'rateLimited') {
+      this.waitFor(
+        (error instanceof RequestError && error.retryAfter) || USUAL_WAIT
+      );
+    }
     return failure;
+  }
+
+  private waitFor(seconds: number): void {
+    const { signal } = this.options;
+    const until = Date.now() + seconds * 1000;
+    this.waitUntil = until;
+    this.patch({ wait: seconds });
+    const stop = () => clearTimeout(timer);
+    const timer = setTimeout(
+      () => {
+        signal.removeEventListener('abort', stop);
+        if (this.waitUntil !== until) return;
+        this.waitUntil = 0;
+        const { problem } = this.getSnapshot();
+        this.patch({
+          wait: null,
+          problem: problem === 'rateLimited' ? null : problem,
+        });
+        // What is shown has to be current before it can be answered.
+        void this.load();
+      },
+      Math.min(seconds * 1000, LONGEST_TIMER)
+    );
+    signal.addEventListener('abort', stop);
   }
 
   /** Nothing is shown any more once the account left. */

@@ -2,6 +2,8 @@ export const enCanary = {
   canaryTitle: 'Tuturuuu Canary',
   canaryInvited: 'You have an invitation',
   canaryHasAccess: 'You have access',
+  canaryAccepted: 'You accepted the invitation',
+  canaryClosed: 'This invitation is no longer open',
   canaryIntro:
     'You are invited to try Canary, the test version of the Tuturuuu app for Mac. Canary gets changes first, so some parts may not work yet.',
   canaryActive:
@@ -9,7 +11,7 @@ export const enCanary = {
   canaryMacOnly: 'Canary is only for the Mac. Nothing is installed here.',
   canaryPaused: 'Canary is not available right now.',
   canaryRespondBy: 'Answer by {date}',
-  canaryEnds: 'Access ends on {date}',
+  canaryEnds: 'The invitation ends on {date}',
   canaryAccept: 'Accept',
   canaryDecline: 'Decline',
   canaryLeave: 'Leave Canary',
