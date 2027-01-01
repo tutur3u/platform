@@ -11,6 +11,7 @@ import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { AccountUser } from '../../auth/auth-service';
 import { AccountSettingsApi } from '../../data/account-settings-api';
+import { CanaryInvitationApi } from '../../data/canary-invitation-api';
 import {
   keptWork,
   type ServerAccess,
@@ -21,9 +22,11 @@ import { getMessages, type Locale } from '../../l10n';
 import { AccountSettingsController } from '../../state/account-settings-controller';
 import type { AppearanceStore } from '../../state/appearance-store';
 import { dateSettingsChanged } from '../../state/calendar-controller';
+import { CanaryController } from '../../state/canary-controller';
 import type { TasksController } from '../../state/tasks-controller';
 import { useTheme } from '../../ui';
 import { AccountPages } from '../account/AccountPages';
+import { CanaryPage } from '../account/CanaryPage';
 import { TasksProvider } from '../tasks/TasksContext';
 import { BackSwipe } from './BackSwipe';
 import { backSteps, setShellStep } from './backSteps';
@@ -51,6 +54,9 @@ export interface ShellProps {
   /** Opens the sign-in, also while unsaved text is open. */
   readonly onSignInAgain: () => void;
   readonly onSignOut: () => void;
+  /** A link asked for the invitation to desktop Canary. */
+  readonly canaryAsked: boolean;
+  readonly onCanaryOpened: () => void;
 }
 
 /** Everything one signed-in account sees. Another account gets a new one. */
@@ -66,6 +72,8 @@ export function Shell({
   onSessionEnded,
   onSignInAgain,
   onSignOut,
+  canaryAsked,
+  onCanaryOpened,
 }: ShellProps) {
   const theme = useTheme();
   const { refused } = useContext(SignInHoldContext);
@@ -86,6 +94,8 @@ export function Shell({
   /** The tab that opened it, when that was not the apps list. */
   const [openedFrom, setOpenedFrom] = useState<string | null>(null);
   const [page, setPage] = useState<'workspaces' | 'account' | null>(null);
+  /** Over any other page, which keeps what was typed there. */
+  const [canaryOpen, setCanaryOpen] = useState(false);
   const [appQuery, setAppQuery] = useState('');
 
   useReload(controller.syncWorkspaces, { onlyOnReturn: true, loaded: true });
@@ -131,19 +141,44 @@ export function Shell({
   const unsaved = useCallback((id: string) => keptWork(server, id), [server]);
   const latestApi = useRef(api);
   latestApi.current = api;
-  const settings = useMemo(() => {
+  const { settings, canary } = useMemo(() => {
     const access = workspaceAccess(server, {
       userId,
       signal: controller.accountSignal,
       sessionEnded: onSessionEnded,
     });
-    return new AccountSettingsController({
-      api: new AccountSettingsApi(access),
+    const account = {
       signal: access.signal,
       onSessionEnded: access.sessionEnded,
-      onDatesChanged: () => dateSettingsChanged(latestApi.current),
-    });
+    };
+    return {
+      settings: new AccountSettingsController({
+        ...account,
+        api: new AccountSettingsApi(access),
+        onDatesChanged: () => dateSettingsChanged(latestApi.current),
+      }),
+      canary: new CanaryController({
+        ...account,
+        api: new CanaryInvitationApi(access, userId),
+      }),
+    };
   }, [server, userId, controller, onSessionEnded]);
+  const { status: canaryStatus } = useSyncExternalStore(
+    canary.subscribe,
+    canary.getSnapshot
+  );
+  useReload(canary.load, { onlyOnReturn: true, paused: canaryOpen });
+  useEffect(() => {
+    if (!canaryAsked) return;
+    setCanaryOpen(true);
+    onCanaryOpened();
+  }, [canaryAsked, onCanaryOpened]);
+  const isInvited = canaryStatus?.invitation?.state === 'invited';
+  const canaryText = isInvited
+    ? m.canaryInvited
+    : canaryStatus?.invitation || canaryStatus?.access
+      ? m.canaryHasAccess
+      : null;
 
   const current = features.find(
     ({ id }) => id === (tab === APPS ? opened : tab)
@@ -170,6 +205,7 @@ export function Shell({
               locale={locale}
               onSwitchWorkspace={() => setPage('workspaces')}
               onOpenAccount={() => setPage('account')}
+              news={isInvited ? m.canaryInvited : null}
             />
           ) : null}
           {refused ? (
@@ -181,7 +217,7 @@ export function Shell({
           ) : null}
           {/* Measures again, so that screens add no space for the bars. */}
           <SafeAreaProvider style={styles.flex}>
-            <View style={page ? styles.hidden : styles.flex}>
+            <View style={page || canaryOpen ? styles.hidden : styles.flex}>
               {!current || !Feature ? (
                 <AppListScreen
                   status="ready"
@@ -225,16 +261,29 @@ export function Shell({
               />
             ) : null}
             {page === 'account' ? (
-              <AccountPages
-                settings={settings}
-                appearance={appearance}
-                user={user}
-                keptData={keptData}
-                version={version}
+              <View style={canaryOpen ? styles.hidden : styles.flex}>
+                <AccountPages
+                  settings={settings}
+                  appearance={appearance}
+                  user={user}
+                  keptData={keptData}
+                  version={version}
+                  locale={locale}
+                  onBack={() => setPage(null)}
+                  unsaved={unsaved}
+                  onSignOut={onSignOut}
+                  canary={canaryText}
+                  onOpenCanary={() => setCanaryOpen(true)}
+                />
+              </View>
+            ) : null}
+            {canaryOpen ? (
+              <CanaryPage
+                canary={canary}
+                email={user.email}
+                webBase={server.apiBase}
                 locale={locale}
-                onBack={() => setPage(null)}
-                unsaved={unsaved}
-                onSignOut={onSignOut}
+                onClose={() => setCanaryOpen(false)}
               />
             ) : null}
           </SafeAreaProvider>

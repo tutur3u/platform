@@ -5,6 +5,7 @@ import { viAssistant1 } from './vi/assistant-1';
 import { viAssistant2 } from './vi/assistant-2';
 import { viAuth } from './vi/auth';
 import { viCalendar } from './vi/calendar';
+import { viCanary } from './vi/canary';
 import { viChat } from './vi/chat';
 import { viClasses } from './vi/classes';
 import { viCms } from './vi/cms';
@@ -59,6 +60,7 @@ export const vi = {
   ...viAssistant2,
   ...viAuth,
   ...viCalendar,
+  ...viCanary,
   ...viChat,
   ...viClasses,
   ...viCms,

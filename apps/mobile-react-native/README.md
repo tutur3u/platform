@@ -263,6 +263,26 @@ deleting applies with the switches on.
   together with four composer settings that every change includes.
 - The warnings about fields that have entries know only the latest 50 entries.
 
+## The invitation to desktop Canary
+
+`src/connected/account/CanaryPage.tsx` shows the invitation of the signed-in
+account to the test version of the Mac app, and answers it. It is part of the
+account, not of a workspace, and installs nothing on the phone.
+
+- `src/data/canary-invitation-api.ts` reads and answers on `API_BASE_URL`. What
+  belongs to another account than the one on the screen is dropped.
+- An answer names the state that the person saw. It is sent once and is never
+  kept for later. After a conflict or a lost answer the server is read again, and
+  only the person answers once more.
+- While what is shown may be out of date, no answer can be given. A server that
+  answers 403 or 404 shows nothing about Canary. A state or an action that this
+  version does not know gets no button, and the page leads to the website.
+- `useCanaryLink.ts` follows `<application id>://account/canary` and the same page
+  on `tuturuuu.com`. A link only opens the page. What follows after `?` or `#` is
+  ignored, and a link that came before the sign-in is followed after it. The web
+  addresses reach the app only once Associated Domains and App Links are set up,
+  which they are not.
+
 ## Data of the Flutter app
 
 `src/flutter-upgrade` reads what the Flutter app stored on the phone. It never

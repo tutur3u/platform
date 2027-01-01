@@ -18,6 +18,7 @@ import { getMessages, type Locale } from '../l10n';
 import type { AppSession } from '../state/app-session';
 import type { AppearanceStore } from '../state/appearance-store';
 import { PictureHosts, ThemeProvider, useTheme } from '../ui';
+import { useCanaryLink } from './account/useCanaryLink';
 import { LoginScreen } from './LoginScreen';
 import { SecurityCheckHost } from './SecurityCheckHost';
 import { DraftsProvider } from './shell/DraftsContext';
@@ -83,6 +84,8 @@ function Root({
     session.getSnapshot
   );
   const { holdSignIn } = session;
+  // A link that came before the sign-in is followed after it.
+  const [canaryAsked, onCanaryOpened] = useCanaryLink();
   const signInHold = useMemo(
     () => ({ refused, holdSignIn }),
     [refused, holdSignIn]
@@ -116,6 +119,8 @@ function Root({
             onSessionEnded={session.expire}
             onSignInAgain={session.signInAgain}
             onSignOut={() => void session.signOut()}
+            canaryAsked={canaryAsked}
+            onCanaryOpened={onCanaryOpened}
           />
         </SignInHoldContext>
         {services.challenge instanceof TurnstileChallenge ? (

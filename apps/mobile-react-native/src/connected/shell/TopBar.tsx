@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getMessages, type Locale } from '../../l10n';
 import { type Workspace, workspaceInitials } from '../../logic/workspace';
@@ -13,11 +13,14 @@ export function TopBar({
   locale,
   onSwitchWorkspace,
   onOpenAccount,
+  news = null,
 }: {
   readonly workspace: Workspace | null;
   readonly locale: Locale;
   readonly onSwitchWorkspace: () => void;
   readonly onOpenAccount: () => void;
+  /** What waits for the person on the account page, in words. */
+  readonly news?: string | null;
 }) {
   const theme = useTheme();
   const m = getMessages(locale);
@@ -70,13 +73,30 @@ export function TopBar({
           accessible={false}
         />
       </Pressable>
-      <IconButton
-        testID="openAccount"
-        icon="person-circle-outline"
-        size={24}
-        accessibilityLabel={m.connectedAccount}
-        onPress={onOpenAccount}
-      />
+      <View>
+        <IconButton
+          testID="openAccount"
+          icon="person-circle-outline"
+          size={24}
+          accessibilityLabel={
+            news ? `${m.connectedAccount}, ${news}` : m.connectedAccount
+          }
+          onPress={onOpenAccount}
+        />
+        {news ? (
+          <View
+            testID="account-news"
+            pointerEvents="none"
+            style={[
+              styles.news,
+              {
+                backgroundColor: theme.colors.primary,
+                borderColor: theme.colors.background,
+              },
+            ]}
+          />
+        ) : null}
+      </View>
     </SafeAreaView>
   );
 }
@@ -85,4 +105,13 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   workspace: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   name: { flexShrink: 1 },
+  news: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 2,
+  },
 });

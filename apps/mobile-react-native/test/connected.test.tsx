@@ -153,10 +153,9 @@ describe('signed in', () => {
     const { backend } = await renderApp({ auth: signedIn() });
     expect(await screen.findByText('Task t-mine')).toBeOnTheScreen();
     expect(screen.queryByTestId('my-task-snooze-t-mine')).toBeNull();
-    expect(backend.requests.map(({ init }) => init.method)).toEqual([
-      'GET',
-      'GET',
-    ]);
+    expect(new Set(backend.requests.map(({ init }) => init.method))).toEqual(
+      new Set(['GET'])
+    );
   });
 
   test('switching the workspace shows only its tasks', async () => {

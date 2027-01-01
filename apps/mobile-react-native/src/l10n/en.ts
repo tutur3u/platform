@@ -4,6 +4,7 @@ import { enAssistant1 } from './en/assistant-1';
 import { enAssistant2 } from './en/assistant-2';
 import { enAuth } from './en/auth';
 import { enCalendar } from './en/calendar';
+import { enCanary } from './en/canary';
 import { enChat } from './en/chat';
 import { enClasses } from './en/classes';
 import { enCms } from './en/cms';
@@ -58,6 +59,7 @@ export const en = {
   ...enAssistant2,
   ...enAuth,
   ...enCalendar,
+  ...enCanary,
   ...enChat,
   ...enClasses,
   ...enCms,

@@ -28,6 +28,9 @@ export interface AccountScreenProps {
   readonly profile: Profile | null;
   readonly onOpenProfile: () => void;
   readonly onOpenSettings: () => void;
+  /** What the person has of desktop Canary. Null shows nothing about it. */
+  readonly canary: string | null;
+  readonly onOpenCanary: () => void;
   readonly onBack: () => void;
   /** What signing out deletes although no server has it for certain. */
   readonly unsaved: (userId: string) => Promise<readonly MessageKey[]>;
@@ -42,6 +45,8 @@ export function AccountScreen({
   profile,
   onOpenProfile,
   onOpenSettings,
+  canary,
+  onOpenCanary,
   onBack,
   unsaved,
   onSignOut,
@@ -101,6 +106,17 @@ export function AccountScreen({
             divider
             onPress={onOpenSettings}
           />
+          {canary ? (
+            <ListRow
+              testID="openCanary"
+              title={m.canaryTitle}
+              subtitle={canary}
+              leadingIcon="desktop-outline"
+              showChevron
+              divider
+              onPress={onOpenCanary}
+            />
+          ) : null}
           <ListRow
             testID="signOutItem"
             title={m.settingsSignOut}

@@ -663,6 +663,22 @@ before currency and permission requests finish. Editing remains disabled until
 current permissions are confirmed. A denied request removes displayed content;
 cached data must never grant mutation permissions.
 
+### Desktop Canary invitations in the React Native app
+
+A person who is invited to desktop Canary can accept, decline or leave on the
+phone or tablet. The invitation is on the account page, with a mark on the
+account button while it waits for an answer. Canary itself is only for the Mac,
+and the app says so.
+
+- Scope: the signed-in account. No workspace and no other account sees it.
+- Default: nothing is shown until the server offers the invitation routes.
+- Leaving asks first, because coming back takes a new invitation.
+- Every answer is the person's own. Links, notifications and repeated requests
+  never give one.
+
+`test/canary-controller.test.ts` and `test/canary-page.test.tsx` in
+`apps/mobile-react-native` cover these rules.
+
 ### Habit entries without a connection in the React Native app
 
 A new habit entry is saved on the phone, encrypted, before it is sent. It is
