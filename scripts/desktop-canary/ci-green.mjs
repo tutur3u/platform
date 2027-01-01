@@ -62,6 +62,7 @@ export const scriptInputs = new Map([
   ['scripts/lumen-packs/desktop.mjs', 'blob'],
   ['scripts/lumen-packs/downloads.mjs', 'blob'],
   ['scripts/mobile-deployment/build-name.mjs', 'blob'],
+  ['scripts/ci/security-register-gate.mjs', 'blob'],
   ['scripts/ci/normalize-release-notes.js', 'blob'],
   ['scripts/ci/release-note-policy.js', 'blob'],
   ['scripts/safe-fs.js', 'blob'],

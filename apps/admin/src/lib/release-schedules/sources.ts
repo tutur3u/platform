@@ -42,6 +42,7 @@ export interface WorkflowRun extends ReleaseAttempt {
   scheduled: boolean;
   /** When it was first created; `at` is later for a run started again. */
   createdAt: number;
+  signedAt?: number;
   /** The asked steps that succeeded; null when nobody looked. */
   steps: string[] | null;
   /** It was held back until then. */
@@ -101,9 +102,11 @@ function parseRun(value: unknown): WorkflowRun | null {
     !outcome
   )
     return null;
+  const signedAt = time(run.signedAt);
   return {
     at,
     createdAt,
+    ...(signedAt !== null && { signedAt }),
     outcome,
     url: runUrl(run.id),
     matches,

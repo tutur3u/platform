@@ -305,8 +305,8 @@ jobs:
         run: node scripts/desktop-canary/ci-main.mjs admit
       - name: Canary admission ${{ steps.main.outputs.decision }}
         run: 'true'
-      - name: Reject a tick that exceeds its GitHub request budget
-        if: steps.main.outputs.decision == 'rejected'
+      - name: Reject a blocked Canary tick
+        if: steps.main.outputs.decision == 'rejected' || steps.main.outputs.decision == 'security-hold'
         run: exit 1
       - name: Canary clock pending
         if: inputs.canary_clock && steps.main.outputs.decision == 'pending'

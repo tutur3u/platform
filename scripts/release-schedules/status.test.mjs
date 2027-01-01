@@ -448,7 +448,7 @@ test('Stable signing evidence uses the successful release matrix job completion'
                   status: 'completed',
                   conclusion: 'failure',
                   display_title: 'stable-one-off 1.0.0',
-                  created_at: '2026-12-29T00:00:00Z',
+                  created_at: '2027-01-01T04:37:26Z',
                 },
               ]
             : [],
@@ -460,12 +460,12 @@ test('Stable signing evidence uses the successful release matrix job completion'
           {
             name: 'Sign and notarize (successor)',
             conclusion: 'success',
-            completed_at: '2026-12-29T03:00:00Z',
+            completed_at: '2027-01-01T04:59:05Z',
           },
           {
             name: 'Sign and notarize (release)',
             conclusion: 'success',
-            completed_at: '2026-12-29T02:00:00Z',
+            completed_at: '2027-01-01T04:54:58Z',
           },
         ],
       };
@@ -473,6 +473,7 @@ test('Stable signing evidence uses the successful release matrix job completion'
   });
   assertPublic(written, rows);
   const [receipt] = written.workflows[file].runs;
-  assert.equal(receipt.at, '2026-12-29T02:00:00.000Z');
+  assert.equal(receipt.at, '2027-01-01T04:37:26.000Z');
+  assert.equal(receipt.signedAt, '2027-01-01T04:54:58.000Z');
   assert.deepEqual(receipt.steps, ['job:Sign and notarize (release)']);
 });

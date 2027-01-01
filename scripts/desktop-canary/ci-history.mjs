@@ -167,9 +167,14 @@ function slotDecision(run, jobs) {
     if (['selected', 'unchanged', 'manual-required'].includes(decision))
       return 'slot-used';
     if (
-      ['pending', 'reserved', 'expired', 'rejected', 'slot-used'].includes(
-        decision
-      )
+      [
+        'pending',
+        'reserved',
+        'expired',
+        'rejected',
+        'security-hold',
+        'slot-used',
+      ].includes(decision)
     )
       return null;
   }
@@ -261,7 +266,7 @@ export async function countOfDay(env, read) {
   const others = await completeHistory(
     read,
     historyPath + '&created=' + encodeURIComponent(range),
-    2,
+    1,
     current,
     start,
     end

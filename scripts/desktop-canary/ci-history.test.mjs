@@ -7,87 +7,23 @@ import {
   scheduleDecision,
   workflow,
 } from './ci-history.mjs';
-import { admit, admitRun } from './ci-main.mjs';
-import { greenFixture, inputsFixture } from './green-fixture.mjs';
+import { admit, admitRun, recheckSource } from './ci-main.mjs';
+import { inputsFixture } from './green-fixture.mjs';
 
-const tip = 'a'.repeat(40);
-const base = 'b'.repeat(40);
-const side = 'c'.repeat(40);
-const env = {
-  GITHUB_REPOSITORY: 'tutur3u/platform',
-  GITHUB_REF: 'refs/heads/main',
-  GITHUB_REF_PROTECTED: 'true',
-  GITHUB_RUN_ATTEMPT: '1',
-  GITHUB_RUN_ID: '44',
-  GITHUB_SHA: tip,
-  GITHUB_EVENT_NAME: 'schedule',
-};
-const run = (id, time, changes = {}) => ({
-  id,
-  created_at: '2026-12-29T' + time + 'Z',
-  workflow_id: 7,
-  run_attempt: 1,
-  event: 'schedule',
-  path: '.github/workflows/' + workflow,
-  head_branch: 'main',
-  head_sha: tip,
-  status: 'completed',
-  conclusion: 'success',
-  ...changes,
-});
-const tick = run(44, '09:43:00', { status: 'in_progress', conclusion: null });
-const now = Date.parse('2026-12-29T09:44:00Z');
-const previous = run(43, '08:13:00');
-const job = (record, name, conclusion, steps = []) => ({
-  run_id: record.id,
-  head_sha: record.head_sha,
-  run_attempt: 1,
-  name,
-  status: 'completed',
-  conclusion,
-  steps,
-});
-const step = (name, conclusion = 'success') => ({ name, conclusion });
-const recorded = (record, decision) =>
-  job(record, 'canary-admission', 'success', [
-    step('Canary admission ' + decision),
-  ]);
-const result = (items, key) => ({ total_count: items.length, [key]: items });
-
-function reader({
-  current = tick,
-  others = [],
-  jobs = {},
-  checks,
-  extra = () => undefined,
-  change = (_, value) => value,
-} = {}) {
-  const green = greenFixture(tip, base, side, checks);
-  return async (path) => {
-    let value = extra(path);
-    if (value !== undefined) return value;
-    if (path === 'branches/main')
-      value = { name: 'main', protected: true, commit: { sha: tip } };
-    else if (path === 'actions/runs/' + current.id) value = current;
-    else if (path.startsWith(historyPath)) {
-      const all = [current, ...others];
-      const page = Number(
-        new URLSearchParams(path.split('?')[1]).get('page') ?? 1
-      );
-      value = result(all.slice((page - 1) * 100, page * 100), 'workflow_runs');
-      value.total_count = all.length;
-    } else if (path.startsWith('actions/runs/') && path.split('/')[2] in jobs)
-      value = result(jobs[path.split('/')[2]], 'jobs');
-    else if (path.startsWith('compare/'))
-      value = {
-        status: 'ahead',
-        behind_by: 0,
-        merge_base_commit: { sha: path.slice(8, 48) },
-      };
-    else value = await green(path);
-    return change(path, value);
-  };
-}
+import {
+  tip,
+  base,
+  env,
+  run,
+  tick,
+  now,
+  previous,
+  job,
+  step,
+  recorded,
+  result,
+  reader,
+} from './ci-history-fixture.mjs';
 
 test('two ticks use one slot even when the build fails or when there is no change', async () => {
   for (const [decision, conclusion] of [
@@ -390,8 +326,8 @@ test('an incomplete baseline page cannot decide a build', async () => {
   await assert.rejects(admit(env, read, now), /Incomplete Canary history/u);
 });
 
-test('numbering uses all bounded pages, reserves failed builds and excludes queued dispatches', async () => {
-  const others = Array.from({ length: 102 }, (_, index) =>
+test('numbering uses one page, reserves failed builds and excludes queued dispatches', async () => {
+  const others = Array.from({ length: 99 }, (_, index) =>
     run(index + 100, '09:15:00', { event: 'workflow_dispatch' })
   );
   const jobs = Object.fromEntries(
@@ -410,16 +346,16 @@ test('numbering uses all bounded pages, reserves failed builds and excludes queu
   jobs[waiting.id] = [];
   const history = reader({ others, jobs });
   assert.deepEqual(await countOfDay(env, history), { day: '261229', count: 2 });
+  const overflow = run(300, '09:15:00', { event: 'workflow_dispatch' });
   await assert.rejects(
     countOfDay(
       env,
       reader({
-        others,
-        jobs,
-        change: (path, value) =>
-          path.endsWith('&page=2')
-            ? { ...value, workflow_runs: [failed, failed, failed] }
-            : value,
+        others: [...others, overflow],
+        jobs: {
+          ...jobs,
+          [overflow.id]: [job(overflow, 'canary-admission', 'skipped')],
+        },
       })
     ),
     /Incomplete Canary history/u
@@ -583,6 +519,7 @@ test('a green parent with changed surrounding trees can number a build after 45 
   });
   const fixture = reader({
     others: earlier,
+    registerSource: base,
     jobs,
     checks(run) {
       if (run.id === 1)
@@ -701,6 +638,38 @@ test('a budget rejection is recorded without consuming the slot', async () => {
   );
   assert.match(
     yaml,
-    /name: Canary admission \$\{\{ steps.main.outputs.decision \}\}[^]*?outputs.decision == 'rejected'\n        run: exit 1/u
+    /name: Canary admission \$\{\{ steps.main.outputs.decision \}\}[^]*?outputs.decision == 'rejected' \|\| steps.main.outputs.decision == 'security-hold'\n        run: exit 1/u
   );
+});
+
+test('a red security register rejects admission, leaves the slot open and blocks signing', async () => {
+  const red = reader({ registerConclusion: 'failure' });
+  assert.deepEqual(await admitRun(env, red, now), {
+    build: false,
+    decision: 'security-hold',
+  });
+  await assert.rejects(
+    recheckSource(
+      { ...env, CANARY_SOURCE: tip, GITHUB_JOB: 'canary-sign' },
+      red,
+      now
+    ),
+    /security-hold/u
+  );
+  await recheckSource(
+    { ...env, CANARY_SOURCE: tip, GITHUB_JOB: 'canary-sign' },
+    reader(),
+    now
+  );
+  const later = reader({
+    others: [previous],
+    jobs: {
+      43: [
+        { ...recorded(previous, 'security-hold'), conclusion: 'failure' },
+        job(previous, 'canary-build', 'skipped'),
+      ],
+    },
+    extra: (path) => (path.startsWith('deployments?') ? [] : undefined),
+  });
+  assert.equal((await admitRun(env, later, now)).decision, 'selected');
 });

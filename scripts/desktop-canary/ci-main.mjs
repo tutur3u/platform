@@ -1,3 +1,7 @@
+import {
+  readFreshSecurityRegister,
+  securityRegisterCovers,
+} from '../ci/security-register-gate.mjs';
 import { deploymentJobs } from './deployment-history.mjs';
 import { appendFileSync } from 'node:fs';
 import { matchesGlob } from 'node:path';
@@ -353,6 +357,11 @@ export async function admit(
     const decision = await scheduleDecision(env, read, now);
     if (decision) return { build: false, decision };
   }
+  const register = scheduled
+    ? await readFreshSecurityRegister(read, now)
+    : null;
+  if (scheduled && !register)
+    return { build: false, decision: 'security-hold' };
   const source =
     scheduled || env.CANARY_OWNER_RECEIVER === 'true'
       ? await greenSource(
@@ -363,6 +372,8 @@ export async function admit(
         )
       : env.GITHUB_SHA;
   if (!source) return { build: false, decision: 'pending' };
+  if (scheduled && !(await securityRegisterCovers(register, source)))
+    return { build: false, decision: 'security-hold' };
   await sameReleaseInputs(read, source, env.GITHUB_SHA);
   const build = await shouldBuild({ ...env, GITHUB_SHA: source }, read, {
     indexed: scheduled && indexed,
@@ -376,8 +387,18 @@ export async function admit(
   return { source, build, decision: build ? 'selected' : 'unchanged' };
 }
 
-export async function recheckSource(env, read = get) {
+export async function recheckSource(env, read = get, now = Date.now()) {
   await checkMain(env, read);
+  if (
+    env.GITHUB_EVENT_NAME === 'schedule' &&
+    !(await securityRegisterCovers(
+      await readFreshSecurityRegister(read, now),
+      env.CANARY_SOURCE
+    ))
+  )
+    throw new Error(
+      'security-hold: Scheduled Canary requires a fresh findings register'
+    );
   if (env.CANARY_OWNER_RECEIVER === 'true') {
     const source = env.CANARY_SOURCE;
     if (env.GITHUB_RUN_ATTEMPT !== '1' || !/^[a-f0-9]{40}$/.test(source ?? ''))
@@ -411,7 +432,7 @@ export async function admitRun(env, read = get, now = Date.now()) {
       indexed: true,
     });
     if (result.build)
-      Object.assign(result, await countOfDay(env, bounded('numbering', 202)));
+      Object.assign(result, await countOfDay(env, bounded('numbering', 102)));
     return result;
   } catch (error) {
     if (!(error instanceof RequestBudgetExceeded)) throw error;

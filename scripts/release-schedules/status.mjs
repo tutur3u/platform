@@ -193,7 +193,7 @@ async function readRuns(get, file, { patterns }, previous) {
             `job:${name}` === STABLE_RELEASE_SIGNER && conclusion === 'success'
         );
         const signedAt = iso(signer?.completed_at);
-        if (signedAt) entry.at = signedAt;
+        if (signedAt) entry.signedAt = signedAt;
         else
           entry.steps = entry.steps.filter(
             (step) => step !== STABLE_RELEASE_SIGNER
@@ -242,15 +242,16 @@ async function readRuns(get, file, { patterns }, previous) {
     const latest = [...runs, ...(previous ?? [])]
       .filter(
         (run) =>
+          run.signedAt &&
           run.steps?.includes(STABLE_RELEASE_SIGNER) &&
           run.matches.some((pattern) => patterns.has(pattern))
       )
-      .sort((a, b) => b.at.localeCompare(a.at))[0];
+      .sort((a, b) => b.signedAt.localeCompare(a.signedAt))[0];
     if (latest) {
       const existing = runs.find(({ id }) => id === latest.id);
       if (!existing) runs.push(latest);
       else {
-        existing.at = latest.at;
+        existing.signedAt = latest.signedAt;
         existing.steps = [
           ...new Set([...(existing.steps ?? []), STABLE_RELEASE_SIGNER]),
         ];
@@ -363,10 +364,12 @@ export function assertPublic(document, rows) {
         'matches',
         'steps',
         'holdUntil',
+        ...(Object.hasOwn(run, 'signedAt') ? ['signedAt'] : []),
       ]);
       assert.ok(Number.isSafeInteger(run.id));
       time(run.at);
       time(run.created);
+      if (Object.hasOwn(run, 'signedAt')) time(run.signedAt);
       assert.equal(typeof run.scheduled, 'boolean');
       inList([run.outcome], OUTCOMES);
       inList(run.matches, patterns);

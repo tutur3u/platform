@@ -511,8 +511,10 @@ function buildRow(
       : [];
   const signer = oneOff ? 'job:Sign and notarize (release)' : 'job:canary-sign';
   const signed = signingRuns
-    .filter((run) => run.steps?.includes(signer))
-    .sort((a, b) => b.at - a.at)[0];
+    .filter(
+      (run) => run.steps?.includes(signer) && (!oneOff || run.signedAt != null)
+    )
+    .sort((a, b) => (b.signedAt ?? b.at) - (a.signedAt ?? a.at))[0];
 
   const checkedAt = used.length
     ? Math.min(...used.map((reading) => reading.at))
@@ -528,7 +530,11 @@ function buildRow(
     nextAt,
     last,
     ...(signed && {
-      lastSigned: { at: signed.at, outcome: 'succeeded', url: signed.url },
+      lastSigned: {
+        at: signed.signedAt ?? signed.at,
+        outcome: 'succeeded',
+        url: signed.url,
+      },
     }),
     holdUntil,
     timerStartedAt,
