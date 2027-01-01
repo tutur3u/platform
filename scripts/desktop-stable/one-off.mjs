@@ -117,10 +117,17 @@ export const titleOf = ({ version, build, claim, source }) =>
 
 const TITLE = /^stable-(?:one-off|recheck) (\d+\.\d+\.\d+) [1-9]\d* \S/u;
 /**
+ * The green repetition of a 1.1.1 that nobody got: its app could fail to open
+ * again after being put in Applications. So this one run doesn't count as made.
+ * `assertRecord` refuses its files, which were signed with another patch.
+ */
+export const WITHDRAWN = 53020780020;
+/**
  * A green run made the version in its title. One that made another version says
  * nothing about this one. A title that cannot be read counts as this version.
  */
-function assertNotMade({ conclusion, display_title: title }, version) {
+function assertNotMade({ id, conclusion, display_title: title }, version) {
+  if (id === WITHDRAWN) return;
   const [, made = version] = TITLE.exec(title ?? '') ?? [];
   assert.ok(
     conclusion !== 'success' || made !== version,

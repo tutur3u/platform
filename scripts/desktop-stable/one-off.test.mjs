@@ -7,7 +7,13 @@ import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { CHECKS, LIMITS } from './contract.mjs';
 import { fixesNow } from './fixes.mjs';
-import { assertApproval, decide, runUntil, titleOf } from './one-off.mjs';
+import {
+  assertApproval,
+  decide,
+  runUntil,
+  titleOf,
+  WITHDRAWN,
+} from './one-off.mjs';
 
 import { assertCleanupTime } from './cleanup.mjs';
 const source = 'b'.repeat(40);
@@ -386,6 +392,24 @@ test('a running or successful repeat blocks a second signing', async () => {
   for (const repeat of [run, { ...failed, conclusion: 'success' }])
     await assert.rejects(ask('admit', { repeats: [repeat] }));
   await ask('admit', { repeats: [failed] });
+});
+
+test('only the one withdrawn repeat lets the version be made once more', async () => {
+  const green = { ...failed, conclusion: 'success' };
+  const withdrawn = { ...green, id: WITHDRAWN };
+  await ask('admit', { repeats: [withdrawn, failed] });
+  for (const id of [WITHDRAWN + 1, String(WITHDRAWN), undefined])
+    await assert.rejects(
+      ask('admit', { repeats: [{ ...green, id }] }),
+      /made already/u
+    );
+  await assert.rejects(
+    ask('admit', { repeats: [withdrawn, green] }),
+    /made already/u
+  );
+  // It has to have ended like any other.
+  const open = { ...withdrawn, status: 'queued', conclusion: null };
+  await assert.rejects(ask('admit', { repeats: [open] }), /not finished/u);
 });
 
 /** The runs that made 1.1.0: five red signings, then one green repeat. */
