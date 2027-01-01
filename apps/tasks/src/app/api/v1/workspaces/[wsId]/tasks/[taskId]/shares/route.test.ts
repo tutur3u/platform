@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  boardShares: vi.fn(),
+  canManage: vi.fn(),
   createAdminClient: vi.fn(),
   session: vi.fn(),
   membership: vi.fn(),
@@ -15,11 +17,18 @@ vi.mock('@/lib/app-session-user', () => ({
 vi.mock('@/lib/workspace-helper', () => ({
   normalizeWorkspaceId: mocks.normalize,
 }));
+vi.mock('@tuturuuu/tasks-api/server/board-access', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@tuturuuu/tasks-api/server/board-access')
+  >()),
+  loadTaskBoardGuestSharesForBoard: mocks.boardShares,
+}));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+  getPermissions: async () => ({ containsPermission: mocks.canManage }),
   verifyWorkspaceMembershipType: mocks.membership,
 }));
 
-import { POST } from './route';
+import { PATCH, POST } from './route';
 
 const wsId = '00000000-0000-4000-8000-000000000002';
 const taskId = '00000000-0000-4000-8000-000000000001';
@@ -27,11 +36,13 @@ function fixture({
   enabled = true,
   error = null,
   existing = false,
+  ownShare = null,
   taskWorkspace = wsId,
 }: {
   enabled?: boolean | null;
   error?: object | null;
   existing?: boolean;
+  ownShare?: 'view' | 'edit' | null;
   taskWorkspace?: string;
 } = {}) {
   const insert = vi.fn();
@@ -48,7 +59,9 @@ function fixture({
           table === 'tasks'
             ? {
                 id: taskId,
-                task_lists: { workspace_boards: { ws_id: taskWorkspace } },
+                task_lists: {
+                  workspace_boards: { id: 'board', ws_id: taskWorkspace },
+                },
               }
             : table === 'task_shares' && existing
               ? { id: 'share-a' }
@@ -73,10 +86,34 @@ function fixture({
     return client(table);
   });
   const adminFrom = vi.fn((table: string) => {
+    if (table === 'task_shares') {
+      const own = {
+        select: () => own,
+        eq: () => own,
+        ilike: () => own,
+        maybeSingle: async () => ({
+          data: ownShare && { permission: ownShare },
+          error: null,
+        }),
+      };
+      return own;
+    }
     if (table !== 'tasks') throw new Error(`Unexpected table: ${table}`);
     return client(table);
   });
-  mocks.createAdminClient.mockResolvedValue({ from: adminFrom });
+  mocks.createAdminClient.mockResolvedValue({
+    auth: {
+      admin: {
+        getUserById: async (id: string) => ({
+          data: { user: { id } },
+          error: null,
+        }),
+      },
+    },
+    from: adminFrom,
+  });
+  mocks.boardShares.mockResolvedValue([]);
+  mocks.canManage.mockReturnValue(true);
   const supabase = { from, rpc };
   mocks.session.mockResolvedValue({
     user: { id: 'actor-a' },
@@ -87,14 +124,27 @@ function fixture({
   mocks.membership.mockResolvedValue({ ok: true });
   return { adminFrom, insert, update, rpc, from };
 }
-function post() {
+function post(permission = 'view') {
   return POST(
     new Request('https://synthetic.invalid/shares', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: 'recipient@synthetic.invalid',
-        permission: 'view',
+        permission,
+      }),
+    }) as never,
+    { params: Promise.resolve({ wsId, taskId }) }
+  );
+}
+function patch(permission: 'view' | 'edit') {
+  return PATCH(
+    new Request('https://synthetic.invalid/shares', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: '00000000-0000-4000-8000-000000000003',
+        permission,
       }),
     }) as never,
     { params: Promise.resolve({ wsId, taskId }) }
@@ -147,5 +197,60 @@ describe('task share POST creation boundary', () => {
     expect(db.from).not.toHaveBeenCalled();
     expect(db.adminFrom).not.toHaveBeenCalled();
     expect(db.insert).not.toHaveBeenCalled();
+  });
+});
+
+describe('nobody gives more access than they have', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it.each([
+    ['a new share', () => post('edit'), false],
+    ['an existing share of the same person', () => post('edit'), true],
+    ['a raised share', () => patch('edit'), true],
+  ])(
+    'refuses editing access for %s without the right',
+    async (_label, send, existing) => {
+      const db = fixture({ existing, ownShare: 'view' });
+      mocks.canManage.mockReturnValue(false);
+      const response = await send();
+      expect(response.status).toBe(403);
+      await expect(response.json()).resolves.toMatchObject({
+        code: 'TASK_SHARE_EDIT_NOT_ALLOWED',
+      });
+      expect(db.insert).not.toHaveBeenCalled();
+      expect(db.update).not.toHaveBeenCalled();
+    }
+  );
+
+  it('still lets such a member share for viewing and lower a share', async () => {
+    const db = fixture();
+    mocks.canManage.mockReturnValue(false);
+    expect((await post('view')).status).toBe(201);
+    expect((await patch('view')).status).toBe(200);
+    expect(db.update).toHaveBeenCalledWith({ permission: 'view' });
+  });
+
+  it.each([
+    ['the right', () => undefined, null],
+    [
+      'an editing share of the board',
+      () => {
+        mocks.canManage.mockReturnValue(false);
+        mocks.boardShares.mockResolvedValue([{ permission: 'edit' }]);
+      },
+      null,
+    ],
+    [
+      'an editing share of the task',
+      () => {
+        mocks.canManage.mockReturnValue(false);
+      },
+      'edit' as const,
+    ],
+  ])('lets a member with %s give it', async (_label, prepare, ownShare) => {
+    fixture({ ownShare });
+    prepare();
+    expect((await post('edit')).status).toBe(201);
+    expect((await patch('edit')).status).toBe(200);
   });
 });

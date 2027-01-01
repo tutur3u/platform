@@ -1,11 +1,27 @@
 const {
   supabaseCookieImports,
+  workspaceRolePermissionImports,
 } = require('./security-route-reviewed-signed-in-auth-pins');
 const review = {
   reviewer: 'independent reviewer (route permissions)',
   reviewed: '2026-12-29',
   review_by: '2027-01-25',
 };
+const taskSharingReview = {
+  reviewer: 'independent reviewer (task sharing)',
+  reviewed: '2027-01-01',
+  review_by: '2027-01-29',
+};
+// What decides whether a person may view or edit one shared task.
+const taskPermissionImports = [
+  'apps/tasks/src/lib/task-share-permission.ts',
+  'packages/supabase/src/next/user.ts',
+  'packages/tasks-api/src/server/board-access.ts',
+  'packages/utils/src/creator-grant-permissions.ts',
+  'packages/utils/src/explicit-grant-permissions.ts',
+  'packages/utils/src/permissions.tsx',
+  ...workspaceRolePermissionImports,
+];
 const managementImports = [
   ...supabaseCookieImports,
   'packages/supabase/src/next/server.ts',
@@ -72,15 +88,42 @@ module.exports = {
         'apps/database/supabase/migrations/20260107201826_task_sharing.sql',
       ],
     },
+  'apps/tasks/src/app/api/v1/shared/tasks/[shareCode]/route.ts': {
+    ...taskSharingReview,
+    digest: '33f12be47b78c19faab229468a7aea18ba5d3a43cc5f319d3236ba5409f46df6',
+    scope:
+      'GET and PATCH require a signed-in person and the code of a task link. A deleted task, or one in a deleted list or on a deleted board, counts as not found. Full members may read; editing requires manage_projects or an editing share of the task or its board. Others need a share of the task, and editing needs an editing share. A public link alone allows reading. PATCH changes only the linked task, and a new list must be on the same board.',
+    imports: [
+      ...supabaseCookieImports,
+      ...taskPermissionImports,
+      'apps/tasks/src/lib/app-session-user.ts',
+      'packages/auth/src/app-coordination.ts',
+      'packages/auth/src/app-session.ts',
+      'packages/auth/src/app-session-core.ts',
+      'packages/auth/src/app-session-policy.ts',
+      'packages/auth/src/app-session-user.ts',
+      'packages/auth/src/cli-session.ts',
+      'packages/auth/src/supabase-session-user.ts',
+      'packages/supabase/src/next/auth-session-user.ts',
+      'packages/supabase/src/next/server.ts',
+      'packages/supabase/src/request/server.ts',
+      'packages/utils/src/app-coordination-token.ts',
+      'packages/utils/src/constants.ts',
+      'packages/utils/src/required-mfa-policy.ts',
+      'packages/utils/src/session-assurance.ts',
+      'packages/utils/src/workspace-helper.ts',
+    ],
+  },
   'apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/[taskId]/shares/route.ts':
     {
-      ...review,
+      ...taskSharingReview,
       digest:
-        'a9093d76cec241041532d7d214e5e4db42d5dc535bec48b97d42c02cb36947c5',
+        '5bcfef347db75fbc7fb064c8c4816c48d0c72201222ebd99e3837dc61c89f7a0',
       scope:
-        'GET, POST, DELETE and PATCH require membership and a task on a board in the requested workspace. Creation checks sharing policy and account recipient membership. Changes are scoped to the task.',
+        'GET, POST, DELETE and PATCH require membership and a task on a board in the requested workspace. Creation checks sharing policy and account recipient membership. Giving editing access requires manage_projects or an editing share of the task or its board. Changes are scoped to the task.',
       imports: [
         ...supabaseCookieImports,
+        ...taskPermissionImports,
         'packages/supabase/src/next/server.ts',
         'packages/utils/src/workspace-helper.ts',
         'packages/utils/src/constants.ts',

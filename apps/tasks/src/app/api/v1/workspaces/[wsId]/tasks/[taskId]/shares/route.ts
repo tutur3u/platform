@@ -4,9 +4,14 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { validate } from 'uuid';
 import { z } from 'zod';
 import {
+  type TaskShareAccessResult,
   verifyTaskShareAccess,
   verifyTaskSharingEnabled,
 } from '@/lib/task-perm-helper';
+import {
+  resolveMemberTaskPermission,
+  type TaskSharePermission,
+} from '@/lib/task-share-permission';
 
 interface ShareParams {
   wsId: string;
@@ -51,6 +56,36 @@ function presentShare<T extends { shared_with_user_id?: string | null }>(
   return share.shared_with_user_id === addressableUserId
     ? share
     : { ...share, shared_with_user_id: null };
+}
+
+/** Nobody gives more access than they have, to others or to themselves. */
+async function refuseBeyondOwnPermission(
+  {
+    boardId,
+    normalizedWsId,
+    sbAdmin,
+    taskId,
+    user,
+  }: Extract<TaskShareAccessResult, { success: true }>['data'],
+  permission: TaskSharePermission
+) {
+  if (permission !== 'edit') return null;
+  const own = await resolveMemberTaskPermission({
+    adminClient: sbAdmin,
+    boardId,
+    taskId,
+    user,
+    wsId: normalizedWsId,
+  });
+  return own === 'edit'
+    ? null
+    : NextResponse.json(
+        {
+          code: 'TASK_SHARE_EDIT_NOT_ALLOWED',
+          error: 'You can share this task for viewing only',
+        },
+        { status: 403 }
+      );
 }
 
 const updateShareSchema = z.object({
@@ -163,6 +198,9 @@ export async function POST(
         { status: 400 }
       );
     }
+
+    const refused = await refuseBeyondOwnPermission(access.data, permission);
+    if (refused) return refused;
 
     const requestedEmail = email?.toLowerCase() || null;
     let normalizedEmail = requestedEmail;
@@ -389,6 +427,9 @@ export async function PATCH(
     }
 
     const { id: shareId, permission } = validationResult.data;
+
+    const refused = await refuseBeyondOwnPermission(access.data, permission);
+    if (refused) return refused;
 
     // Update share (RLS will verify task belongs to workspace)
     const { data: share, error: updateError } = await supabase

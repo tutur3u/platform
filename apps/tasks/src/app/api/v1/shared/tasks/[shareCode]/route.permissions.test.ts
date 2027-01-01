@@ -1,0 +1,291 @@
+import { NextRequest } from 'next/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+type Row = Record<string, unknown>;
+
+const state = vi.hoisted(() => ({
+  boardShares: [] as Array<{ permission: 'view' | 'edit' }>,
+  canManage: false,
+  isMember: false,
+  link: {} as Record<string, unknown>,
+  shares: [] as Array<Record<string, unknown>>,
+  task: {} as Record<string, unknown>,
+  updates: [] as Array<Record<string, unknown>>,
+}));
+
+const USER = 'person';
+const MAILBOX = 'person@example.com';
+
+/** Filters the shares like the database; the other tables hold one row. */
+function query(table: string) {
+  const filters: Array<(row: Row) => boolean> = [];
+  const result = () => {
+    if (table === 'task_shares')
+      return (
+        state.shares.find((row) => filters.every((test) => test(row))) ?? null
+      );
+    if (table === 'task_share_links') return state.link;
+    if (table === 'tasks') return state.task;
+    if (table === 'task_lists') return { board_id: 'board' };
+    return null;
+  };
+  const builder = {
+    eq: (column: string, value: unknown) => {
+      filters.push((row) => row[column] === value);
+      return builder;
+    },
+    gte: () => builder,
+    ilike: (column: string, value: string) => {
+      filters.push((row) => row[column] === value);
+      return builder;
+    },
+    insert: async () => ({ error: null }),
+    maybeSingle: async () => ({ data: result(), error: null }),
+    order: () => builder,
+    select: () => builder,
+    single: async () => ({ data: result(), error: null }),
+    then: (resolve: (value: unknown) => unknown) =>
+      resolve({ data: [], error: null }),
+    update: (row: Row) => {
+      state.updates.push(row);
+      return builder;
+    },
+  };
+  return builder;
+}
+
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  connection: async () => undefined,
+}));
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: async () => ({
+    auth: {
+      admin: {
+        getUserById: async (id: string) => ({
+          data: {
+            user: {
+              email: MAILBOX,
+              email_confirmed_at: '2026-01-01',
+              id,
+            },
+          },
+          error: null,
+        }),
+      },
+    },
+    from: query,
+    rpc: async () => ({ data: [], error: null }),
+  }),
+  createClient: async () => ({}),
+}));
+vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+  getPermissions: async () => ({
+    containsPermission: (name: string) =>
+      name === 'manage_projects' && state.canManage,
+  }),
+  verifyWorkspaceMembershipType: async () => ({ ok: state.isMember }),
+}));
+vi.mock('@tuturuuu/tasks-api/server/board-access', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@tuturuuu/tasks-api/server/board-access')
+  >()),
+  loadTaskBoardGuestSharesForBoard: async () => state.boardShares,
+}));
+vi.mock('@/lib/app-session-user', () => ({
+  resolveAuthenticatedSessionUser: async () => ({
+    authError: null,
+    supabase: null,
+    user: { id: USER },
+  }),
+}));
+
+import { GET, PATCH } from './route';
+
+const context = { params: Promise.resolve({ shareCode: 'code' }) };
+const url = 'https://tasks.tuturuuu.com/api/v1/shared/tasks/code';
+const read = () => GET(new NextRequest(url), context);
+const write = () =>
+  PATCH(
+    new NextRequest(url, {
+      body: JSON.stringify({ name: 'New name' }),
+      method: 'PATCH',
+    }),
+    context
+  );
+
+const ownShare = (permission: 'view' | 'edit') => ({
+  permission,
+  shared_with_user_id: USER,
+  task_id: 'task',
+});
+
+describe('what a task link allows', () => {
+  beforeEach(() => {
+    state.boardShares = [];
+    state.canManage = false;
+    state.isMember = false;
+    state.shares = [];
+    state.updates = [];
+    state.task = {
+      created_at: '2026-08-01T00:00:00.000Z',
+      deleted_at: null,
+      id: 'task',
+      list_id: 'list',
+      name: 'Shared task',
+      task_lists: {
+        deleted: false,
+        id: 'list',
+        name: 'List',
+        workspace_boards: {
+          deleted_at: null,
+          id: 'board',
+          name: 'Board',
+          workspaces: { id: 'workspace', name: 'Workspace' },
+          ws_id: 'workspace',
+        },
+      },
+    };
+    state.link = {
+      id: 'link',
+      public_access: 'none',
+      requires_invite: false,
+      task_id: 'task',
+      tasks: state.task,
+    };
+  });
+
+  it.each<[string, () => void]>([
+    [
+      'a member with the right',
+      () => {
+        state.isMember = true;
+        state.canManage = true;
+      },
+    ],
+    [
+      'a member with an editing share of the task',
+      () => {
+        state.isMember = true;
+        state.shares = [ownShare('edit')];
+      },
+    ],
+    [
+      'a member with an editing share of the board',
+      () => {
+        state.isMember = true;
+        state.boardShares = [{ permission: 'edit' }];
+      },
+    ],
+    [
+      'an outsider with an editing share',
+      () => {
+        state.shares = [ownShare('edit')];
+      },
+    ],
+    [
+      'an outsider whose mailbox has the stronger share',
+      () => {
+        state.shares = [
+          ownShare('view'),
+          { permission: 'edit', shared_with_email: MAILBOX, task_id: 'task' },
+        ];
+      },
+    ],
+  ])('lets %s edit', async (_label, prepare) => {
+    prepare();
+    const response = await read();
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      permission: 'edit',
+    });
+    expect((await write()).status).toBe(200);
+    expect(state.updates).toEqual([{ name: 'New name' }]);
+  });
+
+  it.each<[string, boolean, () => void]>([
+    [
+      'a member without the right',
+      true,
+      () => {
+        state.isMember = true;
+      },
+    ],
+    [
+      'a member with viewing shares only',
+      true,
+      () => {
+        state.isMember = true;
+        state.shares = [ownShare('view')];
+        state.boardShares = [{ permission: 'view' }];
+      },
+    ],
+    [
+      'an outsider with a viewing share',
+      false,
+      () => {
+        state.shares = [ownShare('view')];
+      },
+    ],
+    [
+      'anyone signed in while the link is public',
+      false,
+      () => {
+        state.link.public_access = 'view';
+      },
+    ],
+  ])('lets %s read only', async (_label, isWorkspaceMember, prepare) => {
+    prepare();
+    const response = await read();
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body).toMatchObject({ isWorkspaceMember, permission: 'view' });
+    expect(body).not.toHaveProperty('workspaceMembers');
+    expect((await write()).status).toBe(403);
+    expect(state.updates).toEqual([]);
+  });
+
+  it.each<[string, () => void]>([
+    ['a stranger', () => undefined],
+    [
+      'someone with a share of another task',
+      () => {
+        state.shares = [{ ...ownShare('edit'), task_id: 'other-task' }];
+      },
+    ],
+  ])('refuses %s', async (_label, prepare) => {
+    prepare();
+    expect((await read()).status).toBe(403);
+    expect((await write()).status).toBe(403);
+    expect(state.updates).toEqual([]);
+  });
+
+  it.each<[string, () => void]>([
+    [
+      'in the trash',
+      () => {
+        state.task.deleted_at = '2027-01-01T00:00:00.000Z';
+      },
+    ],
+    [
+      'in a deleted list',
+      () => {
+        (state.task.task_lists as Row).deleted = true;
+      },
+    ],
+    [
+      'on a deleted board',
+      () => {
+        const list = state.task.task_lists as { workspace_boards: Row };
+        list.workspace_boards.deleted_at = '2027-01-01T00:00:00.000Z';
+      },
+    ],
+  ])('answers 404 for a task %s', async (_label, remove) => {
+    state.isMember = true;
+    state.canManage = true;
+    remove();
+    expect((await read()).status).toBe(404);
+    expect((await write()).status).toBe(404);
+    expect(state.updates).toEqual([]);
+  });
+});

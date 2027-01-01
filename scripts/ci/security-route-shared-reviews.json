@@ -479,12 +479,14 @@
     ]
   },
   {
-    "scope": "Membership and task checks for sharing a task.",
+    "scope": "Membership, task and editing checks for sharing a task.",
     "reviewer": "independent reviewer (task sharing)",
     "reviewed": "2027-01-01",
     "review_by": "2027-01-29",
     "files": [
-      "5c63b8c5d35750b978f4c42fa6e51167fdf885a120a1fe079c9115e817e6df8a  apps/tasks/src/lib/task-perm-helper.ts"
+      "0deeefead94b9ec959fef1cec64f69c68ef0faf7f1a19e2a18cc6f3018d35e07  apps/tasks/src/lib/task-share-permission.ts",
+      "4e6a5de1eb9f3c7e1ca34c706317f0069619e05f4c044a0f334519cdbfa4f42c  apps/tasks/src/lib/task-perm-helper.ts",
+      "7a369c2656525649cb72ed20b04e8c90fb2d6aadb6e36abcb0e6deed67192b2d  packages/tasks-api/src/server/board-access.ts"
     ]
   }
 ]

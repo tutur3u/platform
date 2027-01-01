@@ -100,6 +100,7 @@ vi.mock('@/lib/workspace-helper', () => ({
   normalizeWorkspaceId: async (wsId: string) => wsId,
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+  getPermissions: async () => ({ containsPermission: () => true }),
   verifyWorkspaceMembershipType: async ({
     wsId,
     userId,

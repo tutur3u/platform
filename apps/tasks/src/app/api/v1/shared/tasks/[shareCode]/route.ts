@@ -2,7 +2,6 @@ import {
   createAdminClient,
   createClient,
 } from '@tuturuuu/supabase/next/server';
-import { getVerifiedAuthEmail } from '@tuturuuu/supabase/next/user';
 import {
   SUPPORTED_COLORS,
   type SupportedColor,
@@ -13,10 +12,13 @@ import {
   MAX_TASK_NAME_LENGTH,
 } from '@tuturuuu/utils/constants';
 import { resolveUserDisplayName } from '@tuturuuu/utils/name-helper';
-import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { connection, type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
+import {
+  isDeletedTask,
+  resolveLinkedTaskPermission,
+} from '@/lib/task-share-permission';
 import type {
   SharedTaskEditResponse,
   SharedTaskRecord,
@@ -88,11 +90,14 @@ export async function GET(
           estimation_points,
           display_number,
           list_id,
+          deleted_at,
           task_lists!inner (
             id,
             name,
+            deleted,
             workspace_boards!inner (
               id,
+              deleted_at,
               name,
               ws_id,
               ticket_prefix,
@@ -111,17 +116,12 @@ export async function GET(
       .eq('code', shareCode)
       .single();
 
-    if (shareLinkError || !shareLink) {
+    if (shareLinkError || !shareLink || isDeletedTask(shareLink.tasks)) {
       return NextResponse.json(
         { error: 'Share link not found or expired' },
         { status: 404 }
       );
     }
-
-    // Determine eligibility and effective permission.
-    // Eligible users: workspace members OR explicit task_shares recipients OR public_access (view-only).
-    let isWorkspaceMember = false;
-    let recipientPermission: 'view' | 'edit' | null = null;
 
     const wsId = shareLink.tasks?.task_lists?.workspace_boards?.ws_id;
     const boardId = shareLink.tasks?.task_lists?.workspace_boards?.id;
@@ -133,80 +133,35 @@ export async function GET(
       );
     }
 
-    if (wsId) {
-      const memberCheck = await verifyWorkspaceMembershipType({
-        wsId: wsId,
-        userId: user.id,
-        supabase: adminClient,
-      });
-
-      if (memberCheck.error === 'membership_lookup_failed') {
-        return NextResponse.json(
-          { error: 'Failed to verify workspace access' },
-          { status: 500 }
-        );
-      }
-
-      isWorkspaceMember = memberCheck.ok;
-    }
-
-    if (!isWorkspaceMember) {
-      const email = await getVerifiedAuthEmail(adminClient, user.id);
-
-      const { data: directShare, error: directShareError } = await adminClient
-        .from('task_shares')
-        .select('permission')
-        .eq('task_id', shareLink.task_id)
-        .eq('shared_with_user_id', user.id)
-        .maybeSingle();
-      if (directShareError) throw directShareError;
-      const emailShare = email
-        ? await adminClient
-            .from('task_shares')
-            .select('permission')
-            .eq('task_id', shareLink.task_id)
-            .ilike('shared_with_email', email.replace(/[\\%_]/g, '\\$&'))
-            .maybeSingle()
-        : { data: null, error: null };
-      if (emailShare.error) throw emailShare.error;
-      const shareRow =
-        directShare?.permission === 'edit' ||
-        emailShare.data?.permission !== 'edit'
-          ? (directShare ?? emailShare.data)
-          : emailShare.data;
-      recipientPermission = shareRow?.permission ?? null;
-    }
+    // Eligible: workspace members, recipients of a share, and everyone signed in
+    // while the link is public. A public link alone allows viewing only.
+    const access = await resolveLinkedTaskPermission({
+      adminClient,
+      boardId,
+      taskId: shareLink.task_id,
+      user,
+      wsId,
+    });
+    if ('error' in access) return access.error;
+    const { isWorkspaceMember, permission } = access;
 
     const hasPublicAccess = shareLink.public_access === 'view';
-    const isEligible =
-      isWorkspaceMember || Boolean(recipientPermission) || hasPublicAccess;
 
-    if (!isEligible) {
+    if (!permission && !hasPublicAccess) {
       return NextResponse.json(
         { error: 'You do not have access to this shared task' },
         { status: 403 }
       );
     }
 
-    if (
-      shareLink.requires_invite &&
-      !isWorkspaceMember &&
-      !recipientPermission
-    ) {
+    if (shareLink.requires_invite && !permission) {
       return NextResponse.json(
         { error: 'You are not invited to access this shared task' },
         { status: 403 }
       );
     }
 
-    // Effective permission for the current user.
-    // - Workspace members: edit
-    // - Invitees: their per-user share permission
-    // - Public access: view only
-    const effectivePermission: 'view' | 'edit' = (() => {
-      if (isWorkspaceMember) return 'edit';
-      return recipientPermission === 'edit' ? 'edit' : 'view';
-    })();
+    const effectivePermission = permission ?? 'view';
 
     // Record usage (only if no recent usage within the last hour)
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
@@ -346,6 +301,7 @@ export async function GET(
     if (effectivePermission === 'view') {
       const response: SharedTaskViewResponse = {
         ...baseResponse,
+        isWorkspaceMember,
         permission: 'view',
       };
       return NextResponse.json<SharedTaskResponse>(response);
@@ -498,21 +454,19 @@ export async function PATCH(
       );
     }
 
-    // Verify edit permission under the single-link model:
-    // - Workspace members can edit
-    // - Invitees can edit only if their per-user share permission is edit
-    // - Public access is view-only
-
     const { data: taskWs } = await adminClient
       .from('tasks')
       .select(
         `
         id,
+        deleted_at,
         task_lists!inner (
           id,
+          deleted,
           workspace_boards!inner (
             ws_id,
-            id
+            id,
+            deleted_at
           )
         )
       `
@@ -520,58 +474,29 @@ export async function PATCH(
       .eq('id', shareLink.task_id)
       .single();
 
-    const wsId = taskWs?.task_lists?.workspace_boards?.ws_id;
-
-    let isWorkspaceMember = false;
-    if (wsId) {
-      const membership = await verifyWorkspaceMembershipType({
-        wsId,
-        userId: user.id,
-        supabase: adminClient,
-      });
-
-      if (membership.error === 'membership_lookup_failed') {
-        return NextResponse.json(
-          { error: 'Failed to verify workspace access' },
-          { status: 500 }
-        );
-      }
-
-      isWorkspaceMember = membership.ok;
+    const taskBoard = taskWs?.task_lists?.workspace_boards;
+    if (!taskBoard?.ws_id || isDeletedTask(taskWs)) {
+      return NextResponse.json(
+        { error: 'Share link not found' },
+        { status: 404 }
+      );
     }
 
-    if (!isWorkspaceMember) {
-      const email = await getVerifiedAuthEmail(adminClient, user.id);
-
-      const { data: directShare, error: directShareError } = await adminClient
-        .from('task_shares')
-        .select('permission')
-        .eq('task_id', shareLink.task_id)
-        .eq('shared_with_user_id', user.id)
-        .maybeSingle();
-      if (directShareError) throw directShareError;
-      const emailShare = email
-        ? await adminClient
-            .from('task_shares')
-            .select('permission')
-            .eq('task_id', shareLink.task_id)
-            .ilike('shared_with_email', email.replace(/[\\%_]/g, '\\$&'))
-            .maybeSingle()
-        : { data: null, error: null };
-      if (emailShare.error) throw emailShare.error;
-      const shareRow =
-        directShare?.permission === 'edit' ||
-        emailShare.data?.permission !== 'edit'
-          ? (directShare ?? emailShare.data)
-          : emailShare.data;
-      const recipientPermission = shareRow?.permission ?? null;
-
-      if (recipientPermission !== 'edit') {
-        return NextResponse.json(
-          { error: 'You do not have edit permission for this task' },
-          { status: 403 }
-        );
-      }
+    // The link follows the editing rules of the task page; a public link alone
+    // never allows a change.
+    const access = await resolveLinkedTaskPermission({
+      adminClient,
+      boardId: taskBoard.id,
+      taskId: shareLink.task_id,
+      user,
+      wsId: taskBoard.ws_id,
+    });
+    if ('error' in access) return access.error;
+    if (access.permission !== 'edit') {
+      return NextResponse.json(
+        { error: 'You do not have edit permission for this task' },
+        { status: 403 }
+      );
     }
 
     const taskUpdateSchema = z.object({
@@ -608,15 +533,13 @@ export async function PATCH(
 
     // Security check: If list_id is being updated, verify it belongs to the same board
     if (updates.list_id) {
-      const taskBoardId = taskWs?.task_lists?.workspace_boards?.id; // taskWs is fetched above
-
       const { data: targetList } = await adminClient
         .from('task_lists')
         .select('board_id')
         .eq('id', updates.list_id)
         .single();
 
-      if (!targetList || targetList.board_id !== taskBoardId) {
+      if (!targetList || targetList.board_id !== taskBoard.id) {
         return NextResponse.json(
           { error: 'Invalid list_id: Must belong to the same board' },
           { status: 400 }

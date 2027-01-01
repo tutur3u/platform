@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   connection: vi.fn(),
+  canManageProjects: true,
   getUserById: vi.fn(),
   recipientEmail: null as string | null,
   membership: { ok: false, type: null } as {
@@ -139,6 +140,9 @@ class QueryBuilder implements PromiseLike<{ data: unknown; error: null }> {
     if (this.table === 'task_share_links') {
       return Promise.resolve({ data: mocks.shareLink, error: null });
     }
+    if (this.table === 'tasks') {
+      return Promise.resolve({ data: mocks.shareLink.tasks, error: null });
+    }
     return Promise.resolve({ data: null, error: null });
   }
 
@@ -199,6 +203,9 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 }));
 
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+  getPermissions: async () => ({
+    containsPermission: () => mocks.canManageProjects,
+  }),
   verifyWorkspaceMembershipType: (
     ...args: Parameters<typeof mocks.verifyMembership>
   ) => mocks.verifyMembership(...args),

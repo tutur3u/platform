@@ -68,6 +68,7 @@ describe('SharedTaskContent permission contracts', () => {
 
     const response: SharedTaskViewResponse = {
       ...baseResponse,
+      isWorkspaceMember: false,
       permission: 'view',
     };
     const model = getSharedTaskContentModel(response);
