@@ -49,6 +49,11 @@ export const updatesEn = {
   'appUpdates.channel': 'Version channel',
   'appUpdates.notThere': '{name} (not available yet)',
   'appUpdates.noChannel': 'Switching isn’t available in this version yet.',
+  'appUpdates.channelHint':
+    'Each one is an app of its own. What is on this Mac isn’t shared between them.',
+  'appUpdates.backup': 'Backup',
+  'appUpdates.backupHint':
+    'Saves the open planner as one file, such as tasks, events and notes. Chats aren’t included.',
   'appUpdates.export': 'Export a copy',
   'appUpdates.notSaved': 'That didn’t work. Nothing was changed.',
 } as const;
@@ -101,6 +106,11 @@ export const updatesVi: Record<keyof typeof updatesEn, string> = {
   'appUpdates.channel': 'Kênh phiên bản',
   'appUpdates.notThere': '{name} (chưa có)',
   'appUpdates.noChannel': 'Phiên bản này chưa hỗ trợ chuyển kênh.',
+  'appUpdates.channelHint':
+    'Mỗi kênh là một ứng dụng riêng. Dữ liệu trên máy Mac này không dùng chung giữa các kênh.',
+  'appUpdates.backup': 'Sao lưu',
+  'appUpdates.backupHint':
+    'Lưu sổ kế hoạch đang mở thành một tệp, như công việc, sự kiện và ghi chú. Không gồm các cuộc trò chuyện.',
   'appUpdates.export': 'Xuất bản sao',
   'appUpdates.notSaved': 'Không thực hiện được. Chưa có gì thay đổi.',
 };

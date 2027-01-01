@@ -7,6 +7,7 @@ import type { AppWindow } from '../src/main/app-window.ts';
 import { createUpdateControl } from '../src/main/updates/control.ts';
 import { LaterFile } from '../src/main/updates/later-file.ts';
 import { createNotice } from '../src/main/updates/notice.ts';
+import { NOTICE_PAGE } from '../src/main/updates/notice-page.ts';
 import { noticeOf } from '../src/main/updates/notice-state.ts';
 import type { NoticeAct, NoticeState } from '../src/shared/update-notice.ts';
 import type { UpdateNews } from '../src/shared/updates.ts';
@@ -328,4 +329,14 @@ test('its page has no script and no network, and hears only real clicks', async 
   const text = readFileSync(path, 'utf8');
   assert.equal(text.match(/event\.isTrusted/g)?.length, 2);
   assert.doesNotMatch(text, /contextBridge/);
+});
+
+test('the X stands beside the title, and the row below is only for an answer', () => {
+  const page = decodeURIComponent(NOTICE_PAGE);
+  const [header = ''] = page.match(/<header>.*<\/header>/su) ?? [];
+  assert.match(header, /<h1 id="title"/u);
+  assert.match(header, /<button type="button" id="later" hidden><svg/u);
+  const [footer = ''] = page.match(/<footer hidden>.*<\/footer>/su) ?? [];
+  assert.match(footer, /id="main"/u);
+  assert.doesNotMatch(footer, /later/u);
 });
