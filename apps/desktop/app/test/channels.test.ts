@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { setImmediate as turn } from 'node:timers/promises';
 import type { ChannelHost } from '../src/main/updates/channels.ts';
+import type { Leave } from '../src/main/updates/leave.ts';
 import { BaseWindow, seen } from './fake-electron.ts';
 
 const fake = new URL('./fake-electron.ts', import.meta.url).href;
@@ -51,7 +52,12 @@ const listOf = (to: To) => ({
 });
 
 /** An invented Mac with this app in its folder for apps. */
-function mac(t: test.TestContext, to: To, changes: Partial<ChannelHost> = {}) {
+function mac(
+  t: test.TestContext,
+  to: To,
+  changes: Partial<ChannelHost> = {},
+  leave?: Leave
+) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'channels-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const [apps, own, temporary] = ['apps', 'own', 'temporary'].map((name) => {
@@ -92,58 +98,61 @@ function mac(t: test.TestContext, to: To, changes: Partial<ChannelHost> = {}) {
     writeFileSync(join(path, 'Contents/Info.plist'), JSON.stringify(info));
     writeFileSync(join(path, 'Contents/MacOS', name), now.program);
   };
-  const driver = createChannelDriver({
-    channel: to === 'stable' ? 'nightly' : 'stable',
-    ...{ platform: 'darwin', arch: 'arm64', isPackaged: true },
-    execPath: join(apps, 'This.app/Contents/MacOS/This'),
-    system: () => '14.5',
-    folders: () => [apps, own],
-    temporary: () => temporary,
-    async fetch(url, init) {
-      asked.push({ url, init });
-      if (init.method === 'HEAD')
-        return new Response(null, {
-          status: now.status,
-          headers: { 'content-length': String(now.zip.length) },
-        });
-      const body = url.endsWith('latest.json') ? now.list : now.zip;
-      return new Response(body, { status: now.status });
+  const driver = createChannelDriver(
+    {
+      channel: to === 'stable' ? 'nightly' : 'stable',
+      ...{ platform: 'darwin', arch: 'arm64', isPackaged: true },
+      execPath: join(apps, 'This.app/Contents/MacOS/This'),
+      system: () => '14.5',
+      folders: () => [apps, own],
+      temporary: () => temporary,
+      async fetch(url, init) {
+        asked.push({ url, init });
+        if (init.method === 'HEAD')
+          return new Response(null, {
+            status: now.status,
+            headers: { 'content-length': String(now.zip.length) },
+          });
+        const body = url.endsWith('latest.json') ? now.list : now.zip;
+        return new Response(body, { status: now.status });
+      },
+      async run(file, args) {
+        ran.push([file, ...args]);
+        const tool = file.split('/').at(-1);
+        if (tool === now.refuses) throw new Error('No');
+        if (tool === 'ditto') {
+          const ready = join(String(args.at(-1)), bundle);
+          write(ready);
+          now.marked.add(ready);
+          now.unpacked();
+        }
+        if (tool === 'xattr') {
+          const path = String(args.at(-1));
+          if (!now.staysMarked) now.marked.delete(path);
+        }
+        if (tool === 'find') {
+          const path = String(args[0]);
+          const isMarked = now.marked.has(path);
+          // Not the app itself, but something in it.
+          const stdout = isMarked ? `${path}/Contents/Info.plist\n` : '';
+          return { stdout, stderr: '' };
+        }
+        const stdout =
+          tool === 'plutil'
+            ? readFileSync(String(args.at(-1)), 'utf8')
+            : tool === 'unzip'
+              ? now.entries
+              : '';
+        return { stdout, stderr: tool === 'spctl' ? now.assessment : '' };
+      },
+      async launch(path) {
+        opened.push(path);
+        return now.launched;
+      },
+      ...changes,
     },
-    async run(file, args) {
-      ran.push([file, ...args]);
-      const tool = file.split('/').at(-1);
-      if (tool === now.refuses) throw new Error('No');
-      if (tool === 'ditto') {
-        const ready = join(String(args.at(-1)), bundle);
-        write(ready);
-        now.marked.add(ready);
-        now.unpacked();
-      }
-      if (tool === 'xattr') {
-        const path = String(args.at(-1));
-        if (!now.staysMarked) now.marked.delete(path);
-      }
-      if (tool === 'find') {
-        const path = String(args[0]);
-        const isMarked = now.marked.has(path);
-        // Not the app itself, but something in it.
-        const stdout = isMarked ? `${path}/Contents/Info.plist\n` : '';
-        return { stdout, stderr: '' };
-      }
-      const stdout =
-        tool === 'plutil'
-          ? readFileSync(String(args.at(-1)), 'utf8')
-          : tool === 'unzip'
-            ? now.entries
-            : '';
-      return { stdout, stderr: tool === 'spctl' ? now.assessment : '' };
-    },
-    async launch(path) {
-      opened.push(path);
-      return now.launched;
-    },
-    ...changes,
-  });
+    leave
+  );
   seen.windows.length = 0;
   seen.boxes.length = 0;
   seen.button = 1;
@@ -253,6 +262,49 @@ test('from a read-only copy, the way to the other version stays open', async (t)
   assert.deepEqual(on.opened, [on.target]);
 });
 
+test('it listens before the other app opens, and stays if macOS opens nothing', async (t) => {
+  const log: string[] = [];
+  const leave = {
+    forget: () => void log.push('forgets'),
+    expect(to: string) {
+      log.push(`listens for ${to}`);
+      return () => void log.push('stays');
+    },
+  };
+  let answer = async () => '';
+  const launch = () => {
+    log.push('opens');
+    return answer();
+  };
+  const on = mac(t, 'nightly', { launch }, leave);
+  assert.equal(await on.driver.open('nightly'), true);
+  assert.deepEqual(log.splice(0), ['forgets', 'listens for nightly', 'opens']);
+  answer = async () => 'No application knows how to open it';
+  assert.equal(await on.driver.open('nightly'), false);
+  assert.deepEqual(log.splice(0), [
+    'forgets',
+    'listens for nightly',
+    'opens',
+    'stays',
+  ]);
+  answer = () => Promise.reject(new Error('No'));
+  assert.equal(await on.driver.open('nightly'), false);
+  assert.deepEqual(log.splice(0), [
+    'forgets',
+    'listens for nightly',
+    'opens',
+    'stays',
+  ]);
+  // A no in the question, and an app that is not ours, come before all that.
+  seen.button = 0;
+  assert.equal(await on.driver.open('nightly'), false);
+  seen.button = 1;
+  on.now.refuses = 'codesign';
+  assert.equal(await on.driver.open('nightly'), false);
+  // The person chose anew each time, so an earlier choice counts no longer.
+  assert.deepEqual(log, ['forgets', 'forgets']);
+});
+
 test('the question comes first, in both languages, and Cancel is the default', async (t) => {
   const on = mac(t, 'nightly');
   seen.button = 0;
@@ -262,6 +314,8 @@ test('the question comes first, in both languages, and Cancel is the default', a
   const [en, vi] = seen.boxes;
   assert.match(en?.detail ?? '', /chats and files stay in this app/);
   assert.match(en?.detail ?? '', /Nothing is moved or deleted/);
+  assert.match(en?.detail ?? '', /this one may quit by itself/);
+  assert.match(vi?.detail ?? '', /ứng dụng này có thể tự thoát/);
   assert.match(vi?.detail ?? '', /vẫn ở trong ứng dụng này/);
   assert.match(vi?.detail ?? '', /Không có gì bị di chuyển hay xóa/);
   for (const box of [en, vi]) {

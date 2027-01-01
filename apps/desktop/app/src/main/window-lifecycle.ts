@@ -313,6 +313,10 @@ export function attachWindow(
       window.close();
       return true;
     },
+    async isDone() {
+      if (!(await over.isDone()) || !(await desk.save(true))) return false;
+      return !ownPages || ownPages.save(true);
+    },
     async quitForUpdate(arm, install) {
       // Web pages can ask about unsaved text. Never start that sequence
       // without a person, or interrupt a question already on screen.

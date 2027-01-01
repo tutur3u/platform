@@ -3,6 +3,16 @@ import { OLDEST } from './oldest.ts';
 
 export const EARLIER: readonly Change[] = [
   {
+    id: 'habits-done-last',
+    about: 'habits',
+    kind: 'better',
+    channels: ['dev'],
+    text: {
+      en: 'In Habits, what you have done that day moves to the bottom and is dimmed. A row moves only once your pointer has left the list.',
+      vi: 'Trong Thói quen, việc bạn đã làm xong trong ngày chuyển xuống cuối và mờ đi. Các dòng chỉ đổi chỗ khi con trỏ đã rời danh sách.',
+    },
+  },
+  {
     id: 'calendar-in-workspaces',
     about: 'calendar',
     kind: 'new',

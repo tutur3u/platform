@@ -646,11 +646,9 @@ function start(): void {
   updates = startUpdates({
     // Canary's build puts its own updater in place of this import.
     privateUpdates,
-    isPlain,
+    ...{ isPlain, refused, blocked: updateBlocked, changed: showUpdates },
     window: () => appWindow,
-    blocked: updateBlocked,
-    refused,
-    changed: showUpdates,
+    engine: () => lumen?.session ?? null,
     openSettings() {
       if (isLocked() || hasQuestion()) return;
       showWindow();
