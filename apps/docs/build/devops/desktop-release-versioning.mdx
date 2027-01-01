@@ -777,6 +777,18 @@ transport receipt must come from independent authenticated storage and bind
 the selection, ciphertext size and SHA-256. Check the decoded service frame
 against the checkpoint even when its length matches.
 
+Ordinary CI runs the offline receipt scope and missing-blob checks without
+protected files. For the protected receipt rehearsal, also supply
+`CANARY_AGE_PATH`, `CANARY_AGE_SHA256` and `CANARY_KEYGEN_PATH` from the
+trusted host policy. Use immutable tools and a clean Git environment. Set
+`CANARY_REQUIRE_PROTECTED=1` and run
+`node --test scripts/desktop-release/checkpoint-receipt.test.mjs`.
+Require zero skips. The fixture uses ephemeral identities and in-memory
+consumption. It cannot authorize packaging. A protected adapter must verify
+the independent issuer, atomically spend an issued challenge with the raw
+receipt digest and expiry, and keep it spent on any decode failure. Require
+a fresh receipt after failure. Object presence alone does not prove a build.
+
 The scheduler validates the hosted workflow identity for each phase. Its
 protected snapshot binds the main commit, run, checkpoint, reservation and
 published history. Sign the original JSON bytes with Ed25519 and verify them
