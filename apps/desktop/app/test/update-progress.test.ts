@@ -8,7 +8,7 @@ import { createUpdateControl } from '../src/main/updates/control.ts';
 import { LaterFile } from '../src/main/updates/later-file.ts';
 import { createNotice } from '../src/main/updates/notice.ts';
 import { NOTICE_PAGE } from '../src/main/updates/notice-page.ts';
-import { noticeOf } from '../src/main/updates/notice-state.ts';
+import { noticeOf, updatedNotice } from '../src/main/updates/notice-state.ts';
 import type { NoticeAct, NoticeState } from '../src/shared/update-notice.ts';
 import type { UpdateNews } from '../src/shared/updates.ts';
 import { BaseWindow, seen, View } from './fake-electron.ts';
@@ -114,6 +114,7 @@ function notices(t: TestContext, first: Partial<UpdateNews> = {}) {
       control,
       later: new LaterFile(path),
       isVi: () => false,
+      openNews: () => void log.push('news'),
       window: () => at.window,
       view(window, does) {
         log.push('open');
@@ -235,6 +236,55 @@ test('without a window nothing is drawn, and a new one gets the notice', (t) => 
   at.window = { notices: {} } as AppWindow;
   notice().draw();
   assert.deepEqual(log, ['open', 'close', 'open']);
+});
+
+test('the word about an update has a way to what is new and an X', () => {
+  const en = updatedNotice('1.1.2.270101.0003', false);
+  assert.equal(en.title, 'Updated to 1.1.2.270101.0003');
+  assert.deepEqual(en.main, { act: 'news', label: 'What’s new' });
+  assert.equal(en.later, 'Close');
+  const vi = updatedNotice('1.2.0', true);
+  assert.equal(vi.title, 'Đã cập nhật lên 1.2.0');
+  assert.deepEqual(vi.main, { act: 'news', label: 'Có gì mới' });
+  assert.equal(vi.later, 'Đóng');
+});
+
+test('it goes with the X, with the page of the news, and with its window', (t) => {
+  const { at, log, notice, press, shown } = notices(t, {
+    ...{ is: 'none', available: null },
+  });
+  const tells = () => notice().tellUpdated('53');
+  assert.equal(tells(), true);
+  assert.equal(shown.at(-1)?.title, 'Updated to 53');
+  press('later');
+  press('later');
+  assert.deepEqual(log.splice(0), ['open', 'close']);
+  tells();
+  press('news');
+  assert.deepEqual(log.splice(0), ['open', 'close', 'news']);
+  tells();
+  notice().toldUpdated();
+  assert.deepEqual(log.splice(0), ['open', 'close']);
+  tells();
+  at.window = { notices: {} } as AppWindow;
+  notice().draw();
+  notice().draw();
+  assert.deepEqual(log.splice(0), ['open', 'close']);
+  at.window = null;
+  assert.equal(tells(), false);
+});
+
+test('the next version comes before the word about this one', (t) => {
+  const { become, log, notice, press, shown } = notices(t, { is: 'ready' });
+  assert.equal(notice().tellUpdated('52'), false);
+  press('later');
+  // Nobody is told of the next one, so there is room.
+  assert.equal(notice().tellUpdated('52'), true);
+  assert.equal(shown.at(-1)?.title, 'Updated to 52');
+  become({ is: 'loading', available: '54' });
+  assert.equal(shown.at(-1)?.title, 'Downloading version 54');
+  become({ is: 'none', available: null });
+  assert.deepEqual(log, ['open', 'close', 'open', 'close']);
 });
 
 function aView() {

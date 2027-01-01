@@ -1,5 +1,11 @@
 /** What the notice of a new version can do, one at a time. */
-export const NOTICE_ACTS = ['accept', 'retry', 'install', 'later'] as const;
+export const NOTICE_ACTS = [
+  'accept',
+  'retry',
+  'install',
+  'news',
+  'later',
+] as const;
 export type NoticeAct = (typeof NOTICE_ACTS)[number];
 
 /** All that the page of the notice draws. */

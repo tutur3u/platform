@@ -18,6 +18,7 @@ import type { AppWindow } from '../app-window.ts';
 import { UPDATE_FEED_URL, UPDATE_INTERVAL_MS } from '../config.ts';
 import { appLanguage, onLanguage, appText as text } from '../language.ts';
 import { hasQuestion, isLocked } from '../lock/state.ts';
+import { NEWS_PLACE } from '../news/news-once.ts';
 import type { privateUpdates } from '../no-private-update.ts';
 import { microphone } from '../dictation/microphone.ts';
 import { isDownloading } from '../downloads.ts';
@@ -38,7 +39,7 @@ import { hasEngineWork } from './engine-work.ts';
 import { LaterFile } from './later-file.ts';
 import { createLeave } from './leave.ts';
 import { updateItems } from './menu.ts';
-import { createNotice } from './notice.ts';
+import { createNotice, type UpdateNotice } from './notice.ts';
 import { createNoticeView } from './notice-view.ts';
 import { hearOpened, sayOpened } from './opened.ts';
 import { offerPlace } from './place.ts';
@@ -58,8 +59,8 @@ type Host = {
   refused(): Promise<string | null>;
   /** The menu and the pages show it again. */
   changed(): void;
-  /** Opens Settings where the answer of a check shows. */
-  openSettings(): void;
+  /** Opens Settings at this place. */
+  openSettings(place: string): void;
 };
 
 /** What Settings shows until the app has started. */
@@ -74,7 +75,7 @@ export const NO_UPDATES: UpdateSettings = {
   },
 };
 
-export type Updates = {
+export type Updates = Pick<UpdateNotice, 'tellUpdated' | 'toldUpdated'> & {
   control: UpdateControl;
   items(): MenuItemConstructorOptions[];
   /** There is another window. */
@@ -96,6 +97,7 @@ export function startUpdates(host: Host): Updates {
     later: new LaterFile(join(app.getPath('userData'), 'update-later.json')),
     isVi: () => appLanguage() === 'vi',
     window: host.window,
+    openNews: () => host.openSettings(NEWS_PLACE),
     view: createNoticeView,
   });
   onLanguage(notice.draw);
@@ -132,12 +134,15 @@ export function startUpdates(host: Host): Updates {
       const { update } = control.read();
       return update
         ? updateItems(control, update, appLanguage() === 'vi', {
-            openSettings: host.openSettings,
+            // The answer of a check shows there.
+            openSettings: () => host.openSettings('/settings/updates'),
             showNotice: notice.hasNews ? notice.show : null,
           })
         : ownItems();
     },
     windowChanged: notice.draw,
+    tellUpdated: notice.tellUpdated,
+    toldUpdated: notice.toldUpdated,
   };
 }
 

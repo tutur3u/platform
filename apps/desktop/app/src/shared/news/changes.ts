@@ -10,6 +10,16 @@ import type { Change } from './entries.ts';
  */
 export const CHANGES: readonly Change[] = [
   {
+    id: 'says-it-was-updated',
+    about: 'tuturuuu',
+    kind: 'better',
+    text: {
+      en: 'After an update, a small notice names the new version and leads to what’s new. What’s new no longer opens over your work.',
+      vi: 'Sau khi cập nhật, một thông báo nhỏ cho biết phiên bản mới và dẫn đến mục Có gì mới. Mục Có gì mới không còn tự mở đè lên việc bạn đang làm.',
+    },
+    open: '/settings/whats-new',
+  },
+  {
     id: 'one-app-after-a-switch',
     about: 'tuturuuu',
     kind: 'better',

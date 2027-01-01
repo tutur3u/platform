@@ -58,6 +58,8 @@ ipcRenderer.on(
     say(element('#main'), state.main?.label ?? '');
     const footer = element('footer');
     if (footer) footer.hidden = !state.main;
+    // What only leads somewhere is no button to press for an answer.
+    footer?.classList.toggle('link', act === 'news');
     name(element('#later'), state.later ?? '');
     // The keyboard stays in the notice when its button goes away.
     if (focused instanceof HTMLElement && focused.hidden)

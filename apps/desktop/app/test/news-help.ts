@@ -1,8 +1,9 @@
 import fs, { existsSync, readFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
-import type { TestContext } from 'node:test';
+import type { Mock, TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { LOOK_MS, STANDS_MS } from '../src/main/news/updated.ts';
 import { BUILT } from '../src/shared/news/built.ts';
 import type { Build } from '../src/shared/news/entries.ts';
 import { own, ownOfSettings, seen, session } from './fake-electron.ts';
@@ -67,11 +68,33 @@ export async function startWithPages(
           !destroyed && url.startsWith('tuturuuu-pages://')
       )
       .map(({ url }) => url.split('#')[1]);
+  const noticePage = () =>
+    seen.contents.find(
+      ({ destroyed, preferences }) =>
+        !destroyed && preferences.partition === 'update-notice'
+    );
   return {
     /** Where the app's own pages are open. */
     places,
     /** The same without Home, which private versions open under the others. */
     overHome: () => places().filter((place) => place !== '/home'),
+    /** The words of the notice in the corner, or null without one. */
+    notice: (): { title: string; main: { act: string } } | null => {
+      const page = noticePage();
+      page?.emit('dom-ready');
+      const [state] = page?.last.get('update-notice:state') ?? [];
+      return (state as { title: string; main: { act: string } }) ?? null;
+    },
+    /** The time passes that a new version has to stand. */
+    stand(): void {
+      const { calls } = (setInterval as unknown as Mock<typeof setInterval>)
+        .mock;
+      for (let past = 0; past < STANDS_MS; past += LOOK_MS)
+        for (const { arguments: given } of [...calls])
+          if (given[1] === LOOK_MS) (given[0] as () => void)();
+    },
+    /** Somebody presses this in the notice. */
+    press: (act: string) => noticePage()?.ipc.emit('update-notice:do', {}, act),
     /** The build that was noted last, or null. */
     noted: (): unknown =>
       existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).build : null,

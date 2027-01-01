@@ -22,6 +22,9 @@ const en = {
   stayed: 'The app can’t restart right now. Everything is still open.',
   later: 'Later',
   hide: 'Hide',
+  updated: 'Updated to {version}',
+  news: 'What’s new',
+  close: 'Close',
 };
 const vi: typeof en = {
   label: 'Cập nhật ứng dụng',
@@ -38,8 +41,23 @@ const vi: typeof en = {
   stayed: 'Chưa thể khởi động lại ứng dụng. Mọi thứ vẫn đang mở.',
   later: 'Để sau',
   hide: 'Ẩn',
+  updated: 'Đã cập nhật lên {version}',
+  news: 'Có gì mới',
+  close: 'Đóng',
 };
 export const noticeLabel = (isVi: boolean) => (isVi ? vi : en).label;
+
+/** The app has just become this version. */
+export function updatedNotice(version: string, isVi: boolean): NoticeState {
+  const words = isVi ? vi : en;
+  return {
+    language: isVi ? 'vi' : 'en',
+    title: words.updated.replace('{version}', () => version),
+    ...{ detail: '', share: null, isBusy: false },
+    main: { act: 'news', label: words.news },
+    later: words.close,
+  };
+}
 
 const sizeOf = (bytes: number, isVi: boolean) =>
   new Intl.NumberFormat(isVi ? 'vi-VN' : 'en-GB', {
