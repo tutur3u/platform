@@ -53,7 +53,7 @@ class Shut extends Error {
     this.why = why;
   }
 }
-type At = { who: Who; workspace: string };
+type At = { who: Who; workspace: string; isPersonal: boolean };
 /** Asked before the sign-in is looked for, and told right before it goes. */
 type Writes = { check(): void; sent(): void };
 
@@ -266,7 +266,7 @@ export class Online {
     const all = await this.#workspaces(who);
     const found = all.find(({ id }) => wordOf(who.person, id) === word);
     if (!found) throw new Shut('no-access');
-    return { who, workspace: found.id };
+    return { who, workspace: found.id, isPersonal: found.word === 'personal' };
   }
 
   async state(name: string, word: unknown): Promise<State> {
@@ -289,7 +289,11 @@ export class Online {
   }
 
   /** Asks for one app in one workspace, and only by the routes of its list. */
-  #ask(app: PlaceApp, { who, workspace }: At, writes: Writes): AskRoute {
+  #ask(
+    app: PlaceApp,
+    { who, workspace, isPersonal }: At,
+    writes: Writes
+  ): AskRoute {
     const { send, isOffline } = this.#options;
     const run = async (
       name: string,
@@ -362,7 +366,12 @@ export class Online {
       (await get(...asked)).value;
     const dated = (name: string, given?: Fields) =>
       get(name, given, undefined, true);
-    return Object.assign(ask, { workspace, person: who.person, dated });
+    return Object.assign(ask, {
+      workspace,
+      isPersonal,
+      person: who.person,
+      dated,
+    });
   }
   /** One after another, and never at once. */
   async #slowly(who: Who): Promise<void> {

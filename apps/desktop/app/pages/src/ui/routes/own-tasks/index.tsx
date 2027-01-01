@@ -56,6 +56,7 @@ import {
   tasksKey,
   trashQuery,
 } from './calls';
+import { FleetBoard } from './fleet-board';
 import { ListName } from './list-head';
 import { NewTask } from './new-task';
 import { firstDue, grouped, isFixed, isLate, showsDue } from './rows';
@@ -66,7 +67,7 @@ import { Row } from './task-row';
 import { useTick } from './tick';
 import { TrashList } from './trash-list';
 import { reasonOf } from './words';
-import { WebsiteTasks, WorkspaceTasks } from './workspace-tasks';
+import { WorkspaceActions, WorkspaceTasks } from './workspace-tasks';
 
 /** So that "Today" is still today after midnight. */
 const MINUTE = 60_000;
@@ -87,8 +88,10 @@ export function TasksView({
   const source = workspace?.source;
   /** This version only shows what is in a workspace. */
   const isReadOnly = source !== undefined;
-  /** "open", "done", "trash", "new" or the ID of a list. */
+  /** A built-in view or a list ID. */
   const [at, setAt] = useState('open');
+  const hasFleet = source?.place.isPersonal === true;
+  const inFleet = hasFleet && at === 'fleet';
   const [isRenaming, setRenaming] = useState(false);
   /** The tasks of this Mac stand among those of the personal workspace. */
   const [isBoth, setBoth] = useState(false);
@@ -109,7 +112,7 @@ export function TasksView({
   const refreshOnOpen = source ? { refetchOnMount: 'always' as const } : {};
   const lists = useQuery({ ...listsQuery(place), ...refreshOnOpen });
   const counts = useQuery({ ...countsQuery(place), ...refreshOnOpen }).data;
-  const rows = useQuery({ ...rowsQuery(place, at === 'new' ? 'open' : at), ...refreshOnOpen });
+  const rows = useQuery({ ...rowsQuery(place, at === 'new' || inFleet ? 'open' : at), ...refreshOnOpen });
   const trash = useQuery(trashQuery(place, at === 'trash'));
   /** The tasks whose subtasks stand below them now. */
   const [unfolded, setUnfolded] = useState<readonly string[]>([]);
@@ -152,8 +155,8 @@ export function TasksView({
   const list = lists.data?.find(({ id }) => id === at);
   // The list was deleted, or belongs to another planner.
   useEffect(() => {
-    if (lists.data && !list && !isFixed(at)) setAt('open');
-  }, [lists.data, list, at]);
+    if (lists.data && !list && !isFixed(at) && !inFleet) setAt('open');
+  }, [lists.data, list, at, inFleet]);
 
   /** False: a name that isn't saved would be lost, so the page stays. */
   function mayMove() {
@@ -163,6 +166,7 @@ export function TasksView({
   }
   function show(next: string, rename = false) {
     if (next !== at && !mayMove()) return;
+    if (next === 'fleet' && hasFleet) drop();
     setRenaming(rename);
     setAt(next);
   }
@@ -321,8 +325,8 @@ export function TasksView({
   };
   const fault = lists.error ? reasonOf(lists.error, t) : undefined;
   const side = useMemo(
-    () => sideOf({ lists: lists.data, counts, at, fault, isReadOnly }, { t }),
-    [lists.data, counts, at, fault, isReadOnly, t]
+    () => sideOf({ lists: lists.data, counts, at, fault, isReadOnly, hasFleet }, { t }),
+    [lists.data, counts, at, fault, isReadOnly, hasFleet, t]
   );
   useSide(side, (event) => {
     if (event.is === 'open') return show(event.id);
@@ -424,7 +428,7 @@ export function TasksView({
   const isPart =
     !isNew &&
     (at === 'trash' ? trash.data : (list ?? counts))?.isPart === true;
-  const heading = list
+  const heading = inFleet ? t('ownTasks.fleet') : list
     ? list.name
     : isNew
       ? t('ownTasks.newList')
@@ -469,29 +473,16 @@ export function TasksView({
                 </Button>
               </>
             )}
-            {source && (
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={rows.isFetching || trash.isFetching}
-                onClick={() => void again()}
-              >
-                {t('ownTasks.refresh')}
-              </Button>
-            )}
-            {source?.place.isPersonal && at === 'open' && (
-              <Button
-                size="sm"
-                variant={isBoth ? 'secondary' : 'ghost'}
-                aria-pressed={isBoth}
-                onClick={() => setBoth(!isBoth)}
-              >
-                {t('ownTasks.both')}
-              </Button>
-            )}
-            {source ? <WebsiteTasks /> : <WorkspaceTasks />}
+            {source ? (
+              <WorkspaceActions
+                {...{ at, hasFleet, isBoth, show }}
+                refreshing={rows.isFetching || trash.isFetching}
+                refresh={() => void again()}
+                toggleMac={() => setBoth(!isBoth)}
+              />
+            ) : <WorkspaceTasks />}
           </div>
-          {isReadOnly && (
+          {isReadOnly && !inFleet && (
             <p className="mb-4 text-muted-foreground text-sm">
               {t('ownTasks.onlyShown')}
             </p>
@@ -569,6 +560,12 @@ export function TasksView({
             ) : (
               <Loading />
             )
+          ) : inFleet && workspace ? (
+            <FleetBoard
+              place={workspace.key} tasks={shown} lists={lists.data ?? []}
+              at={rows.dataUpdatedAt} stale={rows.isError || isLoading || lists.isError}
+              onOpen={about.open}
+            />
           ) : shown.length === 0 ? (
             !isPart && (
               <EmptyState

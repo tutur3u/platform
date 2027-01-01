@@ -23,7 +23,11 @@ const row = (kind: string, id: string, fields: Fields): Row => ({
 const ROWS: Record<string, Row> = {
   boards: row('board', 'b', { name: 'Board' }),
   lists: row('list', 'l', { board: 'b', name: 'Plans', status: 'active' }),
+  fleetTask: row('fleetTask', 't', {
+    fleetOwner: 'Reviewer', fleetNeeds: true, reason: 'Select a day',
+  }),
   some: row('task', 't', {
+    fleetCode: 'Q-42', fleetNeeds: true,
     ...{ name: 'Kept online', board: 'b', list: 'l', done: false },
   }),
 };
@@ -39,8 +43,9 @@ async function open(place: Partial<Source['place']>) {
     group.add(run);
     return () => group.delete(run);
   };
-  const state = { isIn: true, isLocked: false };
+  const state = { isIn: true, isLocked: false, missing: false };
   const asked: string[] = [];
+  const requests: string[] = [];
   const mac: Record<string, unknown> = {
     tasks: [
       {
@@ -81,8 +86,9 @@ async function open(place: Partial<Source['place']>) {
     place: { is: 'workspace', name: 'Personal', word: 'w', ...place },
     state: async () => ({ is: 'read-only', why: 'not-yet' }),
     async list(name): Promise<Read<Page>> {
+      requests.push(name);
       if (!state.isIn) return { is: 'closed', why: 'sign-in' };
-      const one = ROWS[name];
+      const one = state.missing && name === 'fleetTask' ? undefined : ROWS[name];
       return { is: 'here', value: { rows: one ? [one] : [], next: null } };
     },
     read: async () => ({ is: 'gone' }),
@@ -115,7 +121,8 @@ async function open(place: Partial<Source['place']>) {
   );
   await pause(250);
   return {
-    ...{ state, asked },
+    ...{ state, asked, requests },
+    card: () => document.querySelector<HTMLButtonElement>('[data-task][aria-expanded]'),
     shown: () => document.body.textContent ?? '',
     button: (words = 'Include this Mac') =>
       [...document.querySelectorAll('button')].find(
@@ -173,6 +180,7 @@ test('a workspace of a team never shows this Mac', async () => {
   try {
     expect(page.shown()).toContain('Kept online');
     expect(page.button()).toBeUndefined();
+    expect(page.button('Fleet')).toBeUndefined();
   } finally {
     await page.close();
   }
@@ -215,6 +223,52 @@ test('a website that refuses the sign-in takes this Mac away as well', async () 
     await pause(250);
     expect(page.shown()).not.toContain('Kept online');
     expect(page.shown()).not.toContain('Kept on the Mac');
+  } finally {
+    await page.close();
+  }
+});
+
+test('Fleet opens from Tasks, reads only the selected card and closes on refusal', async () => {
+  const page = await open({ isPersonal: true });
+  try {
+    const reads = () => page.requests.filter((name) => name === 'fleetTask');
+    expect(page.button('Fleet')).toBeDefined();
+    page.button('Fleet')?.click();
+    await pause(100);
+    expect(page.shown()).toContain('Q-42');
+    expect(page.shown()).toContain('Needs me');
+    expect(page.shown()).not.toContain('Kept on the Mac');
+    expect(page.shown()).not.toContain('Select a day');
+    expect(reads()).toHaveLength(0);
+    page.card()?.click();
+    await pause(100);
+    expect(reads()).toHaveLength(1);
+    expect(page.shown()).toContain('Reviewer');
+    expect(page.shown()).toContain('Select a day');
+    page.button('Refresh')?.click();
+    await pause(180);
+    expect(page.card()?.getAttribute('aria-expanded')).toBe('true');
+    expect(page.card()?.disabled).toBe(false);
+    expect(page.shown()).toContain('Select a day');
+    page.card()?.click();
+    await pause(80);
+    expect(page.shown()).not.toContain('Select a day');
+    page.state.missing = true;
+    page.card()?.click();
+    await pause(120);
+    expect(page.shown()).toContain('Task details unavailable');
+    expect(page.shown()).toContain('Q-42');
+    page.card()?.click();
+    await pause(80);
+    const before = reads().length;
+    page.state.isIn = false;
+    page.card()?.click();
+    await pause(150);
+    expect(reads()).toHaveLength(before + 1);
+    expect(page.shown()).not.toContain('Kept online');
+    expect(page.shown()).not.toContain('Reviewer');
+    expect(page.shown()).not.toContain('Q-42');
+    expect(page.asked).not.toContain('tasks');
   } finally {
     await page.close();
   }

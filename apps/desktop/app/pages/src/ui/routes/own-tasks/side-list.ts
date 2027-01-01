@@ -16,11 +16,12 @@ export interface InSide {
   /** Why the lists could not be read. */
   fault?: string;
   isReadOnly?: boolean;
+  hasFleet?: boolean;
 }
 
 /** The lists of Tasks, as the sidebar of the window shows them. */
 export function sideOf(
-  { lists, counts, at, fault, isReadOnly = false }: InSide,
+  { lists, counts, at, fault, isReadOnly = false, hasFleet }: InSide,
   { t }: Pick<ReturnType<typeof useI18n>, 't'>
 ): SideList {
   const counted = (
@@ -40,7 +41,7 @@ export function sideOf(
   };
   const visible = shownLists(lists ?? [], at);
   // All, Done, New list and Trash stand there too.
-  const limited = visible.slice(0, SIDE_LIMITS.rows - 4);
+  const limited = visible.slice(0, SIDE_LIMITS.rows - (hasFleet ? 5 : 4));
   const chosen = visible.find(({ id }) => id === at);
   if (chosen && !limited.includes(chosen)) limited[limited.length - 1] = chosen;
   const rowOf = ({ id, name, colour, open, isPart }: List): SideRow => ({
@@ -82,6 +83,9 @@ export function sideOf(
                 icon: 'tasks',
                 end: counted(counts?.open, 'open', counts?.isPart),
               },
+              ...(hasFleet ? [{
+                id: 'fleet', text: t('ownTasks.fleet'), icon: 'graph',
+              } as const] : []),
               {
                 id: 'done',
                 text: t('ownTasks.done'),

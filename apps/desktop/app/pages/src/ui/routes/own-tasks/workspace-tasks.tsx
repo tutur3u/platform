@@ -48,3 +48,43 @@ export function WebsiteTasks() {
     </Button>
   );
 }
+
+/** Fleet and the option to include local tasks belong to the personal view. */
+export function WorkspaceActions({
+  at, hasFleet, isBoth, show, refreshing, refresh, toggleMac,
+}: {
+  at: string;
+  hasFleet: boolean;
+  isBoth: boolean;
+  show(next: string): void;
+  refreshing: boolean;
+  refresh(): void;
+  toggleMac(): void;
+}) {
+  const { t } = useI18n();
+  const inFleet = at === 'fleet';
+  return (
+    <>
+      <Button size="sm" variant="ghost" disabled={refreshing} onClick={refresh}>
+        {t('ownTasks.refresh')}
+      </Button>
+      {hasFleet && (at === 'open' || inFleet) && (
+        <Button
+          size="sm" variant="outline"
+          onClick={() => show(inFleet ? 'open' : 'fleet')}
+        >
+          {t(inFleet ? 'ownTasks.open' : 'ownTasks.fleet')}
+        </Button>
+      )}
+      {hasFleet && at === 'open' && (
+        <Button
+          size="sm" variant={isBoth ? 'secondary' : 'ghost'}
+          aria-pressed={isBoth} onClick={toggleMac}
+        >
+          {t('ownTasks.both')}
+        </Button>
+      )}
+      <WebsiteTasks />
+    </>
+  );
+}

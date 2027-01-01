@@ -17,6 +17,7 @@ import {
   type Trash,
   type Why,
 } from './calls';
+import { fleetOf } from './fleet';
 import { PRIORITIES } from './rows';
 
 /** More than this is not read of one board. Then the page says that it shows only some. */
@@ -47,6 +48,7 @@ export function taskOf({ id, fields, inTrash }: Row): Task {
   const priority = PRIORITIES.find((one) => one === fields.priority) ?? null;
   return {
     ...{ id, priority },
+    fleet: fleetOf(fields),
     name: text(fields.name),
     description: text(fields.description),
     list: text(fields.list),
@@ -484,6 +486,16 @@ export function tasksIn(
         .filter(isIn)
         .sort((a, b) => (b.completed ?? 0) - (a.completed ?? 0))
         .slice(0, MOST);
+    },
+    async fleetTask({ task, board, list }) {
+      if (!source.place.isPersonal || isOver) throw new NotDone('not-allowed');
+      const result = valueOf(await source.list('fleetTask', {
+        task: String(task), board: String(board), list: String(list),
+      }));
+      const [row] = result.rows;
+      if (isOver || !row || row.id !== task || row.kind !== 'fleetTask' || row.inTrash)
+        throw new NotDone('deleted');
+      return row.fields;
     },
     async read({ kind, id }): Promise<Task | null> {
       if (kind !== 'task') throw new NotDone('not-allowed');

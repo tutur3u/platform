@@ -57,6 +57,8 @@ export type AskRoute = {
   ): Promise<{ value: unknown; at: number | null }>;
   /** To look whether an answer is really about it. No page gets it. */
   readonly workspace: string;
+  /** From the account’s own workspace list, never a page argument. */
+  readonly isPersonal?: boolean;
   /** To tell which entries are their own. No page gets it either. */
   readonly person: string;
 };
