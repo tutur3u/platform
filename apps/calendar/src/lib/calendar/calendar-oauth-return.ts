@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isStrictDocumentNavigation } from '@tuturuuu/utils/one-origin-routing';
 import {
   buildCalendarPostAuthRedirectUrl,
   checkCalendarOAuthRuntime,
@@ -52,17 +53,9 @@ const LOGOUT_FENCE_COOKIE = '__Host-tuturuuu_app_signed_out';
 
 type Base = { basePath: string; isRoot: boolean };
 
-/** A page that a person opens, never a frame, a script or a file. */
-function isPageLoad(request: Request) {
-  if (request.method !== 'GET') return false;
-  const destination = request.headers.get('sec-fetch-dest');
-  if (destination !== null) return destination === 'document';
-  const mode = request.headers.get('sec-fetch-mode');
-  if (mode !== null) return mode === 'navigate';
-  return (request.headers.get('accept') ?? '')
-    .split(',')
-    .some((range) => range.split(';')[0]?.trim() === 'text/html');
-}
+/** A page that a person opens, never a frame, a script or a prefetch. */
+const isPageLoad = (request: Request) =>
+  request.method === 'GET' && isStrictDocumentNavigation(request);
 
 /** The path as the router compares it, without repeated or final slashes. */
 const routedPath = (path: string) =>
@@ -241,8 +234,8 @@ export function openCalendarOAuthReturn(
     request: current,
     settle(response) {
       if (response.status < 400) return response;
-      // After an app sign-out the person first confirms the account, which
-      // Calendar's own page asks for.
+      // An app sign-out only ends the session of an app on its own host, so the
+      // shared mount never gets this mark. If it arrives anyway, nothing is kept.
       const signedOut = (request.headers.get('cookie') ?? '').includes(
         `${LOGOUT_FENCE_COOKIE}=`
       );

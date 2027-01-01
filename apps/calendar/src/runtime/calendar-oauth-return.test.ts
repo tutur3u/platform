@@ -292,10 +292,32 @@ describe('coming back from Google on the mounted Calendar', () => {
     expect(response.headers.get('referrer-policy')).toBe('no-referrer');
   });
 
+  it.each([
+    'application/json, text/html;q=0',
+    'application/json, text/html;q=0.5',
+    '*/*',
+  ])('leaves the answer to a client that prefers %s', async (accept) => {
+    signedIn(false);
+    const response = await handleCalendarRequest(
+      new Request(`${MOUNT}${CALLBACK}?state=${state()}&code=c`, {
+        headers: { accept },
+      }),
+      env,
+      ctx,
+      telemetry
+    );
+    expect(response.status).toBe(401);
+    expect(response.headers.get('location')).toBeNull();
+  });
+
   it('keeps the refusal of a mount that is switched off', async () => {
     const response = await handleCalendarRequest(
       new Request(`${MOUNT}${CALLBACK}?state=${state()}&code=c`, {
-        headers: { 'sec-fetch-dest': 'document', 'sec-fetch-mode': 'navigate' },
+        headers: {
+          accept: 'text/html',
+          'sec-fetch-dest': 'document',
+          'sec-fetch-mode': 'navigate',
+        },
       }),
       { ...env, TTR_ONE_ORIGIN_CALENDAR: 'off' },
       ctx,

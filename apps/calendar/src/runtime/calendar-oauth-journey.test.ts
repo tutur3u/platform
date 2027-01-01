@@ -105,6 +105,7 @@ function browser() {
             .filter(({ path }) => pathname.startsWith(path))
             .map(({ pair }) => pair)
             .join('; '),
+          accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
           'sec-fetch-dest': 'document',
           'sec-fetch-mode': 'navigate',
         },

@@ -255,31 +255,34 @@ describe('Calendar one-origin activation', () => {
     expect(suppliers.proxy).toHaveBeenCalled();
   });
 
-  it('starts Microsoft on the registered subdomain for a mounted navigation', async () => {
-    const path = '/api/v1/calendar/auth/microsoft';
-    const accountId = '00000000-0000-4000-8000-000000000001';
-    const response = await handleCalendarRequest(
-      new Request(
-        `https://tuturuuu.com/calendar${path}?wsId=personal&accountId=${accountId}&reconnect=1&navigation=1&next=https%3A%2F%2Fexample.com`
-      ),
-      workerEnv('shadow'),
-      ctx,
-      telemetry
-    );
-    const target = new URL(response.headers.get('location') ?? '');
-    expect(response.status).toBe(307);
-    expect(target.origin + target.pathname).toBe(
-      `https://calendar.tuturuuu.com${path}`
-    );
-    expect(Object.fromEntries(target.searchParams)).toEqual({
-      wsId: 'personal',
-      accountId,
-      reconnect: '1',
-      navigation: '1',
-    });
-    expect(response.headers.getSetCookie()).toEqual([]);
-    expect(suppliers.proxy).not.toHaveBeenCalled();
-  });
+  it.each(['', '/'])(
+    'starts Microsoft on the registered subdomain for a mounted navigation%s',
+    async (slash) => {
+      const path = '/api/v1/calendar/auth/microsoft';
+      const accountId = '00000000-0000-4000-8000-000000000001';
+      const response = await handleCalendarRequest(
+        new Request(
+          `https://tuturuuu.com/calendar${path}${slash}?wsId=personal&accountId=${accountId}&reconnect=1&navigation=1&next=https%3A%2F%2Fexample.com`
+        ),
+        workerEnv('shadow'),
+        ctx,
+        telemetry
+      );
+      const target = new URL(response.headers.get('location') ?? '');
+      expect(response.status).toBe(307);
+      expect(target.origin + target.pathname).toBe(
+        `https://calendar.tuturuuu.com${path}`
+      );
+      expect(Object.fromEntries(target.searchParams)).toEqual({
+        wsId: 'personal',
+        accountId,
+        reconnect: '1',
+        navigation: '1',
+      });
+      expect(response.headers.getSetCookie()).toEqual([]);
+      expect(suppliers.proxy).not.toHaveBeenCalled();
+    }
+  );
 
   it.each(['/api/v1/calendar/auth', '/api/v1/calendar/auth/callback'])(
     'dispatches the mounted Google path %s without a subdomain handoff',

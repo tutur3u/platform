@@ -65,6 +65,7 @@ const mountedCookies = {
     'sidebar-size',
   ],
 };
+const MICROSOFT_START = '/api/v1/calendar/auth/microsoft';
 const providerHandoffs = [
   '/api/v1/calendar/auth/microsoft',
   '/api/v1/calendar/auth/microsoft/callback',
@@ -174,10 +175,10 @@ async function dispatchCalendarRequest(
       if (
         host &&
         request.method === 'GET' &&
-        appPath === '/api/v1/calendar/auth/microsoft' &&
+        matchRoute(MICROSOFT_START, appPath) &&
         url.searchParams.get('navigation') === '1'
       ) {
-        const target = new URL(appPath, `https://${host}`);
+        const target = new URL(MICROSOFT_START, `https://${host}`);
         for (const name of ['wsId', 'accountId', 'reconnect', 'navigation']) {
           const value = url.searchParams.get(name);
           if (value !== null) target.searchParams.set(name, value);
