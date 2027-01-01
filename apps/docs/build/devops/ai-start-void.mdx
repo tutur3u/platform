@@ -1,7 +1,7 @@
 ---
 title: "AI Studio on Start + Void"
-description: "AI Studio Worker identity, acceptance commands, smoke checks and Vercel rollback packet."
-updatedAt: "2026-11-28"
+description: "AI Studio Worker identity, acceptance commands, smoke checks and rollback packet."
+updatedAt: "2027-01-01"
 audience: developers
 ---
 
@@ -9,7 +9,7 @@ AI Studio (`apps/ai`) runs on TanStack Start, Vite+ and Void with the shared
 Start bridge. The native Worker owns `ai.tuturuuu.com`; no route or domain is
 declared in source. Production publication remains held until exact-head CI,
 sealed emitted-Worker acceptance, staging acceptance and rollback capture pass.
-The existing Vercel deployment remains the rollback target until cutover.
+The rollback target is the previous version of the same Worker.
 
 ## Cutover packet
 
@@ -21,7 +21,7 @@ The existing Vercel deployment remains the rollback target until cutover.
 | Bindings | `ASSETS` (`dist/client`), `TUTURUUU_NOINDEX=1` in the source config; production artifact policy must be checked in its emitted config |
 | Secret names | `TUTURUUU_APP_COORDINATION_SECRET`, `SUPABASE_SECRET_KEY`; provider credentials are optional: `GOOGLE_GENERATIVE_AI_API_KEY` or `GOOGLE_API_KEY`, `AI_GATEWAY_API_KEY` or `VERCEL_OIDC_TOKEN` |
 | Build | `VITE_AI_NATIVE_PROFILE=production bun run --cwd apps/ai build:cloudflare` |
-| Prior Vercel deployment | No immutable deployment ID is recorded in the repository. Rex must capture the active AI Vercel deployment ID and URL before cutover. |
+| Previous Worker version | Not recorded in the repository. The release operator captures the serving `tuturuuu-ai` version ID and deployment ID before each release. |
 | Data | No database writes or migrations are part of this cutover. |
 
 The AI Worker requires the coordination and Supabase secrets at startup. The
@@ -175,8 +175,19 @@ SDK clients and Colab keep working.
 
 ## Rollback
 
-Before switching, Rex records the active Vercel deployment ID, immutable URL,
-and routing it serves. If smoke, authentication, error rate or latency regresses,
-restore the captured host routing to that Vercel deployment in one step; do not
-rebuild during rollback. Retain the Vercel deployment and routing until the
-native Worker completes its stable release window.
+Before each release, record the serving version of `tuturuuu-ai` and its routing.
+If smoke, authentication, error rate or latency regresses, restore that version
+at 100% in one step; do not rebuild during rollback. Restore it only when the
+[rollback floor guard](/build/devops/serving-workers-publication#stop-retry-and-roll-back)
+allows that version, or after an independent review for this Worker. Otherwise fix
+forward.
+
+```bash
+cf workers deployments create --worker tuturuuu-ai --strategy percentage \
+  --versions '[{"version_id":"<previous>","percentage":100}]'
+```
+
+If Cloudflare refuses the change, read its error first. See the
+[parity notes](/build/development-tools/cf-cli-wrangler-parity). Then check
+`https://tuturuuu.com/ai/api/build-info` and repeat the smoke checks. Undo a mount or
+redirect change with [Mount rollback](#mount-rollback).
