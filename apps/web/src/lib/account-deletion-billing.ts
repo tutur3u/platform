@@ -1,4 +1,4 @@
-import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
+import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 
 export const ACCOUNT_DELETION_BILLING_OPEN_CODE =
   'ACCOUNT_DELETION_BILLING_OPEN';

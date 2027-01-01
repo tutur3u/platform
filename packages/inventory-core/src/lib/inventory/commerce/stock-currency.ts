@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
+import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { readWorkspaceDefaultCurrency } from '../workspace-currency';
 
 /** Stock is priced in the workspace's currency, the storefront in another. */

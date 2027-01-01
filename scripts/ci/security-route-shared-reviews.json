@@ -20,6 +20,127 @@
     ]
   },
   {
+    "scope": "After one application reservation request, the helper tries the code separately against each confirmed TOTP factor and continues past a 429 response. It passes the first successful token to the server-side account MFA check.",
+    "reviewer": "independent reviewer (second step in the desktop app)",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-22",
+    "files": [
+      "a328777676bcd6b8880e638968bc80be0290e1e1a8a38dc642fa2edb38a2477e  apps/web/src/app/api/v1/auth/mfa/totp/complete/verify-factors.ts"
+    ]
+  },
+  {
+    "scope": "The local Supabase configuration enables the MFA verification attempt hook. When enabled, Auth checks each factor attempt independently of Redis and tracks failures for the attempted factor and the account. Hosted activation is separate.",
+    "reviewer": "TOTP completion source reviewer",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-22",
+    "files": [
+      "d49ed4ee131bbf825f9e42e1150d4f8a771a1306041f9e4fac621b984aca5278  apps/database/supabase/config.toml",
+      "426797cffc6c55e198ceaf62b05d0c97e7f6cbdf2e4e9ecb51a2900ae5fcd11d  apps/database/supabase/migrations/20261024015500_add_mfa_verification_attempt_hook.sql"
+    ]
+  },
+  {
+    "scope": "TOTP completion checks address blocks and failed codes before a challenge, then records failures or clears the address counter.",
+    "reviewer": "TOTP completion source reviewer",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-22",
+    "files": [
+      "5fcfcfa183fad5e05604adeb568687fbeea7380eb11baadc9d32c07764abe4bb  packages/utils/src/abuse-protection/index.ts"
+    ]
+  },
+  {
+    "scope": "Trusted proxy headers, address proofs and normalization select the TOTP counter bucket. Cloudflare ranges are exempt from the address block lookup.",
+    "reviewer": "TOTP completion source reviewer",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-22",
+    "files": [
+      "a4b8b943dfb1037b6e5da3d6db4878e4cabb665acba9aad587c03172a4db7926  packages/utils/src/abuse-protection/client-ip.ts",
+      "5a82047e27e708ffcdae47eca3d2acdbdce56e23323b0a3e2044490e94d2315c  packages/utils/src/abuse-protection/cloudflare-ip-ranges.ts",
+      "773391ea3726d7054f788f946cdeedf27d8f2a776e81227cc37e6c5fd77c589a  packages/utils/src/abuse-protection/ip-address.ts",
+      "688a2a0b059cb1d83d412ff153a64a66bf48ea5c3048f81d2e51e0ce7d866954  packages/utils/src/abuse-protection/origin-ip-proof.ts"
+    ]
+  },
+  {
+    "scope": "TOTP address counter keys, threshold and time window, and the active unexpired block lookup for that address.",
+    "reviewer": "TOTP completion source reviewer",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-22",
+    "files": [
+      "f4fa7fad91ee4c638440f5c0b6eff53ac75d4e904d4e54331df73ec9c7e74bd5  packages/utils/src/abuse-protection/constants.ts",
+      "b20d5e0fe065b58fd196b4a1388f3204014597fc220bebc6ea7ea392670554e1  apps/database/supabase/migrations/20251208100000_ip_abuse_tracking.sql"
+    ]
+  },
+  {
+    "scope": "TOTP address and account counters depend on store availability. Missing stores leave the corresponding application limit open.",
+    "reviewer": "TOTP completion source reviewer",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-22",
+    "files": [
+      "f4187c3bca70217320761a29801dfbaa5b211d7a8b9d14bac36787aae4b7a7cd  packages/utils/src/abuse-protection/store.ts",
+      "ad768293c459eb6295b7430439c0e5bc7a7cc530c54bae37a5f0688a8fc00e88  packages/utils/src/upstash-rest.ts"
+    ]
+  },
+  {
+    "scope": "TOTP address counters use the ratelimit Redis view for value decoding, increments, expiry and deletion. The guard client selects the key and shard and validates each reply against the requested operation.",
+    "reviewer": "TOTP completion source reviewer",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-22",
+    "files": [
+      "c0c5f36304f3e3fc4e2f11891f1d996697a1910d67839d284bc2617ebecb8cf1  packages/utils/src/abuse-guard/client.ts",
+      "62c42b6d2cbfd1edff67a6f32ca00657e3b59b64a0b36684d5cb9bbf5c5a12b7  packages/utils/src/abuse-guard/redis-view.ts"
+    ]
+  },
+  {
+    "scope": "The ratelimit circuit breaker determines when TOTP address counter calls are unavailable over the Worker binding or HTTP.",
+    "reviewer": "TOTP completion source reviewer",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-22",
+    "files": [
+      "b8c6572b5da424649dc2215e7e2f724b5c286c4c71d4801a6c759921e4dae854  packages/utils/src/abuse-guard/breaker.ts"
+    ]
+  },
+  {
+    "scope": "TOTP address counter selection checks the guard origin and key material. The client derives family-specific keys, signs HTTP requests and validates ratelimit commands and responses.",
+    "reviewer": "TOTP completion source reviewer",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-22",
+    "files": [
+      "717c6414615b3e08a6266d55a7e299ee36d4734e8a108555f030506742201773  packages/utils/src/abuse-guard/crypto.ts",
+      "8f426b93de87dec82488a4fc0cef251fab3295adfe5757c9fc88cee5eae9a686  packages/utils/src/abuse-guard/protocol.ts"
+    ]
+  },
+  {
+    "scope": "Browser TOTP completion checks registered account origins and excludes owner-only apps in production. The cookie deployment selects staging origins. Development and tests also use local origins.",
+    "reviewer": "TOTP completion source reviewer",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-22",
+    "files": [
+      "2e1ce3d625b1122aa327f64c3a40150b0864775e1f41eecf5c94a3d9bc71d288  packages/utils/src/internal-domain-entries.ts",
+      "048392b280571925218679f57f2b64cc3fa3ab79f902087b1d2029d5bf98c3de  packages/utils/src/internal-domains.ts",
+      "a42a5340f96204b7362b6014425ede08fbb548fefc2b929c5c12514bdf249e99  packages/utils/src/owner-only-apps.ts",
+      "b831a9ce135e2c29dd9251485d3f54aca8cdae364d57a070928933528c426abd  packages/utils/src/portless.ts",
+      "2f2c7ccfeae44f18d55a15e35933798219f4d823d93e6ff3e18b78ccf213086f  packages/utils/src/shared-cookie.ts",
+      "75a59d2f2e05b0849a8a591db331e63f472a00fb746334080e89d3d27b86cb6b  packages/utils/src/staging-hosts.ts"
+    ]
+  },
+  {
+    "scope": "TOTP cookie selection rejects sessions that ended in this browser.",
+    "reviewer": "TOTP completion source reviewer",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-22",
+    "files": [
+      "115083ab61748dd2ceafb459f555f04d8c3c6b7c44ed617dfbfda16872f0b37a  packages/supabase/src/next/ended-sessions.ts"
+    ]
+  },
+  {
+    "scope": "The account_mfa_verified_factor function binds required MFA proof to a live session and verified factor of the same user.",
+    "reviewer": "TOTP completion source reviewer",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-22",
+    "files": [
+      "f239a0a9af15b57e4e5db62eaf763287de2d231ef3f6f9ab251e5ea7fcff213d  apps/database/supabase/migrations/20260923130000_required_account_mfa.sql"
+    ]
+  },
+  {
     "scope": "Session renewal and request identity checks.",
     "reviewer": "independent reviewer (session renewal)",
     "reviewed": "2026-12-28",
