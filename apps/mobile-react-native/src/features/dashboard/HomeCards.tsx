@@ -155,9 +155,11 @@ export function HomeCards({
         {visible.map(({ id, wide }, index) => (
           <Card
             key={id}
+            testID={`home-card-${id}`}
             style={{
+              // Leave rounding room before Yoga wraps, then grow to fill the row.
               flexGrow: 1,
-              width: !twoColumns || editing || wide ? '100%' : '49%',
+              width: !twoColumns || editing || wide ? '100%' : '48%',
             }}
           >
             <Text variant="body-sm" tone="muted">

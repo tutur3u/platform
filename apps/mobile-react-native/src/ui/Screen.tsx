@@ -67,7 +67,7 @@ export function Screen({
           <Text
             variant="heading"
             accessibilityRole="header"
-            numberOfLines={wrapHeader ? 2 : 1}
+            numberOfLines={wrapHeader ? undefined : 1}
           >
             {title}
           </Text>
