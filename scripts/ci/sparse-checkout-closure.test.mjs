@@ -31,6 +31,11 @@ const SHA = 'a'.repeat(40);
 // imports affected-gate.mjs as a library through its test.
 const UNREACHED = new Set([
   'pr-checks.yaml blast-radius scripts/ci/main-supersession.mjs',
+  // No import of build.mjs itself. It is text that build.mjs hands to Bun, which
+  // runs it in the folder of Lumen's own source. The build fetches that source at
+  // a pinned commit, so this checkout never holds the file.
+  'desktop-native-beta.yaml windows unresolved scripts/desktop-targets/beta/build.mjs -> ./src/desktop/windows-runtime.ts',
+  'desktop-native-beta.yaml linux unresolved scripts/desktop-targets/beta/build.mjs -> ./src/desktop/windows-runtime.ts',
 ]);
 
 function workflow(name) {

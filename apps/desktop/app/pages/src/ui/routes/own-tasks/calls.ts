@@ -141,6 +141,8 @@ export async function ask<Value>(
   throw new NotDone(isGone ? 'deleted' : answer.why, field);
 }
 
+/** A snapshot is requested on opening or an explicit refresh, never on task news. */
+export const activityKey = (place: Place) => ['own-fleet-activity', place] as const;
 export const tasksKey = ['this-mac', 'own-tasks'] as const;
 /** While the app is locked it answers nothing. The page asks again until it does, and a website less often. */
 const whileRefused =

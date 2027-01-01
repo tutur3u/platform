@@ -61,7 +61,6 @@ const PROTECTED_TRIGGERS = {
   'apps-cloudflare.yaml': '257f752668dce766',
   'oxc-check.yaml': '6c39e758f15186ed',
   'calendar-cloudflare.yaml': 'e3e096233a6e8a60',
-  'calendar-generation-contract.yaml': '0a3cc2c97958f5cd',
   'cms-cloudflare.yaml': '824bca6e0af384d6',
   // cms-renderer-cloudflare.yaml accepts workflow_call and watches its artifact sealer.
   'cms-renderer-cloudflare.yaml': '0d0f697172a8305d',
@@ -70,11 +69,11 @@ const PROTECTED_TRIGGERS = {
   'contacts-cloudflare.yaml': '16149d64a02bd341',
   'contacts-start-candidate.yaml': '0a3cc2c97958f5cd',
   'coordination-cloudflare.yaml': '2954ead7657fc735',
-  'creator-identity-contract.yaml': '0a3cc2c97958f5cd',
   'desktop-app-tests.yaml': '44136fa355b3678a',
   'desktop-canary-rehearsal.yaml': '44136fa355b3678a',
   // Push paths include packages/edufest-ops; other protected trigger fields stay fixed.
   'cron-control-cloudflare.yaml': 'ca58363e3f7ebf84',
+  'database-contracts.yaml': '0a3cc2c97958f5cd',
   // Emergency recovery names the released commit separately from the run.
   'deploy-coordinator-cloudflare.yaml': 'b81b18482f33c3d6',
   'desktop-beta.yaml': '895c7f304c8900a7',
@@ -86,7 +85,6 @@ const PROTECTED_TRIGGERS = {
   'external-internal-packages.yaml': '4d532cf88497bbd2',
   'external-project-page-versions-contract.yaml': '0a3cc2c97958f5cd',
   'external-project-storage-analytics-contract.yaml': '758af92233652dc0',
-  'fee-lock-database-contract.yaml': '0a3cc2c97958f5cd',
   'finance-cloudflare.yaml': 'd57ac0c282e82a04',
   'forms-cloudflare.yaml': 'b07804b544732a9c',
   'gateway-cloudflare.yaml': '115ed9d5a84c7391',
@@ -127,7 +125,6 @@ const PROTECTED_TRIGGERS = {
   'status-api-cloudflare.yaml': '4bdf044f41e1c76f',
   'storefront-cloudflare.yaml': '907361cd198d2be6',
   'supabase-baseline.yaml': '250c69616e721b65',
-  'task-board-database-contract.yaml': '0a3cc2c97958f5cd',
   'time-tracker-control-contract.yaml': 'b8b188cbb8f93a09',
   'tools-cloudflare.yaml': '48fb704236b8dfa0',
   'topic-delivery-foundation-contract.yaml': 'e9fa1c6376113b55',

@@ -168,8 +168,13 @@ export class Online {
     run: () => Promise<Read<T>>
   ): Promise<Read<T>> {
     const who = this.#options.who();
-    if (!who || typeof word !== 'string' || !remembers(app, question))
-      return run();
+    if (!who || typeof word !== 'string') return run();
+    // Fleet reads share the lock and refusal checks but never keep an answer.
+    const fleet =
+      app === 'tasks' &&
+      'list' in question &&
+      ['fleetTask', 'fleetActivity'].includes(question.list);
+    if (!fleet && !remembers(app, question)) return run();
     const scope = { app, word, person: who.person };
     return this.#last.read(scope, who.left, question, run);
   }
@@ -320,7 +325,7 @@ export class Online {
         if (isOffline()) throw new NotSent('offline');
         return ask();
       };
-      const answer = await this.#asked(who, async () => {
+      const request = async () => {
         if (isWrite) return ask();
         if (Date.now() < this.#slowUntil) return again();
         try {
@@ -331,7 +336,14 @@ export class Online {
           this.#slowUntil = Date.now() + SLOW_MS;
           return again();
         }
-      });
+      };
+      // The owner endpoint may require a different client even with a valid
+      // account. Its 401 refuses Activity alone. Sign-in checks stay separate.
+      const scope =
+        app.app === 'tasks' && name === 'fleetActivity'
+          ? 'activity'
+          : 'account';
+      const answer = await this.#asked(who, request, scope);
       this.#options.timed?.(
         `${app.app}.${name}`,
         asked - began,
@@ -394,11 +406,15 @@ export class Online {
       throw error;
     }
   }
-  async #asked<T>({ person }: Who, run: () => Promise<T>): Promise<T> {
+  async #asked<T>(
+    { person }: Who,
+    run: () => Promise<T>,
+    scope: 'account' | 'activity' = 'account'
+  ): Promise<T> {
     try {
       return await run();
     } catch (error) {
-      if (error instanceof Said && error.status === 401)
+      if (scope === 'account' && error instanceof Said && error.status === 401)
         this.#options.refused?.(person);
       if (error instanceof Said && isStop(error)) {
         this.#stopped.add(person);

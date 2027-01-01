@@ -28,7 +28,7 @@ test('unavailable dblink skips locally and fails when required by contract runne
   }
 
   const calendarRunner = readFileSync(
-    new URL('./verify-calendar-generation-contract.mjs', import.meta.url),
+    new URL('./database-contracts.mjs', import.meta.url),
     'utf8'
   );
   const employeeRunner = readFileSync(
