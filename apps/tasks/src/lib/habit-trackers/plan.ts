@@ -111,8 +111,17 @@ export const changedPlanKeys = (
   );
 
 /** Whether a habit has anything that an edit from an old copy could undo. */
-export const hasPlan = ({ rest_days, weekly_days, plan_history }: HabitPlan) =>
-  Object.keys(chosenPlan({ rest_days, weekly_days, plan_history })).length > 0;
+export const hasPlan = ({
+  rest_days,
+  weekly_days,
+  plan_history,
+}: HabitPlan) => {
+  const { was, pauses } = parts(plan_history);
+  return (
+    was.length + pauses.length > 0 ||
+    Object.keys(chosenPlan({ rest_days, weekly_days })).length > 0
+  );
+};
 
 /**
  * The history after a plan changes today, for an app that does not write it. The
@@ -217,14 +226,17 @@ export function goAway(
   return { v: 1, was, pauses: [...pauses, [from, 0]] };
 }
 
-/** The day it is where the day starts first. */
-const latestDay = (at: string) =>
-  new Date(Date.parse(at) + 14 * 36e5).toISOString().slice(0, 10);
+const dayAt = (time: number, hours: number) =>
+  new Date(time + hours * 36e5).toISOString().slice(0, 10);
+
+/** The day it is where the day starts first, and where it starts last. */
+const latestDay = (at: string) => dayAt(Date.parse(at), 14);
+export const earliestDay = () => dayAt(Date.now(), -12);
 
 /**
  * The history after a habit comes back today, with the time it was away. If the
- * archiving app did not say its day, the latest possible one counts: a day with
- * the habit must never become a day off.
+ * archiving app did not say its day, the latest possible one counts, and without
+ * a day to come back on the earliest: a day with the habit is never a day off.
  */
 export function comeBack(
   history: HabitTrackerPlanHistory | undefined,
@@ -239,7 +251,8 @@ export function comeBack(
     : Math.max(dayNumber(latestDay(archivedAt)), closed.at(-1)?.[1] ?? 0);
   const to = dayNumber(today);
   // Archived and back on one day leaves nothing behind.
-  return { v: 1, was, pauses: from < to ? [...closed, [from, to]] : closed };
+  const kept: Parts['pauses'] = from < to ? [...closed, [from, to]] : closed;
+  return was.length + kept.length > 0 ? { v: 1, was, pauses: kept } : {};
 }
 
 /** Leaves out what equals the default, which needs no column. */

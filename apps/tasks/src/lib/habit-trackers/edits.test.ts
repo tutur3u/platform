@@ -262,13 +262,26 @@ describe('archived habits', () => {
           await archiveHabitTracker(db, 'ws-1', 'habit-1', { today: gone });
           await restoreHabitTracker(db, 'ws-1', 'habit-1', back);
         }
-        return (row.plan_history as { pauses: unknown }).pauses;
+        return row.plan_history;
       };
       for (const gone of ['2027-01-02', undefined]) {
-        expect(await away(gone, '2027-01-02')).toEqual([]);
+        // An empty history stays empty, so an older app can edit the goal.
+        expect(await away(gone, '2027-01-02')).toEqual({});
         // The second time starts no earlier than the first one ended.
-        expect(await away(gone, '2027-01-04')).toEqual([[2558, 2560]]);
+        expect(await away(gone, '2027-01-04')).toEqual({
+          v: 1,
+          was: [],
+          pauses: [[2558, 2560]],
+        });
       }
+      // 00:30 and 17:00 on 1 January, eight hours behind UTC.
+      const row: Row = { ...habit, ...plan };
+      const db = database(habits(row));
+      vi.setSystemTime(new Date('2027-01-01T08:30:00Z'));
+      await archiveHabitTracker(db, 'ws-1', 'habit-1');
+      vi.setSystemTime(new Date('2027-01-02T01:00:00Z'));
+      await restoreHabitTracker(db, 'ws-1', 'habit-1');
+      expect(row.plan_history).toEqual({});
     } finally {
       vi.useRealTimers();
     }
@@ -308,31 +321,75 @@ describe('archived habits', () => {
     expect((await restore(old)).archived_at).toBeNull();
   });
 
-  it('keep an edit that arrives while they are archived', async () => {
-    const row: Row = { ...habit, ...plan };
-    const rows = [row];
-    let edits = 1;
+  it('come back once when two requests ask at the same time', async () => {
+    const row: Row = { ...habit, archived_at: READ, is_active: false };
+    let others = 1;
     const db = {
       from: () => {
-        const query = new Query(rows);
+        const query = new Query([row]);
         const { update } = query;
         query.update = (changes) => {
-          if (edits-- > 0) {
-            row.plan_history = { v: 1, was: [[2550, 1, 0, 0]], pauses: [] };
-            row.updated_at = 'later';
+          if (others-- > 0) {
+            Object.assign(row, { archived_at: null, updated_at: 'later' });
           }
           return update.call(query, changes);
         };
         return query;
       },
     } as unknown as SupabaseTables;
+    const back = await restoreHabitTracker(db, 'ws-1', 'habit-1');
+    expect(back).toMatchObject({ archived_at: null, updated_at: 'later' });
+  });
+
+  it('are not archived over a change that arrives meanwhile', async () => {
+    const archive = async (meanwhile: Row) => {
+      const row: Row = { ...habit, ...plan };
+      const db = {
+        from: () => {
+          const query = new Query([row]);
+          const { update } = query;
+          query.update = (changes) => {
+            Object.assign(row, { updated_at: 'later' }, meanwhile);
+            return update.call(query, changes);
+          };
+          return query;
+        },
+      } as unknown as SupabaseTables;
+      const answer = await archiveHabitTracker(db, 'ws-1', 'habit-1', {
+        today: '2026-12-30',
+      }).catch((error: unknown) => error);
+      return { answer, row };
+    };
+    const plan_history = { v: 1, was: [[2550, 1, 0, 0]], pauses: [] };
+    const edited = await archive({ plan_history });
+    expect(edited.answer).toMatchObject({ status: 409 });
+    expect(edited.row).toMatchObject({ archived_at: null, plan_history });
+    const gone = await archive({ archived_at: 'then' });
+    expect(gone.answer).toBeUndefined();
+    expect(gone.row.archived_at).toBe('then');
+  });
+
+  it('are archived without a pause while the database cannot keep one', async () => {
+    const row: Row = { ...habit, ...plan };
+    let refused = 0;
+    const db = {
+      from: () => {
+        const query = new Query([row], { code: 'PGRST204' });
+        const { update } = query;
+        query.update = (changes) => {
+          if ('plan_history' in changes) {
+            refused += 1;
+            return update.call(query, changes);
+          }
+          return update.call(new Query([row]), changes);
+        };
+        return query;
+      },
+    } as unknown as SupabaseTables;
     await archiveHabitTracker(db, 'ws-1', 'habit-1', { today: '2026-12-30' });
+    expect(refused).toBe(1);
     expect(row.archived_at).toBeTruthy();
-    expect(row.plan_history).toEqual({
-      v: 1,
-      was: [[2550, 1, 0, 0]],
-      pauses: [[2555, 0]],
-    });
+    expect(row.plan_history).toEqual({});
   });
 
   it('stay archived with their history when it can take no more', async () => {

@@ -12,6 +12,7 @@ import {
   comeBack,
   changedPlanKeys,
   type HabitPlan,
+  earliestDay,
   goAway,
   hasPlan,
   isMissingColumn,
@@ -191,44 +192,46 @@ export async function archiveHabitTracker(
   trackerId: string,
   { today, expected }: { today?: string; expected?: string } = {}
 ) {
-  let notesDay = today !== undefined;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const current = await getTrackerOrThrow(supabase, wsId, trackerId, {
-      archived: true,
-    });
-    if (current.archived_at) return;
-    if (expected && expected !== current.updated_at) {
-      throw changedElsewhere('habit');
-    }
-    const history =
-      notesDay && today && current.plan_history
-        ? goAway(current.plan_history, today)
-        : undefined;
-    // A full history takes no pause, but the habit can still be archived.
-    const plan: HabitPlan =
-      history && isReadableHistory(history) ? { plan_history: history } : {};
+  const read = () =>
+    getTrackerOrThrow(supabase, wsId, trackerId, { archived: true });
+  const current = await read();
+  if (current.archived_at) return;
+  if (expected && expected !== current.updated_at) {
+    throw changedElsewhere('habit');
+  }
+  const history =
+    today && current.plan_history
+      ? goAway(current.plan_history, today)
+      : undefined;
+  // A full history takes no pause, but the habit can still be archived.
+  const plan: HabitPlan =
+    history && isReadableHistory(history) ? { plan_history: history } : {};
+  const guarded = Boolean(expected || plan.plan_history);
+  const write = async (pause: HabitPlan) => {
     let query = supabase
       .from('workspace_habit_trackers')
       .update({
         archived_at: new Date().toISOString(),
         is_active: false,
-        ...plan,
+        ...pause,
       } as TrackerUpdate)
       .eq('ws_id', wsId)
       .eq('id', trackerId)
       .is('archived_at', null);
-    if (expected || plan.plan_history) {
-      query = query.eq('updated_at', current.updated_at);
-    }
-    const { error } = await query.select('id').single();
-    if (!error) return;
-    if (isPlanTooLong(error, plan)) notesDay = false;
-    else if (!isNoRow(error)) {
-      throw new HabitTrackerError('Failed to archive habit tracker', 500);
-    }
-    // Somebody changed or archived it meanwhile: the next read tells which.
+    if (guarded) query = query.eq('updated_at', current.updated_at);
+    return (await query.select('id').single()).error;
+  };
+
+  let error = await write(plan);
+  if (isPlanTooLong(error, plan) || isMissingColumn(error)) {
+    error = await write({});
   }
-  throw changedElsewhere('habit');
+  if (!error) return;
+  if (!isNoRow(error)) {
+    throw new HabitTrackerError('Failed to archive habit tracker', 500);
+  }
+  // Writing again could undo a restore, so the app decides after reading.
+  if (!(await read()).archived_at) throw changedElsewhere('habit');
 }
 
 /**
@@ -239,7 +242,7 @@ export async function restoreHabitTracker(
   supabase: TypedSupabaseClient,
   wsId: string,
   trackerId: string,
-  today = new Date().toISOString().slice(0, 10),
+  today = earliestDay(),
   expected?: string
 ): Promise<HabitTracker> {
   const archived = await getTrackerOrThrow(supabase, wsId, trackerId, {
@@ -270,7 +273,14 @@ export async function restoreHabitTracker(
     .select('*')
     .single();
 
-  if (isNoRow(error)) throw changedElsewhere('habit');
+  if (isNoRow(error)) {
+    // Two requests at once: the other one may have brought it back.
+    const current = await getTrackerOrThrow(supabase, wsId, trackerId, {
+      archived: true,
+    });
+    if (!current.archived_at) return current;
+    throw changedElsewhere('habit');
+  }
   if (isPlanTooLong(error, plan)) throw planTooLong();
   if (isMissingColumn(error)) throw planNotReady();
   if (error?.code === '23505') {
