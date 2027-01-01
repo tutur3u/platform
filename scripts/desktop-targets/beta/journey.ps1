@@ -453,7 +453,12 @@ try {
     $null = $app.Handle
     Record-Step 'link-command'
     $started = (Get-CimInstance Win32_Process -Filter "ProcessId=$($app.Id)").CommandLine
-    if ($started -notmatch (' -- "?'+[regex]::Escape($link)+'"?\s*\z')) { throw 'Wrong start by the link' }
+    # Windows may write the same address with a slash after the host.
+    $form = if (!$started) { 'unread' } elseif ($started -cnotmatch ' -- "?([^"\s]+)"?\s*\z') { 'no-link' }
+        elseif ($Matches[1] -ceq $link) { 'same' }
+        elseif ($Matches[1] -ceq $link.Replace('?','/?')) { 'slash' } else { 'other' }
+    [IO.File]::AppendAllText("$report\observations", "link-form $form`n", [Text.Encoding]::ASCII)
+    if ($form -notin 'same','slash') { throw 'Wrong start by the link' }
     # The planner shows that the app uses its ordinary folder.
     Record-Step 'link-planner'
     Invoke-Control $app '^Tasks$'

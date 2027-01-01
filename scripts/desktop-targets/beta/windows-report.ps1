@@ -22,6 +22,7 @@ function Show-Observations($Stream, [switch]$RequireStartup, [string]$Files = ''
     $length = $Stream.Read($buffer,0,$buffer.Length)
     foreach ($entry in ([Text.Encoding]::ASCII.GetString($buffer,0,$length) -split '\n')) {
         if ($entry -ceq 'caption-closed') { Write-Host 'Go found, Minimize and Maximize in place, app closed by the title bar''s Close' }
+        elseif ($entry -cmatch '\Alink-form (same|slash|no-link|other|unread)\z') { Write-Host "Link in the start command $($Matches[1])" }
         elseif ($entry -ceq 'links-arrived') { Write-Host 'A link started the app, and another reached the running app' }
         elseif ($entry -cmatch '\A(menu-tasks|menu-calendar) ([01]) ([01]) ([01])\z') {
             Write-Host "$($Matches[1]) Go menu observed $($Matches[2]) plain name seen $($Matches[3]) shortcut name seen $($Matches[4])"

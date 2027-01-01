@@ -30,7 +30,8 @@ test('Only one link of ours may follow the end of the options', async () => {
         execPath: 'app.exe',
         pid: 1,
       });
-    for (const words of [[], [link], ['--', link]])
+    const slash = link.replace('?', '/?');
+    for (const words of [[], [link], ['--', link], ['--', slash]])
       assert.equal(start(...words), true, words.join(' '));
     for (const words of [
       ['--'],
