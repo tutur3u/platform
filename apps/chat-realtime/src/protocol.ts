@@ -14,6 +14,9 @@ export const LIMITS = {
   connectsPerWindow: 10,
   connectWindowMs: 60_000,
   presenceBroadcastsPerWindow: 20,
+  typingBroadcastsPerWindow: 20,
+  /** How long one report of the foreground counts. Clients repeat it sooner. */
+  frontMs: 5 * 60_000,
   conversationSockets: 500,
   inboxSockets: 5000,
   inboxOnlineSnapshot: 500,
@@ -42,6 +45,8 @@ export type SocketAttachment = {
   exp: number;
   iat?: number;
   state: PresenceState;
+  /** When this connection last reported the foreground, in milliseconds. */
+  seen?: number;
   userId: string;
   windowStart: number;
 };

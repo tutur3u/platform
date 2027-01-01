@@ -285,7 +285,13 @@ class _ChatRealtimeRun {
         if (!done.isCompleted) done.complete(socket?.closeCode?.call());
       },
     );
+    final renewal = Timer.periodic(client._presenceRenewal, (_) {
+      if (client._inForeground && identical(_socket, socket)) {
+        reportPresence(true);
+      }
+    });
     final code = await done.future;
+    renewal.cancel();
     await subscription.cancel();
     if (identical(_socket, socket)) _socket = null;
     await socket.close();

@@ -166,16 +166,21 @@ describe('Chat on a page loaded out of sight', () => {
       for (const socket of FakeSocket.all)
         socket.frame(ready(socket === room ? 'conversation' : 'inbox'));
     });
+    const list = FakeSocket.all.find((socket) => socket !== room)!;
     expect(room.sent).toEqual([{ state: 'foreground', t: 'presence' }]);
+    expect(list.sent).toEqual([{ state: 'foreground', t: 'presence' }]);
     await turn('hidden');
     expect(live()).toHaveLength(2);
     expect(room.sent.slice(1)).toEqual([
       { state: 'background', t: 'presence' },
     ]);
 
+    expect(list.sent).toEqual(room.sent);
+
     refetch.mockClear();
     await turn('visible');
     expect(room.sent.at(-1)).toEqual({ state: 'foreground', t: 'presence' });
+    expect(list.sent).toEqual(room.sent);
     expect(FakeSocket.all).toHaveLength(2);
     expect(refetch).toHaveBeenCalled();
     unmount();

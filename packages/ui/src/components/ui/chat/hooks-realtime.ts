@@ -21,17 +21,42 @@ import { openLegacyChatStream } from './hooks-realtime-legacy';
 const LIST_POLL_MS = 60_000;
 const CONVERSATION_POLL_MS = 15_000;
 const TYPING_TTL_MS = 4_000;
+/** The rooms count one report of a visible page for five minutes. */
+const PRESENCE_RENEW_MS = 120_000;
 const ROOM_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
-/** Retries a polling connection when the page returns or the network does. */
-function watchForeground(onForeground: (visible: boolean) => void) {
-  const onVisibility = () =>
-    onForeground(document.visibilityState === 'visible');
-  const onOnline = () => onForeground(true);
+/** Tells a room whether this page is in front. */
+function reportPresence(connection: ChatRealtimeConnection | null) {
+  connection?.send({
+    state: document.visibilityState === 'visible' ? 'foreground' : 'background',
+    t: 'presence',
+  });
+}
+
+/**
+ * Reports every change of visibility, and repeats it while the page is in
+ * front. Retries a polling connection when the page or the network returns.
+ */
+function watchForeground(
+  connection: ChatRealtimeConnection,
+  onReturn: () => void
+) {
+  const onVisibility = () => {
+    reportPresence(connection);
+    if (document.visibilityState === 'visible') onReturn();
+  };
+  const onOnline = () => {
+    reportPresence(connection);
+    onReturn();
+  };
+  const renewal = setInterval(() => {
+    if (document.visibilityState === 'visible') reportPresence(connection);
+  }, PRESENCE_RENEW_MS);
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('online', onOnline);
   return () => {
+    clearInterval(renewal);
     document.removeEventListener('visibilitychange', onVisibility);
     window.removeEventListener('online', onOnline);
   };
@@ -84,6 +109,8 @@ function useTypingState() {
  * full message events and typing. Without a Worker the Web API's local stream
  * is used, and after repeated socket failures the hook polls (60 s for the
  * list, 15 s for the open conversation) until the page or network returns.
+ * Both rooms hear whether the page is in front, which is what makes someone
+ * online for others.
  * None of this starts before the page has been visible once: the connection
  * itself waits for that.
  */
@@ -109,7 +136,8 @@ export function useChatRealtime(
     if (!wsId || typeof window === 'undefined') return;
     let closeLegacy: (() => void) | undefined;
     let poll: ReturnType<typeof setInterval> | undefined;
-    const connection = createWorkspaceChatRealtimeConnection(wsId, {
+    let connection: ChatRealtimeConnection | null = null;
+    connection = createWorkspaceChatRealtimeConnection(wsId, {
       onFrame: (frame) => {
         if (frame.t === 'event') {
           applyChatRealtimeEvent(
@@ -126,6 +154,7 @@ export function useChatRealtime(
       onReady: (frame) => {
         setSelfUserId(frame.userId);
         setOnlineUserIds(new Set(frame.online ?? []));
+        reportPresence(connection);
       },
       onResync: () => refetchActiveChat(queryClient, wsId),
       onStatus: (status) => {
@@ -133,6 +162,8 @@ export function useChatRealtime(
         poll = startPolling(status, LIST_POLL_MS, () =>
           invalidateConversationList(queryClient, wsId)
         );
+        // Nobody says who left while this page is cut off.
+        if (status === 'polling') setOnlineUserIds(new Set());
         if (status === 'disabled') {
           closeLegacy = openLegacyChatStream(wsId, {
             onEvent: (event) =>
@@ -145,14 +176,13 @@ export function useChatRealtime(
         }
       },
     });
-    const stopWatching = watchForeground((visible) => {
-      if (!visible) return;
-      connection.retry();
+    const stopWatching = watchForeground(connection, () => {
+      connection?.retry();
       refetchActiveChat(queryClient, wsId);
     });
     return () => {
       stopWatching();
-      connection.close();
+      connection?.close();
       clearInterval(poll);
       closeLegacy?.();
     };
@@ -170,12 +200,6 @@ export function useChatRealtime(
     let poll: ReturnType<typeof setInterval> | undefined;
     let connection: ChatRealtimeConnection | null = null;
     let self: string | null = null;
-    const reportPresence = () =>
-      connection?.send({
-        state:
-          document.visibilityState === 'visible' ? 'foreground' : 'background',
-        t: 'presence',
-      });
     connection = createWorkspaceChatRealtimeConnection(wsId, {
       conversationId,
       onFrame: (frame) => {
@@ -197,7 +221,7 @@ export function useChatRealtime(
       onReady: (frame) => {
         self = frame.userId;
         // The room takes a new connection for a page out of sight.
-        reportPresence();
+        reportPresence(connection);
       },
       onResync: () => {
         invalidateConversationMessages(queryClient, wsId, conversationId);
@@ -210,9 +234,7 @@ export function useChatRealtime(
         );
       },
     });
-    const stopWatching = watchForeground((visible) => {
-      reportPresence();
-      if (!visible) return;
+    const stopWatching = watchForeground(connection, () => {
       connection?.retry();
       invalidateConversationMessages(queryClient, wsId, conversationId);
       invalidateConversationList(queryClient, wsId);

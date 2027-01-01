@@ -137,19 +137,24 @@ probe above.
    in a background tab, or ahead of time by the desktop app, must not show the
    person as online or mark messages as read. The desktop app loads Chat ahead
    from version 0.1.4, so this must be in the released Web and Chat apps first.
+6. In the same check, confirm that the online dot follows the page in front.
+   It stays while one page is in front, and goes out about five minutes after
+   the last page or phone is hidden or closed.
 
-The Worker runs on ingress, socket events and one expiry alarm per room. It
+The Worker runs on ingress, socket events and one alarm per room. It
 schedules no retry queues or crons. Socket counts, frame sizes, frame rates and
 replay rows are bounded as documented in the [Chat realtime contract](/platform/features/chat-realtime#cost-bounds-and-stop-fence).
 An accepted publish addresses at most two rooms. Each room retains up to 200
 event IDs and ignores a duplicate while that event is retained. Connect
 throttles, revocations and replay survive Worker restarts. Presence broadcasts
-stop after the room budget for the current window. Each room keeps a single
-alarm at its earliest open socket's ticket expiry. The alarm closes expired
-sockets, or every socket while the stop fence is set, and reschedules only
-while open sockets remain, so an empty or stopped room has no further wakes.
-Wakes are bounded by accepted connects, which are throttled per user. Hosted
-request volume and account cost require monitoring during acceptance.
+over the room budget wait for the next window; typing over its own budget is
+dropped. Each room keeps a single alarm, at the earliest of its open sockets'
+ticket expiries, the next person to stop being in front, and the next broadcast
+window. The alarm closes expired sockets, or every socket while the stop fence
+is set, and reschedules only while open sockets remain, so an empty or stopped
+room has no further wakes. Wakes are bounded by accepted connects, which are
+throttled per user, and by the frame limit per socket. Hosted request volume
+and account cost require monitoring during acceptance.
 
 ### Ticket secret rotation
 

@@ -89,7 +89,16 @@ test('fans out persisted events by audience with ordered sequence numbers', asyn
     server.origin,
     await subscribeTicket({ userId: BOB })
   );
+  bobInbox.send({ state: 'foreground', t: 'presence' });
   await aliceInbox.next((f) => f.t === 'online' && f.userId === BOB && f.on);
+  const [{ until }] = await server.durableObjectSql(
+    'ChatInboxRoom',
+    WS,
+    'SELECT until FROM chat_front WHERE user_id = ?',
+    [BOB]
+  );
+  const minutes = (until - Date.now()) / 60_000;
+  assert.ok(minutes > 4.5 && minutes <= 5, `online for ${minutes} minutes`);
 
   const alice = await openSocket(
     server.origin,
@@ -98,9 +107,14 @@ test('fans out persisted events by audience with ordered sequence numbers', asyn
   const bob = await openSocket(server.origin, await conversationTicket(BOB));
   for (const client of [alice, bob])
     client.send({ state: 'foreground', t: 'presence' });
-  await alice.next(
-    (f) => f.t === 'presence' && f.userId === BOB && f.state === 'foreground'
-  );
+  for (const [client, userId] of [
+    [alice, BOB],
+    [bob, ALICE],
+  ])
+    await client.next(
+      (f) =>
+        f.t === 'presence' && f.userId === userId && f.state === 'foreground'
+    );
 
   const response = await publish(server, messageEvent('message.created'));
   assert.equal(response.status, 200);
@@ -496,10 +510,10 @@ test('bounds user connect churn and room presence fanout', async () => {
     third.send({ on: true, t: 'typing' });
   }
   await alice.next(
-    () => alice.frames.filter((f) => f.t === 'typing').length === 17
+    () => alice.frames.filter((f) => f.t === 'typing').length === 20
   );
   await sleep(60);
-  assert.equal(alice.frames.filter((f) => f.t === 'typing').length, 17);
+  assert.equal(alice.frames.filter((f) => f.t === 'typing').length, 20);
 
   const churnRoom = '00000000-0000-4000-8000-0000000000c3';
   const churnTicket = await conversationTicket(BOB, {

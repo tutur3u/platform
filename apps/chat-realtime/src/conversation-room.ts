@@ -5,12 +5,10 @@ import {
 } from '@tuturuuu/realtime/chat/ticket';
 import {
   CLOSE,
-  type ClientFrame,
   canReceive,
   json,
   LIMITS,
   type PresenceState,
-  type SocketAttachment,
 } from './protocol';
 import { ChatRoom } from './room';
 
@@ -39,49 +37,44 @@ export class ChatConversationRoom extends ChatRoom {
       userId: ticket.userId,
     });
     // Someone who is already here with another page keeps that page's state.
-    if (!this.liveUsers(ws).has(ticket.userId))
+    if (!this.liveUsers(ws).has(ticket.userId) && !this.isTold(ticket.userId))
       this.announce(ticket.userId, 'background');
 
     this.replay(ws, ticket.userId, url);
   }
 
-  protected onClientFrame(
-    ws: WebSocket,
-    attachment: SocketAttachment,
-    frame: ClientFrame
-  ) {
-    const { userId } = attachment;
-    if (frame.t === 'typing') {
-      this.broadcastPresence(
-        { on: frame.on, t: 'typing', userId },
-        (other) => other.userId !== userId
-      );
-      return;
-    }
-    if (attachment.state === frame.state) return;
-    attachment.state = frame.state;
-    this.saveAttachment(ws, attachment);
-    // Another page of theirs in the foreground hides this change from others.
-    if (this.liveUsers(ws).get(userId) !== 'foreground')
-      this.announce(userId, frame.state);
+  protected override onTyping(userId: string, on: boolean) {
+    this.broadcastTyping({ on, t: 'typing', userId });
   }
 
-  protected onLeave(userId: string, stillConnected: boolean, left: WebSocket) {
-    if (!stillConnected) return this.announce(userId, 'offline');
-    // Their last page in view is gone, and only hidden ones remain.
-    if (
-      this.stateOf(left) === 'foreground' &&
-      this.liveUsers(left).get(userId) !== 'foreground'
-    )
-      this.announce(userId, 'background');
+  protected override onLeave(userId: string, stillConnected: boolean) {
+    // Someone the others believe in front is announced with that change.
+    if (!stillConnected && !this.isTold(userId))
+      this.announce(userId, 'offline');
+  }
+
+  /** In front for as long as one of their open pages is, and no longer. */
+  protected frontUntil(
+    userId: string,
+    _seenInFront: boolean,
+    now: number,
+    except?: WebSocket
+  ) {
+    return this.lastSeenInFront(userId, now, except) + this.frontMs;
+  }
+
+  protected frontFrame(userId: string, front: boolean, except?: WebSocket) {
+    const away = this.liveUsers(except).has(userId) ? 'background' : 'offline';
+    return {
+      state: front ? 'foreground' : away,
+      t: 'presence',
+      userId,
+    } as const;
   }
 
   /** Tells the other members how one person is present, over all their pages. */
   private announce(userId: string, state: PresenceState | 'offline') {
-    this.broadcastPresence(
-      { state, t: 'presence', userId },
-      (other) => other.userId !== userId
-    );
+    this.broadcastPresence({ state, t: 'presence', userId });
   }
 
   protected publish(event: ChatRealtimeEvent) {

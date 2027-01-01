@@ -1,0 +1,255 @@
+// Who counts as online or in front, on rooms whose times are cut to seconds:
+// 5 s in the workspace room and 30 s in a conversation instead of 5 minutes.
+import assert from 'node:assert/strict';
+import { after, before, describe, test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { startCfViteWorker } from '../../../scripts/ci/cf-vite-worker.mjs';
+import {
+  ALICE,
+  BOB,
+  messageEvent,
+  openSocket,
+  publish,
+  SECRET,
+  subscribeTicket,
+  WS,
+} from './runtime-client.mjs';
+
+const CAROL = '00000000-0000-4000-8000-000000000003';
+const FRONT = { state: 'foreground', t: 'presence' };
+const AWAY = { state: 'background', t: 'presence' };
+const seconds = () => Math.floor(Date.now() / 1000);
+let server;
+
+// Mostly waiting, each in a room of its own, so they run side by side.
+describe('presence', { concurrency: true }, () => {
+  before(async () => {
+    server = await startCfViteWorker({
+      mode: 'source',
+      root: fileURLToPath(
+        new URL('./fixtures/short-presence/', import.meta.url)
+      ),
+      secrets: {
+        CHAT_REALTIME_STOPPED: 'false',
+        CHAT_REALTIME_TOKEN_SECRET: SECRET,
+      },
+    });
+  });
+  after(() => server?.close());
+
+  /** A workspace or conversation of its own for one test. */
+  function room(index) {
+    const wsId = `00000000-0000-4000-8000-0000000001${index}`;
+    const conversationId = `00000000-0000-4000-8000-0000000002${index}`;
+    const ticket = (userId, extra) =>
+      subscribeTicket({
+        conversationId,
+        room: 'conversation',
+        userId,
+        ...extra,
+      });
+    return {
+      inbox: async (userId) =>
+        openSocket(server.origin, await subscribeTicket({ userId, wsId })),
+      async join(userId, extra) {
+        return openSocket(server.origin, await ticket(userId, extra));
+      },
+      async foreground() {
+        const event = messageEvent('message.created', { conversationId });
+        return (await (await publish(server, event)).json()).foregroundUserIds;
+      },
+      async wake() {
+        const name = encodeURIComponent(`${WS}:${conversationId}`);
+        const response = await server.fetch(`/fixture/wake?room=${name}`);
+        assert.equal(response.status, 204);
+      },
+    };
+  }
+
+  const online = (client, userId = BOB) =>
+    client.frames
+      .filter((f) => f.t === 'online' && f.userId === userId)
+      .map((f) => f.on);
+  const states = (client, userId = BOB) =>
+    client.frames
+      .filter((f) => f.t === 'presence' && f.userId === userId)
+      .map((f) => f.state);
+
+  test('online follows pages in front, not connections', async () => {
+    const { inbox } = room('01');
+    const alice = await inbox(ALICE);
+    const hidden = await inbox(BOB);
+    hidden.send(AWAY);
+    await sleep(300);
+    const other = await inbox(CAROL);
+    assert.deepEqual(other.frames.find((f) => f.t === 'ready').online, []);
+    assert.deepEqual(online(alice), []);
+
+    const first = await inbox(BOB);
+    const second = await inbox(BOB);
+    first.send(FRONT);
+    second.send(FRONT);
+    await alice.next(() => online(alice).length === 1);
+    const later = await inbox(CAROL);
+    assert.deepEqual(later.frames.find((f) => f.t === 'ready').online, [BOB]);
+    first.send(AWAY);
+    // Still there while the other page keeps saying so.
+    for (let index = 0; index < 5; index += 1) {
+      await sleep(1_200);
+      second.send(FRONT);
+    }
+    await sleep(100);
+    assert.deepEqual(online(alice), [true]);
+
+    // The last one closes: a short grace, then off for everyone.
+    second.close();
+    const closedAt = Date.now();
+    await alice.next(() => online(alice).length === 2, 15_000);
+    const grace = Date.now() - closedAt;
+    assert.deepEqual(online(alice), [true, false]);
+    assert.ok(grace > 4_500 && grace < 12_000, `grace of ${grace} ms`);
+    await other.next(() => online(other).length === 2);
+    assert.deepEqual(online(other), [true, false]);
+    for (const client of [alice, hidden, other, later]) client.close();
+  });
+
+  test('changing tabs or reconnecting does not flicker', async () => {
+    const { inbox } = room('02');
+    const alice = await inbox(ALICE);
+    let bob = await inbox(BOB);
+    bob.send(FRONT);
+    await alice.next(() => online(alice).length === 1);
+    for (let index = 0; index < 2; index += 1) {
+      await sleep(500);
+      bob.send(AWAY);
+      await sleep(1_500);
+      bob.send(FRONT);
+      await sleep(500);
+      bob.close();
+      await sleep(1_000);
+      bob = await inbox(BOB);
+      bob.send(FRONT);
+    }
+    await sleep(100);
+    assert.deepEqual(online(alice), [true]);
+
+    // The connection stays open, but nothing more is heard from it.
+    await alice.next(() => online(alice).length === 2, 15_000);
+    assert.deepEqual(online(alice), [true, false]);
+    bob.send(FRONT);
+    await alice.next(() => online(alice).length === 3);
+    for (const client of [alice, bob]) client.close();
+  });
+
+  test('a ticket that ends leaves the state of the other page', async () => {
+    const { foreground, join } = room('03');
+    const alice = await join(ALICE);
+    const short = () => ({ exp: seconds() + 8, iat: seconds() });
+    const [stays, bobEnds] = [await join(BOB), await join(BOB, short())];
+    const [front, carolEnds] = [await join(CAROL), await join(CAROL, short())];
+    bobEnds.send(FRONT);
+    carolEnds.send(FRONT);
+    front.send(FRONT);
+    await alice.next(() => states(alice, CAROL).includes('foreground'));
+    await alice.next(() => states(alice).includes('foreground'));
+    assert.deepEqual((await foreground()).sort(), [BOB, CAROL]);
+
+    for (const client of [bobEnds, carolEnds])
+      await client.next((f) => f.t === 'expired', 20_000);
+    assert.deepEqual(await foreground(), [CAROL]);
+    await stays.next((f) => f.event?.type === 'message.created');
+    for (const client of [bobEnds, carolEnds])
+      assert.equal((await client.closed).code, 4001);
+    await alice.next(() => states(alice).length === 3, 15_000);
+    assert.deepEqual(states(alice), ['background', 'foreground', 'background']);
+    assert.deepEqual(states(alice, CAROL), ['background', 'foreground']);
+    for (const client of [alice, stays, front]) client.close();
+  });
+
+  test('a room that wakes keeps the state and still ends it in time', async () => {
+    const { foreground, join, wake } = room('04');
+    const alice = await join(ALICE);
+    const bob = await join(BOB);
+    bob.send(FRONT);
+    await alice.next(() => states(alice).includes('foreground'));
+    await wake();
+    assert.deepEqual(await foreground(), [BOB]);
+    bob.send(AWAY);
+    await alice.next(() => states(alice).length === 3);
+    const saidAt = Date.now();
+    bob.send(FRONT);
+    await alice.next(() => states(alice).length === 4);
+
+    // Woken again, and no sign of life from Bob, who is still connected.
+    await wake();
+    await alice.next(() => states(alice).length === 5, 50_000);
+    const lasted = Date.now() - saidAt;
+    assert.ok(lasted > 29_000 && lasted < 45_000, `lasted ${lasted} ms`);
+    assert.deepEqual(states(alice), [
+      'background',
+      'foreground',
+      'background',
+      'foreground',
+      'background',
+    ]);
+    assert.deepEqual(await foreground(), []);
+    for (const client of [alice, bob]) client.close();
+  });
+
+  test('typing cannot hold presence back, and a late change still arrives', async () => {
+    const { join } = room('05');
+    const alice = await join(ALICE);
+    const bob = await join(BOB);
+    const carol = await join(CAROL);
+    bob.send(FRONT);
+    await alice.next(() => states(alice).includes('foreground'));
+    for (let index = 0; index < 18; index += 1) {
+      carol.send({ on: true, t: 'typing' });
+      if (index < 5) bob.send({ on: true, t: 'typing' });
+    }
+    bob.send(AWAY);
+    await alice.next(() => states(alice).at(-1) === 'background');
+
+    // Now use up the presence budget itself.
+    for (let index = 0; index < 8; index += 1) {
+      bob.send(index % 2 ? AWAY : FRONT);
+    }
+    const dora = await join('00000000-0000-4000-8000-000000000004');
+    for (let index = 0; index < 19; index += 1)
+      dora.send(index % 2 ? AWAY : FRONT);
+    bob.send(FRONT);
+    bob.send(AWAY);
+    const total = () => alice.frames.filter((f) => f.t === 'presence').length;
+    await alice.next(() => total() >= 19);
+    await sleep(300);
+    const seen = total();
+    assert.ok(seen <= 19, `${seen} changes in one window`);
+    await alice.next(
+      () =>
+        states(alice).at(-1) === 'background' &&
+        states(alice, '00000000-0000-4000-8000-000000000004').at(-1) ===
+          'foreground',
+      15_000
+    );
+    for (const client of [alice, bob, carol, dora]) client.close();
+  });
+
+  test('frames on a connection the room has closed do not count', async () => {
+    const { join } = room('06');
+    const alice = await join(ALICE);
+    const bob = await join(BOB);
+    bob.send({ on: false, t: 'typing' });
+    await alice.next((f) => f.t === 'typing');
+    // The fixture closes the connection, then hands the room one more frame.
+    bob.socket.send('fixture:late-typing');
+    assert.equal((await bob.closed).code, 4003);
+    await sleep(500);
+    const typing = alice.frames.filter((f) => f.t === 'typing');
+    assert.deepEqual(
+      typing.map((f) => f.on),
+      [false]
+    );
+    alice.close();
+  });
+});
