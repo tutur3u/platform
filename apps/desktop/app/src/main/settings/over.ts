@@ -98,6 +98,10 @@ export class Over {
     }
   }
 
+  async isDone(): Promise<boolean> {
+    return (await this.#front?.isDone?.()) ?? true;
+  }
+
   close(): void {
     if (this.#isStaying) return;
     this.#settings?.close();

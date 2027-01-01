@@ -188,3 +188,119 @@ test('a download of a model holds it, and so does an engine without an answer', 
   now.status = 500;
   assert.equal(await ask(), true);
 });
+
+/** `leaveFor` with a window of its own, and one thing after the other under way. */
+test('everything that a quit would end keeps the app, until it is over', async (t) => {
+  if (process.platform !== 'darwin') return t.skip('only macOS says it');
+  const { leaveFor } = await import('../src/main/updates/start.ts');
+  const { createOwnCalls } = await import('../src/main/pages/own-calls.ts');
+  const {
+    notices: said,
+    seen,
+    BaseWindow,
+  } = await import('./fake-electron.ts');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const windows = [...seen.windows];
+  t.after(() => void seen.windows.splice(0, seen.windows.length, ...windows));
+  seen.windows.length = 0;
+  const one = new BaseWindow();
+  one.focused = false;
+  const now = { isDone: true, closed: 0 };
+  const window = {
+    window: one,
+    isDone: async () => now.isDone,
+    closeForUpdate() {
+      now.closed += 1;
+      return true;
+    },
+  };
+  const leave = leaveFor({
+    window: () => window as never,
+    blocked: () => false,
+    engine: () => null,
+  });
+  const settle = async () => {
+    for (let at = 0; at < 6; at += 1) await turn();
+  };
+  const pass = async () => {
+    t.mock.timers.tick(5_000);
+    await settle();
+  };
+  const opens = async () => {
+    leave.expect('nightly');
+    for (const [name, run] of [...said.heard.values()])
+      run(name, { channel: 'nightly' });
+    await settle();
+  };
+  const holds = async (what: string, over: () => void) => {
+    now.closed = 0;
+    await opens();
+    await pass();
+    assert.equal(now.closed, 0, what);
+    over();
+    await settle();
+    await pass();
+    assert.equal(now.closed, 1, `${what} is over`);
+  };
+
+  // A page says no: a dictation that is written down or has failed, a draft.
+  now.isDone = false;
+  await holds('a page that is busy', () => {
+    now.isDone = true;
+  });
+  one.focused = true;
+  await holds('a window in front', () => {
+    one.focused = false;
+  });
+  // An export or the choice of a version runs on after its question.
+  const work = Promise.withResolvers<{ ok: true; value: null }>();
+  const calls = createOwnCalls(
+    [
+      {
+        names: ['lumenData.exportAll'],
+        asks: ['lumenData.exportAll'],
+        run: () => work.promise,
+      },
+    ],
+    () => true
+  );
+  const exporting = calls('lumenData.exportAll', null, {
+    wasClicked: () => true,
+    page: { isCurrent: () => true } as never,
+  });
+  await holds('an export', () => work.resolve({ ok: true, value: null }));
+  assert.equal((await exporting).ok, true);
+});
+
+test('a new choice ends the wait for the last one', async (t) => {
+  const { on, leave } = leaving(t);
+  leave.expect('stable');
+  leave.forget();
+  assert.equal(on.listeners.length, 0);
+  await on.pass(10 * 60_000);
+  assert.equal(on.quits, 0);
+});
+
+test('it no longer looks for a window that never comes', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  t.after(() => app.removeAllListeners('activate'));
+  let looks = 0;
+  sayOpened(() => {
+    looks += 1;
+    return false;
+  });
+  t.mock.timers.tick(11 * 60_000);
+  const before = looks;
+  t.mock.timers.tick(60_000);
+  assert.equal(looks, process.platform === 'darwin' ? before : 0);
+});
+
+test('the other app opens also when macOS lets nobody listen', async (t) => {
+  if (process.platform !== 'darwin') return t.skip('only macOS says it');
+  const { systemPreferences } = await import('./fake-electron.ts');
+  t.mock.method(console, 'warn', () => {});
+  t.mock.method(systemPreferences, 'subscribeNotification', () => {
+    throw new Error('No');
+  });
+  assert.doesNotThrow(() => hearOpened('nightly', () => {})());
+});

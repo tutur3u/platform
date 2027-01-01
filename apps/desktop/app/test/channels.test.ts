@@ -265,6 +265,7 @@ test('from a read-only copy, the way to the other version stays open', async (t)
 test('it listens before the other app opens, and stays if macOS opens nothing', async (t) => {
   const log: string[] = [];
   const leave = {
+    forget: () => void log.push('forgets'),
     expect(to: string) {
       log.push(`listens for ${to}`);
       return () => void log.push('stays');
@@ -277,20 +278,31 @@ test('it listens before the other app opens, and stays if macOS opens nothing', 
   };
   const on = mac(t, 'nightly', { launch }, leave);
   assert.equal(await on.driver.open('nightly'), true);
-  assert.deepEqual(log.splice(0), ['listens for nightly', 'opens']);
+  assert.deepEqual(log.splice(0), ['forgets', 'listens for nightly', 'opens']);
   answer = async () => 'No application knows how to open it';
   assert.equal(await on.driver.open('nightly'), false);
-  assert.deepEqual(log.splice(0), ['listens for nightly', 'opens', 'stays']);
+  assert.deepEqual(log.splice(0), [
+    'forgets',
+    'listens for nightly',
+    'opens',
+    'stays',
+  ]);
   answer = () => Promise.reject(new Error('No'));
   assert.equal(await on.driver.open('nightly'), false);
-  assert.deepEqual(log.splice(0), ['listens for nightly', 'opens', 'stays']);
+  assert.deepEqual(log.splice(0), [
+    'forgets',
+    'listens for nightly',
+    'opens',
+    'stays',
+  ]);
   // A no in the question, and an app that is not ours, come before all that.
   seen.button = 0;
   assert.equal(await on.driver.open('nightly'), false);
   seen.button = 1;
   on.now.refuses = 'codesign';
   assert.equal(await on.driver.open('nightly'), false);
-  assert.deepEqual(log, []);
+  // The person chose anew each time, so an earlier choice counts no longer.
+  assert.deepEqual(log, ['forgets', 'forgets']);
 });
 
 test('the question comes first, in both languages, and Cancel is the default', async (t) => {

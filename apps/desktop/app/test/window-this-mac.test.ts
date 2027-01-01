@@ -341,3 +341,21 @@ test('an idle update installs in place of a quit of its own', async (t) => {
   assert.equal(app.window.isDestroyed(), true);
   assert.equal(installs, 1);
 });
+
+test('before it leaves by itself, the window asks every page and nobody else', async (t) => {
+  const pages = new FakeCover('apps');
+  const { app, own } = await openWindow(
+    ...([t, null, undefined, null, undefined, null, undefined] as const),
+    pages as unknown as OwnPages
+  );
+  const [screens] = own();
+  assert.ok(screens && app.isDone);
+  assert.equal(await app.isDone(), true);
+  screens.unsaved = true;
+  assert.equal(await app.isDone(), false);
+  screens.unsaved = false;
+  pages.saves = false;
+  assert.equal(await app.isDone(), false);
+  assert.equal(seen.boxes.length, 0);
+  assert.equal(app.window.isDestroyed(), false);
+});

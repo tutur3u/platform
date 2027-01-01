@@ -22,6 +22,7 @@ import type { privateUpdates } from '../no-private-update.ts';
 import { microphone } from '../dictation/microphone.ts';
 import { isDownloading } from '../downloads.ts';
 import type { Session } from '../engine/contract.ts';
+import { isAsked } from '../pages/own-calls.ts';
 import { offerDownload } from '../offer-download.ts';
 import { isMeetPage } from '../permissions.ts';
 import type { UpdateBlock } from '../private-update/enrollment.ts';
@@ -161,12 +162,15 @@ export const leaveFor = (host: Pick<Host, 'window' | 'blocked' | 'engine'>) =>
         !host.blocked() &&
         !isLocked() &&
         !hasQuestion() &&
+        !isAsked() &&
+        !BaseWindow.getFocusedWindow() &&
         !isDownloading() &&
         !microphone.isWanted() &&
         isSilent();
       if (!isQuiet()) return false;
       const engine = host.engine();
-      return !engine || (!(await hasEngineWork(engine)) && isQuiet());
+      if (engine && (await hasEngineWork(engine))) return false;
+      return (await host.window()?.isDone?.()) !== false && isQuiet();
     },
     quit() {
       const window = host.window();

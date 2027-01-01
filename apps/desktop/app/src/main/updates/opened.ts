@@ -8,16 +8,24 @@ import { CHANNEL, type Channel } from '../../shared/news/entries.ts';
  */
 const NAME = 'com.tuturuuu.desktop.window-open';
 const LOOK_MS = 250;
+/** Nobody waits longer than this. macOS may first ask about a new download. */
+export const HEAR_MS = 10 * 60_000;
 
 const isMac = () => process.platform === 'darwin';
 
 /** Runs `then` each time that this one of our apps says so. */
 export function hearOpened(channel: Channel, then: () => void): () => void {
   if (!isMac()) return () => {};
-  const id = systemPreferences.subscribeNotification(NAME, (_name, info) => {
-    if (info?.channel === channel) then();
-  });
-  return () => systemPreferences.unsubscribeNotification(id);
+  try {
+    const id = systemPreferences.subscribeNotification(NAME, (_name, info) => {
+      if (info?.channel === channel) then();
+    });
+    return () => systemPreferences.unsubscribeNotification(id);
+  } catch {
+    // The other app opens all the same, and this one stays.
+    console.warn('[channels] This app can not hear the other one');
+    return () => {};
+  }
 }
 
 /**
@@ -31,7 +39,11 @@ export function sayOpened(isSeen: () => boolean): void {
     systemPreferences.postNotification(NAME, { channel: CHANNEL }, true);
     return true;
   };
-  const look = setInterval(() => say() && clearInterval(look), LOOK_MS);
+  let looks = HEAR_MS / LOOK_MS;
+  const look = setInterval(() => {
+    looks -= 1;
+    if (say() || looks <= 0) clearInterval(look);
+  }, LOOK_MS);
   look.unref();
   app.on('activate', () => void say());
 }

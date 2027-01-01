@@ -55,6 +55,10 @@ export type Asking = {
   isInPlace?(): boolean;
 };
 
+/** Calls that ask the person something, or work on what they chose there. */
+let asked = 0;
+export const isAsked = (): boolean => asked > 0;
+
 export type OwnCalls = (
   name: unknown,
   value: unknown,
@@ -103,7 +107,10 @@ export function createOwnCalls(
       (!foreground || (view === 'settings' && isBehind?.() === false)) &&
       (!endsThere || (asking.isInPlace?.() ?? true));
     if (foreground && !isCurrent()) return FAILED;
-    if (asks) isAsking = true;
+    if (asks) {
+      isAsking = true;
+      asked += 1;
+    }
     try {
       const answer = await table.run(name, value, isCurrent, page);
       if (isCurrent()) return answer;
@@ -116,7 +123,10 @@ export function createOwnCalls(
       console.warn('[pages] A call failed');
       return FAILED;
     } finally {
-      if (asks) isAsking = false;
+      if (asks) {
+        isAsking = false;
+        asked -= 1;
+      }
     }
   };
 }

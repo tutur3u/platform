@@ -1,7 +1,6 @@
 import type { Channel } from '../../shared/news/entries.ts';
+import { HEAR_MS } from './opened.ts';
 
-/** macOS may first ask whether to open an app that has just been downloaded. */
-const HEAR_MS = 10 * 60_000;
 const TRY_MS = 5_000;
 
 export type LeaveHost = {
@@ -18,6 +17,8 @@ export type LeaveHost = {
 export type Leave = {
   /** Before the other app opens. The answer calls it off. */
   expect(to: Channel): () => void;
+  /** Another choice begins, so an earlier one counts no longer. */
+  forget(): void;
 };
 
 /**
@@ -29,6 +30,7 @@ export type Leave = {
 export function createLeave(host: LeaveHost): Leave {
   let end = () => {};
   return {
+    forget: () => end(),
     expect(to) {
       end();
       let isOver = false;

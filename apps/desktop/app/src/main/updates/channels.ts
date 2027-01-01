@@ -474,6 +474,7 @@ export function createChannelDriver(
       const window = BaseWindow.getFocusedWindow();
       if (isBusy || !folder || !window) return false;
       isBusy = true;
+      leave?.forget();
       try {
         if (!(await agrees(to, window))) return false;
         const path = await find(EDITIONS[to], folder);
