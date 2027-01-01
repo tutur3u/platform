@@ -850,11 +850,13 @@ keep their JSON refusals.
 - **The session may end while the person is at Google.** Under
   `tuturuuu.com/calendar` the app reads Web's access token and cannot renew it.
   The return waits for up to five minutes in an `HttpOnly` cookie that only the
-  callback receives. Web's sign-in page renews the session, and the callback
+  callback receives; each attempt has its own, so two tabs never mix. Web's sign-in page renews the session, and the callback
   then runs once. The provider's code never appears in a sign-in URL.
 - **Every check still applies:** signed ten-minute state, the same person, a
   current workspace member, PKCE and single use. Only a return with a valid
   state is kept.
+- **After an app sign-out** the return isn't kept. Calendar asks the person to
+  confirm the account first, and the connection starts again.
 - **Any other refusal opens Calendar** with `connect_error` and `provider` in
   the address. Calendar explains the reason and offers to start again with a
   new request.

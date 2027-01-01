@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   buildCalendarPostAuthRedirectUrl,
   checkCalendarOAuthRuntime,
@@ -25,6 +26,10 @@ import { getMicrosoftOAuthConfig } from './microsoft-config';
  * never travel in a sign-in URL. Every check of the callback still applies:
  * signed state, same user, workspace membership, PKCE and single use. Any other
  * refusal opens Calendar, which offers to start again with a new state.
+ *
+ * Each attempt has its own cookie, named after its state, and its own way back.
+ * Two tabs therefore never finish each other's connection, and a cookie that
+ * another subdomain plants under that name does not match its state.
  */
 const START_PATHS: Record<string, CalendarOAuthProvider> = {
   '/api/v1/calendar/auth': 'google',
@@ -34,9 +39,11 @@ const CALLBACK_PATHS: Record<string, CalendarOAuthProvider> = {
   '/api/v1/calendar/auth/callback': 'google',
   '/api/v1/calendar/auth/microsoft/callback': 'microsoft',
 };
-export const PARKED_RETURN_COOKIE = '__Secure-calendar-oauth-return';
+export const PARKED_RETURN_COOKIE = '__Secure-calendar-oauth-return-';
+const PARKED_HANDLE = /^[0-9a-f]{32}$/u;
 /** A route names a reason that its status alone does not tell. */
 export const CONNECT_FAILURE_HEADER = 'X-Calendar-Connect-Failure';
+const START_PARAMS = ['wsId', 'accountId', 'reconnect', 'navigation'];
 const RESUME_PARAM = 'resume';
 const PARKED_SECONDS = 300;
 /** Browsers drop a cookie above 4096 bytes, name and attributes included. */
@@ -45,20 +52,50 @@ const LOGOUT_FENCE_COOKIE = '__Host-tuturuuu_app_signed_out';
 
 type Base = { basePath: string; isRoot: boolean };
 
-function isNavigation(request: Request) {
+/** A page that a person opens, never a frame, a script or a file. */
+function isPageLoad(request: Request) {
   if (request.method !== 'GET') return false;
+  const destination = request.headers.get('sec-fetch-dest');
+  if (destination !== null) return destination === 'document';
   const mode = request.headers.get('sec-fetch-mode');
   if (mode !== null) return mode === 'navigate';
-  return (request.headers.get('accept') ?? '').includes('text/html');
+  return (request.headers.get('accept') ?? '')
+    .split(',')
+    .some((range) => range.split(';')[0]?.trim() === 'text/html');
 }
 
+/** The path as the router compares it, without repeated or final slashes. */
+const routedPath = (path: string) =>
+  `/${path.split('/').filter(Boolean).join('/')}`;
+
+/** A HEAD request must not reach a callback, which saves the connection. */
+export function isCalendarOAuthCallbackHead(method: string, appPath: string) {
+  return method === 'HEAD' && routedPath(appPath) in CALLBACK_PATHS;
+}
+
+/** The value of a cookie the browser sent exactly once. */
 function readCookie(request: Request, name: string) {
-  for (const part of (request.headers.get('cookie') ?? '').split(';')) {
-    const equals = part.indexOf('=');
-    if (equals > 0 && part.slice(0, equals).trim() === name)
-      return part.slice(equals + 1).trim();
-  }
-  return null;
+  const values = (request.headers.get('cookie') ?? '')
+    .split(';')
+    .map((part) => part.trim())
+    .filter((part) => part.startsWith(`${name}=`))
+    .map((part) => part.slice(name.length + 1));
+  return values.length === 1 ? (values[0] ?? null) : null;
+}
+
+const parkedHandle = (state: string) =>
+  createHash('sha256').update(state).digest('hex').slice(0, 32);
+
+/** The parked values of one attempt, or none when they don't belong to it. */
+function readParkedReturn(request: Request, handle: string) {
+  const parked = new URLSearchParams(
+    decodeCookieValue(readCookie(request, PARKED_RETURN_COOKIE + handle) ?? '')
+  );
+  const code = parked.get('code');
+  const state = parked.get('state');
+  return code && state && parkedHandle(state) === handle
+    ? new URLSearchParams({ code, state }).toString()
+    : '';
 }
 
 function verifiedState(provider: CalendarOAuthProvider, state: string | null) {
@@ -120,14 +157,15 @@ function signInUrl(
   const login = new URL('/login', origin);
   login.searchParams.set('returnUrl', verify.href);
   if (refused.status === 403) login.searchParams.set('mfa', 'totp');
-  if (readCookie(request, LOGOUT_FENCE_COOKIE) !== null)
-    login.searchParams.set('confirmAccount', '1');
   return login;
 }
 
-function parkedCookie(basePath: string, value: string, maxAge: number) {
+function parkedCookie(
+  basePath: string,
+  { handle, maxAge, value }: { handle: string; maxAge: number; value: string }
+) {
   return [
-    `${PARKED_RETURN_COOKIE}=${value}`,
+    `${PARKED_RETURN_COOKIE}${handle}=${value}`,
     `Path=${basePath}/api/v1/calendar/auth/callback`,
     `Max-Age=${maxAge}`,
     'HttpOnly',
@@ -141,8 +179,8 @@ export type CalendarOAuthReturn = {
   request: Request;
   /** Replaces a refusal with a redirect; any other answer stays as it is. */
   settle: (response: Response) => Response;
-  /** Adds or removes the parked return, after the mount scoped its cookies. */
-  withCookies: (response: Response) => Response;
+  /** Adds the final headers, after the mount scoped the app's own cookies. */
+  finish: (response: Response) => Response;
 };
 
 /** Null for every request that is not a page load of this journey. */
@@ -151,24 +189,29 @@ export function openCalendarOAuthReturn(
   appPath: string,
   base: Base
 ): CalendarOAuthReturn | null {
-  if (!isNavigation(request)) return null;
+  if (!isPageLoad(request)) return null;
   const url = new URL(request.url);
-  const callback = CALLBACK_PATHS[appPath];
+  const path = routedPath(appPath);
+  const callback = CALLBACK_PATHS[path];
   const start =
-    url.searchParams.get('navigation') === '1'
-      ? START_PATHS[appPath]
-      : undefined;
+    url.searchParams.get('navigation') === '1' ? START_PATHS[path] : undefined;
   const found = callback ?? start;
   if (!found) return null;
   const provider: CalendarOAuthProvider = found;
 
-  const resumed = url.searchParams.get(RESUME_PARAM) === '1';
-  const parked = readCookie(request, PARKED_RETURN_COOKIE);
+  const resume = url.searchParams.get(RESUME_PARAM);
+  const resumed = resume !== null;
+  // Only Google comes back to the mount, so only its return is ever parked.
+  const canPark = callback === 'google' && !base.isRoot;
   let current = request;
-  let cookie = callback && parked !== null ? { value: '', maxAge: 0 } : null;
-  if (callback && resumed) {
+  let cookie: Parameters<typeof parkedCookie>[1] | null = null;
+  if (callback && resume !== null) {
     // Only the parked values count; nothing from this URL joins them.
-    url.search = parked ? decodeURIComponentSafe(parked) : '';
+    url.search = '';
+    if (canPark && PARKED_HANDLE.test(resume)) {
+      url.search = readParkedReturn(request, resume);
+      cookie = { handle: resume, maxAge: 0, value: '' };
+    }
     current = new Request(url, request);
   }
   const params = url.searchParams;
@@ -198,12 +241,20 @@ export function openCalendarOAuthReturn(
     request: current,
     settle(response) {
       if (response.status < 400) return response;
-      if (!base.isRoot && !resumed && needsSignIn(response)) {
+      // After an app sign-out the person first confirms the account, which
+      // Calendar's own page asks for.
+      const signedOut = (request.headers.get('cookie') ?? '').includes(
+        `${LOGOUT_FENCE_COOKIE}=`
+      );
+      if (!base.isRoot && !resumed && !signedOut && needsSignIn(response)) {
         if (start) {
-          const again = new URLSearchParams(params);
-          again.set(RESUME_PARAM, '1');
+          const again = new URLSearchParams({ [RESUME_PARAM]: '1' });
+          for (const name of START_PARAMS) {
+            const value = params.get(name);
+            if (value !== null) again.set(name, value);
+          }
           return redirect(
-            signInUrl(request, base, `${appPath}?${again}`, response)
+            signInUrl(request, base, `${path}?${again}`, response)
           );
         }
         const code = params.get('code');
@@ -215,25 +266,32 @@ export function openCalendarOAuthReturn(
               )
             : '';
         if (
+          canPark &&
+          state &&
           value &&
           value.length <= PARKED_MAX_LENGTH &&
           verifiedState(provider, state)
         ) {
-          cookie = { value, maxAge: PARKED_SECONDS };
+          const handle = parkedHandle(state);
+          cookie = { handle, maxAge: PARKED_SECONDS, value };
           return redirect(
-            signInUrl(request, base, `${appPath}?${RESUME_PARAM}=1`, response)
+            signInUrl(
+              request,
+              base,
+              `${path}?${RESUME_PARAM}=${handle}`,
+              response
+            )
           );
         }
       }
       return failed(response);
     },
-    withCookies(response) {
-      if (!cookie) return response;
+    finish(response) {
       const headers = new Headers(response.headers);
-      headers.append(
-        'Set-Cookie',
-        parkedCookie(base.basePath, cookie.value, cookie.maxAge)
-      );
+      // This address holds the provider's values, so no other site learns it.
+      headers.set('Referrer-Policy', 'no-referrer');
+      if (cookie)
+        headers.append('Set-Cookie', parkedCookie(base.basePath, cookie));
       return new Response(response.body, {
         status: response.status,
         statusText: response.statusText,
@@ -243,7 +301,7 @@ export function openCalendarOAuthReturn(
   };
 }
 
-function decodeURIComponentSafe(value: string) {
+function decodeCookieValue(value: string) {
   try {
     return decodeURIComponent(value);
   } catch {

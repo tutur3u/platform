@@ -52,7 +52,7 @@ export async function GET(request: Request): Promise<NextResponse> {
     );
   }
 
-  const { code, state, error, error_description } = result.data;
+  const { code, state, error } = result.data;
   const runtime = checkCalendarOAuthRuntime();
   if (!runtime.ok) return runtime.response;
   const config = getMicrosoftOAuthConfig();
@@ -66,21 +66,18 @@ export async function GET(request: Request): Promise<NextResponse> {
   // host.
   const redirectWsId = verifiedState?.ok ? verifiedState.wsId : null;
 
+  const cancelled = error === 'access_denied' || error === 'consent_declined';
   if (error) {
-    calendarOAuthError(
-      '❌ [DEBUG] Microsoft OAuth error:',
-      error,
-      error_description
-    );
+    // The provider's own text can name the account, so it stays out of logs.
+    calendarOAuthError('Microsoft OAuth error', {
+      reason: cancelled ? 'cancelled' : 'provider_error',
+    });
     const redirectUrl = buildCalendarPostAuthRedirectUrl(
       runtime.publicOrigin,
       redirectWsId,
       {
         provider: 'microsoft',
-        [CALENDAR_CONNECT_ERROR_PARAM]:
-          error === 'access_denied' || error === 'consent_declined'
-            ? 'cancelled'
-            : 'unavailable',
+        [CALENDAR_CONNECT_ERROR_PARAM]: cancelled ? 'cancelled' : 'unavailable',
       }
     );
 

@@ -15,7 +15,10 @@ import {
 import { createBridgeStartHandler } from '@tuturuuu/start-bridge/start/server-entry';
 import { resolveTuturuuuWebAppUrl } from '@tuturuuu/utils/next-config';
 import { workerBuildInfo } from '@tuturuuu/utils/worker-build-info';
-import { openCalendarOAuthReturn } from '../lib/calendar/calendar-oauth-return';
+import {
+  isCalendarOAuthCallbackHead,
+  openCalendarOAuthReturn,
+} from '../lib/calendar/calendar-oauth-return';
 import { isCalendarApexMountUrl } from '../lib/calendar-mount-hosts';
 import { proxy } from '../proxy';
 import { beforeLocalApiOwner, forwardToOwner } from './api-owner-routing';
@@ -80,15 +83,21 @@ export async function handleCalendarRequest(
     const url = new URL(request.url);
     const base = calendarBase(url);
     const appPath = base?.strip(url.pathname);
-    const connecting =
+    const page =
       base && appPath ? openCalendarOAuthReturn(request, appPath, base) : null;
+    // A refusal at the entrance (mount off, staging access) stays as it is.
+    let admitted = false;
     const answer = await dispatchCalendarRequest(
-      connecting?.request ?? request,
+      page?.request ?? request,
       env,
       ctx,
       nonce,
+      () => {
+        admitted = true;
+      },
       telemetry
     );
+    const connecting = admitted ? page : null;
     const response = await applyCalendarResponsePolicy(
       request,
       connecting?.settle(answer) ?? answer,
@@ -98,7 +107,7 @@ export async function handleCalendarRequest(
       base && !base.isRoot
         ? scopeMountedResponseCookies(response, base.basePath, mountedCookies)
         : response;
-    return connecting?.withCookies(scoped) ?? scoped;
+    return connecting?.finish(scoped) ?? scoped;
   } catch (error) {
     reportCalendarSsrError(error, 'handler');
     throw error;
@@ -110,6 +119,7 @@ async function dispatchCalendarRequest(
   env: CalendarWorkerEnvironment,
   ctx: CalendarExecutionContext,
   nonce: string,
+  onAdmitted: () => void,
   telemetry?: CalendarTelemetryPort
 ): Promise<Response> {
   const legacy = legacyHostResponse(request, env);
@@ -142,6 +152,12 @@ async function dispatchCalendarRequest(
     return new Response('Not Found', { status: 404 });
   const denied = await denyWithoutStagingAccess(request, env);
   if (denied) return denied;
+  onAdmitted();
+  if (isCalendarOAuthCallbackHead(request.method, appPath))
+    return new Response(null, {
+      status: 405,
+      headers: { Allow: 'GET', 'Cache-Control': 'no-store' },
+    });
   if (!base.isRoot) {
     if (
       refuseMountedSessionMinting(path) ||

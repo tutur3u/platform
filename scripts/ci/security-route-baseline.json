@@ -829,7 +829,7 @@
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/microsoft/callback/route.ts",
-    "digest": "e731b85c0a8bac43bb9289d8655f7f8f1a51a8a1fc23dc20c62eeeaf1973d83d"
+    "digest": "351dbdd29b99acc50fe39b19dd7227856ec7624d85e778f5026e34f20f524cc4"
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/sync-to-google/route.ts",

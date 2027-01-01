@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/dist/server/web/spec-extension/response';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CalendarTelemetryPort } from './request-telemetry.server';
@@ -49,7 +50,13 @@ const SECRET = 'mock-provider-secret';
 const WS = '00000000-0000-4000-8000-0000000000aa';
 const MOUNT = 'https://tuturuuu.com/calendar';
 const CALLBACK = '/api/v1/calendar/auth/callback';
-const PARKED = '__Secure-calendar-oauth-return';
+const PARKED = '__Secure-calendar-oauth-return-';
+const handleOf = (signed: string) =>
+  createHash('sha256').update(signed).digest('hex').slice(0, 32);
+const parkedPair = (signed: string, code = 'provider-code') =>
+  `${PARKED}${handleOf(signed)}=${encodeURIComponent(
+    new URLSearchParams({ code, state: signed }).toString()
+  )}`;
 const env = {
   ASSETS: { fetch: async () => new Response('asset') },
   TTR_ONE_ORIGIN_CALENDAR: 'on',
@@ -105,9 +112,8 @@ function signedIn(active: boolean) {
 const target = (response: Response) =>
   new URL(response.headers.get('location') ?? 'about:blank');
 const parkedOf = (response: Response) =>
-  response.headers
-    .getSetCookie()
-    .find((cookie) => cookie.startsWith(`${PARKED}=`)) ?? '';
+  response.headers.getSetCookie().find((cookie) => cookie.startsWith(PARKED)) ??
+  '';
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -162,7 +168,7 @@ describe('coming back from Google on the mounted Calendar', () => {
     signedIn(true);
     const verified = await visit(verify.href);
     const resume = target(verified);
-    expect(resume.href).toBe(`${MOUNT}${CALLBACK}?resume=1`);
+    expect(resume.href).toBe(`${MOUNT}${CALLBACK}?resume=${handleOf(signed)}`);
 
     const finished = await visit(resume.href, {
       cookie: `${sessionCookie()}; ${parked.split(';')[0]}`,
@@ -216,24 +222,102 @@ describe('coming back from Google on the mounted Calendar', () => {
 
   it('stops after one renewal and drops the parked return', async () => {
     signedIn(false);
-    const parked = encodeURIComponent(`code=provider-code&state=${state()}`);
-    const response = await visit(`${MOUNT}${CALLBACK}?resume=1`, {
-      cookie: `${sessionCookie()}; ${PARKED}=${parked}`,
-    });
+    const signed = state();
+    const response = await visit(
+      `${MOUNT}${CALLBACK}?resume=${handleOf(signed)}`,
+      { cookie: `${sessionCookie()}; ${parkedPair(signed)}` }
+    );
     expect(target(response).href).toBe(
       `${MOUNT}/${WS}?provider=google&connect_error=session`
     );
     expect(parkedOf(response)).toContain('Max-Age=0');
   });
 
-  it('never mixes values from the address into a resumed return', async () => {
+  it('lets two tabs finish their own connection only', async () => {
     signedIn(true);
-    const parked = encodeURIComponent(`code=mine&state=${state()}`);
-    await visit(`${MOUNT}${CALLBACK}?resume=1&code=theirs`, {
-      cookie: `${sessionCookie()}; ${PARKED}=${parked}`,
+    const [first, second] = [state(), state()];
+    const cookie = `${sessionCookie()}; ${parkedPair(first, 'one')}; ${parkedPair(second, 'two')}`;
+    const response = await visit(
+      `${MOUNT}${CALLBACK}?resume=${handleOf(first)}&code=theirs`,
+      { cookie }
+    );
+    const handled = suppliers.route.mock.calls[0]![0];
+    expect(new URL(handled.url).searchParams.getAll('code')).toEqual(['one']);
+    expect(parkedOf(response)).toContain(handleOf(first));
+    expect(response.headers.getSetCookie().join()).not.toContain(
+      handleOf(second)
+    );
+  });
+
+  it.each([
+    [
+      'a planted second copy',
+      (signed: string) =>
+        `${parkedPair(signed, 'planted')}; ${parkedPair(signed)}`,
+    ],
+    [
+      'values of another attempt under this name',
+      (signed: string) =>
+        `${PARKED}${handleOf(signed)}=${parkedPair(state(), 'planted').split('=')[1]}`,
+    ],
+  ])('ignores %s', async (_label, cookies) => {
+    signedIn(true);
+    const signed = state();
+    await visit(`${MOUNT}${CALLBACK}?resume=${handleOf(signed)}`, {
+      cookie: `${sessionCookie()}; ${cookies(signed)}`,
     });
     const handled = suppliers.route.mock.calls[0]![0];
-    expect(new URL(handled.url).searchParams.getAll('code')).toEqual(['mine']);
+    expect(new URL(handled.url).search).toBe('');
+  });
+
+  it('asks Calendar to confirm the account after an app sign-out', async () => {
+    signedIn(true);
+    const response = await visit(
+      `${MOUNT}${CALLBACK}?state=${state()}&code=provider-code`,
+      { cookie: `${sessionCookie()}; __Host-tuturuuu_app_signed_out=1` }
+    );
+    expect(target(response).href).toBe(
+      `${MOUNT}/${WS}?provider=google&connect_error=session`
+    );
+    expect(parkedOf(response)).toBe('');
+    expect(suppliers.route).not.toHaveBeenCalled();
+  });
+
+  it('treats a final slash like the router and hides the address', async () => {
+    signedIn(false);
+    const response = await visit(
+      `${MOUNT}${CALLBACK}/?state=${state()}&code=provider-code`
+    );
+    expect(target(response).pathname).toBe('/login');
+    expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+  });
+
+  it('keeps the refusal of a mount that is switched off', async () => {
+    const response = await handleCalendarRequest(
+      new Request(`${MOUNT}${CALLBACK}?state=${state()}&code=c`, {
+        headers: { 'sec-fetch-dest': 'document', 'sec-fetch-mode': 'navigate' },
+      }),
+      { ...env, TTR_ONE_ORIGIN_CALENDAR: 'off' },
+      ctx,
+      telemetry
+    );
+    expect(response.status).toBe(404);
+    expect(response.headers.get('location')).toBeNull();
+  });
+
+  it('never runs the callback for HEAD', async () => {
+    signedIn(true);
+    const response = await handleCalendarRequest(
+      new Request(`${MOUNT}${CALLBACK}?state=${state()}&code=c`, {
+        method: 'HEAD',
+        headers: { cookie: sessionCookie() },
+      }),
+      env,
+      ctx,
+      telemetry
+    );
+    expect(response.status).toBe(405);
+    expect(suppliers.route).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -266,11 +350,14 @@ describe('coming back from Google on the mounted Calendar', () => {
     }
   );
 
-  it('keeps the JSON refusal for a script', async () => {
+  it.each([
+    ['a script', 'cors', 'empty'],
+    ['a frame', 'navigate', 'iframe'],
+  ])('keeps the JSON refusal for %s', async (_label, mode, dest) => {
     signedIn(false);
     const response = await visit(
       `${MOUNT}${CALLBACK}?state=${state()}&code=provider-code`,
-      { 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }
+      { 'sec-fetch-mode': mode, 'sec-fetch-dest': dest }
     );
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ error: 'Unauthorized' });
@@ -281,7 +368,7 @@ describe('coming back from Google on the mounted Calendar', () => {
 it('renews an ended session before the connection starts', async () => {
   signedIn(false);
   const response = await visit(
-    `${MOUNT}/api/v1/calendar/auth?wsId=${WS}&navigation=1`
+    `${MOUNT}/api/v1/calendar/auth?wsId=${WS}&navigation=1&code=stray`
   );
   const verify = new URL(target(response).searchParams.get('returnUrl') ?? '');
   const again = new URL(
@@ -290,6 +377,7 @@ it('renews an ended session before the connection starts', async () => {
   );
   expect(again.pathname).toBe('/api/v1/calendar/auth');
   expect(again.searchParams.get('wsId')).toBe(WS);
+  expect(again.searchParams.has('code')).toBe(false);
   const second = await visit(`${MOUNT}${again.pathname}${again.search}`);
   expect(target(second).searchParams.get('connect_error')).toBe('session');
 });

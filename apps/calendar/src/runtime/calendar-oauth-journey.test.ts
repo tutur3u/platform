@@ -93,13 +93,19 @@ const session = `sb-fixture-auth-token=base64-${Buffer.from(
   JSON.stringify({ access_token: 'a.b.c', refresh_token: 'r', expires_at: 1 })
 ).toString('base64url')}`;
 
+/** A browser that sends a cookie only below its path, like a real one. */
 function browser() {
-  const jar = new Map([['session', session]]);
+  const jar = new Map([['session', { pair: session, path: '/' }]]);
   return async (url: string) => {
+    const { pathname } = new URL(url);
     const response = await handleCalendarRequest(
       new Request(url, {
         headers: {
-          cookie: [...jar.values()].join('; '),
+          cookie: [...jar.values()]
+            .filter(({ path }) => pathname.startsWith(path))
+            .map(({ pair }) => pair)
+            .join('; '),
+          'sec-fetch-dest': 'document',
           'sec-fetch-mode': 'navigate',
         },
       }),
@@ -110,8 +116,9 @@ function browser() {
     for (const cookie of response.headers.getSetCookie()) {
       const pair = cookie.split(';')[0] ?? '';
       const name = pair.split('=')[0] ?? '';
+      const path = /Path=([^;]+)/u.exec(cookie)?.[1] ?? '/';
       if (/Max-Age=0/u.test(cookie)) jar.delete(name);
-      else jar.set(name, pair);
+      else jar.set(name, { pair, path });
     }
     return new URL(response.headers.get('location') ?? 'about:blank');
   };
