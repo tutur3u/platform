@@ -237,6 +237,8 @@ export const earliestDay = () => dayAt(Date.now(), -12);
  * The history after a habit comes back today, with the time it was away. If the
  * archiving app did not say its day, the latest possible one counts, and without
  * a day to come back on the earliest: a day with the habit is never a day off.
+ * Two people may live by different calendars, so less than 24 hours away is no
+ * day off, whatever their dates say.
  */
 export function comeBack(
   history: HabitTrackerPlanHistory | undefined,
@@ -249,8 +251,8 @@ export function comeBack(
   const from = open
     ? open[0]
     : Math.max(dayNumber(latestDay(archivedAt)), closed.at(-1)?.[1] ?? 0);
-  const to = dayNumber(today);
-  // Archived and back on one day leaves nothing behind.
+  const isShort = Date.now() - Date.parse(archivedAt) < DAY_MS;
+  const to = isShort ? from : dayNumber(today);
   const kept: Parts['pauses'] = from < to ? [...closed, [from, to]] : closed;
   return was.length + kept.length > 0 ? { v: 1, was, pauses: kept } : {};
 }

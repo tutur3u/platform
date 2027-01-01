@@ -255,11 +255,17 @@ describe('archived habits', () => {
     // 00:30 on 2 January in Vietnam. Day 2558 is that day.
     vi.useFakeTimers({ now: new Date('2027-01-01T17:30:00Z') });
     try {
-      const away = async (gone: string | undefined, back: string) => {
+      const away = async (
+        gone: string | undefined,
+        back: string,
+        hours = 0
+      ) => {
         const row: Row = { ...habit, ...plan };
         const db = database(habits(row));
         for (let time = 0; time < 2; time++) {
+          vi.setSystemTime(new Date('2027-01-01T17:30:00Z'));
           await archiveHabitTracker(db, 'ws-1', 'habit-1', { today: gone });
+          vi.advanceTimersByTime(hours * 36e5);
           await restoreHabitTracker(db, 'ws-1', 'habit-1', back);
         }
         return row.plan_history;
@@ -268,12 +274,14 @@ describe('archived habits', () => {
         // An empty history stays empty, so an older app can edit the goal.
         expect(await away(gone, '2027-01-02')).toEqual({});
         // The second time starts no earlier than the first one ended.
-        expect(await away(gone, '2027-01-04')).toEqual({
+        expect(await away(gone, '2027-01-04', 40)).toEqual({
           v: 1,
           was: [],
           pauses: [[2558, 2560]],
         });
       }
+      // A teammate to the east brings it back after minutes, on a later day.
+      expect(await away('2027-01-01', '2027-01-02')).toEqual({});
       // 00:30 and 17:00 on 1 January, eight hours behind UTC.
       const row: Row = { ...habit, ...plan };
       const db = database(habits(row));

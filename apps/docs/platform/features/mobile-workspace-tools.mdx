@@ -709,7 +709,9 @@ many entries are not sent yet.
   longer history in a request answers 400, and both change nothing. Archiving
   with `today` starts a pause on that day and restoring ends it. Without it, the
   pause starts on the latest and ends on the earliest day that it could be
-  anywhere, so a day with the habit never becomes a day off. A full history does not stop archiving. A weekly
+  anywhere, so a day with the habit never becomes a day off. Less than 24 hours
+  away is no day off, also when two people in different time zones archive and
+  restore it. A full history does not stop archiving. A weekly
   target counts a week as complete by the plan at its end. Regression coverage:
   `edits-plan.test.ts`, `edits.test.ts` and `streaks.test.ts` in
   `apps/tasks/src/lib/habit-trackers`.
