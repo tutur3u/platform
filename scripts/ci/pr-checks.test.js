@@ -365,7 +365,7 @@ test('the inventory records all baseline PR entrypoints and the required-check m
     path.resolve(__dirname, '../../.github/pr-ci-inventory.md'),
     'utf8'
   );
-  assert.equal((inventory.match(/<code>pull_request:/gu) || []).length, 64);
+  assert.equal((inventory.match(/<code>pull_request:/gu) || []).length, 63);
   for (const file of converted)
     assert.ok(inventory.includes(`\`${file}\``), file);
   assert.match(

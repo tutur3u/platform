@@ -1,7 +1,7 @@
-export function adaptService(edit) {
-  edit('src/main/chat/table.ts', ["['0.6.5', '0.7.0']", "['0.7.3']"]);
+export function adaptService(edit, version = '0.7.3') {
+  edit('src/main/chat/table.ts', ["['0.6.5', '0.7.0']", `['${version}']`]);
   for (const table of ['ai-models', 'lumen-settings']) {
-    edit('src/main/' + table + '/table.ts', ["'0.7.0'", "'0.7.3'"]);
+    edit('src/main/' + table + '/table.ts', ["'0.7.0'", `'${version}'`]);
   }
   edit(
     'src/main/lumen/engine.ts',
@@ -29,7 +29,7 @@ export function adaptService(edit) {
     ],
     [
       '  const { version } = meta;',
-      `  if (!isDesktopService(meta) || SOURCE.engine !== '0.7.3' ||
+      `  if (!isDesktopService(meta) || SOURCE.engine !== '${version}' ||
       SOURCE.format !== 23 || contract?.version !== SOURCE.engine ||
       contract.format !== SOURCE.format) throw new Error('Wrong desktop service');
   const version = SOURCE.engine;`,

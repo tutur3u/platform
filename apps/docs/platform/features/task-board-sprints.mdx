@@ -17,16 +17,19 @@ sprints off, returns 403 `BOARD_CYCLES_NOT_ENABLED` before database access.
 `release-barrier.test.ts` covers member and guest requests. Workspace cycles
 remain available through the legacy-compatible `assign_task_cycle` RPC.
 
-The Task board database contract explicitly selects
-`--profile=retained-workspace-cycles` for this schema. It replays the complete
-retained migration chain, checks that sprint schema and RPCs are absent, tests
-workspace-cycle assignment and workspace guards, runs the unchanged project
-ticket fixture, and generates actual types. The profile pins the release barrier
-and its negative tests, and refuses held sprint migration versions. Changing
-those pins requires independent review. With no profile argument, the driver
-runs the board-sprint fixtures under `supabase/fixtures/task-board-sprints/`.
-Those tests require the admitted sprint schema. The general pgTAP run exercises
-the retained workspace-cycle contract in `task-board-retained-cycles.sql`.
+The `Database contracts` workflow applies the complete migration chain once and
+restores a clean copy before each contract. To run just the task board checks
+from the repository root on a validation host, use
+`node apps/database/scripts/verify-database-contracts.mjs task-board`.
+With no arguments the runner checks all four contracts. It generates types from
+the restored schema.
+
+The task board contract selects the retained workspace-cycle profile internally.
+It checks that sprint tables and RPCs are absent and tests cycle assignment,
+workspace guards and project ticket keys. The profile pins the release barrier
+and its negative tests and rejects held sprint migrations and rollbacks.
+Changing those pins requires independent review. The general pgTAP run also
+exercises the retained contract in `task-board-retained-cycles.sql`.
 
 Admitting the held sprint migrations must create `task_sprint_reports`, and
 any other new sprint table, in the `private` schema, and the sprint routes must
@@ -220,10 +223,11 @@ Workspace-wide cycles without a board keep their existing behavior. The
 personal planner still writes `tasks.end_date` for the day it plans, so planner
 tasks count as having their own due date.
 
-Regression coverage: `apps/database/supabase/fixtures/task-board-sprints/task-board-sprints.sql`
-runs in the default full-sprint profile, which requires the
-separately admitted sprint schema. The retained Task board database contract
-workflow runs `apps/database/supabase/tests/task-board-retained-cycles.sql`,
+The full sprint fixture
+`apps/database/supabase/fixtures/task-board-sprints/task-board-sprints.sql`
+requires the separately admitted sprint schema. On the retained schema, the
+task board contract in `Database contracts` runs
+`apps/database/supabase/tests/task-board-retained-cycles.sql`,
 `apps/database/supabase/tests/task-cycle-workspace-guard.sql` and
 `apps/database/supabase/tests/task-project-ticket-keys.sql`.
 
@@ -298,6 +302,6 @@ Regression coverage: `apps/database/supabase/tests/task-project-ticket-keys.sql`
 `packages/tasks-ui/src/tu-do/shared/__tests__/board-task-search.test.ts`,
 `packages/tasks-ui/src/tu-do/projects/projectId/components/project-ticket-key-field.test.tsx`
 and `apps/tasks/src/app/api/v1/workspaces/[wsId]/task-projects/ticket-keys.test.ts`.
-The Task board database contract workflow runs the SQL fixture after replaying
-the complete schema. Database execution and exact-commit app builds belong to
-CI or the authorized integration environment; no local build is required.
+The task board contract in `Database contracts` runs the SQL fixture on a clean
+copy of the complete schema. Use CI or the authorized integration environment
+for database execution and exact-commit app builds.
