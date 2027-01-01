@@ -390,9 +390,14 @@ jobs:
           fi
       - name: Run owning Calendar tests
         run: bun run --cwd apps/calendar test
+      # Test runs these two suites in full for the same commit, in the merge queue
+      # and on main. A first main run leaves them to Test while staging
+      # publication is off. Pull requests, reruns and manual runs keep them.
       - name: Run owning Web tests
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main' || github.run_attempt > 1 || vars.WAVE1_STAGING_PUBLISH_ENABLED != 'false'
         run: bun run --cwd apps/web test
       - name: Run owning shared Tasks tests
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main' || github.run_attempt > 1 || vars.WAVE1_STAGING_PUBLISH_ENABLED != 'false'
         run: bun run --cwd packages/tasks-ui test
       - name: Discover and qualify emitted Worker config
         id: output

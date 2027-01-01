@@ -6,6 +6,7 @@ import {
   hash,
   pin,
   qualify,
+  requireEngineProof,
   requireEngineSource,
   requireUnsigned,
   source,
@@ -196,6 +197,49 @@ test('the engine comes from its own commit of main with the proven files', async
   ])
     await assert.rejects(
       requireEngineSource(fixture(), answers(changes)),
+      assert.AssertionError
+    );
+});
+
+test('only a full diagnostic proves the engine', async () => {
+  const proof = 'Compare two service builds and verify unsigned app refusal';
+  const focused = 'Run the checks of an Intel release and pack nothing';
+  const step = (name, conclusion = 'success') => ({ name, conclusion });
+  const answers = ({ run, job, steps = [step(proof)] } = {}) => {
+    const path = 'actions/runs/' + pin.diagnosticRun;
+    const replies = {
+      [path]: {
+        head_sha: pin.engineCommit,
+        path: '.github/workflows/desktop-intel-diagnostic.yaml',
+        run_attempt: 1,
+        conclusion: 'success',
+        event: 'pull_request',
+        ...run,
+      },
+      [path + '/jobs']: {
+        total_count: 1,
+        jobs: [{ conclusion: 'success', steps, ...job }],
+      },
+    };
+    return async (asked) => {
+      assert(Object.hasOwn(replies, asked));
+      return replies[asked];
+    };
+  };
+  await requireEngineProof(answers());
+  for (const changes of [
+    { steps: [step(focused)] },
+    { steps: [] },
+    { steps: [step(proof, 'skipped')] },
+    { job: { conclusion: 'failure' } },
+    { run: { head_sha: 'e'.repeat(40) } },
+    { run: { path: '.github/workflows/desktop-intel-beta.yaml' } },
+    { run: { run_attempt: 2 } },
+    { run: { conclusion: 'failure' } },
+    { run: { event: 'workflow_dispatch' } },
+  ])
+    await assert.rejects(
+      requireEngineProof(answers(changes)),
       assert.AssertionError
     );
 });

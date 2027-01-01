@@ -50,6 +50,7 @@ test('explicit retained profile covers cycles, guards, tickets, notification nam
     'tests/habit-tracker-write-rls.sql',
     'tests/habit-tracker-latest-stats-rpc.sql',
     'tests/habit-tracker-idempotency.sql',
+    'tests/habit-skips-through-server.sql',
     'tests/20261027151200_definer-execute-inventory.sql',
   ]);
 });

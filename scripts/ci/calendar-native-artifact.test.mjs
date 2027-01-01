@@ -198,10 +198,11 @@ test('both native workflow triggers select Web-only changes and keep Web consume
   assert.ok(webTests, 'owning Web tests must remain required');
   assert.ok(webTypes, 'affected Web consumer types must remain required');
   assert.equal(webTypes.uses, './.github/actions/run-with-turbo-remote-cache');
-  for (const step of [webTests, webTypes]) {
-    assert.equal(step.if, undefined);
+  assert.equal(webTypes.if, undefined);
+  // main-app-build-starts.test.mjs checks when Test covers this suite instead.
+  assert.match(webTests.if, /github\.event_name != 'push'/u);
+  for (const step of [webTests, webTypes])
     assert.equal(step['continue-on-error'], undefined);
-  }
 });
 
 function artifactCli(args) {

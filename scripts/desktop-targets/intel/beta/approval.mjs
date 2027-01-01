@@ -178,6 +178,28 @@ export async function requireUnsigned(context, get = read) {
   }
 }
 
+/** The step that builds the engine twice and tests it. A focused run has none. */
+const PROOF = 'Compare two service builds and verify unsigned app refusal';
+
+/** Only a full diagnostic of the pinned engine commit proves that engine. */
+export async function requireEngineProof(get = read) {
+  const { diagnosticRun, engineCommit } = pin;
+  const run = await get('actions/runs/' + diagnosticRun);
+  assert.equal(run.head_sha, engineCommit);
+  assert.equal(run.path, '.github/workflows/desktop-intel-diagnostic.yaml');
+  assert.equal(run.run_attempt, 1);
+  assert.equal(run.conclusion, 'success');
+  assert.equal(run.event, 'pull_request');
+  const { total_count: count, jobs } = await get(
+    'actions/runs/' + diagnosticRun + '/jobs'
+  );
+  assert.equal(count, 1);
+  assert.equal(jobs[0].conclusion, 'success');
+  const steps = jobs[0].steps.filter((step) => step.name === PROOF);
+  assert.equal(steps.length, 1, 'Not a full diagnostic');
+  assert.equal(steps[0].conclusion, 'success');
+}
+
 async function authorize() {
   const stage = process.argv[2];
   if (stage !== 'build') checkApproval(env, stage);
@@ -191,15 +213,7 @@ async function authorize() {
   if (stage === 'seal') return checkApproval(env, stage);
   if (env.INTEL_MODE === 'sign' && stage !== 'build')
     await requireUnsigned(env);
-  const task = await read('actions/runs/' + pin.diagnosticRun);
-  assert.equal(task.head_sha, pin.engineCommit);
-  assert.equal(task.path, '.github/workflows/desktop-intel-diagnostic.yaml');
-  assert.equal(task.run_attempt, 1);
-  assert.equal(task.conclusion, 'success');
-  assert.equal(task.event, 'pull_request');
-  const jobs = await read('actions/runs/' + pin.diagnosticRun + '/jobs');
-  assert.equal(jobs.total_count, 1);
-  assert.equal(jobs.jobs[0].conclusion, 'success');
+  await requireEngineProof();
   await requireEngineSource(env);
   const evidence = await qualify(env);
   console.log(JSON.stringify(evidence));
