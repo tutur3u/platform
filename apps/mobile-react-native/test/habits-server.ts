@@ -255,6 +255,7 @@ export class HabitsServer {
         ? this.ownEntries(id, path)
         : this.createEntry(tracker, body);
     }
+    if (entryId === 'settle') return this.settle(id, body);
     const mine = this.entries.find(
       (row) => row.id === entryId && row.user_id === ME
     );
@@ -339,6 +340,20 @@ export class HabitsServer {
         );
     this.receipts.set(key, { body: text, entry: entry.id });
     return json({ entry, replayed: false }, 201);
+  }
+
+  /** Without it, as on a server from before, the route takes no POST. */
+  canSettle = true;
+
+  private settle(id: string, body: Record<string, unknown>): FakeResponse {
+    if (!this.canSettle) return { status: 405, body: '' };
+    const key = String(body.idempotency_key);
+    const receipt = this.receipts.get(key);
+    if (!receipt) this.receipts.set(key, { body: 'settled', entry: '' });
+    const entry = this.entries.find(
+      (row) => row.id === receipt?.entry && row.tracker_id === id
+    );
+    return json({ entry: entry ?? null });
   }
 
   private createTracker(body: Record<string, unknown>) {

@@ -112,9 +112,9 @@ const loseAnswers = () => {
 };
 /** The server does it, but the connection is gone before its answer. */
 const loseConnection = () => {
-  server.rule = ({ method }, next) => {
+  server.rule = ({ method, path }, next) => {
     const answer = next();
-    if (method === 'GET') return answer;
+    if (method === 'GET' || path.endsWith('/settle')) return answer;
     offline();
     throw new Error('connection lost');
   };
@@ -126,6 +126,19 @@ const loseRequests = () => {
     throw new Error('connection lost');
   };
 };
+/** The phone gives up on the first write, which arrives when this is called. */
+function delayWrite() {
+  let arrive = (): { status: number } => {
+    throw new Error('nothing was sent');
+  };
+  server.rule = ({ method }, next) => {
+    if (method === 'GET') return next();
+    arrive = next;
+    offline();
+    throw new Error('timeout');
+  };
+  return () => arrive();
+}
 const stored = (id: string) =>
   server.entries
     .filter(({ tracker_id }) => tracker_id === id)
@@ -266,6 +279,63 @@ describe('undoing what the server may already have', () => {
     server.rule = null;
     await app.habits.refresh();
     expect(stored('water')).toEqual([]);
+  });
+
+  test.each([
+    ['read', true],
+    ['mood', 4],
+    ['water', 2],
+  ] as const)(
+    'a first request for %s that arrives after the undo logs nothing',
+    async (id, value) => {
+      const first = await start();
+      const arrive = delayWrite();
+      await first.add(id, value);
+      await first.undo(id);
+      first.close();
+      server.rule = null;
+      const second = await start();
+      expect(second.state().undoing).toEqual([]);
+      expect(phone.value).toBeNull();
+      expect(arrive().status).toBe(409);
+      expect(stored(id)).toEqual([]);
+    }
+  );
+
+  test('the undo stays until the server can say what became of it', async () => {
+    const first = await start();
+    const arrive = delayWrite();
+    await first.add('mood', 4);
+    await first.undo('mood');
+    first.close();
+    server.rule = null;
+    server.canSettle = false;
+    const second = await start();
+    expect(second.state().undoing).toMatchObject([{ stopped: null }]);
+    second.close();
+    arrive();
+    expect(stored('mood')).toEqual([[TODAY, 4]]);
+    await (await start()).habits.refresh();
+    expect(stored('mood')).toEqual([[TODAY, 4]]);
+    server.canSettle = true;
+    await start();
+    expect(stored('mood')).toEqual([]);
+    expect(phone.value).toBeNull();
+  });
+
+  test('the same mood logged over it by another device stays', async () => {
+    const app = await undone('mood', 4);
+    Object.assign(server.entries[0] ?? {}, {
+      occurred_at: '2026-06-10T05:30:00Z',
+      updated_at: '2026-06-10T05:30:00Z',
+    });
+    server.rule = null;
+    await app.habits.refresh();
+    expect(stored('mood')).toEqual([[TODAY, 4]]);
+    expect(app.state()).toMatchObject({
+      problem: 'entryChanged',
+      undoing: [],
+    });
   });
 
   test('one that was deleted elsewhere needs nothing more', async () => {
@@ -495,6 +565,92 @@ describe('another mood for a day', () => {
     expect(app.state().waiting).toMatchObject([{ stopped: 'changed' }]);
   });
 
+  /** 4 never got there, as far as the phone knows, and 2 took its place. */
+  async function replaced() {
+    const app = await start();
+    const arrive = delayWrite();
+    await app.mood(4);
+    await app.mood(2);
+    expect(app.state().waiting).toMatchObject([
+      { content: { values: { rating: 2 } }, sent: [{ values: { rating: 4 } }] },
+    ]);
+    return { app, arrive };
+  }
+
+  test.each([1, 2])(
+    'an app that ends at write %d of the repeat keeps the new mood',
+    async (last) => {
+      const { app, arrive } = await replaced();
+      const { set } = phone;
+      const wanted: unknown[] = [];
+      phone.set = async (value) => {
+        wanted.push(
+          ...JSON.parse(value).entries.map(
+            ({ content }: { content: { values: object } }) => content.values
+          )
+        );
+        await set.call(phone, value);
+      };
+      let writes = 0;
+      server.rule = ({ method }, next) => {
+        if (method === 'GET') return next();
+        if (++writes < last) return next();
+        app.close();
+        offline();
+        throw new Error('the app ended');
+      };
+      await app.habits.refresh();
+      expect(writes).toBe(last);
+      for (const values of wanted) expect(values).toEqual({ rating: 2 });
+      phone.set = set;
+      server.rule = null;
+      await start();
+      expect(stored('mood')).toEqual([[TODAY, 2]]);
+      expect(phone.value).toBeNull();
+      expect(arrive().status).toBe(409);
+      expect(stored('mood')).toEqual([[TODAY, 2]]);
+    }
+  );
+
+  test('the same mood from another device is not taken for its own', async () => {
+    const { app } = await replaced();
+    server.entry('mood', TODAY, 4, { occurred_at: '2026-06-10T04:00:00Z' });
+    server.rule = null;
+    await app.habits.refresh();
+    expect(stored('mood')).toEqual([[TODAY, 4]]);
+    expect(server.writes.some(({ method }) => method === 'PATCH')).toBe(false);
+    expect(app.state().waiting).toMatchObject([
+      { stopped: 'changed', content: { values: { rating: 2 } } },
+    ]);
+  });
+
+  test('the same mood logged over its own is compared as well', async () => {
+    const { app, arrive } = await replaced();
+    arrive();
+    Object.assign(server.entries[0] ?? {}, {
+      occurred_at: '2026-06-10T05:30:00Z',
+      updated_at: '2026-06-10T05:30:00Z',
+    });
+    server.rule = null;
+    await app.habits.refresh();
+    expect(stored('mood')).toEqual([[TODAY, 4]]);
+    expect(app.state().waiting).toMatchObject([{ stopped: 'changed' }]);
+  });
+
+  test('waits while the server cannot say what became of the first', async () => {
+    const { app } = await replaced();
+    server.rule = null;
+    server.canSettle = false;
+    await app.habits.refresh();
+    expect(stored('mood')).toEqual([]);
+    expect(app.state().waiting).toMatchObject([
+      { stopped: null, content: { values: { rating: 2 } } },
+    ]);
+    server.canSettle = true;
+    await app.habits.refresh();
+    expect(stored('mood')).toEqual([[TODAY, 2]]);
+  });
+
   test('a replaced mood can be undone', async () => {
     const app = await start();
     loseConnection();
@@ -533,34 +689,5 @@ describe('the form of an earlier day', () => {
       [TODAY, 4],
       [EARLIER, 2],
     ]);
-  });
-
-  test('changes the entry of that day', async () => {
-    server.entry('mood', TODAY, 4);
-    const { id } = server.entry('mood', EARLIER, 3);
-    const form = await open(EARLIER);
-    expect(form.getSnapshot().entry).toMatchObject({ id });
-    expect(await form.save(says(EARLIER, 1))).toBe('saved');
-    expect(stored('mood')).toEqual([
-      [TODAY, 4],
-      [EARLIER, 1],
-    ]);
-  });
-
-  test('without a day it changes the entry of today', async () => {
-    const { id } = server.entry('mood', TODAY, 4);
-    server.entry('mood', EARLIER, 3);
-    expect((await open(null)).getSnapshot().entry).toMatchObject({ id });
-  });
-
-  test('a day that the server does not list is asked about', async () => {
-    const before = (days: number) =>
-      new Date(Date.parse(TODAY) - days * 864e5).toISOString().slice(0, 10);
-    for (let days = 0; days < 60; days++) server.entry('mood', before(days), 3);
-    const form = await open(before(55));
-    expect(form.getSnapshot().entry).toBeNull();
-    expect(await form.save(says(before(55), 1))).toBe('conflict');
-    expect(form.getSnapshot().conflict).toMatchObject({ kind: 'maybe' });
-    expect(stored('mood').every(([, value]) => value === 3)).toBe(true);
   });
 });

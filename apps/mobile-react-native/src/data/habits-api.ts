@@ -134,6 +134,17 @@ export interface HabitsService {
     primaryMetricKey: string,
     signal: AbortSignal
   ): Promise<HabitEntry>;
+  /**
+   * Ends the operation `key`: the entry it logged, as it is now, or null when
+   * that is gone or was never logged. After that a late request with the same
+   * key logs nothing.
+   */
+  settleEntry(
+    workspaceId: string,
+    habitId: string,
+    key: string,
+    signal: AbortSignal
+  ): Promise<HabitEntry | null>;
   /** Fails with `conflict` when the server has a later version than `entry`. */
   deleteEntry(
     workspaceId: string,
@@ -307,6 +318,29 @@ export class HabitsApi implements HabitsService {
       signal
     );
     return savedEntry(body, habitId);
+  }
+
+  async settleEntry(
+    workspaceId: string,
+    habitId: string,
+    key: string,
+    signal: AbortSignal
+  ) {
+    const { body } = await this.requests
+      .write(
+        'POST',
+        `${habitPath(workspaceId, habitId)}/entries/settle`,
+        { idempotency_key: key },
+        signal
+      )
+      .catch((error: unknown) => {
+        const failure = error instanceof RequestError ? error.failure : null;
+        // A server without this route has not decided anything.
+        throw failure === 'refused' || failure === 'gone'
+          ? new RequestError('unavailable')
+          : error;
+      });
+    return body.entry === null ? null : savedEntry(body, habitId);
   }
 
   async updateEntry(

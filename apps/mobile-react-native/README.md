@@ -285,8 +285,12 @@ what is done. What a day, a week and the garden are worth comes from
 - Undo takes back the last entry of the shown day. An entry that never left the
   phone is taken away there. One that the server may have, because its answer was
   lost, stays on the phone as undone, also after a restart. With a connection the
-  phone asks the server about it and deletes it, unless another device changed it
-  since. What is logged on that day meanwhile is sent after that.
+  phone asks the server about it by its key and deletes it, unless another device
+  changed it since. What is logged on that day meanwhile is sent after that.
+- For a habit with one entry a day, `entries/settle` tells which entry belongs to
+  a key and keeps a late request with that key from logging. Equal values prove
+  nothing, as another device can log the same. Without an answer from that route,
+  an undo or another mood stays on the phone.
 - Another mood replaces one that is still waiting in a single step, so that the
   phone always keeps one of them.
 - A form that is opened from an earlier day changes the entry of that day, or

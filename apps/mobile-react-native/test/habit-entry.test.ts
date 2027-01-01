@@ -6,6 +6,7 @@ import { HabitsServer, ME, OTHER, WS } from './habits-server';
 
 const VN = 'Asia/Ho_Chi_Minh';
 const TODAY = '2026-06-10';
+const EARLIER = '2026-06-09';
 
 const says = (
   value: number | boolean,
@@ -21,13 +22,15 @@ const says = (
 async function form(
   server: HabitsServer,
   habitId: string,
-  entryId: string | null = null
+  entryId: string | null = null,
+  day: string | null = null
 ) {
   let ids = 0;
   const controller = new HabitEntryController({
     workspaceId: WS,
     habitId,
     entryId,
+    day,
     userId: ME,
     api: server.api(),
     clock: () => ({ now: server.now, timeZone: VN }),
@@ -122,6 +125,36 @@ test.each([
       expect(await entry.save(says(5, { note: 'Later' }))).toBe('saved');
       expect(stored(server, habit)).toEqual([[TODAY, 5, 'Later']]);
     }
+  }
+);
+
+test('the same entry from another device is not taken for the lost one', async () => {
+  const server = habits();
+  const entry = await form(server, 'weight');
+  loseRequests(server);
+  expect(await entry.save(says(70))).toBe('unconfirmed');
+  server.rule = null;
+  server.entry('weight', TODAY, 70, { occurred_at: '2026-06-10T04:00:00Z' });
+  expect(await entry.save(says(71))).toBe('conflict');
+  expect(stored(server, 'weight')).toEqual([[TODAY, 70, null]]);
+});
+
+test.each(['water', 'weight'])(
+  'a lost entry of %s that was changed elsewhere is shown first',
+  async (habit) => {
+    const server = habits();
+    const entry = await form(server, habit);
+    loseAnswers(server);
+    expect(await entry.save(says(2))).toBe('unconfirmed');
+    server.rule = null;
+    Object.assign(server.entries[0] ?? {}, {
+      note: 'Tablet',
+      updated_at: '2026-06-10T06:00:00Z',
+    });
+    expect(await entry.save(says(5))).toBe('conflict');
+    expect(stored(server, habit)).toEqual([[TODAY, 2, 'Tablet']]);
+    expect(await entry.replaceTheirs()).toBe('saved');
+    expect(stored(server, habit)).toEqual([[TODAY, 5, null]]);
   }
 );
 
@@ -531,5 +564,46 @@ describe('one tap', () => {
     };
     await controller.checkOff('read');
     expect(state()).toMatchObject({ problem: null, habits: [{ total: 0 }] });
+  });
+});
+
+describe('the form of a day', () => {
+  test('changes the entry of that day', async () => {
+    const server = habits();
+    server.entry('weight', TODAY, 4);
+    const { id } = server.entry('weight', EARLIER, 3);
+    const entry = await form(server, 'weight', null, EARLIER);
+    expect(entry.getSnapshot().entry).toMatchObject({ id });
+    expect(await entry.save(says(1, { entryDate: EARLIER }))).toBe('saved');
+    expect(stored(server, 'weight')).toEqual([
+      [TODAY, 4, null],
+      [EARLIER, 1, null],
+    ]);
+  });
+
+  test('without a day it changes the entry of today', async () => {
+    const server = habits();
+    const { id } = server.entry('weight', TODAY, 4);
+    server.entry('weight', EARLIER, 3);
+    expect((await form(server, 'weight')).getSnapshot().entry).toMatchObject({
+      id,
+    });
+  });
+
+  test('a day that the server does not list is asked about', async () => {
+    const server = habits();
+    const before = (days: number) =>
+      new Date(Date.parse(TODAY) - days * 864e5).toISOString().slice(0, 10);
+    for (let days = 0; days < 60; days++)
+      server.entry('weight', before(days), 3);
+    const entry = await form(server, 'weight', null, before(55));
+    expect(entry.getSnapshot().entry).toBeNull();
+    expect(await entry.save(says(1, { entryDate: before(55) }))).toBe(
+      'conflict'
+    );
+    expect(entry.getSnapshot().conflict).toMatchObject({ kind: 'maybe' });
+    expect(stored(server, 'weight').every(([, value]) => value === 3)).toBe(
+      true
+    );
   });
 });

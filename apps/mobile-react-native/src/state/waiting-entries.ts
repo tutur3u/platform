@@ -108,7 +108,13 @@ export class WaitingEntries {
       let outcome = await this.send(next);
       // Asking again tells whether the server has it, so that no total counts
       // it twice meanwhile.
-      if (outcome === 'unconfirmed') outcome = await this.send(next);
+      if (outcome === 'unconfirmed') {
+        // By now the phone has noted what was sent.
+        const noted = (await this.show()).find(
+          (entry) => turnOf(entry) === turnOf(next)
+        );
+        if (noted) outcome = await this.send(noted);
+      }
       const reason = STOPS[outcome];
       if (reason) await this.kept.stop(next.key, reason).catch(() => {});
       else if (HABIT_ONLY.has(outcome)) {

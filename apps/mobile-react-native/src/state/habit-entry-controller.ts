@@ -21,6 +21,7 @@ import {
 } from '../logic/habits';
 import { Store } from './store';
 import type { LoadState } from './tasks-controller';
+import { isCopyOf, isSameMoment } from './undone-entries';
 
 export type HabitEntryFailure =
   | RequestFailure
@@ -136,6 +137,8 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   private sent: HabitEntryContent | null = null;
   private waiting: HabitEntryContent | null = null;
   private saving = false;
+  /** A kept entry whose key the server may have, or may still get. */
+  private unsettled: WaitingEntry | null = null;
   /** What the phone keeps for this form. */
   private keptEntry: Pick<PendingEntry, 'key' | 'content'> | null = null;
 
@@ -153,9 +156,9 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     const { resume } = options;
     if (resume) {
       const { key, content, loggedAt, sent } = resume;
-      const first = sent[0] ?? content;
-      this.pending = { key, content: first, loggedAt, sent: true };
+      this.pending = { key, content, loggedAt, sent: true };
       this.keptEntry = { key, content };
+      this.unsettled = sent.length > 0 ? resume : null;
     }
   }
 
@@ -337,12 +340,44 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     if (!may && this.options.resume) throw new RequestError('stopped');
   }
 
-  /** The kept entry was deleted elsewhere, and the person wants another one. */
-  private async renew(content: HabitEntryContent): Promise<void> {
-    const { kept, habitId, resume } = this.options;
+  /**
+   * Asks for the entry that belongs to the key. An entry with the same values
+   * can be another device's, and the one that was sent can still arrive.
+   */
+  private async settleKept(
+    { key, loggedAt, sent }: WaitingEntry,
+    content: HabitEntryContent,
+    detail: HabitDetailResponse,
+    accepted: HabitEntryConflict | null
+  ): Promise<void> {
+    const { api, workspaceId, habitId } = this.options;
+    const { signal } = this.life;
+    const found = await api.settleEntry(workspaceId, habitId, key, signal);
+    if (!found) {
+      // That key logs nothing any more, so what the person wants needs another.
+      await this.renew(key, content);
+      this.unsettled = null;
+      return this.write(content, accepted);
+    }
+    if (!sameContent(found, content)) {
+      const ours =
+        isCopyOf(found, { loggedAt, content }) &&
+        sent.some((known) => sameContent(known, found));
+      this.compare(found, ours ? found : null, accepted);
+      this.pending = null;
+      return this.change(found, content, detail);
+    }
+    this.pending = null;
+    return this.confirmed(found, detail);
+  }
+
+  /** Keeps `content` under a new key in the place of `old`, in one step. */
+  private async renew(old: string, content: HabitEntryContent): Promise<void> {
+    const { kept, habitId } = this.options;
+    this.pending = null;
     const { key, loggedAt } = (this.pending = this.toSend(content));
     const entry = { key, habitId, content, loggedAt };
-    const done = await kept?.renew(resume?.key ?? '', entry).catch(() => null);
+    const done = await kept?.renew(old, entry).catch(() => null);
     if (done === null) throw new RequestError('unavailable');
     if (!done) throw new RequestError('stopped');
     this.keptEntry = { key, content };
@@ -384,13 +419,28 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
       const theirs = this.own(detail).find((item) =>
         onDay(item, content.entryDate)
       );
+      const { unsettled, pending } = this;
+      if (unsettled) {
+        const isDone =
+          theirs && isCopyOf(theirs, unsettled) && sameContent(theirs, content);
+        const isReplaced = unsettled.sent.some(
+          (known) => !sameContent(known, content)
+        );
+        if (!isDone && (theirs || isReplaced)) {
+          return this.settleKept(unsettled, content, detail, accepted);
+        }
+      }
       if (theirs) {
         if (
-          this.options.resume &&
-          (says(theirs, content) || sameContent(theirs, content))
+          sameContent(theirs, content) ||
+          (this.options.resume && says(theirs, content))
         ) {
           this.pending = null;
           return this.confirmed(theirs, detail);
+        }
+        // Its own key then says whether it is the one that was sent.
+        if (pending?.sent && !unsettled && isCopyOf(theirs, pending)) {
+          return this.create(content, detail);
         }
         this.compare(theirs, this.getSnapshot().entry, accepted);
         this.pending = null;
@@ -432,10 +482,15 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
         this.life.signal
       );
       this.pending = null;
-      // A kept entry that was changed stays until the server has the change.
-      if (!this.options.resume) await this.letGo();
+      await this.letGo();
       this.sent = first;
       this.loggedId = saved.id;
+      if (!sameContent(first, content) && !sameContent(saved, first)) {
+        // Another device changed it before this phone heard of it.
+        this.base = saved;
+        this.patch({ conflict: { kind: 'changed', theirs: saved } });
+        throw new RequestError('conflict');
+      }
       this.confirmed(saved, detail);
       if (!sameContent(first, content)) {
         await this.change(saved, content, detail);
@@ -450,9 +505,8 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
         }
         this.pending = null;
         // It was saved and then deleted elsewhere. That stays so.
-        if (resume && sameContent(first, content)) return;
-        if (resume) await this.renew(content);
-        else await this.letGo();
+        if (resume) return;
+        await this.letGo();
         return this.create(content, detail);
       }
       // Without a lost answer there is nothing to repeat.
@@ -535,11 +589,12 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   ): void {
     const same = (item: HabitEntry | null | undefined) =>
       item?.id === theirs.id && item.updatedAt === theirs.updatedAt;
-    const mine = [
-      this.sent,
-      this.pending?.content,
-      ...(this.options.resume?.sent ?? []),
-    ].some((content) => content && sameContent(content, theirs));
+    // A change keeps the moment of an entry. Logging over it does not.
+    const mine =
+      this.sent !== null &&
+      sameContent(this.sent, theirs) &&
+      this.base?.id === theirs.id &&
+      isSameMoment(this.base.occurredAt, theirs.occurredAt);
     if (same(known) || same(accepted?.theirs) || mine) return;
     this.patch({ conflict: { kind: 'changed', theirs } });
     throw new RequestError('conflict');

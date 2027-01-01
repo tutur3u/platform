@@ -25,10 +25,19 @@ export type UndoneResult =
  */
 export const isCopyOf = (
   { occurredAt, entryDate }: HabitEntry,
-  { loggedAt, content }: WaitingEntry
+  { loggedAt, content }: Pick<WaitingEntry, 'loggedAt' | 'content'>
 ): boolean =>
   entryDate.slice(0, 10) === content.entryDate &&
-  parseTimestamp(occurredAt ?? '')?.getTime() === new Date(loggedAt).getTime();
+  isSameMoment(occurredAt, loggedAt);
+
+/** The server and the phone write the same time in different ways. */
+export function isSameMoment(
+  a: string | null | undefined,
+  b: string | null | undefined
+): boolean {
+  const time = a ? parseTimestamp(a)?.getTime() : undefined;
+  return time !== undefined && time === parseTimestamp(b ?? '')?.getTime();
+}
 
 const GONE: UndoneResult = { outcome: 'saved', removed: null };
 
@@ -63,9 +72,9 @@ export async function finishUndo(
           : error;
       });
     if (tracker.trackingMode === 'daily_summary') {
-      // Sending it again could replace what another device logged on that day.
-      const own = await api.ownEntries(workspaceId, habitId, signal);
-      return own.find((item) => isCopyOf(item, entry)) ?? null;
+      // Sending it again could replace what another device logged on that day,
+      // and not finding it says nothing while the first request may still come.
+      return api.settleEntry(workspaceId, habitId, key, signal);
     }
     try {
       // The answer to its key is the entry, however late the first one arrives.
@@ -79,7 +88,11 @@ export async function finishUndo(
   try {
     const found = await find();
     if (!found) return GONE;
-    if (!sent.some((known) => sameContent(known, found))) {
+    // Another device may have logged the same over it, at another moment.
+    if (
+      !isCopyOf(found, entry) ||
+      !sent.some((known) => sameContent(known, found))
+    ) {
       return { outcome: 'changed' };
     }
     try {
