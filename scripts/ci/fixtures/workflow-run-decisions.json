@@ -161,6 +161,7 @@
   "playground-execution-staging-acceptance.yaml": ["always"],
   "playground-runtime-acceptance.yaml": ["path-filters"],
   "pr-checks.yaml": ["diff-script"],
+  "pr-hold-label.yaml": ["always"],
   "programming-app-builds.yaml": ["always"],
   "programming-database-contract.yaml": ["path-filters"],
   "public-build-artifact.yaml": ["always"],
