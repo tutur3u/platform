@@ -227,9 +227,10 @@ test('everything that a quit would end keeps the app, until it is over', async (
     await settle();
   };
   const opens = async () => {
-    leave.expect('nightly');
+    const other = CHANNEL === 'nightly' ? 'stable' : 'nightly';
+    leave.expect(other);
     for (const [name, run] of [...said.heard.values()])
-      run(name, { channel: 'nightly' });
+      run(name, { channel: other });
     await settle();
   };
   const holds = async (what: string, over: () => void) => {
