@@ -76,14 +76,18 @@
     "cross-spawn@7": "7.1.2",
     "engine.io@6": {
       ".": "6.6.13",
-      "ws": "8.23.1"
+      "ws": "8.23.4"
     },
     "happy-dom": "21.0.4",
     "websocket-driver": "0.8.3",
-    "ws@7": "7.5.14",
-    "ws@8": "8.23.0",
+    "ws@7": "7.5.16",
+    "ws@8": "8.23.4",
     "unzipper": "0.12.5",
-    "plist": "5.2.2"
+    "plist": "5.2.2",
+    "parse5@7": "8.1.1",
+    "domutils@3": "4.1.2",
+    "cheerio-select": "2.1.0",
+    "css-select@5": "5.2.2"
   },
   "packageManager": "bun@1.5.0",
   "private": true,
@@ -384,6 +388,8 @@
     "@supabase/auth-js@2.117.1": "patches/@supabase%2Fauth-js@2.117.1.patch",
     "@opennextjs/cloudflare@1.20.17": "patches/@opennextjs%2Fcloudflare@1.20.17.patch",
     "@excalidraw/excalidraw@0.18.1": "patches/@excalidraw%2Fexcalidraw@0.18.1.patch",
-    "@cloudflare/config@1.0.0": "patches/@cloudflare%2Fconfig@1.0.0.patch"
+    "@cloudflare/config@1.0.0": "patches/@cloudflare%2Fconfig@1.0.0.patch",
+    "cheerio-select@2.1.0": "patches/cheerio-select@2.1.0.patch",
+    "css-select@5.2.2": "patches/css-select@5.2.2.patch"
   }
 }
