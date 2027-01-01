@@ -37,6 +37,8 @@ export function HomeCards({
   const m = getMessages(locale);
   const theme = useTheme();
   const [rows, setRows] = useState<HomeLayout | null>(null);
+  const [width, setWidth] = useState(0);
+  const twoColumns = width >= 640;
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<'load' | 'save' | null>(null);
   const [retry, setRetry] = useState(0);
@@ -113,7 +115,7 @@ export function HomeCards({
               variant="ghost"
               size="sm"
               disabled={save.isLocked}
-              onPress={() => setRows(defaultLayout())}
+              onPress={() => setRows(preferences.initial ?? defaultLayout())}
             />
           ) : null}
         </View>
@@ -124,6 +126,7 @@ export function HomeCards({
         </Text>
       ) : null}
       <View
+        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
         style={{
           flexDirection: 'row',
           flexWrap: 'wrap',
@@ -132,7 +135,10 @@ export function HomeCards({
         }}
       >
         {visible.map(({ id, wide }, index) => (
-          <Card key={id} style={{ width: editing || wide ? '100%' : '49%' }}>
+          <Card
+            key={id}
+            style={{ width: !twoColumns || editing || wide ? '100%' : '49%' }}
+          >
             <Text variant="body-sm" tone="muted">
               {labels[id]}
             </Text>
@@ -152,16 +158,18 @@ export function HomeCards({
                     setRows(editLayout(rows, id, 'down', available))
                   }
                 />
-                <IconButton
-                  icon={wide ? 'contract-outline' : 'expand-outline'}
-                  accessibilityLabel={
-                    (wide ? m.homeCardsCompact : m.homeCardsWide) +
-                    ' ' +
-                    labels[id]
-                  }
-                  disabled={save.isLocked}
-                  onPress={() => setRows(editLayout(rows, id, 'resize'))}
-                />
+                {twoColumns ? (
+                  <IconButton
+                    icon={wide ? 'contract-outline' : 'expand-outline'}
+                    accessibilityLabel={
+                      (wide ? m.homeCardsCompact : m.homeCardsWide) +
+                      ' ' +
+                      labels[id]
+                    }
+                    disabled={save.isLocked}
+                    onPress={() => setRows(editLayout(rows, id, 'resize'))}
+                  />
+                ) : null}
                 <IconButton
                   icon="remove-circle-outline"
                   accessibilityLabel={m.homeCardsRemove + ' ' + labels[id]}

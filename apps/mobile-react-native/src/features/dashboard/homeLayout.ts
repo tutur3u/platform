@@ -19,8 +19,11 @@ export function defaultLayout(): HomeLayout {
   }));
 }
 
-export function readLayout(raw: string | null): HomeLayout {
-  if (!raw) return defaultLayout();
+export function readLayout(
+  raw: string | null,
+  fallback: HomeLayout = defaultLayout()
+): HomeLayout {
+  if (!raw) return fallback;
   try {
     const rows = JSON.parse(raw);
     if (
@@ -35,7 +38,7 @@ export function readLayout(raw: string | null): HomeLayout {
   } catch {
     // Corrupt preferences should never prevent Home from opening.
   }
-  return defaultLayout();
+  return fallback;
 }
 
 export function editLayout(

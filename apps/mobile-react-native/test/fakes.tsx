@@ -342,6 +342,7 @@ export async function renderApp<Auth extends AuthService = FakeAuth>(
     missingConfig?: string[];
     features?: readonly ConnectedFeature[];
     appearance?: AppearanceFile;
+    homeLayout?: ServerAccess['homeLayout'];
     keptAdds?: KeptAdds;
     keptEntries?: KeptEntries;
   } = {}
@@ -353,6 +354,7 @@ export async function renderApp<Auth extends AuthService = FakeAuth>(
   const keptAdds = options.keptAdds ?? new KeptAdds(new FakeEntry());
   const keptEntries = options.keptEntries ?? new KeptEntries(new FakeEntry());
   const server: ServerAccess = {
+    ...(options.homeLayout && { homeLayout: options.homeLayout }),
     apiBase: 'https://platform.example.test',
     tasksBase: 'https://tasks.example.test/',
     financeBase: 'https://finance.example.test/',

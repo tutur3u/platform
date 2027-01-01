@@ -13,6 +13,15 @@ Pending changes in the current app still show their own status.
 The [upgrade checks](/build/devops/mobile-upgrade-test) verify preservation
 separately from the screens covered by `test/connected.test.tsx`.
 
+## React Native Home
+
+Customize Home lets you move, hide and restore Calendar, Tasks and Habits.
+Done saves the layout on this device for the current account and workspace.
+Reset restores Calendar, Tasks and Habits in that order. Compact cards can
+share a row when the content area is at least 640 points wide. Narrow screens
+keep a single column. Hiding a card leaves the corresponding app available.
+The connected Home journey is covered by `test/home.test.tsx`.
+
 ## Overview
 
 The Apps screen groups available tools under Work, Money, Communication,

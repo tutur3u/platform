@@ -35,6 +35,7 @@ import { KeptEntries } from './data/kept-entries';
 import { boundedFetch, type Fetch } from './data/request';
 import { smallFile } from './data/small-file';
 import { TaskApi } from './data/task-api';
+import { homePreferences } from './features/dashboard/homePreferences';
 import type { ServerAccess } from './data/workspace-access';
 import type { Locale } from './l10n';
 import { hideAmountsInBackground } from './state/amounts-visibility';
@@ -115,6 +116,7 @@ export function createServices(): ConnectedServices {
       })
     : disabledSecurityChallenge;
   const server: ServerAccess = {
+    homeLayout: homePreferences,
     apiBase: env.apiBaseUrl,
     tasksBase: env.tasksBaseUrl,
     financeBase: env.financeBaseUrl,

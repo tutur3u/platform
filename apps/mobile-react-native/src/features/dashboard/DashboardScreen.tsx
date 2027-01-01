@@ -159,9 +159,12 @@ export function DashboardScreen({
     submitLock.run(() => onSubmitPrompt(trimmedPrompt));
   };
 
+  const welcome = greeting ?? greetingFor(hourOfDay, firstName, locale);
+  const compactHeader = home && status === 'ready';
   return (
     <Screen
-      title={m.navHome}
+      title={compactHeader ? welcome : m.navHome}
+      subtitle={compactHeader ? dateLabel : undefined}
       onBack={onBack}
       backLabel={m.navBack}
       headerRight={
@@ -207,15 +210,20 @@ export function DashboardScreen({
             gap: theme.space['5'],
           }}
         >
-          <View style={{ gap: theme.space['1'] }}>
-            <Text variant="title" accessibilityRole="header" numberOfLines={2}>
-              {greeting ?? greetingFor(hourOfDay, firstName, locale)}
-            </Text>
-            <Text variant="body-sm" tone="muted">
-              {dateLabel}
-            </Text>
-          </View>
-
+          {compactHeader ? null : (
+            <View style={{ gap: theme.space['1'] }}>
+              <Text
+                variant="title"
+                accessibilityRole="header"
+                numberOfLines={2}
+              >
+                {welcome}
+              </Text>
+              <Text variant="body-sm" tone="muted">
+                {dateLabel}
+              </Text>
+            </View>
+          )}
           {home ? (
             <HomeCards
               key={home.preferences.scope}

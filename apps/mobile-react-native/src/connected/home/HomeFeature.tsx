@@ -15,12 +15,11 @@ import {
 import { HomeCard } from './HomeCard';
 
 const layout: HomeLayout = [
-  { id: 'tasks', wide: true },
-  { id: 'calendar', wide: true },
+  { id: 'calendar', wide: false },
+  { id: 'tasks', wide: false },
   { id: 'habits', wide: true },
 ];
-/** The order is the same for everybody, so there is nothing to save. */
-const preferences = { scope: 'connected', load: async () => layout };
+const readOnly = { scope: 'connected', load: async () => layout };
 
 /** Today in one workspace. Every card reads and fails by itself. */
 export function HomeFeature({
@@ -73,7 +72,8 @@ export function HomeFeature({
       }).format(wallToEpochPseudoMs(today))}
       notice={<TaskNotices notice={notice} locale={locale} />}
       home={{
-        preferences,
+        preferences:
+          api.homeLayout?.(api.userId, workspace.id, layout) ?? readOnly,
         cards: {
           tasks: card(tasks, 'tasks', m.homeCardsTasks, m.homeTodayEmpty),
           calendar: card(
