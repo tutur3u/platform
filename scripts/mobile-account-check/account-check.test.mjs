@@ -1,14 +1,23 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { afterEach, test } from 'node:test';
 import {
   habitsServer,
   secondDeviceNoticed,
   WORKSPACES,
 } from './habits-server.mjs';
-import { crashSummary } from './crash-summary.mjs';
+import { crashesIn, crashSummary } from './crash-summary.mjs';
 import { REPORT_MS } from './ios.mjs';
 import { judge, judgeRecordings } from './judge.mjs';
 import { pointToStandIn, REPLACED } from './point-to-stand-in.mjs';
@@ -489,6 +498,23 @@ test('a report that may be about something else is skipped', () => {
     assert.equal(crashSummary(report, SIMULATOR), null);
 });
 
+test('one unreadable report does not hide the next one', () => {
+  const folder = mkdtempSync(path.join(tmpdir(), 'crashes-'));
+  try {
+    // A folder cannot be read as a file.
+    mkdirSync(path.join(folder, 'App-1.ips'));
+    writeFileSync(path.join(folder, 'App-2.ips'), 'not a report');
+    writeFileSync(path.join(folder, 'App-3.ips'), ips());
+    writeFileSync(path.join(folder, 'App-4.ips'), ips({}, 'another.app'));
+    writeFileSync(path.join(folder, 'Other-5.ips'), ips());
+    assert.deepEqual(crashesIn(folder, { program: 'App', ...SIMULATOR }), [
+      crashSummary(ips(), SIMULATOR),
+    ]);
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
 /** Runs this code in place of the recorder. */
 const record = (code, limits = {}) =>
   startRecorder(process.execPath, ['-e', code], {
@@ -504,6 +530,16 @@ test('a recording starts and stops', async () => {
     `process.on('SIGINT', () => process.exit(0)); ${RECORDS}`
   );
   await stop();
+});
+
+test('a recording that ends with an error is not finished', async () => {
+  const failing = await record(
+    `process.on('SIGINT', () => process.exit(4)); ${RECORDS}`
+  );
+  await assert.rejects(failing(), /was not finished: it ended with 4/u);
+  // Without a handler, the signal itself ends the program.
+  const cut = await record(RECORDS);
+  await assert.rejects(cut(), /was not finished: it ended with SIGINT/u);
 });
 
 test('a recorder that does not stop is killed', async () => {

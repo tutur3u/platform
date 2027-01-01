@@ -1,9 +1,9 @@
 /** Runs one of the UI tests on a simulator and records its screen. */
 import { execFileSync, spawn } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { crashSummary } from './crash-summary.mjs';
+import { crashesIn } from './crash-summary.mjs';
 import { startRecorder } from './recorder.mjs';
 
 const APP = 'com.tuturuuu.app.mobile.dev';
@@ -88,16 +88,12 @@ export function ios({
     appearance: (mode) => appearance(mode, REPORT_MS / 2),
     /** Where the app crashed on this simulator since then. */
     crashes: (since) =>
-      readdirSync(CRASHES)
-        .filter((report) => report.endsWith('.ips'))
-        .map((report) =>
-          crashSummary(readFileSync(path.join(CRASHES, report), 'utf8'), {
-            bundleId: APP,
-            udid: phone.udid,
-            since,
-          })
-        )
-        .filter((summary) => summary !== null),
+      crashesIn(CRASHES, {
+        program: path.basename(apps[0], '.app'),
+        bundleId: APP,
+        udid: phone.udid,
+        since,
+      }),
     stop: () => simctl(['shutdown', phone.udid], 120_000),
     record: (file) =>
       startRecorder(

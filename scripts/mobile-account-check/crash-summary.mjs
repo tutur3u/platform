@@ -2,6 +2,9 @@
  * Says where the app crashed without keeping the crash report: a report has
  * details of the machine, and the evidence of a run is public.
  */
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
 const IMAGE = /^[\w.+-]{1,80}$/u;
 const SYMBOL = /^[\w$ .:<>()[\]&*,~+=?@-]{1,300}$/u;
 const WORD = /^[A-Z_]{1,40}$/u;
@@ -49,4 +52,23 @@ export function crashSummary(text, { bundleId, udid, since }) {
   } catch {
     return null;
   }
+}
+
+/**
+ * Sums up the crashes in this folder. The name of a file only saves reading the
+ * reports of other programs; what is in the report decides.
+ */
+export function crashesIn(folder, { program, ...app }) {
+  const names = readdirSync(folder).filter(
+    (name) => name.startsWith(`${program}-`) && name.endsWith('.ips')
+  );
+  return names.flatMap((name) => {
+    try {
+      const text = readFileSync(path.join(folder, name), 'utf8');
+      return crashSummary(text, app) ?? [];
+    } catch (error) {
+      console.log(`A crash report could not be read: ${error.code}`);
+      return [];
+    }
+  });
 }
