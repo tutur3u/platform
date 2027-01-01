@@ -1,7 +1,7 @@
 ---
 title: Chat realtime and integrations
 description: Cloudflare Durable Object delivery for Tuturuuu Chat, the web and mobile experience it serves, and how Chat links Tasks, Calendar, Meet, Mail and Drive.
-updatedAt: "2026-11-20"
+updatedAt: "2026-12-24"
 audience: users
 ---
 
@@ -89,6 +89,13 @@ Clients reconnect with jittered exponential backoff (1 s to 30 s). After five
 consecutive failures they switch to polling (15 s while the conversation is open,
 60 s for the list) and retry the socket on the next foreground or network
 change.
+
+A web page asks for its first ticket only after it has been visible once. A
+page loaded in a background tab, or ahead of time by the desktop app, therefore
+does not show the person as online. When it is first shown, it connects and
+refetches. A page that goes out of sight later stays connected and reports
+`background`. The rule is part of `createChatRealtimeConnection` in
+`@tuturuuu/realtime/chat/client`, so every web client follows it.
 
 ### Push notifications
 

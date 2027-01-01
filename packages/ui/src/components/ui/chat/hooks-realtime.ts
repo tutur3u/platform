@@ -84,6 +84,8 @@ function useTypingState() {
  * full message events and typing. Without a Worker the Web API's local stream
  * is used, and after repeated socket failures the hook polls (60 s for the
  * list, 15 s for the open conversation) until the page or network returns.
+ * None of this starts before the page has been visible once: the connection
+ * itself waits for that.
  */
 export function useChatRealtime(
   wsId: string,
