@@ -3,7 +3,7 @@ import type { HabitEntryValue } from '../logic/habits';
 import { isRecord, type JsonRecord } from '../logic/shared/json';
 import { parseDateKey, parseTimestamp } from '../logic/shared/zonedTime';
 import { parseBody } from './calendar-api';
-import type { HabitEntryContent } from './habits-api';
+import { type HabitEntryContent, sameContent } from './habits-api';
 import type { PhoneEntry } from './kept-adds';
 
 /** Why an entry is not sent by itself any more. The person decides. */
@@ -19,19 +19,48 @@ export interface WaitingEntry {
   /** The server applies it once, however often it is sent. */
   readonly key: string;
   readonly habitId: string;
+  /** What the person wants the server to have. */
   readonly content: HabitEntryContent;
   /** When the person logged it, which is not when it is sent. */
   readonly loggedAt: string;
   /** Null while it is sent by itself. */
   readonly stopped: StoppedEntry | null;
+  /**
+   * What the server may have of it, oldest first. The first one belongs to
+   * `key`. Empty as long as nothing left the phone.
+   */
+  readonly sent: readonly HabitEntryContent[];
+  /** Taken back, while the server may still have it. It counts nowhere. */
+  readonly undone: boolean;
 }
+
+export type NewWaitingEntry = Pick<
+  WaitingEntry,
+  'key' | 'habitId' | 'content' | 'loggedAt'
+>;
 
 /** What is kept for one person in one workspace, oldest first. */
 export interface KeptEntryList {
   readonly userId: string;
   read(): Promise<readonly WaitingEntry[]>;
   /** Fails when the phone could not keep it. */
-  add(entry: Omit<WaitingEntry, 'stopped'>): Promise<void>;
+  add(entry: NewWaitingEntry): Promise<void>;
+  /**
+   * Notes that its content is about to leave the phone. False when it must not,
+   * because the entry was deleted or taken back.
+   */
+  sending(key: string): Promise<boolean>;
+  /** Removes it, unless it was changed or taken back after `content` was sent. */
+  confirmed(key: string, content: HabitEntryContent): Promise<void>;
+  /** Replaces the content in one step. False when it is not kept any more. */
+  change(key: string, content: HabitEntryContent): Promise<boolean>;
+  /** Puts `entry` in the place of `key` in one step. False as for `change`. */
+  renew(key: string, entry: NewWaitingEntry): Promise<boolean>;
+  /**
+   * Removes what never left the phone. Anything else stays as `undone` until
+   * the server no longer has it. False when it is not kept any more.
+   */
+  takeBack(key: string): Promise<boolean>;
   /** With null it is sent again. Does nothing for an entry not kept any more. */
   stop(key: string, reason: StoppedEntry | null): Promise<void>;
   remove(key: string): Promise<void>;
@@ -40,7 +69,7 @@ export interface KeptEntryList {
   /** Replaces the one that ran. Null ends it without logging anything. */
   setTimer(timer: KeptTimer | null): Promise<void>;
   /** Ends the timer and keeps what it measured, both or neither. */
-  finishTimer(entries: readonly Omit<WaitingEntry, 'stopped'>[]): Promise<void>;
+  finishTimer(entries: readonly NewWaitingEntry[]): Promise<void>;
 }
 
 /** Time that is being measured for a habit. */
@@ -84,22 +113,41 @@ export class KeptEntries {
       change(({ entries }) => ({ entries: next(entries) }));
     const added = (
       rows: readonly JsonRecord[],
-      { key, habitId, content, loggedAt }: Omit<WaitingEntry, 'stopped'>
+      { key, habitId, content, loggedAt }: NewWaitingEntry
     ): JsonRecord[] => {
-      const others = rows.filter((row) => row.key !== key);
+      const known = rows.find((row) => row.key === key);
+      const others = rows.filter((row) => row !== known);
       if (others.length >= MOST) throw new Error('Too many entries');
-      const { entryDate, values, note, tags } = content;
       return [
         ...others,
         {
           key,
           workspaceId,
           habitId,
-          content: { entryDate, values, note, tags },
+          content: plain(content),
           loggedAt,
           stopped: null,
+          sent: known ? (entryOf(known)?.sent ?? []) : [],
+          undone: known?.undone === true,
         },
       ];
+    };
+    /** Changes one that is kept and was not taken back. */
+    const changeOne = async (
+      key: string,
+      next: (entry: WaitingEntry) => Partial<WaitingEntry> | null
+    ): Promise<boolean> => {
+      let found = false;
+      await changeRows((rows) =>
+        rows.flatMap((row) => {
+          const entry = row.key === key ? entryOf(row) : null;
+          if (!entry || entry.undone) return [row];
+          found = true;
+          const changed = next(entry);
+          return changed ? [{ ...row, ...changed }] : [];
+        })
+      );
+      return found;
     };
     const otherTimers = ({ timers }: Kept) =>
       timers.filter((timer) => !own(timer));
@@ -116,6 +164,36 @@ export class KeptEntries {
             });
         }),
       add: (entry) => changeRows((rows) => added(rows, entry)),
+      sending: (key) =>
+        changeOne(key, ({ content, sent }) => ({
+          sent: sent.some((known) => sameContent(known, content))
+            ? sent
+            : [...sent, plain(content)],
+        })),
+      confirmed: async (key, content) => {
+        await changeOne(key, (entry) =>
+          sameContent(entry.content, content) ? null : {}
+        );
+      },
+      change: (key, content) =>
+        changeOne(key, () => ({ content: plain(content), stopped: null })),
+      renew: async (key, entry) => {
+        let found = false;
+        await changeRows((rows) => {
+          found = rows.some((row) => row.key === key && row.undone !== true);
+          return found
+            ? added(
+                rows.filter((row) => row.key !== key),
+                entry
+              )
+            : [...rows];
+        });
+        return found;
+      },
+      takeBack: (key) =>
+        changeOne(key, ({ sent }) =>
+          sent.length > 0 ? { undone: true, stopped: null } : null
+        ),
       stop: (key, stopped) =>
         changeRows((rows) =>
           rows.map((row) => (row.key === key ? { ...row, stopped } : row))
@@ -219,6 +297,14 @@ export class KeptEntries {
   }
 }
 
+/** Only the parts of an entry that the person chose. */
+const plain = ({ entryDate, values, note, tags }: HabitEntryContent) => ({
+  entryDate,
+  values,
+  note,
+  tags,
+});
+
 const REASONS: readonly unknown[] = ['changed', 'gone', 'refused'];
 
 /** Null for what this app did not write. */
@@ -243,18 +329,37 @@ function entryOf({
   content,
   loggedAt,
   stopped,
+  sent,
+  undone,
 }: JsonRecord): WaitingEntry | null {
+  const wanted = contentOf(content);
   if (
     typeof key !== 'string' ||
     !key ||
     typeof workspaceId !== 'string' ||
     typeof habitId !== 'string' ||
-    !isRecord(content) ||
+    !wanted ||
     typeof loggedAt !== 'string' ||
     !parseTimestamp(loggedAt)
   ) {
     return null;
   }
+  return {
+    key,
+    habitId,
+    content: wanted,
+    loggedAt,
+    stopped: REASONS.includes(stopped) ? (stopped as StoppedEntry) : null,
+    // Without a note of it, nobody knows whether it left the phone.
+    sent: Array.isArray(sent)
+      ? sent.flatMap((one) => contentOf(one) ?? [])
+      : [wanted],
+    undone: undone === true,
+  };
+}
+
+function contentOf(content: unknown): HabitEntryContent | null {
+  if (!isRecord(content)) return null;
   const { entryDate, values, note, tags } = content;
   if (
     typeof entryDate !== 'string' ||
@@ -267,15 +372,9 @@ function entryOf({
     return null;
   }
   return {
-    key,
-    habitId,
-    content: {
-      entryDate,
-      values: values as Record<string, HabitEntryValue>,
-      note,
-      tags,
-    },
-    loggedAt,
-    stopped: REASONS.includes(stopped) ? (stopped as StoppedEntry) : null,
+    entryDate,
+    values: values as Record<string, HabitEntryValue>,
+    note,
+    tags,
   };
 }

@@ -1,11 +1,10 @@
-import type { HabitsService } from '../data/habits-api';
+import type { HabitEntryContent, HabitsService } from '../data/habits-api';
 import type { KeptEntryList, WaitingEntry } from '../data/kept-entries';
 import {
   type RequestFailure,
   requestFailureOf,
 } from '../data/workspace-requests';
 import {
-  isCurrentPeriod,
   type HabitClock,
   type HabitDetailResponse,
   type HabitEntry,
@@ -24,8 +23,10 @@ import {
 } from './habit-entry-controller';
 import { HabitFormController } from './habit-form-controller';
 import type { HabitHistory } from './habit-history';
+import { knownHabit, rowsWith, turnedDay } from './habits-state';
 import { Store } from './store';
 import type { LoadState } from './tasks-controller';
+import { finishUndo } from './undone-entries';
 import { WaitingEntries } from './waiting-entries';
 
 export interface HabitRow {
@@ -65,6 +66,8 @@ export interface HabitsState {
   readonly problem: HabitEntryFailure | null;
   /** New entries that the server has not confirmed yet, oldest first. */
   readonly waiting: readonly WaitingEntry[];
+  /** Entries taken back on the phone that the server may still have. */
+  readonly undoing: readonly WaitingEntry[];
 }
 
 /** One person's habits in one workspace. */
@@ -101,11 +104,15 @@ export class HabitsController extends Store<HabitsState> {
       archived: null,
       problem: null,
       waiting: [],
+      undoing: [],
     });
     this.outbox =
       kept &&
-      new WaitingEntries(kept, this.sendKept, (waiting) =>
-        this.patch({ waiting })
+      new WaitingEntries(kept, this.sendKept, (entries) =>
+        this.patch({
+          waiting: entries.filter(({ undone }) => !undone),
+          undoing: entries.filter(({ undone }) => undone),
+        })
       );
   }
 
@@ -234,6 +241,37 @@ export class HabitsController extends Store<HabitsState> {
     await this.outbox?.show();
   };
 
+  /** False when it is not waiting any more, and the server has it. */
+  readonly takeBack = (key: string): Promise<boolean> =>
+    this.changeKept((kept) => kept.takeBack(key));
+
+  /** As `takeBack`. Without room for it, the first content stays. */
+  readonly changeWaiting = (
+    key: string,
+    content: HabitEntryContent
+  ): Promise<boolean> => this.changeKept((kept) => kept.change(key, content));
+
+  private async changeKept(
+    change: (kept: KeptEntryList) => Promise<boolean>
+  ): Promise<boolean> {
+    try {
+      if (!this.kept || !(await change(this.kept))) return false;
+    } catch {
+      this.patch({ problem: 'notKept' });
+      return true;
+    }
+    await this.showKept();
+    void this.refresh();
+    return true;
+  }
+
+  /** What is logged meanwhile has to wait for it. */
+  readonly isUndoing = (habitId: string, day?: string): boolean =>
+    this.getSnapshot().undoing.some(
+      (entry) =>
+        entry.habitId === habitId && (!day || entry.content.entryDate === day)
+    );
+
   /** Logs something new, or changes `entryId`. */
   readonly openForm = (
     habitId: string,
@@ -242,9 +280,15 @@ export class HabitsController extends Store<HabitsState> {
   ): void => {
     this.getSnapshot().form?.dispose();
     this.turnDay();
-    const form = this.entryController(habitId, entryId);
+    const form = this.entryController(habitId, entryId, undefined, formDay);
     this.patch({ form, formDay, problem: null });
-    void this.watch(form.load().then(() => form.getSnapshot().failure));
+    const load = async () => {
+      // The form must not start from an entry that is being taken back.
+      if (this.isUndoing(habitId)) await this.sendWaiting();
+      await form.load();
+      return form.getSnapshot().failure;
+    };
+    void this.watch(load());
   };
 
   /** Also after an unconfirmed save: the list then shows what became of it. */
@@ -300,20 +344,7 @@ export class HabitsController extends Store<HabitsState> {
   /** A habit that was created is in the list, even if reading it fails. */
   private readonly showHabit = (tracker: HabitTracker): void => {
     const { habits, open } = this.getSnapshot();
-    const known = habits?.some(({ card }) => card.tracker.id === tracker.id);
-    const created: HabitRow = {
-      card: { tracker, currentMember: null, team: null, leaderboard: [] },
-      total: 0,
-    };
-    this.patch({
-      habits: known
-        ? (habits?.map((row) =>
-            row.card.tracker.id === tracker.id
-              ? { ...row, card: { ...row.card, tracker } }
-              : row
-          ) ?? null)
-        : habits && [...habits, created],
-    });
+    this.patch({ habits: rowsWith(habits, tracker) });
     if (open?.detail) {
       this.patchOpen(tracker.id, { detail: { ...open.detail, tracker } });
     }
@@ -325,7 +356,7 @@ export class HabitsController extends Store<HabitsState> {
   ): Promise<RequestFailure | null> => {
     const { api, workspaceId, clock } = this;
     const { signal } = this.life;
-    const habit = this.known(habitId)?.tracker;
+    const habit = knownHabit(this.getSnapshot(), habitId)?.tracker;
     // Nothing shows it any more, so it is archived.
     if (!habit) return null;
     try {
@@ -356,6 +387,7 @@ export class HabitsController extends Store<HabitsState> {
   /** Logs a habit that is simply done, with one tap. */
   readonly checkOff = async (habitId: string): Promise<void> => {
     const entryDate = habitToday(this.clock());
+    if (this.isUndoing(habitId, entryDate)) return this.quickAdd(habitId, true);
     const running = this.checks.get(habitId);
     // Only a lost answer from the same day is asked about again.
     const again = running?.unconfirmed?.entryDate === entryDate;
@@ -447,6 +479,7 @@ export class HabitsController extends Store<HabitsState> {
   ): Promise<HabitEntryOutcome> => {
     if (this.life.signal.aborted) return 'stopped';
     const { signal } = this.life;
+    if (entry.undone) return this.finishUndo(entry, signal);
     const sender = this.entryController(entry.habitId, null, entry);
     const stop = () => sender.dispose();
     signal.addEventListener('abort', stop);
@@ -457,6 +490,24 @@ export class HabitsController extends Store<HabitsState> {
       sender.dispose();
     }
   };
+
+  private async finishUndo(
+    entry: WaitingEntry,
+    signal: AbortSignal
+  ): Promise<HabitEntryOutcome> {
+    const { api, workspaceId, clock, history } = this;
+    const result = await finishUndo(entry, { api, workspaceId, clock, signal });
+    if (result.outcome !== 'saved' && result.outcome !== 'changed') {
+      return result.outcome;
+    }
+    // One that the phone cannot delete is asked about again, and is gone then.
+    await this.kept?.remove(entry.key).catch(() => {});
+    if (result.outcome === 'changed') {
+      history?.expire();
+      this.patch({ problem: 'entryChanged' });
+    } else if (result.removed) history?.drop(entry.habitId, result.removed.id);
+    return 'saved';
+  }
 
   /** Before reading, so that the totals already include what was sent. */
   private async sendWaiting(): Promise<void> {
@@ -474,48 +525,24 @@ export class HabitsController extends Store<HabitsState> {
   private rowOf = (habitId: string): HabitRow | undefined =>
     this.getSnapshot().habits?.find(({ card }) => card.tracker.id === habitId);
 
-  /** What the list says about a habit, for logging without a connection. */
-  private known(habitId: string): HabitDetailResponse | null {
-    const { open } = this.getSnapshot();
-    const row = this.rowOf(habitId);
-    const detail =
-      open?.id === habitId && open.detail
-        ? open.detail
-        : row && {
-            ...row.card,
-            entries: [],
-            memberSummaries: [],
-            currentPeriodMetrics: [],
-          };
-    if (!detail) return null;
-    const total = open?.detail === detail ? open.total : (row?.total ?? 0);
-    const { currentMember } = detail;
-    // The day may have changed since the server counted.
-    return {
-      ...detail,
-      currentMember: currentMember && {
-        ...currentMember,
-        currentPeriodTotal: total,
-      },
-    };
-  }
-
   private entryController(
     habitId: string,
     entryId: string | null,
-    resume?: WaitingEntry
+    resume?: WaitingEntry,
+    day: string | null = null
   ) {
     return new HabitEntryController({
       workspaceId: this.workspaceId,
       habitId,
       entryId,
+      day,
       userId: this.getSnapshot().userId,
       api: this.api,
       clock: this.clock,
       newId: this.newId,
       kept: this.kept,
       resume,
-      known: () => this.known(habitId),
+      known: () => knownHabit(this.getSnapshot(), habitId),
       onSaved: (entry, total) => {
         // From here on the total has it.
         if (resume) this.outbox?.hide(resume.key);
@@ -657,35 +684,8 @@ export class HabitsController extends Store<HabitsState> {
     }
   }
 
-  /** Yesterday's totals are not today's, even while the phone is offline. */
   private turnDay(): void {
-    const { today, habits, open } = this.getSnapshot();
-    const clock = this.clock();
-    const now = habitToday(clock);
-    if (now === today) return;
-    if (now < today) {
-      // Back in an earlier time zone, nothing here says what that day had.
-      this.patch({
-        today: now,
-        load: 'loading',
-        habits: null,
-        open: open && { ...open, load: 'loading', detail: null, total: 0 },
-      });
-      return;
-    }
-    const ended = ({ targetPeriod }: HabitTracker) =>
-      !isCurrentPeriod(targetPeriod, today, clock);
-    this.patch({
-      today: now,
-      habits:
-        habits?.map((row) =>
-          ended(row.card.tracker) ? { ...row, total: 0 } : row
-        ) ?? null,
-      open:
-        open?.detail && ended(open.detail.tracker)
-          ? { ...open, total: 0 }
-          : open,
-    });
+    this.patch(turnedDay(this.getSnapshot(), this.clock()) ?? {});
   }
 
   private patch(change: Partial<HabitsState>): void {

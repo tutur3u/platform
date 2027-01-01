@@ -46,8 +46,12 @@ with the same stand-in, which is also the person's second device.
 | The phone logs without a connection and is closed  | The entry waits, is sent once later and is added to the sum. |
 | The server saves an entry, but its answer is lost  | The phone repeats it after a restart; it counts once.        |
 | The last entry is undone                           | It is gone on both.                                          |
+| An entry with a lost answer is undone offline       | It waits across a restart and is then gone on both.          |
 | A workspace without access, one without habits     | Each says so, and shows nothing of another workspace.        |
 | The same again, with a server that forgets repeats | The second device notices the entry that was added twice.    |
+
+The second device is asked before the phone's own total, and only its answer
+counts in the last row. A failure on the phone alone proves nothing there.
 
 Then it opens made-up habits with two weeks of entries and the apps list on an
 iPhone and an iPad, light, dark and turned. The pictures are in the artifact

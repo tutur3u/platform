@@ -2,6 +2,7 @@ import {
   entryWasRemoved,
   type HabitEntryContent,
   type HabitsService,
+  sameContent,
 } from '../data/habits-api';
 import type { KeptEntryList, WaitingEntry } from '../data/kept-entries';
 import {
@@ -58,6 +59,8 @@ export interface HabitEntryFormOptions {
   readonly habitId: string;
   /** Null to log something new. */
   readonly entryId: string | null;
+  /** The day a new entry is for. Null means today. */
+  readonly day?: string | null;
   readonly userId: string;
   readonly api: HabitsService;
   readonly clock: () => HabitClock;
@@ -149,8 +152,9 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     this.openedAt = options.clock().now;
     const { resume } = options;
     if (resume) {
-      const { key, content, loggedAt } = resume;
-      this.pending = { key, content, loggedAt, sent: true };
+      const { key, content, loggedAt, sent } = resume;
+      const first = sent[0] ?? content;
+      this.pending = { key, content: first, loggedAt, sent: true };
       this.keptEntry = { key, content };
     }
   }
@@ -165,18 +169,18 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   }
 
   readonly load = async (): Promise<void> => {
-    const { entryId, clock, resume } = this.options;
+    const { entryId, clock, resume, day } = this.options;
     this.patch({ load: 'loading', failure: null });
     try {
       const detail = await this.readOrKnown();
-      const today = habitToday(clock());
+      const logged = day ?? habitToday(clock());
       // A kept entry must not pass for a change of the one on the server.
       const entry = resume
         ? undefined
         : this.own(detail).find((item) =>
             entryId
               ? item.id === entryId
-              : oneADay(detail) && onDay(item, today)
+              : oneADay(detail) && onDay(item, logged)
           );
       if (entryId && !entry) throw new RequestError('gone');
       this.base = entry ?? null;
@@ -288,7 +292,7 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     return {
       key: pending?.key ?? newId(),
       content,
-      loggedAt: clock().now.toISOString(),
+      loggedAt: this.options.resume?.loggedAt ?? clock().now.toISOString(),
       sent: false,
     };
   }
@@ -312,10 +316,36 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   }
 
   private async letGo(): Promise<void> {
-    const key = this.keptEntry?.key;
+    const { keptEntry } = this;
     this.keptEntry = null;
+    if (!keptEntry) return;
+    const { key, content } = keptEntry;
     // One that the phone cannot delete is sent again, which changes nothing.
-    if (key) await this.options.kept?.remove(key).catch(() => {});
+    await this.options.kept?.confirmed(key, content).catch(() => {});
+  }
+
+  /**
+   * Before a kept entry leaves the phone. Without the note, undoing it later
+   * would take it for one that the server never got, so it is not sent.
+   */
+  private async leaves(): Promise<void> {
+    const { kept } = this.options;
+    if (!kept || !this.keptEntry) return;
+    const may = await kept.sending(this.keptEntry.key).catch(() => null);
+    if (may === null) throw new RequestError('unavailable');
+    // A form may say again what a round has sent meanwhile, under the same key.
+    if (!may && this.options.resume) throw new RequestError('stopped');
+  }
+
+  /** The kept entry was deleted elsewhere, and the person wants another one. */
+  private async renew(content: HabitEntryContent): Promise<void> {
+    const { kept, habitId, resume } = this.options;
+    const { key, loggedAt } = (this.pending = this.toSend(content));
+    const entry = { key, habitId, content, loggedAt };
+    const done = await kept?.renew(resume?.key ?? '', entry).catch(() => null);
+    if (done === null) throw new RequestError('unavailable');
+    if (!done) throw new RequestError('stopped');
+    this.keptEntry = { key, content };
   }
 
   private async run(work: () => Promise<unknown>): Promise<HabitEntryOutcome> {
@@ -355,7 +385,10 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
         onDay(item, content.entryDate)
       );
       if (theirs) {
-        if (this.options.resume && says(theirs, content)) {
+        if (
+          this.options.resume &&
+          (says(theirs, content) || sameContent(theirs, content))
+        ) {
           this.pending = null;
           return this.confirmed(theirs, detail);
         }
@@ -388,6 +421,7 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     const pending = (this.pending = this.toSend(content));
     const { key, content: first, loggedAt } = pending;
     await this.keep();
+    await this.leaves();
     this.pending = { key, content: first, loggedAt, sent: true };
     try {
       const saved = await api.createEntry(
@@ -398,7 +432,8 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
         this.life.signal
       );
       this.pending = null;
-      await this.letGo();
+      // A kept entry that was changed stays until the server has the change.
+      if (!this.options.resume) await this.letGo();
       this.sent = first;
       this.loggedId = saved.id;
       this.confirmed(saved, detail);
@@ -415,8 +450,9 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
         }
         this.pending = null;
         // It was saved and then deleted elsewhere. That stays so.
-        if (resume) return;
-        await this.letGo();
+        if (resume && sameContent(first, content)) return;
+        if (resume) await this.renew(content);
+        else await this.letGo();
         return this.create(content, detail);
       }
       // Without a lost answer there is nothing to repeat.
@@ -447,6 +483,7 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     again = false
   ): Promise<void> {
     const { api, workspaceId } = this.options;
+    await this.leaves();
     this.base = entry;
     this.sent = content;
     let saved: HabitEntry;
@@ -498,9 +535,11 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   ): void {
     const same = (item: HabitEntry | null | undefined) =>
       item?.id === theirs.id && item.updatedAt === theirs.updatedAt;
-    const mine = [this.sent, this.pending?.content].some(
-      (content) => content && sameContent(content, theirs)
-    );
+    const mine = [
+      this.sent,
+      this.pending?.content,
+      ...(this.options.resume?.sent ?? []),
+    ].some((content) => content && sameContent(content, theirs));
     if (same(known) || same(accepted?.theirs) || mine) return;
     this.patch({ conflict: { kind: 'changed', theirs } });
     throw new RequestError('conflict');
@@ -584,17 +623,4 @@ function says(entry: HabitEntry, { values, note, tags }: HabitEntryContent) {
         JSON.stringify(entry.values[key]) === JSON.stringify(value)
     )
   );
-}
-
-function sameContent(a: HabitEntryContent, b: HabitEntryContent): boolean {
-  const text = ({ entryDate, values, note, tags }: HabitEntryContent) =>
-    JSON.stringify([
-      entryDate.slice(0, 10),
-      Object.entries(values)
-        .filter(([, value]) => value !== null)
-        .sort(([left], [right]) => (left < right ? -1 : 1)),
-      note || null,
-      tags,
-    ]);
-  return text(a) === text(b);
 }

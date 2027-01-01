@@ -61,7 +61,7 @@ export function HabitsDayPage({
   readonly notice: ReactNode;
 }) {
   const m = getMessages(locale);
-  const { load, failure, habits, today, syncedAt, waiting, problem } =
+  const { load, failure, habits, today, syncedAt, waiting, undoing, problem } =
     useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const { entries, failed } = useSyncExternalStore(
     history.subscribe,
@@ -176,7 +176,7 @@ export function HabitsDayPage({
             state={{
               failure,
               syncedAt,
-              waiting: waiting.length,
+              waiting: waiting.length + undoing.length,
               daysMissing: failed,
             }}
             workspace={workspace}

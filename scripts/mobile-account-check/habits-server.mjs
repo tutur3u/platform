@@ -21,6 +21,10 @@ export const WORKSPACES = [
   // A server without habits answers as if the route did not exist.
   workspace('old', 'Zebra old'),
 ];
+/** What makes the run against a server that forgets its keys a proof. */
+export const secondDeviceNoticed = (problems) =>
+  problems.some((text) => /^The second device/u.test(text));
+
 const ME = 'person';
 const SECOND_DEVICE = 'x-second-device';
 const at = () => new Date().toISOString();
@@ -128,7 +132,8 @@ export function habitsServer({ forgetKeys = false, several = false } = {}) {
     const key = sent.idempotency_key;
     if (fromPhone) arrivals.set(key, (arrivals.get(key) ?? 0) + 1);
     const known = receipts.get(key);
-    if (known && !forgetKeys) return { entry: known, replayed: true };
+    if (known && !forgetKeys)
+      return entries.includes(known) ? { entry: known, replayed: true } : null;
     const entry = {
       id: randomUUID(),
       ws_id: tracker.ws_id,
@@ -189,8 +194,18 @@ export function habitsServer({ forgetKeys = false, several = false } = {}) {
       entries = entries.filter((entry) => entry.id !== entryId);
       return reply({ success: true });
     }
-    if (request.method === 'POST' && more)
-      return reply(add(tracker, sent, fromPhone), 201);
+    if (request.method === 'POST' && more) {
+      const added = add(tracker, sent, fromPhone);
+      return added
+        ? reply(added, 201)
+        : reply(
+            {
+              error:
+                'This operation was already applied and its entry has since been removed',
+            },
+            409
+          );
+    }
     if (request.method !== 'GET') return json({ error: 'Not found' }, 404);
     if (more) return json({ entries: mine, next: null });
     return json({

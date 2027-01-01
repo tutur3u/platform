@@ -1,5 +1,5 @@
 import { amountText, progressText } from '../src/connected/habits/day/amounts';
-import { KeptEntries, type WaitingEntry } from '../src/data/kept-entries';
+import { KeptEntries, type NewWaitingEntry } from '../src/data/kept-entries';
 import {
   canTimeHabit,
   dayTotals,
@@ -75,7 +75,7 @@ test('a habit by the week counts each reached week in the garden', () => {
 });
 
 describe('a timer that is kept on the phone', () => {
-  const entry: Omit<WaitingEntry, 'stopped'> = {
+  const entry: NewWaitingEntry = {
     key: 'k-1',
     habitId: 'guitar',
     content: {
@@ -111,6 +111,8 @@ describe('a timer that is kept on the phone', () => {
     expect(await own.read()).toEqual([]);
     await own.finishTimer([entry]);
     expect(await own.timer()).toBeNull();
-    expect(await own.read()).toEqual([{ ...entry, stopped: null }]);
+    expect(await own.read()).toEqual([
+      { ...entry, stopped: null, sent: [], undone: false },
+    ]);
   });
 });

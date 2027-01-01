@@ -60,6 +60,10 @@ export const viConnectedHabits = {
     'Điện thoại không lưu được. Hãy giải phóng dung lượng hoặc kết nối mạng rồi thử lại.',
   habitsWaitingCount:
     '{count, plural, other{{count} lượt nhập đã lưu trên điện thoại này, chưa gửi}}',
+  habitsUndoWaitingCount:
+    '{count, plural, other{{count} lượt nhập đã hoàn tác trên điện thoại này, máy chủ chưa cập nhật}}',
+  habitsUndoWaiting:
+    'Đã hoàn tác trên điện thoại này. Máy chủ có thể vẫn còn lượt nhập.',
   habitsWaitingUnknown: 'Thói quen',
   habitsWaitingChanged: 'Ngày này có thể đã có một lượt nhập khác.',
   habitsWaitingRefused: 'Máy chủ không chấp nhận lượt nhập này.',

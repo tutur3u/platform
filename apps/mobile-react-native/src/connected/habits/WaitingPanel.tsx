@@ -49,7 +49,12 @@ export function WaitingPanel({
   const [deleting, setDeleting] = useState<string | null>(null);
   const lock = useSubmitLock();
   const stopped = waiting.filter((entry) => entry.stopped !== null);
-  const count = waiting.length - stopped.length;
+  const unsent = waiting.filter(({ stopped: reason }) => reason === null);
+  const undone = unsent.filter((entry) => entry.undone).length;
+  const counts = [
+    [m.habitsWaitingCount, unsent.length - undone, 'habits-waiting'],
+    [m.habitsUndoWaitingCount, undone, 'habits-undo-waiting'],
+  ] as const;
   const shown = showing ? waiting : stopped;
 
   const textOf = ({ habitId, content }: WaitingEntry) => {
@@ -71,15 +76,18 @@ export function WaitingPanel({
   if (waiting.length === 0) return null;
   return (
     <View style={{ gap: theme.space['2'] }}>
-      {count > 0 ? (
-        <Banner
-          tone="offline"
-          title={formatMessage(m.habitsWaitingCount, { count }, locale)}
-          actionLabel={showing ? m.habitsWaitingHide : m.habitsWaitingShow}
-          onAction={() => setShowing(!showing)}
-          testID="habits-waiting"
-        />
-      ) : null}
+      {counts.map(([text, count, testID]) =>
+        count > 0 ? (
+          <Banner
+            key={testID}
+            tone="offline"
+            title={formatMessage(text, { count }, locale)}
+            actionLabel={showing ? m.habitsWaitingHide : m.habitsWaitingShow}
+            onAction={() => setShowing(!showing)}
+            testID={testID}
+          />
+        ) : null
+      )}
       {shown.map((entry) => {
         const { title, detail } = textOf(entry);
         return (
@@ -89,11 +97,14 @@ export function WaitingPanel({
               <Text variant="small" tone="muted">
                 {detail}
               </Text>
+              {entry.undone ? (
+                <Text variant="body-sm">{m.habitsUndoWaiting}</Text>
+              ) : null}
               {entry.stopped ? (
                 <Text variant="body-sm">{m[REASONS[entry.stopped]]}</Text>
               ) : null}
               <View style={[styles.actions, { gap: theme.space['2'] }]}>
-                {entry.stopped === 'changed' ? (
+                {entry.stopped === 'changed' && !entry.undone ? (
                   <Button
                     label={m.habitsWaitingReview}
                     size="sm"

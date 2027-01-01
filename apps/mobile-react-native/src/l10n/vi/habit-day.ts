@@ -57,7 +57,7 @@ export const viHabitDay = {
   habitDaySyncOffline: 'Ngoại tuyến',
   habitDaySyncFailed: 'Chưa cập nhật được',
   habitDaySyncDaysMissing: 'Chưa tải được các ngày trước',
-  habitDaySyncWaiting: '{count} lượt ghi chưa được gửi',
+  habitDaySyncWaiting: '{count} thay đổi chưa được gửi',
   habitDaySyncLast: 'cập nhật lần cuối {time}',
   habitDaySyncTitle: 'Đồng bộ',
   habitDaySyncWhere:

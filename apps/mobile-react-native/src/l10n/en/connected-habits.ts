@@ -59,6 +59,9 @@ export const enConnectedHabits = {
     'This phone could not save it. Free up some space or connect, then try again.',
   habitsWaitingCount:
     '{count, plural, =1{1 entry is saved on this phone, not sent yet} other{{count} entries are saved on this phone, not sent yet}}',
+  habitsUndoWaitingCount:
+    '{count, plural, =1{1 entry is taken back on this phone, not on the server yet} other{{count} entries are taken back on this phone, not on the server yet}}',
+  habitsUndoWaiting: 'Taken back on this phone. The server may still have it.',
   habitsWaitingUnknown: 'Habit',
   habitsWaitingChanged: 'This day may already have another entry.',
   habitsWaitingRefused: 'The server did not accept this entry.',

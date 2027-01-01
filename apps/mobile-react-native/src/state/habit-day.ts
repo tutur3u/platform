@@ -1,5 +1,9 @@
 import type { HabitsService } from '../data/habits-api';
-import type { KeptEntryList, KeptTimer } from '../data/kept-entries';
+import type {
+  KeptEntryList,
+  KeptTimer,
+  WaitingEntry,
+} from '../data/kept-entries';
 import { requestFailureOf } from '../data/workspace-requests';
 import {
   aggregateHabitPeriodEntries,
@@ -14,6 +18,7 @@ import {
 import type { HabitHistory } from './habit-history';
 import type { HabitsController } from './habits-controller';
 import { Store } from './store';
+import { isCopyOf } from './undone-entries';
 
 export interface HabitDayOptions {
   readonly workspaceId: string;
@@ -50,9 +55,13 @@ export class HabitDay extends Store<HabitDayState> {
   /** Takes back what was logged last on `day`. */
   readonly undo = (tracker: HabitTracker, day: string): Promise<void> =>
     this.alone(tracker.id, async () => {
-      const entry = await this.lastOn(tracker.id, day, true);
-      if (!entry) return;
       const { api, workspaceId, habits, history } = this.options;
+      const waiting = await this.waitingOn(tracker.id, day);
+      if (waiting && (await habits.takeBack(waiting.key))) {
+        return this.hideCopy(tracker, waiting);
+      }
+      const entry = lastEntryOn(history.of(tracker.id) ?? [], day);
+      if (!entry) return;
       try {
         await api.deleteEntry(workspaceId, entry, this.life.signal);
       } catch (error) {
@@ -81,9 +90,20 @@ export class HabitDay extends Store<HabitDayState> {
   ): Promise<void> =>
     this.alone(tracker.id, async () => {
       const { api, workspaceId, habits, history } = this.options;
-      const entry = await this.lastOn(tracker.id, day);
-      if (!entry) return habits.quickAdd(tracker.id, value, day);
       const { primaryMetricKey: key } = tracker;
+      const waiting = await this.waitingOn(tracker.id, day);
+      if (waiting) {
+        const { content } = waiting;
+        const values = { ...content.values, [key]: value };
+        // The first one stays until the phone has the other in its place.
+        if (await habits.changeWaiting(waiting.key, { ...content, values })) {
+          return;
+        }
+      }
+      const entry = lastEntryOn(history.of(tracker.id) ?? [], day);
+      if (!entry || habits.isUndoing(tracker.id, day)) {
+        return habits.quickAdd(tracker.id, value, day);
+      }
       const { entryDate, values, note, tags } = entry;
       if (values[key] === value) return;
       let saved: HabitEntry;
@@ -170,28 +190,34 @@ export class HabitDay extends Store<HabitDayState> {
     }
   }
 
-  /**
-   * The last entry of a day that the server has. One that is still waiting on
-   * the phone is taken away first, and with `onlyOne` that was the last one.
-   */
-  private async lastOn(
-    habitId: string,
-    day: string,
-    onlyOne = false
-  ): Promise<HabitEntry | undefined> {
+  /** The server may list an entry that the phone still waits to hear about. */
+  private hideCopy(tracker: HabitTracker, undone: WaitingEntry) {
     const { habits, history } = this.options;
+    const { waiting } = habits.getSnapshot();
+    const entries = history.of(tracker.id) ?? [];
+    const copy = entries.find((entry) => isCopyOf(entry, undone));
+    // Without the undo on the phone, the copy is still what the person has.
+    if (!copy || waiting.some((entry) => entry.key === undone.key)) {
+      return;
+    }
+    const left = entries.filter((entry) => entry !== copy);
+    habits.showRemoved(tracker.id, copy.id, this.totalOf(tracker, left));
+    void habits.refresh();
+  }
+
+  /** What was logged last on `day` and is still waiting on the phone. */
+  private async waitingOn(
+    habitId: string,
+    day: string
+  ): Promise<WaitingEntry | undefined> {
+    const { habits } = this.options;
     await habits.settled();
-    const waiting = habits
+    return habits
       .getSnapshot()
       .waiting.findLast(
         ({ habitId: id, content, stopped }) =>
           id === habitId && content.entryDate === day && !stopped
       );
-    if (waiting) {
-      await habits.dropWaiting(waiting.key);
-      if (onlyOne) return undefined;
-    }
-    return lastEntryOn(history.of(habitId) ?? [], day);
   }
 
   /** What counts in the current day or week. */

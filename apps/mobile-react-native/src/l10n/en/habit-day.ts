@@ -58,7 +58,7 @@ export const enHabitDay = {
   habitDaySyncFailed: 'Not up to date',
   habitDaySyncDaysMissing: 'Earlier days could not be loaded',
   habitDaySyncWaiting:
-    '{count, plural, =1{1 entry not sent yet} other{{count} entries not sent yet}}',
+    '{count, plural, =1{1 change not sent yet} other{{count} changes not sent yet}}',
   habitDaySyncLast: 'last updated {time}',
   habitDaySyncTitle: 'Sync',
   habitDaySyncWhere:

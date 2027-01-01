@@ -3,7 +3,11 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { afterEach, test } from 'node:test';
-import { habitsServer, WORKSPACES } from './habits-server.mjs';
+import {
+  habitsServer,
+  secondDeviceNoticed,
+  WORKSPACES,
+} from './habits-server.mjs';
 import { judge, judgeRecordings } from './judge.mjs';
 import { pointToStandIn, REPLACED } from './point-to-stand-in.mjs';
 import { LISTS, PEOPLE, startStandIn } from './stand-in.mjs';
@@ -304,7 +308,23 @@ test('the second device notices an entry that was added twice', async () => {
       await phone.report('second-sees', once),
       forgetKeys ? 500 : 204
     );
+    assert.equal(secondDeviceNoticed(phone.habits.problems), forgetKeys);
   }
+});
+
+test('the second device is asked before the total on the phone', () => {
+  const swift = read(`${HERE}/HabitsCheckTests.swift`);
+  const lossy = swift.slice(swift.indexOf('report("network", "lossy")'));
+  const asked = lossy.indexOf('secondSees("own", total: 7, count: 5)');
+  const repeated = lossy.indexOf('report("repeated")');
+  const shown = lossy.search(/sees\("\d+ \/ 20 glasses"\)/u);
+  assert(repeated > 0 && repeated < asked && asked < shown);
+  // A failure on the phone alone must not pass for the intended one.
+  assert.equal(secondDeviceNoticed([]), false);
+  assert.equal(
+    secondDeviceNoticed(['Proves nothing: the phone never repeated an entry']),
+    false
+  );
 });
 
 test('an entry can be taken back, and an own list of entries is read', async () => {
@@ -314,6 +334,10 @@ test('an entry can be taken back, and an own list of entries is read', async () 
   const read = async () => (await call(path)).json();
   assert.deepEqual(await read(), { entries: [entry], next: null });
   await call(`${path}/${entry.id}`, { method: 'DELETE' });
+  assert.deepEqual((await read()).entries, []);
+  const again = await log();
+  assert.equal(again.status, 409);
+  assert.match((await again.json()).error, /since been removed/);
   assert.deepEqual((await read()).entries, []);
 });
 

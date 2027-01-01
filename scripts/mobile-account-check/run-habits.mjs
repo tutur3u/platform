@@ -9,7 +9,7 @@
  */
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { habitsServer } from './habits-server.mjs';
+import { habitsServer, secondDeviceNoticed } from './habits-server.mjs';
 import { ios } from './ios.mjs';
 import { startStandIn } from './stand-in.mjs';
 
@@ -75,7 +75,7 @@ if (good.problem)
 let failed = good.problem !== null;
 if (!failed) {
   const bad = await scenario('forgets-keys', phone, { forgetKeys: true });
-  const noticed = bad.problems.some((text) => /^The second device/u.test(text));
+  const noticed = secondDeviceNoticed(bad.problems);
   lines.push(
     noticed
       ? '- With a server that adds a repeated entry again, the check fails as it must.'

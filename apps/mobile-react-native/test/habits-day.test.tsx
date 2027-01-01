@@ -127,6 +127,25 @@ test('an earlier day is filled in on its own date', async () => {
   expect(screen.getByText('1 of 1 done today')).toBeTruthy();
 });
 
+test('the form of an empty earlier day leaves today as it is', async () => {
+  const server = new HabitsServer();
+  server.habit('weight', { tracking_mode: 'daily_summary' });
+  server.entry('weight', TODAY, 70);
+  await show(server);
+  await press('habits-day-previous');
+  await press('habit-log-weight');
+  const input = await screen.findByTestId('habit-entry-sheet-primary-input');
+  expect(input.props.value).toBe('');
+  await fireEvent.changeText(input, '71');
+  await press('habit-entry-sheet-save');
+  await waitFor(() =>
+    expect(stored(server)).toEqual([
+      [TODAY, 70],
+      ['2026-06-09', 71],
+    ])
+  );
+});
+
 test('the week says what each day had, and opens it', async () => {
   const server = habits();
   server.entry('water', '2026-06-08', 2000);

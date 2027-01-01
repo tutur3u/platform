@@ -380,6 +380,23 @@ function changedKeys(from: HabitContent, to: HabitContent): string[] {
   );
 }
 
+/** Whether both log the same on the same day. */
+export function sameContent(
+  a: HabitEntryContent,
+  b: HabitEntryContent
+): boolean {
+  const text = ({ entryDate, values, note, tags }: HabitEntryContent) =>
+    JSON.stringify([
+      entryDate.slice(0, 10),
+      Object.entries(values)
+        .filter(([, value]) => value !== null)
+        .sort(([left], [right]) => (left < right ? -1 : 1)),
+      note || null,
+      tags,
+    ]);
+  return text(a) === text(b);
+}
+
 /** What tells the server which version of a habit the person saw. */
 export type HabitVersion = Pick<HabitTracker, 'id' | 'updatedAt'>;
 

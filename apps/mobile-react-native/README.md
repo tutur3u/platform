@@ -282,8 +282,15 @@ what is done. What a day, a week and the garden are worth comes from
   shows its level only when every habit is known.
 - A habit that is done moves to the completed ones a moment later, so that the
   button for undoing stays under the finger.
-- Undo takes back the last entry of the shown day. An entry that is still on the
-  phone only is taken away there.
+- Undo takes back the last entry of the shown day. An entry that never left the
+  phone is taken away there. One that the server may have, because its answer was
+  lost, stays on the phone as undone, also after a restart. With a connection the
+  phone asks the server about it and deletes it, unless another device changed it
+  since. What is logged on that day meanwhile is sent after that.
+- Another mood replaces one that is still waiting in a single step, so that the
+  phone always keeps one of them.
+- A form that is opened from an earlier day changes the entry of that day, or
+  logs a new one on it.
 - One timer runs in a workspace. It is kept with the unsent entries, also while
   the app is closed, and logs whole minutes on the day they were measured.
 - The line under the day names the workspace and says when it was last up to
@@ -292,8 +299,8 @@ what is done. What a day, a week and the garden are worth comes from
 - Another goal counts from the day it is set. The phone sends its day with the
   change and the server keeps the goals of earlier days.
 
-`test/habits-day.test.tsx`, `test/habit-history.test.ts` and
-`test/habit-timer.test.ts` cover this.
+`test/habits-day.test.tsx`, `test/habit-undo.test.ts`,
+`test/habit-history.test.ts` and `test/habit-timer.test.ts` cover this.
 
 ## Data of the Flutter app
 

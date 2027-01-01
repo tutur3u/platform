@@ -18,6 +18,8 @@ const STOPS: Partial<Record<HabitEntryOutcome, StoppedEntry>> = {
 const GOES_ON: ReadonlySet<HabitEntryOutcome> = new Set([
   'saved',
   'unconfirmed',
+  // It was deleted or taken back a moment ago.
+  'stopped',
 ]);
 
 /** One habit that cannot be read must not hold back the others. */
@@ -27,6 +29,21 @@ const HABIT_ONLY: ReadonlySet<HabitEntryOutcome> = new Set([
 ]);
 /** With this many of them it is the server, and the rest waits. */
 const MOST_FAILED = 3;
+
+/** One that is taken back while it is sent gets another turn for that. */
+const turnOf = ({ key, undone }: WaitingEntry) => `${undone} ${key}`;
+
+/**
+ * What the person logged after undoing something must not be taken for what they
+ * undid, in a habit with one entry a day.
+ */
+const isUndoneBefore = (
+  { undone, habitId, content }: WaitingEntry,
+  later: WaitingEntry
+) =>
+  undone &&
+  habitId === later.habitId &&
+  content.entryDate === later.content.entryDate;
 
 /** Sends the kept entries one after the other, oldest first. */
 export class WaitingEntries {
@@ -77,12 +94,17 @@ export class WaitingEntries {
     const failed = new Set<string>();
     // Read anew every time, because entries can be added meanwhile.
     for (;;) {
-      const next = (await this.show()).find(
-        ({ key, habitId, stopped }) =>
-          !stopped && !tried.has(key) && !failed.has(habitId) && !skip(habitId)
+      const entries = await this.show();
+      const next = entries.find(
+        (entry, index) =>
+          !entry.stopped &&
+          !tried.has(turnOf(entry)) &&
+          !failed.has(entry.habitId) &&
+          !skip(entry.habitId) &&
+          !entries.slice(0, index).some((other) => isUndoneBefore(other, entry))
       );
       if (!next) return null;
-      tried.add(next.key);
+      tried.add(turnOf(next));
       let outcome = await this.send(next);
       // Asking again tells whether the server has it, so that no total counts
       // it twice meanwhile.

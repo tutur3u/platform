@@ -34,12 +34,32 @@ final class HabitsCheckTests: AccountCheckTests {
     report("network", "online")
     app.launch()
     openHabits()
-    sees("7 / 20 glasses")
+    // The list comes after what was waiting. The second device is asked before
+    // the phone's total, so that it is the one that notices a wrong server.
+    sees("/ 20 glasses")
     isGone("not sent yet")
     report("repeated")
     secondSees("own", total: 7, count: 5)
+    sees("7 / 20 glasses")
     press("habit-undo-water-own")
     sees("6 / 20 glasses")
+    secondSees("own", total: 6, count: 4)
+
+    // Undone offline while nobody knew that the server already had it.
+    report("network", "lossy")
+    press("habit-add-water-own")
+    sees("not sent yet")
+    wait(3)
+    secondSees("own", total: 7, count: 5)
+    report("network", "offline")
+    press("habit-undo-water-own")
+    sees("1 entry is taken back on this phone")
+    app.terminate()
+    report("network", "online")
+    app.launch()
+    openHabits()
+    sees("6 / 20 glasses")
+    isGone("taken back on this phone")
     secondSees("own", total: 6, count: 4)
 
     choose("team")

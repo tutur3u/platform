@@ -96,6 +96,7 @@ export function HabitsFeature({
     habitForm,
     archived,
     waiting,
+    undoing,
   } = state;
 
   useEffect(() => {
@@ -229,7 +230,7 @@ export function HabitsFeature({
           {/* One tap logs from here, without another page that says so. */}
           {workspace.personal ? null : <Banner title={m.habitsSharedList} />}
           <WaitingPanel
-            waiting={waiting}
+            waiting={[...waiting, ...undoing]}
             habits={habits}
             locale={locale}
             onReview={controller.reviewWaiting}
