@@ -92,4 +92,24 @@ describe('external project delivery route with the edge cache fenced', () => {
       { kind: 'admin-db' }
     );
   });
+
+  it('asks to try again when the binding cannot be read', async () => {
+    using logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.resolveWorkspaceExternalProjectBinding.mockRejectedValue(
+      new Error('timeout')
+    );
+    const { GET } = await import('./route');
+    const workspaceId = '123e4567-e89b-12d3-a456-426614174000';
+    const response = await GET(
+      new Request(
+        `https://tuturuuu.com/api/v1/workspaces/${workspaceId}/external-projects/delivery`
+      ),
+      { params: Promise.resolve({ wsId: workspaceId }) }
+    );
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('retry-after')).toBe('30');
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(logged).toHaveBeenCalledOnce();
+  });
 });

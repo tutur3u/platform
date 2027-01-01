@@ -156,20 +156,19 @@ function createAdminFixture(canonicalProject: CanonicalProjectFixture) {
           eq: vi.fn(() => ({
             in: vi.fn(async () => ({
               data: [
-                {
-                  name: 'EXTERNAL_PROJECT_ENABLED',
-                  value: 'true',
-                },
-                {
-                  name: 'EXTERNAL_PROJECT_CANONICAL_ID',
-                  value: project.id,
-                },
+                { name: 'EXTERNAL_PROJECT_ENABLED', value: 'true' },
+                { name: 'EXTERNAL_PROJECT_CANONICAL_ID', value: project.id },
               ],
               error: null,
             })),
           })),
         })),
       };
+    }
+
+    if (table === 'workspace_external_project_bindings') {
+      const maybeSingle = async () => ({ data: null, error: null });
+      return { select: () => ({ eq: () => ({ maybeSingle }) }) };
     }
 
     if (table === 'canonical_external_projects') {

@@ -136,6 +136,7 @@ vi.mock('next-intl/middleware', () => ({
 }));
 
 vi.mock('./lib/external-projects/access', () => ({
+  hasCmsEditPermission: () => true,
   hasRootExternalProjectsAdminPermission: (
     ...args: Parameters<typeof mocks.hasRootExternalProjectsAdminPermission>
   ) => mocks.hasRootExternalProjectsAdminPermission(...args),
@@ -521,6 +522,41 @@ describe('CMS proxy auth mode', () => {
       { headers: authRequestHeaders },
       { targetApp: 'cms' }
     );
+  });
+
+  it('opens a readable workspace when another binding cannot be read', async () => {
+    const readable = '44444444-4444-4444-8444-444444444444';
+    using logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.getRequestHeadersWithResponseCookies.mockReturnValue(
+      new Headers({ authorization: 'Bearer cms-app-session' })
+    );
+    mocks.getAppSessionClaimsFromRequest.mockReturnValue({
+      email: 'user@example.com',
+      sub: 'user-1',
+    });
+    mocks.hasWebAppSessionTokenFromRequest.mockReturnValue(true);
+    mocks.getCurrentUserDefaultWorkspace.mockResolvedValue(null);
+    mocks.getWorkspaces.mockResolvedValue([
+      { id: '33333333-3333-4333-8333-333333333333', personal: false },
+      { id: readable, personal: false },
+    ]);
+    mocks.getPermissions.mockResolvedValue({
+      containsPermission: vi.fn().mockReturnValue(true),
+    });
+    mocks.hasRootExternalProjectsAdminPermission.mockReturnValue(true);
+    mocks.resolveWorkspaceExternalProjectBinding.mockImplementation(
+      async (wsId: string) => {
+        if (wsId !== readable) throw new Error('timeout');
+        return { canonical_project: { id: 'project-1' }, enabled: true };
+      }
+    );
+
+    const response = await proxy(new NextRequest('https://cms.tuturuuu.com/'));
+
+    expect(response.headers.get('location')).toBe(
+      `https://cms.tuturuuu.com/${readable}`
+    );
+    expect(logged).toHaveBeenCalledOnce();
   });
 
   it('redirects Supabase-authenticated root requests before locale fallback', async () => {

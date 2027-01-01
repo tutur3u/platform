@@ -50,11 +50,17 @@ export const GET = withSessionAuth(
             }
 
             const [binding, permissions] = await Promise.all([
-              resolveWorkspaceExternalProjectBinding(workspace.id),
+              // One workspace that cannot be read must not hide the others.
+              resolveWorkspaceExternalProjectBinding(workspace.id).catch(
+                (error: unknown) => {
+                  console.error('Could not read a CMS binding', error);
+                  return null;
+                }
+              ),
               getPermissions({ user: actor, wsId: workspace.id }),
             ]);
 
-            if (!binding.enabled || !binding.canonical_project) {
+            if (!binding?.enabled || !binding.canonical_project) {
               return null;
             }
 

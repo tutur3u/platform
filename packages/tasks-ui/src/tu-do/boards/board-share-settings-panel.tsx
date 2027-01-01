@@ -40,13 +40,12 @@ interface BoardShareSettingsPanelProps {
   wsId: string;
 }
 
-function shareDisplayName(share: WorkspaceTaskBoardShare) {
+function shareDisplayName(share: WorkspaceTaskBoardShare, guestName: string) {
   return (
     share.user?.display_name ||
     (share.user?.handle ? `@${share.user.handle}` : null) ||
     share.email ||
-    share.user_id ||
-    'Guest'
+    guestName
   );
 }
 
@@ -65,6 +64,7 @@ export function BoardShareSettingsPanel({
   wsId,
 }: BoardShareSettingsPanelProps) {
   const t = useTranslations();
+  const guestName = t('ws-task-boards.share.guest_name');
   const queryClient = useQueryClient();
   const [email, setEmail] = useState('');
   const [permission, setPermission] =
@@ -344,16 +344,18 @@ export function BoardShareSettingsPanel({
                   <Avatar className="h-8 w-8 shrink-0">
                     <AvatarImage src={share.user?.avatar_url ?? undefined} />
                     <AvatarFallback>
-                      {getInitials(shareDisplayName(share))}
+                      {getInitials(shareDisplayName(share, guestName))}
                     </AvatarFallback>
                   </Avatar>
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium text-sm">
-                      {shareDisplayName(share)}
+                      {shareDisplayName(share, guestName)}
                     </div>
-                    <div className="truncate text-muted-foreground text-xs">
-                      {share.email || share.user_id}
-                    </div>
+                    {share.email && (
+                      <div className="truncate text-muted-foreground text-xs">
+                        {share.email}
+                      </div>
+                    )}
                   </div>
 
                   {/* The section is titled "Direct board guests"; repeating

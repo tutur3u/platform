@@ -85,6 +85,21 @@ ${avatar}
 </html>`;
 }
 
+/** Shown while the resolver or the site endpoint asks to try again. */
+export function unavailableHtml(): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Temporarily unavailable</title>
+<style>${BASE_STYLES}</style>
+</head>
+<body><main class="landing"><h1>Temporarily unavailable</h1><p>Please try again in a moment.</p><p lang="vi">Trang tạm thời chưa mở được. Vui lòng thử lại sau giây lát.</p></main></body>
+</html>`;
+}
+
 export function notFoundHtml(title = 'Not found'): string {
   const safe = escapeHtml(title);
   return `<!DOCTYPE html>

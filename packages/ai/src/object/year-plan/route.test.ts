@@ -1,6 +1,14 @@
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ streamText: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  authorize: vi.fn(),
+  memory: vi.fn(),
+  streamText: vi.fn(),
+}));
+
+vi.mock('../../chat/google/route-auth', () => ({
+  authorizeAiWorkspace: mocks.authorize,
+}));
 
 vi.mock('@ai-sdk/google-vertex/edge', () => ({ vertex: vi.fn() }));
 vi.mock('ai', () => ({
@@ -20,7 +28,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
     },
   }),
 }));
-vi.mock('../../memory', () => ({ withAiMemory: vi.fn() }));
+vi.mock('../../memory', () => ({ withAiMemory: mocks.memory }));
 vi.mock('../../routing/legacy-provider', () => ({
   legacyGoogleApiKey: () => 'configured',
 }));
@@ -30,12 +38,53 @@ vi.mock('../../routing/legacy-provider-policy', () => ({
 
 import { POST } from './route';
 
-function request() {
+function request(
+  body = JSON.stringify({ goals: ['Learn'], planDuration: 3, wsId: 'ws-1' })
+) {
   return new Request('http://localhost/api/ai/objects/year-plan', {
     method: 'POST',
-    body: JSON.stringify({ goals: ['Learn'], planDuration: 3, wsId: 'ws-1' }),
+    body,
   });
 }
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.authorize.mockResolvedValue({ ok: true, wsId: 'resolved-ws' });
+});
+
+it('plans only for members of the workspace', async () => {
+  mocks.authorize.mockResolvedValue({
+    ok: false,
+    response: new Response(null, { status: 403 }),
+  });
+
+  expect((await POST(request())).status).toBe(403);
+  expect(mocks.authorize).toHaveBeenCalledWith(
+    expect.objectContaining({ userId: 'user-1', wsId: 'ws-1' })
+  );
+  expect(mocks.streamText).not.toHaveBeenCalled();
+});
+
+it('uses the resolved workspace', async () => {
+  mocks.streamText.mockReturnValueOnce({
+    toTextStreamResponse: () => new Response('plan'),
+  });
+
+  expect((await POST(request())).status).toBe(200);
+  expect(mocks.memory).toHaveBeenCalledWith(
+    expect.objectContaining({ wsId: 'resolved-ws' })
+  );
+});
+
+it.each([
+  ['{', 400],
+  ['{"wsId":"ws-1"}', 400],
+  ['{"goals":["Learn"]}', 400],
+  [JSON.stringify({ goals: ['x'.repeat(50_000)], wsId: 'ws-1' }), 413],
+])('refuses an unusable request (%#)', async (body, status) => {
+  expect((await POST(request(body))).status).toBe(status);
+  expect(mocks.streamText).not.toHaveBeenCalled();
+});
 
 it('logs only safe fields when the plan fails before or during the stream', async () => {
   const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);

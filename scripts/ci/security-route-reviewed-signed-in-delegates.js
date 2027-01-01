@@ -196,12 +196,13 @@ module.exports = {
     ...review,
     digest: '866ab4e2011fcf5fb7bfe7051faa6e15b18f2629b199d4eaa402562e389dfabc',
     scope:
-      'POST requires an authenticated email and enabled AI access for the forwarded session before generation. Provider policy applies. Optional memory settings are scoped to this user and checked for workspace membership. The model is returned unchanged.',
+      'POST requires an authenticated email and enabled AI access for the forwarded session and full membership in the requested workspace before generation. Provider policy applies. Optional memory settings are scoped to this user and checked for workspace membership. The model is returned unchanged.',
     imports: [
       ...supabaseCookieImports,
       'packages/supabase/src/next/server.ts',
       'apps/web/src/lib/web-identity-abuse-guard.ts',
       'apps/database/supabase/migrations/20260531190000_ai_memory_supermemory_settings.sql',
+      'packages/ai/src/chat/google/route-auth.ts',
       'packages/ai/src/memory/scope.ts',
       'packages/ai/src/memory/middleware.ts',
       'packages/ai/src/memory/settings.ts',

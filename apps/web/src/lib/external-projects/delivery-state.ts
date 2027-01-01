@@ -5,6 +5,7 @@ import type {
   Json,
   WorkspaceExternalProjectBinding,
 } from '@tuturuuu/types';
+import { readWithRetry } from '@tuturuuu/utils/read-with-retry';
 
 /**
  * What the published delivery route needs to decide between serving the edge
@@ -95,9 +96,11 @@ export async function readDeliveryState(
   admin: TypedSupabaseClient,
   workspaceId: string
 ): Promise<DeliveryState> {
-  const { data, error } = await (admin as unknown as PrivateRpcClient)
-    .schema('private')
-    .rpc('get_external_project_delivery_state', { p_ws_id: workspaceId });
+  const { data, error } = await readWithRetry(() =>
+    (admin as unknown as PrivateRpcClient)
+      .schema('private')
+      .rpc('get_external_project_delivery_state', { p_ws_id: workspaceId })
+  );
   if (error) throw new DeliveryStateUnavailableError(error.message, error.code);
   const row = data?.[0];
   if (!row)

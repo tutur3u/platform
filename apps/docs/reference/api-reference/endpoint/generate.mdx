@@ -42,6 +42,13 @@ Send a JSON object with the following fields:
 | `thinkingBudget`  | number  | No       | 0                  | (Optional) Budget for model "thinking" (advanced).                     |
 | `includeThoughts` | boolean | No       | false              | (Optional) Include model "thoughts" in the response (advanced).        |
 
+### Limits
+
+- Whole request, with `prompt` and all settings: 512 KiB
+- `systemPrompt`: 100,000 characters
+
+Longer requests are refused, never shortened.
+
 ## Supported Models
 
 Model names stay valid when Google retires the model behind them. A newer model
@@ -114,6 +121,8 @@ that. `0` uses the least thinking the model accepts.
 - `400 Invalid model` — The model is not allowed for your key.
 - `400 Invalid accessKey` — The credentials are invalid.
 - `400 Missing prompt` — The prompt field is required.
+- `400 Invalid JSON body` or `Invalid request body` — The body is not JSON, or a field has the wrong type.
+- `413 Payload Too Large` or `REQUEST_TOO_LARGE` — The request is above a limit. Shorten the text or split it into several requests.
 - `503 MODEL_UNAVAILABLE` — No model is available for the workspace at the moment.
 - `400 Missing API key` — Internal error, contact support.
 

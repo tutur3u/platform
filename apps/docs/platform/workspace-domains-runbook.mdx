@@ -42,7 +42,7 @@ Worker (`apps/workspace-domains`):
 | --- | --- | --- |
 | `RESOLVE_URL` | var | apps/web origin, default `https://tuturuuu.com`. |
 | `WORKSPACE_DOMAINS_EDGE_SECRET` | secret | Same value as apps/web. |
-| `STATIC_HOST_MAP` | secret | Optional bootstrap JSON `{"host": {"wsId": "<uuid>", "name": "<name>"}}`. Used while `WORKSPACE_DOMAINS_EDGE_SECRET` is unset, and as a logged fallback when the resolver fails (network error or 5xx). With the secret set, a resolver 404 is final and the host is not served. Bootstrap hosts get the landing page only. |
+| `STATIC_HOST_MAP` | secret | Optional bootstrap JSON `{"host": {"wsId": "<uuid>", "name": "<name>"}}`. Used while `WORKSPACE_DOMAINS_EDGE_SECRET` is unset, and as a logged fallback when the resolver fails (network error or 5xx, but not a 503, which says that apps/web cannot read whether the domain may be served). With the secret set, a resolver 404 is final and the host is not served. Bootstrap hosts get the landing page only. Any other host answers 503 with `Retry-After` while the resolver fails, and so does a site whose content apps/web cannot read (503). Neither answer is cached. |
 
 ## Cloudflare setup
 
@@ -104,6 +104,24 @@ Worker behavior: GET and HEAD only (405 otherwise), `/__health` returns `ok`,
 `nosniff`, HSTS, no cookies. Resolve and site answers are cached for 60 seconds
 with the Cache API. Origin requests send `User-Agent: tuturuuu-workspace-domains/1`
 because apps/web rejects anonymous API calls without one.
+
+When apps/web cannot answer, it writes one line,
+`workspace-domains: site unavailable`, with `reason` and, once known, `wsId`:
+
+| `reason` | Meaning |
+| --- | --- |
+| `read_failed` | The domain, its permission, the workspace or its binding could not be read, or the database client could not be created. |
+| `content_failed` | The published content could not be built. Repair the content or the read behind it. |
+| `secret_missing` | `WORKSPACE_DOMAINS_EDGE_SECRET` is not set in apps/web. |
+| `secret_differs` | The Worker sent another secret than apps/web expects, or the secret in apps/web is shorter than 32 characters. |
+
+A domain that does not exist, is not active or is not allowed answers 404 and
+writes no line.
+
+Before a release, choose two customer domains that have a published site and note
+what they show. After releasing the Worker, and again after apps/web, open both
+and check that they still show the same. A workspace without a published site
+shows the landing page.
 
 ## Polar add-on (billing launch)
 
