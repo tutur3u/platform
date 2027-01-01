@@ -58,6 +58,12 @@ export type NewWaitingEntry = Pick<
 export type DroppedEntry = 'deleted' | 'sent' | 'missing';
 
 /**
+ * Whether an entry may leave the phone: it was noted, the person changed it
+ * after it was read, or it was deleted or taken back.
+ */
+export type NotedEntry = 'noted' | 'changed' | 'missing';
+
+/**
  * What is kept for one person in one workspace, oldest first. What the person
  * does names an entry by its `id`, and what is sent by its `key`.
  */
@@ -69,10 +75,10 @@ export interface KeptEntryList {
   /** Notes `checking`. False as for `change`. */
   check(key: string, checking: boolean): Promise<boolean>;
   /**
-   * Notes that its content is about to leave the phone. False when it must not,
-   * because the entry was deleted or taken back.
+   * Notes that `content` is about to leave the phone, which it must not unless
+   * the answer is `noted`.
    */
-  sending(key: string): Promise<boolean>;
+  sending(key: string, content: HabitEntryContent): Promise<NotedEntry>;
   /** Removes it, unless it was changed or taken back after `content` was sent. */
   confirmed(key: string, content: HabitEntryContent): Promise<void>;
   /** Replaces the content in one step. False when it is not kept any more. */
@@ -87,9 +93,15 @@ export interface KeptEntryList {
   ): Promise<void>;
   /**
    * Puts `entry` in the place of `key` in one step. What waits for a decision
-   * goes on waiting for it, and `checking` and `id` stay. False as for `change`.
+   * goes on waiting for it, and `checking` and `id` stay. What the person changed
+   * after `known` was read stays as well. The answer is the content that is kept
+   * now, or null when the entry was deleted or taken back.
    */
-  renew(key: string, entry: NewWaitingEntry): Promise<boolean>;
+  renew(
+    key: string,
+    entry: NewWaitingEntry,
+    known: HabitEntryContent
+  ): Promise<HabitEntryContent | null>;
   /**
    * Removes what never left the phone. Anything else stays as `undone` until
    * the server no longer has it. False when it is not kept any more.
@@ -238,12 +250,17 @@ export class KeptEntries {
             };
           });
         }),
-      sending: (key) =>
-        changeOne(key, ({ content, sent }) => ({
-          sent: sent.some((known) => sameContent(known, content))
-            ? sent
-            : [...sent, plain(content)],
-        })),
+      sending: async (key, content) => {
+        let result: NotedEntry = 'missing';
+        await changeOne(key, (entry) => {
+          result = sameContent(entry.content, content) ? 'noted' : 'changed';
+          const isNew =
+            result === 'noted' &&
+            !entry.sent.some((known) => sameContent(known, content));
+          return isNew ? { sent: [...entry.sent, plain(content)] } : {};
+        });
+        return result;
+      },
       confirmed: async (key, content) => {
         await changeOne(key, (entry) =>
           sameContent(entry.content, content) ? null : {}
@@ -251,16 +268,19 @@ export class KeptEntries {
       },
       change: (id, content) =>
         changeOne(id, () => ({ content: plain(content), stopped: null }), 'id'),
-      renew: async (key, entry) => {
-        let found = false;
+      renew: async (key, entry, known) => {
+        let now: HabitEntryContent | null = null;
         await changeRows((rows) => {
           const old = rows.find((row) => row.key === key);
           const before = old && entryOf(old);
-          found = before?.undone === false;
-          if (!before || !found) return [...rows];
+          if (!before || before.undone) return [...rows];
+          const content = sameContent(before.content, known)
+            ? entry.content
+            : before.content;
+          now = content;
           return added(
             rows.filter((row) => row !== old),
-            entry
+            { ...entry, content }
           ).map((row) =>
             row.key === entry.key
               ? {
@@ -272,7 +292,7 @@ export class KeptEntries {
               : row
           );
         });
-        return found;
+        return now;
       },
       takeBack: (id) =>
         changeOne(

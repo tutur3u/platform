@@ -35,7 +35,7 @@ async function edited() {
     content: content(300),
     loggedAt: '2026-06-10T05:00:00.000Z',
   });
-  await entries.sending('kept-1');
+  await entries.sending('kept-1', content(300));
   await entries.change('kept-1', content(500));
   return { server, entries };
 }

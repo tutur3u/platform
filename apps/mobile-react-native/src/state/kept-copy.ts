@@ -94,14 +94,18 @@ export class KeptCopy {
 
   /**
    * Before a kept entry leaves the phone. Without the note, undoing it later
-   * would take it for one that the server never got, so it is not sent.
+   * would take it for one that the server never got, so it is not sent. Neither
+   * is what the person changed meanwhile.
    */
   async leaves(): Promise<void> {
     if (!this.kept || !this.entry) return;
-    const may = await this.kept.sending(this.entry.key).catch(() => null);
-    if (may === null) throw new RequestError('unavailable');
+    const { key, content } = this.entry;
+    const result = await this.kept.sending(key, content).catch(() => null);
+    if (result === null) throw new RequestError('unavailable');
     // A form may say again what a round has sent meanwhile, under the same key.
-    if (!may && this.resume) throw new RequestError('stopped');
+    if (result === 'changed' || (result === 'missing' && this.resume)) {
+      throw new RequestError('stopped');
+    }
   }
 
   /**
@@ -120,7 +124,8 @@ export class KeptCopy {
 
   /**
    * Keeps the entry under a new key in the place of `old`, in one step, and
-   * with everything that is noted about it.
+   * with everything that is noted about it. What the person changed meanwhile is
+   * kept instead, and waits for another attempt.
    */
   async renew(
     old: string,
@@ -129,12 +134,16 @@ export class KeptCopy {
     const { kept, habitId } = this;
     // What the phone does not keep yet is kept before it is sent.
     if (!kept || !this.entry) return;
-    const done = await kept
-      .renew(old, { key, habitId, content, loggedAt })
-      .catch(() => null);
-    if (done === null) throw new RequestError('unavailable');
-    if (!done) throw new RequestError('stopped');
-    this.entry = { key, content };
+    const known = this.entry.content;
+    let now: HabitEntryContent | null;
+    try {
+      now = await kept.renew(old, { key, habitId, content, loggedAt }, known);
+    } catch {
+      throw new RequestError('unavailable');
+    }
+    if (!now) throw new RequestError('stopped');
+    this.entry = { key, content: now };
+    if (!sameContent(now, content)) throw new RequestError('stopped');
   }
 
   /** After an attempt that met no other entry. It is sent by itself again. */

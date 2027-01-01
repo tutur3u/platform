@@ -4,6 +4,7 @@ import type {
   StoppedEntry,
   WaitingEntry,
 } from '../data/kept-entries';
+import { sameContent } from '../data/habits-api';
 import type { HabitEntryOutcome } from './habit-entry-controller';
 
 /** An answer that sending again by itself would not change. */
@@ -19,7 +20,7 @@ const STOPS: Partial<Record<HabitEntryOutcome, StoppedEntry>> = {
 const GOES_ON: ReadonlySet<HabitEntryOutcome> = new Set([
   'saved',
   'unconfirmed',
-  // It was deleted or taken back a moment ago.
+  // It was deleted, taken back or changed a moment ago.
   'stopped',
 ]);
 
@@ -160,6 +161,13 @@ export class WaitingEntries {
       }
       // Undoing or trying again needs the key that the phone has now.
       if (key && key !== next.key) await this.show();
+      // What the person changed while it was sent gets a turn of its own.
+      if (outcome === 'saved' || outcome === 'stopped') {
+        const now = (await this.show()).find(({ id }) => id === next.id);
+        if (now && !sameContent(now.content, next.content)) {
+          tried.delete(turnOf(now));
+        }
+      }
       const reason = STOPS[outcome];
       if (reason) await this.stop({ ...next, key: key ?? next.key }, reason);
       else if (HABIT_ONLY.has(outcome)) {
