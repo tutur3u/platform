@@ -12,7 +12,11 @@ import {
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { deleteQuestion } from '../src/main/app-records/delete-text.ts';
-import type { RecordReader } from '../src/main/app-records/part.ts';
+import {
+  type RecordPart,
+  type RecordReader,
+  SHARED_COLUMNS,
+} from '../src/main/app-records/part.ts';
 import type { Fields } from '../src/shared/app-records/changes.ts';
 import {
   add,
@@ -145,6 +149,62 @@ test('the key of one app opens no other one', async (t) => {
   assert.notDeepEqual(await next.records.state('finance'), { is: 'ready' });
   await assert.rejects(next.records.read('finance', 'things', {}));
   assert.deepEqual(await next.things(), ['Rice']);
+});
+
+test('after an update with another table, all of it can be counted and deleted', async (t) => {
+  const mac = start(t);
+  await mac.save(thing('Rice'));
+  const newer: RecordPart = {
+    ...THINGS,
+    steps: [
+      THINGS.steps[0],
+      `CREATE TABLE inventory_notes (${SHARED_COLUMNS},
+         text TEXT NOT NULL) STRICT;`,
+    ],
+    kinds: [
+      ...THINGS.kinds,
+      {
+        kind: 'note',
+        table: 'inventory_notes',
+        may: 'all',
+        columns: ['text'],
+        check: (fields) => fields,
+        shown: () => null,
+      },
+    ],
+  };
+  // Nobody has read or saved anything since the update.
+  const parts = { parts: [newer, FILES] };
+  const count = { is: 'known', entries: 1, trash: 0 };
+  const counted = mac.again(parts);
+  assert.deepEqual(await counted.records.count('inventory'), count);
+  const older = counted.again({ parts: [THINGS, FILES] });
+  assert.deepEqual(await older.records.state('inventory'), { is: 'too-new' });
+  const next = older.again(parts);
+  assert.deepEqual(await next.records.everything('inventory', 'note'), {
+    ...{ rows: [], gone: [] },
+  });
+  await next.records.deleteAll('inventory');
+  assert.deepEqual(await next.records.count('inventory'), { is: 'nothing' });
+});
+
+test('the list of all entries comes first after an update as well', async (t) => {
+  const mac = start(t);
+  await mac.save(thing('Rice'));
+  const step = 'ALTER TABLE inventory_things ADD COLUMN colour TEXT;';
+  const [things, ...others] = THINGS.kinds;
+  assert.ok(things);
+  const newer: RecordPart = {
+    ...THINGS,
+    steps: [THINGS.steps[0], step],
+    kinds: [{ ...things, columns: [...things.columns, 'colour'] }, ...others],
+  };
+  const { records } = mac.again({ parts: [newer, FILES] });
+  const found = await records.everything('inventory', 'thing');
+  assert.deepEqual(
+    found?.rows.map(({ name, colour }) => [name, colour]),
+    [['Rice', null]]
+  );
 });
 
 test('the count is of all entries, and says so when it is not known', async (t) => {
