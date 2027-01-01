@@ -45,12 +45,13 @@ export function editLayout(
   rows: HomeLayout,
   id: CardId,
   action: 'toggle' | 'resize' | 'up' | 'down',
-  available: readonly CardId[] = cardIds
+  available: readonly CardId[] = cardIds,
+  initial: HomeLayout = defaultLayout()
 ): HomeLayout {
   const index = rows.findIndex((row) => row.id === id);
   if (action === 'toggle')
     return index < 0
-      ? [...rows, { id, wide: false }]
+      ? [...rows, initial.find((row) => row.id === id) ?? { id, wide: false }]
       : rows.filter((row) => row.id !== id);
   const row = rows[index];
   if (!row) return rows;

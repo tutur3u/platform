@@ -163,6 +163,7 @@ export function DashboardScreen({
   const compactHeader = home && status === 'ready';
   return (
     <Screen
+      wrapHeader={compactHeader}
       title={compactHeader ? welcome : m.navHome}
       subtitle={compactHeader ? dateLabel : undefined}
       onBack={onBack}

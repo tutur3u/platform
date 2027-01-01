@@ -41,6 +41,7 @@ export function HomeCards({
   const twoColumns = width >= 640;
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<'load' | 'save' | null>(null);
+  const [reading, setReading] = useState(false);
   const [retry, setRetry] = useState(0);
   const save = useSubmitLock({ onError: () => setError('save') });
   const [preferences] = useState(home.preferences);
@@ -49,10 +50,17 @@ export function HomeCards({
     let active = true;
     preferences.load().then(
       (layout) => {
-        if (active) setRows(layout);
+        if (active) {
+          setReading(false);
+          setRows(layout);
+        }
       },
       () => {
-        if (active) setError('load');
+        if (active) {
+          setReading(false);
+          setRows(preferences.initial ?? defaultLayout());
+          setError('load');
+        }
       }
     );
     return () => {
@@ -60,17 +68,7 @@ export function HomeCards({
     };
   }, [preferences, retry]);
 
-  if (!rows)
-    return error === 'load' ? (
-      <Button
-        label={m.commonRetry}
-        accessibilityHint={m.homeCardsLoadError}
-        onPress={() => {
-          setError(null);
-          setRetry(retry + 1);
-        }}
-      />
-    ) : null;
+  if (!rows) return null;
 
   const labels = {
     habits: m.homeCardsHabits,
@@ -92,6 +90,24 @@ export function HomeCards({
 
   return (
     <View style={{ gap: theme.space['2'] }}>
+      {error === 'load' ? (
+        <View>
+          <Text accessibilityRole="alert" tone="muted">
+            {m.homeCardsLoadError}
+          </Text>
+          {!editing ? (
+            <Button
+              label={m.commonRetry}
+              variant="ghost"
+              onPress={() => {
+                setReading(true);
+                setError(null);
+                setRetry(retry + 1);
+              }}
+            />
+          ) : null}
+        </View>
+      ) : null}
       {preferences.save ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
           <Button
@@ -99,6 +115,7 @@ export function HomeCards({
             size="sm"
             icon={editing ? 'checkmark-outline' : 'options-outline'}
             label={editing ? m.homeCardsDone : m.homeCardsEdit}
+            disabled={reading}
             loading={save.isLocked}
             onPress={() => {
               if (!editing) return setEditing(true);
@@ -126,18 +143,22 @@ export function HomeCards({
         </Text>
       ) : null}
       <View
+        testID="home-card-grid"
         onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
         style={{
           flexDirection: 'row',
           flexWrap: 'wrap',
-          justifyContent: 'space-between',
+          columnGap: '2%',
           rowGap: theme.space['2'],
         }}
       >
         {visible.map(({ id, wide }, index) => (
           <Card
             key={id}
-            style={{ width: !twoColumns || editing || wide ? '100%' : '49%' }}
+            style={{
+              flexGrow: 1,
+              width: !twoColumns || editing || wide ? '100%' : '49%',
+            }}
           >
             <Text variant="body-sm" tone="muted">
               {labels[id]}
@@ -174,7 +195,17 @@ export function HomeCards({
                   icon="remove-circle-outline"
                   accessibilityLabel={m.homeCardsRemove + ' ' + labels[id]}
                   disabled={save.isLocked}
-                  onPress={() => setRows(editLayout(rows, id, 'toggle'))}
+                  onPress={() =>
+                    setRows(
+                      editLayout(
+                        rows,
+                        id,
+                        'toggle',
+                        available,
+                        preferences.initial
+                      )
+                    )
+                  }
                 />
               </View>
             ) : (
@@ -193,7 +224,17 @@ export function HomeCards({
                 variant="outline"
                 label={m.homeCardsAdd + ' ' + labels[id]}
                 disabled={save.isLocked}
-                onPress={() => setRows(editLayout(rows, id, 'toggle'))}
+                onPress={() =>
+                  setRows(
+                    editLayout(
+                      rows,
+                      id,
+                      'toggle',
+                      available,
+                      preferences.initial
+                    )
+                  )
+                }
               />
             ))
         : null}
