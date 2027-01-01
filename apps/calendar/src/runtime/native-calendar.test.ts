@@ -340,29 +340,62 @@ it('uses the original redirect URI when the app finishes on a different host', a
   expect(form.get('redirect_uri')).toBe(mount + auth + '/callback');
 });
 
-it('never returns or logs the provider failure, state, code or ticket', async () => {
+it.each([
+  ['google', 'success'],
+  ['google', 'failure'],
+  ['microsoft', 'success'],
+  ['microsoft', 'failure'],
+])('logs a safe native %s request summary on %s', async (provider, outcome) => {
   const logs = ['debug', 'log', 'warn', 'error', 'info'] as const;
   const captured = logs.map((level) =>
     vi.spyOn(console, level).mockImplementation(() => {})
   );
-  const { body, query } = await journey(root, { provider: 'microsoft' });
-  fake.microsoft.mockRejectedValueOnce(
-    new Error('private-provider-detail mock-provider-code')
-  );
-  const response = await post(root, 'finish', body);
-  expect(await response.json()).toEqual({ code: 'provider_unavailable' });
-  expect(console.error).toHaveBeenCalledExactlyOnceWith(
-    'calendar.oauth.failure',
-    { provider: 'microsoft', stage: 'exchange', code: 'provider_unavailable' }
-  );
-  const output = JSON.stringify(captured.map((spy) => spy.mock.calls));
-  for (const value of [
+  const { body, callback, query } = await journey(root, { provider });
+  const secretValues = [
     'private-provider-detail',
     'mock-provider-code',
     query.get('state'),
     body.ticket,
-  ])
-    expect(output).not.toContain(value);
+    callback.search,
+    'g-access',
+    'ms-access',
+  ];
+  const exchange = provider === 'google' ? fake.google : fake.microsoft;
+  if (outcome === 'failure') {
+    exchange.mockRejectedValueOnce(new Error(secretValues.join(' ')));
+  }
+
+  const response = await post(root, 'finish', body);
+  expect(exchange).toHaveBeenCalledOnce();
+  expect(response.status).toBe(outcome === 'success' ? 200 : 502);
+  if (outcome === 'failure') {
+    expect(await response.json()).toEqual({ code: 'provider_unavailable' });
+    expect(console.error).toHaveBeenCalledExactlyOnceWith(
+      'calendar.oauth.failure',
+      {
+        provider,
+        stage: 'exchange',
+        code:
+          provider === 'google' ? 'transport_error' : 'provider_unavailable',
+      }
+    );
+  }
+  expect(console.info).toHaveBeenCalledTimes(3);
+  for (const [method, path, status] of [
+    ['POST', auth + '/native/start', 200],
+    ['GET', callback.pathname, 200],
+    ['POST', auth + '/native/finish', response.status],
+  ]) {
+    expect(console.info).toHaveBeenCalledWith({
+      event: 'http.request',
+      method,
+      path,
+      status,
+      durationMs: expect.any(Number),
+    });
+  }
+  const output = JSON.stringify(captured.map((spy) => spy.mock.calls));
+  for (const value of secretValues) expect(output).not.toContain(value);
 });
 
 it('will not open the other provider callback, and HEAD never delivers a ticket', async () => {

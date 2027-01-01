@@ -13,7 +13,9 @@ export default defineConfig({
     observability: {
       enabled: true,
       headSamplingRate: 0.01,
-      logs: { enabled: true, headSamplingRate: 0.01, invocationLogs: true },
+      redactQueryString: true,
+      logs: { enabled: true, headSamplingRate: 0.01, invocationLogs: false },
+      traces: { enabled: false },
     },
     limits: { cpuMs: 50 },
     triggers: [

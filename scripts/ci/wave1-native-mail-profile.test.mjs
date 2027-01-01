@@ -117,12 +117,20 @@ test('Wave 1 apps use full sampling and other profiles keep 0.05', () => {
         profileFor(app, environment, 'owner-example'),
         { main: 'index.js', assets: 'client', sourceSha: sha }
       );
+      const sampling = {
+        enabled: true,
+        head_sampling_rate: fullySampled.has(app) ? 1 : 0.05,
+      };
       assert.deepEqual(
         config.observability,
-        {
-          enabled: true,
-          head_sampling_rate: fullySampled.has(app) ? 1 : 0.05,
-        },
+        app === 'calendar'
+          ? {
+              ...sampling,
+              redact_query_string: true,
+              logs: { ...sampling, invocation_logs: false },
+              traces: { enabled: false },
+            }
+          : sampling,
         `${app} ${environment}`
       );
       if (app === 'mail')

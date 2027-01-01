@@ -15,10 +15,18 @@ const sha = 'a'.repeat(40);
 const wave1 = ['mail', 'calendar', 'apps', 'finance', 'drive'];
 const full = { enabled: true, head_sampling_rate: 1 };
 
+const calendar = {
+  ...full,
+  redact_query_string: true,
+  logs: { ...full, invocation_logs: false },
+  traces: { enabled: false },
+};
+
 test('every wave-1 profile pins head_sampling_rate to 1', () => {
   for (const app of wave1) {
+    const expected = app === 'calendar' ? calendar : full;
     assert.deepEqual(profiles.apps[app].observability, full, app);
-    assert.deepEqual(observabilityFor(app), full, app);
+    assert.deepEqual(observabilityFor(app), expected, app);
   }
 });
 
@@ -41,7 +49,8 @@ for (const app of wave1)
     const sealed = JSON.parse(
       readFileSync(verify(root, app, 'production', sha).config, 'utf8')
     );
-    assert.deepEqual(sealed.observability, full);
+    const expected = app === 'calendar' ? calendar : full;
+    assert.deepEqual(sealed.observability, expected);
     // The same expectation the post-activation settings readback enforces.
     assert.deepEqual(
       await settingsExpectation({
@@ -51,6 +60,6 @@ for (const app of wave1)
         sha,
         worker: sealed.name,
       }),
-      full
+      expected
     );
   });
