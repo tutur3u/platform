@@ -1,7 +1,6 @@
 import { type HabitEntryContent, sameContent } from '../data/habits-api';
 import type { KeptEntryList, WaitingEntry } from '../data/kept-entries';
 import { RequestError } from '../data/workspace-requests';
-import type { HabitEntryOutcome } from './habit-entry-options';
 import type { PendingEntry } from './habit-entry-rules';
 
 /** What the phone keeps of the one entry that is being saved. */
@@ -9,8 +8,8 @@ export class KeptCopy {
   private entry: Pick<PendingEntry, 'key' | 'content'> | null;
   /** It waits for a decision, and is not sent by itself. */
   private held = false;
-  /** It is held only until it is known whether the person has to decide. */
-  private guarded = false;
+  /** The phone has noted that it looks for another entry on the day. */
+  private checking: boolean;
 
   constructor(
     private readonly kept: KeptEntryList | undefined,
@@ -19,11 +18,17 @@ export class KeptCopy {
     private readonly resume: WaitingEntry | undefined
   ) {
     this.entry = resume ?? null;
+    this.checking = this.isUncertain;
   }
 
   /** Null while the phone keeps nothing. */
   get key(): string | null {
     return this.entry?.key ?? null;
+  }
+
+  /** An earlier attempt may have met another entry without noting it. */
+  get isUncertain(): boolean {
+    return this.resume?.checking === true;
   }
 
   get isHeld(): boolean {
@@ -36,20 +41,22 @@ export class KeptCopy {
 
   /**
    * Before the entry leaves the phone, so that closing the app loses nothing.
-   * What was held is sent again by itself from here on.
+   * What was held is sent again by itself from here on. `checking` is for a day
+   * that can get another entry until the server has this one.
    */
-  async keep({ key, content, loggedAt }: PendingEntry): Promise<boolean> {
+  async keep(
+    { key, content, loggedAt }: PendingEntry,
+    checking: boolean
+  ): Promise<boolean> {
     const { kept, habitId } = this;
     if (!kept) return false;
     const isKept = this.key === key && this.has(content);
     if (isKept && !this.held) return true;
     try {
-      // One that was taken back meanwhile must not come back.
-      if (isKept && this.guarded) await kept.stop(key, null);
-      else await kept.add({ key, habitId, content, loggedAt });
+      await kept.add({ key, habitId, content, loggedAt }, checking);
       this.entry = { key, content };
       this.held = false;
-      this.guarded = false;
+      this.checking = checking;
       return true;
     } catch {
       return false;
@@ -67,6 +74,7 @@ export class KeptCopy {
       await kept.hold({ key, habitId, content, loggedAt }, sent);
       this.entry = { key, content };
       this.held = true;
+      this.checking = false;
       return true;
     } catch {
       return false;
@@ -78,7 +86,7 @@ export class KeptCopy {
     const { entry } = this;
     this.entry = null;
     this.held = false;
-    this.guarded = false;
+    this.checking = false;
     if (!entry) return;
     // One that the phone cannot delete is sent again, which changes nothing.
     await this.kept?.confirmed(entry.key, entry.content).catch(() => {});
@@ -97,40 +105,48 @@ export class KeptCopy {
   }
 
   /**
-   * Keeps the entry under a new key in the place of `old`, in one step. With
-   * `guard` it is held in that same step. The day is read again after it, and
-   * what that finds must not be lost when the phone cannot keep it, or the app
-   * ends.
+   * Before the phone looks for another entry on the day, and until `release`.
+   * Another one is then not passed over when the phone can note nothing after
+   * that, or the app ends. True when this is new, so what was read before it
+   * does not count.
+   */
+  async check(): Promise<boolean> {
+    if (!this.kept || !this.entry || this.held || this.resume?.stopped) {
+      return false;
+    }
+    if (this.checking) return false;
+    const done = await this.kept.check(this.entry.key, true).catch(() => null);
+    if (done === null) throw new RequestError('unavailable');
+    if (!done && this.resume) throw new RequestError('stopped');
+    this.checking = done;
+    return done;
+  }
+
+  /**
+   * Keeps the entry under a new key in the place of `old`, in one step, and
+   * with everything that is noted about it.
    */
   async renew(
     old: string,
-    { key, content, loggedAt }: PendingEntry,
-    guard: boolean
+    { key, content, loggedAt }: PendingEntry
   ): Promise<void> {
     const { kept, habitId } = this;
     // What the phone does not keep yet is kept before it is sent.
     if (!kept || !this.entry) return;
-    const guarded = guard && !this.held && !this.resume?.stopped;
     const done = await kept
-      .renew(old, { key, habitId, content, loggedAt }, guarded)
+      .renew(old, { key, habitId, content, loggedAt })
       .catch(() => null);
     if (done === null) throw new RequestError('unavailable');
     if (!done) throw new RequestError('stopped');
     this.entry = { key, content };
-    this.guarded = this.guarded || guarded;
-    this.held = this.held || guarded;
   }
 
-  /** Sends it by itself again, unless `outcome` leaves it to the person. */
-  async release(outcome: HabitEntryOutcome): Promise<void> {
-    if (!this.guarded || !this.entry || outcome === 'saved') return;
-    this.guarded = false;
-    if (outcome === 'conflict' || outcome === 'dayTaken') return;
-    try {
-      await this.kept?.stop(this.entry.key, null);
-      this.held = false;
-    } catch {
-      // Then the person decides.
-    }
+  /** After an attempt that met no other entry. It is sent by itself again. */
+  async release(): Promise<void> {
+    // What an earlier attempt met, nobody knows, so that note stays.
+    if (!this.checking || !this.entry || this.isUncertain) return;
+    const { key } = this.entry;
+    const done = await this.kept?.check(key, false).catch(() => null);
+    if (done !== null) this.checking = false;
   }
 }

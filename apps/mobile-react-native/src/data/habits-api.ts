@@ -387,6 +387,7 @@ export class HabitsApi implements HabitsService {
     signal: AbortSignal,
     ownRevision: number | null = null
   ) {
+    const version = seenVersion(entry, ownRevision);
     const primary = content.values[primaryMetricKey];
     const { body } = await this.requests.write(
       'PATCH',
@@ -405,8 +406,7 @@ export class HabitsApi implements HabitsService {
               : null,
         note: content.note,
         tags: content.tags,
-        ...asLastRead(entry),
-        ...(ownRevision === null ? {} : { expected_revision: ownRevision }),
+        ...version,
       },
       signal
     );
@@ -421,14 +421,10 @@ export class HabitsApi implements HabitsService {
     signal: AbortSignal,
     ownRevision: number | null = null
   ) {
-    const version = versionQuery(entry);
-    const own =
-      ownRevision === null
-        ? ''
-        : `${version ? '&' : '?'}expected_revision=${ownRevision}`;
+    const version = queryOf(Object.entries(seenVersion(entry, ownRevision)));
     await this.requests.write(
       'DELETE',
-      `${entryPath(workspaceId, entry)}${version}${own}`,
+      `${entryPath(workspaceId, entry)}${version}`,
       undefined,
       signal
     );
@@ -504,11 +500,27 @@ function versionQuery(
   { updatedAt }: { readonly updatedAt: string },
   today?: string
 ): string {
-  const values = [
-    ...(today ? [['today', today]] : []),
+  return queryOf([
+    ...(today ? [['today', today] as const] : []),
     ...Object.entries(asLastRead({ updatedAt })),
-  ].map(([key, value]) => `${key}=${encodeURIComponent(value ?? '')}`);
-  return values.length > 0 ? `?${values.join('&')}` : '';
+  ]);
+}
+
+const queryOf = (values: readonly (readonly [string, string | number])[]) =>
+  values.length > 0
+    ? `?${values.map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&')}`
+    : '';
+
+/**
+ * What a change or a deletion of an entry names. Its time is always part of it,
+ * and a revision never goes without it.
+ */
+function seenVersion({ updatedAt }: HabitEntry, ownRevision: number | null) {
+  if (!updatedAt) throw new RequestError('malformed');
+  return {
+    expected_updated_at: updatedAt,
+    ...(ownRevision === null ? {} : { expected_revision: ownRevision }),
+  };
 }
 
 /** Without `today` the server would count the days by UTC. */

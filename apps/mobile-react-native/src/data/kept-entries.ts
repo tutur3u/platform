@@ -26,6 +26,12 @@ export interface WaitingEntry {
   /** Null while it is sent by itself. */
   readonly stopped: StoppedEntry | null;
   /**
+   * Noted before the phone looks for another entry on the day, until it knows
+   * that there is none. Once the app ended in between, nobody knows what it
+   * found, so the entry may be settled but not logged without asking.
+   */
+  readonly checking: boolean;
+  /**
    * What the server may have of it, oldest first. The first one belongs to
    * `key`. Empty as long as nothing left the phone.
    */
@@ -44,7 +50,9 @@ export interface KeptEntryList {
   readonly userId: string;
   read(): Promise<readonly WaitingEntry[]>;
   /** Fails when the phone could not keep it. */
-  add(entry: NewWaitingEntry): Promise<void>;
+  add(entry: NewWaitingEntry, checking?: boolean): Promise<void>;
+  /** Notes `checking`. False as for `change`. */
+  check(key: string, checking: boolean): Promise<boolean>;
   /**
    * Notes that its content is about to leave the phone. False when it must not,
    * because the entry was deleted or taken back.
@@ -64,10 +72,9 @@ export interface KeptEntryList {
   ): Promise<void>;
   /**
    * Puts `entry` in the place of `key` in one step. What waits for a decision
-   * goes on waiting for it, and with `hold` anything does. False as for
-   * `change`.
+   * goes on waiting for it, and so does `checking`. False as for `change`.
    */
-  renew(key: string, entry: NewWaitingEntry, hold: boolean): Promise<boolean>;
+  renew(key: string, entry: NewWaitingEntry): Promise<boolean>;
   /**
    * Removes what never left the phone. Anything else stays as `undone` until
    * the server no longer has it. False when it is not kept any more.
@@ -139,6 +146,7 @@ export class KeptEntries {
           content: plain(content),
           loggedAt,
           stopped: null,
+          checking: false,
           sent: known ? (entryOf(known)?.sent ?? []) : [],
           undone: known?.undone === true,
         },
@@ -175,7 +183,13 @@ export class KeptEntries {
               return entry ? [entry] : [];
             });
         }),
-      add: (entry) => changeRows((rows) => added(rows, entry)),
+      add: (entry, checking = false) =>
+        changeRows((rows) =>
+          added(rows, entry).map((row) =>
+            row.key === entry.key ? { ...row, checking } : row
+          )
+        ),
+      check: (key, checking) => changeOne(key, () => ({ checking })),
       hold: (entry, sent) =>
         changeRows((rows) => {
           const known = rows.find((row) => row.key === entry.key);
@@ -207,7 +221,7 @@ export class KeptEntries {
       },
       change: (key, content) =>
         changeOne(key, () => ({ content: plain(content), stopped: null })),
-      renew: async (key, entry, hold) => {
+      renew: async (key, entry) => {
         let found = false;
         await changeRows((rows) => {
           const old = rows.find((row) => row.key === key);
@@ -218,7 +232,7 @@ export class KeptEntries {
             entry
           ).map((row) =>
             row.key === entry.key
-              ? { ...row, stopped: hold ? 'changed' : old?.stopped }
+              ? { ...row, stopped: old?.stopped, checking: old?.checking }
               : row
           );
         });
@@ -230,7 +244,9 @@ export class KeptEntries {
         ),
       stop: (key, stopped) =>
         changeRows((rows) =>
-          rows.map((row) => (row.key === key ? { ...row, stopped } : row))
+          rows.map((row) =>
+            row.key === key ? { ...row, stopped, checking: false } : row
+          )
         ),
       remove: (key) =>
         changeRows((rows) => rows.filter((row) => row.key !== key)),
@@ -363,6 +379,7 @@ function entryOf({
   content,
   loggedAt,
   stopped,
+  checking,
   sent,
   undone,
 }: JsonRecord): WaitingEntry | null {
@@ -384,6 +401,7 @@ function entryOf({
     content: wanted,
     loggedAt,
     stopped: REASONS.includes(stopped) ? (stopped as StoppedEntry) : null,
+    checking: checking === true,
     // Without a note of it, nobody knows whether it left the phone.
     sent: Array.isArray(sent)
       ? sent.flatMap((one) => contentOf(one) ?? [])

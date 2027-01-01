@@ -525,3 +525,23 @@ describe('the form of an earlier day', () => {
     ]);
   });
 });
+
+test('a version is never named without its time', async () => {
+  server.entry('mood', TODAY, 4);
+  const api = server.api();
+  const { signal } = new AbortController();
+  const { entries } = await api.detail(WS, 'mood', TODAY, signal);
+  const [read] = entries;
+  if (!read) throw new Error('no entry');
+  const entry = { ...read, updatedAt: '' };
+  const content = { entryDate: TODAY, values: {}, note: null, tags: [] };
+  for (const revision of [null, 1]) {
+    await expect(
+      api.deleteEntry(WS, entry, signal, revision)
+    ).rejects.toMatchObject({ failure: 'malformed' });
+    await expect(
+      api.updateEntry(WS, entry, content, 'rating', signal, revision)
+    ).rejects.toMatchObject({ failure: 'malformed' });
+  }
+  expect(server.writes).toEqual([]);
+});

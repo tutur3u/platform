@@ -72,6 +72,8 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   private unsettled: WaitingEntry | null = null;
   /** What the phone keeps for this form. */
   private readonly copy: KeptCopy;
+  /** The last attempt found something that the person has to decide about. */
+  private metOther = false;
   /** What the person is asked once the phone has kept what they entered. */
   private question: HabitEntryConflict | null = null;
 
@@ -104,6 +106,10 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   get keptKey(): string | null {
     return this.copy.key;
   }
+
+  /** A round must not settle what is on its way to the server. */
+  readonly isSaving = (habitId: string): boolean =>
+    this.saving && habitId === this.habitId;
 
   get unconfirmed(): HabitEntryContent | null {
     return this.pending?.content ?? null;
@@ -210,9 +216,10 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     if (this.saving) return 'stopped';
     this.waiting = content;
     this.question = null;
+    this.metOther = false;
     this.patch({ failure: null });
     const sent = await this.run(work);
-    await this.copy.release(sent);
+    if (sent !== 'saved' && !this.metOther) await this.copy.release();
     const outcome = this.options.kept ? await this.settle(content, sent) : sent;
     if (this.question) this.patch({ conflict: this.question });
     return outcome;
@@ -247,7 +254,7 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     // Changes of an entry that exists are not kept.
     if (this.options.entryId || this.baseFor(content)) return outcome;
     this.pending = this.toSend(content);
-    return (await copy.keep(this.pending)) ? 'kept' : outcome;
+    return (await copy.keep(this.pending, false)) ? 'kept' : outcome;
   }
 
   /**
@@ -310,7 +317,7 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
         }
       }
       // That key logs nothing any more, so what the person wants needs another.
-      await this.renew(key, content, detail);
+      await this.renew(key, content);
       this.unsettled = null;
       return this.write(content, accepted);
     }
@@ -330,15 +337,10 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   }
 
   /** Keeps `content` under a new key in the place of `old`, in one step. */
-  private async renew(
-    old: string,
-    content: HabitEntryContent,
-    detail: HabitDetailResponse
-  ): Promise<void> {
+  private async renew(old: string, content: HabitEntryContent): Promise<void> {
     this.pending = null;
     this.pending = this.toSend(content);
-    // Only a day with room for one entry can leave the person a choice.
-    await this.copy.renew(old, this.pending, oneADay(detail));
+    await this.copy.renew(old, this.pending);
   }
 
   private async run(work: () => Promise<unknown>): Promise<HabitEntryOutcome> {
@@ -347,6 +349,10 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
       await work();
       return 'saved';
     } catch (error) {
+      // Also when the page was closed meanwhile.
+      this.metOther ||=
+        error instanceof DayTaken ||
+        (error instanceof RequestError && error.failure === 'conflict');
       if (error instanceof DayTaken) return 'dayTaken';
       return requestFailureOf(error, this.life.signal);
     } finally {
@@ -360,7 +366,11 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   ): Promise<void> {
     const entry = this.baseFor(content);
     // What the form was opened with may have changed since.
-    const detail = await this.read();
+    let detail = await this.read();
+    // By now the phone is online and knows what kind of habit it is.
+    if (oneADay(detail) && (await this.copy.check())) {
+      detail = await this.read();
+    }
     if (entry) {
       const listed = this.own(detail).find(({ id }) => id === entry.id);
       if (!listed && detail.entries.length < LISTED_ENTRIES) {
@@ -377,7 +387,11 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
       ? (this.own(detail).find((item) => onDay(item, content.entryDate)) ??
         shownBefore(content, detail, accepted?.theirs))
       : undefined;
-    const sentKey = keyToSettle(content, theirs, this.sentBefore());
+    // One that may have arrived is settled, which logs nothing.
+    const lost =
+      this.copy.isUncertain && !theirs && !accepted ? this.unsettled : null;
+    const sentKey =
+      keyToSettle(content, theirs, this.sentBefore()) ?? lost?.key;
     if (sentKey) {
       return this.settleSent(sentKey, content, detail, accepted, theirs);
     }
@@ -394,8 +408,9 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
       this.pending = null;
       return;
     }
-    // What the person agreed to replace is gone, which they have not seen.
-    if (accepted?.kind === 'changed') {
+    // What the person agreed to replace is gone, which they have not seen. Or an
+    // earlier attempt met something here, and nobody knows what.
+    if (accepted ? accepted.kind === 'changed' : this.copy.isUncertain) {
       this.ask({ kind: 'missing', theirs: null });
     }
     if (accepted?.kind !== 'maybe') this.checkOlderDays(detail, content);
@@ -433,7 +448,7 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     const { key, loggedAt } = pending;
     // Another device can log on that day at any moment until the server has it.
     const onlyNew = oneADay(detail);
-    await this.copy.keep(pending);
+    await this.copy.keep(pending, onlyNew);
     await this.copy.leaves();
     this.pending = { key, content, loggedAt, sent: true };
     try {
@@ -453,6 +468,8 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     } catch (error) {
       const failure = requestFailureOf(error, this.life.signal);
       if (onlyNew && failure === 'conflict' && !entryWasRemoved(error)) {
+        // Whatever reading the day says now, or if it cannot be read.
+        this.metOther = true;
         return this.meetOther(content, error);
       }
       if (repeated && this.pending && failure === 'conflict') {
@@ -466,7 +483,7 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
           if (resume) return;
           this.ask({ kind: 'missing', theirs: null });
         }
-        await this.renew(key, content, detail);
+        await this.renew(key, content);
         this.unsettled = null;
         return this.create(content, detail, null);
       }
@@ -496,8 +513,9 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
             isOnDay
           ));
     if (!theirs) {
-      // It is gone again already, and the next round finds an empty day.
-      throw keyWasUsed(refusal) ? refusal : new RequestError('unavailable');
+      if (keyWasUsed(refusal)) throw refusal;
+      // It is gone again already. Only the person fills the day now.
+      this.ask({ kind: 'missing', theirs: null });
     }
     if (sameContent(theirs, content)) {
       this.pending = null;

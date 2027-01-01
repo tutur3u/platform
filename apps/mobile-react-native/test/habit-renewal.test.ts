@@ -1,5 +1,5 @@
-// A waiting entry that gets a new key while it is sent, because the server will
-// never log anything under the first one.
+// What a waiting entry may do by itself when another one is met on its day, it
+// gets a new key, the phone cannot note something, or the app ends.
 // Synthetic fixtures only. No real people or habits.
 import {
   delayWrite,
@@ -22,8 +22,11 @@ const isDetail = (method: string, path: string) =>
   method === 'GET' && /\/habit-trackers\/mood\?/.test(path);
 
 /** What the phone has noted, as the next start of the app finds it. */
-const noted = (): { key: string; stopped: string | null }[] =>
-  phone.value === null ? [] : JSON.parse(phone.value).entries;
+const noted = (): {
+  key: string;
+  stopped: string | null;
+  checking: boolean;
+}[] => (phone.value === null ? [] : JSON.parse(phone.value).entries);
 
 /** 4 was sent and never arrived, and the person wants 2 by now. */
 async function replaced() {
@@ -34,6 +37,14 @@ async function replaced() {
   const key = app.state().waiting[0]?.key ?? '';
   expect(key).not.toBe('');
   return { app, arrive, key };
+}
+
+/** The phone kept 4 without a connection, and nothing was sent. */
+async function kept() {
+  const app = await start();
+  offline();
+  await app.mood(4);
+  return { app, key: noted()[0]?.key ?? '' };
 }
 
 /** The phone refuses every note until this is called. */
@@ -125,32 +136,6 @@ describe('another entry that appears after the first key was given up', () => {
       expect(stored('mood')).toEqual([[TODAY, 2]]);
     }
   );
-
-  test('is not passed over when the phone cannot note it', async () => {
-    const { app } = await replaced();
-    const before = server.writes.length;
-    let repair = () => {};
-    fillAfterSettling(true);
-    const fill = server.rule;
-    server.rule = (request, next) => {
-      const answer = fill?.(request, next) ?? next();
-      // By now the phone keeps the entry under its new key.
-      if (stored('mood').length === 0 && noted()[0]?.stopped) {
-        repair = breakNotes();
-      }
-      return answer;
-    };
-    await app.habits.refresh();
-    server.rule = null;
-    await app.habits.refresh();
-    app.close();
-    repair();
-    const next = await start();
-    expect(moodsSentSince(before)).toEqual([]);
-    expect(next.state().waiting).toMatchObject([{ stopped: 'changed' }]);
-    await add(next);
-    expect(stored('mood')).toEqual([[TODAY, 2]]);
-  });
 });
 
 describe('a round that ends early', () => {
@@ -177,6 +162,27 @@ describe('a round that ends early', () => {
     expect(stored('mood')).toEqual([[TODAY, 2]]);
     expect(phone.value).toBeNull();
   });
+
+  test.each([false, true])(
+    'sends the entry after a restart when it met nothing (renewed: %s)',
+    async (isRenewed) => {
+      const { app } = isRenewed ? await replaced() : await kept();
+      server.rule = ({ method, path }, next) => {
+        // The phone has noted that it looks at the day, and loses the connection.
+        if (isDetail(method, path) && noted()[0]?.checking) offline();
+        if (isSettle(path)) offline();
+        return next();
+      };
+      await app.habits.refresh();
+      expect(noted()).toMatchObject([{ stopped: null, checking: false }]);
+      app.close();
+      server.rule = null;
+      const next = await start();
+      expect(stored('mood')).toEqual([[TODAY, isRenewed ? 2 : 4]]);
+      expect(next.state().waiting).toEqual([]);
+      expect(phone.value).toBeNull();
+    }
+  );
 
   test('asks when the app ended before the day was read again', async () => {
     const { app } = await replaced();
@@ -248,7 +254,11 @@ describe('the app ends while the entry is sent under its new key', () => {
         if (method === 'GET' || isSettle(path)) return next();
         // The new key is on the phone before anything leaves under it.
         expect(noted()).toMatchObject([
-          { key: server.writes.at(-1)?.body.idempotency_key, stopped: null },
+          {
+            key: server.writes.at(-1)?.body.idempotency_key,
+            stopped: null,
+            checking: id === 'mood',
+          },
         ]);
         atTheEnd = phone.value;
         if (moment === 'after') next();
@@ -262,6 +272,12 @@ describe('the app ends while the entry is sent under its new key', () => {
       server.rule = null;
 
       const again = await start();
+      if (id === 'mood' && moment === 'before') {
+        // The phone cannot tell this from a day that had another entry.
+        expect(stored(id)).toEqual([]);
+        expect(again.state().waiting).toMatchObject([{ stopped: 'changed' }]);
+        await add(again);
+      }
       expect(stored(id)).toEqual([[TODAY, wanted]]);
       expect(again.state().waiting).toEqual([]);
       expect(phone.value).toBeNull();
@@ -325,54 +341,155 @@ test('a form keeps what was typed last when the connection goes', async () => {
 });
 
 describe('a phone that cannot note that an entry has to wait', () => {
-  /** The phone kept 4, and the day has 3 from another device. */
-  async function unkept() {
-    const app = await start();
-    offline();
-    await app.mood(4);
-    server.entry('mood', TODAY, 3, theirs);
-    server.rule = null;
-    const repair = breakNotes();
+  /** Another device fills the day, and from then on nothing can be noted. */
+  async function unnoted(isRenewed: boolean, moment: 'read' | 'sent') {
+    const { app, key } = isRenewed ? await replaced() : await kept();
+    let repair = () => {};
+    let isFilled = false;
+    server.rule = ({ method, path }, next) => {
+      const [row] = noted();
+      const isNow =
+        moment === 'read'
+          ? isDetail(method, path)
+          : path.endsWith('/if-absent');
+      if (
+        !isFilled &&
+        isNow &&
+        row?.checking &&
+        (row.key !== key) === isRenewed
+      ) {
+        isFilled = true;
+        server.entry('mood', TODAY, 3, theirs);
+        repair = breakNotes();
+      }
+      return next();
+    };
     await app.habits.refresh();
+    expect(isFilled).toBe(true);
+    expect(stored('mood')).toEqual([[TODAY, 3]]);
     expect(app.state().waiting).toMatchObject([{ stopped: 'changed' }]);
-    expect(noted()).toMatchObject([{ stopped: null }]);
+    expect(noted()).toMatchObject([{ stopped: null, checking: true }]);
     server.entries = [];
-    return { app, repair, key: noted()[0]?.key ?? '' };
+    server.rule = null;
+    const before = server.writes.length;
+    return { app, repair, before, key: noted()[0]?.key ?? '' };
   }
 
-  test('sends nothing, and notes it once it can', async () => {
-    const { app, repair } = await unkept();
+  test.each([
+    [false, 'read'],
+    [false, 'sent'],
+    [true, 'read'],
+    [true, 'sent'],
+  ] as const)(
+    'asks after a restart (renewed: %s, met when it was %s)',
+    async (isRenewed, moment) => {
+      const { app, repair, before } = await unnoted(isRenewed, moment);
+      const wanted = isRenewed ? 2 : 4;
+      await app.habits.refresh();
+      expect(moodsSentSince(before)).toEqual([]);
+      // Nothing could be noted until the app was gone.
+      app.close();
+      repair();
+      const next = await start();
+      await next.habits.refresh();
+      expect(moodsSentSince(before)).toEqual([]);
+      expect(stored('mood')).toEqual([]);
+      expect(next.state().waiting).toMatchObject([
+        { stopped: 'changed', content: { values: { rating: wanted } } },
+      ]);
+      expect(noted()).toMatchObject([{ stopped: 'changed' }]);
+
+      await add(next);
+      expect(stored('mood')).toEqual([[TODAY, wanted]]);
+      expect(phone.value).toBeNull();
+    }
+  );
+
+  test.each([false, true])(
+    'asks when the day could not be read after that (restart: %s)',
+    async (isRestarted) => {
+      const { app } = await kept();
+      let isMet = false;
+      server.rule = ({ path }, next) => {
+        if (!path.endsWith('/if-absent')) return next();
+        isMet = true;
+        server.entry('mood', TODAY, 3, theirs);
+        const answer = next();
+        offline();
+        return answer;
+      };
+      await app.habits.refresh();
+      expect(isMet).toBe(true);
+      expect(noted()).toMatchObject([{ stopped: null, checking: true }]);
+      server.entries = [];
+      server.rule = null;
+      const before = server.writes.length;
+      if (isRestarted) app.close();
+      const next = isRestarted ? await start() : app;
+      await next.habits.refresh();
+      expect(moodsSentSince(before)).toEqual([]);
+      expect(next.state().waiting).toMatchObject([{ stopped: 'changed' }]);
+      await add(next);
+      expect(stored('mood')).toEqual([[TODAY, 4]]);
+    }
+  );
+
+  test('asks as well when a form met the other entry', async () => {
+    const app = await start();
+    app.habits.openForm('mood', null, TODAY);
+    const { form } = app.state();
+    if (!form) throw new Error('no form');
+    await form.load();
+    let repair = () => {};
+    server.rule = ({ path }, next) => {
+      if (path.endsWith('/if-absent')) {
+        server.entry('mood', TODAY, 3, theirs);
+        repair = breakNotes();
+      }
+      return next();
+    };
+    const typed = { entryDate: TODAY, values: { rating: 1 }, note: 'Typed' };
+    expect(await form.save({ ...typed, tags: [] })).toBe('conflict');
+    expect(form.getSnapshot().failure).toBe('notKept');
+    app.close();
+    repair();
+    server.entries = [];
+    server.rule = null;
     const before = server.writes.length;
+    const next = await start();
+    expect(moodsSentSince(before)).toEqual([]);
+    expect(next.state().waiting).toMatchObject([
+      { stopped: 'changed', content: { note: 'Typed' } },
+    ]);
+  });
+
+  test('looks at nothing that it could not note', async () => {
+    const { app } = await kept();
+    server.rule = null;
+    const before = server.writes.length;
+    const repair = breakNotes();
     await app.habits.refresh();
-    expect(app.state().waiting).toMatchObject([{ stopped: 'changed' }]);
+    expect(server.writes).toHaveLength(before);
+    expect(app.state().waiting).toMatchObject([{ stopped: null }]);
+    app.close();
+    repair();
+    await start();
+    expect(stored('mood')).toEqual([[TODAY, 4]]);
+  });
+
+  test('notes it once it can', async () => {
+    const { app, repair, before } = await unnoted(false, 'read');
     repair();
     await app.habits.refresh();
     expect(noted()).toMatchObject([{ stopped: 'changed' }]);
-    app.close();
-    const next = await start();
     expect(moodsSentSince(before)).toEqual([]);
-    expect(stored('mood')).toEqual([]);
-    await add(next);
-    expect(stored('mood')).toEqual([[TODAY, 4]]);
   });
 
   test('sends it when the person tries again', async () => {
-    const { app, repair, key } = await unkept();
+    const { app, repair, key } = await unnoted(false, 'read');
     repair();
     await app.habits.retryWaiting(key);
     expect(stored('mood')).toEqual([[TODAY, 4]]);
-    expect(app.state().waiting).toEqual([]);
-  });
-
-  test('sends what the person enters instead', async () => {
-    const { app, repair, key } = await unkept();
-    repair();
-    const [entry] = app.state().waiting;
-    if (!entry) throw new Error('nothing is waiting');
-    const values = { rating: 2 };
-    await app.habits.changeWaiting(key, { ...entry.content, values });
-    await app.habits.refresh();
-    expect(stored('mood')).toEqual([[TODAY, 2]]);
     expect(app.state().waiting).toEqual([]);
   });
 });

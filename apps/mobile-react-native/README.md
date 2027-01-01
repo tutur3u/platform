@@ -302,12 +302,15 @@ what is done. What a day, a week and the garden are worth comes from
   then, the person is asked whether to add theirs, and nothing is sent before that.
   An entry that waits for a decision goes on waiting under a new key too, so that
   no round and no restart sends it before the person answered what is asked now.
-- An entry that is sent under a new key, in a habit with one entry a day, is kept
-  as waiting for a decision until the phone has read the day once more. An app that
-  ends in between asks the person instead of sending. Without another entry there,
-  it goes on by itself.
-- When the phone cannot note that an entry has to wait, it remembers that until the
-  app ends, and notes it as soon as it can.
+- In a habit with one entry a day, the phone notes on a waiting entry that it is
+  looking for another one on that day, and only then looks and sends. The note goes
+  when the attempt met no other entry. An attempt without a connection leaves none.
+- An app that ends before that does not know what it met. The next start settles
+  what was sent under the key, and shows it as saved if it was. It logs nothing
+  without asking, also when the day is empty by then.
+- When the phone cannot write that note, it sends nothing. When it cannot note
+  afterwards that an entry has to wait, it remembers that until the app ends, and
+  the first note speaks for it after that.
 - Of two entries that look the same, the phone hides and deletes neither until the
   server has said which one belongs to the undo.
 - The first entry of a day, for a habit with one a day, is logged through

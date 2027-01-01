@@ -3,7 +3,6 @@ import type {
   StoppedEntry,
   WaitingEntry,
 } from '../data/kept-entries';
-import { sameContent } from '../data/habits-api';
 import type { HabitEntryOutcome } from './habit-entry-controller';
 
 /** An answer that sending again by itself would not change. */
@@ -67,8 +66,8 @@ export class WaitingEntries {
   private shown: readonly WaitingEntry[] = [];
   private running: Promise<HabitEntryOutcome | null> | null = null;
 
-  /** Those that were stopped while the phone could not note it, by turn. */
-  private readonly unkept = new Map<string, WaitingEntry>();
+  /** Why one was stopped while the phone could not note it, by turn. */
+  private readonly unkept = new Map<string, StoppedEntry>();
 
   constructor(
     private readonly kept: KeptEntryList,
@@ -81,12 +80,7 @@ export class WaitingEntries {
     const entries = await this.kept.read().catch(() => this.shown);
     this.shown = entries.map((entry) => {
       const unkept = this.unkept.get(turnOf(entry));
-      // The person may have entered something else since.
-      return !entry.stopped &&
-        unkept &&
-        sameContent(unkept.content, entry.content)
-        ? { ...entry, stopped: unkept.stopped }
-        : entry;
+      return !entry.stopped && unkept ? { ...entry, stopped: unkept } : entry;
     });
     this.changed(this.shown);
     return this.shown;
@@ -170,7 +164,7 @@ export class WaitingEntries {
     stopped: StoppedEntry
   ): Promise<void> {
     const turn = turnOf(entry);
-    this.unkept.set(turn, { ...entry, stopped });
+    this.unkept.set(turn, stopped);
     await this.kept.stop(entry.key, stopped).then(
       () => this.unkept.delete(turn),
       () => {}
