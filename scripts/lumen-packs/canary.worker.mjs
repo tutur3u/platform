@@ -5,6 +5,7 @@ import { serve } from './serve.mjs';
 
 const ORIGIN = 'https://tuturuuu.com';
 const ACCESS = `${ORIGIN}/api/v1/desktop/canary-access`;
+const NAME = 'Tuturuuu-Desktop-Canary/1';
 const PATIENCE_MS = 10_000;
 // The website checks the signature. This only refuses what can't be a token.
 const BEARER = /^Bearer [\w-]+\.[\w-]+\.[\w-]+$/u;
@@ -25,20 +26,25 @@ const signIn = () => refuse(401, { 'WWW-Authenticate': 'Bearer' });
 const later = () => refuse(503, { 'Retry-After': '60' });
 
 /**
- * Asks the website once, with nothing but the person's own token. Only 204 opens
- * a file. An answer that is not a decision is "later", so a fault of ours never
+ * Asks the website once, with the person's own token and a fixed name for this
+ * Worker, because the website refuses callers without one. Only 204 opens a
+ * file. An answer that is not a decision is "later", so a fault of ours never
  * looks as if somebody had lost access.
  */
 async function refusal(authorization) {
-  const { status } = await fetch(ACCESS, {
+  const { status, headers } = await fetch(ACCESS, {
     method: 'POST',
-    headers: { Authorization: authorization },
+    headers: { Authorization: authorization, 'User-Agent': NAME },
     redirect: 'manual',
     signal: AbortSignal.timeout(PATIENCE_MS),
   });
   if (status === 204) return null;
   if (status === 401) return signIn();
-  if (status === 403) return refuse(403);
+  // The website's own guard answers 403 when only the second step is missing.
+  if (status === 403)
+    return headers.get('X-Tuturuuu-Auth-Assurance') === 'required'
+      ? signIn()
+      : refuse(403);
   return later();
 }
 

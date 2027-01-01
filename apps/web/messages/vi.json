@@ -4197,7 +4197,7 @@
     "ends": "Quyền truy cập kết thúc vào",
     "failed": "Đã xảy ra lỗi. Vui lòng thử lại sau.",
     "left": "Quyền truy cập của bạn đã kết thúc và lời mời đã được xóa.",
-    "privacy": "Chúng tôi lưu địa chỉ của bạn cho lời mời này đến 90 ngày sau khi lời mời kết thúc. Bạn có thể dừng tại đây bất cứ lúc nào và chúng tôi sẽ xóa ngay.",
+    "privacy": "Chúng tôi chỉ lưu địa chỉ của bạn và các ngày cho lời mời này. Bạn có thể từ chối hoặc dừng tại đây bất cứ lúc nào.",
     "saving": "Đang lưu…",
     "stop": "Ngừng dùng Canary",
     "title": "Tuturuuu Canary",

@@ -8,5 +8,6 @@ export function cleanCanaryAccess(
   return callMaintenanceRpc(context, 'canary_cleanup', [
     'invitations',
     'blocks',
+    'late',
   ]);
 }

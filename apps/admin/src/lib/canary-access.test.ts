@@ -9,6 +9,7 @@ const mock = vi.hoisted(() => ({
   rpc: vi.fn(),
   bind: vi.fn(),
   satisfies: vi.fn(),
+  provider: vi.fn(),
 }));
 vi.mock('./admin-access/manager', () => ({
   authorizeAdminAccessManager: mock.read,
@@ -17,10 +18,14 @@ vi.mock('./admin-access/manager', () => ({
 vi.mock('@tuturuuu/auth/app-session', () => ({
   getAppSessionClaimsFromRequest: mock.claims,
 }));
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createClient: async () => ({ auth: { getClaims: mock.provider } }),
+}));
 vi.mock('@tuturuuu/utils/required-mfa-lineage', () => ({
   bindCurrentMfaFactor: mock.bind,
 }));
-vi.mock('@tuturuuu/utils/required-mfa-policy', () => ({
+vi.mock('@tuturuuu/utils/required-mfa-policy', async (original) => ({
+  ...(await original<typeof import('@tuturuuu/utils/required-mfa-policy')>()),
   readRequiredMfaPolicy: () => ({}),
   satisfiesRequiredMfaPolicy: mock.satisfies,
 }));
@@ -66,6 +71,7 @@ beforeEach(() => {
     sub: actor,
     mfa: { verifiedAt: nowSeconds() - 590 },
   });
+  mock.provider.mockResolvedValue({ data: null, error: null });
   mock.satisfies.mockReturnValue(true);
   mock.bind.mockResolvedValue(true);
   mock.rpc.mockResolvedValue({ data: item, error: null });
@@ -108,6 +114,41 @@ describe('Canary access in Admin', () => {
     mock.satisfies.mockReturnValueOnce(false);
     expect((await change(invite)).status).toBe(403);
     mock.bind.mockResolvedValueOnce(false);
+    expect((await change(invite)).status).toBe(403);
+    expect(mock.rpc).not.toHaveBeenCalled();
+  });
+
+  it('takes the second step of the shared sign-in when Admin has no own session', async () => {
+    mock.claims.mockReturnValue(null);
+    const signIn = (fields: object, error: unknown = null) =>
+      mock.provider.mockResolvedValueOnce({
+        data: {
+          claims: {
+            sub: actor,
+            session_id: randomUUID(),
+            aal: 'aal2',
+            amr: [{ method: 'totp', timestamp: nowSeconds() - 5 }],
+            ...fields,
+          },
+        },
+        error,
+      });
+    signIn({});
+    expect((await change(invite)).status).toBe(200);
+    expect(mock.bind).toHaveBeenCalledWith(
+      expect.anything(),
+      actor,
+      expect.objectContaining({ verifiedAt: expect.any(Number) }),
+      true
+    );
+    mock.rpc.mockClear();
+    signIn({ sub: randomUUID() });
+    expect((await change(invite)).status).toBe(403);
+    signIn({ aal: 'aal1', amr: [] });
+    expect((await change(invite)).status).toBe(403);
+    signIn({ amr: [{ method: 'totp', timestamp: nowSeconds() - 605 }] });
+    expect((await change(invite)).status).toBe(403);
+    signIn({}, new Error('fixture'));
     expect((await change(invite)).status).toBe(403);
     expect(mock.rpc).not.toHaveBeenCalled();
   });

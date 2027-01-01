@@ -1,6 +1,8 @@
 import { getAppSessionClaimsFromRequest } from '@tuturuuu/auth/app-session';
+import { createClient } from '@tuturuuu/supabase/next/server';
 import { bindCurrentMfaFactor } from '@tuturuuu/utils/required-mfa-lineage';
 import {
+  mfaProofFromVerifiedClaims,
   readRequiredMfaPolicy,
   satisfiesRequiredMfaPolicy,
 } from '@tuturuuu/utils/required-mfa-policy';
@@ -109,6 +111,21 @@ function call(db: Functions, actor: string, change: z.infer<typeof Change>) {
   }
 }
 
+/**
+ * The second step of this person. At tuturuuu.com/admin the sign-in is the
+ * shared one, so it comes from there. Admin's own session carries its proof.
+ */
+async function secondStep(request: Request, userId: string, now: number) {
+  const claims = getAppSessionClaimsFromRequest(request, {
+    targetApp: 'infra',
+  });
+  if (claims) return claims.sub === userId ? claims.mfa : undefined;
+  const { auth } = await createClient(request);
+  const { data, error } = await auth.getClaims();
+  if (error || data?.claims?.sub !== userId) return undefined;
+  return mfaProofFromVerifiedClaims(data.claims, now);
+}
+
 /** Who may use desktop Canary, for root administrators in Admin only. */
 export async function handleCanaryAccess(request: Request): Promise<Response> {
   const isChange = request.method === 'POST';
@@ -140,11 +157,8 @@ export async function handleCanaryAccess(request: Request): Promise<Response> {
       return page.success ? reply(200, page.data) : refuse(503, 'unavailable');
     }
 
-    const claims = getAppSessionClaimsFromRequest(request, {
-      targetApp: 'infra',
-    });
-    const proof = claims?.sub === user.id ? claims.mfa : undefined;
     const now = Math.floor(Date.now() / 1000);
+    const proof = await secondStep(request, user.id, now);
     if (
       !proof ||
       now - proof.verifiedAt > FRESH_SECONDS ||
@@ -153,7 +167,7 @@ export async function handleCanaryAccess(request: Request): Promise<Response> {
         proof,
         now
       ) ||
-      !(await bindCurrentMfaFactor(sbAdmin, user.id, proof, false))
+      !(await bindCurrentMfaFactor(sbAdmin, user.id, proof, true))
     )
       return refuse(403, 'second_step');
 

@@ -150,8 +150,9 @@ async function decide(request: Request): Promise<Decision> {
       Date.parse(state.session.sessionExpiresAt) <= now) ||
     assurance.status !== 'allowed' ||
     assurance.userId !== user.id ||
-    (assurance.proof?.expiresAt !== undefined &&
-      assurance.proof.expiresAt * 1000 <= now) ||
+    [assurance.proof, assurance.approvalProof].some(
+      (proof) => proof?.expiresAt !== undefined && proof.expiresAt * 1000 <= now
+    ) ||
     claims.exp * 1000 <= now
   ) {
     return SIGN_IN;

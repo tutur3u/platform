@@ -4197,7 +4197,7 @@
     "ends": "Access ends on",
     "failed": "Something went wrong. Please try again later.",
     "left": "Your access has ended and your invitation is deleted.",
-    "privacy": "We keep your address for this invitation until 90 days after it ends. You can stop here at any time, and we delete it right away.",
+    "privacy": "We keep your address and the dates only for this invitation. You can decline or stop here at any time.",
     "saving": "Saving…",
     "stop": "Stop using Canary",
     "title": "Tuturuuu Canary",

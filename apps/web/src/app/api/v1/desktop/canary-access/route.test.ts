@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   access: vi.fn(),
   suspended: vi.fn(),
   admin: vi.fn(),
+  approval: vi.fn(),
 }));
 
 vi.mock('@tuturuuu/supabase/next/server', () => ({
@@ -94,7 +95,7 @@ beforeEach(() => {
     not: vi.fn().mockReturnThis(),
     order: vi.fn().mockReturnThis(),
     limit: vi.fn().mockReturnThis(),
-    maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+    maybeSingle: api.approval,
   };
   api.admin.mockReturnValue({
     rpc: api.rpc,
@@ -103,6 +104,7 @@ beforeEach(() => {
       name === 'private' ? { rpc: api.access } : undefined,
   });
   api.access.mockResolvedValue({ data: true, error: null });
+  api.approval.mockResolvedValue({ data: null, error: null });
   api.suspended.mockResolvedValue(false);
   api.rpc.mockResolvedValue({ data: state, error: null });
 });
@@ -306,6 +308,32 @@ describe('Canary access', () => {
       await decision(status);
     }
   );
+
+  it('ends an approval from the phone at its own time', async () => {
+    setUser({
+      factors: [{ id: randomUUID(), factor_type: 'totp', status: 'verified' }],
+    });
+    setClaims({ aal: 'aal1' });
+    const time = (seconds: number) => new Date(seconds * 1000).toISOString();
+    const approval = {
+      data: {
+        approved_at: time(now - 10),
+        approval_metadata: {
+          mobileMfaValidUntil: time(now + 30),
+          requiredMfaProof: { sessionId: session, verifiedAt: now - 20 },
+        },
+      },
+      error: null,
+    };
+    api.approval.mockResolvedValue(approval);
+    await decision(204);
+    // The approval is still good when it is read and ends before the decision.
+    api.approval.mockImplementationOnce(async () => {
+      vi.setSystemTime((now + 30) * 1000);
+      return approval;
+    });
+    await decision(401);
+  });
 
   it('denies errors even when Auth also returned data', async () => {
     api.getClaims.mockResolvedValueOnce({ data: { claims }, error: {} });

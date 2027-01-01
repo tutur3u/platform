@@ -37,7 +37,9 @@ function website(...answers) {
   return mock.method(globalThis, 'fetch', async () => {
     const next = answers.length > 1 ? answers.shift() : answers[0];
     if (next instanceof Error) throw next;
-    return new Response(null, { status: next });
+    return next instanceof Response
+      ? next.clone()
+      : new Response(null, { status: next });
   }).mock;
 }
 
@@ -72,7 +74,7 @@ test('asks the website again for the list, the file and each part of it', async 
   assert.equal(site.callCount(), 5);
 });
 
-test('sends the website the token and nothing else of the request', async () => {
+test('sends the website the token, its own name and nothing else of the request', async () => {
   const { env } = bucket();
   const site = website(204);
   await ask(env, LIST, {
@@ -88,7 +90,10 @@ test('sends the website the token and nothing else of the request', async () => 
   assert.equal(init.method, 'POST');
   assert.equal(init.redirect, 'manual');
   assert.equal(init.body, undefined);
-  assert.deepEqual(init.headers, { Authorization });
+  assert.deepEqual(init.headers, {
+    Authorization,
+    'User-Agent': 'Tuturuuu-Desktop-Canary/1',
+  });
 });
 
 test('only a clear yes opens a file', async () => {
@@ -115,6 +120,21 @@ test('only a clear yes opens a file', async () => {
       }
     }
   }
+});
+
+test('a missing second step asks to sign in, not to give up', async () => {
+  const { env, reads } = bucket();
+  const guard = (assurance) =>
+    new Response('{"code":"MFA_REQUIRED"}', {
+      status: 403,
+      headers: { 'X-Tuturuuu-Auth-Assurance': assurance },
+    });
+  website(guard('required'), guard('other'));
+  const first = await ask(env, FILE);
+  assert.equal(first.status, 401);
+  assert.equal(await first.text(), '');
+  assert.equal((await ask(env, FILE)).status, 403);
+  assert.deepEqual(reads, []);
 });
 
 test('access that ends counts from the next request', async () => {
