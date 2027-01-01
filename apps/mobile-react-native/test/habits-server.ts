@@ -3,6 +3,7 @@
 // Synthetic fixtures only. No real people, IDs or habits.
 import { HabitsApi } from '../src/data/habits-api';
 import { KeptAdds } from '../src/data/kept-adds';
+import { KeptEntries } from '../src/data/kept-entries';
 import type { Fetch } from '../src/data/request';
 import type { WorkspaceAccess } from '../src/data/workspace-access';
 import { WorkspaceRequests } from '../src/data/workspace-requests';
@@ -66,6 +67,8 @@ export class HabitsServer {
   /** What the server sends as the other member's name. */
   otherName = 'Someone else';
   readonly challenge = new FakeChallenge();
+  /** The phone's one entry for what is not confirmed. */
+  phone = new FakeEntry();
   readonly sessionEnded = jest.fn();
   private ids = 0;
 
@@ -86,6 +89,7 @@ export class HabitsServer {
       challenge: this.challenge,
       newId: () => `operation-${++ids}`,
       keptAdds: new KeptAdds(new FakeEntry()),
+      keptEntries: new KeptEntries(this.phone),
       userId: ME,
       signal: new AbortController().signal,
       sessionEnded: this.sessionEnded,
@@ -276,7 +280,7 @@ export class HabitsServer {
       values,
       note: (body.note as string | undefined) ?? null,
       tags: (body.tags as string[] | undefined) ?? [],
-      occurred_at: this.now.toISOString(),
+      occurred_at: String(body.occurred_at ?? this.now.toISOString()),
       updated_at: this.stamp(),
     };
     const entry = existing
@@ -294,7 +298,7 @@ export class HabitsServer {
   private createTracker(body: Record<string, unknown>) {
     const { creation_key, ...rest } = body;
     const id = `habit-${String(creation_key)}`;
-    const known = this.active().find((row) => row.id === id);
+    const known = this.trackers.find((row) => row.id === id);
     if (known) return json({ tracker: known, created: false });
     const tracker = this.habit(id, { ...rest, created_at: this.stamp() });
     return json({ tracker, created: true }, 201);

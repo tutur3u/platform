@@ -1,6 +1,7 @@
 // Synthetic fixtures only. No real people or accounts.
 import { AccountSettingsApi } from '../src/data/account-settings-api';
 import { KeptAdds } from '../src/data/kept-adds';
+import { KeptEntries } from '../src/data/kept-entries';
 import { workspaceAccess } from '../src/data/workspace-access';
 import { AccountSettingsController } from '../src/state/account-settings-controller';
 import { AccountServer } from './account-settings-server';
@@ -22,6 +23,7 @@ function open(server = new AccountServer()) {
       challenge: new FakeChallenge(),
       newId: () => 'new-id',
       keptAdds: new KeptAdds(new FakeEntry()),
+      keptEntries: new KeptEntries(new FakeEntry()),
     },
     { userId: 'user-1', signal: account.signal, sessionEnded: ended }
   );

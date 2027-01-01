@@ -17,9 +17,10 @@ export function habitReadProblem(
   failure: HabitEntryFailure,
   locale: Locale
 ): string {
-  return failure === 'dayTaken'
-    ? getMessages(locale).habitsDayTaken
-    : readProblem(failure, locale, read);
+  const m = getMessages(locale);
+  if (failure === 'dayTaken') return m.habitsDayTaken;
+  if (failure === 'notKept') return m.habitsNotKept;
+  return readProblem(failure, locale, read);
 }
 
 /** What became of a change to the habit itself. */
@@ -34,7 +35,9 @@ export function entryChangeProblem(
   locale: Locale
 ): string {
   const m = getMessages(locale);
-  return failure === 'dayTaken'
-    ? formatMessage(m.taskNotSaved, { reason: m.habitsDayTaken })
+  return failure === 'dayTaken' || failure === 'notKept'
+    ? formatMessage(m.taskNotSaved, {
+        reason: failure === 'notKept' ? m.habitsNotKept : m.habitsDayTaken,
+      })
     : changeProblem(failure, locale, change);
 }

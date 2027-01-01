@@ -11,7 +11,6 @@ import {
   Select,
   TextArea,
   TextField,
-  Text,
   useHydratedDraft,
   useSubmitLock,
   useTheme,
@@ -311,10 +310,10 @@ export function HabitFormScreen({
             gap: theme.space['3'],
           }}
         >
-          {shared && isEditing ? (
-            <Text variant="body-sm" tone="muted">
-              {m.habitsEditForEveryone}
-            </Text>
+          {shared ? (
+            <Banner
+              title={isEditing ? m.habitsEditForEveryone : m.habitsSharedHabit}
+            />
           ) : null}
           <TextField
             testID="habit-form-name"

@@ -663,6 +663,41 @@ before currency and permission requests finish. Editing remains disabled until
 current permissions are confirmed. A denied request removes displayed content;
 cached data must never grant mutation permissions.
 
+### Habit entries without a connection in the React Native app
+
+A new habit entry is saved on the phone, encrypted, before it is sent. It is
+sent with the same key and the same content until the server confirms it, also
+after the app was closed, so it counts once however often it is sent. It keeps
+the day it was logged on. Totals include what is waiting, and the list says how
+many entries are not sent yet.
+
+- **One entry a day:** when the phone sees another entry for that day before it
+  sends, it stops. The person compares both and decides. The same value needs no
+  decision. The server replaces a day's entry without asking, so one that another
+  device saves at the same moment can still be replaced.
+- **Deciding:** a person can show what waits, send a refused entry again, and
+  delete one. Deleting stops the phone from sending it; an entry the server
+  already has stays there.
+- **Deleted elsewhere:** an entry that was confirmed and then deleted does not
+  come back. An entry for an archived habit is not logged, and the person is
+  told.
+- **Account and workspace:** entries belong to one account and one workspace.
+  Sign-out warns about them and deletes them; another account signing in deletes
+  them too.
+- **Not kept:** changes to an entry that exists, and changes to a habit, need a
+  connection. Without one, the list appears only after it was read once since
+  the app started.
+
+In a shared workspace, the list, the form for an entry and the form for a new
+habit say that every member sees the entries and their notes, and can change or
+archive the habit. A personal workspace shows no such notice. Nothing moves from
+one workspace to another by itself.
+
+One tap adds the habit's first three quick amounts when it asks for a single
+number that adds up. `test/habits-waiting.test.ts` and
+`test/habit-quick-amounts.test.ts` in `apps/mobile-react-native` cover these
+rules.
+
 ### Tablet layouts and shared controls
 
 Use the available window width, including split-screen windows, when choosing

@@ -26,7 +26,12 @@ import type { ConnectedServices } from './connected/ConnectedApp';
 import { AccountApi } from './data/account-api';
 import { appearanceFile } from './data/appearance-file';
 import { KeptAdds } from './data/kept-adds';
-import { keptAddsEntry, keptAddsStorage } from './data/kept-adds-storage';
+import {
+  HABIT_ENTRIES_KEY,
+  keptAddsEntry,
+  keptAddsStorage,
+} from './data/kept-adds-storage';
+import { KeptEntries } from './data/kept-entries';
 import { boundedFetch, type Fetch } from './data/request';
 import { TaskApi } from './data/task-api';
 import type { ServerAccess } from './data/workspace-access';
@@ -120,12 +125,18 @@ export function createServices(): ConnectedServices {
     keptAdds: new KeptAdds(
       keptAddsEntry(ofThisInstall(keptAddsStorage, 'tuturuuuRnKeptAdds'))
     ),
+    keptEntries: new KeptEntries(
+      keptAddsEntry(
+        ofThisInstall(keptAddsStorage, 'tuturuuuRnKeptEntries'),
+        HABIT_ENTRIES_KEY
+      )
+    ),
   };
   const session = new AppSession(
     auth,
     new AccountApi(server),
     new TaskApi(server),
-    server.keptAdds
+    [server.keptAdds, server.keptEntries]
   );
   void session.start();
   void server.keptAdds.tidy();

@@ -76,6 +76,7 @@ test("logs under the person's day with a key of its own", async () => {
   expect(server.writes[0]?.body).toEqual({
     entry_date: '2026-06-11',
     values: { value: 2 },
+    occurred_at: '2026-06-10T17:30:00.000Z',
     idempotency_key: 'operation-1',
   });
 });

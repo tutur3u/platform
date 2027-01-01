@@ -144,12 +144,14 @@ export function eventsCard(
 
 /** How many habits are done, without naming any. The names are in Habits. */
 export function habitsCard(
-  { load, failure, habits }: HabitsState,
+  { load, failure, habits, waiting }: HabitsState,
   clock: HabitClock,
   loadedAt: number | null,
   locale: Locale
 ): HomeCardState {
-  const items = (habits ?? []).map((row) => toHabitItem(row, clock, locale));
+  const items = (habits ?? []).map((row) =>
+    toHabitItem(row, clock, locale, waiting)
+  );
   const total = items.length;
   const done = items.filter(({ doneToday }) => doneToday).length;
   const all = done === total;
@@ -228,7 +230,8 @@ export function useHabitsCard(
         new HabitsApi(new WorkspaceRequests({ ...api, base: api.tasksBase })),
         phoneClock,
         () => api.newId().toLowerCase(),
-        api.sessionEnded
+        api.sessionEnded,
+        api.keptEntries.for(api.userId, workspaceId)
       )
   );
   const state = useSyncExternalStore(

@@ -50,6 +50,8 @@ export interface HabitItem {
   streakLabel?: string | null;
   /** False when one tap cannot say everything the habit asks for. */
   quickCheck?: boolean;
+  /** Amounts one tap adds. */
+  quickAdd?: readonly { readonly value: number; readonly label: string }[];
 }
 
 export interface HabitActivityItem {
@@ -82,6 +84,7 @@ export interface HabitsScreenProps {
   onOpenHabit?: (habit: HabitItem) => void;
   onQuickCheck?: (habit: HabitItem) => void | Promise<void>;
   onQuickCheckError?: (error: unknown) => void;
+  onQuickAdd?: (habit: HabitItem, value: number) => void;
   /** Opens a form of its own in place of the short one of this screen. */
   onStartLog?: (habit: HabitItem) => void;
   onLogEntry?: (draft: HabitLogDraft) => void | Promise<void>;
@@ -92,6 +95,8 @@ export interface HabitsScreenProps {
   onRefresh?: () => void;
   onRetry?: () => void;
   onBack?: () => void;
+  /** Stays above the list, also while the list cannot be read. */
+  notice?: React.ReactNode;
 }
 
 const ALL_TABS: readonly HabitsTab[] = ['overview', 'activity', 'library'];
@@ -116,6 +121,7 @@ export function HabitsScreen({
   onOpenHabit,
   onQuickCheck,
   onQuickCheckError,
+  onQuickAdd,
   onStartLog,
   onLogEntry,
   onLogEntryError,
@@ -125,6 +131,7 @@ export function HabitsScreen({
   onRefresh,
   onRetry,
   onBack,
+  notice,
 }: HabitsScreenProps) {
   const theme = useTheme();
   const m = getMessages(locale);
@@ -247,6 +254,7 @@ export function HabitsScreen({
             testID="habits-search"
           />
         ) : null}
+        {notice}
       </View>
 
       <ScreenStateGate
@@ -421,6 +429,18 @@ export function HabitsScreen({
                     ) : item.doneToday ? (
                       <Badge label={m.habitsMetricMet} tone="green" />
                     ) : null}
+                    {onQuickAdd
+                      ? item.quickAdd?.map(({ value, label }) => (
+                          <Button
+                            key={value}
+                            label={label}
+                            accessibilityLabel={`${item.name}: ${label}`}
+                            size="sm"
+                            onPress={() => onQuickAdd(item, value)}
+                            testID={`habit-add-${item.id}-${value}`}
+                          />
+                        ))
+                      : null}
                     {onStartLog || onLogEntry ? (
                       <Button
                         label={m.habitsLogEntryAction}

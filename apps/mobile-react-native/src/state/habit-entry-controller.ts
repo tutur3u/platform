@@ -3,6 +3,7 @@ import {
   type HabitEntryContent,
   type HabitsService,
 } from '../data/habits-api';
+import type { KeptEntryList, WaitingEntry } from '../data/kept-entries';
 import {
   RequestError,
   type RequestFailure,
@@ -23,7 +24,9 @@ import type { LoadState } from './tasks-controller';
 export type HabitEntryFailure =
   | RequestFailure
   /** The habit has one entry a day, and that day has another one. */
-  | 'dayTaken';
+  | 'dayTaken'
+  /** The phone could not keep it. */
+  | 'notKept';
 
 /** What saving would replace. The person decides. */
 export type HabitEntryConflict =
@@ -42,8 +45,11 @@ export interface HabitEntryFormState {
   readonly conflict: HabitEntryConflict | null;
 }
 
-/** Saved, or why not. `conflict` waits for `replaceTheirs`. */
-export type HabitEntryOutcome = 'saved' | HabitEntryFailure;
+/**
+ * Saved, kept on the phone until the server confirms it, or why not. `conflict`
+ * waits for `replaceTheirs`.
+ */
+export type HabitEntryOutcome = 'saved' | 'kept' | HabitEntryFailure;
 
 export interface HabitEntryFormOptions {
   readonly workspaceId: string;
@@ -54,25 +60,54 @@ export interface HabitEntryFormOptions {
   readonly api: HabitsService;
   readonly clock: () => HabitClock;
   readonly newId: () => string;
+  /** Where a new entry stays until the server confirms it. */
+  readonly kept?: KeptEntryList;
+  /** A kept entry to send again, under its own key. */
+  readonly resume?: WaitingEntry;
+  /** The habit as last read, to log something while the phone is offline. */
+  readonly known?: () => HabitDetailResponse | null;
   /** The server confirmed `entry`, which makes the person's total `total`. */
   readonly onSaved?: (entry: HabitEntry, total: number) => void;
   /** The server confirmed that `entry` is gone, which leaves `total`. */
   readonly onRemoved?: (entry: HabitEntry, total: number) => void;
 }
 
+interface PendingEntry {
+  readonly key: string;
+  readonly content: HabitEntryContent;
+  readonly loggedAt: string;
+  /** The server may have it, so its content is fixed. */
+  readonly sent: boolean;
+}
+
+/** The entry may still get through, or already has. */
+const WAITS: ReadonlySet<HabitEntryOutcome> = new Set([
+  'offline',
+  'unavailable',
+  'unconfirmed',
+  'rateLimited',
+]);
+
+/** Nothing was decided about the entry, so it stays where it is. */
+const UNDECIDED: ReadonlySet<HabitEntryOutcome> = new Set([
+  'stopped',
+  'signInAgain',
+]);
+
 /** The server lists this many entries of a habit at most. */
 export const LISTED_ENTRIES = 50;
 
 /**
  * Logs or changes one entry. Nothing counts as saved before the server's
- * answer, and nothing is sent again unless the person asks.
+ * answer. With `kept`, a new entry stays on the phone until then; a change is
+ * sent again only when the person asks.
  */
 export class HabitEntryController extends Store<HabitEntryFormState> {
   readonly habitId: string;
   readonly openedAt: Date;
   private readonly life = new AbortController();
   /** A new entry whose answer was lost, to be repeated under the same key. */
-  private pending: { key: string; content: HabitEntryContent } | null = null;
+  private pending: PendingEntry | null = null;
   /** What the next save changes; the form keeps the entry it opened with. */
   private base: HabitEntry | null = null;
   /** The entry this form logged. */
@@ -81,6 +116,8 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   private sent: HabitEntryContent | null = null;
   private waiting: HabitEntryContent | null = null;
   private saving = false;
+  /** The kept entry that this form stands for. */
+  private keptKey: string | null = null;
 
   constructor(private readonly options: HabitEntryFormOptions) {
     super({
@@ -93,6 +130,17 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     });
     this.habitId = options.habitId;
     this.openedAt = options.clock().now;
+    const { resume } = options;
+    if (resume) {
+      const { key, content, loggedAt } = resume;
+      this.pending = { key, content, loggedAt, sent: true };
+      this.keptKey = resume.key;
+    }
+  }
+
+  /** True for a kept entry, which has no typed text to return to. */
+  get resumes(): boolean {
+    return this.options.resume !== undefined;
   }
 
   get unconfirmed(): HabitEntryContent | null {
@@ -100,14 +148,19 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   }
 
   readonly load = async (): Promise<void> => {
-    const { entryId, clock, userId } = this.options;
+    const { entryId, clock, userId, resume } = this.options;
     this.patch({ load: 'loading', failure: null });
     try {
-      const detail = await this.read();
+      const detail = await this.readOrKnown();
       const today = habitToday(clock());
-      const entry = this.own(detail).find((item) =>
-        entryId ? item.id === entryId : oneADay(detail) && onDay(item, today)
-      );
+      // A kept entry must not pass for a change of the one on the server.
+      const entry = resume
+        ? undefined
+        : this.own(detail).find((item) =>
+            entryId
+              ? item.id === entryId
+              : oneADay(detail) && onDay(item, today)
+          );
       if (entryId && !entry) throw new RequestError('gone');
       this.base = entry ?? null;
       this.patch({
@@ -138,8 +191,9 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
       // Whatever broke, nobody knows how far the change got.
       outcome = 'unconfirmed';
     }
-    if (outcome === 'saved') this.patch({ conflict: null });
-    else if (outcome !== 'conflict' && outcome !== 'stopped') {
+    if (outcome === 'saved' || outcome === 'kept') {
+      this.patch({ conflict: null });
+    } else if (outcome !== 'conflict' && outcome !== 'stopped') {
       this.patch({ conflict: null, failure: outcome });
     }
     return outcome;
@@ -177,7 +231,67 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     if (this.saving) return 'stopped';
     this.waiting = content;
     this.patch({ failure: null });
-    return this.run(() => this.write(content, accepted));
+    const outcome = await this.run(() => this.write(content, accepted));
+    return this.options.kept ? this.settle(content, outcome) : outcome;
+  }
+
+  /** Decides what becomes of the entry on the phone. */
+  private async settle(
+    content: HabitEntryContent,
+    outcome: HabitEntryOutcome
+  ): Promise<HabitEntryOutcome> {
+    if (outcome === 'saved') {
+      await this.letGo();
+      return outcome;
+    }
+    // What becomes of a kept entry is up to the one who sends it again.
+    if (this.options.resume || UNDECIDED.has(outcome)) return outcome;
+    if (!WAITS.has(outcome)) {
+      await this.letGo();
+      return outcome;
+    }
+    const { pending } = this;
+    // Only what was sent first is kept, so the form stays open with the rest.
+    if (pending?.sent && !sameContent(pending.content, content)) return outcome;
+    if (this.keptKey) return 'kept';
+    // Changes of an entry that exists are not kept.
+    if (this.options.entryId || this.baseFor(content)) return outcome;
+    this.pending = this.toSend(content);
+    return (await this.keep()) ? 'kept' : outcome;
+  }
+
+  /** An entry that was never sent takes the latest content. */
+  private toSend(content: HabitEntryContent): PendingEntry {
+    const { newId, clock } = this.options;
+    if (this.pending?.sent) return this.pending;
+    return {
+      key: this.pending?.key ?? newId(),
+      content,
+      loggedAt: clock().now.toISOString(),
+      sent: false,
+    };
+  }
+
+  /** Before the entry leaves the phone, so that closing the app loses nothing. */
+  private async keep(): Promise<boolean> {
+    const { kept, habitId } = this.options;
+    if (!kept || !this.pending) return false;
+    const { key, content, loggedAt } = this.pending;
+    if (this.keptKey === key) return true;
+    try {
+      await kept.add({ key, habitId, content, loggedAt });
+      this.keptKey = key;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private async letGo(): Promise<void> {
+    const key = this.keptKey;
+    this.keptKey = null;
+    // One that the phone cannot delete is sent again, which changes nothing.
+    if (key) await this.options.kept?.remove(key).catch(() => {});
   }
 
   private async run(work: () => Promise<unknown>): Promise<HabitEntryOutcome> {
@@ -217,6 +331,10 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
         onDay(item, content.entryDate)
       );
       if (theirs) {
+        if (this.options.resume && says(theirs, content)) {
+          this.pending = null;
+          return this.confirmed(theirs, detail);
+        }
         this.compare(theirs, this.getSnapshot().entry, accepted);
         this.pending = null;
         return this.change(theirs, content, detail);
@@ -241,21 +359,22 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     content: HabitEntryContent,
     detail: HabitDetailResponse
   ): Promise<void> {
-    const { api, workspaceId, habitId, newId } = this.options;
-    const repeated = this.pending;
-    const { key, content: first } = (this.pending ??= {
-      key: newId(),
-      content,
-    });
+    const { api, workspaceId, habitId } = this.options;
+    const repeated = this.pending?.sent === true;
+    const pending = (this.pending = this.toSend(content));
+    const { key, content: first, loggedAt } = pending;
+    await this.keep();
+    this.pending = { ...pending, sent: true };
     try {
       const saved = await api.createEntry(
         workspaceId,
         habitId,
         key,
-        first,
+        { ...first, occurredAt: new Date(loggedAt) },
         this.life.signal
       );
       this.pending = null;
+      await this.letGo();
       this.sent = first;
       this.loggedId = saved.id;
       this.confirmed(saved, detail);
@@ -266,12 +385,20 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
       const failure = requestFailureOf(error, this.life.signal);
       if (repeated && this.pending && failure === 'conflict') {
         // The server knows the key, so logging anew could count twice.
-        if (!entryWasRemoved(error)) throw new RequestError('unconfirmed');
+        const { resume } = this.options;
+        if (!entryWasRemoved(error)) {
+          throw resume ? error : new RequestError('unconfirmed');
+        }
         this.pending = null;
+        // It was saved and then deleted elsewhere. That stays so.
+        if (resume) return;
+        await this.letGo();
         return this.create(content, detail);
       }
       // Without a lost answer there is nothing to repeat.
-      if (!repeated && failure !== 'unconfirmed') this.pending = null;
+      // While the phone keeps the entry, a later save must use its key again.
+      const stays = this.keptKey === key && UNDECIDED.has(failure);
+      if (!repeated && !stays && failure !== 'unconfirmed') this.pending = null;
       throw error;
     }
   }
@@ -338,6 +465,20 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     return api.detail(workspaceId, habitId, this.life.signal);
   }
 
+  /** Only to log something new; whoever changes an entry has to see it. */
+  private async readOrKnown(): Promise<HabitDetailResponse> {
+    const { entryId, known, kept } = this.options;
+    try {
+      return await this.read();
+    } catch (error) {
+      const offline =
+        requestFailureOf(error, this.life.signal) === 'offline' && kept;
+      const detail = offline && !entryId ? known?.() : null;
+      if (!detail) throw error;
+      return detail;
+    }
+  }
+
   private own({ entries }: HabitDetailResponse): HabitEntry[] {
     return entries.filter(({ userId }) => userId === this.options.userId);
   }
@@ -355,6 +496,19 @@ const oneADay = ({ tracker }: HabitDetailResponse) =>
 
 const onDay = (entry: HabitEntry, day: string) =>
   entry.entryDate.slice(0, 10) === day;
+
+/** The entry already has everything that `content` would log. */
+function says(entry: HabitEntry, { values, note, tags }: HabitEntryContent) {
+  return (
+    !note &&
+    tags.length === 0 &&
+    Object.entries(values).every(
+      ([key, value]) =>
+        value === null ||
+        JSON.stringify(entry.values[key]) === JSON.stringify(value)
+    )
+  );
+}
 
 function sameContent(a: HabitEntryContent, b: HabitEntryContent): boolean {
   const text = ({ entryDate, values, note, tags }: HabitEntryContent) =>

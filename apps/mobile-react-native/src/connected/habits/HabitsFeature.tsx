@@ -6,6 +6,7 @@ import React, {
 } from 'react';
 import { BackHandler, View } from 'react-native';
 import { HabitsApi } from '../../data/habits-api';
+import type { WaitingEntry } from '../../data/kept-entries';
 import { WorkspaceRequests } from '../../data/workspace-requests';
 import { resolveDefaultTimeZone } from '../../features/habits/habitEntryModel';
 import { HabitDetailScreen } from '../../features/habits/HabitDetailScreen';
@@ -17,18 +18,19 @@ import {
   HabitsController,
   type OpenHabit,
 } from '../../state/habits-controller';
-import { EmptyState, Screen } from '../../ui';
+import { Banner, EmptyState, Screen } from '../../ui';
 import { readProblem, screenStatus } from '../requestMessages';
 import type { FeatureProps } from '../shell/features';
 import { useReload } from '../shell/useReload';
 import { HabitEntryPage } from './HabitEntryPage';
 import { HabitFormPage } from './HabitFormPage';
-import { toHabitDetail, toHabitItem } from './habitItems';
+import { shownTotal, toHabitDetail, toHabitItem } from './habitItems';
 import {
   entryChangeProblem,
   habitChangeProblem,
   habitReadProblem,
 } from './habitMessages';
+import { WaitingPanel } from './WaitingPanel';
 
 const phoneClock = (): HabitClock => ({
   now: new Date(),
@@ -51,7 +53,8 @@ export function HabitsFeature({
         new HabitsApi(new WorkspaceRequests({ ...api, base: api.tasksBase })),
         clock,
         () => api.newId().toLowerCase(),
-        api.sessionEnded
+        api.sessionEnded,
+        api.keptEntries.for(api.userId, workspace.id)
       )
   );
   const state = useSyncExternalStore(
@@ -59,8 +62,17 @@ export function HabitsFeature({
     controller.getSnapshot
   );
   const [query, setQuery] = useState('');
-  const { load, failure, habits, userId, open, form, habitForm, problem } =
-    state;
+  const {
+    load,
+    failure,
+    habits,
+    userId,
+    open,
+    form,
+    habitForm,
+    problem,
+    waiting,
+  } = state;
 
   useEffect(() => {
     controller.start();
@@ -84,8 +96,9 @@ export function HabitsFeature({
   }, [controller, isOpen]);
 
   const items = useMemo(
-    () => (habits ?? []).map((row) => toHabitItem(row, clock(), locale)),
-    [clock, habits, locale]
+    () =>
+      (habits ?? []).map((row) => toHabitItem(row, clock(), locale, waiting)),
+    [clock, habits, locale, waiting]
   );
 
   if (form) {
@@ -93,6 +106,7 @@ export function HabitsFeature({
       <HabitEntryPage
         form={form}
         scopeKey={workspace.id}
+        shared={!workspace.personal}
         clock={clock}
         locale={locale}
         watch={controller.watch}
@@ -119,6 +133,7 @@ export function HabitsFeature({
     return (
       <HabitPage
         open={open}
+        waiting={waiting}
         userId={userId}
         workspace={workspace}
         clock={clock}
@@ -175,6 +190,7 @@ export function HabitsFeature({
       habits={items}
       onCreateHabit={habits ? () => controller.openHabitForm(null) : undefined}
       onQuickCheck={({ id }) => controller.checkOff(id)}
+      onQuickAdd={({ id }, value) => void controller.quickAdd(id, value)}
       onStartLog={({ id }) => controller.openForm(id)}
       onOpenHabit={({ id }) => controller.openHabit(id)}
       refreshing={refreshing}
@@ -184,12 +200,27 @@ export function HabitsFeature({
         refresh();
       }}
       onBack={onBack}
+      notice={
+        <>
+          {/* One tap logs from here, without another page that says so. */}
+          {workspace.personal ? null : <Banner title={m.habitsSharedList} />}
+          <WaitingPanel
+            waiting={waiting}
+            habits={habits}
+            locale={locale}
+            onReview={controller.reviewWaiting}
+            onRetry={controller.retryWaiting}
+            onDelete={controller.dropWaiting}
+          />
+        </>
+      }
     />
   );
 }
 
 function HabitPage({
   open,
+  waiting,
   userId,
   workspace,
   clock,
@@ -204,6 +235,7 @@ function HabitPage({
   onRefresh,
 }: {
   readonly open: OpenHabit;
+  readonly waiting: readonly WaitingEntry[];
   readonly userId: string;
   readonly workspace: FeatureProps['workspace'];
   readonly clock: () => HabitClock;
@@ -220,8 +252,16 @@ function HabitPage({
   const m = getMessages(locale);
   const { detail, failure, load, total } = open;
   const tracker = useMemo(
-    () => detail && toHabitDetail(detail, total, userId, clock(), locale),
-    [detail, total, userId, clock, locale]
+    () =>
+      detail &&
+      toHabitDetail(
+        detail,
+        shownTotal(detail.tracker, total, waiting, clock()),
+        userId,
+        clock(),
+        locale
+      ),
+    [detail, total, waiting, userId, clock, locale]
   );
   const problem = failure ? habitReadProblem(failure, locale) : undefined;
   return (
