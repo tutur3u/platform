@@ -24,11 +24,15 @@ const habitImports = [
   'packages/auth/src/cli-session.ts',
   'packages/auth/src/supabase-session-user.ts',
   'packages/supabase/src/next/auth-session-user.ts',
+  'packages/supabase/src/next/protected-tables.ts',
   'packages/supabase/src/next/server.ts',
   'packages/supabase/src/next/user.ts',
   'packages/supabase/src/request/server.ts',
   'packages/utils/src/constants.ts',
   'packages/utils/src/workspace-helper.ts',
+  'apps/database/supabase/migrations/20260615210900_secure_habit_tracker_latest_stats_rpc.sql',
+  'apps/database/supabase/migrations/20261025125800_add_habit_tracker_entry_receipts.sql',
+  'apps/database/supabase/migrations/20261229100041_habit_reads_through_server.sql',
   'apps/tasks/src/lib/app-session-user.ts',
   'apps/tasks/src/lib/habit-trackers/access.ts',
   'apps/tasks/src/lib/habit-trackers/edits.ts',
@@ -40,8 +44,9 @@ const habitImports = [
 ];
 
 const base = 'apps/tasks/src/app/api/v1/workspaces/[wsId]/habit-trackers';
-const signedIn =
-  'a Supabase session or a Platform, Calendar or Tasks app session, and workspace membership';
+// Membership is read with the client of the request, which has no rights for an
+// app session. So an app session alone is refused.
+const signedIn = 'a Supabase session and workspace membership';
 const visible =
   'The habit must belong to the workspace and be visible to the caller.';
 
@@ -49,13 +54,13 @@ module.exports = {
   [`${base}/route.ts`]: {
     ...review,
     digest: 'b0b4d367a1ca810584f0d66b0dc352d420c6def6509ba207dbfebee5a6798e24',
-    scope: `GET and POST require ${signedIn}. GET leaves out private habits of others. POST creates a habit for the caller only.`,
+    scope: `GET and POST require ${signedIn}. GET leaves out private habits of others and shows members each other's values of shared ones. POST creates a habit for the caller only.`,
     imports: habitImports,
   },
   [`${base}/[trackerId]/route.ts`]: {
     ...review,
     digest: '2f18ad1bd6a1e99a1aecdcc10bfb932bb4fd9614103d320df278018c32657920',
-    scope: `GET, PATCH and DELETE require ${signedIn}. ${visible} Members may change shared habits. A stale expected version changes nothing.`,
+    scope: `GET, PATCH and DELETE require ${signedIn}. ${visible} Members see each other's entries of a shared habit and may change it. A stale expected version changes nothing.`,
     imports: habitImports,
   },
   [`${base}/[trackerId]/restore/route.ts`]: {
@@ -67,7 +72,7 @@ module.exports = {
   [`${base}/[trackerId]/entries/route.ts`]: {
     ...review,
     digest: '79c07618070601ba8beb3d0f9f8c44f8b826a15e53c103a3a2d37043b071736b',
-    scope: `GET and POST require ${signedIn}. ${visible} POST writes an entry for the caller only.`,
+    scope: `GET and POST require ${signedIn}. ${visible} Members see each other's entries of a shared habit; pages cover only the caller's own. POST writes an entry for the caller only.`,
     imports: habitImports,
   },
   [`${base}/[trackerId]/entries/[entryId]/route.ts`]: {
