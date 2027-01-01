@@ -126,10 +126,22 @@ there with the same kind, and `STATIC_HOST_MAP` with the same value. `RESOLVE_UR
 may be new; the repository sets it to the default that the code uses without it.
 Stop on any other difference.
 
-`limits.cpu_ms` needs a decision before the upload. A live version without a
-limit differs from the 50 ms in `wrangler.jsonc`. First check in the Worker's
-metrics that the slowest page stays well below 50 ms of CPU time, and that the
-account's plan allows a limit. A page above the limit fails for the visitor.
+#### Plan limits
+
+Check the plan of the Worker's account before the upload. See Cloudflare's
+[Workers limits](https://developers.cloudflare.com/workers/platform/limits/).
+
+- **Workers Free** refuses an upload that sets `limits.cpu_ms` (error 100328). Its
+  own limits always apply: 10 ms of CPU time per request (error 1102 above it)
+  and 100,000 requests per day for the whole account (error 1027 above it). The
+  landing page stays far below 10 ms. A published site is rendered with React,
+  and the first page after a fresh start can need several times as much. Do not
+  turn on the resolver for an account on Workers Free.
+- **Workers Paid** allows 30 seconds of CPU time per request by default. Before
+  adding a lower `limits.cpu_ms`, check in the Worker's metrics that the slowest
+  page stays well below it. A page above it fails for the visitor.
+
+`wrangler.jsonc` sets no CPU limit, so the same file works on both plans.
 
 ### 3. Check at 0%
 
@@ -182,8 +194,9 @@ resolver is final even for a host in `STATIC_HOST_MAP`. It therefore has its own
 decision and its own publish, after the Worker and apps/web versions that
 understand each other are live:
 
-1. Check that every host in `STATIC_HOST_MAP` is an active, allowed domain in
-   the database with a published site. One secret covers all hosts, so one host
+1. Check that the Worker's account is on Workers Paid, and that every host in
+   `STATIC_HOST_MAP` is an active, allowed domain in the database with a
+   published site. One secret covers all hosts, so one host
    that is not ready holds back the others.
 2. Set the secret on apps/web first, on the Worker that answers
    `/api/v1/workspace-domains/*` (`tuturuuu-web-vinext-api-core`). Nothing calls

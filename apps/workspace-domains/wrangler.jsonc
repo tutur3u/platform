@@ -9,7 +9,7 @@
   "workers_dev": false,
   "preview_urls": false,
   "minify": true,
-  "limits": { "cpu_ms": 50 },
+  // No limits.cpu_ms: accounts on Workers Free refuse an upload that sets it.
   "observability": { "enabled": true, "head_sampling_rate": 0.05 },
   "keep_vars": true,
   "vars": {
