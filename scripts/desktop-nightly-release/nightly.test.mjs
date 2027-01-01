@@ -25,7 +25,7 @@ import {
   versionOf,
 } from './contract.mjs';
 import { assertLock, assertRuns, decide, signers } from './approval.mjs';
-import { requirePolicy } from './engine-pin.mjs';
+import { requirePolicy, versionOfEngine } from './engine-pin.mjs';
 import { FINISHED, openFinished, packFinished } from './transport.mjs';
 import { engineIn } from '../desktop-dev/transport.mjs';
 import {
@@ -204,6 +204,28 @@ test('off and absent pins stop even a valid request, and both engine layers are 
   assert.throws(() => engineIn(Buffer.concat([frame(engine), bytes]), engine));
 });
 
+test('the app is built for the version that its engine says, never for a commit', () => {
+  assert.equal(versionOfEngine(), '0.7.0');
+  const known = { commit: source, sha256: 'a'.repeat(64), size: 7 };
+  assert.equal(versionOfEngine(known, { ...known, name: '0.8.0' }), '0.8.0');
+  for (const changes of [
+    { commit: tree },
+    { sha256: 'b'.repeat(64) },
+    { size: 8 },
+    { name: source },
+    { name: undefined },
+  ])
+    assert.throws(() =>
+      versionOfEngine(known, { ...known, name: '0.8.0', ...changes })
+    );
+  // The note is written once and read back from the finished app.
+  for (const file of ['make.mjs', 'audit.mjs']) {
+    const text = readFileSync(join(import.meta.dirname, file), 'utf8');
+    assert.match(text, /engine: versionOfEngine\(/u);
+    assert.doesNotMatch(text, /engine: engine\.commit/u);
+  }
+});
+
 const own = {
   id: 15,
   run_number: 5,
@@ -308,7 +330,7 @@ test('a signed build that nobody got needs no history, and its number stays used
     );
   assert.throws(
     () => checkRuns(rows, { keptBack, earlier: [record] }),
-    /Nobody got this build/u
+    /kept or taken back/u
   );
   const used = titleOf({ source, build });
   assert.throws(
