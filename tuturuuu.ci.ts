@@ -588,19 +588,6 @@ export const productionPublicationExemptions = {
   workspace: untilChangesApproved(),
   // The apps below are admitted or selected but have no automatic production
   // publisher yet.
-  git: {
-    reason:
-      'Planner target without a planner job; serving-workers-production.yaml publishes it from exact main dispatches',
-    owner: 'vhpx',
-    approvedOn: '2026-11-25',
-    source: 'none',
-  },
-  external: {
-    reason: 'Hosted manual publisher; automatic promotion remains held',
-    owner: 'vhpx',
-    approvedOn: '2026-11-25',
-    source: 'none',
-  },
   playground: {
     reason: 'Hosted manual publisher; automatic promotion remains held',
     owner: 'vhpx',
