@@ -13,6 +13,7 @@ import {
   verifyCalendarOAuthState,
 } from './calendar-oauth-state';
 import { getGoogleCalendarOAuthConfig } from './google-oauth-config';
+import { hasNativeState } from './native-flow';
 import { getMicrosoftOAuthConfig } from './microsoft-config';
 
 /**
@@ -86,7 +87,10 @@ function readParkedReturn(request: Request, handle: string) {
   );
   const code = parked.get('code');
   const state = parked.get('state');
-  return code && state && parkedHandle(state) === handle
+  return code &&
+    state &&
+    !hasNativeState(parked) &&
+    parkedHandle(state) === handle
     ? new URLSearchParams({ code, state }).toString()
     : '';
 }
@@ -186,6 +190,7 @@ export function openCalendarOAuthReturn(
   const url = new URL(request.url);
   const path = routedPath(appPath);
   const callback = CALLBACK_PATHS[path];
+  if (callback && hasNativeState(url.searchParams)) return null;
   const start =
     url.searchParams.get('navigation') === '1' ? START_PATHS[path] : undefined;
   const found = callback ?? start;

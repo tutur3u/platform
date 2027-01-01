@@ -19,6 +19,7 @@ import {
   isCalendarOAuthCallbackHead,
   openCalendarOAuthReturn,
 } from '../lib/calendar/calendar-oauth-return';
+import { nativeCallbackProvider } from '../lib/calendar/native-return';
 import { isCalendarApexMountUrl } from '../lib/calendar-mount-hosts';
 import { proxy } from '../proxy';
 import { beforeLocalApiOwner, forwardToOwner } from './api-owner-routing';
@@ -84,11 +85,21 @@ export async function handleCalendarRequest(
     const url = new URL(request.url);
     const base = calendarBase(url);
     const appPath = base?.strip(url.pathname);
+    if (
+      appPath &&
+      nativeCallbackProvider(request.method, appPath, url.searchParams)
+    ) {
+      // Remove ambient credentials before the mount or request context parses them.
+      const headers = new Headers(request.headers);
+      headers.delete('cookie');
+      headers.delete('authorization');
+      request = new Request(request, { headers });
+    }
     const page =
       base && appPath ? openCalendarOAuthReturn(request, appPath, base) : null;
     // A refusal at the entrance (mount off, staging access) stays as it is.
     let admitted = false;
-    const answer = await dispatchCalendarRequest(
+    let answer = await dispatchCalendarRequest(
       page?.request ?? request,
       env,
       ctx,
@@ -99,6 +110,27 @@ export async function handleCalendarRequest(
       telemetry
     );
     const connecting = admitted ? page : null;
+    // Session and assurance refusals can originate before route dispatch.
+    if (
+      admitted &&
+      request.method === 'POST' &&
+      (appPath === '/api/v1/calendar/auth/native/start' ||
+        appPath === '/api/v1/calendar/auth/native/finish') &&
+      ([401, 403, 413, 429].includes(answer.status) || answer.status >= 500)
+    ) {
+      const headers = new Headers(answer.headers);
+      headers.delete('content-length');
+      headers.set('content-type', 'application/json');
+      answer = Response.json(
+        {
+          code:
+            answer.status >= 500 || answer.status === 429
+              ? 'provider_unavailable'
+              : 'forbidden',
+        },
+        { status: answer.status, headers }
+      );
+    }
     const response = await applyCalendarResponsePolicy(
       request,
       connecting?.settle(answer) ?? answer,
