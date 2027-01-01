@@ -24,7 +24,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readNativeRuntimeConfig } from '../../../scripts/ci/apps-native-runtime-pointer.mjs';
 import { runEntryBoardCsrfChecks } from './entry-board-csrf-fixture.mjs';
-import { runLinkPageChecks } from './link-pages-browser-fixture.mjs';
+import { runLinkPageChecks } from './link-pages.test-fixture.mjs';
 
 const app = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 const require = createRequire(join(app, 'package.json'));
