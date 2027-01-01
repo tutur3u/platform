@@ -277,8 +277,10 @@ describe('queue with disk levels', () => {
       await configure({ diskBands: bands });
       const marker = join(home, 'started');
       let gate = low;
-      const running = job(touch(marker), async () => gate);
-      await until(async () => Boolean((await waiters())[0]?.diskWait));
+      const check = vi.fn(async () => gate);
+      const running = job(touch(marker), check);
+      // The first probe writes the ticket before it prints the deadline.
+      await until(() => check.mock.calls.length >= 2);
       const waiting = await waiters();
       expect(waiting[0]?.diskWait).toMatchObject({
         freeGiB: 10,
