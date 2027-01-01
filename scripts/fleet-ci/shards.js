@@ -9,7 +9,7 @@ const path = require('node:path');
 const { planUnitShards } = require('../ci/test-shards.js');
 
 const ROOT_SCRIPT_SHARDS = 3;
-const UNIT_SHARDS = 4;
+const UNIT_SHARDS = 6;
 
 // One-time per-host setup steps that shards declare with `setup`.
 const SETUPS = {

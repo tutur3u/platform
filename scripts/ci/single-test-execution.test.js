@@ -172,6 +172,11 @@ test('original check names fail closed on red, cancelled, missing or skipped res
     [
       producer.jobs.build,
       {
+        UNIT_PARTS: JSON.stringify(
+          Object.fromEntries(
+            Array.from({ length: 6 }, (_, i) => [`shard${i}`, 'passed'])
+          )
+        ),
         TEST_RESULT: 'success',
         ROOT_SCRIPT_RESULT: 'success',
         RUST_QUALIFICATION_REQUIRED: 'false',

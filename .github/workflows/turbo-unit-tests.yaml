@@ -99,7 +99,7 @@ jobs:
         id: machines
         shell: bash
         env:
-          MACHINES: '4'
+          MACHINES: '6'
         run: |
           set -euo pipefail
           [[ "$MACHINES" =~ ^[1-9]$ ]] || exit 1
@@ -377,6 +377,13 @@ jobs:
   # the legacy hosted token. A missing writer or signing key stays local.
   test-shards:
     name: Unit test shard
+    outputs:
+      shard0: ${{ steps.parts.outputs.shard0 }}
+      shard1: ${{ steps.parts.outputs.shard1 }}
+      shard2: ${{ steps.parts.outputs.shard2 }}
+      shard3: ${{ steps.parts.outputs.shard3 }}
+      shard4: ${{ steps.parts.outputs.shard4 }}
+      shard5: ${{ steps.parts.outputs.shard5 }}
     needs: [fetch-snapshots, changes, check-ci, coverage-check-ci, cache-gate]
     if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.event_name != 'pull_request' && github.event_name != 'merge_group' && !startsWith(github.ref, 'refs/heads/land/') && needs.changes.outputs.code == 'true' && !cancelled() && ((needs.check-ci.result == 'success' && needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true') || (needs.coverage-check-ci.result == 'success' && needs.coverage-check-ci.outputs.should_run == 'true' && needs.coverage-check-ci.outputs.run_checks == 'true'))))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     timeout-minutes: 30
@@ -439,6 +446,11 @@ jobs:
         with:
           command: node scripts/ci/run-test-shard.js ${{ matrix.shard }} ${{ needs.changes.outputs.test_shard_count }} --coverage
 
+      - name: Check split reports and inventory coverage
+        id: parts
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: node scripts/ci/unit-coverage-parts.js
       - name: Preserve complete workspace coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -446,6 +458,7 @@ jobs:
           path: |
             apps/*/coverage/**
             packages/*/coverage/**
+            coverage-parts/*.txt
           if-no-files-found: error
           retention-days: 2
 
@@ -467,6 +480,13 @@ jobs:
     permissions:
       contents: read
     name: Unit test shard
+    outputs:
+      shard0: ${{ steps.parts.outputs.shard0 }}
+      shard1: ${{ steps.parts.outputs.shard1 }}
+      shard2: ${{ steps.parts.outputs.shard2 }}
+      shard3: ${{ steps.parts.outputs.shard3 }}
+      shard4: ${{ steps.parts.outputs.shard4 }}
+      shard5: ${{ steps.parts.outputs.shard5 }}
     needs: [fetch-snapshots, changes, check-ci, coverage-check-ci]
     if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((((github.event_name == 'pull_request' || github.event_name == 'merge_group') || startsWith(github.ref, 'refs/heads/land/')) && needs.changes.outputs.code == 'true' && !cancelled() && ((needs.check-ci.result == 'success' && needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true') || (needs.coverage-check-ci.result == 'success' && needs.coverage-check-ci.outputs.should_run == 'true' && needs.coverage-check-ci.outputs.run_checks == 'true'))))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     timeout-minutes: 30
@@ -568,6 +588,11 @@ jobs:
         with:
           command: node scripts/ci/run-test-shard.js ${{ matrix.shard }} ${{ needs.changes.outputs.test_shard_count }} --coverage
 
+      - name: Check split reports and inventory coverage
+        id: parts
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: node scripts/ci/unit-coverage-parts.js
       - name: Preserve complete workspace coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -575,6 +600,7 @@ jobs:
           path: |
             apps/*/coverage/**
             packages/*/coverage/**
+            coverage-parts/*.txt
           if-no-files-found: error
           retention-days: 2
 
@@ -593,6 +619,8 @@ jobs:
     needs: [changes, coverage-check-ci, test-shards, test-shards-pr]
     if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((needs.changes.outputs.code == 'true' && !cancelled() && needs.coverage-check-ci.result == 'success' && needs.coverage-check-ci.outputs.should_run == 'true' && needs.coverage-check-ci.outputs.run_checks == 'true' && ((needs.test-shards.result == 'success' && needs.test-shards-pr.result == 'skipped') || (needs.test-shards-pr.result == 'success' && needs.test-shards.result == 'skipped'))))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     uses: ./.github/workflows/codecov.yaml
+    with:
+      shards: ${{ needs.changes.outputs.test_shard_count }}
     secrets:
       CODECOV_TOKEN: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')) && secrets.CODECOV_TOKEN || '' }}
 
@@ -652,10 +680,17 @@ jobs:
         if: needs.changes.outputs.code != 'false'
         env:
           TEST_RESULT: ${{ needs.test-shards-pr.result == 'skipped' && needs.test-shards.result || needs.test-shards.result == 'skipped' && needs.test-shards-pr.result || 'invalid' }}
+          UNIT_PARTS: ${{ needs.test-shards.result == 'success' && toJSON(needs.test-shards.outputs) || toJSON(needs.test-shards-pr.outputs) }}
           RUST_RESULT: ${{ needs.backend-source-qualification.result }}
           RUST_QUALIFICATION_REQUIRED: ${{ (github.ref == 'refs/heads/fix/release-5795-reconciliation' || github.ref == 'refs/heads/fix/main-production-reconciliation-20261012') }}
         run: |
           test "$TEST_RESULT" = success
+          node <<'NODE'
+          const parts = JSON.parse(process.env.UNIT_PARTS);
+          for (let i = 0; i < 6; i++) {
+            if (parts['shard' + i] !== 'passed') throw Error('Missing unit shard ' + i);
+          }
+          NODE
           if [ "$RUST_QUALIFICATION_REQUIRED" = true ]; then
             test "$RUST_RESULT" = success
           fi
@@ -681,7 +716,10 @@ jobs:
                 needs.changes.result == 'success' && needs.check-ci.result == 'success' &&
                 needs.root-script-tests.result == 'success' && needs.build.result == 'success' &&
                 ((needs.plan.outputs.decision == 'true' && needs.changes.outputs.code == 'true' &&
-                  needs.test-shards-pr.result == 'success') ||
+                  needs.test-shards-pr.result == 'success' &&
+                  needs.test-shards-pr.outputs.shard0 == 'passed' && needs.test-shards-pr.outputs.shard1 == 'passed' &&
+                  needs.test-shards-pr.outputs.shard2 == 'passed' && needs.test-shards-pr.outputs.shard3 == 'passed' &&
+                  needs.test-shards-pr.outputs.shard4 == 'passed' && needs.test-shards-pr.outputs.shard5 == 'passed') ||
                  (needs.plan.outputs.decision == 'false' && needs.plan.outputs.uncertain == 'false' &&
                   needs.plan.outputs.reason == 'documentation-only diff' &&
                   needs.changes.outputs.code == 'false' && needs.test-shards-pr.result == 'skipped')) }}

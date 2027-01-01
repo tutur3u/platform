@@ -861,13 +861,13 @@ Workflow dependency installs use `bun install --frozen-lockfile`, and the retry 
 
 ## Core workflows
 
-- **Test** keeps four hosted unit contexts and the root script gate.
+- **Test** keeps six hosted unit contexts and the root script gate.
   Four [root script shards](/build/development-tools/ci-cd-pipelines#hosted-root-script-qualification)
   feed the stable `Root script tests (24)` check. Workspace
   weights come from Vitest durations, with a file-count estimate for new
   workspaces. Each worker also runs one duration-balanced Vitest Meet Core
   partition. Vitest discovers the test files, and the timing snapshot only
-  assigns them to workers. The four Meet Core coverage reports live under
+  assigns them to workers. The six Meet Core coverage reports live under
   `packages/meet-core/coverage/shard-*` so artifact collection preserves them.
   **Unit Tests (24)** and **Run tests and collect coverage** require all admitted
   shard work, with the coverage check also requiring successful upload.

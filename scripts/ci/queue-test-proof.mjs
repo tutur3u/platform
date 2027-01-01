@@ -27,6 +27,8 @@ const EXECUTED = {
   'Unit test shard (1)': ['Test'],
   'Unit test shard (2)': ['Test'],
   'Unit test shard (3)': ['Test'],
+  'Unit test shard (4)': ['Test'],
+  'Unit test shard (5)': ['Test'],
 };
 
 const passed = (item) =>
