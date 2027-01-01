@@ -60915,10 +60915,13 @@ export type Database = {
           id: string;
           input_schema: NonNullable<Json>;
           is_active: boolean;
+          is_private: boolean;
           name: string;
+          plan_history: NonNullable<Json>;
           primary_metric_key: string;
           quick_add_values: NonNullable<Json>;
           recovery_window_periods: number;
+          rest_days: number[];
           start_date: string;
           target_operator: string;
           target_period: string;
@@ -60927,6 +60930,7 @@ export type Database = {
           tracking_mode: string;
           updated_at: string;
           use_case: string;
+          weekly_days: number | null;
           ws_id: string;
         };
         ComputedFields: never;
@@ -60945,10 +60949,13 @@ export type Database = {
           id?: string;
           input_schema?: NonNullable<Json>;
           is_active?: boolean;
+          is_private?: boolean;
           name: string;
+          plan_history?: NonNullable<Json>;
           primary_metric_key?: string;
           quick_add_values?: NonNullable<Json>;
           recovery_window_periods?: number;
+          rest_days?: number[];
           start_date?: string;
           target_operator?: string;
           target_period?: string;
@@ -60957,6 +60964,7 @@ export type Database = {
           tracking_mode?: string;
           updated_at?: string;
           use_case?: string;
+          weekly_days?: number | null;
           ws_id: string;
         };
         Update: {
@@ -60974,10 +60982,13 @@ export type Database = {
           id?: string;
           input_schema?: NonNullable<Json>;
           is_active?: boolean;
+          is_private?: boolean;
           name?: string;
+          plan_history?: NonNullable<Json>;
           primary_metric_key?: string;
           quick_add_values?: NonNullable<Json>;
           recovery_window_periods?: number;
+          rest_days?: number[];
           start_date?: string;
           target_operator?: string;
           target_period?: string;
@@ -60986,6 +60997,7 @@ export type Database = {
           tracking_mode?: string;
           updated_at?: string;
           use_case?: string;
+          weekly_days?: number | null;
           ws_id?: string;
         };
         Relationships: [
