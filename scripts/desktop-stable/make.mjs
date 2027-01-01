@@ -12,6 +12,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
@@ -234,6 +235,9 @@ export async function makeStable({ folder, source, version }) {
     )
   );
   const packaging = join(folder, APP, 'packaging');
+  // The checkout packs the icon of Nightly. An older source has only that one.
+  const own = join(packaging, 'icon-stable.icns');
+  if (existsSync(own)) renameSync(own, join(packaging, 'icon.icns'));
   const builder = join(packaging, 'electron-builder.json');
   const config = JSON.parse(readFileSync(builder, 'utf8'));
   config.buildVersion = build;

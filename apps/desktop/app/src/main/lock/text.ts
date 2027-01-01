@@ -1,3 +1,4 @@
+import { lockSpan } from '../../shared/lock.ts';
 import { appLocale } from '../language.ts';
 import { languageOf } from '../strings.ts';
 
@@ -15,12 +16,7 @@ const en = {
     on: 'turn on App Lock',
     off: 'turn off App Lock',
   },
-  later: {
-    1: 'lock only after 1 minute',
-    5: 'lock only after 5 minutes',
-    15: 'lock only after 15 minutes',
-    60: 'lock only after 1 hour',
-  } as Record<number, string>,
+  later: (after: number) => `lock only after ${lockSpan(after, 'en')}`,
   first: 'Unlock Tuturuuu first',
   firstText:
     'Something may not be saved yet, so Tuturuuu stays open until you unlock it.',
@@ -28,13 +24,10 @@ const en = {
   now: 'Lock Now',
   lock: 'App Lock',
   on: 'Lock Tuturuuu',
-  times: {
-    0: 'When Another App Is in Front',
-    1: 'After 1 Minute',
-    5: 'After 5 Minutes',
-    15: 'After 15 Minutes',
-    60: 'After 1 Hour',
-  } as Record<number, string>,
+  time: (after: number) =>
+    after === 0
+      ? 'When Another App Is in Front'
+      : `After ${lockSpan(after, 'en').replace(/\b[a-z]/g, (first) => first.toUpperCase())}`,
   offer: 'Lock Tuturuuu when you’re away?',
   offerText:
     'It then opens with Touch ID or your Mac password: when it starts, after your Mac slept or was locked, and when you’ve been away for 5 minutes.\n\nWhile a question such as “Leave without saving?” is open, the app might not lock. A window for choosing a file stays in sight even after it locks.\n\nThis locks the app, not the files on this Mac. You can change it in the menu “Tuturuuu” under “App Lock”.',
@@ -62,12 +55,7 @@ const vi: LockText = {
     on: 'bật Khóa ứng dụng',
     off: 'tắt Khóa ứng dụng',
   },
-  later: {
-    1: 'chỉ khóa sau 1 phút',
-    5: 'chỉ khóa sau 5 phút',
-    15: 'chỉ khóa sau 15 phút',
-    60: 'chỉ khóa sau 1 giờ',
-  },
+  later: (after) => `chỉ khóa sau ${lockSpan(after, 'vi')}`,
   first: 'Hãy mở khóa Tuturuuu trước',
   firstText:
     'Có thể có nội dung chưa được lưu, nên Tuturuuu vẫn mở cho đến khi bạn mở khóa.',
@@ -75,13 +63,10 @@ const vi: LockText = {
   now: 'Khóa ngay',
   lock: 'Khóa ứng dụng',
   on: 'Khóa Tuturuuu',
-  times: {
-    0: 'Khi ứng dụng khác ở phía trước',
-    1: 'Sau 1 phút',
-    5: 'Sau 5 phút',
-    15: 'Sau 15 phút',
-    60: 'Sau 1 giờ',
-  },
+  time: (after) =>
+    after === 0
+      ? 'Khi ứng dụng khác ở phía trước'
+      : `Sau ${lockSpan(after, 'vi')}`,
   offer: 'Khóa Tuturuuu khi bạn rời máy?',
   offerText:
     'Khi đó, ứng dụng mở bằng Touch ID hoặc mật khẩu máy Mac: lúc khởi động, sau khi máy ngủ hoặc bị khóa, và khi bạn rời đi 5 phút.\n\nKhi một câu hỏi như “Rời đi mà không lưu?” đang mở, ứng dụng có thể không khóa. Cửa sổ chọn tệp vẫn hiện ngay cả sau khi ứng dụng đã khóa.\n\nTính năng này khóa ứng dụng, không khóa các tệp trên máy Mac này. Bạn có thể thay đổi trong menu “Tuturuuu”, mục “Khóa ứng dụng”.',

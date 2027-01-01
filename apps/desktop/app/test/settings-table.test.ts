@@ -8,7 +8,7 @@ import { createOwnCalls } from '../src/main/pages/own-calls.ts';
 import { SettingsKept } from '../src/main/settings/kept.ts';
 import { settingsTable } from '../src/main/settings/table.ts';
 import type { UpdateControl } from '../src/main/updates/control.ts';
-import { TIMES } from '../src/shared/lock.ts';
+import { lockSpan, TIMES } from '../src/shared/lock.ts';
 import { CHANGES } from '../src/shared/news/changes.ts';
 import { type AppFacts, LUMEN_PAGES } from '../src/shared/settings.ts';
 
@@ -280,14 +280,15 @@ test('the page of the lock says it in the words of the menu', async () => {
     const plain = (words = '') =>
       language === 'en' ? words.toLowerCase() : words;
     assert.equal(plain(here['lock.now']), plain(menu.now));
-    for (const time of TIMES) {
-      assert.ok(menu.times[time], `${time}`);
+    assert.equal(plain(here['lock.after0']), plain(menu.time(0)));
+    for (const time of [...TIMES.slice(1), 95])
       assert.equal(
-        plain(here[`lock.after${time}`]),
-        plain(menu.times[time]),
+        plain(
+          here['lock.afterTime']?.replace('{time}', lockSpan(time, language))
+        ),
+        plain(menu.time(time)),
         `${time}`
       );
-    }
   }
 });
 
