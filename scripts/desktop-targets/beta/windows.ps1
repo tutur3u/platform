@@ -20,6 +20,11 @@ if ($EngineHash -ne 'none') {
     $files += @{from='engine';to='lumen';filter=@('lumen.exe','guardian.cjs')}
 }
 $config.win = @{extraResources=$files}
+$version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+if ($version -cnotmatch '\A\d+\.\d+\.\d+\z') { throw 'Unknown version of the app' }
+# Windows shows this as the version of the program. For the Mac it is the number
+# of the build, such as 10101, which would become 10101.0.0.0 here.
+$config.buildVersion = $version
 $config | ConvertTo-Json -Depth 32 | Set-Content packaging/windows-beta.json -Encoding utf8NoBOM
 $env:CSC_IDENTITY_AUTO_DISCOVERY = 'false'
 & $env:BETA_BUN run electron-builder --config packaging/windows-beta.json --win dir --x64 --publish never "-c.electronDist=$env:BETA_ELECTRON_DIST"
@@ -43,8 +48,6 @@ Get-ChildItem -LiteralPath $inno -File -Recurse -Force | Sort-Object FullName | 
     $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
     Write-Host "Inno Setup SHA256 $hash  $relative"
 }
-$version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-if ($version -cnotmatch '\A\d+\.\d+\.\d+\z') { throw 'Unknown version of the app' }
 & $compiler /Qp "/DAppVersion=$version" "/DBuildRoot=$build" "/DOutputRoot=$work" "$PSScriptRoot\installer.iss"
 $name = 'Tuturuuu-windows-x64-setup.exe'
 $setup = Join-Path $work $name

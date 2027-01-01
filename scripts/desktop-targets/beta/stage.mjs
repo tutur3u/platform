@@ -352,11 +352,7 @@ export default function WithoutLumen() {
 const messages = 'src/main/this-mac/message-text.ts';
 write(messages, plannerText(read(messages), windows ? 'Windows' : 'Linux'));
 const changes = 'src/shared/news/changes.ts';
-const news = withoutMacNotes(
-  read(changes)
-    .replaceAll('this Mac', 'this computer')
-    .replaceAll('máy Mac này', 'máy tính này')
-);
+const news = withoutMacNotes(read(changes));
 write(changes, news.source);
 console.log('Left out news', news.left.map(({ id }) => id).join(' '));
 if (included) {

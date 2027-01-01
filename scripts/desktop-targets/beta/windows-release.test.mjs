@@ -2,16 +2,19 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { newsFor } from '../../desktop-stable/changes.mjs';
 import { RELEASE } from '../../desktop-stable/contract.mjs';
-import { isAboutMac, withoutMacNotes } from './mac-notes.mjs';
+import {
+  MAC_ONLY,
+  forThisComputer,
+  namesMac,
+  withoutMacNotes,
+} from './mac-notes.mjs';
 import { checkRelease } from './windows-release.mjs';
 
 const { version } = RELEASE;
-const here = (text) =>
-  text
-    .replaceAll('this Mac', 'this computer')
-    .replaceAll('máy Mac này', 'máy tính này');
+const { own, kept } = newsFor(version);
+const helps = own.filter(({ id }) => !MAC_ONLY.includes(id));
 const list = (notes) =>
-  `import type { Change } from './entries.ts';\n\nexport const CHANGES: readonly Change[] = ${here(JSON.stringify(notes, null, 2))};\n`;
+  `import type { Change } from './entries.ts';\n\nexport const CHANGES: readonly Change[] = ${JSON.stringify(notes, null, 2)};\n`;
 
 /** An archive as Electron reads it. */
 function pack(files) {
@@ -38,88 +41,106 @@ function pack(files) {
   header.copy(head, 16);
   return Buffer.concat([head, ...parts]);
 }
-const NOTE = { en: 'Notes has a page.', vi: 'Ghi chú có trang riêng.' };
-const app = (changes, more = {}) =>
+const OTHER = { en: 'Notes has a page.', vi: 'Ghi chú có trang riêng.' };
+const right = [
+  ...helps.map(({ id, text }) => ({
+    id,
+    text: { en: forThisComputer(text.en), vi: forThisComputer(text.vi) },
+  })),
+  ...kept.map((id) => ({ id, text: OTHER })),
+];
+const FILES = ['changes', 'built', 'earlier'];
+const app = (more = {}) =>
   pack({
     'package.json': JSON.stringify({ version }),
-    'dist/shared/news/changes.js': changes,
-    'dist/shared/news/earlier.js': `export const EARLIER = [{ text: { en: 'It’s new', vi: 'M\\u1edbi' } }];`,
-    'dist/shared/news/built.js': 'export const BUILT = [];',
-    'dist/pages/main.js': 'void 0;',
+    'dist/shared/news/changes.js': `export const CHANGES = ${JSON.stringify(right)};`,
+    'dist/shared/news/built.js': `export const BUILT = [{ "version": "${version}", "changes": ${JSON.stringify(right, null, 4)} }];`,
+    'dist/shared/news/earlier.js': `export const EARLIER = [{ id: 'old-one', text: { en: 'It’s new', vi: 'M\\u1edbi' } }];`,
     ...more,
   });
-const js = (notes) =>
-  `export const CHANGES = ${JSON.stringify(notes.map((text) => ({ text })))};`;
+const withNotes = (name, notes) =>
+  app({ [`dist/shared/news/${name}.js`]: `[${JSON.stringify(notes)}]` });
 
-test('Leaves out what only helps on a Mac, in the words of this release', () => {
-  const { own } = newsFor(version);
+test('Leaves out the two notes for the Mac and keeps every other one', () => {
   const { source, left } = withoutMacNotes(list(own));
   assert.deepEqual(
-    left.map(({ id }) => id).filter((id) => /^v11[01]-/u.test(id)),
+    left.map(({ id }) => id),
     ['v111-switch-in-place', 'v110-go-back']
   );
-  for (const { id, text } of left) {
-    assert.ok(!source.includes(id));
-    for (const words of Object.values(text)) assert.ok(!source.includes(words));
-  }
-  // Every other note stays word for word, in its order.
-  const kept = own.filter(({ id }) => !left.some((one) => one.id === id));
-  assert.equal(source, list(kept));
-  assert.ok(kept.some(({ id }) => id === 'v111-home-sign-in'));
-});
-
-test('One language is enough to leave a note out', () => {
-  const notes = [
-    { id: 'kept', text: NOTE },
-    { id: 'english', text: { ...NOTE, en: 'Open it in the Finder.' } },
-    { id: 'vietnamese', text: { ...NOTE, vi: 'Chuyển vào thư mục Ứng dụng.' } },
-  ];
-  const { source, left } = withoutMacNotes(list(notes));
-  assert.deepEqual(
-    left.map(({ id }) => id),
-    ['english', 'vietnamese']
-  );
-  assert.ok(source.includes('"kept"'));
-  assert.ok(!isAboutMac('Mở ở trang “Ứng dụng”, mục Storefront.'));
-  assert.throws(() => withoutMacNotes(list(notes.slice(1))), /No news left/u);
+  assert.equal(source, forThisComputer(list(helps)));
+  assert.ok(helps.some(({ id }) => id === 'v111-home-sign-in'));
+  const harmless = {
+    id: 'import',
+    text: { en: 'Import files created with version 1.0.', vi: OTHER.vi },
+  };
+  assert.deepEqual(withoutMacNotes(list([harmless])), {
+    source: list([harmless]),
+    left: [],
+  });
+  const onlyLeft = own.filter(({ id }) => MAC_ONLY.includes(id));
+  assert.throws(() => withoutMacNotes(list(onlyLeft)), /No news left/u);
   assert.throws(() => withoutMacNotes('export {};'), /Unknown form/u);
 });
 
-test('Reads the version and both languages of the installed app', () => {
-  assert.deepEqual(checkRelease(app(js([NOTE]))), {
-    version,
-    count: { en: 2, vi: 2 },
-  });
-  // After staging, macOS already has the name of the system.
-  const wrong = {
-    en: 'If Windows runs it from a temporary copy, it offers to move.',
-    vi: 'Nếu Windows chạy ứng dụng từ một bản sao tạm.',
-  };
-  for (const language of ['en', 'vi'])
+// When this fails, a new note tells about the Mac. Write it for every system,
+// or add its id to MAC_ONLY.
+test('No other note of this release names the Mac', () => {
+  for (const { id, text } of helps)
+    for (const words of Object.values(text))
+      assert.ok(!namesMac(forThisComputer(words)), id);
+  const planted = [
+    { en: 'Open it in the Finder.', vi: OTHER.vi },
+    { en: OTHER.en, vi: 'Chuyển vào thư mục Ứng dụng.' },
+  ];
+  for (const text of planted)
     assert.throws(
-      () => checkRelease(app(js([{ ...NOTE, [language]: wrong[language] }]))),
-      new RegExp(`about the Mac: .*changes\\.js ${language}`, 'u')
+      () => withoutMacNotes(list([...own, { id: 'new-one', text }])),
+      /names the Mac: new-one/u
     );
-  assert.throws(
-    () => checkRelease(app(`export const CHANGES = [{ text: { en: 'A' } }];`)),
-    /2 English, 1 Vietnamese/u
-  );
 });
 
-test('Also finds a left note in the pages, plain or escaped', () => {
-  const { text } = newsFor(version).own.find(
-    ({ id }) => id === 'v111-switch-in-place'
-  );
-  const escaped = text.vi.replace(
-    /[^\x20-\x7e]/gu,
-    (sign) => '\\u' + sign.charCodeAt(0).toString(16).padStart(4, '0')
-  );
-  for (const words of [text.en, text.vi, escaped])
-    assert.throws(
-      () =>
-        checkRelease(
-          app(js([NOTE]), { 'dist/pages/main.js': `a("${words}")` })
-        ),
-      /Still in the app: v111-switch-in-place/u
+test('Reads the version and the notes of the installed app', () => {
+  const count = { changes: right.length, built: right.length, earlier: 1 };
+  assert.deepEqual(checkRelease(app()), { version, count });
+  // A text outside the notes is none of its business.
+  const pages = { 'dist/pages/main.js': JSON.stringify(own) };
+  assert.deepEqual(checkRelease(app(pages)).count, count);
+});
+
+test('Checks every file of the notes by itself', () => {
+  for (const name of FILES) {
+    const refuses = (notes, reason) =>
+      assert.throws(
+        () => checkRelease(withNotes(name, notes)),
+        (error) =>
+          error.message.startsWith(reason) &&
+          error.message.includes(`/${name}.js`)
+      );
+    refuses([], 'No release notes');
+    for (const text of [
+      { en: 'A' },
+      { vi: 'A' },
+      { en: '', vi: '' },
+      { en: 'A', vi: ' ' },
+    ])
+      refuses([...right, { id: 'x', text }], 'A release note without both');
+    for (const text of [
+      { ...OTHER, en: 'If macOS runs it, it offers to move.' },
+      { ...OTHER, vi: 'Chuyển vào th\u01b0 mục Ứng dụng.' },
+    ])
+      refuses([...right, { id: 'x', text }], 'A release note about the Mac');
+  }
+});
+
+test('This release has to have its own notes, in its own words', () => {
+  for (const name of ['changes', 'built']) {
+    const refuses = (notes, reason) =>
+      assert.throws(() => checkRelease(withNotes(name, notes)), reason);
+    refuses(right.slice(1), /Other release notes/u);
+    refuses([...right, { id: 'x', text: OTHER }], /Other release notes/u);
+    refuses(
+      [{ ...right[0], text: OTHER }, ...right.slice(1)],
+      /Other words: .*v110-research-export en/u
     );
+  }
 });
