@@ -44,7 +44,10 @@ async function payload(request: Request) {
 }
 
 async function write(request: Request) {
-  if (process.env.DESKTOP_CANARY_ACCESS_ENABLED !== 'true')
+  if (
+    request.method !== 'DELETE' &&
+    process.env.DESKTOP_CANARY_ACCESS_ENABLED !== 'true'
+  )
     return refuse(404, 'off');
   if (new URL(request.url).search) return refuse(400, 'invalid');
   try {
@@ -64,6 +67,7 @@ async function write(request: Request) {
       p_user_id: session.userId,
       ...input.data,
     });
+    if (error?.code === 'PT429') return refuse(429, 'rate_limited');
     if (error)
       return error.code === '42501'
         ? refuse(401, 'sign_in')

@@ -1524,7 +1524,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/desktop/canary-invitation/route.ts",
-    "sourceSha256": "5c70a5df62a7941686a34119628ae32f620c25ef5ed0e18270c75a9a8d43751d",
+    "sourceSha256": "2b3f30969c6c49f26740a348f84a57cc7f3a9023ea40b49c4ae8c6438120937f",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
@@ -1534,7 +1534,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/desktop/installs/route.ts",
-    "sourceSha256": "f8c24bcccc2057564f4a0cedb2c88163744f379372b87d8e43b47a4593dbd79b",
+    "sourceSha256": "f1065417c918f866907d9be2ac920fd34a7378faea84455c9ac3f3d2a4dc8253",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

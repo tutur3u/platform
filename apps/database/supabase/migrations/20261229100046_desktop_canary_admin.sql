@@ -26,8 +26,18 @@ create table private.canary_rules (
 -- No legacy block may commit between the snapshot and trigger installation.
 -- Acquire the tables in the order used by the existing cleanup function.
 lock table private.canary_invitations, private.canary_blocks in share row exclusive mode;
-insert into private.canary_rules (id, email, rule, since)
-select id, email, 'blocked', blocked_at from private.canary_blocks where lifted_at is null;
+-- Keep one list of open blocks for both generations of clients.
+alter table private.canary_blocks drop constraint canary_blocks_email_check,
+  add constraint canary_blocks_email_check check (
+    email = lower(btrim(email)) and email ~ '^[^@[:space:]]+@[^@[:space:]]+$');
+insert into private.canary_rules (id, email, rule, since, subject)
+select b.id, b.email, 'blocked', b.blocked_at, (select id from auth.users
+  where email = b.email and email_confirmed_at is not null and deleted_at is null limit 1)
+from private.canary_blocks b where b.lifted_at is null;
+create index canary_rules_subject on private.canary_rules (subject);
+create index canary_rules_actor on private.canary_rules (actor);
+create index canary_lifted_address on private.canary_blocks (email) where lifted_at is not null;
+create index canary_invitation_address on private.canary_invitations (email);
 
 create table private.canary_events (
   id uuid primary key default gen_random_uuid(),
@@ -57,6 +67,9 @@ create table private.canary_receipts (
 );
 create index canary_receipts_age on private.canary_receipts (at);
 create index canary_receipts_entry on private.canary_receipts (entry);
+create index canary_receipts_actor on private.canary_receipts (actor);
+create index canary_receipts_mail on private.canary_receipts ((intent->>'email'));
+create index canary_receipts_answer on private.canary_receipts ((answer#>>'{item,email}'));
 
 create table private.canary_installs (
   owner_id uuid not null references auth.users(id) on delete cascade,
@@ -75,6 +88,17 @@ create table private.canary_report_limits (
   reports int not null check (reports between 1 and 24)
 );
 
+-- Two UTC days cover delayed packets. A full bucket pauses all reports
+-- for its owner instead of evicting a withdrawal or refusing a deletion.
+create table private.canary_withdrawals (
+  owner_id uuid references auth.users(id) on delete cascade,
+  day date not null,
+  ids uuid[] not null check (cardinality(ids) between 1 and 48),
+  primary key(owner_id,day)
+);
+create index canary_withdrawals_day on private.canary_withdrawals(day);
+create index canary_report_limits_day on private.canary_report_limits(day);
+alter table private.canary_withdrawals enable row level security;
 alter table private.canary_policy enable row level security;
 alter table private.canary_rules enable row level security;
 alter table private.canary_events enable row level security;
@@ -82,7 +106,8 @@ alter table private.canary_receipts enable row level security;
 alter table private.canary_installs enable row level security;
 alter table private.canary_report_limits enable row level security;
 revoke all on private.canary_policy, private.canary_rules, private.canary_events,
-  private.canary_receipts, private.canary_installs, private.canary_report_limits
+  private.canary_receipts, private.canary_installs, private.canary_report_limits,
+  private.canary_withdrawals
 from public, anon, authenticated, service_role;
 
 -- Match the provider's verified staff session, including linked Azure identities.
@@ -117,7 +142,8 @@ create function private.canary_decision(p_user uuid, p_tenant text)
 returns text language sql stable set search_path = pg_catalog, pg_temp as $$
   select case
     when a.email is null then 'none'
-    when r.rule = 'blocked' then 'blocked'
+    when exists (select from private.canary_rules b where b.rule = 'blocked'
+      and (b.email = a.email or b.subject = p_user)) then 'blocked'
     when a.email ~ '^[^@[:space:]]+@tuturuuu[.]com$' then case
       when not private.canary_staff(p_user,p_tenant) then 'none'
       when r.rule = 'allowed' and r.subject = p_user then 'allowed'
@@ -149,6 +175,7 @@ alter function private.canary_require_manager(uuid) rename to canary_original_ma
 create function private.canary_require_manager(p_actor uuid)
 returns void language plpgsql set search_path = pg_catalog, pg_temp as $$
 begin
+  perform 1 from auth.users where id = p_actor for share;
   perform private.canary_original_manager(p_actor);
   if private.canary_address(p_actor) is null then
     raise exception 'CANARY_NOT_ALLOWED' using errcode='42501';
@@ -165,19 +192,21 @@ begin
   update private.canary_policy set revision = revision + 1;
   insert into private.canary_events(actor,action,entry,about,prior,result,subject)
   values (p_actor,p_action,p_id,p_about,p_from,p_to,coalesce(p_subject,
-    (select id from auth.users where lower(email) = p_about
+    (select id from auth.users where email = p_about
       and email_confirmed_at is not null and deleted_at is null limit 1)));
 end $$;
 
 -- All paths that remove an invitation also redact its audit and retry copies.
 -- tuturuuu: no-grant (internal)
-create function private.canary_redact(p_id uuid)
+create function private.canary_redact(p_id uuid, p_mail text)
 returns void language plpgsql set search_path = pg_catalog, pg_temp as $$
 begin
+  delete from private.canary_blocks where email=p_mail and lifted_at is not null;
   update private.canary_events set about = null, subject = null,
     actor = case when action <> 'accept' then actor end
-    where entry = p_id;
-  delete from private.canary_receipts where entry = p_id;
+    where entry = p_id or about = p_mail;
+  delete from private.canary_receipts where entry = p_id
+    or intent->>'email' = p_mail or answer#>>'{item,email}' = p_mail;
 end $$;
 
 -- Record only actual changes. Automatic expiry is not a second admin action.
@@ -188,13 +217,24 @@ set timezone = 'UTC' as $$
 declare
   a uuid := nullif(current_setting('canary.manager',true),'')::uuid;
   until_day text;
+  prior_rule text;
+  target uuid;
 begin
+  -- Deletion takes this address lock before checking for any footprint.
+  -- Never wait for it under the policy lock. A racing writer can retry.
+  if (tg_op = 'INSERT' or (tg_table_name = 'canary_blocks' and tg_op = 'UPDATE'))
+    and not pg_try_advisory_xact_lock(
+      hashtextextended('canary-account:' || new.email,0)) then
+    raise exception 'CANARY_CHANGED' using errcode='PT409';
+  end if;
   if tg_table_name = 'canary_blocks' then
     if new.lifted_at is null then
-      delete from private.canary_rules where email = new.email;
-      insert into private.canary_rules(id,email,rule,since,actor)
-        values(new.id,new.email,'blocked',new.blocked_at,a);
-      perform private.canary_log(a,'except',new.id,new.email,null,'blocked');
+      select id into target from auth.users where email = new.email
+        and email_confirmed_at is not null and deleted_at is null limit 1;
+      delete from private.canary_rules where email = new.email returning rule into prior_rule;
+      insert into private.canary_rules(id,email,rule,since,actor,subject)
+        values(new.id,new.email,'blocked',new.blocked_at,a,target);
+      perform private.canary_log(a,'except',new.id,new.email,prior_rule,'blocked',target);
     else
       delete from private.canary_rules where id = new.id;
       if found then perform private.canary_log(a,'unexcept',new.id,new.email,'blocked',null); end if;
@@ -202,7 +242,8 @@ begin
   elsif tg_op = 'INSERT' then
     perform private.canary_log(a,'invite',new.id,new.email,null,new.ends_at::date::text);
   elsif tg_op = 'DELETE' then
-    perform private.canary_redact(old.id);
+    perform private.canary_redact(old.id,case when current_setting('canary.disposal',true)
+      is distinct from 'on' then old.email end);
     if current_setting('canary.disposal',true) is distinct from 'on' then
       perform private.canary_log(a,'forget',old.id,null,old.ends_at::date::text,null);
     end if;
@@ -227,7 +268,7 @@ revoke all on function private.canary_original_accept(uuid,uuid) from service_ro
 create function private.canary_accept(p_user_id uuid,p_id uuid)
 returns boolean language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 begin
-  perform 1 from auth.users where id = p_user_id for key share;
+  perform 1 from auth.users where id = p_user_id for share;
   perform 1 from private.canary_policy for update;
   return private.canary_original_accept(p_user_id,p_id);
 end $$;
@@ -237,7 +278,7 @@ revoke all on function private.canary_original_leave(uuid,uuid) from service_rol
 create function private.canary_leave(p_user_id uuid,p_id uuid)
 returns void language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 begin
-  perform 1 from auth.users where id = p_user_id for key share;
+  perform 1 from auth.users where id = p_user_id for share;
   perform 1 from private.canary_policy for update;
   perform set_config('canary.manager','',true);
   perform private.canary_original_leave(p_user_id,p_id);
@@ -248,24 +289,42 @@ end $$;
 -- tuturuuu: no-grant (internal)
 create function private.canary_erase_account()
 returns trigger language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
-declare mail text := case when old.email_confirmed_at is not null then lower(old.email) end;
+declare
+  mail text := case when old.email_confirmed_at is not null then lower(old.email) end;
+  removed uuid;
 begin
+  delete from private.canary_installs where owner_id = old.id;
+  delete from private.canary_report_limits where owner_id = old.id;
+  delete from private.canary_withdrawals where owner_id = old.id;
+  perform pg_advisory_xact_lock(hashtextextended('canary-account:' || mail,0));
+  if not exists (select from private.canary_invitations where user_id=old.id or email=mail)
+    and not exists (select from private.canary_blocks where email=mail and lifted_at is not null)
+    and not exists (select from private.canary_rules where subject=old.id or actor=old.id or email=mail)
+    and not exists (select from private.canary_events where actor=old.id or subject=old.id or about=mail)
+    and not exists (select from private.canary_receipts where actor=old.id
+      or intent->>'email'=mail or answer#>>'{item,email}'=mail)
+    and not exists (select from private.canary_policy where changed_by=old.id) then
+    if tg_op = 'DELETE' then return old; end if;
+    return new;
+  end if;
   perform 1 from private.canary_policy for update;
   perform set_config('canary.manager','',true);
   delete from private.canary_invitations i where i.user_id = old.id
     or (i.user_id is null and (i.email = mail or exists (
       select from private.canary_events where entry = i.id and subject = old.id)));
-  delete from private.canary_blocks where email = mail;
-  delete from private.canary_rules where subject = old.id or email = mail;
-  if found then update private.canary_policy set revision = revision + 1; end if;
-  delete from private.canary_receipts where actor = old.id or intent->>'email' = mail or
+  delete from private.canary_blocks where email=mail and lifted_at is not null;
+  update private.canary_rules set subject = null where rule='blocked' and subject=old.id;
+  for removed in delete from private.canary_rules where rule='allowed'
+      and (subject = old.id or email = mail) returning id loop
+    perform private.canary_log(null,'unexcept',removed,null,'allowed',null);
+  end loop;
+  delete from private.canary_receipts where actor = old.id or intent->>'email' = mail
+    or answer#>>'{item,email}' = mail or
     entry in (select entry from private.canary_events where subject = old.id);
   update private.canary_events set actor = null where actor = old.id;
   update private.canary_events set subject = null, about = null where subject = old.id or about = mail;
   update private.canary_policy set changed_by = null where changed_by = old.id;
   update private.canary_rules set actor = null where actor = old.id;
-  delete from private.canary_installs where owner_id = old.id;
-  delete from private.canary_report_limits where owner_id = old.id;
   if tg_op = 'DELETE' then return old; end if;
   return new;
 end $$;
@@ -292,6 +351,11 @@ declare
   answer jsonb := '{"ok":true}';
   item jsonb;
 begin
+  -- Stabilize the confirmed target before taking the policy or invitation lock.
+  if op in ('invite','except') then
+    select id into target from auth.users where email = mail
+      and email_confirmed_at is not null and deleted_at is null limit 1 for share;
+  end if;
   perform private.canary_require_manager(p_actor);
   select * into strict policy from private.canary_policy;
   if p_valid_until is null or p_valid_until <= clock_timestamp() then
@@ -308,7 +372,7 @@ begin
   end if;
   perform private.canary_use_id(k);
   if (p_change->>'revision')::bigint is distinct from policy.revision then
-    raise exception 'CANARY_CHANGED' using errcode='40001';
+    raise exception 'CANARY_CHANGED' using errcode='PT409';
   end if;
   case op
     when 'team' then
@@ -322,18 +386,24 @@ begin
         raise exception 'CANARY_INVALID' using errcode='22023';
       end if;
       select * into previous from private.canary_rules where email = mail;
-      select id into target from auth.users where lower(email) = mail
-        and email_confirmed_at is not null and deleted_at is null limit 1;
       if choice = 'allowed' and not private.canary_staff(target,p_tenant) then
         raise exception 'CANARY_INVALID' using errcode='22023';
       end if;
       if previous.id is distinct from eid then perform private.canary_use_id(eid); end if;
-      delete from private.canary_rules where email = mail;
-      update private.canary_blocks set lifted_at = clock_timestamp()
-        where id = previous.id and lifted_at is null;
-      insert into private.canary_rules(id,email,rule,subject,since,actor)
-        values(eid,mail,choice,target,clock_timestamp(),p_actor);
-      perform private.canary_log(p_actor,op,eid,mail,previous.rule,choice,target);
+      if choice = 'blocked' then
+        -- A repeat must not detach a blocked account that changed address.
+        if previous.rule is distinct from 'blocked' then
+          insert into private.canary_blocks(id,email,blocked_at) values(eid,mail,clock_timestamp())
+            on conflict(id) do update set lifted_at=null, blocked_at=excluded.blocked_at;
+        end if;
+      else
+        delete from private.canary_rules where email = mail;
+        update private.canary_blocks set lifted_at = clock_timestamp()
+          where id = previous.id and lifted_at is null;
+        insert into private.canary_rules(id,email,rule,subject,since,actor)
+          values(eid,mail,choice,target,clock_timestamp(),p_actor);
+        perform private.canary_log(p_actor,op,eid,mail,previous.rule,choice,target);
+      end if;
     when 'unexcept' then
       delete from private.canary_rules where id = eid returning * into previous;
       if found then
@@ -406,16 +476,23 @@ begin
     raise exception 'CANARY_NOT_ALLOWED' using errcode='42501';
   end if;
   perform pg_advisory_xact_lock(hashtextextended('install:' || p_user_id::text,0));
+  stamp := clock_timestamp();
   if p_channel is null and p_version is null and p_build is null then
     delete from private.canary_installs where owner_id = p_user_id and install_id = p_install_id;
+    insert into private.canary_withdrawals as w values(p_user_id,stamp::date,array[p_install_id])
+      on conflict(owner_id,day) do update set ids=array_append(w.ids,p_install_id)
+      where cardinality(w.ids)<48 and not p_install_id=any(w.ids);
     return;
   end if;
-  stamp := clock_timestamp();
+  if exists (select from private.canary_withdrawals where owner_id=p_user_id
+      and day >= stamp::date-1 and (cardinality(ids)=48 or p_install_id=any(ids))) then
+    return;
+  end if;
   insert into private.canary_report_limits as q values(p_user_id,stamp::date,1)
     on conflict (owner_id) do update set day = excluded.day,
       reports = case when q.day = excluded.day then q.reports+1 else 1 end
     where q.day <> excluded.day or q.reports < 24;
-  if not found then return; end if;
+  if not found then raise exception 'CANARY_LIMIT' using errcode='PT429'; end if;
   insert into private.canary_installs(owner_id,install_id,channel,version,build,reported_at)
     values(p_user_id,p_install_id,p_channel,p_version,p_build,stamp)
     on conflict (owner_id,install_id) do update set channel=excluded.channel,
@@ -467,11 +544,16 @@ begin
     where at <= stamp - interval '24 hours' order by at limit p_limit);
   delete from private.canary_events where id in (select id from private.canary_events
     where at <= stamp - interval '2 years' order by at limit p_limit);
+  delete from private.canary_withdrawals where (owner_id,day) in (
+    select owner_id,day from private.canary_withdrawals where day < stamp::date-1
+    order by day limit p_limit for update skip locked);
   delete from private.canary_report_limits where owner_id in (select owner_id from private.canary_report_limits
     where day < stamp::date order by day limit p_limit for update skip locked);
   delete from private.canary_installs where list_key in (select list_key from private.canary_installs
     where reported_at <= stamp - interval '90 days' order by reported_at limit p_limit for update skip locked);
   select (select count(*) from private.canary_installs where reported_at <= stamp - interval '90 days')
+    + (select count(*) from private.canary_withdrawals where day < stamp::date-1)
+    + (select count(*) from private.canary_report_limits where day < stamp::date)
     + (select count(*) from private.canary_events where at <= stamp - interval '2 years')
     + (select count(*) from private.canary_receipts where at <= stamp - interval '24 hours') into overdue;
   return counts || jsonb_build_object('late',(counts->>'late')::integer + overdue);
@@ -480,7 +562,7 @@ revoke all on function private.canary_staff(uuid,text) from public, anon, authen
 revoke all on function private.canary_decision(uuid,text) from public, anon, authenticated, service_role;
 revoke all on function private.canary_require_manager(uuid) from public, anon, authenticated, service_role;
 revoke all on function private.canary_log(uuid,text,uuid,text,text,text,uuid) from public, anon, authenticated, service_role;
-revoke all on function private.canary_redact(uuid) from public, anon, authenticated, service_role;
+revoke all on function private.canary_redact(uuid,text) from public, anon, authenticated, service_role;
 revoke all on function private.canary_track() from public, anon, authenticated, service_role;
 revoke all on function private.canary_erase_account() from public, anon, authenticated, service_role;
 revoke all on function private.canary_access_v2(uuid,text) from public, anon, authenticated, service_role;

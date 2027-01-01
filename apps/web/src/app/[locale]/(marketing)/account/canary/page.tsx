@@ -30,13 +30,14 @@ export default function CanaryInvitationPage(props: CanaryInvitationPageProps) {
 
 async function CanaryInvitationContent({ params }: CanaryInvitationPageProps) {
   await connection();
-  if (!isCanaryAccessOn()) notFound();
+  const enabled = isCanaryAccessOn();
   const [{ locale }, t] = await Promise.all([
     params,
     getTranslations('canary-invitation'),
   ]);
   const { user } = await resolveAuthenticatedSessionUser(await createClient());
   if (!user) {
+    if (!enabled) notFound();
     const back = encodeURIComponent(`/${locale}/account/canary`);
     redirect(`/${locale}/login?nextUrl=${back}`);
   }
@@ -49,6 +50,7 @@ async function CanaryInvitationContent({ params }: CanaryInvitationPageProps) {
     failed = true;
   }
 
+  if (!enabled && !invitation) notFound();
   return (
     <main className="mx-auto grid min-h-[60dvh] w-full max-w-lg place-items-center px-4 py-12">
       <Card className="w-full">
@@ -61,6 +63,7 @@ async function CanaryInvitationContent({ params }: CanaryInvitationPageProps) {
         <CardContent>
           {invitation ? (
             <CanaryInvitationAnswer
+              enabled={enabled}
               invitation={invitation}
               locale={locale}
               copy={{

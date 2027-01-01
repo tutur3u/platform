@@ -455,10 +455,19 @@ describe('Voluntary desktop reports', () => {
       api.rpc.mockResolvedValueOnce({ data: null, error: null });
       expect((await sendAs({ authorization })).status).toBe(401);
       vi.stubEnv('DESKTOP_CANARY_ACCESS_ENABLED', 'false');
-      expect((await sendAs({ authorization })).status).toBe(404);
       expect(api.access).not.toHaveBeenCalled();
+      expect((await sendAs({ authorization })).status).toBe(
+        method === 'POST' ? 404 : 204
+      );
+      expect(api.access).toHaveBeenCalledTimes(method === 'POST' ? 0 : 1);
     }
   );
+  it('reports an exhausted daily quota', async () => {
+    api.access.mockResolvedValueOnce({ data: null, error: { code: 'PT429' } });
+    const response = await send();
+    expect(response.status).toBe(429);
+    expect(await response.json()).toMatchObject({ code: 'rate_limited' });
+  });
   it('allows ordinary accounts and non-root staff independently of access', async () => {
     for (const email of ['ordinary@example.test', 'staff@tuturuuu.com']) {
       setUser({ email });

@@ -1,7 +1,8 @@
+-- Exercise 20261229100046_desktop_canary_admin after the 20261229100043 access schema.
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(63);
+select plan(86);
 
 create function pg_temp.person(n int) returns uuid language sql as
 $$ select ('00000000-0000-4000-8000-0000000cab' || lpad(n::text, 2, '0'))::uuid $$;
@@ -68,7 +69,7 @@ select is(pg_temp.may(2),false,'unknown tenant denied');
 select is(private.canary_access_v2(pg_temp.person(2),'fixture'),true,'linked tenant');
 update auth.identities set provider='email' where user_id=pg_temp.person(2);
 select throws_ok($$select pg_temp.change('{"action":"team","isOn":false}',1,0)$$,'23505','CANARY_ID_USED','intent mismatch');
-select throws_ok($$select pg_temp.change('{"action":"team","isOn":false}',2,0)$$,'40001','CANARY_CHANGED','stale revision');
+select throws_ok($$select pg_temp.change('{"action":"team","isOn":false}',2,0)$$,'PT409','CANARY_CHANGED','stale revision');
 select is(pg_temp.change('{"action":"team","isOn":false}',2,1)->>'revision','2','retry after stale');
 select is(pg_temp.may(2),false,'next check after switch off');
 select is(pg_temp.change('{"action":"team","isOn":true}',1,0)->>'revision','1','replay old answer');
@@ -101,6 +102,12 @@ select is((select count(*) from private.canary_events where entry=pg_temp.entry(
   and (about is not null or (action='accept' and actor is not null))),0::bigint,'forgotten including accepting actor');
 select is((select count(*) from private.canary_receipts where entry=pg_temp.entry(60)
   and answer ? 'item'),0::bigint,'no address in replay copies');
+select is((select count(*) from private.canary_events where about='canary-guest@example.test'),
+  0::bigint,'forget redacts matching exception events too');
+select is((select count(*) from private.canary_receipts where intent->>'email'='canary-guest@example.test'),
+  0::bigint,'forget erases matching exception answers too');
+select is((select count(*) from private.canary_blocks where email='canary-guest@example.test'),
+  0::bigint,'forget drops lifted block addresses');
 select is((select revision from private.canary_policy),12::bigint,'one revision per actual change');
 select is(jsonb_array_length(private.canary_record(pg_temp.person(1))->'items'),12,'only successful changes');
 select throws_ok($$select private.canary_report(pg_temp.person(4),pg_temp.entry(1),'dev','1.0.0',1)$$,'23514',null,'no dev');
@@ -109,13 +116,18 @@ select is(private.canary_install_list(pg_temp.person(1),null)->'people','[]'::js
 select private.canary_report(pg_temp.person(5),pg_temp.entry(1),'canary','1.2.3',1);
 select private.canary_report(pg_temp.person(4),pg_temp.entry(1));
 select private.canary_report(pg_temp.person(4),pg_temp.entry(1));
+select private.canary_report(pg_temp.person(4),pg_temp.entry(1),'canary','1.2.3',2);
+select is((select count(*) from private.canary_installs where owner_id=pg_temp.person(4)),
+  0::bigint,'late packet cannot restore a withdrawn install');
 select is(private.canary_install_list(pg_temp.person(1),null)#>>'{people,0,access}','none','report without access survives other delete');
 select is(pg_temp.may(5),false,'report never grants access');
 select is((select list_key <> install_id from private.canary_installs),true,'independent list key');
 update private.canary_installs set reported_at=now()-interval '15 days';
 select is(private.canary_install_list(pg_temp.person(1),null)#>>'{people,0,installs,0,state}','unknown','stale reports unknown');
 select private.canary_report(pg_temp.person(4),gen_random_uuid(),'nightly','1.2.3',n)
- from generate_series(1,60) n;
+ from generate_series(1,23) n;
+select throws_ok($$select private.canary_report(pg_temp.person(4),gen_random_uuid(),'stable','1.2.3',80)$$,
+  'PT429','CANARY_LIMIT','a 25th report gets a visible limit');
 select is((select count(*) from private.canary_installs where owner_id=pg_temp.person(4)),20::bigint,'bounded installs');
 select is((select max(build) from private.canary_installs where owner_id=pg_temp.person(4)),23::bigint,'deleting cannot reset daily cap');
 update private.canary_installs set reported_at=now()-interval '91 days' where owner_id=pg_temp.person(5);
@@ -163,6 +175,64 @@ select is((select count(*) from pg_proc p where p.pronamespace='private'::regnam
 update auth.users set deleted_at=clock_timestamp() where id=pg_temp.person(20);
 select is((select count(*) from private.canary_installs where owner_id=pg_temp.person(20)),
   0::bigint,'soft deletion clears reports');
+
+-- Both versions share block state, including the identity of the account.
+select pg_temp.change(pg_temp.rule(2,'allowed') || jsonb_build_object('id',pg_temp.entry(79)),12);
+select private.canary_block(pg_temp.person(1),pg_temp.entry(80),'canary-team@tuturuuu.com');
+select is((select prior from private.canary_events where entry=pg_temp.entry(80)),
+  'allowed','old block records prior rule');
+update auth.users set email='canary-renamed@tuturuuu.com' where id=pg_temp.person(2);
+select is(pg_temp.may(2),false,'old block follows account');
+select private.canary_unblock(pg_temp.person(1),pg_temp.entry(80));
+select is(pg_temp.may(2),true,'old unblock lifts old block');
+select pg_temp.change(pg_temp.rule(2,'blocked') || jsonb_build_object('id',pg_temp.entry(81)),13);
+select is(private.canary_list(pg_temp.person(1))#>>'{blocks,0,email}',
+  'canary-renamed@tuturuuu.com','old list sees new block');
+select private.canary_unblock(pg_temp.person(1),pg_temp.entry(81));
+select is(pg_temp.may(2),true,'old unblock lifts new block');
+select pg_temp.change(pg_temp.rule(2,'blocked') || jsonb_build_object('id',pg_temp.entry(82)),14);
+update auth.users set email='canary-final@tuturuuu.com' where id=pg_temp.person(2);
+select is(pg_temp.may(2),false,'new block follows account');
+select pg_temp.change(jsonb_build_object('action','except','id',pg_temp.entry(84),
+  'rule','blocked','email','canary-renamed@tuturuuu.com'),17);
+select is(pg_temp.may(2),false,'a repeat cannot detach a renamed account');
+delete from auth.users where id=pg_temp.person(2);
+select ok(exists(select from private.canary_rules where id=pg_temp.entry(82) and subject is null),
+  'deletion keeps address but clears blocked subject');
+insert into auth.users(id,email,email_confirmed_at)
+values(pg_temp.person(11),'canary-renamed@tuturuuu.com',now());
+insert into auth.identities(id,provider_id,user_id,provider,identity_data)
+values(gen_random_uuid(),pg_temp.person(11)::text,pg_temp.person(11),'email',
+  jsonb_build_object('sub',pg_temp.person(11)));
+select is(pg_temp.may(11),false,'new signup at blocked address refused');
+select private.canary_unblock(pg_temp.person(1),pg_temp.entry(82));
+select is(pg_temp.may(11),true,'new signup otherwise eligible');
+select pg_temp.change(pg_temp.rule(11,'allowed'),15);
+delete from auth.users where id=pg_temp.person(11);
+select ok(exists(select from private.canary_events where entry=pg_temp.entry(61)
+  and action='unexcept' and prior='allowed' and about is null),'deletion logs anonymous allowance removal');
+select is((select count(*) from private.canary_rules where id=pg_temp.entry(61)),
+  0::bigint,'allowance removed');
+
+select private.canary_invite(pg_temp.person(1),pg_temp.entry(83),'canary-other@example.test',now()+interval '1 day');
+select pg_temp.change(pg_temp.rule(5,'blocked'),16);
+select private.canary_leave(pg_temp.person(5),pg_temp.entry(83));
+select is(private.canary_list(pg_temp.person(1))#>>'{blocks,0,email}',
+  'canary-other@example.test','privacy removal keeps an active outside block');
+select private.canary_unblock(pg_temp.person(1),pg_temp.entry(55));
+select is((select count(*) from private.canary_rules),0::bigint,'old unblock lifts outside block');
+
+select private.canary_report(pg_temp.person(5),gen_random_uuid()) from generate_series(1,55);
+select is((select cardinality(ids) from private.canary_withdrawals where owner_id=pg_temp.person(5)),
+  48,'withdrawal memory bounded');
+select private.canary_report(pg_temp.person(5),gen_random_uuid(),'canary','1.2.3',2);
+select is((select count(*) from private.canary_installs where owner_id=pg_temp.person(5)),
+  0::bigint,'saturated withdrawals pause reports');
+update private.canary_withdrawals set day=current_date-2;
+update private.canary_report_limits set day=current_date-1;
+select is((private.canary_cleanup(1)->>'late')::bigint,
+  (select count(*)-1 from private.canary_report_limits),'late includes overdue usage rows');
+select is((select count(*) from private.canary_withdrawals),0::bigint,'expired withdrawals purged');
 
 select * from finish();
 rollback;

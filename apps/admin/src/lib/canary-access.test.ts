@@ -320,6 +320,7 @@ describe('Canary access in Admin', () => {
   });
 
   it.each([
+    ['PT409', 'CANARY_CHANGED', 409, 'changed'],
     ['40001', 'CANARY_CHANGED', 409, 'changed'],
     ['42501', 'CANARY_SECOND_STEP', 403, 'second_step'],
     ['42501', '', 403, 'forbidden'],

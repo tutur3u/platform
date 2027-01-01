@@ -15,10 +15,11 @@ vi.mock('@tuturuuu/internal-api/canary-invitation', () => ({
 const copy = messages['canary-invitation'];
 const id = '00000000-0000-4000-8000-000000000001';
 
-function open(accepted = false) {
+function open(accepted = false, enabled = true) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <CanaryInvitationAnswer
+        enabled={enabled}
         copy={copy}
         invitation={{ id, endsAt: '2027-03-01T00:00:00+00:00', accepted }}
         locale="en"
@@ -35,6 +36,13 @@ afterEach(() => {
 });
 
 describe('Canary invitation', () => {
+  it('only offers withdrawal when access is off', async () => {
+    api.answer.mockResolvedValue({ outcome: 'left' });
+    open(false, false);
+    expect(screen.queryByRole('button', { name: copy.accept })).toBeNull();
+    press(copy.decline);
+    expect(await screen.findByRole('status')).toHaveTextContent(copy.left);
+  });
   it('sends nothing until the person accepts', async () => {
     api.answer.mockResolvedValue({ outcome: 'accepted' });
     open();

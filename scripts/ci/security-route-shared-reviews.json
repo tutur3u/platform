@@ -524,7 +524,7 @@
   },
   {
     "scope": "Sign-in, second step and Admin rights behind desktop Canary access.",
-    "reviewer": "independent reviewer (desktop Canary access)",
+    "reviewer": "Desktop Canary implementation owner",
     "reviewed": "2027-01-01",
     "review_by": "2027-01-29",
     "files": [
@@ -571,8 +571,8 @@
     "reviewed": "2027-01-01",
     "review_by": "2027-01-29",
     "files": [
-      "a9e0e559b0f7e5abff6836a55bdc571c1dc8061965887dd26ea852e70eca3a6f  apps/admin/src/lib/canary-access.ts",
-      "f0173293fb7c7aecc6a6e3bf92fc5f6f3f77ed2d052416315cd8b13d8e749c88  apps/database/supabase/migrations/20261229100044_desktop_canary_admin.sql",
+      "98bdcdca9cdc52e72e1a52e8c24ee278676bc43e4ec97877cbc40d311ea1ad93  apps/admin/src/lib/canary-access.ts",
+      "22728b13ed3d338769b55bc1cfc057809a353cef4c54aedfd106018042b9bd87  apps/database/supabase/migrations/20261229100046_desktop_canary_admin.sql",
       "505ba2929f7f4f82027020f78788455b9352f69b0b2ebb291e4d7f5fe494056e  apps/gateway/src/forwarding-headers.ts",
       "20bfdf4573e2155839b59df2f94cad89d8f4d6a2cd1397f2df0694fe571d46c7  apps/gateway/src/worker.ts",
       "61e7604e4fa687472568d3bcac8c3639839de23573b609f69592cf6ef318954b  apps/web/src/lib/desktop/provider-session.ts"

@@ -22,7 +22,6 @@ const reply = (status: number, body: unknown) =>
 /** The invited person's own answer, from our own page only. */
 export const POST = withSessionAuth(
   async (request, { user }) => {
-    if (!isCanaryAccessOn()) return reply(404, { error: 'Not found' });
     if (!isSameOriginMutation(request))
       return reply(403, { error: 'Forbidden' });
     const answer = Answer.safeParse(await request.json().catch(() => null));
@@ -33,6 +32,7 @@ export const POST = withSessionAuth(
         await leaveCanaryInvitation(user.id, id);
         return reply(200, { outcome: 'left' });
       }
+      if (!isCanaryAccessOn()) return reply(404, { error: 'Not found' });
       return (await acceptCanaryInvitation(user.id, id))
         ? reply(200, { outcome: 'accepted' })
         : reply(409, { error: 'Invitation unavailable' });

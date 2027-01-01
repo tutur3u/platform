@@ -1,5 +1,6 @@
 import { getAppSessionClaimsFromRequest } from '@tuturuuu/auth/app-session';
 import { createClient } from '@tuturuuu/supabase/next/server';
+import { isRecordChangedCode } from '@tuturuuu/utils/record-changed-code';
 import { bindCurrentMfaFactor } from '@tuturuuu/utils/required-mfa-lineage';
 import {
   mfaProofFromVerifiedClaims,
@@ -157,9 +158,8 @@ const refuse = (status: number, code: string) =>
   reply(status, { code, error: code });
 
 function failure(error: { code?: string; message?: string }) {
+  if (isRecordChangedCode(error.code)) return refuse(409, 'changed');
   switch (error.code) {
-    case '40001':
-      return refuse(409, 'changed');
     case '42501':
       if (error.message === 'CANARY_SECOND_STEP')
         return refuse(403, 'second_step');

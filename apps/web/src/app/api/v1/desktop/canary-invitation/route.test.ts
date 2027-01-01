@@ -93,6 +93,18 @@ describe('Canary invitation answer', () => {
     expect(api.rpc).not.toHaveBeenCalled();
   });
 
+  it('allows withdrawal with the flag off and still requires the same origin', async () => {
+    vi.stubEnv('DESKTOP_CANARY_ACCESS_ENABLED', '');
+    expect((await send({ action: 'leave', id }, {})).status).toBe(403);
+    expect(await send({ action: 'leave', id })).toEqual({
+      status: 200,
+      body: { outcome: 'left' },
+    });
+    expect(api.rpc.mock.calls).toEqual([
+      ['canary_leave', { p_user_id: api.user.id, p_id: id }],
+    ]);
+  });
+
   it('reports a failed save without details', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     api.rpc.mockResolvedValue({ data: null, error: { message: 'private' } });

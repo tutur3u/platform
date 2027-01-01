@@ -21,10 +21,12 @@ type Copy = Record<
 >;
 
 export function CanaryInvitationAnswer({
+  enabled,
   invitation: { id, endsAt, accepted },
   locale,
   copy,
 }: {
+  enabled: boolean;
   invitation: { id: string; endsAt: string; accepted: boolean };
   locale: string;
   copy: Copy;
@@ -49,16 +51,18 @@ export function CanaryInvitationAnswer({
 
   return (
     <div className="space-y-4">
-      <p role={outcome ? 'status' : undefined}>
-        {isAccepted ? copy.accepted : copy.description}
-      </p>
+      {enabled && (
+        <p role={outcome ? 'status' : undefined}>
+          {isAccepted ? copy.accepted : copy.description}
+        </p>
+      )}
       <p className="text-muted-foreground text-sm">{copy.privacy}</p>
       <p className="flex flex-wrap gap-x-1 text-muted-foreground text-sm">
         <span>{copy.ends}</span>
         <time dateTime={endsAt}>{end}</time>
       </p>
       <div className="flex flex-wrap gap-2">
-        {!isAccepted && (
+        {enabled && !isAccepted && (
           <Button
             disabled={answer.isPending}
             onClick={() => answer.mutate('accept')}

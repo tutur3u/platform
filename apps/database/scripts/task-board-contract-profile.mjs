@@ -48,9 +48,9 @@ export const rollbackRoundTrips = [
   },
   {
     migration:
-      'apps/database/supabase/migrations/20261229100044_desktop_canary_admin.sql',
+      'apps/database/supabase/migrations/20261229100046_desktop_canary_admin.sql',
     rollback:
-      'apps/database/rollbacks/20261229100044_desktop_canary_admin.rollback.sql',
+      'apps/database/rollbacks/20261229100046_desktop_canary_admin.rollback.sql',
     check:
       'apps/database/verification/desktop-canary-admin-rollback-roundtrip.sql',
     test: 'apps/database/supabase/tests/desktop-canary-admin.sql',

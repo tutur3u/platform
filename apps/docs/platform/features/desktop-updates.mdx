@@ -94,6 +94,10 @@ its setting `DESKTOP_CANARY_ACCESS_ENABLED` is not `true`, nobody has access.
   `tuturuuu.com` needs the team switch (off by default) or an individual
   allowance for that verified account. A Microsoft sign-in has to come from
   the company directory. A block overrides both the switch and invitations.
+  It follows a known account through an address change. The blocked address
+  stays blocked until an administrator lifts the block, even if the account is
+  deleted and someone signs up again. A separate account using a different
+  address, including a plus alias, needs its own block.
 - **Everybody else.** A root administrator invites an address under **Canary
   access** in Admin, for at most a year. No email is sent. The person signs in
   with that address at `tuturuuu.com/account/canary` and accepts within 30 days,
@@ -123,8 +127,9 @@ request after a lost answer. On a conflict, read again before deciding.
 A change and its record commit together. Records are visible for two calendar
 years in UTC. The daily job removes expired records and retry copies older than
 24 hours in bounded batches. Forgetting an invitation also removes its address
-and acceptance identity from history and drops its retry copies immediately.
-Account deletion removes reports and identifying references. A removed actor
+and acceptance identity from history and drops retry copies for that address.
+Account deletion removes reports, individual allowances and identifying
+references except the blocked address. The block stays until lifted. A removed actor
 or an imported block with no known author has a null author. Erasure takes
 priority over returning an earlier answer.
 
@@ -137,7 +142,14 @@ account's provider bearer and no cookies. Send once a day and after an update.
 The server accepts up to 24 reports per UTC day and keeps the latest 20
 installations per account. IDs are scoped to that account. Turning sharing off
 or signing out sends DELETE for that ID. If offline, retry only under the
-same account and use a fresh ID when sharing resumes.
+same account and use a fresh ID when sharing resumes. Withdrawal and declining
+or leaving an invitation remain available while access is off.
+
+A report beyond the daily limit returns HTTP 429 with code `rate_limited`.
+After DELETE the server ignores delayed reports for that ID through the end
+of the following UTC day. It keeps only the account, UTC day and up to 48
+withdrawn IDs per day for this check. At 48 it pauses all reports for that
+account for the same period. The daily job clears expired IDs.
 
 Only people reporting Canary or at least two channels appear. A report is
 recent through 14 days, then unknown. Silence says nothing about removal.
@@ -147,7 +159,8 @@ belongs in the report.
 
 ### Activation and rollback
 
-Keep the flag off through the invitation migration and the admin migration.
+Keep the flag off through the invitation migration `20261229100043` and the
+admin migration `20261229100046`.
 Verify retention, Web, Admin and the gateway before enabling either server.
 The download Worker must check Web for every feed, file and range. Only 204
 allows a read. Missing schema, unavailable checks and other responses refuse.

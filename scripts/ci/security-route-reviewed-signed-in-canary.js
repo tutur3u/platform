@@ -10,7 +10,7 @@ const sharedImports = [
   'apps/database/supabase/migrations/20260505193000_add_qr_login_challenges.sql',
   'apps/database/supabase/migrations/20260923130000_required_account_mfa.sql',
   'apps/database/supabase/migrations/20261229100043_desktop_canary_access.sql',
-  'apps/database/supabase/migrations/20261229100044_desktop_canary_admin.sql',
+  'apps/database/supabase/migrations/20261229100046_desktop_canary_admin.sql',
   'apps/web/src/lib/auth/device-mfa/registry.ts',
   'apps/web/src/lib/auth/mfa-mobile-approval-context.ts',
   'apps/web/src/lib/auth/mfa-mobile-approval.ts',
@@ -122,9 +122,9 @@ module.exports = {
   },
   'apps/web/src/app/api/v1/desktop/installs/route.ts': {
     ...review,
-    digest: 'f8c24bcccc2057564f4a0cedb2c88163744f379372b87d8e43b47a4593dbd79b',
+    digest: 'f1065417c918f866907d9be2ac920fd34a7378faea84455c9ac3f3d2a4dc8253',
     scope:
-      'Disabled unless DESKTOP_CANARY_ACCESS_ENABLED equals true. POST and DELETE require a live first-party provider bearer with applicable MFA and no cookie. Only the verified account can write or remove its own report. The RPC bounds daily writes and retained installs per account and grants no access.',
+      'POST requires DESKTOP_CANARY_ACCESS_ENABLED to equal true. DELETE remains available for withdrawal. Both require a live first-party provider bearer with applicable MFA and no cookie. Only the verified account can write or remove its own report. The RPC bounds daily writes and retained installs per account and grants no access.',
     imports: [...sharedImports, ...webImports],
   },
 };

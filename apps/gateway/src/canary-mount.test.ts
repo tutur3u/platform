@@ -38,7 +38,22 @@ it.each(['', '/record', '/installs'])(
     expect(sent.headers.get('origin')).toBe(origin);
     expect(sent.headers.has('x-forwarded-host')).toBe(false);
     if (!suffix) expect(await sent.text()).toBe('{}');
-    await handle(new Request(origin + path + '/unknown'), env);
+    for (const url of [
+      origin + path + '/unknown',
+      origin + path + '/',
+      origin + path.replace('canary', '%63anary'),
+      'https://example.test' + path,
+    ]) {
+      await handle(new Request(url), env);
+    }
+    expect(
+      (
+        await handle(new Request(origin + path), {
+          ...env,
+          MOUNT_ADMIN: undefined,
+        })
+      ).status
+    ).toBe(404);
     expect(fetch).toHaveBeenCalledTimes(1);
   }
 );

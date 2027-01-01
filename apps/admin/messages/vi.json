@@ -4141,7 +4141,7 @@
       "changed": "Quyền truy cập đã thay đổi. Hãy xem lại danh sách trước khi thử lại.",
       "forbidden": "Bạn không thể thay đổi mục này. Phiên đăng nhập hoặc quyền của bạn có thể đã thay đổi.",
       "invalid": "Hãy kiểm tra địa chỉ và ngày.",
-      "second_step": "Mở /login?mfa=fresh-totp để xác minh bước thứ hai rồi thử lại.",
+      "second_step": "Mở https://tuturuuu.com/login?mfa=fresh-totp để xác minh bước thứ hai rồi thử lại.",
       "unsure": "Chưa rõ thay đổi đã thành công hay chưa. Hãy kiểm tra danh sách trước khi thử lại."
     },
     "form": {

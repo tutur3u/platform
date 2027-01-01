@@ -4141,7 +4141,7 @@
       "changed": "Access changed. Review the refreshed list before trying again.",
       "forbidden": "You can't change this. Your sign-in or your rights may have changed.",
       "invalid": "Check the address and the date.",
-      "second_step": "Open /login?mfa=fresh-totp to confirm your second step, then try again.",
+      "second_step": "Open https://tuturuuu.com/login?mfa=fresh-totp to confirm your second step, then try again.",
       "unsure": "We can't tell whether this worked. Check the list before you try again."
     },
     "form": {
