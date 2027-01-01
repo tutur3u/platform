@@ -1558,6 +1558,16 @@
     "connect_google_calendar": "Kết nối Google Calendar",
     "connect_google_desc": "Kết nối tài khoản Google của bạn",
     "connect_microsoft_desc": "Kết nối tài khoản Microsoft của bạn",
+    "connect_result": {
+      "account": "Chưa kết nối được {provider}. Bạn đã quay lại bằng một tài khoản Tuturuuu khác hoặc không còn quyền vào không gian làm việc này.",
+      "cancelled": "Chưa kết nối {provider} vì quyền truy cập chưa được cho phép.",
+      "expired": "Lượt kết nối {provider} này không còn hiệu lực. Hãy bắt đầu lại.",
+      "provider_account": "Đây là một tài khoản {provider} khác. Hãy chọn tài khoản bạn đã kết nối trước đó.",
+      "scope": "Chưa kết nối được {provider}. Hãy cho phép truy cập lịch rồi thử lại.",
+      "session": "Phiên đăng nhập của bạn đã kết thúc trước khi {provider} phản hồi. Bây giờ bạn có thể kết nối.",
+      "try_again": "Thử lại",
+      "unavailable": "Hiện chưa thể kết nối với {provider}."
+    },
     "connected_accounts": "Tài khoản đã kết nối",
     "connected_calendars": "Lịch đã kết nối",
     "consent_restart_limited": "Google chưa cấp mã làm mới. Vui lòng chờ trước khi kết nối lại tài khoản này.",

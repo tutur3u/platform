@@ -1558,6 +1558,16 @@
     "connect_google_calendar": "Connect Google Calendar",
     "connect_google_desc": "Connect your Google account",
     "connect_microsoft_desc": "Connect your Microsoft account",
+    "connect_result": {
+      "account": "{provider} wasn't connected. You came back with a different Tuturuuu account, or you no longer have access to this workspace.",
+      "cancelled": "{provider} wasn't connected because access wasn't allowed.",
+      "expired": "This {provider} connection is no longer valid. Start it again.",
+      "provider_account": "That's a different {provider} account. Choose the one you connected before.",
+      "scope": "{provider} wasn't connected. Allow access to your calendar and try again.",
+      "session": "Your sign-in ended before {provider} came back. You can connect now.",
+      "try_again": "Try again",
+      "unavailable": "{provider} couldn't be connected right now."
+    },
     "connected_accounts": "Connected Accounts",
     "connected_calendars": "Connected Calendars",
     "consent_restart_limited": "Google did not issue a refresh token. Wait before reconnecting this account again.",
