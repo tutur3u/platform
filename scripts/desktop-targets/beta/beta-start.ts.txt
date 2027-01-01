@@ -16,6 +16,7 @@ const expectedGuardian = '__GUARDIAN__';
 function plain() {
   if (refusedVariable()) return false;
   const args = process.argv.slice(1);
+  if (process.platform === 'win32' && args.length === 2 && args[0] === '--') args.shift();
   if (!args.length) return true;
   const [raw] = args;
   if (!raw || args.length !== 1 || /[\s"\\]/u.test(raw)) return false;

@@ -1,0 +1,60 @@
+/** Where Windows notes that a file came from the internet. */
+const MARK = ':Zone.Identifier';
+function markOf(path: string): Buffer | null {
+  try {
+    return readFileSync(path + MARK);
+  } catch (error) {
+    if (codeOf(error) === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+/** The zone of the internet. No address, so nobody learns where it is from. */
+const INTERNET = '[ZoneTransfer]\r\nZoneId=3\r\n';
+/** Whether Windows can read a zone in it. Which one is not ours to judge. */
+function hasZone(mark: Buffer): boolean {
+  const text = mark.toString('latin1');
+  return (
+    /^\[ZoneTransfer\]\s*$/imu.test(text) && /^ZoneId=\d+\s*$/imu.test(text)
+  );
+}
+
+/** A download without a mark gets one. A mark that is there is never changed. */
+function markDownload(held: string): void {
+  // Without the file, writing the mark would make an empty one.
+  if (!lstatSync(held).isFile()) throw new Error('The download is not a file');
+  if (!markOf(held)) {
+    try {
+      writeFileSync(held + MARK, INTERNET, { flag: 'wx' });
+    } catch (error) {
+      // Windows has written one in the meantime.
+      if (codeOf(error) !== 'EEXIST') throw error;
+    }
+  }
+  const mark = markOf(held);
+  if (!mark || !hasZone(mark))
+    throw new Error('The download has no mark that Windows can read');
+}
+
+/** The file got to the chosen drive, but its mark did not. */
+export class DriveWithoutMarks extends Error {}
+
+/** Without the mark of the download, nothing is saved. */
+async function copyMarked(from: string, copy: string): Promise<void> {
+  const mark = markOf(from);
+  if (!mark) throw new Error('The download has lost its mark');
+  await copyFile(from, copy, constants.COPYFILE_EXCL);
+  let cause: unknown;
+  try {
+    if (markOf(copy)?.equals(mark)) return;
+    writeFileSync(copy + MARK, mark);
+    if (markOf(copy)?.equals(mark)) return;
+  } catch (error) {
+    // Drives refuse a mark in different ways. Only a full one is known.
+    if (codeOf(error) === 'ENOSPC') throw error;
+    cause = error;
+  }
+  // Without the copy, this throws: then it is not about the mark.
+  lstatSync(copy);
+  throw new DriveWithoutMarks('The copy has no mark', { cause });
+}
