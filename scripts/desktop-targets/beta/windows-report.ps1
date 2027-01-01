@@ -50,6 +50,10 @@ function Show-Observations($Stream, [switch]$RequireStartup, [string]$Files = ''
             $fileEvents += $Matches[1]
             Write-Host "Sample task $($Matches[1])"
         }
+        elseif ($entry -ceq 'copy-sample') { Write-Host 'The import uses our own sample copy' }
+        elseif ($entry -cmatch '\Acopy-read (read|missing|denied|busy|other) (read|missing|denied|busy|other) (none|beside|profile)\z') {
+            Write-Host "Exported copy first $($Matches[1]) then $($Matches[2]) another one $($Matches[3])"
+        }
         elseif ($entry -cmatch '\Aexplorer ([01]) ([01]) ([01]) ([01])\z') {
             Write-Host "Explorer new window $($Matches[1]) same account $($Matches[2]) parent folder $($Matches[3]) selected folder $($Matches[4])"
             if ($entry -ceq 'explorer 1 1 1 1') { $fileEvents += 'selected' }

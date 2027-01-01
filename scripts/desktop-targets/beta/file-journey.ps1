@@ -2,6 +2,8 @@
 $plannerRoot = Join-Path $data 'This Mac'
 $copyPath = Join-Path $local 'Garden.jsonl'
 $sampleTask = 'Garden Workshop'
+# The import opens the exported copy, or our own sample if that cannot be read.
+$script:openPath = $copyPath
 
 function Record-FileObservation([string]$Line) {
     [IO.File]::AppendAllText("$report\observations", "$Line`n", [Text.Encoding]::ASCII)
@@ -34,6 +36,7 @@ function Submit-FileDialog($Program, [string]$Mode) {
     $dialogFilter = [System.Windows.Automation.AndCondition]::new($owned,$class)
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $windows = $seen = $edits = $buttons = $field = $accept = 0
+    $wanted = if ($Mode -eq 'open') { $script:openPath } else { $copyPath }
     try {
         do {
             if ($Program.HasExited) { throw 'App exited during file selection' }
@@ -66,8 +69,8 @@ function Submit-FileDialog($Program, [string]$Mode) {
                     if ($field -and $accept) {
                         $value = $inputBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
                         $invoke = $submit.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
-                        $value.SetValue($copyPath)
-                        if ($value.Current.Value -cne $copyPath) { throw 'Wrong file name' }
+                        $value.SetValue($wanted)
+                        if ($value.Current.Value -cne $wanted) { throw 'Wrong file name' }
                         $invoke.Invoke()
                         return
                     }
@@ -80,6 +83,67 @@ function Submit-FileDialog($Program, [string]$Mode) {
         Record-FileObservation "windows $Mode $windows"
         Record-FileObservation "dialog $Mode $seen $edits $buttons $field $accept"
     }
+}
+
+# Names the reason in one word, so the log needs no path and no message.
+function Get-ReadState($Failure) {
+    # The first known type counts. It can hold a more general one.
+    for ($cause = $Failure.Exception; $cause; $cause = $cause.InnerException) {
+        if ($cause -is [IO.FileNotFoundException] -or $cause -is [IO.DirectoryNotFoundException]) { return 'missing' }
+        if ($cause -is [UnauthorizedAccessException]) { return 'denied' }
+        if ($cause -is [IO.IOException]) { return 'busy' }
+    }
+    return 'other'
+}
+
+# Another program may look at a new file for a moment. Only reading is repeated.
+function Read-ExportedCopy {
+    $first = $last = 'other'
+    $place = 'none'
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    try {
+        try {
+            $text = [IO.File]::ReadAllText($copyPath)
+            $first = $last = 'read'
+            return $text
+        } catch { $first = $last = Get-ReadState $_ }
+        while ($clock.ElapsedMilliseconds -lt 10000) {
+            Start-Sleep -Milliseconds 300
+            try {
+                $stream = [IO.File]::Open($copyPath,'Open','Read','ReadWrite,Delete')
+                try { $text = [IO.StreamReader]::new($stream).ReadToEnd() }
+                finally { $stream.Dispose() }
+                $last = 'read'
+                return $text
+            } catch { $last = Get-ReadState $_ }
+        }
+        $beside = Get-ChildItem -LiteralPath $local -Filter '*.jsonl*' -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -ne $copyPath }
+        $others = Get-ChildItem -LiteralPath $homeDir -Filter '*.jsonl*' -File -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -ne $copyPath }
+        if ($beside) { $place = 'beside' }
+        elseif ($others) { $place = 'profile' }
+        throw 'Exported copy unreadable'
+    } finally {
+        Record-FileObservation "copy-read $first $last $place"
+    }
+}
+
+# Three lines in the app's own format: what follows, one list and one task in it.
+function New-SampleCopy {
+    $list = '67769066-7042-470e-9924-8dfe93744c96'
+    $times = '"created_at":1798002000000,"changed_at":1798002000000,"deleted_at":null,"position":0'
+    $lines = @(
+        '{"kind":"tuturuuu-this-mac","version":1,"made":"2026-12-23T05:00:00.000Z","lines":2}'
+        ('{"list":{"id":"'+$list+'","name":"To do","status":"not_started","colour":"GRAY",'+$times+'}}')
+        ('{"task":{"id":"9b784115-ef81-4820-a64c-1315f6f24dc8","name":"'+$sampleTask+'","description":"","list":"'+$list+'","priority":null,"start":null,"end":null,"completed":null,'+$times+'}}')
+    )
+    $folder = Join-Path $local 'Import sample'
+    $null = [IO.Directory]::CreateDirectory($folder)
+    $path = Join-Path $folder 'Garden.jsonl'
+    [IO.File]::WriteAllText($path, (($lines -join "`n") + "`n"), [Text.Encoding]::ASCII)
+    Record-FileObservation 'copy-sample'
+    return $path
 }
 
 function Start-SamplePlanner([switch]$Export) {
@@ -101,8 +165,12 @@ function Start-SamplePlanner([switch]$Export) {
             $null = Find-Control $program 'Exported and checked'
             Invoke-Control $program '^OK$' 'Button'
             Record-Step 'file-content'
-            if (![IO.File]::ReadAllText($copyPath).Contains($sampleTask)) { throw 'Missing exported task' }
-            Record-FileObservation 'copy exported'
+            $text = $null
+            try { $text = Read-ExportedCopy } catch { $script:openPath = New-SampleCopy }
+            if ($null -ne $text) {
+                if (!$text.Contains($sampleTask)) { throw 'Missing exported task' }
+                Record-FileObservation 'copy exported'
+            }
         }
     }
     # Preserve the original outside the test planner and leave just its
@@ -129,6 +197,11 @@ function Test-PlannerCopy {
         Invoke-Control $program '^Tasks$'
         $null = Find-Control $program $sampleTask
         Record-FileObservation 'copy imported'
+    }
+    # The import of our own sample never makes up for the exported copy.
+    if ($script:openPath -ne $copyPath) {
+        Record-Step 'file-content'
+        throw 'Exported copy unreadable'
     }
 }
 
