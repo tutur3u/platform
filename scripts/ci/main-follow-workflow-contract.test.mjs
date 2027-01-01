@@ -211,6 +211,10 @@ test('Held #1 + MED-4 + LOW-8 + Config: inert var gate on every job, trusted mai
     named,
     /FAILURE: \$\{\{ needs\.tag-and-dispatch\.outputs\.failure \}\}/u
   );
+  assert.equal(
+    yaml.split('MAIN_FOLLOW_LIMIT: ${{ vars.MAIN_FOLLOW_LIMIT }}').length,
+    3
+  );
   // Both steps that choose or write read the apps that are left out.
   assert.equal(
     yaml.split('MAIN_FOLLOW_LEFT_OUT: ${{ vars.MAIN_FOLLOW_LEFT_OUT }}').length,

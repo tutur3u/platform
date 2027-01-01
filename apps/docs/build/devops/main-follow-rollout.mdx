@@ -14,7 +14,7 @@ whose migrations match production. The app or one of its dependencies must have
 changed since its live commit. A missing production deployment marker stops
 publication.
 
-Landing on `main` therefore means going live for every enrolled app. A change
+Automatic publication requires source policy clearance and an enabled driver. A change
 that must not go live yet needs its app left out before it lands.
 
 The Cloudflare Worker (`tuturuuu-deploy-coordinator`, object `main-follow:main`)
@@ -133,8 +133,9 @@ read the list. Remove the app from the list to let it join again.
 
 `MAIN_FOLLOW_LIMIT` holds a commit and the apps that may take it:
 `<40-character commit>:<app>,<app>`. The named apps get the newest green commit.
-Every other app keeps going out from the newest green commit before the named
-one. Set it before the change lands on `main`, or before its checks are green.
+For every other app, both planning and tagging require a green commit that is
+a strict ancestor of the limit. Divergent history is ineligible. Set the limit
+before the change lands on `main`, or before its checks are green.
 
 1. Name one or two small apps and check them live.
 2. Add more apps to the list. Named apps that do not have the change yet go

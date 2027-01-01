@@ -470,8 +470,15 @@ export async function claimSelected(coordinator, app) {
 
 async function main() {
   const env = process.env;
-  const stepArg =
-    process.argv.find((a) => a.startsWith('--step='))?.slice(7) ?? 'all';
+  const steps = process.argv
+    .slice(2)
+    .filter((arg) => arg.startsWith('--step='));
+  const stepArg = steps[0]?.slice(7);
+  assert.ok(
+    steps.length === 1 &&
+      ['claim', 'write', 'report', 'verify-failure'].includes(stepArg),
+    'Expected one explicit tagger step'
+  );
   const planFile = env.MAIN_FOLLOW_PLAN_FILE || '/tmp/mf-plan.json';
   const resultsFile = env.MAIN_FOLLOW_RESULTS_FILE || '/tmp/mf-results.json';
   const newestGreenSha = SHA.test(env.MAIN_FOLLOW_NEWEST_GREEN_SHA ?? '')
@@ -499,8 +506,9 @@ async function main() {
       });
       return;
     }
-    assert.ok(planned.length === 1 && matchesPlan(planned[0], env));
-    await verifyMigrations(planned[0].sha, defaultGit(process.cwd()));
+    const git = defaultGit(process.cwd());
+    assert.ok(planned.length === 1 && matchesPlan(planned[0], env, git));
+    await verifyMigrations(planned[0].sha, git);
     const tagger = createTaggerClient({
       deployKey: env.RELEASE_TAGGER_DEPLOY_KEY,
       githubToken: env.GH_TOKEN || env.GITHUB_TOKEN,
@@ -569,13 +577,6 @@ async function main() {
     appendFileSync(env.GITHUB_OUTPUT, 'publisher_run=' + run + '\n');
     return;
   }
-
-  const tagger = createTaggerClient({
-    deployKey: env.RELEASE_TAGGER_DEPLOY_KEY,
-    githubToken: env.GH_TOKEN || env.GITHUB_TOKEN,
-    readLiveSha: coordinator.readLiveSha,
-  });
-  await runTaggerCycle({ coordinator, tagger, newestGreenSha });
 }
 
 function invokedDirectly() {

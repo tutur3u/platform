@@ -89,6 +89,14 @@ export function releaseLimit(value = '') {
   return { sha, apps: leftOutApps(names) };
 }
 
+function strictlyBeforeLimit(sha, limit, git) {
+  return (
+    SHA.test(sha) &&
+    sha !== limit.sha &&
+    git(['merge-base', limit.sha, sha]).trim() === sha
+  );
+}
+
 // The groups of apps in their order, each with the versions it may take. An app
 // that already has the limited commit goes last, so newer changes on main never
 // keep the apps before the limit waiting.
@@ -108,7 +116,7 @@ export function releaseRounds(states, limit, git) {
     },
     {
       states: states.filter((row) => !named(row)),
-      allows: (sha) => !contains(sha),
+      allows: (sha) => strictlyBeforeLimit(sha, limit, git),
     },
     {
       states: states.filter((row) => named(row) && contains(row.liveSha)),
@@ -427,13 +435,16 @@ export function lateApps({ states, sha, git, rootDir, now = Date.now() }) {
   }).map(({ app }) => app);
 }
 
-export function matchesPlan(item, env) {
+export function matchesPlan(item, env, git) {
   const train = readTrain(env);
   return (
     !operationalHold(train, item.app) &&
     item.app === env.MAIN_FOLLOW_SELECTED &&
     item.sha === env.MAIN_FOLLOW_NEWEST_GREEN_SHA &&
     SHA.test(item.observedCurrentSha ?? '') &&
-    item.observedCurrentSha === env.MAIN_FOLLOW_BASE
+    item.observedCurrentSha === env.MAIN_FOLLOW_BASE &&
+    (!train.limit ||
+      train.limit.apps.includes(item.app) ||
+      strictlyBeforeLimit(item.sha, train.limit, git))
   );
 }

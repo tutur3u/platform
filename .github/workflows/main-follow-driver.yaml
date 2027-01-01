@@ -227,6 +227,7 @@ jobs:
           MAIN_FOLLOW_BASE: ${{ needs.plan-and-enqueue.outputs.base }}
           MAIN_FOLLOW_NEWEST_GREEN_SHA: ${{ needs.plan-and-enqueue.outputs.newest_green_sha }}
           MAIN_FOLLOW_LEFT_OUT: ${{ vars.MAIN_FOLLOW_LEFT_OUT }}
+          MAIN_FOLLOW_LIMIT: ${{ vars.MAIN_FOLLOW_LIMIT }}
           RELEASE_TAGGER_DEPLOY_KEY: ${{ secrets.RELEASE_TAGGER_DEPLOY_KEY }}
         run: node scripts/ci/main-follow-tagger.mjs --step=write
       - id: confirm-or-fail

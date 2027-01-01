@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import test from 'node:test';
 import {
@@ -180,6 +181,77 @@ test('an app that is left out is neither planned nor written', () => {
     matchesPlan(item, { ...env, MAIN_FOLLOW_LEFT_OUT: 'calendar' }),
     true
   );
+});
+
+test('the standalone tagger refuses missing and unknown steps before setup', () => {
+  for (const args of [
+    [],
+    ['--step=all'],
+    ['--step=typo'],
+    ['--step=claim', '--step=write'],
+  ]) {
+    const result = spawnSync(
+      process.execPath,
+      [path.join(import.meta.dirname, 'main-follow-tagger.mjs'), ...args],
+      { env: {}, encoding: 'utf8', timeout: 10000 }
+    );
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Expected one explicit tagger step/u);
+  }
+});
+
+test('only strict ancestors pass both planning and writing for unnamed apps', () => {
+  const limited = { ...env, MAIN_FOLLOW_LIMIT: base + ':' };
+  for (const [candidate, mergeBase, allowed] of [
+    [sha, sha, true],
+    [base, base, false],
+    [sha, base, false],
+    [sha, 'c'.repeat(40), false],
+  ]) {
+    const git = (args) => {
+      assert.deepEqual(args, ['merge-base', base, candidate]);
+      return mergeBase;
+    };
+    const item = { app: 'chat', sha: candidate, observedCurrentSha: base };
+    const [round] = releaseRounds([item], readTrain(limited).limit, git);
+    assert.equal(round.allows(candidate), allowed);
+    assert.equal(
+      matchesPlan(
+        item,
+        { ...limited, MAIN_FOLLOW_NEWEST_GREEN_SHA: candidate },
+        git
+      ),
+      allowed
+    );
+  }
+});
+
+test('dispatch enforces the commit limit for scheduled and manual runs', () => {
+  const item = { app: 'chat', sha, observedCurrentSha: base };
+  for (const scope of [
+    env,
+    { ...env, GITHUB_EVENT_NAME: 'schedule', MAIN_FOLLOW_APP: '' },
+  ]) {
+    const limited = { ...scope, MAIN_FOLLOW_LIMIT: base + ':' };
+    assert.equal(
+      matchesPlan(item, limited, () => base),
+      false
+    );
+    assert.equal(
+      matchesPlan(item, limited, () => sha),
+      true
+    );
+    assert.ok(
+      matchesPlan(item, { ...limited, MAIN_FOLLOW_LIMIT: base + ':chat' })
+    );
+    assert.throws(
+      () =>
+        matchesPlan(item, limited, () => {
+          throw new Error('unknown commit');
+        }),
+      /unknown commit/u
+    );
+  }
 });
 
 test('manual serving apps require the requested app and live baseline', () => {
