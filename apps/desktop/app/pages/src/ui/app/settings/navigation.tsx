@@ -1,5 +1,5 @@
 import { ChevronRight } from '@tuturuuu/icons/lucide';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useI18n } from '../../i18n';
 import { slides } from '../../lib/sliding-mark';
 import { AppSymbol } from '../../routes/apps/app-logo';
@@ -17,7 +17,11 @@ const Arrow = () => (
   <ChevronRight aria-hidden="true" className="settings-shell-arrow" />
 );
 
-/** The pages of Settings. Its groups fold, and stay as somebody left them. */
+/**
+ * The pages of Settings. Its groups fold, and stay as somebody left them. The
+ * long list of the Library is folded each time Settings opens, until somebody
+ * unfolds it or arrives at a page of it, for example from a search or a link.
+ */
 export function SettingsNavigation({
   groups,
   place,
@@ -37,17 +41,33 @@ export function SettingsNavigation({
 }) {
   const { t } = useI18n();
   const { kept, keep } = useKept();
-  /** Everything is in sight until somebody folds it, except Lumen's long list, which opens on demand or with a page of it. */
+  const isInLibrary = place?.group === 'lumen';
+  const [arrivedAt, setArrivedAt] = useState(place?.id);
+  /** What is unfolded for now, over what was kept. */
+  const [inSight, setInSight] = useState<readonly SettingsPlace['group'][]>(
+    isInLibrary ? ['lumen', 'apps'] : []
+  );
+  if (arrivedAt !== place?.id) {
+    setArrivedAt(place?.id);
+    if (isInLibrary) setInSight(['lumen', 'apps']);
+  }
   const isFolded = (group: SettingsPlace['group']) =>
     !isSearching &&
-    (kept[`fold.${group}`] ?? (group === 'lumen' && place?.group !== 'lumen'));
+    !inSight.includes(group) &&
+    (group === 'lumen' || kept[`fold.${group}`] === true);
+  const turn = (group: SettingsPlace['group']) => {
+    const isOpen = !isFolded(group);
+    const others = inSight.filter((one) => one !== group);
+    setInSight(group === 'lumen' && !isOpen ? [...others, group] : others);
+    if (group !== 'lumen') keep(`fold.${group}`, isOpen);
+  };
   /** Opens and folds one list. It says whether the page in front is in it. */
   const fold = (group: SettingsPlace['group']) => ({
     type: 'button' as const,
     'aria-expanded': !isFolded(group),
     'aria-controls': `${id}-${group}-pages`,
     'data-holds': isFolded(group) && place?.group === group ? '' : undefined,
-    onClick: () => keep(`fold.${group}`, !isFolded(group)),
+    onClick: () => turn(group),
   });
   const items = (places: readonly SettingsPlace[]) =>
     places.map((entry) => (
