@@ -98,8 +98,8 @@ class _ChatRealtimeRun {
     _releaseRetry();
   }
 
-  /// Tells the Worker this socket is not the open thread. An attached socket
-  /// starts as foreground and would suppress push while the app is away.
+  /// Tells the Worker whether the app is in front. An attached socket starts
+  /// as background, and push skips only sockets that are in the foreground.
   void reportPresence(bool foreground) {
     final send = _socket?.send;
     if (send == null) return;
@@ -243,9 +243,9 @@ class _ChatRealtimeRun {
             selfId = frame['userId']?.toString();
             _emit(const ChatRealtimeReadyEvent());
             if (first || behind) _emit(const ChatRealtimeResyncEvent());
-            // A socket opened while the app is away defaults to foreground
-            // on the Worker. Reapply background once the socket can send.
-            if (!client._inForeground) reportPresence(false);
+            // The Worker takes a new socket for background, and older ones
+            // took it for foreground. Say which it is once it can send.
+            reportPresence(client._inForeground);
           case 'event':
             final seq = _seq(frame['seq']);
             if (seq != null) cursor = max(cursor ?? 0, seq);
@@ -285,7 +285,13 @@ class _ChatRealtimeRun {
         if (!done.isCompleted) done.complete(socket?.closeCode?.call());
       },
     );
+    final renewal = Timer.periodic(client._presenceRenewal, (_) {
+      if (client._inForeground && identical(_socket, socket)) {
+        reportPresence(true);
+      }
+    });
     final code = await done.future;
+    renewal.cancel();
     await subscription.cancel();
     if (identical(_socket, socket)) _socket = null;
     await socket.close();

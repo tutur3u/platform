@@ -4,7 +4,8 @@ import type { ChatRealtimeEvent } from './index';
  * Portable WebSocket client for the chat-realtime Worker. It owns ticketing,
  * replay cursors, jittered reconnects and the switch to polling, and leaves
  * caching and rendering to the adapter. It imports no framework or runtime
- * globals beyond an injectable WebSocket constructor and timers.
+ * globals beyond an injectable WebSocket constructor and timers. In a browser
+ * it also waits until someone has seen the page; see `whenPageSeen`.
  */
 
 export const CHAT_REALTIME_SUBPROTOCOL = 'tuturuuu.chat.v1';
@@ -56,7 +57,8 @@ export type ChatRealtimeClientFrame =
   | { t: 'presence'; state: ChatRealtimePresenceState };
 
 /**
- * `connecting`: a ticket or socket is in flight. `open`: the room is live.
+ * `connecting`: a ticket or socket is in flight, or the page has not been
+ * seen yet. `open`: the room is live.
  * `polling`: reconnects exhausted; poll until `retry()`. `disabled`: the Web
  * API has no Worker configured. `removed`: the room revoked this user.
  * `closed`: the adapter closed the connection.
@@ -136,6 +138,59 @@ export function chatRealtimeConnectUrl(base: string, since: number | null) {
 
 const SOCKET_OPEN = 1;
 
+// Named here because servers and Workers compile this file without DOM types.
+const page = globalThis as unknown as {
+  document?: {
+    readonly visibilityState: string;
+    addEventListener(type: string, listener: () => void): void;
+    removeEventListener(type: string, listener: () => void): void;
+  };
+  performance?: {
+    getEntriesByType?: (type: string) => readonly { name: string }[];
+  };
+};
+
+let pageSeen = false;
+const waitingForPage = new Set<() => void>();
+
+function isPageSeen() {
+  pageSeen ||=
+    !page.document ||
+    page.document.visibilityState === 'visible' ||
+    // The page may have been seen before this script ran. Chromium remembers;
+    // elsewhere such a page waits until it is seen again.
+    (page.performance
+      ?.getEntriesByType?.('visibility-state')
+      .some(({ name }) => name === 'visible') ??
+      false);
+  return pageSeen;
+}
+
+function onPageVisibility() {
+  if (!isPageSeen()) return;
+  page.document?.removeEventListener('visibilitychange', onPageVisibility);
+  const waiting = [...waitingForPage];
+  waitingForPage.clear();
+  for (const run of waiting) run();
+}
+
+// Listens from the start, so a page seen before Chat opens on it counts.
+if (!isPageSeen())
+  page.document?.addEventListener('visibilitychange', onPageVisibility);
+
+/**
+ * Runs once this page has been visible, at once if it already was. Being
+ * connected shows the person as online, and a page can load without anyone
+ * looking: in a background tab, or ahead of time in the desktop app. Going out
+ * of sight later changes nothing. Returns a function that stops the wait.
+ */
+function whenPageSeen(run: () => void) {
+  if (isPageSeen()) run();
+  else waitingForPage.add(run);
+  return () => void waitingForPage.delete(run);
+}
+
+/** Connects at once, or on a page nobody has seen yet, when it is first shown. */
 export function createChatRealtimeConnection(
   options: ChatRealtimeConnectionOptions
 ): ChatRealtimeConnection {
@@ -308,7 +363,7 @@ export function createChatRealtimeConnection(
     // are settled there.
   }
 
-  void connect();
+  const stopWaiting = whenPageSeen(() => void connect());
 
   return {
     get status() {
@@ -327,6 +382,7 @@ export function createChatRealtimeConnection(
       void connect();
     },
     close() {
+      stopWaiting();
       generation += 1;
       clearPending();
       setStatus('closed');

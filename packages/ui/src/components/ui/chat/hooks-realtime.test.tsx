@@ -188,6 +188,53 @@ describe('useChatRealtime', () => {
     expect(hook.result.current.typingConversationIds.has(ROOM)).toBe(true);
   });
 
+  it('repeats that the page is in front, to both rooms, only while it is', () => {
+    vi.useFakeTimers();
+    let visibility = 'visible';
+    const spy = vi
+      .spyOn(document, 'visibilityState', 'get')
+      .mockImplementation(() => visibility as DocumentVisibilityState);
+    const turn = (next: string) => {
+      visibility = next;
+      act(() => document.dispatchEvent(new Event('visibilitychange')));
+    };
+    const { hook } = setup();
+    for (const { send } of [inbox(), room()]) {
+      act(() => vi.advanceTimersByTime(240_000));
+      expect(send.mock.calls).toEqual([
+        [{ state: 'foreground', t: 'presence' }],
+        [{ state: 'foreground', t: 'presence' }],
+      ]);
+      for (const connection of connections) connection.send.mockClear();
+    }
+
+    turn('hidden');
+    act(() => vi.advanceTimersByTime(600_000));
+    for (const { send } of [inbox(), room()])
+      expect(send.mock.calls).toEqual([
+        [{ state: 'background', t: 'presence' }],
+      ]);
+
+    turn('visible');
+    hook.unmount();
+    for (const connection of connections) connection.send.mockClear();
+    act(() => vi.advanceTimersByTime(600_000));
+    for (const { send } of [inbox(), room()])
+      expect(send).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('shows nobody online while this page is cut off', () => {
+    const { hook } = setup();
+    const online = () => hook.result.current.onlineConversationIds.has(ROOM);
+    act(() =>
+      inbox().handlers.onFrame({ on: true, t: 'online', userId: PEER })
+    );
+    expect(online()).toBe(true);
+    act(() => inbox().handlers.onStatus?.('polling'));
+    expect(online()).toBe(false);
+  });
+
   it('polls while sockets are exhausted and retries on foreground', () => {
     vi.useFakeTimers();
     const { invalidate } = setup();
