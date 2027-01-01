@@ -36,6 +36,7 @@ const habitImports = [
   'apps/tasks/src/lib/app-session-user.ts',
   'apps/tasks/src/lib/habit-trackers/access.ts',
   'apps/tasks/src/lib/habit-trackers/edits.ts',
+  'apps/tasks/src/lib/habit-trackers/entry-receipts.ts',
   'apps/tasks/src/lib/habit-trackers/plan.ts',
   'apps/tasks/src/lib/habit-trackers/route-utils.ts',
   'apps/tasks/src/lib/habit-trackers/schemas.ts',
@@ -73,6 +74,13 @@ module.exports = {
     ...review,
     digest: '79c07618070601ba8beb3d0f9f8c44f8b826a15e53c103a3a2d37043b071736b',
     scope: `GET and POST require ${signedIn}. ${visible} Members see each other's entries of a shared habit; pages cover only the caller's own. POST writes an entry for the caller only.`,
+    imports: habitImports,
+  },
+  [`${base}/[trackerId]/entries/settle/route.ts`]: {
+    ...review,
+    reviewer: 'independent reviewer (habit settle)',
+    digest: '52c9fc390bfda5f531d5ccff7bf82e875f906ae52d606b35d5aa469452f79614',
+    scope: `POST requires ${signedIn}. ${visible} It must be unarchived. Settlement claims or reads only the caller's key and reads only their entry in that workspace and habit.`,
     imports: habitImports,
   },
   [`${base}/[trackerId]/entries/[entryId]/route.ts`]: {

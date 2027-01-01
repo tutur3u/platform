@@ -173,6 +173,10 @@ export const habitTrackerEntryUpdateSchema = habitTrackerEntryInputSchema
   .extend({ expected_updated_at: expectedUpdatedAt })
   .partial();
 
+export const habitTrackerEntrySettleSchema = z.strictObject({
+  idempotency_key: habitTrackerOperationKeySchema,
+});
+
 export const habitTrackerStreakActionInputSchema = z.object({
   action_type: z.enum(HabitTrackerStreakActionTypes),
   period_start: z.string().date(),

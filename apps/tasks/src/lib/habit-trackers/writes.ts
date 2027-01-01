@@ -6,6 +6,11 @@ import type {
   HabitTrackerEntryInput,
   HabitTrackerInput,
 } from '@tuturuuu/types/primitives/HabitTracker';
+import {
+  isMissingReceiptFunction,
+  recordEntryWithReceipt,
+  SETTLED_ENTRY_REQUEST_HASH,
+} from './entry-receipts';
 import { HabitTrackerError } from './errors';
 import {
   assertAddsOnly,
@@ -164,37 +169,6 @@ export async function createHabitTracker(
   };
 }
 
-type ReceiptOutcome = { entry_id: string | null; replayed: boolean };
-// Typed locally: generated function types mark every argument non-null, but
-// the function accepts NULL note and primary value, which this writer sends.
-// It also keeps the writer compiling against declarations predating the
-// migration, like the key columns above.
-type ReceiptRpc = (
-  fn: 'record_habit_tracker_entry_with_receipt',
-  args: {
-    p_ws_id: string;
-    p_tracker_id: string;
-    p_user_id: string;
-    p_idempotency_key: string;
-    p_request_hash: string;
-    p_entry_kind: string;
-    p_entry_date: string;
-    p_occurred_at: string;
-    p_values: Json;
-    p_primary_value: number | null;
-    p_note: string | null;
-    p_tags: string[];
-  }
-) => PromiseLike<{ data: ReceiptOutcome[] | null; error: PostgrestError }>;
-
-/**
- * The receipt function from migration 20261025125500. Until it reaches an
- * environment, PostgREST reports it missing and keyed writes fall back to the
- * unkeyed path instead of failing every request.
- */
-const isMissingFunction = (error: PostgrestError) =>
-  error?.code === 'PGRST202' || error?.code === '42883';
-
 /** SHA-256 of the operation body, binding a receipt to what was requested. */
 async function entryRequestHash(body: unknown) {
   const digest = await globalThis.crypto.subtle.digest(
@@ -253,25 +227,27 @@ export async function createHabitTrackerEntry(
       note,
       tags,
     ]);
-    const rpc = (supabase.rpc as unknown as ReceiptRpc).bind(supabase);
-    const { data, error } = await rpc(
-      'record_habit_tracker_entry_with_receipt',
-      {
-        p_ws_id: wsId,
-        p_tracker_id: trackerId,
-        p_user_id: actorUserId,
-        p_idempotency_key: idempotencyKey,
-        p_request_hash: requestHash,
-        p_entry_kind: entryKind,
-        p_entry_date: sanitized.entry.entry_date,
-        p_occurred_at: sanitized.entry.occurred_at ?? new Date().toISOString(),
-        p_values: values,
-        p_primary_value: sanitized.primaryValue ?? null,
-        p_note: note,
-        p_tags: tags,
-      }
-    );
-    if (!isMissingFunction(error)) {
+    if (requestHash === SETTLED_ENTRY_REQUEST_HASH) {
+      throw new HabitTrackerError(
+        'Habit entry request digest is reserved',
+        409
+      );
+    }
+    const { data, error } = await recordEntryWithReceipt(supabase, {
+      p_ws_id: wsId,
+      p_tracker_id: trackerId,
+      p_user_id: actorUserId,
+      p_idempotency_key: idempotencyKey,
+      p_request_hash: requestHash,
+      p_entry_kind: entryKind,
+      p_entry_date: sanitized.entry.entry_date,
+      p_occurred_at: sanitized.entry.occurred_at ?? new Date().toISOString(),
+      p_values: values,
+      p_primary_value: sanitized.primaryValue ?? null,
+      p_note: note,
+      p_tags: tags,
+    });
+    if (!isMissingReceiptFunction(error)) {
       if (error?.code === 'P0409') {
         throw new HabitTrackerError(
           'This operation key was already used for a different entry',
@@ -298,6 +274,10 @@ export async function createHabitTrackerEntry(
         replayed: outcome.replayed,
       };
     }
+    throw new HabitTrackerError(
+      'Keyed habit entry creation is unavailable',
+      503
+    );
   }
 
   const occurredAt = sanitized.entry.occurred_at ?? new Date().toISOString();
