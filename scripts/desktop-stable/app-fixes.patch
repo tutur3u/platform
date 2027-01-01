@@ -1477,6 +1477,74 @@ index aca4614438ae33c88e0266dc6858a8b4df687526..98cc58e6f099d748d83ec28f3fc931c3
      },
      back() {
        if (contents.isDestroyed()) return false;
+diff --git a/apps/desktop/app/src/main/updates/again.ts b/apps/desktop/app/src/main/updates/again.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ba03fd33c4ab3d9cb6ac645ebf5eecbe85237bbd
+--- /dev/null
++++ b/apps/desktop/app/src/main/updates/again.ts
+@@ -0,0 +1,62 @@
++/**
++ * Starts an app anew from its place, after this one has ended.
++ *
++ * Electron begins this once exactly that process has ended. For a moment, macOS
++ * can still count the app as running. It then answers a request to open it by
++ * bringing the ended one to the front, and nothing starts. So this asks, looks
++ * for a process with the program of the app's place, and asks again. What macOS
++ * lists as running counts for nothing here. Every request goes through macOS,
++ * which keeps one app of a kind, so two never run at once.
++ *
++ * It has to outlive the app, so macOS's own shell does it. Every value comes in
++ * as an argument, and none becomes part of the script. It ends within a minute,
++ * or ten minutes after a message that nobody answers.
++ */
++const SCRIPT = `
++app=$1 program=$2 title=$3 body=$4 open=$5 say=$6 pause=$7
++# Names and texts with accents stay readable.
++export LC_ALL=en_US.UTF-8
++# Only what this person runs counts.
++runs() { /bin/ps -xww -o args= | /usr/bin/grep -Fxq -e "$program"; }
++for try in 1 2 3 4 5 6; do
++  /bin/sleep "$pause"
++  if ! runs; then
++    "$open" "$app" &
++  fi
++  for look in 1 2 3 4 5 6; do
++    /bin/sleep "$pause"
++    # One that ends at once has not come back.
++    if runs; then
++      /bin/sleep "$pause"
++      /bin/sleep "$pause"
++      runs && exit 0
++    fi
++  done
++  # Without an answer by now, this request is given up.
++  kill %% 2>/dev/null
++done
++exec "$say" -e 'on run argv' -e 'display alert (item 1 of argv) message (item 2 of argv) giving up after 600' -e 'end run' "$title" "$body"
++`;
++
++/** What stands in for macOS in a test. The pause is in seconds. */
++export type Tools = { open: string; say: string; pause: string };
++const MACOS: Tools = {
++  open: '/usr/bin/open',
++  say: '/usr/bin/osascript',
++  pause: '1',
++};
++
++/** For `app.relaunch`, which runs this once the app has ended. */
++export function startAgain(
++  { path, program }: { path: string; program: string },
++  failed: { title: string; body: string },
++  { open, say, pause }: Tools = MACOS
++): { execPath: string; args: string[] } {
++  return {
++    execPath: '/bin/sh',
++    args: [
++      ...['-c', SCRIPT, 'again', path, program],
++      ...[failed.title, failed.body, open, say, pause],
++    ],
++  };
++}
 diff --git a/apps/desktop/app/src/main/updates/channels.ts b/apps/desktop/app/src/main/updates/channels.ts
 index 796c9ce7319177d653aaff0d04e5f7ef2cc64d5d..7a71918025dc1ff6bf341fc2edf501bcc708e95c 100644
 --- a/apps/desktop/app/src/main/updates/channels.ts
@@ -1595,15 +1663,16 @@ index 796c9ce7319177d653aaff0d04e5f7ef2cc64d5d..7a71918025dc1ff6bf341fc2edf501bc
        } catch (error) {
 diff --git a/apps/desktop/app/src/main/updates/place.ts b/apps/desktop/app/src/main/updates/place.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2ce400de73262e41f70242668de9946936c0bc72
+index 0000000000000000000000000000000000000000..43fbe64069d20897658b85f299a1b91e2c857a62
 --- /dev/null
 +++ b/apps/desktop/app/src/main/updates/place.ts
-@@ -0,0 +1,127 @@
-+import { mkdtemp, rename, rm } from 'node:fs/promises';
+@@ -0,0 +1,136 @@
++import { mkdtemp, realpath, rename, rm } from 'node:fs/promises';
 +import { dirname, join } from 'node:path';
 +import { app, type BaseWindow, dialog, type MessageBoxOptions } from 'electron';
 +import { appLanguage } from '../language.ts';
 +import { whenOpen, whileOpen } from '../lock/state.ts';
++import { startAgain } from './again.ts';
 +import {
 +  type ChannelHost,
 +  demand,
@@ -1625,6 +1694,9 @@ index 0000000000000000000000000000000000000000..2ce400de73262e41f70242668de99469
 +    failedTitle: (name: string) => `${name} couldn’t be put in Applications`,
 +    failedBody:
 +      'Quit the app and drag it to Applications in Finder. If another version is there, Finder asks whether to replace it. Your chats and files stay.',
++    goneTitle: (name: string) => `${name} didn’t open again`,
++    goneBody:
++      'It’s in your Applications folder. Open it from there. Your chats and files are still there.',
 +  },
 +  vi: {
 +    title: (name: string) => `Đưa ${name} vào thư mục Ứng dụng?`,
@@ -1634,6 +1706,9 @@ index 0000000000000000000000000000000000000000..2ce400de73262e41f70242668de99469
 +    failedTitle: (name: string) => `Không thể đưa ${name} vào thư mục Ứng dụng`,
 +    failedBody:
 +      'Hãy thoát ứng dụng rồi kéo vào thư mục Ứng dụng trong Finder. Nếu ở đó đã có phiên bản khác, Finder sẽ hỏi bạn có muốn thay thế không. Các cuộc trò chuyện và tệp của bạn vẫn còn.',
++    goneTitle: (name: string) => `${name} chưa mở lại được`,
++    goneBody:
++      'Ứng dụng đã nằm trong thư mục Ứng dụng. Hãy mở ứng dụng từ đó. Các cuộc trò chuyện và tệp của bạn vẫn còn.',
 +  },
 +};
 +
@@ -1712,8 +1787,10 @@ index 0000000000000000000000000000000000000000..2ce400de73262e41f70242668de99469
 +  if (isAgreed !== 1) return;
 +  try {
 +    const path = await putInPlace(host, app.getVersion());
-+    // Opened as Finder does, once this one has ended.
-+    app.relaunch({ execPath: '/usr/bin/open', args: [path] });
++    // As macOS names it once it runs.
++    const program = join(await realpath(path), 'Contents/MacOS', edition.name);
++    const failed = { title: t.goneTitle(edition.name), body: t.goneBody };
++    app.relaunch(startAgain({ path, program }, failed));
 +    app.quit();
 +  } catch (error) {
 +    // Errors of the system name folders, and so the person.
@@ -2873,18 +2950,156 @@ index b1f359411862a25f5a0152225e8c723b2fb22c91..d7f58f7819f749e28710906423e09959
    await check('a call reaches its table, and only by its name', async () => {
      const call = (name, value = {}) =>
        run(
+diff --git a/apps/desktop/app/test/updates-again.test.ts b/apps/desktop/app/test/updates-again.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..63558033fc2a9970f0a69bc3d926821e1062cdb4
+--- /dev/null
++++ b/apps/desktop/app/test/updates-again.test.ts
+@@ -0,0 +1,131 @@
++import assert from 'node:assert/strict';
++import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
++import { existsSync, readFileSync, writeFileSync } from 'node:fs';
++import { join } from 'node:path';
++import test from 'node:test';
++import { setTimeout as sleep } from 'node:timers/promises';
++import { startAgain } from '../src/main/updates/again.ts';
++import { temporary } from './this-mac-help.ts';
++
++const isMac = process.platform === 'darwin';
++const TEXT = { title: 'Tệp “A” didn’t open', body: 'Mở ứng dụng từ đó.' };
++// Nothing in a name may be run or split.
++const NAME = `The "App" 'x' $(exit 7) ; \\ *`;
++const PATH = `/Applications/${NAME}.app`;
++
++/**
++ * An invented macOS. Each answer says what becomes of one request to open the
++ * app: nothing, as when macOS still counts the ended app as running, an app that
++ * ends at once, or one that stays.
++ */
++async function ask(
++  t: test.TestContext,
++  answers: ('nothing' | 'ends' | 'stays')[],
++  { isOpen = false, hangs = false } = {}
++) {
++  const root = temporary(t);
++  const program = join(root, 'Ứng dụng', NAME);
++  const tool = (name: string, line: string) => {
++    const path = join(root, name);
++    const rest = hangs && name === 'open' ? 'while :; do sleep 0.1; done' : '';
++    writeFileSync(path, `#!/bin/sh\n${line} >> "$0.said"\n${rest}\n`, {
++      mode: 0o700,
++    });
++    return path;
++  };
++  const said = (name: string) => {
++    const path = join(root, `${name}.said`);
++    return existsSync(path)
++      ? readFileSync(path, 'utf8').split('\n').slice(0, -1)
++      : [];
++  };
++  const apps: ChildProcess[] = [];
++  t.after(() => {
++    for (const app of apps) app.kill();
++  });
++  // It waits for a text that never comes, under the name of the app.
++  const start = () => {
++    const app = spawn('/bin/cat', [], {
++      argv0: program,
++      stdio: ['pipe', 'ignore', 'ignore'],
++    });
++    apps.push(app);
++    return app;
++  };
++  if (isOpen) start();
++  const { execPath, args } = startAgain({ path: PATH, program }, TEXT, {
++    open: tool('open', `printf '%s\\n' "$1"`),
++    say: tool('say', `printf '%s\\n' "$@"`),
++    pause: '0.3',
++  });
++  const again = spawn(execPath, args, { stdio: 'ignore' });
++  t.after(() => again.kill());
++  const ended = new Promise<number | null>((resolve) =>
++    again.once('exit', resolve)
++  );
++  let isOver = false;
++  void ended.then(() => {
++    isOver = true;
++  });
++  let answered = 0;
++  while (!isOver) {
++    if (said('open').length > answered) {
++      const answer = answers[answered];
++      answered += 1;
++      if (answer && answer !== 'nothing') {
++        const app = start();
++        if (answer === 'ends') setTimeout(() => app.kill(), 350);
++      }
++    }
++    await sleep(10);
++  }
++  await sleep(500);
++  const isLeft = execFileSync('/bin/ps', ['-axww', '-o', 'args='], {
++    encoding: 'utf8',
++  }).includes(`${join(root, 'open')} `);
++  return {
++    ...{ status: await ended, isLeft },
++    ...{ opened: said('open'), told: said('say') },
++  };
++}
++
++test('an app that starts is asked for once, and nobody is told', async (t) => {
++  const { status, opened, told } = await ask(t, ['stays']);
++  assert.deepEqual([status, opened, told], [0, [PATH], []]);
++});
++
++test('macOS is asked again while it counts the ended app as running', async (t) => {
++  const { status, opened, told } = await ask(t, [
++    'nothing',
++    'nothing',
++    'stays',
++  ]);
++  assert.deepEqual([status, told], [0, []]);
++  assert.deepEqual(opened, [PATH, PATH, PATH]);
++});
++
++test(
++  'an app that ends at once has not come back',
++  { skip: !isMac },
++  async (t) => {
++    const { status, opened, told } = await ask(t, ['ends', 'stays']);
++    assert.deepEqual([status, opened.length, told], [0, 2, []]);
++  }
++);
++
++test('an app that the person opened meanwhile stays the only one', async (t) => {
++  const { status, opened, told } = await ask(t, [], { isOpen: true });
++  assert.deepEqual([status, opened, told], [0, [], []]);
++});
++
++test(
++  'after six tries it ends, and the person hears once what to do',
++  { timeout: 60_000 },
++  async (t) => {
++    const answers = { hangs: true };
++    const { status, opened, told, isLeft } = await ask(t, [], answers);
++    assert.deepEqual([status, opened.length, isLeft], [0, 6, false]);
++    assert.equal(told.filter((line) => line === TEXT.title).length, 1);
++    assert.deepEqual(told.slice(-2), [TEXT.title, TEXT.body]);
++  }
++);
 diff --git a/apps/desktop/app/test/updates-place.test.ts b/apps/desktop/app/test/updates-place.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ee8379c33335161f53681f289c44a13ba75a7c25
+index 0000000000000000000000000000000000000000..747a2409387ccfdf095c81bad037f26196d690dd
 --- /dev/null
 +++ b/apps/desktop/app/test/updates-place.test.ts
-@@ -0,0 +1,198 @@
+@@ -0,0 +1,207 @@
 +import assert from 'node:assert/strict';
 +import {
 +  existsSync,
 +  mkdirSync,
 +  readdirSync,
 +  readFileSync,
++  realpathSync,
 +  writeFileSync,
 +} from 'node:fs';
 +import { cp } from 'node:fs/promises';
@@ -2904,6 +3119,7 @@ index 0000000000000000000000000000000000000000..ee8379c33335161f53681f289c44a13b
 +});
 +const { EDITIONS } = await import('../src/main/updates/channels.ts');
 +const { offerPlace } = await import('../src/main/updates/place.ts');
++const { startAgain } = await import('../src/main/updates/again.ts');
 +const { useLanguage } = await import('../src/main/language.ts');
 +const { setLocked } = await import('../src/main/lock/state.ts');
 +
@@ -2912,6 +3128,15 @@ index 0000000000000000000000000000000000000000..ee8379c33335161f53681f289c44a13b
 +const PLACED = 'nightly';
 +const { name, id } = EDITIONS[PLACED];
 +const bundle = `${name}.app`;
++/** What runs once this one has ended, with the message in case it fails. */
++const started = (path: string) =>
++  startAgain(
++    { path, program: join(realpathSync(path), 'Contents/MacOS', name) },
++    {
++      title: `${name} didn’t open again`,
++      body: 'It’s in your Applications folder. Open it from there. Your chats and files are still there.',
++    }
++  );
 +const turn = () => new Promise((resolve) => setImmediate(resolve));
 +
 +/** Nightly runs from a read-only copy on an invented Mac. */
@@ -2994,7 +3219,7 @@ index 0000000000000000000000000000000000000000..ee8379c33335161f53681f289c44a13b
 +    assert.ok(on.ran.indexOf('unmark') > on.ran.indexOf('plutil'));
 +    assert.ok(on.ran.lastIndexOf('plutil') > on.ran.indexOf('unmark'));
 +    assert.equal(on.ran.includes('ditto'), false);
-+    assert.deepEqual(on.again, [{ execPath: '/usr/bin/open', args: [path] }]);
++    assert.deepEqual(on.again, [started(path)]);
 +    assert.equal(on.quits.mock.callCount(), 1);
 +  }
 +});
@@ -3005,9 +3230,7 @@ index 0000000000000000000000000000000000000000..ee8379c33335161f53681f289c44a13b
 +  await on.offer();
 +  assert.deepEqual(readdirSync(on.apps), [bundle]);
 +  assert.equal(on.marked.has(on.target), false);
-+  assert.deepEqual(on.again, [
-+    { execPath: '/usr/bin/open', args: [on.target] },
-+  ]);
++  assert.deepEqual(on.again, [started(on.target)]);
 +  const first = on.ran.indexOf('unmark');
 +  for (const tool of ['codesign', 'spctl', 'plutil'])
 +    assert.ok(on.ran.indexOf(tool) < first, tool);

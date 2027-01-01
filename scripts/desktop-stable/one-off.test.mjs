@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { CHECKS, LIMITS } from './contract.mjs';
+import { CHECKS, LIMITS, WITHDRAWN } from './contract.mjs';
 import { fixesNow } from './fixes.mjs';
 import { assertApproval, decide, runUntil, titleOf } from './one-off.mjs';
 
@@ -386,6 +386,27 @@ test('a running or successful repeat blocks a second signing', async () => {
   for (const repeat of [run, { ...failed, conclusion: 'success' }])
     await assert.rejects(ask('admit', { repeats: [repeat] }));
   await ask('admit', { repeats: [failed] });
+});
+
+test('after the one withdrawn repeat, 1.1.1 can be made once more and no more', async () => {
+  const green = { ...failed, conclusion: 'success' };
+  const withdrawn = { ...green, id: Number(WITHDRAWN.repetition) };
+  await ask('admit', { repeats: [withdrawn, failed] });
+  // Every other number counts.
+  for (const id of [withdrawn.id + 1, Number(WITHDRAWN.signing), undefined])
+    await assert.rejects(
+      ask('admit', { repeats: [{ ...green, id }] }),
+      /made already/u
+    );
+  // The second 1.1.1 is there, by its signing run or by a repeat of its checks.
+  for (const second of [
+    { repeats: [withdrawn], runs: [run, green] },
+    { repeats: [withdrawn, green] },
+  ])
+    await assert.rejects(ask('admit', second), /made already/u);
+  // It has to have ended like any other.
+  const open = { ...withdrawn, status: 'queued', conclusion: null };
+  await assert.rejects(ask('admit', { repeats: [open] }), /not finished/u);
 });
 
 /** The runs that made 1.1.0: five red signings, then one green repeat. */
