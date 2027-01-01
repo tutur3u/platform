@@ -291,11 +291,11 @@ test('storefront, shortener and rewise register explicit origins, probes and han
   assert.deepEqual(storefront.probes, ['', '/demo']);
   assert.equal(
     storefront.handUploadedBaseline.commit,
-    '95fad90e527fe3a2a24b3e0df12e3445901a7cbe'
+    '3a565c920c2767f087be29b058058c58ad8fbf27'
   );
   assert.equal(
     storefront.handUploadedBaseline.versionId,
-    'b79242bf-838f-40b6-ae41-437116b69d64'
+    'd74e49e7-6b1c-46e3-9b02-d06ebcf9008b'
   );
 
   const inventory = satelliteConfig('inventory');
