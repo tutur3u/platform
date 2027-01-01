@@ -33,6 +33,7 @@ import {
 } from './data/kept-adds-storage';
 import { KeptEntries } from './data/kept-entries';
 import { boundedFetch, type Fetch } from './data/request';
+import { smallFile } from './data/small-file';
 import { TaskApi } from './data/task-api';
 import type { ServerAccess } from './data/workspace-access';
 import { hasKeptFlutterData } from './flutter-upgrade/kept-data';
@@ -40,6 +41,7 @@ import type { Locale } from './l10n';
 import { hideAmountsInBackground } from './state/amounts-visibility';
 import { AppSession } from './state/app-session';
 import { AppearanceStore } from './state/appearance-store';
+import { LastWorkspace } from './state/last-workspace';
 
 /** Its own entry; the Flutter app's sessions are neither read nor removed. */
 const STORAGE_KEY = 'tuturuuu-rn-session';
@@ -136,7 +138,8 @@ export function createServices(): ConnectedServices {
     auth,
     new AccountApi(server),
     new TaskApi(server),
-    [server.keptAdds, server.keptEntries]
+    [server.keptAdds, server.keptEntries],
+    new LastWorkspace(smallFile('tuturuuu-rn-last-workspace'))
   );
   void session.start();
   void server.keptAdds.tidy();
