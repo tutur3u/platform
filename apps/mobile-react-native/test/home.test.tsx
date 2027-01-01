@@ -81,11 +81,16 @@ class HomeServer extends FakeBackend {
   };
 }
 
-async function open(server = new HomeServer(), locale: Locale = 'en') {
+async function open(
+  server = new HomeServer(),
+  locale: Locale = 'en',
+  homeLayout?: import('../src/data/workspace-access').ServerAccess['homeLayout']
+) {
   const auth = new FakeAuth({ id: ME, email: 'p@example.test' });
   const app = await renderApp({
     auth,
     backend: server,
+    ...(homeLayout && { homeLayout }),
     locale,
     features: connectedFeatures,
   });
@@ -160,6 +165,38 @@ test('leaves the descriptions of events to the calendar', async () => {
   await fireEvent.press(await screen.findByTestId('agenda-event-soon'));
   expect(await screen.findByText('Bring notes')).toBeOnTheScreen();
   expect(read).toHaveBeenCalled();
+});
+
+test('customizing Home hides a card and restores it after leaving Home', async () => {
+  const saved = new Map<
+    string,
+    import('../src/features/dashboard/homeLayout').HomeLayout
+  >();
+  await open(new HomeServer(), 'en', (user, workspace, initial) => {
+    const scope = user + '.' + workspace;
+    return {
+      scope,
+      initial,
+      load: async () => saved.get(scope) ?? initial,
+      save: async (rows) => {
+        saved.set(scope, rows);
+      },
+    };
+  });
+  await loaded();
+  await fireEvent.press(screen.getByText('Customize Home'));
+  await fireEvent.press(screen.getByLabelText('Remove Tasks'));
+  await fireEvent.press(screen.getByText('Done'));
+  expect(screen.queryByTestId('home-tasks-t-late')).toBeNull();
+  expect(saved.size).toBe(1);
+  await press('home-calendar-soon');
+  await act(async () => void goBack());
+  await screen.findByTestId('home-calendar-soon');
+  expect(screen.queryByTestId('home-tasks-t-late')).toBeNull();
+  await fireEvent.press(screen.getByText('Customize Home'));
+  await fireEvent.press(screen.getByText('Add Tasks'));
+  await fireEvent.press(screen.getByText('Done'));
+  await loaded();
 });
 
 test('has nothing that does not work yet', async () => {

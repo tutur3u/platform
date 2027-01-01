@@ -15,6 +15,7 @@ import { useTheme } from './theme';
 export interface ScreenProps {
   title: string;
   subtitle?: string;
+  wrapHeader?: boolean;
   onBack?: () => void;
   backLabel: string;
   headerRight?: React.ReactNode;
@@ -28,6 +29,7 @@ export interface ScreenProps {
 export function Screen({
   title,
   subtitle,
+  wrapHeader,
   onBack,
   backLabel,
   headerRight,
@@ -62,11 +64,19 @@ export function Screen({
           />
         ) : null}
         <View style={styles.titleBlock}>
-          <Text variant="heading" accessibilityRole="header" numberOfLines={1}>
+          <Text
+            variant="heading"
+            accessibilityRole="header"
+            numberOfLines={wrapHeader ? undefined : 1}
+          >
             {title}
           </Text>
           {subtitle ? (
-            <Text variant="small" tone="muted" numberOfLines={1}>
+            <Text
+              variant="small"
+              tone="muted"
+              numberOfLines={wrapHeader ? undefined : 1}
+            >
               {subtitle}
             </Text>
           ) : null}

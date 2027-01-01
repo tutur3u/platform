@@ -17,11 +17,9 @@ import {
   Text,
   useTheme,
 } from '../ui';
-import { KeptDataNotice } from './KeptDataNotice';
 
 export interface AccountScreenProps {
   readonly user: AccountUser;
-  readonly keptData: boolean;
   readonly version: { readonly name: string; readonly build: string };
   readonly locale: Locale;
   /** Null until it was read. */
@@ -36,7 +34,6 @@ export interface AccountScreenProps {
 
 export function AccountScreen({
   user,
-  keptData,
   version,
   locale,
   profile,
@@ -77,7 +74,6 @@ export function AccountScreen({
           gap: theme.space['4'],
         }}
       >
-        {keptData ? <KeptDataNotice locale={locale} /> : null}
         <Section>
           <ListRow
             testID="openProfile"

@@ -35,8 +35,8 @@ import { KeptEntries } from './data/kept-entries';
 import { boundedFetch, type Fetch } from './data/request';
 import { smallFile } from './data/small-file';
 import { TaskApi } from './data/task-api';
+import { homePreferences } from './features/dashboard/homePreferences';
 import type { ServerAccess } from './data/workspace-access';
-import { hasKeptFlutterData } from './flutter-upgrade/kept-data';
 import type { Locale } from './l10n';
 import { hideAmountsInBackground } from './state/amounts-visibility';
 import { AppSession } from './state/app-session';
@@ -116,6 +116,7 @@ export function createServices(): ConnectedServices {
       })
     : disabledSecurityChallenge;
   const server: ServerAccess = {
+    homeLayout: homePreferences,
     apiBase: env.apiBaseUrl,
     tasksBase: env.tasksBaseUrl,
     financeBase: env.financeBaseUrl,
@@ -152,7 +153,6 @@ export function createServices(): ConnectedServices {
     challenge,
     pictureHosts: pictureHosts(env),
     missingConfig: isRelease ? missingForRelease(env) : [],
-    keptData: hasKeptFlutterData(),
     appearance: new AppearanceStore(appearanceFile),
     locale,
     version: {

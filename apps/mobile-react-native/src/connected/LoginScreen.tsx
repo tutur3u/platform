@@ -17,7 +17,6 @@ import {
 import { formatMessage, getMessages, type Locale } from '../l10n';
 import type { SignInNotice } from '../state/app-session';
 import { Banner, Button, Text, TextField, useTheme } from '../ui';
-import { KeptDataNotice } from './KeptDataNotice';
 import { ProviderButtons } from './ProviderButtons';
 import { SecurityCheckHost } from './SecurityCheckHost';
 import { useLogin } from './useLogin';
@@ -29,7 +28,6 @@ export interface LoginScreenProps {
   /** Required configuration this build is missing. */
   readonly missingConfig: readonly string[];
   readonly notice: SignInNotice | null;
-  readonly keptData: boolean;
   readonly locale: Locale;
 }
 
@@ -42,7 +40,6 @@ export function LoginScreen({
   providers: availability,
   missingConfig,
   notice,
-  keptData,
   locale,
 }: LoginScreenProps) {
   const theme = useTheme();
@@ -71,7 +68,6 @@ export function LoginScreen({
           keyboardShouldPersistTaps="handled"
         >
           <View style={[styles.form, { gap: theme.space['4'] }]}>
-            {keptData ? <KeptDataNotice locale={locale} /> : null}
             <View style={{ gap: theme.space['1'] }}>
               <Text variant="title" accessibilityRole="header">
                 {secondStep ? m.mfaTwoStepTitle : m.connectedSignInTitle}

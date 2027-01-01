@@ -92,9 +92,9 @@ describe('sign-in', () => {
   });
 
   test('is in Vietnamese on a Vietnamese phone', async () => {
-    await renderApp({ locale: 'vi', keptData: true });
+    await renderApp({ locale: 'vi' });
     expect(screen.getByText('Đăng nhập Tuturuuu')).toBeOnTheScreen();
-    expect(screen.getByText('Đừng gỡ cài đặt ứng dụng')).toBeOnTheScreen();
+    expect(screen.queryByText('Đừng gỡ cài đặt ứng dụng')).toBeNull();
   });
 });
 
@@ -168,20 +168,19 @@ describe('signed in', () => {
     expect(screen.queryByText('Task t-mine')).toBeNull();
   });
 
-  test('the notice about kept entries is on both screens', async () => {
-    const { session } = await renderApp({ auth: signedIn(), keptData: true });
+  test('home, account and sign-in omit the uninstall warning', async () => {
+    const { session } = await renderApp({ auth: signedIn() });
     await screen.findByText('Task t-mine');
-    expect(screen.getByTestId('keptDataNotice')).toBeOnTheScreen();
-    expect(screen.getByText('Do not uninstall the app')).toBeOnTheScreen();
+    const expectNoWarning = () => {
+      expect(screen.queryByTestId('keptDataNotice')).toBeNull();
+      expect(screen.queryByText('Do not uninstall the app')).toBeNull();
+    };
+    expectNoWarning();
+    await press('openAccount');
+    expectNoWarning();
     await act(async () => session.signOut());
     expect(screen.getByTestId('loginScreen')).toBeOnTheScreen();
-    expect(screen.getByTestId('keptDataNotice')).toBeOnTheScreen();
-  });
-
-  test('no notice without kept entries', async () => {
-    await renderApp({ auth: signedIn() });
-    await screen.findByText('Task t-mine');
-    expect(screen.queryByTestId('keptDataNotice')).toBeNull();
+    expectNoWarning();
   });
 
   test('sign-out asks first and leaves no task behind', async () => {

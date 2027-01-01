@@ -1,4 +1,5 @@
 import type { SecurityChallenge } from '../auth/security-check';
+import type { homePreferences } from '../features/dashboard/homePreferences';
 import type { MessageKey } from '../l10n';
 import type { AuthorizedOptions } from './authorized';
 import type { KeptAdds } from './kept-adds';
@@ -10,6 +11,7 @@ import type { KeptEntries } from './kept-entries';
  * `services.ts`. Only these addresses are ever sent the person's token.
  */
 export interface ServerAccess extends AuthorizedOptions {
+  readonly homeLayout?: typeof homePreferences;
   readonly apiBase: string;
   readonly tasksBase: string;
   readonly financeBase: string;

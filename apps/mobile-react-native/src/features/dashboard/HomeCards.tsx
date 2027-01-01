@@ -37,8 +37,11 @@ export function HomeCards({
   const m = getMessages(locale);
   const theme = useTheme();
   const [rows, setRows] = useState<HomeLayout | null>(null);
+  const [width, setWidth] = useState(0);
+  const twoColumns = width >= 640;
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<'load' | 'save' | null>(null);
+  const [reading, setReading] = useState(false);
   const [retry, setRetry] = useState(0);
   const save = useSubmitLock({ onError: () => setError('save') });
   const [preferences] = useState(home.preferences);
@@ -47,10 +50,17 @@ export function HomeCards({
     let active = true;
     preferences.load().then(
       (layout) => {
-        if (active) setRows(layout);
+        if (active) {
+          setReading(false);
+          setRows(layout);
+        }
       },
       () => {
-        if (active) setError('load');
+        if (active) {
+          setReading(false);
+          setRows(preferences.initial ?? defaultLayout());
+          setError('load');
+        }
       }
     );
     return () => {
@@ -58,17 +68,7 @@ export function HomeCards({
     };
   }, [preferences, retry]);
 
-  if (!rows)
-    return error === 'load' ? (
-      <Button
-        label={m.commonRetry}
-        accessibilityHint={m.homeCardsLoadError}
-        onPress={() => {
-          setError(null);
-          setRetry(retry + 1);
-        }}
-      />
-    ) : null;
+  if (!rows) return null;
 
   const labels = {
     habits: m.homeCardsHabits,
@@ -90,6 +90,24 @@ export function HomeCards({
 
   return (
     <View style={{ gap: theme.space['2'] }}>
+      {error === 'load' ? (
+        <View>
+          <Text accessibilityRole="alert" tone="muted">
+            {m.homeCardsLoadError}
+          </Text>
+          {!editing ? (
+            <Button
+              label={m.commonRetry}
+              variant="ghost"
+              onPress={() => {
+                setReading(true);
+                setError(null);
+                setRetry(retry + 1);
+              }}
+            />
+          ) : null}
+        </View>
+      ) : null}
       {preferences.save ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
           <Button
@@ -97,6 +115,7 @@ export function HomeCards({
             size="sm"
             icon={editing ? 'checkmark-outline' : 'options-outline'}
             label={editing ? m.homeCardsDone : m.homeCardsEdit}
+            disabled={reading}
             loading={save.isLocked}
             onPress={() => {
               if (!editing) return setEditing(true);
@@ -113,7 +132,7 @@ export function HomeCards({
               variant="ghost"
               size="sm"
               disabled={save.isLocked}
-              onPress={() => setRows(defaultLayout())}
+              onPress={() => setRows(preferences.initial ?? defaultLayout())}
             />
           ) : null}
         </View>
@@ -124,15 +143,25 @@ export function HomeCards({
         </Text>
       ) : null}
       <View
+        testID="home-card-grid"
+        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
         style={{
           flexDirection: 'row',
           flexWrap: 'wrap',
-          justifyContent: 'space-between',
+          columnGap: '2%',
           rowGap: theme.space['2'],
         }}
       >
         {visible.map(({ id, wide }, index) => (
-          <Card key={id} style={{ width: editing || wide ? '100%' : '49%' }}>
+          <Card
+            key={id}
+            testID={`home-card-${id}`}
+            style={{
+              // Leave rounding room before Yoga wraps, then grow to fill the row.
+              flexGrow: 1,
+              width: !twoColumns || editing || wide ? '100%' : '48%',
+            }}
+          >
             <Text variant="body-sm" tone="muted">
               {labels[id]}
             </Text>
@@ -152,21 +181,33 @@ export function HomeCards({
                     setRows(editLayout(rows, id, 'down', available))
                   }
                 />
-                <IconButton
-                  icon={wide ? 'contract-outline' : 'expand-outline'}
-                  accessibilityLabel={
-                    (wide ? m.homeCardsCompact : m.homeCardsWide) +
-                    ' ' +
-                    labels[id]
-                  }
-                  disabled={save.isLocked}
-                  onPress={() => setRows(editLayout(rows, id, 'resize'))}
-                />
+                {twoColumns ? (
+                  <IconButton
+                    icon={wide ? 'contract-outline' : 'expand-outline'}
+                    accessibilityLabel={
+                      (wide ? m.homeCardsCompact : m.homeCardsWide) +
+                      ' ' +
+                      labels[id]
+                    }
+                    disabled={save.isLocked}
+                    onPress={() => setRows(editLayout(rows, id, 'resize'))}
+                  />
+                ) : null}
                 <IconButton
                   icon="remove-circle-outline"
                   accessibilityLabel={m.homeCardsRemove + ' ' + labels[id]}
                   disabled={save.isLocked}
-                  onPress={() => setRows(editLayout(rows, id, 'toggle'))}
+                  onPress={() =>
+                    setRows(
+                      editLayout(
+                        rows,
+                        id,
+                        'toggle',
+                        available,
+                        preferences.initial
+                      )
+                    )
+                  }
                 />
               </View>
             ) : (
@@ -185,7 +226,17 @@ export function HomeCards({
                 variant="outline"
                 label={m.homeCardsAdd + ' ' + labels[id]}
                 disabled={save.isLocked}
-                onPress={() => setRows(editLayout(rows, id, 'toggle'))}
+                onPress={() =>
+                  setRows(
+                    editLayout(
+                      rows,
+                      id,
+                      'toggle',
+                      available,
+                      preferences.initial
+                    )
+                  )
+                }
               />
             ))
         : null}

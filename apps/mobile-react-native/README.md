@@ -124,7 +124,9 @@ requests of its own and reads through the controllers of those features.
   turns, so that they do not all ask the server at the same moment.
 - The date and the greeting follow the time zone of the calendar, as its events do.
 - Home shows no amounts of money and does not read the descriptions of events.
-- The order of the cards is fixed, because the app stores nothing about it.
+- Customize Home saves card order, visibility and widths on this device for the
+  current account and workspace. Compact cards share a row when at least 640
+  points are available. Reset restores Calendar, Tasks and Habits.
 
 `test/home.test.tsx` covers this.
 

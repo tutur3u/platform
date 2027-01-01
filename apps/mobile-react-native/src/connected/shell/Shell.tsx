@@ -43,7 +43,6 @@ export interface ShellProps {
   readonly server: ServerAccess;
   readonly appearance: AppearanceStore;
   readonly features: readonly ConnectedFeature[];
-  readonly keptData: boolean;
   readonly version: { readonly name: string; readonly build: string };
   readonly locale: Locale;
   readonly onSessionEnded: () => void;
@@ -59,7 +58,6 @@ export function Shell({
   server,
   appearance,
   features,
-  keptData,
   version,
   locale,
   onSessionEnded,
@@ -171,9 +169,7 @@ export function Shell({
   };
 
   return (
-    <TasksProvider
-      value={useMemo(() => ({ controller, keptData }), [controller, keptData])}
-    >
+    <TasksProvider value={useMemo(() => ({ controller }), [controller])}>
       <BackSwipe
         enabled={
           openPages > 0 || page !== null || (tab === APPS && opened !== null)
@@ -267,7 +263,6 @@ export function Shell({
                   settings={settings}
                   appearance={appearance}
                   user={user}
-                  keptData={keptData}
                   version={version}
                   locale={locale}
                   onBack={() => setPage(null)}

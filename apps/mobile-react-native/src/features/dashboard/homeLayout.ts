@@ -19,8 +19,11 @@ export function defaultLayout(): HomeLayout {
   }));
 }
 
-export function readLayout(raw: string | null): HomeLayout {
-  if (!raw) return defaultLayout();
+export function readLayout(
+  raw: string | null,
+  fallback: HomeLayout = defaultLayout()
+): HomeLayout {
+  if (!raw) return fallback;
   try {
     const rows = JSON.parse(raw);
     if (
@@ -35,19 +38,20 @@ export function readLayout(raw: string | null): HomeLayout {
   } catch {
     // Corrupt preferences should never prevent Home from opening.
   }
-  return defaultLayout();
+  return fallback;
 }
 
 export function editLayout(
   rows: HomeLayout,
   id: CardId,
   action: 'toggle' | 'resize' | 'up' | 'down',
-  available: readonly CardId[] = cardIds
+  available: readonly CardId[] = cardIds,
+  initial: HomeLayout = defaultLayout()
 ): HomeLayout {
   const index = rows.findIndex((row) => row.id === id);
   if (action === 'toggle')
     return index < 0
-      ? [...rows, { id, wide: false }]
+      ? [...rows, initial.find((row) => row.id === id) ?? { id, wide: false }]
       : rows.filter((row) => row.id !== id);
   const row = rows[index];
   if (!row) return rows;
