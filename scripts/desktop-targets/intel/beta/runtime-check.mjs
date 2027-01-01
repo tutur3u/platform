@@ -41,7 +41,17 @@ const base = {
   LUMEN_OFFLINE: '1',
   PATH: '/usr/bin:/bin',
 };
+// With no supported service command, the public service returns exactly this
+// answer. A signal, hang, another refusal or a side effect fails the check.
+const refusal = {
+  status: 1,
+  stdout: '',
+  stderr: 'Service unavailable\n',
+  marker: false,
+  socket: false,
+};
 test.after(() => rmSync(dir, { recursive: true, force: true }));
+// Node runs this hook at once, so what it needs stands above it.
 test.before(() => {
   mkdirSync(data, { mode: 0o700 });
   writeFileSync(
@@ -66,15 +76,6 @@ test.before(() => {
   assert.deepEqual(observe(program, [], {}), refusal);
 });
 
-// With no supported service command, the public service returns exactly this
-// answer. A signal, hang, another refusal or a side effect fails the check.
-const refusal = {
-  status: 1,
-  stdout: '',
-  stderr: 'Service unavailable\n',
-  marker: false,
-  socket: false,
-};
 function observe(file, args, settings) {
   rmSync(marker, { force: true });
   rmSync(local, { force: true });
