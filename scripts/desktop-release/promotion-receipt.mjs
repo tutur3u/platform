@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { context, assemble } from './promotion-packet.mjs';
 import { requireCaller } from './promotion-intake.mjs';
 import { plan } from './stable-package.mjs';
-import { digest } from './stable-checkpoint.mjs';
+import { binding } from './stable-route.mjs';
 
 const hash = /^[a-f0-9]{64}$/u;
 
@@ -79,26 +79,11 @@ export async function record(request, env, services) {
       now - snapshot.at < 60000
   );
   const packet = assemble(snapshot.packet, env, now);
-  const { stable, slot, nightly, decision } = plan(packet, now);
-  assert.equal(decision, 'build');
+  const selected = plan(packet, now);
+  assert.equal(selected.decision, 'build');
   const { reservation } = packet.facts;
-  assert.equal(
-    selection,
-    digest(
-      JSON.stringify([
-        route.run,
-        reservation.id,
-        slot,
-        stable.sha,
-        stable.build,
-        stable.version,
-        stable.checkpointSha256,
-        stable.engineSha256,
-        nightly.version,
-        nightly.artifactSha256,
-      ])
-    )
-  );
+  assert.equal(reservation.run, route.run);
+  assert.equal(selection, binding(selected, reservation));
   validateProof(route.phase, proof, packet);
   assert.match(snapshot.revision, hash);
   assert.equal(

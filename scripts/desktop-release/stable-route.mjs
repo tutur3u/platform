@@ -1,3 +1,4 @@
+import { digest } from './stable-checkpoint.mjs';
 import assert from 'node:assert/strict';
 
 // The protected ledger owns the choice for the entire reservation. A signer
@@ -18,4 +19,26 @@ export function signerRoute(facts, host, now) {
     result.certificateSha256 = r.certificateSha256;
   }
   return result;
+}
+
+export function binding(selection, reservation) {
+  assert.match(reservation.id, /^[a-f0-9]{64}$/u);
+  const { stable, slot, nightly } = selection;
+  return digest(
+    JSON.stringify([
+      reservation.run,
+      reservation.id,
+      reservation.signer ?? 'hosted',
+      reservation.certificateSha256 ?? null,
+      reservation.hostSha256 ?? null,
+      slot,
+      stable.sha,
+      stable.build,
+      stable.version,
+      stable.checkpointSha256,
+      stable.engineSha256,
+      nightly.version,
+      nightly.artifactSha256,
+    ])
+  );
 }

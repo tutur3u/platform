@@ -1,3 +1,4 @@
+import { binding } from './stable-route.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -32,7 +33,7 @@ import {
   pathsIn,
   checkRecipient,
 } from '../desktop-stable/transport.mjs';
-import { checkpoint, digest, release } from './stable-checkpoint.mjs';
+import { checkpoint, release } from './stable-checkpoint.mjs';
 import { address, auth, assemble, refresh } from './stable-intake.mjs';
 import { plan, stage } from './stable-package.mjs';
 import { beforePublish, signStable, verify } from './stable-signer.mjs';
@@ -52,27 +53,7 @@ async function hash(path) {
   return h.digest('hex');
 }
 
-export function binding(selection, reservation) {
-  assert.match(reservation.id, /^[a-f0-9]{64}$/u);
-  const { stable, slot, nightly } = selection;
-  return digest(
-    JSON.stringify([
-      reservation.run,
-      reservation.id,
-      reservation.signer ?? 'hosted',
-      reservation.certificateSha256 ?? null,
-      reservation.hostSha256 ?? null,
-      slot,
-      stable.sha,
-      stable.build,
-      stable.version,
-      stable.checkpointSha256,
-      stable.engineSha256,
-      nightly.version,
-      nightly.artifactSha256,
-    ])
-  );
-}
+export { binding };
 
 export async function inspect(app, stable, state, receipt) {
   const { target } = checkpoint(dir);

@@ -322,3 +322,174 @@ test('native numbering stays independent of the signed release identity', () => 
     releaseEntry({ ...stable, releaseVersion: '1.1.2' }, now)
   );
 });
+
+protectedTest(
+  'issuer to package receipt binds the selected host and consumes one revision',
+  async () => {
+    const { generateKeyPairSync } = await import('node:crypto');
+    const { schedulerResponse, open, context, assemble } =
+      await import('./promotion-packet.mjs');
+    const { record } = await import('./promotion-receipt.mjs');
+    const { binding } = await import('./stable-job.mjs');
+    const { stageInput } = await import('./promotion-intake.mjs');
+    const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+    const origin = 'https://scheduler.invalid';
+    const env = {
+      GITHUB_REPOSITORY: 'tutur3u/platform',
+      GITHUB_REF: 'refs/heads/main',
+      GITHUB_REF_PROTECTED: 'true',
+      GITHUB_RUN_ATTEMPT: '1',
+      GITHUB_EVENT_NAME: 'schedule',
+      GITHUB_RUN_ID: '123',
+      GITHUB_SHA: 'a'.repeat(40),
+      STABLE_PHASE: 'package',
+      STABLE_CHECKPOINT_DIR: directory,
+      STABLE_INPUT_ORIGIN: origin,
+      STABLE_SCHEDULER_ORIGIN: origin,
+      STABLE_EVIDENCE_PUBLIC_KEY: publicKey.export({
+        type: 'spki',
+        format: 'pem',
+      }),
+    };
+    const route = context(env);
+    const p = packet(),
+      f = p.facts;
+    p.canary = {
+      ...stable,
+      ...f.manifest.canary,
+      channel: 'canary',
+      installedUpdate: true,
+      published: true,
+      compatible: true,
+      privateDelivery: true,
+    };
+    p.nightly = {
+      ...nightly,
+      ...f.manifest.nightly,
+      compatible: true,
+      optInOnly: true,
+    };
+    f.catalog.items = [p.nightly];
+    f.previous = {
+      version: '1.1.1',
+      build: '10101',
+      size: 177698607,
+      sha256:
+        '9b0e65177e6ac929a57a396dd534a3058e6c1d98f4c690fc94878d38fa85ea3a',
+    };
+    f.history.lastPublished = {
+      ...stable,
+      ...f.previous,
+      sha: 'e'.repeat(40),
+      artifactSha256: f.previous.sha256,
+    };
+    const { slot, sourceKey, versionKey } = plan(p, now);
+    f.reservation = {
+      slot,
+      sourceKey,
+      versionKey,
+      id: 'f'.repeat(64),
+      active: true,
+      run: route.run,
+      expiresAt: now + 120000,
+      signer: 'hosted',
+    };
+    f.inputs = {};
+    for (const role of ['checkpoint', 'source'])
+      f.inputs[role] = await stageInput(
+        {
+          context: route,
+          role,
+          origin,
+          reservation: f.reservation,
+          expiresAt: now + 60000,
+        },
+        {
+          clock: () => now,
+          readApproved: async () => Buffer.from(role),
+          encrypt: async (bytes) =>
+            Buffer.concat([bytes, Buffer.from('fixture')]),
+          createOnly: async () => true,
+        }
+      );
+    let claimed = false,
+      recorded = false;
+    const services = {
+      clock: () => now,
+      key: privateKey,
+      verifyOidc: async () => ({
+        iss: 'https://token.actions.githubusercontent.com',
+        aud: origin,
+        repository: route.repository,
+        event_name: 'schedule',
+        ref: env.GITHUB_REF,
+        workflow_ref:
+          route.repository +
+          '/.github/workflows/desktop-stable-promotion.yaml@refs/heads/main',
+        workflow_sha: route.toolsSha,
+        sha: route.toolsSha,
+        run_id: route.run,
+        run_attempt: '1',
+        environment: 'desktop-stable-check',
+      }),
+      readSnapshot: async () => ({
+        context: route,
+        at: now,
+        revision: 'c'.repeat(64),
+        packet: p,
+      }),
+      claimPhase: async () => !claimed && (claimed = true),
+      recordOnce: async () => claimed && !recorded && (recorded = true),
+    };
+    const url = origin + '/v1/stable/123/package',
+      headers = { authorization: 'Bearer fixture' };
+    const response = await schedulerResponse(
+      new Request(url, { headers }),
+      env,
+      services
+    );
+    const verified = open(
+      Buffer.from(await response.arrayBuffer()),
+      response.headers.get('x-stable-signature'),
+      env,
+      now
+    );
+    const chosen = plan(assemble(verified, env, now), now);
+    const submit = (selection) => {
+      const body = JSON.stringify({
+        selection,
+        proof: {
+          artifactId: '12',
+          sha256: 'a'.repeat(64),
+          cipherSha256: 'b'.repeat(64),
+          size: 123,
+        },
+      });
+      return record(
+        new Request(url + '/receipt', {
+          method: 'POST',
+          body,
+          headers: {
+            ...headers,
+            'content-length': String(Buffer.byteLength(body)),
+          },
+        }),
+        env,
+        services
+      );
+    };
+    for (const change of [
+      { signer: 'm4' },
+      { certificateSha256: 'A'.repeat(64) },
+      { hostSha256: 'a'.repeat(64) },
+    ]) {
+      await assert.rejects(
+        submit(binding(chosen, { ...f.reservation, ...change }))
+      );
+    }
+    assert.equal(recorded, false);
+    const pin = binding(chosen, f.reservation);
+    assert.equal((await submit(pin)).status, 201);
+    await assert.rejects(submit(pin));
+  }
+);
