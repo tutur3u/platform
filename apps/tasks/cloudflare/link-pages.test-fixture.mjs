@@ -203,6 +203,11 @@ export async function runLinkPageChecks({ app, browser, startWorker, t }) {
     assert.equal(await page.locator('html').getAttribute('lang'), locale);
     return { context, errors, page };
   }
+  /** Waits for answers the page still loads, so none outlives the Worker. */
+  async function close(context) {
+    await context.unrouteAll({ behavior: 'wait' });
+    await context.close();
+  }
   const shows = (page, text) =>
     page.getByText(text, { exact: true }).first().waitFor({ timeout: 15000 });
   const link = `/shared/task/${SHARE_CODE}`;
@@ -245,7 +250,7 @@ export async function runLinkPageChecks({ app, browser, startWorker, t }) {
       await page.reload();
       await shows(page, after);
       assert.deepEqual(errors, []);
-      await context.close();
+      await close(context);
     });
 
     await t.test(`${locale}: a task that fails to load says so`, async () => {
@@ -261,7 +266,7 @@ export async function runLinkPageChecks({ app, browser, startWorker, t }) {
             await board.getAttribute('href'),
             `/tasks/${WS_ID}/boards/${BOARD_ID}`
           );
-        await context.close();
+        await close(context);
       }
     });
 
@@ -273,7 +278,7 @@ export async function runLinkPageChecks({ app, browser, startWorker, t }) {
         { locale }
       );
       await page.locator('#ttr-sp-title-error').waitFor({ timeout: 15000 });
-      await context.close();
+      await close(context);
     });
   }
 }
