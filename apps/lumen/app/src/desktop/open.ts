@@ -17,9 +17,14 @@ export function browserCommand(page: string, platform: NodeJS.Platform) {
   if (platform === 'darwin') return ['/usr/bin/open', page];
   if (platform === 'win32') {
     const data = Buffer.from(page).toString('base64');
-    return [powershell(), ...encodedCommand(
-      "Invoke-Item -LiteralPath ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + data + "')))"
-    )];
+    // Only .NET: no command, so PowerShell loads no module. The browser gets the file, never the session link.
+    return [powershell(), ...encodedCommand([
+      "$PSModuleAutoLoadingPreference = 'None'",
+      "$ErrorActionPreference = 'Stop'",
+      "$i = [System.Diagnostics.ProcessStartInfo]::new([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + data + "')))",
+      '$i.UseShellExecute = $true',
+      '[void][System.Diagnostics.Process]::Start($i)',
+    ].join('\n'))];
   }
   return ['xdg-open', page];
 }
