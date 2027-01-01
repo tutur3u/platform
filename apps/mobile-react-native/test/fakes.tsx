@@ -340,7 +340,6 @@ export async function renderApp<Auth extends AuthService = FakeAuth>(
     providers?: ProviderAvailability;
     locale?: Locale;
     missingConfig?: string[];
-    keptData?: boolean;
     features?: readonly ConnectedFeature[];
     appearance?: AppearanceFile;
     keptAdds?: KeptAdds;
@@ -385,7 +384,6 @@ export async function renderApp<Auth extends AuthService = FakeAuth>(
           availabilityFor(() => json({ otpEnabled: false })).availability,
         pictureHosts: ['pictures.example.test'],
         missingConfig: options.missingConfig ?? [],
-        keptData: options.keptData ?? false,
         appearance: new AppearanceStore(
           options.appearance ?? { read: () => null, write: () => {} }
         ),

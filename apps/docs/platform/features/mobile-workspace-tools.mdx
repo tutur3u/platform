@@ -5,6 +5,14 @@ updatedAt: 2026-11-22
 audience: users
 ---
 
+## App upgrades
+
+On iOS and Android, React Native opens without an uninstall warning on Home,
+Account and sign-in. The app leaves local files from Flutter in place.
+Pending changes in the current app still show their own status.
+The [upgrade checks](/build/devops/mobile-upgrade-test) verify preservation
+separately from the screens covered by `test/connected.test.tsx`.
+
 ## Overview
 
 The Apps screen groups available tools under Work, Money, Communication,
