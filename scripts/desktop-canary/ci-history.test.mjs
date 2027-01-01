@@ -7,7 +7,7 @@ import {
   scheduleDecision,
   workflow,
 } from './ci-history.mjs';
-import { admit } from './ci-main.mjs';
+import { admit, admitRun } from './ci-main.mjs';
 import { greenFixture } from './green-fixture.mjs';
 
 const tip = 'a'.repeat(40);
@@ -59,11 +59,13 @@ function reader({
   others = [],
   jobs = {},
   checks,
+  extra = () => undefined,
   change = (_, value) => value,
 } = {}) {
   const green = greenFixture(tip, base, side, checks);
   return async (path) => {
-    let value;
+    let value = extra(path);
+    if (value !== undefined) return value;
     if (path === 'branches/main')
       value = { name: 'main', protected: true, commit: { sha: tip } };
     else if (path === 'actions/runs/' + current.id) value = current;
@@ -449,4 +451,102 @@ test('the single Linux timer holds its workflow queue and gates macOS on a selec
     yaml,
     /\n  canary-build:\n[^]*?needs: canary-admission\n    if: [^\n]+needs.canary-admission.outputs.build == 'true'\n    runs-on: macos-15/u
   );
+});
+
+test('old ticks are never read to establish the signing baseline', async () => {
+  for (const ticks of [199, 200, 500, 2000]) {
+    for (const owner of [false, true]) {
+      const calls = [];
+      const read = reader({
+        change(path, value) {
+          if (path.startsWith(historyPath) && !path.includes('created='))
+            return { ...value, total_count: ticks };
+          return value;
+        },
+        extra: (path) => (path.startsWith('deployments?') ? [] : undefined),
+      });
+      const result = await admitRun(
+        {
+          ...env,
+          CANARY_OWNER_ENABLED: String(owner),
+          CANARY_OWNER_RECEIVER: String(owner),
+          CANARY_FEED_REPLACE: String(owner),
+        },
+        (path) => {
+          calls.push(path);
+          return read(path);
+        },
+        now
+      );
+      assert.equal(result.decision, owner ? 'manual-required' : 'selected');
+      assert.equal(
+        calls.filter((path) => path.startsWith('deployments?')).length,
+        1
+      );
+      assert.ok(!calls.includes(historyPath));
+      assert.ok(calls.length <= 60);
+    }
+  }
+});
+
+test('request counts for an entire pending, unchanged and selected slot', async (t) => {
+  for (const outcome of ['pending', 'unchanged', 'selected']) {
+    const others = [];
+    const jobs = {};
+    const counts = [];
+    for (const [index, at] of [
+      '08:13:00',
+      '08:43:00',
+      '09:13:00',
+      '09:43:00',
+    ].entries()) {
+      const current = run(index + 1000, at, { status: 'in_progress' });
+      const signer = { ...job(previous, 'canary-sign', 'success'), id: 8 };
+      const read = reader({
+        current,
+        others,
+        jobs,
+        checks(run) {
+          if (outcome === 'pending' && (run.id === 1 || run.head_sha === base))
+            Object.assign(run, { status: 'queued', conclusion: null });
+        },
+        extra(path) {
+          if (path.startsWith('deployments?'))
+            return outcome === 'unchanged'
+              ? [{ id: 7, environment: 'desktop-beta', ref: 'main', sha: tip }]
+              : [];
+          if (path === 'deployments/7/statuses?per_page=1')
+            return [
+              {
+                log_url:
+                  'https://github.com/tutur3u/platform/actions/runs/43/job/8',
+              },
+            ];
+          if (path === 'actions/jobs/8') return signer;
+          if (path === 'actions/runs/43') return previous;
+          if (path.startsWith('actions/runs/43/jobs'))
+            return result([signer], 'jobs');
+        },
+      });
+      let count = 0;
+      const { decision } = await admitRun(
+        { ...env, GITHUB_RUN_ID: String(current.id) },
+        (path) => {
+          count++;
+          return read(path);
+        },
+        Date.parse(current.created_at)
+      );
+      assert.equal(
+        decision,
+        index > 0 && outcome !== 'pending' ? 'slot-used' : outcome
+      );
+      assert.ok(count <= 60);
+      counts.push(count);
+      others.push({ ...current, status: 'completed', conclusion: 'success' });
+      jobs[current.id] = [recorded(current, decision)];
+    }
+    assert.ok(counts.reduce((sum, count) => sum + count, 0) < 300);
+    t.diagnostic(`${outcome}: ${counts.join(' + ')}`);
+  }
 });

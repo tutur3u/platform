@@ -1,3 +1,4 @@
+import { desktopResults } from './desktop-results.mjs';
 // Writes `release-schedules.json`, the public file behind Admin's "Scheduled
 // releases" view, on the rolling `app-release-status` release:
 //   https://github.com/tutur3u/platform/releases/download/app-release-status/release-schedules.json
@@ -35,6 +36,17 @@ const inventoryRows = () =>
 
 /** The web timer's runs all count, whatever their title. */
 const EVERY_RUN = '^';
+const DESKTOP = 'desktop-nightly-release.yaml';
+const desktopProof = new Map([
+  [
+    '^Private Canary from ',
+    [
+      'job:canary-sign',
+      'Revalidate the offer and replace only the private feed snapshot',
+    ],
+  ],
+  ['^Release Tuturuuu from ', ['job:Sign and notarize the Mac app']],
+]);
 
 /** What has to be read: file -> title patterns, each with its steps. */
 export function wanted(rows) {
@@ -63,7 +75,17 @@ export function wanted(rows) {
     own.runs = true;
     if (row.runs)
       own.patterns.set(row.runs, {
-        steps: [row.step, row.clockStep].filter(Boolean),
+        steps: [
+          ...new Set(
+            [
+              row.step,
+              row.clockStep,
+              ...(row.workflow === DESKTOP
+                ? (desktopProof.get(row.runs) ?? [])
+                : []),
+            ].filter(Boolean)
+          ),
+        ],
         hold: row.hold,
       });
     for (const { workflow, runs, step } of row.also ?? []) {
@@ -100,7 +122,7 @@ const iso = (value) => {
   return Number.isNaN(time) ? null : new Date(time).toISOString();
 };
 
-async function readRuns(get, file, { patterns }) {
+async function readRuns(get, file, { patterns }, previous) {
   const body = await get(
     `/actions/workflows/${file}/runs?branch=main&per_page=${RUNS}&exclude_pull_requests=true`
   );
@@ -161,6 +183,38 @@ async function readRuns(get, file, { patterns }) {
     }
     runs.push(entry);
   }
+  if (
+    file === DESKTOP &&
+    [...desktopProof.keys()].some((pattern) => patterns.has(pattern))
+  ) {
+    const indexed = await desktopResults(get, patterns);
+    // Keep only the most recent successful evidence of each kind from a
+    // previously validated status. It cannot become a fresh timer arrival.
+    const verified = [...indexed];
+    for (const [pattern, names] of desktopProof) {
+      if (!patterns.has(pattern)) continue;
+      for (const name of names) {
+        if (indexed.some((run) => run.steps.includes(name))) continue;
+        const prior = (previous ?? [])
+          .filter(
+            (run) =>
+              run.outcome === 'succeeded' &&
+              run.matches.includes(pattern) &&
+              run.steps?.includes(name)
+          )
+          .sort((a, b) => b.at.localeCompare(a.at))[0];
+        if (prior) verified.push({ ...prior, steps: [name] });
+      }
+    }
+    for (const entry of verified) {
+      const existing = runs.find((run) => run.id === entry.id);
+      if (existing)
+        existing.steps = [
+          ...new Set([...(existing.steps ?? []), ...entry.steps]),
+        ];
+      else runs.push(entry);
+    }
+  }
   return runs;
 }
 
@@ -183,7 +237,7 @@ export function webTimerOf(env, rows) {
 }
 
 /** Everything or nothing: half a file would look like switched-off releases. */
-export async function readStatus({ get, rows, now, env = {} }) {
+export async function readStatus({ get, rows, now, env = {}, previous }) {
   const states = new Map();
   for (let page = 1, seen = 0; ; page++) {
     const body = await get(`/actions/workflows?per_page=100&page=${page}`);
@@ -204,7 +258,9 @@ export async function readStatus({ get, rows, now, env = {} }) {
       state,
       // So that a reader with a newer inventory knows what was not looked for.
       patterns: [...ask.patterns.keys()],
-      runs: ask.runs ? await readRuns(get, file, ask) : null,
+      runs: ask.runs
+        ? await readRuns(get, file, ask, previous?.workflows[file]?.runs)
+        : null,
     };
   }
   return {
@@ -360,11 +416,29 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   assertTrusted(process.env);
   const call = caller(process.env.GH_TOKEN);
   const rows = inventoryRows();
+  let previous;
+  try {
+    const response = await fetch(
+      `https://github.com/${REPOSITORY}/releases/download/${STATUS_TAG}/${STATUS_FILE}`,
+      { signal: AbortSignal.timeout(10_000) }
+    );
+    if (response.ok) {
+      const candidate = await response.json();
+      assertPublic(candidate, rows);
+      previous = candidate;
+    }
+  } catch (error) {
+    console.warn(
+      'Previous release schedule status is unavailable',
+      error.message
+    );
+  }
   const document = await readStatus({
     get: (path) => call('GET', `${API}${path}`),
     rows,
     now: () => new Date(),
     env: process.env,
+    previous,
   });
   await publishStatus({ call, document, rows });
   console.log(`Wrote ${STATUS_FILE} at ${document.writtenAt}.`);

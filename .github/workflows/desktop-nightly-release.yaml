@@ -1,8 +1,7 @@
 name: Release Tuturuuu
 run-name: ${{ inputs.signed_trial && 'Signed Keychain trial' || inputs.withdraw_owner && 'Withdraw owner Canary' || (github.event_name != 'workflow_dispatch' || inputs.canary) && 'Private Canary' || inputs.update_test && 'Sign the older app for the update test' || 'Release Tuturuuu' }} from ${{ inputs.expected_sha || github.sha }}
 
-# Builds and signs one version of Tuturuuu. The verified files
-# stay in artifacts unless a protected owner offer is separately approved.
+# Verified files stay in artifacts unless a protected owner offer is approved.
 on:
   schedule:
     - cron: '13,43 * * * *'
@@ -273,6 +272,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      deployments: read
     outputs:
       build: ${{ steps.main.outputs.build }}
       source: ${{ steps.main.outputs.source }}

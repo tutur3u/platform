@@ -498,6 +498,22 @@ function buildRow(
   )
     reasons.add(signs ? 'signed_not_public' : 'not_live_yet');
 
+  const desktopSigningStep =
+    entry.id === 'desktop-canary-macos'
+      ? 'job:canary-sign'
+      : entry.id === 'desktop-stable-macos'
+        ? 'job:Sign and notarize the Mac app'
+        : null;
+  const signed = desktopSigningStep
+    ? listed
+        .filter(
+          (run) =>
+            (!entry.runs || run.matches.includes(entry.runs)) &&
+            run.steps?.includes(desktopSigningStep)
+        )
+        .sort((a, b) => b.at - a.at)[0]
+    : undefined;
+
   const checkedAt = used.length
     ? Math.min(...used.map((reading) => reading.at))
     : null;
@@ -511,6 +527,9 @@ function buildRow(
     cron: entry.cron,
     nextAt,
     last,
+    ...(signed && {
+      lastSigned: { at: signed.at, outcome: 'succeeded', url: signed.url },
+    }),
     holdUntil,
     timerStartedAt,
     live,

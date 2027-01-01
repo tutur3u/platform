@@ -23,6 +23,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       actions: read
+      deployments: read
       # GitHub has no smaller right for a file on a release. The script knows
       # one release and one file name and refuses everything else.
       contents: write

@@ -94,6 +94,7 @@ export const OTHER_RELEASES = [
     workflow: 'desktop-nightly-release.yaml',
     runs: '^Private Canary from ',
     clockStep: 'Reserve Canary clock slot',
+    note: 'canary_check_cadence',
     step: 'Revalidate the offer and replace only the private feed snapshot',
     proof:
       "github.event_name == 'schedule' && vars.CANARY_CLOCK_ENABLED != 'true'",

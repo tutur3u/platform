@@ -7,7 +7,7 @@ const slotAt = (time) => Math.floor(time / slotLength);
 const iso = (time) => new Date(time).toISOString().replace('.000Z', 'Z');
 const sha = /^[a-f0-9]{40}$/u;
 
-async function* historyPages(read, query, pageLimit) {
+async function* historyPages(read, query, pageLimit, requireAll = true) {
   const ids = new Set();
   let total;
   for (let page = 1; page <= pageLimit; page++) {
@@ -31,12 +31,13 @@ async function* historyPages(read, query, pageLimit) {
     yield runs;
     if (ids.size === total) return;
   }
-  throw new Error('Incomplete Canary history: page limit reached');
+  if (requireAll)
+    throw new Error('Incomplete Canary history: page limit reached');
 }
 
-export async function* publicationHistory(read, id) {
+export async function* publicationHistory(read, id, requireAll) {
   let first = true;
-  for await (const runs of historyPages(read, historyPath, 5)) {
+  for await (const runs of historyPages(read, historyPath, 2, requireAll)) {
     if (first && !runs.some((run) => String(run.id) === id))
       throw new Error('Incomplete Canary history');
     first = false;
@@ -163,7 +164,8 @@ function slotDecision(run, jobs) {
   );
   if (decisions.length === 1 && markers.length === 1) {
     const decision = decisions[0].name.slice('Canary admission '.length);
-    if (['selected', 'unchanged'].includes(decision)) return 'slot-used';
+    if (['selected', 'unchanged', 'manual-required'].includes(decision))
+      return 'slot-used';
     if (['pending', 'reserved', 'expired', 'slot-used'].includes(decision))
       return null;
   }

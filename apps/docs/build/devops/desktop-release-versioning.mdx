@@ -591,37 +591,37 @@ with the ci-green, ci-approval and ci-snapshot tests before a signed trial.
 GitHub checks at 13 and 43 minutes past each hour. A run belongs to the two-hour
 UTC slot containing its creation time, starting at even hours. A delayed tick can still
 build in its slot. Ticks queued past the slot end exit as `expired`. The live slot
-considers the newest eligible protected main commit and does not replay missed slots.
-
+considers the newest eligible protected main commit.
 Linux admission records `selected` or `unchanged` to use the slot, even if the selected
 build later fails. Subsequent ticks exit as `slot-used`. Valid `pending` checks leave the
 slot open. Incomplete or failed evidence stops admission. Manual private Canaries keep
 their pinned, on-demand behavior and share build numbering and the workflow queue. The
-queue keeps waiting dispatches and withdrawals and rejects new arrivals once 100 are waiting.
+queue keeps existing entries and rejects new arrivals once 100 are waiting.
 
-Admission walks the event commit's first parents for the newest verified source. A green
-parent must have the same protected release inputs: the release workflow, required check
-workflows and their named paths under `.github`, Canary scripts and imports, and private update
-code. The `ci-green` tests follow named local action manifests and direct release script paths.
-Add computed input paths to `ci-green.mjs`. The required checks run their own scripts on the
-candidate. Signing and publication recheck the selected commit. Main may advance while
-both the event and source commits stay in protected history. Losing either stops the run.
-
+Admission verifies the newest green first parent and requires matching release inputs,
+including named local actions, scripts and private update code. List computed paths in
+`ci-green.mjs`. Signing and publication recheck the source and stop if protected main
+loses it or the event commit. Environment deployments locate signing and approval jobs.
+Without a baseline, assisted admission may build. Owner admission records
+`manual-required`, uses the slot, and requires a manual private Canary.
 Leave `CANARY_CLOCK_ENABLED` off unless one external clock owns dispatch. Drain existing runs
 before switching. The switch suppresses scheduled admission and requires clock mode for
 owner publication. Assisted builds with delivery off and authorized withdrawals remain
 separate. The clock requires owner delivery, sets `canary_clock` and `canary`, pins
 `expected_sha` to protected main, and leaves the public version blank. The operator must
-reserve one attempt per slot and compare the last healthy device receipt, build number, and
-source, including assisted installs. Verify installation on the device and stop if a prior
-attempt's outcome is unclear.
+reserve one attempt per slot and verify the source, build number, and device installation.
+On resumption GitHub checks first attempts for clock reservations from two hours before
+creation onward, including dispatches during queue delays. Incomplete evidence stops admission.
 
-To stop, disable `CANARY_OWNER_ENABLED` and read it back, then pause the external clock,
+Before enabling owner delivery, deliver the first Canary manually and verify it on the
+device. An unanswered approval holds the workflow queue. After about two days of ticks,
+the full queue can reject a withdrawal. Provide a separate way for withdrawals to get
+past waiting ticks. A manual Canary cancelled before runner assignment can make ticks
+refuse for up to two hours.
+
+To stop, disable `CANARY_OWNER_ENABLED` and read it back, pause the external clock,
 reject outstanding approvals, and reconcile in-flight runs. Clear `CANARY_CLOCK_ENABLED`
-only after reconciliation. Suppressed schedules queue separately. On resumption GitHub
-checks original attempts for reservations starting two hours before each tick's creation,
-including dispatches during queue delays. A reservation defers admission even if main
-moved or the clock dispatch failed. Incomplete evidence requires reconciliation.
+only after reconciliation. Suppressed schedules queue separately.
 
 ### Isolated signing trial
 

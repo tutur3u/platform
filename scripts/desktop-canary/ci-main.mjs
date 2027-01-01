@@ -1,3 +1,4 @@
+import { deploymentJobs } from './deployment-history.mjs';
 import { appendFileSync } from 'node:fs';
 import { matchesGlob } from 'node:path';
 import { greenSource, sameReleaseInputs } from './ci-green.mjs';
@@ -151,7 +152,25 @@ async function inputsAt(commit, read, { historical = false } = {}) {
 }
 
 // Nightly and skipped jobs can leave a green run without a signed Canary.
-export async function shouldBuild(env, read = get) {
+async function* deployedRuns(read, owner) {
+  const environment = owner ? 'desktop-owner-approval' : 'desktop-beta';
+  for await (const job of deploymentJobs(read, environment)) {
+    if (!owner && (job.name !== 'canary-sign' || job.conclusion !== 'success'))
+      continue;
+    if (owner && (job.name !== 'canary-approval' || job.run_attempt !== 1))
+      throw new Error('Reconcile unexpected Desktop approval');
+    const run = await read('actions/runs/' + job.run_id);
+    if (
+      run.path === '.github/workflows/' + workflow &&
+      run.id === job.run_id &&
+      run.head_sha === job.head_sha
+    )
+      yield run;
+    else if (owner) throw new Error('Reconcile Desktop approval run identity');
+  }
+}
+
+export async function shouldBuild(env, read = get, { indexed = false } = {}) {
   await checkMain(env, read);
   if (
     env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
@@ -162,9 +181,14 @@ export async function shouldBuild(env, read = get) {
     throw new Error('Unexpected Canary trigger');
   const sha = env.GITHUB_SHA;
   const owner = env.CANARY_OWNER_ENABLED === 'true';
-  for await (const run of publicationHistory(read, env.GITHUB_RUN_ID)) {
+  const history = indexed
+    ? deployedRuns(read, owner)
+    : publicationHistory(read, env.GITHUB_RUN_ID, owner);
+  for await (const run of history) {
     if (String(run.id) === env.GITHUB_RUN_ID) continue;
     if (run.status !== 'completed') {
+      if (indexed && owner)
+        throw new Error('Reconcile pending Desktop approval');
       if (!owner || run.run_attempt === 1) continue;
       if (!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1)
         throw new Error('Reconcile unknown Canary attempt');
@@ -288,7 +312,7 @@ export async function shouldBuild(env, read = get) {
     ]);
     return before !== current;
   }
-  return true;
+  return indexed && owner ? null : true;
 }
 
 export async function verifyProgression(env, read) {
@@ -306,7 +330,12 @@ export async function verifyProgression(env, read) {
   }
 }
 
-export async function admit(env, read = get, now = Date.now()) {
+export async function admit(
+  env,
+  read = get,
+  now = Date.now(),
+  { indexed = false } = {}
+) {
   const clock = env.CANARY_CLOCK === 'true';
   if (
     clock &&
@@ -335,7 +364,15 @@ export async function admit(env, read = get, now = Date.now()) {
       : env.GITHUB_SHA;
   if (!source) return { build: false, decision: 'pending' };
   await sameReleaseInputs(read, source, env.GITHUB_SHA);
-  const build = await shouldBuild({ ...env, GITHUB_SHA: source }, read);
+  const build = await shouldBuild({ ...env, GITHUB_SHA: source }, read, {
+    indexed: scheduled && indexed,
+  });
+  if (build === null) {
+    console.log(
+      'Owner delivery requires a verified baseline. Run a manual private Canary.'
+    );
+    return { source, build: false, decision: 'manual-required' };
+  }
   return { source, build, decision: build ? 'selected' : 'unchanged' };
 }
 
@@ -352,13 +389,26 @@ export async function recheckSource(env, read = get) {
   }
 }
 
+export async function admitRun(env, read = get, now = Date.now()) {
+  let requests = 0;
+  let limit = 59;
+  const bounded = (path) => {
+    if (env.GITHUB_EVENT_NAME === 'schedule' && ++requests > limit)
+      throw new Error('Canary admission GitHub request budget exhausted');
+    return read(path);
+  };
+  const result = await admit(env, bounded, now, { indexed: true });
+  limit = 74;
+  if (result.build) Object.assign(result, await countOfDay(env, bounded));
+  return result;
+}
+
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   if (process.argv[2] === 'admit') {
-    const result = await admit(process.env);
-    if (result.build) Object.assign(result, await countOfDay(process.env));
+    const result = await admitRun(process.env);
     for (const [key, value] of Object.entries(result))
       appendFileSync(process.env.GITHUB_OUTPUT, key + '=' + value + '\n');
   } else {

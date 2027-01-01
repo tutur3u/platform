@@ -38,7 +38,7 @@
       "lane": null,
       "follow": null,
       "live": null,
-      "note": null
+      "note": "canary_check_cadence"
     },
     {
       "id": "desktop-nightly-macos",

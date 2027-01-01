@@ -57,6 +57,7 @@ export const RELEASE_SCHEDULE_REASONS = [
   'publisher_off',
   'channel_off',
   'clock_quiet',
+  'canary_check_cadence',
   'on_hold',
   'no_automatic',
   'windows_not_ready',
@@ -134,6 +135,7 @@ export interface ReleaseScheduleRow {
   /** The next planned start; null when none is planned or it is unknown. */
   nextAt: number | null;
   last: ReleaseAttempt | null;
+  lastSigned?: ReleaseAttempt | null;
   /** When the hold the last start met ends. */
   holdUntil: number | null;
   /** When GitHub's timer last really started it; null when not known. */

@@ -388,3 +388,36 @@ test('the workflow starts by itself or by hand and takes no input', () => {
   assert.match(workflow, /cancel-in-progress: false/u);
   assert.doesNotMatch(workflow, /queue: max/u);
 });
+
+test('a retained Desktop signing receipt survives later Linux ticks', async () => {
+  const file = 'desktop-nightly-release.yaml';
+  const pattern = '^Private Canary from ';
+  const proof = {
+    id: 1,
+    at: '2026-12-28T05:00:00.000Z',
+    created: '2026-12-28T05:00:00.000Z',
+    outcome: 'succeeded',
+    scheduled: false,
+    matches: [pattern],
+    steps: ['job:canary-sign'],
+    holdUntil: null,
+  };
+  const rows = inventory.filter(({ id }) => id === 'desktop-canary-macos');
+  const status = await readStatus({
+    rows,
+    now: () => new Date('2026-12-29T10:00:00Z'),
+    previous: { workflows: { [file]: { runs: [proof] } } },
+    async get(path) {
+      if (path.startsWith('/actions/workflows?'))
+        return {
+          total_count: 1,
+          workflows: [{ path: '.github/workflows/' + file, state: 'active' }],
+        };
+      if (path.startsWith('/actions/workflows/')) return { workflow_runs: [] };
+      if (path.startsWith('/deployments?')) return [];
+      assert.fail(path);
+    },
+  });
+  assertPublic(status, rows);
+  assert.deepEqual(status.workflows[file].runs, [proof]);
+});
