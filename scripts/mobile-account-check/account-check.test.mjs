@@ -341,6 +341,35 @@ test('an entry can be taken back, and an own list of entries is read', async () 
   assert.deepEqual((await read()).entries, []);
 });
 
+test('a settled key names its entry, or adds nothing any more', async () => {
+  const { call, log, trackers } = await logTwice();
+  const { entry } = await (await log()).json();
+  const path = `${trackers}/water-own/entries`;
+  const settle = async (key) =>
+    (
+      await call(`${path}/settle`, {
+        method: 'POST',
+        body: JSON.stringify({ idempotency_key: key }),
+      })
+    ).json();
+  assert.deepEqual(await settle('one'), {
+    entry,
+    is_own_version: true,
+    revision: 1,
+  });
+  assert.equal((await settle('never-sent')).entry, null);
+  const late = await call(path, {
+    method: 'POST',
+    body: JSON.stringify({
+      entry_date: entry.entry_date,
+      values: { value: 1 },
+      idempotency_key: 'never-sent',
+    }),
+  });
+  assert.equal(late.status, 409);
+  assert.deepEqual((await (await call(path)).json()).entries, [entry]);
+});
+
 test('the pictures have the totals that the UI test waits for', async () => {
   const { call, today, trackers } = await logTwice({ several: true });
   const list = await (await call(`${trackers}?today=${today}`)).json();

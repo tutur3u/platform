@@ -84,12 +84,10 @@ describe('undoing what the server may already have', () => {
     async (id, value, later) => {
       const first = await undone(id, value);
       first.close();
-      const [entry] = server.entries;
-      const [key] = Object.keys(entry?.values ?? {});
-      Object.assign(entry ?? {}, {
+      const [key] = Object.keys(server.entries[0]?.values ?? {});
+      server.elsewhere({
         values: { [String(key)]: later },
         primary_value: later,
-        updated_at: '2026-06-10T05:30:00Z',
       });
       server.rule = null;
       const second = await start();
@@ -111,13 +109,7 @@ describe('undoing what the server may already have', () => {
   test('a change that arrives just before the deletion stays', async () => {
     const app = await undone('water', 2);
     server.rule = ({ method }, next) => {
-      const [entry] = server.entries;
-      if (method === 'DELETE' && entry) {
-        Object.assign(entry, {
-          values: { value: 7 },
-          updated_at: '2026-06-10T05:30:00Z',
-        });
-      }
+      if (method === 'DELETE') server.elsewhere({ values: { value: 7 } });
       return next();
     };
     await app.habits.refresh();
@@ -204,12 +196,66 @@ describe('undoing what the server may already have', () => {
   test('an amount that was changed elsewhere and back again stays', async () => {
     const app = await undone('water', 2);
     // It was 7 in between, and says what this phone sent once more.
-    Object.assign(server.entries[0] ?? {}, {
-      updated_at: '2026-06-10T05:30:00Z',
-    });
+    server.elsewhere();
     server.rule = null;
     await app.habits.refresh();
     expect(stored('water')).toEqual([[TODAY, 2]]);
+    expect(app.state().undoing).toMatchObject([{ stopped: 'changed' }]);
+  });
+
+  test('the same times do not prove that nobody changed it', async () => {
+    const app = await undone('water', 2);
+    const { updated_at } = server.entries[0] ?? {};
+    server.elsewhere({ updated_at });
+    server.rule = null;
+    await app.habits.refresh();
+    expect(stored('water')).toEqual([[TODAY, 2]]);
+    expect(app.state().undoing).toMatchObject([{ stopped: 'changed' }]);
+  });
+
+  test.each([
+    ['nothing', {}],
+    ['only whose it is', { is_own_version: true }],
+    ['only a revision', { revision: 1 }],
+    ['no revision', { is_own_version: true, revision: null }],
+    ['a text', { is_own_version: true, revision: '1' }],
+    ['a word for yes', { is_own_version: 'true', revision: 1 }],
+    ['no', { is_own_version: false, revision: 1 }],
+  ])('a server that proves %s deletes nothing', async (_, proof) => {
+    const app = await undone('mood', 4);
+    server.proof = () => proof;
+    server.rule = null;
+    await app.habits.refresh();
+    app.close();
+    const next = await start();
+    expect(stored('mood')).toEqual([[TODAY, 4]]);
+    expect(server.writes.some(({ method }) => method === 'DELETE')).toBe(false);
+    expect(next.state().undoing).toMatchObject([{ stopped: 'changed' }]);
+  });
+
+  test('the deletion names the version, which is compared once more', async () => {
+    const app = await undone('mood', 4);
+    const { updated_at } = server.entries[0] ?? {};
+    server.rule = ({ method, path }, next) => {
+      if (method === 'DELETE') {
+        expect(path).toContain('expected_revision=1');
+        expect(path).toContain('expected_updated_at=');
+        // At the same time, as far as the clock can tell.
+        server.elsewhere({ updated_at });
+      }
+      return next();
+    };
+    await app.habits.refresh();
+    expect(stored('mood')).toEqual([[TODAY, 4]]);
+    expect(app.state().undoing).toMatchObject([{ stopped: 'changed' }]);
+  });
+
+  test('a server that cannot compare the version deletes nothing', async () => {
+    const app = await undone('mood', 4);
+    server.rule = ({ method }, next) =>
+      method === 'DELETE' ? json({ error: 'Not ready' }, 501) : next();
+    await app.habits.refresh();
+    expect(stored('mood')).toEqual([[TODAY, 4]]);
     expect(app.state().undoing).toMatchObject([{ stopped: 'changed' }]);
   });
 
@@ -222,11 +268,7 @@ describe('undoing what the server may already have', () => {
     expect(stored('mood')).toEqual([[TODAY, 2]]);
     offline();
     await app.undo('mood');
-    Object.assign(server.entries[0] ?? {}, {
-      values: { rating: 4 },
-      primary_value: 4,
-      updated_at: '2026-06-10T05:30:00Z',
-    });
+    server.elsewhere({ values: { rating: 4 }, primary_value: 4 });
     server.rule = null;
     await app.habits.refresh();
     expect(stored('mood')).toEqual([[TODAY, 4]]);
@@ -238,9 +280,7 @@ describe('undoing what the server may already have', () => {
 
   test('what is logged after an undo that was not done is compared', async () => {
     const app = await undone('mood', 4);
-    Object.assign(server.entries[0] ?? {}, {
-      updated_at: '2026-06-10T05:30:00Z',
-    });
+    server.elsewhere();
     server.rule = null;
     await app.habits.refresh();
     offline();
@@ -253,10 +293,7 @@ describe('undoing what the server may already have', () => {
 
   test('the same mood logged over it by another device stays', async () => {
     const app = await undone('mood', 4);
-    Object.assign(server.entries[0] ?? {}, {
-      occurred_at: '2026-06-10T05:30:00Z',
-      updated_at: '2026-06-10T05:30:00Z',
-    });
+    server.elsewhere({ occurred_at: '2026-06-10T05:30:00Z' });
     server.rule = null;
     await app.habits.refresh();
     expect(stored('mood')).toEqual([[TODAY, 4]]);

@@ -27,6 +27,17 @@ export type HabitEntryContent = Pick<
 /** A new entry, with the time it was logged. */
 export type NewHabitEntry = HabitEntryContent & { readonly occurredAt: Date };
 
+/** What became of the operation with one key. */
+export interface SettledEntry {
+  /** As it is now, or null when it is gone or was never logged. */
+  readonly entry: HabitEntry | null;
+  /**
+   * The version of `entry` that the operation itself wrote. Null unless the
+   * server says that nobody wrote to it since.
+   */
+  readonly ownRevision: number | null;
+}
+
 /** What a person sets for a habit. */
 export type HabitContent = Omit<
   HabitTracker,
@@ -112,9 +123,8 @@ export interface HabitsService {
     signal: AbortSignal
   ): Promise<void>;
   /**
-   * Adds an entry, or replaces the day's one where a habit has one a day. The
-   * server applies one `key` once: a repeat returns the first entry, and fails
-   * with `conflict` when that entry was deleted since.
+   * Adds an entry. The server applies one `key` once: a repeat returns the
+   * first entry, and fails with `conflict` when that entry was deleted since.
    */
   createEntry(
     workspaceId: string,
@@ -123,38 +133,39 @@ export interface HabitsService {
     entry: NewHabitEntry,
     signal: AbortSignal,
     /**
-     * In a habit with one entry a day, fails with `conflict` when the day has
-     * one from elsewhere, which would be replaced otherwise.
+     * For a habit with one entry a day: fails with `conflict` when the day has
+     * one from elsewhere, which the server would replace otherwise.
      */
-    onlyNew?: boolean
+    onlyNew: boolean
   ): Promise<HabitEntry>;
   /**
    * Only the person's own entries can be changed. Fails with `conflict` when
-   * the server has a later version than `entry`.
+   * the server has a later version than `entry`, or than `ownRevision`.
    */
   updateEntry(
     workspaceId: string,
     entry: HabitEntry,
     content: HabitEntryContent,
     primaryMetricKey: string,
-    signal: AbortSignal
+    signal: AbortSignal,
+    ownRevision?: number | null
   ): Promise<HabitEntry>;
   /**
-   * Ends the operation `key`: the entry it logged, as it is now, or null when
-   * that is gone or was never logged. After that a late request with the same
-   * key logs nothing.
+   * Ends the operation `key`. After that a late request with the same key logs
+   * nothing.
    */
   settleEntry(
     workspaceId: string,
     habitId: string,
     key: string,
     signal: AbortSignal
-  ): Promise<HabitEntry | null>;
-  /** Fails with `conflict` when the server has a later version than `entry`. */
+  ): Promise<SettledEntry>;
+  /** Fails with `conflict` as `updateEntry` does. */
   deleteEntry(
     workspaceId: string,
     entry: HabitEntry,
-    signal: AbortSignal
+    signal: AbortSignal,
+    ownRevision?: number | null
   ): Promise<void>;
 }
 
@@ -315,7 +326,7 @@ export class HabitsApi implements HabitsService {
     key: string,
     entry: NewHabitEntry,
     signal: AbortSignal,
-    onlyNew = false
+    onlyNew: boolean
   ) {
     const path = `${habitPath(workspaceId, habitId)}/entries`;
     const content = { ...buildHabitEntryBody(entry), idempotency_key: key };
@@ -341,7 +352,15 @@ export class HabitsApi implements HabitsService {
         signal
       )
       .catch(withoutRoute);
-    return body.entry === null ? null : savedEntry(body, habitId);
+    const entry = body.entry === null ? null : savedEntry(body, habitId);
+    const { is_own_version: isOwn, revision } = body;
+    return {
+      entry,
+      ownRevision:
+        entry && isOwn === true && Number.isSafeInteger(revision)
+          ? (revision as number)
+          : null,
+    };
   }
 
   async updateEntry(
@@ -349,7 +368,8 @@ export class HabitsApi implements HabitsService {
     entry: HabitEntry,
     content: HabitEntryContent,
     primaryMetricKey: string,
-    signal: AbortSignal
+    signal: AbortSignal,
+    ownRevision: number | null = null
   ) {
     const primary = content.values[primaryMetricKey];
     const { body } = await this.requests.write(
@@ -370,6 +390,7 @@ export class HabitsApi implements HabitsService {
         note: content.note,
         tags: content.tags,
         ...asLastRead(entry),
+        ...(ownRevision === null ? {} : { expected_revision: ownRevision }),
       },
       signal
     );
@@ -381,11 +402,17 @@ export class HabitsApi implements HabitsService {
   async deleteEntry(
     workspaceId: string,
     entry: HabitEntry,
-    signal: AbortSignal
+    signal: AbortSignal,
+    ownRevision: number | null = null
   ) {
+    const version = versionQuery(entry);
+    const own =
+      ownRevision === null
+        ? ''
+        : `${version ? '&' : '?'}expected_revision=${ownRevision}`;
     await this.requests.write(
       'DELETE',
-      `${entryPath(workspaceId, entry)}${versionQuery(entry)}`,
+      `${entryPath(workspaceId, entry)}${version}${own}`,
       undefined,
       signal
     );
@@ -496,6 +523,12 @@ export const entryWasRemoved = (error: unknown): boolean =>
   error instanceof RequestError &&
   error.failure === 'conflict' &&
   (error.reason?.includes('since been removed') ?? false);
+
+/** The other one of these reasons. */
+export const keyWasUsed = (error: unknown): boolean =>
+  error instanceof RequestError &&
+  error.failure === 'conflict' &&
+  (error.reason?.includes('already used for a different') ?? false);
 
 /** A server that does not have a route yet has not decided anything. */
 function withoutRoute(error: unknown): never {

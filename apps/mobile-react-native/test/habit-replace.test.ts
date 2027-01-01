@@ -14,6 +14,19 @@ import {
 
 beforeEach(reset);
 
+/** Another device logs after the phone saw an empty day, before it logs. */
+function fillAtTheLastMoment(id: string, value: number | boolean) {
+  let isFilled = false;
+  server.rule = ({ method, path }, next) => {
+    if (method === 'POST' && !path.endsWith('/settle') && !isFilled) {
+      isFilled = true;
+      server.entry(id, TODAY, value, { occurred_at: '2026-06-10T04:00:00Z' });
+    }
+    return next();
+  };
+  return () => isFilled;
+}
+
 /** The person compares both and takes the one on the phone. */
 async function choose(
   { habits, state }: Awaited<ReturnType<typeof start>>,
@@ -195,10 +208,7 @@ describe('another mood for a day', () => {
   test('the same mood logged over its own is compared as well', async () => {
     const { app, arrive } = await replaced();
     arrive();
-    Object.assign(server.entries[0] ?? {}, {
-      occurred_at: '2026-06-10T05:30:00Z',
-      updated_at: '2026-06-10T05:30:00Z',
-    });
+    server.elsewhere({ occurred_at: '2026-06-10T05:30:00Z' });
     server.rule = null;
     await app.habits.refresh();
     expect(stored('mood')).toEqual([[TODAY, 4]]);
@@ -207,16 +217,9 @@ describe('another mood for a day', () => {
 
   test('a mood logged elsewhere at the last moment is not replaced', async () => {
     const { app } = await replaced();
-    let left = 1;
-    server.rule = ({ path }, next) => {
-      // After the phone saw an empty day, and before its entry gets there.
-      if (path.endsWith('/if-absent') && left-- > 0) {
-        server.entry('mood', TODAY, 3, { occurred_at: '2026-06-10T04:00:00Z' });
-      }
-      return next();
-    };
+    const isFilled = fillAtTheLastMoment('mood', 3);
     await app.habits.refresh();
-    expect(left).toBe(0);
+    expect(isFilled()).toBe(true);
     expect(stored('mood')).toEqual([[TODAY, 3]]);
     const [entry] = app.state().waiting;
     expect(app.state().waiting).toHaveLength(1);
@@ -242,11 +245,53 @@ describe('another mood for a day', () => {
       expect(path).toMatch(/\/(settle|if-absent)$/);
     }
     expect(next.state().waiting).toMatchObject([
-      { stopped: null, onlyNew: true, content: { values: { rating: 2 } } },
+      { stopped: null, content: { values: { rating: 2 } } },
     ]);
     server.canLogOnlyNew = true;
     await next.habits.refresh();
     expect(stored('mood')).toEqual([[TODAY, 2]]);
+  });
+
+  test('the change names the version that the phone wrote', async () => {
+    const { app, arrive } = await replaced();
+    arrive();
+    server.rule = null;
+    await app.habits.refresh();
+    expect(stored('mood')).toEqual([[TODAY, 2]]);
+    const change = server.writes.find(({ method }) => method === 'PATCH');
+    expect(change?.body).toMatchObject({
+      expected_revision: 1,
+      expected_updated_at: expect.any(String),
+    });
+  });
+
+  test.each([
+    ['proves nothing', () => (server.proof = () => ({}))],
+    [
+      'cannot compare the version',
+      () =>
+        (server.rule = ({ method }, next) =>
+          method === 'PATCH' ? { status: 501, body: '{}' } : next()),
+    ],
+    [
+      'has a later one',
+      () =>
+        (server.rule = ({ method }, next) => {
+          const { updated_at } = server.entries[0] ?? {};
+          if (method === 'PATCH') server.elsewhere({ updated_at });
+          return next();
+        }),
+    ],
+  ])('a server that %s changes nothing', async (_, prepare) => {
+    const { app, arrive } = await replaced();
+    arrive();
+    server.rule = null;
+    prepare();
+    await app.habits.refresh();
+    expect(stored('mood')).toEqual([[TODAY, 4]]);
+    expect(app.state().waiting).toMatchObject([
+      { stopped: 'changed', content: { values: { rating: 2 } } },
+    ]);
   });
 
   test('waits while the server cannot say what became of the first', async () => {
@@ -272,6 +317,112 @@ describe('another mood for a day', () => {
     server.rule = null;
     await app.habits.refresh();
     expect(stored('mood')).toEqual([]);
+    expect(phone.value).toBeNull();
+  });
+});
+
+describe('the first entry of a day', () => {
+  const compared = { stopped: 'changed' };
+
+  test('a mood from another device at the last moment stays', async () => {
+    const app = await start();
+    const isFilled = fillAtTheLastMoment('mood', 3);
+    await app.mood(4);
+    expect(isFilled()).toBe(true);
+    expect(stored('mood')).toEqual([[TODAY, 3]]);
+    const [entry] = app.state().waiting;
+    expect(entry).toMatchObject({
+      ...compared,
+      content: { values: { rating: 4 } },
+    });
+    await choose(app, entry?.key);
+    expect(stored('mood')).toEqual([[TODAY, 4]]);
+    expect(phone.value).toBeNull();
+  });
+
+  test('a tick does not replace what another device said', async () => {
+    const app = await start();
+    const isFilled = fillAtTheLastMoment('read', false);
+    await app.habits.checkOff('read');
+    await app.habits.refresh();
+    expect(isFilled()).toBe(true);
+    expect(stored('read')).toEqual([[TODAY, false]]);
+    expect(app.state().waiting).toMatchObject([compared]);
+  });
+
+  test('a mood that was replaced before it left the phone is compared', async () => {
+    const app = await start();
+    offline();
+    await app.mood(4);
+    await app.mood(2);
+    expect(app.state().waiting).toMatchObject([{ sent: [] }]);
+    const isFilled = fillAtTheLastMoment('mood', 3);
+    await app.habits.refresh();
+    expect(isFilled()).toBe(true);
+    expect(stored('mood')).toEqual([[TODAY, 3]]);
+    expect(app.state().waiting).toMatchObject([
+      { ...compared, content: { values: { rating: 2 } } },
+    ]);
+  });
+
+  test('the same mood from another device needs no decision', async () => {
+    const app = await start();
+    const isFilled = fillAtTheLastMoment('mood', 4);
+    await app.mood(4);
+    expect(isFilled()).toBe(true);
+    expect(stored('mood')).toEqual([[TODAY, 4]]);
+    expect(phone.value).toBeNull();
+  });
+
+  test('a form keeps what was typed when the app ends at the question', async () => {
+    const app = await start();
+    app.habits.openForm('mood', null, TODAY);
+    const { form } = app.state();
+    await form?.load();
+    fillAtTheLastMoment('mood', 3);
+    const typed = { entryDate: TODAY, values: { rating: 1 }, tags: [] };
+    expect(await form?.save({ ...typed, note: 'Typed' })).toBe('conflict');
+    app.close();
+    server.rule = null;
+    const next = await start();
+    expect(stored('mood')).toEqual([[TODAY, 3]]);
+    expect(next.state().waiting).toMatchObject([
+      { ...compared, content: { note: 'Typed' } },
+    ]);
+  });
+
+  test.each([404, 405, 501])(
+    'waits while the server answers %d, and is not sent another way',
+    async (status) => {
+      const app = await start();
+      server.rule = ({ path }, next) =>
+        path.endsWith('/if-absent') ? { status, body: '' } : next();
+      await app.mood(4);
+      await app.habits.checkOff('read');
+      app.close();
+      const next = await start();
+      expect(server.entries).toEqual([]);
+      expect(server.writes.length).toBeGreaterThan(0);
+      for (const { path } of server.writes) {
+        expect(path).toMatch(/\/if-absent$/);
+      }
+      expect(next.state().waiting).toMatchObject([
+        { habitId: 'mood', stopped: null },
+        { habitId: 'read', stopped: null },
+      ]);
+      server.rule = null;
+      await next.habits.refresh();
+      expect(stored('mood')).toEqual([[TODAY, 4]]);
+      expect(stored('read')).toEqual([[TODAY, true]]);
+      expect(phone.value).toBeNull();
+    }
+  );
+
+  test('an amount, which adds up, needs no such answer', async () => {
+    const app = await start();
+    server.canLogOnlyNew = false;
+    await app.add('water', 2);
+    expect(stored('water')).toEqual([[TODAY, 2]]);
     expect(phone.value).toBeNull();
   });
 });

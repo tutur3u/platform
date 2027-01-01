@@ -29,6 +29,8 @@ export type EntryRow = Row & {
   entry_date: string;
   occurred_at: string;
   updated_at: string;
+  /** One more with every write. The phone hears of it only from `settle`. */
+  revision: number;
   values: Record<string, unknown>;
   primary_value: number | null;
   note: string | null;
@@ -62,7 +64,10 @@ export class HabitsServer {
   enabled = true;
   trackers: Row[] = [];
   entries: EntryRow[] = [];
-  readonly receipts = new Map<string, { body: string; entry: string }>();
+  readonly receipts = new Map<
+    string,
+    { body: string; entry: string; revision: number }
+  >();
   readonly requests: HabitRequest[] = [];
   rule: Rule | null = null;
   /** The phone's access token; throws while it cannot get one. */
@@ -180,6 +185,7 @@ export class HabitsServer {
       tags: [],
       created_at: at,
       updated_at: at,
+      revision: 1,
       ...extra,
     };
     this.entries.push(row);
@@ -274,8 +280,12 @@ export class HabitsServer {
     const mine = this.entries.find(
       (row) => row.id === entryId && row.user_id === ME
     );
+    const known = new URL(path, 'https://tasks.example.test').searchParams.get(
+      'expected_revision'
+    );
     if (method === 'DELETE') {
       if (mine && seen && seen !== mine.updated_at) return CHANGED;
+      if (mine && known && Number(known) !== mine.revision) return CHANGED;
       this.entries = this.entries.filter((row) => row !== mine);
       return json({ success: true });
     }
@@ -283,9 +293,17 @@ export class HabitsServer {
     if (!('primary_value' in body) || !/Z$/.test(String(body.occurred_at))) {
       return json({ error: 'Internal server error' }, 500);
     }
-    const { expected_updated_at: expected, ...change } = body;
+    const {
+      expected_updated_at: expected,
+      expected_revision: version,
+      ...change
+    } = body;
     if (expected && expected !== mine.updated_at) return CHANGED;
-    Object.assign(mine, change, { updated_at: this.stamp() });
+    if (version !== undefined && version !== mine.revision) return CHANGED;
+    Object.assign(mine, change, {
+      updated_at: this.stamp(),
+      revision: mine.revision + 1,
+    });
     return json({ entry: mine });
   }
 
@@ -346,30 +364,50 @@ export class HabitsServer {
       updated_at: this.stamp(),
     };
     const entry = existing
-      ? Object.assign(existing, fields)
+      ? Object.assign(existing, fields, { revision: existing.revision + 1 })
       : this.entry(
           tracker.id,
           String(body.entry_date),
           values[String(tracker.primary_metric_key)],
           { ...fields, created_at: fields.updated_at }
         );
-    this.receipts.set(key, { body: text, entry: entry.id });
+    this.receipts.set(key, {
+      body: text,
+      entry: entry.id,
+      revision: entry.revision,
+    });
     return json({ entry, replayed: false }, 201);
   }
 
   /** Without them, as on a server from before, the routes take no POST. */
   canSettle = true;
   canLogOnlyNew = true;
+  /** What it says of who wrote an entry last. */
+  proof = (isOwn: boolean, revision: number): object => ({
+    is_own_version: isOwn,
+    revision: isOwn ? revision : null,
+  });
+
+  /** Another device writes to an entry, maybe the same as it says already. */
+  elsewhere(change: Partial<EntryRow> = {}, entry = this.entries[0]): void {
+    if (!entry) throw new Error('no entry to change');
+    const revision = entry.revision + 1;
+    Object.assign(entry, { updated_at: this.stamp() }, change, { revision });
+  }
 
   private settle(id: string, body: Record<string, unknown>): FakeResponse {
     if (!this.canSettle) return { status: 405, body: '' };
     const key = String(body.idempotency_key);
     const receipt = this.receipts.get(key);
-    if (!receipt) this.receipts.set(key, { body: 'settled', entry: '' });
+    if (!receipt) {
+      this.receipts.set(key, { body: 'settled', entry: '', revision: 0 });
+    }
     const entry = this.entries.find(
       (row) => row.id === receipt?.entry && row.tracker_id === id
     );
-    return json({ entry: entry ?? null });
+    if (!entry) return json({ entry: null, ...this.proof(false, 0) });
+    const isOwn = entry.revision === receipt?.revision;
+    return json({ entry, ...this.proof(isOwn, entry.revision) });
   }
 
   private createTracker(body: Record<string, unknown>) {

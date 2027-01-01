@@ -195,6 +195,24 @@ export function habitsServer({ forgetKeys = false, several = false } = {}) {
       entries = entries.filter((entry) => entry.id !== entryId);
       return reply({ success: true });
     }
+    if (request.method === 'POST' && entryId === 'settle') {
+      const key = sent.idempotency_key;
+      // A late request with this key adds nothing any more.
+      if (!receipts.has(key)) receipts.set(key, {});
+      const entry = receipts.get(key);
+      // Nothing here changes an entry, so it is always the version of its key.
+      return entries.includes(entry)
+        ? reply({ entry, is_own_version: true, revision: 1 })
+        : reply({ entry: null, is_own_version: false, revision: null });
+    }
+    if (
+      request.method === 'POST' &&
+      entryId === 'if-absent' &&
+      tracker.tracking_mode === 'daily_summary' &&
+      !receipts.has(sent.idempotency_key) &&
+      mine.some(({ entry_date }) => entry_date === sent.entry_date)
+    )
+      return reply({ error: 'This day already has an entry' }, 409);
     if (request.method === 'POST' && more) {
       const added = add(tracker, sent, fromPhone);
       return added

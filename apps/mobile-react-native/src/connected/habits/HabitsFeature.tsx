@@ -13,7 +13,7 @@ import { HabitDetailScreen } from '../../features/habits/HabitDetailScreen';
 import { formatMessage, getMessages, type Locale } from '../../l10n';
 import type { HabitClock } from '../../logic/habits';
 import { HabitDay } from '../../state/habit-day';
-import { LISTED_ENTRIES } from '../../state/habit-entry-controller';
+import { LISTED_ENTRIES } from '../../state/habit-entry-rules';
 import { HabitHistory } from '../../state/habit-history';
 import {
   HabitsController,

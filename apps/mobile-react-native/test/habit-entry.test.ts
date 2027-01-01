@@ -147,10 +147,7 @@ test.each(['water', 'weight'])(
     loseAnswers(server);
     expect(await entry.save(says(2))).toBe('unconfirmed');
     server.rule = null;
-    Object.assign(server.entries[0] ?? {}, {
-      note: 'Tablet',
-      updated_at: '2026-06-10T06:00:00Z',
-    });
+    server.elsewhere({ note: 'Tablet' });
     expect(await entry.save(says(5))).toBe('conflict');
     expect(stored(server, habit)).toEqual([[TODAY, 2, 'Tablet']]);
     expect(await entry.replaceTheirs()).toBe('saved');
@@ -360,6 +357,27 @@ test('asks when an older day may have an entry that is not listed', async () => 
   expect(entry.getSnapshot().conflict?.kind).toBe('maybe');
   expect(await entry.replaceTheirs()).toBe('saved');
   expect(server.writes).toHaveLength(1);
+});
+
+test('an entry of an older day that is not listed is shown, not replaced', async () => {
+  const server = habits();
+  for (let index = 0; index < 50; index++) {
+    server.entry('weight', TODAY, index, { user_id: OTHER });
+  }
+  const older = '2026-02-01';
+  server.entry('weight', older, 69);
+  const own = () => stored(server, 'weight').at(-1);
+  const entry = await form(server, 'weight', null, older);
+  expect(await entry.save(says(70, { entryDate: older }))).toBe('conflict');
+  expect(entry.getSnapshot().conflict?.kind).toBe('maybe');
+  expect(await entry.replaceTheirs()).toBe('conflict');
+  expect(entry.getSnapshot().conflict).toMatchObject({
+    kind: 'changed',
+    theirs: { values: { value: 69 } },
+  });
+  expect(own()).toEqual([older, 69, null]);
+  expect(await entry.replaceTheirs()).toBe('saved');
+  expect(own()).toEqual([older, 70, null]);
 });
 
 test.each([

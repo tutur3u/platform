@@ -112,7 +112,7 @@ describe('a timer that is kept on the phone', () => {
     await own.finishTimer([entry]);
     expect(await own.timer()).toBeNull();
     expect(await own.read()).toEqual([
-      { ...entry, stopped: null, sent: [], onlyNew: false, undone: false },
+      { ...entry, stopped: null, sent: [], undone: false },
     ]);
   });
 });

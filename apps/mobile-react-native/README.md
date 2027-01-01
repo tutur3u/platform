@@ -287,15 +287,19 @@ what is done. What a day, a week and the garden are worth comes from
   lost, stays on the phone as undone, also after a restart. With a connection the
   phone asks the server about it by its key and deletes it, unless another device
   changed it since. What is logged on that day meanwhile is sent after that.
-- For a habit with one entry a day, `entries/settle` tells which entry belongs to
-  a key and keeps a late request with that key from logging. Equal values prove
-  nothing, as another device can log the same. Without an answer from that route,
-  an undo or another mood stays on the phone.
-- The phone deletes or changes such an entry by itself only when nobody changed it
-  after its key logged it: `created_at` and `updated_at` are then the same. Else
-  the entry stays, and the phone says so until the person decides.
-- A mood that takes the place of an earlier one is logged through
-  `entries/if-absent`, which leaves a day alone that another device filled.
+- `entries/settle` tells which entry belongs to a key and keeps a late request with
+  that key from logging. Equal values and times prove nothing, as another device
+  can log the same or change an entry back. Without an answer from that route, an
+  undo or another value stays on the phone.
+- The phone deletes or changes such an entry by itself only when the server says
+  that it is still the version its key wrote (`is_own_version` and `revision`), and
+  names that version in the request. Else the entry stays, and the phone says so
+  until the person decides.
+- The first entry of a day, for a habit with one a day, is logged through
+  `entries/if-absent`. It leaves a day alone that another device filled at the last
+  moment, and the person compares both. On a server without these routes the entry
+  waits. It is never sent in a way that could replace another, so a build needs the
+  routes to be live first.
 - Another mood replaces one that is still waiting in a single step, so that the
   phone always keeps one of them.
 - A form that is opened from an earlier day changes the entry of that day, or

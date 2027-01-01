@@ -1,8 +1,4 @@
-import {
-  entryWasRemoved,
-  type HabitsService,
-  sameContent,
-} from '../data/habits-api';
+import type { HabitsService } from '../data/habits-api';
 import type { WaitingEntry } from '../data/kept-entries';
 import {
   RequestError,
@@ -29,13 +25,6 @@ export const isCopyOf = (
   entryDate.slice(0, 10) === content.entryDate &&
   isSameMoment(occurredAt, loggedAt);
 
-/**
- * Whether nobody changed it after it was logged, not even to what it says now.
- * The server sets both times to the same one, and a later one at every change.
- */
-export const isUntouched = ({ createdAt, updatedAt }: HabitEntry): boolean =>
-  createdAt !== '' && createdAt === updatedAt;
-
 /** The server and the phone write the same time in different ways. */
 export function isSameMoment(
   a: string | null | undefined,
@@ -49,7 +38,8 @@ const GONE: UndoneResult = { outcome: 'saved', removed: null };
 
 /**
  * Takes an entry away that was undone on the phone while nobody knew whether
- * the server had it. Only what this phone logged, as it logged it, is deleted.
+ * the server had it. It is deleted only while the server can say that the entry
+ * is still the version this phone wrote. Equal values and times do not prove that.
  */
 export async function finishUndo(
   entry: WaitingEntry,
@@ -65,11 +55,11 @@ export async function finishUndo(
     readonly signal: AbortSignal;
   }
 ): Promise<UndoneResult> {
-  const { key, habitId, content, loggedAt, sent } = entry;
-  const occurredAt = new Date(loggedAt);
-  const find = async (): Promise<HabitEntry | null> => {
+  const { key, habitId } = entry;
+  const settle = async () => {
     const today = habitToday(clock());
-    const { tracker } = await api
+    // This says whether the habit itself is gone.
+    await api
       .detail(workspaceId, habitId, today, signal)
       .catch((error: unknown) => {
         // The server refused the phone's date, which says nothing of the entry.
@@ -77,34 +67,20 @@ export async function finishUndo(
           ? new RequestError('unavailable')
           : error;
       });
-    if (tracker.trackingMode === 'daily_summary') {
-      // Sending it again could replace what another device logged on that day,
-      // and not finding it says nothing while the first request may still come.
-      return api.settleEntry(workspaceId, habitId, key, signal);
-    }
-    try {
-      // The answer to its key is the entry, however late the first one arrives.
-      const first = { ...(sent[0] ?? content), occurredAt };
-      return await api.createEntry(workspaceId, habitId, key, first, signal);
-    } catch (error) {
-      if (entryWasRemoved(error)) return null;
-      throw error;
-    }
+    // Not finding the entry says nothing while the first request may still come.
+    return api.settleEntry(workspaceId, habitId, key, signal);
   };
   try {
-    const found = await find();
+    const { entry: found, ownRevision } = await settle();
     if (!found) return GONE;
-    if (
-      !isUntouched(found) ||
-      !isCopyOf(found, entry) ||
-      !sent.some((known) => sameContent(known, found))
-    ) {
-      return { outcome: 'conflict' };
-    }
+    if (ownRevision === null) return { outcome: 'conflict' };
     try {
-      await api.deleteEntry(workspaceId, found, signal);
+      await api.deleteEntry(workspaceId, found, signal, ownRevision);
     } catch (error) {
-      if (requestFailureOf(error, signal) !== 'gone') throw error;
+      const failure = requestFailureOf(error, signal);
+      // A server that cannot compare the version has deleted nothing.
+      if (failure === 'unavailable') return { outcome: 'conflict' };
+      if (failure !== 'gone') throw error;
     }
     return { outcome: 'saved', removed: found };
   } catch (error) {
