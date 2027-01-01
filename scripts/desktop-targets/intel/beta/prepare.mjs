@@ -8,12 +8,12 @@ import {
   assertSafeguards,
 } from '../../../desktop-stable/safeguards.mjs';
 import { stampNews } from '../../../desktop-stable/news.mjs';
+import { source, version } from './approval.mjs';
 
-const source = '01f67b744e4dcb198e8fdcba5f8e54cc2fa4988b';
 const root = process.argv[2];
 assertSource(root, source);
 const folder = copySource(root, join(process.env.RUNNER_TEMP, 'beta'));
-await makeStable({ folder, source, version: '1.1.0' });
+await makeStable({ folder, source, version });
 const app = join(folder, 'apps/desktop/app');
 function replace(name, before, after) {
   const path = join(app, name);

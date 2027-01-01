@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { CATALOG_BY_APP } from './main-follow-catalog.mjs';
 import { planReleaseDispatch } from './release-dispatch.mjs';
+import { releaseTagGaps } from './release-tag-admission.mjs';
 import { RELEASE_GATE_WORKFLOWS } from './release-tip.mjs';
+import workflowYaml from './workflow-yaml-test-helper.js';
+
+const parsed = new Map();
+const cachedWorkflow = (name) => {
+  if (!parsed.has(name)) parsed.set(name, workflowYaml.readWorkflow(name));
+  return parsed.get(name);
+};
 
 const repository = { full_name: 'tutur3u/platform' };
 const SHA = 'b'.repeat(40);
@@ -91,6 +100,7 @@ const plan = (options = {}, admits = () => {}) =>
     admits,
     live: options.live ?? (options.rerun ? undefined : LIVE),
     rerunRunId: options.rerun,
+    readWorkflow: options.readWorkflow ?? cachedWorkflow,
   });
 
 test('a red gate at the SHA refuses before any dispatch is planned', () => {
@@ -154,6 +164,60 @@ test('a SHA that is live, or not newer than the live one, is refused', () => {
     const result = plan({ ahead });
     assert.equal(result.kind, 'refuse');
     assert.match(result.reason, /not newer than the live commit/u);
+  }
+});
+
+test('a workflow that skips the build or publish on the tag is refused', () => {
+  const broken = (file, change) => (name) => {
+    const workflow = structuredClone(cachedWorkflow(name));
+    if (name === file) change(workflow.jobs);
+    return workflow;
+  };
+  const mainOnly = "github.ref == 'refs/heads/main'";
+  for (const [file, job] of [
+    ['mail-calendar-tasks-builds.yaml', 'tasks-cutover-artifact'],
+    ['tasks-cloudflare.yaml', 'publish'],
+  ]) {
+    const result = plan({
+      app: 'tasks',
+      readWorkflow: broken(file, (jobs) => {
+        jobs[job].if = mainOnly;
+      }),
+    });
+    assert.equal(result.kind, 'refuse', job);
+    assert.match(result.reason, new RegExp(`skips jobs.*${job}`, 'u'));
+  }
+  const step = plan({
+    app: 'tasks',
+    readWorkflow: broken('mail-calendar-tasks-builds.yaml', (jobs) => {
+      jobs['tasks-cutover-artifact'].env.TRUSTED = `\${{ ${mainOnly} }}`;
+    }),
+  });
+  assert.equal(step.kind, 'refuse');
+  assert.match(step.reason, /Require the production public inputs/u);
+  const unreadable = plan({
+    readWorkflow: () => {
+      throw new Error('HTTP 404');
+    },
+  });
+  assert.equal(unreadable.kind, 'refuse');
+  assert.match(unreadable.reason, /cannot check the workflow/u);
+});
+
+test('every app a person can start on a tag runs the same jobs as on main', () => {
+  for (const app of Object.keys(CATALOG_BY_APP)) {
+    const { workflow, inputs } = CATALOG_BY_APP[app];
+    assert.deepEqual(
+      releaseTagGaps({
+        app,
+        sha: SHA,
+        workflow,
+        inputs: inputs(SHA),
+        readWorkflow: cachedWorkflow,
+      }),
+      [],
+      app
+    );
   }
 });
 

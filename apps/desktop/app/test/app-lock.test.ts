@@ -513,17 +513,19 @@ test('no other part of the app can open the lock or go around it', () => {
   ]);
   assert.deepEqual(filesWith(/\bpromptTouchID\b/), ['lock/prepare.ts']);
   // Every window has the cover.
-  // Locking closes the model key sheet and aborts Val enrollment.
+  // Locking closes the sheet for every key, also Val's: `key-over-settings.test.ts`.
   assert.deepEqual(filesWith(/new (?:BaseWindow|BrowserWindow)\b/), [
-    'key-window/key-window.ts',
+    'key-window/sheet.ts',
     'lock/curtain.ts',
-    'val/key-entry.ts',
+    'lumen/recovery-window.ts',
   ]);
   assert.deepEqual(filesWith(/\.contentView\b/), ['lock/curtain.ts']);
   // Whoever adds one of these decides first what it shows while locked.
+  // The alarm of Track: the lock closes its notices, and none comes until
+  // somebody has unlocked the app (`track-habits.test.ts`).
   assert.deepEqual(
     filesWith(/\b(?:Notification|Tray|globalShortcut|TouchBar|setBadge)\b/),
-    []
+    ['habits/tracker-clock.ts']
   );
 });
 

@@ -1,12 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  StockCurrencyError: class extends Error {
+    readonly code = 'stock_currency_mismatch';
+  },
   authorize: vi.fn(),
   bulk: vi.fn(),
   getStorefront: vi.fn(),
 }));
 vi.mock('@tuturuuu/inventory-core/commerce/auth', () => ({
   authorizeInventoryWorkspace: (...args: unknown[]) => mocks.authorize(...args),
+}));
+vi.mock('@tuturuuu/inventory-core/commerce/stock-currency', () => ({
+  StockCurrencyError: mocks.StockCurrencyError,
 }));
 vi.mock('@tuturuuu/inventory-core/commerce/repository', () => ({
   bulkCreateStorefrontListingsFromStock: (...args: unknown[]) =>
@@ -49,6 +55,19 @@ describe('storefront listing bulk import route', () => {
     expect(mocks.bulk).toHaveBeenCalledWith('ws-real', 'store-1', 'VND');
     await expect(response.json()).resolves.toMatchObject({
       data: { created: 8, skippedExisting: 2 },
+    });
+  });
+  it('names the reason when the storefront sells in another currency', async () => {
+    mocks.bulk.mockRejectedValue(new mocks.StockCurrencyError('Refused'));
+    const { POST } = await import('./route');
+    const response = await POST(
+      new Request('http://localhost/import', { method: 'POST' }),
+      { params: Promise.resolve({ storefrontId: 'store-1', wsId: 'alias' }) }
+    );
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({
+      code: 'stock_currency_mismatch',
+      message: 'Refused',
     });
   });
 });

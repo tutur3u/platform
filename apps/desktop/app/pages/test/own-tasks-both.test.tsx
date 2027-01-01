@@ -1,0 +1,221 @@
+import { expect, test } from 'bun:test';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router';
+import { parseHTML } from 'linkedom';
+import type {
+  Fields,
+  Page,
+  Read,
+  Row,
+  Source,
+} from '../../src/shared/places/contract';
+import type { TaskRow } from '../src/ui/routes/own-tasks/calls';
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const row = (kind: string, id: string, fields: Fields): Row => ({
+  ...{ kind, id, fields, seen: '', inTrash: false, cannot: {}, locked: {} },
+});
+const ROWS: Record<string, Row> = {
+  boards: row('board', 'b', { name: 'Board' }),
+  lists: row('list', 'l', { board: 'b', name: 'Plans', status: 'active' }),
+  some: row('task', 't', {
+    ...{ name: 'Kept online', board: 'b', list: 'l', done: false },
+  }),
+};
+
+/** The page of a workspace, with a task on this Mac and one over there. */
+async function open(place: Partial<Source['place']>) {
+  const { window, document } = parseHTML(
+    '<html><head></head><body><main></main></body></html>'
+  );
+  const clears = new Set<() => void>();
+  const changes = new Set<() => void>();
+  const listen = (group: Set<() => void>) => (run: () => void) => {
+    group.add(run);
+    return () => group.delete(run);
+  };
+  const state = { isIn: true, isLocked: false };
+  const asked: string[] = [];
+  const mac: Record<string, unknown> = {
+    tasks: [
+      {
+        ...{ id: 'm', name: 'Kept on the Mac', list: 'home', priority: null },
+        ...{ start: null, end: null, completed: null },
+      },
+    ],
+    counts: { open: 1, done: 0 },
+    lists: [{ id: 'home', name: 'To do', status: 'not_started', colour: '' }],
+  };
+  const globals = {
+    ...{ window, document, location: { hash: '#/tasks' } },
+    ...{ HTMLElement: window.HTMLElement, Element: window.Element },
+    ...{ Node: window.Node, HTMLFormElement: window.HTMLFormElement },
+    navigator: { language: 'en', onLine: true, userAgent: '' },
+    requestAnimationFrame: (run: () => void) => setTimeout(run, 0),
+    cancelAnimationFrame: (timer: number) => clearTimeout(timer),
+    scrollTo() {},
+    tuturuuu: {
+      ...{ onClear: listen(clears), onChange: listen(changes) },
+      onSave: () => () => {},
+      async call(name: string) {
+        asked.push(name);
+        return state.isLocked || !Object.hasOwn(mac, name)
+          ? { ok: false, why: 'failed' }
+          : { ok: true, value: mac[name] };
+      },
+    },
+  };
+  const before = new Map<string, PropertyDescriptor | undefined>();
+  for (const [name, value] of Object.entries(globals)) {
+    before.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+    Object.defineProperty(globalThis, name, {
+      ...{ value, configurable: true, writable: true },
+    });
+  }
+  const source: Source = {
+    place: { is: 'workspace', name: 'Personal', word: 'w', ...place },
+    state: async () => ({ is: 'read-only', why: 'not-yet' }),
+    async list(name): Promise<Read<Page>> {
+      if (!state.isIn) return { is: 'closed', why: 'sign-in' };
+      const one = ROWS[name];
+      return { is: 'here', value: { rows: one ? [one] : [], next: null } };
+    },
+    read: async () => ({ is: 'gone' }),
+    save: async () => {
+      throw new Error('This page saves nothing');
+    },
+    tryAgain: async () => {},
+    onNews: () => () => {},
+  };
+  const { createRoot } = await import('react-dom/client');
+  const { I18nProvider } = await import('../src/ui/i18n');
+  const { WorkspaceTasksPage } = await import(
+    '../src/ui/routes/own-tasks/workspace-page'
+  );
+  const outer = new QueryClient();
+  const router = createRouter({
+    routeTree: createRootRoute({
+      component: () => <WorkspaceTasksPage source={source} />,
+    }),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+    ...{ isServer: false, origin: 'http://localhost' },
+  });
+  const root = createRoot(document.querySelector('main') as never);
+  root.render(
+    <I18nProvider>
+      <QueryClientProvider client={outer}>
+        <RouterProvider router={router as never} />
+      </QueryClientProvider>
+    </I18nProvider>
+  );
+  await pause(250);
+  return {
+    ...{ state, asked },
+    shown: () => document.body.textContent ?? '',
+    button: (words = 'Include this Mac') =>
+      [...document.querySelectorAll('button')].find(
+        (one) => one.textContent === words
+      ) as unknown as HTMLButtonElement | undefined,
+    tell(which: 'clear' | 'change') {
+      for (const run of [...(which === 'clear' ? clears : changes)]) run();
+    },
+    async close() {
+      root.unmount();
+      await pause(30);
+      outer.clear();
+      for (const [name, descriptor] of before) {
+        if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+        else Reflect.deleteProperty(globalThis, name);
+      }
+    },
+  };
+}
+
+test('one order for both places, by date and then by name', async () => {
+  const { together } = await import('../src/ui/routes/own-tasks/both');
+  const one = (name: string, end: number | null): TaskRow => ({
+    ...{ id: name, name, end, list: 'l' },
+    ...{ priority: null, start: null, completed: null },
+  });
+  const all = together(
+    [one('d', null), one('b', 2)],
+    [one('c', null), one('b', 2), one('a', 1)]
+  );
+  expect(all.map(({ name, isHere }) => `${name} ${isHere}`)).toEqual([
+    ...['a false', 'b true', 'b false', 'c false', 'd true'],
+  ]);
+});
+
+test('this Mac is only asked after a click, and only read', async () => {
+  const page = await open({ isPersonal: true });
+  try {
+    expect(page.shown()).toContain('Kept online');
+    expect(page.shown()).not.toContain('Kept on the Mac');
+    expect(page.asked).not.toContain('tasks');
+    page.button()?.click();
+    await pause(150);
+    expect(page.shown()).toContain('Kept online');
+    expect(page.shown()).toContain('Kept on the Mac');
+    const reads = ['tasks', 'lists', 'counts', 'taskChoices'];
+    expect(page.asked.filter((name) => !reads.includes(name))).toEqual([]);
+  } finally {
+    await page.close();
+  }
+});
+
+test('a workspace of a team never shows this Mac', async () => {
+  const page = await open({ name: 'personal', word: 'personal' });
+  try {
+    expect(page.shown()).toContain('Kept online');
+    expect(page.button()).toBeUndefined();
+  } finally {
+    await page.close();
+  }
+});
+
+test('lock, sign-out and another account take both parts away', async () => {
+  const page = await open({ isPersonal: true });
+  try {
+    const isEmpty = () => {
+      expect(page.shown()).not.toContain('Kept online');
+      expect(page.shown()).not.toContain('Kept on the Mac');
+    };
+    page.button()?.click();
+    await pause(150);
+    expect(page.shown()).toContain('Kept on the Mac');
+    page.state.isLocked = true;
+    page.tell('clear');
+    await pause(100);
+    isEmpty();
+    // Somebody else opens it, and the website doesn't know them.
+    page.state.isLocked = false;
+    page.state.isIn = false;
+    page.tell('change');
+    await pause(250);
+    isEmpty();
+  } finally {
+    await page.close();
+  }
+});
+
+test('a website that refuses the sign-in takes this Mac away as well', async () => {
+  const page = await open({ isPersonal: true });
+  try {
+    page.button()?.click();
+    await pause(150);
+    expect(page.shown()).toContain('Kept on the Mac');
+    // No news of a lock or a sign-out comes. Only the next answer says no.
+    page.state.isIn = false;
+    page.button('Refresh')?.click();
+    await pause(250);
+    expect(page.shown()).not.toContain('Kept online');
+    expect(page.shown()).not.toContain('Kept on the Mac');
+  } finally {
+    await page.close();
+  }
+});

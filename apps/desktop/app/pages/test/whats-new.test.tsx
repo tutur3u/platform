@@ -53,7 +53,7 @@ function pageOf(builds: readonly Build[], language = 'en') {
   return { document, texts };
 }
 
-test('lines stand under New, Better and Fixed, in their own order', () => {
+test('lines stand under their app and say what kind they are', () => {
   const { document, texts } = pageOf([
     build(5, [
       line('a', 'fixed'),
@@ -67,25 +67,22 @@ test('lines stand under New, Better and Fixed, in their own order', () => {
       line('e', 'fixed', { about: 'calendar' }),
     ]),
   ]);
-  expect(texts('h3')).toEqual(['New', 'Better', 'Fixed']);
-  expect(texts('li[tabindex] > div')).toEqual(
-    ['b', 'd', 'c', 'a', 'e'].map((id) => `The ${id} one`)
+  expect(texts('h3')).toEqual(['Tuturuuu', 'Notes', 'Calendar']);
+  expect(texts('li[data-change] > div')).toEqual(
+    // After a text with looks the way there is a button with words.
+    ['The d oneOpen Apps', 'The c one', 'The a one', 'The b one', 'The e one']
   );
-  const rows = [...document.querySelectorAll('li[tabindex]')];
-  // Every row has a real dot, and only another app shows its logo and name.
-  expect(document.querySelectorAll('ul.list-disc > li[tabindex]')).toHaveLength(
-    rows.length
-  );
-  expect(rows.map((row) => Boolean(row.querySelector('.sr-only')))).toEqual([
-    true,
-    false,
-    false,
-    false,
-    true,
+  expect(texts('li[data-change] > span')).toEqual([
+    'New',
+    'Better',
+    'Fixed',
+    'New',
+    'Fixed',
   ]);
+  const rows = [...document.querySelectorAll('li[data-change]')];
   // An arrow never stands alone on a line. After a text with looks it has words.
   // The words that it stays with are short, so a very long one can still break.
-  const [arrow, worded, ...none] = rows.map((row) =>
+  const [worded, better, fixed, arrow, other] = rows.map((row) =>
     row.querySelector('button')
   );
   expect(arrow?.getAttribute('title')).toBe('Open Notes');
@@ -93,7 +90,7 @@ test('lines stand under New, Better and Fixed, in their own order', () => {
   expect(arrow?.parentElement?.className).toBe('whitespace-nowrap');
   expect(arrow?.parentElement?.textContent).toBe('one');
   expect(worded?.textContent).toBe('Open Apps');
-  expect(none).toEqual([null, null, null]);
+  expect([better, fixed, other]).toEqual([null, null, null]);
 });
 
 test('a very long last word can break before the part that holds the arrow', () => {
@@ -107,7 +104,7 @@ test('a very long last word can break before the part that holds the arrow', () 
       }),
     ]),
   ]);
-  expect(document.querySelector('li[tabindex] p')?.textContent).toBe(
+  expect(document.querySelector('li[data-change] p')?.textContent).toBe(
     `See ${long}`
   );
   expect(document.querySelector('.whitespace-nowrap')?.textContent).toBe(
@@ -149,7 +146,7 @@ test('a headline has its picture once, whatever its text says about it', async (
       { ...says('line', '![A page](/news/large.webp)'), headline: undefined },
     ]),
   ]).document;
-  expect(inside.querySelectorAll('li[tabindex] img')).toHaveLength(1);
+  expect(inside.querySelectorAll('li[data-change] img')).toHaveLength(1);
   expect(inside.querySelectorAll('article')).toHaveLength(0);
 });
 
@@ -174,25 +171,34 @@ test('a version says in short how much changed and where', () => {
   ]);
 });
 
-test('a version starts with five lines and says how many more there are', () => {
-  const seven = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
-  const lines = seven.map((id) => line(id, 'new'));
-  for (const [language, words] of LANGUAGES) {
+test('a version shows every one of its changes at once', () => {
+  const lines = Array.from({ length: 40 }, (_, at) => line(`n${at}`, 'new'));
+  for (const [language] of LANGUAGES) {
     const { document, texts } = pageOf([build(5, lines)], language);
-    expect(texts('li[tabindex] > div')).toEqual(
-      lines.slice(0, 5).map(({ text }) => plainText(text[language]))
+    expect(texts('li[data-change] > div')).toEqual(
+      lines.map(({ text }) => plainText(text[language]))
     );
-    const more = document.querySelector('button[aria-expanded="false"]');
-    expect(more?.textContent).toBe(
-      words['whatsNew.showMore'].replace('{number}', '2')
-    );
+    expect(document.querySelector('[aria-expanded]')).toBeNull();
     // It speaks only once somebody chose an app.
     expect(document.querySelector('[role="status"]')?.textContent).toBe('');
   }
-  // A button in place of a single line would hide it for nothing.
-  const { document, texts } = pageOf([build(5, lines.slice(0, 6))]);
-  expect(texts('li[tabindex]')).toHaveLength(6);
-  expect(document.querySelector('[aria-expanded]')).toBeNull();
+});
+
+test('a build of another channel says whose it is', () => {
+  const own = build(5, [line('a', 'new')], 1001);
+  const theirs = {
+    ...build(4, [line('b', 'new')], 54),
+    channel: 'canary' as const,
+  };
+  const builds: Build[] = [own, theirs];
+  expect(pageOf(builds).texts('h2')).toEqual([
+    '1.2.3, build 1001',
+    'Canary 1.2.3, build 54',
+  ]);
+  expect(pageOf(builds, 'vi').texts('h2')).toEqual([
+    '1.2.3, bản dựng 1001',
+    'Canary 1.2.3, bản dựng 54',
+  ]);
 });
 
 test('a version has its time, its build, and one headline with its picture', () => {
@@ -218,7 +224,7 @@ test('a version has its time, its build, and one headline with its picture', () 
     expect(pictures.map((it) => it.getAttribute('src'))).toEqual([
       '/news/2-large-light-en.webp',
     ]);
-    expect(texts('li[tabindex]')).toHaveLength(2);
+    expect(texts('li[data-change]')).toHaveLength(2);
   }
 });
 
@@ -245,24 +251,25 @@ test('every change with a picture stands large, in every build', () => {
       Array(3).fill(language === 'vi' ? 'Ghi chú' : 'Notes')
     );
     // Without a picture it stays a line, and there is no empty place.
-    expect(texts('li[tabindex] h4')).toEqual([headline[language]]);
-    expect(texts('li[tabindex]')).toHaveLength(2);
+    expect(texts('li[data-change] h4')).toEqual([headline[language]]);
+    expect(texts('li[data-change]')).toHaveLength(2);
   }
 });
 
-test('the changes of this app are all named or counted, in both languages', () => {
+test('the changes of this app are all there, in both languages', () => {
   const [here] = buildsHere();
   if (!here) throw new Error('There is no build');
   const lines = here.changes.filter((change) => !isCard(change));
-  const first = lines.length > 6 ? lines.slice(0, 5) : lines;
   for (const [language] of LANGUAGES) {
     const { document, texts } = pageOf([here], language);
     expect(drawNews(<WhatsNew />, language, ['notes'])).toBe(
       drawNews(<News builds={[here]} />, language, ['notes'])
     );
-    const shown = texts('li[tabindex] > div').map((it) => plainText(it ?? ''));
+    const shown = texts('li[data-change] > div').map((it) =>
+      plainText(it ?? '')
+    );
     expect(shown.toSorted()).toEqual(
-      first
+      lines
         .map(
           ({ headline, text }) =>
             `${headline?.[language] ?? ''}${plainText(text[language])}`
@@ -270,7 +277,7 @@ test('the changes of this app are all named or counted, in both languages', () =
         .toSorted()
     );
     for (const button of document.querySelectorAll(
-      'li[tabindex] [aria-label]'
+      'li[data-change] [aria-label]'
     )) {
       expect(button.getAttribute('aria-label')).toMatch(/^(Open|Mở) \S/);
       expect(button.getAttribute('title')).toBe(

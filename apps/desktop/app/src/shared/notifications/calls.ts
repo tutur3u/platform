@@ -54,7 +54,6 @@ export type NotificationsReason =
   | 'ready'
   | 'signed-out'
   | 'offline'
-  | 'this-mac'
   | 'locked'
   | 'unsure';
 
@@ -64,6 +63,8 @@ export type NotificationsState = {
   readonly workspaces: readonly NotificationWorkspace[];
   readonly activeWsId: string | null;
   readonly initial: NotificationsPage | null;
+  /** Only while it can be read. The same as before: nothing was forgotten. */
+  readonly round?: number;
 };
 
 export type SetReadResult = {
@@ -82,8 +83,11 @@ export type NotificationsCalls = {
       wsId?: string | null;
       offset?: number;
       refresh?: boolean;
+      /** Somebody has clicked for it, so it may renew the sign-in. */
+      byClick?: boolean;
     };
-    answer: NotificationsPage;
+    /** Null: not without a click. What the page shows stays as it is. */
+    answer: NotificationsPage | null;
   };
   setRead: {
     given: {

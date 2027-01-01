@@ -1,5 +1,6 @@
 import { LumenError } from '../errors';
 import type { AskPick } from '../chat-asks/types';
+import { asOneWork } from '../net/offline';
 import { NoAnswer, type Spent } from '../usage/no-answer';
 import type { ActivityStep, AnswerSoFar, ChatDetail, ChatObservation, ChatStreamEvent, RunningAnswer, SentAlong, ThinkingMode } from './types';
 
@@ -252,12 +253,12 @@ export class AnswerRuns {
         run.state = 'writing';
         run.tell({ type: 'waiting', waiting: false });
       } else run.state = 'writing';
-      const detail = await work(signal, (event) => {
+      const detail = await asOneWork(() => work(signal, (event) => {
         if (!run.open) return;
         if (this.erasures() !== run.job.erasures) return this.wipe(run);
         run.note(event);
         run.tell(event);
-      });
+      }));
       if (!run.open) return;
       run.finish();
       run.tell({ type: 'done', detail });

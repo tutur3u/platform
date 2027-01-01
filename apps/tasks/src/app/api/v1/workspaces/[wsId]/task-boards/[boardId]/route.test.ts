@@ -2,7 +2,6 @@ import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const requireBoardAccessMock = vi.fn();
-const getPermissionsMock = vi.fn();
 const sessionSupabase = { from: vi.fn() };
 const sessionUser = { id: 'user-1' };
 
@@ -42,12 +41,6 @@ vi.mock('@/lib/api-auth', () => ({
     },
 }));
 
-vi.mock('@tuturuuu/utils/workspace-helper', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  getPermissions: (...args: Parameters<typeof getPermissionsMock>) =>
-    getPermissionsMock(...args),
-}));
-
 vi.mock('./lists/access', () => ({
   requireBoardAccess: (...args: Parameters<typeof requireBoardAccessMock>) =>
     requireBoardAccessMock(...args),
@@ -77,7 +70,7 @@ function mockBoardAccess(maybeSingle: ReturnType<typeof vi.fn>) {
   requireBoardAccessMock.mockResolvedValue({
     boardId: BOARD_ID,
     sbAdmin: { from: vi.fn(() => query) },
-    access: { mode: 'member', permission: null },
+    access: { mode: 'member', permission: 'edit' },
   });
   return query;
 }
@@ -252,18 +245,22 @@ describe('task board GET', () => {
   });
 
   it.each([
-    ['the creator', 'user-1', false, 'member', '2026-12-01', true],
-    ['manage_projects', 'user-2', true, 'member', '2026-12-01', true],
-    ['another member', 'user-2', false, 'member', '2026-12-01', false],
-    ['a guest', 'user-1', true, 'guest', '2026-12-01', false],
-    ['a board in use', 'user-1', true, 'member', null, false],
+    ['the creator', 'user-1', 'view', 'member', '2026-12-01', true, true],
+    ['manage_projects', 'user-2', 'edit', 'member', '2026-12-01', true, true],
+    ['another member', 'user-2', 'view', 'member', '2026-12-01', false, false],
+    ['a guest', 'user-1', 'edit', 'guest', '2026-12-01', false, false],
+    ['a board in use', 'user-1', 'view', 'member', null, true, false],
   ])(
-    'says who can delete a trashed board: %s',
-    async (_name, creator_id, permitted, mode, deleted_at, expected) => {
-      getPermissionsMock.mockResolvedValue({
-        containsPermission: (id: string) =>
-          permitted && id === 'manage_projects',
-      });
+    'says who can archive, trash, restore and delete a board: %s',
+    async (
+      _name,
+      creator_id,
+      permission,
+      mode,
+      deleted_at,
+      canManageLifecycle,
+      canDelete
+    ) => {
       const query = mockBoardAccess(
         vi.fn().mockResolvedValue({
           data: { creator_id, deleted_at, id: BOARD_ID, task_lists: [] },
@@ -271,17 +268,17 @@ describe('task board GET', () => {
         })
       );
       requireBoardAccessMock.mockResolvedValue({
-        access: { mode, permission: 'edit' },
+        access: { mode, permission },
         boardId: BOARD_ID,
         sbAdmin: { from: vi.fn(() => query) },
         wsId: 'ws-1',
       });
 
       const response = await GET(buildRequest(), routeContext());
+      const { board } = await response.json();
 
-      expect((await response.json()).board.can_delete_permanently).toBe(
-        expected
-      );
+      expect(board.can_manage_lifecycle).toBe(canManageLifecycle);
+      expect(board.can_delete_permanently).toBe(canDelete);
     }
   );
 

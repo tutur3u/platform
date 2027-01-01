@@ -11,6 +11,11 @@ vi.mock(
   '@tuturuuu/tasks-ui/tu-do/providers/workspace-presence-provider',
   () => ({ useOptionalWorkspacePresenceContext: () => null })
 );
+// The link to the list reads the router of the page, which a board alone lacks.
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...(await original<typeof import('@tanstack/react-router')>()),
+  useRouter: () => ({ navigate: vi.fn(), options: {} }),
+}));
 vi.mock('next-themes', () => ({
   useTheme: () => ({ resolvedTheme: 'light' }),
 }));

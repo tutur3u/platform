@@ -104,6 +104,11 @@ test('keeps the listed fields of a task and nothing else', async () => {
     board: { id: id(500), name: 'Board' },
     workspace: { id: MINE.id, name: 'W1' },
   });
+  // The others are kept for the search, with the same fields.
+  assert.deepEqual(
+    found.rest?.map(({ name }) => name),
+    ['Task 17', 'Task 18']
+  );
   assert.doesNotMatch(JSON.stringify(found), new RegExp(MARK));
   assert.deepEqual(
     asked.map(({ url }) => url),
@@ -130,7 +135,7 @@ test('reads the short list of the website as the full one', async () => {
         own: { board: id(600), list: null },
       },
     ],
-    ...{ total: 12, isLarge: false },
+    ...{ rest: [], total: 12, isLarge: false },
   });
 });
 
@@ -144,6 +149,124 @@ test("a team's workspace shows only its own tasks", async () => {
   );
   assert.equal(team.total, 1);
   assert.equal((await source.tasks!.list(ask(MINE))).rows.length, 3);
+});
+
+test('a task that only the search would show costs nothing but itself', async () => {
+  const many = Array.from({ length: 9 }, (_, index) => task(10 + index));
+  const broken = { ...task(30), id: '../x' };
+  const { source, ask } = anAccount(() =>
+    Response.json(listOf([...many, broken, task(31)]))
+  );
+  const { rows, rest, total } = await source.tasks!.list(ask());
+  assert.equal(rows.length, 7);
+  assert.deepEqual(
+    rest?.map(({ name }) => name),
+    ['Task 17', 'Task 18', 'Task 31']
+  );
+  assert.equal(total, 11);
+});
+
+const done = (
+  number: number,
+  completed_at: string | null,
+  place = MINE.id
+) => ({
+  ...{ ...task(number, place), completed_at },
+});
+
+test('of a finished task only its time comes, and what is missing is counted', async () => {
+  const completed: object[] = [
+    done(10, '2026-12-25T08:00:00+07:00'),
+    done(11, null),
+    done(12, '2026-12-20T00:00:00Z'),
+  ];
+  let total = 3;
+  const { source, ask, asked, renews } = anAccount(() =>
+    Response.json({ ...listOf([]), completed, totalCompletedTasks: total })
+  );
+  const rows = [
+    { at: '2026-12-25T01:00:00.000Z' },
+    { at: '2026-12-20T00:00:00.000Z' },
+  ];
+  assert.deepEqual(await source.finished(ask(MINE, false)), { rows, total: 2 });
+  total = 40;
+  assert.deepEqual(await source.finished(ask(MINE, false)), {
+    rows,
+    total: 39,
+  });
+  // Of a team's workspace only its own, and what is missing may be its own too.
+  assert.deepEqual(await source.finished(ask(TEAM, false)), {
+    rows: [],
+    total: 37,
+  });
+  completed.push(done(13, '2026-12-24T00:00:00Z', TEAM.id));
+  total = 4;
+  assert.deepEqual(await source.finished(ask(TEAM, false)), {
+    ...{ rows: [{ at: '2026-12-24T00:00:00.000Z' }], total: 1 },
+  });
+  // Finished only for this person. The task itself has no time, or its own one.
+  const personal = { completed_at: '2026-12-23T00:00:00Z' };
+  completed.splice(
+    ...([0, 4] as const),
+    { ...done(14, null), overrides: personal },
+    { ...done(15, '2026-12-22T00:00:00Z'), overrides: personal }
+  );
+  total = 2;
+  assert.deepEqual(await source.finished(ask(MINE, false)), {
+    rows: [
+      { at: '2026-12-23T00:00:00.000Z' },
+      { at: '2026-12-22T00:00:00.000Z' },
+    ],
+    total: 2,
+  });
+  const mine = `${LIST}?wsId=${MINE.id}&isPersonal=true&completedLimit=500`;
+  const team = `${LIST}?wsId=${TEAM.id}&isPersonal=false&completedLimit=500`;
+  assert.deepEqual(
+    asked.map(({ url }) => url),
+    [mine, mine, team, team, mine]
+  );
+  assert.deepEqual(renews, [false, false, false, false, false]);
+});
+
+test('the long list of open tasks has an address of its own', async () => {
+  const many = Array.from({ length: 9 }, (_, index) => task(10 + index));
+  const { source, ask, asked, renews } = anAccount(() =>
+    Response.json(listOf(many))
+  );
+  const found = await source.tasks!.all(ask(MINE, false));
+  assert.equal(found.rows.length + (found.rest?.length ?? 0), 9);
+  assert.doesNotMatch(JSON.stringify(found), new RegExp(MARK));
+  // Of a team's workspace only its own.
+  const team = await source.tasks!.all(ask(TEAM, false));
+  assert.equal(team.rows.length, 0);
+  assert.deepEqual(
+    asked.map(({ url }) => url),
+    [
+      `${LIST}?wsId=${MINE.id}&isPersonal=true&completedLimit=0`,
+      `${LIST}?wsId=${TEAM.id}&isPersonal=false&completedLimit=0`,
+    ]
+  );
+  assert.deepEqual(renews, [false, false]);
+});
+
+test('without any task nothing is finished, and any other gap is no answer', async () => {
+  let value: object = listOf([]);
+  const { source, ask } = anAccount(() => Response.json(value));
+  // Exactly what the website sends then, without a word about finished ones.
+  for (const library of [MINE, TEAM])
+    assert.deepEqual(await source.finished(ask(library)), {
+      rows: [],
+      total: 0,
+    });
+  const { today: _, ...short } = listOf([]);
+  for (const other of [
+    ...[listOf([task(10)]), listOf([], { totalActiveTasks: 1 }), short],
+    ...[listOf([], { completed: [] }), listOf([], { totalCompletedTasks: 0 })],
+    ...[listOf([], { today: null }), listOf([], { error: 'x' })],
+  ]) {
+    value = other;
+    await assert.rejects(source.finished(ask()));
+  }
 });
 
 test('an answer without its fields is no empty list', async () => {
@@ -193,7 +316,10 @@ test('asks Tasks for the listed addresses only', async () => {
   const at = '/tasks/api/v1' as const;
   for (const path of [
     `${at}/users/me/tasks`,
-    `${at}/users/me/tasks?wsId=${id(1)}&isPersonal=true&completedLimit=0`,
+    `${at}/users/me/tasks?wsId=${id(1)}&isPersonal=true&completedLimit=1`,
+    `${at}/users/me/tasks?wsId=${id(1)}&isPersonal=true&completedLimit=0&x=1`,
+    `${at}/users/me/tasks?isPersonal=true&wsId=${id(1)}&completedLimit=0`,
+    `${at}/users/me/tasks?completedLimit=0`,
     `${at}/workspaces/${id(1)}/tasks`,
     `${at}/workspaces/x/task-boards/${id(1)}/lists`,
     `${at}/workspaces/${id(1)}/task-boards/${id(1)}/lists?x=1`,
@@ -369,4 +495,9 @@ test('asks for the events of one day and keeps their listed fields', async () =>
   const time = (name: string) => Date.parse(url.searchParams.get(name) ?? '');
   const hours = (time('end_at') - time('start_at')) / 3_600_000;
   assert.ok(hours >= 23 && hours <= 25);
+  await source.week(ask());
+  const week = new URL(asked[1]?.url ?? '').searchParams;
+  assert.equal(week.get('start_at'), url.searchParams.get('start_at'));
+  const days = Date.parse(week.get('end_at') ?? '') - time('start_at');
+  assert.equal(Math.round(days / 86_400_000), 7);
 });

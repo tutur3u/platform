@@ -1,12 +1,16 @@
 import { tools } from './vi-tools';
 import { vi as notesWords } from '../app/texts/notes';
+import { vi as tasksWords } from '../app/texts/tasks';
 import { vi as textWords } from '../app/texts/text';
 import { vi as viApps } from '../app/texts/apps';
 import { vi as viChatApp } from '../app/texts/chat';
+import { vi as viChatBox } from '../app/texts/chat-box';
 import { vi as viCms } from '../app/texts/cms';
 import { vi as viSearch } from '../app/texts/search';
 import { vi as viForms } from '../app/texts/forms';
 import { vi as viFrame } from '../app/texts/frame';
+import { vi as viDictating } from '../app/texts/dictation';
+import { vi as viLocalModels } from '../app/texts/local-models';
 import { vi as viAiModels } from '../app/texts/models';
 import { vi as viTools } from '../app/texts/tools';
 import { vi as viDocs } from '../app/texts/docs';
@@ -14,6 +18,7 @@ import { vi as viOffice } from '../app/texts/office';
 import { vi as viSheets } from '../app/texts/sheets';
 import { vi as viSlides } from '../app/texts/slides';
 import { vi as viWhiteboards } from '../app/texts/whiteboards';
+import { vi as viVision } from '../app/texts/vision';
 import { vi as viShowcase } from '../app/texts/showcase';
 import { vi as viLms } from '../app/texts/lms';
 import { vi as viNotifications } from '../app/texts/notifications';
@@ -99,6 +104,7 @@ import { viLogs } from './vi-logs';
 
 export const vi: Record<MessageKey, string> = {
   ...notesWords,
+  ...tasksWords,
   ...textWords,
   ...viApps,
   ...viChoices,
@@ -177,18 +183,19 @@ export const vi: Record<MessageKey, string> = {
   ...viGuidance,
   ...viNoticed,
   ...viFacts,
-  ...viChatApp,
+  ...viChatApp, ...viChatBox,
   ...viForms,
   ...viFrame,
   ...viCms,
   ...viSearch,
-  ...viAiModels,
+  ...viAiModels, ...viDictating, ...viLocalModels,
   ...viTools,
   ...viDocs,
   ...viOffice,
   ...viSheets,
   ...viSlides,
   ...viWhiteboards,
+  ...viVision,
   ...viShowcase,
   ...viLms,
   ...viStorefront,

@@ -1,5 +1,11 @@
 /** Settings, Contacts. The choices are those of Contacts on the website. */
 export const en = {
+  'choices.contacts.order': 'Sort people by',
+  'choices.contacts.order.hint':
+    'The first name is the first word of a name, the last name its last word.',
+  'choices.value.first': 'First name',
+  'choices.value.last': 'Last name',
+  'choices.value.newest': 'Last changed',
   'choices.contacts.link': 'Default link status',
   'choices.contacts.link.hint':
     'Applied when you open the list of users. You can still change it there.',
@@ -31,6 +37,12 @@ export const en = {
 } as const;
 
 export const vi: Record<keyof typeof en, string> = {
+  'choices.contacts.order': 'Sắp xếp theo',
+  'choices.contacts.order.hint':
+    'Họ là từ đầu tiên, tên là từ cuối cùng của họ tên.',
+  'choices.value.first': 'Họ',
+  'choices.value.last': 'Tên',
+  'choices.value.newest': 'Thay đổi gần nhất',
   'choices.contacts.link': 'Trạng thái Liên kết Mặc định',
   'choices.contacts.link.hint':
     'Áp dụng khi bạn mở danh sách người dùng. Bạn vẫn có thể thay đổi ở đó.',

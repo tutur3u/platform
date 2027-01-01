@@ -1,5 +1,5 @@
 import { CheckCircle2 } from '@tuturuuu/icons';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 import type { ComponentType, ReactNode } from 'react';
 import { SectionCard } from '../studio/section-card';
 

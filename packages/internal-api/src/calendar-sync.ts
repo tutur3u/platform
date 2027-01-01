@@ -131,6 +131,9 @@ export interface CalendarSyncResult {
     microsoft?: { inserted?: number; updated?: number; deleted?: number };
   };
   alreadyRunning?: boolean;
+  /** Nothing ran, because the person switched this sync off. */
+  skipped?: boolean;
+  message?: string;
   partialFailure?: boolean;
   code?: string;
   retryAfterSeconds?: number | null;

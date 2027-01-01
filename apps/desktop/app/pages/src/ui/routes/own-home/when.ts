@@ -58,7 +58,9 @@ export function tasksFor(rows: HomeTask[], now: Date) {
 export function whenOf(
   { start, end }: Pick<HomeEvent, 'start' | 'end'>,
   now: Date,
-  language: string
+  language: string,
+  /** How this Mac writes a time, if somebody has chosen that. */
+  write?: (at: Date) => string
 ): When {
   const day = new Date(now);
   day.setHours(0, 0, 0, 0);
@@ -71,9 +73,10 @@ export function whenOf(
     hour: '2-digit',
     minute: '2-digit',
   });
+  const show = write ?? ((at: Date) => time.format(at));
   return from < day
-    ? { until: time.format(to) }
-    : { from: time.format(from), to: time.format(to) };
+    ? { until: show(to) }
+    : { from: show(from), to: show(to) };
 }
 
 /** When a task is due, as seen from this day. */

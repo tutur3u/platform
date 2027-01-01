@@ -22,6 +22,7 @@ import { useQueryState } from 'nuqs';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Link, useRouter } from '@/i18n/navigation';
 import { CashCheckoutFields } from './cash-checkout-fields';
+import { checkoutErrorMessage } from './checkout-error-message';
 import {
   openHostedPolarCheckout,
   openSquarePosCheckout,
@@ -270,11 +271,7 @@ export function StorefrontClient({
     },
     onError: (error) => {
       setIsRedirecting(false);
-      toast.error(
-        error instanceof Error && error.message
-          ? error.message
-          : t('checkoutError')
-      );
+      toast.error(checkoutErrorMessage(error, t));
     },
     onSuccess: async ({ checkoutMode, checkoutUrl, nextUrl, squarePos }) => {
       const targetUrl = nextUrl ?? checkoutUrl;

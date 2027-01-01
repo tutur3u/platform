@@ -8,6 +8,7 @@ import type { SupabaseUser } from '@tuturuuu/supabase/next/user';
 import type { Tables } from '@tuturuuu/types';
 import { isWorkspaceTemplateBackgroundPath } from '@tuturuuu/utils/template-background-path';
 import {
+  getPermissions,
   normalizeWorkspaceId,
   verifyWorkspaceMembershipType,
 } from '@tuturuuu/utils/workspace-helper';
@@ -88,6 +89,21 @@ export async function createBoardTemplatesRouteContext(
   })) as TypedSupabaseClient;
 
   return { sbAdmin, supabase, user, wsId };
+}
+
+export async function canPublishBoardTemplates(
+  user: SupabaseUser,
+  wsId: string
+) {
+  const permissions = await getPermissions({ user, wsId });
+  return permissions?.containsPermission('manage_projects') ?? false;
+}
+
+export function publicTemplatePermissionResponse() {
+  return NextResponse.json(
+    { error: 'Public templates require the manage projects permission' },
+    { status: 403 }
+  );
 }
 
 export function invalidTemplateIdResponse() {

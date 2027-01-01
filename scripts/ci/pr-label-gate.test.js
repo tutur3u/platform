@@ -155,6 +155,7 @@ const PROTECTED_TRIGGERS = {
   'teach-cloudflare.yaml': 'b6edffb54f0d0a7e',
   'whiteboards-cloudflare.yaml': '6c8249b3fefed492',
   'wiki-cloudflare.yaml': '0ec8d9379b09d15b',
+  'windows-programs.yaml': '44136fa355b3678a',
   'slides-cloudflare.yaml': '9e795c0c02ba9820',
   'sheets-cloudflare.yaml': '9eeba0a7ae8f9ca3',
   'workspace-cloudflare.yaml': '1a8c4a40a51e0d85',

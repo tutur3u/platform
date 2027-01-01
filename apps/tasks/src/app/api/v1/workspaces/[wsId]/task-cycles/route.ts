@@ -13,6 +13,7 @@ import {
   resolveCoMemberDisplayNames,
   withCoMemberDisplayName,
 } from '@/lib/co-member-display-names';
+import { requireCycleManager } from './_access';
 
 const cycleStatusSchema = z.enum([
   'planned',
@@ -117,7 +118,9 @@ export async function GET(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const { data: cycles, error } = await supabase
+    // Membership is settled above; rows are read with server access.
+    const sbAdmin = await createAdminClient();
+    const { data: cycles, error } = await sbAdmin
       .from('task_cycles')
       .select(
         `
@@ -152,7 +155,7 @@ export async function GET(
     const names =
       creators.length > 0
         ? await resolveCoMemberDisplayNames({
-            admin: await createAdminClient(),
+            admin: sbAdmin,
             wsId,
             viewerUserId: user.id,
             users: creators,
@@ -202,6 +205,9 @@ export async function POST(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
+    const permissionError = await requireCycleManager(wsId, user);
+    if (permissionError) return permissionError;
+
     const raw = await request.json();
     const parsed = createCycleSchema.safeParse(raw);
     if (!parsed.success) {
@@ -212,7 +218,8 @@ export async function POST(
     }
     const { name, description, status, start_date, end_date } = parsed.data;
 
-    const { data: cycle, error } = await supabase
+    const sbAdmin = await createAdminClient();
+    const { data: cycle, error } = await sbAdmin
       .from('task_cycles')
       .insert({
         name,

@@ -2,6 +2,8 @@
 // and weeks end by UTC.
 // Synthetic fixtures only. No real people, IDs or habits.
 import { HabitsApi } from '../src/data/habits-api';
+import { KeptAdds } from '../src/data/kept-adds';
+import { KeptEntries } from '../src/data/kept-entries';
 import type { Fetch } from '../src/data/request';
 import type { WorkspaceAccess } from '../src/data/workspace-access';
 import { WorkspaceRequests } from '../src/data/workspace-requests';
@@ -15,6 +17,7 @@ import {
 } from '../src/logic/habits';
 import { addCalendarDays } from '../src/logic/shared/zonedTime';
 import { FakeChallenge, type FakeResponse, headersOf, json } from './fakes';
+import { FakeEntry } from './kept-entry';
 
 export const ME = 'user-1';
 export const OTHER = 'user-2';
@@ -53,6 +56,8 @@ export const field = (key: string, type = 'number', extra: object = {}) => ({
   ...extra,
 });
 
+const CHANGED = json({ error: 'This was changed somewhere else' }, 409);
+
 export class HabitsServer {
   now = new Date('2026-06-10T05:00:00Z');
   enabled = true;
@@ -61,9 +66,13 @@ export class HabitsServer {
   readonly receipts = new Map<string, { body: string; entry: string }>();
   readonly requests: HabitRequest[] = [];
   rule: Rule | null = null;
+  /** The phone's access token; throws while it cannot get one. */
+  token: () => Promise<string | null> = async () => 'token-1';
   /** What the server sends as the other member's name. */
   otherName = 'Someone else';
   readonly challenge = new FakeChallenge();
+  /** The phone's one entry for what is not confirmed. */
+  phone = new FakeEntry();
   readonly sessionEnded = jest.fn();
   private ids = 0;
 
@@ -77,11 +86,14 @@ export class HabitsServer {
     return {
       apiBase: 'https://platform.example.test',
       tasksBase: 'https://tasks.example.test/',
+      financeBase: 'https://finance.example.test/',
       calendarBase: 'https://calendar.example.test/',
-      token: async () => 'token-1',
+      token: () => this.token(),
       fetch: this.fetch,
       challenge: this.challenge,
       newId: () => `operation-${++ids}`,
+      keptAdds: new KeptAdds(new FakeEntry()),
+      keptEntries: new KeptEntries(this.phone),
       userId: ME,
       signal: new AbortController().signal,
       sessionEnded: this.sessionEnded,
@@ -195,14 +207,18 @@ export class HabitsServer {
       ) ?? [];
     if (!this.enabled || ws !== WS) return json({ error: 'Not found' }, 404);
     if (!id) {
-      return method === 'POST' ? this.createTracker(body) : this.list();
+      if (method === 'POST') return this.createTracker(body);
+      return this.list(path.includes('archived=include'));
     }
+    if (method === 'POST' && path.includes('/restore')) return this.restore(id);
     const tracker = this.active().find((row) => row.id === id);
     if (!tracker) return json({ error: 'Habit tracker not found' }, 404);
     if (!entries) {
       if (method === 'GET') return this.detail(tracker);
       if (method === 'DELETE') tracker.archived_at = this.stamp();
       else {
+        const { expected_updated_at: expected, ...change } = body;
+        if (expected && expected !== tracker.updated_at) return CHANGED;
         Object.assign(
           tracker,
           // Defaults for what a change leaves out.
@@ -212,7 +228,7 @@ export class HabitsServer {
             composer_mode: 'advanced_custom',
             composer_config: {},
           },
-          body,
+          change,
           { updated_at: this.stamp() }
         );
       }
@@ -230,7 +246,9 @@ export class HabitsServer {
     if (!('primary_value' in body) || !/Z$/.test(String(body.occurred_at))) {
       return json({ error: 'Internal server error' }, 500);
     }
-    Object.assign(mine, body, { updated_at: this.stamp() });
+    const { expected_updated_at: expected, ...change } = body;
+    if (expected && expected !== mine.updated_at) return CHANGED;
+    Object.assign(mine, change, { updated_at: this.stamp() });
     return json({ entry: mine });
   }
 
@@ -272,7 +290,7 @@ export class HabitsServer {
       values,
       note: (body.note as string | undefined) ?? null,
       tags: (body.tags as string[] | undefined) ?? [],
-      occurred_at: this.now.toISOString(),
+      occurred_at: String(body.occurred_at ?? this.now.toISOString()),
       updated_at: this.stamp(),
     };
     const entry = existing
@@ -290,7 +308,7 @@ export class HabitsServer {
   private createTracker(body: Record<string, unknown>) {
     const { creation_key, ...rest } = body;
     const id = `habit-${String(creation_key)}`;
-    const known = this.active().find((row) => row.id === id);
+    const known = this.trackers.find((row) => row.id === id);
     if (known) return json({ tracker: known, created: false });
     const tracker = this.habit(id, { ...rest, created_at: this.stamp() });
     return json({ tracker, created: true }, 201);
@@ -309,9 +327,18 @@ export class HabitsServer {
     return this.now.toISOString();
   }
 
-  private list(): FakeResponse {
+  private restore(id: string): FakeResponse {
+    const tracker = this.trackers.find((row) => row.id === id);
+    if (!tracker) return json({ error: 'Habit tracker not found' }, 404);
+    if (tracker.archived_at) {
+      Object.assign(tracker, { archived_at: null, updated_at: this.stamp() });
+    }
+    return json({ tracker });
+  }
+
+  private list(archived: boolean): FakeResponse {
     return json({
-      trackers: this.active().map((row) => {
+      trackers: (archived ? this.trackers : this.active()).map((row) => {
         const { tracker, current_member, team } = this.summary(row);
         return { tracker, current_member, team, leaderboard: [] };
       }),

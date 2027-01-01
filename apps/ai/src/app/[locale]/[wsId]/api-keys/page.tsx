@@ -1,4 +1,4 @@
-import { notFound } from 'next/navigation';
+import { notFound } from '@tuturuuu/start-bridge/next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { ApiKeysPanel } from '@/components/api-keys-panel';
 import { StudioPageShell } from '@/components/studio/studio-page-shell';

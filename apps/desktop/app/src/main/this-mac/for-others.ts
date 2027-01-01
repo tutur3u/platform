@@ -3,6 +3,7 @@ import { calendarText, tableText } from './export.ts';
 import { type Incoming, readExport } from './import.ts';
 import type { MessageText } from './message-text.ts';
 import type { Store } from './store.ts';
+import { hasSubtasks, parentOf } from './subtasks.ts';
 import { contactsText, readContacts } from './vcard.ts';
 
 export type ForOthers = 'ics' | 'csv' | 'vcf';
@@ -16,6 +17,9 @@ export function textForOthers(store: Store, kind: ForOthers): string {
     store.all('task').map((task) => ({
       ...task,
       listName: names.get(task.list) ?? '',
+      ...(hasSubtasks(store) && {
+        parentName: parentOf(store, task.id).parentName ?? '',
+      }),
     }))
   );
 }

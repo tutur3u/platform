@@ -216,6 +216,16 @@ export async function POST(req: Request) {
           { status: 409 }
         );
       }
+      // The change would charge the card whose payment is being retried.
+      if (live.status === 'past_due' && live.seats !== newSeatCount) {
+        return NextResponse.json(
+          {
+            error:
+              'The last payment did not go through. Update the payment method before changing seats.',
+          },
+          { status: 409 }
+        );
+      }
       // Polar PATCH locks the subscription row and treats an unchanged absolute
       // seat quantity as a no-op (subscription/endpoints.py and service.py).
       // A retry after a successful charge only reconciles the existing result.

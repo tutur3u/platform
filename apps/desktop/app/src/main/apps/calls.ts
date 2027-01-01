@@ -1,7 +1,9 @@
+import { isRecordApp } from '../../shared/app-records/changes.ts';
 import type { AppsCall, AppsState } from '../../shared/apps/calls.ts';
 import {
   type AppId,
   isAppId,
+  needsOwnPage,
   isOnlyHere,
   isPartId,
   needsOf,
@@ -10,6 +12,7 @@ import {
 import {
   isAvailable,
   isHidden,
+  opensMira,
 } from '../../shared/apps/native-availability.ts';
 import type { Side } from '../../shared/apps/pins.ts';
 import { appAddress, shopAddress } from './address.ts';
@@ -76,6 +79,8 @@ const FIELDS: Record<AppsCall, readonly string[]> = {
   open: ['app'],
   openHere: ['app'],
   openShop: ['shop'],
+  onlineTasks: [],
+  onlineTrack: [],
   signIn: ['app'],
   pin: ['app', 'on'],
   move: ['app', 'place'],
@@ -86,12 +91,12 @@ export const isAppsCall = (name: unknown): name is AppsCall =>
 
 /** Opens an app from the bar, the menu or a page, the same way everywhere. */
 export function openAppIn(window: AppsWindow, app: OpenId): void {
-  if (app === 'habits') {
+  if (isAppId(app) && needsOwnPage(app)) {
     if (window.isSignedIn() === null || !window.own().includes(app))
       throw new AppsRefused();
     return window.showHere(app);
   }
-  if (app === 'lumen' || app === 'research') {
+  if (opensMira(app)) {
     if (window.isSignedIn() === null || !window.own().includes('lumen'))
       throw new AppsRefused();
     return window.showHere('lumen');
@@ -107,6 +112,9 @@ export function openAppIn(window: AppsWindow, app: OpenId): void {
     const hasPage = window.own().includes(app);
     if (window.isHere() && (needs === 'mac' || (signedIn && hasPage)))
       return window.showHere(app);
+    // Without an account too, from the bar as from the Apps page.
+    if (window.isHere() && hasPage && isRecordApp(app))
+      return window.showHere(app);
     if (hasPage && isOnlyHere(app)) return window.showHere(app);
   }
   if (window.isOffline()) throw new AppsRefused();
@@ -118,7 +126,7 @@ export function openAppIn(window: AppsWindow, app: OpenId): void {
 export function createAppsCalls(window: AppsWindow, pins: PinFile) {
   const visiblePin = (app: AppId) =>
     isAvailable(app) &&
-    ((app !== 'lumen' && app !== 'habits') || window.own().includes(app));
+    ((app !== 'lumen' && !needsOwnPage(app)) || window.own().includes(app));
   const side = (): Side => {
     if (window.isSignedIn() === null) throw new AppsRefused();
     // The apps that the sidebar shows now, and not those of the other place.
@@ -182,7 +190,7 @@ export function createAppsCalls(window: AppsWindow, pins: PinFile) {
       case 'open':
         openAppIn(
           window,
-          given.app === 'research' || isAppId(given.app)
+          isAppId(given.app) || (isPartId(given.app) && opensMira(given.app))
             ? given.app
             : openOf(given.app)
         );
@@ -193,6 +201,18 @@ export function createAppsCalls(window: AppsWindow, pins: PinFile) {
         if (window.isSignedIn() === null || !window.own().includes(app))
           throw new AppsRefused();
         window.showHere(app);
+        return null;
+      }
+      case 'onlineTasks':
+      case 'onlineTrack': {
+        const app = name === 'onlineTasks' ? 'tasks' : 'track';
+        if (
+          window.isSignedIn() !== true ||
+          window.isOffline() ||
+          !window.own().includes(app)
+        )
+          throw new AppsRefused();
+        window.openWeb(appAddress(app, window.workspace()));
         return null;
       }
       case 'openShop': {

@@ -52,7 +52,10 @@ export function notificationsTable(host: NotificationsTableHost): OwnTable {
       if (name === CALLS.state) {
         const reason = store.reason();
         const canRead = reason === 'ready';
-        const workspaces = canRead ? host.workspaces() : [];
+        // Only these three. Where a picture is, for example, stays in main.
+        const workspaces = (canRead ? host.workspaces() : []).map(
+          ({ id, name, personal }) => ({ id, name, personal })
+        );
         const active = canRead ? host.activeWorkspaceId() : null;
         const activeWsId =
           active && workspaces.some((ws) => ws.id === active) ? active : null;
@@ -62,6 +65,7 @@ export function notificationsTable(host: NotificationsTableHost): OwnTable {
           workspaces,
           activeWsId,
           initial: canRead ? store.initialPage() : null,
+          ...(canRead && { round: store.round }),
         };
         return value(answer);
       }
@@ -69,7 +73,8 @@ export function notificationsTable(host: NotificationsTableHost): OwnTable {
       if (!isRecord(given)) return REFUSED;
 
       if (name === CALLS.load) {
-        const { filter, wsId = null, offset = 0, refresh = false } = given;
+        const { filter, wsId = null, offset = 0 } = given;
+        const { refresh = false, byClick = false } = given;
         if (!isFilter(filter)) return REFUSED;
         if (wsId !== null && !isUuid(wsId)) return REFUSED;
         if (
@@ -79,11 +84,13 @@ export function notificationsTable(host: NotificationsTableHost): OwnTable {
           offset > MAX_OFFSET
         )
           return REFUSED;
-        if (typeof refresh !== 'boolean') return REFUSED;
+        if (typeof refresh !== 'boolean' || typeof byClick !== 'boolean')
+          return REFUSED;
         const page = await store.load(
-          { filter, wsId, offset, refresh },
+          { filter, wsId, offset, refresh, byClick },
           isCurrent
         );
+        if (page === 'later') return value(null);
         return page ? value(page) : REFUSED;
       }
 

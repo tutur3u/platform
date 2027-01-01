@@ -140,8 +140,17 @@ export function CalendarConnectionsSettingsContent({
                   'New events use this calendar unless you choose another source.'}
               </p>
             </div>
+            {defaultSourceData?.defaultUnavailable && (
+              <p className="text-sm" role="status">
+                {t('default_calendar_unavailable')}
+              </p>
+            )}
             <Select
-              value={defaultSourceData?.defaultSource?.id}
+              value={
+                defaultSourceData?.defaultUnavailable
+                  ? ''
+                  : defaultSourceData?.defaultSource?.id
+              }
               onValueChange={(value) => defaultSourceMutation.mutate(value)}
               disabled={
                 !defaultSourceData?.options.length ||

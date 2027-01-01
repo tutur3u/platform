@@ -1,3 +1,4 @@
+import { SEAT_ACTIVE_STATUSES } from '@tuturuuu/payment-core/subscription-constants';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type {
   User,
@@ -157,7 +158,7 @@ async function getDashboardLayoutWorkspace(
           .from('workspace_subscriptions')
           .select('product_id')
           .eq('ws_id', workspace.id)
-          .eq('status', 'active')
+          .in('status', SEAT_ACTIVE_STATUSES)
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle()

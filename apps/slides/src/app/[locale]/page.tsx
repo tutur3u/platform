@@ -3,7 +3,7 @@ import {
   listWorkspaces,
 } from '@tuturuuu/internal-api';
 import { workspaceOffice } from '@tuturuuu/internal-api/office';
-import { connection } from 'next/server';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import { getLocale } from 'next-intl/server';
 import { type Locale, redirect } from '@/i18n/routing';
 import { resolveWorkspaceEntry } from '@/lib/entry';

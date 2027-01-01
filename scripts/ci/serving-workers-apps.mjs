@@ -131,6 +131,7 @@ export const SERVING_WORKERS = {
     }),
     origins: ['https://git.tuturuuu.com', 'https://tuturuuu.com/git'],
     mainOnlyBuild: true,
+    releaseTagScope: 'git',
     probes: [''],
   },
   contacts: {

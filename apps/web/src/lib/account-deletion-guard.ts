@@ -69,3 +69,25 @@ export async function refuseAccountDeletionForLastManager(
     ? accountDeletionLastManagerResponse(workspaces)
     : null;
 }
+
+/**
+ * Whether deleting this account ends its view of a child in the EASY parent
+ * app. Only a notice depends on it, so a failed lookup never blocks deletion.
+ */
+export async function endsParentAccess(
+  sbAdmin: TypedSupabaseClient,
+  actorId: string
+): Promise<boolean> {
+  // The generated database types do not list this function yet.
+  const db = sbAdmin.schema('private') as unknown as {
+    rpc: (
+      name: string,
+      args: Record<string, string>
+    ) => PromiseLike<{ data: unknown; error: unknown }>;
+  };
+  const { data, error } = await db.rpc('account_deletion_ends_parent_access', {
+    p_actor_id: actorId,
+  });
+  if (error) console.warn('Parent access notice lookup failed:', error);
+  return data === true;
+}

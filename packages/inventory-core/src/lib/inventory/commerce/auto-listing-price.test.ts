@@ -11,9 +11,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: mocks.createAdminClient,
 }));
-vi.mock('../workspace-currency', () => ({
-  getWorkspaceDefaultCurrency: vi.fn(),
-}));
 vi.mock('./repository', () => ({
   createStorefront: mocks.createStorefront,
   createStorefrontListing: mocks.createStorefrontListing,
@@ -36,23 +33,31 @@ const stock = (overrides: Row = {}): Row => ({
 });
 
 function setupStore({
+  configError = null,
   currency = 'USD',
   stockRows = [],
+  workspaceCurrency = currency,
 }: {
+  configError?: { message: string } | null;
   currency?: string;
   stockRows?: Row[];
+  workspaceCurrency?: string;
 }) {
   const tables: Record<string, Row[]> = {
     inventory_products: stockRows,
     inventory_storefront_listings: [],
     inventory_storefronts: [{ currency, id: 'storefront-1' }],
+    workspace_configs: [{ value: workspaceCurrency }],
     workspace_products: [{ id: 'product-1', name: 'Poster' }],
   };
   const from = (table: string) => {
     const rows = tables[table] ?? [];
     const result = { count: rows.length, data: rows, error: null };
     const query: Record<string, unknown> = {
-      maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
+      maybeSingle: async () => ({
+        data: rows[0] ?? null,
+        error: table === 'workspace_configs' ? configError : null,
+      }),
       then: (resolve: (value: unknown) => unknown) => resolve(result),
     };
     for (const method of [
@@ -95,7 +100,10 @@ describe('automatic listing prices', () => {
       setupStore({ currency, stockRows: [stock({ price })] });
 
       await createFor(price);
-      expect(await backfillProductListings('ws-1')).toBe(1);
+      expect(await backfillProductListings('ws-1')).toEqual({
+        created: 1,
+        otherCurrency: false,
+      });
 
       expect(mocks.createStorefrontListing).toHaveBeenCalledTimes(2);
       for (const [, , payload] of mocks.createStorefrontListing.mock.calls) {
@@ -110,8 +118,39 @@ describe('automatic listing prices', () => {
     await createFor(0);
     await createFor(Number.NaN);
 
-    expect(await backfillProductListings('ws-1')).toBe(0);
+    expect(await backfillProductListings('ws-1')).toEqual({
+      created: 0,
+      otherCurrency: false,
+    });
     expect(mocks.createStorefrontListing).not.toHaveBeenCalled();
+  });
+
+  it('drafts nothing when the storefront sells in another currency', async () => {
+    setupStore({
+      currency: 'USD',
+      stockRows: [stock({ price: 185_000 })],
+      workspaceCurrency: 'VND',
+    });
+
+    await createFor(185_000);
+
+    expect(await backfillProductListings('ws-1')).toEqual({
+      created: 0,
+      otherCurrency: true,
+    });
+    expect(mocks.createStorefrontListing).not.toHaveBeenCalled();
+  });
+
+  it('drafts nothing while the workspace currency cannot be read', async () => {
+    const configError = { message: 'read failed' };
+    setupStore({ configError, stockRows: [stock({})] });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await createFor(10.81);
+
+    await expect(backfillProductListings('ws-1')).rejects.toBe(configError);
+    expect(mocks.createStorefrontListing).not.toHaveBeenCalled();
+    log.mockRestore();
   });
 
   it('drafts the sellable stock row at its own price', async () => {
@@ -122,7 +161,9 @@ describe('automatic listing prices', () => {
       ],
     });
 
-    expect(await backfillProductListings('ws-1')).toBe(1);
+    expect(await backfillProductListings('ws-1')).toMatchObject({
+      created: 1,
+    });
     expect(mocks.createStorefrontListing).toHaveBeenCalledWith(
       'ws-1',
       'storefront-1',

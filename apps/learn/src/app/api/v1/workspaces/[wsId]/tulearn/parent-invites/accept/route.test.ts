@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { NextRequest } from 'next/server';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { activeLinkUnique, createFakeSupabase } from '@/test/fake-supabase';
 
 const state = vi.hoisted(() => ({
@@ -396,6 +396,72 @@ it('does not consume the invite when the learner is no longer bound', async () =
     status: 'pending',
   });
   expect(admin.rows('tulearn_parent_student_links')).toHaveLength(0);
+});
+
+describe('invites from the parent portal', () => {
+  const portal = (answer: unknown, overrides: Record<string, unknown> = {}) => {
+    const admin = setup({
+      bound: false,
+      invites: [invite({ learn_access: false, ...overrides })],
+    });
+    const rpc = vi.fn(async () => ({ data: answer, error: null }));
+    const schema = vi.fn(() => ({ rpc }));
+    state.admin = { ...admin, schema };
+    return { admin, rpc, schema };
+  };
+
+  it('are accepted by the database in one step, also without a student account', async () => {
+    const { admin, rpc, schema } = portal({ id: 'link-1', status: 'active' });
+
+    const response = await accept();
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).link).toMatchObject({ id: 'link-1' });
+    expect(schema).toHaveBeenCalledWith('private');
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('accept_parent_portal_invite', {
+      p_parent_id: 'parent',
+      p_token_hash: hash(TOKEN),
+      p_ws_id: 'workspace-a',
+    });
+    expect(admin.writes).toEqual([]);
+  });
+
+  it.each([
+    ['refused by the database', {}],
+    ['expired', { expires_at: '2026-01-01T00:00:00.000Z' }],
+  ])('link nobody when %s', async (_reason, overrides) => {
+    const { admin } = portal(null, overrides);
+
+    expect((await accept()).status).toBeGreaterThanOrEqual(400);
+    expect(admin.writes).toEqual([]);
+  });
+
+  it('are not sent to the database for another email', async () => {
+    const { rpc } = portal({ id: 'link-1' }, { parent_email: 'x@example.com' });
+
+    expect((await accept()).status).toBe(403);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('leave a separate Learn invite free to open Learn', async () => {
+    const admin = setup({
+      links: [
+        {
+          accepted_at: future(),
+          id: 'portal-link',
+          learn_access: false,
+          parent_user_id: 'parent',
+          status: 'active',
+          student_platform_user_id: null,
+          student_workspace_user_id: 'student-ws',
+          ws_id: 'workspace-a',
+        },
+      ],
+    });
+
+    expect((await (await accept()).json()).link.id).not.toBe('portal-link');
+    expect(admin.rows('tulearn_parent_student_links')).toHaveLength(2);
+  });
 });
 
 it('re-pins a stale pending link to the learner current binding when activating it', async () => {

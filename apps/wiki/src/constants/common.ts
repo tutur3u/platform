@@ -1,8 +1,11 @@
+import { localDevAppUrls } from '@tuturuuu/start-bridge/local-app-urls';
 import { resolveInternalAppUrl } from '@tuturuuu/utils/app-url';
 import { wikiDeploymentProfile } from '../../cloudflare/profile';
 
 const profile = wikiDeploymentProfile(process.env.VITE_WIKI_NATIVE_PROFILE);
-const origin = `https://${profile.host}`;
+// Undefined in every build, which uses the profile's addresses.
+const local = localDevAppUrls('wiki');
+const origin = local?.appUrl ?? `https://${profile.host}`;
 
 export const BASE_URL = resolveInternalAppUrl({
   appName: 'wiki',
@@ -10,4 +13,4 @@ export const BASE_URL = resolveInternalAppUrl({
   fallback: origin,
 });
 
-export const TTR_URL = profile.webOrigin;
+export const TTR_URL = local?.webUrl ?? profile.webOrigin;

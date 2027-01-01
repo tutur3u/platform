@@ -1,17 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
+  createAdminClientMock,
   normalizeWorkspaceIdMock,
   resolveSessionAuthContextMock,
   verifyWorkspaceMembershipTypeMock,
 } = vi.hoisted(() => ({
+  createAdminClientMock: vi.fn(),
   normalizeWorkspaceIdMock: vi.fn(),
   resolveSessionAuthContextMock: vi.fn(),
   verifyWorkspaceMembershipTypeMock: vi.fn(),
 }));
 
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: vi.fn(),
+  createAdminClient: createAdminClientMock,
 }));
 
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
@@ -38,7 +40,7 @@ type Filters = Array<[string, unknown]>;
 type Call = { op: 'select' | 'update' | 'delete'; filters: Filters };
 
 /**
- * Admin-client stand-in (app-session auth bypasses RLS) that applies the
+ * Server-client stand-in (no row rules apply to it) that applies the
  * route's `.eq()` filters to an in-memory table, so a filter the route forgets
  * shows up as a cross-workspace match. `staleLookupWsId` makes the workspace
  * lookup answer with a workspace the row no longer belongs to, modelling a
@@ -153,10 +155,16 @@ describe('calendar connections route workspace scope', () => {
     );
   });
 
-  function authenticate(supabase: unknown) {
+  function authenticate({ from, rpc }: { from: unknown; rpc: unknown }) {
+    createAdminClientMock.mockResolvedValue({ from });
     resolveSessionAuthContextMock.mockResolvedValue({
       ok: true,
-      supabase,
+      supabase: {
+        from: () => {
+          throw new Error('Only the server client reads connections');
+        },
+        rpc,
+      },
       user: { id: 'user-a' },
     });
   }

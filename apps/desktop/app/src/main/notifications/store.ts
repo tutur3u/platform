@@ -2,25 +2,30 @@ import {
   NOTIFICATION_MAX_BATCH,
   NOTIFICATION_PAGE_SIZE,
   type NotificationFilter,
-  type NotificationItem,
   type NotificationsPage,
   type NotificationsReason,
   type SetReadResult,
 } from '../../shared/notifications/calls.ts';
+import type { Web } from '../account-web.ts';
 import type { Identity } from '../identity.ts';
 import {
+  afterLook,
   type CachedPage,
   computeUnreadByApp,
   pageAfterAllRead,
   pageAfterOneRead,
   pageKey,
   sameAppUnread,
+  stackUnreadIds,
+  toPage,
 } from './cached-page.ts';
+import { readListAnswer } from './list-answer.ts';
 import { ReadMarks } from './read-marks.ts';
 import type { NotificationsStoreHost } from './store-host.ts';
-import type { AppUnread, UnreadSource } from './unread-source.ts';
+import type { AppUnread, LookWhy, UnreadSource } from './unread-source.ts';
 import {
   fetchNotificationsList,
+  isSignInRefused,
   isUuid,
   type MainNotificationRecord,
   patchAllRead,
@@ -28,21 +33,26 @@ import {
 } from './website.ts';
 
 const RATE = { most: 30, within: 60_000 };
+/** Between two looks that nobody has asked for by a click. */
+const GAP_MS = 60_000;
 
 /**
  * Memory-only notification cache and single unread-count source.
- * Writes nothing to disk. Lock, offline, "This Mac", sign-out, unsure sign-in,
+ * Writes nothing to disk. Lock, offline, no window, sign-out, unsure sign-in,
  * or account change immediately empties memory and drops every late answer.
+ * The place that was chosen for the apps, also this Mac, changes nothing here.
  *
- * `load`, `setRead` and `markAllRead` may renew the sign-in. Their requests are
- * therefore not stopped on their way: the answer may bring the next sign-in.
- * Only the quiet fetch, which never renews it, is stopped.
+ * A request that may renew the sign-in is not stopped on its way: the answer
+ * may bring the next sign-in. The quiet fetch renews it only near its end, and
+ * then only a sign-out stops it, so that no late answer brings that back.
  */
 export class NotificationsStore implements UnreadSource {
   readonly #host: NotificationsStoreHost;
   readonly #clock: () => number;
   readonly #listeners = new Set<() => void>();
   readonly #inFlight = new Set<AbortController>();
+  /** Quiet requests that may renew a sign-in, and whether it is still there. */
+  readonly #renewing = new Map<AbortController, () => Promise<boolean>>();
   readonly #pages = new Map<string, CachedPage>();
   readonly #records = new Map<string, MainNotificationRecord>();
   readonly #stackKeys = new Map<string, string>();
@@ -57,6 +67,10 @@ export class NotificationsStore implements UnreadSource {
   #unread: number | null = null;
   #unreadByApp: readonly AppUnread[] | null = null;
   #recent: number[] = [];
+  #lookedAt = Number.NEGATIVE_INFINITY;
+  /** The website has said no to this sign-in, so no look renews it by itself. */
+  #isRefused = false;
+  #looking: { round: number; done: Promise<unknown> } | null = null;
 
   constructor(host: NotificationsStoreHost) {
     this.#host = host;
@@ -66,7 +80,7 @@ export class NotificationsStore implements UnreadSource {
 
   #isBlocked(): boolean {
     return (
-      this.#host.isLocked() || this.#host.isOffline() || this.#host.isHere()
+      this.#host.isLocked() || this.#host.isOffline() || !this.#host.hasWindow()
     );
   }
 
@@ -74,16 +88,24 @@ export class NotificationsStore implements UnreadSource {
     this.#guard();
     if (this.#host.isLocked()) return 'locked';
     if (this.#host.isOffline()) return 'offline';
-    // The window also counts as this Mac while nobody is signed in.
     if (this.#person === null && !this.#isUnsure) return 'signed-out';
-    if (this.#host.isHere()) return 'this-mac';
-    return this.#isUnsure ? 'unsure' : 'ready';
+    return this.#isUnsure || !this.#host.hasWindow() ? 'unsure' : 'ready';
   }
 
   /** Null whenever memory must stay empty. */
   unread(): number | null {
     this.#guard();
     return this.#unread;
+  }
+
+  unreadOf(person: string): number | null {
+    return this.#person === person ? this.unread() : null;
+  }
+
+  /** Changes whenever memory was emptied. */
+  get round(): number {
+    this.#guard();
+    return this.#generation;
   }
 
   unreadByApp(): readonly AppUnread[] | null {
@@ -97,12 +119,11 @@ export class NotificationsStore implements UnreadSource {
   }
 
   /**
-   * Re-checks live lock, offline and "This Mac" state. Wipes immediately if
-   * blocked (or `forceBlocked` is true, e.g. window closing) and fetches once
-   * when returning from a blocked state while signed in.
+   * Re-checks the lock, Offline mode and the window. Wipes immediately if
+   * blocked, and fetches once when returning from that while signed in.
    */
-  syncAvailability(forceBlocked = false): void {
-    const blocked = forceBlocked || this.#isBlocked();
+  syncAvailability(): void {
+    const blocked = this.#isBlocked();
     const wasBlocked = this.#wasBlocked;
     this.#wasBlocked = blocked;
     if (blocked) {
@@ -114,7 +135,13 @@ export class NotificationsStore implements UnreadSource {
   }
 
   signInChanging(): void {
+    for (const [request, isThere] of this.#renewing)
+      void isThere().then(
+        (is) => is || request.abort(),
+        () => {}
+      );
     this.#isUnsure = true;
+    this.#isRefused = false;
     this.#wipe();
   }
 
@@ -148,10 +175,20 @@ export class NotificationsStore implements UnreadSource {
   }
 
   /** Refreshes the unread list once if allowed. Quiet when blocked. */
-  async refresh(_byHand = false): Promise<void> {
+  async refresh(why: LookWhy = 'timer'): Promise<void> {
     this.#guard();
     if (this.reason() !== 'ready' || this.#person === null) return;
-    await this.#quietFetch(this.#person);
+    // One that is on its way answers this question too.
+    if (this.#looking?.round === this.#generation)
+      return void (await this.#looking.done);
+    const isWanted = why === 'click';
+    if (!isWanted && this.#clock() - this.#lookedAt < GAP_MS) return;
+    // A Mac that nobody uses keeps no sign-in alive.
+    const mayRenew =
+      isWanted ||
+      (!this.#isRefused && (why === 'focus' || this.#host.isWatched()));
+    // After a lock or a sign-in the page asks by itself, and isn't told.
+    if (await this.#quietFetch(this.#person, mayRenew)) this.#host.looked?.();
   }
 
   /** Cached initial page (unread, all workspaces) for the current person, or null. */
@@ -159,7 +196,7 @@ export class NotificationsStore implements UnreadSource {
     this.#guard();
     if (this.reason() !== 'ready' || this.#person === null) return null;
     const cached = this.#pages.get(pageKey(this.#person, null, 'unread'));
-    return cached ? this.#toPage(cached) : null;
+    return cached ? toPage(cached) : null;
   }
 
   /** Looks up the checked target URL in main for an id in this person's list. */
@@ -173,23 +210,7 @@ export class NotificationsStore implements UnreadSource {
   stackUnreadIdsFor(id: string): readonly string[] {
     this.#guard();
     if (this.reason() !== 'ready' || !isUuid(id)) return [];
-    const lead = this.#records.get(id);
-    if (!lead) return [];
-    const ids: string[] = [];
-    if (!lead.item.read) ids.push(lead.id);
-    if (lead.stackSignature) {
-      for (const rec of this.#records.values()) {
-        if (
-          rec.id !== lead.id &&
-          rec.stackSignature === lead.stackSignature &&
-          !rec.item.read
-        ) {
-          ids.push(rec.id);
-          if (ids.length >= NOTIFICATION_MAX_BATCH) break;
-        }
-      }
-    }
-    return ids;
+    return stackUnreadIds(this.#records, id);
   }
 
   /** Whether a workspace id belongs to this person's current workspaces. */
@@ -197,15 +218,18 @@ export class NotificationsStore implements UnreadSource {
     return isUuid(wsId) && this.#host.workspaces().some((ws) => ws.id === wsId);
   }
 
+  /** `later`: it would renew the sign-in, and nobody has clicked for that. */
   async load(
     query: {
       filter: NotificationFilter;
       wsId: string | null;
       offset: number;
       refresh: boolean;
+      /** Somebody has clicked for it, so it may renew the sign-in. */
+      byClick?: boolean;
     },
     isCurrent: () => boolean
-  ): Promise<NotificationsPage | null> {
+  ): Promise<NotificationsPage | 'later' | null> {
     this.#guard();
     if (this.reason() !== 'ready' || !isCurrent()) return null;
     const person = this.#person;
@@ -215,24 +239,24 @@ export class NotificationsStore implements UnreadSource {
     const key = pageKey(person, query.wsId, query.filter);
     if (query.offset === 0 && !query.refresh) {
       const cached = this.#pages.get(key);
-      if (cached) return this.#toPage(cached);
+      if (cached) return toPage(cached);
     }
 
-    const before = await this.#host.person();
+    const [before, endsSoon] = await Promise.all([
+      this.#host.person(),
+      this.#host.signIn().endsSoon(),
+    ]);
     if (before?.person !== person || this.reason() !== 'ready' || !isCurrent())
       return null;
+    const mayRenew =
+      query.byClick || (!this.#isRefused && this.#host.isWatched());
+    if (endsSoon && !mayRenew) return 'later';
     if (!this.#takeRateSlot()) throw new Error('Too many requests');
 
     const startGen = this.#generation;
     const controller = this.#beginFlight();
     try {
-      const web = this.#host.webFor(
-        person,
-        () =>
-          isCurrent() &&
-          this.#generation === startGen &&
-          this.reason() === 'ready'
-      );
+      const web = this.#webFor(person, isCurrent, mayRenew);
       const answer = await fetchNotificationsList(
         web,
         {
@@ -256,7 +280,7 @@ export class NotificationsStore implements UnreadSource {
       )
         return null;
 
-      return this.#storeListAnswer(
+      const page = this.#storeListAnswer(
         person,
         query.wsId,
         query.filter,
@@ -264,9 +288,18 @@ export class NotificationsStore implements UnreadSource {
         answer.records,
         answer.total
       );
+      this.#isRefused = false;
+      // Another list says nothing of the whole number, which stands beside it.
+      if (query.wsId !== null || query.filter !== 'unread')
+        void this.refresh(
+          query.byClick && this.#unread === null ? 'click' : 'timer'
+        );
+      return page;
     } catch (error) {
       // Ended by a lock or another place or person. That is no failure.
       if (this.#generation !== startGen) return null;
+      if (!this.#noteRefusal(error) && this.#isRefused && !query.byClick)
+        return 'later';
       throw error;
     } finally {
       this.#endFlight(controller);
@@ -317,13 +350,7 @@ export class NotificationsStore implements UnreadSource {
       }
       const controller = this.#beginFlight();
       try {
-        const web = this.#host.webFor(
-          person,
-          () =>
-            isCurrent() &&
-            this.#generation === startGen &&
-            this.reason() === 'ready'
-        );
+        const web = this.#webFor(person, isCurrent);
         await patchOneRead(web, id, read);
         const after = await this.#host.person();
         if (
@@ -339,7 +366,11 @@ export class NotificationsStore implements UnreadSource {
         }
         updated.push(id);
         this.#recordOneRead(person, id, read);
-      } catch {
+      } catch (error) {
+        if (this.#generation === startGen && this.#noteRefusal(error)) {
+          failed.push(...unique.slice(index));
+          break;
+        }
         failed.push(id);
       } finally {
         this.#endFlight(controller);
@@ -367,13 +398,7 @@ export class NotificationsStore implements UnreadSource {
     const startGen = this.#generation;
     const controller = this.#beginFlight();
     try {
-      const web = this.#host.webFor(
-        person,
-        () =>
-          isCurrent() &&
-          this.#generation === startGen &&
-          this.reason() === 'ready'
-      );
+      const web = this.#webFor(person, isCurrent);
       await patchAllRead(web, wsId);
       const after = await this.#host.person();
       if (
@@ -390,27 +415,64 @@ export class NotificationsStore implements UnreadSource {
     } catch (error) {
       // Ended by a lock or another place or person. That is no failure.
       if (this.#generation !== startGen) return null;
+      this.#noteRefusal(error);
       throw error;
     } finally {
       this.#endFlight(controller);
     }
   }
 
-  async #quietFetch(person: string): Promise<void> {
-    if (this.reason() !== 'ready' || this.#person !== person) return;
-    const before = await this.#host.person();
-    if (before?.person !== person || this.reason() !== 'ready') return;
-    if (!this.#takeRateSlot()) return;
-
+  /**
+   * A request may wait before it goes. By then it can be over, or another one
+   * has heard that the website refuses the sign-in, and none is sent after it.
+   */
+  #webFor(person: string, isCurrent: () => boolean, mayRenew = true): Web {
     const startGen = this.#generation;
+    const wasRefused = this.#isRefused;
+    const isWanted = () =>
+      isCurrent() &&
+      this.#generation === startGen &&
+      this.reason() === 'ready' &&
+      (wasRefused || !this.#isRefused);
+    return this.#host.webFor(person, isWanted, mayRenew);
+  }
+
+  #quietFetch(person: string, mayRenew = !this.#isRefused) {
+    const done = this.#look(person, mayRenew).finally(() => {
+      if (this.#looking === mine) this.#looking = null;
+    });
+    const mine = { round: this.#generation, done };
+    this.#looking = mine;
+    return done;
+  }
+
+  /** True if the list or the number is another one now. */
+  async #look(person: string, mayRenew: boolean): Promise<boolean | undefined> {
+    if (this.reason() !== 'ready' || this.#person !== person) return;
+    const startGen = this.#generation;
+    const wasRefused = this.#isRefused;
+    const signIn = this.#host.signIn();
+    const [before, endsSoon] = await Promise.all([
+      this.#host.person(),
+      signIn.endsSoon(),
+    ]).catch(() => [undefined, false] as const);
+    if (
+      before?.person !== person ||
+      this.#generation !== startGen ||
+      this.#isRefused !== wasRefused ||
+      this.reason() !== 'ready'
+    )
+      return;
+    if ((endsSoon && !mayRenew) || !this.#takeRateSlot()) return;
+    // One that asks nothing does not hold back the next.
+    this.#lookedAt = this.#clock();
+
+    const shown = this.#seen(person);
     const controller = this.#beginFlight();
+    const signedOut = new AbortController();
+    if (endsSoon) this.#renewing.set(signedOut, signIn.isThere);
     try {
-      const web = this.#host.webFor(
-        person,
-        // Nobody waits for it, so it leaves the renewal to others.
-        () => this.#generation === startGen && this.reason() === 'ready',
-        false
-      );
+      const web = this.#webFor(person, () => true, endsSoon);
       const answer = await fetchNotificationsList(
         web,
         {
@@ -420,8 +482,9 @@ export class NotificationsStore implements UnreadSource {
           limit: NOTIFICATION_PAGE_SIZE,
         },
         this.#host.workspaces(),
-        (sig) => this.#stackKeyFor(sig),
-        controller.signal
+        // A late answer leaves nothing behind either.
+        (sig) => (this.#generation === startGen ? this.#stackKeyFor(sig) : ''),
+        endsSoon ? signedOut.signal : controller.signal
       );
       const after = await this.#host.person();
       if (
@@ -439,13 +502,35 @@ export class NotificationsStore implements UnreadSource {
         'unread',
         0,
         answer.records,
-        answer.total
+        answer.total,
+        true
       );
-    } catch {
+      this.#isRefused = false;
+      return this.#seen(person) !== shown;
+    } catch (error) {
       // Missing or invalid answer never becomes a guessed zero.
+      if (this.#generation === startGen) this.#noteRefusal(error);
     } finally {
+      this.#renewing.delete(signedOut);
       this.#endFlight(controller);
     }
+  }
+
+  /**
+   * A sign-in that the website has ended has no number. An open page keeps its
+   * list and hears nothing, so that it doesn't ask again by itself.
+   */
+  #noteRefusal(error: unknown): boolean {
+    if (!isSignInRefused(error)) return false;
+    this.#isRefused = true;
+    this.#setUnread(null, null);
+    return true;
+  }
+
+  /** What the list and the number are made of now. */
+  #seen(person: string): string {
+    const page = this.#pages.get(pageKey(person, null, 'unread'));
+    return `${this.#unread} ${page?.records.map(({ id }) => id).join(' ')}`;
   }
 
   #storeListAnswer(
@@ -454,107 +539,45 @@ export class NotificationsStore implements UnreadSource {
     filter: NotificationFilter,
     offset: number,
     rawRecords: MainNotificationRecord[],
-    rawTotal: number
+    rawTotal: number,
+    isLook = false
   ): NotificationsPage {
     const now = this.#clock();
-    this.#marks.prune(now);
-
-    let suppressedUnread = 0;
-    const adjusted: MainNotificationRecord[] = [];
-    for (const record of rawRecords) {
-      const effectiveRead = this.#marks.effectiveRead(record, now);
-      const item: NotificationItem =
-        effectiveRead === record.item.read
-          ? record.item
-          : { ...record.item, read: effectiveRead };
-      const next: MainNotificationRecord = { ...record, item };
-      this.#records.set(next.id, next);
-      if (filter === 'unread' && next.item.read) {
-        suppressedUnread += 1;
-        continue;
-      }
-      adjusted.push(next);
-    }
-
-    const scopeMarkedAt = this.#marks.markedAtFor(wsId, now);
-    let effectiveTotal = rawTotal;
-    if (filter === 'unread') {
-      if (scopeMarkedAt !== null && suppressedUnread > 0) {
-        // Stale pre-markAllRead server response: only items newer than markAllRead count.
-        const newerCount = adjusted.filter(
-          (r) => Date.parse(r.item.createdAt) > scopeMarkedAt
-        ).length;
-        effectiveTotal = newerCount;
-      } else {
-        effectiveTotal = Math.max(adjusted.length, rawTotal - suppressedUnread);
-      }
-    }
+    const isWhole = wsId === null && filter === 'unread';
+    if (isWhole) this.#lookedAt = now;
+    const { all, records, total, hasMore } = readListAnswer(
+      { records: rawRecords, total: rawTotal, wsId, filter, offset },
+      this.#marks,
+      now
+    );
+    for (const record of all) this.#records.set(record.id, record);
 
     const key = pageKey(person, wsId, filter);
-    const hasMore =
-      filter === 'unread' && scopeMarkedAt !== null && suppressedUnread > 0
-        ? false
-        : offset + rawRecords.length < effectiveTotal;
-
-    if (offset > 0) {
-      const existing = this.#pages.get(key);
-      // Store a later page only when it continues exactly what is in memory.
-      if (!existing || existing.records.length !== offset) {
-        return {
-          filter,
-          wsId,
-          items: adjusted.map((rec) => rec.item),
-          total: effectiveTotal,
-          hasMore,
-          fetchedAt: now,
-          isLastLook: false,
-        };
-      }
-      const mergedRecords = [
-        ...existing.records,
-        ...adjusted.filter(
-          (row) => !existing.records.some((prev) => prev.id === row.id)
-        ),
-      ];
-      const cached: CachedPage = {
-        filter,
-        wsId,
-        records: mergedRecords,
-        total: effectiveTotal,
-        hasMore,
-        fetchedAt: now,
-      };
-      this.#pages.set(key, cached);
-      if (wsId === null && filter === 'unread') {
-        const nextByApp = computeUnreadByApp(
-          cached.records,
-          cached.total,
-          cached.hasMore
-        );
-        this.#setUnread(cached.total, nextByApp);
-      }
-      return this.#toPage(cached);
-    }
-
-    const cached: CachedPage = {
-      filter,
-      wsId,
-      records: adjusted,
-      total: effectiveTotal,
-      hasMore,
+    const known = this.#pages.get(key);
+    const existing = offset > 0 ? known : undefined;
+    const next: CachedPage = {
+      ...{ filter, wsId, records, total, hasMore },
       fetchedAt: now,
     };
+    // Store a later page only when it continues exactly what is in memory.
+    if (offset > 0 && existing?.records.length !== offset) return toPage(next);
+    const before = existing?.records ?? [];
+    const whole: CachedPage = {
+      ...next,
+      records: [
+        ...before,
+        ...records.filter((row) => !before.some(({ id }) => id === row.id)),
+      ],
+    };
+    const cached = isLook ? afterLook(known, whole) : whole;
     this.#pages.set(key, cached);
+    if (isWhole) this.#count(cached);
+    return toPage(cached);
+  }
 
-    if (wsId === null && filter === 'unread') {
-      const nextByApp = computeUnreadByApp(
-        cached.records,
-        cached.total,
-        cached.hasMore
-      );
-      this.#setUnread(cached.total, nextByApp);
-    }
-    return this.#toPage(cached);
+  /** The number is that of the list of everything that is unread. */
+  #count({ records, total, hasMore }: CachedPage): void {
+    this.#setUnread(total, computeUnreadByApp(records, total, hasMore));
   }
 
   #recordOneRead(person: string, id: string, read: boolean): void {
@@ -578,14 +601,7 @@ export class NotificationsStore implements UnreadSource {
 
     const rootUnread = this.#pages.get(pageKey(person, null, 'unread'));
     if (rootUnread) {
-      this.#setUnread(
-        rootUnread.total,
-        computeUnreadByApp(
-          rootUnread.records,
-          rootUnread.total,
-          rootUnread.hasMore
-        )
-      );
+      this.#count(rootUnread);
     } else if (
       this.#unread !== null &&
       prevRead !== null &&
@@ -615,16 +631,12 @@ export class NotificationsStore implements UnreadSource {
       this.#setUnread(0, []);
     } else {
       const rootUnread = this.#pages.get(pageKey(person, null, 'unread'));
-      if (rootUnread) {
-        this.#setUnread(
-          rootUnread.total,
-          computeUnreadByApp(
-            rootUnread.records,
-            rootUnread.total,
-            rootUnread.hasMore
-          )
+      if (rootUnread) this.#count(rootUnread);
+      // Not every unread one is known here, so the website counts them again.
+      if (!rootUnread || rootUnread.hasMore)
+        void Promise.resolve(this.#looking?.done).then(() =>
+          this.refresh('click')
         );
-      }
     }
   }
 
@@ -634,18 +646,6 @@ export class NotificationsStore implements UnreadSource {
     const next = `s${this.#stackKeys.size + 1}`;
     this.#stackKeys.set(signature, next);
     return next;
-  }
-
-  #toPage(cached: CachedPage): NotificationsPage {
-    return {
-      filter: cached.filter,
-      wsId: cached.wsId,
-      items: cached.records.map((rec) => rec.item),
-      total: cached.total,
-      hasMore: cached.hasMore,
-      fetchedAt: cached.fetchedAt,
-      isLastLook: false,
-    };
   }
 
   #guard(): void {

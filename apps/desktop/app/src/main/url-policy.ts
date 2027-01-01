@@ -96,6 +96,14 @@ export function decideWindowOpen({
   return trusted ? decision : { action: 'block', reason: 'untrusted-opener' };
 }
 
+/** The links of our own pages leave the app, also to our website. */
+export function leadsOut(url: string): string | null {
+  const decision = decideNavigation(url);
+  return decision.action === 'external' || decision.action === 'allow'
+    ? decision.url
+    : null;
+}
+
 /** Links in the app's own pages that open in the person's own browser. */
 export function isOutsideLink(raw: string): boolean {
   const url = parseUrl(raw);

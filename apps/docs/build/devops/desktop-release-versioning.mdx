@@ -26,14 +26,16 @@ must match the build number in `YYMMDDNN` format. Show the Vietnam build
 date and counter-bearing build number beside the major and minor version.
 Public counters run from 01 to 99. Reserve 00 for private rehearsals.
 
-## Publishing Stable 1.1.0 for Apple silicon
+## Publishing Stable 1.1.1 for Apple silicon
 
 Use `desktop-stable-publish.yaml` on protected main only. Signing and
 publication have separate approvals. Keep the decryption key in
 `desktop-stable-check`. Supply the bucket writer only during the approved
 window and revoke it after the run. The workflow accepts first attempts only.
 
-1. Verify the live Worker version and inventory, the source package and
+1. Deploy the Worker with this version in `LIBRARIES` first. The app asks for
+   the library sources under its own version, and `verify` reads them there.
+   Verify the live Worker version and inventory, the source package and
    the warnings on both download pages. Record the Worker UUID and sorted
    object keys in the protected decision. The bucket writer cannot verify
    the active Worker version. The workflow checks the public route, reads
@@ -50,18 +52,19 @@ window and revoke it after the run. The workflow accepts first attempts only.
    `licence.run_id`. The receipt comes from the repeat and the release from
    the signing run. Rollback accepts no repeat.
 3. Check the saved prepublication record, both fixed downloads and their hashes.
-   The native list must be readable before the website marker
+   The native list must name the release before the website marker
    advances. Confirm both language pages against the public marker.
 4. For rollback, review the publication run's `record.json` and its SHA-256.
    Issue a separate `rollback` decision for that run and Worker. Dispatch with
    the publication run ID. The conditional writes restore the saved
-   1.0.0 marker and leave a valid 1.1.0 list with no newer version. Versioned
+   marker and list of 1.1.0, byte for byte. Whoever has 1.1.1 keeps it, because
+   the app offers no older version. Versioned
    downloads remain available. The 1.0.x list stays absent.
 
 A lost write response, changed ETag or incomplete record requires inspection.
 Never infer pointer ownership from matching bytes. A fresh approval can resume
 with identical fixed files listed in the verified inventory while the native
-list is absent and the original website marker is unchanged. Reserve at least
+list and the website marker are still those of the version before. Reserve at least
 20 minutes for the first fixed write and 15 minutes for the native list.
 The workflow does not create a GitHub release or tag.
 The offline tests in `scripts/desktop-publish` and
@@ -142,6 +145,38 @@ update on each actual supported OS, including cancelled elevation, damaged
 packages, next-launch consent, and relaunch. Unit tests for the metadata and
 transport boundary do not establish native installer success.
 
+### Dated history in the app
+
+**Settings → What's new** lists the newest 50 builds, each with its version,
+number, time and all of its changes. Changes with a picture come first, and the
+others are grouped by app. **About** takes the build number and time
+from the same place. Both are empty in source. Packaging fills them, for every
+channel, with `writeNews` from
+`scripts/desktop-canary/template/desktop-canary/news.mjs`:
+
+- Whoever makes a change that people can see adds it to
+  `apps/desktop/app/src/shared/news/changes.ts` in the same commit, in English
+  and Vietnamese. The list is public, so it holds nothing private.
+- `writeNews` stops when the list holds nothing new for the channel. For a build
+  with nothing to notice, a person writes that sentence into `changes.ts`.
+- Run `writeNews` after the app's own tests, which expect a source without
+  builds, and before the app and its pages are built.
+- Each channel has its own folder of earlier builds. A build tells only what no
+  build in that folder has told. The first build of a channel passes `first`.
+- An app that is built on top of another channel passes that channel's folder as
+  `base`. Dev does this with Canary. Those builds keep their own channel's name.
+- `assertStamped` checks `dist/shared/news/built.js` of the packaged app for the
+  expected version, number and time.
+
+After people have a Canary build, add its record, in the order of the builds:
+
+```bash
+node scripts/desktop-canary/record.mjs NUMBER FULL_COMMIT 2026-12-25T06:41:55Z
+```
+
+Without the record, the next Canary tells the same changes again.
+`whats-new.test.tsx`, `news.test.mjs` and `record.test.mjs` cover these rules.
+
 ### Current provisioning prerequisites
 
 The existing Infrastructure mobile vault supports Android/iOS bundles and binds
@@ -153,9 +188,9 @@ environment-secret or explicit vault workflow path; do not copy a mobile CI
 token into desktop jobs or weaken that OIDC policy. A Microsoft Store developer
 account alone does not supply the Authenticode certificate used by this workflow.
 
-## Stable 1.1.0 for macOS
+## Stable 1.1.1 for macOS
 
-`desktop-stable-one-off.yaml` builds, signs and tries version 1.1.0 of the public
+`desktop-stable-one-off.yaml` builds, signs and tries version 1.1.1 of the public
 Mac app. It starts only by hand on protected `main` and publishes nothing. The
 repository keeps its own app version. The version and build exist only in the
 built copy.
@@ -203,29 +238,31 @@ built copy.
 - An unreleased app leaves a job only encrypted. `check.agepub` is the public
   half of the key in `desktop-stable-check`. No other channel shares it. People
   signed in to GitHub can download the encrypted files while GitHub retains them.
-- The same source is also signed as 1.1.99, build 10199. It shows that 1.1.0 can
+- The same source is also signed as 1.1.99, build 10199. It shows that 1.1.1 can
   update itself. Every publishing step must call `assertPublishable` in
   `scripts/desktop-stable/contract.mjs`, which refuses that number.
 
-Version 1.1.0 reads `native/releases.json` below the download address. Version
+Versions from 1.1.0 on read `native/releases.json` below the download address. They
+accept only a version with three numbers and ignore any other form. Version
 1.0 reads `latest/releases.json`, which stays withdrawn: people come from 1.0 by
-downloading 1.1.0 on purpose. The checks answer with the older list only on the
+downloading the release on purpose. The checks answer with the older list only on the
 test Mac, to show what an automatic update would do.
 
-There are three new Macs. On the first, 1.0.0 is replaced as people do it: the
+There are four new Macs. On the first, 1.0.0 is replaced as people do it: the
 disk image has the mark of a browser, Finder copies the app over the older one,
 and macOS may ask about the download. The process of the app exists while macOS
 asks, so the app counts as started only once it has a window and macOS asks
 nothing. No local address is used there. On the
-others, 1.0.3 updates to 1.1.0 when it quits, and 1.1.0 to 1.1.99 with
-**Updates > Install now**. Each has made-up tasks, projects, records,
+others, 1.0.3 updates to 1.1.1 when it quits, and 1.1.0 to 1.1.1 and 1.1.1 to
+1.1.99 with **Updates > Install now**. Each has made-up tasks, projects, records,
 a chat, a file, a memory and a key. The library may not change before the person
-answers the question of 1.1.0. On both the empty 1.1.0 profile and the accepted 1.0.0 library, open
+answers the question of 1.1.1. Nobody who has 1.1.0 is asked it. On the empty profiles of 1.1 and the accepted 1.0.0 library, open
 **Settings > AI models and keys** before Chat or Lumen. Verify the signed engine
 and loaded content on every engine-backed Settings page. A stopped page or an
 unreadable window blocks publication. The new version also starts without a network. For
-the way back, 1.1.0 makes a form, returns to its newest copy for 1.0, and then
-the public version is installed again and has to open everything.
+the way back to 1.0, 1.1.1 makes a form, returns to its newest copy for 1.0, and
+then the public version is installed again and has to open everything. The way
+back to 1.1.0 needs no copy, because both open the same planner.
 
 `address.mjs` leads the website's name to the test Mac itself. The local server
 listens on the loopback addresses only, and this is checked before the app
@@ -251,7 +288,7 @@ whose private half its keeper has. The successor is locked to the first one alon
 The signing run must have a successful deletion job. The keeper also
 requires a receipt from a successful signing run or a successful repeat.
 Compare both release sums with that receipt before opening the file.
-The jobs for 1.0.0 and 1.0.3 print
+The jobs for 1.0.0, 1.0.3 and 1.1.0 print
 the SHA-256 and size of the ZIP, the disk image, the checksum file and the signed
 engine, which an approval to publish names.
 
@@ -262,7 +299,27 @@ the receipt stay and the successor goes. A failed deletion job blocks
 publication. With written authorization, rerun only that failed job to
 finish deletion. Only first attempts qualify for publication.
 
-### Repeating the six update trials
+### Opening the signed app from another place
+
+Before publication, dispatch `desktop-stable-place.yaml` on `main`. It opens the
+signed files of the run that it names and writes nothing outside its Macs.
+
+The first 32 Macs repeat the cases in which the app opens again from
+Applications: 24 times with an app there that still has the mark of a download,
+4 times as a download and 4 times with the same version there. macOS can still count the ended app as running and then
+starts nothing. That happens now and then, mostly at the first start on a Mac,
+so a single green case proves little. Each log says how long after the end of
+the app macOS was asked, and whether it was asked again.
+
+If all 32 are green at the first attempt, the five cases follow, each on a fresh
+hosted Mac: a download with nothing in Applications, an app in
+Applications that still has the mark of a download, the same version there,
+1.1.0 there, and the switch to Nightly. The first case also reads the public
+list, which names 1.1.0, and then updates to the private successor. Repeat it
+for every new signed pair with its own run, artifact IDs and sums. A red case
+blocks publication. The pictures are encrypted and expire after three days.
+
+### Repeating the seven update trials
 
 Use `desktop-stable-recheck.yaml` only for the approved signed pair. It has no
 build, signing, publication or artifact deletion step. The original run must
@@ -292,10 +349,10 @@ every step passed or was skipped.
    and `approval_id` (SHA-256 of the exact text without a newline). The gate
    runs from the dispatch commit. The approval needs 150 minutes remaining
    before the trial cutoff. Trials end by 17:00 and the receipt
-   by 18:00 Vietnam time on 1 January 2027. An approval may shorten these
+   by 18:00 Vietnam time on 4 January 2027. An approval may shorten these
    limits. Neither artifact expiry nor 48 hours after the later signing
    completion may be exceeded.
-4. Check all six trials and the receipt on that one green repeat. Inspect
+4. Check all seven trials and the receipt on that one green repeat. Inspect
    `checked_again` and `idle_findings` in its receipt. A label from another
    page can remain accessible to assistive technology.
    Ask for the question field centre three times in one reading, waiting 0.3
@@ -353,6 +410,42 @@ GH_TOKEN=$(gh auth token) GITHUB_RUN_ID=<run> node scripts/desktop-stable/cleanu
 Publishing still requires licence clearance and a separate decision.
 See the regression tests in `scripts/desktop-stable`, `scripts/desktop-idle`
 and `scripts/desktop-publish`.
+
+## Checking what the website delivers
+
+`desktop-delivery-check.yaml` answers one question after a version is public: do
+people get the files that were signed and tested? It is started by hand from
+`main`, holds no credentials and changes nothing on the website. The Canary
+computer isn't involved.
+
+- **Before the release** a reviewed file
+  `scripts/desktop-delivery/releases/<channel>-macos-arm64-<version>.json` names the
+  commit, the build number, the signing run, the engine before and after signing,
+  both files with size and SHA-256, and the commit whose test steps are used. The
+  values come from the log of the signing run, never from a download.
+- **Lists and files** reads the record and the update list of the channel, and
+  downloads the DMG and the ZIP from the address of the version and from `latest`.
+  Everything has to match the reviewed file.
+- **From the version before, by its own update** runs for Stable. On a fresh Mac of
+  GitHub, the public older version makes a few entries, finds the update on the
+  website, and installs it with the button in the app. The installed app has to be
+  the signed one, and the entries have to be there.
+- **Receipts** are kept for 90 days as `delivery-receipt-download-<run>` and
+  `delivery-receipt-update-<run>`. Each ties channel, system, processor, commit,
+  version, build, signing run and sums to what was downloaded or installed.
+
+A green run says something about that version at that moment. After the lists have
+been put back to the version before, run the check again for that version. Only its
+lists and files are read then, because it has nothing to update to. So keep the
+reviewed file of every version that a release may go back to.
+
+The two engine sums aren't the same. One is the reviewed engine before signing, and
+the other is the engine in the signed app. The second differs per channel, so it is
+never compared with another channel.
+
+A channel that is withdrawn on purpose has to answer 404 on its lists. Nightly is
+in that state until a Nightly is offered. Intel Mac, Windows and Linux get a row in
+`scripts/desktop-delivery/lists.mjs` when they have a public list.
 
 ## Failed-draft recovery
 

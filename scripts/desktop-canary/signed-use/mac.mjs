@@ -224,6 +224,12 @@ export class Started {
     });
     return status === 0 ? stdout.trim() : null;
   }
+  /** How it ended and what it said, for a word whose refusal says more. */
+  told(...args) {
+    const all = [String(this.pid), ...args];
+    const { status, stdout } = spawnSync(PATHS.hands, all, LIMITS);
+    return { status, said: stdout?.trim() || 'no answer' };
+  }
   async firstPage() {
     if (!this.shows('^Start on this Mac$', 60))
       throw new Stop(RED, 'The first page did not come');

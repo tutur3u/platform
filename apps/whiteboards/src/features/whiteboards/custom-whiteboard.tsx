@@ -20,7 +20,7 @@ import {
   type WhiteboardEditorStatus,
   type WhiteboardNotice,
 } from '@tuturuuu/whiteboard/react';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 import { useTranslations } from 'next-intl';
 import { useTheme } from 'next-themes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';

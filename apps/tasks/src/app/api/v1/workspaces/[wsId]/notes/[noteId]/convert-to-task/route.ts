@@ -75,7 +75,8 @@ export const POST = withSessionAuth<Params>(
       }
 
       const noteDescription = getDescriptionText(note.content);
-      const { data: task, error: taskError } = await context.supabase
+      // The note is the member's own, and the list is on a board of this workspace.
+      const { data: task, error: taskError } = await sbAdmin
         .from('tasks')
         .insert({
           creator_id: context.user.id,

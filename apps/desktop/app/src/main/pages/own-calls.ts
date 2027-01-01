@@ -1,5 +1,6 @@
 import type { OwnAnswer } from '../../shared/own-calls.ts';
 import { type AppActions, createCalls } from '../this-mac/calls.ts';
+import { taskTable } from '../this-mac/task-table.ts';
 import type { ThisMac } from '../this-mac/this-mac.ts';
 import type { Page } from './bridge.ts';
 
@@ -16,7 +17,7 @@ export type OwnTable = {
   names: readonly string[];
   /** Those of them that do nothing without a click or a key just before. */
   afterClick?: readonly string[];
-  /** Visible Settings may request local startup without a click. */
+  /** These need no click, but Settings has to be in front. */
   foregroundSettings?: readonly string[];
   /**
    * Those that open a window of the system or ask the person something. Only
@@ -54,6 +55,10 @@ export type Asking = {
   isInPlace?(): boolean;
 };
 
+/** Calls that ask the person something, or work on what they chose there. */
+let asked = 0;
+export const isAsked = (): boolean => asked > 0;
+
 export type OwnCalls = (
   name: unknown,
   value: unknown,
@@ -88,7 +93,11 @@ export function createOwnCalls(
     const asks = table.asks?.includes(name) ?? false;
     const isClick = table.afterClick?.includes(name) ?? false;
     if ((asks || isClick) && isBehind?.()) return FAILED;
-    if (isClick && !wasClicked()) return FAILED;
+    if (isClick && !wasClicked()) {
+      // The name is one of ours. What the page sent with it stays out of the log.
+      console.warn('[pages] Refused without a click:', name);
+      return FAILED;
+    }
     if (asks && isAsking) return FAILED;
     const foreground = table.foregroundSettings?.includes(name);
     const endsThere = table.inPlace?.includes(name) ?? false;
@@ -98,7 +107,10 @@ export function createOwnCalls(
       (!foreground || (view === 'settings' && isBehind?.() === false)) &&
       (!endsThere || (asking.isInPlace?.() ?? true));
     if (foreground && !isCurrent()) return FAILED;
-    if (asks) isAsking = true;
+    if (asks) {
+      isAsking = true;
+      asked += 1;
+    }
     try {
       const answer = await table.run(name, value, isCurrent, page);
       if (isCurrent()) return answer;
@@ -111,7 +123,10 @@ export function createOwnCalls(
       console.warn('[pages] A call failed');
       return FAILED;
     } finally {
-      if (asks) isAsking = false;
+      if (asks) {
+        isAsking = false;
+        asked -= 1;
+      }
     }
   };
 }
@@ -123,6 +138,8 @@ export function createOwnCalls(
  */
 const STORE_CALLS = [
   ...['lists', 'counts', 'tasks', 'events'],
+  ...['subtasks', 'openBelow', 'finishAll', 'openAgain'],
+  ...['tasksFor', 'putBelow'],
   ...['read', 'add', 'change', 'done', 'remove', 'bringBack'],
   ...['notes', 'contacts', 'docs', 'sheets', 'presentations', 'boards'],
   ...['forms', 'cmsCollections', 'cmsEntries'],
@@ -148,6 +165,12 @@ export function storeTable(mac: ThisMac): OwnTable {
     run: (name, value, isCurrent) => call(name, value, isCurrent),
   };
 }
+
+/** Everything that the pages reach in the planner. */
+export const storeTables = (mac: ThisMac, isSignedIn: () => boolean) => [
+  storeTable(mac),
+  taskTable(mac, isSignedIn),
+];
 
 /** Starts the sign-in. The page gives no address with it. */
 export const signInTable = (signIn: () => void): OwnTable => ({

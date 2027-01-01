@@ -3,9 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const TASK_ID = '22222222-2222-4222-8222-222222222222';
 const CATEGORY_ID = '33333333-3333-4333-8333-333333333333';
+const BREAK_TYPE_ID = '44444444-4444-4444-8444-444444444444';
 
 const m = vi.hoisted(() => ({
   taskWsId: null as string | null,
+  breakTypeFound: false,
   categoryFound: false,
   lookupError: null as string | null,
   filters: [] as [string, unknown][],
@@ -50,6 +52,11 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
                 : null,
               error: null,
             };
+          if (table === 'workspace_break_types')
+            return {
+              data: m.breakTypeFound ? { id: BREAK_TYPE_ID } : null,
+              error: null,
+            };
           return {
             data: m.categoryFound ? { id: CATEGORY_ID } : null,
             error: null,
@@ -72,7 +79,11 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 
 import { POST } from './route';
 
-const post = (refs: { taskId?: string; categoryId?: string }) =>
+const post = (refs: {
+  breakTypeId?: string;
+  taskId?: string;
+  categoryId?: string;
+}) =>
   POST(
     new NextRequest(
       'http://localhost/api/v1/workspaces/ws/time-tracking/requests',
@@ -90,9 +101,10 @@ const post = (refs: { taskId?: string; categoryId?: string }) =>
     { params: Promise.resolve({ wsId: 'ws' }) }
   );
 
-describe('time tracking request task and category references', () => {
+describe('time tracking request references', () => {
   beforeEach(() => {
     m.taskWsId = null;
+    m.breakTypeFound = false;
     m.categoryFound = false;
     m.lookupError = null;
     m.filters = [];
@@ -124,6 +136,16 @@ describe('time tracking request task and category references', () => {
     );
   });
 
+  it('rejects a break type outside the workspace before writing', async () => {
+    const response = await post({ breakTypeId: BREAK_TYPE_ID });
+    expect(response.status).toBe(400);
+    expect(m.inserts).toEqual([]);
+    expect(m.filters).toEqual([
+      ['workspace_break_types.id', BREAK_TYPE_ID],
+      ['workspace_break_types.ws_id', 'workspace'],
+    ]);
+  });
+
   it('rejects a malformed category id without a lookup', async () => {
     const response = await post({ categoryId: 'not-a-uuid' });
     expect(response.status).toBe(400);
@@ -133,28 +155,38 @@ describe('time tracking request task and category references', () => {
 
   it('returns 500 before writing when a lookup fails', async () => {
     m.lookupError = 'Unavailable';
-    for (const refs of [{ taskId: TASK_ID }, { categoryId: CATEGORY_ID }]) {
+    for (const refs of [
+      { taskId: TASK_ID },
+      { categoryId: CATEGORY_ID },
+      { breakTypeId: BREAK_TYPE_ID },
+    ]) {
       const response = await post(refs);
       expect(response.status).toBe(500);
     }
     expect(m.inserts).toEqual([]);
   });
 
-  it('stores a same-workspace task and category', async () => {
+  it('stores a task, category and break type of the workspace', async () => {
     m.taskWsId = 'workspace';
     m.categoryFound = true;
-    const response = await post({ taskId: TASK_ID, categoryId: CATEGORY_ID });
+    m.breakTypeFound = true;
+    const response = await post({
+      taskId: TASK_ID,
+      categoryId: CATEGORY_ID,
+      breakTypeId: BREAK_TYPE_ID,
+    });
     expect(response.status).toBe(201);
     expect(m.inserts).toEqual([
       expect.objectContaining({
         workspace_id: 'workspace',
         task_id: TASK_ID,
         category_id: CATEGORY_ID,
+        break_type_id: BREAK_TYPE_ID,
       }),
     ]);
   });
 
-  it('does not look anything up when no task or category is given', async () => {
+  it('does not look anything up when no reference is given', async () => {
     const response = await post({});
     expect(response.status).toBe(201);
     expect(m.filters).toEqual([]);

@@ -13,7 +13,7 @@ import type {
   HabitEntryController,
   HabitEntryOutcome,
 } from '../../state/habit-entry-controller';
-import { Dialog, Text } from '../../ui';
+import { Banner, Dialog, Text } from '../../ui';
 import { screenStatus } from '../requestMessages';
 import { useHoldSignIn } from '../shell/signInHold';
 import { useDayPicker } from '../useDayPicker';
@@ -23,6 +23,8 @@ import { entryChangeProblem, habitReadProblem } from './habitMessages';
 export interface HabitEntryPageProps {
   readonly form: HabitEntryController;
   readonly scopeKey: string;
+  /** True where other people see the entries. */
+  readonly shared: boolean;
   readonly clock: () => HabitClock;
   readonly locale: Locale;
   /** Passes an outcome on, for the session that may have ended. */
@@ -36,6 +38,7 @@ export interface HabitEntryPageProps {
 export function HabitEntryPage({
   form,
   scopeKey,
+  shared: inShared,
   clock,
   locale,
   watch,
@@ -59,7 +62,7 @@ export function HabitEntryPage({
 
   const finish = async (work: Promise<HabitEntryOutcome>) => {
     const outcome = await watch(work);
-    if (outcome === 'saved') return;
+    if (outcome === 'saved' || outcome === 'kept') return;
     // The form shows the message and keeps what was typed.
     throw new Error(entryChangeProblem(outcome, locale));
   };
@@ -69,7 +72,9 @@ export function HabitEntryPage({
   const replace = async () => {
     setReplacing(true);
     try {
-      if ((await watch(form.replaceTheirs())) === 'saved') onClose();
+      const outcome = await watch(form.replaceTheirs());
+      // A kept entry stays in the list until it went through.
+      if (outcome === 'saved' || outcome === 'kept' || form.resumes) onClose();
     } catch {
       form.keepEditing();
     } finally {
@@ -85,7 +90,10 @@ export function HabitEntryPage({
     now: form.openedAt,
     status: screenStatus(
       load,
-      detail || failure === 'dayTaken' ? null : failure,
+      // Neither comes from a habit that cannot be shown.
+      detail || failure === 'dayTaken' || failure === 'notKept'
+        ? null
+        : failure,
       detail !== null
     ),
     offline: !detail && failure === 'offline',
@@ -96,6 +104,7 @@ export function HabitEntryPage({
     onPickEntryDate: pickDay,
     onBack: onClose,
     onUnsavedChange: setUnsaved,
+    notice: inShared ? <Banner title={m.habitsSharedHabit} /> : null,
     onRetry: detail ? undefined : () => void watchLoad(),
   };
   const watchLoad = () =>
@@ -166,7 +175,7 @@ export function HabitEntryPage({
         destructive
         confirmLoading={replacing}
         onConfirm={() => void replace()}
-        onCancel={form.keepEditing}
+        onCancel={form.resumes ? onClose : form.keepEditing}
       >
         {tracker && conflict?.theirs ? (
           <Text variant="body-sm">

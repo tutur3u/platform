@@ -298,8 +298,9 @@ export const POST = withSessionAuth<Params>(
           }
 
           if (allTasksToCreate.length > 0) {
+            // The lists were just created on the new board of this workspace.
             const { count: taskCount, error: tasksError } =
-              await context.supabase
+              await context.sbAdmin
                 .from('tasks')
                 .insert(allTasksToCreate, { count: 'exact' });
             if (tasksError || taskCount !== allTasksToCreate.length) {

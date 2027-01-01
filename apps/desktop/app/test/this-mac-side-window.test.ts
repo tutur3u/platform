@@ -6,8 +6,8 @@ import type { SideList } from '../src/shared/side/list.ts';
 import { openWindow, sidebar, tick } from './window-help.ts';
 
 const LIST: SideList = {
-  app: 'tasks',
-  name: 'Tasks',
+  app: 'calendar',
+  name: 'Calendar',
   groups: [{ id: 'all', rows: [{ id: 'open', text: 'Private' }] }],
 };
 
@@ -19,7 +19,7 @@ async function withTasks(t: TestContext) {
     setLocked(false);
   });
   const made = await openWindow(t, null, undefined, null);
-  made.press('tasks');
+  made.press('calendar');
   await tick();
   const [screens] = made.own();
   assert.ok(screens);
@@ -39,9 +39,9 @@ async function withTasks(t: TestContext) {
   return { ...made, screens, show, state };
 }
 
-test('Tasks of this Mac shows its list in the sidebar', async (t) => {
+test('Calendar of this Mac shows its list in the sidebar', async (t) => {
   const { bar, screens, show, state } = await withTasks(t);
-  assert.equal(state().app, 'tasks');
+  assert.equal(state().app, 'calendar');
   assert.deepEqual(screens.last.get('this-mac:side'), [null, state().number]);
   show();
   assert.deepEqual(state().list?.groups, LIST.groups);

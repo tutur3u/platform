@@ -3,12 +3,18 @@ import type { SideList } from './list.ts';
 export type SidebarState = {
   active: string | null;
   signedIn: boolean;
-  /** The person has chosen this Mac, and not the library of their account. */
+  /** What is in front is of this Mac, and not of a library of the account. */
   here: boolean;
+  /** The apps of this Mac or of the account. Without it, as `here` says. */
+  pins?: 'out' | 'in';
   /** The name of the account's library, perhaps written by other people. */
   library: string;
+  /** An address that holds its picture, or the logo. */
+  picture: string;
   /** The app in front saves on this Mac. Null: it does not, or none is there. */
   saves: 'mac' | null;
+  /** Offline mode is on. */
+  offline: boolean;
   /** The other library is on its way. */
   leaving: boolean;
   folded: boolean;

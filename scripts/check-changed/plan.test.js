@@ -145,6 +145,7 @@ test('TypeScript changes map to oxc, oxlint, guards, vitest and type-check', () 
     'fetch-receiver',
     'crypto-update-encoding',
     'internal-app-auth',
+    'partial-update-schemas',
     'satellite-cookie-auth',
     'browser-session-surface',
     'public-schema',

@@ -160,7 +160,8 @@
         "SOURCE_DATE_EPOCH",
         "VERCEL",
         "VERCEL_ENV",
-        "VERCEL_URL"
+        "VERCEL_URL",
+        "VITE_*_NATIVE_PROFILE"
       ],
       "passThroughEnv": ["NODE_OPTIONS"],
       "inputs": ["$TURBO_DEFAULT$", ".env*", "$TURBO_ROOT$/.env*"],

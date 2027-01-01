@@ -98,7 +98,7 @@ export class FactReader {
       used = reply.model;
     } catch (error) {
       // No model read these texts, or Lumen itself stopped the request, so they are not at fault and wait for the next pass.
-      const waits = error instanceof LumenError && (['generation_busy', 'reply_stopped', 'stays_here_stopped'].includes(error.code) || stoppedBeforeSending(error.code));
+      const waits = error instanceof LumenError && (['generation_busy', 'reply_stopped', 'stays_here_stopped', 'offline_stopped'].includes(error.code) || stoppedBeforeSending(error.code));
       if (!signal.aborted && !waits) this.smaller(jobs);
       throw error;
     }

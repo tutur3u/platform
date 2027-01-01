@@ -2,18 +2,14 @@
   "extends": "@tuturuuu/typescript-config/nextjs.json",
   "compilerOptions": {
     "module": "ESNext",
-    "plugins": [
-      {
-        "name": "next"
-      }
-    ],
+    "plugins": [],
     "paths": {
       "@/*": ["./src/*"]
     },
     "esModuleInterop": true,
     "resolveJsonModule": true
   },
-  "include": ["src", ".next/types/**/*.ts", "global.d.ts", "messages"],
+  "include": ["src", "global.d.ts", "messages"],
   "exclude": [
     "node_modules",
     "dist",

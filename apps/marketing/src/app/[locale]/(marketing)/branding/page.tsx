@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata } from '@tuturuuu/start-bridge/next';
 import { getTranslations } from 'next-intl/server';
 import { siteConfig } from '@/constants/configs';
 import { getMarketingMetadata } from '@/lib/seo/marketing-metadata';

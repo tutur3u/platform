@@ -29,7 +29,9 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
       rpc: (name: string, args: unknown) =>
         name === 'delete_workspace_erasing_mira'
           ? f.deleteWorkspace(args)
-          : f.guardRpc(name, args),
+          : name === 'workspace_has_blocking_subscription'
+            ? { data: false, error: null }
+            : f.guardRpc(name, args),
     }),
     from: () => ({
       delete: () => ({ eq: f.deleteWorkspace }),

@@ -119,7 +119,7 @@ function mount(user: TasksWorkspaceModel['profile'], navigationShell = false) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <Adapter>
-        <WorkspaceView model={model}>
+        <WorkspaceView model={model} snapshotAt={0}>
           <p>Tasks content</p>
         </WorkspaceView>
       </Adapter>

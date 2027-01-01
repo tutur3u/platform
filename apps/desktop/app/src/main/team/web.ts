@@ -1,6 +1,7 @@
 import type { TeamScreenId } from '../../shared/team/screens.ts';
 import { inTime, readBytes, type Web } from '../account-web.ts';
 import { APP_ORIGIN } from '../config.ts';
+import { gateFetch } from '../offline/gate.ts';
 
 /** Far more than one page of a list. */
 const MOST_BYTES = 256 * 1_024;
@@ -25,7 +26,7 @@ export async function askTeam(
   const address = `${APP_ORIGIN}${AT[screen]}?${new URLSearchParams(query)}`;
   try {
     return await inTime(async (stop): Promise<TeamReply> => {
-      const answer = await web.fetch(address, {
+      const answer = await gateFetch(web, address, {
         method: 'GET',
         headers: { accept: 'application/json' },
         credentials: 'include',

@@ -8,7 +8,6 @@ const TEST_TOPIC_ARN =
 const TEST_CERT_URL =
   'https://sns.us-west-2.amazonaws.com/SimpleNotificationService-0123456789abcdef.pem';
 const originalTopicArn = process.env.MAIL_SES_INBOUND_TOPIC_ARN;
-const originalVerification = process.env.MAIL_SES_SNS_SIGNATURE_VERIFICATION;
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', {
   modulusLength: 2048,
@@ -46,7 +45,6 @@ function createSignedEnvelope(signingCertURL: string): SnsEnvelope {
 describe('mail inbound SNS signing certificate destination regressions', () => {
   beforeEach(() => {
     process.env.MAIL_SES_INBOUND_TOPIC_ARN = TEST_TOPIC_ARN;
-    delete process.env.MAIL_SES_SNS_SIGNATURE_VERIFICATION;
   });
 
   afterEach(() => {
@@ -54,11 +52,6 @@ describe('mail inbound SNS signing certificate destination regressions', () => {
       delete process.env.MAIL_SES_INBOUND_TOPIC_ARN;
     } else {
       process.env.MAIL_SES_INBOUND_TOPIC_ARN = originalTopicArn;
-    }
-    if (originalVerification === undefined) {
-      delete process.env.MAIL_SES_SNS_SIGNATURE_VERIFICATION;
-    } else {
-      process.env.MAIL_SES_SNS_SIGNATURE_VERIFICATION = originalVerification;
     }
     vi.unstubAllGlobals();
     vi.restoreAllMocks();

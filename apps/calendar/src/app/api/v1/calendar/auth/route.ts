@@ -87,21 +87,20 @@ export async function GET(request: NextRequest) {
   }
 
   // Google omits the refresh token for an existing grant unless consent is
-  // shown, so reconnecting a quarantined account would keep the rejected one.
-  // Normal reconnects stay consent-free.
-  const { data: quarantined } = await supabase
+  // shown. A quarantined account would keep the rejected one, and a
+  // disconnected account has none left. Normal reconnects stay consent-free.
+  const { data: inactive } = await supabase
     .from('calendar_auth_tokens')
     .select('id')
     .eq('user_id', user.id)
     .eq('ws_id', normalizedWsId)
     .eq('provider', 'google')
     .eq('is_active', false)
-    .not('deactivated_reason', 'is', null)
     .limit(1);
   // The reconnect prompt also asks for consent for accounts the breaker
   // held, which stay active and so are not visible here.
   const needsConsent =
-    (quarantined?.length ?? 0) > 0 ||
+    (inactive?.length ?? 0) > 0 ||
     accountId !== null ||
     searchParams.get('reconnect') === '1';
 

@@ -2,7 +2,7 @@ import 'server-only';
 
 import { InternalApiError } from '@tuturuuu/internal-api/client';
 import { workspaceWiki } from '@tuturuuu/internal-api/wiki';
-import { notFound } from 'next/navigation';
+import { notFound } from '@tuturuuu/start-bridge/next/navigation';
 import { cache } from 'react';
 import { isPersonalWorkspaceSlug } from '@/lib/entry';
 import { requireWikiSession, wikiApiOptions } from '@/lib/wiki-api';

@@ -136,9 +136,11 @@ export async function refreshCalendarSyncStatus(
   });
   let failed = false;
   let alreadyRunning = false;
+  let skipped = false;
   try {
     const result = await runCalendarProviderSync(queryClient, wsId);
     alreadyRunning = !!result.alreadyRunning;
+    skipped = !!result.skipped;
     if (alreadyRunning) attempt.nextAt = Date.now() + 30_000;
     failed = !result.ok;
     if (result.retryAfterSeconds) {
@@ -164,7 +166,8 @@ export async function refreshCalendarSyncStatus(
       );
     // Only completed requests can have imported changes. Remote runs are
     // observed by subsequent health polls before their ranges are invalidated.
-    if (!alreadyRunning) await invalidateImportedEvents(queryClient, wsId);
+    if (!alreadyRunning && !skipped)
+      await invalidateImportedEvents(queryClient, wsId);
   }
   const refreshed = await getWorkspaceCalendarSyncStatus(wsId);
   const remoteCompleted = observeSyncCompletion(queryClient, wsId, refreshed);

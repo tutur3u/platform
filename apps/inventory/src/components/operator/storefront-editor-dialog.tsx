@@ -46,8 +46,9 @@ import { StorefrontAccentField } from './storefront-accent-field';
 import {
   checkoutModes,
   cornerStyles,
+  getStorefrontCurrencyErrorKey,
+  getStorefrontCurrencyOptions,
   layoutStyles,
-  polarCurrencyOptions,
   polarEnvironments,
   storefrontStatuses,
   storefrontVisibilities,
@@ -88,7 +89,8 @@ export function StorefrontEditorDialog({
         description: form.description || null,
         heroImageUrl: form.heroImageUrl || null,
       }),
-    onError: () => toast.error(t('saveError')),
+    onError: (error) =>
+      toast.error(t(getStorefrontCurrencyErrorKey(error) ?? 'saveError')),
     onSuccess: () => {
       setOpen(false);
       toast.success(t('saveSuccess'));
@@ -214,7 +216,9 @@ export function StorefrontEditorDialog({
                         onChange={(currency) =>
                           setForm((current) => ({ ...current, currency }))
                         }
-                        options={polarCurrencyOptions}
+                        options={getStorefrontCurrencyOptions(
+                          storefront.currency
+                        )}
                         placeholder={t('placeholders.currency')}
                         value={form.currency}
                       />

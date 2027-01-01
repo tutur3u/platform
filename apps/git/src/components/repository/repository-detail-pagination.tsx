@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 
 export const DETAIL_PAGE_PARAMETERS = [
   'commentsPage',

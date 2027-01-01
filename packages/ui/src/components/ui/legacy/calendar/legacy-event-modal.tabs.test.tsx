@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const calendar = vi.hoisted(() => ({ activeEvent: {} as { id?: string } }));
+const calendar = vi.hoisted(() => ({
+  activeEvent: {} as { id?: string },
+  sources: undefined as unknown,
+}));
 
 vi.mock('@tanstack/react-query', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-query')>()),
-  useQuery: () => ({ data: undefined }),
+  useQuery: () => ({ data: calendar.sources }),
 }));
 vi.mock('@tuturuuu/ai/calendar/events', () => ({ calendarEventsSchema: {} }));
 vi.mock('@tuturuuu/ai/object/core', () => ({
@@ -41,7 +44,18 @@ vi.mock('./event-dialog/event-ai-preview', () => ({
   EventAiPreview: () => <p>AI preview</p>,
 }));
 vi.mock('./event-dialog/event-quick-entry', () => ({
-  EventQuickEntry: () => <p>Event form</p>,
+  EventQuickEntry: (props: {
+    defaultUnavailable?: boolean;
+    onSourceChange: (id: string) => void;
+  }) => (
+    <>
+      <p>Event form</p>
+      {props.defaultUnavailable && <p>Default unavailable</p>}
+      <button type="button" onClick={() => props.onSourceChange('other')}>
+        Choose another
+      </button>
+    </>
+  ),
 }));
 vi.mock('./event-dialog/event-when-section', () => ({
   EventWhenSection: () => null,
@@ -84,5 +98,36 @@ describe('the event window without its AI tab', () => {
     expect(screen.getByText('Event form')).toBeVisible();
     expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.queryByText('AI entry')).toBeNull();
+  });
+
+  describe('when the default calendar can no longer be used', () => {
+    const own = { id: 'own', provider: 'tuturuuu', workspaceCalendarId: 'own' };
+    const other = { ...own, id: 'other', workspaceCalendarId: 'other' };
+    const sources = { defaultSource: own, options: [own, other] };
+
+    afterEach(() => {
+      cleanup();
+      calendar.sources = undefined;
+    });
+
+    it('says so for a new event until another calendar is chosen', () => {
+      calendar.activeEvent = { id: 'new' };
+      calendar.sources = { ...sources, defaultUnavailable: true };
+      render(<LegacyEventModal />);
+      expect(screen.getByText('Default unavailable')).toBeVisible();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Choose another' }));
+      expect(screen.queryByText('Default unavailable')).toBeNull();
+    });
+
+    it.each([
+      ['an existing event', 'event-1', true],
+      ['a default that works', 'new', undefined],
+    ])('stays quiet for %s', (_label, id, defaultUnavailable) => {
+      calendar.activeEvent = { id };
+      calendar.sources = { ...sources, defaultUnavailable };
+      render(<LegacyEventModal />);
+      expect(screen.queryByText('Default unavailable')).toBeNull();
+    });
   });
 });

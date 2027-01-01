@@ -27,6 +27,9 @@ vi.mock('@/lib/pay-app-url', () => ({
 vi.mock('@tuturuuu/payment-core/billing-helper', () => ({
   checkManageSubscriptionPermission: mocks.canManage,
 }));
+vi.mock('@tuturuuu/payment-core/current-subscription', () => ({
+  readCurrentSubscription: mocks.subscription,
+}));
 vi.mock('@tuturuuu/payment-core/public-prices', () => ({
   activeWorkspaceCatalog: () => null,
   get PUBLIC_WORKSPACE_PRODUCT_IDS() {
@@ -35,17 +38,6 @@ vi.mock('@tuturuuu/payment-core/public-prices', () => ({
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: vi.fn(async () => ({
-    from: () => ({
-      select: () => ({
-        eq: () => ({
-          eq: () => ({
-            order: () => ({
-              limit: () => ({ maybeSingle: mocks.subscription }),
-            }),
-          }),
-        }),
-      }),
-    }),
     schema: () => ({
       from: () => ({
         select: (columns: string) =>
@@ -107,7 +99,7 @@ describe('workspace upgrade options route', () => {
       ],
       error: null,
     });
-    mocks.subscription.mockResolvedValue({ data: null, error: null });
+    mocks.subscription.mockResolvedValue(null);
   });
 
   it('returns the access failure untouched', async () => {
@@ -144,14 +136,11 @@ describe('workspace upgrade options route', () => {
 
   it('reports the active subscription as the current plan', async () => {
     mocks.subscription.mockResolvedValue({
-      data: {
-        cancel_at_period_end: true,
-        current_period_end: '2026-12-01T00:00:00Z',
-        product_id: PLUS_MONTH,
-        seat_count: 4,
-        status: 'active',
-      },
-      error: null,
+      cancel_at_period_end: true,
+      current_period_end: '2026-12-01T00:00:00Z',
+      product_id: PLUS_MONTH,
+      seat_count: 4,
+      status: 'active',
     });
     const body = await (await call()).json();
     expect(body.currentPlan).toEqual({
@@ -168,14 +157,11 @@ describe('workspace upgrade options route', () => {
 
   it('falls back to a product lookup for a retired current plan', async () => {
     mocks.subscription.mockResolvedValue({
-      data: {
-        cancel_at_period_end: false,
-        current_period_end: null,
-        product_id: 'retired',
-        seat_count: null,
-        status: 'active',
-      },
-      error: null,
+      cancel_at_period_end: false,
+      current_period_end: null,
+      product_id: 'retired',
+      seat_count: null,
+      status: 'active',
     });
     mocks.productById.mockResolvedValue({
       data: {

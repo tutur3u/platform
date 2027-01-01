@@ -122,6 +122,8 @@ export interface Generator {
   prepareText?(model: string, use?: KeyUse): Promise<(input: TextInput) => Promise<string>>;
   /** What fits in the model's context window, loading it first if needed. Undefined when it is not known. */
   room?(model: string, signal: AbortSignal): Promise<ContextRoom | undefined>;
+  /** Loads the model before anything is asked. Only with proof that it runs on this computer, or nothing is loaded. */
+  warm?(model: string, signal: AbortSignal): Promise<void>;
   /** Whether a model on this computer or the network can look at pictures. It asks the server and loads nothing. */
   sees?(model: string): Promise<boolean>;
   /** How large the file of a model on this computer is, without loading it. Undefined when its server does not say. */

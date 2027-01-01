@@ -81,6 +81,13 @@ function makeHarness(
       wasClicked: () => true,
       page: { route: route.signal, project: null, isCurrent: () => true },
     });
+  const send = (model: string, text: string) =>
+    actions.chat.ask(
+      { model, text, history: [] },
+      () => true,
+      new AbortController().signal,
+      () => {}
+    );
   const currentRound = async () => {
     const res = await call('val.switch');
     assert.ok(res.ok);
@@ -105,6 +112,7 @@ function makeHarness(
     personal,
     val,
     call,
+    send,
     currentRound,
     setKey: (label: string) => {
       activeKey = options.keys[label] ?? label;
@@ -155,7 +163,7 @@ test('signed-out profile works end to end and persists across restart', async (t
   const r2 = await first.currentRound();
   assert.deepEqual(await first.call('val.enroll', { round: r2 }), {
     ok: true,
-    value: { kind: 'done' },
+    value: { kind: 'done', connected: true },
   });
   assert.ok(existsSync(first.localConsent));
   assert.ok(existsSync(first.localKey));
@@ -165,13 +173,8 @@ test('signed-out profile works end to end and persists across restart', async (t
     ok: true,
     value: { kind: 'done' },
   });
-  const sent = await first.call('val.review', {
-    round: r2,
-    model,
-    text: 'hello signed out',
-  });
-  assert.ok(sent.ok);
-  assert.equal((sent.value as { text: string }).text, replyTo(localSecret));
+  const sent = await first.send(model, 'hello signed out');
+  assert.equal((sent as { text: string }).text, replyTo(localSecret));
   first.close();
 
   // Restart while signed out: consent and key survive, no re-entry needed.
@@ -190,16 +193,8 @@ test('signed-out profile works end to end and persists across restart', async (t
     ok: true,
     value: { kind: 'done' },
   });
-  const sentAgain = await second.call('val.review', {
-    round: r3,
-    model,
-    text: 'after restart',
-  });
-  assert.ok(sentAgain.ok);
-  assert.equal(
-    (sentAgain.value as { text: string }).text,
-    replyTo(localSecret)
-  );
+  const sentAgain = await second.send(model, 'after restart');
+  assert.equal((sentAgain as { text: string }).text, replyTo(localSecret));
   assert.equal(second.entries(), 0);
   // Explicit withdrawal deletes only the signed-out files.
   assert.deepEqual(
@@ -239,7 +234,7 @@ test('signed-out profile stays isolated across sign-in, sign-out, expiry and acc
   const localRound1 = await h.currentRound();
   assert.deepEqual(await h.call('val.enroll', { round: localRound1 }), {
     ok: true,
-    value: { kind: 'done' },
+    value: { kind: 'done', connected: true },
   });
 
   // Sign in to Account A: must start off with no key; stale signed-out round refused.
@@ -264,22 +259,14 @@ test('signed-out profile stays isolated across sign-in, sign-out, expiry and acc
   const roundA1 = await h.currentRound();
   assert.deepEqual(await h.call('val.enroll', { round: roundA1 }), {
     ok: true,
-    value: { kind: 'done' },
+    value: { kind: 'done', connected: true },
   });
   assert.deepEqual(await h.call('val.list', { round: roundA1 }), {
     ok: true,
     value: { kind: 'done' },
   });
-  const replyA = await h.call('val.review', {
-    round: roundA1,
-    model,
-    text: 'from A',
-  });
-  assert.ok(replyA.ok);
-  assert.equal(
-    (replyA.value as { text: string }).text,
-    replyTo(accountASecret)
-  );
+  const replyA = await h.send(model, 'from A');
+  assert.equal((replyA as { text: string }).text, replyTo(accountASecret));
   const localConsentBefore = readFileSync(h.localConsent, 'utf8');
   const localKeyBefore = readFileSync(h.localKey);
 
@@ -305,16 +292,8 @@ test('signed-out profile stays isolated across sign-in, sign-out, expiry and acc
     ok: true,
     value: { kind: 'done' },
   });
-  const replyLocal = await h.call('val.review', {
-    round: localRound2,
-    model,
-    text: 'from local',
-  });
-  assert.ok(replyLocal.ok);
-  assert.equal(
-    (replyLocal.value as { text: string }).text,
-    replyTo(localSecret)
-  );
+  const replyLocal = await h.send(model, 'from local');
+  assert.equal((replyLocal as { text: string }).text, replyTo(localSecret));
 
   // Account A renews its session: its own consent and key count again.
   h.val.follow(h.personal.follow('account-a', Date.now() + 60_000));
@@ -402,8 +381,9 @@ test('a session that ends while it is being followed never mixes two profiles', 
   h.setKey('a');
   assert.deepEqual(
     await h.call('val.enroll', { round: await h.currentRound() }),
-    { ok: true, value: { kind: 'done' } }
+    { ok: true, value: { kind: 'done', connected: true } }
   );
+  assert.deepEqual(seenAuth.splice(0), [`Bearer ${accountASecret}`]);
   h.val.follow(h.personal.follow(null, Number.NaN));
   const ownerKey = readFileSync(h.ownerKey);
 
@@ -489,6 +469,7 @@ test('a restart keeps all four files apart, also when the key files were exchang
   const seenAuth: string[] = [];
   mockValHttps(t, randomUUID(), seenAuth);
   const done = { ok: true, value: { kind: 'done' } };
+  const connected = { ok: true, value: { kind: 'done', connected: true } };
   const until = Date.now() + 60_000;
   const start = (person: string | null | undefined, end: number) => {
     const h = makeHarness(t, root, { keys });
@@ -500,9 +481,13 @@ test('a restart keeps all four files apart, also when the key files were exchang
     h.call('val.list', { round: await h.currentRound() });
 
   const first = start(null, 0);
-  assert.deepEqual(await first.setUp('local'), done);
+  assert.deepEqual(await first.setUp('local'), connected);
   first.val.follow(first.personal.follow('account-a', until));
-  assert.deepEqual(await first.setUp('a'), done);
+  assert.deepEqual(await first.setUp('a'), connected);
+  assert.deepEqual(seenAuth.splice(0), [
+    `Bearer ${keys.local}`,
+    `Bearer ${keys.a}`,
+  ]);
   first.close();
   const files = () =>
     [
@@ -644,25 +629,20 @@ test('profile switch cancels an in-flight request and never delivers its reply t
   const r1 = await h.currentRound();
   assert.deepEqual(await h.call('val.enroll', { round: r1 }), {
     ok: true,
-    value: { kind: 'done' },
+    value: { kind: 'done', connected: true },
   });
   assert.deepEqual(await h.call('val.list', { round: r1 }), {
     ok: true,
     value: { kind: 'done' },
   });
   h.watchSignal();
-  const inFlight = h.call('val.review', {
-    round: r1,
-    model,
-    text: 'before sign-in',
-  });
+  const inFlight = h.send(model, 'before sign-in');
   await postStarted;
   // Switch to Account A while the signed-out request is streaming.
   h.val.follow(h.personal.follow('account-a', Date.now() + 60_000));
   finishStream('leaked reply from signed-out');
   const result = await inFlight;
-  assert.ok(result.ok);
-  assert.equal((result.value as { kind: string }).kind, 'uncertain');
+  assert.equal(result.kind, 'uncertain');
   assert.equal(h.aborts(), 1);
   assert.deepEqual(await h.call('val.catalogue'), { ok: true, value: null });
   h.close();

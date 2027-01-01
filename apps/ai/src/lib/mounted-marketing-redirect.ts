@@ -1,6 +1,9 @@
 import { hasSupportedSupabaseAuthCookie } from '@tuturuuu/auth/app-session';
 import { SHARED_APP_ORIGIN } from '@tuturuuu/utils/app-mounts';
-import { type NextRequest, NextResponse } from 'next/server';
+import {
+  type NextRequest,
+  NextResponse,
+} from '@tuturuuu/start-bridge/next/server';
 
 const ROOT_DESTINATIONS = new Map([
   ['/', '/products/ai'],

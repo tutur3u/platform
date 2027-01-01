@@ -22,7 +22,7 @@ export const viHabits = {
   habitsAppearanceLabel: 'Giao diện',
   habitsArchiveTrackerAction: 'Lưu trữ bộ theo dõi',
   habitsArchiveTrackerMessage:
-    'Bộ theo dõi này sẽ biến mất với mọi người trong không gian làm việc. Các lượt nhập vẫn được giữ nhưng không xem được ở đây nữa. Không thể hoàn tác trong ứng dụng.',
+    'Bộ theo dõi này sẽ biến mất với mọi người trong không gian làm việc. Các lượt nhập vẫn được giữ. Bạn có thể khôi phục từ Thói quen đã lưu trữ.',
   habitsArchiveTrackerTitle: 'Lưu trữ bộ theo dõi?',
   habitsBestStreak: 'Chuỗi tốt nhất',
   habitsCompleteNow: 'Hoàn thành ngay',

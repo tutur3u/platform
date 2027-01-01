@@ -2,7 +2,7 @@ import { LayoutGrid, Sparkles } from '@tuturuuu/icons';
 import { createPageMetadata } from '@tuturuuu/utils/common/metadata';
 import { LAUNCHER_APPS } from '@tuturuuu/utils/launchable-app-consolidations';
 import { LAUNCHABLE_APP_CATEGORIES } from '@tuturuuu/utils/launchable-apps';
-import type { Metadata } from 'next';
+import type { Metadata } from '@tuturuuu/start-bridge/next';
 import { getTranslations } from 'next-intl/server';
 import { AppsCatalog } from '@/components/apps-catalog';
 import { AppsGatewayAtmosphere } from '@/components/apps-gateway-atmosphere';

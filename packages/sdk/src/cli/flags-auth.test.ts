@@ -11,7 +11,7 @@ it.each([
     status: 401,
     action: 'list',
     json: true,
-    hint: /Supabase user access token/u,
+    hint: /Run ttr login again/u,
   },
   {
     status: 403,
@@ -65,7 +65,7 @@ it.each([
 );
 
 it('documents infrastructure authentication and production write confirmation in help', () => {
-  expect(flagsHelp()).toContain('Supabase user access token');
+  expect(flagsHelp()).toContain('Sign in with `ttr login`');
   expect(flagsHelp()).toContain('2 revision conflict');
   expect(flagsHelp()).toContain('--confirm KEY');
 });

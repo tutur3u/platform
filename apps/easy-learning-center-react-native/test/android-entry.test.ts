@@ -21,17 +21,23 @@ const lines = (script: string) =>
     .map((line) => line.trim());
 
 test('the build picks the entry and the release check compares it', () => {
-  expect(lines('build-android.sh')).toContain(
-    'true) export ENTRY_FILE=internal.tsx ;;'
+  expect(lines('build-android.sh')).toEqual(
+    expect.arrayContaining([
+      'kind="$(app_kind "${EASY_ANDROID_SAMPLE:-false}")"',
+      'ENTRY_FILE="$(entry_of "$kind")"',
+      'export ENTRY_FILE',
+    ])
   );
-  expect(lines('build-android.sh')).toContain('false) unset ENTRY_FILE ;;');
-  expect(lines('verify-aab.sh')).toContain(
-    'bash distribution/check-android-entry.sh "$aab" "${EASY_ANDROID_SAMPLE:-false}"'
+  expect(lines('verify-aab.sh')).toEqual(
+    expect.arrayContaining([
+      'kind="$(app_kind "${EASY_ANDROID_SAMPLE:-false}")"',
+      'bash distribution/check-android-entry.sh "$aab" "$kind" > /dev/null',
+    ])
   );
 });
 
 (has('zip') && has('unzip') ? describe : describe.skip)(
-  'Android sample and connected apps',
+  'Android sample, staff and connected apps',
   () => {
     let folder: string;
     beforeEach(() => {
@@ -39,7 +45,7 @@ test('the build picks the entry and the release check compares it', () => {
     });
     afterEach(() => rmSync(folder, { recursive: true, force: true }));
 
-    const check = (script: string | null, sample: string) => {
+    const check = (script: string | null, expected: string) => {
       const assets = join(folder, 'base/assets');
       mkdirSync(assets, { recursive: true });
       writeFileSync(join(assets, 'app.config'), '{}');
@@ -52,35 +58,43 @@ test('the build picks the entry and the release check compares it', () => {
         [
           'distribution/check-android-entry.sh',
           join(folder, 'app.aab'),
-          sample,
+          expected,
         ],
         { cwd: join(__dirname, '..'), encoding: 'utf8' }
       );
     };
 
+    const apps = {
+      sample: `\0${marker}\0`,
+      staff: `\0${marker}\0${signIn}\0`,
+      connected: `\0${signIn}\0`,
+    };
+
     test('accepts each app only where it is expected', () => {
-      expect(check(`\0${marker}\0`, 'true').status).toBe(0);
-      expect(check(`\0${marker}\0`, 'false').stderr).toContain(
-        "sample app is 'true', expected 'false'"
-      );
-      expect(check(`\0${signIn}\0`, 'false').status).toBe(0);
-      expect(check(`\0${signIn}\0`, 'true').stderr).toContain(
-        "sample app is 'false', expected 'true'"
-      );
+      for (const [found, script] of Object.entries(apps)) {
+        for (const expected of Object.keys(apps)) {
+          const result = check(script, expected);
+          if (found === expected) expect(result.status).toBe(0);
+          else
+            expect(result.stderr).toContain(
+              `this is the ${found} app, expected the ${expected} app`
+            );
+        }
+      }
     });
 
-    test.each([
-      ['both', marker + signIn],
-      ['neither', 'other'],
-    ])('refuses a bundle with %s', (_, script) => {
-      for (const sample of ['true', 'false'])
-        expect(check(script, sample).stderr).toContain('neither clearly');
+    test('refuses a bundle that is none of them', () => {
+      for (const expected of Object.keys(apps))
+        expect(check('other', expected).stderr).toContain('neither');
     });
 
     test('refuses a missing or empty bundle and an unclear request', () => {
-      expect(check(null, 'true').stderr).toContain('missing JavaScript bundle');
-      expect(check('', 'true').stderr).toContain('missing JavaScript bundle');
-      expect(check(marker, 'yes').stderr).toContain('must be true or false');
+      expect(check(null, 'sample').stderr).toContain(
+        'missing JavaScript bundle'
+      );
+      expect(check('', 'sample').stderr).toContain('missing JavaScript bundle');
+      expect(check(marker, 'true').stderr).toContain('expect sample');
+      expect(check(marker, '').stderr).toContain('expected app');
     });
   }
 );

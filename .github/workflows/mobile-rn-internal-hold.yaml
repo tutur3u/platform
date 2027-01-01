@@ -1,0 +1,55 @@
+name: Mobile Internal Upload Hold
+# Reads the hold variable of the timer in a fresh run, right before an upload.
+# It has no key, no checkout and no permission. The title binds the answer to
+# one delivery run, platform and commit; a failed run means no.
+run-name: Upload go ${{ inputs.number }} for ${{ inputs.platform }} ${{ inputs.source }} in run ${{ inputs.delivery_run }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      delivery_run:
+        description: The delivery run that asks
+        required: true
+        type: string
+      platform:
+        description: Its platform
+        required: true
+        type: choice
+        options:
+          - android
+          - ios
+      source:
+        description: Its full commit SHA
+        required: true
+        type: string
+      number:
+        description: Which request of that run this is
+        required: true
+        type: string
+
+permissions: {}
+
+# One request never waits for or cancels another one.
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.delivery_run }}-${{ inputs.number }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  read:
+    name: Read the hold variable
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      # The shell compares exactly; GitHub expressions ignore case.
+      - name: Require the exact go value
+        shell: bash
+        env:
+          HOLD: ${{ vars.MOBILE_RN_INTERNAL_TIMER }}
+        run: |
+          if [ "$HOLD" != 'upload-approved-app' ]; then
+            echo "Stopped: MOBILE_RN_INTERNAL_TIMER does not hold the exact go value." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi

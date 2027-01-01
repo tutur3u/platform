@@ -19,7 +19,7 @@ registerHooks({
       return { url: typesSource, shortCircuit: true };
     }
     // Worker sources use bundler-style extensionless relative imports.
-    if (specifier.startsWith('./') && !/\.[cm]?[jt]s$/u.test(specifier)) {
+    if (/^\.\.?\//u.test(specifier) && !/\.[cm]?[jt]s$/u.test(specifier)) {
       return next(`${specifier}.ts`, context);
     }
     return next(specifier, context);

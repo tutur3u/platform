@@ -9,7 +9,6 @@ const EDITIONS = {
     id: 'com.tuturuuu.desktop.canary',
     data: 'Tuturuuu Canary',
   },
-  // Nobody has signed this one, so Val can be tried there without a key: see options.ts.
   dev: {
     product: 'Tuturuuu (Dev)',
     id: 'com.tuturuuu.desktop.dev',

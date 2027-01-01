@@ -6,8 +6,10 @@ import {
   hash,
   pin,
   qualify,
+  requireEngineSource,
   requireUnsigned,
   source,
+  version,
 } from './approval.mjs';
 
 const now = Date.parse('2026-12-30T11:00:00Z');
@@ -21,7 +23,7 @@ function fixture(mode = 'sign', changes = {}) {
     ...pin,
     mode,
     target: 'darwin-x64',
-    version: '1.1.0',
+    version,
     publish: false,
     from: '2026-12-30T10:00:00Z',
     until: '2026-12-30T12:00:00Z',
@@ -68,6 +70,12 @@ for (const [name, context, stage] of [
     'changed approval',
     { ...fixture(), APPROVAL_SHA256: '0'.repeat(64) },
     'sign',
+  ],
+  ['earlier version', fixture('sign', { version: '1.1.0' }), 'approve'],
+  [
+    'other engine source',
+    fixture('sign', { engineSource: 'c'.repeat(40) }),
+    'approve',
   ],
   ['changed pin', fixture('sign', { engineHash: 'b'.repeat(64) }), 'approve'],
 ]) {
@@ -162,6 +170,34 @@ test('reject a source reachable only through a second parent', async () => {
     qualify(context, tip, rev, (args) => requirePinnedSource({ ...args, gh })),
     { code: 'PIN_HISTORY' }
   );
+});
+
+test('the engine comes from its own commit of main with the proven files', async () => {
+  const answers = (changes = {}) => {
+    const { sha, base, behind } = {
+      sha: pin.engineTree,
+      base: pin.engineSource,
+      behind: 0,
+      ...changes,
+    };
+    return async (path) => {
+      if (path === 'git/trees/' + pin.engineSource + ':apps/lumen/app')
+        return { sha };
+      const range = pin.engineSource + '...' + commit;
+      assert.equal(path, 'compare/' + range + '?per_page=1');
+      return { merge_base_commit: { sha: base }, behind_by: behind };
+    };
+  };
+  await requireEngineSource(fixture(), answers());
+  for (const changes of [
+    { sha: 'e'.repeat(40) },
+    { base: 'e'.repeat(40) },
+    { behind: 1 },
+  ])
+    await assert.rejects(
+      requireEngineSource(fixture(), answers(changes)),
+      assert.AssertionError
+    );
 });
 
 test('the reviewed unsigned build must have passed on the exact source', async () => {

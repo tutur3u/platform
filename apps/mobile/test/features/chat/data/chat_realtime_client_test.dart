@@ -220,6 +220,70 @@ void main() {
     client.dispose();
   });
 
+  test('ready while in front reports foreground presence', () async {
+    final sent = <String>[];
+    final sockets = <_ScriptedSocket>[];
+    final client = _client(
+      ticket: (_, {conversationId}) async => {
+        'enabled': true,
+        'ticket': 'tok',
+        'url': 'ws://127.0.0.1:9/v1/connect',
+      },
+      openSocket: (url, protocols) async {
+        final socket = _ScriptedSocket(url, protocols, sent: sent);
+        sockets.add(socket);
+        return socket.live;
+      },
+    );
+    final subscription = client.connect('workspace').listen((_) {});
+    await _until(() => sockets.length == 1);
+    sockets.single.add({'t': 'ready', 'seq': 1, 'userId': 'self'});
+    await _until(() => sent.isNotEmpty);
+    expect(sent, ['{"state":"foreground","t":"presence"}']);
+
+    await subscription.cancel();
+    client.dispose();
+  });
+
+  test('repeats the foreground while in front and connected', () async {
+    Future<List<String>> sentWhile({required bool inForeground}) async {
+      final sent = <String>[];
+      final sockets = <_ScriptedSocket>[];
+      final client = _client(
+        ticket: (_, {conversationId}) async => {
+          'enabled': true,
+          'ticket': 'tok',
+          'url': 'ws://127.0.0.1:9/v1/connect',
+        },
+        openSocket: (url, protocols) async {
+          final socket = _ScriptedSocket(url, protocols, sent: sent);
+          sockets.add(socket);
+          return socket.live;
+        },
+        inForeground: inForeground,
+        presenceRenewal: const Duration(milliseconds: 20),
+      );
+      final subscription = client.connect('workspace').listen((_) {});
+      await _until(() => sockets.length == 1);
+      sockets.single.add({'t': 'ready', 'seq': 1, 'userId': 'self'});
+      await _until(() => sent.isNotEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      await subscription.cancel();
+      client.dispose();
+      final reports = [...sent];
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(sent, reports);
+      return reports;
+    }
+
+    final inFront = await sentWhile(inForeground: true);
+    expect(inFront.length, greaterThan(2));
+    expect(inFront.toSet(), {'{"state":"foreground","t":"presence"}'});
+    expect(await sentWhile(inForeground: false), [
+      '{"state":"background","t":"presence"}',
+    ]);
+  });
+
   test('ready after the app is already inactive reports background', () async {
     final binding = TestWidgetsFlutterBinding.ensureInitialized()
       ..handleAppLifecycleStateChanged(AppLifecycleState.inactive);
@@ -309,6 +373,7 @@ void main() {
     expect(client.sendTyping('workspace', room, typing: true), isTrue);
     expect(client.sendTyping('workspace', 'elsewhere', typing: true), isFalse);
     expect(sent.map(jsonDecode), [
+      {'state': 'foreground', 't': 'presence'},
       {'on': true, 't': 'typing'},
     ]);
 
@@ -370,6 +435,7 @@ ChatRealtimeClient _client({
   ChatRealtimeSocketOpener? openSocket,
   Future<void> Function(Duration delay)? wait,
   bool inForeground = true,
+  Duration presenceRenewal = const Duration(minutes: 2),
 }) {
   return ChatRealtimeClient(
     loadTicket: ticket,
@@ -378,6 +444,7 @@ ChatRealtimeClient _client({
     random: () => 1,
     watchForeground: false,
     inForeground: inForeground,
+    presenceRenewal: presenceRenewal,
   );
 }
 

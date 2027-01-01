@@ -1,4 +1,5 @@
 import React, {
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -11,6 +12,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { AccountUser } from '../../auth/auth-service';
 import { AccountSettingsApi } from '../../data/account-settings-api';
 import {
+  keptWork,
   type ServerAccess,
   workspaceAccess,
 } from '../../data/workspace-access';
@@ -81,21 +83,37 @@ export function Shell({
   const [tab, setTab] = useState(first);
   /** The feature opened from the apps list. */
   const [opened, setOpened] = useState<string | null>(null);
+  /** The tab that opened it, when that was not the apps list. */
+  const [openedFrom, setOpenedFrom] = useState<string | null>(null);
   const [page, setPage] = useState<'workspaces' | 'account' | null>(null);
   const [appQuery, setAppQuery] = useState('');
 
   useReload(controller.syncWorkspaces, { onlyOnReturn: true, loaded: true });
 
+  const leaveOpened = useCallback(() => {
+    setOpened(null);
+    setOpenedFrom(null);
+    if (openedFrom) setTab(openedFrom);
+  }, [openedFrom]);
+  const openFeature = (id: string) => {
+    const feature = features.find((item) => item.id === id);
+    if (!feature) return;
+    if (feature.daily) return setTab(id);
+    setOpened(id);
+    setOpenedFrom(tab === APPS ? null : tab);
+    setTab(APPS);
+  };
+
   useEffect(
     () =>
       setShellStep(() => {
         if (page) setPage(null);
-        else if (tab === APPS && opened) setOpened(null);
+        else if (tab === APPS && opened) leaveOpened();
         else if (tab !== first) setTab(first);
         else return false;
         return true;
       }),
-    [page, tab, opened, first]
+    [page, tab, opened, first, leaveOpened]
   );
 
   const { selected, selection } = state;
@@ -110,6 +128,7 @@ export function Shell({
     [server, userId, controller, selection, onSessionEnded]
   );
 
+  const unsaved = useCallback((id: string) => keptWork(server, id), [server]);
   const latestApi = useRef(api);
   latestApi.current = api;
   const settings = useMemo(() => {
@@ -129,7 +148,7 @@ export function Shell({
   const current = features.find(
     ({ id }) => id === (tab === APPS ? opened : tab)
   );
-  const leaveFeature = tab === APPS ? () => setOpened(null) : undefined;
+  const leaveFeature = tab === APPS ? leaveOpened : undefined;
   const Feature = current?.component;
   const chrome = !page && openPages === 0;
 
@@ -185,6 +204,7 @@ export function Shell({
                   api={api}
                   locale={locale}
                   onBack={leaveFeature}
+                  onOpenFeature={openFeature}
                 />
               ) : (
                 <NoWorkspacePage
@@ -213,6 +233,7 @@ export function Shell({
                 version={version}
                 locale={locale}
                 onBack={() => setPage(null)}
+                unsaved={unsaved}
                 onSignOut={onSignOut}
               />
             ) : null}
@@ -231,6 +252,7 @@ export function Shell({
               onSelect={(id) => {
                 // A second tap on Apps leads back to the list.
                 if (id === APPS && tab === APPS) setOpened(null);
+                setOpenedFrom(null);
                 setTab(id);
               }}
             />

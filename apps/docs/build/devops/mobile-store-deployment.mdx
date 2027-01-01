@@ -41,7 +41,7 @@ need separate acceptance.
 
 Register the development identifier in each store, complete its first-upload
 requirements, and confirm the Play internal tester list and the intended
-TestFlight internal group. The group needs at least one tester. Disable
+TestFlight internal group. Disable
 automatic access to all builds for every internal group, including the selected group. Use dedicated
 credentials scoped to the development app. Keep public release keys separate.
 
@@ -101,9 +101,9 @@ for internal testers. `rn_internal_android` delivers to the Google Play track
 `internal`. `rn_internal_ios` delivers a build marked TestFlight Internal Only
 to one internal group. Neither mode can name another track or audience.
 
-They live in this workflow because the vault answers no other one. Their jobs
-are named `rn-*` and share nothing with the Flutter jobs, which these modes
-never start. `mobile-internal.yaml` in `tuturuuu.ci.ts` is the switch for all
+[Mobile Internal Delivery](#internal-delivery-by-hand-and-by-timer) holds the same
+two modes in a workflow of its own. Their jobs here are named `rn-*` and share
+nothing with the Flutter jobs, which these modes never start. `mobile-internal.yaml` in `tuturuuu.ci.ts` is the switch for all
 React Native internal delivery, so `mobile-deploy-stores.yaml` stays `false`
 there.
 
@@ -134,15 +134,13 @@ code, and runs wait for each other.
   equal the reviewed values in `distribution/identity.json`.
 - `APPROVED_TESTFLIGHT_GROUP` in
   `scripts/mobile-deployment/react-native-store.mjs` pins the one TestFlight
-  group and its number of testers. App Store Connect gives this group every
-  build, and that setting cannot be changed after a group is created. The build
-  therefore reaches the testers with the upload, without a separate step. The
-  run reads the group again directly before the upload. It stops if the ID, the
-  setting or the number of testers differs, if a tester was replaced during the
-  run, if the app has another internal group, or if Apple's answer is
-  incomplete. It does not notice a tester who was replaced before the run
-  started, so read the group in TestFlight first. To add or remove a tester, change
-  the pinned number in a reviewed change first.
+  group. App Store Connect gives this group every build, and that setting cannot
+  be changed after a group is created. The build therefore reaches the testers
+  with the upload, without a separate step. The run reads the group again
+  directly before the upload. It stops if the ID or the setting differs, if the
+  app has another internal group, or if Apple's answer is incomplete. Who belongs
+  to the group is decided in App Store Connect, which lets only members of the
+  team into an internal group. The run does not read the members.
 
 ### Run it
 
@@ -235,6 +233,194 @@ Regression coverage: `scripts/ci/mobile-rn-store-workflow.test.js`,
 `scripts/mobile-deployment/react-native-store.test.mjs` and
 `scripts/app-version/react-native-ledger.test.mjs`. They use synthetic keys and
 store responses.
+
+## Internal delivery by hand and by timer
+
+**Mobile Internal Delivery** (`mobile-rn-internal-delivery.yaml`) builds, signs
+and delivers the same app as the two modes above, with the same jobs. It holds
+nothing else: no Flutter job, no input for a track or group, and no way to a
+beta, external or public audience. Android goes to the Play track `internal`,
+iPhone to the TestFlight group `Internal`. Its runs and those of **Mobile Store
+Deployment** share one queue, so two uploads never run at once.
+
+**Mobile Internal Upload Timer** (`mobile-rn-internal-timer.yaml`) can start it.
+It looks at 00:10, 04:10, 08:10, 12:10, 16:10 and 20:10 in Vietnam, first at
+Android, then at iPhone. A stop on one platform does not stop the other. The
+rules live in `scripts/mobile-deployment/rn-timer`.
+
+Both are off until every item under
+[Switch them on](#switch-them-on) is done.
+
+### Start a delivery by hand
+
+Only a release account can. Dispatch from `main` with `mode`, the full
+`expected_sha` and `upload`; leave `timer_run` empty. `upload` off signs and
+checks a build and writes to no store. There is no second attempt: a rerun
+stops, so start a new run. The commit keeps its build number, and a build the
+store already holds is not sent again. An upload by hand has no limit of its
+own, and the timer counts it for its period.
+
+### Switch them on
+
+1. The vault serves the workflow, as described in
+   [How The Vault Is Organized](#how-the-vault-is-organized).
+2. Issue the vault CI token `React Native internal delivery` for at most 90
+   days. Store it as `MOBILE_RN_DELIVERY_CI_TOKEN` in the environment
+   `mobile-store-beta`. It does not replace `MOBILE_DEPLOYMENT_CI_TOKEN`.
+3. Set `mobile-rn-internal-delivery.yaml` to `true` in `tuturuuu.ci.ts` and in
+   `scripts/ci/mobile-rn-internal-workflows.test.js`. Deliveries by hand work
+   from here on. Run one before the next steps: the timer stops while this
+   workflow has no run, because an empty history can also be a wrong answer.
+4. Approve a commit that contains step 3, as below.
+5. Set the repository variable `MOBILE_RN_INTERNAL_TIMER` to exactly
+   `upload-approved-app`. The timer works from here on.
+
+### Approve a commit for upload
+
+Each platform has one file on `main`:
+`.github/mobile-rn-internal-approval/android` and
+`.github/mobile-rn-internal-approval/ios`. It has exactly four lines:
+
+```text
+commit <full commit SHA on main>
+tree <SHA of its tree>
+platform <android or ios>
+date <YYYY-MM-DD>
+```
+
+After the review, write the file and open a pull request that changes nothing
+else. Approve the other platform in a second pull request:
+
+```bash
+platform=android
+commit=<full commit SHA>
+printf 'commit %s\ntree %s\nplatform %s\ndate %s\n' "$commit" \
+  "$(git rev-parse "$commit^{tree}")" "$platform" "$(date +%F)" \
+  > ".github/mobile-rn-internal-approval/$platform"
+```
+
+The file means "approved for upload". It does not say or prove who reviewed the
+commit, and the repository is public, so it holds no reason or review detail.
+The timer reads it from `main` at the start and again right before the upload.
+
+### What the timer may upload
+
+It takes the newest commit on `main` that passed every required check. The
+approved commit must be an ancestor of it, and everything between the two must
+be harmless:
+
+- In the app: screens, texts and shared parts under `src/features`, `src/ui`,
+  `src/l10n`, `src/logic` and `src/preview`, pictures under `assets`, and the
+  README. The `boards`, `tasks` and `habits` screens, which can save or delete,
+  `CalendarMonthStrip.tsx`, which chooses their dates, workspace screens,
+  `notificationRouting.ts`, `documentEditHelpers.ts`, `src/ui/app.tsx` and the
+  `auth`, `habits`, `workspace` and `shared` folders of `src/logic` are not on
+  the list.
+  Neither is any other file.
+- A harmless file, old and new, may import only `react`, `react-native`,
+  `@expo/vector-icons`, `react-native-safe-area-context`, `expo-status-bar` and
+  files of the app. From each package only the names listed in
+  `rn-timer/source.mjs` count, such as `View` or `Pressable`. `Image` is not
+  one of them, and of `Animated` only the listed parts are. A test beside a
+  screen may also import `@testing-library/react-native`. `import()` and
+  `require()` always stop.
+- The files it imports are followed to the last one. Each must be on the
+  harmless list and keep to the same packages. A picture part that is approved
+  already may be loaded. Files of `src/logic/shared` may be loaded when their
+  text names nothing from the next point.
+- A harmless file may not name sign-in, sessions, secret storage, requests, web
+  views, links, native modules, device settings, sharing, permissions, `uri`,
+  `src`, `srcSet`, `prefetch`, `getSize` or `url(`. A file that is no test may
+  not hold an address such as `https:` either, because any part that loads
+  addresses could receive it. Words in comments count too. When only a comment
+  stops a change, reword the comment. A change of the word list itself always
+  needs a review, because `rn-timer/source.mjs` is on the stop list.
+- Outside the app: every file the build and the upload use stops, listed in
+  `rn-timer/paths.mjs`. `outside.test.js` follows the workflows, scripts and
+  imports and fails when a used file is not on that list. For `bun.lock` only
+  the packages of this app count.
+
+The check protects against changes that nobody noticed. It does not protect
+against somebody who hides an address on purpose, for example by putting it
+together from pieces. The review of each pull request has to find that.
+
+The check runs from the approved commit, so a new commit cannot change the rules
+that judge it. The delivery run repeats the whole check before any new code runs
+and again right before the upload.
+
+When a screen gets a connection and can save, delete, pay, share or invite, the
+same change takes it off the harmless list in `rn-timer/paths.mjs`.
+
+### Limits of the timer
+
+- At most one upload per platform starts in each period of four hours of the
+  Vietnam day. `PERIOD_HOURS` in `rn-timer/facts.mjs` sets it. An upload counts
+  as soon as it starts, by hand or by the timer, whatever its result.
+- Nothing is repeated. A failed or unclear start stops that platform until a
+  person has looked, however long that takes.
+- An empty history stops. So does a platform without any known upload.
+- Nothing starts while another delivery is queued or running, when the app has
+  not changed since the last upload, or less than two and a half hours before
+  midnight in Vietnam.
+- The delivery accepts a start by the timer only with the number of a timer run
+  that GitHub confirms: this workflow, by its schedule, on `main`, first
+  attempt, from today, still running, with a stored record for the same
+  platform, commit and period.
+- Right before the upload a new run of **Mobile Internal Upload Hold** reads the
+  variable again. Its answer counts once, for this run, platform and commit, and
+  for less than five minutes.
+- If GitHub does not answer, or answers something unexpected, the timer stops.
+
+### Stop the timer
+
+Change or delete the variable `MOBILE_RN_INTERNAL_TIMER`. Every value except the
+exact one stops, also in front of an upload that is being prepared. A delivery
+that already reached its upload step finishes; cancel that run and then read the
+store. To stop deliveries by hand as well, revoke the vault token
+`React Native internal delivery`, or set the workflow to `false` in
+`tuturuuu.ci.ts`.
+
+### Read a stop
+
+The summary of the timer run and of the delivery run names the platform, the
+commit and the reason. A red run needs a person. A green run with "Stopped"
+needs nobody: the timer has no value, nothing is new, or the period is used.
+Without a value the job is skipped.
+
+| Reason                                           | What to do                                                                       |
+| ------------------------------------------------ | -------------------------------------------------------------------------------- |
+| These changes need an approval                   | Review the named files and approve a newer commit                                |
+| No commit is approved, or the approval is wrong  | Correct the file in a pull request of its own                                    |
+| None of the last commits passed every check      | Wait for the checks of `main`, or repair them                                    |
+| The delivery workflow is switched off            | See [Switch them on](#switch-them-on)                                            |
+| The last start did not end in an upload          | Read that run and the store, then record the answer as below                     |
+| The upload has an unclear result                 | Read the build in Play Console or TestFlight, then record the answer             |
+| Check the delivery token                         | Renew the token when the vault answered HTTP 401                                 |
+
+An administrator records what the store shows with a tag. The timer goes on
+after that:
+
+```bash
+# The store has the build of this run; the tag names the uploaded commit.
+git push origin "<commit>:refs/tags/rn-store-read-<platform>-<run>-uploaded"
+# The store does not have it; the tag may name any commit of main.
+git push origin "<commit>:refs/tags/rn-store-read-<platform>-<run>-absent"
+```
+
+`<run>` is the run number in the reason. Create only one of the two tags. A tag
+with any other number settles nothing.
+
+### Renew the delivery token
+
+The vault token lasts at most 90 days. The vault gives every refusal the same
+answer, so an expired token ends with "Check the delivery token" in front of
+the store, before anything is signed or sent. Issue a new token with the same
+name, replace `MOBILE_RN_DELIVERY_CI_TOKEN`, and revoke the old one. If the timer
+had started that run, record it with an `-absent` tag.
+
+Regression coverage: `scripts/ci/mobile-rn-internal-workflows.test.js` and the
+tests in `scripts/mobile-deployment/rn-timer`. They use a small repository and
+answers made for the test, not GitHub or a store.
 
 ## Urgent fix for the public Flutter app
 
@@ -788,10 +974,9 @@ names from the verifier. Regression coverage:
 For an approved iOS-only internal beta, dispatch on `main` with
 `mode=release_ios_internal` and `expected_sha` set to the approved full
 `main` commit and `internal_group` to the approved exact group name.
-Verify the intended tester account before dispatch. The protected job resolves
-and pins that group's ID and requires one internal tester and no other
-automatic internal group assignments. The export must carry Apple's Internal
-Only marker before upload. App Store Connect must confirm that audience before
+The protected job resolves and pins that group's ID and requires it to be
+internal, with no other automatic internal group assignments. The export must
+carry Apple's Internal Only marker before upload. App Store Connect must confirm that audience before
 group assignment. Internal and ordinary releases reserve distinct build numbers
 in the same ledger, and ordinary release and review guards ignore internal
 allocations. It skips Android and macOS publishing and external review.

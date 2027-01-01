@@ -26,8 +26,6 @@ export type ProtectedVal = {
 
 export type StartValOptions = {
   localPath?: string;
-  /** This app takes no key, and Settings says so. */
-  isKeyless?: true;
   onRetry?: () => void;
 };
 
@@ -158,20 +156,13 @@ export function startVal(
     if (scope === undefined) return { is: 'unavailable' };
     const agreement = activeAgreement();
     if (!agreement || !available()) return { is: 'unavailable' };
-    const keyless = options?.isKeyless && { isKeyless: true as const };
     return agreement.isOn
       ? {
           is: 'on',
           round: publicRound,
           hasKey: keys?.hasKey(scope) ?? false,
-          ...keyless,
         }
-      : {
-          is: 'off',
-          round: publicRound,
-          version: NOTICE_VERSION,
-          ...keyless,
-        };
+      : { is: 'off', round: publicRound, version: NOTICE_VERSION };
   };
 
   /** True if another profile is in use now, so that nothing on screen counts. */

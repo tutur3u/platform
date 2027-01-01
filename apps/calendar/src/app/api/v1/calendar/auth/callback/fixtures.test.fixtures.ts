@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import { sharedFakeCalendarOAuthNonceLedger } from '@/lib/calendar/calendar-oauth-nonce-ledger.test-utils';
 import {
   type WorkspaceKind,
   workspaceKindQuery,
@@ -31,14 +32,16 @@ export function createTokenResponse(
 
 export function createSupabaseClient({
   existingToken = null,
+  savedCalendars = [],
   updateMatches = true,
   workspace = 'personal',
 }: {
   existingToken?: ExistingCalendarToken | null;
+  savedCalendars?: string[];
   updateMatches?: boolean;
   workspace?: WorkspaceKind;
 } = {}) {
-  const calendarConnectionsUpsertMock = vi.fn(async () => ({ error: null }));
+  const connectionsInsertMock = vi.fn(async () => ({ error: null }));
   const tokenInsertMock = vi.fn(async () => ({ error: null }));
   // The update chain records its filters; `updateMatches: false` simulates
   // a guarded write that lost to a concurrent quarantine.
@@ -95,21 +98,35 @@ export function createSupabaseClient({
         return query;
       }
 
-      if (table === 'calendar_connections') {
-        return {
-          upsert: calendarConnectionsUpsertMock,
-        };
-      }
-
       if (table === 'workspaces') return workspaceKindQuery(workspace);
 
       throw new Error(`Unexpected table: ${table}`);
     }),
   };
 
+  // Only the server client may read or change the connections.
+  const serverFrom = sharedFakeCalendarOAuthNonceLedger().client.from;
+  serverFrom.mockImplementation((table) => {
+    if (table !== 'calendar_connections')
+      throw new Error(`Unexpected server table: ${table}`);
+    const saved = Promise.resolve({
+      data: savedCalendars.map((calendar_id) => ({
+        auth_token_id: existingToken?.id ?? 'token-id',
+        calendar_id,
+        is_enabled: false,
+      })),
+      error: null,
+    });
+    return {
+      insert: connectionsInsertMock,
+      select: () => ({ eq: () => ({ eq: () => saved }) }),
+    };
+  });
+
   return {
-    calendarConnectionsUpsertMock,
+    connectionsInsertMock,
     client,
+    serverFrom,
     tokenInsertMock,
     tokenUpdateEqMock,
     tokenUpdateFilters,

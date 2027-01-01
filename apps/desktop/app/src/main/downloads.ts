@@ -9,6 +9,19 @@ import { appText } from './language.ts';
 /** In this app's own data, so another copy of the app can't need them. */
 const heldFolder = () => join(app.getPath('userData'), 'Unsaved downloads');
 
+/** Those that are not there yet. */
+const running = new Set<DownloadItem>();
+/** The person has ended these, so nobody says that they are not saved. */
+const calledOff = new WeakSet<DownloadItem>();
+export const isDownloading = (): boolean => running.size > 0;
+/** Offline mode comes on. The person has been asked. */
+export function stopDownloads(): void {
+  for (const item of [...running]) {
+    calledOff.add(item);
+    item.cancel();
+  }
+}
+
 /** What an app that ended early may have left. Before the first download. */
 export function clearDownloads(): void {
   try {
@@ -40,6 +53,8 @@ export function saveDownload(
   const ended = new Promise<boolean>((resolve) =>
     item.once('done', (_event, state) => resolve(state === 'completed'))
   );
+  running.add(item);
+  void ended.then(() => running.delete(item));
   // Such a download would wait for somebody to resume it, and nobody can here.
   item.on('updated', (_event, state) => {
     if (state === 'interrupted' && item.canResume()) item.cancel();
@@ -124,6 +139,7 @@ async function keep(
     if (hasChosen) void tellNotSaved(window);
     throw error;
   }
+  if (calledOff.has(item)) return;
   if (hasChosen) void tellNotSaved(window);
   // The app may be about to quit, so nothing here waits for the end.
   else stop();

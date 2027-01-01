@@ -1,13 +1,21 @@
-import { type BaseWindow, nativeTheme, type View } from 'electron';
+import type { BaseWindow, View } from 'electron';
 import { profileWords } from '../../shared/profile/words.ts';
-import type { Mode } from '../../shared/theme/look.ts';
+import type { AccountPage } from '../../shared/settings.ts';
 import type { Member } from '../bar-view.ts';
 import { APP_ORIGIN } from '../config.ts';
 import type { Identity } from '../identity.ts';
 import { appLanguage, onLanguage } from '../language.ts';
 import { isLocked, onLockNews } from '../lock/state.ts';
-import { Account, NOTHING } from './account.ts';
-import { type Choice, modeIn } from './menu-page.ts';
+import type { UnreadSource } from '../notifications/unread-source.ts';
+import { isWaiting } from '../offline/under-way.ts';
+import {
+  Account,
+  type MayAsk,
+  NOTHING,
+  type Person,
+  type Profile,
+} from './account.ts';
+import type { Choice } from './menu-page.ts';
 import {
   type MenuNow,
   openProfileMenu,
@@ -26,7 +34,7 @@ export const PROFILE_PAGES = {
   // What it includes, until when, and the way to change or pay it.
   plan: `${APP_ORIGIN}/personal/billing`,
   signOut: `${APP_ORIGIN}/logout`,
-};
+} satisfies Record<AccountPage | 'notifications', string>;
 
 /** Whoever is signed in: the row at the foot of the bar, and its menu. */
 export type ProfilePart = {
@@ -38,9 +46,26 @@ export type ProfilePart = {
   chosen(here: boolean): void;
   /** A press on the row, which lies here in the view of the bar. */
   open(at: Row, byKey?: boolean): void;
+  /** The one way to sign out here: first the question about unsent text. */
+  signOut(): void;
   /** Its menu is open, or its page is still on the way. */
   isOpen(): boolean;
   menuView(): View | null;
+};
+
+/** What this Mac keeps of whoever is signed in. It never holds a sign-in. */
+export type ProfileStore = {
+  /** What the website said the last time, or null. */
+  known(person: string): Person | null;
+  /** Surely nothing is kept, and it wasn't asked for since the start. */
+  isMissing(person: string): boolean;
+  /** Asked for now, so not again before the next start. */
+  wasAsked(person: string): void;
+  knows(person: string, profile: Person): void;
+  /** Null: nobody is signed in. Whatever is kept of anybody else goes. */
+  belongsTo?(person: string | null): void;
+  /** Also once the first look is over. The result ends it. */
+  onChange(run: () => void): () => void;
 };
 
 export function createProfile(host: {
@@ -54,28 +79,32 @@ export function createProfile(host: {
   openNotifications: (() => void) | null;
   /** Null in the same app. */
   openSettings: (() => void) | null;
+  /** The page of the person in Settings. Null in the same app. */
+  openAccount: (() => void) | null;
   /**
    * Null: nobody is signed in, so no row. With an empty name the row is there
    * already and waits for one, so nothing moves when it comes.
    */
   show(row: Member | null): void;
   openWeb(url: string): void;
+  /** Without it, a name lasts until the app ends. */
+  store?: ProfileStore | undefined;
+  /** The one count of unread notifications. Without it, the row has none. */
+  unread?: UnreadSource | undefined;
   /** False: something isn’t sent yet, and the person stays for it. */
   maySignOut?(): true | Promise<boolean>;
-  /** What the menu marks besides the theme. */
-  now(): Omit<MenuNow, 'mode'>;
-  /** Opens the list of the libraries here in the window. */
-  openLibraries(at: { x: number; y: number }): void;
-  /** Folds the sidebar to its icons, or opens it. */
-  fold(isFolded: boolean): void;
-  /** The whole app is light, dark, or as the system says. */
-  setMode(mode: Mode): void;
+  /** What the menu marks. */
+  now(): MenuNow;
   /** The person wants nothing to leave this Mac now. */
   isOffline(): boolean;
+  /** Turns that on, or off again. Without it, the menu doesn't offer it. */
+  turnOffline?: (() => void) | undefined;
   /** Gives the keyboard back to what is in front. */
   focus(): void;
   /** Gives it back to the sidebar, which is still on the row. */
   focusRow(): void;
+  /** The menu has gone, for whatever reason. */
+  closed?(): void;
 }): ProfilePart {
   const { window, stage } = host;
   let menu: ProfileMenu | null = null;
@@ -83,20 +112,55 @@ export function createProfile(host: {
 
   let isSignedIn = false;
   let person: string | null = null;
+  /** The sign-in is changing, so nobody can say whose name belongs there. */
+  let isUnsure = false;
   /** Counts the changes of the sign-in, also those that end as they began. */
   let changes = 0;
   /** The menu says who it is, so it goes as soon as that is not certain. */
   let isNamed = false;
-  /** Until the window says otherwise, nothing is asked. */
-  let isHere = true;
+  /** Null until the window says so. Then nothing is asked. */
+  let isHere: boolean | null = null;
+  /** Until the website has answered, what it said the last time will do. */
+  const who = (): Person | null => {
+    const { profile, isWhole } = account;
+    if (!person || isUnsure || isWhole || isLocked()) return profile;
+    const known = host.store?.known(person);
+    if (!known) return profile;
+    return {
+      name: profile?.name || known.name,
+      email: profile?.name ? profile.email : known.email,
+      picture: profile?.picture || known.picture,
+    };
+  };
+  /** The number is counted elsewhere, for the page of Notifications too. */
+  const unread = () =>
+    person && !isUnsure ? (host.unread?.unreadOf(person) ?? null) : null;
+  const shown = (): Profile | null => {
+    const now = who();
+    return now && { ...now, unread: unread() };
+  };
+  /** Also without a name, the number is the same as in the row. */
+  const inMenu = (): Profile => shown() ?? { ...NOTHING, unread: unread() };
+  /**
+   * With this Mac chosen, nobody asks again who the person is, with one
+   * exception: nothing is kept of them yet. Then the account is asked once.
+   */
+  const mayAsk = (): MayAsk => {
+    if (isHere === false) return 'always';
+    const isDue =
+      isHere && person && !host.isOffline() && host.store?.isMissing(person);
+    return isDue ? 'once' : 'nothing';
+  };
   const show = () => {
     if (window.isDestroyed()) return;
-    const { profile, isKnown } = account;
-    const unread = profile?.unread ?? null;
+    const { isKnown } = account;
+    if (person && account.profile && account.isWhole)
+      host.store?.knows(person, account.profile);
+    const profile = shown();
     const picture = profile?.picture ?? '';
-    let row: Member = { name: profile?.name ?? '', picture, unread };
+    let row: Member = { name: profile?.name ?? '', picture, unread: unread() };
     // Where nobody asks, there is no name to wait for.
-    if (!row.name && (profile || !isKnown || isHere))
+    if (!row.name && (profile || !isKnown || isHere !== false))
       row = {
         ...row,
         name: profileWords(appLanguage()).account,
@@ -105,27 +169,39 @@ export function createProfile(host: {
     host.show(isSignedIn ? row : null);
     if (isNamed && !profile) return close();
     isNamed = Boolean(profile?.name);
-    menu?.update(profile ?? NOTHING);
+    menu?.update(inMenu());
   };
   const account = new Account({
     read: readerOf(host.isOffline),
     picture: async (address, stop) =>
       host.isOffline() ? null : readPicture(address, stop),
     changed: show,
-    mayAsk: () => !isHere,
+    mayAsk,
+    asks: (who) => host.store?.wasAsked(who),
   });
+  const stopStore = host.store?.onChange(() => {
+    show();
+    if (isHere) void account.look();
+  });
+  const stopUnread = host.unread?.onUnread(show);
   const stopLockNews = onLockNews(() => {
     if (isLocked()) close();
+    show();
   });
   // An open menu has the words of before. The next one has the new ones.
   const stopLanguage = onLanguage(() => {
     close();
     show();
   });
-  window.on('focus', () => void account.look());
+  window.on('focus', () => {
+    void account.look();
+    void host.unread?.refresh('focus');
+  });
   // It hangs on the row, which moves.
   window.on('resize', close);
   window.on('closed', () => {
+    stopStore?.();
+    stopUnread?.();
     stopLockNews();
     stopLanguage();
     account.close();
@@ -150,23 +226,20 @@ export function createProfile(host: {
       () => {}
     );
   };
-  const choose = (choice: Choice, at: { x: number; y: number }) => {
-    const mode = modeIn(choice);
-    if (mode) return host.setMode(mode);
+  const choose = (choice: Choice) => {
     switch (choice) {
-      case 'workspace':
-        return host.openLibraries(at);
+      case 'profile':
+        if (host.openAccount) return host.openAccount();
+        return host.openWeb(PROFILE_PAGES.publicProfile);
       case 'news':
         return host.openNews?.();
       case 'settings':
         return host.openSettings?.();
-      case 'sidebar-open':
-      case 'sidebar-folded':
-        return host.fold(choice === 'sidebar-folded');
+      case 'offline':
+        return host.turnOffline?.();
       case 'notifications':
         if (host.openNotifications) return host.openNotifications();
         return host.openWeb(PROFILE_PAGES.notifications);
-      case 'publicProfile':
       case 'accounts':
       case 'plan':
         return host.openWeb(PROFILE_PAGES[choice]);
@@ -176,12 +249,16 @@ export function createProfile(host: {
   };
   return {
     unsure() {
+      isUnsure = true;
       changes += 1;
       account.unsure();
     },
     belongsTo(next) {
       const before = person;
       person = next?.person ?? null;
+      isUnsure = false;
+      // Undefined: somebody is signed in, and it may be the one who is kept.
+      if (next !== undefined) host.store?.belongsTo?.(person);
       // Renewing the sign-in of the same person changes nothing in the menu.
       if (!person || person !== before) close();
       isSignedIn = next !== null;
@@ -198,18 +275,24 @@ export function createProfile(host: {
       if (menu) return close();
       if (!isSignedIn || isLocked()) return;
       void account.look(true);
-      isNamed = Boolean(account.profile?.name);
+      void host.unread?.refresh('click');
+      isNamed = Boolean(shown()?.name);
       const bar = host.bar.getBounds();
       menu = openProfileMenu({
         ...{ stage, choose, language: appLanguage() },
-        profile: account.profile ?? NOTHING,
-        // The look of the app has set it, and is the only one that does.
-        now: () => ({ ...host.now(), mode: nativeTheme.themeSource }),
+        profile: inMenu(),
+        now: host.now,
         size: window.getContentBounds(),
         row: { ...at, x: bar.x + at.x, y: bar.y + at.y },
-        has: { news: host.openNews !== null, settings: !!host.openSettings },
+        beside: bar.x + bar.width,
+        has: {
+          news: host.openNews !== null,
+          settings: !!host.openSettings,
+          offline: !!host.turnOffline && (isWaiting() ? 'waits' : true),
+        },
         closed(byHand, byKey) {
           menu = null;
+          host.closed?.();
           if (!byHand || window.isDestroyed()) return;
           // Whoever came and went with the keyboard goes on from the row.
           if (openedByKey && byKey) host.focusRow();
@@ -217,6 +300,7 @@ export function createProfile(host: {
         },
       });
     },
+    signOut,
     isOpen: () => menu !== null,
     menuView: () => menu?.view ?? null,
   };

@@ -19,7 +19,6 @@ import {
   scheduleHabit,
 } from '@/lib/calendar/habit-scheduler';
 import { listHabitSkipHistory } from '@/lib/calendar/habit-skips';
-import { habitsNotFoundResponse, isHabitsEnabled } from '@/lib/habits/access';
 import { getWorkspaceKeyForWrite } from '@/lib/workspace-encryption';
 
 interface RouteParams {
@@ -72,10 +71,6 @@ export async function POST(
         { error: "You don't have access to this workspace" },
         { status: 403 }
       );
-    }
-
-    if (!(await isHabitsEnabled(wsId))) {
-      return habitsNotFoundResponse();
     }
 
     // Fetch habit
@@ -197,10 +192,6 @@ export async function GET(
         { error: "You don't have access to this workspace" },
         { status: 403 }
       );
-    }
-
-    if (!(await isHabitsEnabled(wsId))) {
-      return habitsNotFoundResponse();
     }
 
     // Fetch habit

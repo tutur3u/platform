@@ -15,7 +15,7 @@ import {
   session,
   signIn,
 } from './fake-electron.ts';
-import { openWindow, sidebar, tick } from './window-help.ts';
+import { at, openWindow, sidebar, tick } from './window-help.ts';
 
 const fake = new URL('./fake-electron.ts', import.meta.url).href;
 registerHooks({
@@ -47,7 +47,11 @@ type State = {
 const frameOf = (page: FakeContents) => ({ senderFrame: page.mainFrame });
 
 /** The window with the app's own pages, and Notes in front. */
-async function withNotes(t: TestContext, person: string | null = null) {
+async function withNotes(
+  t: TestContext,
+  person: string | null = null,
+  start?: string
+) {
   t.after(() => setLocked(false));
   const other = session.fromPartition;
   session.fromPartition = (name: string) =>
@@ -68,10 +72,11 @@ async function withNotes(t: TestContext, person: string | null = null) {
   t.after(() => pages.close());
   let made: Awaited<ReturnType<typeof openWindow>> | null = null;
   made = await openWindow(
-    ...([t, undefined, undefined, person, undefined] as const),
+    ...([t, start, undefined, person, undefined] as const),
     ...([null, undefined, pages] as const)
   );
   const { app, bar } = made;
+  const first = { active: made.marked().active, place: pages.place };
   const open = async (place: 'notes' | 'contacts' | 'lms') => {
     pages.go(`/${place}`);
     // With an account the sidebar opens the website, and the page "Apps" this one.
@@ -98,8 +103,28 @@ async function withNotes(t: TestContext, person: string | null = null) {
   const heard = () => page.last.get('pages:side')?.[0];
   const press = (event: object, number = state().number) =>
     bar.ipc.emit('side:event', {}, number, event);
-  return { ...made, arrive, heard, open, page, pages, press, show, state };
+  return {
+    ...made,
+    arrive,
+    first,
+    heard,
+    open,
+    page,
+    pages,
+    press,
+    show,
+    state,
+  };
 }
+test('a start on an old address of Lumen lands in Mira, never on an empty page', async (t) => {
+  for (const person of [null, 'anna'])
+    for (const path of ['/lumen', '/vi/lumen', '/research', '/desktop/lab'])
+      await t.test(`${path} ${person}`, async (t) => {
+        const { first } = await withNotes(t, person, at(path));
+        assert.deepEqual(first, { active: 'lumen', place: '/chat' });
+      });
+});
+
 /** Longer than the pause between two lists. */
 const PAUSE = 130;
 
@@ -162,7 +187,7 @@ test('the list goes with the person, before the next page has drawn', async (t) 
   show(LIST);
   const { list, number } = state();
   assert.ok(list);
-  bar.ipc.emit('bar:open', {}, 'tasks');
+  bar.ipc.emit('bar:open', {}, 'mail');
   await tick();
   // Its page can still be seen: the next one has nothing to show yet.
   const views: unknown[] = stage().children;
@@ -337,10 +362,12 @@ test('a menu acts on the newest list, and closes with the lock', async (t) => {
 });
 
 test('opening the Lumen pin again after Back restores the library in the shared sidebar', async (t) => {
-  const { app, arrive, bar, marked, show, state } = await withNotes(t);
+  const { app, arrive, bar, marked, page, show, state } = await withNotes(t);
   app.openApp('lumen');
   await tick();
   arrive('/chat');
+  // Chat is another document than Notes.
+  page.arrive(`${PAGES_ORIGIN}/#/chat`);
   show({ ...LIST, app: 'chat', name: 'Lumen' });
   assert.equal(marked().active, 'lumen');
   assert.equal(state().isShown, true);

@@ -99,11 +99,25 @@ export class WorkspaceRequests {
   }
 
   async read(path: string, signal: AbortSignal): Promise<JsonRecord> {
-    const answer = await this.send('GET', path, undefined, signal);
-    throwFailure(answer);
-    const body = parse(answer.body);
+    const body = parse(await this.get(path, signal));
     if (!body) throw new RequestError('malformed');
     return body;
+  }
+
+  /** For a route that answers with a bare list. */
+  async readList(
+    path: string,
+    signal: AbortSignal
+  ): Promise<readonly unknown[]> {
+    const body = parseJson(await this.get(path, signal));
+    if (!Array.isArray(body)) throw new RequestError('malformed');
+    return body;
+  }
+
+  private async get(path: string, signal: AbortSignal): Promise<string> {
+    const answer = await this.send('GET', path, undefined, signal);
+    throwFailure(answer);
+    return answer.body;
   }
 
   async write(
@@ -193,6 +207,7 @@ function failureOf(status: number, body: string): RequestFailure | null {
     case 403:
       return body.includes('MFA_REQUIRED') ? 'signInAgain' : 'forbidden';
     case 404:
+    case 410:
       return 'gone';
     case 409:
       return 'conflict';
@@ -204,9 +219,13 @@ function failureOf(status: number, body: string): RequestFailure | null {
 }
 
 function parse(body: string): JsonRecord | null {
+  const value = parseJson(body);
+  return isRecord(value) ? value : null;
+}
+
+function parseJson(body: string): unknown {
   try {
-    const value: unknown = JSON.parse(body);
-    return isRecord(value) ? value : null;
+    return JSON.parse(body);
   } catch {
     return null;
   }

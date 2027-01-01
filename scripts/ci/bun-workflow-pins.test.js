@@ -22,6 +22,7 @@ test('workflows use the repo Bun setup and install retry helpers', () => {
     'lumen-linux-release.yaml',
     'lumen-release.yaml',
     'lumen-unsigned-build.yaml',
+    'windows-programs.yaml',
   ]);
 
   for (const workflowFile of workflowFiles) {

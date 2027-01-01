@@ -1,9 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  createAdminClient: vi.fn(),
   normalizeWorkspaceId: vi.fn(),
   resolveAuthenticatedSessionUser: vi.fn(),
   verifyWorkspaceMembershipType: vi.fn(),
+}));
+
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: mocks.createAdminClient,
 }));
 
 vi.mock('@/lib/app-session-user', () => ({
@@ -47,6 +52,44 @@ describe('verifyTaskShareAccess', () => {
       userId: 'user-1',
       supabase: sessionClient,
     });
+    expect(mocks.createAdminClient).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['another workspace', '00000000-0000-4000-8000-000000000009'],
+    ['no workspace', null],
+  ])('answers 404 for a task of %s', async (_label, taskWsId) => {
+    const wsId = '00000000-0000-4000-8000-000000000002';
+    const query = {
+      select: () => query,
+      eq: () => query,
+      maybeSingle: vi.fn().mockResolvedValue({
+        data: taskWsId
+          ? { task_lists: { workspace_boards: { ws_id: taskWsId } } }
+          : null,
+        error: null,
+      }),
+    };
+    mocks.createAdminClient.mockResolvedValue({ from: () => query });
+    mocks.resolveAuthenticatedSessionUser.mockResolvedValue({
+      authError: null,
+      supabase: {
+        from: () => {
+          throw new Error('The task is read with server access');
+        },
+      },
+      user: { id: 'member-a' },
+    });
+    mocks.normalizeWorkspaceId.mockResolvedValue(wsId);
+    mocks.verifyWorkspaceMembershipType.mockResolvedValue({ ok: true });
+
+    const result = await verifyTaskShareAccess(
+      wsId,
+      '00000000-0000-4000-8000-000000000001'
+    );
+
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.response.status).toBe(404);
   });
 });
 
@@ -68,9 +111,10 @@ describe('task share creation policy', () => {
         }),
       };
       const rpc = vi.fn().mockResolvedValue({ data: enabled, error: null });
+      mocks.createAdminClient.mockResolvedValue({ from: () => query });
       mocks.resolveAuthenticatedSessionUser.mockResolvedValue({
         authError: null,
-        supabase: { from: () => query, rpc },
+        supabase: { rpc },
         user: { id: 'member-a' },
       });
       mocks.normalizeWorkspaceId.mockResolvedValue(wsId);

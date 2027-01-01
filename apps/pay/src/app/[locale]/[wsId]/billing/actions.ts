@@ -14,6 +14,7 @@ import {
   resolveSatellitePageActor,
   type SatelliteRequestActorContext,
 } from '@tuturuuu/satellite/workspace-access';
+import { errorCodes } from '@tuturuuu/utils/log-sanitizer';
 
 interface ActionResult<T = void> {
   success: boolean;
@@ -64,7 +65,10 @@ async function checkManageSubscriptionPermission(
   });
 
   if (error) {
-    console.error('Error checking manage_subscription permission:', error);
+    console.error(
+      'Error checking manage_subscription permission:',
+      errorCodes(error)
+    );
     return false;
   }
 
@@ -130,7 +134,10 @@ export async function getWorkspaceBillingDetails(
       },
     };
   } catch (error) {
-    console.error('Failed to fetch workspace billing details:', error);
+    console.error(
+      'Failed to fetch workspace billing details:',
+      errorCodes(error)
+    );
     return {
       success: false,
       error: 'Failed to fetch workspace billing details',
@@ -220,7 +227,10 @@ export async function updateWorkspaceBillingDetails(
       },
     };
   } catch (error) {
-    console.error('Failed to update workspace billing details:', error);
+    console.error(
+      'Failed to update workspace billing details:',
+      errorCodes(error)
+    );
     return {
       success: false,
       error: 'Failed to update workspace billing details',
@@ -284,7 +294,10 @@ export async function getWorkspacePaymentMethods(
       data: cardPaymentMethods,
     };
   } catch (error) {
-    console.error('Failed to fetch workspace payment methods:', error);
+    console.error(
+      'Failed to fetch workspace payment methods:',
+      errorCodes(error)
+    );
     return {
       success: false,
       error: 'Failed to fetch payment methods',
@@ -341,7 +354,10 @@ export async function deleteWorkspacePaymentMethod(
       success: true,
     };
   } catch (error) {
-    console.error('Failed to delete workspace payment method:', error);
+    console.error(
+      'Failed to delete workspace payment method:',
+      errorCodes(error)
+    );
     return {
       success: false,
       error: 'Failed to delete payment method',
@@ -402,7 +418,7 @@ export async function updateBillingAddress(
       success: true,
     };
   } catch (error) {
-    console.error('Failed to update billing address:', error);
+    console.error('Failed to update billing address:', errorCodes(error));
     return {
       success: false,
       error: 'Failed to update billing address',
@@ -451,7 +467,7 @@ export async function getWorkspaceCustomerPortalUrl(
       },
     };
   } catch (error) {
-    console.error('Failed to get customer portal URL:', error);
+    console.error('Failed to get customer portal URL:', errorCodes(error));
     return {
       success: false,
       error: 'Failed to get customer portal URL',

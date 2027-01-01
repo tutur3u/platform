@@ -291,6 +291,95 @@ describe('turning speech into text', () => {
     expect(outcomes()).toEqual(['cancelled', 'cancelled']);
   });
 
+  test('inside Tuturuuu the app looks at the process before it loads the model or hears anything', async () => {
+    const asked: number[] = [];
+    let answer = Promise.withResolvers<void>();
+    const app = await setup('echo', { allow: (pid) => { asked.push(pid); return answer.promise; } });
+    await app.install();
+    let done = false;
+    const first = app.call('POST', '/transcribe', CLIP).finally(() => { done = true; });
+    for (let wait = 0; wait < 500 && !asked.length; wait += 1) await Bun.sleep(10);
+    await Bun.sleep(100);
+    expect([asked.length, done]).toEqual([1, false]);
+    answer.resolve();
+    expect((await first).body.text).toStartWith(`${asked[0]} 3200 vi smart `);
+    // The same process isn't looked at again.
+    await app.call('POST', '/transcribe', CLIP);
+    expect(asked).toHaveLength(1);
+    app.speech.close();
+    answer = Promise.withResolvers();
+    // The app says no only when it is asked, which is later.
+    answer.promise.catch(() => {});
+    answer.reject(new Error('Another program'));
+    expect((await app.call('POST', '/transcribe', CLIP)).body.error).toBe('voice_local_failed');
+    expect(() => process.kill(asked[1]!, 0)).toThrow();
+  });
+
+  test('the app is not asked about a process that was left, or that ended, before it said that it runs', async () => {
+    const asked: number[] = [];
+    const app = await setup('echo', { allow: async (pid) => { asked.push(pid); } });
+    await app.install();
+    const spawn = Bun.spawn;
+    /** `first` runs when the first word of the process is here, before Lumen reads it. */
+    const attempt = async (first: (child: Bun.Subprocess) => unknown, signal?: AbortSignal) => {
+      Bun.spawn = ((...given: Parameters<typeof spawn>) => {
+        const child = spawn(...given) as Bun.Subprocess<'pipe', 'pipe', 'ignore'>;
+        const words = (async function* () {
+          let isFirst = true;
+          for await (const word of child.stdout) {
+            if (isFirst) await first(child);
+            isFirst = false;
+            yield word;
+          }
+        })();
+        return new Proxy(child, { get: (of, key) => {
+          const value = key === 'stdout' ? words : Reflect.get(of, key, of);
+          return typeof value === 'function' ? value.bind(of) : value;
+        } });
+      }) as typeof spawn;
+      try {
+        return await app.speech.transcribe(MODEL, new Uint8Array(3200), { language: 'vi', style: 'smart' }, signal).catch((error) => error.code);
+      } finally { Bun.spawn = spawn; }
+    };
+    const page = new AbortController();
+    expect(await attempt(() => page.abort(), page.signal)).toBe('cancelled');
+    expect(await attempt((child) => { child.kill('SIGKILL'); return child.exited; })).toBe('voice_local_failed');
+    expect(asked).toEqual([]);
+    expect(await attempt(() => {})).toContain(' 3200 vi smart ');
+    expect(asked).toHaveLength(1);
+  });
+
+  test('leaving while the app looks at the process ends it only afterwards', async () => {
+    const asked: number[] = [];
+    const answer = Promise.withResolvers<void>();
+    const app = await setup('echo', { allow: (pid) => { asked.push(pid); return answer.promise; } });
+    await app.install();
+    const page = new AbortController();
+    const first = app.call('POST', '/transcribe', CLIP, page.signal).catch(() => 'left');
+    for (let wait = 0; wait < 500 && !asked.length; wait += 1) await Bun.sleep(10);
+    page.abort();
+    expect(await first).toBe('left');
+    await Bun.sleep(200);
+    expect(() => process.kill(asked[0]!, 0)).not.toThrow();
+    answer.resolve();
+    const gone = () => { try { process.kill(asked[0]!, 0); return false; } catch { return true; } };
+    for (let wait = 0; wait < 500 && !gone(); wait += 1) await Bun.sleep(10);
+    expect(gone()).toBe(true);
+  });
+
+  test('a library that came with Tuturuuu is compared with what was published', async () => {
+    const { home, cleanup } = temporaryHome();
+    cleanups.push(cleanup);
+    writeFileSync(join(home, 'lib.dylib'), 'engine');
+    const app = await setup('echo', { bundled: home, allow: async () => {} });
+    await app.install();
+    expect(app.asked).toEqual(['https://huggingface.co/model']);
+    expect((await app.call('POST', '/transcribe', CLIP)).status).toBe(200);
+    app.speech.close();
+    writeFileSync(join(home, 'lib.dylib'), 'enginf');
+    expect((await app.call('POST', '/transcribe', CLIP)).body.error).toBe('voice_local_damaged');
+  });
+
   test('the model stays loaded for the next recording and leaves memory when idle', async () => {
     const app = await setup('echo', { idleMs: 80 });
     await app.install();

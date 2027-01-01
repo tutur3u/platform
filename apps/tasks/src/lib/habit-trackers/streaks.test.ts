@@ -126,6 +126,51 @@ describe('habit tracker streaks', () => {
     expect(summary.streak.recovery_window.period_start).toBe('2026-03-23');
   });
 
+  it('counts across days off and days without the habit', () => {
+    // 20 March 2026 is a Friday and day 2270. Today is Wednesday the 25th.
+    const entries = ['20', '23', '24'].map((day) =>
+      createEntry(`2026-03-${day}`)
+    );
+    const streak = (plan: Partial<HabitTracker>) =>
+      computeHabitTrackerStreakSummary(createTracker(plan), entries, []).streak;
+    expect(streak({}).current_streak).toBe(2);
+    expect(streak({ rest_days: [0] }).current_streak).toBe(2);
+    expect(streak({ rest_days: [0, 6] })).toMatchObject({
+      current_streak: 3,
+      best_streak: 3,
+      consistency_rate: 100,
+      recovery_window: { eligible: false },
+    });
+    expect(
+      streak({ plan_history: { v: 1, was: [], pauses: [[2271, 2273]] } })
+        .current_streak
+    ).toBe(3);
+  });
+
+  it('judges a past day by the goal it had', () => {
+    const entries = ['20', '21', '22'].map((day) =>
+      createEntry(`2026-03-${day}`)
+    );
+    const summary = computeHabitTrackerStreakSummary(
+      createTracker({
+        target_value: 5,
+        rest_days: [1, 2],
+        plan_history: { v: 1, was: [[2272, 1, 0, 0]], pauses: [] },
+      }),
+      entries,
+      []
+    );
+    expect(summary.metrics.map((metric) => metric.success)).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
+    expect(summary.streak.current_streak).toBe(3);
+  });
+
   it('sorts leaderboard by current streak then best streak then consistency', () => {
     const tracker = createTracker();
     const alice: HabitTrackerMember = {

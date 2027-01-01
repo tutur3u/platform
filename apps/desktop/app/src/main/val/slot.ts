@@ -6,7 +6,8 @@ import {
   lstatSync,
   openSync,
   readFileSync,
-  unlinkSync,
+  renameSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
 import type { Keychain } from '../this-mac/keys.ts';
@@ -17,6 +18,10 @@ const hash = (b: Buffer) => createHash('sha256').update(b).digest();
 const prefix = (person: string) => Buffer.from('val-1 ' + mark(person) + '\n');
 const missing = (error: unknown) =>
   (error as NodeJS.ErrnoException)?.code === 'ENOENT';
+/** Where the names of the models of this key are. */
+export const modelsOf = (path: string) => `${path}.models`;
+/** A new key until it takes its place. One name, so a crash leaves at most one. */
+const nextOf = (path: string) => `${path}.next`;
 export type SlotState = 'absent' | 'present' | 'damaged' | 'unavailable';
 
 /** One private file outside Lumen, This Mac, exports and project data. */
@@ -33,9 +38,11 @@ export function valSlot(path: string, crypto: Encryption) {
   const remove = () => {
     revision++;
     try {
-      unlinkSync(path);
-    } catch (error) {
-      if (!missing(error)) return false;
+      // The key goes first. A yes also means that nothing of it is left.
+      for (const file of [path, nextOf(path), modelsOf(path)])
+        rmSync(file, { force: true });
+    } catch {
+      return false;
     }
     return !exists();
   };
@@ -132,12 +139,33 @@ export function valSlot(path: string, crypto: Encryption) {
       } catch {}
       return true;
     },
-    async save(person: string, key: Buffer, current: () => boolean) {
+    /** Belongs to exactly this saved key, and says nothing of it. */
+    seal(): string | null {
+      try {
+        return hash(read()).toString('hex');
+      } catch {
+        return null;
+      }
+    },
+    /**
+     * With `replace` the new key takes the place of the saved one in one step.
+     * If anything fails before that, the old one is still there.
+     */
+    async save(
+      person: string,
+      key: Buffer,
+      current: () => boolean,
+      replace = false
+    ) {
       const turn = revision;
+      const isFree = () => {
+        const now = state(person);
+        return replace ? now === 'present' : now === 'absent';
+      };
       try {
         if (
           !current() ||
-          state(person) !== 'absent' ||
+          !isFree() ||
           !key.length ||
           key.length > 4096 ||
           !/^[A-Za-z0-9._~+/-]+=*$/.test(key.toString())
@@ -152,10 +180,21 @@ export function valSlot(path: string, crypto: Encryption) {
           (await crypto.decryptStringAsync(sealed)).result !== clear
         )
           return false;
-        if (turn !== revision || !current() || state(person) !== 'absent')
-          return false;
+        if (turn !== revision || !current() || !isFree()) return false;
         const file = Buffer.concat([head, hash(sealed), sealed]);
-        writeFileSync(path, file, { flag: 'wx', mode: 0o600, flush: true });
+        const next = nextOf(path);
+        // Left by a crash. The key in use is never there.
+        rmSync(next, { force: true });
+        const options = { flag: 'wx', mode: 0o600, flush: true } as const;
+        if (replace) {
+          try {
+            writeFileSync(next, file, options);
+            renameSync(next, path);
+          } catch (error) {
+            rmSync(next, { force: true });
+            throw error;
+          }
+        } else writeFileSync(path, file, options);
         revision++;
         return read().equals(file);
       } catch {

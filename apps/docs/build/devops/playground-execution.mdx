@@ -9,7 +9,7 @@ Build the image in CI, never on a workstation. Dispatch the
 `Playground execution image` workflow (`playground-execution-image.yaml`) on
 `main` at the reviewed commit. It holds no Cloudflare credentials. The job
 builds the Dockerfile in `apps/playground-execution/container` for
-`linux/amd64` and then runs two qualifications. It pulls the public base image
+`linux/amd64` and then runs three qualifications. It pulls the public base image
 without a login, from Docker Hub or else from `mirror.gcr.io`, always by the
 digest pinned in the Dockerfile. The run summary names the registry that served
 it. The qualifications are:
@@ -21,6 +21,8 @@ it. The qualifications are:
   egress to public, metadata and private addresses and DNS on a bridged
   network, so the launcher's network namespace is the barrier; writes outside
   the workspace; the command timeout; the output limit; and the process limit.
+- `qualify-judge.mjs` runs the launcher's judge mode for the
+  [Learn judge](/build/devops/learn-judge).
 
 The job uploads `image.tar.gz` and `receipt.json` (source SHA, image ID, tag, image and archive sizes,
 archive SHA-256, run ID) as the `playground-execution-image-<sha>` artifact for

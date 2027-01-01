@@ -1,18 +1,17 @@
 import { NextResponse } from 'next/server';
+import { assertMayBePrivate } from '@/lib/habit-trackers/access';
+import {
+  archiveHabitTracker,
+  updateHabitTracker,
+} from '@/lib/habit-trackers/edits';
 import {
   assertValidTrackerId,
   createHabitTrackerRouteContext,
   habitTrackerErrorResponse,
+  readQuery,
 } from '@/lib/habit-trackers/route-utils';
-import {
-  habitTrackerListQuerySchema,
-  habitTrackerUpdateSchema,
-} from '@/lib/habit-trackers/schemas';
-import {
-  archiveHabitTracker,
-  getHabitTrackerDetail,
-  updateHabitTracker,
-} from '@/lib/habit-trackers/service';
+import { habitTrackerUpdateSchema } from '@/lib/habit-trackers/schemas';
+import { getHabitTrackerDetail } from '@/lib/habit-trackers/service';
 
 interface RouteParams {
   wsId: string;
@@ -28,20 +27,18 @@ export async function GET(
     assertValidTrackerId(trackerId);
     const { user, sbAdmin, wsId } = await createHabitTrackerRouteContext(
       request,
-      rawWsId
+      rawWsId,
+      trackerId
     );
-    const url = new URL(request.url);
-    const query = habitTrackerListQuerySchema.parse({
-      scope: url.searchParams.get('scope') ?? undefined,
-      userId: url.searchParams.get('userId') ?? undefined,
-    });
+    const { scope, userId, options } = readQuery(request);
     const detail = await getHabitTrackerDetail(
       sbAdmin,
       wsId,
       trackerId,
       user.id,
-      query.scope ?? 'self',
-      query.userId
+      scope,
+      userId,
+      options
     );
 
     return NextResponse.json(detail);
@@ -57,11 +54,13 @@ export async function PATCH(
   try {
     const { wsId: rawWsId, trackerId } = await params;
     assertValidTrackerId(trackerId);
-    const { sbAdmin, wsId } = await createHabitTrackerRouteContext(
+    const { sbAdmin, wsId, access } = await createHabitTrackerRouteContext(
       request,
-      rawWsId
+      rawWsId,
+      trackerId
     );
     const body = habitTrackerUpdateSchema.parse(await request.json());
+    assertMayBePrivate(body, access);
     const tracker = await updateHabitTracker(sbAdmin, wsId, trackerId, body);
 
     return NextResponse.json({ tracker });
@@ -79,7 +78,8 @@ export async function DELETE(
     assertValidTrackerId(trackerId);
     const { sbAdmin, wsId } = await createHabitTrackerRouteContext(
       request,
-      rawWsId
+      rawWsId,
+      trackerId
     );
     await archiveHabitTracker(sbAdmin, wsId, trackerId);
 

@@ -673,3 +673,20 @@ test('which place: every state leads to the right one or to a question', async (
   assert.equal(existsSync(mac.root), false);
   assert.deepEqual(which(), ['first', null, []]);
 });
+
+test('a daily copy crossing midnight counts only the day the edit began', async (t) => {
+  const mac = await aMac(t);
+  const { store, place } = await mac.begin();
+  const list = store.lists()[0]!.id;
+  store.add('task', task(list, 'First'));
+  mac.clock.now.setHours(23, 59, 59);
+  const copy = place.copy.bind(place);
+  t.mock.method(place, 'copy', (...args: Parameters<Place['copy']>) => {
+    const result = copy(...args);
+    mac.nextDay();
+    return result;
+  });
+  store.add('task', task(list, 'Second'));
+  assert.equal(copies(place).length, 1);
+  assert.equal(store.daysUsed(), 1);
+});

@@ -48,6 +48,63 @@ product rules for its entries.
   (open, switch tab, close with the address unchanged) in `packages/satellite`; the `/u/[username]`
   page test in `apps/web`.
 
+## Desktop app
+
+- **Scope:** the menu at the person's row in the sidebar of the desktop app, and
+  the folded sidebar.
+- **Place:** the menu opens beside the sidebar, folded or open, and ends where
+  the person's row ends. It never covers the sidebar while the window has room
+  for both. In a narrower window it moves over the sidebar and stays whole. A
+  sidebar that opens under the pointer stays open until the menu closes.
+- **Entries, in this order:** Profile, Notifications with the unread number,
+  What's new, Settings. Nothing else. An entry stays out until it does
+  something.
+- **Mark:** What's new has a small mark at its right edge while the build has
+  changes that nobody has opened on this Mac. Opening the page takes it away.
+- **Profile** opens Settings, Profile & security. That page leads to the public
+  profile, the plan and the accounts on the website, and signs out. Signing out
+  first asks about text in Chat that has not been sent, as the menu does, and
+  the website asks before it ends the sign-in. These rows show whenever somebody is signed
+  in, also while the apps open on this Mac.
+- **Name and picture** from the last time show at once, offline too. The app keeps
+  them sealed on this Mac for whoever is signed in, and signing out deletes
+  them. While the apps open on this Mac, the account is not asked again who the
+  person is, with one exception: nothing is kept of them yet. Then the app asks
+  once for the name and the picture, and after a failure again at the next
+  start. Opening the menu asks for both. Nothing shows or is asked behind the
+  lock or while the sign-in is changing, and the window never waits for an
+  answer.
+- **Unread number:** the sidebar, the menu and the Notifications page share one
+  count, so reading a notification changes it everywhere at once. It belongs to
+  the account, so it is the same wherever the apps open, also with "Only on this
+  Mac". The app asks for the unread notifications of this account when it starts,
+  when the window gets the focus (at most once a minute), when the menu opens,
+  and every five minutes. It sends none of the entries on this Mac. Signed out, locked, in
+  Offline mode or without a window it asks nothing and shows no number.
+- **Unread number and the sign-in:** near the end of a sign-in this one request
+  may renew it, as an open page of the website does. The five-minute request does
+  so only while the window is visible and the Mac isn't locked. After the website
+  refuses the sign-in, the number goes away, and only a click or a new sign-in
+  may renew again. The Notifications page follows the same rule when it reloads
+  by itself, and keeps its list until then. Signing out stops the request for
+  the number.
+- **Settings, Appearance** has light or dark and the sidebar mode. Choosing
+  Folded keeps a sidebar that folds by itself as it is.
+- **Search:** Settings finds each of these by its name in English and
+  Vietnamese.
+- **Folded sidebar:** the place where the apps open is only its icon, and a
+  workspace of the account has its first letter in it. The hint and the name for
+  screen readers say it in words. The edge of the sidebar
+  meets the title bar in a square corner.
+- **Exceptions:** an app without its own Settings keeps the plan, the accounts
+  and signing out in the menu, and its Profile opens the website.
+- **Regression coverage:** `profile-page.test.ts`, `profile.test.ts`,
+  `profile-kept.test.ts`, `notifications-badge.test.ts`,
+  `profile-menu-window.mjs`, `sidebar-menu-hover.test.ts`,
+  `window-sidebar.test.ts`, `chat-unsent-question.test.ts`, `settings-table.test.ts` and `app-bar.test.ts` in
+  `apps/desktop/app/test`; `own-pages.test.tsx` and `native-settings.test.tsx`
+  in `apps/desktop/app/pages/test`.
+
 ## Upgrade
 
 - **Scope**: the Upgrade entry of the account menu in every app that ships the
