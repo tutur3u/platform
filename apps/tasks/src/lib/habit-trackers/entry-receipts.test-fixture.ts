@@ -76,7 +76,7 @@ export function habitDbClient(sql: postgres.Sql): TypedSupabaseClient {
   const from = (table: string) => {
     let where = sql`true`;
     let deleting = false;
-    let columns = sql`*`;
+    let columns: postgres.Fragment | postgres.Helper<string[]> = sql`*`;
     const execute = () =>
       deleting
         ? sql`delete from public.${sql(table)} where ${where} returning ${columns}`
