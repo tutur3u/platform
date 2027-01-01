@@ -18,6 +18,7 @@ function git(dir, args, options = {}) {
       timeout: 180000,
       maxBuffer: 16 * 1024 * 1024,
       ...options,
+      env: { ...process.env, GIT_NO_LAZY_FETCH: '1' },
     }
   )?.trim();
 }
@@ -41,7 +42,7 @@ function objects(repo, target, base) {
   ].sort();
 }
 
-function verifyTrees(repo, target) {
+export function verifyTrees(repo, target) {
   assert.equal(git(repo, ['rev-parse', target.sha + '^{tree}']), target.tree);
   const parents = git(repo, ['cat-file', 'commit', target.sha])
     .split('\n\n')[0]
