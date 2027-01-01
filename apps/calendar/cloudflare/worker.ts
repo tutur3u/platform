@@ -1,4 +1,5 @@
 import { handleCalendarRequest } from '#calendar-handler';
+import { withWorkerRequestLog } from '../../../packages/utils/src/worker-request-log';
 import type {
   CalendarExecutionContext,
   CalendarWorkerEnvironment,
@@ -10,6 +11,8 @@ export default {
     env: CalendarWorkerEnvironment,
     ctx: CalendarExecutionContext
   ) {
-    return handleCalendarRequest(request, env, ctx);
+    return withWorkerRequestLog(request, () =>
+      handleCalendarRequest(request, env, ctx)
+    );
   },
 } satisfies ExportedHandler<CloudflareEnv>;

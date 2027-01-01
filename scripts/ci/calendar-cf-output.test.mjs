@@ -112,6 +112,19 @@ test('complete output preserves module paths, binary/static assets and immutable
   assert.equal(receipt.suppliers['@cloudflare/build-output-utils'], '1.0.0');
   assert.equal(receipt.publicationQualified, false);
   assert.equal(receipt.accountQualified, false);
+  const emitted = JSON.parse(
+    readFileSync(
+      join(f.destination, outputPrefix, 'workers/default/worker.config.json'),
+      'utf8'
+    )
+  );
+  assert.deepEqual(emitted.observability, {
+    enabled: true,
+    headSamplingRate: 1,
+    redactQueryString: true,
+    logs: { enabled: true, headSamplingRate: 1, invocationLogs: false },
+    traces: { enabled: false },
+  });
   assert.deepEqual(receipt.unqualifiedAssetControlFiles, [
     { path: '.assetsignore', present: false },
     { path: '_headers', present: true },

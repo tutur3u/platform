@@ -142,11 +142,7 @@ export function setup(
     settingsErrorReads: 0,
     settingsWaitMs: 0,
     scriptSettings: {
-      observability: {
-        enabled: true,
-        // Live settings already match the app's profile sampling.
-        head_sampling_rate: observabilityFor(app).head_sampling_rate,
-      },
+      observability: observabilityFor(app),
     },
   };
   const env = {

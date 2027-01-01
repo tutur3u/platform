@@ -13,7 +13,17 @@
   "preview_urls": false,
   "routes": [{ "pattern": "tuturuuu.com/*", "zone_name": "tuturuuu.com" }],
   "limits": { "cpu_ms": 50 },
-  "observability": { "enabled": true, "head_sampling_rate": 0.01 },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.01,
+    "redact_query_string": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 0.01,
+      "invocation_logs": false,
+    },
+    "traces": { "enabled": false },
+  },
   "vars": {
     // Unread by the Worker: the deploy parity tooling still requires the
     // name. There is no passthrough mode; rollback is a previous gateway

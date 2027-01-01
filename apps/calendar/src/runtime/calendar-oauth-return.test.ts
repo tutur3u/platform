@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { createHash } from 'node:crypto';
+import { inspect } from 'node:util';
 import { NextResponse } from 'next/dist/server/web/spec-extension/response';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CalendarTelemetryPort } from './request-telemetry.server';
@@ -43,6 +44,7 @@ vi.mock('../app/api/v1/calendar/auth/microsoft/callback/route', () => ({
 }));
 vi.mock('../app/api/v1/calendar/auth/route', () => ({ GET: suppliers.route }));
 
+import calendarWorker from '../../cloudflare/worker';
 import { createCalendarOAuthState } from '../lib/calendar/calendar-oauth-state';
 import { handleCalendarRequest } from './handler';
 
@@ -136,6 +138,49 @@ beforeEach(() => {
   );
 });
 afterEach(() => vi.unstubAllEnvs());
+
+it.each([
+  [CALLBACK, '?'],
+  ['/api/v1/calendar/auth/microsoft/callback', '?'],
+  [CALLBACK, '%3F'],
+  ['/api/v1/calendar/auth/microsoft/callback', '%3f'],
+])(
+  'logs the callback path without its query (%s with %s)',
+  async (path, delimiter) => {
+    const levels = ['info', 'log', 'warn', 'error', 'debug', 'trace'] as const;
+    const captured = levels.map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => {})
+    );
+    const query = 'code=fixture-code&state=fixture-state&ticket=fixture-ticket';
+    const suffix =
+      delimiter + (delimiter === '?' ? query : encodeURIComponent(query));
+    try {
+      const response = await calendarWorker.fetch(
+        new Request(`${MOUNT}${path}${suffix}`),
+        env,
+        ctx
+      );
+      expect(console.info).toHaveBeenCalledExactlyOnceWith({
+        event: 'http.request',
+        method: 'GET',
+        path: `/calendar${path}`,
+        status: response.status,
+        durationMs: expect.any(Number),
+      });
+      const logs = inspect(
+        captured.flatMap((spy) => spy.mock.calls),
+        {
+          depth: null,
+        }
+      );
+      for (const value of [...new URLSearchParams(query).values(), suffix]) {
+        expect(logs).not.toContain(value);
+      }
+    } finally {
+      captured.forEach((spy) => spy.mockRestore());
+    }
+  }
+);
 
 describe('coming back from Google on the mounted Calendar', () => {
   it('renews an ended session and finishes the same connection once', async () => {
