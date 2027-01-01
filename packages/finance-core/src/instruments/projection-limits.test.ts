@@ -5,6 +5,7 @@ import {
   buildReturnVsCouponsSeries,
   certificateReturn,
   couponsReceived,
+  daysBetween,
   estimateProjectionWork,
   growAtRate,
   MAX_PROJECTION_WORK,
@@ -111,6 +112,27 @@ describe('projection limits', () => {
       { horizonYears, reinvestTable: PUBLIC_TABLE_V3, rollDay, today: START }
     );
 
+  const couponsPerLot = 1_000;
+
+  it('totals the coupons at full and half chart size', () => {
+    const count = Math.floor(
+      MAX_PROJECTION_WORK / estimate(1, 1, 184, couponsPerLot)
+    );
+    for (const divisor of [1, 2]) {
+      const lots = Array.from({ length: count }, (_, i) =>
+        heldWith(`L${i}`, couponsPerLot / divisor)
+      );
+      const first = lots[0]!;
+      const days = daysBetween(first.lot.purchaseDate, first.planSaleDate) + 1;
+      const series = buildLotReturnSeries(lots, START).slice(0, days / divisor);
+      const result = buildReturnVsCouponsSeries(lots, START, series);
+      expect(result.series).toHaveLength(days / divisor);
+      expect(result.series.at(-1)?.cumulativeCoupons).toBe(
+        first.lot.quantity * count * (couponsPerLot / divisor)
+      );
+    }
+  });
+
   it('accepts a large normal portfolio and refuses an excessive one', () => {
     expect(estimate(20, 20, 184)).toBeLessThan(MAX_PROJECTION_WORK / 4);
     expect(estimate(100, 20, 184)).toBeLessThan(MAX_PROJECTION_WORK);
@@ -122,30 +144,106 @@ describe('projection limits', () => {
     ['daily rolls over 50 years', 50, 1, undefined],
     ['the default roll day over 50 years', 50, 184, undefined],
     ['the default roll day over 1 year', 1, 184, undefined],
-    ['1,000 coupons a lot', 1, 184, 1_000],
+    ['1,000 coupons a lot', 1, 184, couponsPerLot],
   ])(
-    'finishes the largest accepted request: %s',
-    (label, years, rollDay, coupons) => {
-      const count = Math.floor(
-        MAX_PROJECTION_WORK / estimate(1, years, rollDay, coupons)
-      );
+    'bounds the work of the largest accepted request: %s',
+    (_label, years, rollDay, coupons) => {
+      const perLot = estimate(1, years, rollDay, coupons);
+      const count = Math.floor(MAX_PROJECTION_WORK / perLot);
       expect(count).toBeGreaterThan(0);
-      const lots = Array.from({ length: count }, (_, i) =>
-        heldWith(`L${i}`, coupons)
+      expect(estimate(count, years, rollDay, coupons)).toBeLessThanOrEqual(
+        MAX_PROJECTION_WORK
       );
-      const started = performance.now();
+      expect(estimate(count + 1, years, rollDay, coupons)).toBeGreaterThan(
+        MAX_PROJECTION_WORK
+      );
+
+      // Count actual prices and coupon visits, including rolls between chart
+      // points. Repricing every day or recounting every coupon exceeds the plan.
+      let prices = 0;
+      let visits = 0;
+      const table = {
+        ...PUBLIC_TABLE_V3,
+        get rates() {
+          prices++;
+          return PUBLIC_TABLE_V3.rates;
+        },
+      };
+      const lots = Array.from({ length: count }, (_, i) => {
+        const input = heldWith(`L${i}`, coupons);
+        return {
+          ...input,
+          table,
+          coupons: input.coupons.map((coupon) => ({
+            ...coupon,
+            get payDate() {
+              visits++;
+              return coupon.payDate;
+            },
+          })),
+        };
+      });
+      // Track the payments themselves so a shallow list copy retains the counters.
+      let paymentCount = 0;
+      let amountReads = 0;
+      let payDateReads = 0;
+      const chartLots = lots.slice();
+      chartLots.flatMap = (callback, thisArg) => {
+        const payments = lots.flatMap(callback, thisArg);
+        paymentCount += payments.length;
+        for (const payment of payments) {
+          const { amount, payDate } = payment as {
+            amount: number;
+            payDate: string;
+          };
+          Object.defineProperties(payment, {
+            amount: {
+              get() {
+                amountReads++;
+                return amount;
+              },
+            },
+            payDate: {
+              get() {
+                payDateReads++;
+                return payDate;
+              },
+            },
+          });
+        }
+        return payments;
+      };
+
       const series = buildLotReturnSeries(lots, START);
-      buildReturnVsCouponsSeries(lots, START, series);
-      simulateFourScenarios(lots, {
+      const comparison = buildReturnVsCouponsSeries(chartLots, START, series);
+      const scenarios = simulateFourScenarios(lots, {
         alternativeRateBp: 500,
         horizonYears: years,
-        reinvestTable: PUBLIC_TABLE_V3,
+        reinvestTable: table,
         rollDay,
         today: START,
       });
-      const elapsed = performance.now() - started;
-      console.info(`${label}: ${count} lots, ${elapsed.toFixed(0)} ms`);
-      expect(elapsed).toBeLessThan(4_000);
+      expect(paymentCount).toBeGreaterThan(0);
+      expect(amountReads, 'one amount per payment').toBe(paymentCount);
+      // Allow twice n log2(n) comparisons with two dates per comparison.
+      // The walk consumes each payment and looks ahead once per chart date.
+      const sortReads = 4 * paymentCount * Math.ceil(Math.log2(paymentCount));
+      expect(payDateReads).toBeGreaterThanOrEqual(paymentCount);
+      expect(
+        payDateReads,
+        'one sort and one pass over payment dates'
+      ).toBeLessThanOrEqual(sortReads + paymentCount + series.length);
+      expect(series.at(-1)?.date).toBe(lots[0]!.planSaleDate);
+      expect(comparison.series).toHaveLength(series.length);
+      expect(Object.keys(scenarios)).toHaveLength(4);
+      for (const scenario of Object.values(scenarios))
+        expect(scenario.weeklySeries.at(-1)?.date).toBe(addYears(START, years));
+      expect(prices).toBeGreaterThan(0);
+      expect(visits).toBeGreaterThan(0);
+      // The estimator also budgets one unit per daily value sent to the client.
+      expect(prices + visits + series.length * count).toBeLessThanOrEqual(
+        perLot * count
+      );
     },
     20_000
   );
