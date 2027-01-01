@@ -8,9 +8,11 @@ import {
   secondDeviceNoticed,
   WORKSPACES,
 } from './habits-server.mjs';
+import { crashSummary } from './crash-summary.mjs';
 import { REPORT_MS } from './ios.mjs';
 import { judge, judgeRecordings } from './judge.mjs';
 import { pointToStandIn, REPLACED } from './point-to-stand-in.mjs';
+import { startRecorder } from './recorder.mjs';
 import { LISTS, PEOPLE, startStandIn } from './stand-in.mjs';
 import { startStandInThread } from './stand-in-thread.mjs';
 
@@ -395,6 +397,118 @@ test('the UI test waits longer than the work for one report takes', () => {
     read(`${HERE}/AccountCheckTests.swift`)
   );
   assert(Number(seconds) * 1000 >= REPORT_MS + 30_000);
+});
+
+const SIMULATOR = {
+  bundleId: 'com.tuturuuu.app.mobile.dev',
+  udid: '0000-TEST',
+  since: Date.parse('2027-01-01T13:00:00Z'),
+};
+const ips = (change = {}, bundleID = SIMULATOR.bundleId) =>
+  `${JSON.stringify({ bundleID, app_name: 'App', os_version: 'secret-os' })}\n${JSON.stringify(
+    {
+      captureTime: '2027-01-01 13:26:41.1234 +0000',
+      procPath:
+        '/Users/secret/CoreSimulator/Devices/0000-TEST/data/App.app/App',
+      crashReporterKey: 'secret-key',
+      asi: { App: ['secret-text'] },
+      exception: { type: 'EXC_BAD_ACCESS', signal: 'SIGSEGV', codes: 'secret' },
+      faultingThread: 1,
+      threads: [
+        { frames: [] },
+        {
+          name: 'secret-thread',
+          frames: [
+            { imageIndex: 0, symbol: '-[RCTView removeFromSuperview]' },
+            { imageIndex: 1, symbol: '/Users/secret/file' },
+          ],
+        },
+      ],
+      usedImages: [
+        { name: 'React', path: '/Users/secret/React' },
+        { name: '/Users/secret/App' },
+      ],
+      ...change,
+    }
+  )}`;
+
+test('a crash is summed up by its stack and nothing of the machine', () => {
+  const summary = crashSummary(ips(), SIMULATOR);
+  assert.deepEqual(summary, {
+    type: 'EXC_BAD_ACCESS',
+    signal: 'SIGSEGV',
+    thread: [
+      { image: 'React', symbol: '-[RCTView removeFromSuperview]' },
+      { image: null, symbol: null },
+    ],
+    exception: [],
+  });
+  assert.doesNotMatch(JSON.stringify(summary), /secret/u);
+});
+
+test('a report that may be about something else is skipped', () => {
+  for (const report of [
+    ips({}, `${SIMULATOR.bundleId}.other`),
+    ips({}, null),
+    ips({ procPath: '/CoreSimulator/Devices/0000-OTHER/data/App.app/App' }),
+    ips({ procPath: undefined }),
+    ips({ captureTime: '2027-01-01 12:59:00.0000 +0000' }),
+    ips({ captureTime: 'today' }),
+    'not a report',
+    '',
+  ])
+    assert.equal(crashSummary(report, SIMULATOR), null);
+});
+
+/** Runs this code in place of the recorder. */
+const record = (code, limits = {}) =>
+  startRecorder(process.execPath, ['-e', code], {
+    startMs: 20_000,
+    stopMs: 20_000,
+    ...limits,
+  });
+const RECORDS =
+  "setInterval(() => {}, 1000); console.log('Recording started');";
+
+test('a recording starts and stops', async () => {
+  const stop = await record(
+    `process.on('SIGINT', () => process.exit(0)); ${RECORDS}`
+  );
+  await stop();
+});
+
+test('a recorder that does not stop is killed', async () => {
+  const stop = await record(`process.on('SIGINT', () => {}); ${RECORDS}`, {
+    stopMs: 200,
+  });
+  await assert.rejects(stop(), /did not stop in time/u);
+});
+
+test('a recorder that ends early or never starts is an error', async () => {
+  await assert.rejects(record('process.exit(3)'), /did not start: .*3/u);
+  await assert.rejects(
+    record('setInterval(() => {}, 1000)', { startMs: 200 }),
+    /did not start: it took too long/u
+  );
+  await assert.rejects(
+    startRecorder('/no/such/recorder', [], { startMs: 20_000, stopMs: 200 }),
+    /did not start: .*ENOENT/u
+  );
+  const stop = await record(
+    "console.log('Recording started'); setTimeout(() => process.exit(0), 200)"
+  );
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+  await assert.rejects(stop(), /ended before the test/u);
+});
+
+test('the evidence can be kept before the job ends', () => {
+  const { ios } = readWorkflow('mobile-account-check.yaml', { raw: true }).jobs;
+  const limits = ios.steps
+    .filter((step) => step.if !== "inputs.check == 'accounts'")
+    .map((step) => step['timeout-minutes'] ?? 0);
+  const total = limits.reduce((sum, limit) => sum + limit, 0);
+  assert.deepEqual(limits.filter(Boolean), [30, 75]);
+  assert(total + 15 <= ios['timeout-minutes']);
 });
 
 test('the habits check presses what the app has', () => {

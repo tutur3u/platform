@@ -63,7 +63,10 @@ async function scenario(name, phone, options) {
   } catch (error) {
     problem = error;
   }
-  await stopRecording();
+  await stopRecording().catch((error) => {
+    console.log(`${name}: ${error.message}`);
+    problem ??= error;
+  });
   await server.stop();
   writeFileSync(
     path.join(evidence, `${name}.json`),
@@ -75,10 +78,14 @@ async function scenario(name, phone, options) {
     // What is missing here must not hide the failure itself.
     for (const keep of [
       () => phone.picture(path.join(evidence, `${name}-failed.png`)),
-      () =>
-        console.log(
-          `${name}: ${phone.crashes(since, path.join(evidence, name))} crash reports`
-        ),
+      () => {
+        const crashes = phone.crashes(since);
+        console.log(`${name}: ${crashes.length} crashes of the app`);
+        writeFileSync(
+          path.join(evidence, `${name}-crashes.json`),
+          `${JSON.stringify(crashes, null, 2)}\n`
+        );
+      },
     ])
       try {
         keep();

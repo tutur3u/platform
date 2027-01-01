@@ -1,8 +1,10 @@
 /** Runs one of the UI tests on a simulator and records its screen. */
 import { execFileSync, spawn } from 'node:child_process';
-import { copyFileSync, readdirSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { crashSummary } from './crash-summary.mjs';
+import { startRecorder } from './recorder.mjs';
 
 const APP = 'com.tuturuuu.app.mobile.dev';
 const CRASHES = path.join(homedir(), 'Library/Logs/DiagnosticReports');
@@ -12,6 +14,9 @@ const CRASHES = path.join(homedir(), 'Library/Logs/DiagnosticReports');
  * and gives up after `timeoutInterval` in AccountCheckTests.swift.
  */
 export const REPORT_MS = 120_000;
+/** One report can stop a recording and start the next one. */
+const RECORD_MS = 90_000;
+const STOP_MS = 20_000;
 
 export function ios({
   build,
@@ -81,49 +86,33 @@ export function ios({
       simctl(['io', phone.udid, 'screenshot', '--type=png', file]),
     /** While the UI test waits, so both tries fit in one report. */
     appearance: (mode) => appearance(mode, REPORT_MS / 2),
-    /** Copies what macOS wrote about crashes of the app since then. */
-    crashes(since, file) {
-      const name = path.basename(apps[0], '.app');
-      const reports = readdirSync(CRASHES)
-        .filter((report) => report.startsWith(name) && report.endsWith('.ips'))
-        .map((report) => path.join(CRASHES, report))
-        .filter((report) => statSync(report).mtimeMs >= since);
-      for (const [index, report] of reports.entries())
-        copyFileSync(report, `${file}-crash-${index + 1}.ips`);
-      return reports.length;
-    },
+    /** Where the app crashed on this simulator since then. */
+    crashes: (since) =>
+      readdirSync(CRASHES)
+        .filter((report) => report.endsWith('.ips'))
+        .map((report) =>
+          crashSummary(readFileSync(path.join(CRASHES, report), 'utf8'), {
+            bundleId: APP,
+            udid: phone.udid,
+            since,
+          })
+        )
+        .filter((summary) => summary !== null),
     stop: () => simctl(['shutdown', phone.udid], 120_000),
-    async record(file) {
-      const recorder = spawn('xcrun', [
-        'simctl',
-        'io',
-        phone.udid,
-        'recordVideo',
-        '--codec=h264',
-        '--force',
-        file,
-      ]);
-      const ended = new Promise((resolve) => {
-        recorder.once('exit', resolve);
-      });
-      await new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
-          recorder.kill('SIGKILL');
-          reject(new Error('The screen recording did not start'));
-        }, REPORT_MS);
-        const read = (part) => {
-          if (!String(part).includes('Recording started')) return;
-          clearTimeout(timer);
-          resolve();
-        };
-        recorder.stdout.on('data', read);
-        recorder.stderr.on('data', read);
-      });
-      return async () => {
-        recorder.kill('SIGINT');
-        await ended;
-      };
-    },
+    record: (file) =>
+      startRecorder(
+        'xcrun',
+        [
+          'simctl',
+          'io',
+          phone.udid,
+          'recordVideo',
+          '--codec=h264',
+          '--force',
+          file,
+        ],
+        { startMs: RECORD_MS, stopMs: STOP_MS }
+      ),
     async use() {
       const test = spawn('xcodebuild', [
         'test-without-building',
@@ -143,10 +132,10 @@ export function ios({
           output += part;
         });
       const timer = setTimeout(() => test.kill('SIGKILL'), 20 * 60_000);
-      const code = await new Promise((resolve) => {
+      const code = await new Promise((resolve, reject) => {
+        test.once('error', reject);
         test.once('exit', resolve);
-      });
-      clearTimeout(timer);
+      }).finally(() => clearTimeout(timer));
       if (code !== 0) throw new Error(`The UI test ended with ${code}`);
     },
     log: () =>

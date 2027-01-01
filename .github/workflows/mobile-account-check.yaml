@@ -84,12 +84,13 @@ jobs:
       - uses: ./.github/actions/setup-mobile-react-native
       - uses: ./.github/actions/select-xcode-ios-sdk
       - name: Compile the app and its UI test
+        timeout-minutes: 30
         working-directory: apps/mobile-react-native
         run: bash ../../scripts/mobile-account-check/build.sh ios "$RUNNER_TEMP/account-check"
       - name: Log on a habit with two devices
         if: inputs.check == 'habits'
         # Leaves time to keep what it recorded.
-        timeout-minutes: 95
+        timeout-minutes: 75
         run: node scripts/mobile-account-check/run-habits.mjs "$RUNNER_TEMP/account-check/derived/Build/Products" "$RUNNER_TEMP/evidence"
       - name: Use the app as two people
         if: inputs.check == 'accounts'
