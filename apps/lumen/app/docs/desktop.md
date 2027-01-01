@@ -48,8 +48,8 @@ update checks are off. Upgrading alone never installs a launcher.
 ## Install
 
 The standard installer creates the launcher for the current user. Run
-`./install.sh` on macOS or Linux with Bun 1.3 or newer. Lumen for Windows is
-being replaced by Tuturuuu.
+`./install.sh` on macOS or Linux with Bun 1.3 or newer. Lumen for Windows
+has ended.
 
 | Setting | macOS and Linux | Windows |
 | --- | --- | --- |

@@ -17,7 +17,7 @@ that `latest-2.json` there names. Both places belong to every release.
 
 ## Windows files stay closed
 
-Lumen for Windows is being replaced by Tuturuuu. No release offers
+Lumen for Windows has ended. No release offers
 `lumen-windows-x64.exe` or `install.ps1`, neither at GitHub nor at our own address. When
 an earlier version is put back, these two stay out as well.
 

@@ -151,6 +151,7 @@
       "publishedAt": "2026-12-25T10:01:14Z",
       "notes": {
         "en": [
+          "Lumen for Windows has ended. It gets no more updates, and Tuturuuu will replace it. Please uninstall the old Lumen app and stop using it. Your chats and files stay in your Lumen data folder, so keep that folder. The steps are here: https://github.com/tutur3u/platform/releases/tag/lumen-latest",
           "If you saved a TAR file with the Mac app before this version, check whether it's empty. Saving one didn't work there: you got an empty file, and if you saved over an older file, that one was lost. It works now, so save it again.",
           "A project that “Stays on this Mac” now refuses model servers other than Ollama and LM Studio, such as llama.cpp or vLLM, because Lumen can't tell where their model runs. If you use one in such a project, it stops working there with this version. Use a model in Ollama or LM Studio there, or change where this project's AI may run in “Settings → Models”.",
           "Such a project now uses LM Studio only if LM Studio shows that LM Link is off. Otherwise a linked computer could answer. Without a clear answer, Lumen sends nothing and tells you why.",
@@ -175,6 +176,7 @@
           "On Windows, Lumen may refuse to start while another program is using one of its small files. Starting Lumen again helps."
         ],
         "vi": [
+          "Lumen cho Windows đã ngừng phát triển. Ứng dụng không còn được cập nhật, và Tuturuuu sẽ thay thế. Vui lòng gỡ ứng dụng Lumen cũ và ngừng sử dụng. Các cuộc trò chuyện và tệp của bạn vẫn nằm trong thư mục dữ liệu Lumen, vì vậy hãy giữ lại thư mục đó. Các bước có tại đây: https://github.com/tutur3u/platform/releases/tag/lumen-latest",
           "Nếu bạn đã lưu tệp TAR bằng ứng dụng Mac trước phiên bản này, hãy kiểm tra xem tệp đó có trống không. Trước đây việc lưu không hoạt động: bạn chỉ nhận được một tệp trống, và nếu lưu đè lên tệp cũ, tệp cũ đó sẽ mất. Nay việc lưu đã hoạt động, vì vậy hãy lưu lại.",
           "Dự án được đặt là “Chỉ trên máy Mac này” nay từ chối các máy chủ mô hình khác ngoài Ollama và LM Studio, chẳng hạn llama.cpp hoặc vLLM, vì Lumen không biết mô hình của chúng chạy ở đâu. Nếu bạn đang dùng một máy chủ như vậy trong dự án đó, nó sẽ không còn hoạt động ở đó từ phiên bản này. Hãy dùng một mô hình trong Ollama hoặc LM Studio ở đó, hoặc đổi nơi AI của dự án được chạy trong “Cài đặt → Mô hình”.",
           "Dự án như vậy nay chỉ dùng LM Studio khi LM Studio cho thấy LM Link đã tắt. Nếu không, một máy tính đã liên kết có thể trả lời thay. Khi không có câu trả lời rõ ràng, Lumen không gửi gì và cho bạn biết lý do.",
