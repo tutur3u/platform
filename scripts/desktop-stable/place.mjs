@@ -10,8 +10,8 @@
 // `other`: from Downloads, with version 1.1.0 in Applications, which has to stay.
 // `nightly`: from Applications, and it fetches Nightly through its own switch.
 //   Only that Nightly opens there is tested, not its chat.
-// The log is public: it gets the names of the steps and fixed words. Pictures
-// and details are kept in the folder that `transport.mjs pictures` encrypts.
+// The log is public: it gets the names of the steps, fixed words and how macOS was
+// asked to open the app again, in numbers. Pictures and details are kept in the folder that `transport.mjs pictures` encrypts.
 import { randomUUID } from 'node:crypto';
 import {
   mkdirSync,
@@ -42,6 +42,7 @@ import { PRODUCT, readInfo } from '../desktop-nightly/app-info.mjs';
 import { FEED, UPDATE } from '../desktop-nightly/release-files.mjs';
 import { TEAM } from '../desktop-nightly/signature.mjs';
 import { asked, traced, up } from './address.mjs';
+import { isLookingAfter, logSince, readRestart } from './again-log.mjs';
 import { openAsked } from './by-hand.mjs';
 import { chooseNightly } from './channel-switch.mjs';
 import { LISTS, OLDER, PUBLIC, RELEASE, SUCCESSOR } from './contract.mjs';
@@ -196,6 +197,7 @@ async function putThere(path) {
   await step('it offers to go to Applications', () => {
     need(copy.shows(YES, 60), 'It offers nothing');
     picture('offer');
+    copy.pressed = Date.now();
     need(copy.hands('press', YES), 'press the button', NOT_TESTED);
   });
   return copy;
@@ -220,8 +222,22 @@ async function assertChat(started, version) {
 async function assertPlaced(copy) {
   let started;
   await step('it starts again from Applications', async () => {
-    const pid = await until(120, () => !copy.isRunning() && appNow());
+    let isLookedAfter = false;
+    const pid = await until(120, () => {
+      if (copy.isRunning()) return null;
+      isLookedAfter ||= isLookingAfter(programs(), TARGET.program);
+      return appNow();
+    });
+    const log = logSince(copy.pressed);
+    note(log);
+    const { waited, requests, refused } = readRestart(log, copy.pid, PUBLIC.id);
+    console.log(
+      `macOS was asked after ${waited ?? 'unknown'} ms, ${requests} times, and ${refused} times it still counted the ended app`
+    );
     need(pid, 'It did not start again');
+    need(isLookedAfter, 'Nothing looked whether it started');
+    const isOver = () => !isLookingAfter(programs(), TARGET.program);
+    need(await until(15, isOver), 'The step of the restart goes on');
     need(!findCopy(), 'A temporary copy runs as well');
     const { since } = copy;
     started = Object.assign(new Started(TARGET, pid), { since });

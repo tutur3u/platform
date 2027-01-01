@@ -1,8 +1,10 @@
 name: Check where Tuturuuu Stable 1.1.1 runs
 run-name: stable-place 1.1.1 10101 ${{ github.sha }}
 
-# Opens the signed files of one run on hosted Macs as a person does. No build,
-# signing, publication or deletion takes place here.
+# Opens the signed files of one run on hosted Macs as a person does. The first
+# start can fail now and then, so 32 fresh Macs try it before the five cases run
+# once. One red Mac ends it. No build, signing, publication or deletion takes
+# place here.
 on:
   workflow_dispatch:
 
@@ -17,14 +19,50 @@ env:
   SIGNING_RUN: '52996230036'
 
 jobs:
-  place:
-    name: Opened as ${{ matrix.case }}
+  starts:
+    name: First start as ${{ matrix.case }} (${{ matrix.try }})
     if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor == 'vhpx' && github.triggering_actor == 'vhpx'
     environment: desktop-stable-check
     strategy:
       fail-fast: false
       matrix:
-        case: [download, marked, same, other, nightly]
+        case: [marked]
+        try:
+          [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+          ]
+        include:
+          - { case: download, try: 1 }
+          - { case: download, try: 2 }
+          - { case: download, try: 3 }
+          - { case: download, try: 4 }
+          - { case: same, try: 1 }
+          - { case: same, try: 2 }
+          - { case: same, try: 3 }
+          - { case: same, try: 4 }
     runs-on: macos-26
     timeout-minutes: 50
     permissions:
@@ -32,7 +70,7 @@ jobs:
       actions: read
     env:
       PLACE_CASE: ${{ matrix.case }}
-    steps:
+    steps: &steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -110,8 +148,26 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.seal.outcome == 'success'
         with:
-          name: stable-place-${{ matrix.case }}-${{ github.run_id }}
+          name: stable-place-${{ matrix.case }}-${{ matrix.try || 'once' }}-${{ github.run_id }}
           path: ${{ runner.temp }}/pictures.age
           if-no-files-found: error
           compression-level: 0
           retention-days: 3
+
+  place:
+    name: Opened as ${{ matrix.case }}
+    needs: starts
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor == 'vhpx' && github.triggering_actor == 'vhpx'
+    environment: desktop-stable-check
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [download, marked, same, other, nightly]
+    runs-on: macos-26
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      actions: read
+    env:
+      PLACE_CASE: ${{ matrix.case }}
+    steps: *steps
