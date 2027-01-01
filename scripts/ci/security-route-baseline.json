@@ -1981,7 +1981,7 @@
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/storefronts/[storefrontId]/listings/[listingId]/route.ts",
-    "digest": "91bbb282fc8ee77b738256dba9198cca1f67c90f65e1c7474804d38dc6963b08"
+    "digest": "96cfc3c0429598e8965ffc4bddc6e7c5072f8551a494ca0e35a6bf19d8c6fa1d"
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/storefronts/[storefrontId]/listings/bulk-import/route.ts",
@@ -1989,7 +1989,7 @@
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/storefronts/[storefrontId]/listings/route.ts",
-    "digest": "b882b18a1923c927e1dd655ff0e944d76eca9fca05558431293bdfc4064abf34"
+    "digest": "1cb187c0aff4670fd1c3aecaa116270d8fd6d4d1b803dd7aa6ab5df94550792a"
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/storefronts/[storefrontId]/route.ts",
