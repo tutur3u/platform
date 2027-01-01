@@ -20,7 +20,7 @@ import { MoneyInput } from '@tuturuuu/ui/money-input';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { isBundleCurrencyError } from './bundle-currency-error';
+import { getListingSaveErrorKey } from './listing-save-error';
 import {
   OperatorDialogContent,
   OperatorDialogFooter,
@@ -129,14 +129,12 @@ export function ListingEditorDialog({
         variants: payload.variants,
       });
     },
-    onError: (error) =>
+    onError: (error) => {
+      const key = getListingSaveErrorKey(error);
       toast.error(
-        isBundleCurrencyError(error)
-          ? t('bundleCurrencyError')
-          : error instanceof Error
-            ? error.message
-            : t('saveError')
-      ),
+        key ? t(key) : error instanceof Error ? error.message : t('saveError')
+      );
+    },
     onSuccess: () => {
       toast.success(t('saveSuccess'));
       invalidate();

@@ -578,6 +578,26 @@ whose choices come from all stock, even at a fixed price, because each choice
 shows its stock price. All other bundles stay available, including those with
 choices from published listings. Nothing is converted.
 
+Listing and variant prices are in the smallest unit of the storefront's currency,
+such as cents. Stock prices are in major units of the workspace's currency, such as
+12.50. In a currency with decimals, the server refuses a new price or compare-at price that is
+at least 98% below the stock price (409, `listing_price_unit_mismatch`), before it
+saves anything. This also means that a real discount of 98% or more can't be set
+as a price. Zero stays allowed, for free products.
+
+A price already stored for the same stock isn't checked again, so a listing can
+always be paused or archived. Nothing is checked when storefront and workspace use
+different currencies, in currencies without decimals, when the product has no
+stock price, or for a bundle's own price.
+
+A listing or variant is saved with a price, or a variant removed, only while its
+stored prices, product, unit and warehouse are those that were checked. Otherwise
+the answer is 409, `listing_changed`, and the person reloads and tries again. A
+variant changed by somebody else then keeps its data and options. The stock price itself can still
+change between check and save. Changing only the status, title or order never waits for this. An app
+that saves offline must show both answers as a conflict to solve, not repeat them.
+`listing-price-unit.test.ts` covers these rules.
+
 Bundle components are a workspace-scoped stock contract. When creating or
 updating a bundle, every component's product, unit, warehouse, and stock row
 must belong to the same workspace as the bundle. The database trigger on

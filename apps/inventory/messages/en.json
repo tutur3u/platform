@@ -2130,8 +2130,10 @@
         "lifecycle": "Lifecycle",
         "lifecycleDescription": "Archive or delete only after checking operational dependencies and audit history.",
         "limitedStock": "Limited stock",
+        "listingChangedError": "Somebody else changed this listing in the meantime. Reload the page, check it and save again.",
         "listingCoverage": "Storefront listing coverage",
         "listingCoverageDescription": "Create or manage listings from the Storefront module when this product is ready to sell.",
+        "listingPriceUnitError": "This price is at least 98% below the stock price, so nothing was saved. Check the price of the product and try again.",
         "listingStatus": {
           "archived": "Archived",
           "draft": "Draft",

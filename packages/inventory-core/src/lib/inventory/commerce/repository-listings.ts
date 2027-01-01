@@ -5,11 +5,15 @@ import type {
   InventoryOptionTemplate,
   InventoryStorefrontListing,
   InventoryStorefrontListingPayload,
-  InventoryStorefrontListingVariantPayload,
   InventoryStorefrontStatus,
 } from '@tuturuuu/internal-api/inventory';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { assertBundleListingCurrency } from './bundle-currency';
+import {
+  assertListingPriceUnit,
+  ListingChangedError,
+  onlyIfPriceUnchanged,
+} from './listing-price-unit';
 import {
   scheduleInventoryPolarProductArchive,
   scheduleListingPolarSync,
@@ -19,6 +23,12 @@ import {
   assertListingTarget,
   assertStorefrontTarget,
 } from './repository-listing-targets';
+import {
+  type ListingOptionMap,
+  prepareListingVariants,
+  saveListingVariants,
+  type StoredVariant,
+} from './repository-listing-variants';
 import { getOptionTemplate } from './repository-option-templates';
 import {
   createPrivateInventoryClient,
@@ -64,7 +74,7 @@ async function getListingTargetPayload(
   const { data, error } = await inventory
     .from('inventory_storefront_listings')
     .select(
-      'listing_type, product_id, unit_id, warehouse_id, bundle_id, title, price, status'
+      'listing_type, product_id, unit_id, warehouse_id, bundle_id, title, price, compare_at_price, status'
     )
     .eq('id', listingId)
     .eq('storefront_id', storefrontId)
@@ -77,16 +87,28 @@ async function getListingTargetPayload(
   const listingType =
     payload.listingType ??
     (data.listing_type === 'bundle' ? 'bundle' : 'product');
-  return {
+  const stored = {
+    compareAtPrice:
+      data.compare_at_price === null ? null : Number(data.compare_at_price),
+    price: Number(data.price),
+    productId: data.product_id,
+    unitId: data.unit_id,
+    warehouseId: data.warehouse_id,
+  };
+  const target = {
     bundleId: payload.bundleId ?? data.bundle_id,
+    compareAtPrice: hasPayloadKey(payload, 'compareAtPrice')
+      ? payload.compareAtPrice
+      : stored.compareAtPrice,
     listingType,
-    price: payload.price ?? Number(data.price),
+    price: payload.price ?? stored.price,
     productId: payload.productId ?? data.product_id,
     status: payload.status ?? (data.status as InventoryListingStatus),
     title: payload.title ?? data.title,
     unitId: payload.unitId ?? data.unit_id,
     warehouseId: payload.warehouseId ?? data.warehouse_id,
   } satisfies InventoryStorefrontListingPayload;
+  return { stored, target };
 }
 
 async function findListingById(
@@ -99,11 +121,6 @@ async function findListingById(
   });
   return result.data.find((listing) => listing.id === listingId) ?? null;
 }
-
-type ListingOptionMap = Map<
-  string,
-  { groupId: string; values: Map<string, string> }
->;
 
 /** Resolves the listing's option groups (name -> {groupId, label -> valueId}). */
 async function loadListingOptionMap(
@@ -145,8 +162,11 @@ async function loadListingOptionMap(
   return map;
 }
 
-/** Wipes and re-inserts the listing's option groups/values from a fresh shape. */
-async function rebuildListingOptions(
+/**
+ * Saves the listing's option groups and values. Existing ones keep their ID, so
+ * no variant loses its options; `removeOtherOptions` deletes the rest later.
+ */
+async function saveListingOptions(
   inventory: Awaited<
     ReturnType<typeof createPrivateInventoryClient>
   >['inventory'],
@@ -154,22 +174,19 @@ async function rebuildListingOptions(
   listingId: string,
   options: NonNullable<InventoryStorefrontListingPayload['options']>
 ): Promise<ListingOptionMap> {
-  const { error: deleteError } = await inventory
-    .from('inventory_listing_option_groups')
-    .delete()
-    .eq('listing_id', listingId);
-  if (deleteError) throw deleteError;
-
   const map: ListingOptionMap = new Map();
   for (const [groupIndex, group] of options.entries()) {
     const { data: groupRow, error: groupError } = (await inventory
       .from('inventory_listing_option_groups')
-      .insert({
-        listing_id: listingId,
-        name: group.name,
-        sort_order: group.sortOrder ?? groupIndex,
-        ws_id: wsId,
-      } as never)
+      .upsert(
+        {
+          listing_id: listingId,
+          name: group.name,
+          sort_order: group.sortOrder ?? groupIndex,
+          ws_id: wsId,
+        } as never,
+        { onConflict: 'listing_id,name' }
+      )
       .select('id')
       .single()) as {
       data: { id: string } | null;
@@ -182,13 +199,16 @@ async function rebuildListingOptions(
     for (const [valueIndex, value] of group.values.entries()) {
       const { data: valueRow, error: valueError } = (await inventory
         .from('inventory_listing_option_values')
-        .insert({
-          group_id: groupRow.id,
-          label: value.label,
-          listing_id: listingId,
-          sort_order: value.sortOrder ?? valueIndex,
-          ws_id: wsId,
-        } as never)
+        .upsert(
+          {
+            group_id: groupRow.id,
+            label: value.label,
+            listing_id: listingId,
+            sort_order: value.sortOrder ?? valueIndex,
+            ws_id: wsId,
+          } as never,
+          { onConflict: 'group_id,label' }
+        )
         .select('id')
         .single()) as {
         data: { id: string } | null;
@@ -202,177 +222,42 @@ async function rebuildListingOptions(
   return map;
 }
 
-/** Validates a variant's (product, unit, warehouse) stock coordinate exists. */
-async function assertVariantStock(
-  wsId: string,
-  variant: InventoryStorefrontListingVariantPayload
-) {
-  const { inventory, sbAdmin } = await createPrivateInventoryClient();
-  const { data: product, error: productError } = await sbAdmin
-    .from('workspace_products')
-    .select('id')
-    .eq('id', variant.productId)
-    .eq('ws_id', wsId)
-    .maybeSingle();
-  if (productError) throw productError;
-
-  const { data: stock, error: stockError } = await inventory
-    .from('inventory_products')
-    .select('product_id')
-    .eq('product_id', variant.productId)
-    .eq('unit_id', variant.unitId)
-    .eq('warehouse_id', variant.warehouseId)
-    .maybeSingle();
-  if (stockError) throw stockError;
-  if (!product || !stock) {
-    throw new Error('Invalid inventory variant stock target');
-  }
-}
-
-type RebuiltVariant = {
-  id: string;
-  imageUrl: string | null;
-  polarProductId: string | null;
-  price: number;
-  status: NonNullable<InventoryStorefrontListingVariantPayload['status']>;
-  title: string | null;
-};
-
-/**
- * Upserts the listing's variants (by id, preserving Polar mapping for kept
- * rows), deletes removed ones (archiving their Polar product), and rebuilds each
- * variant's option-value junction from the option map.
- */
-async function rebuildListingVariants(
+/** Deletes the groups and values that are not in the option map. */
+async function removeOtherOptions(
   inventory: Awaited<
     ReturnType<typeof createPrivateInventoryClient>
   >['inventory'],
-  wsId: string,
   listingId: string,
-  listingPrice: number,
-  variants: NonNullable<InventoryStorefrontListingPayload['variants']>,
   optionMap: ListingOptionMap
-): Promise<RebuiltVariant[]> {
-  const { data: existingRows, error: existingError } = (await inventory
-    .from('inventory_storefront_listing_variants')
-    .select('id, polar_product_id')
-    .eq('listing_id', listingId)) as {
-    data: Array<{ id: string; polar_product_id: string | null }> | null;
-    error: SupabaseErrorLike;
+) {
+  const kept = {
+    inventory_listing_option_groups: [...optionMap.values()].map(
+      (group) => group.groupId
+    ),
+    inventory_listing_option_values: [...optionMap.values()].flatMap(
+      (group) => [...group.values.values()]
+    ),
   };
-  if (existingError) throw existingError;
-
-  const existingById = new Map(
-    (existingRows ?? []).map((row) => [row.id, row])
-  );
-  const keptIds = new Set<string>();
-  const rebuilt: RebuiltVariant[] = [];
-
-  for (const [index, variant] of variants.entries()) {
-    await assertVariantStock(wsId, variant);
-    const status = variant.status ?? 'active';
-    const row = {
-      compare_at_price: variant.compareAtPrice ?? null,
-      image_url: variant.imageUrl ?? null,
-      listing_id: listingId,
-      price: variant.price ?? null,
-      product_id: variant.productId,
-      sku: variant.sku ?? null,
-      sort_order: variant.sortOrder ?? index,
-      status,
-      title: variant.title ?? null,
-      unit_id: variant.unitId,
-      warehouse_id: variant.warehouseId,
-      ws_id: wsId,
-    };
-
-    let variantId =
-      variant.id && existingById.has(variant.id) ? variant.id : '';
-    if (variantId) {
-      const { error: updateError } = await inventory
-        .from('inventory_storefront_listing_variants')
-        .update(row as never)
-        .eq('id', variantId)
-        .eq('listing_id', listingId);
-      if (updateError) throw updateError;
-    } else {
-      const { data: inserted, error: insertError } = (await inventory
-        .from('inventory_storefront_listing_variants')
-        .insert(row as never)
-        .select('id')
-        .single()) as {
-        data: { id: string } | null;
-        error: SupabaseErrorLike;
-      };
-      if (insertError) throw insertError;
-      if (!inserted) throw new Error('Failed to create listing variant');
-      variantId = inserted.id;
-    }
-    keptIds.add(variantId);
-
-    // Rebuild this variant's option-value junction from the option map.
-    const { error: junctionDeleteError } = await inventory
-      .from('inventory_listing_variant_option_values')
-      .delete()
-      .eq('variant_id', variantId);
-    if (junctionDeleteError) throw junctionDeleteError;
-
-    const junctionRows: Array<{
-      group_id: string;
-      listing_id: string;
-      value_id: string;
-      variant_id: string;
-    }> = [];
-    for (const [groupName, label] of Object.entries(
-      variant.optionValueLabels ?? {}
-    )) {
-      const group = optionMap.get(groupName);
-      const valueId = group?.values.get(label);
-      if (group && valueId) {
-        junctionRows.push({
-          group_id: group.groupId,
-          listing_id: listingId,
-          value_id: valueId,
-          variant_id: variantId,
-        });
-      }
-    }
-    if (junctionRows.length > 0) {
-      const { error: junctionError } = await inventory
-        .from('inventory_listing_variant_option_values')
-        .insert(junctionRows as never);
-      if (junctionError) throw junctionError;
-    }
-
-    rebuilt.push({
-      id: variantId,
-      imageUrl: variant.imageUrl ?? null,
-      polarProductId: existingById.get(variantId)?.polar_product_id ?? null,
-      price: variant.price ?? listingPrice,
-      status,
-      title: variant.title ?? null,
-    });
-  }
-
-  // Delete variants no longer present and archive their Polar products.
-  for (const existing of existingRows ?? []) {
-    if (keptIds.has(existing.id)) continue;
-    const { error: deleteError } = await inventory
-      .from('inventory_storefront_listing_variants')
-      .delete()
-      .eq('id', existing.id)
+  for (const table of [
+    'inventory_listing_option_values',
+    'inventory_listing_option_groups',
+  ] as const) {
+    const { data, error } = await inventory
+      .from(table)
+      .select('id')
       .eq('listing_id', listingId);
+    if (error) throw error;
+    const others = (data ?? [])
+      .map((row) => row.id)
+      .filter((id) => !kept[table].includes(id));
+    if (!others.length) continue;
+    const { error: deleteError } = await inventory
+      .from(table)
+      .delete()
+      .eq('listing_id', listingId)
+      .in('id', others);
     if (deleteError) throw deleteError;
-    if (existing.polar_product_id) {
-      scheduleInventoryPolarProductArchive({
-        polarProductId: existing.polar_product_id,
-        storefrontId: null,
-        wsId,
-      });
-    }
   }
-
-  return rebuilt;
 }
 
 /** Maps an option template's groups into the listing-option payload shape. */
@@ -392,7 +277,8 @@ function templateToOptions(
 /**
  * Applies the option/variant portion of a listing payload. Only runs when the
  * payload touches options/variants, so a normal listing edit leaves them alone.
- * Schedules a per-variant Polar sync for every active variant.
+ * Schedules a per-variant Polar sync for every active variant. Returns true if
+ * somebody else has changed the variants since they were checked.
  */
 async function applyListingOptionsAndVariants(
   wsId: string,
@@ -401,12 +287,13 @@ async function applyListingOptionsAndVariants(
   listingTitle: string,
   listingDescription: string | null,
   listingPrice: number,
-  payload: Partial<InventoryStorefrontListingPayload>
-) {
+  payload: Partial<InventoryStorefrontListingPayload>,
+  storedVariants: StoredVariant[]
+): Promise<boolean> {
   const touchesOptions =
     payload.options !== undefined || Boolean(payload.applyOptionTemplateId);
   const touchesVariants = payload.variants !== undefined;
-  if (!touchesOptions && !touchesVariants) return;
+  if (!touchesOptions && !touchesVariants) return false;
 
   const { inventory } = await createPrivateInventoryClient();
 
@@ -420,7 +307,7 @@ async function applyListingOptionsAndVariants(
       );
       options = template ? templateToOptions(template) : [];
     }
-    optionMap = await rebuildListingOptions(
+    optionMap = await saveListingOptions(
       inventory,
       wsId,
       listingId,
@@ -430,30 +317,38 @@ async function applyListingOptionsAndVariants(
     optionMap = await loadListingOptionMap(inventory, listingId);
   }
 
-  if (touchesVariants) {
-    const rebuilt = await rebuildListingVariants(
-      inventory,
-      wsId,
-      listingId,
-      listingPrice,
-      payload.variants ?? [],
-      optionMap
-    );
-    for (const variant of rebuilt) {
-      scheduleVariantPolarSync({
-        description: listingDescription,
-        imageUrl: variant.imageUrl,
-        listingTitle,
-        polarProductId: variant.polarProductId,
-        priceCents: variant.price,
-        status: variant.status,
-        storefrontId,
-        variantId: variant.id,
-        variantLabel: variant.title,
+  const { changed, saved } = touchesVariants
+    ? await saveListingVariants(
+        inventory,
         wsId,
-      });
-    }
+        listingId,
+        listingPrice,
+        payload.variants ?? [],
+        optionMap,
+        storedVariants
+      )
+    : { changed: false, saved: [] };
+
+  // A variant changed by somebody else may still use an option missing here.
+  if (touchesOptions && !changed) {
+    await removeOtherOptions(inventory, listingId, optionMap);
   }
+
+  for (const variant of saved) {
+    scheduleVariantPolarSync({
+      description: listingDescription,
+      imageUrl: variant.imageUrl,
+      listingTitle,
+      polarProductId: variant.polarProductId,
+      priceCents: variant.price,
+      status: variant.status,
+      storefrontId,
+      variantId: variant.id,
+      variantLabel: variant.title,
+      wsId,
+    });
+  }
+  return changed;
 }
 
 export async function createStorefrontListing(
@@ -463,6 +358,13 @@ export async function createStorefrontListing(
 ) {
   await assertStorefrontTarget(wsId, storefrontId);
   await assertListingTarget(wsId, payload);
+  await assertListingPriceUnit(wsId, storefrontId, payload);
+  const storedVariants = await prepareListingVariants(
+    wsId,
+    storefrontId,
+    null,
+    payload.variants
+  );
   if (payload.listingType === 'bundle' && payload.bundleId) {
     await assertBundleListingCurrency(
       wsId,
@@ -501,6 +403,8 @@ export async function createStorefrontListing(
   if (error) throw error;
   if (!data) throw new Error('Failed to create inventory storefront listing');
 
+  // A new listing has no stored variants or options, so its result can't
+  // replace anything that somebody else has changed.
   await applyListingOptionsAndVariants(
     wsId,
     storefrontId,
@@ -508,7 +412,8 @@ export async function createStorefrontListing(
     payload.title,
     payload.description ?? null,
     payload.price,
-    payload
+    payload,
+    storedVariants
   );
 
   const listing = await findListingById(wsId, storefrontId, String(data.id));
@@ -535,15 +440,23 @@ export async function updateStorefrontListing(
   payload: Partial<InventoryStorefrontListingPayload>
 ) {
   await assertStorefrontTarget(wsId, storefrontId);
-  const targetPayload = await getListingTargetPayload(
+  const current = await getListingTargetPayload(
     wsId,
     storefrontId,
     listingId,
     payload
   );
-  if (!targetPayload) return null;
+  if (!current) return null;
+  const { stored, target: targetPayload } = current;
 
   await assertListingTarget(wsId, targetPayload);
+  await assertListingPriceUnit(wsId, storefrontId, targetPayload, stored);
+  const storedVariants = await prepareListingVariants(
+    wsId,
+    storefrontId,
+    listingId,
+    payload.variants
+  );
   // Pausing or archiving must always work; only a published listing is sold.
   if (
     targetPayload.listingType === 'bundle' &&
@@ -597,26 +510,37 @@ export async function updateStorefrontListing(
   }
 
   const { inventory } = await createPrivateInventoryClient();
-  const { data, error } = await inventory
+  const write = inventory
     .from('inventory_storefront_listings')
     .update(update as never)
     .eq('id', listingId)
     .eq('storefront_id', storefrontId)
-    .eq('ws_id', wsId)
+    .eq('ws_id', wsId);
+  // A price is only valid together with the stock it was checked against.
+  // Other edits, such as pausing, never wait for it.
+  const changesPrice =
+    'price' in update || 'compare_at_price' in update || 'product_id' in update;
+  const { data, error } = await (
+    changesPrice ? onlyIfPriceUnchanged(write, stored) : write
+  )
     .select('id')
     .maybeSingle();
 
   if (error) throw error;
-  if (!data) return null;
+  if (!data) {
+    if (changesPrice) throw new ListingChangedError();
+    return null;
+  }
 
-  await applyListingOptionsAndVariants(
+  const changed = await applyListingOptionsAndVariants(
     wsId,
     storefrontId,
     listingId,
     targetPayload.title,
     payload.description ?? null,
     targetPayload.price,
-    payload
+    payload,
+    storedVariants
   );
 
   const listing = await findListingById(wsId, storefrontId, listingId);
@@ -634,6 +558,7 @@ export async function updateStorefrontListing(
     }
     await revalidateStorefrontById(wsId, storefrontId);
   }
+  if (changed) throw new ListingChangedError();
   return listing;
 }
 
