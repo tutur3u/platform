@@ -70,6 +70,35 @@
     ]
   },
   {
+    "scope": "TOTP address counters use the ratelimit Redis view for value decoding, increments, expiry and deletion. The guard client selects the key and shard and validates each reply against the requested operation.",
+    "reviewer": "TOTP completion source reviewer",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-22",
+    "files": [
+      "c0c5f36304f3e3fc4e2f11891f1d996697a1910d67839d284bc2617ebecb8cf1  packages/utils/src/abuse-guard/client.ts",
+      "62c42b6d2cbfd1edff67a6f32ca00657e3b59b64a0b36684d5cb9bbf5c5a12b7  packages/utils/src/abuse-guard/redis-view.ts"
+    ]
+  },
+  {
+    "scope": "The ratelimit circuit breaker determines when TOTP address counter calls are unavailable over the Worker binding or HTTP.",
+    "reviewer": "TOTP completion source reviewer",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-22",
+    "files": [
+      "b8c6572b5da424649dc2215e7e2f724b5c286c4c71d4801a6c759921e4dae854  packages/utils/src/abuse-guard/breaker.ts"
+    ]
+  },
+  {
+    "scope": "TOTP address counter selection checks the guard origin and key material. The client derives family-specific keys, signs HTTP requests and validates ratelimit commands and responses.",
+    "reviewer": "TOTP completion source reviewer",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-22",
+    "files": [
+      "717c6414615b3e08a6266d55a7e299ee36d4734e8a108555f030506742201773  packages/utils/src/abuse-guard/crypto.ts",
+      "8f426b93de87dec82488a4fc0cef251fab3295adfe5757c9fc88cee5eae9a686  packages/utils/src/abuse-guard/protocol.ts"
+    ]
+  },
+  {
     "scope": "Browser TOTP completion checks registered account origins and excludes owner-only apps in production. The cookie deployment selects staging origins. Development and tests also use local origins.",
     "reviewer": "TOTP completion source reviewer",
     "reviewed": "2027-01-01",
