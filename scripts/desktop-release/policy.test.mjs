@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkStep, selectBuild, latestNightly, stableSlot, stableCronUtc } from './policy.mjs';
+import {
+  checkStep,
+  selectBuild,
+  latestNightly,
+  stableSlot,
+  stableCronUtc,
+} from './policy.mjs';
 
 const hour = 3600000;
 const now = Date.UTC(2027, 0, 1, 9);
@@ -75,8 +81,12 @@ test('only eligible Canary and Nightly run on their clocks', () => {
       ...build,
       channel,
       build: channel === 'dev' ? build.releaseBuild : build.build,
-      version: channel === 'dev' ? build.releaseBuild :
-        channel === 'stable' ? '1.1.2' : build.version,
+      version:
+        channel === 'dev'
+          ? build.releaseBuild
+          : channel === 'stable'
+            ? '1.1.2'
+            : build.version,
     };
     const facts = setup(item);
     facts.history.lastScheduledAt = now - duration * hour + 1;
@@ -96,8 +106,12 @@ test('only eligible Canary and Nightly run on their clocks', () => {
       ...build,
       channel,
       build: channel === 'dev' ? build.releaseBuild : build.build,
-      version: channel === 'dev' ? build.releaseBuild :
-        channel === 'stable' ? '1.1.2' : build.version,
+      version:
+        channel === 'dev'
+          ? build.releaseBuild
+          : channel === 'stable'
+            ? '1.1.2'
+            : build.version,
     };
     refused(item, setup(item), /Manual only/);
   }
@@ -246,8 +260,12 @@ test('private channels cannot be published publicly and Nightly stays opt-in', (
       ...build,
       channel,
       build: channel === 'dev' ? build.releaseBuild : build.build,
-      version: channel === 'dev' ? build.releaseBuild :
-        channel === 'stable' ? '1.1.2' : build.version,
+      version:
+        channel === 'dev'
+          ? build.releaseBuild
+          : channel === 'stable'
+            ? '1.1.2'
+            : build.version,
     };
     const facts = step(item, 'publish');
     facts.artifact.privateDelivery = false;
@@ -373,9 +391,14 @@ test('highest published version wins independent of order, no unsafe fallback', 
   newer.available = false;
   assert.throws(() => latestNightly(stable, f.catalog));
   for (const change of [
-    { arch: 'x64' }, { channel: 'dev' }, { published: false },
-    { installedUpdate: false }, { verified: false }, { feed: false },
-    { sha: '3'.repeat(40) }, { engineSha256: '2'.repeat(64) },
+    { arch: 'x64' },
+    { channel: 'dev' },
+    { published: false },
+    { installedUpdate: false },
+    { verified: false },
+    { feed: false },
+    { sha: '3'.repeat(40) },
+    { engineSha256: '2'.repeat(64) },
     { artifactSha256: '2'.repeat(64) },
   ]) {
     const other = scheduled();
@@ -394,9 +417,12 @@ test('automatic Stable publication rechecks source and installed update and roll
   f.approval.until = wed + hour;
   checkStep(stable, 'publish', f);
   for (const key of ['rollbackTested', 'installedUpdate']) {
-    assert.throws(() => checkStep(stable, 'publish', {
-      ...f, artifact: { ...f.artifact, [key]: false },
-    }));
+    assert.throws(() =>
+      checkStep(stable, 'publish', {
+        ...f,
+        artifact: { ...f.artifact, [key]: false },
+      })
+    );
   }
   f.catalog.items[0].available = false;
   assert.throws(() => checkStep(stable, 'publish', f));
@@ -458,7 +484,10 @@ test('a switched checkpoint or changed nested signature blocks release', () => {
 test('promotions retain Dev identity even when native counters are larger', () => {
   const f = scheduled();
   f.history.lastPublished = {
-    ...stable, sha: '4'.repeat(40), version: '1.1.1', build: '10101',
+    ...stable,
+    sha: '4'.repeat(40),
+    version: '1.1.1',
+    build: '10101',
   };
   const result = selectBuild(stable, f);
   assert.equal(result.decision, 'build');

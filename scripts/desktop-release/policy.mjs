@@ -10,7 +10,8 @@ export function stableSlot(now) {
   assert.ok(Number.isSafeInteger(now) && now > 0);
   const day = new Date(now);
   const slot = day.setUTCHours(3, 0, 0, 0);
-  if (day.getUTCDay() !== 3 || now < slot || now >= slot + 14 * hour) return null;
+  if (day.getUTCDay() !== 3 || now < slot || now >= slot + 14 * hour)
+    return null;
   return slot;
 }
 
@@ -51,8 +52,13 @@ function key(build) {
 
 function sameSource(build, proof) {
   for (const field of [
-    'sha', 'os', 'arch', 'engineSha256', 'checkpointSha256',
-    'releaseBuild', 'releaseVersion',
+    'sha',
+    'os',
+    'arch',
+    'engineSha256',
+    'checkpointSha256',
+    'releaseBuild',
+    'releaseVersion',
   ]) {
     assert.equal(proof[field], build[field], 'Wrong ' + field);
   }
@@ -67,8 +73,11 @@ function requireCheckpoint(build, checkpoint) {
   assert.match(build.releaseVersion, /^\d+\.\d+\.\d+\.\d{6}\.\d{4}$/u);
   if (build.channel === 'dev') assert.equal(build.build, build.releaseBuild);
   if (build.channel === 'stable') {
-    assert.equal(build.version, build.releaseVersion.split('.').slice(0, 3).join('.'),
-      'Stable version must match the Dev release');
+    assert.equal(
+      build.version,
+      build.releaseVersion.split('.').slice(0, 3).join('.'),
+      'Stable version must match the Dev release'
+    );
   }
   assert.match(build.checkpointSha256, digest);
   assert.equal(checkpoint.verified, true, 'Unverified Dev checkpoint');
@@ -124,10 +133,14 @@ export function latestNightly(target, catalog) {
     assert.equal(item.published, true);
     assert.equal(item.version.split('.')[2], item.build);
     compareVersions(item.version, '0.0.0');
-    assert.ok(!versions.has(item.version) && !builds.has(item.build), 'Duplicate Nightly');
+    assert.ok(
+      !versions.has(item.version) && !builds.has(item.build),
+      'Duplicate Nightly'
+    );
     versions.add(item.version);
     builds.add(item.build);
-    if (!latest || compareVersions(item.version, latest.version) > 0) latest = item;
+    if (!latest || compareVersions(item.version, latest.version) > 0)
+      latest = item;
   }
   if (!latest) return null;
   checkIdentity(latest);
@@ -151,7 +164,10 @@ function requirePromotion(build, facts) {
   requireNightlyProof(nightly);
   if (facts.trigger === 'promotion') {
     const slot = stableSlot(facts.now);
-    assert.ok(slot && slot === facts.scheduledAt, 'Outside Wednesday release slot');
+    assert.ok(
+      slot && slot === facts.scheduledAt,
+      'Outside Wednesday release slot'
+    );
     assert.equal(facts.clockOwner, true, 'Inactive scheduler');
     assert.equal(facts.enabled, true, 'Release disabled');
     const latest = latestNightly(build, facts.catalog);
@@ -162,7 +178,10 @@ function requirePromotion(build, facts) {
     assert.ok(compareVersions(build.version, '0.0.0') > 0);
     const prior = facts.history.lastPublished;
     if (prior) {
-      assert.ok(compareVersions(build.version, prior.version) > 0, 'Stable must advance');
+      assert.ok(
+        compareVersions(build.version, prior.version) > 0,
+        'Stable must advance'
+      );
     }
   }
 }
@@ -191,7 +210,10 @@ function evaluate(build, facts) {
   assert.equal(facts.identityVerified, true, 'App identity unverified');
   assert.equal(facts.pinVerified, true, 'Engine pin unverified');
   assert.equal(facts.enabled, true, 'Release disabled');
-  assert.ok(['manual', 'clock', 'urgent', 'promotion'].includes(trigger), 'Unknown trigger');
+  assert.ok(
+    ['manual', 'clock', 'urgent', 'promotion'].includes(trigger),
+    'Unknown trigger'
+  );
   if (trigger === 'clock') {
     assert.ok(Object.hasOwn(cadenceHours, channel), 'Manual only');
     assert.equal(facts.clockOwner, true, 'Inactive scheduler');
@@ -205,13 +227,20 @@ function evaluate(build, facts) {
   if (trigger === 'urgent') assert.equal(channel, 'nightly', 'Nightly only');
   if (trigger === 'promotion') {
     const slot = stableSlot(now);
-    assert.ok(slot && slot === facts.scheduledAt, 'Outside Wednesday release slot');
+    assert.ok(
+      slot && slot === facts.scheduledAt,
+      'Outside Wednesday release slot'
+    );
     assert.equal(facts.clockOwner, true, 'Inactive scheduler');
     const candidate = latestNightly(build, facts.catalog);
     if (!candidate) return { decision: 'skip', reason: 'no-nightly' };
     if (history.lastPublished?.sha === candidate.sha) {
       checkIdentity(history.lastPublished, true);
-      assert.equal(key(history.lastPublished), key(build), 'Wrong previous target');
+      assert.equal(
+        key(history.lastPublished),
+        key(build),
+        'Wrong previous target'
+      );
       return { decision: 'skip', reason: 'unchanged' };
     }
   }
@@ -243,7 +272,8 @@ function evaluate(build, facts) {
   assert.equal(checks.independentReview, true, 'Review missing');
   let slot;
   if (trigger === 'clock' || trigger === 'promotion') {
-    const interval = trigger === 'promotion' ? 168 * hour : cadenceHours[channel] * hour;
+    const interval =
+      trigger === 'promotion' ? 168 * hour : cadenceHours[channel] * hour;
     const { scheduledAt } = facts;
     assert.ok(
       Number.isSafeInteger(scheduledAt) &&
@@ -330,7 +360,10 @@ export function checkStep(build, action, facts) {
     assert.equal(artifact.signatureVerified, true);
     if (action === 'publish') {
       assert.match(artifact.signedEngineSha256, digest);
-      assert.equal(artifact.signedEngineSha256, facts.approval.signedEngineSha256);
+      assert.equal(
+        artifact.signedEngineSha256,
+        facts.approval.signedEngineSha256
+      );
       if (build.os === 'macos') {
         assert.match(artifact.engineCDHash, /^[a-f0-9]{40}$/u);
         assert.equal(artifact.engineCDHash, facts.approval.engineCDHash);
