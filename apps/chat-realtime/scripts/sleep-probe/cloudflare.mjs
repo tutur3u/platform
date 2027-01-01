@@ -6,8 +6,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { WORKER } from './tail.mjs';
 
+export const WORKER = 'tuturuuu-chat-sleep-probe';
 export const PROBE_ROOT = fileURLToPath(
   new URL('../fixtures/sleep-probe/', import.meta.url)
 );

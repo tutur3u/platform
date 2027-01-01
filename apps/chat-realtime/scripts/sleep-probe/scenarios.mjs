@@ -239,11 +239,7 @@ const endedTicket = (origin, secret, result) =>
  * Many alarms in a row: `reporters` people come to the front at once in a
  * workspace room with `size` connections, then nobody sends anything.
  */
-export async function runAlarms(
-  origin,
-  secret,
-  { size, reporters = 45, beforeReports = async () => {} }
-) {
+export async function runAlarms(origin, secret, { size, reporters = 45 }) {
   const probe = createProbe(origin, secret);
   const clients = [];
   let failed = 0;
@@ -266,7 +262,6 @@ export async function runAlarms(
     let closed = 0;
     for (const client of clients) client.closed.then(() => (closed += 1));
 
-    await beforeReports();
     await sleep(12_000);
     const before = await probe.log('inbox');
     for (const client of clients.slice(0, reporters)) client.send(FRONT);

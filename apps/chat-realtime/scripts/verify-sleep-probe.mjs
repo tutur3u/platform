@@ -11,9 +11,9 @@ import {
   noteWorkers,
   PROBE_ROOT,
   removeProbe,
+  WORKER,
 } from './sleep-probe/cloudflare.mjs';
 import { runAlarms } from './sleep-probe/scenarios.mjs';
-import { judge, parseTail, WORKER } from './sleep-probe/tail.mjs';
 
 const SECRET = 'sleep-probe-fixture-only-secret-0000000000';
 const REAL = '7d9f3c52-1b7e-4c0a-9a55-3f2d8c61e0b4';
@@ -160,36 +160,4 @@ describe('on Cloudflare', () => {
     gone.set([chat, probe]);
     await assert.rejects(removeProbe(gone.options), /not the same/u);
   });
-});
-
-test('judges alarms by the log', () => {
-  const alarm = (index, cpuTime, outcome = 'ok') => ({
-    cpuTime,
-    entrypoint: 'ProbeInboxRoom',
-    event: { scheduledTime: '2026-12-28T00:00:00.000Z' },
-    eventTimestamp: 1_000_000 + index * 100,
-    outcome,
-  });
-  const verdict = (events, extra) => {
-    const alarms = events.map((e) => e.eventTimestamp);
-    const run = { alarms, closed: 0, missing: 0, starts: 0, ...extra };
-    const text = events.map((e) => JSON.stringify(e, null, 2)).join('\n');
-    return judge(run, parseTail(`${text}\n`)).verdict;
-  };
-  const twenty = (cpu) => Array.from({ length: 20 }, (_, i) => alarm(i, cpu));
-  assert.match(verdict(twenty(1)), /^DOES NOT MATTER/u);
-  assert.match(verdict(twenty(9)), /^NO SHARED BUDGET/u);
-  assert.match(verdict([...twenty(9), alarm(20, 70)]), /^TOO MUCH/u);
-  assert.match(
-    verdict([...twenty(9), alarm(20, 9, 'exceededCpu')]),
-    /^SHARED BUDGET/u
-  );
-  assert.match(
-    verdict([...twenty(9), alarm(20, 9, 'exception')]),
-    /^UNCLEAR: an alarm ended/u
-  );
-  assert.match(verdict(twenty(9), { missing: 3 }), /^UNCLEAR/u);
-  assert.match(verdict(twenty(undefined)), /^UNCLEAR: the log has no CPU/u);
-  const lost = Array.from({ length: 21 }, (_, i) => 1_000_000 + i * 100);
-  assert.match(verdict(twenty(9), { alarms: lost }), /^UNCLEAR: 20 of 21/u);
 });

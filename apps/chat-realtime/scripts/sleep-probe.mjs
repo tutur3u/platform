@@ -1,11 +1,11 @@
-// Measures whether Chat rooms sleep and still tell others afterwards, and, only
-// on Cloudflare, whether alarms in a row share one CPU budget. It uses Chat's own
+// Measures whether Chat rooms sleep and still tell others afterwards, and
+// whether a large room gets through many alarms in a row. It uses Chat's own
 // room code in a Worker of its own, with invented people only.
 //
 //   SLEEP_PROBE_UNTIL=<ISO time> vp build        in fixtures/sleep-probe
 //   node sleep-probe.mjs deploy                  write token
 //   node sleep-probe.mjs sleep [--local]
-//   node sleep-probe.mjs alarms --sizes=500,1500 [--local]   tail token
+//   node sleep-probe.mjs alarms --sizes=500,1500 [--local]
 //   node sleep-probe.mjs remove                  write token
 //
 // Tokens come from CLOUDFLARE_API_TOKEN, with CLOUDFLARE_ACCOUNT_ID. `deploy`
@@ -13,6 +13,7 @@
 // SLEEP_PROBE_LIST; `remove` compares with it. The measurements need
 // SLEEP_PROBE_ORIGIN and SLEEP_PROBE_SECRET. `--local` runs them against the
 // local runtime, which has no CPU limit and its own rule for when a room sleeps.
+// For CPU time on Cloudflare, see the Worker's own log.
 import { randomUUID } from 'node:crypto';
 import { availableParallelism, loadavg } from 'node:os';
 import { startCfViteWorker } from '../../../scripts/ci/cf-vite-worker.mjs';
@@ -22,7 +23,6 @@ import {
   removeProbe,
 } from './sleep-probe/cloudflare.mjs';
 import { runAlarms, runSleep } from './sleep-probe/scenarios.mjs';
-import { judge, startTail } from './sleep-probe/tail.mjs';
 
 const [command, ...options] = process.argv.slice(2);
 const local = options.includes('--local');
@@ -79,18 +79,9 @@ async function alarmsCommand({ origin, secret }) {
       console.log(`STOP before ${size}: this machine is busy`);
       return false;
     }
-    let tail;
-    const run = await runAlarms(origin, secret, {
-      beforeReports: async () => {
-        if (!local) tail = await startTail(account);
-      },
-      size,
-    }).finally(async () => {
-      if (tail) tail = await tail.stop();
-    });
+    const run = await runAlarms(origin, secret, { size });
     const { alarms, ...counts } = run;
     console.log(JSON.stringify({ ...counts, alarms: alarms.length }));
-    if (tail) console.log(JSON.stringify(judge(run, tail)));
     if (run.closed || run.missing) return false;
   }
   return true;
