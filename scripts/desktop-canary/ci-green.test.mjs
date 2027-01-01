@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
-import { fileOf, greenFixture, inputsFixture } from './green-fixture.mjs';
+import {
+  fileOf,
+  greenFixture,
+  inputsFixture,
+  registerFixture,
+} from './green-fixture.mjs';
 import { admit, checkMain } from './ci-main.mjs';
 import {
   checks,
@@ -50,12 +55,20 @@ test('clock pins the newest verified first parent and checks publication history
     published,
     markers = [marker],
     current = tip,
+    registerConclusion = 'success',
   } = {}) => {
     const checksAtTip = fixture((run) => {
       if ((pending && run.id === 1) || (noGreen && run.head_sha === base))
         Object.assign(run, { status: 'queued', conclusion: null });
     });
     return async (path) => {
+      const register = registerFixture(
+        path,
+        pending ? base : tip,
+        Date.now(),
+        registerConclusion
+      );
+      if (register) return register;
       if (path === 'branches/main')
         return { name: 'main', protected: true, commit: { sha: current } };
       if (path.startsWith('actions/workflows/desktop-nightly-release.yaml/')) {
@@ -106,6 +119,13 @@ test('clock pins the newest verified first parent and checks publication history
       return checksAtTip(path);
     };
   };
+  assert.deepEqual(
+    await admit(env, history({ registerConclusion: 'failure' })),
+    {
+      build: false,
+      decision: 'security-hold',
+    }
+  );
   assert.deepEqual(await admit(env, history({ pending: true })), {
     source: base,
     build: true,
@@ -187,88 +207,6 @@ test('clock pins the newest verified first parent and checks publication history
       }
     }
   }
-});
-
-test('a late GitHub schedule respects the original clock reservation after shutdown', async () => {
-  const env = {
-    GITHUB_REPOSITORY: 'tutur3u/platform',
-    GITHUB_SHA: tip,
-    GITHUB_REF: 'refs/heads/main',
-    GITHUB_REF_PROTECTED: 'true',
-    GITHUB_RUN_ATTEMPT: '1',
-    GITHUB_EVENT_NAME: 'schedule',
-    GITHUB_RUN_ID: '44',
-    CANARY_CLOCK_ENABLED: 'false',
-    CANARY_OWNER_ENABLED: 'false',
-  };
-  const workflow = 'desktop-nightly-release.yaml';
-  const dispatch = {
-    id: 43,
-    head_branch: 'main',
-    head_sha: base,
-    event: 'workflow_dispatch',
-    workflow_id: 7,
-    run_attempt: 2,
-    display_title: 'Unrelated title',
-  };
-  const read =
-    (steps, override = {}) =>
-    async (path) => {
-      if (path === 'branches/main')
-        return { name: 'main', protected: true, commit: { sha: tip } };
-      if (path === 'actions/runs/44')
-        return {
-          ...dispatch,
-          id: 44,
-          head_sha: tip,
-          run_attempt: 1,
-          event: 'schedule',
-          created_at: '2026-12-29T08:45:00Z',
-          path: '.github/workflows/' + workflow,
-        };
-      if (path.startsWith('actions/workflows/')) {
-        if (path.endsWith('runs?branch=main&per_page=100'))
-          return { workflow_runs: [{ id: 44 }], total_count: 1 };
-        assert.equal(
-          decodeURIComponent(path),
-          `actions/workflows/${workflow}/runs?branch=main&event=workflow_dispatch&created=>=2026-12-29T04:45:00Z&per_page=100`
-        );
-        return { workflow_runs: [dispatch], total_count: 1 };
-      }
-      assert.equal(path, 'actions/runs/43/attempts/1/jobs?per_page=100');
-      return {
-        total_count: 1,
-        jobs: [
-          {
-            name: 'canary-admission',
-            run_id: 43,
-            run_attempt: 1,
-            head_sha: base,
-            steps,
-            ...override,
-          },
-        ],
-      };
-    };
-  const reservation = [{ name: 'Reserve Canary clock slot' }];
-  assert.deepEqual(await admit(env, read(reservation)), {
-    build: false,
-    decision: 'reserved',
-  });
-  for (const change of [{ run_attempt: 2 }, { head_sha: side }, { run_id: 44 }])
-    await assert.rejects(
-      admit(env, read(reservation, change)),
-      /Reconcile clock/
-    );
-  await assert.rejects(admit(env, read([])), /Unknown clock/);
-  assert.deepEqual(
-    await admit(env, read([{ name: 'Verify Canary admission' }])),
-    {
-      build: true,
-      source: tip,
-      decision: 'selected',
-    }
-  );
 });
 
 test('select the newest complete main push, ignoring green side branches', async () => {
@@ -417,15 +355,43 @@ test('an input without a valid kind is refused', async () => {
     );
 });
 
+test('a file and a directory cannot exchange kinds even when both revisions agree', async () => {
+  for (const [name, replacement] of [
+    ['safe-fs.js', { mode: '040000', type: 'tree' }],
+    ['desktop-canary', { mode: '100644', type: 'blob' }],
+  ]) {
+    await assert.rejects(
+      compare({}, {}, (read) => async (path) => {
+        const response = await read(path);
+        if (!response.tree) return response;
+        return {
+          ...response,
+          tree: response.tree.map((item) =>
+            item.path === name ? { ...item, ...replacement } : item
+          ),
+        };
+      }),
+      /Unexpected release input type/u
+    );
+  }
+});
+
 const root = resolve(import.meta.dirname, '../..');
 const listed = (inputs, path) =>
-  inputs.some((input) => path === input || path.startsWith(input + '/'));
-/** Existing repository paths that a file names, in any way of writing them. */
+  [...inputs].some(
+    ([input, type]) =>
+      path === input || (type === 'tree' && path.startsWith(input + '/'))
+  );
+const content = (file) => readFileSync(join(root, file), 'utf8');
+const actionsNamed = (file) =>
+  [...content(file).matchAll(/\buses:\s*['"]?\.\/([\w./-]+)/gu)].map(
+    ([, path]) => path
+  );
+/** Repository paths that a file names, in any way of writing them. */
 const named = (file, folder) =>
-  [...readFileSync(join(root, file), 'utf8').matchAll(/[\w./-]+/gu)]
+  [...content(file).matchAll(/[\w./-]+/gu)]
     .map(([word]) => word.replace(/^\.\//u, '').replace(/[./]+$/u, ''))
-    .filter((word) => word.startsWith(folder + '/'))
-    .filter((word) => existsSync(join(root, word)));
+    .filter((word) => word.startsWith(folder + '/'));
 
 test('the list holds every path that the release and its checks name', () => {
   const actionFile = (path) => {
@@ -435,35 +401,53 @@ test('the list holds every path that the release and its checks name', () => {
     assert.equal(files.length, 1, path);
     return files[0];
   };
-  const files = workflowInputs.flatMap((path) => {
+  const files = [...workflowInputs.keys()].flatMap((path) => {
     if (path.startsWith('.github/workflows/')) return [path];
     return path.startsWith('.github/actions/') ? [actionFile(path)] : [];
   });
   for (const file of checks.keys())
-    assert.ok(workflowInputs.includes('.github/workflows/' + file), file);
+    assert.ok(workflowInputs.has('.github/workflows/' + file), file);
   const used = new Set();
-  for (const file of files)
-    for (const path of named(file, '.github')) {
+  const pending = new Set(files);
+  for (const file of pending) {
+    for (const path of named(file, '.github').filter((path) =>
+      existsSync(join(root, path))
+    )) {
       // A whole folder is only ever listed there, not used.
       if (path === '.github/workflows') continue;
       assert.ok(listed(workflowInputs, path), file + ' names ' + path);
       if (path !== file) used.add(path);
     }
+    for (const action of actionsNamed(file))
+      if (action.startsWith('.github/actions/'))
+        pending.add(actionFile(action));
+  }
   // Nothing may stay on the list without a use.
-  for (const input of workflowInputs)
+  for (const [input, type] of workflowInputs)
     assert.ok(
-      [...used].some((path) => listed([input], path)) ||
+      [...used].some((path) => listed([[input, type]], path)) ||
         checks.has(input.replace('.github/workflows/', '')) ||
         input === '.github/workflows/desktop-nightly-release.yaml',
       'Unused input: ' + input
     );
-  const release = [
-    '.github/workflows/desktop-nightly-release.yaml',
-    actionFile('.github/actions/run-with-turbo-remote-cache'),
-  ].flatMap((file) => named(file, 'scripts'));
-  assert.ok(release.length > 20, 'Expected to read the release scripts');
-  for (const path of release)
-    assert.ok(listed(scriptInputs, path), 'The release runs ' + path);
+  assert.ok(
+    pending.has(
+      '.github/actions/setup-turbo-fallback-cache/snapshot/action.yml'
+    )
+  );
+  const release = new Set(['.github/workflows/desktop-nightly-release.yaml']);
+  let scripts = 0;
+  for (const file of release) {
+    for (const action of actionsNamed(file))
+      if (action.startsWith('.github/actions/'))
+        release.add(actionFile(action));
+    for (const path of named(file, 'scripts')) {
+      scripts++;
+      assert.ok(existsSync(join(root, path)), file + ' names missing ' + path);
+      assert.ok(listed(scriptInputs, path), file + ' runs ' + path);
+    }
+  }
+  assert.ok(scripts > 20, 'Expected to read the release scripts');
 });
 
 test('the list holds every script that the release scripts import', () => {
@@ -474,8 +458,8 @@ test('the list holds every script that the release scripts import', () => {
       path.startsWith('apps/desktop/app/')) ||
     (file === 'scripts/desktop-deployment/vault-bundle.mjs' &&
       path === 'packages/utils/src/desktop-signing-profiles.ts');
-  const files = scriptInputs.flatMap((path) =>
-    statSync(join(root, path)).isDirectory()
+  const files = [...scriptInputs].flatMap(([path, type]) =>
+    type === 'tree'
       ? readdirSync(join(root, path), { recursive: true }).map((file) =>
           join(path, file)
         )

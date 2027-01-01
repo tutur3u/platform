@@ -426,6 +426,55 @@ test('sourceOnMain admits an approved commit after main moved on and refuses one
   );
 });
 
+test('releaseTag admits only a dispatch from the release tag of its scope', () => {
+  const ref = `refs/tags/release/learn-judge/${SOURCE.slice(0, 12)}`;
+  const admit = (env, options) => {
+    const gh = makeFakeGh(options);
+    return admitWorkflowRelease({
+      appDir: 'apps/colab',
+      releaseTag: 'learn-judge',
+      env: { ...baseDispatchEnv, GITHUB_REF: ref, ...env },
+      gh: (args) =>
+        args[1] === `repos/tutur3u/platform/git/${ref.replace('refs/', 'ref/')}`
+          ? {
+              ref,
+              object: { type: 'commit', sha: options?.tagged ?? SOURCE },
+            }
+          : gh(args),
+      git: makeFakeGit(),
+    });
+  };
+  // The main head is a later commit; the tag names the approved one.
+  const admitted = admit();
+  assert.equal(admitted.source, SOURCE);
+  assert.equal(admitted.mainHead, MAIN_HEAD);
+
+  for (const other of [
+    'refs/heads/main',
+    ref.replace('learn-judge', 'web'),
+    ref.replace('release', 'Release'),
+    `${ref}0`,
+  ])
+    assert.throws(
+      () => admit({ GITHUB_REF: other }),
+      /Release requires a dispatch from refs\/tags\/release\/learn-judge/u,
+      other
+    );
+  assert.throws(
+    () => admit({ GITHUB_EVENT_NAME: 'push' }),
+    /Release requires a dispatch/u
+  );
+  assert.throws(
+    () => admit({}, { tagged: 'd'.repeat(40) }),
+    /Release tag commit differs from source/u
+  );
+  assert.throws(() => admit({}, { ancestorOk: false }));
+  assert.throws(
+    () => admit({}, { failingWorkflow: 'security-checks.yaml' }),
+    /security/iu
+  );
+});
+
 test('all 6 hardened workflows require main-pin + release CI admission before any provider write', () => {
   const cases = [
     {

@@ -173,6 +173,10 @@ export const habitTrackerEntryUpdateSchema = habitTrackerEntryInputSchema
   .extend({ expected_updated_at: expectedUpdatedAt })
   .partial();
 
+export const habitTrackerEntrySettleSchema = z.strictObject({
+  idempotency_key: habitTrackerOperationKeySchema,
+});
+
 export const habitTrackerStreakActionInputSchema = z.object({
   action_type: z.enum(HabitTrackerStreakActionTypes),
   period_start: z.string().date(),
@@ -194,6 +198,11 @@ export const habitTrackerListQuerySchema = z.object({
   archived: z.literal('include').optional(),
   private: z.literal('include').optional(),
   today: ownDay.optional(),
+});
+
+/** What an app last read, for a request without a body. */
+export const habitTrackerExpectedQuerySchema = z.object({
+  expected_updated_at: expectedUpdatedAt.optional(),
 });
 
 /** With `limit`, the member's own entries come in pages, oldest day first. */

@@ -28,6 +28,8 @@ button { min-height: 2rem; padding: 0.25rem 0.75rem; border: 1px solid var(--bor
 button:hover { background: var(--accent); }
 #main { border-color: transparent; background: var(--primary); color: var(--primary-foreground); }
 #main:hover { opacity: 0.9; }
+footer.link { justify-content: flex-start; margin-top: 0.125rem; }
+footer.link #main { min-height: 1.5rem; padding: 0; background: transparent; color: var(--foreground); text-decoration: underline; text-underline-offset: 0.2em; }
 button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 [hidden] { display: none !important; }
 /* Without motion the whole bar is dim, which reads as no amount at all. */

@@ -1,11 +1,13 @@
 name: Learn judge staging deploy
+# The production deploy finds the acceptance of an image digest by this title.
+run-name: "Learn judge staging: ${{ inputs.image_reference }}"
 
 # Manual deploy of the Learn judge Worker to staging, pinned to one registry
 # image digest, followed by its hosted acceptance. Staging judges synthetic
 # jobs from a queue inside the Worker and never contacts Web. The build job
-# holds no credentials. The deploy job runs behind the reviewer-gated
-# `playground-staging` environment and leaves the judge paused whatever the
-# outcome.
+# holds no credentials. The run starts from a release tag
+# `release/learn-judge/<sha12>`. The deploy job uses the `learn-judge-staging`
+# environment and leaves the judge paused whatever the outcome.
 on:
   workflow_dispatch:
     inputs:
@@ -23,7 +25,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main'
+    if: github.repository == 'tutur3u/platform' && startsWith(github.ref, 'refs/tags/release/learn-judge/')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -40,11 +42,12 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-bun-with-retry
         with:
+          cache-enabled: 'false'
           bun-version: 1.5.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+      - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts
       - name: Run the execution Worker tests
         run: node --test apps/playground-execution/src/*.test.mjs apps/playground-execution/src/judge/*.test.mjs
       - name: Build the published type entry points the bundle resolves
@@ -80,7 +83,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-    environment: playground-staging
+    environment: learn-judge-staging
     env:
       PLAYGROUND_IMAGE: ${{ inputs.image_reference }}
       PLAYGROUND_DEPLOY_ENV: staging
@@ -97,7 +100,12 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+      - name: Admit only the tagged commit of main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: node scripts/ci/workflow-release-admission.mjs apps/playground-execution --pin-only --release-tag=learn-judge
+      - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: learn-judge-staging-${{ github.run_id }}
@@ -115,8 +123,8 @@ jobs:
       - name: Deploy the staging Worker with its secret
         working-directory: apps/playground-execution
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.PLAYGROUND_STAGING_CLOUDFLARE_API_TOKEN }}
-          JUDGE_STAGING_SECRET: ${{ secrets.PLAYGROUND_STAGING_OPERATOR_SECRET }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.LEARN_JUDGE_STAGING_CLOUDFLARE_API_TOKEN }}
+          JUDGE_STAGING_SECRET: ${{ secrets.LEARN_JUDGE_STAGING_SECRET }}
         run: |
           set -euo pipefail
           [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ ]]
@@ -136,7 +144,7 @@ jobs:
       - name: Resolve the account-owned staging origin
         id: origin
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.PLAYGROUND_STAGING_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.LEARN_JUDGE_STAGING_CLOUDFLARE_API_TOKEN }}
         run: |
           set -euo pipefail
           subdomain="$(curl --proto '=https' --max-redirs 0 --fail --silent --show-error \
@@ -160,14 +168,14 @@ jobs:
       - name: Judge synthetic jobs on Cloudflare
         env:
           JUDGE_ORIGIN: ${{ steps.origin.outputs.origin }}
-          JUDGE_STAGING_SECRET: ${{ secrets.PLAYGROUND_STAGING_OPERATOR_SECRET }}
+          JUDGE_STAGING_SECRET: ${{ secrets.LEARN_JUDGE_STAGING_SECRET }}
         run: node apps/playground-execution/judge-acceptance.mjs "$JUDGE_ORIGIN" "$RUNNER_TEMP/judge-acceptance.json"
       # Also on failure or cancellation: the staging judge never stays on.
       - if: always() && steps.origin.outputs.origin != ''
         name: Pause the staging judge
         env:
           JUDGE_ORIGIN: ${{ steps.origin.outputs.origin }}
-          JUDGE_STAGING_SECRET: ${{ secrets.PLAYGROUND_STAGING_OPERATOR_SECRET }}
+          JUDGE_STAGING_SECRET: ${{ secrets.LEARN_JUDGE_STAGING_SECRET }}
         run: |
           set -euo pipefail
           for attempt in 1 2 3 4 5 6; do

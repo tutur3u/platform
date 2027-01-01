@@ -39,6 +39,11 @@ import {
   TTR_URL,
 } from './constants/common';
 import { type Locale, supportedLocales } from './i18n/routing';
+import {
+  nativeCallbackProvider,
+  nativeReturnPage,
+} from './lib/calendar/native-return';
+import { readNativeFlow } from './lib/calendar/native-flow';
 import { centralCalendarLoginUrl } from './lib/central-login';
 import {
   preferredCalendarLocale,
@@ -101,7 +106,12 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
 
 async function routeProxy(req: NextRequest): Promise<NextResponse> {
   const mounted = mountedAuth.isMounted(req);
-  if (isPublicInvitationLinkRequest(req)) {
+  const native = nativeCallbackProvider(
+    req.method,
+    req.nextUrl.pathname,
+    req.nextUrl.searchParams
+  );
+  if (native || isPublicInvitationLinkRequest(req)) {
     // The handler authenticates by link token only. Drop any credential before
     // the guard and the handler see the request, and set no cookie.
     req.headers.delete('cookie');
@@ -109,10 +119,12 @@ async function routeProxy(req: NextRequest): Promise<NextResponse> {
     const guardResponse = await guardApiProxyRequest(req, {
       prefixBase: 'proxy:calendar:api',
     });
-    return (
-      guardResponse ??
-      NextResponse.next({ request: { headers: new Headers(req.headers) } })
-    );
+    if (guardResponse) return guardResponse;
+    if (native && !readNativeFlow(native, req.nextUrl.searchParams))
+      return nativeReturnPage(req, native);
+    return NextResponse.next({
+      request: { headers: new Headers(req.headers) },
+    });
   }
   if (req.nextUrl.pathname.startsWith('/api')) {
     const isLocalAuthApi = req.nextUrl.pathname.startsWith(

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { VERSION_ID } from './cf-build-output-publisher.mjs';
 import { requireForwardRelease } from './control-worker-release.mjs';
 import { readConfig } from './deploy-coordinator-client.mjs';
+import { leaseDeadline } from './deploy-coordinator-grant-policy.mjs';
 import { parseReleaseTagRef } from './independent-release-ci.mjs';
 import { executeGatedPublisher } from './satellite-upload-gate.mjs';
 import { TASKS_WORKER } from './tasks-cf-upload.mjs';
@@ -82,6 +83,21 @@ export function tasksReleaseFence(env, sha, { exec = execFileSync } = {}) {
   const lease = () => check('check', forwardEnv);
   return {
     lease,
+    previewTimeRemaining(now = Date.now()) {
+      const { stateFile } = readConfig(env);
+      const renewalFile = `${stateFile}.renewal`;
+      const state = JSON.parse(readFileSync(stateFile, 'utf8'));
+      const renewal = existsSync(renewalFile)
+        ? JSON.parse(readFileSync(renewalFile, 'utf8'))
+        : null;
+      const deadline = leaseDeadline(state, renewal);
+      assert.ok(
+        Number.isFinite(deadline),
+        'Tasks preview lease deadline is missing'
+      );
+      // Leave time for deployment readback and the activation fence.
+      return Math.max(0, deadline - now - 90_000);
+    },
     recovery() {
       check('check-tasks-recovery', coordinatorEnv);
     },

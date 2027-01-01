@@ -691,10 +691,49 @@ many entries are not sent yet.
   phone, not the day in UTC. It refuses a date that is more than about a day
   away from its own; the list then asks the person to check the phone's date, and
   waiting entries stay until it is right.
+- **Plan:** the server keeps the weekdays off, the days to reach in a week, and
+  earlier goals with the day each one ended. A change of plan never changes how
+  an earlier day counted. An app that knows nothing of a plan leaves it as it is
+  when it edits the habit. The list answers `supports_plan` when the server keeps
+  plans. The [database contract](https://github.com/tutur3u/platform/blob/main/apps/database/supabase/tests/habit-plan.sql)
+  covers the limits.
 - **Archived habits:** the archive button above the list opens them, the latest
   first. **Restore** brings one back with its entries, for everyone in a shared
   workspace. Bringing back needs a connection. An entry that was stopped because
   its habit was archived is sent again only when the person asks.
+- **Settling an entry:** when a save's reply is lost, a phone can call
+  `POST /api/v1/workspaces/{wsId}/habit-trackers/{trackerId}/entries/settle`
+  with its operation key. `saved` returns the entry as it is now, which can
+  hold a value another device saved later for the same day. `removed` means
+  the entry was deleted. `never_saved` means settlement blocked the unused key.
+  Both return `entry: null`. After an error or timeout, settle the same key
+  again because it may already be blocked. To save again after `never_saved`,
+  keep one new key with the entry before sending it. If that reply is lost too,
+  settle the new key. A key belongs to one account and one habit.
+- **Changing a plan:** an app sends the `updated_at` it last read as
+  `expected_updated_at`, and the person's own day as `today`. Without the first,
+  the server refuses to change the goal, days off or weekly target of a habit
+  that has a plan, and saves nothing of that request. An edit of other fields,
+  such as the name, is saved. An app may send further plans and pauses up to
+  yesterday, in order, but never drop or change a stored one; that answers 422.
+  The same order holds for the history of a new habit. When it sends none, the
+  server keeps the goal up to yesterday. The history does not hold the period or
+  the comparison: changing one of them counts all days by the new rule and
+  leaves the stored goals as they are. A history holds at most 200 earlier plans
+  and 200 pauses; a change or a restore that would add one more answers 413, a
+  longer history in a request answers 400, and both change nothing. Archiving
+  with `today` starts a pause on that day and restoring ends it. Without it, the
+  pause starts on the latest and ends on the earliest day that it could be
+  anywhere, so a day with the habit never becomes a day off. Less than 24 hours
+  away is no day off, also when two people in different time zones archive and
+  restore it. A full history does not stop archiving. A weekly
+  target counts a week as complete by the plan at its end. Regression coverage:
+  `edits-plan.test.ts`, `edits.test.ts` and `streaks.test.ts` in
+  `apps/tasks/src/lib/habit-trackers`.
+- **Deleting from an old copy:** deleting an entry, archiving and restoring take
+  an optional `expected_updated_at` in the address. If the stored row is a later
+  one, the server answers 409 and changes nothing. A repeat of something already
+  done succeeds.
 - **Not kept:** changes to an entry that exists, and changes to a habit, need a
   connection. Without one, the list appears only after it was read once since
   the app started.

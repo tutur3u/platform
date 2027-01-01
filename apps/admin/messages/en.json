@@ -25623,6 +25623,7 @@
       "stale_since": "Old data, last read: {time}",
       "more_packages": "{count, plural, one {# more package} other {# more packages}}",
       "last_run": "Last run",
+      "last_signed": "Last signed {time}",
       "evidence": "Source",
       "sources_label": "Data sources",
       "filters": {
@@ -25726,6 +25727,7 @@
         "start_skipped": "The last planned job was skipped",
         "source_unavailable": "Some data about this timer is missing",
         "not_live_yet": "The last job did not change what people can get",
+        "canary_check_cadence": "Checks every 30 minutes, with at most one scheduled build every 2 hours",
         "clock_quiet": "No automatic run found recently",
         "on_hold": "Releases are on hold",
         "no_automatic": "No automatic releases yet.",

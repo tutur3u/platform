@@ -233,8 +233,8 @@ describe('Google Calendar OAuth callback route', () => {
       expect(response.headers.get('cache-control')).toBe('no-store');
       expect(await response.text()).toMatch(message);
       expect(console.error).toHaveBeenCalledExactlyOnceWith(
-        'calendar.oauth.google_code_exchange_failed',
-        { providerCode: reason, status }
+        'calendar.oauth.failure',
+        { provider: 'google', stage: 'exchange', code: reason, status }
       );
       expect(tokenFetchMock).toHaveBeenCalledTimes(1);
       expect(client.from).not.toHaveBeenCalled();

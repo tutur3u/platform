@@ -13,10 +13,30 @@ import { useI18n } from '../../i18n';
 import {
   type Choice,
   familyQuery,
+  hasSubtasksQuery,
   type Place,
   tasksFor,
   tasksKey,
 } from './calls';
+import { reasonOf } from './words';
+
+/** Said before the first subtask, and only then. Nothing is saved without the answer. */
+export function BeforeFirst() {
+  const { t } = useI18n();
+  const { data, error } = useQuery(hasSubtasksQuery);
+  if (data === undefined && error)
+    return (
+      <p role="alert" className="text-destructive text-sm">
+        {reasonOf(error, t)}
+      </p>
+    );
+  if (data !== false) return null;
+  return (
+    <p className="text-muted-foreground text-sm">
+      {t('ownTasks.beforeFirst')}
+    </p>
+  );
+}
 
 /** While somebody still types, nothing is asked. */
 const WAIT_MS = 150;
@@ -47,6 +67,8 @@ export function TaskPicker({
     queryKey: [...tasksKey, null, 'pick', id, as, asked],
     queryFn: () => tasksFor(id, as, asked),
   });
+  // What a first subtask means has to be known before one can be chosen.
+  const isKnown = useQuery(hasSubtasksQuery).data !== undefined;
   // Rows of an earlier word are gone, so Enter never takes one of those.
   const found = typed === asked ? data : undefined;
   return (
@@ -64,6 +86,7 @@ export function TaskPicker({
               <CommandItem
                 key={task.id}
                 value={task.id}
+                disabled={!isKnown}
                 onSelect={() => onPick(task)}
               >
                 <span className="min-w-0">
@@ -78,6 +101,7 @@ export function TaskPicker({
             ))}
           </CommandList>
         </Command>
+        <BeforeFirst />
         <p role="status" className="text-muted-foreground text-sm">
           {error
             ? words.findFailed

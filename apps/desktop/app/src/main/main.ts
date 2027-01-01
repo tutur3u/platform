@@ -53,6 +53,7 @@ import { keepReady } from './lumen/always.ts';
 import type { LumenService } from './lumen/service.ts';
 import { menuTemplate } from './menu.ts';
 import { NEWS_PLACE, NewsOnce } from './news/news-once.ts';
+import { sayUpdated } from './news/say-updated.ts';
 import { startNotices } from './notices/start.ts';
 import { createNotifications } from './notifications/start.ts';
 import { gateFetch, guardSessions, isOn as isOffline } from './offline/gate.ts';
@@ -199,8 +200,7 @@ function showWindow(initialUrl?: string): void {
       isChoosing = is;
       showMenu();
       // Once the page that was chosen has come to the front.
-      if (!is && isNewcomer)
-        setImmediate(() => firstStart.isDone && showNews(true));
+      if (!is && isNewcomer) setImmediate(() => firstStart.isDone && welcome());
     },
     firstStart,
     use: new AppUse(join(app.getPath('userData'), 'app-use.json')),
@@ -233,20 +233,21 @@ function showWindow(initialUrl?: string): void {
     void lumen?.close();
     for (const one of [settings, searchBox?.pages, pages]) void one?.close();
   });
-  // Whoever follows a link wants that page. The news waits for the next start.
-  if (!isNewcomer && !initialUrl) void whenOpen().then(() => showNews(false));
+  sayUpdated(appWindow, isNewcomer, {
+    isCovered: () => !!settings?.isOpen || !!searchBox?.pages.isOpen,
+    updates: () => updates,
+  });
 }
 
-/** Opens "What's new" once after an update, over the page that comes first. */
-function showNews(isNewcomer: boolean): void {
-  // Also if this person begins with Lumen, or signs in.
-  const welcome = isNewcomer ? news?.welcome() : null;
-  if (!appWindow || !settings || isLocked() || appWindow.lumenInFront()) return;
-  if (settings.isOpen) return;
-  const place = isNewcomer ? welcome : news?.next();
-  if (!place) return;
+/** Nothing is new for somebody who has just started. Dev says what it is. */
+function welcome(): void {
+  const place = news?.welcome();
+  const isFree = !isLocked() && appWindow?.lumenInFront() === false;
+  if (place && isFree && !settings?.isOpen) openOver(place);
+}
+function openOver(place: string): void {
   searchBox?.pages.close();
-  settings.open(place);
+  settings?.open(place);
 }
 
 /** From the start on, so that a sign-out while the app was closed counts. */
@@ -475,6 +476,7 @@ function preparePages(mac: ThisMac): OwnPages | null {
     changed: () => appWindow?.settingsChanged(),
     opened(at) {
       if (at === NEWS_PLACE) news?.seen();
+      if (at === NEWS_PLACE) updates?.toldUpdated();
     },
   });
   searchBox = {
@@ -649,12 +651,10 @@ function start(): void {
     ...{ isPlain, refused, blocked: updateBlocked, changed: showUpdates },
     window: () => appWindow,
     engine: () => lumen?.session ?? null,
-    openSettings() {
+    openSettings(place) {
       if (isLocked() || hasQuestion()) return;
       showWindow();
-      if (isChoosing || !settings) return;
-      searchBox?.pages.close();
-      settings.open('/settings/updates');
+      if (!isChoosing) openOver(place);
     },
   });
   showUpdates();

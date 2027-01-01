@@ -41,7 +41,7 @@ test('default retains all full sprint and ticket fixtures', () => {
     'tests/task-project-ticket-keys.sql',
   ]);
 });
-test('explicit retained profile covers cycles, guards, tickets, notification names, habits and Canary', () => {
+test('explicit retained profile covers cycles, guards, tickets, notification names, habits, Canary and habit plans', () => {
   assert.deepEqual(retained(), [
     'tests/task-board-retained-cycles.sql',
     'tests/task-cycle-workspace-guard.sql',
@@ -52,6 +52,8 @@ test('explicit retained profile covers cycles, guards, tickets, notification nam
     'tests/habit-tracker-idempotency.sql',
     'tests/habit-skips-through-server.sql',
     'tests/20261027151200_definer-execute-inventory.sql',
+    'tests/desktop-canary-access.sql',
+    'tests/habit-plan.sql',
     'tests/desktop-canary-admin.sql',
   ]);
 });

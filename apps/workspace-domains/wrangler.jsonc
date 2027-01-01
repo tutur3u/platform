@@ -9,15 +9,18 @@
   "workers_dev": false,
   "preview_urls": false,
   "minify": true,
-  "limits": { "cpu_ms": 50 },
+  // No limits.cpu_ms: accounts on Workers Free refuse an upload that sets it.
   "observability": { "enabled": true, "head_sampling_rate": 0.05 },
+  "keep_vars": true,
   "vars": {
     // Origin of apps/web that answers the resolve and public delivery APIs.
     "RESOLVE_URL": "https://tuturuuu.com",
   },
-  // Worker secrets, so deploys keep them (never committed):
-  // WORKSPACE_DOMAINS_EDGE_SECRET - shared with apps/web for the resolve API.
-  // STATIC_HOST_MAP - optional bootstrap JSON
+  // Set on the live Worker only (never committed):
+  // WORKSPACE_DOMAINS_EDGE_SECRET - secret, shared with apps/web for the
+  //   resolve API. Publishing keeps secrets.
+  // STATIC_HOST_MAP - plain variable. keep_vars keeps it; a publish without it
+  //   deletes the map and its hosts answer 404. Optional bootstrap JSON
   //   {"<host>": {"wsId": "<uuid>", "name": "<workspace name>"}} used while
   //   the edge secret is unset, or when the resolver fails (network or 5xx).
   //   With the secret set, a resolver 404 is final.

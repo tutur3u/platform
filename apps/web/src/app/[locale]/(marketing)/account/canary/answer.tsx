@@ -14,6 +14,7 @@ type Copy = Record<
   | 'failed'
   | 'left'
   | 'privacy'
+  | 'reload'
   | 'saving'
   | 'stop'
   | 'unavailable',
@@ -35,6 +36,9 @@ export function CanaryInvitationAnswer({
     mutationFn: (action: 'accept' | 'leave') =>
       answerCanaryInvitation({ action, id }),
   });
+  if (answer.error instanceof InternalApiError && answer.error.status === 428) {
+    return <p role="alert">{copy.reload}</p>;
+  }
   const gone =
     answer.error instanceof InternalApiError && answer.error.status === 409;
   const outcome = answer.data?.outcome;

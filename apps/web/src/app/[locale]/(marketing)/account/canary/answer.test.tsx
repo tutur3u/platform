@@ -67,6 +67,14 @@ describe('Canary invitation', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it('asks for a reload when the page is outdated', async () => {
+    api.answer.mockRejectedValue(new InternalApiError('reload', 428));
+    open();
+    press(copy.accept);
+    expect(await screen.findByRole('alert')).toHaveTextContent(copy.reload);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
   it('keeps the choice after a failure and says so', async () => {
     api.answer.mockRejectedValue(new Error('offline'));
     open();

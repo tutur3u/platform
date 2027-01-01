@@ -48,6 +48,13 @@ export const rollbackRoundTrips = [
   },
   {
     migration:
+      'apps/database/supabase/migrations/20261229100044_habit_plan.sql',
+    rollback: 'apps/database/rollbacks/20261229100044_habit_plan.rollback.sql',
+    check: 'apps/database/verification/habit-plan-rollback-roundtrip.sql',
+    test: 'apps/database/supabase/tests/habit-plan.sql',
+  },
+  {
+    migration:
       'apps/database/supabase/migrations/20261229100046_desktop_canary_admin.sql',
     rollback:
       'apps/database/rollbacks/20261229100046_desktop_canary_admin.rollback.sql',
@@ -106,6 +113,8 @@ export function taskBoardContractFixtures({ args, trackedFiles, readSource }) {
     'tests/habit-tracker-idempotency.sql',
     'tests/habit-skips-through-server.sql',
     'tests/20261027151200_definer-execute-inventory.sql',
+    'tests/desktop-canary-access.sql',
+    'tests/habit-plan.sql',
     'tests/desktop-canary-admin.sql',
   ];
   const required = [

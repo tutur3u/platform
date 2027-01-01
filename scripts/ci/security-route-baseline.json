@@ -817,7 +817,7 @@
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/callback/route.ts",
-    "digest": "b79c7186915655500706dc1cb7231df177de8e5c77f14902a4e3b748cf4a2d3f"
+    "digest": "f430dc8f2c706348cef3423d79446c20ec67be1add2b5faf3dc127f8e8fc7ae2"
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/fetch/route.ts",
@@ -829,7 +829,7 @@
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/microsoft/callback/route.ts",
-    "digest": "fff0feb6dcf405aceabb66431f26211a0e53f844c08c5a7902e2f41a36035c47"
+    "digest": "4787a292a807fd6547d94ab1fffcf96b46d4155e65ca0aa4a1fd0ff1cefa70a4"
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/sync-to-google/route.ts",

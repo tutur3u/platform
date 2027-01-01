@@ -75,6 +75,7 @@ async function CanaryInvitationContent({ params }: CanaryInvitationPageProps) {
                 failed: t('failed'),
                 left: t('left'),
                 privacy: t('privacy'),
+                reload: t('reload'),
                 saving: t('saving'),
                 stop: t('stop'),
                 unavailable: t('unavailable'),

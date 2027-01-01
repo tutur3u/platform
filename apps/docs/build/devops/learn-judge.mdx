@@ -53,7 +53,8 @@ therefore cannot spend more than the limits. Sandbox checks count as starts.
 The monthly count begins again on the 2nd at 00:00 UTC. `JUDGE_MONTH_STARTS_ON`
 changes that day. It follows the day on which the platform's billing period
 begins, so that one invoice does not cover the starts of two months. The
-runner's status names the date.
+runner's status names the date. An earlier day set in the middle of a period
+starts a new count at once.
 
 Only the service's own check decides whether it takes work. After a failed check
 the runner reports that it is not ready and Web queues nothing until a check
@@ -78,21 +79,28 @@ state.
 
 ## Deploy
 
+The registry upload and both deploys start from a release tag
+`release/learn-judge/<first 12 characters of the commit>` on a commit of `main`.
+Each uses its own environment: `learn-judge-registry`, `learn-judge-staging` or
+`learn-judge-production`.
+
 1. Build the image with `playground-execution-image.yaml`. The job also runs
    `qualify-judge.mjs`, which checks the judge mode of the launcher. Upload the
    image with `playground-execution-registry.yaml`.
-2. Dispatch `learn-judge-staging.yaml` on `main` with the registry reference. It
+2. Dispatch `learn-judge-staging.yaml` on the tag with the registry reference. It
    deploys a separate staging Worker, whose coordinator reads a synthetic
    queue inside the Worker and never contacts Web. `judge-acceptance.mjs` then
    judges right, wrong and failing programs, slow and memory-heavy programs,
    five jobs at once, repeated deliveries, a restart in the middle and both
    limits. The workflow leaves the staging judge paused.
 3. Dispatch `learn-judge-production.yaml` with the same reference. `enabled` is
-   off by default, which deploys the Worker without taking jobs. The job runs in
-   the `playground-production` environment and confirms that the Worker has no
+   off by default, which deploys the Worker without taking jobs. The workflow
+   refuses unless the last staging run from the same tag with the same reference
+   is green, so start both from one tag. The job runs in
+   the `learn-judge-production` environment and confirms that the Worker has no
    public address and exactly one schedule.
 
-Production needs one secret, `PLAYGROUND_PRODUCTION_JUDGE_RUNNER_TOKEN`: the
+Production needs one secret, `LEARN_JUDGE_PRODUCTION_RUNNER_TOKEN`: the
 token of a devbox runner registered for the judge alone. Its owner must be a
 member of the root workspace. Give the runner room for five sandboxes and five
 instances.
