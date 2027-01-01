@@ -65,8 +65,9 @@ export interface TaskWriter {
 
 /**
  * One account's workspaces and the tasks of the selected one. Everything but the
- * ID of the chosen workspace stays in memory. An answer for an earlier selection, account or refresh is dropped,
- * and no change is sent once the workspace or account on screen is another one.
+ * ID of the chosen workspace stays in memory. An answer for an earlier selection,
+ * account or refresh is dropped, and no change is sent once the workspace or
+ * account on screen is another one.
  */
 export class TasksController extends Store<TasksState> {
   private disposed = false;
