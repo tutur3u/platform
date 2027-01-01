@@ -124,6 +124,8 @@ export const en = {
     '1 subtask is a task of its own now, because the task above it is still in the trash.',
   'ownTasks.aloneMany':
     '{n} subtasks are tasks of their own now, because the tasks above them are still in the trash.',
+  'ownTasks.beforeFirst':
+    'After your first subtask, older versions of Tuturuuu can’t open this planner any more.',
   'ownTasks.olderVersions':
     'You added your first subtask. Older versions of Tuturuuu can’t open this planner any more.',
   'ownTasks.isDone': '“{name}” is done.',
@@ -350,6 +352,8 @@ export const vi: Record<keyof typeof en, string> = {
     '1 việc con giờ là công việc riêng, vì công việc chứa nó vẫn ở trong thùng rác.',
   'ownTasks.aloneMany':
     '{n} việc con giờ là công việc riêng, vì các công việc chứa chúng vẫn ở trong thùng rác.',
+  'ownTasks.beforeFirst':
+    'Sau việc con đầu tiên, các phiên bản Tuturuuu cũ hơn không thể mở sổ kế hoạch này nữa.',
   'ownTasks.olderVersions':
     'Bạn đã thêm việc con đầu tiên. Các phiên bản Tuturuuu cũ hơn không thể mở sổ kế hoạch này nữa.',
   'ownTasks.isDone': '“{name}” đã xong.',

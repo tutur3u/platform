@@ -138,7 +138,7 @@ export function createOwnCalls(
  */
 const STORE_CALLS = [
   ...['lists', 'counts', 'tasks', 'events'],
-  ...['subtasks', 'openBelow', 'finishAll', 'openAgain'],
+  ...['subtasks', 'openBelow', 'finishAll', 'openAgain', 'hasSubtasks'],
   ...['tasksFor', 'putBelow'],
   ...['read', 'add', 'change', 'done', 'remove', 'bringBack'],
   ...['notes', 'contacts', 'docs', 'sheets', 'presentations', 'boards'],

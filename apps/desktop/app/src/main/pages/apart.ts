@@ -255,7 +255,7 @@ export const APART: Readonly<Record<ApartApp, Own>> = {
   tasks: {
     calls: [
       ...['lists', 'counts', 'tasks', 'done'],
-      ...['subtasks', 'openBelow', 'finishAll', 'openAgain'],
+      ...['subtasks', 'openBelow', 'finishAll', 'openAgain', 'hasSubtasks'],
       ...['tasksFor', 'putBelow'],
       ...['taskTrash', 'taskChoices', 'apps.onlineTasks'],
     ],
