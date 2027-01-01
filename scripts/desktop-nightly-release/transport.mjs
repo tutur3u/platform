@@ -130,6 +130,8 @@ const MODES = {
     age(['-d', '-i', '-', '-o', at('Nightly.tar'), locked], key.trim() + '\n');
     openFinished(at('Nightly.tar'), temp);
     assertFile(at('Nightly.zip'), process.env.ZIP_SHA256);
+    if (process.env.DMG_SHA256)
+      assertFile(at('Nightly.dmg'), process.env.DMG_SHA256);
   },
   'lock-signed'() {
     const zip = at('Nightly.zip');
@@ -139,6 +141,7 @@ const MODES = {
     seal(at('Nightly.tar'), at('sealed/Nightly.zip.age'));
     for (const [name, path] of [
       ['zip_sha256', zip],
+      ['dmg_sha256', at('Nightly.dmg')],
       ['cipher_sha256', at('sealed/Nightly.zip.age')],
     ])
       appendFileSync(

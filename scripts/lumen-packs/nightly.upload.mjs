@@ -20,6 +20,8 @@ import { parsePlist } from '../desktop-nightly/app-info.mjs';
 import { isTime, point } from './desktop.upload.mjs';
 import { LIMIT } from './downloads.upload.mjs';
 import { isVersion } from './downloads.mjs';
+import { withdrawNightly } from './nightly-publication.mjs';
+import { PUBLICATION_KEY } from './publication-state.mjs';
 import { describeNightly, IMAGE, NIGHTLY, ZIP } from './nightly.mjs';
 import { bucket, read, sha256, storeFixed } from './upload.mjs';
 
@@ -116,7 +118,7 @@ function listsOf({ info, commit, published, image, zip }) {
   assert.equal(version.split('.')[2], info.TuturuuuBuild, 'Another build');
   const macos = info.LSMinimumSystemVersion;
   assert.match(macos, /^[1-9]\d{0,2}(?:\.\d{1,3}){0,2}$/u);
-  assert.ok(isTime(published), 'This is no time');
+  if (published !== undefined) assert.ok(isTime(published), 'This is no time');
   const files = { image: about(IMAGE, image), zip: about(ZIP, zip) };
   return {
     version,
@@ -175,12 +177,7 @@ export async function prepare(
   signed,
   approved,
   folder,
-  {
-    readInfo = infoInZip,
-    commitOf = approvedCommit,
-    check = checkSigned,
-    now = () => new Date(),
-  } = {}
+  { readInfo = infoInZip, commitOf = approvedCommit, check = checkSigned } = {}
 ) {
   const found = await readFiles(signed, Object.values(SIGNED));
   const [zip, image] = [found.get(SIGNED[ZIP]), found.get(SIGNED[IMAGE])];
@@ -190,7 +187,6 @@ export async function prepare(
   const { latest, feed } = listsOf({
     info,
     commit,
-    published: now().toISOString(),
     image,
     zip,
   });
@@ -290,6 +286,26 @@ async function offered(call) {
   return live;
 }
 
+function datedFeed(feed, published) {
+  const value = JSON.parse(String(feed));
+  value.releases[0].updateTo.pub_date = published;
+  return Buffer.from(JSON.stringify(value));
+}
+
+async function matchingFeed(call, version, feed) {
+  const live = await read(call, POINTERS[0].key);
+  if (!live || feedVersion(live.bytes) !== version) return null;
+  const published = parsed(live.bytes)?.releases?.[0]?.updateTo?.pub_date;
+  if (!isTime(published) || !live.bytes.equals(datedFeed(feed, published)))
+    throw new Error('The live Nightly feed differs for this version');
+  return published;
+}
+
+async function requireLegacyPublication(call) {
+  if (await read(call, PUBLICATION_KEY))
+    throw new Error('Use the Nightly publication transaction');
+}
+
 /** Each step is allowed on its own, and refuses to run before the one above. */
 export const STEPS = {
   /** Whoever knows the version can download it. */
@@ -303,19 +319,33 @@ export const STEPS = {
     return done;
   },
   /** Installed copies update to it. */
-  async feed({ version, feed, items }, call) {
+  async feed({ version, feed, items }, call, now = () => new Date()) {
+    await requireLegacyPublication(call);
     await offered(call);
     for (const { key, path, bytes } of items)
       if (!(await read(call, key))?.bytes.equals(bytes))
         throw new Error(`${path} must be published first`);
-    return point(call, { ...POINTERS[0], version, bytes: feed });
+    const published = await matchingFeed(call, version, feed);
+    return point(call, {
+      ...POINTERS[0],
+      version,
+      bytes: datedFeed(feed, published ?? now().toISOString()),
+    });
   },
   /** The website and Stable's switch offer it. */
   async latest({ version, feed, latest }, call) {
+    await requireLegacyPublication(call);
     await offered(call);
-    if (!(await read(call, POINTERS[0].key))?.bytes.equals(feed))
+    const published = await matchingFeed(call, version, feed);
+    if (!published)
       throw new Error('latest/releases.json must name this version first');
-    return point(call, { ...POINTERS[1], version, bytes: latest });
+    const value = JSON.parse(String(latest));
+    value.published = published;
+    return point(call, {
+      ...POINTERS[1],
+      version,
+      bytes: Buffer.from(JSON.stringify(value)),
+    });
   },
   /**
    * Ends the offer of this version, updates first. A list that names another
@@ -323,6 +353,10 @@ export const STEPS = {
    * The files stay, and so do installed copies.
    */
   async withdraw({ version }, call) {
+    if (await read(call, PUBLICATION_KEY)) {
+      await withdrawNightly(version, call);
+      return [`withdrawn ${version}`];
+    }
     const live = await offered(call);
     if (!live.includes(version) && live.some(Boolean))
       throw new Error('Another version is offered');
