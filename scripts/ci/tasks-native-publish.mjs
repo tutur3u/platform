@@ -67,10 +67,15 @@ async function provider(path, data, signal) {
   return body.result;
 }
 
-async function activeDeployment(signal) {
+async function readDeployments(signal) {
   const { deployments } = await provider(deploymentsPath, undefined, signal);
-  const active = deployments?.[0];
-  assert.match(active?.id ?? '', uuid, 'No active Tasks deployment');
+  assert.ok(Array.isArray(deployments), 'Unreadable Tasks deployment history');
+  assert.match(deployments[0]?.id ?? '', uuid, 'No active Tasks deployment');
+  return deployments;
+}
+
+async function activeDeployment(signal) {
+  const [active] = await readDeployments(signal);
   return active;
 }
 
@@ -185,7 +190,53 @@ async function setTraffic(receipt, phase, versions, expectedId) {
   });
 }
 
-async function rollback() {
+async function verifyRestore(receipt) {
+  assert.match(receipt.rollbackDeployment, uuid);
+  assert.match(receipt.rollbackFromDeployment, uuid);
+  assert.ok(
+    receipt.rollbackBy === 'publish' || receipt.rollbackBy === 'reconcile',
+    'Tasks restore step is missing from the receipt'
+  );
+  const signal = AbortSignal.timeout(10_000);
+  let [active, predecessor] = await readDeployments(signal);
+  // A stale list can still start with the deployment the restore replaced.
+  for (
+    let retry = 0;
+    retry < 2 && active.id === receipt.rollbackFromDeployment;
+    retry++
+  ) {
+    await delay(1_000, undefined, { signal });
+    [active, predecessor] = await readDeployments(signal);
+  }
+  assert.equal(
+    active.id,
+    receipt.rollbackDeployment,
+    'Tasks restore deployment changed'
+  );
+  assert.equal(
+    predecessor?.id,
+    receipt.rollbackFromDeployment,
+    'Tasks restore predecessor changed'
+  );
+  assert.equal(
+    active.annotations?.['workers/message'],
+    `${receipt.operation}:rollback`,
+    'Tasks restore annotation changed'
+  );
+  assert.ok(
+    servesOnly(active, receipt.previousVersion),
+    'Tasks restore does not serve only the previous version at 100%'
+  );
+}
+
+async function confirmRestore(receipt) {
+  await waitForSha(receipt.previousSha);
+  await verifyRestore(receipt);
+  receipt.rollbackVerified = true;
+  save(receipt);
+}
+
+async function rollback(step) {
   let receipt;
   try {
     receipt = JSON.parse(readFileSync(receiptPath, 'utf8'));
@@ -203,18 +254,28 @@ async function rollback() {
   assert.match(receipt.previousSha, sha);
   if (!receipt.candidateVersion) return;
 
+  if (receipt.rollbackDeployment !== undefined) {
+    await verifyRestore(receipt);
+    if (receipt.rollbackVerified !== true) await confirmRestore(receipt);
+    console.log(
+      `Tasks version ${receipt.previousVersion} was restored by the ${receipt.rollbackBy} step`
+    );
+    return;
+  }
+
   const active = await activeDeployment();
   const message = active.annotations?.['workers/message'];
   if (
     message !== `${receipt.operation}:preview` &&
     message !== `${receipt.operation}:activate`
   ) {
-    if (!servesOnly(active, receipt.previousVersion)) {
-      console.error(
-        'Tasks deployment has another owner. Check the retained receipt.'
-      );
-      process.exitCode = 1;
-    }
+    assert.ok(
+      !receipt.previewDeployment &&
+        !receipt.deployment &&
+        active.id === receipt.previousDeployment &&
+        servesOnly(active, receipt.previousVersion),
+      'Tasks deployment has another owner. Check the retained receipt.'
+    );
     return;
   }
   assert.ok(
@@ -249,9 +310,13 @@ async function rollback() {
   );
   assert.match(restored.id ?? '', uuid);
   receipt.rollbackDeployment = restored.id;
+  receipt.rollbackFromDeployment = active.id;
+  receipt.rollbackBy = step;
   save(receipt);
-  await waitForSha(receipt.previousSha);
-  console.log(`Restored Tasks version ${receipt.previousVersion}`);
+  await confirmRestore(receipt);
+  console.log(
+    `Restored Tasks version ${receipt.previousVersion} in the ${step} step`
+  );
 }
 
 async function latestVersion() {
@@ -478,11 +543,11 @@ if (operation === 'publish') {
     await publish();
   } catch (error) {
     console.error(error.message);
-    await rollback();
+    await rollback('publish');
     process.exitCode = 1;
   }
 } else if (operation === 'rollback') {
-  await rollback();
+  await rollback('reconcile');
 } else {
   throw new Error('Expected publish or rollback');
 }

@@ -111,3 +111,11 @@ version. After an interrupted run, reconcile the current Cloudflare deployment
 and the receipt before any further write. If the failed release is still active,
 restore the prior version to 100% in Cloudflare and confirm the canonical
 build-info returns `previousSha`. Keep the Worker route attached.
+
+The receipt records the restoring step (`publish` or `reconcile`) and both
+deployment IDs. A repeated reconciliation checks Cloudflare's deployment
+history without writing traffic. The recorded restore must be the latest
+deployment, directly follow the deployment it replaced, carry the release's
+rollback annotation, and serve only `previousVersion` at 100%. A stale read
+of the replaced deployment gets a brief retry. Foreign, partial, or unreadable
+state fails the reconciliation.
