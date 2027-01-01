@@ -4961,6 +4961,8 @@
     "@supabase/auth-js@2.117.1": "patches/@supabase%2Fauth-js@2.117.1.patch",
     "@cloudflare/config@1.0.0": "patches/@cloudflare%2Fconfig@1.0.0.patch",
     "@opennextjs/cloudflare@https://registry.npmjs.org/@opennextjs/cloudflare/-/cloudflare-1.20.6.tgz": "patches/@opennextjs%2Fcloudflare@https%3A%2F%2Fregistry.npmjs.org%2F@opennextjs%2Fcloudflare%2F-%2Fcloudflare-1.20.6.tgz.patch",
+    "mermaid@11.17.2": "patches/mermaid@11.17.2.patch",
+    "mermaid@12.2.0": "patches/mermaid@12.2.0.patch",
     "@opennextjs/cloudflare@1.20.6": "patches/@opennextjs%2Fcloudflare@1.20.6.patch",
     "@excalidraw/excalidraw@0.18.1": "patches/@excalidraw%2Fexcalidraw@0.18.1.patch",
     "@opennextjs/cloudflare@1.20.17": "patches/@opennextjs%2Fcloudflare@1.20.17.patch",
