@@ -211,6 +211,38 @@ describe('task PUT edit policy', () => {
     expect(writes()).toHaveLength(1);
   });
 
+  it.each([5, 0, null])('stores the estimate %s', async (points) => {
+    arrange({});
+
+    const response = await put({ estimation_points: points });
+
+    expect(response.status).toBe(200);
+    expect(writes()).toHaveLength(1);
+    expect(writes()[0]?.args[0]).toMatchObject({
+      p_task_id: TASK,
+      p_task_updates: { estimation_points: points },
+    });
+  });
+
+  it("does not change the estimate of another workspace's task", async () => {
+    arrange({
+      task: taskRow({
+        task_lists: {
+          ...taskRow().task_lists,
+          workspace_boards: {
+            ...taskRow().task_lists.workspace_boards,
+            ws_id: '00000000-0000-4000-8000-00000000000b',
+          },
+        },
+      }),
+    });
+
+    const response = await put({ estimation_points: 5 });
+
+    expect(response.status).toBe(404);
+    expect(writes()).toEqual([]);
+  });
+
   it('returns 404 when moving a trashed task to another list', async () => {
     arrange({ task: taskRow({ deleted_at: TRASHED_AT }), list: targetList() });
 

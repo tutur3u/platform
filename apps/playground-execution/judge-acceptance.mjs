@@ -315,33 +315,41 @@ const steps = {
       detail: { seconds: Math.round((Date.now() - started) / 1000) },
     };
   },
-  async 'the daily limit fails jobs without a machine'() {
-    await act({ action: 'starts-left', left: 1 });
-    const runs = await judged(
-      Array(3).fill(job('python', ECHO.python, [visible('a', 'a')]))
-    );
-    const status = await mode('daily_limit');
-    await until('not ready', 120, async () => {
-      const { runner } = await act({ action: 'status' });
-      return runner.ready === false;
-    });
-    await act({ action: 'starts-left', left: 100 });
-    await ready(120);
-    return {
-      passed:
-        same(runs.map((run) => run.status).sort(), [
-          'failed',
-          'failed',
-          'succeeded',
-        ]) && status.starts === status.startsPerDay,
-      detail: { statuses: runs.map((run) => run.status), status },
-    };
-  },
+  'the daily limit fails jobs without a machine': () =>
+    limited('day', 'daily_limit', 'starts', 'startsPerDay'),
+  'the monthly limit fails jobs without a machine': () =>
+    limited('month', 'monthly_limit', 'startsThisMonth', 'startsPerMonth'),
 };
+
+/** One start is left and three jobs arrive: one is judged, two are failed. */
+async function limited(period, reached, used, limit) {
+  await act({ action: 'starts-left', period, left: 1 });
+  const runs = await judged(
+    Array(3).fill(job('python', ECHO.python, [visible('a', 'a')]))
+  );
+  const status = await mode(reached);
+  await until('not ready', 120, async () => {
+    const { runner } = await act({ action: 'status' });
+    return runner.ready === false;
+  });
+  await act({ action: 'starts-left', period, left: 100 });
+  await ready(120);
+  return {
+    passed:
+      same(runs.map((run) => run.status).sort(), [
+        'failed',
+        'failed',
+        'succeeded',
+      ]) && status[used] === status[limit],
+    detail: { statuses: runs.map((run) => run.status), status },
+  };
+}
 
 const report = { passed: false, steps: [] };
 try {
-  await act({ action: 'starts-left', left: 100 });
+  // An interrupted run can leave either limit reached.
+  await act({ action: 'starts-left', period: 'day', left: 100 });
+  await act({ action: 'starts-left', period: 'month', left: 100 });
   await act({ action: 'switch', enabled: true });
   // A first deploy may still be distributing the image.
   report.checked = await ready(600);

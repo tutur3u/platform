@@ -1,14 +1,15 @@
-import { describe, expect, expectTypeOf, it } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import type {
   SharedTaskEditResponse,
+  SharedTaskResponse,
   SharedTaskViewResponse,
 } from '@/app/api/v1/shared/tasks/[shareCode]/response';
-import {
-  getSharedTaskContentModel,
-  getSharedTaskDescriptionText,
-  getSharedTaskEditContext,
-  getSharedTaskEditLists,
-} from './content-contract';
+import messages from '../../../../../../messages/en.json';
+import SharedTaskContent from './content';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 const baseResponse = {
   task: {
@@ -55,7 +56,28 @@ const baseResponse = {
   list: { id: 'list-id', name: 'Visible List' },
 };
 
-describe('SharedTaskContent permission contracts', () => {
+const show = (response: SharedTaskResponse) =>
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <SharedTaskContent response={response} />
+    </NextIntlClientProvider>
+  );
+
+const editResponse: SharedTaskEditResponse = {
+  ...baseResponse,
+  isWorkspaceMember: true,
+  permission: 'edit',
+  boardConfig: { id: 'board-id', ws_id: 'workspace-id' },
+  availableLists: [],
+  workspaceLabels: [],
+  workspaceProjects: [],
+  workspaceMembers: [],
+};
+const text = messages.common.task_sharing;
+
+describe('SharedTaskContent', () => {
+  afterEach(cleanup);
+
   it('keeps edit catalogs impossible in the view response type', () => {
     type ViewCatalogKey = Extract<
       keyof SharedTaskViewResponse,
@@ -65,74 +87,27 @@ describe('SharedTaskContent permission contracts', () => {
       | 'workspaceMembers'
     >;
     expectTypeOf<ViewCatalogKey>().toEqualTypeOf<never>();
-
-    const response: SharedTaskViewResponse = {
-      ...baseResponse,
-      isWorkspaceMember: false,
-      permission: 'view',
-    };
-    const model = getSharedTaskContentModel(response);
-
-    expect(model).toEqual({ kind: 'view', response });
-    expect(JSON.stringify(model)).not.toContain('workspaceMembers');
-    expect(JSON.stringify(model)).not.toContain('availableLists');
-    expect(getSharedTaskDescriptionText(response.task.description)).toBe(
-      'Visible body'
-    );
   });
 
-  it('keeps editing catalogs in the edit-only dialog context', () => {
-    const response: SharedTaskEditResponse = {
-      ...baseResponse,
-      permission: 'edit',
-      boardConfig: { id: 'board-id', ws_id: 'workspace-id' },
-      availableLists: [
-        {
-          id: 'list-id',
-          name: 'Visible List',
-          archived: false,
-          deleted: false,
-          created_at: '2026-08-01T00:00:00.000Z',
-          board_id: 'board-id',
-          creator_id: 'creator-id',
-          status: 'not_started',
-          color: 'GRAY',
-          position: 1,
-        },
-      ],
-      workspaceLabels: [
-        {
-          id: 'unrelated-label-id',
-          name: 'Editor Label',
-          color: '#654321',
-          created_at: '2026-08-01T00:00:00.000Z',
-        },
-      ],
-      workspaceProjects: [
-        {
-          id: 'unrelated-project-id',
-          name: 'Editor Project',
-          status: 'active',
-        },
-      ],
-      workspaceMembers: [
-        {
-          id: 'unrelated-member-id',
-          user_id: 'unrelated-member-id',
-          display_name: 'Editor Person',
-        },
-      ],
-    };
-    const model = getSharedTaskContentModel(response);
-    const lists = getSharedTaskEditLists(response);
-
-    expect(model.kind).toBe('edit');
-    expect(getSharedTaskEditContext(response, lists)).toEqual({
-      boardConfig: response.boardConfig,
-      availableLists: response.availableLists,
-      workspaceLabels: response.workspaceLabels,
-      workspaceMembers: response.workspaceMembers,
-      workspaceProjects: response.workspaceProjects,
-    });
+  it.each<[string, SharedTaskResponse, string | null]>([
+    ['someone who may edit', editResponse, text.view_here],
+    [
+      'a member who may only view',
+      { ...baseResponse, isWorkspaceMember: true, permission: 'view' },
+      text.view_only_hint,
+    ],
+    [
+      'a recipient who may only view',
+      { ...baseResponse, isWorkspaceMember: false, permission: 'view' },
+      null,
+    ],
+  ])('shows the task for reading to %s', (_label, response, hint) => {
+    show(response);
+    expect(screen.getByText('Visible Task')).toBeTruthy();
+    expect(screen.getByText('Visible body')).toBeTruthy();
+    expect(screen.getByText(text.view_only)).toBeTruthy();
+    for (const line of [text.view_here, text.view_only_hint])
+      expect(Boolean(screen.queryByText(line))).toBe(line === hint);
+    expect(screen.queryByRole('textbox')).toBeNull();
   });
 });

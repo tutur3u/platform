@@ -90,9 +90,9 @@ module.exports = {
     },
   'apps/tasks/src/app/api/v1/shared/tasks/[shareCode]/route.ts': {
     ...taskSharingReview,
-    digest: '2a2afb594face0b4f95e6c158f8f3ca9727b5f259841f97322088d048642c484',
+    digest: '1d897e81825e93249bb3d5a7ea574bec4b9c572fb75b4bce688c68b6ca14ba7d',
     scope:
-      'GET and PATCH require a signed-in person and the code of a task link. A deleted task, or one in a deleted list or on a deleted board, counts as not found. Full members may read; editing requires manage_projects or an editing share of the task or its board. Others need a share of the task, and editing needs an editing share. A public link alone allows reading, in the root workspace only. PATCH changes only the linked task, and a new list must be on the same board and neither archived nor deleted.',
+      'GET and PATCH require a signed-in person and the code of a task link. A deleted task, or one in a deleted list or on a deleted board, counts as not found. Full members may read; editing requires manage_projects or an editing share of the task or its board. Others need a share of the task, and editing needs an editing share. A public link alone allows reading, in the root workspace only. PATCH changes only the linked task while it is not deleted, and records the person in its history. A new list must be on the same board and neither archived nor deleted.',
     imports: [
       ...supabaseCookieImports,
       ...taskPermissionImports,

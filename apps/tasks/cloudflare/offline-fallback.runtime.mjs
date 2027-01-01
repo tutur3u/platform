@@ -24,6 +24,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readNativeRuntimeConfig } from '../../../scripts/ci/apps-native-runtime-pointer.mjs';
 import { runEntryBoardCsrfChecks } from './entry-board-csrf-fixture.mjs';
+import { runLinkPageChecks } from './link-pages.test-fixture.mjs';
 
 const app = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 const require = createRequire(join(app, 'package.json'));
@@ -253,5 +254,52 @@ test(
         outboundService,
       })
     );
+  }
+);
+
+test(
+  'emitted Tasks Worker draws task links and error pages in a browser',
+  {
+    timeout: 180000,
+  },
+  async (t) => {
+    assert.equal(
+      process.env.CI,
+      'true',
+      'Run only after the native build, never as a source-only unit test'
+    );
+    const { configPath } = readNativeRuntimeConfig(app);
+    const scratch = await realpath(
+      await mkdtemp(join(tmpdir(), 'tasks-link-pages-'))
+    );
+    t.after(() => rm(scratch, { recursive: true, force: true }));
+    await cp(join(app, 'dist'), join(scratch, 'dist'), {
+      recursive: true,
+      verbatimSymlinks: true,
+    });
+    const envFile = join(scratch, 'synthetic.env');
+    await writeFile(envFile, '', { flag: 'wx', mode: 0o600 });
+    const { chromium } = createRequire(join(app, '../web/package.json'))(
+      'playwright'
+    );
+    const browser = await chromium.launch({ headless: true });
+    t.after(() => browser.close());
+
+    await runLinkPageChecks({
+      app,
+      browser,
+      t,
+      startWorker: ({ bindings, origin, outboundService }) =>
+        startTasksWorker({
+          t,
+          scratch,
+          config: join(scratch, relative(app, configPath)),
+          envFile,
+          name: 'link-pages',
+          bindings,
+          origin,
+          outboundService,
+        }),
+    });
   }
 );

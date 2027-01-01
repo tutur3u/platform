@@ -15,7 +15,7 @@ be rolled out and rolled back without losing messages.
 
 | Decision | Scope | Default | Exceptions |
 | --- | --- | --- | --- |
-| Postgres is the source of truth; realtime frames only signal and carry already-persisted DTOs | Web, Chat satellite, mobile | Always | Typing is never stored. A room stores who is in front and until when. It deletes that entry once the end has been announced or, if nobody is connected, when the next person connects |
+| Postgres is the source of truth; realtime frames only signal and carry already-persisted DTOs | Web, Chat satellite, mobile | Always | Typing is never stored. A room stores who is in front and until when. It deletes that entry once the end has been announced. A room without connections deletes it by itself, about five minutes after the last person was in front |
 | Clients connect straight to the Worker over WebSocket with a short-lived ticket from `apps/web` | Web, Chat satellite, mobile | When `CHAT_REALTIME_URL` is set | Without it, clients poll; the SSE proxy route returns `realtime_unavailable` |
 | One Durable Object per conversation and one per workspace inbox | All realtime traffic | Always | None |
 | Realtime never widens access: tickets are minted after the same membership and `view_chat` checks as the REST routes | All realtime traffic | Always | None |
@@ -132,10 +132,11 @@ conversations push only for direct mentions.
 
 The Worker does work when a request arrives and at one alarm per room.
 It has no cron triggers, queues or outbound fetches. The alarm closes sockets
-whose ticket expired, announces people who stopped being in front, and
-reschedules only while open sockets remain, so an empty or stopped room never
-wakes again. A person in front costs one frame and at most one stored row every
-two minutes per connection.
+whose ticket expired and announces people who stopped being in front. An empty
+room wakes only until it has deleted who was in front, which takes about five
+minutes. A stopped room deletes that at its next alarm and never wakes again. A
+person in front costs one frame and at most one stored row every two minutes per
+connection.
 
 | Bound | Value |
 | --- | --- |

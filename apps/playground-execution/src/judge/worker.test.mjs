@@ -42,12 +42,22 @@ test('production has no public address, staging part or operator secret', async 
     'JUDGE_ENABLED',
     'JUDGE_MAX_CONCURRENT',
     'JUDGE_MAX_STARTS_PER_UTC_DAY',
+    'JUDGE_MAX_STARTS_PER_UTC_MONTH',
+    'JUDGE_MONTH_STARTS_ON',
     'JUDGE_RUNNER_TOKEN',
     'JUDGE_SLOT',
   ]);
   assert.equal(containers.length, 1);
   assert.equal(containers[0].images.toolchain.reference, IMAGE);
   assert.equal(containers[0].ssh.enabled, false);
+});
+
+test('the deployed limits are the ones the code allows', async () => {
+  const { env } = (await config()).worker;
+  const value = (name) => JSON.stringify(env[name]);
+  assert.match(value('JUDGE_MAX_STARTS_PER_UTC_DAY'), /"1000"/u);
+  assert.match(value('JUDGE_MAX_STARTS_PER_UTC_MONTH'), /"7200"/u);
+  assert.match(value('JUDGE_MONTH_STARTS_ON'), /"2"/u);
 });
 
 test('a deploy is off unless it says exactly true', async () => {
@@ -85,7 +95,11 @@ test('production answers nothing and its schedule only wakes the runner', async 
         getByName: () => ({
           async wake() {
             wakes += 1;
-            return { mode: 'paused', warning: false };
+            return {
+              mode: 'paused',
+              stuck: 0,
+              warnings: { day: false, month: false },
+            };
           },
         }),
       },

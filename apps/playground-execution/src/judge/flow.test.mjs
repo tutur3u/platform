@@ -203,7 +203,7 @@ test('after a restart the job is reported failed and not run again', async () =>
 test('at the daily limit jobs are taken and failed without a machine', async () => {
   const judge = service();
   await judge.ready();
-  judge.coordinator.setStartsLeft(1);
+  judge.coordinator.setStartsLeft(1, 'day');
   const before = judge.starts();
   const ids = judge.queue.enqueue(Array(3).fill(payload()));
   await judge.tick(4);
@@ -215,6 +215,73 @@ test('at the daily limit jobs are taken and failed without a machine', async () 
   assert.equal(judge.coordinator.status().mode, 'daily_limit');
   assert.equal(judge.queue.runner().ready, false);
   assert.match(judge.queue.runner().reason, /daily limit/u);
+});
+
+test('two starts left are two machines, however many jobs arrive at once', async () => {
+  for (const [period, name] of [
+    ['day', 'daily'],
+    ['month', 'monthly'],
+  ]) {
+    const judge = service();
+    await judge.ready();
+    judge.coordinator.setStartsLeft(2, period);
+    const before = judge.starts();
+    const release = Promise.withResolvers();
+    judge.program.respond = async (input) => {
+      await release.promise;
+      return honest(input);
+    };
+    const ids = judge.queue.enqueue(Array(10).fill(payload()));
+    // The loop runs again while the first machines are still busy.
+    await Promise.all([
+      judge.coordinator.alarm(),
+      judge.coordinator.alarm(),
+      judge.coordinator.alarm(),
+    ]);
+    await settle();
+    assert.equal(judge.starts() - before, 2, period);
+    release.resolve();
+    await settle();
+    await judge.tick(4);
+    assert.equal(judge.starts() - before, 2, period);
+    const statuses = judge.read(ids).map(({ status }) => status);
+    assert.equal(statuses.filter((s) => s === 'succeeded').length, 2);
+    assert.equal(statuses.filter((s) => s === 'failed').length, 8);
+    assert.equal(judge.coordinator.status().mode, `${name}_limit`);
+    const until = period === 'day' ? '' : ' until \\d{4}-\\d\\d-02';
+    assert.match(
+      judge.queue.runner().reason,
+      new RegExp(
+        `^The ${name} limit of machine starts is reached${until}$`,
+        'u'
+      )
+    );
+  }
+});
+
+test('from half of a limit on, Web hears how much is used', async (t) => {
+  const lines = [];
+  t.mock.method(console, 'error', (line) => lines.push(line));
+  const judge = service();
+  await judge.ready();
+  judge.coordinator.setStartsLeft(501, 'day');
+  judge.coordinator.setStartsLeft(3601, 'month');
+  judge.queue.enqueue([payload()]);
+  await judge.tick();
+  const event = 'judge.starts.warning';
+  assert.deepEqual(
+    lines.map((line) => JSON.parse(line)),
+    [
+      { event, period: 'day', starts: 500, limit: 1000 },
+      { event, period: 'month', starts: 3600, limit: 7200 },
+    ]
+  );
+  judge.restart();
+  await judge.tick();
+  assert.equal(
+    judge.queue.runner().reason,
+    '500 of 1000 daily machine starts used; 3600 of 7200 monthly machine starts used'
+  );
 });
 
 test('a job no machine here can judge fails without a start', async () => {
@@ -328,6 +395,41 @@ test('machines that will not go away give their slots back later', async (t) => 
   assert.equal(judge.queue.runner().ready, true);
 });
 
+test('a machine that never ends is reported, also while paused', async (t) => {
+  const pass = clock(t);
+  const judge = service();
+  const reason = () => judge.queue.runner().reason;
+  await judge.ready();
+  // Only the first machine; later checks run in another one.
+  const [machine] = judge.containers;
+  const { destroy } = machine;
+  machine.destroy = async () => {};
+  judge.queue.enqueue([payload()]);
+  await judge.tick(3);
+  assert.equal(machine.running, true);
+  assert.equal(reason(), null);
+  pass(30 * 60_000);
+  await judge.tick(2);
+  assert.equal(judge.coordinator.status().mode, 'ready');
+  assert.match(reason(), /^Machines still running after 30 minutes: 1$/u);
+  await judge.coordinator.switchTo(false);
+  // The loop's own pace: most turns fall between two slow cleanups.
+  for (let turn = 0; turn < 180; turn += 1) {
+    pass(20_000);
+    assert.equal(await judge.tick(), true, 'it keeps asking');
+  }
+  assert.match(reason(), /^Paused .*; Machines still running .*: 1$/u);
+  machine.destroy = destroy;
+  let alive = true;
+  for (let turn = 0; alive && turn < 12; turn += 1) {
+    pass(60_000);
+    alive = await judge.tick();
+  }
+  assert.equal(alive, false, 'then the loop ends');
+  assert.equal(reason(), 'Paused by an operator');
+  assert.ok(judge.containers.every(({ running }) => !running));
+});
+
 test('pausing stops machines, empties the queue and then the loop itself', async () => {
   const judge = service();
   await judge.ready();
@@ -360,7 +462,8 @@ test('the loop survives an unreachable Web and pauses without it', async () => {
   assert.ok(calls <= 2, `${calls} calls without a pause between them`);
   await judge.coordinator.switchTo(false);
   judge.context.db.exec('UPDATE judge_gate SET changed_at = 0');
-  assert.equal(await judge.tick(), false);
+  assert.equal(await judge.tick(), true, 'one last try to tell Web');
+  assert.equal(await judge.tick(), false, 'then it ends without Web');
 });
 
 test('no log line and no stored value carries learner data', async (t) => {
@@ -382,7 +485,7 @@ test('no log line and no stored value carries learner data', async (t) => {
   await judge.tick(2);
   assert.ok(lines.length > 0);
   assert.doesNotMatch(lines.join('\n'), /MARK|staging-only/u);
-  for (const table of ['judge_gate', 'judge_runs'])
+  for (const table of ['judge_gate', 'judge_month', 'judge_runs'])
     assert.doesNotMatch(
       JSON.stringify(judge.context.db.prepare(`SELECT * FROM ${table}`).all()),
       /MARK/u

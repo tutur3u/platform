@@ -9,6 +9,8 @@ export interface JudgeEnv {
   JUDGE_ENABLED?: string;
   JUDGE_MAX_CONCURRENT?: string;
   JUDGE_MAX_STARTS_PER_UTC_DAY?: string;
+  JUDGE_MAX_STARTS_PER_UTC_MONTH?: string;
+  JUDGE_MONTH_STARTS_ON?: string;
 }
 
 /** The only address the runner token is ever sent to. */

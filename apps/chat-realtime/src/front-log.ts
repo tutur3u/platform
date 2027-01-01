@@ -82,6 +82,16 @@ export class FrontLog {
       .one().at;
   }
 
+  /** When the last person stops being in front. */
+  lastEnd(now: number) {
+    return this.storage.sql
+      .exec<{ at: number | null }>(
+        'SELECT MAX(until) AS at FROM chat_front WHERE until > ?',
+        now
+      )
+      .one().at;
+  }
+
   /** Everybody the others believe in front. */
   told(limit: number) {
     return this.storage.sql
@@ -96,5 +106,9 @@ export class FrontLog {
   /** Nobody is left to tell, so ends that already passed can go. */
   forgetEnded(now: number) {
     this.storage.sql.exec('DELETE FROM chat_front WHERE until <= ?', now);
+  }
+
+  forgetAll() {
+    this.storage.sql.exec('DELETE FROM chat_front');
   }
 }

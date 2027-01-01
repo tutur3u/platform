@@ -7,6 +7,7 @@ import {
   type JudgeRow,
   parseJudgeCapacity,
   QUICK_CLEANUPS,
+  type StartWarning,
 } from './ledger';
 import { machineAllowanceMs } from './machine';
 import {
@@ -41,8 +42,16 @@ const REASONS: Record<Exclude<JudgeMode, 'ready'>, string> = {
   paused: 'Paused by an operator',
   unchecked: 'The sandbox check has not passed',
   daily_limit: 'The daily limit of machine starts is reached',
+  monthly_limit: 'The monthly limit of machine starts is reached',
   blocked: 'No machine could be cleared for new work',
 };
+
+function logWarnings(warnings: StartWarning[]) {
+  for (const warning of warnings)
+    console.error(
+      JSON.stringify({ event: 'judge.starts.warning', ...warning })
+    );
+}
 
 /**
  * Speaks the runner protocol to Web and hands each job to a slot. Its storage
@@ -75,16 +84,13 @@ export class JudgeCoordinator extends DurableObject<JudgeEnv> {
   }
 
   status() {
-    const { mode, languages, starts, startsPerDay, warning, faults, open } =
-      this.ledger.status(Date.now());
+    const {
+      changedAt: _changedAt,
+      lastJobAt: _lastJobAt,
+      ...status
+    } = this.ledger.status(Date.now());
     return {
-      mode,
-      languages,
-      starts,
-      startsPerDay,
-      warning,
-      faults,
-      open,
+      ...status,
       active: this.ledger.unfinished().length,
     };
   }
@@ -121,8 +127,7 @@ export class JudgeCoordinator extends DurableObject<JudgeEnv> {
   async alarm() {
     const now = Date.now();
     const { mode, open, changedAt, lastJobAt } = this.ledger.status(now);
-    // A paused runner leaves stuck machines to their slots' own alarms.
-    const slowCleanup = mode !== 'paused' && now >= this.slowCleanupAt;
+    const slowCleanup = now >= this.slowCleanupAt;
     if (slowCleanup) this.slowCleanupAt = now + SLOW_CLEANUP_MS;
     const owed = this.ledger
       .unfinished()
@@ -131,7 +136,12 @@ export class JudgeCoordinator extends DurableObject<JudgeEnv> {
     if (
       mode === 'paused' &&
       !owed.length &&
-      ((!open && said) || now - changedAt > PAUSE_LIMIT_MS)
+      // A machine that will not end is still asked to, and still reported.
+      !this.ledger.holdsMachine() &&
+      // After the limit Web still hears the last state, unless it is away.
+      (now - changedAt > PAUSE_LIMIT_MS
+        ? said || this.failures > 0
+        : !open && said)
     )
       return;
     // Set first, so that nothing below can end the loop by failing.
@@ -169,21 +179,35 @@ export class JudgeCoordinator extends DurableObject<JudgeEnv> {
    * still hands over what is queued, which is failed without a machine.
    */
   private readiness(mode: JudgeMode): Readiness & { key: string } {
-    const { languages, open, warning, starts, startsPerDay } =
-      this.ledger.status(Date.now());
-    const readiness: Readiness =
+    const { languages, open, warnings, stuck, ...use } = this.ledger.status(
+      Date.now()
+    );
+    const monthEnd = new Date(use.monthEndsAt).toISOString().slice(0, 10);
+    const used = [
+      warnings.day &&
+        `${use.starts} of ${use.startsPerDay} daily machine starts used`,
+      warnings.month &&
+        `${use.startsThisMonth} of ${use.startsPerMonth} monthly machine starts used`,
+    ];
+    const state =
       mode === 'ready'
-        ? {
-            ready: true,
-            languages,
-            reason: warning
-              ? `${starts} of ${startsPerDay} daily machine starts used`
-              : null,
-          }
-        : { ready: open, languages: [], reason: REASONS[mode] };
+        ? used
+        : mode === 'monthly_limit'
+          ? [`${REASONS[mode]} until ${monthEnd}`]
+          : [REASONS[mode]];
+    const reason = [
+      ...state,
+      stuck > 0 && `Machines still running after 30 minutes: ${stuck}`,
+    ]
+      .filter(Boolean)
+      .join('; ');
+    const ready = mode === 'ready' || open;
+    const offered = mode === 'ready' ? languages : [];
     return {
-      ...readiness,
-      key: `${mode}:${readiness.ready}:${readiness.languages.join(',')}`,
+      ready,
+      languages: offered,
+      reason: reason || null,
+      key: `${mode}:${ready}:${offered.join(',')}:${stuck}`,
     };
   }
 
@@ -238,8 +262,7 @@ export class JudgeCoordinator extends DurableObject<JudgeEnv> {
       now
     );
     if (!taken) return;
-    if (taken.warn)
-      console.error(JSON.stringify({ event: 'judge.starts.warning' }));
+    logWarnings(taken.warnings);
     this.work(polled.runId, taken.slot, () =>
       job && taken.slot !== null
         ? this.execute(polled.runId, taken.slot, job, expiresAt)
@@ -298,6 +321,7 @@ export class JudgeCoordinator extends DurableObject<JudgeEnv> {
     const expiresAt = now + machineAllowanceMs(CHECK_LAUNCHES);
     const check = this.ledger.takeCheck(expiresAt, now);
     if (!check) return;
+    logWarnings(check.warnings);
     this.work(check.runId, check.slot, async () => {
       const outcome = await this.occupy(check.runId, () =>
         judgeSlot(this.env, check.slot).check(check.runId, expiresAt)

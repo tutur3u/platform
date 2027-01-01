@@ -12,11 +12,10 @@ interface SharedTaskResponseBase {
   workspace: { id: string; name: string };
   board: { id: string; name: string };
   list: { id: string; name: string };
+  isWorkspaceMember: boolean;
 }
 
 export interface SharedTaskViewResponse extends SharedTaskResponseBase {
-  /** A member sees how to get editing access. */
-  isWorkspaceMember: boolean;
   permission: 'view';
 }
 

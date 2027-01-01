@@ -139,11 +139,6 @@ const composer = (app, expected) =>
 let observations;
 async function page(app, preparing = false) {
   possible(app.hands('front'), 'The app lost focus');
-  if (!env.SIGNING_RUN) {
-    possible(app.hasOnly(field, `^(${LABELS.join('|')})$`), 'Chat is obscured');
-    assertNoPrompt();
-    return;
-  }
   try {
     observations = await checkChat({
       preparing,
@@ -213,7 +208,7 @@ async function arm(app) {
       'Draft not in the composer'
     );
   } else run(PATHS.hands, 'key', '124');
-  if (env.SIGNING_RUN && which === 'clean' && !composer(app, '')) {
+  if (which === 'clean' && !composer(app, '')) {
     console.log('Chat proof failed', 'clearing');
     possible(false, 'Clean composer is not empty');
   }
@@ -328,10 +323,10 @@ await stage('automatic idle update', async () => {
     if (answer && !released) await answer.release();
   }
 });
-if (env.SIGNING_RUN)
-  appendFileSync(
-    env.GITHUB_OUTPUT,
-    `${which}=${JSON.stringify(findingsOf(observations))}\n`
-  );
+// Only a repeat reads this, and puts it into its receipt.
+appendFileSync(
+  env.GITHUB_OUTPUT,
+  `${which}=${JSON.stringify(findingsOf(observations))}\n`
+);
 console.log(`PASS idle ${which}`);
 process.exit(0);

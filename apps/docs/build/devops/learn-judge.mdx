@@ -37,15 +37,23 @@ answers and output stay in memory and are never logged.
 | Setting | Value |
 | --- | --- |
 | Machines at the same time | 5 |
-| Machine starts per UTC day | 500; further jobs fail without a machine |
-| Warning | from 250 starts, in the runner's status and the Worker's log |
+| Machine starts per UTC day | 1,000; further jobs fail without a machine |
+| Machine starts per month in UTC | 7,200; further jobs fail without a machine |
+| Warnings | at half and at 80% of either limit in the Worker's log; from half on in the runner's status |
 | Sandbox check | once a day for every language, one start |
 | Repeated check after a failed check | after 1, 5 and 30 minutes, then hourly |
 | Extra check after a job met a sandbox fault | at most one in 5 minutes |
 
-`JUDGE_MAX_CONCURRENT` and `JUDGE_MAX_STARTS_PER_UTC_DAY` may lower the first
-two. The code refuses higher values. A start is stored before the machine
-starts, so a restart cannot spend more than the limit.
+`JUDGE_MAX_CONCURRENT`, `JUDGE_MAX_STARTS_PER_UTC_DAY` and
+`JUDGE_MAX_STARTS_PER_UTC_MONTH` may lower the first three. The code refuses
+higher values. One coordinator grants every start and stores it for the day and
+the month before the machine starts. Jobs that arrive together or a restart
+therefore cannot spend more than the limits. Sandbox checks count as starts.
+
+The monthly count begins again on the 2nd at 00:00 UTC. `JUDGE_MONTH_STARTS_ON`
+changes that day. It follows the day on which the platform's billing period
+begins, so that one invoice does not cover the starts of two months. The
+runner's status names the date.
 
 Only the service's own check decides whether it takes work. After a failed check
 the runner reports that it is not ready and Web queues nothing until a check
@@ -54,12 +62,19 @@ check forward; it never ends service by itself. A machine that will not go away
 keeps its slot and is asked again every minute. If that holds for every slot,
 the runner reports that it is not ready.
 
-A machine lives for at most the number of test cases times 10 seconds plus its
-start. At the prices in
-[Usage and cost](/build/devops/playground-execution#usage-and-cost) 500 starts
-on every day of a month stay under US$40. This excludes the base charge and
-Durable Object requests. A coordinator without work polls every 10 seconds; a
-paused one stops its alarm, and the schedule then only reads its state.
+A job has 60 seconds plus 18 seconds for each test case, so 240 seconds with
+ten cases. After that its machine is ended, by the slot's own alarm at the
+latest 5 seconds later. At the prices in
+[Usage and cost](/build/devops/playground-execution#usage-and-cost), 7,200
+machines that all use the whole time and their full processor cost about
+US$36.30 in a month. This excludes the base charge, requests and duration of
+Workers and Durable Objects, storage and logs.
+
+A machine that the platform does not end keeps costing until it is gone. After
+30 minutes the runner's status and the Worker's log report it, also while the
+judge is paused. A coordinator without work polls every 10 seconds. A paused one
+stops its alarm once every machine is gone, and the schedule then only reads its
+state.
 
 ## Deploy
 
@@ -70,8 +85,8 @@ paused one stops its alarm, and the schedule then only reads its state.
    deploys a separate staging Worker, whose coordinator reads a synthetic
    queue inside the Worker and never contacts Web. `judge-acceptance.mjs` then
    judges right, wrong and failing programs, slow and memory-heavy programs,
-   five jobs at once, repeated deliveries, a restart in the middle and the daily
-   limit. The workflow leaves the staging judge paused.
+   five jobs at once, repeated deliveries, a restart in the middle and both
+   limits. The workflow leaves the staging judge paused.
 3. Dispatch `learn-judge-production.yaml` with the same reference. `enabled` is
    off by default, which deploys the Worker without taking jobs. The job runs in
    the `playground-production` environment and confirms that the Worker has no

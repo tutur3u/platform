@@ -9,6 +9,17 @@ type WorkerEnv = Parameters<typeof worker.fetch>[1];
 /** The same rooms, with a foreground report that counts for seconds. */
 export class ChatInboxRoom extends InboxRoom {
   protected override readonly frontMs = 5_000;
+
+  /** `/fixture/stored`: whose time is stored, and when the room wakes next. */
+  override async fetch(request: Request) {
+    if (new URL(request.url).pathname !== '/fixture/stored')
+      return super.fetch(request);
+    const users = this.ctx.storage.sql
+      .exec<{ user_id: string }>('SELECT user_id FROM chat_front')
+      .toArray()
+      .map((row) => row.user_id);
+    return Response.json({ alarm: await this.ctx.storage.getAlarm(), users });
+  }
 }
 
 class ShortConversationRoom extends ConversationRoom {
@@ -33,8 +44,9 @@ class ShortConversationRoom extends ConversationRoom {
 }
 
 /**
- * The local runtime does not put rooms to sleep. `/fixture/wake` does what
- * waking does: a new room object with the same connections and storage.
+ * The local runtime puts a room to sleep only after about ten quiet seconds.
+ * `/fixture/wake` does what waking does: a new room object with the same
+ * connections and storage.
  */
 export class ChatConversationRoom extends DurableObject<WorkerEnv> {
   private room = this.start();
@@ -84,9 +96,10 @@ export default {
   fetch(request: Request, env: WorkerEnv) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/fixture/')) {
-      const namespace = env.CONVERSATION;
+      const name = url.searchParams.get('room') ?? '';
+      const namespace = name.includes(':') ? env.CONVERSATION : env.INBOX;
       return namespace
-        .get(namespace.idFromName(url.searchParams.get('room') ?? ''))
+        .get(namespace.idFromName(name))
         .fetch(`https://room${url.pathname}`);
     }
     return worker.fetch(request, env);

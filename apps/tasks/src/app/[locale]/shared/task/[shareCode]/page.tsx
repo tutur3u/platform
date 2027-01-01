@@ -27,19 +27,6 @@ export default async function SharedTaskPage({ params }: PageProps) {
     redirect(`/login?nextUrl=/shared/task/${shareCode}`);
   }
 
-  // Fetch user profile for TaskEditDialog
-  const { data: userProfile } = await supabase
-    .from('users')
-    .select('id, display_name, avatar_url')
-    .eq('id', user.id)
-    .single();
-
-  const { data: userEmail } = await supabase
-    .from('user_private_details')
-    .select('email')
-    .eq('user_id', user.id)
-    .single();
-
   // Fetch shared task data with all workspace context
   const cookieStore = await cookies();
   const res = await fetch(`${API_URL}/v1/shared/tasks/${shareCode}`, {
@@ -94,16 +81,5 @@ export default async function SharedTaskPage({ params }: PageProps) {
     );
   }
 
-  return (
-    <SharedTaskContent
-      response={data}
-      shareCode={shareCode}
-      currentUser={{
-        id: userProfile?.id || user.id,
-        display_name: userProfile?.display_name ?? undefined,
-        avatar_url: userProfile?.avatar_url ?? undefined,
-        email: userEmail?.email ?? undefined,
-      }}
-    />
-  );
+  return <SharedTaskContent response={data} />;
 }
