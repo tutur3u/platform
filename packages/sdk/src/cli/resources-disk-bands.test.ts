@@ -310,6 +310,7 @@ describe('queue with disk levels', () => {
       await expect(readFile(marker)).rejects.toThrow();
       gate = { admit: true, freeGiB: 40 };
       expect(await running).toBe(0);
+      expect(await readFile(marker, 'utf8')).toMatch(/^-?\d+$/u);
       expect(await waiters()).toEqual([]);
       expect(
         output.filter((line) => line.includes('waiting for'))
