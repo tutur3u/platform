@@ -159,7 +159,7 @@ test('an archived habit is not logged, and the person is told', async () => {
   expect(entry).toMatchObject({ habitId: 'water', stopped: 'gone' });
   expect(stored()).toEqual([]);
 
-  await first.controller.dropWaiting(entry?.key ?? '');
+  await first.controller.dropWaiting(entry?.key ?? '', false);
   expect(first.state().waiting).toEqual([]);
   expect(phone.value).toBeNull();
 });
@@ -379,10 +379,10 @@ test('an entry the phone cannot delete is still waiting, and is said', async () 
   await addOffline(app, [2]);
   const key = app.state().waiting[0]?.key ?? '';
   phone.broken = true;
-  await app.controller.dropWaiting(key);
+  await app.controller.dropWaiting(key, false);
   expect(app.state()).toMatchObject({ problem: 'notKept', waiting: [{ key }] });
   phone.broken = false;
-  await app.controller.dropWaiting(key);
+  await app.controller.dropWaiting(key, false);
   expect(app.state().waiting).toEqual([]);
   expect(phone.value).toBeNull();
 });
@@ -396,7 +396,7 @@ test('a deleted entry stays away when the phone cannot read after that', async (
     await remove.call(phone);
     phone.unreadable = true;
   };
-  await app.controller.dropWaiting(key);
+  await app.controller.dropWaiting(key, false);
   expect(app.state()).toMatchObject({ problem: null, waiting: [] });
   server.rule = null;
   await app.controller.refresh();

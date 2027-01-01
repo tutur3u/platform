@@ -78,7 +78,12 @@ export const viConnectedHabits = {
   habitsWaitingReview: 'So sánh',
   habitsWaitingDeleteTitle: 'Xóa lượt nhập này?',
   habitsWaitingDeleteBody:
-    'Điện thoại này sẽ ngừng gửi và không thể khôi phục. Nếu máy chủ đã có thì lượt nhập vẫn còn ở đó.',
+    'Lượt nhập này chưa được gửi. Nó chỉ bị xóa khỏi điện thoại này và không thể khôi phục.',
+  habitsWaitingDeleteSentTitle: 'Xóa cả trên máy chủ?',
+  habitsWaitingDeleteSentBody:
+    'Lượt nhập này đã được gửi nên máy chủ có thể đã có. Khi đó, nó cũng bị xóa trên máy chủ và các thiết bị khác của bạn, trừ khi đã được thay đổi sau đó. Không thể khôi phục.',
+  habitsWaitingDeleteSent: 'Xóa ở mọi nơi',
+  habitsUndoDismiss: 'Bỏ qua',
   habitsWaitingShow: 'Hiện',
   habitsWaitingHide: 'Ẩn',
   habitsArchivedTitle: 'Thói quen đã lưu trữ',

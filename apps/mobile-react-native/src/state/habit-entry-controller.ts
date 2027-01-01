@@ -366,12 +366,8 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   ): Promise<void> {
     const entry = this.baseFor(content);
     // What the form was opened with may have changed since.
-    let detail = await this.read();
-    // By now the phone is online and knows what kind of habit it is.
-    if (oneADay(detail) && (await this.copy.check())) {
-      if (!entry) this.noteOther(this.onDayOf(content, detail), accepted);
-      detail = await this.read();
-    }
+    await this.copy.check();
+    const detail = await this.read();
     if (entry) {
       const listed = this.own(detail).find(({ id }) => id === entry.id);
       if (!listed && detail.entries.length < LISTED_ENTRIES) {
@@ -385,13 +381,13 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
       return this.change(listed ?? entry, content, detail);
     }
     const theirs = oneADay(detail)
-      ? (this.onDayOf(content, detail) ??
+      ? (this.own(detail).find((item) => onDay(item, content.entryDate)) ??
         shownBefore(content, detail, accepted?.theirs))
       : undefined;
     this.noteOther(theirs, accepted);
     // One that may have arrived is settled, which logs nothing.
-    const lost =
-      this.copy.isUncertain && !theirs && !accepted ? this.unsettled : null;
+    const isUncertain = oneADay(detail) && this.copy.isUncertain && !accepted;
+    const lost = isUncertain && !theirs ? this.unsettled : null;
     const sentKey =
       keyToSettle(content, theirs, this.sentBefore()) ?? lost?.key;
     if (sentKey) {
@@ -412,21 +408,11 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     }
     // What the person agreed to replace is gone, which they have not seen. Or
     // something was here a moment ago, or may have been in an earlier attempt.
-    if (
-      this.metOther ||
-      (accepted ? accepted.kind === 'changed' : this.copy.isUncertain)
-    ) {
+    if (this.metOther || isUncertain || accepted?.kind === 'changed') {
       this.ask({ kind: 'missing', theirs: null });
     }
     if (accepted?.kind !== 'maybe') this.checkOlderDays(detail, content);
     await this.create(content, detail, accepted);
-  }
-
-  private onDayOf(
-    { entryDate }: HabitEntryContent,
-    detail: HabitDetailResponse
-  ): HabitEntry | undefined {
-    return this.own(detail).find((item) => onDay(item, entryDate));
   }
 
   /** Stays true for this attempt, also when the entry is gone at the next read. */

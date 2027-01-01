@@ -118,7 +118,7 @@ describe('undoing what the server may already have', () => {
       second.close();
       const third = await start();
       const [kept] = third.state().undoing;
-      await third.habits.dropWaiting(kept?.key ?? '');
+      await third.habits.dropWaiting(kept?.key ?? '', false);
       expect(phone.value).toBeNull();
       expect(stored(id)).toEqual([[TODAY, later]]);
     }

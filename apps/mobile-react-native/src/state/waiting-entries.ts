@@ -92,6 +92,13 @@ export class WaitingEntries {
     this.changed(this.shown);
   };
 
+  /** As `drop` of what the phone keeps. */
+  readonly drop = async (key: string, alsoSent: boolean): Promise<boolean> => {
+    const isAllowed = await this.kept.drop(key, alsoSent);
+    if (isAllowed) this.hide(key);
+    return isAllowed;
+  };
+
   /** Sends a stopped one again. Fails when the phone could not note that. */
   readonly sendAgain = async (key: string): Promise<void> => {
     await this.kept.stop(key, null);

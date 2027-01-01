@@ -31,7 +31,8 @@ export interface WaitingPanelProps {
   readonly locale: Locale;
   readonly onReview: (key: string) => void;
   readonly onRetry: (key: string) => Promise<void>;
-  readonly onDelete: (key: string) => Promise<void>;
+  /** False when it was sent, and `alsoSent` does not say so. */
+  readonly onDelete: (key: string, alsoSent: boolean) => Promise<boolean>;
 }
 
 /** What is saved on this phone only, and what the person has to decide. */
@@ -46,7 +47,11 @@ export function WaitingPanel({
   const theme = useTheme();
   const m = getMessages(locale);
   const [showing, setShowing] = useState(false);
-  const [deleting, setDeleting] = useState<string | null>(null);
+  /** With what the person is told about it, which is all they agree to. */
+  const [deleting, setDeleting] = useState<{
+    readonly key: string;
+    readonly isSent: boolean;
+  } | null>(null);
   const lock = useSubmitLock();
   const stopped = waiting.filter((entry) => entry.stopped !== null);
   const unsent = waiting.filter(({ stopped: reason }) => reason === null);
@@ -123,13 +128,28 @@ export function WaitingPanel({
                     testID={`habits-retry-${entry.key}`}
                   />
                 ) : null}
-                <Button
-                  label={m.commonDelete}
-                  variant="outline"
-                  size="sm"
-                  onPress={() => setDeleting(entry.key)}
-                  testID={`habits-drop-${entry.key}`}
-                />
+                {entry.undone && entry.stopped === 'changed' ? (
+                  <Button
+                    label={m.habitsUndoDismiss}
+                    variant="outline"
+                    size="sm"
+                    onPress={() => void onDelete(entry.key, false)}
+                    testID={`habits-dismiss-${entry.key}`}
+                  />
+                ) : entry.undone ? null : (
+                  <Button
+                    label={m.commonDelete}
+                    variant="outline"
+                    size="sm"
+                    onPress={() =>
+                      setDeleting({
+                        key: entry.key,
+                        isSent: entry.sent.length > 0,
+                      })
+                    }
+                    testID={`habits-drop-${entry.key}`}
+                  />
+                )}
               </View>
             </View>
           </Card>
@@ -138,19 +158,30 @@ export function WaitingPanel({
       <Dialog
         testID="habits-drop-dialog"
         visible={deleting !== null}
-        title={m.habitsWaitingDeleteTitle}
-        description={m.habitsWaitingDeleteBody}
-        confirmLabel={m.commonDelete}
+        title={
+          deleting?.isSent
+            ? m.habitsWaitingDeleteSentTitle
+            : m.habitsWaitingDeleteTitle
+        }
+        description={
+          deleting?.isSent
+            ? m.habitsWaitingDeleteSentBody
+            : m.habitsWaitingDeleteBody
+        }
+        confirmLabel={
+          deleting?.isSent ? m.habitsWaitingDeleteSent : m.commonDelete
+        }
         cancelLabel={m.commonCancel}
         destructive
         confirmLoading={lock.isLocked}
         onCancel={() => setDeleting(null)}
         onConfirm={() => {
-          const key = deleting;
-          if (!key) return;
+          if (!deleting) return;
+          const { key, isSent } = deleting;
           lock.run(async () => {
-            await onDelete(key);
-            setDeleting(null);
+            // It can have been sent since the question appeared.
+            const isDone = await onDelete(key, isSent);
+            setDeleting(isDone ? null : { key, isSent: true });
           });
         }}
       />

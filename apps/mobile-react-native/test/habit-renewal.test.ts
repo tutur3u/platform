@@ -465,11 +465,19 @@ describe('a phone that cannot note that an entry has to wait', () => {
 
   test('looks at nothing that it could not note', async () => {
     const { app } = await kept();
-    server.rule = null;
+    // Another device fills the day and empties it again meanwhile.
+    server.entry('mood', TODAY, 3, theirs);
+    const reads: string[] = [];
+    server.rule = ({ method, path }, next) => {
+      if (isDetail(method, path)) reads.push(path);
+      return next();
+    };
     const before = server.writes.length;
     const repair = breakNotes();
     await app.habits.refresh();
+    expect(reads).toEqual([]);
     expect(server.writes).toHaveLength(before);
+    server.entries = [];
     expect(app.state().waiting).toMatchObject([{ stopped: null }]);
     app.close();
     repair();
@@ -516,7 +524,7 @@ describe('deleting an entry that the day had no room for', () => {
 
   test('settles its key, so that a late copy logs nothing', async () => {
     const { app, key, arriveLate } = await refused();
-    await app.habits.dropWaiting(key);
+    await app.habits.dropWaiting(key, true);
     await app.habits.settled();
     await app.habits.refresh();
     expect(stored('mood')).toEqual([[TODAY, 3]]);
@@ -530,7 +538,7 @@ describe('deleting an entry that the day had no room for', () => {
   test('waits for the connection to do so, also after a restart', async () => {
     const { app, key, arriveLate } = await refused();
     offline();
-    await app.habits.dropWaiting(key);
+    await app.habits.dropWaiting(key, true);
     await app.habits.refresh();
     expect(app.state()).toMatchObject({ waiting: [], undoing: [{ key }] });
     app.close();
@@ -544,23 +552,15 @@ describe('deleting an entry that the day had no room for', () => {
 });
 
 describe('another entry that is gone at the next read', () => {
-  test.each([
-    ['unchanged', 'first'],
-    ['unchanged', 'deciding'],
-    ['renewed', 'deciding'],
-  ] as const)(
-    'still needs an answer (%s key, met by the %s read)',
-    async (kind, read) => {
-      const isRenewed = kind === 'renewed';
+  test.each([false, true])(
+    'still needs an answer (renewed: %s)',
+    async (isRenewed) => {
       const { app } = isRenewed ? await replaced() : await kept();
-      const wanted = isRenewed ? 2 : 4;
       const before = server.writes.length;
-      // One that says something else, so that its key has to be settled.
+      // It says something else, so the key of what was sent has to be settled.
       server.rule = ({ method, path }, next) => {
-        const isChecking = noted()[0]?.checking === true;
-        const isMet =
-          isDetail(method, path) && isChecking === (read === 'deciding');
-        if (!isMet || stored('mood').length > 0) return next();
+        if (!isDetail(method, path)) return next();
+        expect(noted()).toMatchObject([{ checking: true }]);
         server.entry('mood', TODAY, 3, theirs);
         const answer = next();
         server.entries = [];
@@ -576,7 +576,7 @@ describe('another entry that is gone at the next read', () => {
       const next = await start();
       expect(moodsSentSince(before)).toEqual([]);
       await add(next);
-      expect(stored('mood')).toEqual([[TODAY, wanted]]);
+      expect(stored('mood')).toEqual([[TODAY, isRenewed ? 2 : 4]]);
     }
   );
 });

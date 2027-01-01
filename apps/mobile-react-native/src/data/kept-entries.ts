@@ -80,6 +80,13 @@ export interface KeptEntryList {
    * the server no longer has it. False when it is not kept any more.
    */
   takeBack(key: string): Promise<boolean>;
+  /**
+   * Deletes it when it never left the phone. What was sent is taken back as by
+   * `takeBack`, but only with `alsoSent`: without it nothing happens, and the
+   * answer is false. What is being taken back already stays until the server has
+   * answered.
+   */
+  drop(key: string, alsoSent: boolean): Promise<boolean>;
   /** With null it is sent again. Does nothing for an entry not kept any more. */
   stop(key: string, reason: StoppedEntry | null): Promise<void>;
   remove(key: string): Promise<void>;
@@ -242,6 +249,21 @@ export class KeptEntries {
         changeOne(key, ({ sent }) =>
           sent.length > 0 ? { undone: true, stopped: null } : null
         ),
+      drop: async (key, alsoSent) => {
+        let isAllowed = true;
+        await changeRows((rows) =>
+          rows.flatMap((row) => {
+            const entry = row.key === key ? entryOf(row) : null;
+            if (!entry) return [row];
+            // The server has answered, and keeps what somebody changed.
+            if (entry.undone) return entry.stopped === 'changed' ? [] : [row];
+            if (entry.sent.length === 0) return [];
+            isAllowed = alsoSent;
+            return [alsoSent ? { ...row, undone: true, stopped: null } : row];
+          })
+        );
+        return isAllowed;
+      },
       stop: (key, stopped) =>
         changeRows((rows) =>
           rows.map((row) =>

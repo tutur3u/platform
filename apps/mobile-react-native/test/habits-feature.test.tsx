@@ -411,10 +411,48 @@ test('what waits can be shown and deleted', async () => {
   await render(page(server));
   await fireEvent.press(await screen.findByText('Show'));
   expect(screen.getByText('Jun 10, 2026 · 300 ml')).toBeTruthy();
+  // It was sent without an answer, so the server may have it.
   await fireEvent.press(screen.getByTestId('habits-drop-kept-1'));
-  await fireEvent.press(
-    within(screen.getByTestId('habits-drop-dialog')).getByText('Delete')
-  );
+  const dialog = () => within(screen.getByTestId('habits-drop-dialog'));
+  expect(dialog().getByText('Delete it from the server too?')).toBeTruthy();
+  await fireEvent.press(dialog().getByText('Delete everywhere'));
+  // Until the server has answered there is nothing more to delete.
+  expect(
+    await screen.findByText(/^Taken back on this phone\. The server may/)
+  ).toBeTruthy();
+  expect(screen.queryByTestId('habits-drop-kept-1')).toBeNull();
+  expect(server.phone.value).not.toBeNull();
+});
+
+test('an entry sent while the question is open is asked about again', async () => {
+  const server = twoHabits();
+  const entries = new KeptEntries(server.phone).for(ME, WS);
+  await entries.add({
+    key: 'kept-1',
+    habitId: 'water',
+    content: {
+      entryDate: '2026-06-10',
+      values: { value: 300 },
+      note: null,
+      tags: [],
+    },
+    loggedAt: '2026-06-10T05:00:00.000Z',
+  });
+  await entries.stop('kept-1', 'refused');
+  await render(page(server));
+  await fireEvent.press(await screen.findByTestId('habits-drop-kept-1'));
+  const dialog = () => within(screen.getByTestId('habits-drop-dialog'));
+  expect(dialog().getByText(/deleted from this phone only/)).toBeTruthy();
+  const row = JSON.parse(server.phone.value ?? '');
+  row.entries[0].sent = [row.entries[0].content];
+  server.phone.value = JSON.stringify(row);
+  await fireEvent.press(dialog().getByText('Delete'));
+  expect(
+    await screen.findByText('Delete it from the server too?')
+  ).toBeTruthy();
+  expect(server.phone.value).not.toBeNull();
+  expect(server.writes).toEqual([]);
+  await fireEvent.press(dialog().getByText('Delete everywhere'));
   await waitFor(() => expect(server.phone.value).toBeNull());
 });
 

@@ -76,7 +76,12 @@ export const enConnectedHabits = {
   habitsWaitingReview: 'Compare',
   habitsWaitingDeleteTitle: 'Delete this entry?',
   habitsWaitingDeleteBody:
-    'This phone stops sending it and cannot restore it. If the server already has it, it stays there.',
+    'It was not sent. It is deleted from this phone only, and cannot be restored.',
+  habitsWaitingDeleteSentTitle: 'Delete it from the server too?',
+  habitsWaitingDeleteSentBody:
+    'This entry was sent, so the server may already have it. Then it is deleted there and on your other devices too, unless it was changed since. It cannot be restored.',
+  habitsWaitingDeleteSent: 'Delete everywhere',
+  habitsUndoDismiss: 'Dismiss',
   habitsWaitingShow: 'Show',
   habitsWaitingHide: 'Hide',
   habitsArchivedTitle: 'Archived habits',

@@ -230,16 +230,14 @@ export class HabitsController extends Store<HabitsState> {
     await this.refresh();
   };
 
-  /** Deletes an entry from the phone, once what was sent cannot arrive late. */
-  readonly dropWaiting = async (key: string): Promise<void> => {
-    try {
-      if (!(await this.kept?.takeBack(key))) await this.kept?.remove(key);
-      this.outbox?.hide(key);
-    } catch {
+  /** False when the server may have it, and the person agreed to less. */
+  readonly dropWaiting = async (key: string, alsoSent: boolean) => {
+    const isDone = await this.outbox?.drop(key, alsoSent).catch(() => {
       this.patch({ problem: 'notKept' });
-    }
+    });
     await this.outbox?.show();
     void this.refresh();
+    return isDone !== false;
   };
 
   /** False when it is not waiting any more, and the server has it. */

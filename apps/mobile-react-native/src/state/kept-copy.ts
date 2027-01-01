@@ -105,21 +105,17 @@ export class KeptCopy {
   }
 
   /**
-   * Before the phone looks for another entry on the day, and until `release`.
-   * Another one is then not passed over when the phone can note nothing after
-   * that, or the app ends. True when this is new, so what was read before it
-   * does not count.
+   * Before the phone reads the day, and until `release`. Another entry there is
+   * then not passed over when the phone can note nothing after that, or the app
+   * ends. Without this note nothing is read.
    */
-  async check(): Promise<boolean> {
-    if (!this.kept || !this.entry || this.held || this.resume?.stopped) {
-      return false;
-    }
-    if (this.checking) return false;
+  async check(): Promise<void> {
+    if (!this.kept || !this.entry || this.checking) return;
+    if (this.held || this.resume?.stopped) return;
     const done = await this.kept.check(this.entry.key, true).catch(() => null);
     if (done === null) throw new RequestError('unavailable');
     if (!done && this.resume) throw new RequestError('stopped');
     this.checking = done;
-    return done;
   }
 
   /**
