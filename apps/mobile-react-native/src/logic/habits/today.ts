@@ -158,3 +158,13 @@ export function habitTotalWith(
     ? total + after - before
     : Math.max(total, after);
 }
+
+/** True when `day` counts towards the same day or week as now. */
+export function isCurrentPeriod(
+  period: HabitTracker['targetPeriod'],
+  day: string,
+  clock: HabitClock
+): boolean {
+  const { periodStart, periodEnd } = currentHabitPeriod(period, clock);
+  return day >= periodStart && day <= periodEnd;
+}

@@ -25,6 +25,8 @@ export type HabitEntryFailure =
   | RequestFailure
   /** The habit has one entry a day, and that day has another one. */
   | 'dayTaken'
+  /** Another device changed what was to be deleted. */
+  | 'entryChanged'
   /** The phone could not keep it. */
   | 'notKept';
 

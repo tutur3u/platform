@@ -73,6 +73,25 @@ test('takes back the last amount of the day, and nothing else', async () => {
   ]);
 });
 
+test('an entry that another device changed is shown before it is deleted', async () => {
+  const server = habits();
+  const entry = server.entry('water', TODAY, 500);
+  await show(server);
+  await screen.findByTestId('habit-undo-water');
+  Object.assign(entry, {
+    values: { value: 700 },
+    primary_value: 700,
+    updated_at: '2026-06-10T05:00:01Z',
+  });
+  await press('habit-undo-water');
+  expect(await screen.findByText(/Another device changed/)).toBeTruthy();
+  expect(await screen.findByText('700 ml / 2 L')).toBeTruthy();
+  expect(server.entries).toHaveLength(1);
+  await press('habit-undo-water');
+  expect(await screen.findByText('0 ml / 2 L')).toBeTruthy();
+  expect(server.entries).toHaveLength(0);
+});
+
 test('an amount that was never sent is taken back without the server', async () => {
   const server = habits();
   await show(server);

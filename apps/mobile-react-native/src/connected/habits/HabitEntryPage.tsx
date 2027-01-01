@@ -94,7 +94,10 @@ export function HabitEntryPage({
     status: screenStatus(
       load,
       // Neither comes from a habit that cannot be shown.
-      detail || failure === 'dayTaken' || failure === 'notKept'
+      detail ||
+        failure === 'dayTaken' ||
+        failure === 'entryChanged' ||
+        failure === 'notKept'
         ? null
         : failure,
       detail !== null

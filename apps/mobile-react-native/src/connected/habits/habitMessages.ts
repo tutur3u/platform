@@ -21,6 +21,7 @@ export function habitReadProblem(
   const m = getMessages(locale);
   if (failure === 'dayTaken') return m.habitsDayTaken;
   if (failure === 'notKept') return m.habitsNotKept;
+  if (failure === 'entryChanged') return m.habitsEntryChanged;
   return readProblem(failure, locale, read);
 }
 
@@ -43,6 +44,7 @@ export function entryChangeProblem(
   locale: Locale
 ): string {
   const m = getMessages(locale);
+  if (failure === 'entryChanged') return m.habitsEntryChanged;
   return failure === 'dayTaken' || failure === 'notKept'
     ? formatMessage(m.taskNotSaved, {
         reason: failure === 'notKept' ? m.habitsNotKept : m.habitsDayTaken,

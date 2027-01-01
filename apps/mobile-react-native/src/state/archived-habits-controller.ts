@@ -79,12 +79,14 @@ export class ArchivedHabitsController extends Store<ArchivedHabitsState> {
     if (this.getSnapshot().restoring) return 'stopped';
     const { api, workspaceId } = this.options;
     const { signal } = this.life;
+    const known = this.getSnapshot().habits?.find((habit) => habit.id === id);
+    if (!known) return 'gone';
     // A list on its way may be older.
     this.run.abort();
     this.patch({ restoring: id, problem: null });
     let problem: RequestFailure | null = null;
     try {
-      await api.restoreHabit(workspaceId, id, this.today(), signal);
+      await api.restoreHabit(workspaceId, known, this.today(), signal);
       const { habits } = this.getSnapshot();
       this.patch({
         habits: habits?.filter((habit) => habit.id !== id) ?? null,

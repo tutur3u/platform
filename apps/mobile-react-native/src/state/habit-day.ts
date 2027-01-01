@@ -57,6 +57,12 @@ export class HabitDay extends Store<HabitDayState> {
         await api.deleteEntry(workspaceId, entry, this.life.signal);
       } catch (error) {
         const failure = requestFailureOf(error, this.life.signal);
+        if (failure === 'conflict') {
+          // The next tap then takes back what is shown.
+          habits.report('entryChanged');
+          history.expire();
+          return void habits.refresh();
+        }
         // Gone is what was asked for.
         if (failure !== 'gone') return this.fail(failure);
       }

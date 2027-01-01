@@ -20,6 +20,8 @@ export const enConnectedHabits = {
   habitEntryGone: 'This entry or habit was deleted.',
   habitsEntryWaits: 'There is another entry for this day.',
   habitsDayTaken: 'That day already has an entry. Change that one instead.',
+  habitsEntryChanged:
+    'Not deleted. Another device changed this entry. Look at it, then try again.',
   habitsEntryChangedBody:
     'The server has an entry you have not seen. Nothing was saved yet. It says:',
   habitsMaybeLoggedTitle: 'Replace that day?',

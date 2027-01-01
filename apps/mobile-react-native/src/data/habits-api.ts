@@ -85,9 +85,14 @@ export interface HabitsService {
     today: string,
     signal: AbortSignal
   ): Promise<HabitTracker>;
+  /**
+   * From `today` on. Fails with `conflict` when the server has a later version
+   * than `habit`, unless it is archived already.
+   */
   archiveHabit(
     workspaceId: string,
-    habitId: string,
+    habit: HabitVersion,
+    today: string,
     signal: AbortSignal
   ): Promise<void>;
   /** The habits that were archived, the latest first. */
@@ -96,10 +101,13 @@ export interface HabitsService {
     today: string,
     signal: AbortSignal
   ): Promise<readonly HabitTracker[]>;
-  /** Brings back a habit with its entries. A repeat changes nothing. */
+  /**
+   * Brings back a habit with its entries. A repeat changes nothing. Fails with
+   * `conflict` when the server has a later version than `habit`.
+   */
   restoreHabit(
     workspaceId: string,
-    habitId: string,
+    habit: HabitVersion,
     today: string,
     signal: AbortSignal
   ): Promise<void>;
@@ -126,6 +134,7 @@ export interface HabitsService {
     primaryMetricKey: string,
     signal: AbortSignal
   ): Promise<HabitEntry>;
+  /** Fails with `conflict` when the server has a later version than `entry`. */
   deleteEntry(
     workspaceId: string,
     entry: HabitEntry,
@@ -243,12 +252,13 @@ export class HabitsApi implements HabitsService {
 
   async archiveHabit(
     workspaceId: string,
-    habitId: string,
+    habit: HabitVersion,
+    today: string,
     signal: AbortSignal
   ) {
     await this.requests.write(
       'DELETE',
-      habitPath(workspaceId, habitId),
+      `${habitPath(workspaceId, habit.id)}${versionQuery(habit, today)}`,
       undefined,
       signal
     );
@@ -269,18 +279,18 @@ export class HabitsApi implements HabitsService {
 
   async restoreHabit(
     workspaceId: string,
-    habitId: string,
+    habit: HabitVersion,
     today: string,
     signal: AbortSignal
   ) {
     const { body } = await this.requests.write(
       'POST',
-      `${habitPath(workspaceId, habitId)}/restore?today=${encodeURIComponent(today)}`,
+      `${habitPath(workspaceId, habit.id)}/restore${versionQuery(habit, today)}`,
       undefined,
       signal
     );
     const { id, archivedAt } = savedHabit(body);
-    if (id !== habitId || archivedAt) throw new RequestError('unconfirmed');
+    if (id !== habit.id || archivedAt) throw new RequestError('unconfirmed');
   }
 
   async createEntry(
@@ -340,7 +350,7 @@ export class HabitsApi implements HabitsService {
   ) {
     await this.requests.write(
       'DELETE',
-      entryPath(workspaceId, entry),
+      `${entryPath(workspaceId, entry)}${versionQuery(entry)}`,
       undefined,
       signal
     );
@@ -370,6 +380,9 @@ function changedKeys(from: HabitContent, to: HabitContent): string[] {
   );
 }
 
+/** What tells the server which version of a habit the person saw. */
+export type HabitVersion = Pick<HabitTracker, 'id' | 'updatedAt'>;
+
 export type HabitPart = keyof HabitContent;
 
 /** What a person would see change from one to the other. */
@@ -390,6 +403,18 @@ export const sameHabit = (a: HabitContent, b: HabitContent): boolean =>
 /** The server writes nothing over a version the phone has not seen. */
 const asLastRead = ({ updatedAt }: { readonly updatedAt: string }) =>
   updatedAt ? { expected_updated_at: updatedAt } : {};
+
+/** For a request without a body. The time is encoded, as it may have a plus. */
+function versionQuery(
+  { updatedAt }: { readonly updatedAt: string },
+  today?: string
+): string {
+  const values = [
+    ...(today ? [['today', today]] : []),
+    ...Object.entries(asLastRead({ updatedAt })),
+  ].map(([key, value]) => `${key}=${encodeURIComponent(value ?? '')}`);
+  return values.length > 0 ? `?${values.join('&')}` : '';
+}
 
 /** Without `today` the server would count the days by UTC. */
 const ownQuery = (today: string) =>

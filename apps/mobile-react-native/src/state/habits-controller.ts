@@ -5,7 +5,7 @@ import {
   requestFailureOf,
 } from '../data/workspace-requests';
 import {
-  currentHabitPeriod,
+  isCurrentPeriod,
   type HabitClock,
   type HabitDetailResponse,
   type HabitEntry,
@@ -323,14 +323,19 @@ export class HabitsController extends Store<HabitsState> {
   readonly archiveHabit = async (
     habitId: string
   ): Promise<RequestFailure | null> => {
+    const { api, workspaceId, clock } = this;
     const { signal } = this.life;
+    const habit = this.known(habitId)?.tracker;
+    // Nothing shows it any more, so it is archived.
+    if (!habit) return null;
     try {
-      await this.api.archiveHabit(this.workspaceId, habitId, signal);
+      await api.archiveHabit(workspaceId, habit, habitToday(clock()), signal);
     } catch (error) {
       const failure = requestFailureOf(error, signal);
       // Gone means archived, by a repeated request or by someone else.
       if (failure !== 'gone') {
         if (failure === 'signInAgain') this.onSessionEnded();
+        if (failure === 'conflict') void this.refresh();
         return failure;
       }
     }
@@ -421,7 +426,7 @@ export class HabitsController extends Store<HabitsState> {
     if (outcome === 'signInAgain') this.onSessionEnded();
     // Gone before it was sent: someone else deleted it, as was asked for.
     if (outcome !== 'saved' && outcome !== 'kept' && failure !== 'gone') {
-      return outcome;
+      return outcome === 'conflict' ? 'entryChanged' : outcome;
     }
     if (failure === 'gone') this.dropListed(habitId, entryId);
     void this.refresh();
@@ -668,13 +673,8 @@ export class HabitsController extends Store<HabitsState> {
       });
       return;
     }
-    const ended = ({ targetPeriod }: HabitTracker) => {
-      const { periodStart, periodEnd } = currentHabitPeriod(
-        targetPeriod,
-        clock
-      );
-      return today < periodStart || today > periodEnd;
-    };
+    const ended = ({ targetPeriod }: HabitTracker) =>
+      !isCurrentPeriod(targetPeriod, today, clock);
     this.patch({
       today: now,
       habits:

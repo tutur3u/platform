@@ -210,6 +210,9 @@ export class HabitsServer {
       ) ?? [];
     if (!this.enabled || ws !== WS) return json({ error: 'Not found' }, 404);
     const today = /[?&]today=([\d-]+)/.exec(path)?.[1];
+    const seen = new URL(path, 'https://tasks.example.test').searchParams.get(
+      'expected_updated_at'
+    );
     this.today = today ?? this.now.toISOString().slice(0, 10);
     const away = Date.parse(`${this.today}T12:00:00Z`) - this.now.getTime();
     if (Math.abs(away) > 1.5 * 864e5) {
@@ -219,13 +222,17 @@ export class HabitsServer {
       if (method === 'POST') return this.createTracker(body);
       return this.list(path.includes('archived=include'));
     }
-    if (method === 'POST' && path.includes('/restore')) return this.restore(id);
+    if (method === 'POST' && path.includes('/restore')) {
+      return this.restore(id, seen);
+    }
     const tracker = this.active().find((row) => row.id === id);
     if (!tracker) return json({ error: 'Habit tracker not found' }, 404);
     if (!entries) {
       if (method === 'GET') return this.detail(tracker);
-      if (method === 'DELETE') tracker.archived_at = this.stamp();
-      else {
+      if (method === 'DELETE') {
+        if (seen && seen !== tracker.updated_at) return CHANGED;
+        tracker.archived_at = this.stamp();
+      } else {
         const { expected_updated_at: expected, ...change } = body;
         if (expected && expected !== tracker.updated_at) return CHANGED;
         Object.assign(
@@ -252,6 +259,7 @@ export class HabitsServer {
       (row) => row.id === entryId && row.user_id === ME
     );
     if (method === 'DELETE') {
+      if (mine && seen && seen !== mine.updated_at) return CHANGED;
       this.entries = this.entries.filter((row) => row !== mine);
       return json({ success: true });
     }
@@ -355,10 +363,11 @@ export class HabitsServer {
     return this.now.toISOString();
   }
 
-  private restore(id: string): FakeResponse {
+  private restore(id: string, seen: string | null): FakeResponse {
     const tracker = this.trackers.find((row) => row.id === id);
     if (!tracker) return json({ error: 'Habit tracker not found' }, 404);
     if (tracker.archived_at) {
+      if (seen && seen !== tracker.updated_at) return CHANGED;
       Object.assign(tracker, { archived_at: null, updated_at: this.stamp() });
     }
     return json({ tracker });

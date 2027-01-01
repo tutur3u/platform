@@ -20,6 +20,8 @@ export const viConnectedHabits = {
   habitEntryGone: 'Lượt nhập hoặc thói quen này đã bị xóa.',
   habitsEntryWaits: 'Ngày này đã có một lượt nhập khác.',
   habitsDayTaken: 'Ngày đó đã có lượt nhập. Hãy sửa lượt nhập đó.',
+  habitsEntryChanged:
+    'Chưa xóa. Một thiết bị khác đã thay đổi lượt nhập này. Hãy xem lại rồi thử lại.',
   habitsEntryChangedBody:
     'Máy chủ có một lượt nhập bạn chưa thấy. Chưa có gì được lưu. Nội dung hiện tại:',
   habitsMaybeLoggedTitle: 'Thay thế ngày đó?',
