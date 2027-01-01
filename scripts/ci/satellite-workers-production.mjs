@@ -178,10 +178,10 @@ const apps = {
       origins: ['https://store.tuturuuu.com'],
       probes: ['', '/demo'],
       handUploadedBaseline: {
-        commit: '95fad90e527fe3a2a24b3e0df12e3445901a7cbe',
-        versionId: 'b79242bf-838f-40b6-ae41-437116b69d64',
+        commit: '3a565c920c2767f087be29b058058c58ad8fbf27',
+        versionId: 'd74e49e7-6b1c-46e3-9b02-d06ebcf9008b',
         reason:
-          'First satellite-workers-production publish replacing the 2026-11-12 hand-uploaded Storefront Worker build (deployment 64bc0c88-93ed-40f2-9e1e-ab436a298eca)',
+          'Publish replacing the Storefront Worker build 3a565c920c (2026-12-16), whose serving version has no origin message (deployment 9e6da032-8a40-4f03-826d-cdb650b38e94)',
       },
     },
   ],
