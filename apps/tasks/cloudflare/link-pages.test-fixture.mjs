@@ -120,6 +120,36 @@ async function messages(app, locale) {
   return JSON.parse(await readFile(file, 'utf8')).common.task_sharing;
 }
 
+// A page can still be loading chunks when its assertions finish. Keep the
+// Worker alive until Playwright has drained those routes, even on failure.
+export async function withRoutedContext(context, handle, check) {
+  const failures = [];
+  try {
+    await context.route('**/*', async (route) => {
+      try {
+        await handle(route);
+      } catch (error) {
+        failures.push(error);
+        await route.abort();
+      }
+    });
+    await check();
+  } catch (error) {
+    failures.push(error);
+  } finally {
+    try {
+      // Once interception stops, no late browser request may reach the network.
+      await context.setOffline(true);
+      await context.unrouteAll({ behavior: 'wait' });
+    } finally {
+      await context.close();
+    }
+  }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length)
+    throw new AggregateError(failures, 'Task link page failed');
+}
+
 export async function runLinkPageChecks({ app, browser, startWorker, t }) {
   const { accessToken, cookie } = buildSyntheticSessionCookie();
   const database = createDatabase();
@@ -162,12 +192,12 @@ export async function runLinkPageChecks({ app, browser, startWorker, t }) {
   });
 
   /** Opens `path` as the browser would on the live address. */
-  async function open(path, { blocked, locale }) {
+  async function withPage(path, { blocked, locale }, check) {
     const context = await browser.newContext({
       locale,
       serviceWorkers: 'block',
     });
-    await context.route('**/*', async (route) => {
+    async function handle(route) {
       const request = route.request();
       const url = new URL(request.url());
       if (url.origin !== SITE || !url.pathname.startsWith('/tasks'))
@@ -192,16 +222,18 @@ export async function runLinkPageChecks({ app, browser, startWorker, t }) {
         headers: answer,
         body: Buffer.from(await response.arrayBuffer()),
       });
+    }
+    await withRoutedContext(context, handle, async () => {
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      const response = await page.goto(`${SITE}/tasks${path}`, {
+        waitUntil: 'load',
+      });
+      assert.equal(response.status(), 200, `${path} ${locale}`);
+      assert.equal(await page.locator('html').getAttribute('lang'), locale);
+      await check(page, errors);
     });
-    const page = await context.newPage();
-    const errors = [];
-    page.on('pageerror', (error) => errors.push(error.message));
-    const response = await page.goto(`${SITE}/tasks${path}`, {
-      waitUntil: 'load',
-    });
-    assert.equal(response.status(), 200, `${path} ${locale}`);
-    assert.equal(await page.locator('html').getAttribute('lang'), locale);
-    return { context, errors, page };
   }
   const shows = (page, text) =>
     page.getByText(text, { exact: true }).first().waitFor({ timeout: 15000 });
@@ -214,66 +246,67 @@ export async function runLinkPageChecks({ app, browser, startWorker, t }) {
       database.state.member = false;
       const before = 'Fixture task';
       database.state.name = before;
-      const { context, errors, page } = await open(link, { locale });
-      await shows(page, before);
-      await shows(page, text.view_only);
-      await shows(page, text.view_here);
-      assert.equal(
-        await page.locator('input, textarea, [contenteditable=true]').count(),
-        0,
-        'the page offers nothing to edit'
-      );
-      const after = `Renamed ${locale}`;
-      const status = await page.evaluate(
-        async ([url, name]) =>
-          (
-            await fetch(url, {
-              method: 'PATCH',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ name }),
-            })
-          ).status,
-        [`/tasks/api/v1/shared/tasks/${SHARE_CODE}`, after]
-      );
-      assert.equal(status, 200);
-      assert.deepEqual(database.state.changes.at(-1), {
-        p_task_id: TASK_ID,
-        p_task_updates: { name: after },
-        p_actor_user_id: ACTOR_ID,
-        p_require_active: true,
+      await withPage(link, { locale }, async (page, errors) => {
+        await shows(page, before);
+        await shows(page, text.view_only);
+        await shows(page, text.view_here);
+        assert.equal(
+          await page.locator('input, textarea, [contenteditable=true]').count(),
+          0,
+          'the page offers nothing to edit'
+        );
+        const after = `Renamed ${locale}`;
+        const status = await page.evaluate(
+          async ([url, name]) =>
+            (
+              await fetch(url, {
+                method: 'PATCH',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ name }),
+              })
+            ).status,
+          [`/tasks/api/v1/shared/tasks/${SHARE_CODE}`, after]
+        );
+        assert.equal(status, 200);
+        assert.deepEqual(database.state.changes.at(-1), {
+          p_task_id: TASK_ID,
+          p_task_updates: { name: after },
+          p_actor_user_id: ACTOR_ID,
+          p_require_active: true,
+        });
+        await page.reload();
+        await shows(page, after);
+        assert.deepEqual(errors, []);
       });
-      await page.reload();
-      await shows(page, after);
-      assert.deepEqual(errors, []);
-      await context.close();
     });
 
     await t.test(`${locale}: a task that fails to load says so`, async () => {
       const blocked = await pageScript(app, 'task_sharing.view_only');
       for (const member of [true, false]) {
         database.state.member = member;
-        const { context, page } = await open(link, { blocked, locale });
-        await shows(page, text.open_failed);
-        const board = page.getByRole('link', { name: text.open_board });
-        assert.equal(await board.count(), member ? 1 : 0);
-        if (member)
-          assert.equal(
-            await board.getAttribute('href'),
-            `/tasks/${WS_ID}/boards/${BOARD_ID}`
-          );
-        await context.close();
+        await withPage(link, { blocked, locale }, async (page) => {
+          await shows(page, text.open_failed);
+          const board = page.getByRole('link', { name: text.open_board });
+          assert.equal(await board.count(), member ? 1 : 0);
+          if (member)
+            assert.equal(
+              await board.getAttribute('href'),
+              `/tasks/${WS_ID}/boards/${BOARD_ID}`
+            );
+        });
       }
     });
 
     await t.test(`${locale}: a failing page shows the error page`, async () => {
       // React refuses an object as text, on the server and in the browser.
       database.state.name = { broken: true };
-      const { context, page } = await open(
+      await withPage(
         `/shared/task-boards/${BOARD_CODE}`,
-        { locale }
+        { locale },
+        async (page) => {
+          await page.locator('#ttr-sp-title-error').waitFor({ timeout: 15000 });
+        }
       );
-      await page.locator('#ttr-sp-title-error').waitFor({ timeout: 15000 });
-      await context.close();
     });
   }
 }
