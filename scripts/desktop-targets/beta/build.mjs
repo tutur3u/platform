@@ -12,6 +12,7 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  writeFileSync,
 } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { sharedInputs } from '../../desktop-canary/prepare.mjs';
@@ -20,14 +21,20 @@ import {
   assertOff,
   assertSafeguards,
 } from '../../desktop-stable/safeguards.mjs';
-import { requireIdentity } from './identity.mjs';
+import { requireIdentity, versionOf } from './identity.mjs';
+import {
+  checkStarts,
+  prepareLumen,
+  preparePages,
+  windowsLumen,
+} from './windows-lumen.mjs';
 
 const source = '01f67b744e4dcb198e8fdcba5f8e54cc2fa4988b';
 const target = process.argv[2];
-assert.equal(target, 'linux', 'This Beta supports Linux only.');
 const win = target === 'windows';
 const platform = win ? 'win32' : 'linux';
 const serviceTarget = target + '-x64';
+const serviceVersion = versionOf(serviceTarget);
 const { env } = process;
 function windowsTool(root, ...parts) {
   assert.ok(root && isAbsolute(root));
@@ -71,7 +78,14 @@ assert.equal(env.GITHUB_REPOSITORY, 'tutur3u/platform');
 assert.equal(env.GITHUB_EVENT_NAME, 'workflow_dispatch');
 assert.equal(env.HOST_TYPE, 'github-hosted');
 assert.equal(env.GITHUB_RUN_ATTEMPT, '1');
-assert.equal(env.GITHUB_REF, 'refs/heads/feat/desktop-native-beta');
+if (env.GITHUB_REF === 'refs/heads/feat/desktop-native-beta') {
+  assert.equal(target, 'linux');
+  assert.equal(event.inputs.target, 'linux');
+} else {
+  assert.equal(env.GITHUB_REF, 'refs/heads/feat/desktop-native-beta-windows');
+  assert.equal(target, 'windows');
+  assert.equal(event.inputs.target, 'windows');
+}
 assert.equal(git(tools, 'rev-parse', 'HEAD'), env.EXPECTED_SHA);
 assert.equal(env.GITHUB_SHA, event.inputs.expected_sha);
 assert.equal(env.GITHUB_SHA, env.EXPECTED_SHA);
@@ -79,8 +93,10 @@ assert.equal(
   git(tools, 'rev-parse', 'HEAD:.github/workflows/desktop-native-beta.yaml'),
   '402e3c90e1d1e4e2b72a675b5a87117206d27f65'
 );
-assert.equal(event.inputs.target, 'linux', 'This Beta supports Linux only.');
 assert.ok(['test', 'encrypted'].includes(event.inputs.mode));
+// No Windows installer is approved to be kept, with or without the service.
+if (win)
+  assert.equal(event.inputs.mode, 'test', 'The Windows Beta is test only.');
 assert.ok(['included', 'omitted'].includes(event.inputs.engine));
 assert.equal(event.inputs.engine, env.BETA_ENGINE);
 assert.equal(process.platform, platform);
@@ -140,6 +156,7 @@ git(
   ...sharedInputs.filter((p) => p.startsWith('packages/')).map((p) => '/' + p)
 );
 git(checkout, 'checkout', '-q', '--detach', source);
+if (win) assert.equal(git(checkout, 'rev-parse', 'HEAD'), source);
 assertSource(checkout, source);
 recordInputs(checkout);
 assert.equal(
@@ -152,6 +169,7 @@ const curtain = 'src/main/lock/curtain.ts';
 const original = readFileSync(join(checkout, 'apps/desktop/app', curtain));
 assert.deepEqual(readFileSync(join(app, curtain)), original);
 console.log('Mac window matches pinned source');
+if (win) preparePages(gitProgram, staged);
 
 function unpack(name, url, expected, destination) {
   const archive = join(work, name + '.zip');
@@ -206,10 +224,73 @@ const cached = join(env.BUN_INSTALL_CACHE_DIR, runtime + '-v' + pins.bun);
 if (!win) copyFileSync(runtimeFile, cached);
 let hash = 'none';
 let receipt = null;
+const serviceCommit = win ? windowsLumen.commit : source;
 if (included) {
-  const folder = join(checkout, 'apps/lumen/app');
+  const serviceRoot = win ? join(work, 'service') : checkout;
+  const folder = join(serviceRoot, 'apps/lumen/app');
+  if (win) {
+    git(work, 'init', '-q', serviceRoot);
+    git(serviceRoot, 'config', 'core.autocrlf', 'false');
+    git(serviceRoot, 'config', 'core.longpaths', 'true');
+    git(
+      serviceRoot,
+      'remote',
+      'add',
+      'origin',
+      'https://github.com/tutur3u/platform.git'
+    );
+    git(
+      serviceRoot,
+      'fetch',
+      '--depth=1',
+      '--filter=blob:none',
+      'origin',
+      windowsLumen.source
+    );
+    git(serviceRoot, 'sparse-checkout', 'set', '--no-cone', '/apps/lumen/app/');
+    git(serviceRoot, 'checkout', '-q', '--detach', windowsLumen.source);
+    prepareLumen(gitProgram, serviceRoot);
+    assert.equal(git(serviceRoot, 'rev-parse', 'HEAD'), serviceCommit);
+    const tree = git(serviceRoot, 'rev-parse', 'HEAD:apps/lumen/app');
+    assert.equal(tree, windowsLumen.tree);
+    assert.equal(
+      git(serviceRoot, 'status', '--porcelain', '--untracked-files=all'),
+      ''
+    );
+    const runtimePath = 'src/desktop/windows-runtime.ts';
+    const runtimeHash = digest(join(folder, runtimePath));
+    assert.equal(runtimeHash, windowsLumen.runtimeSha256);
+    console.log('Service source', serviceCommit, tree, runtimeHash);
+    // Take the process lookup from its own entry point.
+    const lookup = JSON.parse(
+      execFileSync(
+        bun,
+        [
+          '--no-env-file',
+          '-e',
+          `
+      import { processLookup } from './src/desktop/windows-runtime.ts';
+      const limits = [];
+      let command;
+      const lookup = processLookup((args, timeout) => {
+        command = args.slice(1);
+        limits.push(timeout);
+        return { success:true, stdout:'' };
+      });
+      lookup(2147483647);
+      lookup(2147483647);
+      process.stdout.write(JSON.stringify({command, limits}));
+    `,
+        ],
+        { cwd: folder, encoding: 'utf8', timeout: 30000 }
+      )
+    );
+    assert.deepEqual(lookup.limits, [30000, 8000]);
+    env.BETA_LOOKUP = join(work, 'lookup.json');
+    writeFileSync(env.BETA_LOOKUP, JSON.stringify(lookup));
+  }
   const version = json(join(folder, 'package.json')).version;
-  assert.equal(version, '0.7.3');
+  assert.equal(version, serviceVersion);
   console.log(
     'Lumen',
     version,
@@ -219,8 +300,9 @@ if (included) {
     digest(join(folder, 'bun.lock'))
   );
   serviceTests(folder, bun, work);
+  if (win) checkStarts({ gitProgram, bun, root: serviceRoot, work });
   assert.equal(
-    git(checkout, 'status', '--porcelain', '--untracked-files=all'),
+    git(serviceRoot, 'status', '--porcelain', '--untracked-files=all'),
     ''
   );
   run(folder, bun, ['install', '--frozen-lockfile', '--ignore-scripts']);
@@ -229,7 +311,7 @@ if (included) {
   assert.equal(digest(win ? runtimeFile : cached), pins.files[runtime].program);
   const service = join(folder, 'dist/service', name);
   receipt = json(service + '.json');
-  assert.equal(receipt.commit, source);
+  assert.equal(receipt.commit, serviceCommit);
   assert.equal(receipt.target, serviceTarget);
   assert.equal(receipt.contract.writeFormat, 23);
   hash = digest(service);
@@ -272,7 +354,7 @@ run(tools, process.execPath, [
   app,
   platform,
   hash,
-  included ? '0.7.3' : 'none',
+  included ? serviceVersion : 'none',
   source,
 ]);
 const expectedWindow = original
@@ -294,10 +376,11 @@ console.log(
 );
 const binary = win ? 'lumen.exe' : 'lumen';
 const options = {
+  expectedCommit: serviceCommit,
   app,
   target: serviceTarget,
   receipt,
-  version: included ? '0.7.3' : null,
+  version: included ? serviceVersion : null,
   program: included ? join(app, 'engine', binary) : null,
 };
 writeEngineRecord(options);

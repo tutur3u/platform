@@ -1,0 +1,20 @@
+/** Where Windows notes that a file came from the internet. */
+const MARK = ':Zone.Identifier';
+function markOf(path: string): Buffer | null {
+  try {
+    return readFileSync(path + MARK);
+  } catch (error) {
+    if (codeOf(error) === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+/** Without the mark of the download, nothing is saved. */
+async function copyMarked(from: string, copy: string): Promise<void> {
+  const mark = markOf(from);
+  await copyFile(from, copy, constants.COPYFILE_EXCL);
+  if (!mark || markOf(copy)?.equals(mark)) return;
+  writeFileSync(copy + MARK, mark);
+  if (!markOf(copy)?.equals(mark))
+    throw new Error('The copy is not marked as a download');
+}

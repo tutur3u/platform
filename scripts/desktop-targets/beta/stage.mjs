@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { changeOnce } from '../../desktop-stable/make.mjs';
+import { versionOf } from './identity.mjs';
 
 const [input, target, digest, version, commit, ...extra] =
   process.argv.slice(2);
@@ -98,7 +99,10 @@ edit(
   ],
   [
     'function start(): void {',
-    'function start(): void {\n  app.setAsDefaultProtocolClient(PROTOCOL_SCHEME);',
+    'function start(): void {\n  app.setAsDefaultProtocolClient(' +
+      (windows
+        ? "PROTOCOL_SCHEME, process.execPath, ['--']);"
+        : 'PROTOCOL_SCHEME);'),
   ],
   [oldGate, 'const refused = betaRefusal;\n\n'],
   [
@@ -139,7 +143,66 @@ write(
   )
 );
 if (windows) {
+  // The link handler puts this word before the link, so that nothing after it
+  // counts as a start option. Only one link of ours may follow it.
+  edit(
+    'src/main/plain-start.ts',
+    [
+      'import { commandLine,',
+      "import { PROTOCOL_SCHEME } from './config.ts';\nimport { commandLine,",
+    ],
+    [
+      '  if (argv.slice(1).some((word) =>',
+      `  const words = argv.slice(1);
+  if (platform === 'win32' && words[0] === '--')
+    return words.length === 2 &&
+      !!words[1]?.toLowerCase().startsWith(PROTOCOL_SCHEME + '://');
+  if (words.some((word) =>`,
+    ]
+  );
   write('src/main/windows-storage.ts', template('windows-storage.ts.txt'));
+  const put = 'src/main/put-file.ts';
+  const mover = read(put);
+  const parts = ['const run = (', '/**\n * Moves a file to its place, because'];
+  for (const part of parts) assert.equal(mover.split(part).length, 2);
+  const [from, to] = parts.map((part) => mover.indexOf(part));
+  assert.ok(from < to);
+  write(
+    put,
+    mover.slice(0, from) +
+      template('windows-put.ts.txt') +
+      '\n' +
+      mover.slice(to)
+  );
+  edit(
+    put,
+    ["import { execFile } from 'node:child_process';\n", ''],
+    ['  closeSync,\n  linkSync,', '  closeSync,\n  constants,\n  linkSync,'],
+    [
+      '  openSync,\n  renameSync,',
+      '  openSync,\n  readFileSync,\n  renameSync,',
+    ],
+    [
+      "  rmSync,\n} from 'node:fs';",
+      "  rmSync,\n  writeFileSync,\n} from 'node:fs';\nimport { copyFile } from 'node:fs/promises';",
+    ],
+    ["'EPERM', 'ENOSYS']);", "'EPERM', 'ENOSYS', 'EISDIR']);"],
+    [
+      ` * Moves a file to its place, because Node's copy would lose the mark of a
+ * download. False`,
+      ' * Moves a file to its place with the mark of a download. False',
+    ],
+    [
+      `    // Some disks keep no rights or times. Only the content has to be the same.
+    await run('/bin/cp', '-p', held, partial).catch(() =>
+      run('/usr/bin/cmp', '-s', held, partial)
+    );
+    await keepMark(held, partial);
+`,
+      '    await copyMarked(held, partial);\n',
+    ]
+  );
+  assert.ok(!/child_process|\/usr\/bin|\/bin\//u.test(read(put)));
   write(
     main,
     "import { secureStorage } from './windows-storage.ts';\n" + read(main)
@@ -251,14 +314,18 @@ write(
     .replaceAll('máy Mac này', 'máy tính này')
 );
 if (included) {
-  assert.equal(version, '0.7.3');
+  assert.equal(version, versionOf(windows ? 'windows-x64' : 'linux-x64'));
   write(
     'src/main/lumen/desktop-service.ts',
-    template('desktop-service.ts.txt')
+    changeOnce(
+      template('desktop-service.ts.txt'),
+      ["meta.version === '0.7.3'", `meta.version === '${version}'`],
+      'desktop-service.ts.txt'
+    )
   );
   const { adaptService, cleanWindowsEnvironment } =
     await import('./service.mjs');
-  adaptService(edit);
+  adaptService(edit, version);
   if (windows) cleanWindowsEnvironment(edit);
 }
 computerText(root, windows ? 'Windows' : 'Linux', { read, write, edit });
