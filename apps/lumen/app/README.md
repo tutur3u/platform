@@ -28,8 +28,8 @@ curl -fsSL https://github.com/tutur3u/platform/releases/download/lumen-latest/in
 ~/.local/bin/lumen start
 ```
 
-Lumen for Windows is being replaced by Tuturuuu and can no longer be downloaded.
-Keep your Lumen data folder.
+Lumen for Windows has ended and can no longer be downloaded. If you still have it,
+stop using it and [remove it](docs/wiki/en/windows.mdx). Keep your Lumen data folder.
 
 Stop Lumen with Ctrl+C. Use the same executable with `--version`, `update --check`
 or `update` to check or install a newer release. Restart after updating.
