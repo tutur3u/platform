@@ -310,7 +310,7 @@ test('changes and archives a habit', async () => {
 
   await fireEvent.press(screen.getByTestId('habit-detail-archive'));
   expect(
-    screen.getByText(/for everyone in this workspace.*can't be undone/)
+    screen.getByText(/for everyone in this workspace.*You can restore it/)
   ).toBeTruthy();
   await fireEvent.press(
     within(screen.getByTestId('habit-detail-archive-dialog')).getByText(

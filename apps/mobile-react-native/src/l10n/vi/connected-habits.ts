@@ -65,4 +65,11 @@ export const viConnectedHabits = {
     'Điện thoại này sẽ ngừng gửi và không thể khôi phục. Nếu máy chủ đã có thì lượt nhập vẫn còn ở đó.',
   habitsWaitingShow: 'Hiện',
   habitsWaitingHide: 'Ẩn',
+  habitsArchivedTitle: 'Thói quen đã lưu trữ',
+  habitsArchivedEmpty: 'Chưa có thói quen nào được lưu trữ',
+  habitsArchivedOn: 'Lưu trữ ngày {date}',
+  habitsRestore: 'Khôi phục',
+  habitsRestoreNamed: 'Khôi phục {name}',
+  habitsRestoreForEveryone:
+    'Thói quen được khôi phục sẽ trở lại cùng các lượt nhập cho mọi người trong không gian làm việc này.',
 } as const;

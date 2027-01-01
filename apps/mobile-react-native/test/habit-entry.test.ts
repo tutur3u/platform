@@ -244,6 +244,56 @@ test('asks before replacing a change made elsewhere', async () => {
   expect(stored(server, 'water')).toEqual([[TODAY, 1, 'Phone 2']]);
 });
 
+describe('a change that arrives between reading and saving', () => {
+  async function open(change: (server: HabitsServer) => void) {
+    const server = habits();
+    const row = server.entry('water', TODAY, 1);
+    const entry = await form(server, 'water', row.id);
+    let left = 1;
+    server.rule = ({ method }, next) => {
+      if (method === 'PATCH' && left-- > 0) change(server);
+      return next();
+    };
+    return { server, entry };
+  }
+  const later = { updated_at: '2026-06-10T06:00:00Z' };
+
+  test('is shown, not replaced', async () => {
+    const { server, entry } = await open(({ entries }) =>
+      Object.assign(entries[0] ?? {}, { note: 'Tablet', ...later })
+    );
+    expect(await entry.save(says(3))).toBe('conflict');
+    expect(entry.getSnapshot().conflict?.theirs?.note).toBe('Tablet');
+    expect(stored(server, 'water')).toEqual([[TODAY, 1, 'Tablet']]);
+    expect(await entry.replaceTheirs()).toBe('saved');
+    expect(stored(server, 'water')).toEqual([[TODAY, 3, null]]);
+  });
+
+  test('does not bring back an entry that was deleted', async () => {
+    const { server, entry } = await open((at) => {
+      at.entries = [];
+    });
+    expect(await entry.save(says(3))).toBe('gone');
+    expect(server.entries).toEqual([]);
+  });
+
+  test('is saved when it was the same change, sent twice', async () => {
+    const { server, entry } = await open(({ entries }) =>
+      Object.assign(entries[0] ?? {}, { values: { value: 3 }, ...later })
+    );
+    expect(await entry.save(says(3))).toBe('saved');
+    expect(server.writes).toHaveLength(1);
+  });
+
+  test('is not chased forever', async () => {
+    const { server, entry } = await open(() => {});
+    server.rule = ({ method }, next) =>
+      method === 'PATCH' ? json({ error: 'Changed' }, 409) : next();
+    expect(await entry.save(says(3))).toBe('unconfirmed');
+    expect(server.writes).toHaveLength(2);
+  });
+});
+
 test("the person's own unconfirmed change is no conflict", async () => {
   const server = habits();
   const row = server.entry('water', TODAY, 1);

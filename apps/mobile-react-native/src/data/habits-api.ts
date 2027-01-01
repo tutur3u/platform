@@ -35,12 +35,20 @@ export type HabitContent = Omit<
 
 /** Every call stops with `stopped` once `signal` is aborted. */
 export interface HabitsService {
-  /** The person's own totals and streaks for every active habit. */
-  list(workspaceId: string, signal: AbortSignal): Promise<HabitListResponse>;
+  /**
+   * The person's own totals and streaks for every active habit, as of their
+   * calendar day `today`.
+   */
+  list(
+    workspaceId: string,
+    today: string,
+    signal: AbortSignal
+  ): Promise<HabitListResponse>;
   /** One habit with its latest entries, of every member. */
   detail(
     workspaceId: string,
     habitId: string,
+    today: string,
     signal: AbortSignal
   ): Promise<HabitDetailResponse>;
   /**
@@ -53,7 +61,10 @@ export interface HabitsService {
     content: HabitContent,
     signal: AbortSignal
   ): Promise<{ readonly habit: HabitTracker; readonly created: boolean }>;
-  /** Sends only where `content` differs from `habit`, as the server has it. */
+  /**
+   * Sends only where `content` differs from `habit`. Fails with `conflict` when
+   * the server has a later version than `habit`.
+   */
   updateHabit(
     workspaceId: string,
     habit: HabitTracker,
@@ -63,6 +74,19 @@ export interface HabitsService {
   archiveHabit(
     workspaceId: string,
     habitId: string,
+    signal: AbortSignal
+  ): Promise<void>;
+  /** The habits that were archived, the latest first. */
+  listArchived(
+    workspaceId: string,
+    today: string,
+    signal: AbortSignal
+  ): Promise<readonly HabitTracker[]>;
+  /** Brings back a habit with its entries. A repeat changes nothing. */
+  restoreHabit(
+    workspaceId: string,
+    habitId: string,
+    today: string,
     signal: AbortSignal
   ): Promise<void>;
   /**
@@ -77,7 +101,10 @@ export interface HabitsService {
     entry: NewHabitEntry,
     signal: AbortSignal
   ): Promise<HabitEntry>;
-  /** Only the person's own entries can be changed. */
+  /**
+   * Only the person's own entries can be changed. Fails with `conflict` when
+   * the server has a later version than `entry`.
+   */
   updateEntry(
     workspaceId: string,
     entry: HabitEntry,
@@ -96,9 +123,17 @@ export interface HabitsService {
 export class HabitsApi implements HabitsService {
   constructor(private readonly requests: WorkspaceRequests) {}
 
-  async list(workspaceId: string, signal: AbortSignal) {
+  list(workspaceId: string, today: string, signal: AbortSignal) {
+    return this.readList(workspaceId, ownQuery(today), signal);
+  }
+
+  private async readList(
+    workspaceId: string,
+    query: string,
+    signal: AbortSignal
+  ) {
     const body = await this.requests
-      .read(`${habitsPath(workspaceId)}?scope=self`, signal)
+      .read(`${habitsPath(workspaceId)}?${query}`, signal)
       .catch((error: unknown) => {
         // A workspace without habits answers as if the route did not exist.
         throw error instanceof RequestError && error.failure === 'gone'
@@ -110,9 +145,14 @@ export class HabitsApi implements HabitsService {
     return list;
   }
 
-  async detail(workspaceId: string, habitId: string, signal: AbortSignal) {
+  async detail(
+    workspaceId: string,
+    habitId: string,
+    today: string,
+    signal: AbortSignal
+  ) {
     const body = await this.requests.read(
-      `${habitPath(workspaceId, habitId)}?scope=self`,
+      `${habitPath(workspaceId, habitId)}?${ownQuery(today)}`,
       signal
     );
     const detail = readable(body, ['entries'], parseHabitDetailResponse);
@@ -145,11 +185,14 @@ export class HabitsApi implements HabitsService {
     const { body } = await this.requests.write(
       'PATCH',
       habitPath(workspaceId, habit.id),
-      Object.fromEntries(
-        Object.entries(habitBody(content)).filter(
-          ([key]) => changed.includes(key) || ALWAYS_SENT.has(key)
-        )
-      ),
+      {
+        ...Object.fromEntries(
+          Object.entries(habitBody(content)).filter(
+            ([key]) => changed.includes(key) || ALWAYS_SENT.has(key)
+          )
+        ),
+        ...asLastRead(habit),
+      },
       signal
     );
     const saved = savedHabit(body);
@@ -168,6 +211,35 @@ export class HabitsApi implements HabitsService {
       undefined,
       signal
     );
+  }
+
+  async listArchived(workspaceId: string, today: string, signal: AbortSignal) {
+    const { trackers } = await this.readList(
+      workspaceId,
+      `${ownQuery(today)}&archived=include`,
+      signal
+    );
+    const at = ({ archivedAt }: HabitTracker) =>
+      (archivedAt && parseTimestamp(archivedAt)?.getTime()) || 0;
+    return trackers
+      .flatMap(({ tracker }) => (tracker.archivedAt ? [tracker] : []))
+      .sort((a, b) => at(b) - at(a));
+  }
+
+  async restoreHabit(
+    workspaceId: string,
+    habitId: string,
+    today: string,
+    signal: AbortSignal
+  ) {
+    const { body } = await this.requests.write(
+      'POST',
+      `${habitPath(workspaceId, habitId)}/restore?today=${encodeURIComponent(today)}`,
+      undefined,
+      signal
+    );
+    const { id, archivedAt } = savedHabit(body);
+    if (id !== habitId || archivedAt) throw new RequestError('unconfirmed');
   }
 
   async createEntry(
@@ -211,6 +283,7 @@ export class HabitsApi implements HabitsService {
               : null,
         note: content.note,
         tags: content.tags,
+        ...asLastRead(entry),
       },
       signal
     );
@@ -272,6 +345,14 @@ export const changedParts = (
 
 export const sameHabit = (a: HabitContent, b: HabitContent): boolean =>
   changedKeys(a, b).length === 0;
+
+/** The server writes nothing over a version the phone has not seen. */
+const asLastRead = ({ updatedAt }: { readonly updatedAt: string }) =>
+  updatedAt ? { expected_updated_at: updatedAt } : {};
+
+/** Without `today` the server would count the days by UTC. */
+const ownQuery = (today: string) =>
+  `scope=self&today=${encodeURIComponent(today)}`;
 
 const habitsPath = (workspaceId: string) =>
   `${workspacePath(workspaceId)}/habit-trackers`;

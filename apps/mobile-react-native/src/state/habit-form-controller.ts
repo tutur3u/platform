@@ -10,7 +10,11 @@ import {
   type RequestFailure,
   requestFailureOf,
 } from '../data/workspace-requests';
-import type { HabitTracker } from '../logic/habits';
+import {
+  type HabitClock,
+  habitToday,
+  type HabitTracker,
+} from '../logic/habits';
 import { changedValues, type HabitValue, withValues } from './habit-merge';
 import { Store } from './store';
 import type { LoadState } from './tasks-controller';
@@ -36,6 +40,7 @@ export interface HabitFormOptions {
   /** Null for a new habit. */
   readonly habitId: string | null;
   readonly api: HabitsService;
+  readonly clock: () => HabitClock;
   readonly newId: () => string;
   /** The server confirmed `habit`. */
   readonly onSaved?: (habit: HabitTracker) => void;
@@ -207,7 +212,8 @@ export class HabitFormController extends Store<HabitFormState> {
     theirs: HabitTracker,
     known: HabitContent,
     content: HabitContent,
-    accepted: HabitTracker | null
+    accepted: HabitTracker | null,
+    again = false
   ): Promise<void> {
     const changed = changedValues(this.opened ?? known, content);
     const wanted = withValues(theirs, content, [...this.mine, ...changed]);
@@ -216,8 +222,15 @@ export class HabitFormController extends Store<HabitFormState> {
       try {
         await this.send(theirs, wanted);
       } catch (error) {
+        const failure = requestFailureOf(error, this.life.signal);
+        if (failure === 'conflict') {
+          // It changed after it was read a moment ago.
+          if (again) throw new RequestError('unconfirmed');
+          const { tracker: latest } = await this.read(theirs.id);
+          return this.apply(latest, theirs, content, null, true);
+        }
         // Taking the change back has to undo it on the server as well.
-        if (requestFailureOf(error, this.life.signal) === 'unconfirmed') {
+        if (failure === 'unconfirmed') {
           for (const value of changed) this.mine.add(value);
         }
         throw error;
@@ -271,8 +284,9 @@ export class HabitFormController extends Store<HabitFormState> {
   }
 
   private read(habitId: string) {
-    const { api, workspaceId } = this.options;
-    return api.detail(workspaceId, habitId, this.life.signal);
+    const { api, workspaceId, clock } = this.options;
+    const today = habitToday(clock());
+    return api.detail(workspaceId, habitId, today, this.life.signal);
   }
 
   private patch(change: Partial<HabitFormState>): void {

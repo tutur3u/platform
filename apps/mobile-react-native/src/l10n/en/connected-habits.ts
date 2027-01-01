@@ -64,4 +64,11 @@ export const enConnectedHabits = {
     'This phone stops sending it and cannot restore it. If the server already has it, it stays there.',
   habitsWaitingShow: 'Show',
   habitsWaitingHide: 'Hide',
+  habitsArchivedTitle: 'Archived habits',
+  habitsArchivedEmpty: 'No archived habits',
+  habitsArchivedOn: 'Archived on {date}',
+  habitsRestore: 'Restore',
+  habitsRestoreNamed: 'Restore {name}',
+  habitsRestoreForEveryone:
+    'A restored habit comes back with its entries for everyone in this workspace.',
 } as const;

@@ -76,8 +76,10 @@ interface PendingEntry {
   readonly key: string;
   readonly content: HabitEntryContent;
   readonly loggedAt: string;
-  /** The server may have it, so its content is fixed. */
+  /** The server may have it, so its content and its time are fixed. */
   readonly sent: boolean;
+  /** So far no attempt got as far as logging it. */
+  readonly turnedAway?: boolean;
 }
 
 /** The entry may still get through, or already has. */
@@ -92,6 +94,13 @@ const WAITS: ReadonlySet<HabitEntryOutcome> = new Set([
 const UNDECIDED: ReadonlySet<HabitEntryOutcome> = new Set([
   'stopped',
   'signInAgain',
+]);
+
+/** Nothing was logged, and the same entry can still get through. */
+const TURNED_AWAY: ReadonlySet<HabitEntryOutcome> = new Set([
+  'signInAgain',
+  'rateLimited',
+  'offline',
 ]);
 
 /** The server lists this many entries of a habit at most. */
@@ -116,8 +125,8 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   private sent: HabitEntryContent | null = null;
   private waiting: HabitEntryContent | null = null;
   private saving = false;
-  /** The kept entry that this form stands for. */
-  private keptKey: string | null = null;
+  /** What the phone keeps for this form. */
+  private keptEntry: Pick<PendingEntry, 'key' | 'content'> | null = null;
 
   constructor(private readonly options: HabitEntryFormOptions) {
     super({
@@ -134,7 +143,7 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     if (resume) {
       const { key, content, loggedAt } = resume;
       this.pending = { key, content, loggedAt, sent: true };
-      this.keptKey = resume.key;
+      this.keptEntry = { key, content };
     }
   }
 
@@ -250,10 +259,10 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
       await this.letGo();
       return outcome;
     }
-    const { pending } = this;
+    const { pending, keptEntry } = this;
     // Only what was sent first is kept, so the form stays open with the rest.
     if (pending?.sent && !sameContent(pending.content, content)) return outcome;
-    if (this.keptKey) return 'kept';
+    if (keptEntry && sameContent(keptEntry.content, content)) return 'kept';
     // Changes of an entry that exists are not kept.
     if (this.options.entryId || this.baseFor(content)) return outcome;
     this.pending = this.toSend(content);
@@ -263,9 +272,13 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   /** An entry that was never sent takes the latest content. */
   private toSend(content: HabitEntryContent): PendingEntry {
     const { newId, clock } = this.options;
-    if (this.pending?.sent) return this.pending;
+    const { pending } = this;
+    // The kept entry and the one sent have to be the same in every part.
+    if (pending && (pending.sent || sameContent(pending.content, content))) {
+      return pending;
+    }
     return {
-      key: this.pending?.key ?? newId(),
+      key: pending?.key ?? newId(),
       content,
       loggedAt: clock().now.toISOString(),
       sent: false,
@@ -277,10 +290,13 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     const { kept, habitId } = this.options;
     if (!kept || !this.pending) return false;
     const { key, content, loggedAt } = this.pending;
-    if (this.keptKey === key) return true;
+    const { keptEntry } = this;
+    if (keptEntry?.key === key && sameContent(keptEntry.content, content)) {
+      return true;
+    }
     try {
       await kept.add({ key, habitId, content, loggedAt });
-      this.keptKey = key;
+      this.keptEntry = { key, content };
       return true;
     } catch {
       return false;
@@ -288,8 +304,8 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   }
 
   private async letGo(): Promise<void> {
-    const key = this.keptKey;
-    this.keptKey = null;
+    const key = this.keptEntry?.key;
+    this.keptEntry = null;
     // One that the phone cannot delete is sent again, which changes nothing.
     if (key) await this.options.kept?.remove(key).catch(() => {});
   }
@@ -364,7 +380,7 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     const pending = (this.pending = this.toSend(content));
     const { key, content: first, loggedAt } = pending;
     await this.keep();
-    this.pending = { ...pending, sent: true };
+    this.pending = { key, content: first, loggedAt, sent: true };
     try {
       const saved = await api.createEntry(
         workspaceId,
@@ -396,9 +412,18 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
         return this.create(content, detail);
       }
       // Without a lost answer there is nothing to repeat.
-      // While the phone keeps the entry, a later save must use its key again.
-      const stays = this.keptKey === key && UNDECIDED.has(failure);
-      if (!repeated && !stays && failure !== 'unconfirmed') this.pending = null;
+      if (!repeated || pending.turnedAway) {
+        // While the phone keeps the entry, a later save must use its key again.
+        const kept = this.keptEntry?.key === key;
+        if (kept && TURNED_AWAY.has(failure)) {
+          this.pending = { ...pending, sent: true, turnedAway: true };
+        } else if (
+          failure !== 'unconfirmed' &&
+          !(kept && (WAITS.has(failure) || UNDECIDED.has(failure)))
+        ) {
+          this.pending = null;
+        }
+      }
       throw error;
     }
   }
@@ -406,18 +431,44 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   private async change(
     entry: HabitEntry,
     content: HabitEntryContent,
-    detail: HabitDetailResponse
+    detail: HabitDetailResponse,
+    again = false
   ): Promise<void> {
+    const { api, workspaceId } = this.options;
     this.base = entry;
     this.sent = content;
-    const saved = await this.options.api.updateEntry(
-      this.options.workspaceId,
-      entry,
-      content,
-      detail.tracker.primaryMetricKey,
-      this.life.signal
-    );
+    let saved: HabitEntry;
+    try {
+      saved = await api.updateEntry(
+        workspaceId,
+        entry,
+        content,
+        detail.tracker.primaryMetricKey,
+        this.life.signal
+      );
+    } catch (error) {
+      if (requestFailureOf(error, this.life.signal) !== 'conflict') throw error;
+      if (again) throw new RequestError('unconfirmed');
+      return this.changeLatest(entry, content);
+    }
     this.confirmed(saved, detail);
+  }
+
+  /** The entry changed after it was read a moment ago. */
+  private async changeLatest(
+    known: HabitEntry,
+    content: HabitEntryContent
+  ): Promise<void> {
+    const detail = await this.read();
+    const latest = this.own(detail).find(({ id }) => id === known.id);
+    if (!latest) {
+      const all = detail.entries.length < LISTED_ENTRIES;
+      throw new RequestError(all ? 'gone' : 'unconfirmed');
+    }
+    // A phone may repeat a request by itself; the first one was accepted.
+    if (sameContent(content, latest)) return this.confirmed(latest, detail);
+    this.compare(latest, known, null);
+    return this.change(latest, content, detail, true);
   }
 
   private confirmed(saved: HabitEntry, detail: HabitDetailResponse): void {
@@ -461,8 +512,9 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   }
 
   private read(): Promise<HabitDetailResponse> {
-    const { api, workspaceId, habitId } = this.options;
-    return api.detail(workspaceId, habitId, this.life.signal);
+    const { api, workspaceId, habitId, clock } = this.options;
+    const today = habitToday(clock());
+    return api.detail(workspaceId, habitId, today, this.life.signal);
   }
 
   /** Only to log something new; whoever changes an entry has to see it. */
