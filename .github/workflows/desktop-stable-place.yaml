@@ -16,12 +16,12 @@ concurrency:
 
 env:
   RELEASE_SOURCE_SHA: '01f67b744e4dcb198e8fdcba5f8e54cc2fa4988b'
-  SIGNING_RUN: '52996230036'
+  SIGNING_RUN: '53089434726'
 
 jobs:
   starts:
     name: First start as ${{ matrix.case }} (${{ matrix.try }})
-    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor == 'vhpx' && github.triggering_actor == 'vhpx'
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor == 'vhpx' && github.triggering_actor == 'vhpx' && github.run_attempt == 1
     environment: desktop-stable-check
     strategy:
       fail-fast: false
@@ -82,7 +82,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: ${{ env.SIGNING_RUN }}
-          artifact-ids: '18344132482'
+          artifact-ids: '18382243004'
           merge-multiple: true
           path: ${{ runner.temp }}/incoming/release
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -90,7 +90,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: ${{ env.SIGNING_RUN }}
-          artifact-ids: '18343875902'
+          artifact-ids: '18381958899'
           merge-multiple: true
           path: ${{ runner.temp }}/incoming/successor
       - name: Get the pinned age
@@ -99,15 +99,15 @@ jobs:
       - name: Open the release files
         env:
           STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
-          RELEASE_TAR_SHA256: 6671dde230385118821545687a5eb6702d11092ece6406c90015efcf6d0988b0
-          RELEASE_SEALED_SHA256: a41faca706cea36637e6a4ff7291e1cbe23b4ecb47c09d817a02e84728e70e51
+          RELEASE_TAR_SHA256: b03c84b16b2014cd79d578acc0025728c28d02ed52decd69dbfa323ea4efd74e
+          RELEASE_SEALED_SHA256: ec1d2b6127cee5104c86e38f3bc25626b169202951df04e57b57ba71a7f4dd0b
         run: node scripts/desktop-stable/transport.mjs open-release
       - name: Open the private successor
         if: matrix.case == 'download'
         env:
           STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
-          SUCCESSOR_TAR_SHA256: ebd04c06404c893ec4f102aa0f079b321b17cab2420ead1023733e02e5ee0c8c
-          SUCCESSOR_SEALED_SHA256: e745d4f41b83d5fe9cdaef6cf1fdcf3cdc5c9356b3e4e450dd5aedac63344fcf
+          SUCCESSOR_TAR_SHA256: e9b25c00ba21c35f1c1da9593c18260ca855beb9039109f95081ab477b6eae94
+          SUCCESSOR_SEALED_SHA256: b5ec9aff4a8f429eaf7f468a36e80bde6f8ce78a5a0c5450b4f70a6c2f43916b
         run: node scripts/desktop-stable/transport.mjs open-successor
       - name: Fetch public 1.1.0
         if: matrix.case == 'other'
@@ -157,7 +157,7 @@ jobs:
   place:
     name: Opened as ${{ matrix.case }}
     needs: starts
-    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor == 'vhpx' && github.triggering_actor == 'vhpx'
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor == 'vhpx' && github.triggering_actor == 'vhpx' && github.run_attempt == 1
     environment: desktop-stable-check
     strategy:
       fail-fast: false
