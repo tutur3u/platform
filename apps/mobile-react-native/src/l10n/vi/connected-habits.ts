@@ -42,6 +42,10 @@ export const viConnectedHabits = {
     'Có người đã thay đổi thói quen này sau khi bạn mở. Chưa có gì được lưu. Nếu dùng bản của bạn, chỉ những phần bạn đã sửa được thay thế. Họ đã đổi:',
   habitsEditForEveryone:
     'Thay đổi áp dụng cho mọi người trong không gian làm việc này.',
+  habitsSharedHabit:
+    'Mọi người trong không gian làm việc này đều xem được thói quen, các lượt nhập và ghi chú, và có thể sửa hoặc lưu trữ thói quen.',
+  habitsSharedList:
+    'Thói quen chung: mọi người trong không gian làm việc này đều xem được lượt nhập và ghi chú của bạn, và có thể sửa hoặc lưu trữ các thói quen này.',
   habitsMetricLocked: 'Đã có lượt nhập dùng chỉ số này nên không thể đổi.',
   habitsUnitChangeExistingEntries:
     'Các số đã ghi được giữ nguyên và sẽ hiển thị với đơn vị mới.',

@@ -41,6 +41,10 @@ export const enConnectedHabits = {
   habitChangedBody:
     'Someone changed this habit after you opened it. Nothing was saved yet. With yours, only what you changed is replaced. They changed:',
   habitsEditForEveryone: 'Changes apply to everyone in this workspace.',
+  habitsSharedHabit:
+    'Everyone in this workspace can see this habit, its entries and their notes, and can change or archive the habit.',
+  habitsSharedList:
+    'Shared habits: everyone in this workspace can see your entries and notes, and can change or archive these habits.',
   habitsMetricLocked: "Entries already use this, so it can't be changed.",
   habitsUnitChangeExistingEntries:
     'Numbers already logged stay the same and will show the new unit.',

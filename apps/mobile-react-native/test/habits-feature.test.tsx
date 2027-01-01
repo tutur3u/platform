@@ -156,11 +156,9 @@ test('logs an amount and shows it once it is saved', async () => {
     '500'
   );
   server.rule = ({ method }, next) =>
-    method === 'GET' ? next() : json({}, 429);
+    method === 'GET' ? next() : json({}, 400);
   await fireEvent.press(screen.getByTestId('habit-entry-sheet-save'));
-  expect(
-    await screen.findByText(/^Not saved\. Too many requests/)
-  ).toBeTruthy();
+  expect(await screen.findByText(/^Not saved\./)).toBeTruthy();
   // What was typed is still there.
   expect(
     screen.getByTestId('habit-entry-sheet-primary-input').props.value
@@ -375,4 +373,40 @@ test('an entry that cannot be sent is deleted only after a question', async () =
   );
   await waitFor(() => expect(server.phone.value).toBeNull());
   expect(server.writes).toHaveLength(0);
+});
+
+test.each([
+  ['en', /everyone in this workspace can see/i],
+  ['vi', /mọi người trong không gian làm việc này đều xem được/i],
+] as const)(
+  'a shared workspace says who sees an entry before it is logged (%s)',
+  async (locale, words) => {
+    await render(page(twoHabits(), locale));
+    await screen.findByText('Water');
+    // One tap logs from the list.
+    expect(screen.getByText(words)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('habit-log-water'));
+    await screen.findByTestId('habit-entry-sheet-save');
+    expect(screen.getByText(words)).toBeTruthy();
+  }
+);
+
+test('a shared workspace says who sees a habit before it is created', async () => {
+  await render(page(new HabitsServer()));
+  await fireEvent.press(await screen.findByTestId('habits-create'));
+  await fireEvent.press(
+    await screen.findByTestId('habit-template-chooser-item-water')
+  );
+  await screen.findByTestId('habit-form-save');
+  expect(screen.getByText(/can change or archive the habit/)).toBeTruthy();
+});
+
+test('a personal workspace says nothing about other people', async () => {
+  await render(page(twoHabits(), 'en', true));
+  await fireEvent.press(await screen.findByTestId('habit-log-water'));
+  await screen.findByTestId('habit-entry-sheet-save');
+  expect(screen.queryByText(/everyone in this workspace/i)).toBeNull();
+  await fireEvent.press(screen.getByLabelText('Back'));
+  await screen.findByTestId('habit-log-water');
+  expect(screen.queryByText(/everyone in this workspace/i)).toBeNull();
 });

@@ -13,7 +13,7 @@ import type {
   HabitEntryController,
   HabitEntryOutcome,
 } from '../../state/habit-entry-controller';
-import { Dialog, Text } from '../../ui';
+import { Banner, Dialog, Text } from '../../ui';
 import { screenStatus } from '../requestMessages';
 import { useHoldSignIn } from '../shell/signInHold';
 import { useDayPicker } from '../useDayPicker';
@@ -23,6 +23,8 @@ import { entryChangeProblem, habitReadProblem } from './habitMessages';
 export interface HabitEntryPageProps {
   readonly form: HabitEntryController;
   readonly scopeKey: string;
+  /** True where other people see the entries. */
+  readonly shared: boolean;
   readonly clock: () => HabitClock;
   readonly locale: Locale;
   /** Passes an outcome on, for the session that may have ended. */
@@ -36,6 +38,7 @@ export interface HabitEntryPageProps {
 export function HabitEntryPage({
   form,
   scopeKey,
+  shared: inShared,
   clock,
   locale,
   watch,
@@ -98,6 +101,7 @@ export function HabitEntryPage({
     onPickEntryDate: pickDay,
     onBack: onClose,
     onUnsavedChange: setUnsaved,
+    notice: inShared ? <Banner title={m.habitsSharedHabit} /> : null,
     onRetry: detail ? undefined : () => void watchLoad(),
   };
   const watchLoad = () =>

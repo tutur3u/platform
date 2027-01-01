@@ -18,7 +18,7 @@ import {
   HabitsController,
   type OpenHabit,
 } from '../../state/habits-controller';
-import { EmptyState, Screen } from '../../ui';
+import { Banner, EmptyState, Screen } from '../../ui';
 import { readProblem, screenStatus } from '../requestMessages';
 import type { FeatureProps } from '../shell/features';
 import { useReload } from '../shell/useReload';
@@ -106,6 +106,7 @@ export function HabitsFeature({
       <HabitEntryPage
         form={form}
         scopeKey={workspace.id}
+        shared={!workspace.personal}
         clock={clock}
         locale={locale}
         watch={controller.watch}
@@ -200,13 +201,17 @@ export function HabitsFeature({
       }}
       onBack={onBack}
       notice={
-        <WaitingPanel
-          waiting={waiting}
-          habits={habits}
-          locale={locale}
-          onReview={controller.reviewWaiting}
-          onDelete={controller.dropWaiting}
-        />
+        <>
+          {/* One tap logs from here, without another page that says so. */}
+          {workspace.personal ? null : <Banner title={m.habitsSharedList} />}
+          <WaitingPanel
+            waiting={waiting}
+            habits={habits}
+            locale={locale}
+            onReview={controller.reviewWaiting}
+            onDelete={controller.dropWaiting}
+          />
+        </>
       }
     />
   );

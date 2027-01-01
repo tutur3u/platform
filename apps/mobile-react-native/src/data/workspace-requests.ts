@@ -207,6 +207,7 @@ function failureOf(status: number, body: string): RequestFailure | null {
     case 403:
       return body.includes('MFA_REQUIRED') ? 'signInAgain' : 'forbidden';
     case 404:
+    case 410:
       return 'gone';
     case 409:
       return 'conflict';
