@@ -72,14 +72,25 @@ async function download(url, file, limit, headers = {}) {
 }
 
 export async function refresh() {
+  const pin = readFileSync(
+    join(env.STABLE_CHECKPOINT_DIR, context(env).phase + '.grant'),
+    'utf8'
+  );
+  assert.match(pin, /^[a-f0-9]{64}$/u);
+  return fetchPacket(pin);
+}
+async function fetchPacket(grant) {
   const { phase, run } = context(env);
   const dir = env.STABLE_CHECKPOINT_DIR;
   const url = address(
     env.STABLE_SCHEDULER_ORIGIN,
-    '/v1/stable/' + run + '/' + phase
+    '/v1/stable/' + run + '/' + phase + (grant ? '/refresh' : '')
   );
   const response = await fetch(url, {
-    headers: await auth(env.STABLE_SCHEDULER_ORIGIN, url),
+    headers: {
+      ...(await auth(env.STABLE_SCHEDULER_ORIGIN, url)),
+      ...(grant ? { 'x-stable-grant': grant } : {}),
+    },
     redirect: 'error',
     cache: 'no-store',
     signal: AbortSignal.timeout(30000),
@@ -94,7 +105,12 @@ export async function refresh() {
     chunks.push(chunk);
   }
   const raw = Buffer.concat(chunks);
-  const input = open(raw, signature, env, Date.now());
+  const input = open(raw, signature, env, Date.now(), grant);
+  if (grant === undefined)
+    writeFileSync(join(dir, phase + '.grant'), JSON.parse(raw).pin, {
+      mode: 0o600,
+      flag: 'wx',
+    });
   writeFileSync(join(dir, phase + '.json'), raw, { mode: 0o600 });
   writeFileSync(join(dir, phase + '.sig'), signature, { mode: 0o600 });
   return input;
@@ -124,6 +140,13 @@ export function inputPin(item) {
   assert.ok(item.size > item.plainSize);
 }
 
+export function remainingInputs(packet, receive, clock = Date.now) {
+  return (role) => {
+    assert.ok(['source', 'unsigned', 'engine'].includes(role));
+    assert.ok(packet.facts.inputs[role].expiresAt > clock());
+    return receive(role, packet.facts);
+  };
+}
 export async function intake() {
   const { phase } = context(env);
   const temp = env.RUNNER_TEMP;
@@ -134,7 +157,7 @@ export async function intake() {
   delete env.STABLE_CHECK_AGE_KEY;
   assert.ok(key);
   mkdirSync(dir, { mode: 0o700 });
-  const { facts } = await refresh();
+  const initial = await fetchPacket();
   const run = (file, args) =>
     execFileSync(file, args, { timeout: 300000, stdio: 'pipe' });
   run(process.execPath, [
@@ -142,7 +165,7 @@ export async function intake() {
     'tool',
   ]);
   const age = withAge(pathsIn(temp));
-  async function receive(role) {
+  async function receive(role, facts) {
     const item = facts.inputs[role];
     inputPin(item);
     const file = join(dir, role === 'source' ? 'source.pack' : role);
@@ -172,7 +195,7 @@ export async function intake() {
     await assertFile(file, item.plainSha256, item.plainSize);
     return file;
   }
-  const archive = await receive('checkpoint');
+  const archive = await receive('checkpoint', initial.facts);
   const names = run('/usr/bin/tar', ['-tf', archive])
     .toString()
     .trimEnd()
@@ -188,14 +211,17 @@ export async function intake() {
     writeFileSync(join(dir, file), bytes, { flag: 'wx', mode: 0o600 });
   }
   const { target } = checkpoint(dir);
+  const renewed = await refresh();
+  const { facts } = renewed;
+  const remaining = remainingInputs(renewed, receive);
   assemble();
   if (phase === 'package') {
     if (facts.localPackage) {
-      await receive('unsigned');
+      await remaining('unsigned');
       appendFileSync(env.GITHUB_OUTPUT, 'local_package=true\n');
       return;
     }
-    const pack = await receive('source');
+    const pack = await remaining('source');
     unpackSource(
       env.GITHUB_WORKSPACE,
       join(dir, 'source'),
@@ -206,7 +232,7 @@ export async function intake() {
   }
   if (phase === 'sign') {
     await assertFile(
-      await receive('engine'),
+      await remaining('engine'),
       target.engineSha256,
       target.engineBytes
     );

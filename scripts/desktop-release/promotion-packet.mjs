@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 import { createPublicKey, sign, verify } from 'node:crypto';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkpoint, checkpointSha256, release } from './stable-checkpoint.mjs';
+import {
+  checkpoint,
+  checkpointSha256,
+  digest,
+  release,
+} from './stable-checkpoint.mjs';
 import { validateInputs, requireCaller } from './promotion-intake.mjs';
 import { authorize, plan } from './stable-package.mjs';
 
@@ -30,30 +35,37 @@ export function context(env) {
 }
 
 // Only the protected scheduler signs. Consumers receive the public key.
-function seal(packet, env, key, now) {
-  assemble(packet, env, now);
+function seal(packet, env, key, now, pin, refresh, deadline) {
   assert.equal(key.type, 'private');
   assert.equal(key.asymmetricKeyType, 'ed25519');
   const raw = Buffer.from(
     JSON.stringify({
       context: context(env),
+      pin,
+      refresh,
       issuedAt: now,
-      expiresAt: now + 300_000,
+      expiresAt: Math.min(deadline, now + 300_000),
       packet,
     })
   );
   return { raw, signature: sign(null, raw, key).toString('base64') };
 }
 
-export function open(raw, signature, env, now) {
+export function open(raw, signature, env, now, grant = null) {
   const key = createPublicKey(env.STABLE_EVIDENCE_PUBLIC_KEY);
   assert.equal(key.asymmetricKeyType, 'ed25519');
   assert.ok(verify(null, raw, key, Buffer.from(signature, 'base64')));
   const item = JSON.parse(raw);
   assert.deepEqual(item.context, context(env));
   assert.ok(Number.isSafeInteger(item.issuedAt) && item.issuedAt <= now);
-  assert.equal(item.expiresAt, item.issuedAt + 300_000);
+  assert.ok(
+    Number.isSafeInteger(item.expiresAt) &&
+      item.expiresAt <= item.issuedAt + 300_000
+  );
   assert.ok(now < item.expiresAt);
+  assert.match(item.pin, /^[a-f0-9]{64}$/u);
+  assert.equal(item.refresh, grant !== null);
+  if (grant !== null) assert.equal(item.pin, grant);
   return item.packet;
 }
 
@@ -166,35 +178,70 @@ export function checkPrevious({ previous, history }) {
 // ledger. No release fields are accepted from the requesting workflow.
 export async function issue(
   env,
-  { readSnapshot, key, clock = Date.now, verifyOidc, token, claimPhase }
+  {
+    readSnapshot,
+    key,
+    clock = Date.now,
+    verifyOidc,
+    token,
+    claimPhase,
+    readGrant,
+  },
+  grant = null
 ) {
   const request = context(env);
   const audience = env.STABLE_SCHEDULER_ORIGIN;
   assert.equal(new URL(audience).origin, audience);
   assert.equal(new URL(audience).protocol, 'https:');
   requireCaller(await verifyOidc(token, audience), request, audience);
-  const snapshot = await readSnapshot(request);
+  const snapshot = structuredClone(await readSnapshot(request));
   assert.deepEqual(snapshot.context, request);
   const now = clock();
   assert.ok(Number.isSafeInteger(snapshot.at) && snapshot.at <= now);
   assert.ok(now - snapshot.at < 60_000);
   assert.match(snapshot.revision, /^[a-f0-9]{64}$/u);
-  const signed = seal(snapshot.packet, env, key, now);
-  assert.equal(await claimPhase(request, snapshot.revision, now), true);
-  return signed;
+  const { revision, packet } = snapshot;
+  const lease = packet.facts.reservation;
+  assert.ok(Number.isSafeInteger(lease.expiresAt) && lease.expiresAt > now);
+  // Input delivery leases may renew, but their object identities cannot change.
+  const pinned = structuredClone(packet);
+  for (const input of Object.values(pinned.facts.inputs))
+    delete input.expiresAt;
+  const pin = digest(JSON.stringify([request, revision, pinned]));
+
+  assemble(packet, env, now);
+  if (grant === null) {
+    assert.equal(await claimPhase(request, revision, now, pin), true);
+  } else assert.equal(grant, pin);
+  const current = await readGrant(request);
+  assert.equal(current?.active, true);
+  assert.equal(current.revision, revision);
+  assert.equal(current.pin, pin);
+  assert.ok(
+    Number.isSafeInteger(current.expiresAt) && current.expiresAt > clock()
+  );
+  const deadline = Math.min(lease.expiresAt, current.expiresAt);
+  return seal(packet, env, key, now, pin, grant !== null, deadline);
 }
 
 export async function schedulerResponse(request, env, services) {
   const route = context(env);
   const path = '/v1/stable/' + route.run + '/' + route.phase;
   assert.equal(request.method, 'GET');
-  assert.equal(request.url, env.STABLE_SCHEDULER_ORIGIN + path);
+  const url = env.STABLE_SCHEDULER_ORIGIN + path;
+  const grant = request.headers.get('x-stable-grant');
+  if (grant !== null) assert.match(grant, /^[a-f0-9]{64}$/u);
+  assert.equal(request.url, grant === null ? url : url + '/refresh');
   const header = request.headers.get('authorization');
   assert.match(header, /^Bearer [^\s]+$/u);
-  const { raw, signature } = await issue(env, {
-    ...services,
-    token: header.slice(7),
-  });
+  const { raw, signature } = await issue(
+    env,
+    {
+      ...services,
+      token: header.slice(7),
+    },
+    grant
+  );
   assert.ok(raw.length <= 1048576);
   return new Response(raw, {
     headers: {
@@ -217,7 +264,8 @@ if (import.meta.main) {
         readFileSync(file + '.json'),
         readFileSync(file + '.sig', 'utf8'),
         env,
-        now
+        now,
+        readFileSync(file + '.grant', 'utf8')
       ),
       env,
       now
