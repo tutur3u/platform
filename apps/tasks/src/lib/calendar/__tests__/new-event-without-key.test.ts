@@ -57,10 +57,6 @@ vi.mock('@/lib/app-session-user', () => ({
     user: { id: 'user-1' },
   }),
 }));
-vi.mock('@/lib/habits/access', () => ({
-  habitsNotFoundResponse: () => new Response(null, { status: 404 }),
-  isHabitsEnabled: async () => true,
-}));
 
 import { POST } from '@/app/api/v1/workspaces/[wsId]/habits/[habitId]/schedule/route';
 import {
