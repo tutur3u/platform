@@ -62,8 +62,7 @@ export async function settleHabitTrackerEntry(
 ) {
   await getTrackerOrThrow(supabase, wsId, trackerId);
 
-  // Creation falls back to an unkeyed write if the RPC is missing. A null
-  // workspace must hit the RPC's P0404 guard before it can write anything.
+  // A null workspace must hit the RPC's P0404 guard before it can write.
   const { error: probeError } = await recordEntryWithReceipt(supabase, {
     p_ws_id: null,
     p_tracker_id: trackerId,
@@ -104,7 +103,7 @@ export async function settleHabitTrackerEntry(
   // committed while the insert waited on the primary key.
   const { data: receipt, error: receiptError } = await supabase
     .from(receipts)
-    .select('ws_id, entry_id')
+    .select('ws_id, entry_id, request_hash')
     .eq('tracker_id', trackerId)
     .eq('user_id', userId)
     .eq('idempotency_key', idempotencyKey)
@@ -113,7 +112,15 @@ export async function settleHabitTrackerEntry(
   if (receiptError || !receipt || receipt.ws_id !== wsId) {
     throw new HabitTrackerError('Failed to load habit entry receipt', 500);
   }
-  if (!receipt.entry_id) return null;
+  if (!receipt.entry_id) {
+    return {
+      entry: null,
+      outcome:
+        receipt.request_hash === SETTLED_ENTRY_REQUEST_HASH
+          ? ('never_saved' as const)
+          : ('removed' as const),
+    };
+  }
 
   const { data: entry, error: entryError } = await supabase
     .from('workspace_habit_tracker_entries')
@@ -126,5 +133,7 @@ export async function settleHabitTrackerEntry(
   if (entryError) {
     throw new HabitTrackerError('Failed to load habit tracker entry', 500);
   }
-  return entry ? mapEntryRow(entry) : null;
+  return entry
+    ? { entry: mapEntryRow(entry), outcome: 'saved' as const }
+    : { entry: null, outcome: 'removed' as const };
 }

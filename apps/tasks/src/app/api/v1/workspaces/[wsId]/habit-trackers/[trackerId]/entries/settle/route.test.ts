@@ -45,7 +45,11 @@ const [wsId, otherWs] = workspaces;
 const [trackerId, otherTracker, trackerInOtherWs] = trackers;
 const [userId, otherUser] = users;
 const path = `http://localhost/api/v1/workspaces/${wsId}/habit-trackers/${trackerId}/entries`;
-const settledBody = (entry: unknown) => ({
+const settledBody = (
+  entry: unknown,
+  outcome = entry ? 'saved' : 'never_saved'
+) => ({
+  outcome,
   entry,
   is_own_version: false,
   revision: null,
@@ -174,9 +178,9 @@ describe.runIf(Boolean(socket))(
       mocks.admin.mockResolvedValue(settleClient);
     });
 
-    const expectNull = async (response: Response) => {
+    const expectNull = async (response: Response, outcome = 'never_saved') => {
       expect(response.status).toBe(200);
-      expect(await response.json()).toEqual(settledBody(null));
+      expect(await response.json()).toEqual(settledBody(null, outcome));
     };
     const entries = () =>
       originalDb`select * from public.workspace_habit_tracker_entries`;
@@ -200,7 +204,8 @@ describe.runIf(Boolean(socket))(
     it('returns null when a used entry was deleted and blocks its replay', async () => {
       expect((await create()).status).toBe(201);
       await originalDb`delete from public.workspace_habit_tracker_entries`;
-      await expectNull(await settle());
+      await expectNull(await settle(), 'removed');
+      await expectNull(await settle(), 'removed');
       expect((await create()).status).toBe(409);
       expect(await entries()).toHaveLength(0);
     });
@@ -307,6 +312,22 @@ describe.runIf(Boolean(socket))(
       expect((await create()).status).toBe(409);
       expect(await entries()).toHaveLength(0);
       expect(await claims()).toEqual(claimed);
+    });
+
+    it('never falls back to an unkeyed write when the receipt RPC disappears after settlement', async () => {
+      await expectNull(await settle());
+      await originalDb`alter function public.record_habit_tracker_entry_with_receipt rename to hidden_receipt_rpc`;
+      try {
+        const rejected = await create();
+        expect(rejected.status).toBe(503);
+        expect(await rejected.json()).toEqual({
+          error: 'Keyed habit entry creation is unavailable',
+        });
+        expect(await entries()).toHaveLength(0);
+      } finally {
+        await originalDb`alter function public.hidden_receipt_rpc rename to record_habit_tracker_entry_with_receipt`;
+      }
+      await expectNull(await settle());
     });
 
     it.each(['commit', 'rollback'] as const)(

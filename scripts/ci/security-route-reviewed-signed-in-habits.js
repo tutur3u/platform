@@ -78,8 +78,8 @@ module.exports = {
   },
   [`${base}/[trackerId]/entries/settle/route.ts`]: {
     ...review,
-    reviewer: 'Tasks implementation review',
-    digest: '22553655cbc991a7d0dd45a3f9b3395b6ee0fac96b7f38006083febf40e6a361',
+    reviewer: 'independent reviewer (habit settle)',
+    digest: '52c9fc390bfda5f531d5ccff7bf82e875f906ae52d606b35d5aa469452f79614',
     scope: `POST requires ${signedIn}. ${visible} It must be unarchived. Settlement claims or reads only the caller's key and reads only their entry in that workspace and habit.`,
     imports: habitImports,
   },

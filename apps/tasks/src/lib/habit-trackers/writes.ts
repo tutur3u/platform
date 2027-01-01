@@ -274,9 +274,12 @@ export async function createHabitTrackerEntry(
         replayed: outcome.replayed,
       };
     }
+    throw new HabitTrackerError(
+      'Keyed habit entry creation is unavailable',
+      503
+    );
   }
 
-  // Environments without the receipt RPC still accept legacy unkeyed writes.
   const occurredAt = sanitized.entry.occurred_at ?? new Date().toISOString();
   const fields = {
     values,

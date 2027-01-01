@@ -75,7 +75,9 @@ older operation must not undo a newer one. Migrations
   receipt in `workspace_habit_tracker_entry_receipts`, bound to the tracker,
   member, key and a SHA-256 of the request body. The function
   `record_habit_tracker_entry_with_receipt` claims the receipt and writes the
-  entry in one transaction, so a crash leaves neither.
+  entry in one transaction, so a crash leaves neither. A keyed create answers
+  503 if the receipt function is unavailable. Settling an unused key creates
+  a receipt without an entry, which blocks a late create with that key.
   - A repeated key with the same body returns the entry with `replayed: true`
     (HTTP 200) without writing, and Mira reports `alreadyLogged: true`.
   - Daily summaries keep one mutable row per day, but receipts are separate:

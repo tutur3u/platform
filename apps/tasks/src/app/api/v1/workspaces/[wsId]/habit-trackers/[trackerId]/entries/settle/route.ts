@@ -22,14 +22,18 @@ export async function POST(
     const { idempotency_key } = habitTrackerEntrySettleSchema.parse(
       await request.json().catch(() => null)
     );
-    const entry = await settleHabitTrackerEntry(
+    const state = await settleHabitTrackerEntry(
       sbAdmin,
       wsId,
       trackerId,
       user.id,
       idempotency_key
     );
-    return NextResponse.json({ entry, is_own_version: false, revision: null });
+    return NextResponse.json({
+      ...state,
+      is_own_version: false,
+      revision: null,
+    });
   } catch (error) {
     return habitTrackerErrorResponse(error);
   }

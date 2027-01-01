@@ -226,6 +226,7 @@ export function settleWorkspaceHabitTrackerEntry(
 ) {
   return getTaskApiClient(options).json<{
     entry: HabitTrackerEntry | null;
+    outcome: 'saved' | 'removed' | 'never_saved';
     is_own_version: boolean;
     revision: number | null;
   }>(

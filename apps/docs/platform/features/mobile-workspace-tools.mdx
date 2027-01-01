@@ -701,11 +701,13 @@ many entries are not sent yet.
   first. **Restore** brings one back with its entries, for everyone in a shared
   workspace. Bringing back needs a connection. An entry that was stopped because
   its habit was archived is sent again only when the person asks.
-- **Settling an entry:** when a save's reply is lost, a phone can settle its own
-  operation key before undoing it or choosing another value. The server returns
-  the entry as it is now, which can hold a value another device saved later for
-  the same day. It returns `null` when the entry was deleted or the key had not
-  been used. Settling an unused key blocks a late save with that key.
+- **Settling an entry:** when a save's reply is lost, a phone can call
+  `POST /api/v1/workspaces/{wsId}/habit-trackers/{trackerId}/entries/settle`
+  with its operation key. `saved` returns the entry as it is now, which can
+  hold a value another device saved later for the same day. `removed` means
+  the entry was deleted. `never_saved` means settlement blocked the unused key.
+  Both return `entry: null`. After an error or timeout, settle the same key
+  again because it may already be blocked.
 - **Changing a plan:** an app sends the `updated_at` it last read as
   `expected_updated_at`, and the person's own day as `today`. Without the first,
   the server refuses to change the goal, days off or weekly target of a habit
