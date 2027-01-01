@@ -1,9 +1,9 @@
 // Usage: chat-check.mjs prepare | try, on a hosted Mac only.
 // Opens a signed app on a Mac that never had it and goes to its chat, as a new
 // person does. The chat has to come: its page says that there are no chats yet,
-// the engine of this app has answered, and it is the version that the app was
-// built for. Then a question gets the answer of a made-up model, and after a new
-// start both are still there. Every entry is made up.
+// the engine of this app has answered, and it has the contract and the format
+// that the app was built for. Then a question gets the answer of a made-up model,
+// and after a new start both are still there. Every entry is made up.
 // CHECK_APP names the app, CHECK_ZIP its file and ZIP_SHA256 its sum. With
 // OLDER_ZIP and OLDER_SHA256, that signed version was used here before, and the
 // new one takes its place. This is no test of the updater.
@@ -33,7 +33,16 @@ import {
 } from '../desktop-canary/signed-use/mac.mjs';
 import { NOT_TESTED, RED, Stop } from '../desktop-canary/signed-use/words.mjs';
 import { addRecord, answersFromIt, call } from './lumen-use.mjs';
-import { APPS, fitsNote, noteIn, stateOf, titleWords } from './chat-state.mjs';
+import {
+  APPS,
+  CHAT,
+  fitsNote,
+  noteIn,
+  OLDER_CHAT,
+  stateOf,
+  titleWords,
+} from './chat-state.mjs';
+import { engine as PIN } from '../desktop-nightly-release/engine-pin.mjs';
 
 const {
   RUNNER_TEMP: temp,
@@ -114,9 +123,9 @@ function closeOffer(started) {
   if (started.shows('^Not Now$', 0)) started.hands('press', '^Not Now$');
 }
 /** Opens the chat and returns what its page says: `ready`, `failed` or null. */
-async function openChat(started, sign) {
+async function openChat(started, sign, item = CHAT) {
   closeOffer(started);
-  need(started.hands('menu', 'Go', 'Lumen'), 'The menu', NOT_TESTED);
+  need(started.hands('menu', 'Go', item), 'The menu', NOT_TESTED);
   const state = await until(150, () =>
     stateOf(started.shows(sign, 0), started.shows(FAILED, 0))
   );
@@ -141,7 +150,7 @@ async function assertEngine() {
     join(TARGET.app, 'Contents/Resources/app.asar'),
     'latin1'
   );
-  need(fitsNote(noteIn(app), engine.said), 'Built for another engine');
+  need(fitsNote(noteIn(app), PIN, engine.said), 'Built for another engine');
   return engine.session;
 }
 async function quit(started) {
@@ -162,7 +171,11 @@ async function tryIt() {
   if (OLDER_ZIP) {
     await step('the older version was used before', async () => {
       // Whether its chat came makes no difference to the new one.
-      need(await openChat(started, NONE), 'Its chat says nothing', NOT_TESTED);
+      need(
+        await openChat(started, NONE, OLDER_CHAT),
+        'Its chat says nothing',
+        NOT_TESTED
+      );
       await quit(started);
     });
     await step('the new version starts in its place', async () => {

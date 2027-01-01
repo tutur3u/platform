@@ -25,8 +25,9 @@ export function requirePolicy(text = policyText) {
 }
 
 /**
- * What the engine says about itself. The app compares this with its answer and
- * opens no chat with another one. It stands beside the checksum in policy.json.
+ * The version in the engine's package at the pinned commit. The running engine
+ * doesn't name it: the app goes by its contract and format, and the signing job by
+ * its checksum.
  */
 export function versionOfEngine({ version } = engine) {
   assert.match(version ?? '', /^\d+\.\d+\.\d+$/u);

@@ -1,5 +1,6 @@
 // What `chat-check.mjs` decides, apart from the Mac that it needs.
 import assert from 'node:assert/strict';
+import { admitsNativeService } from '../../apps/desktop/app/src/main/engine/contract.ts';
 
 /** `folder` is where the app keeps its data. */
 export const APPS = {
@@ -20,12 +21,23 @@ export function noteIn(app) {
   return JSON.parse(found[0][1]);
 }
 
-/** The app itself compares these two before it lets the chat begin. */
-export const fitsNote = (note, said) =>
+/** The chat is called Mira. An older version has it in its menu as Lumen. */
+export const CHAT = 'Mira';
+export const OLDER_CHAT = 'Lumen';
+
+/**
+ * Whether the app was built for the pinned engine, and the one that runs is made
+ * for this app. An engine without pages names no version: the signing job has
+ * compared its bytes with the pin, and here its contract and format are asked for.
+ */
+export const fitsNote = (note, pin, said) =>
   typeof note.engine === 'string' &&
-  note.engine === said.version &&
+  note.engine === pin.version &&
   Number.isSafeInteger(note.format) &&
-  note.format === said.format;
+  note.format === Number(pin.lumenFormat) &&
+  note.format === said.format &&
+  (said.version === undefined || said.version === pin.version) &&
+  admitsNativeService(said, false);
 
 /** Finds a chat in the list by the beginning of its line. */
 export const titleWords = (title) =>

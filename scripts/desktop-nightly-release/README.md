@@ -112,9 +112,12 @@ the next one is tomorrow's.
 file is one line of JSON with `commit`, `target`, `size` and `sha256`, then the
 program, encrypted with `age` for `scripts/desktop-canary/signing.agepub`.
 
-The app opens its chat only if the engine says the version that the build wrote
-into the app. It stands beside the checksum in `policy.json`. The check of the chat
-asks the running engine itself.
+The app opens its chat only if the running engine has the contract and the format
+that the app was built for. This engine names no version. The one in `policy.json`
+comes from its package, and whoever reviews a new pin compares the two with
+`git show <commit>:apps/lumen/app/package.json`. The signing job compares the bytes
+with the checksum, and the check of the chat asks the running engine for its
+contract and format.
 
 The engine comes in when the app is signed, so `build.sh` writes its licences and
 source links into the app before. `licences.mjs` takes the texts from

@@ -206,8 +206,12 @@ test('off and absent pins stop even a valid request, and both engine layers are 
   assert.throws(() => engineIn(Buffer.concat([frame(engine), bytes]), engine));
 });
 
-test('the app is built for the version that its engine says, never for a commit', () => {
-  assert.equal(versionOfEngine(), '0.7.3');
+test('the app names the version of its pinned engine, never its commit', () => {
+  // Read from the package at this commit. A new pin needs both again.
+  assert.deepEqual(
+    [engine.commit, versionOfEngine()],
+    ['38c0cf224a1b303787b1b5ad70960aab55b05f1a', '0.7.3']
+  );
   for (const version of [undefined, source, '0.8', 'v0.8.0'])
     assert.throws(() => versionOfEngine({ ...engine, version }));
   // The note is written once and read back from the finished app.

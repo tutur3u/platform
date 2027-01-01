@@ -1,21 +1,47 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { fitsNote, noteIn, stateOf, titleWords } from './chat-state.mjs';
+import { nativeContract } from '../../apps/desktop/app/src/main/engine/contract.ts';
+import { stringsFor } from '../../apps/desktop/app/src/main/strings.ts';
+import { CHAT, fitsNote, noteIn, stateOf, titleWords } from './chat-state.mjs';
 
-const said = { version: '0.7.0', format: 23 };
+const pin = { version: '0.7.0', lumenFormat: '23' };
+/** What an engine without pages answers. It names no version. */
+const said = {
+  ...{ desktopService: 1, background: false, format: 23 },
+  ...{ contract: nativeContract, features: ['keys', 'offline-switch'] },
+};
 const app = (engine) =>
   `\u0000export const SOURCE = ${JSON.stringify({ commit: 'c', engine, format: 23 })};\u0000`;
 
-test('an engine fits only the version that the app was built for', () => {
-  assert.ok(fitsNote(noteIn(app('0.7.0')), said));
-  // The commit of the engine is no version, and the app refuses it.
-  assert.ok(!fitsNote(noteIn(app('a'.repeat(40))), said));
-  assert.ok(!fitsNote(noteIn(app(null)), said));
-  assert.ok(!fitsNote(noteIn(app('0.7.0')), { ...said, format: 24 }));
-  assert.ok(!fitsNote(noteIn(app('0.7.0')), {}));
+test('the app and its engine fit only as they were pinned', () => {
+  const note = noteIn(app('0.7.0'));
+  assert.ok(fitsNote(note, pin, said));
+  assert.ok(fitsNote(note, pin, { ...said, version: '0.7.0' }));
+  // The commit of the engine is no version.
+  for (const other of ['a'.repeat(40), null, '0.7.1'])
+    assert.ok(!fitsNote(noteIn(app(other)), pin, said));
+  assert.ok(!fitsNote(note, { ...pin, lumenFormat: '24' }, said));
   assert.throws(() => noteIn('nothing'));
   assert.throws(() => noteIn(app('0.7.0') + app('0.7.0')));
+});
+
+test('an engine that says something else is refused, also without a version', () => {
+  const { contract: _none, ...silent } = said;
+  for (const wrong of [
+    {},
+    silent,
+    { ...said, version: '0.7.1' },
+    { ...said, version: null },
+    { ...said, format: 24 },
+    { ...said, desktopService: undefined },
+    { ...said, background: true },
+    { ...said, features: [...said.features, 'more'] },
+    { ...said, contract: { ...nativeContract, writeFormat: 24 } },
+    { ...said, contract: { ...nativeContract, features: ['chat'] } },
+    { ...said, contract: { ...nativeContract, protections: [] } },
+  ])
+    assert.ok(!fitsNote(noteIn(app('0.7.0')), pin, wrong));
 });
 
 test('a chat that could not start is never ready', () => {
@@ -23,6 +49,10 @@ test('a chat that could not start is never ready', () => {
   assert.equal(stateOf(false, true), 'failed');
   assert.equal(stateOf(true, true), 'failed');
   assert.equal(stateOf(false, false), null);
+});
+
+test('the check presses the name that the menu of this app has', () => {
+  assert.equal(stringsFor('en').lumen, CHAT);
 });
 
 test('a title is taken letter by letter', () => {
