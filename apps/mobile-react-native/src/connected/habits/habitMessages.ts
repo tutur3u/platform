@@ -3,7 +3,8 @@ import type { RequestFailure } from '../../data/workspace-requests';
 import type { HabitEntryFailure } from '../../state/habit-entry-controller';
 import { changeProblem, readProblem } from '../requestMessages';
 
-const read = { gone: 'habitGone' } as const;
+/** What a person can change about a refused read is only the phone's date. */
+const read = { gone: 'habitGone', refused: 'habitsCheckDate' } as const;
 const habitChange = {
   gone: 'habitGone',
   conflict: 'habitChangedElsewhere',

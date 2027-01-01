@@ -687,8 +687,10 @@ many entries are not sent yet.
 - **Changes:** an edit names the version the phone last read. The server writes
   nothing over a later one; the phone reads it again and, if it differs, the
   person compares both and decides.
-- **Days:** totals and streaks are asked for as of the calendar day on the
-  phone, not the day in UTC.
+- **Days:** the server counts totals and streaks for the calendar day on the
+  phone, not the day in UTC. It refuses a date that is more than about a day
+  away from its own; the list then asks the person to check the phone's date, and
+  waiting entries stay until it is right.
 - **Archived habits:** the archive button above the list opens them, the latest
   first. **Restore** brings one back with its entries, for everyone in a shared
   workspace. Bringing back needs a connection. An entry that was stopped because

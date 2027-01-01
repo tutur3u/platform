@@ -282,6 +282,35 @@ test('a refused entry can be sent again', async () => {
   expect(app.state().waiting).toEqual([]);
 });
 
+test('an entry waits while the date on the phone is wrong', async () => {
+  const app = await start();
+  await addOffline(app, [2]);
+  server.rule = ({ path }, next) =>
+    path.includes('today=') ? json({ error: 'Invalid request' }, 400) : next();
+  await app.controller.refresh();
+  expect(app.state()).toMatchObject({
+    failure: 'refused',
+    waiting: [{ stopped: null }],
+  });
+  server.rule = null;
+  await app.controller.refresh();
+  expect(stored()).toEqual([[TODAY, 2]]);
+  expect(app.state().waiting).toEqual([]);
+});
+
+test('logging offline after midnight starts from zero', async () => {
+  server.entry('water', TODAY, 2);
+  const app = await start();
+  expect(app.total()).toBe(2);
+  server.now = new Date('2026-06-10T17:01:00Z');
+  offline();
+  await app.controller.refresh();
+  app.controller.openForm('water');
+  const { form } = app.state();
+  await form?.load();
+  expect(form?.getSnapshot().total).toBe(0);
+});
+
 test('a habit that cannot be read does not hold back the others', async () => {
   const app = await start();
   await addOffline(app, [2]);
@@ -478,6 +507,35 @@ describe('saving again in the same form', () => {
     expect(stored()).toEqual([[TODAY, 5]]);
     expect(phone.value).toBeNull();
   });
+
+  test.each([
+    ['access is refused', 'forbidden', json({ error: 'No' }, 403)],
+    [
+      'a security check is not passed',
+      'securityCheck',
+      { status: 403, body: '{}', headers: { 'x-abuse-challenge': '1' } },
+    ],
+  ] as const)(
+    'an entry a round has sent stays one entry when %s',
+    async (_, outcome, answer) => {
+      const { form, close, controller } = await openForm();
+      server.rule = ({ method }, next) =>
+        method === 'POST' ? json({}, 401) : next();
+      expect(await form.save(says(2))).toBe('signInAgain');
+      server.rule = null;
+      await controller.refresh();
+      expect(stored()).toEqual([[TODAY, 2]]);
+
+      server.challenge.failNext = true;
+      server.rule = ({ method }, next) => (method === 'POST' ? answer : next());
+      expect(await form.save(says(5))).toBe(outcome);
+      server.rule = null;
+      expect(await form.save(says(5))).toBe('saved');
+      await close();
+      expect(stored()).toEqual([[TODAY, 5]]);
+      expect(phone.value).toBeNull();
+    }
+  );
 
   test('keeps the latest amount while nothing was sent', async () => {
     const { form, close } = await openForm();

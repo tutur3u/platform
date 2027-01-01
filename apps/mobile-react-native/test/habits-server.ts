@@ -1,5 +1,5 @@
-// An in-memory server with the shape of the habit routes the app uses. Its days
-// and weeks end by UTC.
+// An in-memory server with the shape of the habit routes the app uses. It counts
+// for the day it is asked about.
 // Synthetic fixtures only. No real people, IDs or habits.
 import { HabitsApi } from '../src/data/habits-api';
 import { KeptAdds } from '../src/data/kept-adds';
@@ -9,13 +9,12 @@ import type { WorkspaceAccess } from '../src/data/workspace-access';
 import { WorkspaceRequests } from '../src/data/workspace-requests';
 import {
   aggregateHabitPeriodEntries,
-  getCurrentHabitPeriod,
   getHabitPeriodForDate,
   isHabitTargetMet,
   parseHabitEntry,
   parseHabitTracker,
 } from '../src/logic/habits';
-import { addCalendarDays } from '../src/logic/shared/zonedTime';
+import { addCalendarDays, parseDateKey } from '../src/logic/shared/zonedTime';
 import { FakeChallenge, type FakeResponse, headersOf, json } from './fakes';
 import { FakeEntry } from './kept-entry';
 
@@ -75,6 +74,8 @@ export class HabitsServer {
   phone = new FakeEntry();
   readonly sessionEnded = jest.fn();
   private ids = 0;
+  /** The day the current request asks about. */
+  private today = '';
 
   get writes(): HabitRequest[] {
     return this.requests.filter(({ method }) => method !== 'GET');
@@ -206,6 +207,12 @@ export class HabitsServer {
         path
       ) ?? [];
     if (!this.enabled || ws !== WS) return json({ error: 'Not found' }, 404);
+    const today = /[?&]today=([\d-]+)/.exec(path)?.[1];
+    this.today = today ?? this.now.toISOString().slice(0, 10);
+    const away = Date.parse(`${this.today}T12:00:00Z`) - this.now.getTime();
+    if (Math.abs(away) > 1.5 * 864e5) {
+      return json({ error: 'Invalid request' }, 400);
+    }
     if (!id) {
       if (method === 'POST') return this.createTracker(body);
       return this.list(path.includes('archived=include'));
@@ -363,7 +370,8 @@ export class HabitsServer {
     const mine = this.entries.filter(
       (entry) => entry.tracker_id === row.id && entry.user_id === ME
     );
-    const { today } = getCurrentHabitPeriod('daily', this.now, 'UTC');
+    const today = parseDateKey(this.today);
+    if (!today) throw new Error(this.today);
     const step = tracker.targetPeriod === 'daily' ? 1 : 7;
     const metrics = Array.from({ length: 12 }, (_, index) => {
       const period = getHabitPeriodForDate(

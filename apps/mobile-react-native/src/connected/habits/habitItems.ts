@@ -18,7 +18,6 @@ import {
   type HabitFieldSchema,
   habitTotalWaiting,
   isHabitTargetMet,
-  isServerPeriod,
   type HabitTracker,
   primaryFieldForTracker,
 } from '../../logic/habits';
@@ -101,14 +100,12 @@ export function toHabitItem(
     id: tracker.id,
     name: tracker.name,
     streak,
-    streakLabel: isServerPeriod(tracker.targetPeriod, clock)
-      ? formatMessage(
-          tracker.targetPeriod === 'daily'
-            ? m.habitsStreakDays
-            : m.habitsStreakWeeks,
-          { count: streak }
-        )
-      : null,
+    streakLabel: formatMessage(
+      tracker.targetPeriod === 'daily'
+        ? m.habitsStreakDays
+        : m.habitsStreakWeeks,
+      { count: streak }
+    ),
     target: tracker.targetValue,
     todayTotal: total,
     progressLabel: progressText(tracker, total, locale),
@@ -136,13 +133,12 @@ export function toHabitDetail(
       { count }
     );
   const streak = currentMember?.streak;
-  const upToDate = isServerPeriod(tracker.targetPeriod, clock);
   const unit = unitOf(tracker);
   return {
     id: tracker.id,
     name: tracker.name,
     description: tracker.description,
-    currentStreakLabel: upToDate ? periods(streak?.currentStreak ?? 0) : null,
+    currentStreakLabel: periods(streak?.currentStreak ?? 0),
     bestStreakLabel: periods(streak?.bestStreak ?? 0),
     consistencyLabel: `${numberText(streak?.consistencyRate ?? 0, locale)}%`,
     todayProgressLabel: progressText(tracker, total, locale),
@@ -165,8 +161,8 @@ export function toHabitDetail(
         id: row.member.userId || String(index),
         rank: index + 1,
         memberName: memberName(row.member.displayName, locale),
-        streakLabel: upToDate ? periods(row.currentStreak) : null,
-        valueLabel: !upToDate ? null : unit ? `${value} ${unit}` : value,
+        streakLabel: periods(row.currentStreak),
+        valueLabel: unit ? `${value} ${unit}` : value,
       };
     }),
   };

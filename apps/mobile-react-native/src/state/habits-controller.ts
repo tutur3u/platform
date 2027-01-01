@@ -6,14 +6,12 @@ import {
 } from '../data/workspace-requests';
 import {
   currentHabitPeriod,
-  habitCardTotal,
   type HabitClock,
-  habitDetailTotal,
   type HabitDetailResponse,
   type HabitEntry,
-  type HabitListResponse,
   type HabitCardSummary,
   habitToday,
+  habitTotal,
   habitTotalWithout,
   type HabitTracker,
 } from '../logic/habits';
@@ -62,9 +60,6 @@ export interface HabitsState {
   /** New entries that the server has not confirmed yet, oldest first. */
   readonly waiting: readonly WaitingEntry[];
 }
-
-/** How many habits are read at once when the list alone is not enough. */
-const DETAILS_AT_ONCE = 4;
 
 /** One person's habits in one workspace. */
 export class HabitsController extends Store<HabitsState> {
@@ -440,11 +435,27 @@ export class HabitsController extends Store<HabitsState> {
   /** What the list says about a habit, for logging without a connection. */
   private known(habitId: string): HabitDetailResponse | null {
     const { open } = this.getSnapshot();
-    if (open?.id === habitId && open.detail) return open.detail;
-    const card = this.rowOf(habitId)?.card;
-    return card
-      ? { ...card, entries: [], memberSummaries: [], currentPeriodMetrics: [] }
-      : null;
+    const row = this.rowOf(habitId);
+    const detail =
+      open?.id === habitId && open.detail
+        ? open.detail
+        : row && {
+            ...row.card,
+            entries: [],
+            memberSummaries: [],
+            currentPeriodMetrics: [],
+          };
+    if (!detail) return null;
+    const total = open?.detail === detail ? open.total : (row?.total ?? 0);
+    const { currentMember } = detail;
+    // The day may have changed since the server counted.
+    return {
+      ...detail,
+      currentMember: currentMember && {
+        ...currentMember,
+        currentPeriodTotal: total,
+      },
+    };
   }
 
   private entryController(
@@ -539,12 +550,14 @@ export class HabitsController extends Store<HabitsState> {
         habitToday(clock),
         run.signal
       );
-      const habits = await this.withTotals(list, clock, run.signal);
       if (run.signal.aborted) return;
       this.patch({
         load: 'ready',
         failure: null,
-        habits,
+        habits: list.trackers.map((card) => ({
+          card,
+          total: habitTotal(card),
+        })),
         today: habitToday(clock),
         userId: list.viewerUserId,
       });
@@ -565,36 +578,6 @@ export class HabitsController extends Store<HabitsState> {
     }
   }
 
-  private async withTotals(
-    { trackers, viewerUserId }: HabitListResponse,
-    clock: HabitClock,
-    signal: AbortSignal
-  ): Promise<HabitRow[]> {
-    const totals = trackers.map((card) => habitCardTotal(card, clock));
-    const unknown = totals.flatMap((total, index) =>
-      total === null ? [index] : []
-    );
-    const next = async (): Promise<void> => {
-      for (
-        let index = unknown.shift();
-        index !== undefined;
-        index = unknown.shift()
-      ) {
-        const card = trackers[index];
-        if (!card) continue;
-        const detail = await this.api.detail(
-          this.workspaceId,
-          card.tracker.id,
-          habitToday(clock),
-          signal
-        );
-        totals[index] = habitDetailTotal(detail, viewerUserId, clock);
-      }
-    };
-    await Promise.all(Array.from({ length: DETAILS_AT_ONCE }, next));
-    return trackers.map((card, index) => ({ card, total: totals[index] ?? 0 }));
-  }
-
   private async readOpen(id: string): Promise<void> {
     if (this.life.signal.aborted) return;
     this.openRun.abort();
@@ -609,12 +592,11 @@ export class HabitsController extends Store<HabitsState> {
         run.signal
       );
       if (run.signal.aborted) return;
-      const { userId } = this.getSnapshot();
       this.patchOpen(id, {
         load: 'ready',
         failure: null,
         detail,
-        total: habitDetailTotal(detail, userId, clock),
+        total: habitTotal(detail),
       });
     } catch (error) {
       const failure = requestFailureOf(error, run.signal);

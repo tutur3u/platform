@@ -13,11 +13,11 @@ import {
   Text,
   useTheme,
 } from '../../ui';
-import { readProblem, screenStatus } from '../requestMessages';
+import { screenStatus } from '../requestMessages';
 import { useBack } from '../shell/useBack';
 import { useReload } from '../shell/useReload';
 import { dayText } from './habitItems';
-import { habitRestoreProblem } from './habitMessages';
+import { habitReadProblem, habitRestoreProblem } from './habitMessages';
 
 export interface ArchivedHabitsPageProps {
   readonly archived: ArchivedHabitsController;
@@ -49,7 +49,7 @@ export function ArchivedHabitsPage({
     paused: restoring !== null,
   });
   useBack(onClose);
-  const reason = failure ? readProblem(failure, locale) : undefined;
+  const reason = failure ? habitReadProblem(failure, locale) : undefined;
   const status = screenStatus(load, failure, habits !== null);
   const notice = problem
     ? habitRestoreProblem(problem, locale)
