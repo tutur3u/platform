@@ -15,12 +15,12 @@ be rolled out and rolled back without losing messages.
 
 | Decision | Scope | Default | Exceptions |
 | --- | --- | --- | --- |
-| Postgres is the source of truth; realtime frames only signal and carry already-persisted DTOs | Web, Chat satellite, mobile | Always | Typing and presence are ephemeral and never stored |
+| Postgres is the source of truth; realtime frames only signal and carry already-persisted DTOs | Web, Chat satellite, mobile | Always | Typing is never stored. A room stores who is in front and until when. It deletes that entry once the end has been announced or, if nobody is connected, when the next person connects |
 | Clients connect straight to the Worker over WebSocket with a short-lived ticket from `apps/web` | Web, Chat satellite, mobile | When `CHAT_REALTIME_URL` is set | Without it, clients poll; the SSE proxy route returns `realtime_unavailable` |
 | One Durable Object per conversation and one per workspace inbox | All realtime traffic | Always | None |
 | Realtime never widens access: tickets are minted after the same membership and `view_chat` checks as the REST routes | All realtime traffic | Always | None |
 | Push skips recipients who have the conversation open in the foreground | Mobile push | When the conversation room reports them | Mentions always push unless the conversation is muted |
-| The online dot shows people who have a page or phone in front, or had one in the last five minutes | Web, Chat satellite, mobile | When the workspace room reports them | None |
+| The online dot shows people who have a page or phone in front, or had one in the last five minutes | Web, Chat satellite | When the workspace room reports them | None |
 | Message edits and deletes keep an audit trail; deleted messages render as a tombstone | Web, mobile | Always | Workspace moderators can see who deleted a message, not its content |
 | Integration actions run through the owning product's API with the actor's own permissions | Chat cards and slash commands | Always | None. Chat never bypasses Tasks, Calendar, Meet, Mail or Drive authorization |
 
@@ -115,8 +115,10 @@ itself. Someone is in front while at least one of their connections is.
   flicker. Without a sign of life, the five minutes run from the last report.
 
 Each room stores until when a person is in front and whether the others were
-told. A change that exceeds the broadcast budget is sent when the next window
-opens, and an end that falls due while the room sleeps is sent by its alarm.
+told. Someone coming to or leaving the front is always announced, if need be
+later: when the broadcast budget is used up, in the next window, and in a large
+room a few changes at a time. A newcomer gets the state the others already know.
+An end that falls due while the room sleeps is sent by its alarm.
 
 ### Push notifications
 
@@ -142,7 +144,8 @@ two minutes per connection.
 | Sockets per user per room | 5; the oldest is closed |
 | Accepted connection attempts per user per room | 10 per minute |
 | Ticket requests per user (Web) | 60 per minute |
-| Presence broadcasts per room | 20 per 10 s; later changes wait for the next window |
+| Presence broadcasts per room | 20 per 10 s; coming to or leaving the front waits for the next window, joining and leaving the room is dropped |
+| Presence messages per event | 5,000 over all connections, at least one change; the room goes on after 100 ms |
 | Typing broadcasts per room | 20 per 10 s; excess is dropped |
 | Sockets per room | 500 per conversation, 5,000 per workspace inbox |
 | Publish body | 64 KB, one event per request |

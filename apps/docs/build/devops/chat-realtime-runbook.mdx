@@ -148,9 +148,11 @@ An accepted publish addresses at most two rooms. Each room retains up to 200
 event IDs and ignores a duplicate while that event is retained. Connect
 throttles, revocations and replay survive Worker restarts. Presence broadcasts
 over the room budget wait for the next window; typing over its own budget is
-dropped. Each room keeps a single alarm, at the earliest of its open sockets'
-ticket expiries, the next person to stop being in front, and the next broadcast
-window. The alarm closes expired sockets, or every socket while the stop fence
+dropped. One event sends at most 5,000 presence messages, so a full room tells
+everybody one change at a time, 100 ms apart. Each room keeps a single alarm, at
+the earliest of its open sockets' ticket expiries, the next person to stop being
+in front, and the time to go on with changes that had to wait. The alarm closes
+expired sockets, or every socket while the stop fence
 is set, and reschedules only while open sockets remain, so an empty or stopped
 room has no further wakes. Wakes are bounded by accepted connects, which are
 throttled per user, and by the frame limit per socket. Hosted request volume

@@ -13,6 +13,23 @@ export class ChatInboxRoom extends InboxRoom {
 
 class ShortConversationRoom extends ConversationRoom {
   protected override readonly frontMs = 30_000;
+  /** Two changes per event in a room of 101 connections. */
+  protected override readonly presenceSends = 210;
+  /** The most changes the room took up without a pause. */
+  most = 0;
+  private inOneGo = 0;
+
+  protected override frontFrame(
+    ...args: Parameters<ConversationRoom['frontFrame']>
+  ) {
+    if (this.inOneGo === 0)
+      queueMicrotask(() => {
+        this.inOneGo = 0;
+      });
+    this.inOneGo += 1;
+    this.most = Math.max(this.most, this.inOneGo);
+    return super.frontFrame(...args);
+  }
 }
 
 /**
@@ -27,10 +44,13 @@ export class ChatConversationRoom extends DurableObject<WorkerEnv> {
   }
 
   override fetch(request: Request) {
-    if (new URL(request.url).pathname === '/fixture/wake') {
+    const { pathname } = new URL(request.url);
+    if (pathname === '/fixture/wake') {
       this.room = this.start();
       return Promise.resolve(new Response(null, { status: 204 }));
     }
+    if (pathname === '/fixture/most')
+      return Promise.resolve(Response.json(this.room.most));
     return this.room.fetch(request);
   }
 
@@ -63,11 +83,11 @@ export class ChatConversationRoom extends DurableObject<WorkerEnv> {
 export default {
   fetch(request: Request, env: WorkerEnv) {
     const url = new URL(request.url);
-    if (url.pathname === '/fixture/wake') {
+    if (url.pathname.startsWith('/fixture/')) {
       const namespace = env.CONVERSATION;
       return namespace
         .get(namespace.idFromName(url.searchParams.get('room') ?? ''))
-        .fetch('https://room/fixture/wake');
+        .fetch(`https://room${url.pathname}`);
     }
     return worker.fetch(request, env);
   },

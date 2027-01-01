@@ -3,6 +3,7 @@ import { DurableObject } from 'cloudflare:workers';
 import type { ChatRealtimeSubscribeTicket } from '@tuturuuu/realtime/chat/ticket';
 import {
   canReceive,
+  changesPerEvent,
   CLOSE,
   consumeRate,
   isExpired,
@@ -34,7 +35,7 @@ function safeClose(ws: WebSocket, code: number, reason: string) {
  *
  * The alarm is the only scheduled wake. It fires at the earliest of the open
  * sockets' ticket expiries, the moment someone stops being in front, and the
- * next broadcast window if a change had to wait. It closes expired sockets (or
+ * time to go on with changes that had to wait. It closes expired sockets (or
  * every socket while the stop fence is set) and reschedules only while open
  * sockets remain, so an empty or stopped room schedules nothing further. Idle
  * receive-only sockets therefore close within one ticket lifetime even if they
@@ -48,6 +49,8 @@ export abstract class ChatRoom extends DurableObject<Env> {
   protected readonly front: FrontLog;
   /** How long one report of the foreground counts. */
   protected readonly frontMs: number = LIMITS.frontMs;
+  /** How many presence messages one event may send. */
+  protected readonly presenceSends: number = LIMITS.presenceSendsPerEvent;
   private readonly attachments = new WeakMap<WebSocket, SocketAttachment>();
   private presenceWindow = { count: 0, windowStart: 0 };
   private readonly typingWindow = { count: 0, windowStart: 0 };
@@ -209,6 +212,16 @@ export abstract class ChatRoom extends DurableObject<Env> {
     return last;
   }
 
+  /** True while this person has an open connection. */
+  protected isHere(userId: string, except?: WebSocket) {
+    const now = Date.now();
+    return this.ctx.getWebSockets(userId).some((ws) => {
+      if (ws === except || ws.readyState !== WebSocket.OPEN) return false;
+      const attachment = this.getAttachment(ws);
+      return attachment !== null && !isExpired(attachment, now);
+    });
+  }
+
   protected isTold(userId: string) {
     return this.front.isTold(userId);
   }
@@ -231,8 +244,9 @@ export abstract class ChatRoom extends DurableObject<Env> {
   }
 
   /**
-   * Tells the others who came to or left the front, within the budget. Returns
-   * when to look again: the next end, or the next window if some had to wait.
+   * Tells the others who came to or left the front, within the budget and
+   * within what one event may send. Returns when to look again: the next end,
+   * or sooner if some had to wait.
    */
   private announceFront(except?: WebSocket) {
     const now = Date.now();
@@ -241,7 +255,17 @@ export abstract class ChatRoom extends DurableObject<Env> {
       now,
       LIMITS.presenceBroadcastsPerWindow + 1
     );
+    let left = changesPerEvent(
+      this.ctx.getWebSockets().length,
+      this.presenceSends
+    );
     for (const { front, userId } of pending) {
+      if (left === 0) {
+        const resumeAt = now + LIMITS.presencePauseMs;
+        next = Math.min(next ?? resumeAt, resumeAt);
+        break;
+      }
+      left -= 1;
       if (!this.broadcastPresence(this.frontFrame(userId, front, except))) {
         const retryAt = this.presenceWindow.windowStart + LIMITS.windowMs;
         next = Math.min(next ?? retryAt, retryAt);
@@ -415,13 +439,12 @@ export abstract class ChatRoom extends DurableObject<Env> {
 
   /**
    * Distinct live users; any foreground socket makes its user foreground.
-   * `except` leaves out a socket that is only just joining or leaving.
    */
-  protected liveUsers(except?: WebSocket) {
+  protected liveUsers() {
     const now = Date.now();
     const users = new Map<string, SocketAttachment['state']>();
     for (const ws of this.ctx.getWebSockets()) {
-      if (ws === except || ws.readyState !== WebSocket.OPEN) continue;
+      if (ws.readyState !== WebSocket.OPEN) continue;
       const attachment = this.getAttachment(ws);
       if (!attachment || isExpired(attachment, now)) continue;
       if (users.get(attachment.userId) !== 'foreground') {

@@ -19,7 +19,7 @@ export class ChatInboxRoom extends ChatRoom {
   ) {
     this.send(ws, {
       expiresAt: ticket.exp,
-      online: this.front.users(Date.now(), LIMITS.inboxOnlineSnapshot),
+      online: this.front.told(LIMITS.inboxOnlineSnapshot),
       room: 'inbox',
       seq: this.log.current(),
       t: 'ready',

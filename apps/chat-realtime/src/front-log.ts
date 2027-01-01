@@ -82,11 +82,11 @@ export class FrontLog {
       .one().at;
   }
 
-  users(now: number, limit: number) {
+  /** Everybody the others believe in front. */
+  told(limit: number) {
     return this.storage.sql
       .exec<{ user_id: string }>(
-        'SELECT user_id FROM chat_front WHERE until > ? LIMIT ?',
-        now,
+        'SELECT user_id FROM chat_front WHERE told = 1 LIMIT ?',
         limit
       )
       .toArray()

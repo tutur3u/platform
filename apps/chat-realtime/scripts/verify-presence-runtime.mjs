@@ -17,6 +17,7 @@ import {
 } from './runtime-client.mjs';
 
 const CAROL = '00000000-0000-4000-8000-000000000003';
+const DORA = '00000000-0000-4000-8000-000000000004';
 const FRONT = { state: 'foreground', t: 'presence' };
 const AWAY = { state: 'background', t: 'presence' };
 const seconds = () => Math.floor(Date.now() / 1000);
@@ -42,6 +43,7 @@ describe('presence', { concurrency: true }, () => {
   function room(index) {
     const wsId = `00000000-0000-4000-8000-0000000001${index}`;
     const conversationId = `00000000-0000-4000-8000-0000000002${index}`;
+    const name = encodeURIComponent(`${WS}:${conversationId}`);
     const ticket = (userId, extra) =>
       subscribeTicket({
         conversationId,
@@ -60,10 +62,11 @@ describe('presence', { concurrency: true }, () => {
         return (await (await publish(server, event)).json()).foregroundUserIds;
       },
       async wake() {
-        const name = encodeURIComponent(`${WS}:${conversationId}`);
         const response = await server.fetch(`/fixture/wake?room=${name}`);
         assert.equal(response.status, 204);
       },
+      most: async () =>
+        (await server.fetch(`/fixture/most?room=${name}`)).json(),
     };
   }
 
@@ -215,7 +218,7 @@ describe('presence', { concurrency: true }, () => {
     for (let index = 0; index < 8; index += 1) {
       bob.send(index % 2 ? AWAY : FRONT);
     }
-    const dora = await join('00000000-0000-4000-8000-000000000004');
+    const dora = await join(DORA);
     for (let index = 0; index < 19; index += 1)
       dora.send(index % 2 ? AWAY : FRONT);
     bob.send(FRONT);
@@ -225,14 +228,46 @@ describe('presence', { concurrency: true }, () => {
     await sleep(300);
     const seen = total();
     assert.ok(seen <= 19, `${seen} changes in one window`);
-    await alice.next(
-      () =>
-        states(alice).at(-1) === 'background' &&
-        states(alice, '00000000-0000-4000-8000-000000000004').at(-1) ===
-          'foreground',
-      15_000
+
+    // A newcomer starts from what the others know and hears the rest with them.
+    const erin = await join('00000000-0000-4000-8000-000000000005');
+    const { present } = erin.frames.find((f) => f.t === 'ready');
+    const known = (userId) => [
+      present.find((p) => p.userId === userId).state,
+      ...states(erin, userId),
+    ];
+    assert.equal(known(BOB)[0], states(alice).at(-1));
+    assert.equal(known(DORA)[0], states(alice, DORA).at(-1));
+    for (const client of [alice, erin])
+      await client.next(
+        () =>
+          states(alice).at(-1) === 'background' &&
+          states(alice, DORA).at(-1) === 'foreground' &&
+          known(BOB).at(-1) === 'background' &&
+          known(DORA).at(-1) === 'foreground',
+        15_000
+      );
+    for (const client of [alice, bob, carol, dora, erin]) client.close();
+  });
+
+  test('a large room tells everybody a few changes at a time', async () => {
+    const { join, most } = room('07');
+    const alice = await join(ALICE);
+    const people = Array.from(
+      { length: 25 },
+      (_, index) => `00000000-0000-4000-8000-0000000001${10 + index}`
     );
-    for (const client of [alice, bob, carol, dora]) client.close();
+    // Four pages each. Their arrival alone uses up the first window.
+    const pages = [];
+    for (let page = 0; page < 4; page += 1)
+      pages.push(await Promise.all(people.map((userId) => join(userId))));
+    for (const page of pages[0]) page.send(FRONT);
+    const told = () =>
+      people.filter((userId) => states(alice, userId).includes('foreground'));
+    await alice.next(() => told().length === people.length, 45_000);
+    const together = await most();
+    assert.ok(together <= 2, `${together} changes in one go`);
+    for (const client of [alice, ...pages.flat()]) client.close();
   });
 
   test('frames on a connection the room has closed do not count', async () => {

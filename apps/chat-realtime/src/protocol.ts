@@ -15,6 +15,13 @@ export const LIMITS = {
   connectWindowMs: 60_000,
   presenceBroadcastsPerWindow: 20,
   typingBroadcastsPerWindow: 20,
+  /**
+   * Presence messages one event may send, over all connections. The CPU limit
+   * counts per event, and in a full room one change already takes this many.
+   */
+  presenceSendsPerEvent: 5000,
+  /** When the room goes on with the changes that exceeded it. */
+  presencePauseMs: 100,
   /** How long one report of the foreground counts. Clients repeat it sooner. */
   frontMs: 5 * 60_000,
   conversationSockets: 500,
@@ -24,6 +31,14 @@ export const LIMITS = {
   logFrames: 200,
   logMaxAgeMs: CHAT_REALTIME_EVENT_WINDOW_MS,
 } as const;
+
+/** How many presence changes one event may announce; always at least one. */
+export function changesPerEvent(
+  sockets: number,
+  sends: number = LIMITS.presenceSendsPerEvent
+) {
+  return Math.max(1, Math.floor(sends / Math.max(1, sockets)));
+}
 
 export const CLOSE = {
   expired: 4001,

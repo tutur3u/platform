@@ -24,10 +24,15 @@ export class ChatConversationRoom extends ChatRoom {
     ticket: ChatRealtimeSubscribeTicket,
     url: URL
   ) {
-    const present = [...this.liveUsers()].map(([userId, state]) => ({
-      state,
-      userId,
-    }));
+    // What the others were told, so that a change still waiting reaches the
+    // newcomer together with them.
+    const told = new Set(this.front.told(LIMITS.conversationSockets));
+    const present = [...this.liveUsers().keys()].map(
+      (userId): { state: PresenceState; userId: string } => ({
+        state: told.has(userId) ? 'foreground' : 'background',
+        userId,
+      })
+    );
     this.send(ws, {
       expiresAt: ticket.exp,
       present,
@@ -37,7 +42,7 @@ export class ChatConversationRoom extends ChatRoom {
       userId: ticket.userId,
     });
     // Someone who is already here with another page keeps that page's state.
-    if (!this.liveUsers(ws).has(ticket.userId) && !this.isTold(ticket.userId))
+    if (!this.isHere(ticket.userId, ws) && !this.isTold(ticket.userId))
       this.announce(ticket.userId, 'background');
 
     this.replay(ws, ticket.userId, url);
@@ -64,7 +69,7 @@ export class ChatConversationRoom extends ChatRoom {
   }
 
   protected frontFrame(userId: string, front: boolean, except?: WebSocket) {
-    const away = this.liveUsers(except).has(userId) ? 'background' : 'offline';
+    const away = this.isHere(userId, except) ? 'background' : 'offline';
     return {
       state: front ? 'foreground' : away,
       t: 'presence',
