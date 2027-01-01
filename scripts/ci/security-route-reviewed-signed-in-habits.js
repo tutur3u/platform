@@ -38,8 +38,7 @@ const habitImports = [
   'apps/tasks/src/lib/habit-trackers/writes.ts',
 ];
 
-const base =
-  'apps/tasks/src/app/api/v1/workspaces/[wsId]/habit-trackers';
+const base = 'apps/tasks/src/app/api/v1/workspaces/[wsId]/habit-trackers';
 const signedIn =
   'a Supabase session or a Platform, Calendar or Tasks app session, and workspace membership';
 const visible =
