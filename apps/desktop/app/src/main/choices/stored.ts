@@ -6,6 +6,7 @@ import {
   type ValueOf,
 } from '../../shared/choices/calls.ts';
 import { putAccountAt, readAccountAt, type Web } from '../account-web.ts';
+import type { Found, KnownChoices } from './known.ts';
 
 type Language = 'en' | 'vi';
 type Rule<Name extends AppChoice> = {
@@ -81,14 +82,16 @@ export async function readChoice<Name extends AppChoice>(
   web: Web,
   choice: Name,
   language: Language
-): Promise<ValueOf<Name> | null> {
+): Promise<Found> {
   const answer = await readAccountAt(web, addressOf(choice));
   const { value } = (answer ?? {}) as { value?: unknown };
   const { stored, usual }: Rule<Name> = RULES[choice];
-  if (value === null || value === '') return usual(language);
+  if (value === null || value === '')
+    return { value: usual(language), isSet: false };
   if (typeof value !== 'string') throw new Error('Not an answer');
   const values: readonly ValueOf<Name>[] = APP_CHOICES[choice];
-  return values.find((one) => stored[one] === value) ?? null;
+  const known = values.find((one) => stored[one] === value);
+  return known === undefined ? null : { value: known, isSet: true };
 }
 
 export const writeChoice = <Name extends AppChoice>(
@@ -101,12 +104,16 @@ export const writeChoice = <Name extends AppChoice>(
 };
 
 /** What the file of this app holds. A value it doesn't know isn't known. */
-export function readKnown(saved: unknown): AppChoices | null {
+export function readKnown(saved: unknown): KnownChoices | null {
   if (typeof saved !== 'object' || saved === null) return null;
   const known: Partial<Record<AppChoice, string>> = {};
   for (const choice of Object.keys(APP_CHOICES) as AppChoice[]) {
     const value = (saved as Record<string, unknown>)[choice];
     if (isValueOf(choice, value)) known[choice] = value;
   }
-  return known as AppChoices;
+  const { unset: names } = saved as { unset?: unknown };
+  const unset = Array.isArray(names)
+    ? (Object.keys(known) as AppChoice[]).filter((one) => names.includes(one))
+    : [];
+  return { ...(known as AppChoices), ...(unset.length > 0 && { unset }) };
 }

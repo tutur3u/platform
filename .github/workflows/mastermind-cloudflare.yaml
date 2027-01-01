@@ -371,11 +371,12 @@ jobs:
     timeout-minutes: 85
     permissions:
       contents: read
-      deployments: write
       actions: read
       # Reports the release to the deployment coordinator with GitHub OIDC.
       id-token: write
     environment: mastermind-production
+    outputs:
+      verified: ${{ steps.verified.outputs.verified }}
     env:
       SOURCE_SHA: ${{ github.sha }}
       MASTERMIND_SOURCE_SHA: ${{ github.sha }}
@@ -409,6 +410,7 @@ jobs:
           project: mastermind
           environment: production
           observed-current-sha: ${{ inputs.observed_current_sha }}
+          release-read-token: 'true'
       - uses: ./.github/actions/setup-bun-with-retry
         if: steps.coordinator.outputs.publish != 'false'
         with:
@@ -532,6 +534,7 @@ jobs:
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: mastermind
           environment: production
+          release-read-token: 'true'
       - name: Publish the exact artifact
         id: publish
         if: steps.admission.outputs.superseded == 'false'
@@ -697,14 +700,10 @@ jobs:
           if-no-files-found: warn
       # A marker means an existing, configured Worker passed the host check;
       # a first release or an unattached host records none.
-      - name: Record successful Cloudflare deployment
+      - name: Confirm the verified deployment
+        id: verified
         if: steps.publish.outputs.assigned == 'true' && steps.secrets.outputs.exists == 'true' && steps.gate.outcome == 'success'
-        continue-on-error: true
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          DEPLOYMENT_MARKER_SHA: ${{ env.SOURCE_SHA }}
-          DEPLOYMENT_MARKER_WORKFLOW_NAME: mastermind-cloudflare.yaml
-        run: node --experimental-strip-types scripts/ci/record-deployment-marker.ts
+        run: echo 'verified=true' >> "$GITHUB_OUTPUT"
       - name: Explain a coordinator skip
         if: steps.coordinator.outputs.publish == 'false'
         env:
@@ -722,3 +721,29 @@ jobs:
           project: mastermind
           environment: production
           job-status: ${{ steps.publish.outputs.assigned == 'true' && job.status || 'failure' }}
+
+  # The only job here whose token may write. It holds no provider secret.
+  record-deployment:
+    name: Record successful Cloudflare deployment
+    needs: [deploy, affected-gate]
+    if: (!cancelled() && github.event_name == 'workflow_dispatch' && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true') && needs.deploy.result == 'success' && needs.deploy.outputs.verified == 'true') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    permissions:
+      contents: read
+      deployments: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.0
+      - name: Record successful Cloudflare deployment
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DEPLOYMENT_MARKER_SHA: ${{ github.sha }}
+          DEPLOYMENT_MARKER_WORKFLOW_NAME: mastermind-cloudflare.yaml
+        run: node --experimental-strip-types scripts/ci/record-deployment-marker.ts

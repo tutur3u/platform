@@ -9,10 +9,9 @@ export function flagsHelp() {
   ttr flags unset KEY [--workspace ID | --user ID] [--env ...] --reason "<text>" --confirm KEY [--json]
   ttr flags audit [KEY] [--limit N] [--before ISO --before-id UUID] [--json]
 
-The infrastructure API requires a Supabase user access token. Standard
-\`ttr login\` sessions use a CLI app token, which this API cannot authenticate.
-Use the Infrastructure Feature Flags page with a signed-in root member who
-has view_infrastructure or manage_feature_flags. Writes require manage_feature_flags.
+Sign in with \`ttr login\` as a root workspace member who has
+view_infrastructure or manage_feature_flags. Writes require manage_feature_flags.
+If your account requires a second step, sign in with it.
 
 Production writes need --confirm KEY (or --dry-run to preview). Without
 --expected-revision the CLI reads the current revision first, so a concurrent

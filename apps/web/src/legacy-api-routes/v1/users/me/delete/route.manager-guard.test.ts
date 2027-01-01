@@ -31,7 +31,9 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
           ? f.guardRpc(name, args)
           : name === 'delete_workspace_erasing_mira'
             ? f.deleteWorkspace(args)
-            : f.privateRpc(name, args),
+            : name === 'workspace_has_blocking_subscription'
+              ? { data: false, error: null }
+              : f.privateRpc(name, args),
     }),
   }),
 }));
@@ -248,5 +250,21 @@ describe('account deletion last member-manager guard', () => {
     } finally {
       log.mockRestore();
     }
+  });
+
+  it.each([
+    [{ data: true, error: null }, true],
+    [{ data: false, error: null }, false],
+    [{ data: null, error: { message: 'lookup down' } }, false],
+  ])('says whether a parent loses their view: %j', async (answer, ends) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    f.privateRpc.mockResolvedValue(answer);
+    const response = await GET(request() as never);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ endsParentAccess: ends });
+    expect(f.privateRpc).toHaveBeenCalledWith(
+      'account_deletion_ends_parent_access',
+      { p_actor_id: 'session-user' }
+    );
   });
 });

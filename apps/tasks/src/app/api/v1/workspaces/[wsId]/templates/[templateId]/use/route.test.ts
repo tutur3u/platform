@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { POST } from './route';
 
 const m = vi.hoisted(() => ({
+  adminFrom: vi.fn(),
   from: vi.fn(),
   lists: [
     { name: 'A', position: 7, tasks: [{ name: 'alpha' }] },
@@ -27,7 +28,7 @@ vi.mock('../../_lib', () => ({
   createBoardTemplatesRouteContext: () => ({
     user: { id: 'user' },
     wsId: 'team',
-    sbAdmin: m,
+    sbAdmin: { from: m.adminFrom },
     supabase: m,
   }),
   fetchAccessibleBoardTemplate: () => ({
@@ -44,7 +45,7 @@ beforeEach(() => {
   fail = '';
   tasks.mockReset();
   saved.clear();
-  m.from.mockImplementation((table: string) => ({
+  const client = (table: string) => ({
     delete: () => ({ eq: () => ({ error: null }) }),
     select: () => ({
       eq: () => ({ single: () => ({ data: { content: { lists: m.lists } } }) }),
@@ -71,7 +72,13 @@ beforeEach(() => {
         }),
       };
     },
-  }));
+  });
+  m.adminFrom.mockImplementation(client);
+  m.from.mockImplementation((table: string) => {
+    if (table === 'tasks')
+      throw new Error('Tasks are written with server access');
+    return client(table);
+  });
 });
 async function useTemplate() {
   const id = '01234567-89ab-4def-8123-456789abcdef';

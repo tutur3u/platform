@@ -48,7 +48,7 @@ export async function GET(
   }
 
   // Get config
-  const { data: config, error: configError } = await access.context.supabase
+  const { data: config, error: configError } = await access.context.sbAdmin
     .from('wallet_interest_configs')
     .select('id')
     .eq('wallet_id', walletId)
@@ -62,7 +62,7 @@ export async function GET(
   }
 
   // Get rates
-  const { data: rates, error: ratesError } = await access.context.supabase
+  const { data: rates, error: ratesError } = await access.context.sbAdmin
     .from('wallet_interest_rates')
     .select('*')
     .eq('config_id', config.id)
@@ -116,7 +116,7 @@ export async function POST(
   const { annual_rate, effective_from } = parseResult.data;
 
   // Get config
-  const { data: config, error: configError } = await access.context.supabase
+  const { data: config, error: configError } = await access.context.sbAdmin
     .from('wallet_interest_configs')
     .select('id')
     .eq('wallet_id', walletId)
@@ -130,7 +130,7 @@ export async function POST(
   }
 
   // Create rate
-  const { data: rate, error: rateError } = await access.context.supabase
+  const { data: rate, error: rateError } = await access.context.sbAdmin
     .from('wallet_interest_rates')
     .insert({
       config_id: config.id,

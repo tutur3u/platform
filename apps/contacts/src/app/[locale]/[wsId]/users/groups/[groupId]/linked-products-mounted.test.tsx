@@ -364,8 +364,6 @@ describe('Contacts mounted /contacts group product linking & member adding', () 
           groupId={GROUP_ID}
           memberIds={new Set()}
           managerIds={new Set()}
-          canManageMembers
-          canManageManagers={false}
         />
       </QueryClientProvider>
     );

@@ -62,17 +62,28 @@ export function tasksReleaseFence(env, sha, { exec = execFileSync } = {}) {
   const coordinatorEnv = { ...env };
   delete coordinatorEnv.CLOUDFLARE_API_TOKEN;
   delete coordinatorEnv.GH_TOKEN;
-  const check = (phase) =>
+  delete coordinatorEnv.DC_RELEASE_READ_TOKEN;
+  // Only an opted-in forward check of a release tag gets the job's read token;
+  // a recovery check asks GitHub nothing.
+  const forwardEnv =
+    tag && env.DC_RELEASE_READ_TOKEN === 'true' && env.GH_TOKEN
+      ? {
+          ...coordinatorEnv,
+          GH_TOKEN: env.GH_TOKEN,
+          DC_RELEASE_READ_TOKEN: 'true',
+        }
+      : coordinatorEnv;
+  const check = (phase, checkEnv) =>
     exec(
       process.execPath,
       ['scripts/ci/deploy-coordinator-client.mjs', phase],
-      { env: coordinatorEnv, timeout: 30_000, stdio: 'inherit' }
+      { env: checkEnv, timeout: 30_000, stdio: 'inherit' }
     );
-  const lease = () => check('check');
+  const lease = () => check('check', forwardEnv);
   return {
     lease,
     recovery() {
-      check('check-tasks-recovery');
+      check('check-tasks-recovery', coordinatorEnv);
     },
     forward() {
       lease();

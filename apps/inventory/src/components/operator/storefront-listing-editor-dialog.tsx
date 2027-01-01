@@ -20,6 +20,7 @@ import { MoneyInput } from '@tuturuuu/ui/money-input';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { isBundleCurrencyError } from './bundle-currency-error';
 import {
   OperatorDialogContent,
   OperatorDialogFooter,
@@ -36,6 +37,7 @@ import {
   type VariantDraft,
 } from './storefront-listing-options-editor';
 import { getStockPriceMinor } from './storefront-listing-pricing';
+import { useWorkspaceCurrency } from './workspace-currency';
 
 function listingToOptionDrafts(
   listing: InventoryStorefrontListing
@@ -100,7 +102,11 @@ export function ListingEditorDialog({
   const linkedProduct = products.find(
     (product) => product.id === listing.productId
   );
-  const stockPrice = getStockPriceMinor(linkedProduct, currency);
+  const stockPrice = getStockPriceMinor(
+    linkedProduct,
+    currency,
+    useWorkspaceCurrency()
+  );
   const templates = useQuery({
     enabled: open,
     queryFn: () => listInventoryOptionTemplates(wsId),
@@ -124,7 +130,13 @@ export function ListingEditorDialog({
       });
     },
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : t('saveError')),
+      toast.error(
+        isBundleCurrencyError(error)
+          ? t('bundleCurrencyError')
+          : error instanceof Error
+            ? error.message
+            : t('saveError')
+      ),
     onSuccess: () => {
       toast.success(t('saveSuccess'));
       invalidate();

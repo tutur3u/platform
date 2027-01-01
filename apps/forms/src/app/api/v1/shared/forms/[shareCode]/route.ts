@@ -179,7 +179,11 @@ export async function GET(
       return NextResponse.json({ error: message }, { status: 429 });
     }
 
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('[forms] Failed to load a shared form', error);
+    return NextResponse.json(
+      { error: 'Internal server error' },
+      { status: 500 }
+    );
   }
 }
 
@@ -411,6 +415,14 @@ export async function POST(
       return NextResponse.json({ error: message }, { status: 401 });
     }
 
-    return NextResponse.json({ error: message }, { status: 500 });
+    if (isTurnstileError(error)) {
+      return NextResponse.json({ error: message }, { status: 400 });
+    }
+
+    console.error('[forms] Failed to submit a shared form', error);
+    return NextResponse.json(
+      { error: 'Internal server error' },
+      { status: 500 }
+    );
   }
 }

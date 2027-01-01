@@ -6,6 +6,7 @@
 /* The published UI package supplies primitive components and Tailwind tokens. */
 @import "./motion.css";
 @import "../../../assets/this-mac/home.css";
+@import "./home-drawn.css";
 @import "./components/disclosure.css";
 @import "./sorbet/sorbet.css";
 @import "./sorbet/sorbet-presets.css";
@@ -16,6 +17,7 @@
 @import "./sorbet/settings-shell.css";
 @import "./classic.css";
 @import "./graph.css";
+@import "./routes/habits/pixels/mood.css";
 @import "./hints.css";
 @import "./focus.css";
 @import "@fontsource-variable/inter";
@@ -111,7 +113,14 @@ body,
   min-width: 0;
 }
 
+[data-app-title] + main[data-shell] {
+  min-width: 0;
+  background: var(--background);
+  scroll-padding: 8px;
+}
 [data-app-title] {
+  background: var(--background);
+  user-select: none;
   app-region: drag;
 }
 [data-app-title] :is(button, a, input, select, [role="button"]) {
@@ -352,6 +361,17 @@ body:has(.selection-bar) [data-sonner-toaster][data-y-position="bottom"] {
 @media (max-width: 640px) {
   body:has(.selection-bar) [data-sonner-toaster][data-y-position="bottom"] {
     bottom: 9rem !important;
+  }
+}
+
+/* On a vision board the tools float at the bottom. A message must not lie on them. */
+body:has([data-vision-view]) [data-sonner-toaster][data-y-position="bottom"] {
+  bottom: 5rem !important;
+}
+/* Here they can take two rows. */
+@media (max-width: 56rem) {
+  body:has([data-vision-view]) [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: 7.5rem !important;
   }
 }
 

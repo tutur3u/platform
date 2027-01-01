@@ -32,6 +32,16 @@ const list = (more: Partial<InSide> = {}) =>
 const shown = (more?: Partial<InSide>) =>
   list(more).groups.map(({ id, rows }) => [id, ...rows.map((it) => it.id)]);
 
+test('read-only lists keep the archive and search without editing actions', () => {
+  const side = list({ readOnly: true, isArchiveOpen: true });
+  expect(side.search).toBeDefined();
+  expect(side.create).toBeUndefined();
+  expect(side.menus).toBeUndefined();
+  expect(side.groups.at(-1)?.id).toBe('archive');
+  for (const group of side.groups)
+    for (const row of group.rows) expect(row.menu).toBeUndefined();
+});
+
 test('notes stand by day, and the archive is folded', () => {
   expect(shown()).toEqual([
     ['today', 'now', 'midnight'],
@@ -65,6 +75,9 @@ test('loading, empty and not read are three different things', () => {
   const fault = list({ all: undefined, fault: 'No.' });
   expect(fault.isLoading).toBe(false);
   expect(fault.message?.action?.id).toBe('again');
+  expect(list({ readOnly: true, fault: 'Stopped' }).message?.action).toBeUndefined();
+  expect(list({ readOnly: true, all: [row('away', at(24, 9), 1)] }).message?.text)
+    .toBe('No notes in the inbox.');
 });
 test('each row has the menu for where it is, with one Delete', () => {
   const { groups, menus = {} } = list({ isArchiveOpen: true });

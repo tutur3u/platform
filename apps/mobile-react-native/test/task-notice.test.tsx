@@ -24,6 +24,11 @@ async function listShown() {
   return screen.findByTestId('my-tasks-create');
 }
 const save = () => press('task-form-save');
+/** The page with the typed text stays until the person chooses this. */
+async function signInAgain() {
+  await fireEvent.press(await screen.findByText('Sign in again'));
+  await press('session-refused-sign-in');
+}
 const maybe = /may already be on its board/;
 const later = /due in the next 7 days/;
 
@@ -286,6 +291,7 @@ describe('the app closes the form while a new task is on its way', () => {
   test('the session ended', async () => {
     const { auth, held } = await sending();
     await act(async () => auth.emit(null));
+    await signInAgain();
     expect(
       screen.getByText(/ended before the server confirmed your new task/)
     ).toBeOnTheScreen();
@@ -324,6 +330,7 @@ describe('the app closes the form while a new task is on its way', () => {
     await save();
     await waitFor(() => expect(app.server.writes).toHaveLength(1));
     await act(async () => app.auth.emit(null));
+    await signInAgain();
     expect(screen.getByText(/session ended\. /i)).toBeOnTheScreen();
     expect(screen.queryByText(/new task/)).toBeNull();
   });

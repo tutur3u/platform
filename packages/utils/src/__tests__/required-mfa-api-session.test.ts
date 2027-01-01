@@ -91,20 +91,22 @@ it('removes superseded app credentials from the actual forwarded provider reques
   );
 });
 
-it.each(['/api/auth/logout', '/api/v1/auth/cross-app-return'])(
-  'still refreshes the browser session for %s',
-  async (path) => {
-    const request = new NextRequest(`https://example.com${path}`, {
-      headers: { cookie: 'sb-project-auth-token=old' },
-    });
-    update.mockImplementation(async () => {
-      const res = NextResponse.next();
-      res.cookies.set('sb-project-auth-token', 'new');
-      return { res, claims: { sub: 'actor' } };
-    });
-    const response = await guardBrowserApiSession(request, async () => null);
-    expect(response.headers.get('set-cookie')).toContain(
-      'sb-project-auth-token=new'
-    );
-  }
-);
+it.each([
+  '/api/auth/logout',
+  '/api/v1/auth/cross-app-return',
+  '/api/v1/auth/mfa/totp/complete',
+])('still refreshes the browser session for %s', async (path) => {
+  const request = new NextRequest(`https://example.com${path}`, {
+    method: 'POST',
+    headers: { cookie: 'sb-project-auth-token=old' },
+  });
+  update.mockImplementation(async () => {
+    const res = NextResponse.next();
+    res.cookies.set('sb-project-auth-token', 'new');
+    return { res, claims: { sub: 'actor' } };
+  });
+  const response = await guardBrowserApiSession(request, async () => null);
+  expect(response.headers.get('set-cookie')).toContain(
+    'sb-project-auth-token=new'
+  );
+});

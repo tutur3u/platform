@@ -90,32 +90,34 @@ export function HomeCards({
 
   return (
     <View style={{ gap: theme.space['2'] }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={editing ? 'checkmark-outline' : 'options-outline'}
-          label={editing ? m.homeCardsDone : m.homeCardsEdit}
-          loading={save.isLocked}
-          onPress={() => {
-            if (!editing) return setEditing(true);
-            setError(null);
-            save.run(async () => {
-              await preferences.save(rows);
-              setEditing(false);
-            });
-          }}
-        />
-        {editing ? (
+      {preferences.save ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
           <Button
-            label={m.homeCardsReset}
             variant="ghost"
             size="sm"
-            disabled={save.isLocked}
-            onPress={() => setRows(defaultLayout())}
+            icon={editing ? 'checkmark-outline' : 'options-outline'}
+            label={editing ? m.homeCardsDone : m.homeCardsEdit}
+            loading={save.isLocked}
+            onPress={() => {
+              if (!editing) return setEditing(true);
+              setError(null);
+              save.run(async () => {
+                await preferences.save?.(rows);
+                setEditing(false);
+              });
+            }}
           />
-        ) : null}
-      </View>
+          {editing ? (
+            <Button
+              label={m.homeCardsReset}
+              variant="ghost"
+              size="sm"
+              disabled={save.isLocked}
+              onPress={() => setRows(defaultLayout())}
+            />
+          ) : null}
+        </View>
+      ) : null}
       {error === 'save' ? (
         <Text accessibilityRole="alert" tone="destructive">
           {m.homeCardsSaveError}

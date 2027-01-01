@@ -14,6 +14,7 @@ async function loadBuild(profile?: string, loopback?: string) {
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.resetModules();
 });
@@ -54,6 +55,26 @@ describe('lettin resolveWebApiOrigin', () => {
     expect(() =>
       resolveWebApiOrigin({ INTERNAL_WEB_API_ORIGIN: value })
     ).toThrow();
+  });
+});
+
+describe('lettin local dev server', () => {
+  it('admits a loopback Web app and nothing else new', () => {
+    vi.stubGlobal('__START_BRIDGE_DEV_SERVER__', true);
+    for (const origin of [
+      'http://localhost:7803',
+      'https://tuturuuu.localhost',
+    ])
+      expect(resolveWebApiOrigin({ INTERNAL_WEB_API_ORIGIN: origin })).toBe(
+        origin
+      );
+    for (const origin of [
+      'http://tuturuuu.com',
+      'https://localhost.example.com',
+    ])
+      expect(() =>
+        resolveWebApiOrigin({ INTERNAL_WEB_API_ORIGIN: origin })
+      ).toThrow();
   });
 });
 

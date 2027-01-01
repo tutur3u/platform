@@ -30,12 +30,6 @@
     "task": 1107
   },
   {
-    "file": "apps/learn/src/components/learner-pages/student-test-detail-page.tsx",
-    "hash": "fccf88ac4a2ee0c116957340beede6d40abb9ef16e18219d6825f3d03511d884",
-    "reason": "Learner testing action retained pending a shared dialog.",
-    "task": 1107
-  },
-  {
     "file": "apps/web/src/components/admin/email-blacklist-manager.tsx",
     "hash": "8f2450bdcef4ae57feb045a401259c21eefbff89459e020cd20fd7bfd6df049d",
     "reason": "Email blacklist management action retained pending a shared dialog.",

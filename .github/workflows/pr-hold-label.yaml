@@ -1,0 +1,76 @@
+name: Pull request hold label
+run-name: "#${{ inputs.pull_request }}: ${{ inputs.action }} ${{ inputs.label }} (${{ github.actor }})"
+
+# A label set by hand emits a `labeled` event, which repeats every check of a
+# ready pull request. Events caused by GITHUB_TOKEN start no pull request
+# workflows, so this run changes a hold label without repeating checks.
+# It handles hold labels only and never checks out pull request content.
+on:
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: Pull request number
+        required: true
+        type: string
+      label:
+        description: Hold label
+        required: true
+        type: choice
+        options:
+          - do-not-merge
+          - hold:db-migration
+      action:
+        description: Set or remove the label
+        required: true
+        type: choice
+        options:
+          - set
+          - remove
+
+# Changes to one label run one after another; the newest waiting request wins.
+concurrency:
+  group: pr-hold-label-${{ inputs.pull_request }}-${{ inputs.label }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  label:
+    name: Change the hold label
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Change the label and confirm it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PULL_REQUEST: ${{ inputs.pull_request }}
+          LABEL: ${{ inputs.label }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          set -euo pipefail
+          [[ "$PULL_REQUEST" =~ ^[1-9][0-9]{0,6}$ ]] || { echo '::error::Invalid pull request number.'; exit 1; }
+          case "$LABEL" in do-not-merge | hold:db-migration) ;; *) echo '::error::Not a hold label.'; exit 1 ;; esac
+          # The pulls endpoint refuses a plain issue number.
+          state=$(gh api "repos/$REPOSITORY/pulls/$PULL_REQUEST" --jq .state)
+          [ "$state" = open ] || { echo '::error::The pull request is not open.'; exit 1; }
+          labels="repos/$REPOSITORY/issues/$PULL_REQUEST/labels"
+          present() { gh api --paginate "$labels" --jq '.[].name' | jq -Rrs --arg label "$LABEL" 'split("\n") | index($label) != null'; }
+          before=$(present)
+          case "$ACTION" in
+            set)
+              wanted=true
+              if [ "$before" = false ]; then gh api -X POST "$labels" -f "labels[]=$LABEL" --silent; fi
+              ;;
+            remove)
+              wanted=false
+              if [ "$before" = true ]; then gh api -X DELETE "$labels/$LABEL" --silent; fi
+              ;;
+            *) echo '::error::Unknown action.'; exit 1 ;;
+          esac
+          after=$(present)
+          [ "$after" = "$wanted" ] || { echo '::error::The label was not changed.'; exit 1; }
+          echo "#$PULL_REQUEST: $LABEL is $([ "$after" = true ] && echo set || echo absent)."

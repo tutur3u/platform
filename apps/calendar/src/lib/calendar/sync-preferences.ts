@@ -125,6 +125,21 @@ export async function getCalendarSyncPreferences(args: {
   }
 }
 
+/** Whether this person switched off "Import external changes" here. */
+export async function isCalendarImportSwitchedOff(args: {
+  sbAdmin: SupabaseClient;
+  wsId: string;
+  userId: string;
+}) {
+  try {
+    return !normalizePreferenceRow(await getPreferenceRow(args))
+      .inboundSyncEnabled;
+  } catch (error) {
+    if (!isMissingCalendarSyncSchemaError(error)) throw error;
+    return !DEFAULT_SYNC_PREFERENCES.inboundSyncEnabled;
+  }
+}
+
 export async function saveCalendarSyncPreferences(args: {
   sbAdmin: SupabaseClient;
   wsId: string;

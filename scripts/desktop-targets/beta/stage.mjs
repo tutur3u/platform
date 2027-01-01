@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { RELEASE } from '../../desktop-stable/contract.mjs';
 import { changeOnce } from '../../desktop-stable/make.mjs';
 import { versionOf } from './identity.mjs';
 
@@ -30,7 +31,7 @@ const sha = (file) =>
 assert.ok(!existsSync(join(root, '../../../.git')));
 const app = JSON.parse(read('package.json'));
 assert.equal(app.productName, 'Tuturuuu');
-assert.equal(app.version, '1.1.0');
+assert.equal(app.version, RELEASE.version);
 assert.ok(
   read('src/main/config.ts').includes(
     "PROTOCOL_SCHEME = 'com.tuturuuu.desktop'"

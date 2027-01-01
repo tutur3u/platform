@@ -293,6 +293,10 @@ jobs:
           SSO_SAML_TRANSACTION_SECRET: ${{ inputs.send_sso_secrets && secrets.SSO_SAML_TRANSACTION_SECRET || '' }}
           SSO_SIGNER_REQUEST_KEY: ${{ inputs.send_sso_secrets && secrets.SSO_SIGNER_REQUEST_KEY || '' }}
           SSO_SIGNER_PERMIT_KEY: ${{ inputs.send_sso_secrets && secrets.SSO_SIGNER_PERMIT_KEY || '' }}
+          # Optional. A missing list switches that list off with this release
+          # (scripts/ci/web-parent-staging-lists.mjs).
+          PARENT_PORTAL_TESTER_IDS: ${{ secrets.PARENT_PORTAL_TESTER_IDS }}
+          PARENT_PORTAL_TEST_ACCOUNT_IDS: ${{ secrets.PARENT_PORTAL_TEST_ACCOUNT_IDS }}
           VINEXT_MOUNT_ACCEPTANCE_PUBLIC_KEY: ${{ vars.VINEXT_MOUNT_ACCEPTANCE_PUBLIC_KEY }}
           VINEXT_MOUNT_ACCEPTANCE_RECEIPTS: ${{ vars.VINEXT_MOUNT_ACCEPTANCE_RECEIPTS }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

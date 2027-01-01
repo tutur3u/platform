@@ -10,7 +10,8 @@
 // source, or reruns an earlier main dispatch whose source is that SHA. A tag
 // start names the live commit it replaces (`--live`), which must be an ancestor
 // of the SHA; the deploy coordinator checks both again and refuses the start if
-// anything else has gone live since. A missing tag is created first. A rerun
+// anything else has gone live since. The workflow at the SHA must run every job
+// for that tag that it runs for main. A missing tag is created first. A rerun
 // repeats the original inputs, which the runs API does not return, so it is
 // offered only for workflows that publish exactly one catalog app. It prints
 // the `gh` commands by default; `--execute` runs them.
@@ -26,6 +27,7 @@ import {
   CATALOG_BY_APP,
   S2_OBSERVED_CURRENT_SHA_INPUT,
 } from './main-follow-catalog.mjs';
+import { releaseTagGaps, workflowsAt } from './release-tag-admission.mjs';
 import {
   gateVerdicts,
   publisherAdmits,
@@ -73,6 +75,7 @@ export function planReleaseDispatch({
   live,
   rerunRunId,
   admits,
+  readWorkflow = workflowsAt(sha, gh),
 }) {
   assert.ok(
     live === undefined || rerunRunId === undefined,
@@ -107,6 +110,25 @@ export function planReleaseDispatch({
     } catch (error) {
       return refuse(
         `not newer than the live commit: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+    let gaps;
+    try {
+      gaps = releaseTagGaps({
+        app,
+        sha,
+        workflow,
+        inputs: inputs(sha),
+        readWorkflow,
+      });
+    } catch (error) {
+      return refuse(
+        `cannot check the workflow at this SHA: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+    if (gaps.length) {
+      return refuse(
+        `the workflow at this SHA skips jobs on a release tag: ${gaps.join(', ')}`
       );
     }
     const tagged = tagCommit(tagName, gh);

@@ -277,6 +277,44 @@ export function canQuickLogHabit(
   return !hasExtraRequired;
 }
 
+/** How many amounts are offered at once. */
+const QUICK_AMOUNTS = 3;
+
+/** What one tap can add, for a habit that asks for a single number. */
+export function habitQuickAmounts(
+  tracker: Pick<
+    HabitTracker,
+    | 'trackingMode'
+    | 'aggregationStrategy'
+    | 'composerMode'
+    | 'primaryMetricKey'
+    | 'inputSchema'
+    | 'quickAddValues'
+  >
+): readonly number[] {
+  const primary = primaryFieldForTracker(tracker);
+  if (
+    primary?.key !== tracker.primaryMetricKey ||
+    tracker.trackingMode !== 'event_log' ||
+    tracker.aggregationStrategy !== 'sum' ||
+    (primary.type !== 'number' && primary.type !== 'duration') ||
+    tracker.inputSchema.some(
+      ({ key, required }) => required && key !== tracker.primaryMetricKey
+    )
+  ) {
+    return [];
+  }
+  const amounts = [
+    ...new Set(
+      tracker.quickAddValues.filter(
+        (value) => Number.isFinite(value) && value > 0
+      )
+    ),
+  ].slice(0, QUICK_AMOUNTS);
+  if (amounts.length > 0) return amounts;
+  return tracker.composerMode === 'quick_increment' ? [1] : [];
+}
+
 /** `fallback` where no letter or digit of the name can be in a key. */
 export function slugifyHabitFieldKey(
   value: string,

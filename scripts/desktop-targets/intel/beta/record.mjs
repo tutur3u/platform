@@ -20,7 +20,7 @@ export function record(app, installed) {
     target: 'darwin-x64',
     receipt,
     version: '0.7.3',
-    expectedCommit: process.env.EXPECTED_SHA,
+    expectedCommit: pin.engineSource,
     program: installed
       ? join(installed, 'Contents/Resources/lumen/lumen')
       : binary,

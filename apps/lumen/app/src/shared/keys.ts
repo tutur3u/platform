@@ -16,7 +16,7 @@ interface Scope { own: string[]; back: string[]; lost: string[] }
  * saved in the project itself stays that project's, until the person goes back to the default.
  */
 export class ProjectKeys {
-  constructor(private readonly settings: Pick<Store, 'getSetting' | 'setSetting' | 'staysHere' | 'defaultsSettled'>, readonly own: SecretStore, readonly shared: SecretStore = own, private readonly paused = false) {
+  constructor(private readonly settings: Pick<Store, 'getSetting' | 'setSetting' | 'staysHere' | 'defaultsSettled'>, readonly own: SecretStore, readonly shared: SecretStore = own, private readonly pausedNow: boolean | (() => boolean) = false) {
     // While nobody can tell which keys are saved here, nothing is written down about them.
     if (own === shared || own.unreadable()) return;
     // Kept as this project's, so removing such a key later ends its use here instead of going on with another one.
@@ -103,6 +103,8 @@ export class ProjectKeys {
 
   /** The keys that `name`, a provider or one of its keys, belongs to. */
   of(name: string): SecretStore { return this.isOwn(name) ? this.own : this.shared; }
+
+  private get paused() { return typeof this.pausedNow === 'function' ? this.pausedNow() : this.pausedNow; }
 
   async get(provider: string, use?: KeyUse) {
     if (this.paused && use === 'background') throw new LumenError('background_paused', 409);

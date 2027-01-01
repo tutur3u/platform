@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { registerDefaultAppBaseResolver } from '@tuturuuu/internal-api/client';
 import type { CalendarEvent } from '@tuturuuu/types/primitives/calendar-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -199,6 +200,30 @@ describe('CalendarSyncProvider optimistic visible events', () => {
     expect(keys).toContain('workspace-1:Asia/Tokyo:2026-03-08-2026-03-08');
   });
 
+  it('asks the mounted app which events are habits', async () => {
+    const fetchMock = mockCalendarFetch([]);
+    vi.stubGlobal('fetch', fetchMock);
+    const unregister = registerDefaultAppBaseResolver(
+      (path) => `/calendar${path}`
+    );
+    try {
+      const { result } = renderCalendarSync();
+      act(() => result.current.setDates([new Date(2026, 2, 8, 18)]));
+      await waitFor(() => {
+        const paths = fetchMock.mock.calls
+          .map(([input]) => String(input).split('?')[0])
+          .filter((path) => path?.endsWith('/calendar/habit-events'));
+        expect(new Set(paths)).toEqual(
+          new Set([
+            '/calendar/api/v1/workspaces/workspace-1/calendar/habit-events',
+          ])
+        );
+      });
+    } finally {
+      unregister();
+    }
+  });
+
   it('reports a partial HTTP 200 sync as an error without a success callback', async () => {
     vi.stubGlobal(
       'fetch',
@@ -221,6 +246,28 @@ describe('CalendarSyncProvider optimistic visible events', () => {
     expect(result.current.error?.message).toBe('One calendar failed');
     expect(progress).not.toHaveBeenCalled();
     expect(result.current.events[0]?.id).toBe('saved');
+  });
+
+  it('shows no sync time when nothing was synced', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({ ok: true, skipped: true, message: 'Switched off' })
+      )
+    );
+    const { result } = renderCalendarSync({ externalEvents: [] });
+    const progress = vi.fn();
+    await act(async () => {
+      await result.current.syncToTuturuuu(progress, { skipCooldown: true });
+    });
+    expect(result.current.syncStatus).toEqual({ state: 'idle' });
+    expect(result.current.error).toBeNull();
+    expect(progress).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        changesMade: false,
+        statusMessage: 'Switched off',
+      })
+    );
   });
 
   it('keeps last successful events visible while a refetch is pending', async () => {

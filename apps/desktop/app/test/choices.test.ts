@@ -10,6 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { OwnChoices } from '../src/main/choices/own.ts';
 import { readKnown } from '../src/main/choices/stored.ts';
 import { choicesTable } from '../src/main/choices/table.ts';
 import type { Identity } from '../src/main/identity.ts';
@@ -21,6 +22,7 @@ import {
   type AppChoice,
   type ChoicesLoaded,
   type ChoicesState,
+  USUAL_LOCAL,
 } from '../src/shared/choices/calls.ts';
 
 const ADDRESS = 'https://tuturuuu.com/api/v1/users/me/configs/';
@@ -106,6 +108,8 @@ function anAccount(t: test.TestContext, language: 'en' | 'vi' = 'en') {
         return person ? { person, session: '1' } : (person as null | undefined);
       },
       known: new KnownAnswer(path, readKnown),
+      own: new OwnChoices(join(folder, 'app-preferences.json')),
+      changed() {},
       clock: () => now.clock,
       isOffline: () => now.isOffline,
       isHere: () => now.isHere,
@@ -122,7 +126,10 @@ function anAccount(t: test.TestContext, language: 'en' | 'vi' = 'en') {
   const state = async () => {
     const answer = await call('state');
     assert.ok(answer.ok);
-    return answer.value as ChoicesState;
+    const { here, ...account } = answer.value as ChoicesState;
+    // What an account says never becomes a choice of this Mac.
+    assert.deepEqual(here, USUAL_LOCAL);
+    return account;
   };
   const restart = () => {
     table = make();
@@ -132,6 +139,19 @@ function anAccount(t: test.TestContext, language: 'en' | 'vi' = 'en') {
     table: () => table,
   };
 }
+
+test('Calendar reads just its three display preferences without going online', async (t) => {
+  const { asked, table } = anAccount(t);
+  const display = (given: object, active = true) =>
+    table().run('calendar.display', given, () => active, page);
+  assert.deepEqual(await display({}), {
+    ok: true,
+    value: { first: 'monday', hours: '24', view: 'week' },
+  });
+  assert.equal((await display({ app: 'tasks' })).ok, false);
+  assert.equal((await display({}, false)).ok, false);
+  assert.equal(asked.length, 0);
+});
 
 for (const language of ['en', 'vi'] as const)
   for (const missing of [null, ''])
@@ -468,11 +488,16 @@ test('an answer from before the page opened stays out of the file', async (t) =>
   assert.equal(existsSync(path), false);
   // Tasks is opened, and only that is kept. Calendar is still there to be shown.
   assert.deepEqual((await load('tasks')).known, all);
-  assert.deepEqual(saved(), tasks);
+  // It also says which of them the account never chose.
+  const unset = TASKS.filter((choice) => choice !== 'tasks.sounds');
+  assert.deepEqual(saved(), { ...tasks, unset });
   assert.ok((await ahead('calendar')).ok);
   const louder = { choice: 'tasks.volume', value: 'bold' };
   assert.ok((await call('set', louder)).ok);
-  assert.deepEqual(saved(), { ...tasks, 'tasks.volume': 'bold' });
+  assert.deepEqual(saved(), {
+    ...{ ...tasks, 'tasks.volume': 'bold' },
+    unset: unset.filter((choice) => choice !== 'tasks.volume'),
+  });
   assert.equal((await state()).known?.['calendar.lunar'], 'no');
   restart();
   assert.equal((await state()).known?.['calendar.lunar'], undefined);

@@ -10,7 +10,7 @@ export const en = {
   'val.notSaved':
     'Val is off, but this could not be saved. Turn it off again after a restart.',
   'val.keyLeft':
-    'Val is off, but your key may still be on this Mac. Look in Settings, AI models and keys.',
+    'Val is off, but your key may still be on this Mac. Look in Settings, API Keys.',
 
   'val.notice.title': 'Before you turn on RMIT Val',
   'val.notice.intro':
@@ -59,7 +59,7 @@ export const vi: Record<keyof typeof en, string> = {
   'val.notSaved':
     'Val đã tắt, nhưng chưa lưu được lựa chọn này. Hãy tắt lại sau khi khởi động lại ứng dụng.',
   'val.keyLeft':
-    'Val đã tắt, nhưng khóa của bạn có thể vẫn còn trên máy Mac này. Hãy kiểm tra trong Cài đặt, phần mô hình AI và khóa.',
+    'Val đã tắt, nhưng khóa của bạn có thể vẫn còn trên máy Mac này. Hãy kiểm tra trong Cài đặt, mục Khóa API.',
 
   'val.notice.title': 'Trước khi bật RMIT Val',
   'val.notice.intro':

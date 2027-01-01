@@ -1,0 +1,173 @@
+name: Check where Tuturuuu Stable 1.1.1 runs
+run-name: stable-place 1.1.1 10101 ${{ github.sha }}
+
+# Opens the signed files of one run on hosted Macs as a person does. The first
+# start can fail now and then, so 32 fresh Macs try it before the five cases run
+# once. One red Mac ends it. No build, signing, publication or deletion takes
+# place here.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: desktop-stable-place
+  cancel-in-progress: false
+
+env:
+  RELEASE_SOURCE_SHA: '01f67b744e4dcb198e8fdcba5f8e54cc2fa4988b'
+  SIGNING_RUN: '53089434726'
+
+jobs:
+  starts:
+    name: First start as ${{ matrix.case }} (${{ matrix.try }})
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor == 'vhpx' && github.triggering_actor == 'vhpx' && github.run_attempt == 1
+    environment: desktop-stable-check
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [marked]
+        try:
+          [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+          ]
+        include:
+          - { case: download, try: 1 }
+          - { case: download, try: 2 }
+          - { case: download, try: 3 }
+          - { case: download, try: 4 }
+          - { case: same, try: 1 }
+          - { case: same, try: 2 }
+          - { case: same, try: 3 }
+          - { case: same, try: 4 }
+    runs-on: macos-26
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      actions: read
+    env:
+      PLACE_CASE: ${{ matrix.case }}
+    steps: &steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.SIGNING_RUN }}
+          artifact-ids: '18382243004'
+          merge-multiple: true
+          path: ${{ runner.temp }}/incoming/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: matrix.case == 'download'
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.SIGNING_RUN }}
+          artifact-ids: '18381958899'
+          merge-multiple: true
+          path: ${{ runner.temp }}/incoming/successor
+      - name: Get the pinned age
+        run: node scripts/desktop-canary/ci-transport.mjs tool
+      # Only these two steps have the key. It is handed on to age alone.
+      - name: Open the release files
+        env:
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+          RELEASE_TAR_SHA256: b03c84b16b2014cd79d578acc0025728c28d02ed52decd69dbfa323ea4efd74e
+          RELEASE_SEALED_SHA256: ec1d2b6127cee5104c86e38f3bc25626b169202951df04e57b57ba71a7f4dd0b
+        run: node scripts/desktop-stable/transport.mjs open-release
+      - name: Open the private successor
+        if: matrix.case == 'download'
+        env:
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+          SUCCESSOR_TAR_SHA256: e9b25c00ba21c35f1c1da9593c18260ca855beb9039109f95081ab477b6eae94
+          SUCCESSOR_SEALED_SHA256: b5ec9aff4a8f429eaf7f468a36e80bde6f8ce78a5a0c5450b4f70a6c2f43916b
+        run: node scripts/desktop-stable/transport.mjs open-successor
+      - name: Fetch public 1.1.0
+        if: matrix.case == 'other'
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/older"
+          curl -qfsS --proto '=https' --retry 2 --max-time 300 \
+            -o "$RUNNER_TEMP/older/Tuturuuu-macos-arm64.zip" \
+            "https://tuturuuu.com/desktop/download/1.1.0/Tuturuuu-macos-arm64.zip"
+      - name: Fetch Nightly
+        if: matrix.case == 'nightly'
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/nightly"
+          curl -qfsS --proto '=https' --retry 2 --max-time 300 \
+            -o "$RUNNER_TEMP/nightly/Tuturuuu-Nightly-macos-arm64.zip" \
+            "https://tuturuuu.com/desktop/nightly/1.1.26123103/Tuturuuu-Nightly-macos-arm64.zip"
+      - name: Build the helper that reads and presses
+        run: node scripts/desktop-canary/signed-use/open.mjs hands
+      - name: Read the signed files
+        run: node scripts/desktop-stable/place.mjs check
+      - name: Open it as a person does
+        timeout-minutes: 20
+        run: node scripts/desktop-stable/place.mjs try
+      - name: This Mac is as before
+        if: always()
+        timeout-minutes: 2
+        run: node scripts/desktop-stable/address.mjs down
+      - name: Network is back
+        id: network
+        if: always()
+        timeout-minutes: 3
+        run: node scripts/desktop-canary/signed-use/end.mjs network
+      - name: Lock the pictures
+        id: seal
+        if: always() && steps.network.outcome == 'success'
+        run: node scripts/desktop-stable/transport.mjs pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.seal.outcome == 'success'
+        with:
+          name: stable-place-${{ matrix.case }}-${{ matrix.try || 'once' }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/pictures.age
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  place:
+    name: Opened as ${{ matrix.case }}
+    needs: starts
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor == 'vhpx' && github.triggering_actor == 'vhpx' && github.run_attempt == 1
+    environment: desktop-stable-check
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [download, marked, same, other, nightly]
+    runs-on: macos-26
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      actions: read
+    env:
+      PLACE_CASE: ${{ matrix.case }}
+    steps: *steps

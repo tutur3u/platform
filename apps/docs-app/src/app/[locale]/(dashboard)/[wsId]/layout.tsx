@@ -6,8 +6,8 @@ import {
 } from '@tuturuuu/satellite/workspace-layout-helpers';
 import { toWorkspaceSlug } from '@tuturuuu/utils/constants';
 import { getWorkspace } from '@tuturuuu/utils/workspace-helper';
-import { cookies } from 'next/headers';
-import { connection } from 'next/server';
+import { cookies } from '@tuturuuu/start-bridge/next/headers';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import { type ReactNode, Suspense } from 'react';
 import { requireDocsSession } from '@/lib/docs-api';
 import { isPersonalWorkspaceSlug } from '@/lib/entry';

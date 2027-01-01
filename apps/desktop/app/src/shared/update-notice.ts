@@ -13,7 +13,7 @@ export type NoticeState = {
   /** The bar is there. */
   isBusy: boolean;
   main: { act: Exclude<NoticeAct, 'later'>; label: string } | null;
-  /** Null: there is no way back any more. */
+  /** What the X is called. Null: there is no way back any more. */
   later: string | null;
 };
 /** Null: as the system says. */

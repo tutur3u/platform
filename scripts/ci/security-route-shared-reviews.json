@@ -1,5 +1,16 @@
 [
   {
+    "scope": "Learn parent link listing and acceptance for the signed-in account.",
+    "reviewer": "independent reviewer (parent links)",
+    "reviewed": "2026-12-30",
+    "review_by": "2027-01-26",
+    "files": [
+      "1642e1cdc8880bc2a33dc12bf6c31f17b5ed5c47b8024d704a2afdce16062c82  apps/learn/src/lib/parent-links.ts",
+      "cbc05f3af33a293c2031025da6227291a908cc5c9f2598b578af8b48717fa6ce  apps/learn/src/lib/parent-pending-links.ts",
+      "7d14ccdc29ce2c152905fc7e5b98a15c69a0664e7349f98fc829a7b333d23f08  packages/education-core/src/tulearn/access.ts"
+    ]
+  },
+  {
     "scope": "Workspace and account scope for Mind recovery.",
     "reviewer": "independent reviewer (Mind recovery)",
     "reviewed": "2026-12-28",
@@ -100,14 +111,11 @@
       "be3fdc05b65dc7a363fbc20d2b7ed14b28d619b99ce7ecda2b747b646a0fdfdf  apps/database/supabase/migrations/20261129100000_add_office_items.sql",
       "5987d8a8eb35656406b330770d14821e4900d6143b436c935b3ce2833a80ac45  apps/database/supabase/migrations/20261130001500_cli_remote_sessions.sql",
       "51638b0982670a803d39b7de75d13838ce30728f73a3958160829b215f5e6be6  apps/database/supabase/migrations/20261202141608_qa_workspace_admin_grants.sql",
-      "db92e68e8679320d802f943df4f9605463605f6f342a191199b3d15c7f121812  apps/learn/src/lib/parent-links.ts",
-      "3763c9fc41c9be10ed8c52ca0584d22fd949ab0ce63d16b054ad3a5e5e734df9  apps/learn/src/lib/parent-pending-links.ts",
       "cb963545ec7c39aa8469f4b026fe4e990deb9fb7544fd85a3d07f2310f0ba54d  apps/mail/src/lib/mail/auth.ts",
       "f46c84f7ee80500d7bf7cbb324923d9727e271b54ff1606ecc89ddbb85a4ce37  apps/mail/src/lib/mail/groups/policy.ts",
       "84d4f710e3a8df7a200c7a946492390ea4afa72a4c9a83d3c475f57e9e4e6906  apps/mail/src/lib/mail/mailbox-notification-access.ts",
       "7085940c17349d747897d8d27371c1264f46370f00a824d4c85c46f370765ba2  apps/mail/src/lib/mail/repository/shared.ts",
       "9fe406d550723d10a7325ad8ea91f470a447308ed1f6a9a6ab68363d5a31bbea  apps/mail/src/lib/mail/reviewer-access.ts",
-      "69bcb0ab1eb93e77774f2bb488c7d9124c43e1276a77ad66586f4097a57d87ed  apps/mail/src/lib/mail/route-utils.ts",
       "fcf4eeee38953ac3e43b7177aa6aca4e111bb6ee576c29154a209a1c4b611ee6  apps/rewise/src/app/api/ai/chat/google/route-auth.ts",
       "f9ffd2b966a4073399ce2f7e06e9d9d593dae0c6c2cee2577a752f008f9e99d9  apps/tasks/src/lib/app-session-user.ts",
       "a414caad64bed9437b0994267ccabf1bb9d5f9e1b50b9db673ab3ea1c5db3c43  apps/web/src/app/api/v1/infrastructure/ai/provider-credentials/access.ts",
@@ -165,7 +173,6 @@
       "2f3ffc23b6e537e9b90010150a7c68fcdb54f29c25db0b215e5ddd9bb00c9cd3  packages/auth/src/csrf.ts",
       "01ff6cf4358d6fdca5260aa198c4d1a5226d88367b6504d1f700587ef64b9d39  packages/auth/src/supabase-session-user.ts",
       "b0aaf8ba81413080f5517bd3e2d50ab7b0b17212596bcfb395e8fd9ea2eb9ff5  packages/education-core/src/education/education-flag.ts",
-      "38107b8a3279f130210c123460bfc1bcd3b1f2339537c42caf2816aea90356cf  packages/education-core/src/tulearn/access.ts",
       "2541c0dde87341d32e2e6b94857031dbbc71a8bc186277d0683a2871457d5e97  packages/meet-core/src/features/live-assistant/privacy-reset.ts",
       "dfb31e5ed763d1f308bdc794f9939103b7a349111c43318784f2fdc4e406fa2f  packages/meet-core/src/features/live-assistant/server/account-confirmation.ts",
       "1d9aef7f52902e3481fda2e7f08c0dd3748186dbcd0bf46f5ec9428bdd8de5a1  packages/meet-core/src/parley-access.ts",
@@ -216,7 +223,6 @@
     "files": [
       "05a3572ab5a5a9025819fabce0751da931c188b88cbed6fcd55c17a0cf61d79e  apps/calendar/src/lib/api-auth.ts",
       "c7f75eae1c6cc52b765aa73593d36cec9eac6c558dfa53b4224b9b54b210c2e0  apps/mail/src/lib/mail/repository.ts",
-      "e742e9ca8406b7f8d804fb6f17afae4279402ce2fcd5f5f7acf8d42c2daba372  apps/mail/src/lib/mail/repository/bootstrap.ts",
       "46115465b4b811db228b195966cd4db3e3862211ca1ccf1fcdfa0d69081e8c77  apps/web/src/legacy-api-routes/v1/users/me/session-auth.ts",
       "3cdad25799029b7c4654984a7c7b89737a5497d1b7b3bec4158a025bd1efe35a  apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/tutoring/sessions/session-create-helpers.ts",
       "c5a1bd74e5c0282a5b084e68eb004ac44ec6bd1f6375383400ddfad6815b1c5f  apps/web/src/lib/api-auth.ts",
@@ -369,16 +375,48 @@
     ]
   },
   {
+    "scope": "Workspace membership in the database, which the permission check for plan changes relies on.",
+    "reviewer": "independent reviewer (billing)",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-30",
+    "files": [
+      "c1f414ea3c9ac46cacd7e3900a3f27a5d8824850730ae183e868c500039b1053  apps/database/supabase/migrations/20261204020543_personal_workspace_access_boundary.sql"
+    ]
+  },
+  {
+    "scope": "Mailbox access, the list of the caller's mailboxes and creating a shared mailbox.",
+    "reviewer": "independent reviewer (Mail mailbox list)",
+    "reviewed": "2026-12-31",
+    "review_by": "2027-01-27",
+    "files": [
+      "e7bf31f0326c551b6a87196a599b0e3c8ec26126c430092a433c28ab162eb539  apps/database/supabase/migrations/20261201042501_mail_admin_operations.sql",
+      "a100a7564224ff81eab69b89498e33a8cf1d4e9f2e97ab1caa21ec4936ed5ce3  apps/database/supabase/migrations/20261217033050_mail_shared_mailbox_rpcs.sql",
+      "3c3ede36fd094cb3b5eaab64de0039f086589cd77818c1f37b198dbca65e67d1  apps/mail/src/lib/mail/repository/bootstrap.ts",
+      "c43d2402a0c763608c92a66d41a97a5af9a777444b77fd233b2111e749c4804c  apps/mail/src/lib/mail/repository/existing-mailboxes.ts",
+      "d7d6469a2b9ad566b0183be9dd85c134ea118699c119638e32d9c0774de3cfa3  apps/mail/src/lib/mail/repository/mailbox-access.ts",
+      "2e477404423d757d0c4cbeb077f88cb013bbb2f13dfa647a351b22d760b7580a  apps/mail/src/lib/mail/repository/shared-mailboxes.ts",
+      "98d4a710a71ff414c2b3e354373b879f98c132a608b5ef2ef71db1fb0f73f817  apps/mail/src/lib/mail/route-utils.ts"
+    ]
+  },
+  {
     "scope": "Mail message listing, draft ownership, attachments and sending.",
     "reviewer": "independent reviewer (Mail messages route)",
     "reviewed": "2026-12-29",
     "review_by": "2027-01-22",
     "files": [
       "4e8cc97474268dee3f50f1ebb4482acf1bea98b45726ca66f356fcec1502788d  apps/mail/src/lib/mail/repository/attachments.ts",
-      "d08413ba4725316e9782a30179577c23ae1be2409981bb66bbec001e96488498  apps/mail/src/lib/mail/repository/drafts.ts",
       "eb28a77513e37f502a1a558ff1b8a61c71aa003b3bdee21cd0253013645dad27  apps/mail/src/lib/mail/repository/messages.ts",
-      "2fa6cd02c0f642020c77bb44f811ef2f054b69c552dd1cbf2ee62a4f50a7830b  apps/mail/src/lib/mail/repository/search.ts",
-      "1205370c22fcecbf0cefc0394b38b5c566c0b5eb53fd778d6e06feac0b76c5ae  apps/mail/src/lib/mail/repository/send.ts"
+      "2fa6cd02c0f642020c77bb44f811ef2f054b69c552dd1cbf2ee62a4f50a7830b  apps/mail/src/lib/mail/repository/search.ts"
+    ]
+  },
+  {
+    "scope": "Draft saving, recipient lists and sending.",
+    "reviewer": "independent reviewer (Mail draft edits)",
+    "reviewed": "2026-12-31",
+    "review_by": "2027-01-22",
+    "files": [
+      "49b0fafcac5ce50973afdf41ac328b2d776ab22485cb915b5752fb1d93870537  apps/mail/src/lib/mail/repository/drafts.ts",
+      "6250e4a83148dda733bb6be800901dfb6e8578a6990024ab3d2d03ae28a1ddd9  apps/mail/src/lib/mail/repository/send.ts"
     ]
   },
   {
@@ -393,7 +431,6 @@
       "201888885497666aeebf60410dfc0bb68462c8b5b12b8ff5ad18ef8136ff48e6  packages/ai/src/memory/config.ts",
       "275780e0a80fed0aee69506e3cc0e2a1275f02c8b704d3db16c2c9fff4039894  apps/web/src/lib/sso/management-schema.ts",
       "2c478f68f35232f26a1633a6859c6f10202778e3ea34fa641acc7840e500a857  apps/web/src/lib/sso/identity.ts",
-      "4b4cc0aa10b48d6ae1f75534c82b30cdd70f8f5c38f7e6bdd00f7fc19aca1116  apps/tasks/src/lib/task-perm-helper.ts",
       "4bed457b2fb79d2ce4103ac5cb241ed40ed6ddeaa49fa226b5654690d10de195  apps/web/src/lib/ai-whitelist/email-repository.ts",
       "5f18a07f979325e44679bdef455c7a41bfc40536ed938eed1d6acda67620af5d  apps/tasks/src/lib/workspace-helper.ts",
       "6c0dfb46451087e3450cb17802fecee6a47bd49be539e5a20dad514f42200239  apps/database/supabase/migrations/20261223060093_sso_pilot_readiness.sql",
@@ -438,6 +475,42 @@
     "review_by": "2027-01-26",
     "files": [
       "51ac413754d0d55e23a6729fa0fcada4a9f31a34d88299437f77a3fa319a8a24  packages/utils/src/calendar-visible-connections.ts"
+    ]
+  },
+  {
+    "scope": "The second step in the desktop app: its own requests and the limit for one account.",
+    "reviewer": "independent reviewer (second step in the desktop app)",
+    "reviewed": "2026-12-31",
+    "review_by": "2027-01-22",
+    "files": [
+      "1e686176f8ae852d06f49896c58b02dc27487bd0c759f3777a92ec07efab88c5  apps/web/src/lib/auth/desktop-account-action.ts",
+      "1dc94fe8622d20e38deb6fd971aef52a3279340e41735e2b3c8a8e6aea1d18a1  packages/utils/src/abuse-protection/mfa-subject-limits.ts"
+    ]
+  },
+  {
+    "scope": "Habit tracker access, reads and writes.",
+    "reviewer": "independent reviewer (habit trackers)",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-29",
+    "files": [
+      "d568aa201f7e3bdcb4653cbff0608ffb496e74e08311ab7327f49fdf45011099  apps/tasks/src/lib/habit-trackers/access.ts",
+      "2290c8f52fa5e1eb697ea3c4181c0e164f37ec3e36883e72e6bb197a07a04d81  apps/tasks/src/lib/habit-trackers/edits.ts",
+      "fa3e6641cda83df52d62ba70ee1bab76974470a7492467f51837b99e3f444ffc  apps/tasks/src/lib/habit-trackers/route-utils.ts",
+      "6e6efd5252f2ee4397e2ed831d812457454778516ce1977ed5f91cc808633cf6  apps/tasks/src/lib/habit-trackers/schemas.ts",
+      "f279607e51c5de2388958e39e01796536f54ca405d024f949ffad09a4deec4ca  apps/tasks/src/lib/habit-trackers/service.ts",
+      "de3679997e546c03cacc02602d2cbe6c8d3c415c50f91cb8cb1577483a8fe0ac  apps/tasks/src/lib/habit-trackers/writes.ts"
+    ]
+  },
+  {
+    "scope": "Membership, task and editing checks for sharing a task.",
+    "reviewer": "independent reviewer (task sharing)",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-29",
+    "files": [
+      "0deeefead94b9ec959fef1cec64f69c68ef0faf7f1a19e2a18cc6f3018d35e07  apps/tasks/src/lib/task-share-permission.ts",
+      "24174df421e63c104dc4f92ae757fc2532e1eabf57b4872437ad6b8f2577ae8c  packages/tasks-api/src/server/tasks/task-policy-rules.ts",
+      "4e6a5de1eb9f3c7e1ca34c706317f0069619e05f4c044a0f334519cdbfa4f42c  apps/tasks/src/lib/task-perm-helper.ts",
+      "7a369c2656525649cb72ed20b04e8c90fb2d6aadb6e36abcb0e6deed67192b2d  packages/tasks-api/src/server/board-access.ts"
     ]
   }
 ]

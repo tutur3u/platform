@@ -100,6 +100,24 @@ describe('current-account browser logout', () => {
     expect(mocks.signOut).toHaveBeenCalledExactlyOnceWith({ scope: 'local' });
   });
 
+  it('ends the session for the desktop app, which has no page', async () => {
+    const action = { 'x-tuturuuu-account-action': '1' };
+    const response = await POST(logoutRequest(null, action));
+    expect(response.status).toBe(200);
+    expect(response.headers.has('access-control-allow-origin')).toBe(false);
+    expect(mocks.signOut).toHaveBeenCalledExactlyOnceWith({ scope: 'local' });
+
+    mocks.createClient.mockClear();
+    for (const [origin, headers] of [
+      ['https://attacker.invalid', action],
+      [null, { ...action, 'sec-fetch-site': 'cross-site' }],
+      [null, { ...action, referer: 'https://attacker.invalid/' }],
+    ] as const) {
+      expect((await POST(logoutRequest(origin, headers))).status).toBe(403);
+    }
+    expect(mocks.createClient).not.toHaveBeenCalled();
+  });
+
   it('keeps the explicit Origin and JSON requirements for account mutations', () => {
     const request = new Request('https://tuturuuu.com/api/v1/auth/accounts', {
       method: 'POST',

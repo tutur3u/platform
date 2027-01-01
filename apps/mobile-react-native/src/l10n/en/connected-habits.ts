@@ -15,7 +15,6 @@ export const enConnectedHabits = {
   connectedNotConfirmed:
     'Not confirmed. The server did not answer, so this may or may not be saved.',
   connectedGone: 'This is not there any more.',
-  connectedMember: 'Member',
   habitEntryGone: 'This entry or habit was deleted.',
   habitsEntryWaits: 'There is another entry for this day.',
   habitsDayTaken: 'That day already has an entry. Change that one instead.',
@@ -41,9 +40,35 @@ export const enConnectedHabits = {
   habitChangedElsewhere: 'This habit was changed elsewhere.',
   habitChangedBody:
     'Someone changed this habit after you opened it. Nothing was saved yet. With yours, only what you changed is replaced. They changed:',
+  habitsEditForEveryone: 'Changes apply to everyone in this workspace.',
+  habitsSharedHabit:
+    'Everyone in this workspace can see this habit, its entries and their notes, and can change or archive the habit.',
+  habitsSharedList:
+    'Shared habits: everyone in this workspace can see your entries and notes, and can change or archive these habits.',
   habitsMetricLocked: "Entries already use this, so it can't be changed.",
   habitsUnitChangeExistingEntries:
     'Numbers already logged stay the same and will show the new unit.',
   habitsOptionRenameExistingEntries:
     'Old entries with "{before}" will now show "{after}". For a different choice, add it at the end and keep "{before}".',
+  habitsEntriesKept: 'habit entries that are not sent yet',
+  habitsNotKept:
+    'This phone could not save it. Free up some space or connect, then try again.',
+  habitsWaitingCount:
+    '{count, plural, =1{1 entry is saved on this phone, not sent yet} other{{count} entries are saved on this phone, not sent yet}}',
+  habitsWaitingUnknown: 'Habit',
+  habitsWaitingChanged: 'This day may already have another entry.',
+  habitsWaitingRefused: 'The server did not accept this entry.',
+  habitsWaitingReview: 'Compare',
+  habitsWaitingDeleteTitle: 'Delete this entry?',
+  habitsWaitingDeleteBody:
+    'This phone stops sending it and cannot restore it. If the server already has it, it stays there.',
+  habitsWaitingShow: 'Show',
+  habitsWaitingHide: 'Hide',
+  habitsArchivedTitle: 'Archived habits',
+  habitsArchivedEmpty: 'No archived habits',
+  habitsArchivedOn: 'Archived on {date}',
+  habitsRestore: 'Restore',
+  habitsRestoreNamed: 'Restore {name}',
+  habitsRestoreForEveryone:
+    'A restored habit comes back with its entries for everyone in this workspace.',
 } as const;

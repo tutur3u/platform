@@ -5,16 +5,26 @@ import type { SettingsPages } from './pages/settings-pages.ts';
 export const accountPages = (host: {
   pages(): Pick<OwnPages, 'item' | 'changed'> | null | undefined;
   settings(): Pick<SettingsPages, 'changed'> | null;
+  /** The page of this app shows a workspace of the account now. */
+  isPlaced?(app: string): boolean;
+  /** The alarm of Track, which belongs to one account. */
+  clock?: { clear(): void; refresh(): void };
   /** Every page forgets what it knows and asks again. */
   tell(reason: 'account'): void;
 }) => ({
   changing() {
+    host.clock?.clear();
     host.settings()?.changed('changing');
     const pages = host.pages();
-    if (pages?.item === 'habits' || pages?.item === 'home')
+    if (
+      pages &&
+      (['habits', 'track', 'home'].includes(pages.item) ||
+        host.isPlaced?.(pages.item))
+    )
       pages.changed('changing');
   },
   renewed() {
+    host.clock?.refresh();
     host.settings()?.changed('account');
     host.pages()?.changed();
   },

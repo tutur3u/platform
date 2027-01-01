@@ -4,10 +4,6 @@
  */
 const en = {
   appName: 'EASY Learning Center',
-  poweredBy: 'Powered by Tuturuuu',
-  signInTitle: 'Parent sign in',
-  signInSubtitle:
-    'Use the Tuturuuu account linked to your child at EASY Learning Center.',
   email: 'Email',
   password: 'Password',
   emailInvalid: 'Enter a valid email address.',
@@ -83,8 +79,22 @@ const en = {
   light: 'Light',
   dark: 'Dark',
   demoNotice: 'Offline demo • Fictional family',
+  demo: 'Demo',
   openDemo: 'Explore sample family',
   sampleNotice: 'Everything here is an example. No real family is shown.',
+  leaveSample: 'Leave sample',
+  server: 'Server',
+  production: 'Production',
+  staging: 'Staging',
+  stagingNote: 'Staging shows made-up families for testing.',
+  switch: 'Switch',
+  switchServer: 'Switch to {server}?',
+  switchToStaging:
+    'You will see made-up families. Your children’s real data stays unchanged in Production.',
+  switchToProduction: 'You will see your children’s real data again.',
+  alertFromProduction: 'This alert is from Production. Switch to see it.',
+  stagingRefused: 'This account can’t use Staging.',
+  useProduction: 'Use Production',
   versionBuild: 'Version {version} (build {build})',
   preferenceFailed: 'This preference could not be saved on this phone.',
   close: 'Close',
@@ -203,10 +213,6 @@ export type StringKey = keyof typeof en;
 
 const vi: Record<StringKey, string> = {
   appName: 'EASY Learning Center',
-  poweredBy: 'Vận hành bởi Tuturuuu',
-  signInTitle: 'Đăng nhập phụ huynh',
-  signInSubtitle:
-    'Dùng tài khoản Tuturuuu đã liên kết với con bạn tại EASY Learning Center.',
   email: 'Email',
   password: 'Mật khẩu',
   emailInvalid: 'Nhập địa chỉ email hợp lệ.',
@@ -282,9 +288,24 @@ const vi: Record<StringKey, string> = {
   light: 'Sáng',
   dark: 'Tối',
   demoNotice: 'Bản thử nghiệm • Dữ liệu giả lập',
+  demo: 'Demo',
   openDemo: 'Xem gia đình mẫu',
   sampleNotice:
     'Mọi thông tin ở đây đều là ví dụ, không phải của gia đình có thật.',
+  leaveSample: 'Đóng gia đình mẫu',
+  server: 'Máy chủ',
+  production: 'Chính thức',
+  staging: 'Thử nghiệm',
+  stagingNote: 'Máy chủ thử nghiệm chỉ có gia đình mẫu để kiểm tra.',
+  switch: 'Chuyển',
+  switchServer: 'Chuyển sang máy chủ {server}?',
+  switchToStaging:
+    'Bạn sẽ thấy các gia đình mẫu. Dữ liệu thật của con bạn trên máy chủ Chính thức không thay đổi.',
+  switchToProduction: 'Bạn sẽ thấy lại dữ liệu thật của con bạn.',
+  alertFromProduction:
+    'Thông báo này đến từ máy chủ Chính thức. Hãy chuyển để xem.',
+  stagingRefused: 'Tài khoản này không dùng được máy chủ Thử nghiệm.',
+  useProduction: 'Dùng máy chủ Chính thức',
   versionBuild: 'Phiên bản {version} (bản dựng {build})',
   preferenceFailed: 'Không thể lưu lựa chọn này trên điện thoại.',
   close: 'Đóng',

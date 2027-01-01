@@ -1,4 +1,5 @@
 import type { HabitsService } from '../data/habits-api';
+import type { KeptEntryList, WaitingEntry } from '../data/kept-entries';
 import {
   type RequestFailure,
   requestFailureOf,
@@ -16,6 +17,7 @@ import {
   habitTotalWithout,
   type HabitTracker,
 } from '../logic/habits';
+import { ArchivedHabitsController } from './archived-habits-controller';
 import {
   HabitEntryController,
   type HabitEntryFailure,
@@ -24,6 +26,7 @@ import {
 import { HabitFormController } from './habit-form-controller';
 import { Store } from './store';
 import type { LoadState } from './tasks-controller';
+import { WaitingEntries } from './waiting-entries';
 
 export interface HabitRow {
   readonly card: HabitCardSummary;
@@ -52,8 +55,12 @@ export interface HabitsState {
   readonly form: HabitEntryController | null;
   /** The open form for one habit. */
   readonly habitForm: HabitFormController | null;
+  /** The open list of archived habits. */
+  readonly archived: ArchivedHabitsController | null;
   /** A change made without a form that did not go through. */
   readonly problem: HabitEntryFailure | null;
+  /** New entries that the server has not confirmed yet, oldest first. */
+  readonly waiting: readonly WaitingEntry[];
 }
 
 /** How many habits are read at once when the list alone is not enough. */
@@ -66,25 +73,35 @@ export class HabitsController extends Store<HabitsState> {
   private openRun = new AbortController();
   /** One-tap entries whose answer is still missing, by habit. */
   private readonly checks = new Map<string, HabitEntryController>();
+  private readonly outbox: WaitingEntries | undefined;
 
   constructor(
     private readonly workspaceId: string,
     private readonly api: HabitsService,
     private readonly clock: () => HabitClock,
     private readonly newId: () => string,
-    private readonly onSessionEnded: () => void
+    private readonly onSessionEnded: () => void,
+    private readonly kept?: KeptEntryList
   ) {
     super({
       load: 'loading',
       failure: null,
       habits: null,
       today: habitToday(clock()),
-      userId: '',
+      // Kept entries can be sent before the first list arrives.
+      userId: kept?.userId ?? '',
       open: null,
       form: null,
       habitForm: null,
+      archived: null,
       problem: null,
+      waiting: [],
     });
+    this.outbox =
+      kept &&
+      new WaitingEntries(kept, this.sendKept, (waiting) =>
+        this.patch({ waiting })
+      );
   }
 
   /** Before the first `refresh`. */
@@ -99,6 +116,7 @@ export class HabitsController extends Store<HabitsState> {
     this.openRun.abort();
     this.getSnapshot().form?.dispose();
     this.getSnapshot().habitForm?.dispose();
+    this.getSnapshot().archived?.dispose();
     for (const check of this.checks.values()) check.dispose();
     this.checks.clear();
   };
@@ -106,6 +124,7 @@ export class HabitsController extends Store<HabitsState> {
   /** Reads what is on screen again. */
   readonly refresh = async (): Promise<void> => {
     this.turnDay();
+    await this.sendWaiting();
     const { open } = this.getSnapshot();
     await Promise.all([this.readList(), open && this.readOpen(open.id)]);
   };
@@ -120,6 +139,79 @@ export class HabitsController extends Store<HabitsState> {
   readonly closeHabit = (): void => {
     this.openRun.abort();
     this.patch({ open: null });
+  };
+
+  /** Logs `value` with one tap. It counts at once, and is sent after that. */
+  readonly quickAdd = async (habitId: string, value: number): Promise<void> => {
+    const row = this.rowOf(habitId);
+    if (!row || !this.kept) return;
+    this.patch({ problem: null });
+    try {
+      await this.kept.add({
+        key: this.newId(),
+        habitId,
+        content: {
+          entryDate: habitToday(this.clock()),
+          values: { [row.card.tracker.primaryMetricKey]: value },
+          note: null,
+          tags: [],
+        },
+        loggedAt: this.clock().now.toISOString(),
+      });
+    } catch {
+      return this.patch({ problem: 'notKept' });
+    }
+    await this.outbox?.show();
+    void this.refresh();
+  };
+
+  /** Shows what a stopped entry would replace; the person decides in the form. */
+  readonly reviewWaiting = (key: string): void => {
+    const entry = this.waitingEntry(key);
+    if (!entry) return;
+    this.getSnapshot().form?.dispose();
+    const form = this.entryController(entry.habitId, null, entry);
+    this.patch({ form, problem: null });
+    const review = async (): Promise<HabitEntryOutcome> => {
+      await form.load();
+      const { failure } = form.getSnapshot();
+      const outcome = failure ?? (await form.save(entry.content));
+      if (this.getSnapshot().form !== form) return outcome;
+      // Without anything to choose from, the form would be empty.
+      if (!form.getSnapshot().conflict) {
+        this.closeForm();
+        if (outcome !== 'saved' && outcome !== 'stopped') {
+          this.patch({ problem: outcome === 'kept' ? null : outcome });
+        }
+      }
+      return outcome;
+    };
+    void this.watch(review());
+  };
+
+  /** Sends a stopped entry once more. */
+  readonly retryWaiting = async (key: string): Promise<void> => {
+    this.patch({ problem: null });
+    try {
+      await this.kept?.stop(key, null);
+    } catch {
+      return this.patch({ problem: 'notKept' });
+    }
+    await this.outbox?.show();
+    // A round that is under way has had its turn with this entry.
+    await this.outbox?.idle();
+    await this.refresh();
+  };
+
+  /** Deletes an entry that was never confirmed from the phone. */
+  readonly dropWaiting = async (key: string): Promise<void> => {
+    try {
+      await this.kept?.remove(key);
+      this.outbox?.hide(key);
+    } catch {
+      this.patch({ problem: 'notKept' });
+    }
+    await this.outbox?.show();
   };
 
   /** Logs something new, or changes `entryId`. */
@@ -142,6 +234,21 @@ export class HabitsController extends Store<HabitsState> {
     void this.refresh();
   };
 
+  readonly openArchived = (): void => {
+    this.getSnapshot().archived?.dispose();
+    const { workspaceId, api, clock } = this;
+    this.patch({
+      archived: new ArchivedHabitsController({ workspaceId, api, clock }),
+      problem: null,
+    });
+  };
+
+  readonly closeArchived = (): void => {
+    this.getSnapshot().archived?.dispose();
+    this.patch({ archived: null });
+    void this.refresh();
+  };
+
   /** Creates a habit, or changes `habitId`. */
   readonly openHabitForm = (habitId: string | null): void => {
     this.getSnapshot().habitForm?.dispose();
@@ -149,6 +256,7 @@ export class HabitsController extends Store<HabitsState> {
       workspaceId: this.workspaceId,
       habitId,
       api: this.api,
+      clock: this.clock,
       newId: this.newId,
       onSaved: this.showHabit,
     });
@@ -227,9 +335,16 @@ export class HabitsController extends Store<HabitsState> {
     this.checks.set(habitId, check);
     this.patch({ problem: null });
     const outcome = await this.sendCheck(check, entryDate);
-    if (!check.unconfirmed) this.checks.delete(habitId);
+    // What the phone keeps is sent with the others, not by the next tap.
+    if (outcome === 'kept' || outcome === 'signInAgain' || !check.unconfirmed) {
+      this.checks.delete(habitId);
+    }
     if (outcome === 'stopped') return;
     if (outcome === 'open') return this.openForm(habitId);
+    if (outcome === 'kept') {
+      await this.outbox?.show();
+      return;
+    }
     this.patch({ problem: outcome === 'saved' ? null : outcome });
     if (outcome === 'signInAgain') return this.onSessionEnded();
     if (outcome === 'saved' || outcome === 'unconfirmed') await this.refresh();
@@ -273,7 +388,9 @@ export class HabitsController extends Store<HabitsState> {
     removal.dispose();
     if (outcome === 'signInAgain') this.onSessionEnded();
     // Gone before it was sent: someone else deleted it, as was asked for.
-    if (outcome !== 'saved' && failure !== 'gone') return outcome;
+    if (outcome !== 'saved' && outcome !== 'kept' && failure !== 'gone') {
+      return outcome;
+    }
     if (failure === 'gone') this.dropListed(habitId, entryId);
     void this.refresh();
     return null;
@@ -288,7 +405,53 @@ export class HabitsController extends Store<HabitsState> {
     return result;
   };
 
-  private entryController(habitId: string, entryId: string | null) {
+  private readonly sendKept = async (
+    entry: WaitingEntry
+  ): Promise<HabitEntryOutcome> => {
+    if (this.life.signal.aborted) return 'stopped';
+    const { signal } = this.life;
+    const sender = this.entryController(entry.habitId, null, entry);
+    const stop = () => sender.dispose();
+    signal.addEventListener('abort', stop);
+    try {
+      return await sender.save(entry.content);
+    } finally {
+      signal.removeEventListener('abort', stop);
+      sender.dispose();
+    }
+  };
+
+  /** Before reading, so that the totals already include what was sent. */
+  private async sendWaiting(): Promise<void> {
+    const outcome = await this.outbox?.flush((habitId) =>
+      this.checks.has(habitId)
+    );
+    if (outcome === 'signInAgain' && !this.life.signal.aborted) {
+      this.onSessionEnded();
+    }
+  }
+
+  private waitingEntry = (key: string): WaitingEntry | undefined =>
+    this.getSnapshot().waiting.find((entry) => entry.key === key);
+
+  private rowOf = (habitId: string): HabitRow | undefined =>
+    this.getSnapshot().habits?.find(({ card }) => card.tracker.id === habitId);
+
+  /** What the list says about a habit, for logging without a connection. */
+  private known(habitId: string): HabitDetailResponse | null {
+    const { open } = this.getSnapshot();
+    if (open?.id === habitId && open.detail) return open.detail;
+    const card = this.rowOf(habitId)?.card;
+    return card
+      ? { ...card, entries: [], memberSummaries: [], currentPeriodMetrics: [] }
+      : null;
+  }
+
+  private entryController(
+    habitId: string,
+    entryId: string | null,
+    resume?: WaitingEntry
+  ) {
     return new HabitEntryController({
       workspaceId: this.workspaceId,
       habitId,
@@ -297,7 +460,14 @@ export class HabitsController extends Store<HabitsState> {
       api: this.api,
       clock: this.clock,
       newId: this.newId,
-      onSaved: (entry, total) => this.showSaved(habitId, entry, total),
+      kept: this.kept,
+      resume,
+      known: () => this.known(habitId),
+      onSaved: (entry, total) => {
+        // From here on the total has it.
+        if (resume) this.outbox?.hide(resume.key);
+        this.showSaved(habitId, entry, total);
+      },
       onRemoved: ({ id }, total) => this.showRemoved(habitId, id, total),
     });
   }
@@ -332,6 +502,9 @@ export class HabitsController extends Store<HabitsState> {
   }
 
   private showTotal(habitId: string, total: number): void {
+    // What is on its way may be older. Every change is followed by a new read.
+    this.listRun.abort();
+    this.openRun.abort();
     const { habits } = this.getSnapshot();
     this.patch({
       habits:
@@ -360,8 +533,12 @@ export class HabitsController extends Store<HabitsState> {
     const run = (this.listRun = new AbortController());
     this.patch({ load: 'loading' });
     try {
-      const list = await this.api.list(this.workspaceId, run.signal);
       const clock = this.clock();
+      const list = await this.api.list(
+        this.workspaceId,
+        habitToday(clock),
+        run.signal
+      );
       const habits = await this.withTotals(list, clock, run.signal);
       if (run.signal.aborted) return;
       this.patch({
@@ -408,6 +585,7 @@ export class HabitsController extends Store<HabitsState> {
         const detail = await this.api.detail(
           this.workspaceId,
           card.tracker.id,
+          habitToday(clock),
           signal
         );
         totals[index] = habitDetailTotal(detail, viewerUserId, clock);
@@ -423,13 +601,20 @@ export class HabitsController extends Store<HabitsState> {
     const run = (this.openRun = new AbortController());
     this.patchOpen(id, { load: 'loading' });
     try {
-      const detail = await this.api.detail(this.workspaceId, id, run.signal);
+      const clock = this.clock();
+      const detail = await this.api.detail(
+        this.workspaceId,
+        id,
+        habitToday(clock),
+        run.signal
+      );
+      if (run.signal.aborted) return;
       const { userId } = this.getSnapshot();
       this.patchOpen(id, {
         load: 'ready',
         failure: null,
         detail,
-        total: habitDetailTotal(detail, userId, this.clock()),
+        total: habitDetailTotal(detail, userId, clock),
       });
     } catch (error) {
       const failure = requestFailureOf(error, run.signal);

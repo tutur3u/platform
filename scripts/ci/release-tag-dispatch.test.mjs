@@ -32,6 +32,7 @@ const RELEASE_ENVIRONMENTS = [
   'satellite-chat-production',
   'satellite-cms-production',
   'satellite-docs-app-production',
+  'satellite-external-production',
   'satellite-forms-production',
   'satellite-inventory-production',
   'satellite-marketing-production',
@@ -76,8 +77,8 @@ function transitiveNeeds(jobs, jobId, seen = new Set()) {
   return seen;
 }
 
-test('every workflow targeting any of the 25 release environments enforces an environmentless inline main-reachability gate', () => {
-  assert.equal(RELEASE_ENVIRONMENTS.length, 25);
+test('every workflow targeting any of the 26 release environments enforces an environmentless inline main-reachability gate', () => {
+  assert.equal(RELEASE_ENVIRONMENTS.length, 26);
   const workflowsDir = new URL('../../.github/workflows', import.meta.url);
   const files = readdirSync(workflowsDir).filter((f) => /\.ya?ml$/u.test(f));
   const matchedWorkflows = [];

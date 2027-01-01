@@ -13,7 +13,6 @@ import { validate } from 'uuid';
 import { z } from 'zod';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
 import { listHabitSkipHistory } from '@/lib/calendar/habit-skips';
-import { habitsNotFoundResponse, isHabitsEnabled } from '@/lib/habits/access';
 
 const querySchema = z.object({
   start: z.string().date().optional(),
@@ -51,10 +50,6 @@ export async function GET(
     }
 
     const normalizedWsId = await normalizeWorkspaceId(wsId, supabase);
-
-    if (!(await isHabitsEnabled(normalizedWsId))) {
-      return habitsNotFoundResponse();
-    }
 
     const membership = await verifyWorkspaceMembershipType({
       wsId: normalizedWsId,

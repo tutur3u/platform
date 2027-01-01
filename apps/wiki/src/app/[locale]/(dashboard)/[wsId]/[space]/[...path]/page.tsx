@@ -2,11 +2,11 @@ import {
   wikiSourcePathSchema,
   wikiSourceSpaceSlugSchema,
 } from '@tuturuuu/wiki-core/source';
-import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import type { Metadata } from '@tuturuuu/start-bridge/next';
+import { notFound } from '@tuturuuu/start-bridge/next/navigation';
 import { getLocale } from 'next-intl/server';
 import { type Locale, redirect } from '@/i18n/routing';
-import { connection } from 'next/server';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import { WikiHistory } from '../../_components/wiki-history';
 import { WikiPageEditor } from '../../_components/wiki-page-editor';
 import { WikiPageReader } from '../../_components/wiki-page-reader';

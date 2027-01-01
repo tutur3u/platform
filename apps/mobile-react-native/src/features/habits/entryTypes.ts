@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Locale } from '../../l10n';
 import type {
   HabitComposerMode,
@@ -114,5 +115,9 @@ export interface HabitEntrySheetProps {
   onClose?: () => void;
   onBack?: () => void;
   onRetry?: () => void;
+  /** Told whether something typed is not saved yet. */
+  onUnsavedChange?: (unsaved: boolean) => void;
+  /** Above the fields, for what has to be known before saving. */
+  notice?: ReactNode;
   testID?: string;
 }

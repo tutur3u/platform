@@ -1,3 +1,4 @@
+import type { Tables } from '@tuturuuu/types/supabase';
 import { normalizeWorkspaceId } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { isEducationEnabled } from '../education/education-flag';
@@ -82,6 +83,18 @@ export async function resolveStudentForPlatformUser({
   } satisfies TulearnStudentSummary;
 }
 
+type ParentLink = Tables<'tulearn_parent_student_links'>;
+
+/**
+ * Coursework belongs to the learner's account. Links from the EASY parent
+ * portal share only what its staff send, so they never open it.
+ */
+function opensLearn(
+  link: ParentLink
+): link is ParentLink & { student_platform_user_id: string } {
+  return link.learn_access !== false && link.student_platform_user_id !== null;
+}
+
 export async function resolveTulearnSubject({
   requestSupabase,
   studentId,
@@ -117,7 +130,7 @@ export async function resolveTulearnSubject({
 
   let parentLinkQuery = sbAdmin
     .from('tulearn_parent_student_links')
-    .select('student_platform_user_id, student_workspace_user_id')
+    .select('*')
     .eq('ws_id', normalizedWsId)
     .eq('parent_user_id', user.id)
     .eq('status', 'active');
@@ -129,12 +142,12 @@ export async function resolveTulearnSubject({
     );
   }
 
-  const { data: link, error } = await parentLinkQuery
-    .order('created_at', { ascending: true })
-    .limit(1)
-    .maybeSingle();
+  const { data: links, error } = await parentLinkQuery.order('created_at', {
+    ascending: true,
+  });
 
   if (error) throw error;
+  const link = (links ?? []).find(opensLearn);
   if (!link) {
     throw new TulearnAccessError("You don't have access to this learner", 403);
   }
@@ -184,7 +197,7 @@ export async function getTulearnBootstrap({
       .eq('platform_user_id', user.id),
     sbAdmin
       .from('tulearn_parent_student_links')
-      .select('ws_id, student_platform_user_id, student_workspace_user_id')
+      .select('*')
       .eq('parent_user_id', user.id)
       .eq('status', 'active'),
     requestSupabase
@@ -248,7 +261,7 @@ export async function getTulearnBootstrap({
     });
   }
 
-  const parentLinks = parentLinksResult.data ?? [];
+  const parentLinks = (parentLinksResult.data ?? []).filter(opensLearn);
   const parentWorkspaceIds = [
     ...new Set(parentLinks.map((link) => link.ws_id)),
   ];

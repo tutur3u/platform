@@ -3,7 +3,7 @@ import { Button } from '@tuturuuu/ui/button';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import './chat-quote.css';
-import { excerpt } from './conversation-text';
+import { quoteOf } from './conversation-text';
 
 /** What is selected, when all of it stands in `box`. Pressing three times ends a selection at the start of whatever comes next. */
 export function selectedIn(box: Element | null) {
@@ -16,12 +16,17 @@ export function selectedIn(box: Element | null) {
     rest.setStartAfter(box);
     if (rest.toString().trim()) return '';
   }
+  if (!box.querySelector('.lumen-cite, .lumen-cite-missing')) return selection.toString();
   // A source number stood before the full stop, and its place would stay as a gap.
   return selection.toString().replace(/\s+([.,;:!?])(?=\s|$)/g, '$1');
 }
 
 /** The message something stands in. All bubbles of one answer are one message. */
-export const messageAround = (element: Element | null) => element?.closest('.chat-parts') ?? element?.closest('.chat-bubble') ?? null;
+export const messageAround = (element: Element | null) => element?.closest('.chat-parts') ?? element?.closest('.chat-bubble') ??
+  element?.closest('.chat-bubble-own, .chat-answer > .lumen-markdown') ?? null;
+
+/** The scrolling thread, in Lumen's own page and in Chat. */
+const THREAD = '[data-chat-viewport], [data-chat-scroll]';
 
 /** Room the button takes beside and below the words it stands at. */
 const HALF = 56;
@@ -34,7 +39,7 @@ export function QuoteSelection({ onQuote }: { onQuote: (quote: string) => void }
   const [found, setFound] = useState<{ text: string; left: number; top: number }>();
   useEffect(() => {
     const stage = mark.current?.parentElement;
-    const view = stage?.querySelector('[data-chat-viewport]');
+    const view = stage?.querySelector(THREAD);
     if (!stage || !view) return;
     let pressed = false;
     let frame = 0;
@@ -58,6 +63,8 @@ export function QuoteSelection({ onQuote }: { onQuote: (quote: string) => void }
     window.addEventListener('pointercancel', up, { signal });
     window.addEventListener('resize', soon, { signal });
     view.addEventListener('scroll', soon, { passive: true, signal });
+    // Words may have been selected while an answer was being written.
+    soon();
     return () => { listening.abort(); cancelAnimationFrame(frame); };
   }, []);
   return (
@@ -67,7 +74,17 @@ export function QuoteSelection({ onQuote }: { onQuote: (quote: string) => void }
         <Button type="button" size="sm" variant="outline" className="chat-quote-selected" style={{ left: found.left, top: found.top }}
           // Pressing it would otherwise clear the words it quotes.
           onMouseDown={(event) => event.preventDefault()}
-          onClick={() => { onQuote(found.text); window.getSelection()?.removeAllRanges(); }}>
+          onClick={() => {
+            const stage = mark.current?.parentElement;
+            const view = stage?.querySelector(THREAD);
+            const current = stage && view && selectedMessage(stage, view);
+            // Only the words it was offered for.
+            if (current && current.text === found.text) {
+              // Before the field takes the focus, or its cursor would go with the selection.
+              window.getSelection()?.removeAllRanges();
+              onQuote(current.text);
+            } else setFound(current || undefined);
+          }}>
           <TextQuote aria-hidden="true" />{t('conversation.quote')}
         </Button>
       )}
@@ -83,8 +100,10 @@ function selectedMessage(stage: Element, view: Element) {
   const bubble = messageAround(start);
   // A message without a stored turn has nothing a quote could lead back to.
   if (!bubble || !view.contains(bubble) || !bubble.closest('[data-chat-turn]')) return undefined;
-  const text = excerpt(selectedIn(bubble));
-  const lines = [...range.getClientRects()].filter(({ width }) => width);
+  const text = quoteOf(selectedIn(bubble));
+  // Pressing three times reaches into whatever comes next, and the button belongs at the words.
+  const around = bubble.getBoundingClientRect();
+  const lines = [...range.getClientRects()].filter(({ width, top, bottom }) => width && top < around.bottom && bottom > around.top);
   const [first, last] = [lines[0], lines.at(-1)];
   if (!text || !first || !last) return undefined;
   const box = stage.getBoundingClientRect();

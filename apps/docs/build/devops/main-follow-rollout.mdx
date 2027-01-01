@@ -90,6 +90,28 @@ Two independent switches gate execution. Two variables narrow it, see
   operator calls `POST /v1/main-follow/apps/<app>/release`, or the
   `<app>:production` environment is resumed.
 
+## Add an app
+
+1. Check that the app's build workflow seals a production artifact on
+   `refs/tags/release/<app>/<sha12>`, and that its production environment admits
+   `release/<app>/*` tags.
+2. Add it to the coordinator targets, the affected list, the catalog, `ENROLLED` and the
+   public asset routes, and remove its record from `productionPublicationExemptions`.
+   The affected list is `CANDIDATE_APPS` in `scripts/ci/main-follow-affected.mjs`.
+   `MAIN_FOLLOW_ADMITTED_APPS` is worked out from it and the source policy, and it
+   decides which apps the driver plans and queues. Regenerate the scheduled releases
+   list in Admin with `node scripts/release-schedules/inventory.mjs --write`.
+3. Update the tests that name apps: the apps that must not be released automatically in
+   `main-follow-affected.test.mjs`, the exempted apps in `main-follow-exemption-hold.test.mjs`
+   and `main-follow-policy-guards.test.mjs`, and the routes in
+   `production-publication-coverage.test.mjs`. Keep another exempted app in the exemption
+   tests, so they still prove that the driver never releases one.
+4. Land that change with `MAIN_FOLLOW_DRIVER` disabled. Before enabling the driver, add
+   the app to `MAIN_FOLLOW_LEFT_OUT` and publish the coordinator, which refuses an app it
+   doesn't know.
+5. Remove the app from `MAIN_FOLLOW_LEFT_OUT` once a release by hand was checked live and
+   its way back was tested.
+
 ## Leave an app out
 
 The repository variable `MAIN_FOLLOW_LEFT_OUT` is a comma-separated list of
@@ -301,10 +323,10 @@ rerun cannot lift the stop.
 A missing publisher receipt, failed confirmation or unsuccessful publisher
 fails the driver even if the coordinator later clears its timeout state.
 
-While an app publisher, the website release or the production database run is
-queued or active, the driver releases nothing and ends successfully with a
-warning. The next run tries again. An unreadable check and a recovery during
-active work still fail.
+While an app publisher, the website, gateway, coordinator or Meet release, or the
+production database run is queued or active, the driver releases nothing and ends
+successfully with a warning. The next run tries again. An unreadable check and a
+recovery during active work still fail.
 
 A commit whose migrations differ from production waits. The newest green commit
 before it goes out meanwhile, and the run names the waiting commit in a warning.
@@ -359,11 +381,13 @@ still go out through its own release workflow, after checking that it works
 without the migration.
 
 This check runs before the driver plans and again before it claims an app. The
-website and database workflows do not wait for a release that the driver has
-already started, so disable the driver workflow before a planned database run.
+website, gateway, coordinator, Meet and database workflows do not wait for a
+release that the driver has already started, so disable the driver workflow
+before a planned database run.
 
-The production database workflow also runs after merges, where it only checks.
-Only its runs started by hand count as active.
+The Tasks, Mastermind, coordinator, Meet and database workflows also run on pull
+requests or after merges, where they only check. Only their runs started by hand
+count as active.
 
 If other work starts after the driver has queued an app, a scheduled run ends with
 the same warning. A run started by hand fails instead. An app that is held or

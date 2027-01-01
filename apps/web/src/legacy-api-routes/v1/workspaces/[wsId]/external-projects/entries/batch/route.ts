@@ -1,4 +1,5 @@
 import type { ExternalProjectEntry, Json } from '@tuturuuu/types';
+import { partialUpdate } from '@tuturuuu/utils/partial-update';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireWorkspaceExternalProjectAccess } from '@/lib/external-projects/access';
@@ -22,7 +23,7 @@ const entrySchema = z.object({
   title: z.string().min(1).max(160),
 });
 
-const updateEntrySchema = entrySchema.partial();
+const updateEntrySchema = partialUpdate(entrySchema);
 
 const operationSchema = z.discriminatedUnion('action', [
   z.object({

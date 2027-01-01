@@ -35,6 +35,17 @@ test('a delivery needs the store workflow on main, its own mode and an explicit 
   requireStoreDispatch(env);
   // Main may be ahead of the approved commit.
   requireStoreDispatch({ ...env, GITHUB_SHA: 'b'.repeat(40) });
+  const workflow = (file, ref = 'refs/heads/main') => ({
+    ...env,
+    GITHUB_WORKFLOW_REF: `tutur3u/platform/.github/workflows/${file}@${ref}`,
+  });
+  requireStoreDispatch(workflow('mobile-rn-internal-delivery.yaml'));
+  for (const [file, ref] of [
+    ['mobile-rn-internal-delivery.yaml', 'refs/heads/other'],
+    ['mobile-rn-internal-timer.yaml'],
+    ['mobile-internal.yaml'],
+  ])
+    assert.throws(() => requireStoreDispatch(workflow(file, ref)), file);
   for (const key of Object.keys(env))
     assert.throws(
       () => requireStoreDispatch({ ...env, [key]: undefined }),
@@ -152,7 +163,6 @@ test('a TestFlight rerun continues with the build of the first attempt', async (
           },
         ],
       };
-    if (path.includes('betaTesters')) return { data: [{ id: 'tester' }] };
     if (path.includes('include=betaGroups'))
       return {
         data: { relationships: { betaGroups: { data: [{ id: groupId }] } } },
@@ -221,7 +231,6 @@ test('a delivery sends the checked file and stops for a newer Flutter build', as
     if (name === 'publishIos')
       assert.deepEqual(options.automatic, {
         groupId: '490a5c7f-33f7-43c7-b10c-de5c94689c0a',
-        testers: 2,
       });
     if (name.startsWith('publish')) assert.equal(options.number, '1000046');
     return value;
@@ -304,18 +313,16 @@ test('a group with the right name but another ID receives nothing', async (t) =>
           apple: async (path) => ({
             data: path.startsWith('/v1/builds?')
               ? []
-              : path.includes('/betaTesters?')
-                ? [{ id: '1' }, { id: '2' }]
-                : [
-                    {
-                      id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
-                      attributes: {
-                        name: 'Internal',
-                        isInternalGroup: true,
-                        hasAccessToAllBuilds: true,
-                      },
+              : [
+                  {
+                    id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+                    attributes: {
+                      name: 'Internal',
+                      isInternalGroup: true,
+                      hasAccessToAllBuilds: true,
                     },
-                  ],
+                  },
+                ],
           }),
         }),
       }
@@ -341,6 +348,10 @@ test('the receipt says what happened and never claims an unconfirmed upload', ()
     'already-present'
   );
   assert.equal(result({ DELIVERY_RESULT: '' }), 'unconfirmed');
+  // The upload step did not run at all.
+  assert.equal(result({ DELIVERY_OUTCOME: 'skipped' }), 'stopped');
+  for (const DELIVERY_OUTCOME of ['failure', 'cancelled', 'success'])
+    assert.equal(result({ DELIVERY_OUTCOME }), 'unconfirmed');
   assert.equal(result({ MOBILE_RN_UPLOAD: 'false' }), 'prepared');
   assert.throws(() => result({ DELIVERY_RESULT: 'other' }));
   assert.throws(() => result({ MOBILE_RN_SIGNED_SHA256: '' }));

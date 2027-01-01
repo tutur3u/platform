@@ -14,6 +14,10 @@ export interface NoteSummary {
   updatedLabel: string;
   ageBucket: NoteAgeBucket;
   archived: boolean;
+  /** Encrypted: neither its title nor its text is known. */
+  locked?: boolean;
+  /** What the search looks through, where the preview is only its start. */
+  searchText?: string;
 }
 
 export interface NoteDraft {

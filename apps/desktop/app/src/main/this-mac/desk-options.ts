@@ -2,6 +2,7 @@ import type { BaseWindow } from 'electron';
 import type { Language } from '../../page/dates.ts';
 import type { OwnPages } from '../pages/own-pages.ts';
 import type { SideLists } from '../side/lists.ts';
+import type { PageState } from './calls.ts';
 import type { FirstStart } from './first-start.ts';
 import type { Notes } from './notes.ts';
 import type { ThisMac } from './this-mac.ts';
@@ -22,10 +23,12 @@ export type DeskOptions = {
   colour: string;
   window: BaseWindow;
   isSignedIn(): boolean;
+  /** Another page shows Home, or could not. Without it, this one does. */
+  home?(): Pick<PageState, 'home'>;
   /** Only ever after a click. Without an address: to the start page. */
   signIn(address?: string): void;
-  /** A sign-in page waits as it was left. */
-  hasBegun(): boolean;
+  /** The page of Tasks: an entry in it, its trash, or as it was left. */
+  openTasks(entry?: string): void;
   /** Null when there is no Lumen page, even if its service is running. */
   openLumen: (() => void) | null;
   /** Another screen shows, so the bar marks another item. */

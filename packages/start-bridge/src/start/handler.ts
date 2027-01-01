@@ -53,6 +53,7 @@ import { refuseSpeculativeRequest } from '../core/speculation-rules';
 import type { BridgeRequestContext } from '../server/request-context';
 import { admitMountedMutation, type BridgeCsrfOptions } from './csrf-admission';
 import { prefixHtmlAssets } from './html-assets';
+import { withLocalWebOrigin } from './local-web-origin';
 import {
   isMountedLogoutPath,
   refuseCrossOriginMountedLogout,
@@ -164,7 +165,10 @@ export interface BridgeHandlerOptions<Env, Ctx> {
 export function createBridgeHandler<
   Env,
   Ctx extends { waitUntil(work: Promise<unknown>): void },
->(options: BridgeHandlerOptions<Env, Ctx>) {
+>(appOptions: BridgeHandlerOptions<Env, Ctx>) {
+  const options = withLocalWebOrigin<Env, BridgeHandlerOptions<Env, Ctx>>(
+    appOptions
+  );
   const fixed = options.basePath ?? createBasePath({ app: 'root' });
   const centralFirst = (options.centralFirst ?? []).map(fromNextSourcePattern);
   const centralFirstPattern = (path: string) =>

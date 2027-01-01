@@ -48,6 +48,9 @@ test('every enrolled app has a public asset route', () => {
   assert.equal(assetBases.get('docs-app'), 'https://tuturuuu.com/docs');
   assert.equal(assetBases.get('marketing'), 'https://tuturuuu.com');
   assert.equal(assetBases.get('contacts'), base);
+  assert.equal(assetBases.get('ai'), 'https://ai.tuturuuu.com');
+  for (const app of ['git', 'wiki', 'external'])
+    assert.equal(assetBases.get(app), 'https://tuturuuu.com/' + app);
 });
 
 test('keep page dependencies and named entries alongside forty spread chunks', () => {

@@ -21,6 +21,7 @@ const workspaceId = '11111111-1111-4111-8111-111111111111';
 function query(result: unknown) {
   return {
     eq: vi.fn().mockReturnThis(),
+    in: vi.fn().mockReturnThis(),
     limit: vi.fn().mockReturnThis(),
     maybeSingle: vi.fn().mockResolvedValue({ data: result, error: null }),
     order: vi.fn().mockReturnThis(),
@@ -76,7 +77,13 @@ describe('dashboard workspace tier', () => {
         { p_ws_id: workspaceId }
       );
       expect(subscriptionQuery.eq).toHaveBeenCalledWith('ws_id', workspaceId);
-      expect(subscriptionQuery.eq).toHaveBeenCalledWith('status', 'active');
+      // A paid plan that is in trial or whose payment is retried still runs, so the page does
+      // not offer to set up a free one.
+      expect(subscriptionQuery.in).toHaveBeenCalledWith('status', [
+        'active',
+        'trialing',
+        'past_due',
+      ]);
     }
   );
 

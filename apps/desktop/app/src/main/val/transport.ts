@@ -1,7 +1,8 @@
-import { chatBody, messageLimit } from '../../shared/val/conversation.ts';
+import { chatBody, isPlainMessage } from '../../shared/val/conversation.ts';
 import type { ClientRequest, IncomingMessage } from 'node:http';
 import https from 'node:https';
 import type { ValReply } from '../../shared/val/actions.ts';
+import { isOn, onChange } from '../offline/gate.ts';
 import type { ValOperation } from './actions.ts';
 import { modelId, valReader } from './stream.ts';
 
@@ -30,7 +31,7 @@ export async function exchangeVal(
     body?: string;
   }) => boolean
 ): Promise<ValReply> {
-  if (signal.aborted || !key.length || key.length > 4096)
+  if (isOn() || signal.aborted || !key.length || key.length > 4096)
     return { kind: 'not sent' };
   const token = key.toString('utf8');
   if (!/^[A-Za-z0-9._~+/-]+=*$/.test(token)) return { kind: 'not sent' };
@@ -41,13 +42,7 @@ export async function exchangeVal(
     if (
       typeof model !== 'string' ||
       !modelId.test(model) ||
-      typeof text !== 'string' ||
-      text.length > messageLimit ||
-      !text.trim() ||
-      !text.isWellFormed() ||
-      /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/u.test(
-        text.replaceAll('\n', '')
-      ) ||
+      !isPlainMessage(text) ||
       model.includes(token) ||
       text.includes(token) ||
       action.history?.some(
@@ -73,6 +68,7 @@ export async function exchangeVal(
       settled = true;
       clearTimeout(timer);
       signal.removeEventListener('abort', fail);
+      stopHearing();
       resolve(reply);
       response?.destroy();
       request?.destroy();
@@ -82,6 +78,7 @@ export async function exchangeVal(
         kind: !dispatched ? 'not sent' : models ? 'failed' : 'uncertain',
       });
     }
+    const stopHearing = onChange(fail);
     signal.addEventListener('abort', fail, { once: true });
     try {
       request = https.request({

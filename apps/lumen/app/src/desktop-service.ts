@@ -1,5 +1,6 @@
 // First, before any service or provider can capture a network implementation.
-import { isOffline } from './net/offline';
+import './net/offline-gate';
+import { beginClosed, OFFLINE, offlineIn } from './net/offline';
 import type { Database } from 'bun:sqlite';
 import { readSync, lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { checkData, checkedFile, LostData } from './db/preflight';
@@ -21,14 +22,32 @@ import type { ProjectFiles } from './workspaces/catalog';
 import { disposable, waitForProfile } from './desktop/verified';
 import { verifiedGuardian } from './desktop/verified-guardian';
 import { guardService, GUARD_COMMAND } from './desktop/guardian';
+import { WorkTurn, workTurnRoute } from './mind/desktop-work';
 import { databasePath } from './paths';
 import { SAMPLE_ASSETS } from './samples/types';
 import manifest from './samples/packs/manifest.json';
 import { UNLOCK_COMMAND, unlockKeychain, useQuietKeychain } from './secrets/mac-keychain';
 import { keychainMode } from './secrets/store';
+import { offlineRoutes } from './server/offline-routes';
 import { startServer } from './server/server';
 import { newSessionToken, saveSessionToken } from './server/token';
 import { standalone } from './standalone';
+
+/**
+ * Whether Lumen may do its own work in this app. Only the app that starts it can say so, before anything begins, and a
+ * value that is missing or unknown is a no. Even then nothing runs before the person turns it on, and a model elsewhere
+ * waits for their yes.
+ */
+export const worksAlone = (value: string | undefined) => value === '1';
+
+/** Which routes the app's own pages get. What changes background work is there only while that work can run. */
+export function servesRoute({ method, path }: { method: string; path: string }, background: boolean) {
+  // Speech to text on this Mac. It holds no key and reaches no service; the rest of `voice` does.
+  if (/^\/api\/voice\/local(\/|$)/.test(path)) return true;
+  if (path === '/api/meta' || /^\/api\/(desktop|update|voice|recordings|speech)(\/|$)/.test(path)) return false;
+  if (method === 'GET' || !/^\/api\/(mind|work|embeddings|samples)(\/|$)/.test(path)) return true;
+  return background && method === 'PUT' && path === '/api/mind/settings';
+}
 
 function serviceHome() {
   const value = process.env.LUMEN_HOME;
@@ -69,7 +88,11 @@ function serve(home: string, port: number) {
   const checkedRoot = checkedFile(databasePath(home), true, true);
   const existing = checkedRoot.version;
   useQuietKeychain();
-  const background = false;
+  const background = worksAlone(process.env.LUMEN_BACKGROUND);
+  const turn = background ? new WorkTurn() : undefined;
+  // Nothing goes out until the app has said that it may.
+  const fixed = offlineIn(process.env[OFFLINE]);
+  beginClosed();
   const recoveries: { projectId: string | null; copyId: string }[] = [];
   let recovered = false;
   const app = openApp(home, {
@@ -84,7 +107,8 @@ function serve(home: string, port: number) {
     checkedRoot, projectFiles: projectFiles(),
     desktopPicker,
     autopilot: background,
-    pauseBackground: !background,
+    pauseBackground: true,
+    ...(turn && { workTurn: turn }),
     samples: async () => ({ [SAMPLE_ASSETS + 'manifest.json']: { body: JSON.stringify(manifest) } }),
   });
   let server: ReturnType<typeof startServer> | undefined;
@@ -98,17 +122,16 @@ function serve(home: string, port: number) {
       if (copy.busy !== 0 || copy.log < 0 || copy.checkpointed !== copy.log) throw new Error('Incomplete first checkpoint');
     }
     // Startup has no need to probe providers, list keys or open a project.
-    const routes = app.routes.filter(route =>
-      route.path !== '/api/meta' && !/^\/api\/(desktop|update|voice|recordings|speech)(\/|$)/.test(route.path) &&
-      (route.method === 'GET' || !/^\/api\/(mind|work|embeddings|samples)(\/|$)/.test(route.path)));
+    const routes = app.routes.filter(route => servesRoute(route, background));
     routes.push({
       method: 'GET', path: '/api/meta',
       handle: () => ({
         desktopService: 1, background, format, contract, dataDir: home,
         ...(recovered ? { recovery: 'copy_kept', recoveries: recoveries.slice() } : {}),
-        features: isOffline() ? ['keys', 'offline'] : ['keys'],
+        features: ['keys', fixed ? 'offline' : 'offline-switch'],
       }),
     });
+    routes.push(...offlineRoutes(fixed), ...(turn ? [workTurnRoute(turn)] : []));
     const token = newSessionToken();
     server = startServer({ port, token, routes, assets: null, logger: app.logger });
     if (!server.port) throw new Error('Missing port');
@@ -186,7 +209,12 @@ export async function serviceMain() {
     });
   }
   if (command === READ_COMMAND) return readDocument(args);
-  if (command === 'speech-worker') return (await import('./voice/speech-worker')).speechWorker(args);
+  if (command === 'speech-worker') {
+    const { ASKS, speechWorker } = await import('./voice/speech-worker');
+    // Without it, it would load the library it is given before the app has looked at it.
+    if (args[3] !== ASKS) throw new Error('Unsupported start');
+    return speechWorker(args);
+  }
   if (command === UNLOCK_COMMAND) return process.exit(unlockKeychain() ? 0 : 1);
   if (command === 'desktop-verified' || command === 'verified-service') {
     if (args.length || process.platform !== 'darwin') throw new Error('Unsupported launch');

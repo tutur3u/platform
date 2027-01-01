@@ -28,6 +28,30 @@ refuse_credentials() {
   done < <(compgen -e)
 }
 
+# Which of the three apps to build or to expect. Usage: app_kind <true|false>
+#   sample     one made-up family, no server
+#   staff      the connected app with the sample family, for internal testers
+#   connected  the connected app alone, the only one for parents
+app_kind() {
+  local staff="${EASY_STAFF_SAMPLE:-false}"
+  case "$1/$staff" in
+    true/false) echo sample ;;
+    false/true) echo staff ;;
+    false/false) echo connected ;;
+    true/true) fail "a build is either the sample app or the staff app" ;;
+    *) fail "the sample settings must be true or false" ;;
+  esac
+}
+
+entry_of() {
+  case "$1" in
+    sample) echo internal.tsx ;;
+    staff) echo staff.tsx ;;
+    connected) echo index.tsx ;;
+    *) fail "unknown app $1" ;;
+  esac
+}
+
 only_github_hosted() {
   [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || fail "signing runs only on a GitHub-hosted runner"
 }

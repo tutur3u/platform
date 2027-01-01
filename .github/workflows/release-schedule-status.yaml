@@ -1,0 +1,49 @@
+name: Release Schedule Status
+# Writes the public file behind Admin's "Scheduled releases" view. It runs only
+# main's own code and takes no input. No other run can wake it, so it cannot
+# wake itself. GitHub starts timers hours late, so the timer starter
+# (scripts/ci/timer-starter.mjs) starts it when the timer missed its hour. One
+# run at a time; of those waiting only the newest stays.
+on:
+  schedule:
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-schedule-status
+  cancel-in-progress: false
+
+jobs:
+  write:
+    name: Write the release schedule status
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      # GitHub has no smaller right for a file on a release. The script knows
+      # one release and one file name and refuses everything else.
+      contents: write
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/release-schedules/status.mjs
+            /apps/admin/src/lib/release-schedules/inventory.json
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Write the public status file
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAIN_FOLLOW_DRIVER: ${{ vars.MAIN_FOLLOW_DRIVER }}
+          MAIN_FOLLOW_LEFT_OUT: ${{ vars.MAIN_FOLLOW_LEFT_OUT }}
+        run: node scripts/release-schedules/status.mjs

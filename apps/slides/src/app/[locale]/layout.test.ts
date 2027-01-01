@@ -6,7 +6,9 @@ vi.mock('@tuturuuu/ui/globals.css', () => ({}));
 vi.mock('@tuturuuu/satellite/providers', () => ({ Providers }));
 vi.mock('@tuturuuu/start-bridge/csp', () => ({ requestNonce: () => 'n' }));
 vi.mock('@tuturuuu/ui/sonner', () => ({ Toaster: () => null }));
-vi.mock('next-intl/server', () => ({ getLocale: async () => 'vi' }));
+vi.mock('@tuturuuu/start-bridge/next/root-params', () => ({
+  locale: async () => 'vi',
+}));
 
 import Layout from './layout';
 
@@ -21,6 +23,10 @@ function find(node: unknown): ReactElement<Record<string, unknown>> | null {
   }
   return null;
 }
+
+it('sets the page language from the route locale', async () => {
+  expect((await Layout({ children: null })).props).toHaveProperty('lang', 'vi');
+});
 
 it('launches as slides and verifies its own slides session by default', async () => {
   const providers = find(await Layout({ children: null }));

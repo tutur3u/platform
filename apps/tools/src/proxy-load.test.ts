@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { NextRequest } from 'next/server';
+import { NextRequest } from '@tuturuuu/start-bridge/next/server';
 import { expect, it } from 'vitest';
 
 it('loads the proxy module with its handler and matcher', async () => {

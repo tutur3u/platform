@@ -1,5 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import {
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
 import {
   Badge,
@@ -33,10 +39,12 @@ export interface BoardListScreenProps {
   errorBanner?: string | null;
   locale?: Locale;
   boards: readonly BoardSummary[];
-  filter: BoardFilter;
-  onFilterChange: (filter: BoardFilter) => void;
-  sort: BoardSort;
-  onSortChange: (sort: BoardSort) => void;
+  /** Left out where `boards` are only the active ones. */
+  filter?: BoardFilter;
+  onFilterChange?: (filter: BoardFilter) => void;
+  /** Left out where the order cannot be changed. */
+  sort?: BoardSort;
+  onSortChange?: (sort: BoardSort) => void;
   searchQuery: string;
   onSearchQueryChange: (query: string) => void;
   canManage?: boolean;
@@ -47,6 +55,9 @@ export interface BoardListScreenProps {
   onBoardAction?: (board: BoardSummary, action: BoardAction) => void;
   onBack?: () => void;
   onRetry?: () => void;
+  /** Pull to refresh; left out where the screen has none. */
+  onRefresh?: () => void;
+  refreshing?: boolean;
   errorDescription?: string;
 }
 
@@ -56,9 +67,9 @@ export function BoardListScreen({
   errorBanner,
   locale = 'en',
   boards,
-  filter,
+  filter = 'active',
   onFilterChange,
-  sort,
+  sort = 'default',
   onSortChange,
   searchQuery,
   onSearchQueryChange,
@@ -70,6 +81,8 @@ export function BoardListScreen({
   onBoardAction,
   onBack,
   onRetry,
+  onRefresh,
+  refreshing = false,
   errorDescription,
 }: BoardListScreenProps) {
   const theme = useTheme();
@@ -114,7 +127,10 @@ export function BoardListScreen({
       default:
         return {
           title: m.taskBoardsEmptyTitle,
-          description: m.taskBoardsEmptyDescription,
+          description:
+            canManage && onCreateBoard
+              ? m.taskBoardsEmptyDescription
+              : undefined,
         };
     }
   })();
@@ -202,6 +218,11 @@ export function BoardListScreen({
       >
         <FlatList
           data={visibleBoards}
+          refreshControl={
+            onRefresh ? (
+              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+            ) : undefined
+          }
           keyExtractor={(item) => item.id}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
@@ -219,30 +240,34 @@ export function BoardListScreen({
                 placeholder={m.taskBoardsSearch}
                 clearLabel={m.commonClearSearch}
               />
-              <Tabs<BoardFilter>
-                testID="boards-filter-tabs"
-                scrollable
-                value={filter}
-                onChange={onFilterChange}
-                items={[
-                  { key: 'active', label: m.taskBoardsFilterActive },
-                  { key: 'all', label: m.taskBoardsFilterAll },
-                  { key: 'archived', label: m.taskBoardsFilterArchived },
-                  {
-                    key: 'recentlyDeleted',
-                    label: m.taskBoardsFilterRecentlyDeleted,
-                  },
-                ]}
-              />
-              <Select<BoardSort>
-                testID="boards-sort-select"
-                label={m.sortBy}
-                value={sort}
-                options={sortOptions}
-                placeholder={m.placeholderSortBoards}
-                closeLabel={m.commonClose}
-                onChange={onSortChange}
-              />
+              {onFilterChange ? (
+                <Tabs<BoardFilter>
+                  testID="boards-filter-tabs"
+                  scrollable
+                  value={filter}
+                  onChange={onFilterChange}
+                  items={[
+                    { key: 'active', label: m.taskBoardsFilterActive },
+                    { key: 'all', label: m.taskBoardsFilterAll },
+                    { key: 'archived', label: m.taskBoardsFilterArchived },
+                    {
+                      key: 'recentlyDeleted',
+                      label: m.taskBoardsFilterRecentlyDeleted,
+                    },
+                  ]}
+                />
+              ) : null}
+              {onSortChange ? (
+                <Select<BoardSort>
+                  testID="boards-sort-select"
+                  label={m.sortBy}
+                  value={sort}
+                  options={sortOptions}
+                  placeholder={m.placeholderSortBoards}
+                  closeLabel={m.commonClose}
+                  onChange={onSortChange}
+                />
+              ) : null}
             </View>
           }
           ListEmptyComponent={

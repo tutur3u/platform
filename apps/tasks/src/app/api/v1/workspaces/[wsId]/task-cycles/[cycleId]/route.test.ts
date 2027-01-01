@@ -6,6 +6,8 @@ const state = vi.hoisted(() => ({
   rows: [] as unknown[],
   // Before the sprint migration lands, filtering on board_id fails.
   boardIdMissing: false,
+  permitted: true,
+  member: true,
 }));
 
 // A PostgREST-like builder that records its filters and resolves to `rows`.
@@ -34,14 +36,26 @@ function builder() {
 
 vi.mock('@/lib/app-session-user', () => ({
   resolveAuthenticatedSessionUser: async () => ({
-    supabase: { from: () => builder() },
+    supabase: {
+      from: (table: string) => {
+        throw new Error(`Session client must not read ${table}`);
+      },
+    },
     user: { id: 'member-1' },
     authError: null,
   }),
 }));
 
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: async () => ({ from: () => builder() }),
+}));
+
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
-  verifyWorkspaceMembershipType: async () => ({ ok: true }),
+  getPermissions: async () => ({
+    containsPermission: (id: string) =>
+      state.permitted && id === 'manage_projects',
+  }),
+  verifyWorkspaceMembershipType: async () => ({ ok: state.member }),
 }));
 
 import { DELETE, PUT } from './route';
@@ -58,6 +72,8 @@ describe('legacy task cycle routes', () => {
     state.calls = [];
     state.rows = [];
     state.boardIdMissing = false;
+    state.permitted = true;
+    state.member = true;
   });
 
   it('cannot complete a board sprint, which only the sprint routes may end', async () => {
@@ -72,6 +88,45 @@ describe('legacy task cycle routes', () => {
     });
     expect(response.status).toBe(404);
     expect(state.calls).toContainEqual(['is', 'board_id', null]);
+  });
+
+  it('takes manage_projects to update or delete a cycle', async () => {
+    state.permitted = false;
+    state.rows = [{ id: 'cycle-1', name: 'Cycle', task_cycle_tasks: [] }];
+
+    expect((await PUT(putRequest(), { params })).status).toBe(403);
+    expect(
+      (await DELETE(new NextRequest('http://localhost/api'), { params })).status
+    ).toBe(403);
+    expect(state.calls).toEqual([]);
+  });
+
+  it('refuses someone outside the workspace before touching the cycle', async () => {
+    state.member = false;
+    state.rows = [{ id: 'cycle-1', name: 'Cycle', task_cycle_tasks: [] }];
+
+    expect((await PUT(putRequest(), { params })).status).toBe(403);
+    expect(
+      (await DELETE(new NextRequest('http://localhost/api'), { params })).status
+    ).toBe(403);
+    expect(state.calls).toEqual([]);
+  });
+
+  it("answers another workspace's cycle like a missing one", async () => {
+    for (const run of [
+      () => PUT(putRequest(), { params }),
+      () => DELETE(new NextRequest('http://localhost/api'), { params }),
+    ]) {
+      state.calls = [];
+      const response = await run();
+
+      expect(response.status).toBe(404);
+      await expect(response.json()).resolves.toEqual({
+        error: 'Cycle not found',
+      });
+      expect(state.calls).toContainEqual(['eq', 'ws_id', 'ws-1']);
+      expect(state.calls).toContainEqual(['eq', 'id', 'sprint-1']);
+    }
   });
 
   it('still updates and deletes workspace cycles', async () => {

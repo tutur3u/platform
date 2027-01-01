@@ -1,5 +1,6 @@
 /// <reference types="@vitejs/plugin-rsc/types" />
 import type { AssetsBinding } from '@tuturuuu/start-bridge/assets';
+import { isLocalDevServer } from '@tuturuuu/start-bridge/dev-server';
 import { createFunctionProxy } from '@tuturuuu/start-bridge/function-proxy';
 import { defaultProxyMatches } from '@tuturuuu/start-bridge/proxy-bridge';
 import { createProxyMatcher } from '@tuturuuu/start-bridge/proxy-matcher';
@@ -70,21 +71,25 @@ const handler = () =>
     })
   );
 
+function assertProductionRuntime(env: ExternalEnvironment) {
+  if (process.env.NODE_ENV !== 'production')
+    throw new Error('Production runtime required');
+  const required = [
+    'NEXT_PUBLIC_SUPABASE_URL',
+    'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
+    'SUPABASE_SECRET_KEY',
+    'TUTURUUU_APP_COORDINATION_SECRET',
+  ] as const;
+  if (!env.ASSETS || required.some((name) => !env[name]?.trim())) {
+    throw new Error('Missing required Worker bindings');
+  }
+}
+
 export default {
   async fetch(request: Request, env: ExternalEnvironment, ctx: WorkerContext) {
     let response: Response;
     try {
-      if (process.env.NODE_ENV !== 'production')
-        throw new Error('Production runtime required');
-      const required = [
-        'NEXT_PUBLIC_SUPABASE_URL',
-        'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
-        'SUPABASE_SECRET_KEY',
-        'TUTURUUU_APP_COORDINATION_SECRET',
-      ] as const;
-      if (!env.ASSETS || required.some((name) => !env[name]?.trim())) {
-        throw new Error('Missing required Worker bindings');
-      }
+      if (!isLocalDevServer()) assertProductionRuntime(env);
       const admitted = mountedBoundary(request, mounts, publicAssets);
       response =
         admitted instanceof Response

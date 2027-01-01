@@ -1,5 +1,6 @@
 import { pictureProblem } from '../chat-files/types';
 import { LumenError } from '../errors';
+import { installedProgram } from '../system-programs';
 import { redactStoredText } from '../secrets/redact';
 import { awakeTimeout } from './awake';
 import { LATE, pictureReader, readerReady, run, see, UNREADY } from './picture-run';
@@ -103,7 +104,7 @@ export async function pictureWords(bytes: Uint8Array, locale?: string, signal?: 
   const whole = wholePicture(bytes);
   let lines: string[];
   if (reader === 'Tesseract') {
-    const { output, ended, failed } = await run([Bun.which('tesseract')!, 'stdin', 'stdout', '-l', language === 'vi' ? 'vie+eng' : 'eng'], bytes, signal, limits);
+    const { output, ended, failed } = await run([installedProgram('tesseract')!, 'stdin', 'stdout', '-l', language === 'vi' ? 'vie+eng' : 'eng'], bytes, signal, limits);
     if (ended || failed) throw new LumenError(whyEnded(ended), 502);
     lines = output.trim() ? [output.trim()] : [];
   } else {

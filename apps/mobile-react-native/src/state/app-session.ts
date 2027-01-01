@@ -1,8 +1,11 @@
 import type { AccountUser, AuthService } from '../auth/auth-service';
 import type { AccountReads } from '../data/account-api';
+import type { KeptAdds } from '../data/kept-adds';
 import type { TaskService } from '../data/task-api';
+import { hideAmounts } from './amounts-visibility';
 import { Store } from './store';
 import { TasksController } from './tasks-controller';
+import { UnsavedDrafts } from './unsaved-drafts';
 
 /** What a sign-out could not finish; also the text that tells the person. */
 export type SignOutProblem = 'signOutUnconfirmed' | 'signOutIncomplete';
@@ -19,6 +22,8 @@ export type AppSessionState = {
   user: AccountUser | null;
   controller: TasksController | null;
   notice: SignInNotice | null;
+  /** The session is over, but a page with unsaved text is still open. */
+  refused: boolean;
 };
 
 /** Null when the server confirmed and the device kept nothing. */
@@ -34,12 +39,28 @@ export function signOutProblemOf(
 
 /** Owns the signed-in account and everything read for it. */
 export class AppSession extends Store<AppSessionState> {
+  /** One for each open page with unsaved text. */
+  private readonly holders = new Set<object>();
+  /** They outlive an ended session, not a sign-out. */
+  readonly drafts = new UnsavedDrafts();
+
   constructor(
     private readonly auth: AuthService,
     private readonly api: AccountReads,
-    private readonly tasks: TaskService
+    private readonly tasks: TaskService,
+    /** What this phone keeps for one account while the app is closed. */
+    private readonly kept: readonly Pick<
+      KeptAdds,
+      'forget' | 'keepOnlyFor'
+    >[] = []
   ) {
-    super({ ready: false, user: null, controller: null, notice: null });
+    super({
+      ready: false,
+      user: null,
+      controller: null,
+      notice: null,
+      refused: false,
+    });
   }
 
   async start(): Promise<void> {
@@ -56,17 +77,67 @@ export class AppSession extends Store<AppSessionState> {
     });
   }
 
-  readonly signOut = (): Promise<void> => this.end(null);
+  readonly signOut = (): Promise<void> => {
+    const ended = this.end(null);
+    // Nothing can be kept any more, now that the account is closed.
+    for (const kept of this.kept) void kept.forget();
+    return ended;
+  };
 
   /** The server no longer accepts the session. */
   readonly expire = (): void => {
+    if (!this.keepsPage()) this.signInAgain();
+  };
+
+  /** Opens the sign-in. Text that is not saved is lost. */
+  readonly signInAgain = (): void => {
     void this.end('connectedSessionEnded');
   };
 
+  /**
+   * Until the returned function is called, an ended session is only shown,
+   * because the sign-in would take unsaved text along. Signing out and another
+   * account do not wait for it.
+   */
+  readonly holdSignIn = (): (() => void) => {
+    const holder = {};
+    this.holders.add(holder);
+    return () => this.release(holder);
+  };
+
+  private release(holder: object): void {
+    const { refused, controller } = this.getSnapshot();
+    if (!this.holders.delete(holder)) return;
+    if (this.holders.size === 0 && refused && controller) {
+      void this.checkAgain(controller);
+    }
+  }
+
+  /** One request tells whether the session is still refused. */
+  private async checkAgain(controller: TasksController): Promise<void> {
+    await controller.syncWorkspaces();
+    const state = this.getSnapshot();
+    if (state.controller !== controller || !state.refused) return;
+    // Another page can hold by now, and keeps the notice until it is accepted.
+    const accepted = controller.getSnapshot().workspacesLoad === 'ready';
+    if (accepted || this.holders.size === 0) {
+      this.set({ ...state, refused: false });
+    }
+  }
+
+  private keepsPage(): boolean {
+    const state = this.getSnapshot();
+    if (!state.user || this.holders.size === 0) return false;
+    if (!state.refused) this.set({ ...state, refused: true });
+    return true;
+  }
+
   private async end(reason: SignInNotice | null): Promise<void> {
     // Two requests can both learn that the session ended.
-    if (!this.getSnapshot().user) return;
+    const { user } = this.getSnapshot();
+    if (!user) return;
     this.close(reason);
+    if (!reason) this.drafts.forget(user.id);
     const problem = await signOutProblemOf(this.auth.signOut());
     const state = this.getSnapshot();
     // Someone may have signed in again while the server was slow. An ended
@@ -79,10 +150,16 @@ export class AppSession extends Store<AppSessionState> {
   private onUser(user: AccountUser | null): void {
     const state = this.getSnapshot();
     if (user && user.id === state.user?.id) {
-      if (user.email !== state.user.email) this.set({ ...state, user });
+      // The phone could renew the session, so it is not over.
+      if (user.email !== state.user.email || state.refused) {
+        this.set({ ...state, user, refused: false });
+      }
       return;
     }
     if (!user && !state.user) return;
+    // The phone gave up a session that could not be renewed. A sign-out by the
+    // person has already closed the account here.
+    if (!user && this.keepsPage()) return;
     // A different account, or none: nothing read for the earlier one stays.
     this.close(user ? null : 'connectedSessionEnded');
     if (user) this.set({ ...this.getSnapshot(), ...this.open(user) });
@@ -90,6 +167,7 @@ export class AppSession extends Store<AppSessionState> {
 
   private open(user: AccountUser | null) {
     if (!user) return { user: null, controller: null };
+    for (const kept of this.kept) void kept.keepOnlyFor(user.id);
     const controller = new TasksController(this.api, this.expire, {
       userId: user.id,
       service: this.tasks,
@@ -106,7 +184,15 @@ export class AppSession extends Store<AppSessionState> {
       state.controller?.unfinished === 'maybeCreated'
         ? 'connectedSessionEndedTask'
         : notice;
-    this.set({ ...state, user: null, controller: null, notice: told });
+    hideAmounts();
+    this.holders.clear();
+    this.set({
+      ...state,
+      user: null,
+      controller: null,
+      notice: told,
+      refused: false,
+    });
     state.controller?.dispose();
   }
 }

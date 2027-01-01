@@ -2,7 +2,20 @@ import react from '@vitejs/plugin-react';
 import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    {
+      name: 'git-rsc-test-adapter',
+      enforce: 'pre',
+      transform(source, id) {
+        if (id.endsWith('/cloudflare/worker.ts'))
+          return source.replaceAll(
+            'import.meta.viteRsc',
+            'globalThis.__gitTestRsc'
+          );
+      },
+    },
+    react(),
+  ],
   resolve: {
     alias: {
       '@': new URL('./src', import.meta.url).pathname,

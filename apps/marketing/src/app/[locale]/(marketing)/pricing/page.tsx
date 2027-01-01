@@ -1,6 +1,6 @@
 import { NO_INDEX_ROBOTS } from '@tuturuuu/utils/common/metadata';
-import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
+import type { Metadata } from '@tuturuuu/start-bridge/next';
+import { redirect } from '@tuturuuu/start-bridge/next/navigation';
 
 export const metadata: Metadata = {
   title: 'Tuturuuu Pricing',

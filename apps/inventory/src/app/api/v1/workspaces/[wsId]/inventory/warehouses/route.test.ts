@@ -101,6 +101,7 @@ function createDeleteClient(row: Record<string, unknown>) {
     select: vi.fn(() => existingQuery),
   };
   const from = vi.fn((table: string) => {
+    if (table === 'finance_invoice_products') return stockQuery;
     if (table === 'inventory_products') return stockQuery;
     if (table === 'inventory_batches') return batchQuery;
     return warehouseQuery;
@@ -109,7 +110,7 @@ function createDeleteClient(row: Record<string, unknown>) {
 
   return {
     batchQuery,
-    client: { schema },
+    client: { from, schema },
     deleteQuery,
     existingQuery,
     from,

@@ -2,6 +2,7 @@
 import { spawnSync } from 'node:child_process';
 
 import { pathToFileURL } from 'node:url';
+import { testEvidence } from '../ci/queue-test-proof.mjs';
 
 const repo = 'tutur3u/platform';
 const sha = /^[a-f0-9]{40}$/u;
@@ -56,6 +57,9 @@ export function freshReleaseRead(args, run = spawnSync) {
 
 // The GitHub list may interleave second parents. Follow parent zero only.
 // Pin each page to a commit so that a concurrent push cannot reorder it.
+// The age limit below decides how old a source may be. This bound only ends the
+// walk, so it must hold more commits than main gains within that age.
+const MAX_STEPS = 1024;
 function history(source, dispatch, read) {
   const ref = read('git/ref/heads/main');
   check(
@@ -67,7 +71,7 @@ function history(source, dispatch, read) {
   let current = mainHead;
   let dispatched = false;
   let rows = new Map();
-  for (let i = 0; i < 256; i++) {
+  for (let i = 0; i < MAX_STEPS; i++) {
     if (!rows.has(current)) {
       const batch = read('commits?sha=' + current + '&per_page=100');
       check(Array.isArray(batch) && batch[0]?.sha === current, 'PIN_HISTORY');
@@ -118,22 +122,22 @@ function evidence(file, source, read) {
   rows.sort(
     (a, b) => b.run_number - a.run_number || b.run_attempt - a.run_attempt
   );
-  const [run, next] = rows;
+  const [latest, next] = rows;
   check(
-    run.status === 'completed' &&
-      run.conclusion === 'success' &&
-      (!next ||
-        next.run_number !== run.run_number ||
-        next.run_attempt !== run.run_attempt),
+    !next ||
+      next.run_number !== latest.run_number ||
+      next.run_attempt !== latest.run_attempt,
     'PIN_GATE'
   );
-  const listing = read(
+  const own = read(
     'actions/runs/' +
-      run.id +
+      latest.id +
       '/attempts/' +
-      run.run_attempt +
+      latest.run_attempt +
       '/jobs?per_page=100'
   );
+  const { run, payload: listing } = testEvidence(latest, own, read);
+  check(run.status === 'completed' && run.conclusion === 'success', 'PIN_GATE');
   const jobs = listing.jobs;
   check(
     Array.isArray(jobs) &&

@@ -175,9 +175,7 @@ test('a key goes from its window to the engine, and to nobody else', async (t) =
   const { call, changesSent, now } = await aModelsApp(t);
   const answer = await call('keys.add', ADD);
   assert.deepEqual(answer, { value: { id: '89abcdef' } });
-  assert.deepEqual(now.windows, [
-    { service: 'OpenAI', label: 'Shop', works: false },
-  ]);
+  assert.deepEqual(now.windows, [{ service: 'OpenAI', works: false }]);
   const [sent, ...rest] = changesSent();
   assert.deepEqual(rest, []);
   assert.equal(sent?.url, '/api/keys/openai/slots');
@@ -186,10 +184,66 @@ test('a key goes from its window to the engine, and to nobody else', async (t) =
   assert.equal(now.changes, 1);
 });
 
+test('a new key takes the place of the old one only after it was saved', async (t) => {
+  const { call, changesSent, now, say } = await aModelsApp(t);
+  const replace = { ...ADD, id: SECOND.id };
+  const sent = () => changesSent().map(({ method, url }) => [method, url]);
+  const slots = '/api/keys/openai/slots';
+  // The window was closed, or the engine said no: the old key stays as it is.
+  now.typed = null;
+  assert.deepEqual(await call('keys.replace', replace), { code: 'cancelled' });
+  assert.deepEqual(sent(), []);
+  now.typed = { key: KEY };
+  const path = `POST ${slots}`;
+  say.other.set(path, { status: 409, body: { error: 'key_not_saved' } });
+  assert.deepEqual(await call('keys.replace', replace), {
+    code: 'key_not_saved',
+  });
+  assert.deepEqual(sent(), [['POST', slots]]);
+  say.other.delete(path);
+  say.openai.active = SECOND.id;
+  say.during = (asked) => {
+    if (asked === `DELETE ${slots}/${SECOND.id}`) say.openai.slots = [FIRST];
+  };
+  assert.deepEqual(await call('keys.replace', replace), {
+    value: { removed: true },
+  });
+  const all = changesSent();
+  assert.deepEqual(
+    all.slice(1).map(({ method, url }) => [method, url]),
+    [
+      ['POST', slots],
+      ['PUT', '/api/keys/openai/active'],
+      ['DELETE', `${slots}/${SECOND.id}`],
+    ]
+  );
+  assert.deepEqual(JSON.parse(all[2]?.body ?? ''), { slot: '89abcdef' });
+  // The window may go now, and nothing asked for a removal.
+  await now.until;
+  assert.deepEqual(now.removals, []);
+});
+
+test('the list of keys is kept as names, and shown before the engine is there', async (t) => {
+  const { call, kept, now } = await aModelsApp(t);
+  await call('models.local');
+  assert.equal(kept.length, 1);
+  assert.match(JSON.stringify(kept), /Bakery/);
+  assert.ok(!JSON.stringify(kept).includes(SECRET));
+  now.engine = null;
+  assert.deepEqual(await call('models.local'), { value: { waiting: true } });
+  assert.equal(now.starts, 0);
+  // Without the engine nothing about a key can be done.
+  assert.deepEqual(await call('keys.add', ADD), { code: 'offline' });
+  assert.deepEqual(now.windows, []);
+});
+
 test('a page can’t hand in a key, and gets none', async (t) => {
   const { call, changesSent, now } = await aModelsApp(t);
   for (const more of [{ value: KEY }, { key: KEY }])
-    for (const name of ['keys.add', 'keys.rename', 'keys.use', 'keys.remove'])
+    for (const name of [
+      ...['keys.add', 'keys.replace', 'keys.rename'],
+      ...['keys.use', 'keys.remove'],
+    ])
       assert.deepEqual(await call(name, { ...ADD, ...ONE, ...more }), {
         code: 'invalid_request',
       });
@@ -207,10 +261,11 @@ test('a page can’t hand in a key, and gets none', async (t) => {
 test('nothing about keys happens without a click', async (t) => {
   const { call, changesSent, now, table } = await aModelsApp(t);
   now.clicked = false;
-  for (const name of table.names.filter((one) => one !== 'models.local'))
+  const free = ['models.local', 'models.state'];
+  for (const name of table.names.filter((one) => !free.includes(one)))
     assert.equal(await call(name, ADD), 'failed', name);
   assert.deepEqual([now.windows, now.removals, changesSent()], [[], [], []]);
-  assert.deepEqual(table.asks, ['keys.add', 'keys.remove']);
+  assert.deepEqual(table.asks, ['keys.add', 'keys.replace', 'keys.remove']);
 });
 
 test('no window opens unless the key would go into the keychain', async (t) => {
@@ -335,24 +390,29 @@ test('the window says when background work goes on with the new key', async (t) 
   say.openai.active = 'default';
   assert.equal(await works(), false);
   const page = (language: 'en' | 'vi', works: boolean) =>
-    keyPage({ service: 'OpenAI', label: '<Shop>', works }, true, language);
+    keyPage({ service: '<OpenAI>', works }, true, language, {
+      look: { '--background': '#fff' },
+      isDark: false,
+    });
   assert.match(page('en', true), /may also use this key for background work/);
   assert.doesNotMatch(page('en', false), /background work/);
   assert.match(page('vi', true), /cho việc chạy nền/);
-  assert.ok(!page('en', true).includes('<Shop>'));
+  assert.ok(!page('en', true).includes('<OpenAI>'));
   assert.ok(!page('en', true).includes('id="remove"'));
+  // The list of keys behind the window says this already.
+  assert.doesNotMatch(page('en', true) + page('vi', true), /Keychain/);
   // Before anything is typed, with or without the sentence about background work.
   for (const works of [false, true]) {
     for (const words of [
-      'They can cost money there.',
-      'Another program running under your Mac account could read it.',
-      'Use a key with a low spending limit.',
+      'requests can cost money.',
+      'another program running under your Mac account could read it.',
+      'Use a key with a low spending limit:',
     ])
       assert.ok(page('en', works).split('<input')[0]?.includes(words), words);
     for (const words of [
-      'có thể tốn tiền ở đó.',
-      'Một chương trình khác chạy dưới tài khoản Mac của bạn có thể đọc được khóa.',
-      'Hãy dùng khóa có hạn mức chi tiêu thấp.',
+      'có thể tốn tiền.',
+      'một chương trình khác chạy dưới tài khoản Mac của bạn có thể đọc được khóa.',
+      'Hãy dùng khóa có hạn mức chi tiêu thấp:',
     ])
       assert.ok(page('vi', works).split('<input')[0]?.includes(words), words);
   }
@@ -434,7 +494,7 @@ test('only opening the page starts Lumen, and another version gets nothing', asy
   assert.equal(now.starts, 0);
   assert.deepEqual(await call('models.state'), { code: 'offline' });
   assert.equal(now.starts, 1);
-  now.engine = engine && { ...engine, version: '0.9.0' };
+  now.engine = engine && { ...engine, contract: {} };
   assert.deepEqual(await call('models.state'), { code: 'other_version' });
   assert.deepEqual(heard, []);
 });
@@ -460,6 +520,8 @@ test('passive model metadata never discovers providers or opens a key', async (t
   assert.equal(value.discoveryPending, true);
   assert.deepEqual(value.models, []);
   assert.equal(value.providers[0].keys[0].state, 'saved');
+  // Discovery only while Settings is in front.
+  now.behind = true;
   assert.equal(await call('models.state'), 'failed');
   assert.deepEqual(heard.map(({ url }) => url).sort(), [
     '/api/keys',
@@ -469,6 +531,20 @@ test('passive model metadata never discovers providers or opens a key', async (t
   ]);
   assert.deepEqual(now.windows, []);
   assert.equal(now.starts, 0);
+});
+
+test('Models checks by itself, also after a choice has used up the click', async (t) => {
+  const { call, now } = await aModelsApp(t);
+  now.clicked = false;
+  assert.ok((await call('models.state')).value.models.length > 0);
+  now.clicked = true;
+  assert.deepEqual(await call('models.choose', { chosen: LOCAL }), {
+    value: null,
+  });
+  now.clicked = false;
+  assert.deepEqual((await call('models.state')).value.chat, LOCAL);
+  assert.equal(await call('models.choose', { chosen: null }), 'failed');
+  assert.deepEqual(now.chosen, LOCAL);
 });
 
 test('even a deliberate check skips discovery when AI is off', async (t) => {

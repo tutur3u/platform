@@ -1,5 +1,10 @@
 import type { AppId } from '../../shared/apps/list.ts';
-import type { NotificationFilter } from '../../shared/notifications/calls.ts';
+import {
+  NOTIFICATION_MAX_BATCH,
+  NOTIFICATION_PAGE_SIZE,
+  type NotificationFilter,
+  type NotificationsPage,
+} from '../../shared/notifications/calls.ts';
 import type { AppUnread } from './unread-source.ts';
 import type { MainNotificationRecord } from './website.ts';
 
@@ -19,6 +24,49 @@ export const pageKey = (
   wsId: string | null,
   filter: NotificationFilter
 ) => `${person}|${wsId ?? 'all'}|${filter}`;
+
+/** What the page gets of it: the addresses stay in main. */
+export const toPage = (cached: CachedPage): NotificationsPage => ({
+  filter: cached.filter,
+  wsId: cached.wsId,
+  items: cached.records.map((rec) => rec.item),
+  total: cached.total,
+  hasMore: cached.hasMore,
+  fetchedAt: cached.fetchedAt,
+  isLastLook: false,
+});
+
+/**
+ * A look reads only the beginning. A longer list stays as it is, with the new
+ * total, so that whoever has it on the page goes on from its end.
+ */
+export function afterLook(
+  known: CachedPage | undefined,
+  next: CachedPage
+): CachedPage {
+  const length = known?.records.length ?? 0;
+  if (!known || !next.hasMore || length <= NOTIFICATION_PAGE_SIZE) return next;
+  return { ...known, total: next.total, hasMore: length < next.total };
+}
+
+/** The unread ones of the row that this one leads, up to one batch. */
+export function stackUnreadIds(
+  records: ReadonlyMap<string, MainNotificationRecord>,
+  id: string
+): readonly string[] {
+  const lead = records.get(id);
+  if (!lead) return [];
+  const others = [...records.values()].filter(
+    (one) =>
+      one.id !== id &&
+      lead.stackSignature !== null &&
+      one.stackSignature === lead.stackSignature
+  );
+  return [lead, ...others]
+    .filter(({ item }) => !item.read)
+    .map((one) => one.id)
+    .slice(0, NOTIFICATION_MAX_BATCH);
+}
 
 export function sameAppUnread(
   a: readonly AppUnread[] | null,
@@ -82,7 +130,12 @@ export function pageAfterOneRead(
     });
     changed = true;
   }
-  if (!changed) return null;
+  // One that isn't loaded here yet counts all the same. With everything loaded,
+  // it is newer than the total, which never held it.
+  const isElsewhere =
+    !changed && page.hasMore && matchesPageScope && prevRead === false;
+  if (!changed && !(page.filter === 'unread' && read && isElsewhere))
+    return null;
   const delta =
     page.filter === 'unread' &&
     matchesPageScope &&

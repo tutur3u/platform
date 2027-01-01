@@ -3,8 +3,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToString } from 'react-dom/server';
 import { ValRow, valQuery } from '../src/ui/app/settings/val-switch';
 import { ValKey } from '../src/ui/app/settings/val-key';
-import { ValChoices, transcriptAfter } from '../src/ui/routes/chat/val';
+import { valModels } from '../src/ui/routes/chat/val-models';
 import { errorFor, requestVal, valState } from '../src/ui/app/val-calls';
+import * as models from '../src/ui/app/texts/models';
 import { en, vi } from '../src/ui/app/texts/val-actions';
 import { I18nProvider } from '../src/ui/i18n';
 
@@ -58,58 +59,65 @@ test('Labs, Models and Chat have no Val controls after all three calls are refus
           <QueryClientProvider client={client}>
             <ValRow />
             <ValKey />
-            <ValChoices choose={() => {}} />
           </QueryClientProvider>
         </I18nProvider>
       );
       expect(html).not.toContain('RMIT Val');
       expect(html).not.toContain('<button');
+      expect(
+        valModels(client.getQueryData(['chat-page', 'val-catalogue']))
+      ).toEqual([]);
       client.clear();
     }
   );
 });
 
-test('an app that takes no key says where to add it, without a button', async () => {
+test('Val is one row like the others, with one line about its key', async () => {
+  const base = { on: true, saved: false, connected: false, round: 1 };
+  const saved = { ...base, saved: true };
+  const draw = (state: object, language: string) => {
+    let html = '';
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { language, onLine: true },
+      configurable: true,
+    });
+    const client = new QueryClient();
+    client.setQueryData(['settings-mac', 'val-key'], state);
+    html = renderToString(
+      <I18nProvider>
+        <QueryClientProvider client={client}>
+          <ValKey />
+        </QueryClientProvider>
+      </I18nProvider>
+    );
+    client.clear();
+    return html;
+  };
   await withBridge(
     async () => ({ ok: false, why: 'failed' }),
     async () => {
-      const client = new QueryClient();
-      client.setQueryData(['settings-mac', 'val-key'], {
-        on: true,
-        saved: false,
-        round: 1,
-        problem: 'elsewhere',
-      });
-      const html = renderToString(
-        <I18nProvider>
-          <QueryClientProvider client={client}>
-            <ValKey />
-          </QueryClientProvider>
-        </I18nProvider>
-      );
-      expect(html).toContain(en['val.elsewhere']);
-      expect(html).not.toContain('<button');
-      expect(vi['val.elsewhere']).toContain('Tuturuuu (Canary)');
-      client.clear();
-    }
-  );
-});
-
-test('loss of IPC after submission warns of uncertain delivery in both languages', async () => {
-  let handed = false;
-  await withBridge(
-    async () => {
-      handed = true;
-      throw new Error('closed');
-    },
-    async () => {
-      const reply = await requestVal('val.review', {});
-      expect(handed).toBe(true);
-      expect(reply.kind).toBe('uncertain');
-      const key = errorFor(reply);
-      if (key !== 'val.uncertain') throw new Error('missing warning');
-      expect(en[key]).toContain('may have received');
-      expect(vi[key]).toContain('có thể đã nhận');
+      for (const [language, words] of [
+        ['en', { ...models.en, ...en }],
+        ['vi', { ...models.vi, ...vi }],
+      ] as const) {
+        for (const [state, line, control] of [
+          [base, 'val.who', 'aiModels.addFor'],
+          [saved, 'aiModels.keySaved', 'aiModels.keyActions'],
+          [
+            { ...saved, connected: true },
+            'aiModels.connected',
+            'aiModels.keyActions',
+          ],
+          [{ ...saved, on: false }, 'val.isOff', 'aiModels.keyActions'],
+          [{ ...saved, problem: 'damaged' }, 'val.damaged', 'aiModels.keyActions'],
+        ] as const) {
+          const html = draw(state, language);
+          expect(html).toContain(words[line]);
+          expect(html).toContain(words[control].replace('{service}', 'RMIT Val'));
+          expect(html.match(/<button/g)).toHaveLength(1);
+          expect(html.match(/<h[1-6]/g)).toHaveLength(1);
+        }
+      }
     }
   );
 });
@@ -134,11 +142,7 @@ test('local refusals and lost acknowledgements have distinct outcomes', async ()
     await withBridge(
       async () => ({ ok: false, why }),
       async () => {
-        const review = await requestVal('val.review', {});
         const enroll = await requestVal('val.enroll', { round: 1 });
-        expect(errorFor(review)).toBe(
-          why === 'unknown' ? 'val.uncertain' : 'val.notSent'
-        );
         expect(errorFor(enroll, 'val.enroll')).toBe(
           why === 'unknown' ? 'val.saveUnknown' : 'val.saveFailed'
         );
@@ -147,19 +151,14 @@ test('local refusals and lost acknowledgements have distinct outcomes', async ()
   }
 });
 
-test('an oversized answer stays readable with a no-history warning', () => {
-  const small = { question: 'a', answer: 'b' };
-  const full = { question: 'q', answer: 'x'.repeat(59_999) };
-  expect(transcriptAfter([], full).warning).toBeNull();
-  expect(transcriptAfter([small], full).warning).toBe('val.trimmed');
-  const oversized = { ...full, answer: full.answer + 'x' };
-  const shown = transcriptAfter([small], oversized);
-  expect(shown.turns).toEqual([oversized]);
-  expect(shown.warning).toBe('val.oversized');
-  expect(en['val.oversized']).toContain('without any earlier');
-  expect(vi['val.oversized']).toContain('không kèm');
-  expect(transcriptAfter(shown.turns, small)).toEqual({
-    turns: [small],
-    warning: 'val.trimmed',
-  });
+test('each reason for an unsaved key has its own text', () => {
+  const texts = (
+    ['save-engine', 'save-backups', 'save-changed', 'save-keychain'] as const
+  ).map((kind) => errorFor({ kind }, 'val.enroll'));
+  expect(new Set(texts).size).toBe(4);
+  for (const text of texts) {
+    if (!text) throw new Error('No text');
+    expect(en[text as keyof typeof en]).toContain('not saved');
+    expect(vi[text as keyof typeof vi]).toContain('Chưa lưu');
+  }
 });

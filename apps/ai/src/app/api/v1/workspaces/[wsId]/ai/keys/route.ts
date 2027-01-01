@@ -1,5 +1,5 @@
 import { generateAiApiKey } from '@tuturuuu/ai/api-key-hash';
-import { connection } from 'next/server';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import { z } from 'zod';
 import {
   externalAppRegistrationLinks,

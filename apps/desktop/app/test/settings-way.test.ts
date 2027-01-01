@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Page } from '../src/main/pages/bridge.ts';
+import { SettingsKept } from '../src/main/settings/kept.ts';
 import { settingsTable } from '../src/main/settings/table.ts';
 import type { AppFacts, SettingsWay } from '../src/shared/settings.ts';
 
@@ -12,7 +13,11 @@ test('settings leads only to the places that are written out', async () => {
     facts: () => ({}) as AppFacts,
     close: () => assert.fail('It has to stay open'),
     go: (way) => void went.push(way),
+    fold: () => assert.fail('Nobody asked for it'),
+    offline: () => assert.fail('Nobody asked for it'),
+    kept: new SettingsKept('/nowhere/settings-kept.json'),
     updates: () => null,
+    needsConnection: () => false,
     exportCopy() {},
   });
   const go = async (way: unknown) => {

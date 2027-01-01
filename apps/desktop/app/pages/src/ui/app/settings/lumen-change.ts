@@ -47,6 +47,8 @@ export function useLumenChange() {
     setDone(null);
     const answer = await askLumen(name, values, 'unknown');
     const code = 'code' in answer ? answer.code : null;
+    // What a page said while this one ran is over, also after a failure.
+    setDone(null);
     // Said before the list is read again, which may take long or fail.
     if (!code) setDone(words.done ?? null);
     else if (code === 'unknown')

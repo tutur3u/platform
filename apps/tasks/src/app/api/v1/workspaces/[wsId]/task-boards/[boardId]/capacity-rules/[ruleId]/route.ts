@@ -33,7 +33,7 @@ export const PATCH = withSessionAuth<{
       if ('error' in manager) return manager.error;
       const current = await (manager.sbAdmin as any)
         .from('task_capacity_rules')
-        .select('enabled')
+        .select('enabled, disabled_reason')
         .eq('id', params.ruleId)
         .eq('board_id', manager.boardId)
         .maybeSingle();
@@ -46,12 +46,17 @@ export const PATCH = withSessionAuth<{
       const selectorError = await validateSelectors(manager, body);
       if (selectorError) return selectorError;
       await replaceSelectors(manager, params.ruleId, body);
+      // A trigger switches a rule off when one of its selector rows is deleted,
+      // and replacing the selectors deletes them.
+      const replacesSelectors =
+        body.listIds !== undefined ||
+        body.labelIds !== undefined ||
+        body.projectIds !== undefined;
       const update = await (manager.sbAdmin as any)
         .from('task_capacity_rules')
         .update({
+          ...(replacesSelectors ? current.data : {}),
           ...rulePayload(body, user.id),
-          enabled: body.enabled ?? current.data.enabled,
-          disabled_reason: body.enabled === false ? 'manually_disabled' : null,
         })
         .eq('id', params.ruleId)
         .eq('board_id', manager.boardId)

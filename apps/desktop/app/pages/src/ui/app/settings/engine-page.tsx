@@ -11,21 +11,34 @@ import { call, onClear } from '../../this-mac';
 import { useAppFacts } from './mac-api';
 
 const labels = {
+  skills: ['Chat skills', 'Kỹ năng trò chuyện'],
   projects: ['Projects on this Mac', 'Dự án trên máy Mac này'],
   datasets: ['Datasets in this project', 'Tập dữ liệu của dự án này'],
   profile: ['Project profile', 'Hồ sơ dự án'],
   history: ['Project history', 'Lịch sử dự án'],
-  data: ['Local copies and storage', 'Bản sao và dung lượng trên máy'],
-  models: ['Chat models and saved keys', 'Mô hình trò chuyện và khóa đã lưu'],
+  data: ['How long this project keeps data', 'Thời gian lưu dữ liệu của dự án này'],
+  backups: ['Backups of this project', 'Bản sao lưu của dự án này'],
+  models: ['Chat models', 'Mô hình trò chuyện'],
+  'api-keys': ['Saved keys', 'Khóa đã lưu'],
   memory: ['What chats remember', 'Nội dung trò chuyện được ghi nhớ'],
 };
+
+/** An answer from before the engine was there. */
+const isWaiting = (data: unknown) =>
+  typeof data === 'object' &&
+  data !== null &&
+  'waiting' in data &&
+  data.waiting === true;
 
 /** React Activity disconnects effects in sections built ahead of time. */
 export function LocalSection({
   kind,
+  atOnce = false,
   children,
 }: {
   kind: keyof typeof labels;
+  /** The page has something to show before the engine is there. */
+  atOnce?: boolean;
   children: ReactNode;
 }) {
   const { language } = useI18n();
@@ -62,12 +75,17 @@ export function LocalSection({
         setState('open');
         // A cached running flag may outlive a crash. Retry only failed reads
         // belonging to the section that requested this start.
-        const key = kind === 'memory' ? 'memory-preferences' : kind;
+        const key =
+          kind === 'memory'
+            ? 'memory-preferences'
+            : kind === 'api-keys'
+              ? 'models'
+              : kind;
         void client.refetchQueries({
           type: 'active',
           queryKey: ['settings-mac'],
           predicate: ({ queryKey, state }) =>
-            state.status === 'error' &&
+            (state.status === 'error' || isWaiting(state.data)) &&
             (queryKey[1] === key ||
               (queryKey[1] === 'lumen' && queryKey[2] === kind)),
         });
@@ -86,7 +104,7 @@ export function LocalSection({
       turn++;
     };
   }, [client, enabled, warm, attempt, kind]);
-  const show = enabled && (opened || warm || state === 'open');
+  const show = enabled && (atOnce || opened || warm || state === 'open');
   const failed = state === 'failed' || facts.isError ||
     (facts.isSuccess && !facts.data);
   const again = () => {

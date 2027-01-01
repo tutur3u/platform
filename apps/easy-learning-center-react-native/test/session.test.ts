@@ -210,7 +210,7 @@ test('a session the device kept is not used again', async () => {
 
   // A new sign-in is saved and used as usual.
   t.items.delete = remove;
-  await t.backend.hydrate('refresh-1');
+  await t.backend.hydrate('refresh-1', 'user-1');
   expect(t.backend.currentSession).not.toBeNull();
   expect((await t.client.getSession()).data.session?.refresh_token).toBe(
     'refresh-2'
@@ -297,6 +297,7 @@ describe('cold start under required MFA', () => {
       locale: 'en',
       platform: 'android',
       fetch: offline,
+      revoke: async () => undefined,
     });
     return { ...t, auth };
   };
@@ -360,9 +361,8 @@ describe('cold start under required MFA', () => {
       answer(session(false, 'aal1', metadata))
     );
     await t.auth.start();
-    expect(t.auth.currentUser?.id).toBe('user-1');
-    expect(await t.auth.accessToken()).toBeNull();
     expect(t.auth.currentUser).toBeNull();
+    expect(await t.auth.accessToken()).toBeNull();
   });
 });
 
@@ -418,7 +418,7 @@ describe('sign-out', () => {
     await t.backend.start();
     const leaving = t.backend.signOut();
     expect(t.backend.currentSession).toBeNull();
-    const entering = t.backend.hydrate('refresh-b');
+    const entering = t.backend.hydrate('refresh-b', 'user-1');
     release();
     await Promise.all([leaving, entering]);
     expect(t.backend.currentSession).not.toBeNull();

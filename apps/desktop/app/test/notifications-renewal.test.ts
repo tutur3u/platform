@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { accountWeb } from '../src/main/account-renewal.ts';
-import { identityOf } from '../src/main/identity.ts';
+import { accountWeb, LEFT_MS } from '../src/main/account-renewal.ts';
+import { identityOf, signInLastsMs } from '../src/main/identity.ts';
 import { NotificationsStore } from '../src/main/notifications/store.ts';
+import { activeStore } from './account-store.ts';
 
 const WS = '11111111-1111-4111-8111-111111111111';
 const FIRST = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
@@ -45,7 +46,8 @@ function harness(lastsMs: number) {
     signIn: signInOf('anna', lastsMs),
     isLocked: false,
     isOffline: false,
-    isHere: false,
+    hasNoWindow: false,
+    isWatched: true,
     rows: [row(FIRST, '1')],
     /** Holds the answers until somebody calls this. */
     release: null as (() => void) | null,
@@ -67,13 +69,18 @@ function harness(lastsMs: number) {
         ? Response.json({ ok: true })
         : Response.json({ notifications: now.rows, count: now.rows.length });
     },
-  } as unknown as Parameters<typeof accountWeb>[0];
+  };
   const store = new NotificationsStore({
-    webFor: accountWeb(site, () => now.isOffline),
+    webFor: accountWeb(activeStore(site), () => now.isOffline),
     person: async () => identityOf(await cookies.get()),
     isLocked: () => now.isLocked,
     isOffline: () => now.isOffline,
-    isHere: () => now.isHere,
+    hasWindow: () => !now.hasNoWindow,
+    isWatched: () => now.isWatched,
+    signIn: () => ({
+      endsSoon: async () => signInLastsMs(await cookies.get()) <= LEFT_MS,
+      isThere: async () => identityOf(await cookies.get()) !== null,
+    }),
     workspaces: () => [{ id: WS, name: 'Personal', personal: true }],
   });
   return { store, now, asked };
@@ -90,20 +97,27 @@ const signedIn = async (h: Harness) => {
   await settled();
 };
 
-test('the quiet fetch never renews the sign-in, but the page still can', async () => {
+test('a look that nobody is there for never renews the sign-in, but the page can', async () => {
   const early = harness(HOUR);
   await signedIn(early);
   assert.equal(early.asked.length, 1);
   assert.equal(early.store.unread(), 1);
 
-  const h = harness(NEAR_END);
+  const h = harness(HOUR);
+  h.now.isLocked = true;
   await signedIn(h);
+  h.now.isLocked = false;
+  h.now.isWatched = false;
+  h.now.signIn = signInOf('anna', NEAR_END);
   await h.store.refresh();
   assert.equal(h.asked.length, 0);
   assert.equal(h.store.unread(), null);
 
-  const page = await h.store.load(QUERY, () => true);
-  assert.equal(page?.items[0]?.id, FIRST);
+  assert.equal(await h.store.load(QUERY, () => true), 'later');
+  assert.equal(h.asked.length, 0);
+  const page = await h.store.load({ ...QUERY, byClick: true }, () => true);
+  assert.ok(page && page !== 'later');
+  assert.equal(page.items[0]?.id, FIRST);
   await h.store.setRead([FIRST], true, () => true);
   await h.store.markAllRead(null, () => true);
   assert.equal(h.asked.length, 3);
@@ -128,8 +142,8 @@ const STOPS: Record<string, (h: Harness) => void> = {
     h.now.isOffline = true;
     h.store.syncAvailability();
   },
-  'this Mac': (h) => {
-    h.now.isHere = true;
+  'a closed window': (h) => {
+    h.now.hasNoWindow = true;
     h.store.syncAvailability();
   },
   'a changing sign-in': (h) => h.store.signInChanging(),
@@ -160,11 +174,14 @@ for (const name of ['load', 'setRead', 'markAllRead'] as const)
       assert.deepEqual(await answer, DROPPED[name], why);
       await settled();
       assert.equal(h.asked[1]?.stop?.aborted, false, why);
-      assert.equal(h.asked.length, 2, why);
+      // Only for whoever is there now, and that answer is still on its way.
+      assert.equal(h.asked.length, why === 'another person' ? 3 : 2, why);
       assert.equal(h.store.unread(), null, why);
       assert.equal(h.store.unreadByApp(), null, why);
       assert.equal(h.store.initialPage(), null, why);
       assert.equal(h.store.targetFor(LATE), null, why);
+      h.now.release?.();
+      await settled();
     }
   });
 
@@ -184,5 +201,6 @@ test('a late list leaves no group behind after a lock', async () => {
   h.now.isLocked = false;
   h.now.rows = [row(FIRST, '1')];
   const page = await h.store.load(QUERY, () => true);
-  assert.equal(page?.items[0]?.groupKey, 's1');
+  assert.ok(page && page !== 'later');
+  assert.equal(page.items[0]?.groupKey, 's1');
 });

@@ -13,6 +13,9 @@ export interface FinanceWallet {
   balance: string | null;
   convertedBalance?: string | null;
   creditLimit?: string | null;
+  archived?: boolean;
+  /** The person sees only its recent transactions. */
+  limited?: boolean;
   description?: string | null;
   icon?: IconName;
 }
@@ -20,7 +23,8 @@ export interface FinanceWallet {
 export interface FinanceCategory {
   id: string;
   name: string;
-  isExpense: boolean;
+  /** Null when the server does not say. */
+  isExpense: boolean | null;
   /** Server-supplied category total as exact decimal string. */
   totalAmount?: string | null;
   transactionCount?: number;
@@ -47,6 +51,8 @@ export interface FinanceTransaction {
   currency: string;
   /** Exact signed server decimal string (null when confidential/redacted). */
   amount: string | null;
+  /** A transfer that came into `walletName` from the other wallet. */
+  incoming?: boolean;
   destinationAmount?: string | null;
   destinationCurrency?: string | null;
   kind: TransactionKind;
@@ -69,6 +75,17 @@ export interface FinanceFlowTotals {
   expense: string;
   currency: string;
   approximate?: boolean;
+  /** What the totals leave out or estimate. */
+  note?: string | null;
+}
+
+/** The balances of all wallets in one currency. */
+export interface FinanceCurrencyTotal {
+  currency: string;
+  /** Null when every balance in this currency is hidden. */
+  amount: string | null;
+  /** What the total leaves out. */
+  note?: string | null;
 }
 
 export interface TransactionFormValues {

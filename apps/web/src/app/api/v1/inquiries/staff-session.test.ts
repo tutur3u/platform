@@ -5,6 +5,7 @@ vi.mock('server-only', () => ({}));
 const f = vi.hoisted(() => ({
   resolve: vi.fn(),
   permissions: vi.fn(),
+  membership: vi.fn(),
   admin: vi.fn(),
   from: vi.fn(),
   getUserById: vi.fn(),
@@ -18,6 +19,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getPermissions: f.permissions,
+  verifyWorkspaceMembershipType: f.membership,
 }));
 vi.mock('@tuturuuu/ai/memory', () => ({
   rememberAiMemory: vi.fn(),
@@ -28,6 +30,7 @@ vi.mock('next/server', async () => ({
   connection: vi.fn(),
 }));
 
+import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { POST as backfill } from '@/legacy-api-routes/v1/admin/ai/memory/backfill-mira/route';
 import { PATCH } from './[id]/route';
 import { GET } from './route';
@@ -82,6 +85,7 @@ const cases = [
 beforeEach(() => {
   vi.clearAllMocks();
   f.permissions.mockResolvedValue({ containsPermission: () => true });
+  f.membership.mockResolvedValue({ ok: true, membershipType: 'MEMBER' });
   const query = Object.assign(
     Promise.resolve({ data: [], count: 0, error: null }),
     {
@@ -148,3 +152,45 @@ for (const [name, handler] of [
     });
   });
 }
+
+describe.each([
+  ['list', () => GET(new Request('https://app.test/api/v1/inquiries'))],
+  [
+    'update',
+    () =>
+      PATCH(
+        new Request('https://app.test/api/v1/inquiries/inquiry-id', {
+          method: 'PATCH',
+          headers: { origin: 'https://app.test' },
+          body: JSON.stringify({ is_read: true }),
+        }),
+        { params: Promise.resolve({ id: 'inquiry-id' }) }
+      ),
+  ],
+] as const)('inquiry %s root membership', (_name, call) => {
+  beforeEach(() => {
+    f.resolve.mockResolvedValue({ user: staff, authError: null });
+  });
+
+  it('checks full membership of the root workspace', async () => {
+    expect((await call()).status).toBe(200);
+    expect(f.membership).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: staff.id,
+        wsId: ROOT_WORKSPACE_ID,
+      })
+    );
+  });
+
+  it.each([
+    [{ ok: false, error: 'membership_missing' }, 403],
+    [{ ok: false, error: 'membership_type_mismatch' }, 403],
+    [{ ok: false, error: 'membership_lookup_failed' }, 500],
+  ])('stops before inquiry data for %j', async (membership, status) => {
+    f.membership.mockResolvedValue(membership);
+    const response = await call();
+    expect(response.status).toBe(status);
+    expect(f.from).not.toHaveBeenCalled();
+    expect(await response.json()).not.toHaveProperty('data');
+  });
+});

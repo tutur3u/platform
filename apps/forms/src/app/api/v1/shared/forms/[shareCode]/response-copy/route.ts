@@ -199,6 +199,10 @@ export async function POST(
       return NextResponse.json({ error: message }, { status: 429 });
     }
 
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('[forms] Failed to send a response copy', error);
+    return NextResponse.json(
+      { error: 'Internal server error' },
+      { status: 500 }
+    );
   }
 }

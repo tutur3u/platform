@@ -115,6 +115,7 @@ class ChatRealtimeClient {
     ChatRealtimeSocketOpener? openSocket,
     Future<void> Function(Duration delay)? wait,
     double Function()? random,
+    Duration presenceRenewal = const Duration(minutes: 2),
     bool watchForeground = true,
     bool inForeground = true,
   }) : _apiClient = loadTicket == null ? (apiClient ?? ApiClient()) : apiClient,
@@ -122,6 +123,7 @@ class ChatRealtimeClient {
        _openSocket = openSocket ?? _defaultOpenSocket,
        _wait = wait ?? _delay,
        _random = random ?? Random().nextDouble,
+       _presenceRenewal = presenceRenewal,
        _watchForeground = watchForeground,
        _inForeground = inForeground;
 
@@ -130,6 +132,10 @@ class ChatRealtimeClient {
   final ChatRealtimeSocketOpener _openSocket;
   final Future<void> Function(Duration delay) _wait;
   final double Function() _random;
+
+  /// How often a socket repeats that the app is in front. The Worker counts
+  /// one report for five minutes, so a lost connection ends by itself.
+  final Duration _presenceRenewal;
   final bool _watchForeground;
   bool _inForeground;
   final List<_ChatRealtimeRun> _runs = [];

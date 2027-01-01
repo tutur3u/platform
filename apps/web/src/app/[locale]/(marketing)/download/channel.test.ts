@@ -95,10 +95,17 @@ describe.each(['en', 'vi'] as const)('%s desktop channels', (locale) => {
       '/desktop/nightly/1.1.26122901/' + image.name
     );
     expect(doc.querySelector('#nightly code')?.textContent).toBe(image.sha256);
-    expect(doc.querySelector('#nightly [role=status]')?.textContent).toContain(
+    expect(
+      doc
+        .querySelector('#nightly [role=status]')
+        ?.textContent?.replaceAll('\u00a0', ' ')
+    ).toBe(
       locale === 'en'
-        ? 'Nightly 1.1 · 29 Dec 2026 · build 26122901 · 2 MB · macOS 13.0+'
-        : 'Nightly 1.1 · 29 thg 12, 2026 · bản dựng 26122901 · 2 MB · macOS 13.0+'
+        ? '29 Dec 2026 · 2 MB · Apple silicon, macOS 13 or later'
+        : '29 thg 12, 2026 · 2 MB · Apple silicon, macOS 13 trở lên'
+    );
+    expect(doc.querySelector('#nightly .dl-in p')?.textContent).toBe(
+      'Nightly 1.1.26122901'
     );
     expect(doc.querySelector('#nightly [hidden]')).toBeNull();
     expect(
@@ -106,6 +113,20 @@ describe.each(['en', 'vi'] as const)('%s desktop channels', (locale) => {
         'a[href*="/desktop/download/"],a[href*="releases/download/"]'
       )
     ).toBeNull();
+  });
+  it('says that VoiceOver has gaps before it offers the download', async () => {
+    const doc = await page(locale);
+    const hint = doc.querySelector('#nightly .dl-hint');
+    const download = doc.querySelector('#nightly a[download]');
+    expect(hint?.textContent).toBe(copy.voiceover);
+    expect(copy.voiceover).toContain('VoiceOver');
+    expect(hint?.closest('[hidden]')).not.toBeNull();
+    await render(doc, Response.json(record));
+    expect(hint?.closest('[hidden]')).toBeNull();
+    expect(
+      hint!.compareDocumentPosition(download!) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
   });
   it('checks the image size and skips the Mac listing on an iPad', async () => {
     const doc = await page(locale);

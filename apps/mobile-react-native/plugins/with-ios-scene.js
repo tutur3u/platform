@@ -1,5 +1,31 @@
 // Expo's scene delegate creates the window and forwards links and lifecycle
 // events. Leave the factory on the app delegate, but never start a second root.
+// iOS keeps a picture of the app for the app switcher when it enters the
+// background. The cover is above every page and dialog in the window by then.
+const sceneDelegate = `
+@objc(TuturuuuSceneDelegate)
+final class TuturuuuSceneDelegate: ExpoAppSceneDelegate {
+  private var cover: UIView?
+
+  override func sceneDidEnterBackground(_ scene: UIScene) {
+    if cover == nil, let window = self.window {
+      let view = UIView(frame: window.bounds)
+      view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      view.backgroundColor = .systemBackground
+      window.addSubview(view)
+      cover = view
+    }
+    super.sceneDidEnterBackground(scene)
+  }
+
+  override func sceneWillEnterForeground(_ scene: UIScene) {
+    cover?.removeFromSuperview()
+    cover = nil
+    super.sceneWillEnterForeground(scene)
+  }
+}
+`;
+
 function useScene(source) {
   const declaration = 'class AppDelegate: ExpoAppDelegate {';
   const startup =
@@ -22,10 +48,7 @@ function useScene(source) {
   if (result.includes('startReactNative(') || result.includes('UIWindow(')) {
     throw new Error('Unexpected second window or React Native startup');
   }
-  return (
-    result +
-    '\n@objc(TuturuuuSceneDelegate)\nfinal class TuturuuuSceneDelegate: ExpoAppSceneDelegate {}\n'
-  );
+  return result + sceneDelegate;
 }
 
 module.exports = (config) => {

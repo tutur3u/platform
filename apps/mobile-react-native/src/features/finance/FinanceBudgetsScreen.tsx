@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView } from 'react-native';
+import { type RefreshControlProps, ScrollView } from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
 import { toAmountInputText } from '../../logic/finance/amountExpression';
 import {
@@ -59,6 +59,8 @@ export interface FinanceBudgetsScreenProps {
   onBack?: () => void;
   onRetry?: () => void;
   errorDescription?: string;
+  /** Pull to refresh. */
+  refreshControl?: React.ReactElement<RefreshControlProps>;
 }
 
 const ALL_VALUE = '__all__';
@@ -86,6 +88,7 @@ export function FinanceBudgetsScreen({
   onBack,
   onRetry,
   errorDescription,
+  refreshControl,
 }: FinanceBudgetsScreenProps) {
   const theme = useTheme();
   const m = getMessages(locale);
@@ -399,6 +402,7 @@ export function FinanceBudgetsScreen({
         }}
       >
         <ScrollView
+          refreshControl={refreshControl}
           contentContainerStyle={{
             paddingHorizontal: theme.mobile.gutter,
             paddingVertical: theme.space['4'],

@@ -13,11 +13,11 @@ import { getMessages, type Locale } from '../../l10n';
 import { readableDescription } from '../../state/task-description';
 import type { SubtasksState } from '../../state/subtasks-controller';
 import type { TaskDetailController } from '../../state/task-detail-controller';
-import { Dialog, lightTheme, type SorbetHueName } from '../../ui';
+import { Dialog } from '../../ui';
+import { useHoldSignIn } from '../shell/signInHold';
 import { subtasksNotice, subtasksProblem, taskReason } from '../taskMessages';
-
-const isHue = (color: string | null): color is SorbetHueName =>
-  color !== null && Object.hasOwn(lightTheme.hues, color);
+import { Comments } from './Comments';
+import { peopleAndLabels } from './taskLook';
 
 /** A day that a task starts or ends with needs no time beside it. */
 function dateLabel(date: Date, locale: Locale): string {
@@ -38,21 +38,13 @@ export function toDetailItem(task: TaskDetail, locale: Locale): BoardTaskItem {
     description: readableDescription(task.description, {
       image: m.documentsInsertImage,
       video: m.documentsInsertVideo,
+      person: m.unnamedPerson,
     }),
     priority: task.priority,
     startDateLabel: task.startDate && dateLabel(task.startDate, locale),
     endDateLabel: task.endDate && dateLabel(task.endDate, locale),
     completed: task.completed,
-    assignees: task.assignees.map(({ id, name, avatarUrl }) => ({
-      id,
-      name: name || m.taskUnnamedPerson,
-      avatarUrl,
-    })),
-    labels: task.labels.map(({ id, name, color }) => ({
-      id,
-      name,
-      tone: isHue(color) ? color : 'gray',
-    })),
+    ...peopleAndLabels(task, locale),
   };
 }
 
@@ -60,7 +52,7 @@ const nothing = () => {};
 
 /** The subtasks as the screen takes them, once they were read. */
 function toSubtasks(
-  { subtasks }: TaskDetailController,
+  { subtasks, viewOnly }: TaskDetailController,
   { family, title, busy }: SubtasksState,
   task: TaskDetail
 ): SubtaskDetail | undefined {
@@ -68,19 +60,21 @@ function toSubtasks(
     (family && {
       ...family,
       taskId: task.id,
-      canEdit: () => true,
+      canEdit: () => !viewOnly,
       canDetach: false,
       onChange: async (change) => {
         if (change.action === 'complete') {
           await subtasks.complete(change.childId, change.completed);
         }
       },
-      create: {
-        title,
-        busy,
-        onChangeTitle: subtasks.type,
-        onSubmit: () => void subtasks.add(task),
-      },
+      create: viewOnly
+        ? undefined
+        : {
+            title,
+            busy,
+            onChangeTitle: subtasks.type,
+            onSubmit: () => void subtasks.add(task),
+          },
     }) ??
     undefined
   );
@@ -114,16 +108,19 @@ export function TaskDetailPage({
     detail.subtasks.subscribe,
     detail.subtasks.getSnapshot
   );
+  useHoldSignIn(subtasks.title.trim() !== '');
   const [leaving, setLeaving] = useState(false);
   if (leaving && subtasks.busy) setLeaving(false);
+  // Leaving would stop a change halfway, and hide what came of it.
+  const leave = (go: () => void) => {
+    if (!subtasks.busy && !detail.comments.busy) go();
+  };
   const close = () => {
-    // Leaving would stop a change halfway.
-    if (subtasks.busy) return;
-    if (subtasks.title.trim()) setLeaving(true);
+    if (detail.unsaved) setLeaving(true);
     else onClose();
   };
   const closeRef = useRef(close);
-  closeRef.current = close;
+  closeRef.current = () => leave(close);
   useEffect(() => {
     const step = BackHandler.addEventListener('hardwareBackPress', () => {
       closeRef.current();
@@ -165,17 +162,22 @@ export function TaskDetailPage({
         }
         subtasks={task ? toSubtasks(detail, subtasks, task) : undefined}
         subtasksNotice={subtasksNotice(subtasks, locale, detail.subtasks.load)}
-        onOpenRelatedTask={({ id }) => onOpen(id)}
+        onOpenRelatedTask={({ id }) => leave(() => onOpen(id))}
+        comments={<Comments detail={detail} locale={locale} />}
         editsInForm
         // The form takes open tasks only.
-        onEdit={task && !task.completed ? onEdit : undefined}
+        onEdit={
+          task && !task.completed && !detail.viewOnly
+            ? () => leave(onEdit)
+            : undefined
+        }
         onChangeTitle={nothing}
         onChangeDescription={nothing}
         onChangeList={nothing}
         onChangePriority={nothing}
         onPressStartDate={nothing}
         onPressEndDate={nothing}
-        onBack={close}
+        onBack={() => leave(close)}
         refreshing={refreshing}
         onRefresh={onRefresh}
         onRetry={() => void detail.load()}

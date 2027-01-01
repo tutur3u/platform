@@ -2,10 +2,12 @@ import { calendarStatus } from '../src/connected/calendar/calendarView';
 import {
   CalendarController,
   calendarOf,
+  dateSettingsChanged,
 } from '../src/state/calendar-controller';
 import {
   groupMonths,
   itemsOf,
+  loadedMonths,
   type MonthRange,
   monthOf,
   statusOf,
@@ -204,6 +206,30 @@ test('a year at most is asked for at once', () => {
   ]);
 });
 
+test('the months that were read are told as ranges', () => {
+  const pages = (...months: [number, number | null][]) =>
+    new Map(
+      months.map(([month, loadedAt]) => [
+        month,
+        {
+          items: [],
+          loadedAt,
+          failure: null,
+          unread: false,
+          loading: false,
+          run: 1,
+        },
+      ])
+    );
+  const events = pages([5, 1], [3, 1], [4, 1], [9, 1], [10, 1]);
+  const series = pages([3, 1], [4, 1], [5, 1], [9, 1], [10, null]);
+  // Not the month whose repeating events are missing.
+  expect(loadedMonths(events, series)).toEqual([
+    [3, 5],
+    [9, 9],
+  ]);
+});
+
 test('lost rights take the events off the screen', async () => {
   const server = new CalendarServer();
   server.events = [inDecember, inJanuary];
@@ -306,6 +332,19 @@ test('the own zone comes before the workspace zone and the phone zone', async ()
   expect(await zone()).toBe('Europe/Berlin');
 });
 
+test('the settings are not read with the events each minute', async () => {
+  const server = new CalendarServer();
+  const clock = { now: 0 };
+  const { controller } = open(server, clock);
+  for (let minute = 0; minute < 12; minute++) {
+    clock.now = minute * 60_000;
+    await controller.show([DEC, DEC], true);
+  }
+  expect(server.asked('events')).toHaveLength(12);
+  // The person's and the workspace's, at the start and after ten minutes.
+  expect(server.asked('preference')).toHaveLength(4);
+});
+
 test('a zone changed on the website or the phone is picked up', async () => {
   const server = new CalendarServer();
   const phone = { ...device };
@@ -318,7 +357,7 @@ test('a zone changed on the website or the phone is picked up', async () => {
     () => 0
   );
   const zone = async () => {
-    await controller.show([DEC, DEC], true);
+    await controller.showPreferences(true);
     return controller.getSnapshot().timeZone;
   };
   expect(await zone()).toBe('Europe/Berlin');
@@ -333,6 +372,32 @@ test('a zone changed on the website or the phone is picked up', async () => {
   // A failed answer does not move every event to the zone of the phone.
   server.rule = ({ part }) => (part === 'preference' ? json({}, 500) : null);
   expect(await zone()).toBe('America/New_York');
+});
+
+test('settings saved on the phone count more than a read before them', async () => {
+  const server = new CalendarServer();
+  const access = accessTo(server);
+  const calendar = calendarOf(access, 'mine');
+  const zone = () => calendar.getSnapshot().timeZone;
+  server.preferences.own = { timezone: 'Asia/Tokyo' };
+  const answers: (() => void)[] = [];
+  server.rule = async ({ part }) => {
+    if (part !== 'preference') return null;
+    const own = json(server.preferences.own);
+    await new Promise<void>((resolve) => answers.push(resolve));
+    return own;
+  };
+  const early = calendar.show([DEC, DEC]);
+  await waitUntil(() => answers.length === 2);
+  server.preferences.own = { timezone: 'America/New_York' };
+  dateSettingsChanged(access);
+  await waitUntil(() => answers.length === 4);
+  for (const answer of answers.splice(2)) answer();
+  await waitUntil(() => zone() !== null);
+  expect(zone()).toBe('America/New_York');
+  for (const answer of answers) answer();
+  await early;
+  expect(zone()).toBe('America/New_York');
 });
 
 test('what was read belongs to one access and ends with it', async () => {

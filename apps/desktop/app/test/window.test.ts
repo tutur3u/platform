@@ -399,3 +399,17 @@ test('the last look covers the old app until the chosen one has drawn', async (t
   assert.equal(page(1).visible, true);
   assert.equal(page(1).destroyed, false);
 });
+
+test('a captured page never stretches across a resized window', async (t) => {
+  const { app, page, press, stage } = await openWindow(t);
+  press('drive');
+  await tick();
+  await page(1).draw();
+  await later(1_100);
+  assert.equal(page(0).destroyed, true);
+  app.window.getContentBounds = () => ({ x: 0, y: 0, width: 990, height: 720 });
+  app.window.emit('resize');
+  press('platform');
+  await tick();
+  assert.equal(stage().pictures, 0);
+});

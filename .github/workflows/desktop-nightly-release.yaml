@@ -132,6 +132,9 @@ jobs:
           retention-days: 3
 
   sign:
+    concurrency:
+      group: desktop-developer-id
+      queue: max
     name: Sign and notarize the Mac app
     needs: build
     if: inputs.canary != true && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && !inputs.canary_clock && inputs.signed_trial != true && !inputs.withdraw_owner && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha && needs.build.result == 'success' && contains(fromJSON('["macos-latest","macos-15"]'), inputs.runner)
@@ -273,6 +276,8 @@ jobs:
     outputs:
       build: ${{ steps.main.outputs.build }}
       source: ${{ steps.main.outputs.source }}
+      day: ${{ steps.main.outputs.day }}
+      count: ${{ steps.main.outputs.count }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -313,6 +318,8 @@ jobs:
   canary-build:
     env:
       CANARY_SOURCE: ${{ needs.canary-admission.outputs.source }}
+      CANARY_DAY: ${{ needs.canary-admission.outputs.day }}
+      CANARY_COUNT: ${{ needs.canary-admission.outputs.count }}
       CANARY_OWNER_RECEIVER: ${{ vars.CANARY_OWNER_RECEIVER }}
     needs: canary-admission
     if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && ((github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.signed_trial && !inputs.withdraw_owner && !inputs.update_test && github.sha == inputs.expected_sha) || github.event_name == 'schedule') && needs.canary-admission.result == 'success' && needs.canary-admission.outputs.build == 'true'
@@ -335,7 +342,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$CANARY_SOURCE"
-          node --test scripts/desktop-canary/{prepare,ci-transport,ci-approval,ci-green,ci-snapshot}.test.mjs scripts/desktop-nightly/{canary-workflow,owner-workflow,release-workflow}.test.mjs
+          node --test scripts/desktop-canary/{prepare,ci-transport,ci-approval,ci-green,ci-snapshot,licences,shown}.test.mjs scripts/desktop-nightly/{canary-workflow,owner-workflow,release-workflow}.test.mjs
           node scripts/desktop-canary/prepare.mjs "$RUNNER_TEMP/canary"
       - name: Fetch the pinned Bun and Electron
         working-directory: ${{ runner.temp }}
@@ -374,6 +381,7 @@ jobs:
             (cd "$RUNNER_TEMP/canary" && node scripts/desktop-canary/ci.mjs news)
             bun run build
             bun run build:pages
+            (cd "$RUNNER_TEMP/canary" && node scripts/desktop-canary/ci.mjs licences)
             node_modules/.bin/electron-builder --config packaging/electron-builder.json --mac dir --arm64 --publish never -c.electronDist="$RUNNER_TEMP/electron-dist"
       - name: Set transport policy, inspect Canary and bind its digest
         id: pack
@@ -392,6 +400,9 @@ jobs:
           if-no-files-found: error
 
   canary-sign:
+    concurrency:
+      group: desktop-developer-id
+      queue: max
     name: ${{ inputs.signed_trial && 'signed-keychain-trial' || 'canary-sign' }}
     env:
       CANARY_CLOCK: ${{ inputs.canary_clock }}
@@ -535,6 +546,7 @@ jobs:
           CANARY_BUILD_RESULT: ${{ needs.canary-build.result }}
           CANARY_OWNER_RECIPIENT: ${{ secrets.CANARY_OWNER_RECIPIENT }}
           CANARY_ZIP_SHA256: ${{ steps.sign.outputs.sha256 }}
+          CANARY_SIGNED_ENGINE_SHA256: ${{ steps.sign.outputs.engine_sha256 }}
         run: node scripts/desktop-canary/ci-approval.mjs seal
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: owner_upload

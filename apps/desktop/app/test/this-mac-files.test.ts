@@ -6,13 +6,16 @@ import {
   MESSAGE_URL,
   MODULES,
   PAGE_URL,
+  SHARED,
 } from '../src/main/this-mac/files.ts';
 
 const folder = (path: string) => new URL(`../${path}`, import.meta.url);
 const get = (address: string, body = '') => answer(address, 'en', () => body);
-/** Its own files, and the named shared sidebar and layout modules. */
-const FROM_HERE =
-  /^(?:\.\/[a-z]+|\.\.\/shared\/(?:side\/(?:list|plain)|home-(?:layout|editor)))\.ts$/;
+/** All that the app has for the page: its own files, and those that pages share. */
+const SERVED = [
+  ...MODULES.map((name) => `./${name}.ts`),
+  ...SHARED.map((name) => `../shared/${name}.ts`),
+];
 
 test('the page gets every module it has, and nothing beside them', async () => {
   const pages = readdirSync(folder('src/page')).map((name) =>
@@ -28,12 +31,7 @@ test('the page gets every module it has, and nothing beside them', async () => {
     // Types are gone before the page gets the file.
     const loaded = source.replace(/^import type [^;]*;/gm, '');
     for (const [, wanted = ''] of loaded.matchAll(/(?:from|import) '(.*?)'/g))
-      assert.match(wanted, FROM_HERE, `${name} loads ${wanted}`);
-  }
-  for (const name of ['home-layout', 'home-editor']) {
-    const source = readFileSync(folder(`src/shared/${name}.ts`), 'utf8');
-    for (const [, wanted] of source.matchAll(/(?:from|import) '(.*?)'/g))
-      assert.equal(wanted, './home-layout.ts');
+      assert.ok(SERVED.includes(wanted), `${name} loads ${wanted}`);
   }
   for (const path of [
     'main.js',
@@ -47,13 +45,14 @@ test('the page gets every module it has, and nothing beside them', async () => {
     assert.equal((await get(`${PAGE_URL}${path}`)).status, 404, path);
   assert.equal((await get('tuturuuu-app://other/')).status, 404);
   // They bring nothing else along, or the page would not start.
-  for (const name of ['list', 'plain']) {
-    const source = readFileSync(folder(`src/shared/side/${name}.ts`), 'utf8');
+  for (const name of SHARED) {
+    const source = readFileSync(folder(`src/shared/${name}.ts`), 'utf8');
     const loaded = source.replace(/^import type [^;]*;/gm, '');
+    const own = name.startsWith('home-') ? './home-layout.ts' : './list.ts';
     for (const [, wanted] of loaded.matchAll(/(?:from|import) '(.*?)'/g))
-      assert.equal(wanted, './list.ts');
-    const { pathname } = new URL(`../shared/side/${name}.js`, PAGE_URL);
-    assert.equal(pathname, `/shared/side/${name}.js`);
+      assert.equal(wanted, own);
+    const { pathname } = new URL(`../shared/${name}.js`, PAGE_URL);
+    assert.equal(pathname, `/shared/${name}.js`);
   }
 });
 

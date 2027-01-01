@@ -127,7 +127,8 @@ describe('platform feature flag migration contract', () => {
         migratedFlags.map(({ key, family }) => ({ key, family }))
       )
     );
-    expect(migratedFlags).toHaveLength(51);
+    // ENABLE_HABITS is retired: only the migration still names it.
+    expect(migratedFlags).toHaveLength(50);
     for (const flag of migratedFlags) {
       expect(sql).toContain(`when '${flag.key}' then '${flag.family}'`);
     }
@@ -157,7 +158,7 @@ describe('platform feature flag migration contract', () => {
     }
     expect(
       featureFlagCatalog.flags.filter((flag) => flag.family !== 'runtime')
-    ).toHaveLength(58);
+    ).toHaveLength(57);
     expect(RUNTIME_FLAG_KEYS).toHaveLength(16);
     expect(registry).toHaveLength(17);
   });

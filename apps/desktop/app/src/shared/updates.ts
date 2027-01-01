@@ -30,6 +30,8 @@ export type UpdateNews = {
     | 'checking'
     /** Only after a valid answer. A fault is never this one. */
     | 'none'
+    /** The last offer is ours, but its time is over. Nobody knows of a newer one. */
+    | 'unoffered'
     | 'loading'
     /** Known, but neither loaded nor checked by macOS. */
     | 'available'
@@ -45,6 +47,8 @@ export type UpdateNews = {
   available: string | null;
   /** Only while it is loading. */
   progress: UpdateProgress | null;
+  /** When the last offer ended, in milliseconds. Only while `is` says "unoffered". */
+  offerEndedAt?: number;
   /** What did not work, and why. Both only while `is` says "failed". */
   failed: UpdateStep | null;
   why: UpdateFault | null;

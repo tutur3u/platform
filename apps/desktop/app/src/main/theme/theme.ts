@@ -61,7 +61,13 @@ export const lumenHad = (saved: unknown) => brings(saved);
 export const chosenRows = (): AppRows =>
   isAppRows(look.appRows) ? look.appRows : USUAL_APP_ROWS;
 
-const PART = ['--foreground', '--muted-foreground', '--border', '--ring'];
+const PART = [
+  '--background',
+  '--foreground',
+  '--muted-foreground',
+  '--border',
+  '--ring',
+];
 
 /** What a part of the sidebar over the page is drawn with: as the page is. */
 export function partLook(): Record<string, string> {
@@ -76,11 +82,26 @@ export function partLook(): Record<string, string> {
   };
 }
 
+/** What a window of the app is drawn with, as the dialogs of its pages are. */
+export function sheetLook() {
+  const tokens: Record<string, string> = tokensOf(drawn());
+  const more = ['--card', '--input', '--primary', '--primary-foreground'];
+  const names = [...more, '--radius', '--sorbet-control-radius'];
+  const look = {
+    ...partLook(),
+    ...Object.fromEntries(names.map((name) => [name, tokens[name] ?? ''])),
+  };
+  return { look, isDark: nativeTheme.shouldUseDarkColors, colour: ownColour() };
+}
+
 /** The colours, the font and the text size of the sidebar. */
 export function sidebarLook(): Record<string, string> {
   const theme = drawn();
-  const names = Object.entries(tokensOf(theme)).filter(([name]) =>
-    /^--side/.test(name)
+  const names = Object.entries(tokensOf(theme)).filter(
+    ([name]) =>
+      name === '--background' ||
+      name === '--border' ||
+      name.startsWith('--side')
   );
   return {
     ...Object.fromEntries(names),

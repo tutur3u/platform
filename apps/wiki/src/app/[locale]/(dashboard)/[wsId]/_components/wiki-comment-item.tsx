@@ -18,7 +18,7 @@ import {
   wikiPageHrefFactory,
 } from '@tuturuuu/ui/wiki/wiki-markdown';
 import { cn } from '@tuturuuu/utils/format';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { WikiCommentDeleteDialog } from './wiki-comment-delete-dialog';

@@ -7,6 +7,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const f = vi.hoisted(() => ({
   rpc: vi.fn(),
   privateRpc: vi.fn(),
+  billingOpen: vi.fn(),
   deleteUser: vi.fn(),
   getUserById: vi.fn(),
   deleteWorkspace: vi.fn(),
@@ -35,12 +36,18 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
       select: () => ({
         eq: () => ({
           in: () => ({
-            maybeSingle: async () => ({
-              data: {
-                product_id: 'product',
-                polar_subscription_id: 'subscription',
-              },
-              error: null,
+            order: () => ({
+              order: () => ({
+                limit: async () => ({
+                  data: [
+                    {
+                      product_id: 'product',
+                      polar_subscription_id: 'subscription',
+                    },
+                  ],
+                  error: null,
+                }),
+              }),
             }),
           }),
         }),
@@ -51,7 +58,9 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
       rpc: (name: string, args: unknown) =>
         name === 'delete_workspace_erasing_mira'
           ? f.deleteWorkspace(args)
-          : f.privateRpc(name, args),
+          : name === 'workspace_has_blocking_subscription'
+            ? f.billingOpen(args)
+            : f.privateRpc(name, args),
       from: () => ({
         select: () => ({
           eq: () => ({
@@ -136,6 +145,7 @@ beforeEach(() => {
       ? { data: [], error: null }
       : { data: 'deleted', error: null }
   );
+  f.billingOpen.mockResolvedValue({ data: false, error: null });
   f.revoke.mockResolvedValue({});
   f.revokeSeat.mockResolvedValue(undefined);
   erasure.withWorkspace.mockImplementation(
@@ -179,6 +189,40 @@ it.each(['seat', 'subscription', 'workspace result', 'workspace throw'])(
     }
     const response = await POST(request() as never);
     expect(response.status).toBe(502);
+    expect(f.deleteUser).not.toHaveBeenCalled();
+    log.mockRestore();
+  }
+);
+
+it.each([
+  ['open', { data: true, error: null }, 409],
+  ['unreadable', { data: null, error: { message: 'down' } }, 500],
+  ['unknown', { data: null, error: null }, 500],
+])(
+  'deletes nothing while the billing of a workspace is %s',
+  async (_state, answer, status) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    f.rpc.mockResolvedValue({
+      data: [
+        { ...row, polar_subscription_id: 'subscription' },
+        { ...row, ws_id: 'team', ws_name: 'Team', member_count: 2 },
+      ],
+      error: null,
+    });
+    f.billingOpen.mockResolvedValue(answer);
+    const response = await POST(request() as never);
+    expect(response.status).toBe(status);
+    if (status === 409) {
+      await expect(response.json()).resolves.toMatchObject({
+        code: 'ACCOUNT_DELETION_BILLING_OPEN',
+        blockingWorkspaces: [{ wsName: 'Workspace', needsSupport: true }],
+      });
+    }
+    expect(f.billingOpen.mock.calls).toEqual([[{ p_ws_id: 'workspace' }]]);
+    expect(f.revoke).not.toHaveBeenCalled();
+    expect(f.revokeSeat).not.toHaveBeenCalled();
+    expect(f.deleteWorkspace).not.toHaveBeenCalled();
+    expect(erasure.record).not.toHaveBeenCalled();
     expect(f.deleteUser).not.toHaveBeenCalled();
     log.mockRestore();
   }

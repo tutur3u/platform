@@ -13,7 +13,7 @@ import {
 } from '@tuturuuu/ui/dialog';
 import { Switch } from '@tuturuuu/ui/switch';
 import { useLocale, useTranslations } from 'next-intl';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 import { type ReactNode, useEffect, useReducer, useState } from 'react';
 import {
   type PrivacyConsentStorage,

@@ -10,7 +10,7 @@ import {
   type Language,
   shortDate,
 } from './dates.ts';
-import { hueOf } from './panel.ts';
+import { hueOf } from './hue.ts';
 import type { Text } from './text.ts';
 
 /** Today and the six days after it. */

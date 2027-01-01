@@ -10,9 +10,9 @@ import {
 import { OfficeUnsupportedContent } from '@tuturuuu/ui/office/workspace/office-editor-notices';
 import { OfficeItemHeader } from '@tuturuuu/ui/office/workspace/office-item-header';
 import { SlidesItemPresenter } from '@tuturuuu/ui/office/workspace/slides-item-presenter';
-import type { Metadata } from 'next';
-import Link from 'next/link';
-import { connection } from 'next/server';
+import type { Metadata } from '@tuturuuu/start-bridge/next';
+import Link from '@tuturuuu/start-bridge/next/link';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import { getTranslations } from 'next-intl/server';
 import { loadSlidesItem } from '../../_lib/context';
 import { initialSlideIndex, slidesHref } from '../../_lib/routes';

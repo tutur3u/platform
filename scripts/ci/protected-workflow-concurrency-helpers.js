@@ -11,10 +11,14 @@ const serialized = [
   'desktop-store-draft.yaml',
   'devbox-control-cloudflare.yaml',
   'discord-modal-deploy.yml',
+  'easy-android-internal.yaml',
   'easy-parent-app-build.yaml',
   'main-follow-driver.yaml',
   'meet-cloudflare.yaml',
   'mobile-deploy-stores.yaml',
+  'mobile-rn-internal-delivery.yaml',
+  'mobile-rn-internal-hold.yaml',
+  'mobile-rn-internal-timer.yaml',
   'mobile-store-release-trigger.yaml',
   'planner-held-app-alert.yaml',
   'playground-runtime-acceptance.yaml',
@@ -58,6 +62,8 @@ const prExceptions = {
 };
 const mainExceptions = {
   ...prExceptions,
+  'easy-android-internal.yaml':
+    'One queue keeps Google Play version codes rising and lets each upload finish',
   'easy-parent-app-build.yaml':
     'One queue keeps TestFlight build numbers increasing and lets each upload finish',
   'supabase-staging.yaml':

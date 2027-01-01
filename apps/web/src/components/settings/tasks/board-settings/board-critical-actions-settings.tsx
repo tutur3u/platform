@@ -36,6 +36,8 @@ export function BoardCriticalActionsSettings({
   const { archiveBoard, softDeleteBoard, unarchiveBoard } =
     useBoardActions(wsId);
 
+  const canManageLifecycle = board.can_manage_lifecycle !== false;
+
   const boardForDialog = {
     id: board.id,
     name: board.name,
@@ -70,36 +72,42 @@ export function BoardCriticalActionsSettings({
           <Bookmark className="h-4 w-4" />
           {t('settings.tasks.save_as_template')}
         </Button>
-        {board.archived_at ? (
-          <Button
-            className="justify-start gap-2"
-            onClick={() => unarchiveBoard(board.id, { onSuccess: onRefresh })}
-            type="button"
-            variant="outline"
-          >
-            <RotateCcw className="h-4 w-4" />
-            {t('settings.tasks.unarchive_board')}
-          </Button>
-        ) : (
-          <Button
-            className="justify-start gap-2"
-            onClick={() => archiveBoard(board.id, { onSuccess: onRefresh })}
-            type="button"
-            variant="outline"
-          >
-            <Archive className="h-4 w-4" />
-            {t('settings.tasks.archive_board')}
-          </Button>
+        {canManageLifecycle && (
+          <>
+            {board.archived_at ? (
+              <Button
+                className="justify-start gap-2"
+                onClick={() =>
+                  unarchiveBoard(board.id, { onSuccess: onRefresh })
+                }
+                type="button"
+                variant="outline"
+              >
+                <RotateCcw className="h-4 w-4" />
+                {t('settings.tasks.unarchive_board')}
+              </Button>
+            ) : (
+              <Button
+                className="justify-start gap-2"
+                onClick={() => archiveBoard(board.id, { onSuccess: onRefresh })}
+                type="button"
+                variant="outline"
+              >
+                <Archive className="h-4 w-4" />
+                {t('settings.tasks.archive_board')}
+              </Button>
+            )}
+            <Button
+              className="justify-start gap-2 text-destructive hover:text-destructive"
+              onClick={() => setDeleteOpen(true)}
+              type="button"
+              variant="outline"
+            >
+              <Trash2 className="h-4 w-4" />
+              {t('settings.tasks.delete_board')}
+            </Button>
+          </>
         )}
-        <Button
-          className="justify-start gap-2 text-destructive hover:text-destructive"
-          onClick={() => setDeleteOpen(true)}
-          type="button"
-          variant="outline"
-        >
-          <Trash2 className="h-4 w-4" />
-          {t('settings.tasks.delete_board')}
-        </Button>
       </div>
 
       <CopyBoardDialog

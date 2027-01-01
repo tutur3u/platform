@@ -66,9 +66,10 @@ test('the approved group resolves once and a pinned group fails closed', async (
     attributes: { name: 'Owner', isInternalGroup: true },
   };
   let groups = [target, external];
-  let testers = [{ id: 'owner' }];
-  const list = async (_, path) =>
-    path.includes('/betaTesters?') ? testers : groups;
+  const list = async (_, path) => {
+    assert.equal(path, '/v1/apps/app/betaGroups?limit=200');
+    return groups;
+  };
   const verify = (group) =>
     verifyInternalTestFlightGroup(null, 'app', list, group);
   assert.equal(await verify({ groupName: 'Owner' }), groupId);
@@ -80,8 +81,6 @@ test('the approved group resolves once and a pinned group fails closed', async (
     verify({ groupName: 'Customers' }),
     /group ID|required|internal/
   );
-  testers = [...testers, { id: 'other' }];
-  await assert.rejects(verify({ groupId }), /exactly one tester/);
   groups = [
     target,
     {

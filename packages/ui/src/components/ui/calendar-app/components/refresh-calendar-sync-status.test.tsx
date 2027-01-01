@@ -342,3 +342,13 @@ it('refreshes event ranges after another session finishes importing, not on its 
   await refreshCalendarSyncStatus(client, 'ws');
   expect(invalidate).not.toHaveBeenCalled();
 });
+
+it('does not look synced when the person switched imports off', async () => {
+  sync.mockResolvedValue({ ok: true, skipped: true });
+  const invalidate = vi.spyOn(client, 'invalidateQueries');
+  const result = await refreshCalendarSyncStatus(client, 'ws');
+  expect(result.health).toEqual(status.health);
+  expect(invalidate).not.toHaveBeenCalled();
+  await refreshCalendarSyncStatus(client, 'ws');
+  expect(sync).toHaveBeenCalledOnce();
+});

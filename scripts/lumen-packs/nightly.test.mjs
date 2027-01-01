@@ -72,6 +72,41 @@ test('withdraw Nightly offers without changing Stable', async () => {
   assert.equal((await ask('latest.json', { method: 'PUT' })).status, 405);
 });
 
+test('one withdrawn zip is missing, and nothing beside it', async () => {
+  const version = '1.1.26123102';
+  const next = '1.1.26123103';
+  const { binding } = bucket({
+    ...files,
+    [`fixed/${version}/${ZIP}`]: 'withdrawn',
+    [`fixed/${version}/${IMAGE}`]: 'its-image',
+    [`fixed/${next}/${ZIP}`]: 'next-zip',
+  });
+  const ask = (path, init) =>
+    worker.fetch(new Request(new URL(path, base), init), { NIGHTLY: binding });
+  for (const init of [
+    {},
+    { method: 'HEAD' },
+    { headers: { Range: 'bytes=0-2' } },
+    { headers: { 'If-None-Match': '"test"' } },
+  ]) {
+    const response = await ask(`${version}/${ZIP}`, init);
+    assert.equal(response.status, 404);
+    assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    assert.equal(await response.text(), '');
+  }
+  for (const [path, body] of [
+    [`${version}/${IMAGE}`, 'its-image'],
+    [`${next}/${ZIP}`, 'next-zip'],
+    [`1.2.3/${ZIP}`, 'nightly-zip'],
+    ['latest.json', files['current/latest.json']],
+    ['latest/releases.json', files['current/releases.json']],
+  ]) {
+    const response = await ask(path);
+    assert.equal(response.status, 200, path);
+    assert.equal(await response.text(), body);
+  }
+});
+
 test('reject adjacent paths, retired links and other channels', async () => {
   for (const path of [
     '/desktop/nightly-more/latest.json',
@@ -93,29 +128,42 @@ test('reject adjacent paths, retired links and other channels', async () => {
   }
 });
 
-test('cached slash removal lands directly on each localized page', async () => {
-  const env = { NIGHTLY: { get: async () => null } };
-  for (const [path, lang] of [
-    ['', 'en'],
-    ['/vi', 'vi'],
+test('page addresses lead to the Nightly tab of the download page', async () => {
+  const at = (url, method = 'GET') =>
+    worker.fetch(new Request(url, { method }), {});
+  for (const [path, page] of [
+    ['', 'https://tuturuuu.com/download?channel=nightly'],
+    ['vi/', 'https://tuturuuu.com/vi/download?channel=nightly'],
   ]) {
-    const bare = base.slice(0, -1) + path;
-    for (const url of [bare, bare + '/']) {
+    for (const url of [base + path, (base + path).slice(0, -1)]) {
       for (const method of ['GET', 'HEAD']) {
-        const response = await worker.fetch(new Request(url, { method }), env);
-        assert.equal(response.status, 200);
-        assert.equal(response.headers.get('Location'), null);
+        const response = await at(url, method);
+        assert.equal(response.status, 302, url);
+        assert.equal(response.headers.get('Location'), page);
         assert.equal(response.headers.get('Cache-Control'), 'no-store');
-        if (method === 'HEAD') assert.equal(await response.text(), '');
-        else
-          assert.ok((await response.text()).includes(`<html lang="${lang}">`));
+        assert.equal(await response.text(), '');
       }
-      assert.equal(
-        (await worker.fetch(new Request(url, { method: 'POST' }), env)).status,
-        405
-      );
+      assert.equal((await at(url, 'POST')).status, 405);
     }
   }
+});
+
+test('listings and files answer without a redirect', async () => {
+  const { binding } = bucket(files);
+  for (const path of [
+    'latest.json',
+    'latest/releases.json',
+    `1.2.3/${ZIP}`,
+    `1.2.3/${IMAGE}`,
+  ])
+    for (const [env, status] of [
+      [{ NIGHTLY: binding }, 200],
+      [{ NIGHTLY: bucket({}).binding }, 404],
+    ]) {
+      const response = await worker.fetch(new Request(base + path), env);
+      assert.equal(response.status, status, path);
+      assert.equal(response.headers.get('Location'), null);
+    }
 });
 
 test('the Nightly Worker has its own bucket and complete bundle', async () => {

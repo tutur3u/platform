@@ -1,5 +1,5 @@
 import { getMountedAppVerifyTokenMatch } from '@tuturuuu/utils/internal-app-mounts';
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from '@tuturuuu/start-bridge/next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { proxy } from './proxy';
 

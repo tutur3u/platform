@@ -83,13 +83,13 @@ describe('subscription-helper', () => {
         mockSupabase,
         'ws-123'
       );
-
       expect(result).toEqual({
         hasWorkspace: true,
         hasActive: true,
         subscription: { id: 'sub-1', status: 'active' },
       });
       expect(mockPolar.subscriptions.list).toHaveBeenCalledWith({
+        limit: 100,
         metadata: { wsId: 'ws-123' },
       });
     });

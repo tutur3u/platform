@@ -1,0 +1,26 @@
+/* The drawings of Home come with the names that the screens of this Mac give
+   to these colours. Here they are the same ones from the design system. */
+.home-widgets {
+  --line: var(--border);
+  --ink: var(--foreground);
+  --mute: var(--muted-foreground);
+  --soft: var(--muted);
+  --green-ink: var(--green);
+  --blue-ink: var(--blue);
+  --orange-ink: var(--orange);
+  --purple-ink: var(--purple);
+  --red-ink: var(--red);
+  --gray-ink: var(--gray);
+}
+.home-widgets .chart-words {
+  font-size: 14px;
+  line-height: 20px;
+}
+.home-widgets .unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

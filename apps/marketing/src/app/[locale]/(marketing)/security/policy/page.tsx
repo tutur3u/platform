@@ -10,7 +10,7 @@ import {
   ShieldCheck,
   Trophy,
 } from '@tuturuuu/icons/lucide';
-import type { Metadata } from 'next';
+import type { Metadata } from '@tuturuuu/start-bridge/next';
 import { getTranslations } from 'next-intl/server';
 import {
   Reveal,

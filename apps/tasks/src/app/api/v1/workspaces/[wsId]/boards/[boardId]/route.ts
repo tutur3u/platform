@@ -1,7 +1,10 @@
 import { CLI_APP_TARGET_APP } from '@tuturuuu/auth/cli-session';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
-import { permanentlyDeleteBoard } from '@tuturuuu/tasks-api/server/board/permanent-delete';
+import {
+  canManageBoardLifecycle,
+  permanentlyDeleteBoard,
+} from '@tuturuuu/tasks-api/server/board/permanent-delete';
 import {
   normalizeWorkspaceId,
   verifyWorkspaceMembershipType,
@@ -154,13 +157,26 @@ export const PATCH = withSessionAuth<BoardParams>(
 
       const { data: board, error: boardCheckError } = await sbAdmin
         .from('workspace_boards')
-        .select('id, deleted_at')
+        .select('id, creator_id, deleted_at')
         .eq('id', boardId)
         .eq('ws_id', wsId)
         .single();
 
       if (boardCheckError || !board) {
         return NextResponse.json({ error: 'Board not found' }, { status: 404 });
+      }
+
+      if (
+        !(await canManageBoardLifecycle({
+          creatorId: board.creator_id,
+          user,
+          wsId,
+        }))
+      ) {
+        return NextResponse.json(
+          { error: "You don't have permission to perform this operation" },
+          { status: 403 }
+        );
       }
 
       if (!board.deleted_at) {
@@ -219,13 +235,26 @@ export const PUT = withSessionAuth<BoardParams>(
 
       const { data: board, error: boardCheckError } = await sbAdmin
         .from('workspace_boards')
-        .select('id, deleted_at')
+        .select('id, creator_id, deleted_at')
         .eq('id', boardId)
         .eq('ws_id', wsId)
         .single();
 
       if (boardCheckError || !board) {
         return NextResponse.json({ error: 'Board not found' }, { status: 404 });
+      }
+
+      if (
+        !(await canManageBoardLifecycle({
+          creatorId: board.creator_id,
+          user,
+          wsId,
+        }))
+      ) {
+        return NextResponse.json(
+          { error: "You don't have permission to perform this operation" },
+          { status: 403 }
+        );
       }
 
       if (board.deleted_at) {

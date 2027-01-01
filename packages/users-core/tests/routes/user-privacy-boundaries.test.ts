@@ -273,6 +273,17 @@ describe('user read and mutation boundaries', () => {
   });
   it('keeps same-workspace follow-up delivery working', async () => {
     allow('create_lead_generations');
+    // A lead email takes a guest who attended often enough.
+    tables.workspace_settings = [
+      { ws_id: 'ws-a', guest_user_checkup_threshold: 1 },
+    ];
+    tables.user_group_attendance = [
+      {
+        user_id: 'user-a',
+        status: 'PRESENT',
+        workspace_user_groups: { ws_id: 'ws-a' },
+      },
+    ];
     const response = await followUp(
       new NextRequest('https://example.invalid/follow-up', {
         method: 'POST',

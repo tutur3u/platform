@@ -1,6 +1,10 @@
 import { withBridgeRequest } from '@tuturuuu/start-bridge/request-context';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mocks, resetCheckoutMocks } from './checkout-test-fixture';
+import {
+  mocks,
+  offeredListings,
+  resetCheckoutMocks,
+} from './checkout-test-fixture';
 import { POST } from './route';
 
 const api = '/api/v1/inventory/storefronts/shop/checkouts';
@@ -101,7 +105,8 @@ afterEach(() => vi.unstubAllEnvs());
 
 function checkout(flow: Flow, scenario: Scenario) {
   mocks.getPublicStorefront.mockResolvedValue({
-    listings: [],
+    bundles: [],
+    listings: offeredListings,
     storefront: {
       analyticsEnabled: true,
       checkoutMode: flow === 'square_pos' ? 'square_terminal' : flow,

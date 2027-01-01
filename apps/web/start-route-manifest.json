@@ -2734,6 +2734,14 @@
       "cronOwner": null
     },
     {
+      "pattern": "/api/v1/auth/mfa/totp/complete",
+      "source": "apps/web/src/app/api/v1/auth/mfa/totp/complete/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
       "pattern": "/api/v1/auth/mobile/client-credential",
       "source": "apps/web/src/app/api/v1/auth/mobile/client-credential/route.ts",
       "category": "api",
@@ -3878,14 +3886,6 @@
       "cronOwner": null
     },
     {
-      "pattern": "/api/v1/mira/achievements/unlock",
-      "source": "apps/web/src/app/api/v1/mira/achievements/unlock/route.ts",
-      "category": "api",
-      "owner": "web-next",
-      "disposition": "Next-fallback",
-      "cronOwner": null
-    },
-    {
       "pattern": "/api/v1/mira/focus/[id]",
       "source": "apps/web/src/app/api/v1/mira/focus/[id]/route.ts",
       "category": "api",
@@ -3960,14 +3960,6 @@
     {
       "pattern": "/api/v1/mira/token",
       "source": "apps/web/src/app/api/v1/mira/token/route.ts",
-      "category": "api",
-      "owner": "web-next",
-      "disposition": "Next-fallback",
-      "cronOwner": null
-    },
-    {
-      "pattern": "/api/v1/mira/xp",
-      "source": "apps/web/src/app/api/v1/mira/xp/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",
@@ -4160,6 +4152,14 @@
     {
       "pattern": "/api/v1/partners/easy/parent/notifications",
       "source": "apps/web/src/app/api/v1/partners/easy/parent/notifications/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/partners/easy/parent/servers",
+      "source": "apps/web/src/app/api/v1/partners/easy/parent/servers/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",
@@ -4920,14 +4920,6 @@
     {
       "pattern": "/api/v1/workspaces/[wsId]/ai/model-favorites",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/ai/model-favorites/route.ts",
-      "category": "api",
-      "owner": "web-next",
-      "disposition": "Next-fallback",
-      "cronOwner": null
-    },
-    {
-      "pattern": "/api/v1/workspaces/[wsId]/ai/prompts/[promptId]",
-      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/ai/prompts/[promptId]/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",
@@ -6568,6 +6560,14 @@
     {
       "pattern": "/api/v1/workspaces/[wsId]/office/items",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/office/items/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/accounts",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/accounts/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",

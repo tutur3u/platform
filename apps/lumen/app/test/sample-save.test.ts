@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, type PathLike, writeFileSync } from 'node:fs';
 import { rename } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, win32 } from 'node:path';
 import { openApp } from '../src/app';
 import type { FoundFile } from '../src/mind/files';
 import type { Picker } from '../src/mind/picker';
@@ -11,6 +11,7 @@ import { Samples } from '../src/samples/catalog';
 import { folderName, type Marker, savePacks, showSaved } from '../src/samples/save';
 import type { SampleSaved } from '../src/samples/types';
 import { dispatch } from '../src/server/router';
+import { windowsFolder } from '../src/system-programs';
 import { memoryKeychain, temporaryHome } from './helpers';
 import { carries, GARDEN, samplePackOf } from './sample-pack';
 
@@ -289,7 +290,7 @@ test('the folder is shown by the program of each system, as one argument', async
   const { dev, ino } = lstatSync(path);
   const run: string[][] = [];
   for (const platform of ['darwin', 'win32', 'linux'] as const) await showSaved({ path, id: `${dev}:${ino}` }, async (command) => { run.push(command); return 0; }, platform);
-  expect(run).toEqual([['/usr/bin/open', '-R', path], ['explorer.exe', `/select,${path}`], ['xdg-open', path]]);
+  expect(run).toEqual([['/usr/bin/open', '-R', path], [win32.join(windowsFolder(), 'explorer.exe'), `/select,${path}`], ['xdg-open', path]]);
   await expect(showSaved({ path, id: `${dev}:${ino}` }, async () => 1, 'darwin')).rejects.toThrow('sample_show_failed');
 });
 

@@ -6,30 +6,45 @@ import {
   profileWords,
   unreadText,
 } from '../../shared/profile/words.ts';
-import type { Mode } from '../../shared/theme/look.ts';
 import { giveFont } from '../bar-font.ts';
 import { isLocked } from '../lock/state.ts';
 import { keepColours } from '../theme/live-style.ts';
 import { plannerColours } from '../theme/theme.ts';
 import type { Profile } from './account.ts';
 import {
+  CARD_EDGE,
+  CARD_WIDTH,
   type Choice,
   isChoice,
   type MenuParts,
   menuPageUrl,
-  modeIn,
 } from './menu-page.ts';
 
 /** Where the row lies in the window. */
 export type Row = { x: number; y: number; width: number; height: number };
 const GAP = 8;
 
+/**
+ * Beside the sidebar, with its foot at the foot of the row. Where the window is
+ * too narrow for that, it moves over the sidebar and stays whole.
+ */
+export function cardPlace(
+  size: { width: number; height: number },
+  row: Row,
+  beside: number
+): { left: number; bottom: number } {
+  const most = size.width - CARD_WIDTH - CARD_EDGE;
+  return {
+    left: Math.max(CARD_EDGE, Math.min(beside + GAP, most)),
+    bottom: Math.max(CARD_EDGE, size.height - row.y - row.height),
+  };
+}
+
 export type MenuNow = {
-  /** The library as the sidebar names it, and whether it is this Mac. */
-  library: string;
-  isHere: boolean;
-  isFolded: boolean;
-  mode: Mode;
+  /** "What's new" has something that nobody has seen here. */
+  hasNews: boolean;
+  /** Offline mode is on. */
+  isOffline: boolean;
 };
 
 /** The open menu. It is made with the click and is gone when it closes. */
@@ -43,14 +58,15 @@ export function openProfileMenu(host: {
   stage: View;
   size: { width: number; height: number };
   row: Row;
+  /** Where the sidebar ends, and the menu begins. */
+  beside: number;
   language: AppLanguage;
   /** What else the app has to open. */
   has: MenuParts;
   profile: Profile;
-  /** What the sidebar and the theme are now. Asked again after each choice. */
   now(): MenuNow;
-  /** Right after it has closed, or for a theme while it is open. */
-  choose(choice: Choice, at: { x: number; y: number }): void;
+  /** Right after it has closed. */
+  choose(choice: Choice): void;
   /** `byHand`: nothing else has taken the keyboard. `byKey`: a key closed it. */
   closed(byHand: boolean, byKey: boolean): void;
 }): ProfileMenu {
@@ -96,15 +112,12 @@ export function openProfileMenu(host: {
     if (state !== 'open' || contents.isDestroyed()) return;
     const t = profileWords(language);
     const unread = unreadText(profile.unread);
-    const { library, isHere, isFolded, mode } = host.now();
     contents.send('profile:state', {
-      left: row.x,
-      bottom: height - row.y + GAP,
+      ...cardPlace(size, row, host.beside),
       name: profile.name || t.account,
       email: profile.email,
       ...{ initials: initialsOf(profile.name), picture: profile.picture },
-      ...{ library, isHere },
-      checked: [`sidebar-${isFolded ? 'folded' : 'open'}`, `theme-${mode}`],
+      ...host.now(),
       unread,
       unreadLabel: unread && t.unread.replace('{n}', unread),
     });
@@ -132,14 +145,10 @@ export function openProfileMenu(host: {
   contents.ipc.on('profile:close', (event, byKey: unknown) => {
     if (isMine(event)) close(true, byKey === true);
   });
-  contents.ipc.on('profile:choose', (event, choice: unknown, top: unknown) => {
+  contents.ipc.on('profile:choose', (event, choice: unknown) => {
     if (!isMine(event) || !isChoice(choice)) return;
-    const stays = modeIn(choice) !== null;
-    if (!stays) close(true);
-    // Another menu opens where the entry was.
-    const y = Number.isFinite(top) ? Math.round(Number(top)) : 0;
-    host.choose(choice, { x: row.x, y: Math.min(Math.max(0, y), height) });
-    if (stays) send();
+    close(true);
+    host.choose(choice);
   });
   contents.loadURL(menuPageUrl(language, host.has)).catch(() => close());
 

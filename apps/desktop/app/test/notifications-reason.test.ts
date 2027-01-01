@@ -13,10 +13,10 @@ async function signedIn() {
   return h;
 }
 
-test('signed out is said also while the window counts as this Mac', async () => {
+test('signed out is said also without a window', async () => {
   const h = await signedIn();
-  h.now.isHere = true;
-  assert.equal(h.store.reason(), 'this-mac');
+  h.now.hasNoWindow = true;
+  assert.equal(h.store.reason(), 'unsure');
   h.settle(null);
   assert.equal(h.store.reason(), 'signed-out');
   assert.deepEqual(await h.call('state'), {
@@ -29,22 +29,29 @@ test('signed out is said also while the window counts as this Mac', async () => 
       initial: null,
     },
   });
-  h.now.isHere = false;
-  assert.equal(h.store.reason(), 'signed-out');
   h.now.isOffline = true;
   assert.equal(h.store.reason(), 'offline');
   h.now.isLocked = true;
   assert.equal(h.store.reason(), 'locked');
 });
 
+test('the page gets only the id, the name and the kind of a workspace', async () => {
+  const h = await signedIn();
+  const plain = h.now.workspaces;
+  assert.ok(plain.length > 1);
+  const at = 'https://example.com/storage/v1/object/public/avatars/a.webp';
+  h.now.workspaces = plain.map((one) => ({ ...one, pictureAt: at }));
+  const answer = await h.call('state');
+  assert.ok(answer.ok);
+  const { workspaces } = answer.value as { workspaces: unknown };
+  assert.deepEqual(workspaces, plain);
+  assert.doesNotMatch(JSON.stringify(answer), /pictureAt|avatars/);
+});
+
 test('signed out is never said before the sign-in has been read', () => {
   const h = makeHarness();
   assert.equal(h.store.reason(), 'unsure');
-  h.now.isHere = true;
-  assert.equal(h.store.reason(), 'this-mac');
   h.settle(undefined);
-  assert.equal(h.store.reason(), 'this-mac');
-  h.now.isHere = false;
   assert.equal(h.store.reason(), 'unsure');
 });
 
@@ -61,8 +68,8 @@ const ASKS = {
   markAllRead: { wsId: null },
 };
 const STOPS: Record<string, (h: Harness) => void> = {
-  'this Mac': (h) => {
-    h.now.isHere = true;
+  'a closed window': (h) => {
+    h.now.hasNoWindow = true;
     h.store.syncAvailability();
   },
   'another person': (h) => {

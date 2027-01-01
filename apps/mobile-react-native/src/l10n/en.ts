@@ -10,6 +10,7 @@ import { enCms } from './en/cms';
 import { enCommandPalette } from './en/command-palette';
 import { enConnected } from './en/connected';
 import { enConnectedHabits } from './en/connected-habits';
+import { enConnectedNotes } from './en/connected-notes';
 import { enCrm } from './en/crm';
 import { enDashboard } from './en/dashboard';
 import { enDocuments } from './en/documents';
@@ -17,6 +18,8 @@ import { enDrive } from './en/drive';
 import { enEducation } from './en/education';
 import { enFinance1 } from './en/finance-1';
 import { enFinance2 } from './en/finance-2';
+import { enFinanceConnected } from './en/finance-connected';
+import { enHomeConnected } from './en/home-connected';
 import { enGuest } from './en/guest';
 import { enHabits } from './en/habits';
 import { enInventory } from './en/inventory';
@@ -61,6 +64,7 @@ export const en = {
   ...enCommandPalette,
   ...enConnected,
   ...enConnectedHabits,
+  ...enConnectedNotes,
   ...enCrm,
   ...enDashboard,
   ...enDocuments,
@@ -68,6 +72,8 @@ export const en = {
   ...enEducation,
   ...enFinance1,
   ...enFinance2,
+  ...enFinanceConnected,
+  ...enHomeConnected,
   ...enGuest,
   ...enHabits,
   ...enInventory,

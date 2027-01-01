@@ -1,4 +1,5 @@
 import { LumenError } from '../errors';
+import { asOneWork } from '../net/offline';
 import type { ModelPurpose } from './catalog';
 import { Pace } from './pace';
 import { downloading, everyTick, Patience } from './patience';
@@ -26,14 +27,25 @@ export interface JobContext {
   report: (progress: Progress) => void;
 }
 
+interface Item { state: LocalJob; controller?: AbortController; pace: Pace }
+
 /** One operation per runtime and one built-in model download. */
 export class LocalJobs {
-  private readonly jobs = new Map<string, { state: LocalJob; controller?: AbortController; pace: Pace }>();
+  /** The built-in model waits for a yes in each project, so its download is no other project's. */
+  private readonly builtin = new Map<string, Item>();
+  /** What was begun here, and not in another project. */
+  private readonly own = new Set<Item>();
 
-  constructor(private readonly onFinish?: (key: string, state: LocalJob) => void, private readonly clock: (tick: (ms: number) => void) => () => void = everyTick) {}
+  constructor(private readonly onFinish?: (key: string, state: LocalJob) => void, private readonly clock: (tick: (ms: number) => void) => () => void = everyTick,
+    private readonly runtimes = new Map<string, Item>()) {}
+
+  private in(key: string) { return key === 'builtin' ? this.builtin : this.runtimes; }
+
+  /** The same list for another project: a runtime serves all of them. `onFinish` hears only of what is begun with this one. */
+  sharing(onFinish: (key: string, state: LocalJob) => void) { return new LocalJobs(onFinish, this.clock, this.runtimes); }
 
   status(key: string): LocalJob {
-    const job = this.jobs.get(key);
+    const job = this.in(key).get(key);
     if (!job) return { state: 'idle' };
     if (job.state.state !== 'working' || !downloading(job.state.progress)) return job.state;
     const { progress } = job.state;
@@ -43,7 +55,7 @@ export class LocalJobs {
 
   /** Every operation started since Lumen opened. */
   all(): Record<string, LocalJob> {
-    return Object.fromEntries([...this.jobs.keys()].map((key) => [key, this.status(key)]));
+    return Object.fromEntries([...this.runtimes.keys(), ...this.builtin.keys()].map((key) => [key, this.status(key)]));
   }
 
   start(
@@ -51,14 +63,15 @@ export class LocalJobs {
     work: (job: JobContext) => Promise<string | undefined>,
     initial?: Pick<Progress, 'model' | 'phase' | 'purposes'>
   ): LocalJob {
-    const existing = this.jobs.get(key);
+    const existing = this.in(key).get(key);
     if (existing?.controller) throw new LumenError('local_job_busy', 409);
     const controller = new AbortController();
     const named = { ...(initial?.model ? { model: initial.model } : {}), ...(initial?.purposes ? { purposes: initial.purposes } : {}) };
     const pace = new Pace();
     const first: Progress = { completed: 0, ...(initial?.phase ? { phase: initial.phase } : {}), ...named };
-    const item: { state: LocalJob; controller?: AbortController; pace: Pace } = { pace, state: { state: 'working', progress: first }, controller };
-    this.jobs.set(key, item);
+    const item: Item = { pace, state: { state: 'working', progress: first }, controller };
+    this.in(key).set(key, item);
+    this.own.add(item);
     const patience = new Patience(first);
     const limit = new AbortController();
     let ended: string | undefined;
@@ -78,7 +91,7 @@ export class LocalJobs {
         },
       };
     };
-    void work({ signal, report }).then((model) => {
+    void asOneWork(() => work({ signal, report })).then((model) => {
       item.state = { state: 'done', model };
     }).catch((error) => {
       item.state = controller.signal.aborted
@@ -87,17 +100,32 @@ export class LocalJobs {
     }).finally(() => {
       stop();
       item.controller = undefined;
+      this.own.delete(item);
       try { this.onFinish?.(key, item.state); } catch { /* The database may close while cancelling at shutdown. */ }
     });
     return item.state;
   }
 
+  /** Keeps the place of `key` while `work` runs, so that nothing else begins with this runtime. What was said there before stays. */
+  async hold<Result>(key: string, model: string, work: (signal: AbortSignal) => Promise<Result>): Promise<Result> {
+    const before = this.in(key).get(key);
+    if (before?.controller) throw new LumenError('local_job_busy', 409);
+    const controller = new AbortController();
+    const item: Item = { pace: new Pace(), state: { state: 'working', progress: { completed: 0, phase: 'preparing', model } }, controller };
+    this.in(key).set(key, item);
+    this.own.add(item);
+    try { return await work(controller.signal); } finally {
+      this.own.delete(item);
+      if (before) this.in(key).set(key, before);
+      else this.in(key).delete(key);
+    }
+  }
+
   cancel(key: string) {
-    this.jobs.get(key)?.controller?.abort();
+    this.in(key).get(key)?.controller?.abort();
     return this.status(key);
   }
 
-  close() {
-    for (const key of this.jobs.keys()) this.cancel(key);
-  }
+  /** Ends what was begun here. */
+  close() { for (const { controller } of this.own) controller?.abort(); }
 }

@@ -8,17 +8,21 @@ import type {
   HabitTrackerDetail,
 } from '../../features/habits/types';
 import { formatMessage, getMessages, type Locale } from '../../l10n';
+import type { WaitingEntry } from '../../data/kept-entries';
 import {
   canQuickLogHabit,
+  habitQuickAmounts,
   type HabitClock,
   type HabitDetailResponse,
   type HabitEntry,
   type HabitFieldSchema,
+  habitTotalWaiting,
   isHabitTargetMet,
   isServerPeriod,
   type HabitTracker,
   primaryFieldForTracker,
 } from '../../logic/habits';
+import { asPersonName } from '../../logic/shared/personName';
 import {
   getZonedParts,
   parseDateKey,
@@ -64,17 +68,34 @@ export function progressText(
 
 /** Shows a member's name, and never an email address in its place. */
 export function memberName(name: string | undefined, locale: Locale): string {
-  return name && !/[@\uFF20]/.test(name)
-    ? name
-    : getMessages(locale).connectedMember;
+  return asPersonName(name) ?? getMessages(locale).unnamedPerson;
 }
 
+/** The total with what this phone has not sent yet. */
+export const shownTotal = (
+  tracker: HabitTracker,
+  total: number,
+  waiting: readonly WaitingEntry[],
+  clock: HabitClock
+): number =>
+  habitTotalWaiting(
+    tracker,
+    total,
+    waiting.flatMap(({ habitId, stopped, content }) =>
+      habitId === tracker.id && !stopped ? [content] : []
+    ),
+    clock
+  );
+
 export function toHabitItem(
-  { card: { tracker, currentMember }, total }: HabitRow,
+  { card: { tracker, currentMember }, total: sent }: HabitRow,
   clock: HabitClock,
-  locale: Locale
+  locale: Locale,
+  waiting: readonly WaitingEntry[] = []
 ): HabitItem {
   const m = getMessages(locale);
+  const total = shownTotal(tracker, sent, waiting, clock);
+  const unit = unitOf(tracker);
   const streak = currentMember?.streak.currentStreak ?? 0;
   return {
     id: tracker.id,
@@ -93,6 +114,10 @@ export function toHabitItem(
     progressLabel: progressText(tracker, total, locale),
     doneToday: targetMet(tracker, total),
     quickCheck: !targetMet(tracker, total) && canQuickLogHabit(tracker, 'self'),
+    quickAdd: habitQuickAmounts(tracker).map((value) => {
+      const amount = numberText(value, locale);
+      return { value, label: unit ? `+${amount} ${unit}` : `+${amount}` };
+    }),
   };
 }
 
