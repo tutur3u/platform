@@ -317,11 +317,13 @@ module.exports = {
     review_by: '2027-01-22',
     digest: 'da480f1337e23b5c61832d8cd8110b9758bc733007ae628d53f8c511b77d160f',
     scope:
-      'POST takes one code for the session in the request’s own cookie. Bearer and app-session credentials are refused, and so is a page without an approved origin. Only the caller’s confirmed authenticators are tried, as one attempt within the address and account limits. It answers complete only once the account MFA check allows the new session and never returns a token.',
+      'POST takes one code for the session in the request’s own cookie. Bearer and app-session credentials are refused, and so is a page without an approved origin. After the address check, the application requests one reservation for the account and its first confirmed TOTP factor. It tries only confirmed factors. When enabled, the Auth hook checks each factor attempt against separate factor and account failure budgets. The route answers complete only once the account MFA check allows the new session and never returns a token.',
     imports: [
       ...supabaseCookieImports,
+      'apps/database/supabase/config.toml',
       'apps/database/supabase/migrations/20251208100000_ip_abuse_tracking.sql',
       'apps/database/supabase/migrations/20260923130000_required_account_mfa.sql',
+      'apps/database/supabase/migrations/20261024015500_add_mfa_verification_attempt_hook.sql',
       'apps/web/src/app/api/v1/auth/mfa/totp/complete/verify-factors.ts',
       'apps/web/src/legacy-api-routes/v1/auth/accounts/cors.ts',
       'apps/web/src/lib/auth/desktop-account-action.ts',
