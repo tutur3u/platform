@@ -13,7 +13,12 @@ import {
 import { join } from 'node:path';
 import { readInfo } from '../desktop-canary/verify/app-info.mjs';
 import { unpackMacosBundle } from '../desktop-deployment/macos-bundle.mjs';
-import { withMacosSigning } from '../desktop-deployment/sign-macos.mjs';
+import { signerRoute } from './stable-route.mjs';
+import {
+  requireOwnedMac,
+  withOwnedMacSigning,
+  withMacosSigning,
+} from '../desktop-deployment/sign-macos.mjs';
 import {
   codeHashOf,
   ENGINE,
@@ -90,14 +95,38 @@ export function verify(app, stable, receipt) {
 // of the app checkout. No code from the promoted checkout runs on the signer.
 export async function signStable({
   selection,
-  refresh,
+  refresh: readFacts,
+  localSigner,
   unsigned,
   destination,
 
   inspect,
 }) {
   const { stable } = selection;
-  const approved = authorize('sign', selection, await refresh(), Date.now());
+  const first = await readFacts();
+  const host = localSigner?.host ?? 'hosted';
+  const route = signerRoute(first, host, Date.now());
+  const refresh = async () => {
+    const next = await readFacts();
+    assert.deepEqual(signerRoute(next, host, Date.now()), route);
+    return next;
+  };
+  const approved = authorize('sign', selection, first, Date.now());
+  if (localSigner) {
+    assert.notEqual(host, 'hosted');
+    assert.deepEqual(route, localSigner.route);
+    requireOwnedMac(route);
+    assert.equal(
+      await localSigner.claimOnce({
+        reservationId: route.id,
+        run: route.run,
+        phase: 'sign',
+        host,
+        sha256: approved,
+      }),
+      true
+    );
+  }
   const app = await unpackMacosBundle(unsigned, destination, approved);
   await inspect(app, stable, 'built');
   for (const name of [
@@ -118,7 +147,10 @@ export async function signStable({
     approved
   );
   let receipt;
-  await withMacosSigning(async ({ signStandaloneApp, notarize, stapleApp }) => {
+  const session = localSigner
+    ? (callback) => withOwnedMacSigning(callback, route)
+    : withMacosSigning;
+  await session(async ({ signStandaloneApp, notarize, stapleApp }) => {
     const signedDigest = await signStandaloneApp(app, {
       identifier: PUBLIC.id,
       entitlements: ENTITLEMENTS,

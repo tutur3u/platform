@@ -1,110 +1,22 @@
+import {
+  hasAsciiControl,
+  keychainSearchList,
+  importedIdentity,
+  certificateDigest,
+} from './signing-identity.mjs';
+export { absoluteKeychainPath } from './signing-identity.mjs';
+import { userInfo } from 'node:os';
+import { lstatSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { recordEngine, signEngine } from './isolated-engine.mjs';
 import { randomBytes } from 'node:crypto';
 import { lstat, open, readdir, rm, writeFile } from 'node:fs/promises';
-import path, { join } from 'node:path';
+import { join } from 'node:path';
 import { readRegularFile } from '../safe-fs.js';
 import { codesignDiagnostic } from './codesign-diagnostic.mjs';
 import { computerUseGuard } from './computer-use-signature.mjs';
 
 const identityOutputLimit = 65536;
-function hasAsciiControl(value) {
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index);
-    if (code <= 0x1f || code === 0x7f) return true;
-  }
-  return false;
-}
-
-// POSIX absolute on the production macOS host. Windows CI uses drive paths
-// for the owned keychain, so the same rule follows that host's path style.
-export function absoluteKeychainPath(entry, platform = process.platform) {
-  if (typeof entry !== 'string') return false;
-  const style = platform === 'win32' ? path.win32 : path.posix;
-  return style.isAbsolute(entry);
-}
-
-function keychainSearchList(output) {
-  if (
-    typeof output !== 'string' ||
-    Buffer.byteLength(output, 'utf8') > identityOutputLimit
-  )
-    throw new Error('Invalid keychain search list');
-  const entries = output
-    .split('\n')
-    .filter((line) => line.trim())
-    .map((line) => {
-      const entry = JSON.parse(line.trim());
-      if (
-        typeof entry !== 'string' ||
-        !absoluteKeychainPath(entry) ||
-        entry.length > 4096 ||
-        hasAsciiControl(entry)
-      )
-        throw new Error('Invalid keychain search list');
-      return entry;
-    });
-  if (entries.length > 128) throw new Error('Invalid keychain search list');
-  return entries;
-}
-
-function importedIdentity(output, requested) {
-  if (
-    typeof output !== 'string' ||
-    Buffer.byteLength(output, 'utf8') > identityOutputLimit
-  )
-    throw new Error('Invalid signing identity listing');
-  const fingerprints = new Set();
-  let rows = 0;
-  let total;
-  for (const line of output.split('\n')) {
-    if (!line.trim()) continue;
-    const summary = line.match(/^\s*(\d+) valid identities found\s*$/u);
-    if (summary) {
-      if (total !== undefined)
-        throw new Error('Invalid signing identity listing');
-      total = Number(summary[1]);
-      continue;
-    }
-    const row = line.match(/^\s*\d+\) ([A-Fa-f0-9]{40}) "([^"]+)"\s*$/u);
-    if (!row || hasAsciiControl(row[2]) || total !== undefined)
-      throw new Error('Invalid signing identity listing');
-    rows += 1;
-    if (row[2] === requested) fingerprints.add(row[1].toUpperCase());
-  }
-  if (total !== rows || fingerprints.size !== 1)
-    throw new Error('Unique valid signing identity required');
-  return [...fingerprints][0];
-}
-
-// Use the macOS identity handle only to select the imported certificate.
-// The provisioning profile must authorize its full SHA-256 digest.
-function certificateDigest(execute, identity, keychain, handle) {
-  const listing = execute(
-    'security',
-    ['find-certificate', '-a', '-Z', '-c', identity, keychain],
-    {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: 10000,
-      maxBuffer: identityOutputLimit,
-    }
-  );
-  if (
-    typeof listing !== 'string' ||
-    Buffer.byteLength(listing, 'utf8') > identityOutputLimit
-  )
-    throw new Error('Invalid certificate listing');
-  const hashes = listing
-    .split(/\r?\n/u)
-    .filter((line) => line.startsWith('SHA-'));
-  const digest = hashes[0]?.match(/^SHA-256 hash: ([a-fA-F0-9]{64})$/u);
-  const selector = hashes[1]?.match(/^SHA-1 hash: ([a-fA-F0-9]{40})$/u);
-  if (hashes.length !== 2 || !digest || selector?.[1].toUpperCase() !== handle)
-    throw new Error('Unique imported certificate required');
-  return digest[1].toUpperCase();
-}
-
 function directEntitlements(execute, mode, input, ...args) {
   return execute(
     '/usr/bin/python3',
@@ -180,25 +92,61 @@ export async function withFixtureSigning(callback) {
   );
 }
 
+export function requireOwnedMac(local) {
+  if (
+    process.platform !== 'darwin' ||
+    process.arch !== 'arm64' ||
+    userInfo().username !== '_appsign' ||
+    process.getuid() !== process.geteuid() ||
+    process.env.GITHUB_ACTIONS ||
+    [
+      'MACOS_CERTIFICATE_P12_B64',
+      'MACOS_CERTIFICATE_PASSWORD',
+      'APP_STORE_CONNECT_PRIVATE_KEY_P8_B64',
+    ].some((name) => process.env[name]) ||
+    !local ||
+    !['m3-pro', 'm4'].includes(local.host) ||
+    !/^[A-F0-9]{64}$/u.test(local.certificateSha256)
+  )
+    throw new Error('Local signer unavailable');
+  const keychain =
+    '/Library/AppSigning/tuturuuu-' + local.host + '.keychain-db';
+  const stat = lstatSync(keychain);
+  if (
+    !stat.isFile() ||
+    stat.uid !== process.getuid() ||
+    (stat.mode & 0o077) !== 0
+  )
+    throw new Error('Dedicated keychain required');
+  return keychain;
+}
+export function withOwnedMacSigning(callback, local) {
+  requireOwnedMac(local);
+  return signingSession(callback, false, {}, local);
+}
+
 async function signingSession(
   callback,
   fixtureOnly,
-  { execute = execFileSync, inspect = spawnSync } = {}
+  { execute = execFileSync, inspect = spawnSync } = {},
+  local
 ) {
-  const names = [
-    ...(fixtureOnly ? [] : ['MACOS_DEVELOPER_ID_PROFILE_B64']),
-    'MACOS_CERTIFICATE_P12_B64',
-    'MACOS_CERTIFICATE_PASSWORD',
-    'MACOS_SIGNING_IDENTITY',
-    'APPLE_TEAM_ID',
-    ...(fixtureOnly
-      ? []
-      : [
-          'APP_STORE_CONNECT_API_KEY_ID',
-          'APP_STORE_CONNECT_ISSUER_ID',
-          'APP_STORE_CONNECT_PRIVATE_KEY_P8_B64',
-        ]),
-  ];
+  const names = local
+    ? ['MACOS_SIGNING_IDENTITY', 'APPLE_TEAM_ID']
+    : [
+        ...(fixtureOnly ? [] : ['MACOS_DEVELOPER_ID_PROFILE_B64']),
+        'MACOS_CERTIFICATE_P12_B64',
+        'MACOS_CERTIFICATE_PASSWORD',
+        'MACOS_SIGNING_IDENTITY',
+        'APPLE_TEAM_ID',
+        ...(fixtureOnly
+          ? []
+          : [
+              'APP_STORE_CONNECT_API_KEY_ID',
+              'APP_STORE_CONNECT_ISSUER_ID',
+              'APP_STORE_CONNECT_PRIVATE_KEY_P8_B64',
+            ]),
+      ];
   if (
     names.some((name) => !process.env[name]) ||
     !/^[A-Z0-9]{10}$/u.test(process.env.APPLE_TEAM_ID) ||
@@ -217,7 +165,9 @@ async function signingSession(
   }
   const temp = process.env.DESKTOP_SIGNING_TEMP ?? process.env.RUNNER_TEMP;
   if (!temp) throw new Error('CI runner required');
-  const keychain = join(temp, 'desktop-signing.keychain-db');
+  const keychain = local
+    ? requireOwnedMac(local)
+    : join(temp, 'desktop-signing.keychain-db');
   const certificate = join(temp, 'desktop-signing.p12');
   const profile = join(temp, 'desktop-developer-id.provisionprofile');
   const rendered = join(temp, 'desktop-direct.entitlements');
@@ -283,75 +233,86 @@ async function signingSession(
     }
   };
   try {
-    originalSearchList = keychainSearchList(
-      exec('security', ['list-keychains', '-d', 'user'])
-    );
-    if (originalSearchList.includes(keychain))
-      throw new Error('Owned signing keychain collision');
-    stage = 'private-input-ownership';
-    for (const path of [keychain, certificate, key, profile, rendered]) {
-      try {
-        await lstat(path);
-        throw new Error('Preexisting signing path');
-      } catch (error) {
-        if (error.code !== 'ENOENT') throw error;
-      }
-    }
-    await writePrivateInput(
-      certificate,
-      Buffer.from(process.env.MACOS_CERTIFICATE_P12_B64, 'base64')
-    );
-    if (!fixtureOnly)
-      await writePrivateInput(
-        key,
-        Buffer.from(process.env.APP_STORE_CONNECT_PRIVATE_KEY_P8_B64, 'base64')
+    if (!local) {
+      originalSearchList = keychainSearchList(
+        exec('security', ['list-keychains', '-d', 'user'])
       );
-    exec('security', ['create-keychain', '-p', password, keychain]);
-    keychainCreated = true;
-    exec('security', ['set-keychain-settings', '-lut', '21600', keychain]);
-    exec('security', ['unlock-keychain', '-p', password, keychain]);
-    // An explicit codesign keychain does not replace its chain-search list.
-    searchListWriteAttempted = true;
-    exec('security', [
-      'list-keychains',
-      '-d',
-      'user',
-      '-s',
-      ...originalSearchList,
-      keychain,
-    ]);
-    const activeSearchList = keychainSearchList(
-      exec('security', ['list-keychains', '-d', 'user'])
-    );
-    if (
-      JSON.stringify(activeSearchList) !==
-      JSON.stringify([...originalSearchList, keychain])
-    )
-      throw new Error('Signing keychain search list differs');
-    exec('security', [
-      'import',
-      certificate,
-      '-k',
-      keychain,
-      '-P',
-      process.env.MACOS_CERTIFICATE_PASSWORD,
-      '-T',
-      '/usr/bin/codesign',
-    ]);
-    exec('security', [
-      'set-key-partition-list',
-      '-S',
-      'apple-tool:,apple:,codesign:',
-      '-s',
-      '-k',
-      password,
-      keychain,
-    ]);
+      if (originalSearchList.includes(keychain))
+        throw new Error('Owned signing keychain collision');
+      stage = 'private-input-ownership';
+      for (const path of [keychain, certificate, key, profile, rendered]) {
+        try {
+          await lstat(path);
+          throw new Error('Preexisting signing path');
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+        }
+      }
+      await writePrivateInput(
+        certificate,
+        Buffer.from(process.env.MACOS_CERTIFICATE_P12_B64, 'base64')
+      );
+      if (!fixtureOnly)
+        await writePrivateInput(
+          key,
+          Buffer.from(
+            process.env.APP_STORE_CONNECT_PRIVATE_KEY_P8_B64,
+            'base64'
+          )
+        );
+      exec('security', ['create-keychain', '-p', password, keychain]);
+      keychainCreated = true;
+      exec('security', ['set-keychain-settings', '-lut', '21600', keychain]);
+      exec('security', ['unlock-keychain', '-p', password, keychain]);
+      // An explicit codesign keychain does not replace its chain-search list.
+      searchListWriteAttempted = true;
+      exec('security', [
+        'list-keychains',
+        '-d',
+        'user',
+        '-s',
+        ...originalSearchList,
+        keychain,
+      ]);
+      const activeSearchList = keychainSearchList(
+        exec('security', ['list-keychains', '-d', 'user'])
+      );
+      if (
+        JSON.stringify(activeSearchList) !==
+        JSON.stringify([...originalSearchList, keychain])
+      )
+        throw new Error('Signing keychain search list differs');
+      exec('security', [
+        'import',
+        certificate,
+        '-k',
+        keychain,
+        '-P',
+        process.env.MACOS_CERTIFICATE_PASSWORD,
+        '-T',
+        '/usr/bin/codesign',
+      ]);
+      exec('security', [
+        'set-key-partition-list',
+        '-S',
+        'apple-tool:,apple:,codesign:',
+        '-s',
+        '-k',
+        password,
+        keychain,
+      ]);
+    }
     // Resolve only the imported keychain; never fall back to a runner identity.
     const fingerprint = importedIdentity(
       exec('security', ['find-identity', '-v', '-p', 'codesigning', keychain]),
       identity
     );
+    if (
+      local &&
+      certificateDigest(execute, identity, keychain, fingerprint) !==
+        local.certificateSha256
+    )
+      throw new Error('Unexpected signing certificate');
     const sign = (path, artifactKind, entitlements, identifier) =>
       exec(
         'codesign',
@@ -534,6 +495,7 @@ async function signingSession(
         exec('spctl', ['--assess', '--type', 'execute', app]);
       },
       async signApp(app) {
+        if (local) throw new Error('Standalone app required');
         verified = false;
         stage = 'developer-id-profile';
         const encoded = process.env.MACOS_DEVELOPER_ID_PROFILE_B64;
@@ -620,12 +582,21 @@ async function signingSession(
             'notarytool',
             'submit',
             dmg,
-            '--key',
-            key,
-            '--key-id',
-            process.env.APP_STORE_CONNECT_API_KEY_ID,
-            '--issuer',
-            process.env.APP_STORE_CONNECT_ISSUER_ID,
+            ...(local
+              ? [
+                  '--keychain-profile',
+                  'tuturuuu-notary',
+                  '--keychain',
+                  keychain,
+                ]
+              : [
+                  '--key',
+                  key,
+                  '--key-id',
+                  process.env.APP_STORE_CONNECT_API_KEY_ID,
+                  '--issuer',
+                  process.env.APP_STORE_CONNECT_ISSUER_ID,
+                ]),
             '--wait',
             '--timeout',
             '20m',

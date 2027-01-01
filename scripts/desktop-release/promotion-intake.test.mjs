@@ -241,3 +241,74 @@ test(
     );
   }
 );
+
+test('local package requires exact protected identity, checks and plaintext', async () => {
+  const { UNSIGNED_BUNDLE } =
+    await import('../desktop-deployment/macos-bundle.mjs');
+  const context = { ...ctx, phase: 'package' };
+  const stage = (role) =>
+    stageInput(
+      { context, role, origin, reservation, expiresAt: 1000 },
+      {
+        clock: () => now,
+        readApproved: async () => Buffer.from(role),
+        encrypt: async (bytes) => Buffer.concat([Buffer.from('cipher'), bytes]),
+        createOnly: async () => true,
+      }
+    );
+  const inputs = {
+    checkpoint: await stage('checkpoint'),
+    unsigned: await stage('unsigned'),
+  };
+  const target = {
+    tree: 'tree',
+    engineSource: 'source',
+    toolchain: { node: 'verified' },
+  };
+  const stable = {
+    channel: 'stable',
+    engineSha256: 'e'.repeat(64),
+    build: '1047',
+  };
+  const local = {
+    ...stable,
+    ...target,
+    filename: UNSIGNED_BUNDLE,
+    buildChecks: true,
+    sha256: inputs.unsigned.plainSha256,
+    size: inputs.unsigned.plainSize,
+  };
+  const check = (proof, items = inputs) =>
+    validateInputs(
+      items,
+      origin,
+      target,
+      context,
+      reservation,
+      now,
+      proof,
+      stable
+    );
+  check(local);
+  for (const field of Object.keys(local))
+    assert.throws(() => check({ ...local, [field]: null }));
+  assert.throws(() => check(undefined));
+  assert.throws(() => check(local, { ...inputs, source: inputs.unsigned }));
+});
+
+test('signer cannot move between Macs or to hosted within a reservation', async () => {
+  const { signerRoute } = await import('./stable-route.mjs');
+  for (const signer of ['m3-pro', 'm4', 'hosted']) {
+    const facts = {
+      reservation: {
+        ...reservation,
+        signer,
+        certificateSha256: 'F'.repeat(64),
+      },
+    };
+    assert.equal(signerRoute(facts, signer, now).host, signer);
+    for (const host of ['m3-pro', 'm4', 'hosted', 'unknown'])
+      if (host !== signer) assert.throws(() => signerRoute(facts, host, now));
+    assert.throws(() => signerRoute(facts, signer, 1100));
+  }
+});

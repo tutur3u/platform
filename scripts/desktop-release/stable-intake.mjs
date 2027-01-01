@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import {
+  appendFileSync,
   mkdirSync,
   readFileSync,
   writeFileSync,
@@ -10,6 +11,7 @@ import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { assertFile, withAge, pathsIn } from '../desktop-stable/transport.mjs';
 import { checkpoint } from './stable-checkpoint.mjs';
+import { unpackSource } from './stable-source.mjs';
 import { context, open } from './promotion-packet.mjs';
 
 const env = process.env;
@@ -143,7 +145,7 @@ export async function intake() {
   async function receive(role) {
     const item = facts.inputs[role];
     inputPin(item);
-    const file = join(dir, role === 'source' ? 'source.bundle' : role);
+    const file = join(dir, role === 'source' ? 'source.pack' : role);
     const url = address(env.STABLE_INPUT_ORIGIN, item.url);
     assert.match(facts.reservation.id, /^[a-f0-9]{64}$/u);
     assert.equal(
@@ -188,54 +190,19 @@ export async function intake() {
   const { target } = checkpoint(dir);
   assemble();
   if (phase === 'package') {
-    const bundle = await receive('source');
-    const source = join(dir, 'source');
-    run('/usr/bin/git', ['init', '--quiet', source]);
-    const git = (...args) => run('/usr/bin/git', ['-C', source, ...args]);
-    const refs = git('bundle', 'list-heads', bundle)
-      .toString()
-      .trim()
-      .split('\n');
-    assert.equal(refs.length, 1);
-    assert.equal(refs[0].split(' ')[0], target.sha);
-    git(
-      'fetch',
-      '--no-tags',
-      '--no-write-fetch-head',
-      '--depth=1',
+    if (facts.localPackage) {
+      await receive('unsigned');
+      appendFileSync(env.GITHUB_OUTPUT, 'local_package=true\n');
+      return;
+    }
+    const pack = await receive('source');
+    unpackSource(
       env.GITHUB_WORKSPACE,
-      target.reviewedSource
+      join(dir, 'source'),
+      target,
+      env.GITHUB_SHA,
+      pack
     );
-    git('bundle', 'verify', bundle);
-    git('bundle', 'unbundle', bundle);
-    assert.equal(
-      git('rev-list', '--parents', '-1', target.sha).toString().trim(),
-      target.sha + ' ' + target.reviewedSource
-    );
-    for (const entry of git(
-      'ls-tree',
-      '-r',
-      target.sha,
-      '--',
-      ...Object.keys(target.inputs)
-    )
-      .toString()
-      .trim()
-      .split('\n'))
-      assert.match(entry, /^100(644|755) blob /u);
-    const delta = git(
-      'diff',
-      '--name-only',
-      '--no-renames',
-      target.reviewedSource,
-      target.sha
-    )
-      .toString()
-      .trim()
-      .split('\n');
-    assert.equal(delta.length, 2);
-    for (const path of delta) assert.ok(Object.hasOwn(target.inputs, path));
-    git('checkout', '--detach', target.sha);
   }
   if (phase === 'sign') {
     await assertFile(

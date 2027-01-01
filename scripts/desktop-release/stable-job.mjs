@@ -59,6 +59,8 @@ export function binding(selection, reservation) {
     JSON.stringify([
       reservation.run,
       reservation.id,
+      reservation.signer ?? 'hosted',
+      reservation.certificateSha256 ?? null,
       slot,
       stable.sha,
       stable.build,
@@ -71,7 +73,7 @@ export function binding(selection, reservation) {
   );
 }
 
-async function inspect(app, stable, state, receipt) {
+export async function inspect(app, stable, state, receipt) {
   const { target } = checkpoint(dir);
   await auditBundle(app);
   await assertContents(app);
@@ -97,7 +99,7 @@ async function inspect(app, stable, state, receipt) {
     await assert.rejects(assertFiles(app), {
       message: 'Missing in the app: ' + ENGINE,
     });
-    return;
+    return true;
   }
   await assertFiles(app);
   if (state === 'whole') {
@@ -227,7 +229,15 @@ async function main() {
     return check(assemble());
   };
   if (phase === 'package') {
-    const file = await pack(selection);
+    const file = facts.localPackage
+      ? join(dir, 'unsigned')
+      : await pack(selection);
+    if (facts.localPackage)
+      await assertFile(
+        file,
+        facts.localPackage.sha256,
+        facts.localPackage.size
+      );
     pending(
       await seal(
         file,

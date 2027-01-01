@@ -77,15 +77,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 0
-          sparse-checkout: |
-            scripts
-            apps/desktop/app
+          fetch-depth: 1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 24.24.0
           package-manager-cache: false
+      - name: Verify and decrypt phase inputs
+        id: intake
+        env:
+          STABLE_CHECKPOINT_DIR: ${{ runner.temp }}/checkpoint
+          STABLE_EVIDENCE_PUBLIC_KEY: ${{ vars.STABLE_EVIDENCE_PUBLIC_KEY }}
+          STABLE_INPUT_ORIGIN: ${{ vars.STABLE_INPUT_ORIGIN }}
+          STABLE_SCHEDULER_ORIGIN: ${{ vars.STABLE_SCHEDULER_ORIGIN }}
+          STABLE_PHASE: package
+          SELECTION: ${{ needs.prepare.outputs.selection }}
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+        run: node scripts/desktop-release/stable-intake.mjs
       - name: Fetch the pinned Bun and Electron
+        if: steps.intake.outputs.local_package != 'true'
         working-directory: ${{ runner.temp }}
         run: |
           set -euo pipefail
@@ -100,16 +109,6 @@ jobs:
           SUMS
           unzip -q bun.zip
           echo "$RUNNER_TEMP/bun-darwin-aarch64" >> "$GITHUB_PATH"
-      - name: Verify and decrypt phase inputs
-        env:
-          STABLE_CHECKPOINT_DIR: ${{ runner.temp }}/checkpoint
-          STABLE_EVIDENCE_PUBLIC_KEY: ${{ vars.STABLE_EVIDENCE_PUBLIC_KEY }}
-          STABLE_INPUT_ORIGIN: ${{ vars.STABLE_INPUT_ORIGIN }}
-          STABLE_SCHEDULER_ORIGIN: ${{ vars.STABLE_SCHEDULER_ORIGIN }}
-          STABLE_PHASE: package
-          SELECTION: ${{ needs.prepare.outputs.selection }}
-          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
-        run: node scripts/desktop-release/stable-intake.mjs
       - id: run
         env:
           STABLE_CHECKPOINT_DIR: ${{ runner.temp }}/checkpoint

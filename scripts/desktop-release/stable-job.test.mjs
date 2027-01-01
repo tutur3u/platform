@@ -51,6 +51,20 @@ test('the same reservation, source and Nightly must cross jobs', () => {
   };
   const reservation = { id: 'a'.repeat(64), run: '42' };
   const pin = binding(selection, reservation);
+  const local = {
+    ...reservation,
+    signer: 'm3-pro',
+    certificateSha256: 'A'.repeat(64),
+  };
+  assert.notEqual(binding(selection, local), pin);
+  assert.notEqual(
+    binding(selection, local),
+    binding(selection, { ...local, signer: 'm4' })
+  );
+  assert.notEqual(
+    binding(selection, local),
+    binding(selection, { ...local, certificateSha256: 'B'.repeat(64) })
+  );
   for (const item of ['nightly', 'stable'])
     for (const key of Object.keys(selection[item])) {
       const changed = structuredClone(selection);

@@ -13,7 +13,13 @@ export function validateProof(phase, proof, { stable, facts }) {
     assert.match(proof.cipherSha256, hash);
     assert.notEqual(proof.sha256, proof.cipherSha256);
     assert.ok(Number.isSafeInteger(proof.size) && proof.size > 0);
-    if (phase === 'package') return;
+    if (phase === 'package') {
+      if (facts.localPackage) {
+        assert.equal(proof.sha256, facts.localPackage.sha256);
+        assert.equal(proof.size, facts.localPackage.size);
+      }
+      return;
+    }
     assert.notEqual(proof.sha256, facts.artifact.sha256);
     const receipt = proof.engineReceipt;
     assert.equal(receipt.source, stable.sha);

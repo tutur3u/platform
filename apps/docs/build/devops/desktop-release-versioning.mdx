@@ -776,6 +776,24 @@ claims for a revision and consume each encrypted object once. Storage must
 enforce create-only writes, expiry and atomic consumption. Never substitute
 local paths from a receipt for approved object identities.
 
+For a hosted build, produce the encrypted source input with `packSource`
+against the scheduled public commit. The pack contains the checkpoint and
+reviewed commit objects plus the missing tree and file objects. The consumer
+checks both snapshots and the exact delta without fetching private history.
+For a verified local build, supply the encrypted unsigned archive instead.
+Its signed receipt must match the selected Stable identity, toolchain,
+source tree, engine, build checks, byte count and digest. Reject incomplete
+evidence without rebuilding or changing routes.
+
+Reserve one signer for the entire run. The hosted job accepts only hosted
+reservations. A local reservation requires the isolated `_appsign` account,
+a dedicated host Keychain with the selected Developer ID certificate and
+the `tuturuuu-notary` profile. The protected service must atomically claim
+the signing phase in the same ledger as the hosted route. Neither Mac runs
+a GitHub runner. Keep local signing disabled until service provisioning and
+ledger integration are verified. Reconcile uncertain submissions before
+issuing a fresh reservation. Retain the isolated install and rollback checks.
+
 A publication authorization receipt does not establish availability. Record
 delivery only after the publisher verifies the public feed, package digest
 and installed version. On missing or conflicting evidence, leave the current

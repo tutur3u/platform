@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { UNSIGNED_BUNDLE } from '../desktop-deployment/macos-bundle.mjs';
 import { checkpointSha256 } from './stable-checkpoint.mjs';
 
 const roles = {
@@ -14,7 +15,11 @@ const digest = /^[0-9a-f]{64}$/u;
 
 export function scope(context, reservation, role) {
   const { run, phase } = context;
-  assert.ok(Object.hasOwn(roles, phase) && roles[phase].includes(role));
+  assert.ok(
+    Object.hasOwn(roles, phase) &&
+      (roles[phase].includes(role) ||
+        (phase === 'package' && role === 'unsigned'))
+  );
   assert.match(run, /^[1-9]\d*$/u);
   assert.equal(reservation.run, run);
   assert.equal(reservation.active, true);
@@ -46,11 +51,30 @@ export function validateInputs(
   target,
   context,
   reservation,
-  now
+  now,
+  localPackage,
+  stable
 ) {
   assert.equal(new URL(origin).protocol, 'https:');
   assert.equal(new URL(origin).origin, origin);
-  assert.deepEqual(Object.keys(inputs).sort(), roles[context.phase]);
+  const local = context.phase === 'package' && localPackage !== undefined;
+  assert.deepEqual(
+    Object.keys(inputs).sort(),
+    local ? ['checkpoint', 'unsigned'] : roles[context.phase]
+  );
+  if (local) {
+    assert.equal(stable.channel, 'stable');
+    assert.deepEqual(localPackage, {
+      ...stable,
+      tree: target.tree,
+      engineSource: target.engineSource,
+      toolchain: target.toolchain,
+      filename: UNSIGNED_BUNDLE,
+      buildChecks: true,
+      sha256: inputs.unsigned.plainSha256,
+      size: inputs.unsigned.plainSize,
+    });
+  }
   for (const [role, item] of Object.entries(inputs)) {
     for (const [name, value] of Object.entries(
       scope(context, reservation, role)

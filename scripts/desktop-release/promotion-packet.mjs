@@ -1,3 +1,4 @@
+import { signerRoute } from './stable-route.mjs';
 import assert from 'node:assert/strict';
 import { createPublicKey, sign, verify } from 'node:crypto';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -118,7 +119,9 @@ export function assemble(input, env, now) {
     target,
     context(env),
     facts.reservation,
-    now
+    now,
+    facts.localPackage,
+    stable
   );
   const selection = plan(packet, now);
   if (selection.decision === 'skip') {
@@ -134,6 +137,7 @@ export function assemble(input, env, now) {
   );
   assert.equal(selection.nightly.engineCDHash, nightly.engineCDHash);
   const r = facts.reservation;
+  if (env.STABLE_PHASE === 'sign') signerRoute(facts, 'hosted', now);
   assert.equal(r.active, true);
   assert.equal(r.run, env.GITHUB_RUN_ID);
   for (const field of ['slot', 'versionKey', 'sourceKey'])
