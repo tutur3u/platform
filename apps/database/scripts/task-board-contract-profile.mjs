@@ -37,6 +37,15 @@ export const rollbackRoundTrips = [
       'apps/database/verification/habit-skips-through-server-rollback-roundtrip.sql',
     test: 'apps/database/supabase/tests/habit-skips-through-server.sql',
   },
+  {
+    migration:
+      'apps/database/supabase/migrations/20261229100043_desktop_canary_access.sql',
+    rollback:
+      'apps/database/rollbacks/20261229100043_desktop_canary_access.rollback.sql',
+    check:
+      'apps/database/verification/desktop-canary-access-rollback-roundtrip.sql',
+    test: 'apps/database/supabase/tests/desktop-canary-access.sql',
+  },
 ];
 
 const retainedBarrierSources = {
@@ -88,6 +97,7 @@ export function taskBoardContractFixtures({ args, trackedFiles, readSource }) {
     'tests/habit-tracker-idempotency.sql',
     'tests/habit-skips-through-server.sql',
     'tests/20261027151200_definer-execute-inventory.sql',
+    'tests/desktop-canary-access.sql',
   ];
   const required = [
     ...fullSprintFixtures.map((file) => `apps/database/supabase/${file}`),
