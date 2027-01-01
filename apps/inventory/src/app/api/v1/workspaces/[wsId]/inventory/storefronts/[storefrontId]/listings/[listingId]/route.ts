@@ -3,6 +3,10 @@ import { createInventoryAuditLog } from '@tuturuuu/inventory-core/audit';
 import { authorizeInventoryWorkspace } from '@tuturuuu/inventory-core/commerce/auth';
 import { BundleCurrencyError } from '@tuturuuu/inventory-core/commerce/bundle-currency';
 import {
+  ListingChangedError,
+  ListingPriceUnitError,
+} from '@tuturuuu/inventory-core/commerce/listing-price-unit';
+import {
   deleteStorefrontListing,
   updateStorefrontListing,
 } from '@tuturuuu/inventory-core/commerce/repository';
@@ -65,7 +69,11 @@ export async function PATCH(request: Request, { params }: Params) {
       );
     }
 
-    if (error instanceof BundleCurrencyError) {
+    if (
+      error instanceof BundleCurrencyError ||
+      error instanceof ListingChangedError ||
+      error instanceof ListingPriceUnitError
+    ) {
       return NextResponse.json(
         { code: error.code, message: error.message },
         { status: 409 }
