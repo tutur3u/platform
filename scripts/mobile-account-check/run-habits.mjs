@@ -29,7 +29,13 @@ async function scenario(name, phone, options) {
   let readings = {};
   let stopRecording = async () => {};
   const since = Date.now();
-  await phone.prepare();
+  try {
+    await phone.prepare();
+  } catch (error) {
+    // The other results and the summary must still be written.
+    console.log(`${name}: not prepared: ${error.message}`);
+    return { problem: error, problems: [] };
+  }
   // Made after the phone is ready, so that both are on the same day.
   const habits = habitsServer(options);
   const day = new Date().toISOString().slice(0, 10);
@@ -100,6 +106,15 @@ async function scenario(name, phone, options) {
   return { problem, problems: habits.problems };
 }
 
+/** A simulator that does not stop changes none of the results. */
+function stop(phone) {
+  try {
+    phone.stop();
+  } catch (error) {
+    console.log(`Not stopped: ${error.message}`);
+  }
+}
+
 const lines = [];
 const phone = device('testHabits', 'iPhone');
 const good = await scenario('normal', phone, {});
@@ -116,13 +131,13 @@ if (!failed) {
   );
   failed = !noticed;
 }
-phone.stop();
+stop(phone);
 for (const family of ['iPhone', 'iPad']) {
   const shown = device('testLook', family);
   const { problem } = await scenario(family.toLowerCase(), shown, {
     several: true,
   });
-  shown.stop();
+  stop(shown);
   if (!problem) continue;
   lines.push(`- Pictures of the ${family} are missing: ${problem.message}`);
   failed = true;

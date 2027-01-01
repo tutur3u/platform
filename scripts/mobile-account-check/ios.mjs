@@ -74,7 +74,7 @@ export function ios({
         // Not installed yet. A session that stayed would hide the sign-in
         // screen, and the test would stop there.
       }
-      simctl(['keychain', phone.udid, 'reset'], 300_000);
+      twice('Keychain', ['keychain', phone.udid, 'reset'], 300_000);
       twice(
         'Install',
         ['install', phone.udid, path.join(products, apps[0])],
