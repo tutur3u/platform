@@ -199,24 +199,15 @@ function Channels({
   return (
     <SettingsRow
       label={<span id={id}>{t('appUpdates.channel')}</span>}
-      hint={canOpen ? undefined : t('appUpdates.noChannel')}
+      hint={t(canOpen ? 'appUpdates.channelHint' : 'appUpdates.noChannel')}
     >
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        disabled={isAsking}
-        onClick={() => ask(exportCopy)}
-      >
-        {t('appUpdates.export')}
-      </Button>
       {/* It shows the app that runs, also while another one is being loaded. */}
       <Select
         value={current}
         disabled={isAsking || opening !== null}
         onValueChange={(to) => ask(() => openChannel(to as Channel))}
       >
-        <SelectTrigger aria-labelledby={id} className="min-w-36">
+        <SelectTrigger aria-labelledby={id} className="min-w-56">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -233,6 +224,27 @@ function Channels({
           ))}
         </SelectContent>
       </Select>
+    </SettingsRow>
+  );
+}
+
+/** It needs no update and no other version, so nothing of those holds it back. */
+function Backup({ isAsking, ask }: Part) {
+  const { t } = useI18n();
+  return (
+    <SettingsRow
+      label={t('appUpdates.backup')}
+      hint={t('appUpdates.backupHint')}
+    >
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={isAsking}
+        onClick={() => ask(exportCopy)}
+      >
+        {t('appUpdates.export')}
+      </Button>
     </SettingsRow>
   );
 }
@@ -257,15 +269,8 @@ export function Installed({ facts }: { facts: AppFacts }) {
   );
 }
 
-/** How this app updates, and the way to our other versions. The menu shows the same. */
-export function Updates({
-  updates: { update, canAccept = false, channels },
-  name = 'Tuturuuu',
-}: {
-  updates: UpdateSettings;
-  /** The name of the app that runs. */
-  name?: string;
-}) {
+/** One press after the other, and a word if it did not work. */
+function useAsk(): Part {
   const { t } = useI18n();
   const [isAsking, setAsking] = useState(false);
   const ask: Ask = async (does) => {
@@ -280,7 +285,21 @@ export function Updates({
       setAsking(false);
     }
   };
-  const part = { isAsking, ask };
+  return { isAsking, ask };
+}
+
+/** How this app updates, and the way to our other versions. The menu shows the same. */
+export function Updates({
+  updates: { update, canAccept = false, channels },
+  name = 'Tuturuuu',
+}: {
+  updates: UpdateSettings;
+  /** The name of the app that runs. */
+  name?: string;
+}) {
+  const { t } = useI18n();
+  const part = useAsk();
+  const copy = useAsk();
   return (
     <SettingsSection id="updates" title={t('updates.next')}>
       {update ? (
@@ -299,6 +318,7 @@ export function Updates({
         <SettingsRow label={t('appAbout.updatesByHand')}>{null}</SettingsRow>
       )}
       <Channels channels={channels} {...part} />
+      <Backup {...copy} />
     </SettingsSection>
   );
 }
