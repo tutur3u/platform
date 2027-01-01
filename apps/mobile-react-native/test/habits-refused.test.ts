@@ -24,6 +24,11 @@ describe.each([
     server.writes
       .filter(({ path }) => !isSettle(path))
       .map(({ body }) => (body.values as Record<string, unknown>)[metric]);
+  /** The key of each of them, in the same order. */
+  const keys = () =>
+    server.writes
+      .filter(({ path }) => !isSettle(path))
+      .map(({ body }) => body.idempotency_key);
   const waiting = (stopped: string | null, value: number) => [
     { stopped, content: { values: { [metric]: value } } },
   ];
@@ -87,10 +92,9 @@ describe.each([
       expect(app.state().waiting).toMatchObject(waiting(reason, refused));
       app.close();
     }
-    const keys = server.writes
-      .filter(({ path }) => !isSettle(path))
-      .map(({ body }) => body.idempotency_key);
-    expect(new Set(keys).size).toBe(1);
+    const [key] = keys();
+    expect(key).toEqual(expect.stringMatching(/./));
+    expect(keys()).toEqual(expected.map(() => key));
     expect(stored(id)).toEqual([]);
   });
 
@@ -101,6 +105,7 @@ describe.each([
     const [entry] = app.state().waiting;
     if (!entry) throw new Error('nothing is waiting');
     const before = sent().length;
+    const earlier = keys();
     await app.habits.changeWaiting(entry.id, {
       ...entry.content,
       values: { [metric]: corrected },
@@ -108,6 +113,9 @@ describe.each([
     await app.habits.refresh();
     await app.habits.settled();
     expect(sent().slice(before)).toEqual([corrected]);
+    const key = keys().at(-1);
+    expect(key).toEqual(expect.stringMatching(/./));
+    expect(earlier).not.toContain(key);
     expect(stored(id)).toEqual([[TODAY, corrected]]);
     expect(app.state().waiting).toEqual([]);
     expect(phone.value).toBeNull();
