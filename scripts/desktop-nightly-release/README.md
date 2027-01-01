@@ -113,19 +113,22 @@ file is one line of JSON with `commit`, `target`, `size` and `sha256`, then the
 program, encrypted with `age` for `scripts/desktop-canary/signing.agepub`.
 
 The app opens its chat only if the engine says the version that the build wrote
-into the app. `versionOfEngine` takes it from Stable's pin of the same program and
-refuses any other one. The check of the chat asks the running engine itself.
+into the app. It stands beside the checksum in `policy.json`. The check of the chat
+asks the running engine itself.
 
 The engine comes in when the app is signed, so `build.sh` writes its licences and
-source links into the app before. It takes them from `scripts/desktop-stable`,
-where they were written for exactly one engine. The signing job refuses an app
-without them, and any other engine: a new one needs its own texts first.
+source links into the app before. `licences.mjs` takes the texts from
+`scripts/desktop-canary`, where they were written for exactly one engine. The
+signing job refuses an app without them, and any other engine: a new one needs its
+own texts first.
 
 The secret `NIGHTLY_ENGINE_URL` of the environment `desktop-beta` is the HTTPS
 address of exactly that file. A repository administrator sets it on the release
 authority's word, after the engine was approved and the file uploaded, and before
-the pull request that fills in `policy.json`. A new engine means a new file, a new
-address and new pins. Without the secret, the run stops before the certificate.
+the pull request that fills in `policy.json`. A new engine means another file,
+another address and new pins. Nightly can take the encrypted file of Canary, which
+has the same form and the same recipient. Without the secret, the run stops before
+the certificate.
 
 ## The lock
 

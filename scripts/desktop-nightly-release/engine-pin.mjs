@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { engine as stable } from '../desktop-stable/engine-pin.mjs';
 
 export const policyText = readFileSync(
   new URL('./policy.json', import.meta.url),
@@ -19,6 +18,7 @@ export function requirePolicy(text = policyText) {
   }
   assert.equal(policy.engine.target, 'darwin-arm64');
   assert.match(policy.engine.commit, /^[a-f0-9]{40}$/u);
+  versionOfEngine(policy.engine);
   assert.equal(policy.engine.lumenFormat, '23');
   assert.equal(policy.enabled, true, 'Nightly is off');
   return policy;
@@ -26,12 +26,9 @@ export function requirePolicy(text = policyText) {
 
 /**
  * What the engine says about itself. The app compares this with its answer and
- * opens no chat with another one. It stands once, in Stable's pin, and only
- * counts for exactly that program.
+ * opens no chat with another one. It stands beside the checksum in policy.json.
  */
-export function versionOfEngine(pin = engine, known = stable) {
-  for (const key of ['commit', 'sha256', 'size'])
-    assert.equal(pin[key], known[key], 'The version of this engine is unknown');
-  assert.match(known.name, /^\d+\.\d+\.\d+$/u);
-  return known.name;
+export function versionOfEngine({ version } = engine) {
+  assert.match(version ?? '', /^\d+\.\d+\.\d+$/u);
+  return version;
 }
