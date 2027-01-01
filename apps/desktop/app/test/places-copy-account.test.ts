@@ -294,6 +294,25 @@ test('somebody else in the same store finds nothing of the one before', async (t
   assert.deepEqual(filesIn(folder), []);
 });
 
+test('a refusal specific to Fleet Activity preserves the account and saved task lists', async (t) => {
+  const { inside, start, state } = await aMac(t);
+  const { before, boards, word, online } = await start();
+  const at = await word();
+  await boards(at);
+  await rest();
+  assert.match(inside(), /Of the team/);
+  for (const status of [401, 403]) {
+    state.status = status;
+    const result = await online.list('tasks', at, 'fleetActivity', {});
+    assert.equal(result.is, 'here');
+    assert.equal(result.value.rows[0]?.fields.reason, 'access');
+    await rest();
+    assert.match(await before(at), /Of the team/);
+    assert.match(inside(), /Of the team/);
+    assert.equal(await before(at, 'fleetActivity'), 'null');
+  }
+});
+
 test('a 401 deletes the whole copy', async (t) => {
   const { folder, inside, start, state } = await aMac(t);
   const { before, boards, word } = await start();

@@ -182,3 +182,20 @@ test('review and CI labels survive the list and evidence never exposes HTTP link
     assert.doesNotMatch(JSON.stringify(detail), /example\.com/);
   }
 });
+
+test('detail refusal clears previous task lists before retry, even though the detail is never copied', async () => {
+  const place = await setup();
+  const previous = () =>
+    place.online.before('tasks', place.key, {
+      list: 'some',
+      given: { board: null, part: 'open', from: 0 },
+    });
+  assert.equal((await place.open()).is, 'here');
+  assert.ok(await previous());
+  place.during.status = 404;
+  await place.read();
+  assert.ok(await previous());
+  place.during.status = 403;
+  assert.equal((await place.read()).is, 'closed');
+  assert.equal(await previous(), null);
+});

@@ -53,6 +53,7 @@ import {
   subtasksQuery,
   type Task,
   type TaskRow,
+  activityKey,
   tasksKey,
   trashQuery,
 } from './calls';
@@ -142,7 +143,12 @@ export function TasksView({
   const again = async () => {
     await source?.tryAgain();
     renew(place, true);
-    await refresh();
+    await Promise.all([
+      refresh(),
+      inFleet && client.invalidateQueries(
+        { queryKey: activityKey(place) }, { cancelRefetch: false }
+      ),
+    ]);
   };
   const play = (which: Cue) =>
     choices && cue({ choices: () => choices }, which);
@@ -421,7 +427,7 @@ export function TasksView({
   const active = at === 'trash' ? trash : rows;
   /** The first tasks are here, and the others are on their way. */
   const isLoading = counts?.isLoading === true && !rows.isError;
-  const last = source && !isLoading && active.data && (active.isFetching || active.isError)
+  const last = source && !isLoading && active.data && ((!inFleet && active.isFetching) || active.isError)
     ? active.dataUpdatedAt : 0;
   const copy = textFor(language);
   /** The workspace has more than was read, so no number here is the whole one. */
