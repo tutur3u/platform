@@ -40,8 +40,7 @@ let sharingEnabled: boolean;
 const params = { params: Promise.resolve({ taskId: TASK, wsId: WS }) };
 const used = (method: string) => calls.filter((call) => call.method === method);
 
-/** Share links: readable by everyone here, writable with server access only. */
-function linkQuery(access: 'server' | 'session') {
+function linkQuery() {
   const query: unknown = new Proxy(
     {},
     {
@@ -52,11 +51,6 @@ function linkQuery(access: 'server' | 'session') {
         if (method === 'single' || method === 'maybeSingle')
           return async () => next();
         return (...args: unknown[]) => {
-          if (
-            access === 'session' &&
-            ['delete', 'insert', 'update'].includes(method)
-          )
-            throw new Error(`Write without server access: ${method}`);
           calls.push({ args, method });
           return query;
         };
@@ -66,13 +60,11 @@ function linkQuery(access: 'server' | 'session') {
   return query;
 }
 
-/** The person's own client never reaches `tasks`. */
+/** The person's own client never reaches tasks or their links. */
 function sessionClient() {
   return {
     from: (table: string) => {
-      if (table !== 'task_share_links')
-        throw new Error(`Unexpected table: ${table}`);
-      return linkQuery('session');
+      throw new Error(`Table needs server access: ${table}`);
     },
     rpc: vi.fn(async () => ({ data: sharingEnabled, error: null })),
   };
@@ -125,7 +117,7 @@ describe('task share link routes', () => {
     mocks.createAdminClient.mockImplementation(async () => ({
       from: (table: string) => {
         if (table === 'tasks') return task;
-        if (table === 'task_share_links') return linkQuery('server');
+        if (table === 'task_share_links') return linkQuery();
         throw new Error(`Unexpected table: ${table}`);
       },
     }));

@@ -48,7 +48,7 @@ export async function GET(
 
     // Get single share link for this task
     const { data: existingShareLink, error: existingShareLinkError } =
-      await supabase
+      await sbAdmin
         .from('task_share_links')
         .select(
           `
@@ -134,7 +134,7 @@ export async function GET(
       if (error.code === '23505') {
         // Unique violation could be on 'code' OR 'task_id'.
         // Check if a link already exists for this task.
-        const { data: existingLink } = await supabase
+        const { data: existingLink } = await sbAdmin
           .from('task_share_links')
           .select(
             `
@@ -207,7 +207,7 @@ export async function PATCH(
 
     const access = await verifyTaskShareAccess(wsId, rawTaskId);
     if (!access.success) return access.response;
-    const { normalizedWsId, sbAdmin, supabase, taskId } = access.data;
+    const { normalizedWsId, sbAdmin, taskId } = access.data;
 
     let body: unknown;
     try {
@@ -225,7 +225,7 @@ export async function PATCH(
     }
 
     // Ensure the single share link exists
-    const { data: existingShareLink } = await supabase
+    const { data: existingShareLink } = await sbAdmin
       .from('task_share_links')
       .select('id')
       .eq('task_id', taskId)

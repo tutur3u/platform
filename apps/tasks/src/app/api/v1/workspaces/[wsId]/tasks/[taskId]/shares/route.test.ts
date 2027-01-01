@@ -29,7 +29,7 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   verifyWorkspaceMembershipType: mocks.membership,
 }));
 
-import { DELETE, PATCH, POST } from './route';
+import { DELETE, GET, PATCH, POST } from './route';
 
 const wsId = '00000000-0000-4000-8000-000000000002';
 const taskId = '00000000-0000-4000-8000-000000000001';
@@ -37,13 +37,17 @@ function fixture({
   enabled = true,
   error = null,
   existing = false,
+  missing = false,
   ownShare = null,
+  sharePermission = 'view',
   taskWorkspace = wsId,
 }: {
   enabled?: boolean | null;
   error?: object | null;
   existing?: boolean;
+  missing?: boolean;
   ownShare?: 'view' | 'edit' | null;
+  sharePermission?: 'view' | 'edit';
   taskWorkspace?: string;
 } = {}) {
   const insert = vi.fn();
@@ -65,29 +69,45 @@ function fixture({
                   workspace_boards: { id: 'board', ws_id: taskWorkspace },
                 },
               }
-            : table === 'task_shares' && existing
-              ? { id: 'share-a' }
-              : null,
+            : null,
         error: null,
       }),
     };
     return query;
   };
   const from = vi.fn((table: string) => {
-    if (table === 'tasks')
-      throw new Error('The task is read with server access');
+    if (table === 'tasks' || table === 'task_shares')
+      throw new Error(`Table needs server access: ${table}`);
     return client(table);
   });
   const adminFrom = vi.fn((table: string) => {
     if (table === 'task_shares') {
+      let columns = '';
+      let byId = false;
       const own = {
-        select: () => own,
-        eq: () => own,
+        select: (value = '') => {
+          columns = value;
+          return own;
+        },
+        eq: (column: string) => {
+          byId ||= column === 'id';
+          return own;
+        },
         ilike: () => own,
-        maybeSingle: async () => ({
-          data: ownShare && { permission: ownShare },
-          error: null,
-        }),
+        limit: () => own,
+        order: async () => ({ data: [{ id: 'share-a' }], error: null }),
+        // By id: the share to change. With its id: the share of the recipient.
+        // Otherwise: what the signed-in person was given.
+        maybeSingle: async () => {
+          const share = { id: 'share-a', permission: sharePermission };
+          if (byId) return { data: missing ? null : share, error: null };
+          if (columns.startsWith('id'))
+            return { data: existing ? share : null, error: null };
+          return {
+            data: ownShare && { permission: ownShare },
+            error: null,
+          };
+        },
         insert: (row: unknown) => {
           insert(row);
           return own;
@@ -214,6 +234,50 @@ describe('task share POST creation boundary', () => {
     expect(db.from).not.toHaveBeenCalled();
     expect(db.adminFrom).not.toHaveBeenCalled();
     expect(db.insert).not.toHaveBeenCalled();
+  });
+});
+
+describe('who counts as the giver', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it.each([
+    ['POST', () => post('edit')],
+    ['PATCH', () => patch('edit')],
+  ])('%s names the person who raises a share', async (_method, send) => {
+    const db = fixture({ existing: true });
+    expect((await send()).status).toBe(200);
+    expect(db.update.mock.calls).toEqual([
+      [{ permission: 'edit', shared_by_user_id: 'actor-a' }],
+    ]);
+  });
+
+  it.each([
+    ['POST lowers it', () => post('view'), 'view'],
+    ['PATCH lowers it', () => patch('view'), 'view'],
+    ['POST repeats it', () => post('edit'), 'edit'],
+  ])('keeps the giver when %s', async (_label, send, permission) => {
+    const db = fixture({ existing: true, sharePermission: 'edit' });
+    expect((await send()).status).toBe(200);
+    expect(db.update.mock.calls).toEqual([[{ permission }]]);
+  });
+
+  it('answers 404 for a share of another task', async () => {
+    const db = fixture({ missing: true });
+    expect((await patch('view')).status).toBe(404);
+    expect(db.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('task share GET', () => {
+  it('lists the shares with server access', async () => {
+    fixture();
+    const response = await GET({} as never, {
+      params: Promise.resolve({ wsId, taskId }),
+    });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      shares: [{ id: 'share-a' }],
+    });
   });
 });
 

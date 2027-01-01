@@ -61,9 +61,9 @@ module.exports = {
       reviewed: '2027-01-01',
       review_by: '2027-01-29',
       digest:
-        '92ca53ff6427c5f2b03b70b2c313ec1ef07328fb57798b14045b0515e6e42dba',
+        '263befa586970f65316148a8a9f049cfb198392aa2e6ce61c9796daa0be2dbe6',
       scope:
-        'GET, PATCH and DELETE require full membership (type MEMBER, not a guest) and a task on a board in the requested workspace. No further right is required. GET creates the link if there is none, and only then checks that sharing is allowed. PATCH and DELETE do not check it. Changes use server access after these checks and are scoped to the link of that task. Setting public access to view, or changing invite-only, is limited to the root workspace.',
+        'GET, PATCH and DELETE require full membership (type MEMBER, not a guest) and a task on a board in the requested workspace. No further right is required. GET creates the link if there is none, and only then checks that sharing is allowed. PATCH and DELETE do not check it. Reads and changes use server access after these checks and are scoped to the link of that task. Setting public access to view, or changing invite-only, is limited to the root workspace.',
       imports: [
         ...supabaseCookieImports,
         'packages/supabase/src/next/server.ts',
@@ -119,9 +119,9 @@ module.exports = {
     {
       ...taskSharingReview,
       digest:
-        '6d1ac9bff3e149697c908166fb805fc3c4d12e3894897ea6b06b14615212fdcd',
+        '2787d9c7eb9abd49a81ba610996c99853157e7b9e94d5dab61e1fdb67e4d38fa',
       scope:
-        'GET, POST, DELETE and PATCH require full membership (type MEMBER, not a guest) and a task on a board in the requested workspace. Creating a new share checks sharing policy; changing an existing one does not. A recipient given by account must be a member of the workspace. Giving editing access requires manage_projects or an editing share of the task or its board. Changes use server access after these checks and are scoped to the task.',
+        'GET, POST, DELETE and PATCH require full membership (type MEMBER, not a guest) and a task on a board in the requested workspace. Creating a new share checks sharing policy; changing an existing one does not. A recipient given by account must be a member of the workspace. Giving editing access requires manage_projects or an editing share of the task or its board. Reads and changes use server access after these checks and are scoped to the task. The giver of an existing share changes only when editing access is added.',
       imports: [
         ...supabaseCookieImports,
         ...taskPermissionImports,

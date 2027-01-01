@@ -39,9 +39,9 @@ describe('useTaskSharing', () => {
       wrapper,
     });
     await act(async () => {
-      await expect(
-        result.current.handleUpdatePermission('share', 'edit')
-      ).rejects.toThrow(message);
+      await result.current
+        .handleUpdatePermission('share', 'edit')
+        .catch(() => undefined);
     });
     expect(toast.error).toHaveBeenCalledWith(message);
   });

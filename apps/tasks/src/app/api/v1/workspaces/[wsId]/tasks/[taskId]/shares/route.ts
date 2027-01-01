@@ -88,6 +88,17 @@ async function refuseBeyondOwnPermission(
       );
 }
 
+/** A share names a new giver only when it gives more than before. */
+function permissionChange(
+  current: TaskSharePermission,
+  next: TaskSharePermission,
+  userId: string
+) {
+  return current === 'view' && next === 'edit'
+    ? { permission: next, shared_by_user_id: userId }
+    : { permission: next };
+}
+
 const updateShareSchema = z.object({
   id: z.guid(),
   permission: z.enum(['view', 'edit']),
@@ -105,10 +116,10 @@ export async function GET(
       return access.response;
     }
 
-    const { supabase, taskId: validatedTaskId } = access.data;
+    const { sbAdmin, taskId: validatedTaskId } = access.data;
 
     // Get all shares for this task
-    const { data: shares, error: sharesError } = await supabase
+    const { data: shares, error: sharesError } = await sbAdmin
       .from('task_shares')
       .select(
         `
@@ -244,9 +255,9 @@ export async function POST(
       column: 'shared_with_user_id' | 'shared_with_email',
       value: string
     ) => {
-      const query = supabase
+      const query = sbAdmin
         .from('task_shares')
-        .select('id')
+        .select('id, permission')
         .eq('task_id', validatedTaskId);
       return (
         column === 'shared_with_email'
@@ -257,7 +268,8 @@ export async function POST(
         .maybeSingle();
     };
 
-    let existingShare: { id: string } | null = null;
+    let existingShare: { id: string; permission: TaskSharePermission } | null =
+      null;
     if (normalizedUserId) {
       existingShare = (await findShare('shared_with_user_id', normalizedUserId))
         .data;
@@ -271,10 +283,7 @@ export async function POST(
       // Update existing share
       const { data: share, error: updateError } = await sbAdmin
         .from('task_shares')
-        .update({
-          permission,
-          shared_by_user_id: user.id,
-        })
+        .update(permissionChange(existingShare.permission, permission, user.id))
         .eq('id', existingShare.id)
         .eq('task_id', validatedTaskId)
         .select()
@@ -403,7 +412,7 @@ export async function PATCH(
       return access.response;
     }
 
-    const { sbAdmin, taskId: validatedTaskId } = access.data;
+    const { sbAdmin, taskId: validatedTaskId, user } = access.data;
 
     let body: unknown;
     try {
@@ -434,9 +443,27 @@ export async function PATCH(
     if (refused) return refused;
 
     // The task was checked above; a share of another task stays untouched.
+    const { data: current, error: currentError } = await sbAdmin
+      .from('task_shares')
+      .select('permission')
+      .eq('id', shareId)
+      .eq('task_id', validatedTaskId)
+      .maybeSingle();
+
+    if (currentError) {
+      console.error('Error loading share:', currentError);
+      return NextResponse.json(
+        { error: 'Failed to update share' },
+        { status: 500 }
+      );
+    }
+    if (!current) {
+      return NextResponse.json({ error: 'Share not found' }, { status: 404 });
+    }
+
     const { data: share, error: updateError } = await sbAdmin
       .from('task_shares')
-      .update({ permission })
+      .update(permissionChange(current.permission, permission, user.id))
       .eq('id', shareId)
       .eq('task_id', validatedTaskId)
       .select()

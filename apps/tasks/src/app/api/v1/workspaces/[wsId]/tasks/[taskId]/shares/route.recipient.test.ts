@@ -30,21 +30,15 @@ function ilikeMatches(value: unknown, pattern: string) {
 
 // Every account is visible, so only the route's own rules decide what a caller
 // learns. It has no `.or()`: filters must be separate parameters. The task is
-// read and shares are written with server access; the caller's own client
-// refuses both.
+// and its shares are reached with server access; the caller's own client refuses
+// both.
 function stateClient(access: 'server' | 'session') {
   return {
     rpc: async () => ({ data: true, error: null }),
     from(table: string) {
-      const allowed =
-        access === 'server'
-          ? table === 'tasks' || table === 'task_shares'
-          : table !== 'tasks';
-      if (!allowed) throw new Error(`Unexpected table: ${table}`);
-      const requireServerAccess = () => {
-        if (access !== 'server')
-          throw new Error(`Write without server access: ${table}`);
-      };
+      const needsServer = table === 'tasks' || table === 'task_shares';
+      if (needsServer !== (access === 'server'))
+        throw new Error(`Unexpected table: ${table}`);
       const filters: Array<(row: Row) => boolean> = [];
       let write: { kind: 'insert' | 'update'; row: Row } | null = null;
       const rows = () =>
@@ -76,12 +70,10 @@ function stateClient(access: 'server' | 'session') {
           return builder;
         },
         insert: (row: Row) => {
-          requireServerAccess();
           write = { kind: 'insert', row };
           return builder;
         },
         update: (row: Row) => {
-          requireServerAccess();
           write = { kind: 'update', row };
           return builder;
         },
