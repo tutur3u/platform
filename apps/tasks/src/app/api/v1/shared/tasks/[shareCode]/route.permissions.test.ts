@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   link: {} as Record<string, unknown>,
   shares: [] as Array<Record<string, unknown>>,
   task: {} as Record<string, unknown>,
+  trashedMeanwhile: false,
   updates: [] as Array<Record<string, unknown>>,
 }));
 
@@ -49,13 +50,29 @@ function query(table: string) {
     single: async () => ({ data: result(), error: null }),
     then: (resolve: (value: unknown) => unknown) =>
       resolve({ data: [], error: null }),
-    update: (row: Row) => {
-      state.updates.push(row);
-      return builder;
-    },
   };
   return builder;
 }
+
+/** Records the task changes; the other functions return no rows. */
+function rpc(name: string, args: Row) {
+  if (name !== 'update_task_fields_with_actor')
+    return Promise.resolve({ data: [], error: null });
+  return {
+    maybeSingle: async () => {
+      if (state.trashedMeanwhile) return { data: null, error: null };
+      state.updates.push(args);
+      return { data: { id: args.p_task_id }, error: null };
+    },
+  };
+}
+
+const change = (updates: Row) => ({
+  p_actor_user_id: USER,
+  p_require_active: true,
+  p_task_id: 'task',
+  p_task_updates: updates,
+});
 
 vi.mock('next/server', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/server')>()),
@@ -78,7 +95,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
       },
     },
     from: query,
-    rpc: async () => ({ data: [], error: null }),
+    rpc,
   }),
   createClient: async () => ({}),
 }));
@@ -139,6 +156,7 @@ describe('what a task link allows', () => {
     state.list = { archived: false, board_id: 'board', deleted: false };
     state.permissionsKnown = true;
     state.shares = [];
+    state.trashedMeanwhile = false;
     state.updates = [];
     state.task = {
       created_at: '2026-08-01T00:00:00.000Z',
@@ -213,7 +231,7 @@ describe('what a task link allows', () => {
       permission: 'edit',
     });
     expect((await write()).status).toBe(200);
-    expect(state.updates).toEqual([{ name: 'New name' }]);
+    expect(state.updates).toEqual([change({ name: 'New name' })]);
   });
 
   it.each<[string, boolean, () => void]>([
@@ -328,6 +346,14 @@ describe('what a task link allows', () => {
     Object.assign(state.list, list);
     const body = { list_id: '00000000-0000-4000-8000-000000000009' };
     expect((await write(body)).status).toBe(status);
-    expect(state.updates).toEqual(status === 200 ? [body] : []);
+    expect(state.updates).toEqual(status === 200 ? [change(body)] : []);
+  });
+
+  it('answers 404 when the task goes to the trash during the change', async () => {
+    state.isMember = true;
+    state.canManage = true;
+    state.trashedMeanwhile = true;
+    expect((await write()).status).toBe(404);
+    expect(state.updates).toEqual([]);
   });
 });

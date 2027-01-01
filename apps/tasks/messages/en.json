@@ -3771,6 +3771,9 @@
       "no_access": "You don't have access to this task",
       "no_access_hint": "Ask the person who sent you the link to share the task with you.",
       "only_invited_people": "Only invited people",
+      "open_board": "Open board",
+      "open_failed": "This task couldn't be opened",
+      "open_failed_hint": "Reload the page to try again.",
       "people_with_access": "People with access",
       "permission_updated": "Permission updated",
       "public_access": "Public access",
@@ -3778,6 +3781,7 @@
       "share_created": "Share created successfully",
       "share_removed": "Share removed",
       "share_task": "Share task",
+      "view_here": "You can view this task here.",
       "view_only": "View only",
       "view_only_hint": "You can view this task. Ask for editing access to change it.",
       "viewer": "Viewer"

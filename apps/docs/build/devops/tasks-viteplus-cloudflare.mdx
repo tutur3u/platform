@@ -165,6 +165,14 @@ under the sealed `assets` block. A negative control with `html_handling`
 dropped must get the `307` to `/offline`. Only `offline.html` may be HTML in
 the output (`PUBLIC_HTML` in the wrapper).
 
+The same file opens a task link and a public board of the sealed build in
+Chromium, in English and Vietnamese (`link-pages-browser-fixture.mjs`). Every
+request goes to the local Worker or a fixture. A task link must show the task,
+and a page that fails while it is drawn must show the error page. Components in
+the client providers (`src/runtime/app-providers.tsx`) must be synchronous:
+React can't finish an async one in the browser, so the error page, which uses
+the same providers, would stay on the loading placeholder.
+
 After a real `bun run build:cloudflare`:
 
 ```bash

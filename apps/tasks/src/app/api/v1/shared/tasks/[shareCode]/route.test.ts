@@ -363,7 +363,10 @@ describe('shared task GET permission-shaped responses', () => {
       const body = await response.json();
 
       expect(response.status).toBe(200);
-      expect(body.permission).toBe('edit');
+      expect(body).toMatchObject({
+        isWorkspaceMember: member,
+        permission: 'edit',
+      });
       expect(body.availableLists).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ id: 'unrelated-list-id' }),

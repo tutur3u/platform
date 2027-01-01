@@ -9,11 +9,11 @@ import {
   DialogTitle,
 } from '@tuturuuu/ui/dialog';
 import { useLocale, useTranslations } from 'next-intl';
-import type { SharedTaskViewResponse } from '@/app/api/v1/shared/tasks/[shareCode]/response';
+import type { SharedTaskResponse } from '@/app/api/v1/shared/tasks/[shareCode]/response';
 import { getSharedTaskDescriptionText } from './content-contract';
 
 interface SharedTaskReadOnlyContentProps {
-  response: SharedTaskViewResponse;
+  response: SharedTaskResponse;
   onClose: () => void;
 }
 
@@ -23,7 +23,15 @@ export function SharedTaskReadOnlyContent({
 }: SharedTaskReadOnlyContentProps) {
   const t = useTranslations('common');
   const locale = useLocale();
-  const { task, workspace, board, list, isWorkspaceMember } = response;
+  const { task, workspace, board, list, isWorkspaceMember, permission } =
+    response;
+  // Someone who may edit has nothing to ask for.
+  const hint =
+    permission === 'edit'
+      ? t('task_sharing.view_here')
+      : isWorkspaceMember
+        ? t('task_sharing.view_only_hint')
+        : null;
   const description = getSharedTaskDescriptionText(task.description);
   const dueDate = task.end_date
     ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(
@@ -56,11 +64,7 @@ export function SharedTaskReadOnlyContent({
         </DialogHeader>
 
         <div className="space-y-6">
-          {isWorkspaceMember && (
-            <p className="text-muted-foreground text-sm">
-              {t('task_sharing.view_only_hint')}
-            </p>
-          )}
+          {hint && <p className="text-muted-foreground text-sm">{hint}</p>}
           {(task.priority || dueDate) && (
             <dl className="grid gap-3 rounded-lg border bg-muted/20 p-4 sm:grid-cols-2">
               {task.priority && (

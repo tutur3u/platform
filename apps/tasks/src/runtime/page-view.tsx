@@ -18,6 +18,7 @@ import {
 } from './lazy-pages';
 import type { TasksPage, TasksPageModel } from './page-model.server';
 import { usePendingTasksPath } from './page-transition';
+import { SharedTaskBoundary } from './shared-task-boundary';
 import { WorkspaceView } from './workspace-view';
 
 type WorkspacePage = Extract<TasksPage, { kind: 'workspace' }>['page'];
@@ -218,13 +219,11 @@ export function PageView({
       return <PublicBoardMissing />;
     case 'shared-task':
       return (
-        <PageChunk>
-          <SharedTaskContent
-            response={page.response}
-            shareCode={page.shareCode}
-            currentUser={page.currentUser}
-          />
-        </PageChunk>
+        <SharedTaskBoundary response={page.response}>
+          <PageChunk>
+            <SharedTaskContent response={page.response} />
+          </PageChunk>
+        </SharedTaskBoundary>
       );
     case 'shared-task-no-access':
       return <SharedTaskNoAccess />;
