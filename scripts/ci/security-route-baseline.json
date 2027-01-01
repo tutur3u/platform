@@ -3005,18 +3005,6 @@
     "digest": "443444a72d9160539d3b46a2098077d1d84d0dd0f94a61a8a19954e7e739c1df"
   },
   {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-projects/[projectId]/updates/[updateId]/comments/[commentId]/route.ts",
-    "digest": "ea9ba844c10658ee43f91af8463eb6aa1fe2e111f419bb1e0e726adf8b2c937c"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-projects/[projectId]/updates/[updateId]/comments/route.ts",
-    "digest": "de8a799abfedc87fe01c568bfb3d09fa00887237b089fe3986add19c645a4e2c"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-projects/[projectId]/updates/[updateId]/reactions/route.ts",
-    "digest": "bc411fabb51d0c152a5b021f541cab3480df9cdbebd534dc8c67930faf430a9d"
-  },
-  {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/[taskId]/embedding/route.ts",
     "digest": "7f3e139110ad97522308196e2e7e9e518b44bd98eca9ed2d02736b65eb31cfa7"
   },
