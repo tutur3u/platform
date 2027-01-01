@@ -20,7 +20,6 @@ import {
   normalizeHabitDependencyType,
   validateHabitDependencyGraph,
 } from '@/lib/calendar/habit-dependencies';
-import { habitsNotFoundResponse, isHabitsEnabled } from '@/lib/habits/access';
 
 interface RouteParams {
   wsId: string;
@@ -40,10 +39,6 @@ export const GET = withSessionAuth<RouteParams>(
           { error: 'Invalid workspace ID' },
           { status: 400 }
         );
-      }
-
-      if (!(await isHabitsEnabled(normalizedWsId))) {
-        return habitsNotFoundResponse();
       }
 
       // Verify workspace access
@@ -121,10 +116,6 @@ export const POST = withSessionAuth<RouteParams>(
           { error: 'Invalid workspace ID' },
           { status: 400 }
         );
-      }
-
-      if (!(await isHabitsEnabled(normalizedWsId))) {
-        return habitsNotFoundResponse();
       }
 
       // Verify workspace access

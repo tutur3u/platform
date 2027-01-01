@@ -31,6 +31,7 @@ const REVIEWED_SIGNED_IN_ROUTES = {
   ...require('./security-route-reviewed-signed-in-web-workspaces'),
   ...require('./security-route-reviewed-signed-in-cli-start'),
   ...require('./security-route-reviewed-signed-in-satellites'),
+  ...require('./security-route-reviewed-signed-in-habits'),
 };
 
 function skipSpacesAndComments(source, index) {

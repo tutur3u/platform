@@ -10,6 +10,7 @@ import type {
   HabitTrackerStreakSummary,
   HabitTrackerTeamSummary,
 } from '@tuturuuu/types/primitives/HabitTracker';
+import { dayRules } from './plan';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEK_STARTS_ON = 1;
@@ -61,10 +62,12 @@ function getPeriodWindowForDate(
   };
 }
 
+/** `today` is the person's own day. Without it, the day in UTC counts. */
 export function getCurrentPeriodWindow(
-  targetPeriod: HabitTracker['target_period']
+  targetPeriod: HabitTracker['target_period'],
+  today = formatDateKey(new Date())
 ) {
-  return getPeriodWindowForDate(formatDateKey(new Date()), targetPeriod);
+  return getPeriodWindowForDate(today, targetPeriod);
 }
 
 function enumeratePeriodWindows(
@@ -110,13 +113,10 @@ function enumeratePeriodWindows(
 
 function compareToTarget(
   total: number,
-  tracker: Pick<HabitTracker, 'target_operator' | 'target_value'>
+  tracker: Pick<HabitTracker, 'target_operator'>,
+  target: number
 ) {
-  if (tracker.target_operator === 'eq') {
-    return total === tracker.target_value;
-  }
-
-  return total >= tracker.target_value;
+  return tracker.target_operator === 'eq' ? total === target : total >= target;
 }
 
 function getEntryNumericValue(tracker: HabitTracker, entry: HabitTrackerEntry) {
@@ -147,10 +147,10 @@ function getEntryNumericValue(tracker: HabitTracker, entry: HabitTrackerEntry) {
 function buildMetricSeries(
   tracker: HabitTracker,
   entries: HabitTrackerEntry[],
-  actions: HabitTrackerStreakAction[]
+  actions: HabitTrackerStreakAction[],
+  todayKey = formatDateKey(new Date())
 ) {
-  const currentPeriod = getCurrentPeriodWindow(tracker.target_period);
-  const todayKey = formatDateKey(new Date());
+  const currentPeriod = getCurrentPeriodWindow(tracker.target_period, todayKey);
   const startDate =
     tracker.start_date <= todayKey ? tracker.start_date : todayKey;
   const windows = enumeratePeriodWindows(
@@ -201,13 +201,20 @@ function buildMetricSeries(
     actionByPeriod.set(action.period_start, current);
   }
 
+  // Earlier goals and days off belong to days, not to a weekly goal.
+  const rules = tracker.target_period === 'daily' ? dayRules(tracker) : null;
+
   return windows.map<EffectiveMetric>((window) => {
     const current = totals.get(window.period_start) ?? {
       total: 0,
       entry_count: 0,
     };
     const actionSet = actionByPeriod.get(window.period_start) ?? new Set();
-    const success = compareToTarget(current.total, tracker);
+    const { goal, off } = rules?.(window.period_start) ?? {
+      goal: tracker.target_value,
+      off: false,
+    };
+    const success = compareToTarget(current.total, tracker, goal);
 
     return {
       period_start: window.period_start,
@@ -216,6 +223,7 @@ function buildMetricSeries(
       success,
       used_freeze: actionSet.has('freeze'),
       used_repair: actionSet.has('repair'),
+      ...(off ? { off } : {}),
       entry_count: current.entry_count,
       is_current_period: window.period_start === currentPeriod.period_start,
     };
@@ -233,7 +241,7 @@ function countBestStreak(metrics: EffectiveMetric[]) {
     if (effectiveSuccess) {
       current += 1;
       best = Math.max(best, current);
-    } else {
+    } else if (!metric.off) {
       current = 0;
     }
   }
@@ -262,11 +270,11 @@ function countCurrentStreak(metrics: EffectiveMetric[]) {
     const effectiveSuccess =
       metric.success || metric.used_freeze || metric.used_repair;
 
-    if (!effectiveSuccess) {
+    if (!effectiveSuccess && !metric.off) {
       break;
     }
 
-    streak += 1;
+    if (effectiveSuccess) streak += 1;
     index -= 1;
   }
 
@@ -275,7 +283,8 @@ function countCurrentStreak(metrics: EffectiveMetric[]) {
 
 function buildRecoveryWindow(
   tracker: HabitTracker,
-  metrics: EffectiveMetric[]
+  metrics: EffectiveMetric[],
+  today?: string
 ): HabitTrackerStreakSummary['recovery_window'] {
   if (tracker.recovery_window_periods <= 0) {
     return { eligible: false, action: null };
@@ -285,7 +294,11 @@ function buildRecoveryWindow(
   const failedMetric = [...closedMetrics]
     .reverse()
     .find(
-      (metric) => !metric.success && !metric.used_freeze && !metric.used_repair
+      (metric) =>
+        !metric.success &&
+        !metric.used_freeze &&
+        !metric.used_repair &&
+        !metric.off
     );
 
   if (!failedMetric) {
@@ -293,7 +306,7 @@ function buildRecoveryWindow(
   }
 
   const currentPeriodStart = parseDateKey(
-    getCurrentPeriodWindow(tracker.target_period).period_start
+    getCurrentPeriodWindow(tracker.target_period, today).period_start
   );
   const failedPeriodStart = parseDateKey(failedMetric.period_start);
   const distance =
@@ -360,8 +373,13 @@ function countPerfectWeeks(metrics: EffectiveMetric[], tracker: HabitTracker) {
 
     if (
       metricsForWeek.every(
-        (metric) => metric.success || metric.used_freeze || metric.used_repair
-      )
+        (metric) =>
+          metric.success ||
+          metric.used_freeze ||
+          metric.used_repair ||
+          metric.off
+      ) &&
+      metricsForWeek.some((metric) => metric.success || !metric.off)
     ) {
       perfectWeeks += 1;
     }
@@ -373,7 +391,8 @@ function countPerfectWeeks(metrics: EffectiveMetric[], tracker: HabitTracker) {
 export function computeHabitTrackerStreakSummary(
   tracker: HabitTracker,
   entries: HabitTrackerEntry[],
-  actions: HabitTrackerStreakAction[]
+  actions: HabitTrackerStreakAction[],
+  today?: string
 ): {
   streak: HabitTrackerStreakSummary;
   metrics: HabitTrackerPeriodMetric[];
@@ -381,9 +400,10 @@ export function computeHabitTrackerStreakSummary(
   total: number;
   entry_count: number;
 } {
-  const metrics = buildMetricSeries(tracker, entries, actions);
+  const metrics = buildMetricSeries(tracker, entries, actions, today);
   const effectiveMetrics = metrics.filter(
-    (metric) => !metric.is_current_period
+    // A day off counts only when something was reached on it.
+    (metric) => !metric.is_current_period && !(metric.off && !metric.success)
   );
   const currentMetric = metrics.find((metric) => metric.is_current_period);
   const successMetrics = metrics.filter(
@@ -419,7 +439,7 @@ export function computeHabitTrackerStreakSummary(
       freezes_used: freezesUsed,
       perfect_week_count: countPerfectWeeks(metrics, tracker),
       consistency_rate: consistencyRate,
-      recovery_window: buildRecoveryWindow(tracker, metrics),
+      recovery_window: buildRecoveryWindow(tracker, metrics, today),
     },
     metrics: metrics.map(({ is_current_period, ...metric }) => metric),
     current_period_total: currentMetric?.total ?? 0,
@@ -432,9 +452,15 @@ export function buildHabitTrackerMemberSummary(
   tracker: HabitTracker,
   member: HabitTrackerMember,
   entries: HabitTrackerEntry[],
-  actions: HabitTrackerStreakAction[]
+  actions: HabitTrackerStreakAction[],
+  today?: string
 ): HabitTrackerMemberSummary {
-  const summary = computeHabitTrackerStreakSummary(tracker, entries, actions);
+  const summary = computeHabitTrackerStreakSummary(
+    tracker,
+    entries,
+    actions,
+    today
+  );
 
   return {
     member,
@@ -509,14 +535,15 @@ export function buildHabitTrackerTeamSummary(
 export function aggregateMetricsForTeam(
   tracker: HabitTracker,
   entriesByMember: Record<string, HabitTrackerEntry[]>,
-  actionsByMember: Record<string, HabitTrackerStreakAction[]>
+  actionsByMember: Record<string, HabitTrackerStreakAction[]>,
+  today?: string
 ) {
-  const windows = buildMetricSeries(tracker, [], []);
+  const windows = buildMetricSeries(tracker, [], [], today);
   const totals = new Map<string, { total: number; entry_count: number }>();
 
   for (const [userId, entries] of Object.entries(entriesByMember)) {
     const actions = actionsByMember[userId] ?? [];
-    const metrics = buildMetricSeries(tracker, entries, actions);
+    const metrics = buildMetricSeries(tracker, entries, actions, today);
 
     for (const metric of metrics) {
       const current = totals.get(metric.period_start) ?? {

@@ -11,7 +11,6 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { validate } from 'uuid';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
 import { fetchHabitStreak } from '@/lib/calendar/habit-scheduler';
-import { habitsNotFoundResponse, isHabitsEnabled } from '@/lib/habits/access';
 
 interface RouteParams {
   wsId: string;
@@ -35,10 +34,6 @@ export async function POST(
         { error: 'Invalid workspace or habit ID' },
         { status: 400 }
       );
-    }
-
-    if (!(await isHabitsEnabled(wsId))) {
-      return habitsNotFoundResponse();
     }
 
     const sbAdmin = await createAdminClient();

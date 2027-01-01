@@ -2929,48 +2929,28 @@
     "digest": "88cf44d0bc74150c742807fd50bec018f4690a03c48ebfda6808f7df4ec6534e"
   },
   {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/entries/[entryId]/route.ts",
-    "digest": "755174fa8c8dd06a9014586eaefe08aba5bfbb59161b75f482b3304e96715da8"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/entries/route.ts",
-    "digest": "f9372fafd5ad7f5e28384d93bdbdb4a3aeef5f16cac8e64b2ba752f353dfe86d"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/route.ts",
-    "digest": "3871d240dce1707e6b8266c2940dfddf37cc2ca5c30208eb2e477244db9935fa"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/streak-actions/route.ts",
-    "digest": "4cd984ba9f02d7c5cdd55547bd8a27f1fa9a5fecddae81ae0218ac365d42cf1c"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habit-trackers/route.ts",
-    "digest": "a5ff6e2b501cfa3d238389d427f111068bd652e2b9c0a877c7127e83cb66c130"
-  },
-  {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habits/[habitId]/complete/route.ts",
-    "digest": "cdad1754c05f71af1cac906b927a4bf155068e977edb1889c0286ba3afb71efe"
+    "digest": "743d6d02605f956d358a6732f127bb66124bc29dccf374e9ba98debc7d3861bc"
   },
   {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habits/[habitId]/route.ts",
-    "digest": "b5ba379e1c10934dbf9dc89aec1027485ded03174815e6a4ed1ede1e07c16f6d"
+    "digest": "56b31689cecf354d16768d26b213978c668dbe7c0653d10ff9e74f36bead2389"
   },
   {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habits/[habitId]/schedule/history/route.ts",
-    "digest": "2e98499a462bfeed49b5ebc8582a8f73c4629f537fda5032c3c666f7fb02bdec"
+    "digest": "0a35aca9d921aec0a0947dadd69a14a1a3e617793bbee4df20728fcce463637a"
   },
   {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habits/[habitId]/schedule/route.ts",
-    "digest": "cb477eaec587def6e3b995f5f6d2d0c2ded66af01b7b50bf50d745ce6ab1d6e8"
+    "digest": "2f9e194425c3600d514040853ec21e1b08a3953ca89ad47495f16ae3d83c7b15"
   },
   {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habits/[habitId]/skips/route.ts",
-    "digest": "41197bb65403c3f187517427707dc12fb6e4ed2598e7030edaedf3c804f2e5c5"
+    "digest": "6e806973836ad5ce3ac10bd5c2acf22dac2b9f0ea5bf2c7c59858d892e319a7c"
   },
   {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habits/[habitId]/stats/route.ts",
-    "digest": "b30a841d009647b4fa296015c2981123f54a0de7c313f96d0943b22d847cf3ac"
+    "digest": "ee8017d1bbc95e3ddc430378b054f162bf48e99315caf917262209385642e13f"
   },
   {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-plans/[planId]/digest/route.ts",
