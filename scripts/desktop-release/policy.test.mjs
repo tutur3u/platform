@@ -13,6 +13,8 @@ const build = {
   version: '1.1.2.270101.0001',
   build: '27010102',
   engineSha256: hash,
+  releaseBuild: '1047',
+  releaseVersion: '1.1.2.270101.0005',
   checkpointSha256: 'c'.repeat(64),
   sha: source,
 };
@@ -72,7 +74,9 @@ test('only eligible Canary and Nightly run on their clocks', () => {
     const item = {
       ...build,
       channel,
-      version: channel === 'dev' ? '1043' : build.version,
+      build: channel === 'dev' ? build.releaseBuild : build.build,
+      version: channel === 'dev' ? build.releaseBuild :
+        channel === 'stable' ? '1.1.2' : build.version,
     };
     const facts = setup(item);
     facts.history.lastScheduledAt = now - duration * hour + 1;
@@ -91,7 +95,9 @@ test('only eligible Canary and Nightly run on their clocks', () => {
     const item = {
       ...build,
       channel,
-      version: channel === 'dev' ? '1043' : build.version,
+      build: channel === 'dev' ? build.releaseBuild : build.build,
+      version: channel === 'dev' ? build.releaseBuild :
+        channel === 'stable' ? '1.1.2' : build.version,
     };
     refused(item, setup(item), /Manual only/);
   }
@@ -125,7 +131,7 @@ test('unknown evidence, stale checks and duplicate claims stop selection', () =>
 });
 
 test('Dev is on demand, extra Nightly needs explicit approval and opt-in', () => {
-  const dev = { ...build, channel: 'dev', version: '1043' };
+  const dev = { ...build, channel: 'dev', build: '1047', version: '1047' };
   const manual = (item) => ({ ...setup(item), trigger: 'manual' });
   assert.equal(selectBuild(dev, manual(dev)).decision, 'build');
   const item = { ...build, channel: 'nightly' };
@@ -239,7 +245,9 @@ test('private channels cannot be published publicly and Nightly stays opt-in', (
     const item = {
       ...build,
       channel,
-      version: channel === 'dev' ? '1043' : build.version,
+      build: channel === 'dev' ? build.releaseBuild : build.build,
+      version: channel === 'dev' ? build.releaseBuild :
+        channel === 'stable' ? '1.1.2' : build.version,
     };
     const facts = step(item, 'publish');
     facts.artifact.privateDelivery = false;
@@ -440,7 +448,35 @@ test('a switched checkpoint or changed nested signature blocks release', () => {
   }
   const legacy = { ...stable };
   delete legacy.checkpointSha256;
+  delete legacy.releaseBuild;
+  delete legacy.releaseVersion;
   const f = step(legacy, 'rollback');
   delete f.checkpoint;
   checkStep(legacy, 'rollback', f);
+});
+
+test('promotions retain Dev identity even when native counters are larger', () => {
+  const f = scheduled();
+  f.history.lastPublished = {
+    ...stable, sha: '4'.repeat(40), version: '1.1.1', build: '10101',
+  };
+  const result = selectBuild(stable, f);
+  assert.equal(result.decision, 'build');
+  assert.equal(result.releaseBuild, '1047');
+  assert.equal(result.releaseVersion, '1.1.2.270101.0005');
+  for (const change of [
+    { releaseVersion: '1.1.2.270106.0001' },
+    { releaseBuild: '10102' },
+  ]) {
+    const facts = scheduled();
+    Object.assign(facts.nightly, change);
+    refused(stable, facts);
+    const signing = step(stable, 'sign');
+    Object.assign(signing.artifact, change);
+    assert.throws(() => checkStep(stable, 'sign', signing));
+  }
+  for (const releaseVersion of ['1.1.2', '1.1.3.270101.0005']) {
+    const item = { ...stable, releaseVersion };
+    refused(item, { ...scheduled(), checkpoint: { ...item, verified: true } });
+  }
 });

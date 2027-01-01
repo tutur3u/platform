@@ -22,6 +22,7 @@ import {
   ruleOf,
 } from '../desktop-nightly-release/audit.mjs';
 import { PUBLIC } from '../desktop-stable/contract.mjs';
+import { checkpoint, release } from './stable-checkpoint.mjs';
 import { authorize } from './stable-package.mjs';
 
 const engineId = PUBLIC.id + '.lumen';
@@ -33,6 +34,11 @@ function regular(file) {
 }
 
 export function verifyRecord(info, stable, signed, receipt) {
+  const { target } = checkpoint(process.env.STABLE_CHECKPOINT_DIR);
+  assert.equal(info.TuturuuuEngineSource, target.engineSource);
+  assert.equal(info.TuturuuuReleaseBuild, release.releaseBuild);
+  assert.equal(info.TuturuuuReleaseVersion, release.releaseVersion);
+  assert.equal(info.TuturuuuBuiltAt, release.builtAt);
   assert.equal(info.CFBundleIdentifier, PUBLIC.id);
   assert.equal(info.CFBundleShortVersionString, stable.version);
   assert.equal(info.CFBundleVersion, stable.build);
@@ -87,7 +93,7 @@ export async function signStable({
   refresh,
   unsigned,
   destination,
-  engineFile,
+
   inspect,
 }) {
   const { stable } = selection;
@@ -101,7 +107,9 @@ export async function signStable({
     'Contents/Resources/lumen',
   ])
     assert.ok(lstatSync(join(app, name)).isDirectory());
-  const bytes = regular(engineFile);
+  const { dev, target } = checkpoint(process.env.STABLE_CHECKPOINT_DIR);
+  const bytes = regular(dev.protectedInputs.unsignedEngine);
+  assert.equal(bytes.length, target.engineBytes);
   assert.equal(digest(bytes), stable.engineSha256);
   writeFileSync(join(app, ENGINE), bytes, { flag: 'wx', mode: 0o755 });
   await inspect(app, stable, 'whole');

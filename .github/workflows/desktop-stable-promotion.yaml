@@ -14,7 +14,9 @@ jobs:
   prepare:
     if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && vars.DESKTOP_STABLE_PROMOTION_ENABLED == 'true'
     environment: desktop-stable-approval
-    runs-on: ubuntu-latest
+    runs-on:
+      group: desktop-stable-intake
+      labels: [self-hosted, macOS, ARM64]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -24,19 +26,9 @@ jobs:
           sparse-checkout: scripts
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: 24
+          node-version: 24.24.0
           package-manager-cache: false
-      - id: select
+      - name: Prepare from protected checkpoint and detached proofs
         env:
-          PROMOTION_EVIDENCE: ${{ vars.DESKTOP_STABLE_PROMOTION_EVIDENCE }}
-        run: node tools/scripts/desktop-release/stable-package.mjs select
-      - if: steps.select.outputs.sha != ''
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ steps.select.outputs.sha }}
-          path: source
-          persist-credentials: false
-      - if: steps.select.outputs.sha != ''
-        env:
-          PROMOTION_EVIDENCE: ${{ vars.DESKTOP_STABLE_PROMOTION_EVIDENCE }}
-        run: node tools/scripts/desktop-release/stable-package.mjs stage
+          STABLE_CHECKPOINT_DIR: ${{ runner.temp }}/checkpoint
+        run: node tools/scripts/desktop-release/stable-package.mjs

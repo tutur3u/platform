@@ -50,7 +50,10 @@ function key(build) {
 }
 
 function sameSource(build, proof) {
-  for (const field of ['sha', 'os', 'arch', 'engineSha256', 'checkpointSha256']) {
+  for (const field of [
+    'sha', 'os', 'arch', 'engineSha256', 'checkpointSha256',
+    'releaseBuild', 'releaseVersion',
+  ]) {
     assert.equal(proof[field], build[field], 'Wrong ' + field);
   }
 }
@@ -59,6 +62,14 @@ function sameSource(build, proof) {
 // (Dev source, engine source, runtime, toolchain and neutral inputs). The
 // pre-sign engine digest is common. Re-signing can change the installed bytes.
 function requireCheckpoint(build, checkpoint) {
+  // Public identity follows Dev. Native updater counters remain channel-local.
+  assert.match(build.releaseBuild, /^[1-9][0-9]{0,15}$/u);
+  assert.match(build.releaseVersion, /^\d+\.\d+\.\d+\.\d{6}\.\d{4}$/u);
+  if (build.channel === 'dev') assert.equal(build.build, build.releaseBuild);
+  if (build.channel === 'stable') {
+    assert.equal(build.version, build.releaseVersion.split('.').slice(0, 3).join('.'),
+      'Stable version must match the Dev release');
+  }
   assert.match(build.checkpointSha256, digest);
   assert.equal(checkpoint.verified, true, 'Unverified Dev checkpoint');
   sameSource(build, checkpoint);
@@ -271,6 +282,8 @@ export function selectBuild(build, facts) {
     return {
       ...result,
       sha: build.sha,
+      releaseVersion: build.releaseVersion,
+      releaseBuild: build.releaseBuild,
       version: build.version,
       build: build.build,
     };

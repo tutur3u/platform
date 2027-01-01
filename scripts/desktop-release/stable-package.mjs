@@ -6,7 +6,12 @@ import { join } from 'node:path';
 import * as policy from './policy.mjs';
 import { assertPages } from '../desktop-canary/template/desktop-canary/pages.mjs';
 import { writeSource } from '../desktop-canary/template/desktop-canary/source.mjs';
-import { requirePolicy } from '../desktop-nightly-release/engine-pin.mjs';
+import {
+  checkpoint,
+  checkpointSha256,
+  digest,
+  release,
+} from './stable-checkpoint.mjs';
 import { PUBLIC, LISTS } from '../desktop-stable/contract.mjs';
 import {
   applyStableIdentity,
@@ -35,26 +40,16 @@ function lineage(manifest, nightly) {
       .digest('hex'),
     '89fc28bdf81dd33f1013f7dc578f3289e757e00380c389c263b298a1e894fdaf'
   );
-  const neutral = JSON.parse(manifest.neutral);
-  assert.equal(
-    createHash('sha256').update(manifest.neutral).digest('hex'),
-    nightly.checkpointSha256
-  );
-  assert.deepEqual(Object.keys(neutral).sort(), [
-    'arch',
-    'engineCommit',
-    'engineSha256',
-    'inputsSha256',
-    'os',
-    'runtimeSha256',
-    'sha',
-    'toolchainSha256',
-  ]);
+  const { target, dev } = checkpoint(process.env.STABLE_CHECKPOINT_DIR);
+  assert.equal(nightly.checkpointSha256, checkpointSha256);
+  assert.equal(nightly.releaseVersion, release.releaseVersion);
+  assert.equal(nightly.releaseBuild, release.releaseBuild);
+  assert.equal(manifest.dev.engineCDHash, dev.engineCDHash);
+  assert.equal(manifest.devAsarSha256, dev.appAsarSha256);
+  assert.equal(manifest.devSignedEngineSha256, dev.signedEngineSha256);
   for (const field of ['sha', 'os', 'arch', 'engineSha256'])
-    assert.equal(neutral[field], nightly[field]);
-  for (const field of ['runtimeSha256', 'toolchainSha256', 'inputsSha256'])
-    assert.match(neutral[field], /^[a-f0-9]{64}$/u);
-  assert.equal(neutral.engineCommit, manifest.engineCommit);
+    assert.equal(target[field], nightly[field]);
+  assert.equal(target.engineSource, manifest.engineCommit);
   for (const receipt of [manifest.dev, manifest.canary, manifest.nightly]) {
     assert.equal(receipt.verified, true);
     assert.equal(receipt.checkpointSha256, nightly.checkpointSha256);
@@ -144,6 +139,15 @@ export function assertPromotionSource(source) {
 
 // Run without credentials. Only the channel identity and release metadata
 // change in the staging directory. Never apply a one-off Stable patch.
+export function releaseEntry(stable, scheduledAt) {
+  const number = Number(stable.build);
+  assert.ok(Number.isSafeInteger(number) && number > 0);
+  assert.equal(stable.releaseBuild, release.releaseBuild);
+  assert.equal(stable.releaseVersion, release.releaseVersion);
+  const at = new Date(scheduledAt).toISOString().replace('.000Z', 'Z');
+  return { version: stable.version, number, at, ...release, changes: [] };
+}
+
 export async function stage(source, destination, selection) {
   assert.equal(selection.decision, 'build');
   const { stable, nightly } = selection;
@@ -163,9 +167,22 @@ export async function stage(source, destination, selection) {
     ),
     ''
   );
-  const { engine } = requirePolicy(
-    git('show', 'HEAD:scripts/desktop-nightly-release/policy.json')
-  );
+  const { target } = checkpoint(process.env.STABLE_CHECKPOINT_DIR);
+  assert.equal(git('rev-parse', 'HEAD^{tree}'), target.tree);
+  for (const [path, tree] of [
+    [app, target.appTree],
+    [app + '/pages', target.pagesTree],
+    ['packages', target.packagesTree],
+  ])
+    assert.equal(git('rev-parse', 'HEAD:' + path), tree);
+  for (const [path, hash] of Object.entries(target.inputs))
+    assert.equal(digest(readFileSync(join(source, path))), hash);
+  const engine = {
+    commit: target.engineSource,
+    version: target.engineSource,
+    sha256: target.engineSha256,
+    lumenFormat: String(target.engineFormat),
+  };
   lineage(selection.manifest, nightly);
   assert.equal(engine.commit, selection.manifest.engineCommit);
   assert.equal(engine.sha256, stable.engineSha256);
@@ -179,16 +196,11 @@ export async function stage(source, destination, selection) {
   assert.ok(!existsSync(join(root, 'engine/lumen')));
   applyStableIdentity(folder);
   const built = join(root, 'src/shared/news/built.ts');
-  const number = Number(stable.build);
-  assert.ok(Number.isSafeInteger(number) && number > 0);
-  const at = new Date(selection.scheduledAt)
-    .toISOString()
-    .replace('.000Z', 'Z');
   writeFileSync(
     built,
     changeOnce(
       readFileSync(built, 'utf8'),
-      [EMPTY, filled([{ version: stable.version, number, at, changes: [] }])],
+      [EMPTY, filled([releaseEntry(stable, selection.scheduledAt)])],
       built
     )
   );
@@ -207,6 +219,10 @@ export async function stage(source, destination, selection) {
   config.buildVersion = stable.build;
   Object.assign(config.mac.extendInfo, {
     TuturuuuBuild: stable.build,
+    TuturuuuReleaseVersion: release.releaseVersion,
+    TuturuuuReleaseBuild: release.releaseBuild,
+    TuturuuuBuiltAt: release.builtAt,
+    TuturuuuEngineSource: target.engineSource,
     TuturuuuSourceCommit: stable.sha,
     TuturuuuAppTree: git('rev-parse', 'HEAD:' + app),
     TuturuuuStoreFormats: await formatsOf(folder),
@@ -272,20 +288,27 @@ export function authorize(action, selection, facts, now) {
 }
 
 if (import.meta.main) {
-  const { appendFileSync } = await import('node:fs');
-  const env = process.env;
-  const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
-  assert.equal(event.schedule, policy.stableCronUtc);
-  assert.equal(env.GITHUB_EVENT_NAME, 'schedule');
-  const packet = JSON.parse(env.PROMOTION_EVIDENCE);
-  assert.equal(packet.toolsSha, env.GITHUB_SHA);
-  const selected = plan(packet, Date.now());
-  if (process.argv[2] === 'select') {
+  try {
+    const env = process.env;
+    const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
+    assert.equal(event.schedule, policy.stableCronUtc);
+    assert.equal(env.GITHUB_EVENT_NAME, 'schedule');
+    const packet = JSON.parse(
+      readFileSync(join(env.STABLE_CHECKPOINT_DIR, 'promotion.json'), 'utf8')
+    );
+    assert.equal(packet.toolsSha, env.GITHUB_SHA);
+    const selected = plan(packet, Date.now());
     if (selected.decision === 'build')
-      appendFileSync(env.GITHUB_OUTPUT, 'sha=' + selected.sha + '\n');
+      await stage(
+        join(env.STABLE_CHECKPOINT_DIR, 'source'),
+        join(env.RUNNER_TEMP, 'stable'),
+        selected
+      );
     else console.log('Skipped Stable:', selected.reason);
-  } else {
-    assert.equal(process.argv[2], 'stage');
-    await stage('source', join(env.RUNNER_TEMP, 'stable'), selected);
+  } catch {
+    console.error(
+      'Stable preparation stopped. Check protected evidence and pinned inputs.'
+    );
+    process.exitCode = 1;
   }
 }
