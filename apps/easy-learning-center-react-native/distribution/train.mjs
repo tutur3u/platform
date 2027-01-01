@@ -23,13 +23,50 @@ export function checkHold(value, now = Date.now()) {
   return now < Date.parse(until);
 }
 
-// An artifact is only an index. A compile job could manufacture one. Require
-// the matching successful upload job and step in this workflow on this main.
+// Staff and automatic uploads share Apple's numbers but never their evidence.
+const uploads = {
+  automatic: {
+    name: 'easy-ios-receipt-',
+    job: 'EASY TestFlight ',
+    step: 'Upload to internal TestFlight',
+    events: ['push', 'schedule', 'workflow_dispatch'],
+  },
+  staff: {
+    name: 'easy-ios-staff-receipt-',
+    job: 'EASY staff TestFlight ',
+    step: 'Upload the staff app to internal TestFlight',
+    events: ['workflow_dispatch'],
+  },
+};
+
+const named = (name, get) =>
+  get('actions/artifacts?name=' + name + '&per_page=2');
+const none = (list) => list.total_count === 0 && list.artifacts.length === 0;
+
+// Whether this number is a proven staff upload. An attempt without a receipt
+// proves nothing, so it stops the caller instead of counting as either app.
+export function staffDelivered(number, get) {
+  assert.match(number, /^[1-9]\d{0,8}$/u);
+  const list = named(uploads.staff.name + number, get);
+  if (none(list)) {
+    assert.ok(
+      none(named('easy-ios-staff-attempt-' + number, get)),
+      'Unclear staff upload of EASY build ' + number + '. Check it at Apple.'
+    );
+    return false;
+  }
+  delivered(number, uploads.staff, list, get);
+  assert.ok(
+    none(named(uploads.automatic.name + number, get)),
+    'Two receipts for EASY build ' + number
+  );
+  return true;
+}
+
 export function receipt(number, initial, get) {
   assert.match(number, /^[1-9]\d{0,8}$/u);
-  const name = 'easy-ios-receipt-' + number;
-  const list = get('actions/artifacts?name=' + name + '&per_page=2');
-  if (list.total_count === 0 && list.artifacts.length === 0) {
+  const list = named(uploads.automatic.name + number, get);
+  if (none(list)) {
     // One operator-verified legacy delivery, pinned by a repository administrator.
     assert.match(
       initial ?? '',
@@ -40,10 +77,16 @@ export function receipt(number, initial, get) {
     assert.equal(build, number, 'Apple and EASY bootstrap receipt disagree');
     return source;
   }
+  return delivered(number, uploads.automatic, list, get);
+}
+
+// An artifact is only an index. A compile job could manufacture one. Require
+// the matching successful upload job and step in this workflow on this main.
+function delivered(number, upload, list, get) {
   assert.equal(list.total_count, 1, 'Ambiguous EASY receipt');
   assert.equal(list.artifacts.length, 1);
   const [artifact] = list.artifacts;
-  assert.equal(artifact.name, name);
+  assert.equal(artifact.name, upload.name + number);
   assert.equal(artifact.expired, false);
   const id = artifact.workflow_run.id;
   assert.ok(Number.isSafeInteger(id) && id > 0);
@@ -53,12 +96,12 @@ export function receipt(number, initial, get) {
   assert.equal(run.head_repository.full_name, repo);
   assert.equal(run.head_branch, 'main');
   assert.equal(run.path, workflow);
-  assert.ok(['push', 'schedule', 'workflow_dispatch'].includes(run.event));
+  assert.ok(upload.events.includes(run.event));
   assert.equal(run.head_sha, artifact.workflow_run.head_sha);
   assert.match(run.head_sha, sha);
   assert.ok(Number.isSafeInteger(run.run_attempt) && run.run_attempt > 0);
   // Failed Android checks may have been rerun after a successful iOS upload.
-  const prefix = 'EASY TestFlight ' + number + ' ';
+  const prefix = upload.job + number + ' ';
   const completions = new Set();
   for (let attempt = 1; attempt <= run.run_attempt; attempt++) {
     const { jobs, total_count: count } = get(
@@ -70,10 +113,7 @@ export function receipt(number, initial, get) {
       if (!job.name.startsWith(prefix) || job.conclusion !== 'success')
         continue;
       for (const step of job.steps) {
-        if (
-          step.name !== 'Upload to internal TestFlight' ||
-          step.conclusion !== 'success'
-        )
+        if (step.name !== upload.step || step.conclusion !== 'success')
           continue;
         assert.equal(job.name.slice(prefix.length), run.head_sha);
         assert.match(step.completed_at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/u);
@@ -149,6 +189,7 @@ export const signingFiles = [
   'package.json',
   'scripts/ci/independent-release-ci.mjs',
   'scripts/ci/lockfile-workspace-delta.ts',
+  'scripts/ci/queue-test-proof.mjs',
   'scripts/ci/release-relevant-ci.mjs',
   'scripts/ci/run-with-backoff.sh',
   'scripts/ci/setup-bun-with-backoff.sh',
@@ -363,7 +404,7 @@ export function current(source, main, train) {
 
 export function unused(number, read) {
   assert.match(number, /^[1-9]\d{0,8}$/u);
-  for (const kind of ['attempt', 'receipt']) {
+  for (const kind of ['attempt', 'receipt', 'staff-attempt', 'staff-receipt']) {
     const list = read(
       'actions/artifacts?name=easy-ios-' + kind + '-' + number + '&per_page=1'
     );
@@ -378,10 +419,33 @@ export function unused(number, read) {
   }
 }
 
+// A person started this run for the staff app and asked for its upload. The
+// release hold only pauses automatic deliveries, so this one does not ask it.
+export function requireStaffUpload(env) {
+  assert.equal(env.GITHUB_EVENT_NAME, 'workflow_dispatch');
+  assert.equal(env.GITHUB_RUN_ATTEMPT, '1', 'A repeat needs a new approval');
+  assert.equal(env.EASY_STAFF_TESTFLIGHT, 'true', 'No staff upload asked for');
+  assert.equal(env.EASY_STAFF_SAMPLE, 'true', 'This is not the staff app');
+  assert.equal(env.EASY_OFFLINE_DEMO, 'false', 'This is the sample app');
+  assert.equal(env.EASY_TESTFLIGHT_INTERNAL_ONLY, 'true');
+}
+
 async function plan() {
   const env = process.env;
-  if (checkHold(env.EASY_RELEASE_HOLD)) {
+  const mode = process.argv[2];
+  assert.ok(
+    [undefined, '--current', '--attempt', '--staff-attempt'].includes(mode)
+  );
+  const staff = mode === '--staff-attempt';
+  if (staff) requireStaffUpload(env);
+  else if (checkHold(env.EASY_RELEASE_HOLD)) {
     // Leave ready and changed unset at every gate, including reservation.
+    // A step's name shows the end of the hold.
+    if (env.GITHUB_OUTPUT)
+      appendFileSync(
+        env.GITHUB_OUTPUT,
+        `hold=${JSON.parse(env.EASY_RELEASE_HOLD).until}\n`
+      );
     console.log('Skipping EASY delivery while the release hold is active.');
     return;
   }
@@ -390,9 +454,8 @@ async function plan() {
   assert.ok(
     ['push', 'schedule', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME)
   );
-  const mode = process.argv[2];
-  assert.ok([undefined, '--current', '--attempt'].includes(mode));
-  if (mode === '--attempt') unused(env.BUILD_NUMBER, get);
+  const attempt = staff || mode === '--attempt';
+  if (attempt) unused(env.BUILD_NUMBER, get);
   const main = get('git/ref/heads/main');
   assert.equal(main.ref, 'refs/heads/main');
   const source = git(['rev-parse', 'HEAD']);
@@ -401,9 +464,11 @@ async function plan() {
   const internal =
     env.GITHUB_EVENT_NAME !== 'workflow_dispatch' ||
     env.EASY_OFFLINE_DEMO === 'true';
-  if (!current(source, main.object.sha, { internal, readLock })) return;
+  // Nobody waits for a next try of a staff upload, so a change fails the run.
+  if (staff) requireSameSigningInputs(source, main.object.sha, { readLock });
+  else if (!current(source, main.object.sha, { internal, readLock })) return;
   if (mode) {
-    if (mode === '--attempt')
+    if (attempt)
       writeFileSync(
         join(env.RUNNER_TEMP, 'easy-attempt.txt'),
         [
@@ -418,11 +483,15 @@ async function plan() {
     return;
   }
   unused(env.NEXT_BUILD, get);
-  const base = receipt(
-    String(Number(env.NEXT_BUILD) - 1),
-    env.EASY_INITIAL_RECEIPT,
-    get
-  );
+  const last = String(Number(env.NEXT_BUILD) - 1);
+  // Testers get the newest build, so a preview would replace their staff app.
+  if (staffDelivered(last, get)) {
+    console.log(
+      '::notice::The last delivery is the staff app. Nothing is built or uploaded automatically.'
+    );
+    return;
+  }
+  const base = receipt(last, env.EASY_INITIAL_RECEIPT, get);
   const changed = inputsChanged(base, source, readLock, get, githubApi, true);
   console.log('EASY inputs changed since ' + base + ': ' + changed);
   appendFileSync(env.GITHUB_OUTPUT, 'changed=' + changed + '\n');

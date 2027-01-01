@@ -6,7 +6,7 @@ import {
   DeferredProblemSection,
 } from './deferred-landing-sections';
 
-vi.mock('next/dynamic', () => ({
+vi.mock('@tuturuuu/start-bridge/next/dynamic', () => ({
   default: () => () => <div data-testid="interactive-section" />,
 }));
 

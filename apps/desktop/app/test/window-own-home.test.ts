@@ -88,25 +88,133 @@ test('another workspace keeps the own Home, which hears of it', async (t) => {
   assert.deepEqual(last(), [TEAM, false]);
 });
 
-test('This Mac has its own Home, and a sign-out leaves this one', async (t) => {
-  const { front, pages, press, top } = await withHome(t);
+test('This Mac and the account open the same Home, and each keeps its place', async (t) => {
+  const home = await withHome(t);
+  const { app, choose, last, marked, pages, press, top } = home;
   press('platform');
   await tick();
-  press('mac');
+  assert.equal(app.place?.(), 'account');
+  for (let turn = 0; turn < 2; turn += 1) {
+    choose('Only on this Mac');
+    await later(50);
+    assert.equal(top(), pages.view);
+    assert.equal(pages.item, 'home');
+    assert.equal(app.place?.(), 'mac');
+    const { active, here, saves } = marked();
+    assert.deepEqual([active, here, saves], ['platform', true, 'mac']);
+    assert.equal(last()?.[1], true);
+    // The item Home is that same one, and opens nothing else.
+    const { length } = pages.places;
+    press('platform');
+    await tick();
+    assert.equal(pages.places.length, length);
+    assert.equal(app.place?.(), 'mac');
+    choose('Online');
+    await later(50);
+    assert.equal(top(), pages.view);
+    assert.equal(app.place?.(), 'account');
+    assert.deepEqual([marked().active, marked().here], ['platform', false]);
+  }
+});
+
+test('without its switch, This Mac keeps the earlier Home', async (t) => {
+  const { app, choose, front, pages } = await withHome(t, false);
+  choose('Only on this Mac');
   await later(50);
   assert.equal(front(), 'this mac');
-  const { length } = pages.places;
+  assert.deepEqual(pages.places, []);
+  assert.equal(app.place?.(), 'mac');
+});
+
+test('a sign-out ends on Home of this Mac', async (t) => {
+  const { app, last, marked, pages, press, top } = await withHome(t);
   press('platform');
   await tick();
-  assert.equal(pages.places.length, length);
-  assert.equal(front(), 'this mac');
-
-  const second = await withHome(t);
-  second.press('platform');
-  await tick();
-  assert.equal(second.top(), second.pages.view);
   await signIn(null);
   await later(700);
-  assert.equal(second.front(), 'this mac');
-  assert.notEqual(top(), undefined);
+  assert.equal(top(), pages.view);
+  assert.equal(pages.item, 'home');
+  assert.equal(app.apps.isHere(), true);
+  assert.equal(marked().here, true);
+  assert.equal(last()?.[1], true);
+});
+
+test('a page of Home that is lost makes way for the earlier one', async (t) => {
+  const { app, choose, front, pages, press, top } = await withHome(t);
+  choose('Only on this Mac');
+  await later(50);
+  assert.equal(top(), pages.view);
+  pages.state = 'failed';
+  app.coverChanged();
+  await later(50);
+  assert.equal(front(), 'this mac');
+  // It does not come back by itself, or it would flicker for ever.
+  app.drawBar();
+  await later(50);
+  assert.equal(front(), 'this mac');
+  // Somebody asks for it once more.
+  press('platform');
+  await later(50);
+  assert.equal(top(), pages.view);
+});
+
+test('a task that is being typed is added before the account comes', async (t) => {
+  const { app, choose, pages, top } = await withHome(t);
+  choose('Only on this Mac');
+  await later(50);
+  pages.saved = 0;
+  // It can't be saved, so Home of this Mac stays with it.
+  pages.saves = false;
+  choose('Online');
+  await later(50);
+  assert.equal(pages.saved, 1);
+  assert.equal(app.place?.(), 'mac');
+  assert.equal(top(), pages.view);
+  app.choosePlace?.('account');
+  await later(50);
+  assert.equal(pages.saved, 2);
+  assert.equal(app.place?.(), 'mac');
+  pages.saves = true;
+  choose('Online');
+  await later(50);
+  assert.equal(pages.saved, 3);
+  assert.equal(app.place?.(), 'account');
+  // The account has nothing like that to wait for.
+  choose('Only on this Mac');
+  await later(50);
+  assert.equal(pages.saved, 3);
+});
+
+test('Back from an app to Home stays on this Mac', async (t) => {
+  const { app, choose, marked, pages, press, top } = await withHome(t);
+  pages.has = (name) => name === 'habits';
+  press('platform');
+  await tick();
+  choose('Only on this Mac');
+  await later(50);
+  assert.equal(app.place?.(), 'mac');
+  // As the real pages do, it still names Home until Habits has drawn.
+  pages.go = (place) => {
+    pages.places.push(place);
+    pages.isDrawn = false;
+  };
+  app.openApp('habits');
+  await tick();
+  assert.deepEqual([pages.places.at(-1), pages.item], ['/habits', 'home']);
+  assert.equal(app.place?.(), 'mac');
+  pages.item = 'habits';
+  pages.isDrawn = true;
+  app.coverChanged();
+  assert.equal(app.place?.(), 'mac');
+  assert.equal(marked().here, true);
+  // Its Back leads to the page before it, which was Home.
+  pages.back = () => {
+    pages.item = 'home';
+    app.coverChanged();
+    return true;
+  };
+  app.back();
+  assert.equal(top(), pages.view);
+  assert.equal(app.place?.(), 'mac');
+  assert.equal(marked().here, true);
 });

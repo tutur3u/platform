@@ -95,6 +95,24 @@ const CONTRACT_TESTS = [
       /^\.github\/workflows\/mobile-internal\.yaml$/,
     ],
   },
+  ...[
+    'scripts/ci/mobile-rn-internal-workflows.test.js',
+    'scripts/mobile-deployment/rn-timer/check.test.mjs',
+    'scripts/mobile-deployment/rn-timer/delivery.test.mjs',
+    'scripts/mobile-deployment/rn-timer/github.test.mjs',
+    'scripts/mobile-deployment/rn-timer/outside.test.js',
+    'scripts/mobile-deployment/rn-timer/timer.test.mjs',
+  ].map((file) => ({
+    file,
+    inputs: [
+      /^\.github\/(?:actions|mobile-rn-internal-approval)\//,
+      /^\.github\/workflows\/(?:ci-check\.yml|mobile-(?:deploy-stores|rn-internal-[a-z]+)\.yaml)$/,
+      /^apps\/mobile-react-native\/(?:distribution|plugins|modules)\//,
+      /^scripts\/(?:app-version|ci|mobile-deployment)\/[^/]+$/,
+      /^scripts\/mobile-deployment\/rn-timer\//,
+      /^tuturuuu\.ci\.ts$/,
+    ],
+  })),
   {
     file: 'scripts/ci/mobile-rn-store-workflow.test.js',
     inputs: [
@@ -107,6 +125,13 @@ const CONTRACT_TESTS = [
     inputs: [
       /^apps\/mobile-react-native\/(?:distribution\/|plugins\/|app\.config\.ts$)/,
       /^scripts\/mobile-deployment\/(?:verify-profile\.swift|fetch-apple-bundle\.sh|with-apple-bundle\.mjs)$/,
+    ],
+  },
+  {
+    file: 'scripts/ci/mobile-rn-provider-sign-in.test.js',
+    inputs: [
+      /^apps\/mobile-react-native\/(?:distribution\/|modules\/provider-sign-in\/)/,
+      /^apps\/mobile\/(?:README\.md|ios\/Runner\/GoogleService-Info-production\.plist)$/,
     ],
   },
   {
@@ -176,7 +201,7 @@ const CONTRACT_TESTS = [
     inputs: [
       UNIT_SHARD_INPUT,
       UNIT_WORKFLOW,
-      /^scripts\/ci\/independent-release-ci\.mjs$/,
+      /^scripts\/ci\/(?:independent-release-ci|queue-test-proof)\.mjs$/,
     ],
   },
   {

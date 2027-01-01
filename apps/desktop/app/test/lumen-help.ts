@@ -51,12 +51,13 @@ const helper = spawn('/bin/sleep', ['600'], { stdio: 'ignore' });
 const told = (name, usual) => { try { return JSON.parse(readFileSync(join(home, name), 'utf8')); } catch { return usual; } };
 createServer((request, response) => {
   const known = request.headers['x-lumen-token'] === token;
+  if (known && request.url === '/fixture/exit75') process.exit(75);
   // So many questions about answers get none at all.
   const silent = request.url === '/api/answers' ? told('silent.json', 0) : 0;
   if (silent > 0) return writeFileSync(join(home, 'silent.json'), JSON.stringify(silent - 1));
-  response.writeHead(known ? 200 : 401, { 'content-type': 'application/json' });
+  response.writeHead(known ? told('status.json', 200) : 401, { 'content-type': 'application/json' });
   if (known && request.url === '/api/answers') return response.end(JSON.stringify(told('answers.json', [])));
-  response.end(JSON.stringify(known ? { dataDir: home, version: '0.0.1', desktopService: 1, background: false, format: 23, env: process.env, helper: helper.pid, ...told('meta.json', {}) } : {}));
+  response.end(JSON.stringify(known ? { dataDir: home, version: told('meta.json', {}).contract ? undefined : '0.0.1', desktopService: 1, background: false, format: 23, env: process.env, helper: helper.pid, ...told('meta.json', {}) } : {}));
 }).listen(Number(process.argv[4]), '127.0.0.1', function () {
   writeFileSync(join(home, 'session-token'), token);
   // From here on the folder around the data has other rights.
@@ -72,7 +73,12 @@ createServer((request, response) => {
 /** What the stand-in with this data says from now on. */
 export function letSay(
   data: string,
-  name: 'meta.json' | 'answers.json' | 'closes.json' | 'silent.json',
+  name:
+    | 'status.json'
+    | 'meta.json'
+    | 'answers.json'
+    | 'closes.json'
+    | 'silent.json',
   value: unknown
 ): void {
   mkdirSync(data, { recursive: true });
@@ -93,12 +99,7 @@ export function aFolder(t: test.TestContext): string {
 export function aProgram(t: test.TestContext, engine = STAND_IN): string {
   const folder = aFolder(t);
   const guardian = readFileSync(GUARDIAN, 'utf8');
-  const passing = guardian.replace(
-    "service.once('exit', () => {",
-    "service.once('exit', (code) => {\n  if (code === 74 && !closing) process.exit(74);"
-  );
-  assert.notEqual(passing, guardian);
-  writeFileSync(join(folder, 'guardian.cjs'), passing);
+  writeFileSync(join(folder, 'guardian.cjs'), guardian);
   writeFileSync(join(folder, 'stand-in.cjs'), engine);
   const program = join(folder, 'lumen');
   writeFileSync(

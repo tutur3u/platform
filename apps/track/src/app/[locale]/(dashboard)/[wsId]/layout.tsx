@@ -86,7 +86,7 @@ export default async function Layout({ children, params }: LayoutProps) {
             personalOrWsId: workspaceSlug,
             showManagement:
               isValidTuturuuuEmail(user.email) &&
-              (await canOpenManagement(user.id)),
+              (await canOpenManagement(user, wsId)),
           })}
           actions={
             <Suspense

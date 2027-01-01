@@ -1,4 +1,4 @@
-name: Publish Tuturuuu Stable 1.1.0
+name: Publish Tuturuuu Stable 1.1.1
 run-name: stable-publication ${{ inputs.mode }} ${{ inputs.origin_run }} ${{ inputs.claim }}
 on:
   workflow_dispatch:
@@ -11,6 +11,10 @@ on:
         description: Signing run to publish or publication run to roll back
         type: string
         required: true
+      checked_run:
+        description: Optional successful repeat of all seven trials for this signing run
+        type: string
+        required: false
       claim:
         description: Identifier in the protected decision
         type: string
@@ -38,6 +42,7 @@ jobs:
       MODE: ${{ inputs.mode }}
       CLAIM: ${{ inputs.claim }}
       APPROVAL: ${{ inputs.approval }}
+      CHECKED_RUN: ${{ inputs.checked_run }}
       ORIGIN_RUN: ${{ inputs.origin_run }}
     steps:
       - name: Start the shared clock before checkout
@@ -61,7 +66,7 @@ jobs:
           run-id: ${{ inputs.origin_run }}
           name: stable-rollback-${{ inputs.origin_run }}
           path: ${{ runner.temp }}
-      - name: Restore the saved marker and leave a same-version list
+      - name: Restore the saved marker and list
         if: inputs.mode == 'rollback'
         env:
           DESKTOP_PUBLICATION: ${{ secrets.DESKTOP_PUBLICATION }}
@@ -71,13 +76,14 @@ jobs:
         if: inputs.mode == 'publish'
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.origin_run }}
-          name: stable-receipt-${{ inputs.origin_run }}
+          run-id: ${{ inputs.checked_run || inputs.origin_run }}
+          name: stable-receipt-${{ inputs.checked_run || inputs.origin_run }}
           path: ${{ runner.temp }}/receipt
       - name: Match the receipt and read every public source file
         if: inputs.mode == 'publish'
         id: verify
         env:
+          GH_TOKEN: ${{ inputs.checked_run && github.token || '' }}
           DESKTOP_PUBLICATION: ${{ secrets.DESKTOP_PUBLICATION }}
         run: node scripts/desktop-publish/run.mjs verify
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -126,7 +132,7 @@ jobs:
           DESKTOP_PUBLICATION: ${{ secrets.DESKTOP_PUBLICATION }}
           DESKTOP_DOWNLOADS_WRITER: ${{ secrets.DESKTOP_DOWNLOADS_WRITER }}
         run: node scripts/desktop-publish/run.mjs files
-      - name: Create and verify the native feed before advancing the website
+      - name: Replace and verify the native feed before advancing the website
         if: inputs.mode == 'publish'
         env:
           CHECKED: ${{ steps.inspect.outputs.approved }}

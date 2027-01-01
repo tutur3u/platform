@@ -7,6 +7,13 @@ import { pathToFileURL } from 'node:url';
 import { GOOGLE_ORIGIN, json, jwt } from './verify-store.mjs';
 
 const APP_ID = 'com.tuturuuu.app.mobile';
+export const EASY_APP_ID = 'com.tuturuuu.partner.easylearningcenter';
+// Release notes of an internal upload. EASY's store page is Vietnamese only.
+const NOTE_LANGUAGES = {
+  [APP_ID]: ['en-US'],
+  'com.tuturuuu.app.mobile.dev': ['en-US', 'vi'],
+  [EASY_APP_ID]: ['vi'],
+};
 export const PLAY_NOTES_LIMIT = 500;
 export const VI_NOTES_HEADER = 'Bản thử nghiệm mới:';
 const TRACK_PATTERN = /^[a-z0-9:_-]{1,64}$/u;
@@ -295,7 +302,16 @@ export function planPlayBeta({
   return updates;
 }
 
-async function playHeaders() {
+// EASY has its own Google account and never reads the Tuturuuu app's key.
+async function playHeaders(packageId = APP_ID, token) {
+  if (packageId === EASY_APP_ID || token) {
+    if (packageId !== EASY_APP_ID || !token)
+      throw new Error('This app uses another Google Play account');
+    return {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    };
+  }
   const account = JSON.parse(
     await readFile(process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_PATH, 'utf8')
   );
@@ -311,7 +327,7 @@ async function playHeaders() {
     },
     account.private_key
   );
-  const token = await json('https://oauth2.googleapis.com/token', {
+  const granted = await json('https://oauth2.googleapis.com/token', {
     method: 'POST',
     body: new URLSearchParams({
       grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
@@ -319,13 +335,13 @@ async function playHeaders() {
     }),
   });
   return {
-    Authorization: `Bearer ${token.access_token}`,
+    Authorization: `Bearer ${granted.access_token}`,
     'Content-Type': 'application/json',
   };
 }
 
 async function withEdit(headers, run, packageId = APP_ID) {
-  if (![APP_ID, 'com.tuturuuu.app.mobile.dev'].includes(packageId)) {
+  if (!Object.hasOwn(NOTE_LANGUAGES, packageId)) {
     throw new Error('Unsupported Google Play package');
   }
   const base = `${GOOGLE_ORIGIN}/androidpublisher/v3/applications/${packageId}/edits`;
@@ -377,17 +393,23 @@ async function uploadBundle(editUrl, headers, aabPath) {
   return body;
 }
 
-/** Uploads the AAB as a completed internal release with en-US notes. */
+/** Uploads the AAB as a completed internal release with its notes. */
 export async function uploadInternal(
   buildNumber,
   aabPath,
   notesDir,
   packageId = APP_ID,
-  recheck
+  recheck,
+  token
 ) {
-  const english = (await readFile(`${notesDir}/whatsnew-en-US`, 'utf8')).trim();
-  if (!english) throw new Error('Google Play en-US notes are empty');
-  const headers = await playHeaders();
+  const releaseNotes = [];
+  for (const language of NOTE_LANGUAGES[packageId] ?? []) {
+    const file = `${notesDir}/whatsnew-${language}`;
+    const text = (await readFile(file, 'utf8')).trim();
+    if (!text) throw new Error(`Google Play ${language} notes are empty`);
+    releaseNotes.push({ language, text });
+  }
+  const headers = await playHeaders(packageId, token);
   await withEdit(
     headers,
     async (editUrl, commit) => {
@@ -416,19 +438,7 @@ export async function uploadInternal(
             {
               versionCodes: [String(buildNumber)],
               status: 'completed',
-              releaseNotes: [
-                { language: 'en-US', text: english },
-                ...(packageId === 'com.tuturuuu.app.mobile.dev'
-                  ? [
-                      {
-                        language: 'vi',
-                        text: (
-                          await readFile(`${notesDir}/whatsnew-vi`, 'utf8')
-                        ).trim(),
-                      },
-                    ]
-                  : []),
-              ],
+              releaseNotes,
             },
           ],
         }),
@@ -440,8 +450,8 @@ export async function uploadInternal(
   console.log(`Committed Google Play internal build ${buildNumber}.`);
 }
 
-export async function internalHasBuild(buildNumber, packageId = APP_ID) {
-  const headers = await playHeaders();
+export async function internalHasBuild(buildNumber, packageId = APP_ID, token) {
+  const headers = await playHeaders(packageId, token);
   let present = false;
   await withEdit(
     headers,

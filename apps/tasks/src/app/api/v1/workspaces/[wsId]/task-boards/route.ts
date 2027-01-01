@@ -14,6 +14,7 @@ import {
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { type SessionAuthContext, withSessionAuth } from '@/lib/api-auth';
+import { TASK_BOARD_LISTING_REFUSED } from '@/lib/tasks/board-listing-refusal';
 import { ensureDefaultPersonalTaskBoard } from '@/lib/tasks/default-personal-task-board';
 import { provisionEntryTaskBoard } from '@/lib/tasks/entry-task-board';
 
@@ -89,7 +90,10 @@ export const GET = withSessionAuth<TaskBoardRouteParams>(
         const permissions = await getPermissions({ wsId, user: auth.user });
         if (!permissions?.containsPermission('manage_projects')) {
           return NextResponse.json(
-            { error: "You don't have permission to view task boards" },
+            {
+              code: TASK_BOARD_LISTING_REFUSED,
+              error: "You don't have permission to view task boards",
+            },
             { status: 403 }
           );
         }

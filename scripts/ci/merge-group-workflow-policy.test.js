@@ -12,6 +12,7 @@ const vm = require('node:vm');
 const {
   assertReleaseTipKeeperCannotPublish,
 } = require('./release-tip-keeper-policy');
+const { assertTimerStarterCannotPublish } = require('./timer-starter-policy');
 const {
   assertMobileStoreReleaseTriggerCannotPublish,
 } = require('./mobile-store-release-trigger-policy');
@@ -122,6 +123,16 @@ test('no workflow_run consumer can be chained from a merge group run', () => {
         assert.doesNotMatch(planIf, /merge_group/, file);
         continue;
       }
+      if (file === 'timer-starter.yaml' && names.has(name)) {
+        assertTimerStarterCannotPublish(
+          workflow,
+          fs.readFileSync(
+            path.join(__dirname, '../../.github/workflows', file),
+            'utf8'
+          )
+        );
+        continue;
+      }
       if (file === 'release-tip-keeper.yaml' && names.has(name)) {
         assertReleaseTipKeeperCannotPublish(
           workflow,
@@ -159,6 +170,20 @@ test('merge group jobs stay on GitHub-hosted runners with read-only tokens', () 
       const where = `${file}:${id}`;
       for (const [scope, level] of Object.entries(job.permissions ?? {})) {
         if (level === 'write') {
+          // The cache Worker accepts an identity from this file only. These
+          // jobs name an environment that admits main alone and never run here.
+          if (
+            [
+              'type-check.yaml:write-shared-cache',
+              'type-check.yaml:stop-shared-cache',
+            ].includes(where)
+          ) {
+            assert.equal(scope, 'id-token', where);
+            assert.match(job.if, /github\.event_name != 'merge_group'/);
+            assert.match(job.if, /github\.event_name == 'push'/);
+            assert.equal(job.environment, 'turbo-cache-main');
+            continue;
+          }
           assert.equal(scope, 'security-events', where);
           writers.push(where);
         } else assert.match(level, /^(read|none)$/, `${where} ${scope}`);

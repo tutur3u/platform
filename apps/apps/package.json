@@ -25,7 +25,6 @@
     "@tuturuuu/start-bridge": "workspace:*",
     "@tuturuuu/ui": "workspace:*",
     "@tuturuuu/utils": "workspace:*",
-    "next": "^16.4.0",
     "next-intl": "^4.14.9",
     "next-themes": "0.4.6",
     "react": "^19.2.8",

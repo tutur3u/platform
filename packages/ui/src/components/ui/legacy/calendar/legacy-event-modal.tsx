@@ -531,7 +531,8 @@ export function LegacyEventModal() {
             <EventDialogHeader
               event={event}
               isEditing={isEditing}
-              showModeTabs={!isEditing}
+              // The AI tab stays hidden until its entry works again.
+              showModeTabs={false}
             />
             <TabsContent
               value="manual"
@@ -558,6 +559,11 @@ export function LegacyEventModal() {
                 }
                 sourceOptions={sourceOptions}
                 selectedSource={selectedSourceOption}
+                defaultUnavailable={
+                  !isEditing &&
+                  !!sourceData?.defaultUnavailable &&
+                  selectedSourceOption?.id === sourceData.defaultSource.id
+                }
                 onSourceChange={(sourceId) => {
                   setSelectedSourceId(sourceId);
                   setEvent((previous) => ({

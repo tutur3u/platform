@@ -2,11 +2,13 @@
 // `check` reads the signed files. `upgrade` installs the version UPDATE_FROM,
 // uses it as a person does and puts the next one in its place. Version 1.0.0 is
 // replaced from the disk image, because that is how people get the release. The
-// updater of 1.0.3 does it at the quit, that of the release with "Install now".
+// updater of 1.0.3 does it at the quit, that of 1.1.0 and of the release with
+// "Install now".
 // `offline` starts that one without a network. `back` takes the planner to its
 // copy for version 1.0 and puts that version there again, which has to open
-// everything still. The next version is the release, or its private successor
-// when the release itself updates. Every entry is made up.
+// everything still. Version 1.1.0 opens the same planner, so it needs no copy.
+// The next version is the release, or its private successor when the release
+// itself updates. Every entry is made up.
 // The log is public: it gets the names of the steps and fixed words. Pictures
 // and details are kept in the folder that `transport.mjs pictures` encrypts.
 import { randomUUID } from 'node:crypto';
@@ -43,17 +45,20 @@ import { OTHER_LIST } from './feed.mjs';
 import { isInstallingIn, finishRecovery, offerState } from './proof.mjs';
 import {
   addForm,
+  addSlides,
   appNow,
   assertKept,
   assertShown,
   assertSettingsFirst,
   assertStopped,
+  declineOffer,
   fill,
-  FORM,
+  FORM_ROW,
   forms,
   libraryNow,
   need,
   NEWER,
+  NO_FORMS,
   openNew,
   TARGET,
 } from './made-up.mjs';
@@ -77,16 +82,21 @@ const candidate = join(
 const older = from.isRelease
   ? join(paths.release, UPDATE)
   : join(temp, 'older', UPDATE);
-/** Where the older version starts Lumen's engine, and which one that is. */
-const OLDER = from.isRelease
+/** What the older version shows of Lumen, and which engine it has. */
+const OLDER = from.isNative
   ? NEWER
-  : { version: from.version, page: 'Lumen', engine: { version: from.engine } };
+  : {
+      version: from.version,
+      field: '^Explorer$',
+      onlyShowsMemories: false,
+      engine: { version: from.engine },
+    };
 /** The numbers of the made-up entries, for the start without a network. */
 const kept = join(PATHS.root, 'entries.json');
 /** This file says that the person has answered the question. */
 const answered = join(TARGET.data, 'read-1.1');
 /** It can be chosen once macOS has the update and has found it to be ours. */
-const MENU = from.isRelease
+const MENU = from.isNative
   ? [PRODUCT, 'Updates', 'Install now']
   : [PRODUCT, 'Restart to Update'];
 /** The app names the newest copy that version 1.0 can open. */
@@ -190,22 +200,27 @@ async function answerQuestion(started, before) {
 
 /** The new version with what the older one had, and its first new entry. */
 async function lookAfter(started, entries) {
+  await step('no to the offer of the lock', () => declineOffer(started));
   await step(
-    'Chat uses the signed engine and reads the retained entries',
+    'Lumen uses the signed engine and reads the retained entries',
     async () => {
       await assertKept(started, entries, NEWER);
       picture('entries-after');
       assertNoPrompt();
     }
   );
-  await step('chat and project on the page', () =>
+  await step('chat, memory and project on the page', () =>
     assertShown(started, entries)
   );
-  if (!from.isRelease)
+  if (!from.isNative)
     await step('something that version 1.0 cannot open', async () => {
       await addForm(started);
       picture('form');
     });
+  await step('text in slides after a real click', async () => {
+    await addSlides(started);
+    picture('slides');
+  });
   await step('quit', () => started.quit());
 }
 
@@ -264,7 +279,7 @@ async function upgrade() {
     started = await openNew();
     await started.firstPage();
   });
-  if (from.isRelease)
+  if (from.isNative)
     await step('Settings first with an empty profile', () =>
       assertSettingsFirst(started)
     );
@@ -286,7 +301,7 @@ async function upgrade() {
     need(versionNow() === from.version, 'It was installed too early');
   });
   let before;
-  if (from.isRelease)
+  if (from.isNative)
     await step('install now', async () => {
       const old = started.pid;
       const since = Date.now();
@@ -315,7 +330,7 @@ async function upgrade() {
       need(libraryNow() === before, 'The library was changed meanwhile');
     });
   await step('installed files', assertCandidate);
-  if (from.isRelease)
+  if (from.isNative)
     await step('no question', async () => {
       await started.home();
       need(
@@ -384,28 +399,35 @@ async function back() {
     need(versionNow() === request.version, 'Another version', NOT_TESTED);
     started = await openNew();
     await started.home();
+    if (from.isNative) {
+      await started.quit();
+      return assertStopped('The new app or its engine still runs');
+    }
     await forms(started);
-    need(started.shows(`^${FORM}$`), 'The form is lost');
+    need(started.shows(FORM_ROW), 'The form is lost');
   });
-  await step('go back to the copy for 1.0', async () => {
-    const press = (words) =>
-      need(started.hands('press', words), `press ${words}`, NOT_TESTED);
-    need(
-      started.hands('menu', 'File', 'Go back to a copy…'),
-      'File > Go back to a copy…',
-      NOT_TESTED
-    );
-    need(started.shows(COPY, 30), 'There is no copy for version 1.0');
-    picture('copies');
-    press(COPY);
-    await started.home();
-    await forms(started);
-    need(started.hasOnly('^New form$', `^${FORM}$`), 'The form is still there');
-    await assertKept(started, entries, NEWER);
-    picture('copy-in-the-new-version');
-    await started.quit();
-    await assertStopped('The new app or its engine still runs');
-  });
+  if (!from.isNative)
+    await step('go back to the copy for 1.0', async () => {
+      const press = (words) =>
+        need(started.hands('press', words), `press ${words}`, NOT_TESTED);
+      need(
+        started.hands('menu', 'File', 'Go back to a copy…'),
+        'File > Go back to a copy…',
+        NOT_TESTED
+      );
+      need(started.shows(COPY, 30), 'There is no copy for version 1.0');
+      picture('copies');
+      press(COPY);
+      await started.home();
+      await forms(started);
+      // Its button is there before the list, so only an empty list says enough.
+      need(started.shows(NO_FORMS, 30), 'The list of forms is not empty');
+      need(started.hasOnly(NO_FORMS, FORM_ROW), 'The form is still there');
+      await assertKept(started, entries, NEWER);
+      picture('copy-in-the-new-version');
+      await started.quit();
+      await assertStopped('The new app or its engine still runs');
+    });
   await step(`install ${from.version} again`, installOlder);
   await step(`start ${from.version} again`, async () => {
     started = await openNew();

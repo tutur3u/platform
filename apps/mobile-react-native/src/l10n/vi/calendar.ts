@@ -116,4 +116,88 @@ export const viCalendar = {
   calendarGuestLimit: 'Đã đạt giới hạn lời mời',
   calendarGuestUnavailable: 'Thông tin khách mời chưa khả dụng',
   calendarGuestFailed: 'Không thể hoàn tất yêu cầu',
+  calendarUntitledEvent: '(Không có tiêu đề)',
+  calendarEncryptedEvent: 'Sự kiện đã mã hóa',
+  calendarEncryptedNotice: 'Nội dung sự kiện này được mã hóa và không mở được.',
+  calendarSomeUnread: 'Một số sự kiện không đọc được nên không hiện ở đây.',
+  calendarSourceGoogle: 'Google Calendar',
+  calendarSourceOutlook: 'Outlook',
+  calendarSourceOther: 'Lịch đã kết nối',
+  calendarLastSync: 'Lịch đã kết nối cập nhật lần cuối: {time}',
+  calendarSomeOutdated:
+    'Một số lịch đã kết nối có thể chưa được cập nhật. Lần cập nhật thành công gần nhất: {time}',
+  calendarLastSyncUnknown:
+    'Không rõ lịch đã kết nối được cập nhật lần cuối khi nào.',
+  calendarAllShown:
+    'Chưa kiểm tra được bạn đã tắt lịch nào nên tất cả đều được hiện.',
+  calendarChoiceOld:
+    'Chưa kiểm tra lại được lịch nào đang tắt nên danh sách này có thể đã thay đổi.',
+  calendarNoPermission:
+    'Bạn cần quyền quản lý lịch của không gian làm việc này. Hãy hỏi quản trị viên.',
+  calendarNotRefreshed: 'Chưa làm mới được. {reason}',
+  calendarChoose: 'Chọn lịch',
+  calendarChooseOwn: 'Tuturuuu',
+  calendarChooseNote:
+    'Trang web cũng hiện đúng những lịch này. Thay đổi áp dụng cho mọi người trong không gian làm việc, và lịch đã kết nối sẽ không được cập nhật khi tắt.',
+  calendarChooseLocked:
+    'Để bật hoặc tắt các lịch còn lại, bạn cần quyền quản lý lịch của không gian làm việc này.',
+  calendarChooseEmpty: 'Chưa có lịch nào',
+  calendarChooseFailed: 'Chưa tải được danh sách lịch',
+  calendarChooseAccountsFailed:
+    'Chưa tải được tài khoản đã kết nối của bạn. {reason}',
+  calendarChooseSaving: 'Đang lưu…',
+  calendarSwitchForbidden:
+    'Chưa lưu. Bạn không có quyền bật hoặc tắt lịch này.',
+  calendarSwitchGone: 'Chưa lưu. Lịch này không còn nữa.',
+  calendarSwitchUnconfirmed:
+    'Chưa xác nhận được. Thay đổi có thể đã lưu hoặc chưa. Hãy kiểm tra kết nối rồi thử lại.',
+  calendarSearchScope:
+    'Chỉ tìm trong các sự kiện đã tải trên điện thoại này: {months}.',
+  calendarAddCalendar: 'Lịch Google',
+  calendarAddChooseCalendar: 'Chọn một lịch',
+  calendarAddDestination:
+    'Sự kiện được lưu vào tài khoản Google {account}. Thành viên xem được lịch của không gian làm việc này cũng sẽ thấy.',
+  calendarAddTimeZone: 'Giờ theo múi giờ {zone}.',
+  calendarAddTime: 'Giờ',
+  calendarAddTimeHint: 'Giờ theo dạng 24 giờ, ví dụ 14:30',
+  calendarAddTimeWrong: 'Nhập giờ, ví dụ 14:30.',
+  calendarAddDone: 'Xong',
+  calendarAddEndBeforeStart: 'Giờ kết thúc phải sau giờ bắt đầu.',
+  calendarAddEventTooLong: 'Một sự kiện kéo dài tối đa 31 ngày.',
+  calendarAddStartSkipped:
+    'Hôm đó đồng hồ đổi giờ và bỏ qua giờ bắt đầu này. Hãy chọn giờ khác.',
+  calendarAddEndSkipped:
+    'Hôm đó đồng hồ đổi giờ và bỏ qua giờ kết thúc này. Hãy chọn giờ khác.',
+  calendarAddNoCalendar: 'Chưa có lịch Google để thêm sự kiện',
+  calendarAddNoCalendarBody:
+    'Hãy kết nối tài khoản Google trong lịch trên tuturuuu.com rồi quay lại đây.',
+  calendarAddCalendarGone: 'Lịch này không còn dùng được. Hãy chọn lịch khác.',
+  calendarAddCalendarAway:
+    'Lịch Google của sự kiện này hiện không dùng được. Có thể cần kết nối lại tài khoản của lịch trên tuturuuu.com.',
+  calendarAddNotOffered: 'Hiện chưa thể thêm sự kiện vào Google Calendar.',
+  calendarAddTextTooLong: 'Nội dung quá dài. Hãy rút ngắn lại.',
+  calendarAddGoogleRefused:
+    'Google không chấp nhận sự kiện này. Có thể bạn cần kết nối lại tài khoản Google trên tuturuuu.com.',
+  calendarAddUnconfirmed: 'Chưa xác nhận được sự kiện này đã lưu hay chưa.',
+  calendarAddUnconfirmedBody:
+    'Sự kiện có thể đã có trong Google Calendar. Thử lại sẽ không tạo thêm sự kiện trùng.',
+  calendarAddAgain: 'Thử lại',
+  calendarAddChange: 'Sửa sự kiện',
+  calendarAddDiscard: 'Bỏ',
+  calendarAddOpen: 'Mở',
+  calendarAddLeaveBody: 'Sự kiện này chưa được lưu.',
+  calendarAddChangeTitle: 'Lưu thành sự kiện mới?',
+  calendarAddChangeBody:
+    'Sự kiện đầu tiên có thể đã có trong Google Calendar. Nếu bạn sửa rồi lưu, có thể sẽ có hai sự kiện.',
+  calendarAddDiscardTitle: 'Bỏ sự kiện này?',
+  calendarAddDiscardBody:
+    'Sự kiện có thể đã có trong Google Calendar. Nếu có, nó vẫn ở đó.',
+  calendarAddSaved: 'Đã thêm vào Google Calendar ({account}).',
+  calendarAddDeleted:
+    'Sự kiện này đã được lưu nhưng sau đó có người xóa. Ứng dụng không thêm lại.',
+  calendarAddKept: 'một sự kiện lịch chưa được xác nhận',
+  calendarAddNotKept:
+    'Điện thoại này không giữ lại được bản sao của sự kiện nên chưa gửi gì. Hãy thử lại.',
+  calendarAddMaybeMissing:
+    'Có thể một sự kiện chưa được thêm. Hãy kiểm tra trong Google Calendar. Nội dung sự kiện đã được xóa khỏi điện thoại này.',
 } as const satisfies Record<keyof typeof enCalendar, string>;

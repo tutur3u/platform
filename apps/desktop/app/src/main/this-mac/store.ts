@@ -1,3 +1,4 @@
+import { StorageRefused } from './guarded-store.ts';
 import { randomUUID } from 'node:crypto';
 import { backWithin, removeWithin } from './apps/entries.ts';
 import { keepsIn, noteErased, withLists, withVersions } from './apps/kinds.ts';
@@ -25,8 +26,9 @@ import {
   type TaskFields,
   taskFields,
 } from './fields.ts';
+import { localDate } from './first-lists.ts';
 import { StoreFull } from './leaf.ts';
-
+import { comeBack, followList, takeAlong } from './subtasks.ts';
 /**
  * One place holds this much, the trash included. Never lower these. Only
  * `lists` counts what is in use; `keptLists` and `listIds` count everything, so
@@ -143,26 +145,7 @@ export type StoreOptions = {
   copyFailed(error: unknown): void;
 };
 
-/** The lists every new place starts with. */
-export function firstLists(
-  db: Db,
-  options: Pick<StoreOptions, 'names' | 'now'>
-) {
-  const at = options.now().getTime();
-  const add = db.prepare(
-    `INSERT INTO lists (id, name, status, colour, position, created_at, changed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
-  );
-  const { todo, done } = options.names;
-  add.run(randomUUID(), todo, 'not_started', 'GRAY', 0, at, at);
-  add.run(randomUUID(), done, 'done', 'GREEN', 1, at, at);
-}
-
-/** The date on the wall, not in UTC. */
-export function localDate(at: Date): string {
-  const two = (value: number) => String(value).padStart(2, '0');
-  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
-}
+export { firstLists, localDate } from './first-lists.ts';
 
 /** Everything a person keeps in the open place. Every change is one step. */
 export class Store {
@@ -321,11 +304,18 @@ export class Store {
   ): Entry[K] {
     // Refused first, so that a mistake makes no copy and no new format.
     this.#allowed(kind, given);
-    return this.writeNew((at) => {
-      this.makeRoom(kind);
-      this.insert(kind, id, this.#allowed(kind, given), at);
-      return this.read(kind, id) as Entry[K];
-    });
+    return this.writeNew((at) => this.addWithin(kind, given, id, at));
+  }
+  /** The same, inside a step that is under way. */
+  addWithin<K extends Kind>(
+    kind: K,
+    given: Record<string, unknown>,
+    id: string,
+    at: number
+  ): Entry[K] {
+    this.makeRoom(kind);
+    this.insert(kind, id, this.#allowed(kind, given), at);
+    return this.read(kind, id) as Entry[K];
   }
 
   /** Changes the given fields only; the others stay as they are. */
@@ -345,6 +335,8 @@ export class Store {
           `UPDATE ${TABLE[kind]} SET ${set}, changed_at = @at WHERE id = @id`
         )
         .run({ ...fields, at, id });
+      if (kind === 'task')
+        followList(this, id, (old as Task).list, fields as TaskFields, at);
       return this.read(kind, id) as Entry[K];
     });
   }
@@ -367,16 +359,18 @@ export class Store {
   }
 
   /**
-   * Into the trash. A list takes its tasks along, as one step. Returns how many
-   * those were.
+   * Into the trash. A list takes its tasks along, and a task its subtasks, as
+   * one step. Returns how many those were.
    */
   remove(kind: Kind, id: string): number {
     return this.write((at) => {
       this.#active(kind, id);
       const deletion = randomUUID();
       this.#toTrash(TABLE[kind], 'id', id, deletion, at);
+      if (kind === 'task') return takeAlong(this, deletion, at);
       if (kind !== 'list') return 0;
-      const tasks = this.#toTrash('tasks', 'list', id, deletion, at);
+      const inside = this.#toTrash('tasks', 'list', id, deletion, at);
+      const tasks = inside + takeAlong(this, deletion, at);
       for (const [one, column] of withLists(this)) {
         const inIt = this.db
           .prepare(
@@ -392,13 +386,17 @@ export class Store {
     });
   }
 
-  /** Also "Undo". A list brings back the tasks deleted together with it. */
-  bringBack(kind: Kind, id: string): void {
-    this.write((at) => {
+  /**
+   * Also "Undo". What was deleted together with it comes back too. Returns how
+   * many lost their parent, because that one stays in the trash.
+   */
+  bringBack(kind: Kind, id: string): number {
+    return this.write((at) => {
       const row = this.#row(kind, id);
-      if (row.deleted_at === null) return;
+      if (row.deleted_at === null) return 0;
       this.fromTrash(kind, id, at);
-      if (kind !== 'list') return;
+      if (kind === 'task') return comeBack(this, kind, id, row.deletion, at);
+      if (kind !== 'list') return 0;
       this.db
         .prepare(
           `UPDATE tasks SET deleted_at = NULL, deleted_on = NULL, deletion = NULL, changed_at = ?
@@ -414,6 +412,7 @@ export class Store {
           .all(id, row.deletion) as string[];
         for (const which of inIt) backWithin(this, one, which, at);
       }
+      return comeBack(this, kind, id, row.deletion, at);
     });
   }
 
@@ -463,11 +462,11 @@ export class Store {
       .pluck()
       .get() as number;
   }
-
   #begin(): { now: Date; copied: boolean } {
     const now = this.#options.now();
-    this.#countDay();
-    return { now, copied: this.#dailyCopy(localDate(now)) };
+    const copied = this.#dailyCopy(localDate(now));
+    this.#countDay(now);
+    return { now, copied };
   }
 
   /** If `last` throws, nothing of it stays. */
@@ -673,10 +672,10 @@ export class Store {
   }
 
   /** Each date counts once, however the clock jumps. */
-  #countDay(): void {
+  #countDay(now = this.#options.now()): void {
     this.db
       .prepare('INSERT INTO days VALUES (?) ON CONFLICT DO NOTHING')
-      .run(localDate(this.#options.now()));
+      .run(localDate(now));
   }
 
   /** True if today's copy exists. Only the date of the last one counts. */
@@ -687,6 +686,7 @@ export class Store {
       const kind = (count + 1) % WEEK === 0 ? 'weekly' : 'daily';
       if (!this.#options.copy(kind)) return false;
     } catch (error) {
+      if (error instanceof StorageRefused) throw error;
       this.#options.copyFailed(error);
       return false;
     }

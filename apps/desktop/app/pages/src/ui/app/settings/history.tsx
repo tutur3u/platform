@@ -21,7 +21,6 @@ export default function History() {
   const dates = useDates();
   return (
     <LumenPage
-      kind="history"
       query={lumenQueries.history}
       line={({ project }) =>
         t('lumenRows.history.line', { project: project.name })

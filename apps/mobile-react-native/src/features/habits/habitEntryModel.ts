@@ -131,6 +131,14 @@ export function buildInitialEntryDraft(input: {
   const { tracker, initialEntry, currentPeriodTotal, todayDateKey, locale } =
     input;
   const entryDate = initialEntry?.entryDate.trim() || todayDateKey;
+  // Saving replaces the total only where a day has one entry. Anywhere else a
+  // filled-in total would be counted a second time.
+  const startsFromTotal =
+    !initialEntry &&
+    tracker?.composerMode === 'quick_increment' &&
+    tracker.trackingMode === 'daily_summary' &&
+    tracker.targetPeriod === 'daily' &&
+    currentPeriodTotal > 0;
   const fieldTexts: Record<string, string> = {};
   const booleanFields: Record<string, boolean> = {};
   const selectFields: Record<string, string | null> = {};
@@ -157,12 +165,7 @@ export function buildInitialEntryDraft(input: {
         case 'duration':
           if (typeof existing === 'number' && Number.isFinite(existing)) {
             fieldTexts[field.key] = formatEditableHabitNumber(existing, locale);
-          } else if (
-            !initialEntry &&
-            field.key === primaryKey &&
-            tracker.composerMode === 'quick_increment' &&
-            currentPeriodTotal > 0
-          ) {
+          } else if (startsFromTotal && field.key === primaryKey) {
             fieldTexts[field.key] = formatEditableHabitNumber(
               currentPeriodTotal,
               locale
@@ -180,11 +183,7 @@ export function buildInitialEntryDraft(input: {
     if (tracker.inputSchema.length === 0) {
       if (typeof rawPrimary === 'number' && Number.isFinite(rawPrimary)) {
         fieldTexts[primaryKey] = formatEditableHabitNumber(rawPrimary, locale);
-      } else if (
-        !initialEntry &&
-        tracker.composerMode === 'quick_increment' &&
-        currentPeriodTotal > 0
-      ) {
+      } else if (startsFromTotal) {
         fieldTexts[primaryKey] = formatEditableHabitNumber(
           currentPeriodTotal,
           locale
@@ -488,4 +487,11 @@ export function buildEntryDeleteTarget(
     entryDate: entry.entryDate,
     valueLabel,
   };
+}
+
+export function resolveErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message.trim();
+  }
+  return fallback;
 }

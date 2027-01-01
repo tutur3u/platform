@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from '@tuturuuu/start-bridge/next/server';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Drive's canonical origins load from the environment when the proxy module is

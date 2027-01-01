@@ -249,4 +249,20 @@ describe('account deletion last member-manager guard', () => {
       log.mockRestore();
     }
   });
+
+  it.each([
+    [{ data: true, error: null }, true],
+    [{ data: false, error: null }, false],
+    [{ data: null, error: { message: 'lookup down' } }, false],
+  ])('says whether a parent loses their view: %j', async (answer, ends) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    f.privateRpc.mockResolvedValue(answer);
+    const response = await GET(request() as never);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ endsParentAccess: ends });
+    expect(f.privateRpc).toHaveBeenCalledWith(
+      'account_deletion_ends_parent_access',
+      { p_actor_id: 'session-user' }
+    );
+  });
 });

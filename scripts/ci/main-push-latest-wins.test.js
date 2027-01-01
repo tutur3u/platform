@@ -29,6 +29,7 @@ const exemptions = require('./main-supersession-exemptions.json');
 const {
   assertReleaseTipKeeperCannotPublish,
 } = require('./release-tip-keeper-policy');
+const { assertTimerStarterCannotPublish } = require('./timer-starter-policy');
 const {
   assertMobileStoreReleaseTriggerCannotPublish,
 } = require('./mobile-store-release-trigger-policy');
@@ -250,6 +251,16 @@ test('no workflow_run consumer of a gated workflow can publish', () => {
   for (const [file, workflow] of Object.entries(workflows)) {
     const listened = events(workflow).workflow_run?.workflows ?? [];
     if (!listened.some((name) => names.has(name))) continue;
+    if (file === 'timer-starter.yaml') {
+      assertTimerStarterCannotPublish(
+        workflow,
+        fs.readFileSync(
+          path.join(__dirname, '../../.github/workflows', file),
+          'utf8'
+        )
+      );
+      continue;
+    }
     if (file === 'release-tip-keeper.yaml') {
       assertReleaseTipKeeperCannotPublish(
         workflow,

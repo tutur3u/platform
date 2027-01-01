@@ -5,6 +5,7 @@
     "manage_accounts": "Quản lý tài khoản",
     "please_wait": "Vui lòng chờ...",
     "remove_account": "Xóa tài khoản",
+    "session_end_unconfirmed": "Đã đăng xuất tại đây, nhưng chưa xác nhận được phiên cũ đã kết thúc. Hãy đăng nhập lại tài khoản đó và kiểm tra Phiên hoạt động trong Cài đặt.",
     "switch_account": "Chuyển tài khoản",
     "switch_account_error": "Không thể chuyển tài khoản. Vui lòng thử lại.",
     "unknown_user": "Người dùng không xác định"
@@ -1956,6 +1957,7 @@
         "builderSection": "Khu vực {index}",
         "bulkListingImport": {
           "confirm": "Tạo danh sách nháp",
+          "currencyError": "Giá trong kho tính theo tiền tệ của workspace, còn cửa hàng này bán bằng loại tiền khác. Hãy tạo từng listing với giá theo tiền tệ của cửa hàng.",
           "description": "Chuẩn bị mọi sản phẩm đủ điều kiện cho cửa hàng trong một lần an toàn.",
           "error": "Không thể nhập danh sách cửa hàng",
           "importing": "Đang tạo bản nháp…",
@@ -1967,6 +1969,7 @@
         },
         "bundle": "Combo",
         "bundleComponentsManageDescription": "Gắn sản phẩm có tồn kho và số lượng vào combo đang chọn.",
+        "bundleCurrencyError": "Combo này lấy giá từ kho theo tiền tệ của workspace, còn cửa hàng bán bằng loại tiền khác. Hãy đặt giá cố định cho combo và chỉ cho khách chọn từ các listing của cửa hàng.",
         "bundleImage": "Ảnh combo",
         "bundleImageDescription": "Tải ảnh combo sẵn sàng cho chiến dịch trực tiếp lên Drive của workspace.",
         "bundleName": "Tên combo",
@@ -2330,6 +2333,11 @@
         "stockTargetHint": "Chọn đơn vị và kho để lưu các giá trị tồn kho bạn đã nhập.",
         "stockUnavailableDescription": "Sản phẩm này chưa có dòng tồn kho với kho và đơn vị. Thêm dòng tồn kho tại đây hoặc quản lý kho trong không gian Tồn kho.",
         "storefront": "Cửa hàng",
+        "storefrontCurrencyErrors": {
+          "changed": "Người khác vừa đổi tiền tệ của cửa hàng. Hãy tải lại trang rồi thử lại.",
+          "hasPrices": "Cửa hàng này đã có giá nên không thể đổi tiền tệ. Hãy xóa các listing và combo của cửa hàng trước, hoặc tạo cửa hàng mới với tiền tệ mới.",
+          "unsupported": "Cửa hàng chưa thể dùng loại tiền tệ này. Hãy chọn loại khác."
+        },
         "storefrontDeleteConfirmDescription": "Cửa hàng sẽ biến mất khỏi Kho hàng và địa chỉ công khai được giải phóng. Đơn hàng, bản ghi thanh toán, biến động tồn kho và lịch sử kiểm toán vẫn được giữ nguyên.",
         "storefrontDeleteConfirmTitle": "Gỡ cửa hàng này?",
         "storefrontDeleteDescription": "Gỡ cửa hàng khỏi quản lý đang hoạt động mà không xóa lịch sử đơn hàng.",
@@ -2653,6 +2661,7 @@
           "loadError": "Không thể tải chi tiết đồng bộ.",
           "never": "Chưa bao giờ",
           "noExternalId": "Đang chờ sản phẩm Polar",
+          "otherCurrency": "Sản phẩm mới chưa được tạo listing vì cửa hàng bán bằng loại tiền khác với workspace. Hãy tự tạo listing với giá theo tiền tệ của cửa hàng.",
           "resync": "Đồng bộ lại",
           "resyncDone": "Đã đồng bộ lại {count} sản phẩm",
           "resyncing": "Đang đồng bộ…",

@@ -85,3 +85,75 @@ describe('enforceReleaseTagClaim main-follow switch', () => {
     ).toBeNull();
   });
 });
+
+describe('enforceReleaseTagClaim for a release started by a person', () => {
+  const LIVE = 'c'.repeat(40);
+  const forward = {
+    observedCurrentSha: LIVE,
+    ancestryProof: { baseSha: LIVE, headSha: SHA, status: 'ahead' as const },
+  };
+  const person = (actor = 'release-owner') => ({ ...claims(), actor });
+  const unclaimed = () =>
+    vi.fn<NonNullable<AdmissionEnv['mainFollowCall']>>(async () => ({
+      ok: true,
+      value: { ok: false, reason: 'UNCLAIMED_RELEASE_TAG' },
+    }));
+
+  it.each([true, false])(
+    'admits a start that names the live commit with main-follow %s',
+    async (mainFollowEnabled) => {
+      expect(
+        await enforceReleaseTagClaim(
+          { now: () => 0, mainFollowEnabled, mainFollowCall: unclaimed() },
+          target,
+          person(),
+          forward
+        )
+      ).toBeNull();
+    }
+  );
+
+  it.each([
+    ['a workflow token', person('github-actions[bot]'), forward],
+    ['another app', person('some-app[bot]'), forward],
+    ['an empty actor', person(''), forward],
+    ['no live commit', person(), undefined],
+    ['an unknown live commit', person(), { observedCurrentSha: null }],
+    [
+      'the live commit itself',
+      person(),
+      {
+        observedCurrentSha: SHA,
+        ancestryProof: {
+          baseSha: SHA,
+          headSha: SHA,
+          status: 'identical' as const,
+        },
+      },
+    ],
+    ['no ancestry proof', person(), { observedCurrentSha: LIVE }],
+  ])('still needs a main-follow claim for %s', async (_, actor, cas) => {
+    const mainFollowCall = unclaimed();
+    const response = await enforceReleaseTagClaim(
+      { now: () => 0, mainFollowEnabled: true, mainFollowCall },
+      target,
+      actor,
+      cas
+    );
+    expect(response?.status).toBe(403);
+    expect(mainFollowCall).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the coordinator itself out of tag releases', async () => {
+    const response = await enforceReleaseTagClaim(
+      { now: () => 0, mainFollowEnabled: true, mainFollowCall: unclaimed() },
+      {
+        project: { ...findProject('tasks')!, id: 'deploy-coordinator' },
+        environment: 'production',
+      },
+      person(),
+      forward
+    );
+    expect(response?.status).toBe(403);
+  });
+});

@@ -634,7 +634,7 @@ describe('workspace calendar event collection authorization', () => {
         id: events[1]!.id,
       }),
     });
-    expect(query.limit.mock.calls).toEqual([[3]]);
+    expect(query.limit.mock.calls).toEqual([[200]]);
     url.searchParams.set('cursor', body.next_cursor);
     const second = await GET(new Request(url), params());
     expect(await second.json()).toEqual({
@@ -643,7 +643,7 @@ describe('workspace calendar event collection authorization', () => {
       has_more: false,
       next_cursor: null,
     });
-    expect(query.limit.mock.calls).toEqual([[3], [3]]);
+    expect(query.limit.mock.calls).toEqual([[200], [200]]);
   });
 
   it('rejects malformed or unbounded reads before querying event data', async () => {

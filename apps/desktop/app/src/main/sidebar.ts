@@ -1,5 +1,8 @@
 import type { BaseWindow, Rectangle, View } from 'electron';
-import type { Mode } from '../shared/theme/look.ts';
+import { isAppId } from '../shared/apps/list.ts';
+import { appName } from '../shared/apps/words.ts';
+import { appLanguage } from './language.ts';
+import type { AccountPage } from '../shared/settings.ts';
 import { barAddress, EXPAND_ICON } from './app-bar.ts';
 import { BarFold, barWidth } from './bar-fold.ts';
 import { BarSlide, placesFor } from './bar-slide.ts';
@@ -9,9 +12,17 @@ import type { Identity } from './identity.ts';
 import type { Libraries } from './libraries/libraries.ts';
 import { type Library, libraryAddress } from './libraries/list.ts';
 import { type LibraryChoice, showLibraries } from './library-menu.ts';
-import { isLocked } from './lock/state.ts';
+import { isLocked, onLockNews } from './lock/state.ts';
 import { NEWS_PLACE } from './news/news-once.ts';
-import { createProfile, type ProfilePart } from './profile/profile.ts';
+import type { UnreadSource } from './notifications/unread-source.ts';
+import { isOn, isQuiet } from './offline/gate.ts';
+import type { OfflinePart } from './offline/start.ts';
+import {
+  createProfile,
+  PROFILE_PAGES,
+  type ProfilePart,
+  type ProfileStore,
+} from './profile/profile.ts';
 import { ExpandView } from './side/expand-view.ts';
 import { SideFrame } from './side/frame.ts';
 import { HintView } from './side/hint-view.ts';
@@ -44,8 +55,12 @@ type Options = Omit<
   choosing(isChoosing: boolean): void;
   /** The page beside it has another place now. */
   moved(): void;
+  /** It is folded now, or open again. */
+  folded?(): void;
   /** Opens a page of the website, with the checks of the window. */
   openPage(url: string): void;
+  /** The person chose this library of their account, at this address. */
+  openLibrary?(url: string): void;
   /** Opens a place in the app's own pages. Null in an app without them. */
   openOwn: ((place: string) => void) | null;
   /** The search over all apps, and whether it has its button now. */
@@ -54,15 +69,23 @@ type Options = Omit<
   side: SideLists | undefined;
   /** The keyboard goes back to what is in front. */
   focus(): void;
-  /** The whole app is light, dark, or as the system says. */
-  setMode(mode: Mode): void;
+  /** "What's new" has something that nobody has seen here. */
+  hasNews?(): boolean;
   /** The names of the libraries. Without them the account is only "Online". */
   libraries: Libraries | null;
+  /** The name and the picture of the person from the last time. */
+  store?: ProfileStore | undefined;
+  /** The number of unread notifications. */
+  unread?: UnreadSource | undefined;
   /** The person wants this Mac, or with false their account as they left it. */
   choose(here: boolean): void;
   /** Called whenever "This Mac" mode changes, or with true when the window closes. */
   onHere?(here: boolean): void;
+  offline?: Pick<OfflinePart, 'ask' | 'toggle'> | undefined;
 };
+
+/** Until the page of the sidebar has said that the pointer or the keyboard is back. */
+const BACK_MS = 150;
 
 /** The sidebar in its window: how wide it is, and which library it shows. */
 export class Sidebar {
@@ -75,9 +98,14 @@ export class Sidebar {
   readonly #hint: HintView;
   readonly #expand: ExpandView;
   readonly #stopNames: (() => void) | undefined;
+  readonly #stopPictures: (() => void) | undefined;
   #state: SidebarState | null = null;
   #peek = false;
+  /** The pointer has left it for the menu, which lies beside it. */
+  #isLeft = false;
   #preview: number | undefined;
+  #snap = false;
+  readonly #stopResize: () => void;
   #lastHere: boolean | null = null;
 
   constructor(options: Options) {
@@ -101,6 +129,11 @@ export class Sidebar {
           : this.#hint.hide(),
       leave: (isBack) => (isBack ? options.focus() : this.#focusOn('library')),
       lost: options.focus,
+      failed: () => {
+        // Keep the rail button for this window instead of respawning on layout.
+        this.#expandFailed = true;
+        this.#options.moved();
+      },
     });
     this.#bar = createBarView({
       ...options,
@@ -131,13 +164,17 @@ export class Sidebar {
           this.#showLibraries(
             at && { x: at.x, y: at.y + at.height + MENU_GAP }
           );
+        else if (button === 'offline') options.offline?.ask();
         else if (options.search?.isOn()) options.search.open();
       },
     });
     const { ipc } = this.#bar.view.webContents;
     ipc.on('bar:peek', (_event, inside: unknown) => {
       if (typeof inside !== 'boolean' || isLocked()) return;
+      // The menu stands where the open sidebar ends, so that waits for it.
+      this.#isLeft = !inside && this.hasMenu;
       if (
+        this.#isLeft ||
         this.#peek === inside ||
         (inside && !this.#fold.automatic(this.#size.width))
       )
@@ -145,11 +182,34 @@ export class Sidebar {
       this.#peek = inside;
       moved();
     });
+    const cancel = () => {
+      if (this.#preview === undefined) return;
+      this.#preview = undefined;
+      this.#snap = false;
+      moved();
+    };
+    window.on('blur', cancel);
+    const stopLock = onLockNews(cancel);
+    this.#stopResize = () => {
+      window.removeListener('blur', cancel);
+      stopLock();
+    };
+    ipc.on('bar:cancel-resize', cancel);
     ipc.on('bar:resize', (_event, size: unknown, finish: unknown) => {
-      if (isLocked() || this.#isFolded || typeof finish !== 'boolean') return;
+      if (
+        isLocked() ||
+        (this.#isFolded && !this.#snap) ||
+        typeof finish !== 'boolean'
+      )
+        return;
       if (typeof size !== 'number' || !Number.isFinite(size)) return;
+      this.#hint.hide();
+      // The renderer sends logical pixels. Decide before clamping to the open minimum.
+      const snap = size < (this.#snap ? 216 : 200);
       const width = Math.min(this.#maximum, this.#fold.clamp(size));
+      this.#snap = !finish && snap;
       this.#preview = finish ? undefined : width;
+      if (finish && snap) return this.#turn(true);
       if (finish && width !== this.#effective) this.#fold.resize(width);
       moved();
     });
@@ -158,24 +218,22 @@ export class Sidebar {
       ...{ window, stage, bar: this.#bar.view },
       show: (member) => this.#bar.setProfile(member),
       openWeb: options.openPage,
-      maySignOut: () => maySignOut(window),
+      ...{ store: options.store, unread: options.unread },
+      // Offline, the website doesn’t open, so nothing is asked before.
+      maySignOut: () => isQuiet() || maySignOut(window),
       openNews: openOwn && (() => openOwn(NEWS_PLACE)),
       openNotifications: openOwn && (() => openOwn('/notifications')),
       openSettings: options.hasPages ? () => options.open('settings') : null,
+      openAccount: openOwn && (() => openOwn('/settings/account-security')),
       now: () => ({
-        library: this.#state?.here ? options.text.mac : this.#name,
-        isHere: this.#state?.here === true,
-        isFolded: this.#isFolded,
+        hasNews: options.hasNews?.() === true,
+        isOffline: isOn(),
       }),
-      openLibraries: (at) => this.#showLibraries(at),
-      fold: (isFolded) => {
-        this.#turn(isFolded);
-      },
-      setMode: options.setMode,
-      // The app has no such mode yet.
-      isOffline: () => false,
+      turnOffline: options.offline && (() => options.offline?.toggle()),
+      isOffline: isQuiet,
       focus: options.focus,
       focusRow: () => this.focus(),
+      closed: () => void setTimeout(() => this.#afterMenu(), BACK_MS),
     });
     const { side: lists, focus: toPage } = options;
     this.#side = lists
@@ -195,6 +253,8 @@ export class Sidebar {
     this.#stopNames = options.libraries?.onChange(() => {
       if (this.#state) this.update(this.#state);
     });
+    const small = (whole: string) => this.#bar.small(whole);
+    this.#stopPictures = options.libraries?.drawWith(small);
   }
 
   // Reserve the icon rail under an overlay. Hover never reflows the editor.
@@ -249,7 +309,10 @@ export class Sidebar {
   /** Puts it into its place, and says which one the page beside it has. */
   place(): Rectangle {
     const auto = this.#fold.automatic(this.#size.width);
-    if (!this.#fold.isFolded(this.#size.width)) this.#peek = false;
+    const isFolded = this.isFolded;
+    if (!isFolded) this.#peek = false;
+    if (isFolded !== (this.#lastFolded ?? isFolded)) this.#options.folded?.();
+    this.#lastFolded = isFolded;
     this.#bar.setFolded(this.#isFolded, auto, this.#effective, this.#maximum);
     this.#raiseOverlay();
     this.#bar.setFull(this.#options.window.isFullScreen());
@@ -259,15 +322,37 @@ export class Sidebar {
     return page;
   }
 
-  /**
-   * The title of the page keeps its place while the sidebar lies over it. The
-   * bar of a website may have anything there, so the sidebar keeps the button.
-   */
+  #expandFailed = false;
+  #lastFolded: boolean | undefined;
+
+  /** Reserve a separate row only when the page cannot make room itself. */
+  get #needsRow(): boolean {
+    return (
+      !this.#expandFailed &&
+      this.#isFolded &&
+      this.#slide.share === 1 &&
+      !!this.#state &&
+      !this.#state.hasOwnTop
+    );
+  }
+
   #placeExpand(): void {
-    const hasTop = this.#state?.hasOwnTop === true && this.#slide.share === 1;
-    this.#bar.setOutside(hasTop);
+    const ready =
+      !this.#expandFailed && this.#slide.share === 1 && !!this.#state;
+    const hasTop = ready && this.#state?.hasOwnTop === true;
+    this.#bar.setOutside(hasTop || this.#needsRow);
     setTitleRoom(hasTop && (this.#isFolded || this.#overlay));
-    this.#expand.place(hasTop && this.#isFolded ? this.width : null);
+    const active = this.#state?.active;
+    this.#expand.place(
+      ready && this.#isFolded ? this.width : null,
+      this.#needsRow
+        ? {
+            width: this.#size.width - this.width,
+            title: () =>
+              isAppId(active) ? appName(active, appLanguage()) : 'Tuturuuu',
+          }
+        : null
+    );
   }
 
   /** Where a page goes with this much of the sidebar beside it: 0 to 1. */
@@ -276,17 +361,23 @@ export class Sidebar {
   }
 
   update(state: SidebarState): void {
+    const hadRow = this.#needsRow;
     this.#state = state;
     this.#hint.hide();
     this.#raiseOverlay();
     this.#placeExpand();
-    if (state.here !== this.#lastHere) {
-      this.#lastHere = state.here;
-      this.#options.onHere?.(state.here);
+    if (hadRow !== this.#needsRow) this.#options.moved();
+    // Where the apps open, also while a page of the website is visited.
+    const isHere = state.pins ? state.pins === 'out' : state.here;
+    if (isHere !== this.#lastHere) {
+      this.#lastHere = isHere;
+      this.#options.onHere?.(isHere);
     }
     // The page of the sidebar gets the one name, and no address.
     const { open: _open, hasOwnTop: _hasOwnTop, ...shown } = state;
-    this.#bar.update({ ...shown, library: this.#name });
+    const picture = this.#library ? this.#pictureOf(this.#library) : '';
+    this.#bar.update({ ...shown, library: this.#name, picture });
+    this.#options.libraries?.staysHere(isHere || state.here);
     // With this Mac chosen, the account hears nothing.
     if (state.signedIn && !state.here) this.#options.libraries?.shown();
     this.#profile.chosen(state.here);
@@ -308,6 +399,22 @@ export class Sidebar {
   /** The menu of the person is open, or about to be, and has the keyboard. */
   get hasMenu(): boolean {
     return this.#profile.isOpen();
+  }
+
+  /** The person has folded it to its icons, or lets it fold by itself. */
+  get isFolded(): boolean {
+    return this.#fold.isFolded(this.#size.width);
+  }
+
+  fold(isFolded: boolean): void {
+    if (isFolded !== this.isFolded) this.#turn(isFolded);
+  }
+
+  /** A page of the website about the account that is signed in here. */
+  openAccount(page: AccountPage): void {
+    // Something in Chat may not be sent yet, so this one asks first.
+    if (page === 'signOut') this.#profile.signOut();
+    else this.#options.openPage(PROFILE_PAGES[page]);
   }
 
   showList(page: string): void {
@@ -339,6 +446,7 @@ export class Sidebar {
   }
 
   close(): void {
+    this.#stopResize();
     this.#hint.close();
     this.#expand.close();
     if (this.#lastHere !== true) {
@@ -346,6 +454,7 @@ export class Sidebar {
       this.#options.onHere?.(true);
     }
     this.#stopNames?.();
+    this.#stopPictures?.();
     this.#slide.stop();
     this.#bar.close();
   }
@@ -360,7 +469,7 @@ export class Sidebar {
 
   get #isFolded(): boolean {
     const { width } = this.#size;
-    return !this.#peek && this.#fold.isFolded(width);
+    return this.#snap || (!this.#peek && this.#fold.isFolded(width));
   }
 
   #places(share: number) {
@@ -369,12 +478,27 @@ export class Sidebar {
       const wide = Math.round((this.#effective * this.#textSize) / 100);
       places.bar = placesFor(this.#size, share, wide).bar;
     }
+    if (share === 1 && this.#needsRow) {
+      places.page.y = TOP_ROOM;
+      places.page.height = Math.max(0, places.page.height - TOP_ROOM);
+    }
     return places;
+  }
+
+  /** Folds as it would have without the menu, unless somebody is back in it. */
+  #afterMenu(): void {
+    if (!this.#isLeft || this.hasMenu || this.#options.window.isDestroyed())
+      return;
+    this.#isLeft = false;
+    if (!this.#peek) return;
+    this.#peek = false;
+    this.#options.moved();
   }
 
   #turn(folded = !this.#isFolded): void {
     this.#peek = false;
     this.#preview = undefined;
+    this.#snap = false;
     this.#fold.choose(this.#size.width, folded);
     this.#options.moved();
   }
@@ -385,19 +509,23 @@ export class Sidebar {
     return this.#options.libraries?.at(word) ?? null;
   }
 
+  #pictureOf(library: Library): string {
+    return this.#options.libraries?.pictureOf(library) ?? '';
+  }
+
   get #name(): string {
     return this.#library?.name ?? this.#options.text.online;
   }
 
   #choose(choice: LibraryChoice): void {
-    const { choose, open, openPage } = this.#options;
+    const { choose, open, openPage, openLibrary = openPage } = this.#options;
     if (choice === 'mac') return choose(true);
     // Without an account, the way to one is the sign-in.
     if (!this.#state?.signedIn) return open('user');
     // The one that is open stays as it was left.
     if (choice === 'online' || choice.id === this.#library?.id)
       return choose(false);
-    openPage(libraryAddress(choice, this.#state?.open.page ?? ''));
+    openLibrary(libraryAddress(choice, this.#state?.open.page ?? ''));
   }
 
   /** The library that the sidebar names stays the one that is open. */
@@ -414,7 +542,7 @@ export class Sidebar {
     libraries?.opened();
     const scale = this.#textSize / 100;
     const place = at ?? {
-      x: this.#isFolded ? this.width / 2 - 32 * scale : MENU.open * scale,
+      x: this.#isFolded ? this.width / 2 - 16 * scale : MENU.open * scale,
       y: TOP_ROOM + MENU.y * scale,
     };
     showLibraries({
@@ -422,6 +550,7 @@ export class Sidebar {
       online: libraries
         ? libraries.all.map((library) => ({
             library,
+            picture: this.#pictureOf(library),
             isCurrent: library.id === this.#library?.id,
             hold: libraries.hold(library),
           }))

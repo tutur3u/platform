@@ -1,7 +1,6 @@
 import { join } from 'node:path';
-import { session } from 'electron';
 import { accountWeb } from '../account-renewal.ts';
-import { SESSION_PARTITION, START_URL } from '../config.ts';
+import { account } from '../active-account.ts';
 import { identityOf } from '../identity.ts';
 import type { OwnTable } from '../pages/own-calls.ts';
 import { watchSignIn } from '../sign-in-watch.ts';
@@ -14,9 +13,7 @@ export function startNotices(
   isOffline: () => boolean,
   isHere: () => boolean
 ): OwnTable {
-  const web = session.fromPartition(SESSION_PARTITION);
-  const { cookies } = web;
-  const read = () => cookies.get({ url: START_URL });
+  const read = () => account.read();
   const known = new KnownChoices(join(folder, 'notices.json'));
   const signIn = watchSignIn({
     read,
@@ -26,10 +23,10 @@ export function startNotices(
       if (next !== undefined) known.of(next?.person ?? null);
     },
   });
-  cookies.on('changed', (_event, cookie) => signIn.changed(cookie));
+  account.follow(signIn);
   const person = async () => identityOf(await read());
   return noticesTable({
-    webFor: accountWeb(web, isOffline),
+    webFor: accountWeb(account, isOffline),
     ...{ person, known, isOffline, isHere },
   });
 }

@@ -61,6 +61,10 @@ test('the release and its receipt stay after a green run, and pictures', async (
     'stable-pictures-1.0.0-42',
     'stable-pictures-1.0.3-42',
     'stable-pictures-1.1.0-42',
+    'stable-pictures-1.1.1-42',
+    'stable-pictures-idle-answer-42',
+    'stable-pictures-idle-clean-42',
+    'stable-pictures-idle-draft-42',
     'stable-receipt-42',
   ]);
 });
@@ -196,9 +200,13 @@ test('a person can delete what a failed check left', async () => {
   const failed = { path, status: 'completed', conclusion: 'failure' };
   const rest = all.filter(({ name }) => /candidate|pictures/u.test(name));
   const forgetIn = (value) => {
-    const { left, send } = github(rest, (method, asked) =>
-      asked === `actions/runs/${run}` ? { status: 200, value } : null
-    );
+    const { left, send } = github(rest, (method, asked) => {
+      if (asked.includes('/jobs?'))
+        return { status: 200, value: { jobs: [failed], total_count: 1 } };
+      if (asked.includes('/workflows/'))
+        return { status: 200, value: { workflow_runs: [], total_count: 0 } };
+      return asked === `actions/runs/${run}` ? { status: 200, value } : null;
+    });
     return { left, done: forgetKept(run, { send, pause: async () => {} }) };
   };
   const { left, done } = forgetIn(failed);
@@ -212,6 +220,56 @@ test('a person can delete what a failed check left', async () => {
     const refused = forgetIn({ ...failed, ...change });
     await assert.rejects(refused.done);
     assert.equal(refused.left.size, rest.length);
+  }
+});
+
+test('kept refuses an active repeat, a green repeat and any successful receipt', async () => {
+  const receipt = 'Write the receipt';
+  const origin = {
+    path: '.github/workflows/desktop-stable-one-off.yaml',
+    status: 'completed',
+    conclusion: 'failure',
+  };
+  for (const state of ['active', 'green', 'receipt', 'signing receipt']) {
+    const send = async (method, path) => {
+      assert.equal(method, 'GET');
+      if (path === 'actions/runs/10') return { status: 200, value: origin };
+      if (path.includes('/jobs?')) {
+        const success = path.includes('/10/')
+          ? state === 'signing receipt'
+          : state === 'receipt';
+        return {
+          status: 200,
+          value: {
+            jobs: [
+              { name: receipt, conclusion: success ? 'success' : 'failure' },
+            ],
+            total_count: 1,
+          },
+        };
+      }
+      if (path.includes('/workflows/'))
+        return {
+          status: 200,
+          value: {
+            total_count: 1,
+            workflow_runs: [
+              {
+                id: 20,
+                run_number: 1,
+                display_title: 'stable-recheck test 10',
+                status: state === 'active' ? 'in_progress' : 'completed',
+                conclusion: state === 'green' ? 'success' : 'failure',
+              },
+            ],
+          },
+        };
+      assert.fail(path);
+    };
+    await assert.rejects(
+      forgetKept('10', { send, pause: async () => {} }),
+      /repeat is active|repeat passed|receipt passed/u
+    );
   }
 });
 
@@ -244,7 +302,7 @@ test('the website neither has nor names the private version', async () => {
   await assertNotPublic(none);
   const list = (text) => async (url) =>
     url.endsWith('.json') ? { status: 200, text } : none();
-  await assertNotPublic(list('{"currentRelease":"1.1.0"}'));
+  await assertNotPublic(list('{"currentRelease":"1.1.1"}'));
   await assert.rejects(
     assertNotPublic(list('{"currentRelease":"1.1.99"}')),
     /names the private/u

@@ -168,6 +168,7 @@ export const appApiPatterns = [
   "/api/v1/infrastructure/mira/global-stop",
   "/api/v1/infrastructure/mira/tenants",
   "/api/v1/infrastructure/mira/tenants/[wsId]/stop",
+  "/api/v1/infrastructure/mobile-provider-login",
   "/api/v1/infrastructure/mobile-versions",
   "/api/v1/infrastructure/monitoring/blue-green",
   "/api/v1/infrastructure/monitoring/blue-green/deployment-pin",

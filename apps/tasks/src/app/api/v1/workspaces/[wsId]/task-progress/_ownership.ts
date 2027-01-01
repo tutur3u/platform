@@ -32,6 +32,15 @@ export async function canManageTaskProgress(auth: TaskProgressRouteAuth) {
   return permissions?.containsPermission('manage_projects') ?? false;
 }
 
+/** The default metric is shared by the whole workspace. */
+export async function requireDefaultMetricManager(auth: TaskProgressRouteAuth) {
+  if (await canManageTaskProgress(auth)) return null;
+  return taskProgressErrorResponse(
+    'Only a Tasks manager can change the default metric',
+    403
+  );
+}
+
 // Resolves whether the actor may change one row. Callers pass `ownerFilter`
 // to their write with `.match()`, so an owner-only decision still holds if
 // the row changes hands between this check and the write.

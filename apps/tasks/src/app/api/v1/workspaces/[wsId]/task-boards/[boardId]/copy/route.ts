@@ -262,7 +262,8 @@ export async function POST(req: Request, { params }: Params) {
       });
 
       if (tasksToCreate.length > 0) {
-        const { error: tasksError } = await supabase
+        // The lists were just created on the new board of this workspace.
+        const { error: tasksError } = await sbAdmin
           .from('tasks')
           .insert(tasksToCreate);
         if (tasksError) {

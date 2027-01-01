@@ -54,8 +54,11 @@ test('singleton keeps the Type Check context, event surface and runner with a re
     'type-check-pr',
     'queue-verdict',
     'publish-snapshots',
+    'write-shared-cache',
+    'stop-shared-cache',
     'mirror-snapshots',
     'compare-snapshots',
+    'watch-snapshots',
     'fetch-snapshots',
   ]);
   assert.equal(job.name, 'Type Check');

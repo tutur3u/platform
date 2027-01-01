@@ -79,13 +79,28 @@ tools instead; both only read GitHub until `--execute`:
 # which publisher admission accepts.
 node scripts/ci/release-tip.mjs --app <app>[,<app>...]
 
-# Dispatch on release/<app>/<sha12> when that tag exists at the SHA, or rerun
-# an earlier main dispatch whose source is the SHA (--rerun <run id>).
-node scripts/ci/release-dispatch.mjs --app <app> --sha <sha> [--rerun <run id>] [--execute]
+# Start the SHA on its release tag. --live is the full SHA the app serves now.
+node scripts/ci/release-dispatch.mjs --app <app> --sha <sha> --live <live sha> [--execute]
+
+# Or repeat an earlier main dispatch whose source is the SHA.
+node scripts/ci/release-dispatch.mjs --app <app> --sha <sha> --rerun <run id> [--execute]
 ```
 
 `release-dispatch.mjs` refuses a SHA with a red gate or one admission rejects,
-and never dispatches on `main`. A rerun keeps the original `GITHUB_SHA`;
+and never dispatches on `main`. `main` can keep moving: a release only needs its
+SHA to stay reachable from `main`. A tag start creates
+`release/<app>/<sha12>` when it is missing, which needs a repository
+administrator, and refuses a SHA that is not newer than `--live`. A tag runs the
+workflow files of its own commit, so the tool also refuses a SHA whose workflow
+would skip a job or step on the tag that it runs on `main`. The deploy
+coordinator accepts such a start without a main-follow claim only from a person
+and only when it names the live commit. It checks the ancestry itself and
+refuses with `STALE_LIVE_SHA` if anything else has gone live since. A start by
+hand does not compare database migrations, so compare the SHA with production
+first. Before choosing an older commit, read what was fixed on `main` after it.
+The next main-follow run publishes the newest green commit over it, so hold the
+app first if that one must not go live. A personal access token counts as a
+person. A rerun keeps the original `GITHUB_SHA`;
 never rerun to a SHA older than the live build. The same tools serve every app
 in the main-follow catalog (`scripts/ci/main-follow-catalog.mjs`), including
 the satellite and wave-1 publishers.
@@ -95,9 +110,7 @@ publishes an older green main SHA by dispatching on its release tag,
 `refs/tags/release/<app>/<sha12>`, with the same inputs. Admission resolves the
 tag to `source_sha`, requires its scope to equal `app` and the SHA to be
 reachable from `refs/heads/main`, and rechecks this before every Cloudflare
-write. Learn, teach and nova seal their production artifact only on a branch
-ref, and roadmap builds only on a branch ref, so a tag dispatch of those apps
-does not publish.
+write.
 
 ## First replacement of an unreadable Worker
 
@@ -374,7 +387,8 @@ stop setting to `disabled` and record the run and receipt for the release owner.
   page or asset response only with the candidate's
   `x-tuturuuu-worker-version` stamp,
   and re-reads anything else: a page up to 6 reads, 5 s apart, an asset up to
-  3 reads, 3 s apart. Each origin's build-info is re-read on the page bound
+  3 reads, 3 s apart, or up to 12 while the serving version still answers for
+  it. The stage window below bounds all of them. Each origin's build-info is re-read on the page bound
   only while it answers with the serving version's stamp; any other answer,
   including the candidate at the wrong commit, fails at once. Every script and stylesheet an accepted page references
   must also be a file of the sealed build output
@@ -382,8 +396,8 @@ stop setting to `disabled` and record the run and receipt for the release owner.
   Cloudflare's injected `/cdn-cgi/challenge-platform/` and `/cdn-cgi/scripts/`
   paths are exempt, and only when the seal holds no file at that path; any
   other `/cdn-cgi/` reference is checked like an app asset. Every such asset
-  the probed pages reference is fetched once per origin, up to 120 distinct
-  URLs; a smoke with more fails as `<page>: more than 120 distinct assets to
+  the probed pages reference is fetched once per origin, up to 240 distinct
+  URLs; a smoke with more fails as `<page>: more than 240 distinct assets to
   check`. The failures read:
   - `<page>: not served by the candidate after K reads (x-tuturuuu-worker-version: <worker>@<version>)`:
     the override never reached that page's machines, or the candidate's entry

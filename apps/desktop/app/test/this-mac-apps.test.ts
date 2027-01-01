@@ -88,7 +88,9 @@ test('every app has a number, kinds and tables of its own', () => {
   ])
     assert.equal(new Set(all).size, all.length);
   // The list that a build can read by itself says the same.
-  assert.deepEqual(FORMATS, [1, 2, 3, ...APPS.map(({ format }) => format)]);
+  // Format 10 came with subtasks, which belong to no app of their own.
+  const ofApps = APPS.map(({ format }) => format);
+  assert.deepEqual(FORMATS, [1, 2, 3, ...ofApps, 10]);
 });
 
 test('an app that would break the file stops at the start', () => {

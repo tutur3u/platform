@@ -1,4 +1,5 @@
 import type { BaseWindow } from 'electron';
+import type { NotSaved } from '../../shared/val/actions.ts';
 import { whileOpen } from '../lock/state.ts';
 import type { ValService } from './actions.ts';
 import type { TrustedKeySession } from './start.ts';
@@ -12,14 +13,16 @@ export type ValEnrollment = {
     destination: 'val.rmit.edu.au';
     signal: AbortSignal;
     current: () => boolean;
-  }): Promise<'saved' | 'cancelled' | 'failed' | 'unknown'>;
+    /** The new key takes the place of the saved one. */
+    replace?: boolean;
+  }): Promise<'saved' | 'cancelled' | 'unknown' | NotSaved>;
 };
 
 export function enrollment(
   window: () => BaseWindow | null,
   vault: ValEnrollment
 ): ValService['enroll'] {
-  return (session, current, route) =>
+  return (session, current, route, replace) =>
     whileOpen<Awaited<ReturnType<ValService['enroll']>>>(async (lock) => {
       const parent = window();
       const signal = AbortSignal.any([lock, session.signal, route]);
@@ -35,15 +38,11 @@ export function enrollment(
         destination: 'val.rmit.edu.au',
         signal,
         current: allowed,
+        ...(replace && { replace }),
       });
       // After handover neither revocation nor a lost acknowledgement proves absence.
-      if (result === 'cancelled' || result === 'failed') return result;
-      if (
-        result !== 'saved' ||
-        signal.aborted ||
-        !session.current() ||
-        !vault.keychainOnly(session)
-      )
+      if (result !== 'saved') return result;
+      if (signal.aborted || !session.current() || !vault.keychainOnly(session))
         return 'unknown';
       return 'saved';
     }, 'unknown');

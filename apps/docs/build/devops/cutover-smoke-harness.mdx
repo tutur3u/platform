@@ -183,8 +183,12 @@ During a cutover:
    ```
 2. If `status === "FAIL"`:
    - Check `errors` array in JSON output.
-   - Any 5xx or redirect loop on entry or login triggers immediate rollback to Vercel origin per D74 invariant.
-   - Record the prior Vercel deployment ID in the lane packet.
+   - Any 5xx or redirect loop on entry or login triggers an immediate rollback to the previous version of the same Worker.
+     Restore it only when the
+     [rollback floor guard](/build/devops/serving-workers-publication#stop-retry-and-roll-back)
+     allows that version, or after an independent review for this Worker. Otherwise fix
+     forward.
+   - Record the previous Worker version ID in the release record before the cutover.
 3. If `status === "PASS"`:
    - Proceed to the 10-minute observation window.
 

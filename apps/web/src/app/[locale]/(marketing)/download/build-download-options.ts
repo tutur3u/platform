@@ -36,6 +36,9 @@ export type Visitor = {
   architecture: DesktopArchitecture;
 };
 
+/** These are built from one source, so all of them have the same limits. */
+const FIRST_NATIVE_VERSIONS = ['1.1.0', '1.1.1'];
+
 /** One quiet line, without the parts that are not known. */
 const line = (...parts: (string | null | undefined)[]) =>
   parts.filter(Boolean).join(' · ');
@@ -227,7 +230,10 @@ export function buildDownloadOptions(
     item: NewDesktopPackage
   ): DownloadOption => {
     const { app, limits, sha256 } = item;
-    type Sentence = Exclude<NewDesktopLimit, 'beta' | 'sign_in' | 'unsigned'>;
+    type Sentence = Exclude<
+      NewDesktopLimit,
+      'beta' | 'no_account' | 'sign_in' | 'unsigned'
+    >;
     const said = (...keys: Sentence[]) =>
       keys
         .filter((key) => limits.includes(key))
@@ -243,22 +249,54 @@ export function buildDownloadOptions(
           : t(`${system}.requirements`, { version: item.minimumOs });
     const deliberate = limits.includes('native_gaps');
     const base = file(platform, name, item.url);
-    const important = said('native_gaps', 'lumen_samples');
-    if (platform === 'macos' && item.version === '1.1.0') {
+    const important = said(
+      'native_update',
+      'native_gaps',
+      'password_store_required',
+      'lumen_samples'
+    );
+    const isFirstNative =
+      system === 'macos' && FIRST_NATIVE_VERSIONS.includes(item.version);
+    if (isFirstNative) {
+      const named = { version: item.version };
       important.push(
-        t('new_desktop.native_research_export'),
-        t('new_desktop.native_memories')
+        t('new_desktop.native_research_export', named),
+        t('new_desktop.native_memories', named),
+        t('new_desktop.native_ai_keys', named)
       );
     } else if (limits.includes('lumen_tar')) {
       important.push(t('new_desktop.lumen_tar', { version: item.version }));
     }
+    important.push(...said('no_tar_export', 'memories_read_only'));
+    // People who come from 1.1.0 can go back to it and keep everything.
+    const fromPrevious = limits.includes('native_update');
+    const restoreTo = (
+      restored: '1.0.0' | '1.1.0',
+      steps: string,
+      label: string
+    ) => ({
+      steps,
+      action: {
+        href: `/desktop/download/${restored}/Tuturuuu-macos-arm64.dmg`,
+        label,
+        external: false,
+      },
+    });
     const texts = deliberate
       ? [
           t('new_desktop.native_details'),
           t('new_desktop.native_library'),
           ...said('lumen_link'),
         ]
-      : said('lumen_link');
+      : said(
+          'native_details',
+          'native_library',
+          'no_lumen',
+          'no_ai_keys',
+          'lumen_link',
+          'lumen_link_computer',
+          'no_updates'
+        );
     const unsigned = limits.includes('unsigned')
       ? unsignedNote('unsigned', sha256)
       : undefined;
@@ -272,17 +310,28 @@ export function buildDownloadOptions(
             important,
             texts,
             links: deliberate && base.action ? [base.action] : [],
-            restore:
-              system === 'macos' && item.version === '1.1.0'
-                ? {
-                    steps: t('new_desktop.native_restore'),
-                    action: {
-                      href: '/desktop/download/1.0.0/Tuturuuu-macos-arm64.dmg',
-                      label: t('new_desktop.native_restore_download'),
-                      external: false,
-                    },
-                  }
-                : undefined,
+            restore: isFirstNative
+              ? [
+                  ...(fromPrevious
+                    ? [
+                        restoreTo(
+                          '1.1.0',
+                          t('new_desktop.native_restore_previous'),
+                          t('new_desktop.native_restore_previous_download')
+                        ),
+                      ]
+                    : []),
+                  restoreTo(
+                    '1.0.0',
+                    fromPrevious
+                      ? t('new_desktop.native_restore_first')
+                      : t('new_desktop.native_restore', {
+                          version: item.version,
+                        }),
+                    t('new_desktop.native_restore_download')
+                  ),
+                ]
+              : undefined,
           }
         : undefined;
     const onMac = platform === 'macos';
@@ -295,7 +344,7 @@ export function buildDownloadOptions(
             external: false,
           }
         : base.action,
-      lead: limits.includes('sign_in')
+      lead: limits.includes('no_account')
         ? `${base.lead} ${t('lead.no_account')}`
         : base.lead,
       architecture: NEW_DESKTOP_PROCESSOR[system],
@@ -321,10 +370,13 @@ export function buildDownloadOptions(
         title: t('new_desktop.app_for', { app, version, platform: name }),
         older: [
           // Both Mac apps have the same file name.
-          ...(onMac ? [t('new_desktop.replaces')] : []),
+          ...(onMac && !limits.includes('native_replaces')
+            ? [t('new_desktop.replaces')]
+            : said('native_replaces')),
           ...(deliberate ? [] : said('lumen_keep')),
+          ...said('earlier_beta'),
         ],
-        lumen: said('lumen_data', 'lumen_cloud'),
+        lumen: said('lumen_data', 'lumen_not_encrypted', 'lumen_cloud'),
       },
     };
   };

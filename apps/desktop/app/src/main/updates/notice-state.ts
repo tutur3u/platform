@@ -5,6 +5,7 @@ import {
   updatesEn,
   updatesVi,
 } from '../../shared/updates-text.ts';
+import { shownVersion } from '../../shared/version.ts';
 
 const en = {
   label: 'App update',
@@ -78,6 +79,7 @@ export function noticeOf(
   if (!news?.available) return null;
   const { is, available, failed, progress, why } = news;
   if (is === 'idle' || is === 'checking' || is === 'none') return null;
+  if (is === 'unoffered') return null;
   if (is === 'available' && !extra.canAccept) return null;
   const words = isVi ? vi : en;
   const at: UpdateStep | Exclude<typeof is, 'failed'> =
@@ -101,7 +103,9 @@ export function noticeOf(
   const waits = is === 'available' || is === 'ready';
   return {
     language: isVi ? 'vi' : 'en',
-    title: words[at].replace('{version}', () => available),
+    title: words[at].replace('{version}', () =>
+      shownVersion({ version: available })
+    ),
     ...{ detail, share },
     isBusy: is === 'loading' || is === 'preparing' || is === 'installing',
     main: mainOf(news, extra, isVi),

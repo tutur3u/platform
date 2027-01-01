@@ -19,7 +19,7 @@ describe('storefront listing stock pricing', () => {
       unitId: 'u-2',
       warehouseId: 'w-2',
     });
-    expect(getStockPriceMinor(product, 'USD')).toBe(1081);
+    expect(getStockPriceMinor(product, 'USD', 'USD')).toBe(1081);
   });
 
   it('keeps zero-decimal storefront currencies exact', () => {
@@ -30,7 +30,18 @@ describe('storefront listing stock pricing', () => {
         { amount: null, price: 185000, unit_id: 'u-1', warehouse_id: 'w-1' },
       ],
     };
-    expect(getStockPriceMinor(product, 'VND')).toBe(185000);
+    expect(getStockPriceMinor(product, 'VND', 'vnd')).toBe(185000);
+  });
+
+  it('suggests no price from stock in another currency', () => {
+    const product = {
+      id: 'product-1',
+      name: 'Poster',
+      inventory: [
+        { amount: null, price: 185000, unit_id: 'u-1', warehouse_id: 'w-1' },
+      ],
+    };
+    expect(getStockPriceMinor(product, 'USD', 'VND')).toBeNull();
   });
 
   it('rejects incomplete stock rows', () => {

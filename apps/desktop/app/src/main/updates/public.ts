@@ -5,6 +5,7 @@ import {
   type UpdateNews,
   type UpdateStep,
 } from '../../shared/updates.ts';
+import { mayBegin } from '../offline/under-way.ts';
 import { isNewer, readRelease } from '../update-notice.ts';
 import type { Updater } from '../updater.ts';
 import type { ChoiceFile } from './choice-file.ts';
@@ -88,6 +89,11 @@ export function createPublicUpdates({
   };
 
   const load = () => {
+    // Offline mode came on meanwhile, so macOS would ask nobody.
+    if (!mayBegin()) {
+      fault = 'offline';
+      return become('failed');
+    }
     host.looks(text);
     // It looks for nothing more after a version that is not ours.
     isHanded = !updater.isRefused;
@@ -98,6 +104,7 @@ export function createPublicUpdates({
   const look = async (byHand: boolean) => {
     const { auto, when } = file.now;
     if ((!auto && !byHand) || isLooking || isBusy()) return;
+    if (!byHand && !mayBegin()) return;
     isLooking = true;
     accepted = null;
     const mine = turn;

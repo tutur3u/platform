@@ -50,6 +50,7 @@ export const RATE_LIMIT_COMMON_MESSAGE_KEYS = [
 ] as const;
 
 export const ROOT_CLIENT_MESSAGE_PATHS = [
+  'account_switcher.session_end_unconfirmed',
   'privacy-consent',
   'marketing-nav.portfolio',
   'marketing-nav.portfolio_description',

@@ -12,7 +12,10 @@ import {
 } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { permanentlyDeleteBoard } from '../permanent-delete';
+import {
+  canManageBoardLifecycle,
+  permanentlyDeleteBoard,
+} from '../permanent-delete';
 
 interface Params {
   params: Promise<{
@@ -293,6 +296,42 @@ export async function handleBoardRoutePUT(
 
   const sbAdmin =
     auth.sbAdmin ?? ((await createAdminClient()) as TypedSupabaseClient);
+
+  if (
+    Object.hasOwn(updateData, 'archived_at') ||
+    Object.hasOwn(updateData, 'deleted_at')
+  ) {
+    const { data: board, error } = await sbAdmin
+      .from('workspace_boards')
+      .select('creator_id')
+      .eq('id', parsedBoardId)
+      .eq('ws_id', wsId)
+      .maybeSingle();
+
+    if (error) {
+      return NextResponse.json(
+        { message: 'Error updating workspace board' },
+        { status: 500 }
+      );
+    }
+
+    if (!board) {
+      return NextResponse.json({ message: 'Board not found' }, { status: 404 });
+    }
+
+    if (
+      !(await canManageBoardLifecycle({
+        creatorId: board.creator_id,
+        user,
+        wsId,
+      }))
+    ) {
+      return NextResponse.json(
+        { message: "You don't have permission to perform this operation" },
+        { status: 403 }
+      );
+    }
+  }
 
   if (Object.hasOwn(updateData, 'ticket_prefix')) {
     const { error } = await sbAdmin

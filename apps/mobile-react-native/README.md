@@ -13,7 +13,8 @@ A production build takes `MOBILE_BUILD_NAME` and `MOBILE_BUILD_NUMBER` from the
 release ledger, and these public values, which must equal the reviewed ones in
 `distribution/identity.json`: `NEXT_PUBLIC_SUPABASE_URL`,
 `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `API_BASE_URL`, `TURNSTILE_SITE_KEY` and
-`TURNSTILE_BASE_URL`. `TASKS_BASE_URL` is optional.
+`TURNSTILE_BASE_URL`. `TASKS_BASE_URL`, `FINANCE_BASE_URL` and
+`CALENDAR_BASE_URL` are optional.
 
 ## Checks and internal builds
 
@@ -38,6 +39,229 @@ bun run start     # later runs, when only TypeScript changed
 
 Rerun `bun run prebuild` after changing `app.config.ts`, a plugin or a native
 dependency.
+
+## Google and Apple sign-in
+
+`modules/provider-sign-in` is the app's own native module. It opens Google's
+sheet on both platforms and Apple's on iPhone, and returns an ID token once. The
+app sends that token with the raw nonce to
+`POST /api/v1/auth/mobile/provider-login` and never to the auth provider itself.
+
+- The buttons show only while `GET /api/v1/auth/otp/settings?client=mobile`
+  answers `providerLoginEnabled: true`.
+- Every attempt has a new nonce. Google and Apple get its SHA-256 only.
+- No provider token is stored. On iPhone, Google's library is signed out after
+  each attempt and when the person signs out. On Android, its state is cleared
+  when the person signs out.
+- A sign-in that was stopped, or replaced by a newer one, opens nothing. If its
+  session arrives later, the app asks the auth server once, in the background, to
+  end that session only.
+- Every sign-in, also with a password, first ends a stored session that is not
+  open. A session that the app closed is neither stored nor opened again when an
+  answer for it arrives later.
+- Google's client IDs are the ones `apps/mobile` uses, so both apps open the same
+  account. They are public and belong in `distribution/identity.json`. Only the
+  `production` identity has them, and Sign in with Apple.
+- Android needs the SHA-1 of the installed app's signing certificate registered
+  for its package name in the same Google project.
+- GoogleSignIn 10.1.0 is the last version published to CocoaPods. A newer one
+  needs Swift Package Manager.
+
+The Google logo in `assets` is the unmodified one from GoogleSignIn (Apache-2.0).
+
+## Language and light or dark
+
+`tuturuuu-rn-appearance.json` in the app's documents holds only the chosen
+language and light or dark, nothing about an account, and stays after sign-out.
+
+## Adding a feature to the connected app
+
+`src/connected/shell/features.ts` lists every feature a signed-in person can
+open. One entry (`id`, `name`, `icon`, `component`) puts it in the apps list;
+`daily: true` gives it a place in the bar as well. Only working features belong
+there.
+
+- The component gets `workspace`, `api`, `locale` and, when it was opened from
+  the apps list, `onBack`. It starts again from nothing after a change of
+  workspace or account.
+- `api` holds the server addresses, the token and the fetch for requests through
+  `src/data/authorized.ts`. After a change of workspace or account it sends
+  nothing more and drops late answers. `api.signal` stops a longer job, and
+  `api.sessionEnded()` leads to signing in again.
+- `useReload` from `src/connected/shell/useReload.ts` shows changes made
+  elsewhere: it loads when the screen opens, when the app comes back to the
+  front, once a minute while it is there, and on pull to refresh. Text that is
+  being typed is kept apart from what is loaded. `onlyOnReturn` and `fresh` keep a
+  feature that loads a lot, such as notes, from loading every minute.
+- A page with text that is not saved calls `useHoldSignIn(hasUnsavedText)` from
+  `src/connected/shell/signInHold.ts`. An ended session then leaves the page
+  open. The shell says that the person has to sign in again, and that the text
+  will be lost. Until then only a page that opens loads by itself, and only
+  once. Every page still calls `api.sessionEnded()`, also with such text.
+- `useDraftPlace` from `src/connected/shell/DraftsContext.ts` keeps one unsaved
+  draft of a feature in memory while the shell is gone, for the same account and
+  workspace. Notes uses it.
+- A page inside a feature that Back should close registers with React Native's
+  `BackHandler`. The shell runs the same step for the swipe on iPhone, and hides
+  its bars while such a page is open.
+
+## Home
+
+`src/connected/home` shows today: open tasks that are due or late, what is still
+to come in the calendar, and how many habits are done. Home names no habit,
+because anybody who sees the phone could read it; Habits lists them. Home has no
+requests of its own and reads through the controllers of those features.
+
+- Every card loads, fails and is tried again by itself. A failed reload says so
+  above what is shown, also when that is nothing, with the time it is from.
+- The cards load together on opening and on a pull. By themselves they take
+  turns, so that they do not all ask the server at the same moment.
+- The date and the greeting follow the time zone of the calendar, as its events do.
+- Home shows no amounts of money and does not read the descriptions of events.
+- The order of the cards is fixed, because the app stores nothing about it.
+
+`test/home.test.tsx` covers this.
+
+## Finance
+
+`src/data/finance-api.ts` reads a workspace's finances from `FINANCE_BASE_URL`,
+over the routes of `apps/mobile`. It cannot change anything.
+
+- Amounts stay decimal strings and are added exactly. Balances are totalled per
+  currency over every wallet, archived ones too, and are never converted here.
+- Income and expense totals come from the server, for the same filters as the
+  list. They leave out transfers. The screen says when amounts are hidden,
+  converted or missing, and when the person sees only a part.
+- What a person may not see is shown as hidden, never as zero.
+- Only the platform decides whether a session ended. After a 401 from
+  `FINANCE_BASE_URL` the app asks it, and says that there is no access to
+  finance when the session is valid.
+- A failed reload says so above what is shown, also above an empty list, and
+  says when that was last loaded.
+- `useAmounts` in `src/state/amounts-visibility.ts` is the one switch for
+  amounts. They start hidden, are hidden again after signing out and when the
+  app goes to the background, and nothing about it is stored. A budget then
+  shows neither its bar nor whether it is over.
+- The app switcher shows no picture of the app: `plugins/with-ios-scene.js`
+  covers the window, `plugins/with-covered-recents.js` does it on Android.
+- Categories are listed without totals.
+
+`test/finance-api.test.ts`, `test/finance-items.test.ts`,
+`test/transactions-controller.test.ts` and `test/finance.test.tsx` cover these
+rules.
+
+## Creating and changing tasks
+
+`src/data/task-api.ts` uses the routes of `apps/mobile` on `TASKS_BASE_URL`.
+
+- A task in My Tasks opens to read, with its dates, people and labels. Its form
+  changes it. The open task is read again together with the list.
+- A task counts as saved only after the server confirmed it. Until then the form
+  keeps what was typed. Nothing is stored for later while the phone is offline.
+- The app chooses a new task's ID and sends the same one on every try, so a
+  repeat creates nothing. The server takes no assignee together with an ID;
+  a team's task is assigned to its creator in a second request.
+- Before a change, the task is read again. A field that somebody else changed in
+  the meantime is shown, and is replaced only when the person says so.
+- The app never sends a write again by itself after a lost answer; the person
+  does. `plugins/with-requests-sent-once.js` keeps Android's network layer from
+  repeating one that has a body. A DELETE without a body is not covered, so after
+  a 404 the entry is read again before a failure is shown.
+- A write can be refused with `x-abuse-challenge`. The app then runs its security
+  check and repeats the request once with that check's token.
+- Signing out, or choosing another account or workspace, stops a save before its
+  next request.
+- A description with formatting is not editable here, because plain text would
+  lose it.
+  If a description gets formatting while it is edited here, the typed text is
+  never sent. The other changes are saved and the text stays in the form.
+- A task is done when My Tasks shows it as done. That depends on its list, or on
+  the person's own mark, not on the task's `completed` field.
+- A subtask is a task of its own, linked to its parent. The app creates it on the
+  parent's board under an ID of its own and links it in a second request. A link
+  whose answer was lost is looked up before it is sent again.
+- My Tasks opens the boards of the workspace. A board is read 200 tasks at a
+  time and says when there are more. A board with more than 50 tasks, and a list
+  of more than 200 boards, load again only on opening, on return to the app and
+  on pull to refresh, not every minute. Tasks of other workspaces are not shown
+  on a personal board, and the board says so. A task moves to another list only if
+  it is still in the one the board shows.
+- After the form closes, nothing more is sent and the list is read again. My Tasks
+  leaves out tasks due more than about a week ahead, and a team's tasks without
+  an assignee. If the list lacks the task, the app says why, or that a task or a
+  later due date the server never confirmed may have been saved.
+
+## Reading the calendar
+
+`src/data/calendar-api.ts` reads from the Calendar app on `CALENDAR_BASE_URL`.
+Preferences for the time zone and the first day of the week come from the
+platform origin.
+
+- Single events and events of connected calendars come from `calendar/events`.
+  The dates of Tuturuuu's own repeating events come expanded from
+  `calendar/series`. The app never works out a repeat rule itself.
+- Events of a connected calendar say which one. They are copies on the server, and
+  reading them again does not fetch from Google or Outlook. The screens say when
+  the server last copied them, that some may be out of date because a calendar
+  failed or its account needs attention, or that nobody knows.
+- While the calendar is open, the app asks the server for new copies
+  (`src/state/calendar-sync.ts`): at once, on pull to refresh, and at most every
+  five minutes. It does so only while `phoneSync` of `calendar/features` is on and
+  a connected calendar is shown. Nothing is sent to Google or Outlook. After a
+  problem or a lost answer only a pull asks again.
+- The server also sends the events of calendars the person switched off. The app
+  leaves them out by the same rule as the website (`isCalendarOn`).
+- The person can switch these calendars. The switches are the website's own, on
+  the server, so they count for everyone in the workspace. A switch moves once
+  the server confirmed it. A change is sent once: after a lost answer the app
+  only reads the switches again, and the person decides whether to try again.
+- The server has no search. The search looks at the events in memory and says
+  which months those are.
+- Events are kept in memory by month, for one account and workspace. Only the
+  months on screen, with a week on each side, are read.
+- An answer replaces the events of its months, also when it is empty. A failed
+  answer, or one whose rows cannot be read, leaves them on screen. Without access
+  to the workspace's calendar they are taken away.
+- Text that arrives still encrypted is never shown. The event keeps its time and
+  says that its text could not be opened.
+- `calendarOf` keeps what was read with the access of one account in one
+  workspace, so a change of either starts from nothing.
+
+## Creating and changing notes
+
+`src/data/notes-api.ts` uses the notes routes on `API_BASE_URL`. A text stays in
+the form until the server confirmed it.
+
+Changing and deleting an existing note are not offered yet: `noteOffers` in
+`src/data/note-offers.ts` has a switch for each. While a switch is off, no button
+leads there and `NotesApi` sends no such request. What follows about changes and
+deleting applies with the switches on.
+
+- After a save without an answer, the next try looks for the note first. It
+  changes the note that is there, and asks before it creates one again. With the
+  switch off, it offers to save other text as a new note instead.
+- A change sends only the title or the text the person changed. A text that was
+  changed, locked or deleted elsewhere is not replaced; it can be saved as a new
+  note. Another title is shown and replaced by saving once more.
+- Deleting compares the note with what is on the screen and stops at a
+  difference.
+- When the session ends or the workspace leaves the list, `UnsavedDrafts` keeps
+  the text in memory. My Tasks says that it is waiting, and Notes opens it
+  again, only for the same account in the same workspace. Saving, discarding and
+  signing out clear it.
+- Text with formatting can be read here, not changed. Its title can.
+
+## Creating and changing habits
+
+`src/data/habits-api.ts` uses the habit routes of `apps/tasks`, on
+`TASKS_BASE_URL`.
+
+- A habit or an entry counts as saved only after the server confirmed it, and is
+  sent again only when the person asks. A repeat uses the same key and creates
+  nothing twice.
+- Before a change, the habit is read again. Only what the person changed is sent,
+  together with four composer settings that every change includes.
+- The warnings about fields that have entries know only the latest 50 entries.
 
 ## Data of the Flutter app
 

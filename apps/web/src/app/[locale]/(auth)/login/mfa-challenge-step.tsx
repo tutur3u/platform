@@ -3,17 +3,10 @@
 import { Smartphone } from '@tuturuuu/icons/lucide-static';
 import { Button } from '@tuturuuu/ui/button';
 import { LoadingIndicator } from '@tuturuuu/ui/custom/loading-indicator';
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '@tuturuuu/ui/form';
+import { Form } from '@tuturuuu/ui/form';
 import { type UseFormReturn, useWatch } from '@tuturuuu/ui/hooks/use-form';
 import { useLocale, useTranslations } from 'next-intl';
-import { AuthCodeField } from './auth-code-field';
+import { AuthCodeFormField } from './auth-code-form-field';
 import { AuthInlineError } from './auth-inline-error';
 import { TwoStepIllustration } from './auth-illustrations';
 import { AuthDivider, AuthStateCard } from './auth-state-card';
@@ -129,29 +122,10 @@ export function MfaChallengeStep({
           className="flex flex-col gap-4"
           onSubmit={form.handleSubmit(onSubmit)}
         >
-          <FormField
+          <AuthCodeFormField
             control={form.control}
+            loading={loading}
             name="totp"
-            render={({ field, fieldState }) => (
-              <FormItem>
-                <FormLabel className="sr-only">
-                  {t('login.verification_code_label')}
-                </FormLabel>
-                <FormControl>
-                  <AuthCodeField
-                    disabled={loading}
-                    idPrefix="totp"
-                    invalid={Boolean(fieldState.error)}
-                    name={field.name}
-                    onBlur={field.onBlur}
-                    onChange={field.onChange}
-                    ref={field.ref}
-                    value={field.value}
-                  />
-                </FormControl>
-                <FormMessage className="text-center" />
-              </FormItem>
-            )}
           />
           <Button
             className="h-12 w-full font-bold"

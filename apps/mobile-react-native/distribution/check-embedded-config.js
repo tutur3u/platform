@@ -21,7 +21,11 @@ const VARIABLES = {
 };
 
 // The app has a default for these, so a build may leave them out.
-const OPTIONAL_VARIABLES = { tasksBaseUrl: 'TASKS_BASE_URL' };
+const OPTIONAL_VARIABLES = {
+  tasksBaseUrl: 'TASKS_BASE_URL',
+  financeBaseUrl: 'FINANCE_BASE_URL',
+  calendarBaseUrl: 'CALENDAR_BASE_URL',
+};
 
 function spec(flavor) {
   assert(Object.hasOwn(identity.flavors, flavor), 'Unknown flavor');
@@ -81,6 +85,23 @@ function checkEnvironment(flavor, env = process.env) {
   );
 }
 
+/** The app takes these from identity.json, so no variable can replace them. */
+function checkGoogleClientIds(values, flavor) {
+  const reviewed = spec(flavor).googleClientIds;
+  if (flavor === 'production')
+    assert(reviewed, 'No reviewed Google client IDs');
+  for (const [name, key] of [
+    ['googleIosClientId', 'ios'],
+    ['googleWebClientId', 'web'],
+  ])
+    // The test app has no sign-in.
+    assert.equal(
+      values?.[name],
+      reviewed?.[key],
+      `${name} is not the reviewed value`
+    );
+}
+
 function checkConfig(config, { flavor, number, version }) {
   const { suffix, displayName } = spec(flavor);
   const id = identity.baseId + suffix;
@@ -93,6 +114,7 @@ function checkConfig(config, { flavor, number, version }) {
   assert.equal(config.android?.versionCode, Number(number));
   assert.equal(config.ios?.buildNumber, number);
   checkPublicConfig(config.extra, flavor);
+  checkGoogleClientIds(config.extra, flavor);
 }
 
 if (require.main === module) {

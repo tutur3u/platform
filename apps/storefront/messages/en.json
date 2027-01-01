@@ -1,5 +1,6 @@
 {
   "account_switcher": {
+    "session_end_unconfirmed": "Signed out here, but we could not confirm that the old session has ended. Sign in to that account and check Active Sessions in Settings.",
     "switch_account_error": "Failed to switch account. Please try again.",
     "accounts": "Accounts",
     "current_account": "Current Account",
@@ -1448,6 +1449,7 @@
     "checkoutDisabled": "Checkout is disabled for this storefront.",
     "checkoutDisabledBadge": "Checkout disabled",
     "checkoutError": "Unable to start checkout.",
+    "checkoutItemUnavailable": "An item in your order isn't available in this shop. Reload the page and check your cart.",
     "checkPaymentAgain": "Check payment again",
     "clearFilters": "Clear filters",
     "configuredPayment": "Card or configured provider",

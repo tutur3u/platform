@@ -170,6 +170,93 @@ test('grouped squash uses the final tree despite distinct commit IDs', async () 
   await fixture().audit();
 });
 
+// The landed attempt keeps runs 1 and 2. The other attempt has the same branch
+// and tree on another commit, and no jobs, so choosing it cannot pass.
+function queuedTwice(other = {}, order = 'push') {
+  const f = fixture();
+  const attempt = f.runs.map((run) => ({
+    ...run,
+    id: run.id + 2,
+    check_suite_id: run.check_suite_id + 2,
+    ...other,
+  }));
+  for (const row of [...f.runs, ...f.checks, ...f.jobs]) row.head_sha = after;
+  f.runs[order](...attempt);
+  return f;
+}
+
+for (const order of ['push', 'unshift']) {
+  for (const [reason, other] of [
+    ['also green', {}],
+    ['red', { conclusion: 'failure' }],
+    ['cancelled', { conclusion: 'cancelled' }],
+    ['unfinished', { status: 'in_progress', conclusion: null }],
+  ]) {
+    test(
+      'queued twice: the landed attempt counts, other one ' +
+        reason +
+        ' (' +
+        order +
+        ')',
+      async () => {
+        await queuedTwice(other, order).audit();
+      }
+    );
+  }
+}
+
+test('queued twice with different trees uses the landed attempt', async () => {
+  const f = queuedTwice();
+  f.commits.get(head).tree.sha = before;
+  await f.audit();
+});
+
+for (const [reason, change, diagnostic] of [
+  [
+    'red landed attempt',
+    (f) => Object.assign(f.runs[0], { conclusion: 'failure' }),
+    /Unsuccessful queue run/,
+  ],
+  [
+    'rerun of the landed attempt',
+    (f) => Object.assign(f.runs[0], { run_attempt: 2 }),
+    /Invalid queue run/,
+  ],
+  [
+    'foreign run on the landed commit',
+    (f) =>
+      Object.assign(f.runs[0], {
+        head_repository: { id: 9, full_name: 'other/platform' },
+      }),
+    /Invalid queue run/,
+  ],
+  [
+    'landed attempt without its Types run',
+    (f) => f.runs.splice(1, 1),
+    /Different queue candidates/,
+  ],
+  [
+    'two runs on the landed commit',
+    (f) => f.runs.push({ ...f.runs[0], id: 45 }),
+    /ambiguous queue run/,
+  ],
+  [
+    'no attempt on the landed commit',
+    (f) => {
+      const other = 'f'.repeat(40);
+      f.commits.set(other, { ...f.commits.get(head), sha: other });
+      for (const run of f.runs.slice(0, 2)) run.head_sha = other;
+    },
+    /ambiguous queue run/,
+  ],
+]) {
+  test('queued twice, other attempt green: rejects ' + reason, async () => {
+    const f = queuedTwice();
+    change(f);
+    await assert.rejects(f.audit(), diagnostic);
+  });
+}
+
 function directLanding() {
   const f = fixture();
   const branch = 'land/' + before + '-' + after;

@@ -1,6 +1,6 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
-import type { NextRequest } from 'next/server';
-import { connection } from 'next/server';
+import type { NextRequest } from '@tuturuuu/start-bridge/next/server';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import { authorizeAiStudioWorkspaceRequest } from '@/lib/session-api';
 
 const RESOURCES = new Set(['agents', 'datasets', 'prompts']);

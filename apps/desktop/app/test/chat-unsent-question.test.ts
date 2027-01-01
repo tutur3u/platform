@@ -15,6 +15,7 @@ const { unsentTexts, whoseUnsent } =
 const { guardUnsent, maySignOut } =
   await import('../src/main/chat/unsent-question.ts');
 const { setLocked } = await import('../src/main/lock/state.ts');
+const { goTo } = await import('../src/main/settings/way.ts');
 const { useLanguage } = await import('../src/main/language.ts');
 
 const PROJECT = '11111111-1111-4111-8111-111111111111';
@@ -409,6 +410,32 @@ test('the menu goes to the sign-out page only after a yes', async (t) => {
   assert.ok(!page(0).url.endsWith('/logout'));
   seen.button = LEAVES;
   await choose();
+  assert.equal(page(0).url, 'https://tuturuuu.com/logout');
+});
+
+test('Sign out in Settings asks the same, and Go Back keeps the text', async (t) => {
+  await start(t);
+  const { app: opened, page } = await openWindow(t);
+  const choose = async () => {
+    goTo({ to: 'account', page: 'signOut' }, opened);
+    await tick();
+  };
+  const before = page(0).url;
+  seen.button = STAYS;
+  await choose();
+  const [box] = seen.boxes as unknown as Record<string, unknown>[];
+  assert.match(String(box?.detail), /sign out, this text is deleted/);
+  assert.equal(page(0).url, before);
+  assert.equal((await kept.read(PROJECT, null)).text, 'Not sent');
+  // The other pages of the account take nothing with them.
+  goTo({ to: 'account', page: 'plan' }, opened);
+  await tick();
+  assert.equal(page(0).url, 'https://tuturuuu.com/personal/billing');
+  assert.equal(seen.boxes.length, 1);
+
+  seen.button = LEAVES;
+  await choose();
+  assert.equal(seen.boxes.length, 2);
   assert.equal(page(0).url, 'https://tuturuuu.com/logout');
 });
 

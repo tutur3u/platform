@@ -5,6 +5,7 @@
     "manage_accounts": "Manage Accounts",
     "please_wait": "Please wait...",
     "remove_account": "Remove account",
+    "session_end_unconfirmed": "Signed out here, but we could not confirm that the old session has ended. Sign in to that account and check Active Sessions in Settings.",
     "switch_account": "Switch Account",
     "switch_account_error": "Failed to switch account. Please try again.",
     "unknown_user": "Unknown User"
@@ -1956,6 +1957,7 @@
         "builderSection": "Section {index}",
         "bulkListingImport": {
           "confirm": "Create draft listings",
+          "currencyError": "Stock prices are in the workspace's currency, but this storefront sells in another one. Create the listings one by one with a price in the storefront's currency.",
           "description": "Prepare every eligible catalog product for this storefront in one safe pass.",
           "error": "Could not import storefront listings",
           "importing": "Creating drafts…",
@@ -1967,6 +1969,7 @@
         },
         "bundle": "Bundle",
         "bundleComponentsManageDescription": "Attach stock-backed products and quantities to the selected bundle.",
+        "bundleCurrencyError": "This bundle takes prices from your stock, which are in the workspace's currency, but the storefront sells in another one. Give the bundle a fixed price, and offer choices only from the storefront's listings.",
         "bundleImage": "Bundle image",
         "bundleImageDescription": "Upload a campaign-ready bundle image directly to the workspace Drive.",
         "bundleName": "Bundle name",
@@ -2330,6 +2333,11 @@
         "stockTargetHint": "Select a unit and warehouse to save the stock values you entered.",
         "stockUnavailableDescription": "This product does not have a warehouse and unit stock row yet. Add a stock row here or manage warehouses from the Stock workspace.",
         "storefront": "Storefront",
+        "storefrontCurrencyErrors": {
+          "changed": "The currency was changed by someone else. Reload the page and try again.",
+          "hasPrices": "This storefront already has prices, so its currency can't change. Remove its listings and bundles first, or create a new storefront in the new currency.",
+          "unsupported": "Storefronts can't use this currency yet. Choose another one."
+        },
         "storefrontDeleteConfirmDescription": "The storefront will disappear from Inventory and its public address will be released. Existing orders, checkout records, stock movements, and audit history remain intact.",
         "storefrontDeleteConfirmTitle": "Remove this storefront?",
         "storefrontDeleteDescription": "Remove this storefront from active management without deleting its order history.",
@@ -2653,6 +2661,7 @@
           "loadError": "Sync details could not be loaded.",
           "never": "Never",
           "noExternalId": "Waiting for a Polar product",
+          "otherCurrency": "New products weren't listed, because your storefront sells in another currency than the workspace. Create their listings by hand with a price in the storefront's currency.",
           "resync": "Re-sync now",
           "resyncDone": "Re-synced {count} products",
           "resyncing": "Re-syncing…",

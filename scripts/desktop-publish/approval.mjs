@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { PUBLIC, RELEASE } from '../desktop-stable/contract.mjs';
+import { OLDER, PUBLIC, RELEASE } from '../desktop-stable/contract.mjs';
 
 export const digest = (bytes) =>
   createHash('sha256').update(bytes).digest('hex');
@@ -21,7 +21,8 @@ assert.equal(
 );
 export const keys = [
   'current/latest.json',
-  ...['1.0.0', '1.0.3'].flatMap((v) =>
+  'native/releases.json',
+  ...Object.keys(OLDER).flatMap((v) =>
     ['dmg', 'zip'].map((ext) => 'fixed/' + v + '/Tuturuuu-macos-arm64.' + ext)
   ),
   ...sources.map((f) => 'fixed/1.1.0/' + f.name),
@@ -67,6 +68,7 @@ export function decision(text, request, now) {
   assert.ok(instant(latest_start) < instant(until));
   const common = { mode, tools, claim, latest_start, until, worker };
   if (mode === 'rollback') {
+    assert.ok(!request.checked_run);
     valid(value.publication_run, id);
     valid(value.journal_sha256, hash);
     assert.equal(value.publication_run, request.run);
@@ -78,6 +80,11 @@ export function decision(text, request, now) {
     return value;
   }
   assert.equal(mode, 'publish');
+  if (request.checked_run) {
+    valid(request.checked_run, id);
+    assert.notEqual(request.checked_run, request.run);
+    assert.equal(value.checked_run, request.checked_run);
+  }
 
   const {
     licence,
@@ -88,8 +95,8 @@ export function decision(text, request, now) {
     source_completed_at,
   } = value;
   const allowed = [
-    'fixed/1.1.0/Tuturuuu-macos-arm64.dmg',
-    'fixed/1.1.0/Tuturuuu-macos-arm64.zip',
+    `fixed/${RELEASE.version}/Tuturuuu-macos-arm64.dmg`,
+    `fixed/${RELEASE.version}/Tuturuuu-macos-arm64.zip`,
   ];
   assert.deepEqual(
     value.keys,
@@ -101,8 +108,9 @@ export function decision(text, request, now) {
   valid(signing_claim, /^[a-z0-9-]{8,64}$/u);
   assert.deepEqual(value, {
     ...common,
+    ...(request.checked_run && { checked_run: request.checked_run }),
     keys: value.keys,
-    previous_version: '1.0.0',
+    previous_version: '1.1.0',
     source_completed_at,
     dispatch_sha,
     signing_sha,

@@ -1,93 +1,27 @@
-// The real auth client, request filter and sign-in rules over a scripted
-// server. Synthetic accounts only.
-import { AuthClient, AuthRefreshDiscardedError } from '@supabase/auth-js';
+// Who is signed in when accounts follow each other. Synthetic accounts only.
+import { AuthRefreshDiscardedError } from '@supabase/auth-js';
 import {
-  type AccountUser,
   PASSWORD_LOGIN_PATH,
-  TuturuuuAuthService,
+  PROVIDER_LOGIN_PATH,
 } from '../src/auth/auth-service';
-import { providerFetch } from '../src/auth/provider-fetch';
-import { SupabaseSessionBackend } from '../src/auth/session-backend';
-import { SessionStorage } from '../src/auth/session-storage';
-import { boundedFetch, type Fetch } from '../src/data/request';
+import {
+  type Answer,
+  build,
+  complete,
+  expired,
+  factors,
+  gate,
+  json,
+  left,
+  logout,
+  pause,
+  refresh,
+  sessionOf,
+  settled,
+  signInAs,
+  until,
+} from './account-server';
 import { jwt, KEY, now, stored } from './session-fixtures';
-
-const authUrl = 'https://db.example.test/auth/v1';
-const factors = [{ id: 'f-1', status: 'verified', factor_type: 'totp' }];
-
-const sessionOf = (id: string, extra: object = {}, aal = 'aal1') => {
-  const session = stored(now() + 3600, { id, ...extra }, aal);
-  return {
-    ...session,
-    access_token: jwt({ sub: id, exp: session.expires_at, aal }),
-    refresh_token: `refresh-${id}`,
-  };
-};
-const expired = (session: ReturnType<typeof sessionOf>) => ({
-  ...session,
-  expires_at: now() - 10,
-});
-const json = (body: object, status = 200) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json' },
-  });
-
-type Answer = (body: Record<string, string>) => Response | Promise<Response>;
-
-function build(first: object | null, routes: Record<string, Answer>) {
-  const items = new Map<string, string>();
-  if (first) items.set(KEY, JSON.stringify(first));
-  const storage = new SessionStorage({
-    getItem: async (key: string) => items.get(key) ?? null,
-    setItem: async (key: string, value: string) => void items.set(key, value),
-    removeItem: async (key: string) => void items.delete(key),
-  });
-  const requests: string[] = [];
-  const server: Fetch = async (url, init) => {
-    const path = url.replace(authUrl, '').replace(/^https:\/\/[^/]+/, '');
-    requests.push(path);
-    const answer = routes[path];
-    if (!answer) return json({ msg: 'synthetic' }, 404);
-    return answer(JSON.parse(String(init.body ?? '{}')));
-  };
-  const client = new AuthClient({
-    url: authUrl,
-    storage,
-    storageKey: KEY,
-    persistSession: true,
-    autoRefreshToken: false,
-    detectSessionInUrl: false,
-    fetch: boundedFetch(providerFetch(authUrl, server)),
-  });
-  const auth = new TuturuuuAuthService({
-    session: new SupabaseSessionBackend(client, storage, KEY, 50),
-    apiBase: 'https://platform.example.test',
-    locale: 'en',
-    fetch: server,
-  });
-  const users: (AccountUser | null)[] = [];
-  auth.onUserChange((user) => users.push(user));
-  return { auth, client, items, requests, users };
-}
-
-const refresh = '/token?grant_type=refresh_token';
-const logout = '/logout?scope=local';
-const left: Answer = () => new Response(null, { status: 204 });
-const signInAs =
-  (id: string): Answer =>
-  () => {
-    const { access_token, refresh_token } = sessionOf(id);
-    return json({ session: { access_token, refresh_token } });
-  };
-// The auth client repeats a failed renewal after 200 ms, 400 ms and so on.
-const until = async (ready: () => boolean) => {
-  const deadline = Date.now() + 8000;
-  while (!ready() && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-  expect(ready()).toBe(true);
-};
 
 test('signing in waits for the renewal of an earlier account', async () => {
   let release = () => {};
@@ -214,4 +148,274 @@ test('a sign-out that finds no stored session is not confirmed', async () => {
   expect(await t.auth.signOut()).toBe(false);
   expect(t.requests).toEqual([]);
   expect(t.auth.currentUser).toBeNull();
+});
+
+type App = ReturnType<typeof build>;
+const ways = {
+  password: (t: App) => t.auth.passwordLogin('b@example.test', 'pw'),
+  google: (t: App) => t.auth.providerLogin('google'),
+  apple: (t: App) => t.auth.providerLogin('apple'),
+};
+type Way = keyof typeof ways;
+const everyWay = ['password', 'google', 'apple'] as const;
+
+describe('a session that is stored but not open', () => {
+  /** The renewal of A is out, as after a start without a connection. */
+  const start = async () => {
+    const renewal = gate();
+    const login = gate();
+    const answers = { login: signInAs('b') };
+    const answerLogin: Answer = async (body) => {
+      await login.held;
+      return answers.login(body);
+    };
+    const t = build(complete(now() - 10), {
+      [PASSWORD_LOGIN_PATH]: answerLogin,
+      [PROVIDER_LOGIN_PATH]: answerLogin,
+      [refresh]: async ({ refresh_token }) => {
+        if (refresh_token === 'refresh-b') return json(sessionOf('b'));
+        await renewal.held;
+        return json(complete());
+      },
+      [logout]: left,
+    });
+    t.identity.next = {
+      outcome: 'token',
+      idToken: jwt({ sub: 'synthetic' }),
+      nonce: 'n'.repeat(43),
+    };
+    const starting = t.auth.start();
+    await until(() => t.requests.includes(refresh));
+    const answered = async () => {
+      renewal.release();
+      await starting;
+      await settled();
+    };
+    return { ...t, answers, answered, login };
+  };
+  const expectNobody = (t: App) => {
+    expect(t.opened()).toEqual([]);
+    expect(t.auth.currentUser).toBeNull();
+    expect(t.items.has(KEY)).toBe(false);
+  };
+
+  test('opens once it is renewed when nobody signs in', async () => {
+    const t = await start();
+    await t.answered();
+    expect(t.opened()).toContain('a');
+  });
+
+  test.each(everyWay)('stays closed during a sign-in by %s', async (way) => {
+    const t = await start();
+    const entering = ways[way](t);
+    await t.answered();
+    expectNobody(t);
+    t.login.release();
+    expect(await entering).toEqual({ status: 'ok' });
+    await settled();
+    expect(t.opened()).toEqual(['b']);
+    expect(t.items.get(KEY)).toContain('refresh-b');
+    expect(t.requests.filter((path) => path === logout)).toHaveLength(1);
+  });
+
+  test.each(everyWay)('stays closed after a refused %s', async (way) => {
+    const t = await start();
+    t.answers.login = () => json({ error: 'synthetic' }, 400);
+    t.login.release();
+    expect((await ways[way](t)).status).toBe('failed');
+    await t.answered();
+    expectNobody(t);
+  });
+
+  test.each([
+    ['in the sheet', true],
+    ['in the app', false],
+  ])('stays closed after a cancel %s', async (_name, inSheet) => {
+    const t = await start();
+    t.identity.next = inSheet ? { outcome: 'cancelled' } : null;
+    const entering = ways.google(t);
+    if (!inSheet) {
+      t.auth.cancelProviderLogin();
+      t.identity.waiting[0]?.({ outcome: 'cancelled' });
+    }
+    expect(await entering).toEqual({ status: 'cancelled' });
+    await t.answered();
+    expectNobody(t);
+  });
+});
+
+describe('a second step answered late', () => {
+  const challenge = '/factors/f-1/challenge';
+  const verify = '/factors/f-1/verify';
+
+  /** A's code step waits at `heldPath`; B needs a second step with `ofB`. */
+  const checking = async (
+    options: { heldPath?: string; removalMs?: number; ofB?: object } = {}
+  ) => {
+    const { heldPath = verify, removalMs, ofB } = options;
+    const { held, release } = gate();
+    const hold =
+      (path: string, answer: () => Response): Answer =>
+      async () => {
+        if (path === heldPath) await held;
+        return answer();
+      };
+    let next = 'a';
+    const login: Answer = (body) => signInAs(next)(body);
+    const t = build(
+      null,
+      {
+        [PASSWORD_LOGIN_PATH]: login,
+        [PROVIDER_LOGIN_PATH]: login,
+        [refresh]: ({ refresh_token }) =>
+          json(
+            refresh_token === 'refresh-a'
+              ? sessionOf('a', { factors })
+              : sessionOf('b', ofB)
+          ),
+        [challenge]: hold(challenge, () =>
+          json({ id: 'c-1', type: 'totp', expires_at: now() + 300 })
+        ),
+        [verify]: hold(verify, () => json(sessionOf('a', { factors }, 'aal2'))),
+        [logout]: left,
+      },
+      removalMs
+    );
+    t.identity.next = {
+      outcome: 'token',
+      idToken: jwt({ sub: 'synthetic' }),
+      nonce: 'n'.repeat(43),
+    };
+    await t.auth.start();
+    expect(await ways.password(t)).toEqual({ status: 'secondFactor' });
+    next = 'b';
+    const answer = t.auth.verifySecondFactor('654321');
+    await until(() => t.requests.includes(heldPath));
+    return { ...t, answer, release };
+  };
+
+  test.each([0, 5, 10, 20, 30, 40, 60])(
+    'leaves nothing stored %i ms into a slow sign-out',
+    async (ms) => {
+      const t = await checking({ removalMs: 20 });
+      const writes = jest.spyOn(t.items, 'set');
+      const leaving = t.auth.signOut();
+      await pause(ms);
+      t.release();
+      expect(await t.answer).toEqual({ status: 'cancelled' });
+      await leaving;
+      await pause(50);
+      expect(writes).not.toHaveBeenCalled();
+      expect(t.items.has(KEY)).toBe(false);
+      expect(t.opened()).toEqual([]);
+    }
+  );
+
+  test.each<[Way, boolean]>([
+    ['password', true],
+    ['password', false],
+    ['google', true],
+    ['google', false],
+    ['apple', false],
+  ])('leaves B signed in by %s (signed out first: %s)', async (way, first) => {
+    const t = await checking();
+    if (first) await t.auth.cancelSecondFactor();
+    expect(await ways[way](t)).toEqual({ status: 'ok' });
+    t.release();
+    expect(await t.answer).toEqual({ status: 'cancelled' });
+    await settled();
+    expect(t.opened()).toEqual(['b']);
+    expect(t.auth.currentUser?.id).toBe('b');
+    expect(t.items.get(KEY)).toContain('refresh-b');
+    // Only A's session was ended.
+    expect(t.requests.filter((path) => path === logout)).toHaveLength(1);
+  });
+
+  test('leaves B at a second step of their own', async () => {
+    const t = await checking({ ofB: { factors } });
+    await t.auth.signOut();
+    expect(await ways.password(t)).toEqual({ status: 'secondFactor' });
+    t.release();
+    expect(await t.answer).toEqual({ status: 'cancelled' });
+    await settled();
+    expect(t.auth.pendingSecondFactorEmail).not.toBeNull();
+    expect(t.items.get(KEY)).toContain('refresh-b');
+  });
+
+  test('is not sent once a sign-out came before the challenge', async () => {
+    const t = await checking({ heldPath: challenge });
+    await t.auth.signOut();
+    t.release();
+    expect(await t.answer).toEqual({ status: 'cancelled' });
+    expect(t.requests).not.toContain(verify);
+  });
+});
+
+test('a session that was already closed is not opened by a sign-in', async () => {
+  const t = build(sessionOf('a'), {
+    // The server answers with the same session as before.
+    [PASSWORD_LOGIN_PATH]: signInAs('a'),
+    [refresh]: () => json(sessionOf('a')),
+    [logout]: left,
+  });
+  await t.auth.start();
+  await t.auth.signOut();
+  expect(await t.auth.passwordLogin('a@example.test', 'pw')).toEqual({
+    status: 'failed',
+    failure: 'unknown',
+  });
+  expect(t.auth.currentUser).toBeNull();
+  expect(t.opened()).toEqual([]);
+  expect(t.items.has(KEY)).toBe(false);
+});
+
+describe('a token of another account than its session', () => {
+  const mixed = () => ({
+    ...sessionOf('a'),
+    access_token: sessionOf('b').access_token,
+  });
+  const expectNobody = async (t: App) => {
+    expect(t.auth.currentUser).toBeNull();
+    expect(t.opened()).toEqual([]);
+    await until(() => !t.items.has(KEY));
+  };
+
+  test('is refused when the app starts', async () => {
+    const t = build(mixed(), { [logout]: left });
+    await t.auth.start();
+    await expectNobody(t);
+  });
+
+  test('is refused at a sign-in', async () => {
+    const t = build(null, {
+      [PASSWORD_LOGIN_PATH]: signInAs('a'),
+      [refresh]: () => json(mixed()),
+      [logout]: left,
+    });
+    await t.auth.start();
+    expect((await t.auth.passwordLogin('a@example.test', 'pw')).status).toBe(
+      'failed'
+    );
+    await expectNobody(t);
+  });
+
+  test.each([
+    ['token', mixed],
+    ['session', () => sessionOf('b')],
+  ])(
+    'ends the session when a renewal has a %s of B',
+    async (_name, renewed) => {
+      const t = build(sessionOf('a'), {
+        [refresh]: () => json(renewed()),
+        [logout]: left,
+      });
+      await t.auth.start();
+      await settled();
+      expect(t.auth.currentUser?.id).toBe('a');
+      // From here on nobody may open.
+      t.users.length = 0;
+      await t.client.refreshSession();
+      await expectNobody(t);
+    }
+  );
 });

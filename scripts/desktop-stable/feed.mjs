@@ -1,6 +1,7 @@
 // Usage: feed.mjs VERSION LIST RELEASE_FOLDER CERTIFICATE KEY LOG PID NAMES, as root
 // Answers for the website to this Mac only, so that an installed version finds
-// the signed one where it always looks. It knows one list and one zip. Only root
+// the signed one where it always looks. It knows one list and one zip, and those
+// of Nightly if they lie beside them. Only root
 // may use this port on the addresses of the Mac itself, so it starts as root and
 // gives that up before it answers anybody. It also says which address the name
 // has, at the port in the file NAMES: this Mac, and nothing about HTTPS. LOG.trace
@@ -10,6 +11,7 @@ import { getServers } from 'node:dns';
 import {
   appendFileSync,
   createReadStream,
+  existsSync,
   readFileSync,
   statSync,
   writeFileSync,
@@ -23,6 +25,13 @@ import { LISTS, PUBLIC } from './contract.mjs';
 
 const HOST = new URL(PUBLIC.releases).hostname;
 const ROOT = new URL(PUBLIC.releases).pathname;
+/** Nightly for the switch between both, if the release folder has this folder. */
+export const NIGHTLY = 'nightly';
+const NIGHTLY_FILES = {
+  '/desktop/nightly/latest.json': 'latest.json',
+  '/desktop/nightly/1.1.26123103/Tuturuuu-Nightly-macos-arm64.zip':
+    'Tuturuuu-Nightly-macos-arm64.zip',
+};
 /** Asks as the app does, but is not the app. */
 export const PROBE = 'probe';
 /** The list that the other versions read. It has to be missing here. */
@@ -38,6 +47,8 @@ export function fileFor({ version, list }, method, host, address) {
   const [path] = String(address).split('?');
   if (path === `${ROOT}${list}`) return FEED;
   if (path === `${ROOT}${version}/${UPDATE}`) return UPDATE;
+  if (Object.hasOwn(NIGHTLY_FILES, path))
+    return `${NIGHTLY}/${NIGHTLY_FILES[path]}`;
   return null;
 }
 
@@ -46,7 +57,10 @@ export function answerFrom(release, folder, note, trace = () => {}) {
   return (request, response) => {
     const { method, url, headers, socket } = request;
     if (!isHere(socket.remoteAddress)) return socket.destroy();
-    const file = fileFor(release, method, headers.host, url);
+    const known = fileFor(release, method, headers.host, url);
+    const isMissing =
+      known?.startsWith(`${NIGHTLY}/`) && !existsSync(join(folder, known));
+    const file = isMissing ? null : known;
     if (!file) {
       const isList = Object.values(LISTS).some(
         (list) => String(url).split('?')[0] === `${ROOT}${list}`
@@ -64,7 +78,9 @@ export function answerFrom(release, folder, note, trace = () => {}) {
       )
     );
     response.writeHead(200, {
-      'content-type': file === FEED ? 'application/json' : 'application/zip',
+      'content-type': file.endsWith('.json')
+        ? 'application/json'
+        : 'application/zip',
       'content-length': statSync(path).size,
       'cache-control': 'no-store',
     });

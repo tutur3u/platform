@@ -18,6 +18,8 @@ import { CHANNEL, type Channel } from '../../shared/news/entries.ts';
 import type { ChannelDriver } from '../../shared/updates.ts';
 import { appLanguage } from '../language.ts';
 import { whenOpen, whileOpen } from '../lock/state.ts';
+import { gateFetch } from '../offline/gate.ts';
+import type { Leave } from './leave.ts';
 
 type Public = 'stable' | 'nightly';
 type Edition = { name: string; id: string; base: string; zip: string };
@@ -48,7 +50,7 @@ const SYSTEM = /^[1-9]\d{0,2}(?:\.\d{1,3}){0,2}$/;
 const words = {
   en: {
     title: (name: string) => `Open ${name}?`,
-    body: 'It’s a separate app with its own data. If it isn’t on this Mac yet, it will be downloaded first.\n\nYour chats and files stay in this app. Nothing is moved or deleted.',
+    body: 'It’s a separate app with its own data. If it isn’t on this Mac yet, it will be downloaded first.\n\nYour chats and files stay in this app. Nothing is moved or deleted. Once the other app is open, this one may quit by itself.',
     test: 'Nightly is a test version and may be unstable.',
     yes: 'Open',
     no: 'Cancel',
@@ -58,7 +60,7 @@ const words = {
   },
   vi: {
     title: (name: string) => `Mở ${name}?`,
-    body: 'Đây là ứng dụng riêng, có dữ liệu riêng. Nếu máy Mac này chưa có, ứng dụng sẽ được tải về trước.\n\nCác cuộc trò chuyện và tệp của bạn vẫn ở trong ứng dụng này. Không có gì bị di chuyển hay xóa.',
+    body: 'Đây là ứng dụng riêng, có dữ liệu riêng. Nếu máy Mac này chưa có, ứng dụng sẽ được tải về trước.\n\nCác cuộc trò chuyện và tệp của bạn vẫn ở trong ứng dụng này. Không có gì bị di chuyển hay xóa. Khi ứng dụng kia đã mở, ứng dụng này có thể tự thoát.',
     test: 'Nightly là bản thử nghiệm và có thể hoạt động chưa ổn định.',
     yes: 'Mở',
     no: 'Hủy',
@@ -69,8 +71,8 @@ const words = {
 };
 
 /** Its text names no path and no person, so it may be logged. */
-class Refused extends Error {}
-function demand(ok: boolean, why: string): asserts ok {
+export class Refused extends Error {}
+export function demand(ok: boolean, why: string): asserts ok {
   if (!ok) throw new Refused(why);
 }
 
@@ -85,7 +87,7 @@ export type ChannelHost = {
   execPath: string;
   /** The version of macOS. */
   system(): string;
-  /** Where apps live. The app itself has to be in one of them. */
+  /** Where apps live. */
   folders(): string[];
   temporary(): string;
   fetch(url: string, init: RequestInit): Promise<Response>;
@@ -97,7 +99,7 @@ export type ChannelHost = {
   launch(path: string): Promise<string>;
 };
 
-const thisMac = (): ChannelHost => ({
+export const thisMac = (): ChannelHost => ({
   channel: CHANNEL,
   platform: process.platform,
   arch: process.arch,
@@ -106,7 +108,7 @@ const thisMac = (): ChannelHost => ({
   system: () => process.getSystemVersion(),
   folders: () => ['/Applications', join(app.getPath('home'), 'Applications')],
   temporary: () => app.getPath('temp'),
-  fetch: (url, init) => net.fetch(url, init),
+  fetch: (url, init) => gateFetch(net, url, init),
   run: (file, args) =>
     execute(file, args, {
       env: { LC_ALL: 'en_US.UTF-8' },
@@ -192,7 +194,7 @@ async function get(
   }
 }
 
-const isThere = (path: string) =>
+export const isThere = (path: string) =>
   lstat(path).then(
     () => true,
     (error: NodeJS.ErrnoException) => {
@@ -215,7 +217,7 @@ const rule = (id: string) =>
 const ARM64 = Buffer.from('cffaedfe0c000001', 'hex');
 
 /** Throws unless this is our signed and notarized app for this Mac. */
-async function verify(
+export async function verify(
   host: ChannelHost,
   path: string,
   edition: Edition,
@@ -252,6 +254,28 @@ async function verify(
     await program.close();
   }
 }
+
+const MARK = 'com.apple.quarantine';
+/**
+ * macOS marks what this app writes as a download. An app that nobody has moved
+ * in Finder then runs from a read-only copy, where it can not be updated and
+ * finds no other version beside it. Call this only for an app that `verify` has
+ * just let through.
+ */
+export async function unmark(host: ChannelHost, path: string): Promise<void> {
+  // The first file, folder or link in the app that has the mark.
+  const isMarked = async () => {
+    const find = [path, '-xattrname', MARK, '-print', '-quit'];
+    return (await host.run('/usr/bin/find', find)).stdout !== '';
+  };
+  if (!(await isMarked())) return;
+  await host.run('/usr/bin/xattr', ['-r', '-s', '-d', MARK, path]);
+  demand(!(await isMarked()), 'The app is still marked');
+}
+
+/** macOS runs this app from a read-only copy, and not from where it lies. */
+export const isReadOnlyCopy = ({ execPath }: Pick<ChannelHost, 'execPath'>) =>
+  execPath.includes('/AppTranslocation/');
 
 async function offer(host: ChannelHost, edition: Edition): Promise<Release> {
   const parts: Uint8Array[] = [];
@@ -334,6 +358,7 @@ async function install(
     await host.run('/usr/bin/ditto', ['-x', '-k', zip, ready]);
     demand((await readdir(ready)).join() === bundle, 'The zip holds more');
     await verify(host, join(ready, bundle), edition, version);
+    await unmark(host, join(ready, bundle));
 
     demand(!(await isThere(target)), 'Something else came there first');
     // The system itself refuses to move a folder over a file or over a folder
@@ -345,10 +370,14 @@ async function install(
   await verify(host, target, edition, version);
 }
 
-/** The folder of this app, if apps belong there. */
+/**
+ * The folder of this app, if apps belong there. From a read-only copy nobody
+ * sees where the app lies, and the way to another version stays open.
+ */
 function ownFolder(host: ChannelHost): string | null {
   if (!host.isPackaged || host.platform !== 'darwin' || host.arch !== 'arm64')
     return null;
+  if (isReadOnlyCopy(host)) return host.folders()[0] ?? null;
   const folder = dirname(join(dirname(host.execPath), '../..'));
   return host.folders().includes(folder) ? folder : null;
 }
@@ -360,7 +389,8 @@ function ownFolder(host: ChannelHost): string | null {
  * replaced.
  */
 export function createChannelDriver(
-  changes: Partial<ChannelHost> = {}
+  changes: Partial<ChannelHost> = {},
+  leave?: Leave
 ): ChannelDriver {
   const host = { ...thisMac(), ...changes };
   let isBusy = false;
@@ -409,6 +439,11 @@ export function createChannelDriver(
       if (!(await isThere(path))) continue;
       try {
         await verify(host, path, edition);
+        // Without this it opens as well, but from a read-only copy.
+        await unmark(host, path).catch(() =>
+          console.warn('[channels] The app keeps its mark')
+        );
+        await verify(host, path, edition);
         return path;
       } catch (error) {
         refusal ??= error;
@@ -439,10 +474,15 @@ export function createChannelDriver(
       const window = BaseWindow.getFocusedWindow();
       if (isBusy || !folder || !window) return false;
       isBusy = true;
+      leave?.forget();
       try {
         if (!(await agrees(to, window))) return false;
         const path = await find(EDITIONS[to], folder);
-        demand((await host.launch(path)) === '', 'macOS did not open the app');
+        // First, because an app that runs already answers at once.
+        const stay = leave?.expect(to);
+        const why = await host.launch(path).catch(() => 'It failed');
+        if (why !== '') stay?.();
+        demand(why === '', 'macOS did not open the app');
         return true;
       } catch (error) {
         // Errors of the system name folders, and so the person.

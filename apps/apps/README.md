@@ -4,16 +4,16 @@ The active package commands use plain TanStack Start SSR, Vite+ and the official
 Void SDK. `src/router.tsx` implements the catalogue; the Worker redirects registered apps
 from the original Request URL before Router search serialization.
 `cloudflare/worker.ts` owns request context, shared locale cookies, build-info,
-static assets and the guarded central API boundary. Existing Next page/layout,
-proxy and portable staging sources are retained as rollback references; they are
-not the active Vite entry. No RSC adapter or new auth/database provider is enabled.
+static assets and the guarded central API boundary. The `src/app` pages, proxy
+and portable staging sources are retained as references; they are not the active
+Vite entry. No RSC adapter or new auth/database provider is enabled.
 
 The catalogue preserves the production UI, English/Vietnamese messages, category
 and alias search, external app navigation, command launcher, satellite sessions,
 workspace visibility, theme and staff version badge. Loaders expose actor ID and
 public release metadata; never serialize full profiles or session objects.
-Existing Next Web request/response/cookie implementations remain dependencies of
-shared security/auth helpers. App-local adapters provide request-scoped headers
+Shared security and auth helpers take their request, response and cookie classes
+from `@tuturuuu/start-bridge/next/*`; the app has no direct Next.js dependency. App-local adapters provide request-scoped headers
 and cookies and native navigation/translation hooks. They do not implement Next
 RSC, route handlers or a second rendering framework.
 

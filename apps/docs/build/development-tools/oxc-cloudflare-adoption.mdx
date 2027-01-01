@@ -676,12 +676,12 @@ DO budget. Neither admin action initializes it. Keep the cache off while
 reconciling unresolved writes or missing state. Each artifact request makes at
 most one admission transaction.
 
-The maximum batch is 50 hashes × four scopes (200 HEADs). Including DO and
-rate-limit calls, its conservative operation count is 202 under the configured
-208 ceiling. `apps/turbo-cache/src/stop-regression.test.ts` and
+A read or an upload costs one admission transaction and one R2 operation. An
+upload adds one publication call. The configured subrequest ceiling is eight.
+`apps/turbo-cache/src/worker.test.ts` and
 `budget-integrity.test.ts` cover counts, failed/unknown transactions, concurrent
-reservations, delayed legacy completion after stop and restart, a 600-request
-burst with simulated control-write 429s and repeated trips. The workerd check
+reservations, delayed legacy completion after stop and restart, a burst of
+600 runs with simulated control-write 429s and repeated trips. The workerd check
 covers missing state, restart, snapshot-bound operator reset and replay refusal.
 Exact-commit build/runtime CI remains required. DO requests/storage and denied
 or status ingress remain traffic-dependent costs outside R2 admission counters;

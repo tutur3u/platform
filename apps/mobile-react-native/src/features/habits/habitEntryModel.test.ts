@@ -395,6 +395,24 @@ describe('habitEntryModel — edit preservation, server-dropped fields, and payl
     });
   });
 
+  it('starts from the total only where saving replaces it', () => {
+    const amount = (changes: Partial<HabitTracker>) =>
+      buildInitialEntryDraft({
+        tracker: makeTracker({ composerMode: 'quick_increment', ...changes }),
+        currentPeriodTotal: 1500,
+        todayDateKey: '2026-03-20',
+        locale: 'en',
+      }).fieldTexts['weight'];
+
+    expect(amount({ trackingMode: 'daily_summary' })).toBe('1500');
+    // Every entry adds to the total, so 1500 would be counted twice.
+    expect(amount({ trackingMode: 'event_log' })).toBe('');
+    // A week's total is not what one day replaces.
+    expect(
+      amount({ trackingMode: 'daily_summary', targetPeriod: 'weekly' })
+    ).toBe('');
+  });
+
   it('merges fresh server updates into untouched fields while keeping touched fields', () => {
     const tracker = makeTracker();
     const current = {

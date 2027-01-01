@@ -23,9 +23,6 @@ import { InvalidInput } from './validate';
 // its value.
 export const ANCESTRY_TOKEN_HEADER = 'x-github-read-token';
 const ANCESTRY_TOKEN = /^[A-Za-z0-9._-]{20,4096}$/u;
-// Their release jobs hold a token with deployments: write, which must not
-// leave the job for a read.
-const ANONYMOUS_ANCESTRY_PROJECTS = new Set(['tasks', 'mastermind']);
 
 export function withAncestryToken<E extends AdmissionEnv>(
   request: Request,
@@ -36,8 +33,7 @@ export function withAncestryToken<E extends AdmissionEnv>(
   if (
     token === null ||
     target.environment !== 'production' ||
-    target.project.externalRepository ||
-    ANONYMOUS_ANCESTRY_PROJECTS.has(target.project.id)
+    target.project.externalRepository
   )
     return env;
   if (!ANCESTRY_TOKEN.test(token))
@@ -96,10 +92,29 @@ export async function enforceMainReachability(
   );
 }
 
+// GitHub reserves brackets in logins for apps, such as `github-actions[bot]`,
+// and keeps the original actor when somebody repeats a run.
+const startedByPerson = (claims: GithubClaims) =>
+  /^[A-Za-z0-9][A-Za-z0-9_-]*$/u.test(claims.actor);
+
+// A person may start a release on an older commit of main through its release
+// tag. The start must name the live commit it replaces; `enforceCasAncestry`
+// then proves the candidate descends from it, and the environment's store
+// refuses the release if anything else has gone live since.
+const startsForwardRelease = (
+  claims: GithubClaims,
+  cas: CasProof | undefined
+) =>
+  startedByPerson(claims) &&
+  typeof cas?.observedCurrentSha === 'string' &&
+  cas.observedCurrentSha !== claims.sha &&
+  cas.ancestryProof?.status === 'ahead';
+
 export async function enforceReleaseTagClaim(
   env: AdmissionEnv,
   target: AdmissionTarget,
-  claims: GithubClaims
+  claims: GithubClaims,
+  cas?: CasProof
 ): Promise<Response | null> {
   if (
     target.environment !== 'production' ||
@@ -109,6 +124,12 @@ export async function enforceReleaseTagClaim(
   ) {
     return null;
   }
+  const mfTarget =
+    findMainFollowTarget(target.project.id) ??
+    MAIN_FOLLOW_TARGETS.find(
+      (entry) => entry.coordinatorProject === target.project.id
+    );
+  if (mfTarget?.autoDispatch && startsForwardRelease(claims, cas)) return null;
   if (!env.mainFollowEnabled) {
     return error(
       403,
@@ -123,11 +144,6 @@ export async function enforceReleaseTagClaim(
       'Main-follow release tag verification unavailable'
     );
   }
-  const mfTarget =
-    findMainFollowTarget(target.project.id) ??
-    MAIN_FOLLOW_TARGETS.find(
-      (entry) => entry.coordinatorProject === target.project.id
-    );
   if (!mfTarget) {
     return error(
       403,

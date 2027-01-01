@@ -12,6 +12,7 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { CalendarEvent } from '@tuturuuu/types/primitives/calendar-event';
 import type { Habit } from '@tuturuuu/types/primitives/Habit';
+import { createShownEventsFilter } from '@tuturuuu/utils/calendar-shown-events';
 import { isAllDayEvent } from '@tuturuuu/utils/calendar-utils';
 import { sanitizeLogError } from '@tuturuuu/utils/log-sanitizer';
 import { type NextRequest, NextResponse } from 'next/server';
@@ -121,7 +122,9 @@ export async function POST(
       // All existing calendar events in the window (including locked ones)
       sbAdmin
         .from('workspace_calendar_events')
-        .select('id, title, start_at, end_at, color, locked, is_encrypted')
+        .select(
+          'id, title, start_at, end_at, color, locked, is_encrypted, provider, external_calendar_id, google_calendar_id, scheduling_metadata'
+        )
         .eq('ws_id', wsId)
         .gt('end_at', now.toISOString())
         .lt('start_at', endDate.toISOString()),
@@ -206,6 +209,19 @@ export async function POST(
       color: e.color,
       locked: e.locked,
     })) as CalendarEvent[];
+    // Every event blocks its time. The answer names only those the workspace
+    // shows, and only to people who can read its events list.
+    const { data: canReadEvents } = await supabase.rpc(
+      'has_workspace_permission',
+      { p_permission: 'manage_calendar', p_user_id: user.id, p_ws_id: wsId }
+    );
+    const filterShown = createShownEventsFilter(() => sbAdmin, wsId);
+    const shownIds = new Set(
+      canReadEvents
+        ? (await filterShown(eventsResult.data ?? [])).map(({ id }) => id)
+        : []
+    );
+    const shownEvents = existingEvents.filter((e) => shownIds.has(e.id));
 
     // Filter out all-day events - they shouldn't block hour-level scheduling
     // All-day events (midnight-to-midnight, multiple of 24h) represent full-day
@@ -448,16 +464,19 @@ export async function POST(
         end_date: t.end_date,
       })),
       // Locked events that block scheduling (first 10 for brevity)
-      lockedEventsBlocking: lockedEvents.slice(0, 10).map((e) => ({
-        id: e.id,
-        title: e.title,
-        start_at: e.start_at,
-        end_at: e.end_at,
-      })),
+      lockedEventsBlocking: shownEvents
+        .filter((e) => e.locked)
+        .slice(0, 10)
+        .map((e) => ({
+          id: e.id,
+          title: e.title,
+          start_at: e.start_at,
+          end_at: e.end_at,
+        })),
     };
 
     // Include locked events for display in preview calendar
-    const lockedEventsForPreview = existingEvents
+    const lockedEventsForPreview = shownEvents
       .filter((e) => e.locked)
       .map((e) => ({
         id: e.id,
@@ -472,7 +491,7 @@ export async function POST(
     // EXCLUDE existing habit events that are already scheduled correctly (they stay in place)
     // habitEventIdsToKeep is already built earlier
 
-    const affectedEventIds = existingEvents
+    const affectedEventIds = shownEvents
       .filter(
         (e) =>
           !e.locked &&

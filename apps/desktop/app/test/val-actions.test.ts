@@ -12,6 +12,7 @@ import {
   type ValService,
 } from '../src/main/val/actions.ts';
 import { startVal } from '../src/main/val/start.ts';
+import type { Turn } from '../src/shared/val/conversation.ts';
 import { NOTICE_VERSION } from '../src/shared/val/notice.ts';
 
 function fixture(t: test.TestContext) {
@@ -104,6 +105,23 @@ function fixture(t: test.TestContext) {
         isCurrent: () => state.current && !lifetime.aborted,
       },
     });
+  /** As Chat does it once the person has pressed Send. */
+  const send = (
+    text: string,
+    given: {
+      model?: string;
+      history?: Turn[];
+      current?: () => boolean;
+      stop?: AbortSignal;
+      soFar?: (text: string) => void;
+    } = {}
+  ) =>
+    table.chat.ask(
+      { model: given.model ?? id, text, history: given.history ?? [] },
+      given.current ?? (() => true),
+      given.stop ?? new AbortController().signal,
+      given.soFar ?? (() => {})
+    );
   gate.follow('test');
   async function enable() {
     const info = gate.context();
@@ -120,7 +138,7 @@ function fixture(t: test.TestContext) {
     const round = gate.context()!.round;
     assert.deepEqual(await call('val.enroll', { round }), {
       ok: true,
-      value: { kind: 'done' },
+      value: { kind: 'done', connected: true },
     });
     assert.deepEqual(await call('val.list', { round }), {
       ok: true,
@@ -137,6 +155,8 @@ function fixture(t: test.TestContext) {
     id,
     asked,
     call,
+    chat: table.chat,
+    send,
     enable,
     renew: () => {
       controller = new AbortController();
@@ -155,48 +175,43 @@ test('Settings and Chat each have only their own controls', () => {
     assert.ok(mayAsk('settings', 'settings', name, {}));
     assert.equal(mayAsk('apps', 'chat', name, {}), false);
   }
-  for (const name of [
-    'val.review',
-    'val.catalogue',
-    'val.cancel',
-    'val.progress',
-    'val.forget',
-  ]) {
-    assert.ok(mayAsk('apps', 'chat', name, {}));
-    assert.equal(mayAsk('settings', 'settings', name, {}), false);
-    assert.equal(mayAsk('apps', 'chat', name, {}, 'notes'), false);
-    assert.equal(mayAsk('apps', 'docs', name, {}, 'chat'), false);
-  }
-  assert.equal(mayAsk('apps', 'chat', 'val.send', {}), false);
+  assert.ok(mayAsk('apps', 'chat', 'val.catalogue', {}));
+  assert.equal(mayAsk('settings', 'settings', 'val.catalogue', {}), false);
+  assert.equal(mayAsk('apps', 'chat', 'val.catalogue', {}, 'notes'), false);
+  assert.equal(mayAsk('apps', 'docs', 'val.catalogue', {}, 'chat'), false);
+  for (const name of ['val.send', 'val.review', 'val.progress'])
+    assert.equal(mayAsk('apps', 'chat', name, {}), false);
 });
 
-test('Send requires a click and prior consent without a second prompt', async (t) => {
-  const { call, enable, state, id, asked } = fixture(t);
+test('a question goes only with consent, a known model and plain words', async (t) => {
+  const { call, enable, state, id, asked, send, chat } = fixture(t);
+  const no = { kind: 'not sent' };
+  assert.deepEqual(chat.models(), []);
+  assert.deepEqual(await send('too early'), no);
   const round = await enable();
-  const message = { round, model: id, text: '  one\nquestion  ' };
-  assert.equal((await call('val.review', message, false)).ok, false);
-  for (const input of [
-    { ...message, history: [] },
-    { ...message, text: '\u200b' },
-    { ...message, model: randomUUID() },
-  ])
-    assert.equal((await call('val.review', input)).ok, false);
+  assert.deepEqual(chat.models(), [id]);
+  assert.deepEqual(await send('\u200b'), no);
+  assert.deepEqual(await send('hidden\u202etext'), no);
+  assert.deepEqual(await send('a'.repeat(20_001)), no);
+  assert.deepEqual(await send('question', { model: randomUUID() }), no);
+  assert.deepEqual(await send('question', { current: () => false }), no);
+  assert.deepEqual(await send('question', { stop: AbortSignal.abort() }), no);
   state.permitted = false;
-  assert.equal((await call('val.review', message)).ok, false);
+  assert.deepEqual(chat.models(), []);
+  assert.deepEqual(await send('question'), no);
   state.permitted = true;
   assert.equal((await call('val.list', { round }, false)).ok, false);
   assert.equal((await call('val.verify', { round }, false)).ok, false);
-  assert.equal(
-    (await call('val.review', { ...message, text: 'a'.repeat(20001) })).ok,
-    false
-  );
-  const answer = await call('val.review', message);
-  assert.ok(answer.ok);
-  assert.equal((answer.value as { text: string }).text, 'example');
+  const before = state.sent;
+  assert.deepEqual(await send('  if x:\n\treturn  '), {
+    kind: 'text',
+    text: 'example',
+  });
   assert.deepEqual(asked, []);
-  assert.equal(state.sent, 2);
+  assert.equal(state.sent, before + 1);
   state.generation++;
-  assert.equal((await call('val.review', message)).ok, false);
+  assert.deepEqual(chat.models(), []);
+  assert.deepEqual(await send('question'), no);
 });
 
 test('a failed deletion can be retried while off, only after confirmation', async (t) => {
@@ -230,7 +245,7 @@ test('a failed deletion can be retried while off, only after confirmation', asyn
 });
 
 test('withdrawal cancels the pending exchange before removing the key', async (t) => {
-  const { call, enable, service, state, id } = fixture(t);
+  const { call, enable, service, state, send } = fixture(t);
   const round = await enable();
   const started = Promise.withResolvers<void>();
   service.exchange = (_, __, signal) =>
@@ -241,38 +256,75 @@ test('withdrawal cancels the pending exchange before removing the key', async (t
       });
       started.resolve();
     });
-  const pending = call('val.review', { round, model: id, text: 'one message' });
+  const pending = send('one message');
   await started.promise;
   const withdrawal = call('val.withdraw', { round, withKey: true });
-  assert.deepEqual(await pending, { ok: true, value: { kind: 'uncertain' } });
+  assert.deepEqual(await pending, { kind: 'uncertain' });
   assert.deepEqual(await withdrawal, { ok: true, value: 'done' });
   assert.equal(state.removed, 1);
 });
 
-test('only the reviewing route can cancel and leaving it drops the response', async (t) => {
-  const { call, enable, service, id, route } = fixture(t);
-  const round = await enable();
-  const sent = Promise.withResolvers<void>();
-  let aborted = false;
-  service.exchange = (_, __, signal) =>
-    new Promise((resolve) => {
-      signal.addEventListener('abort', () => {
-        aborted = true;
-        resolve({ kind: 'text', text: 'late answer' });
-      });
-      sent.resolve();
+test('a stop, another person or a removed key drops the answer', async (t) => {
+  for (const what of ['stop', 'person', 'key']) {
+    const { call, enable, service, send, state } = fixture(t);
+    const round = await enable();
+    const sent = Promise.withResolvers<AbortSignal>();
+    const answer = Promise.withResolvers<void>();
+    service.exchange = async (_, __, signal) => {
+      sent.resolve(signal);
+      await answer.promise;
+      return { kind: 'text', text: 'late answer' };
+    };
+    const stop = new AbortController();
+    let isSame = true;
+    const pending = send('one message', {
+      stop: stop.signal,
+      current: () => isSame,
     });
-  const pending = call('val.review', { round, model: id, text: 'one message' });
-  await sent.promise;
-  const elsewhere = new AbortController();
-  assert.equal(
-    (await call('val.cancel', { round }, true, elsewhere.signal)).ok,
-    false
-  );
-  assert.equal(aborted, false);
-  route.abort();
-  assert.equal(aborted, true);
-  assert.deepEqual(await pending, { ok: false, why: 'unknown' });
+    const signal = await sent.promise;
+    if (what === 'stop') stop.abort();
+    if (what === 'person') isSame = false;
+    if (what === 'key') await call('val.remove', { round });
+    assert.equal(signal.aborted, what !== 'person');
+    assert.equal(state.saved, what !== 'key');
+    answer.resolve();
+    assert.deepEqual(await pending, { kind: 'uncertain' }, what);
+  }
+});
+
+test('one answer at a time, and the words so far stop with it', async (t) => {
+  const { enable, service, send } = fixture(t);
+  await enable();
+  const words: string[] = [];
+  const tell = Promise.withResolvers<(text: string) => void>();
+  const answer = Promise.withResolvers<void>();
+  service.exchange = async (_, __, ___, progress) => {
+    tell.resolve(progress);
+    await answer.promise;
+    return { kind: 'text', text: 'first' };
+  };
+  const stop = new AbortController();
+  const pending = send('one', {
+    stop: stop.signal,
+    soFar: (text) => words.push(text),
+  });
+  const progress = await tell.promise;
+  progress('fir');
+  assert.deepEqual(await send('two'), { kind: 'not sent' });
+  stop.abort();
+  progress('first');
+  answer.resolve();
+  await pending;
+  assert.deepEqual(words, ['fir']);
+  assert.deepEqual(await send('three'), { kind: 'text', text: 'first' });
+});
+
+test('a key that Val refuses leaves no model to ask', async (t) => {
+  const { enable, service, send, chat } = fixture(t);
+  await enable();
+  service.exchange = async () => ({ kind: 'refused', code: 'access' });
+  assert.deepEqual(await send('one'), { kind: 'refused', code: 'access' });
+  assert.deepEqual(chat.models(), []);
 });
 
 test('no session leaves no controls or permission to enroll', async (t) => {
@@ -284,20 +336,14 @@ test('no session leaves no controls or permission to enroll', async (t) => {
 });
 
 test('engine failures after handover never invite an automatic retry', async (t) => {
-  const { call, enable, service, id } = fixture(t);
-  const round = await enable();
+  const { enable, service, send } = fixture(t);
+  await enable();
   let sends = 0;
   service.exchange = async () => {
     sends++;
     throw new Error('unavailable');
   };
-  assert.deepEqual(
-    await call('val.review', { round, model: id, text: 'one message' }),
-    {
-      ok: true,
-      value: { kind: 'uncertain' },
-    }
-  );
+  assert.deepEqual(await send('one message'), { kind: 'uncertain' });
   assert.equal(sends, 1);
 });
 
@@ -343,6 +389,50 @@ test('consent can recover during confirmation without a misleading removal resul
   assert.equal(gate.mayUse(), true);
 });
 
+test('a new key takes the place of a saved one, and a no from Val keeps it', async (t) => {
+  const { call, enable, gate, service, state } = fixture(t);
+  const round = await enable();
+  const asked: (boolean | undefined)[] = [];
+  service.enroll = async (_session, _current, _signal, replace) => {
+    asked.push(replace);
+    state.generation += 1;
+    return 'saved';
+  };
+  // Without the word there is one key already, and any other word is refused.
+  assert.equal((await call('val.enroll', { round })).ok, false);
+  assert.equal((await call('val.enroll', { round, replace: 1 })).ok, false);
+  assert.equal((await call('val.enroll', { round, key: 'x' })).ok, false);
+  assert.deepEqual(asked, []);
+  service.exchange = async () => ({ kind: 'refused', code: 'access' });
+  assert.deepEqual(await call('val.enroll', { round, replace: true }), {
+    ok: true,
+    value: { kind: 'done', connected: false },
+  });
+  assert.deepEqual(asked, [true]);
+  assert.ok(gate.context()?.saved);
+  assert.deepEqual(await call('val.keyState'), {
+    ok: true,
+    value: { on: true, saved: true, connected: false, round },
+  });
+});
+
+test('the models are there after a restart, and nothing is sent for that', async (t) => {
+  const { call, enable, id, service, state } = fixture(t);
+  const round = await enable();
+  const { sent } = state;
+  state.generation += 1;
+  service.keptModels = () => null;
+  assert.deepEqual(await call('val.catalogue'), { ok: true, value: null });
+  service.keptModels = () => ['not a name'];
+  assert.deepEqual(await call('val.catalogue'), { ok: true, value: null });
+  service.keptModels = () => [id];
+  assert.deepEqual(await call('val.catalogue'), {
+    ok: true,
+    value: { ids: [id], round },
+  });
+  assert.equal(state.sent, sent);
+});
+
 test('unconfirmed enrollment cannot be repeated without fresh authenticated absence', async (t) => {
   const { call, gate, service } = fixture(t);
   const accepted = await call('val.accept', {
@@ -373,7 +463,7 @@ test('unconfirmed enrollment cannot be repeated without fresh authenticated abse
   assert.equal(writes, 1);
   assert.deepEqual(await call('val.keyState'), {
     ok: true,
-    value: { on: true, saved: true, round },
+    value: { on: true, saved: true, connected: false, round },
   });
   status = 'absent';
   service.enroll = async () => {
@@ -385,60 +475,22 @@ test('unconfirmed enrollment cannot be repeated without fresh authenticated abse
   assert.equal(reads, 5);
 });
 
-test('only completed Val turns in this route and conversation can accompany a Send', async (t) => {
-  const { call, enable, id, service } = fixture(t);
-  const round = await enable();
-  const sent: ValOperation[] = [];
-  service.exchange = async (action, proof) => {
-    sent.push(action);
-    assert.equal(action.kind, 'text');
-    if (action.kind !== 'text') throw new Error();
-    const messages =
-      sent.length === 2
-        ? [
-            { role: 'user', content: 'first' },
-            { role: 'assistant', content: 'answer' },
-            { role: 'user', content: 'second' },
-          ]
-        : [{ role: 'user', content: action.text }];
-    assert.ok(
-      proof.consume({
-        kind: 'text',
-        method: 'POST',
-        path: '/api/chat/completions',
-        body: JSON.stringify({ model: id, messages, stream: true }),
-      })
-    );
+test('the turns before it go along in their order', async (t) => {
+  const { enable, id, service, send } = fixture(t);
+  await enable();
+  service.exchange = async (_, proof) => {
+    const messages = [
+      { role: 'user', content: 'first' },
+      { role: 'assistant', content: 'answer' },
+      { role: 'user', content: 'second' },
+    ];
+    const body = JSON.stringify({ model: id, messages, stream: true });
+    const request = { kind: 'text', method: 'POST', body };
+    assert.ok(proof.consume({ ...request, path: '/api/chat/completions' }));
     return { kind: 'text', text: 'answer' };
   };
-  const first = await call('val.review', { round, model: id, text: 'first' });
-  assert.ok(first.ok);
-  const { continuation } = first.value as { continuation: string };
-  assert.ok(continuation);
-  const second = { round, model: id, text: 'second', continuation };
-  assert.equal(
-    (await call('val.review', second, true, new AbortController().signal)).ok,
-    false
-  );
-  assert.equal(
-    (await call('val.review', { ...second, history: [] })).ok,
-    false
-  );
-  const next = await call('val.review', second);
-  assert.ok(next.ok);
-  const latest = (next.value as { continuation: string }).continuation;
-  assert.ok((await call('val.forget', { round, continuation: latest })).ok);
-  assert.equal(
-    (await call('val.review', { ...second, continuation: latest })).ok,
-    false
-  );
-  assert.equal((await call('val.review', second)).ok, false);
-  assert.equal(
-    (await call('val.review', { round, model: id, text: 'x'.repeat(20000) }))
-      .ok,
-    true
-  );
-  assert.equal(sent.length, 3);
+  const history = [{ question: 'first', answer: 'answer' }];
+  assert.equal((await send('second', { history })).kind, 'text');
 });
 
 test('a confirmed sign-out clears consent while an unsettled identity only pauses it', async (t) => {
@@ -454,29 +506,4 @@ test('a confirmed sign-out clears consent while an unsettled identity only pause
   gate.follow('test');
   assert.equal(gate.context()?.on, false);
   assert.equal(gate.mayUse(), false);
-});
-
-test('Stop can interrupt a running review only with a click in the current round', async (t) => {
-  const { call, enable, service, id } = fixture(t);
-  const round = await enable();
-  const started = Promise.withResolvers<AbortSignal>();
-  service.exchange = (_, __, signal, progress) =>
-    new Promise((resolve) => {
-      progress?.('partial');
-      signal.addEventListener('abort', () =>
-        resolve({ kind: 'text', text: 'late' })
-      );
-      started.resolve(signal);
-    });
-  const pending = call('val.review', { round, model: id, text: 'question' });
-  const signal = await started.promise;
-  assert.equal((await call('val.cancel', { round }, false)).ok, false);
-  assert.equal((await call('val.cancel', { round: round + 1 })).ok, false);
-  assert.equal(signal.aborted, false);
-  assert.deepEqual(await call('val.cancel', { round }), {
-    ok: true,
-    value: { kind: 'done' },
-  });
-  assert.equal(signal.aborted, true);
-  assert.deepEqual(await pending, { ok: true, value: { kind: 'uncertain' } });
 });

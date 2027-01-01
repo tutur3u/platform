@@ -31,8 +31,8 @@ const receipt = receiptFrom({
   RELEASE_CHANNEL: 'stable',
   RELEASE_EXPECTED_SHA: tools,
   RELEASE_SOURCE_SHA: source,
-  RELEASE_VERSION: '1.1.0',
-  RELEASE_BUILD: '10100',
+  RELEASE_VERSION: '1.1.1',
+  RELEASE_BUILD: '10101',
   RELEASE_APPROVAL_ID: hash,
   RELEASE_CLAIM_ID: signing_claim,
   GITHUB_RUN_ID: run,
@@ -49,8 +49,8 @@ const licence = {
   approved_by: 'test',
   on_behalf_of: 'Tuturuuu JSC',
   approved_at: time,
-  version: '1.1.0',
-  build: 10100,
+  version: '1.1.1',
+  build: 10101,
   app_commit: source,
   run_id: run,
   receipt_sha256: digest(bytes),
@@ -73,7 +73,7 @@ const value = {
   tools,
   claim,
   latest_start: new Date(now + 1000).toISOString(),
-  previous_version: '1.0.0',
+  previous_version: '1.1.0',
   until,
   worker,
   keys,
@@ -147,7 +147,7 @@ test('every signing and cleanup job must pass on the approved dispatch', () => {
   const origin = {
     id: 123,
     path: '.github/workflows/desktop-stable-one-off.yaml',
-    display_title: 'stable-one-off 1.1.0 10100 ' + signing_claim + ' ' + source,
+    display_title: 'stable-one-off 1.1.1 10101 ' + signing_claim + ' ' + source,
     head_branch: 'main',
     head_repository: { full_name: 'tutur3u/platform' },
     head_sha: tools,
@@ -170,6 +170,7 @@ test('every signing and cleanup job must pass on the approved dispatch', () => {
     'From 1.0.0 to the next version',
     'From 1.0.3 to the next version',
     'From 1.1.0 to the next version',
+    'From 1.1.1 to the next version',
     'Idle update with clean',
     'Idle update with draft',
     'Idle update with answer',
@@ -225,8 +226,8 @@ test('public reads fail on unavailable, short, long or different content', async
 test('the signed engine, notices and both packages are bound', () => {
   const plan = {
     latest: {
-      version: '1.1.0',
-      build: 10100,
+      version: '1.1.1',
+      build: 10101,
       files: { image: { sha256: hash }, zip: { sha256: hash } },
     },
   };
@@ -290,4 +291,18 @@ test('the environment grants the opening key to one step and keeps the marker la
       'complete',
     ]
   );
+});
+
+test('only a publication decision naming the same repeat can use checked_run', () => {
+  const checked_run = '125';
+  const repeat = { ...value, checked_run };
+  assert.deepEqual(read(value, { checked_run: '' }), value);
+  assert.deepEqual(read(repeat, { checked_run }), repeat);
+  assert.throws(() => read(repeat));
+  assert.throws(() => read(value, { checked_run }));
+  assert.throws(() => read(repeat, { checked_run: '126' }));
+  for (const id of [run, '0', 'abc'])
+    assert.throws(() =>
+      read({ ...value, checked_run: id }, { checked_run: id })
+    );
 });

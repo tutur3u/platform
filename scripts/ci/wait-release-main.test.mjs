@@ -311,7 +311,15 @@ test('a failed main queue audit does not block a successful release', async () =
   const audit = { ...red, workflowDatabaseId: '31' };
   await waitReleaseMain(fixture([[passed, audit]], { workflows }).options);
 });
-test('the advisory allowlist covers only the five reports and queue audit', () => {
+test('a failed or running timer starter does not block a release', async () => {
+  const workflows = [[['31', '.github/workflows/timer-starter.yaml']]];
+  const starts = [red, { databaseId: '3', status: 'in_progress' }];
+  for (const start of starts) {
+    const entry = { ...start, workflowDatabaseId: '31' };
+    await waitReleaseMain(fixture([[passed, entry]], { workflows }).options);
+  }
+});
+test('the advisory allowlist covers only the five reports, queue audit and timer starter', () => {
   assert.deepEqual([...ADVISORY_WORKFLOW_PATHS].sort(), [
     '.github/workflows/e2e-fixture-smoke-report-only.yaml',
     '.github/workflows/e2e-framework-report-only.yaml',
@@ -319,6 +327,8 @@ test('the advisory allowlist covers only the five reports and queue audit', () =
     '.github/workflows/mail-e2e-report-only.yaml',
     '.github/workflows/main-queue-audit.yaml',
     '.github/workflows/mobile-e2e-framework-report-only.yaml',
+    '.github/workflows/release-schedule-status.yaml',
+    '.github/workflows/timer-starter.yaml',
   ]);
   for (const path of ADVISORY_WORKFLOW_PATHS) {
     assert.ok(existsSync(new URL(`../../${path}`, import.meta.url)), path);

@@ -1,6 +1,12 @@
 import { authorizeInventoryWorkspace } from '@tuturuuu/inventory-core/commerce/auth';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { MAX_NAME_LENGTH } from '@tuturuuu/utils/constants';
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
+
+const SupplierUpdateSchema = z.object({
+  name: z.string().trim().min(1).max(MAX_NAME_LENGTH),
+});
 
 interface Params {
   params: Promise<{
@@ -23,12 +29,21 @@ export async function PUT(req: Request, { params }: Params) {
     );
   }
 
+  const parsed = SupplierUpdateSchema.safeParse(
+    await req.json().catch(() => null)
+  );
+  if (!parsed.success) {
+    return NextResponse.json(
+      { message: 'Invalid request body', errors: parsed.error.issues },
+      { status: 400 }
+    );
+  }
+
   const inventory = (await createAdminClient()).schema('private');
-  const data = await req.json();
 
   const { error } = await inventory
     .from('inventory_suppliers')
-    .update(data)
+    .update({ name: parsed.data.name })
     .eq('id', id)
     .eq('ws_id', wsId);
 

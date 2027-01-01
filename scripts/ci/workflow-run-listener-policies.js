@@ -6,11 +6,13 @@ const {
 const {
   assertReleaseTipKeeperCannotPublish,
 } = require('./release-tip-keeper-policy');
+const { assertTimerStarterCannotPublish } = require('./timer-starter-policy');
 
 const listenerPolicies = Object.freeze({
   'mobile-store-release-trigger.yaml':
     assertMobileStoreReleaseTriggerCannotPublish,
   'release-tip-keeper.yaml': assertReleaseTipKeeperCannotPublish,
+  'timer-starter.yaml': assertTimerStarterCannotPublish,
 });
 
 module.exports = { listenerPolicies };

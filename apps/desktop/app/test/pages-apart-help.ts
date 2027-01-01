@@ -1,6 +1,7 @@
 import { registerHooks } from 'node:module';
 import type { Kind } from '../src/main/pages/view.ts';
 import { type FakeContents, own, seen, session } from './fake-electron.ts';
+import { MAY } from './page-permissions.ts';
 
 const fake = new URL('./fake-electron.ts', import.meta.url).href;
 registerHooks({
@@ -22,13 +23,14 @@ const { APPS } = await import('../src/main/this-mac/apps/list.ts');
 const NO_MAC = {} as Parameters<typeof storeTable>[0];
 export const STORE = [...storeTable(NO_MAC).names];
 export const OTHERS = [
+  'calendar.display',
   ...new Set([...SETTINGS, ...SEARCH, ...NOTIFICATIONS, ...HOME]),
   ...['apps.open', 'chat.chats', 'saveFile', 'signIn', 'worlds.booths'],
-  'apps.openShop',
-  'habits.read',
-  'habits.change',
+  ...['apps.openShop', 'taskTrash', 'taskChoices', 'apps.onlineTasks'],
+  ...['habits.read', 'habits.change', 'habits.place'],
+  ...['timer.read', 'timer.change', 'apps.onlineTrack'],
   ...['team.menu', 'team.deployments', 'team', 'team.later', 'Team.menu'],
-  ...['apps.team', 'apps.openTeam'],
+  ...['apps.team', 'apps.openTeam', ...MAY.vision.alone],
 ];
 export const KINDS = [
   ...Object.keys(TABLE),

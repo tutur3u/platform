@@ -32,9 +32,28 @@
 .app > div > .not-saved {
   margin: 8px 20px;
 }
-.days-head .whole {
-  max-height: 88px;
+.days-head .whole:has(details[open]) {
+  max-height: 42vh;
   overflow-y: auto;
+}
+.whole summary {
+  cursor: pointer;
+  padding: 3px;
+}
+.whole details .event {
+  display: block;
+  width: 100%;
+  margin-top: 3px;
+}
+/* From a calendar that is no longer synced. A line above the week says so. */
+.event.old {
+  border: 1.5px dashed currentColor;
+  padding: 0.5px 5.5px;
+}
+.month .waiting,
+.whole .waiting {
+  font-size: 11px;
+  color: var(--mute);
 }
 
 @media (max-width: 720px) {
@@ -247,7 +266,18 @@
 }
 
 /* Top row */
+.app > :is(.work, .home) {
+  min-width: 0;
+  min-height: 0;
+  background: var(--page);
+  scroll-padding: 8px;
+}
+.app > .work {
+  overflow: clip;
+}
 .top {
+  user-select: none;
+  background: var(--page);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -262,9 +292,10 @@
 }
 .top > strong,
 .top h1 {
+  margin: 0;
   font-size: 16px;
   line-height: 24px;
-  font-weight: 800;
+  font-weight: 600;
   white-space: nowrap;
 }
 .top .right {
@@ -286,5 +317,164 @@
     position: sticky;
     left: 0;
     background: var(--page);
+  }
+}
+
+/* A long list name leaves room for that of the task. A small window shows none. */
+@media (min-width: 721px) {
+  .task .facts .list {
+    display: block;
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .task .facts .list .dot {
+    display: inline-block;
+    margin-right: 6px;
+  }
+}
+
+/* Subtasks */
+.task .fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 8px 0 4px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--mute);
+}
+.task .fold:hover {
+  background: var(--soft);
+}
+.task .fold[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.rows .below {
+  padding-left: 28px;
+  border-bottom: 1px solid var(--line);
+}
+.rows .below:last-child {
+  border-bottom: 0;
+}
+/* Deeper ones stay readable: only the first four levels move in. */
+.below .below .below .below .below {
+  padding-left: 0;
+}
+.subtasks h3 {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.subtasks h3 small {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--mute);
+}
+/* A long name takes more lines, so the open task stays as wide as it is. */
+.subtasks {
+  min-width: 0;
+}
+.subtasks .task {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.subtasks .task .name {
+  flex-basis: 140px;
+  padding: 11px 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+/* Without room beside the name, the facts go below it. */
+.subtasks .task .facts {
+  min-width: 0;
+  max-width: calc(100% - 34px);
+  min-height: 28px;
+  margin-left: auto;
+}
+.subtasks .task .facts .list {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.subtasks .task .facts .list .dot {
+  display: inline-block;
+  margin-right: 6px;
+}
+.subtasks .rows {
+  margin-bottom: 8px;
+}
+
+/* What a task is part of */
+.family {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  margin: 0 0 8px -12px;
+}
+.family .part-of,
+.below-of .part-of {
+  max-width: 100%;
+  overflow: hidden;
+}
+.subtasks .existing {
+  margin: 4px 0 0 -12px;
+}
+.below-of {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+.below-of .button {
+  margin-left: 0;
+}
+.pick .add {
+  margin: 12px 0;
+}
+.pick .found {
+  max-height: min(320px, 45vh);
+  margin-bottom: 14px;
+  overflow-y: auto;
+}
+
+/* A question over the page */
+.question {
+  width: min(420px, calc(100vw - 32px));
+  margin: auto;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--page);
+  color: var(--ink);
+}
+.question::backdrop {
+  background: rgb(0 0 0 / 35%);
+}
+.question h2 {
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.question p {
+  margin: 6px 0 18px;
+}
+.question-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+@media (max-width: 720px) {
+  .rows .below {
+    padding-left: 16px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .task .fold svg {
+    transition: transform 120ms cubic-bezier(0.2, 0, 0, 1);
   }
 }

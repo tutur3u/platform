@@ -77,10 +77,26 @@ export const PATCH = withSessionAuth<Params>(
         // restore the access that was just revoked.
         const { data: parent, error: parentError } =
           await sbAdmin.auth.admin.getUserById(current.parent_user_id);
-        if (parentError) throw parentError;
-        const invitesRevoked = parent.user?.email
+        if (parentError && parentError.code !== 'user_not_found') {
+          throw parentError;
+        }
+        let parentEmail = parent?.user?.email;
+        if (!parentEmail) {
+          const { data: accepted, error } = await sbAdmin
+            .from('tulearn_parent_invites')
+            .select('parent_email')
+            .eq('ws_id', normalizedWsId)
+            .eq('student_workspace_user_id', current.student_workspace_user_id)
+            .eq('parent_user_id', current.parent_user_id)
+            .eq('status', 'accepted')
+            .order('accepted_at', { ascending: false })
+            .limit(1);
+          if (error) throw error;
+          parentEmail = accepted?.[0]?.parent_email;
+        }
+        const invitesRevoked = parentEmail
           ? await revokePendingParentInvites(sbAdmin, {
-              parentEmail: parent.user.email,
+              parentEmail,
               studentWorkspaceUserId: current.student_workspace_user_id,
               wsId: normalizedWsId,
             })
@@ -99,6 +115,14 @@ export const PATCH = withSessionAuth<Params>(
         }
 
         return NextResponse.json({ link: revoked });
+      }
+
+      // A parent portal link is read and invited again only in Contacts.
+      if (current.learn_access === false) {
+        return NextResponse.json(
+          { message: 'Parent portal links are managed in Contacts' },
+          { status: 409 }
+        );
       }
 
       // Re-consent: an admin can reopen a revoked link but only the parent can

@@ -511,7 +511,9 @@ function FormRuntimeContent({
         answers: currentAnswers,
         turnstileToken: captchaToken,
         sendResponseCopy: Boolean(responseCopyEmail && sendResponseCopy),
-      });
+      }).catch(() => null);
+      // The caller has shown the reason. The answers stay for another try.
+      if (submitResult === null) return;
 
       try {
         localStorage.removeItem(draftKey);

@@ -1,7 +1,7 @@
 import { CircleDot, ExternalLink, GitFork, Scale, Star } from '@tuturuuu/icons';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Card } from '@tuturuuu/ui/card';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 import type { RepositoryOverview } from '@/lib/github/types';
 import { RepositoryCode } from './repository-code';
 import { RepositoryMarkdown } from './repository-markdown';

@@ -15,7 +15,12 @@ import {
   switchWebAccountWithInternalApi,
   updateCurrentWebAccountWithInternalApi,
 } from '@tuturuuu/internal-api/auth';
+import {
+  carrySessionEndNotice,
+  showSessionEndNotice,
+} from '@tuturuuu/ui/custom/session-end-notice';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import {
   createContext,
   type JSX,
@@ -43,6 +48,7 @@ export interface AccountOperationResult {
   errorCode?: WebAccountMutationResponse['errorCode'];
   redirectTo?: string;
   requiresReauth?: boolean;
+  revocationUnconfirmed?: boolean;
   success: boolean;
 }
 
@@ -94,6 +100,7 @@ function toAccountOperationResult(
     errorCode: response.errorCode,
     redirectTo: response.redirectTo,
     requiresReauth: response.requiresReauth,
+    revocationUnconfirmed: response.revocationUnconfirmed,
     success: response.success,
   };
 }
@@ -107,6 +114,7 @@ function getRedirectTarget(response: AccountOperationResult) {
 export function AccountSwitcherProvider({
   children,
 }: AccountSwitcherProviderProps): JSX.Element {
+  const t = useTranslations('account_switcher');
   const queryClient = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
@@ -139,6 +147,10 @@ export function AccountSwitcherProvider({
     async (response: AccountOperationResult) => {
       await invalidateAccounts();
       const target = getRedirectTarget(response);
+      if (response.revocationUnconfirmed) {
+        const tell = target ? carrySessionEndNotice : showSessionEndNotice;
+        tell(t('session_end_unconfirmed'));
+      }
 
       if (target) {
         window.location.assign(target);
@@ -147,7 +159,7 @@ export function AccountSwitcherProvider({
 
       router.refresh();
     },
-    [invalidateAccounts, router]
+    [invalidateAccounts, router, t]
   );
 
   const saveCurrentMutation = useMutation({
@@ -334,6 +346,8 @@ export function AccountSwitcherProvider({
 
         if (result.success) {
           await navigateAfterMutation(result);
+        } else if (result.revocationUnconfirmed) {
+          showSessionEndNotice(t('session_end_unconfirmed'));
         }
 
         return result;
@@ -345,7 +359,12 @@ export function AccountSwitcherProvider({
         };
       }
     },
-    [accountsQuery.data?.activeAccountId, navigateAfterMutation, removeMutation]
+    [
+      accountsQuery.data?.activeAccountId,
+      navigateAfterMutation,
+      removeMutation,
+      t,
+    ]
   );
 
   const updateWorkspaceContext = useCallback(
@@ -362,10 +381,12 @@ export function AccountSwitcherProvider({
     announceSessionEnding();
     const result = toAccountOperationResult(await logoutMutation.mutateAsync());
     const target = getRedirectTarget(result);
+    if (result.revocationUnconfirmed && (target || result.success))
+      carrySessionEndNotice(t('session_end_unconfirmed'));
     if (target) window.location.assign(target);
     else if (result.success) window.location.reload();
     else throw new Error(result.error ?? 'Failed to log out account');
-  }, [logoutMutation]);
+  }, [logoutMutation, t]);
 
   const logoutAll = useCallback(async () => {
     announceSessionEnding();
@@ -378,9 +399,13 @@ export function AccountSwitcherProvider({
     const response = await logoutAllMutation.mutateAsync();
     void invalidateAccounts().catch(() => {});
     const target = getRedirectTarget(toAccountOperationResult(response));
+    if (response.revocationUnconfirmed) {
+      const tell = target ? carrySessionEndNotice : showSessionEndNotice;
+      tell(t('session_end_unconfirmed'));
+    }
     if (target) window.location.assign(target);
     else router.refresh();
-  }, [logoutAllMutation, invalidateAccounts, router]);
+  }, [logoutAllMutation, invalidateAccounts, router, t]);
 
   const refreshAccounts = useCallback(async () => {
     await invalidateAccounts();

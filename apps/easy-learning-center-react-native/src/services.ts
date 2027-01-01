@@ -4,6 +4,7 @@ import { getLocales } from 'expo-localization';
 import { AppState, Platform, Settings } from 'react-native';
 import { TuturuuuAuthService } from './auth/auth-service';
 import { forgetEarlierInstall, type InstallMarker } from './auth/first-launch';
+import { revokeSession } from './auth/revoke-session';
 import { secureSessionStorage } from './auth/secure-session-storage';
 import {
   disabledSecurityChallenge,
@@ -16,12 +17,13 @@ import {
   missingForRelease,
   readEnv,
 } from './config/env';
-import { ParentApi } from './data/parent-api';
+import { ParentApi, type Server } from './data/parent-api';
 import { boundedFetch, type Fetch } from './data/request';
 import { resolveLanguage, translator } from './l10n/strings';
 import { createPush } from './push/device-push';
 import { AppSession } from './state/app-session';
 import type { AppServices } from './ui/app';
+import { stagingStore } from './ui/preferences';
 
 const STORAGE_KEY = 'easy-parent-session';
 
@@ -46,8 +48,9 @@ export function createServices(): AppServices {
       ? forgetEarlierInstall(secureSessionStorage, installed)
       : secureSessionStorage
   );
+  const authUrl = `${env.supabaseUrl || 'https://invalid.localhost'}/auth/v1`;
   const client = new AuthClient({
-    url: `${env.supabaseUrl || 'https://invalid.localhost'}/auth/v1`,
+    url: authUrl,
     headers: { apikey: env.supabasePublishableKey },
     storage,
     storageKey: STORAGE_KEY,
@@ -64,19 +67,29 @@ export function createServices(): AppServices {
 
   const auth = new TuturuuuAuthService({
     session: new SupabaseSessionBackend(client, storage, STORAGE_KEY),
+    revoke: revokeSession(authUrl, env.supabasePublishableKey, platformFetch),
     apiBase: env.apiBaseUrl,
     locale: language,
     platform: Platform.OS === 'ios' ? 'ios' : 'android',
     fetch: platformFetch,
   });
-  const session = new AppSession(
-    auth,
+  const parentApi = (server: Server) =>
     new ParentApi({
       apiBase: env.apiBaseUrl,
       token: () => auth.accessToken(),
       fetch: platformFetch,
-    }),
-    createPush(env.pushEnabled, translator(language)('notifications'))
+      server,
+    });
+  const api = parentApi('production');
+  const session = new AppSession(
+    auth,
+    api,
+    createPush(env.pushEnabled, translator(language)('notifications')),
+    {
+      ...stagingStore,
+      list: () => api.servers(),
+      staging: parentApi('staging'),
+    }
   );
   void session.start();
 

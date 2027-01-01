@@ -6,6 +6,8 @@ export const updatesEn = {
   'appUpdates.idle': 'Not checked since the app opened',
   'appUpdates.checking': 'Looking for updates…',
   'appUpdates.none': 'You have the newest version',
+  'appUpdates.unoffered': 'No update is being offered right now',
+  'appUpdates.offerEnded': 'The last offer expired: {when}',
   'appUpdates.loading': 'Downloading the new version…',
   'appUpdates.available': 'A new version is available',
   'appUpdates.ready': 'A new version is ready',
@@ -22,8 +24,6 @@ export const updatesEn = {
   'appUpdates.refused':
     'The new version didn’t pass the safety check, so it wasn’t installed.',
   'appUpdates.space': 'There isn’t enough free space on this Mac.',
-  'appUpdates.marked':
-    'macOS hasn’t approved the new version, so it wasn’t installed. Download it and install it yourself.',
   'appUpdates.unknown': 'Something went wrong.',
   'appUpdates.current': 'Current version: {version}',
   'appUpdates.next': 'New version: {version}',
@@ -43,7 +43,8 @@ export const updatesEn = {
   'appUpdates.enrollment': 'Enrollment',
   'appUpdates.enrolled': 'This Mac is enrolled',
   'appUpdates.notEnrolled': 'This Mac isn’t enrolled',
-  'appUpdates.enrollUnknown': 'Enrollment couldn’t be checked',
+  'appUpdates.enrollUnknown':
+    'Confirmed only when this Mac downloads an update',
   'appUpdates.enroll': 'Enroll this Mac…',
   'appUpdates.channel': 'Version channel',
   'appUpdates.notThere': '{name} (not available yet)',
@@ -57,6 +58,8 @@ export const updatesVi: Record<keyof typeof updatesEn, string> = {
   'appUpdates.idle': 'Chưa kiểm tra từ khi mở ứng dụng',
   'appUpdates.checking': 'Đang tìm bản cập nhật…',
   'appUpdates.none': 'Bạn đang dùng phiên bản mới nhất',
+  'appUpdates.unoffered': 'Hiện chưa có bản cập nhật nào được cung cấp',
+  'appUpdates.offerEnded': 'Lần cung cấp gần nhất đã hết hạn: {when}',
   'appUpdates.loading': 'Đang tải phiên bản mới…',
   'appUpdates.available': 'Có phiên bản mới',
   'appUpdates.ready': 'Phiên bản mới đã sẵn sàng',
@@ -73,8 +76,6 @@ export const updatesVi: Record<keyof typeof updatesEn, string> = {
   'appUpdates.refused':
     'Phiên bản mới không qua được bước kiểm tra an toàn nên chưa được cài đặt.',
   'appUpdates.space': 'Máy Mac này không còn đủ dung lượng trống.',
-  'appUpdates.marked':
-    'macOS chưa chấp thuận phiên bản mới nên chưa được cài đặt. Hãy tự tải xuống và cài đặt.',
   'appUpdates.unknown': 'Đã xảy ra lỗi.',
   'appUpdates.current': 'Phiên bản hiện tại: {version}',
   'appUpdates.next': 'Phiên bản mới: {version}',
@@ -94,7 +95,8 @@ export const updatesVi: Record<keyof typeof updatesEn, string> = {
   'appUpdates.enrollment': 'Đăng ký máy',
   'appUpdates.enrolled': 'Máy Mac này đã được đăng ký',
   'appUpdates.notEnrolled': 'Máy Mac này chưa được đăng ký',
-  'appUpdates.enrollUnknown': 'Không kiểm tra được trạng thái đăng ký',
+  'appUpdates.enrollUnknown':
+    'Chỉ được xác nhận khi máy Mac này tải bản cập nhật',
   'appUpdates.enroll': 'Đăng ký máy Mac này…',
   'appUpdates.channel': 'Kênh phiên bản',
   'appUpdates.notThere': '{name} (chưa có)',
@@ -108,6 +110,7 @@ const STATES: Record<Exclude<UpdateNews['is'], 'failed'>, Key> = {
   idle: 'appUpdates.idle',
   checking: 'appUpdates.checking',
   none: 'appUpdates.none',
+  unoffered: 'appUpdates.unoffered',
   loading: 'appUpdates.loading',
   available: 'appUpdates.available',
   preparing: 'appUpdates.preparing',
@@ -128,7 +131,6 @@ export const UPDATE_FAULTS: Record<UpdateFault, Key> = {
   blocked: 'appUpdates.blocked',
   refused: 'appUpdates.refused',
   space: 'appUpdates.space',
-  marked: 'appUpdates.marked',
   unknown: 'appUpdates.unknown',
 };
 export const UPDATE_WHENS = {

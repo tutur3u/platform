@@ -51,10 +51,19 @@ export function failureForStatus(status: number): ApiFailure | null {
   return status >= 500 ? 'unavailable' : 'invalidRequest';
 }
 
+/**
+ * Staging is a second center with made-up families, behind the same address
+ * and the same sign-in.
+ */
+export type Server = 'production' | 'staging';
+/** Sent as a wish; in an answer it says which center answered. */
+export const SERVER_HEADER = 'X-Easy-Server';
+
 const PARENT_PATH = '/api/v1/partners/easy/parent';
 export const CHILDREN_PATH = `${PARENT_PATH}/children`;
 export const NOTICES_PATH = `${PARENT_PATH}/notifications`;
 export const NOTICES_READ_PATH = `${NOTICES_PATH}/read`;
+export const SERVERS_PATH = `${PARENT_PATH}/servers`;
 export const DEVICES_PATH = `${PARENT_PATH}/devices`;
 export const DEVICE_REMOVE_PATH = `${DEVICES_PATH}/remove`;
 
@@ -80,8 +89,23 @@ export class ParentApi {
       /** Null when signed out; throws OfflineError if it can't refresh now. */
       token: () => Promise<string | null>;
       fetch: Fetch;
+      /**
+       * Production sends no wish, so requests are the same for every parent
+       * and every server version.
+       */
+      server?: Server;
     }
   ) {}
+
+  /** The centers this account may read. Asked without a wish. */
+  async servers(): Promise<Server[]> {
+    const { body } = await this.answer(SERVERS_PATH, { method: 'GET' });
+    const known = (['production', 'staging'] as const).filter(
+      (server) => Array.isArray(body.servers) && body.servers.includes(server)
+    );
+    if (known.length === 0) throw new ApiError('malformed');
+    return known;
+  }
 
   children(): Promise<Child[]> {
     return this.get(CHILDREN_PATH, parseChildren);
@@ -186,6 +210,27 @@ export class ParentApi {
     init: { method: 'GET' | 'POST'; body?: string },
     parse: (json: Record<string, unknown>) => T
   ): Promise<T> {
+    const { server = 'production' } = this.options;
+    const { body, from } = await this.answer(
+      path,
+      init,
+      server === 'staging' ? { [SERVER_HEADER]: server } : {}
+    );
+    // A server version without the choice names no center and reads production.
+    if ((from ?? 'production') !== server) throw new ApiError('unavailable');
+    try {
+      return parse(body);
+    } catch (error) {
+      if (error instanceof FormatError) throw new ApiError('malformed');
+      throw error;
+    }
+  }
+
+  private async answer(
+    path: string,
+    init: { method: 'GET' | 'POST'; body?: string },
+    wish: Record<string, string> = {}
+  ): Promise<{ body: Record<string, unknown>; from: string | null }> {
     try {
       const token = await this.options.token();
       if (token === null) throw new ApiError('unauthenticated');
@@ -196,19 +241,18 @@ export class ParentApi {
           Authorization: `Bearer ${token}`,
           Accept: 'application/json',
           ...(init.body && { 'Content-Type': 'application/json' }),
+          ...wish,
         },
       });
       const failure = failureForStatus(response.status);
       if (failure) throw new ApiError(failure);
       const body: unknown = JSON.parse(response.body);
       if (!isRecord(body)) throw new ApiError('malformed');
-      return parse(body);
+      return { body, from: response.headers.get(SERVER_HEADER) };
     } catch (error) {
       if (error instanceof ApiError) throw error;
       if (error instanceof OfflineError) throw new ApiError('offline');
-      if (error instanceof FormatError || error instanceof SyntaxError) {
-        throw new ApiError('malformed');
-      }
+      if (error instanceof SyntaxError) throw new ApiError('malformed');
       throw error;
     }
   }

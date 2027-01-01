@@ -1,7 +1,7 @@
 import { authenticateAiStudioRequest } from '@tuturuuu/ai/studio/auth';
 import { AiStudioError } from '@tuturuuu/ai/studio/errors';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import { connection } from 'next/server';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import { z } from 'zod';
 import { publicApiError } from '@/lib/public-api';
 import { executeTextRequest, textRequestSchema } from '@/lib/text-execution';

@@ -123,6 +123,7 @@ test('every workflow_run consumer is gated by the canonical trust step', () => {
     'release-please-transient-retry.yaml',
     'release-tip-keeper.yaml',
     'supabase-production.yaml',
+    'timer-starter.yaml',
     'upskii-production-e2e.yaml',
     'web-vinext-families-publish.yaml',
   ]);

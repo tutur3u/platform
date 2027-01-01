@@ -16,6 +16,19 @@ export function offerState(answer) {
   return null;
 }
 
+// Tab loops between the two controls. A different opening focus is recorded
+// before any input. Never send a second Tab unless the first reached Look again.
+export function reachDownload(opening, tab, finding) {
+  const link = 'Open its download page';
+  const look = 'Look again';
+  if (!opening) return false;
+  if (opening !== look) finding(opening);
+  if (opening === link) return true;
+  const next = tab(opening);
+  if (opening !== look && next === look) return tab(look) === link;
+  return next === link;
+}
+
 /** The addresses that `lsof -Fn` names. */
 export const listenersIn = (text) =>
   text
@@ -135,6 +148,23 @@ export function copyScript(app) {
   if (/["\\]/u.test(app)) throw new Error('This path cannot be told Finder');
   const file = (path) => `(POSIX file "${path}" as alias)`;
   return `tell application "Finder" to duplicate ${file(app)} to ${file('/Applications')} with replacing`;
+}
+
+/**
+ * The app in `ps -o pid=,args=` that runs from the read-only copy of macOS, or
+ * null. Its helpers have longer paths.
+ */
+export function copyRunning(text, product) {
+  for (const line of text.split('\n')) {
+    const [, pid, program] = line.match(/^\s*(\d+)\s+(\/.*\S)\s*$/u) ?? [];
+    if (
+      program?.includes('/AppTranslocation/') &&
+      /^\/[^/]+\/d\/(.+)$/u.exec(program.split('/AppTranslocation')[1])?.[1] ===
+        `${product}.app/Contents/MacOS/${product}`
+    )
+      return { pid: Number(pid), program };
+  }
+  return null;
 }
 
 /** macOS keeps the line after the work, with a dash instead of its process. */

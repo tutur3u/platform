@@ -1,5 +1,6 @@
 import { type AppId, isPartId, type OpenId } from './list.ts';
 import { isAvailable } from './native-availability.ts';
+import { isInBuild } from './only-in-dev.ts';
 import { appName } from './words.ts';
 
 type Tile = {
@@ -27,6 +28,11 @@ const tiles: Record<AppId, Tile> = {
     en: 'Track daily goals',
     vi: 'Mục tiêu hằng ngày',
   },
+  vision: {
+    connection: 'offline',
+    en: 'Photos and goals',
+    vi: 'Ảnh và mục tiêu',
+  },
   tasks: both('Plan tasks', 'Lên kế hoạch'),
   calendar: both('Plan events', 'Xếp lịch'),
   notes: both('Write notes', 'Ghi ý tưởng'),
@@ -41,7 +47,7 @@ const tiles: Record<AppId, Tile> = {
   sheets: both('Edit tables', 'Sửa bảng tính'),
   slides: both('Create slides', 'Tạo trang chiếu'),
   whiteboards: both('Sketch ideas', 'Vẽ ý tưởng'),
-  track: online('Track time', 'Đo thời gian'),
+  track: both('This Mac · no account', 'Mac · không đăng nhập'),
   ai: online('Test AI models', 'Thử mô hình AI'),
   learn: online('For learners', 'Dành cho người học'),
   teach: online('Teachers and lecturers', 'Giáo viên và giảng viên'),
@@ -62,5 +68,6 @@ export function tileInfo(app: OpenId, _isHere: boolean): Tile | null {
   // Parts always open their own web address, even under a local app logo.
   if (isPartId(app))
     return online(`Open ${appName(app, 'en')}`, `Mở ${appName(app, 'vi')}`);
-  return tiles[app];
+  // Without its page here, the tile leads to the website alone.
+  return isInBuild(app) ? tiles[app] : { ...tiles[app], connection: 'online' };
 }

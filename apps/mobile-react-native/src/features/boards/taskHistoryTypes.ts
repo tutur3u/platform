@@ -20,6 +20,8 @@ export type TaskHistoryActionResult =
       readonly ok: false;
       readonly reason: TaskHistoryFailureKind;
       readonly message?: string;
+      /** The newer text of a comment, where `message` says there is one. */
+      readonly currentBody?: string;
     };
 
 export type TaskHistoryActionReturn =

@@ -8,6 +8,7 @@ import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import { getMobileVersionPolicies } from '@/lib/mobile-version-policy';
 import { enforceInfrastructureRootWorkspace } from '../enforce-infrastructure-root';
+import { MobileProviderLoginSwitch } from './mobile-provider-login-switch';
 import { MobileVersionSettingsForm } from './mobile-version-settings-form';
 
 export const metadata: Metadata = {
@@ -50,6 +51,10 @@ export default async function InfrastructureMobileVersionsPage({
           <p className="text-foreground/80">{t('description')}</p>
         </div>
       </div>
+
+      <Separator className="my-4" />
+
+      <MobileProviderLoginSwitch />
 
       <Separator className="my-4" />
 

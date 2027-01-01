@@ -9,6 +9,7 @@ import {
   verifyWorkspaceMembershipType,
 } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
+import { userFieldUpdateSchema } from '../schema';
 
 interface Params {
   params: Promise<{
@@ -61,23 +62,23 @@ async function authorizeMutation(request: Request, wsId: string) {
 
 export async function PUT(req: Request, { params }: Params) {
   const sbAdmin = await createAdminClient();
-  const data = await req.json();
   const { fieldId, wsId } = await params;
   const auth = await authorizeMutation(req, wsId);
   if ('error' in auth) return auth.error;
 
-  const possible_values = data.possible_values
-    ? data.possible_values.filter((value: string) => value !== '')
-    : null;
-
-  const newData = {
-    ...data,
-    possible_values: possible_values?.length ? possible_values : null,
-  };
+  const parsed = userFieldUpdateSchema.safeParse(
+    await req.json().catch(() => null)
+  );
+  if (!parsed.success) {
+    return NextResponse.json(
+      { message: 'Invalid request body', errors: parsed.error.issues },
+      { status: 400 }
+    );
+  }
 
   const { error } = await sbAdmin
     .from('workspace_user_fields')
-    .update(newData)
+    .update(parsed.data)
     .eq('id', fieldId)
     .eq('ws_id', auth.normalizedWsId);
 

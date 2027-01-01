@@ -23,24 +23,19 @@ const REPO_ROOT = path.resolve(
 );
 
 const EXEMPTED_APPS = Object.freeze([
-  'calendar',
-  'drive',
-  'finance',
-  'cms',
-  'docs-app',
   'pay',
-  'rewise',
-  'sheets',
-  'shortener',
-  'slides',
-  'storefront',
-  'git',
+  'tasks',
+  'mastermind',
+  'playground',
+  'coordination',
+  'cron-control',
+  'devbox-control',
 ]);
 
 const SHA1 = 'a'.repeat(40);
 const SHA2 = 'b'.repeat(40);
 
-test('Exemption hold: none of the 12 exempted apps (including git via serving) are selected on isolated or global changes', () => {
+test('Exemption hold: none of the exempted apps (including Playground, which has no catalog entry) are selected on isolated or global changes', () => {
   for (const app of EXEMPTED_APPS) {
     const hold = productionPublicationHold(`${app}-cloudflare.yaml`, {
       automatic: true,
@@ -61,7 +56,7 @@ test('Exemption hold: none of the 12 exempted apps (including git via serving) a
     );
   }
 
-  // Global fail-open (bun.lock) must STILL exclude all 12 exempted apps
+  // Global fail-open (bun.lock) must STILL exclude all exempted apps
   const globalPlan = computeAffectedMainFollowApps({
     rootDir: REPO_ROOT,
     changedFiles: ['bun.lock'],
@@ -76,7 +71,7 @@ test('Exemption hold: none of the 12 exempted apps (including git via serving) a
   }
 });
 
-test('Exemption hold: plan/enqueue skips all 12 exempted apps even when dirty=true and logs each skip with its reason', async () => {
+test('Exemption hold: plan/enqueue skips all exempted apps even when dirty=true and logs each skip with its reason', async () => {
   const logs = [];
   const plan = computePerAppAffectedPlan({
     rootDir: REPO_ROOT,
@@ -103,7 +98,7 @@ test('Exemption hold: plan/enqueue skips all 12 exempted apps even when dirty=tr
   }
   assert.equal(plan.includes('roadmap'), true);
 
-  // End-to-end runPlanAndEnqueue must never enqueue any exempted app (including calendar & git)
+  // End-to-end runPlanAndEnqueue must never enqueue any exempted app
   const enqueueLogs = [];
   let enqueuedPayload = null;
   await runPlanAndEnqueue({
@@ -134,21 +129,21 @@ test('Exemption hold: plan/enqueue skips all 12 exempted apps even when dirty=tr
               })
             ),
             {
-              app: 'calendar',
+              app: 'pay',
               liveSha: SHA1,
               dirty: true,
               inFlight: null,
               queued: null,
             },
             {
-              app: 'drive',
+              app: 'mastermind',
               liveSha: SHA1,
               dirty: true,
               inFlight: null,
               queued: null,
             },
             {
-              app: 'git',
+              app: 'playground',
               liveSha: SHA1,
               dirty: true,
               inFlight: null,
@@ -215,7 +210,7 @@ test('Exemption hold: plan/enqueue skips all 12 exempted apps even when dirty=tr
 
   const enqueuedApps = (enqueuedPayload?.items ?? []).map((i) => i.app);
   assert.deepEqual(enqueuedApps, ['roadmap']);
-  for (const app of ['calendar', 'drive', 'git']) {
+  for (const app of ['pay', 'mastermind', 'playground']) {
     assert.ok(
       enqueueLogs.some(
         (line) =>
@@ -235,13 +230,16 @@ test('Exemption hold: dispatch-time re-read blocks exempted apps, policy changes
     stopRevision: 0,
   });
 
-  // 1. Even if coordinator already handed Job 2 claims for all 12 exempted apps
-  //    (16 catalog apps + git via serving route), executePlannedItems MUST refuse
+  // 1. Even if coordinator already handed Job 2 claims for all exempted apps
+  //    (16 catalog apps + Playground), executePlannedItems MUST refuse
   //    to tag or dispatch ANY of them and still dispatch tasks!
-  assert.equal(resolvePolicyWorkflowKey('git'), 'git-cloudflare.yaml');
-  const gitHold = checkAutomaticPublicationHold('git');
-  assert.equal(gitHold.held, true);
-  assert.match(gitHold.reason, /held from automatic publication/u);
+  assert.equal(
+    resolvePolicyWorkflowKey('playground'),
+    'playground-cloudflare.yaml'
+  );
+  const playgroundHold = checkAutomaticPublicationHold('playground');
+  assert.equal(playgroundHold.held, true);
+  assert.match(playgroundHold.reason, /held from automatic publication/u);
 
   const dispatched = [];
   const tagged = [];
@@ -262,10 +260,10 @@ test('Exemption hold: dispatch-time re-read blocks exempted apps, policy changes
   const res = await executePlannedItems({
     planned: [
       ...EXEMPTED_APPS.map((app) =>
-        app === 'git'
+        app === 'playground'
           ? {
-              ...mkClaim('git'),
-              workflow: 'serving-workers-production.yaml',
+              ...mkClaim('playground'),
+              workflow: 'satellite-workers-production.yaml',
             }
           : mkClaim(app)
       ),
@@ -297,7 +295,7 @@ test('Exemption hold: dispatch-time re-read blocks exempted apps, policy changes
   }
 
   // 2. Policy change between plan and dispatch (e.g. tasks exempted after Job 1 planned it)
-  //    AND serving route for git (simulated policy lookup) MUST be refused at dispatch time.
+  //    MUST be refused at dispatch time.
   const policyChangeLogs = [];
   let policyChangeDispatched = 0;
   const changedRes = await executePlannedItems({
@@ -605,12 +603,12 @@ test('L-A: malformed policy/hold results and smuggled fields fail closed across 
 
   // Smuggled non-string app variants never pass dispatch-time re-read
   for (const raw of [
-    { ...claim('calendar'), app: ['calendar'] },
-    { ...claim('calendar'), app: { toString: () => 'calendar' } },
+    { ...claim('pay'), app: ['pay'] },
+    { ...claim('pay'), app: { toString: () => 'pay' } },
     {
-      ...claim('calendar'),
+      ...claim('pay'),
       workflow: 'tasks-cloudflare.yaml',
-      inputs: { app: 'calendar' },
+      inputs: { app: 'pay' },
     },
   ]) {
     const tagged = [];

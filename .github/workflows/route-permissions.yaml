@@ -40,15 +40,7 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - name: Inventory route permission helpers
-        run: node scripts/ci/security-route-permissions.js "${{ runner.temp }}/routes.json"
-      - name: Upload redacted report
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: route-permissions
-          path: ${{ runner.temp }}/routes.json
-          retention-days: 7
-          if-no-files-found: error
+        run: node scripts/ci/security-route-permissions.js --summary
 
   changes:
     name: Routes in this change
@@ -108,11 +100,14 @@ jobs:
             echo 'Result of the version in this change:'
             node scripts/ci/security-route-changes.js "$base" "$base_tree" "$report" "$earlier"
           fi
-      - name: Upload redacted report
+      - name: Keep only the findings of this change
+        if: always()
+        run: jq '{findings}' "$RUNNER_TEMP/route-changes.json" > "$RUNNER_TEMP/route-findings.json"
+      - name: Upload the findings of this change
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: route-changes
-          path: ${{ runner.temp }}/route-changes.json
+          path: ${{ runner.temp }}/route-findings.json
           retention-days: 7
           if-no-files-found: error

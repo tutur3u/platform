@@ -5,6 +5,7 @@
     "manage_accounts": "Manage Accounts",
     "please_wait": "Please wait...",
     "remove_account": "Remove account",
+    "session_end_unconfirmed": "Signed out here, but we could not confirm that the old session has ended. Sign in to that account and check Active Sessions in Settings.",
     "switch_account": "Switch Account",
     "switch_account_error": "Failed to switch account. Please try again.",
     "unknown_user": "Unknown User"
@@ -396,6 +397,8 @@
       "confirm_remove_account": "Remove {account} from this workspace? Previously synced events will remain available.",
       "contact_support": "Contact support",
       "grant_access": "Grant access",
+      "import_off": "Nothing was synced, because \"Import external changes\" is switched off in your calendar settings.",
+      "import_off_label": "Imports are switched off",
       "pause_calendar": "Pause sync for this calendar",
       "pause_failed": "Could not pause this calendar. Please try again.",
       "pause_switches_off": "Pausing switches this calendar off for everyone and hides its saved events. Only its owner can switch it on again.",

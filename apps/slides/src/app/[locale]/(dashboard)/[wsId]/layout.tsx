@@ -1,6 +1,6 @@
 import { OfficeWorkspaceLayout } from '@tuturuuu/satellite/office-workspace-layout';
 import { maybeBridgeRequest } from '@tuturuuu/start-bridge/request-context/reader';
-import { connection } from 'next/server';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import type { ReactNode } from 'react';
 import { TTR_URL } from '@/constants/common';
 import { officeApiOptions, requireSlidesSession } from '@/lib/office-api';

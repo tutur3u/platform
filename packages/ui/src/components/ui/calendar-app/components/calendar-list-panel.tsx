@@ -68,6 +68,13 @@ function CalendarListSkeleton({ srLabel }: { srLabel: string }) {
   );
 }
 
+/** An account whose calendars are listed, but none is switched on. */
+function noneIsOn(calendars: readonly { is_enabled: boolean }[] = []) {
+  return (
+    calendars.length > 0 && !calendars.some((calendar) => calendar.is_enabled)
+  );
+}
+
 function attentionActionFor(
   status: CalendarSyncStatus,
   accounts: readonly Pick<CalendarListAccount, 'provider'>[]
@@ -191,7 +198,7 @@ export function CalendarListPanel({
                           ? t('read_only')
                           : undefined
                       }
-                      key={calendar.id}
+                      key={calendar.calendar_id}
                       label={calendar.calendar_name}
                       onToggle={() =>
                         void state.handleToggle(
@@ -210,6 +217,11 @@ export function CalendarListPanel({
                     />
                   )
                 )}
+                {noneIsOn(state.calendarsByAccount[account.id]) ? (
+                  <p className="py-1 pr-2 pl-6 text-muted-foreground text-xs">
+                    {t('none_on')}
+                  </p>
+                ) : null}
               </div>
             ))}
 

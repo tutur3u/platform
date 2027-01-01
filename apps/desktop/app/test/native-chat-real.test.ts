@@ -7,11 +7,16 @@ import {
   type Session,
   startEngine,
 } from '../src/main/lumen/engine.ts';
+import {
+  type FilesGo,
+  readsOf,
+  receiversOf,
+} from '../src/shared/chat-files.ts';
 import { aChatApp } from './chat-help.ts';
 import { aFolder, REAL_ENGINE } from './lumen-help.ts';
 
-/** Only the model is a stand-in. The real service stores the conversation. */
-async function modelForHistory(t: TestContext) {
+/** Only the model is a stand-in. The real service stores the conversation. `heard` gets what the model was sent. */
+async function modelForHistory(t: TestContext, heard: string[] = []) {
   const model = 'small:latest';
   const server = createServer(async (request, response) => {
     let body = '';
@@ -34,6 +39,7 @@ async function modelForHistory(t: TestContext) {
       case '/api/generate':
         return json({ done: true });
       case '/v1/chat/completions': {
+        heard.push(body);
         const answer = { role: 'assistant', content: 'At noon.' };
         const completion = (object: string, choice: object) => ({
           id: 'bread',
@@ -129,7 +135,12 @@ async function coldChat(t: TestContext, folder: string) {
 type Saved = { id: string; title: string };
 type Detail = {
   thread: Saved;
-  turns: { question: string; answer: string }[];
+  turns: {
+    id: string;
+    question: string;
+    answer: string;
+    files?: { id: string; title: string }[];
+  }[];
   seen: string;
 };
 
@@ -149,6 +160,7 @@ test(
     try {
       assert.deepEqual(await first.value('chats'), []);
       await first.useModel(address);
+      first.click();
       const { models } = await first.value<{
         models: { provider: string; model: string; place: string }[];
       }>('models');
@@ -192,6 +204,87 @@ test(
       assert.match(result.turns[0]?.answer ?? '', /At noon\./);
     } finally {
       await reopened.close();
+    }
+  }
+);
+
+test(
+  'real engine: files are kept, read by the model here and shown with their question, also when it is asked again',
+  {
+    skip: REAL_ENGINE ? false : 'LUMEN_ENGINE names no program',
+    timeout: 300_000,
+  },
+  async (t) => {
+    const heard: string[] = [];
+    const address = await modelForHistory(t, heard);
+    const app = await coldChat(t, aFolder(t));
+    try {
+      await app.value('chats');
+      await app.useModel(address);
+      const [here] =
+        await app.value<{ model: string; place: string }[]>('modelsHere');
+      assert.deepEqual([here?.model, here?.place], ['small:latest', 'device']);
+      const goes = await app.value<FilesGo>('filesGo', {
+        files: ['document'],
+        provider: 'ollama',
+        model: 'small:latest',
+      });
+      assert.deepEqual([goes.receivers, readsOf(goes, 0)], [[], 'whole']);
+      const file = {
+        name: 'Seeds.csv',
+        as: 'document',
+        bytes: new TextEncoder().encode('name,count\nquokkabean,41\n'),
+      };
+      const picked = {
+        provider: 'ollama',
+        model: 'small:latest',
+        place: 'device',
+      };
+      const question = 'How many seeds are there?';
+      const follow = async (run: string) => {
+        let far = { change: 0, state: 'waiting' };
+        while (far.state === 'waiting' || far.state === 'writing')
+          far = await app.value('next', { run, after: far.change });
+        assert.equal(far.state, 'done');
+      };
+      app.click();
+      const { chat, run } = await app.value<{ chat: string; run: string }>(
+        'ask',
+        {
+          first: true,
+          question,
+          locale: 'en',
+          picked,
+          files: { list: [file], who: receiversOf(goes), reads: ['whole'] },
+        }
+      );
+      assert.ok(run);
+      await follow(run);
+      assert.ok(heard.some((body) => body.includes('quokkabean')));
+      const open = await app.value<Detail>('chat', { chat });
+      const [turn] = open.turns;
+      assert.deepEqual(
+        turn?.files?.map(({ title }) => title),
+        ['Seeds']
+      );
+      heard.length = 0;
+      app.click();
+      const again = await app.value<{ run: string }>('ask', {
+        resolve: true,
+        chat,
+        seen: open.seen,
+        question: `${question} Count them.`,
+        locale: 'en',
+        picked,
+        replace: turn?.id,
+      });
+      await follow(again.run);
+      assert.ok(heard.some((body) => body.includes('quokkabean')));
+      const after = await app.value<Detail>('chat', { chat });
+      assert.equal(after.turns.length, 1);
+      assert.equal(after.turns[0]?.files?.length, 1);
+    } finally {
+      await app.close();
     }
   }
 );

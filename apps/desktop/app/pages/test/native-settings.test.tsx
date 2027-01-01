@@ -1,3 +1,6 @@
+import { SKILLS } from '../../src/shared/skills';
+import { BUILTIN_KEYS, builtinBody } from '../src/studio/builtin';
+import Skills from '../src/ui/app/settings/skills';
 import { expect, test } from 'bun:test';
 import { parseHTML } from 'linkedom';
 import type { Change } from '../../src/shared/news/entries';
@@ -52,7 +55,8 @@ test('even stale app facts cannot preload, find or deep-link to the old window',
       expect(settingsAt(has, address.id)).toBe(settingsAt(has));
       expect(linkedSettingsPage(`/settings/lumen/${tab}`)).toBeUndefined();
     }
-    expect(linkedSettingsPage('/settings/updates')?.id).toBe('about');
+    for (const old of ['updates', 'about/updates'])
+      expect(linkedSettingsPage(`/settings/${old}`)?.id).toBe('updates');
     expect(linkedSettingsPage('/settings/labs')?.id).toBe('labs');
     expect(linkedSettingsPage('/settings/labs/lumen')).toBeUndefined();
     const icons = linkedSettingsPage('/settings/appearance/icons');
@@ -67,26 +71,34 @@ test('Models needs its own availability signal in both languages', () => {
     { lumen: false, lock: false, models: true },
   ]) {
     const available = has.models === true;
-    for (const part of ['models-chat', 'models-keys']) {
+    for (const [part, id] of [
+      ['models-chat', 'models'],
+      ['models-keys', 'api-keys'],
+    ] as const) {
       const address = settingsAddress('models', part);
-      expect(address.part).toBe(part);
-      expect(settingsAt(has, address.id)?.id === 'models').toBe(available);
+      expect(address.id).toBe(id);
+      expect(settingsAt(has, address.id)?.id === id).toBe(available);
     }
     for (const [words, terms] of [
       [en, ['model', 'key']],
       [vi, ['mô hình', 'khóa', 'mo hinh']],
     ] as const) {
-      const search = [...terms, 'API key', 'OpenAI', 'Anthropic', 'Google'];
+      const search = [...terms, 'OpenAI', 'Anthropic', 'Google'];
       for (const term of search) {
         const groups = settingsFound(has, term, (key) => words[key]);
         const ids = groups.flatMap(({ places }) => places.map(({ id }) => id));
         expect(ids.includes('models')).toBe(available);
+        expect(ids.includes('api-keys')).toBe(available);
       }
+      const keys = settingsFound(has, 'API key', (key) => words[key]);
+      expect(keys.flatMap(({ places }) => places.map(({ id }) => id))).toEqual(
+        available ? ['api-keys'] : []
+      );
     }
   }
 });
 
-test('About still shows the packaged engine version without its window', () => {
+test('About shows only the app release even with a legacy engine number', () => {
   const facts: AppFacts = {
     name: 'Tuturuuu',
     version: '1.0.1',
@@ -118,6 +130,7 @@ test('About still shows the packaged engine version without its window', () => {
     models: false,
     signedIn: false,
     isHere: true,
+    isFolded: false,
     apps: ['chat'],
   };
   for (const [language, words] of [
@@ -125,7 +138,8 @@ test('About still shows the packaged engine version without its window', () => {
     ['vi', vi],
   ] as const) {
     const lines = factLines(facts, (key) => words[key], language);
-    expect(lines).toContainEqual([words['appAbout.engine'], '1.2.3']);
+    expect(lines.flat()).not.toContain('1.2.3');
+    expect(lines.flat()).toContain('1.0.1');
   }
 });
 
@@ -189,9 +203,10 @@ test('news keeps native actions and shows unavailable destinations as text', () 
     const news = body(
       drawNews(<News builds={[build]} />, language, ['lumen', 'chat'])
     );
-    const rows = [...news.querySelectorAll('li[tabindex]')];
+    const rows = [...news.querySelectorAll('li[data-change]')];
+    // The two about Tuturuuu stand together, before the one about Chat.
     expect(rows.map((row) => row.querySelector('button,a')?.localName)).toEqual(
-      [undefined, undefined, 'button', 'a']
+      [undefined, undefined, 'a', 'button']
     );
     const text = [
       '[Old](/settings/lumen)',
@@ -234,7 +249,7 @@ test('one app-wide home for each local preference, regardless of account', () =>
       expect(app).toContain('storage');
       expect(ids.filter((id) => id === 'storage')).toHaveLength(1);
       expect(ids).not.toContain('lumen-storage');
-      for (const id of ['models', 'lumen-memory'])
+      for (const id of ['models', 'lumen-memory', 'skills'])
         expect(
           groups.some(
             (group) =>
@@ -273,22 +288,98 @@ test('the old licence address and search find one Open source page', async () =>
     expect(
       page.querySelector('#licences button')?.getAttribute('aria-label')
     ).toBe(words['about.notices']);
-    expect(page.querySelector('a')?.getAttribute('href')).toBe(
-      'https://github.com/pingdotgg/t3code'
-    );
+    // Before the app has said what it is made of, there is no link to a source.
+    expect(
+      [...page.querySelectorAll('a')].map((a) => a.getAttribute('href'))
+    ).toEqual(['https://github.com/pingdotgg/t3code']);
     expect(page.textContent).toContain(words['openSource.settings']);
   }
 });
 
-test('the five project pages appear together only with a packaged engine', () => {
+test('each page has the name that was asked for, and is found by its old one', () => {
+  const has = { lumen: false, lock: true, engine: true, models: true };
+  const names = (words: Record<string, string>, id: string) =>
+    settingsFound(has, '', (key) => words[key] ?? '')
+      .find((group) => group.id === id)
+      ?.places.map(({ name }) => words[name]);
+  expect(names(en, 'tuturuuu')).toEqual([
+    ...['Appearance', 'Shortcuts', 'Privacy', 'Sync', 'Storage', 'Labs'],
+  ]);
+  expect(names(en, 'account')).toEqual([
+    ...['Profile', 'Security', 'Plan & billing', 'Accounts', 'Notifications'],
+  ]);
+  expect(names(en, 'ai')).toEqual([
+    ...['Models', 'API Keys', 'Chat', 'Memory', 'Skills'],
+  ]);
+  expect(names(en, 'activity')).toEqual([
+    ...[en['changes.title'], 'Updates', 'Open source', 'About'],
+  ]);
+  expect(names(en, 'apps')?.slice(-6)).toEqual([
+    ...['Projects', 'Datasets', 'Data', 'Backups', 'History', 'Profiles'],
+  ]);
+  for (const [words, old] of [
+    [
+      en,
+      {
+        'AI models and keys': ['models', 'api-keys'],
+        'Chat display': ['chat-display'],
+        'Data and backup': ['data', 'backups'],
+        'My profile': ['profile'],
+        'Privacy and lock': ['privacy'],
+        'Sync and storage': ['sync', 'storage'],
+        'Account & security': ['account-security'],
+      },
+    ],
+    [
+      vi,
+      {
+        'Mô hình và khóa AI': ['models', 'api-keys'],
+        'Hiển thị trò chuyện': ['chat-display'],
+        'Dữ liệu và sao lưu': ['data', 'backups'],
+        'Hồ sơ của tôi': ['profile'],
+        'Riêng tư và khóa': ['privacy'],
+        'Đồng bộ và lưu trữ': ['sync', 'storage'],
+      },
+    ],
+  ] as const)
+    for (const [name, ids] of Object.entries(old)) {
+      const found = settingsFound(has, name, (key) => words[key]).flatMap(
+        ({ places }) => places.map(({ id }) => id)
+      );
+      expect([name, found]).toEqual([name, [...ids]]);
+    }
+});
+
+test('the six project pages appear together only with a packaged engine', () => {
   for (const engine of [false, true]) {
     const pages = settingsHere({ lumen: !engine, lock: true, engine });
-    for (const id of ['projects', 'datasets', 'data', 'history', 'profile']) {
+    for (const id of [
+      ...['projects', 'datasets', 'data', 'backups', 'history', 'profile'],
+    ]) {
       const found = pages.filter((page) => page.id === id);
       expect(found).toHaveLength(engine ? 1 : 0);
       if (engine) expect(found[0]?.group).toBe('lumen');
     }
   }
+});
+
+test('Settings finds everything that the short profile menu leaves to it', () => {
+  const has = { lumen: false, lock: true };
+  for (const [words, account, appearance] of [
+    [en, ['Accounts', 'Sign out'], ['Sidebar mode', 'Light or dark']],
+    [vi, ['Tài khoản', 'Đăng xuất'], ['Chế độ thanh bên', 'Sáng hoặc tối']],
+  ] as const)
+    for (const [id, names] of [
+      ['account-security', account],
+      ['appearance', appearance],
+    ] as const)
+      for (const name of names) {
+        const found = settingsFound(has, name, (key) => words[key]);
+        expect(
+          found.flatMap(({ places }) => places.map((place) => place.id))
+        ).toContain(id);
+        expect(Object.values(words)).toContain(name);
+      }
 });
 
 test('account security and the local Lumen profile have distinct routes and modules', async () => {
@@ -297,6 +388,8 @@ test('account security and the local Lumen profile have distinct routes and modu
   expect(new Set(pages.map((page) => page.id)).size).toBe(pages.length);
   const account = settingsAt(has, 'account-security');
   const local = settingsAt(has, 'profile');
+  for (const id of ['public-profile', 'plan', 'security'])
+    expect(settingsAt(has, id)?.group).toBe('account');
   expect(account?.id).toBe('account-security');
   expect(local?.id).toBe('profile');
   expect((await account?.page?.())?.default).not.toBe(
@@ -312,5 +405,16 @@ test('account security and the local Lumen profile have distinct routes and modu
         )
       ).toContain(page);
     }
+  }
+});
+
+test('Skills previews every built-in in both languages without waiting for a library', () => {
+  expect(SKILLS).toEqual(BUILTIN_KEYS);
+  for (const language of ['en', 'vi'] as const) {
+    const page = body(drawNews(<Skills />, language));
+    expect(page.querySelectorAll('details > summary')).toHaveLength(8);
+    for (const key of SKILLS)
+      expect(page.textContent).toContain(builtinBody(key, language));
+    expect(page.querySelectorAll('a, form, script')).toHaveLength(0);
   }
 });

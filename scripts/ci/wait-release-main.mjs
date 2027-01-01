@@ -11,6 +11,8 @@ export const ADVISORY_WORKFLOW_PATHS = new Set([
   '.github/workflows/mail-e2e-report-only.yaml',
   '.github/workflows/main-queue-audit.yaml',
   '.github/workflows/mobile-e2e-framework-report-only.yaml',
+  '.github/workflows/release-schedule-status.yaml',
+  '.github/workflows/timer-starter.yaml',
 ]);
 
 const WORKFLOW_ID = /^[1-9][0-9]*$/;

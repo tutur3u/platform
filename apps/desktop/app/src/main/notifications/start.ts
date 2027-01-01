@@ -1,8 +1,8 @@
-import { session } from 'electron';
-import { accountWeb } from '../account-renewal.ts';
+import { powerMonitor } from 'electron';
+import { accountWeb, LEFT_MS } from '../account-renewal.ts';
 import type { AppWindow } from '../app-window.ts';
-import { SESSION_PARTITION, START_URL } from '../config.ts';
-import { identityOf } from '../identity.ts';
+import { account } from '../active-account.ts';
+import { identityOf, signInLastsMs } from '../identity.ts';
 import type { Libraries } from '../libraries/libraries.ts';
 import { isLocked, onLockNews } from '../lock/state.ts';
 import type { OwnTable } from '../pages/own-calls.ts';
@@ -12,6 +12,9 @@ import { watchSignIn } from '../sign-in-watch.ts';
 import { NotificationsStore } from './store.ts';
 import { notificationsTable } from './table.ts';
 import type { UnreadSource } from './unread-source.ts';
+
+/** Beside the start, the focus of the window, and a click on the row. */
+const EVERY_MS = 5 * 60_000;
 
 export type NotificationsEnv = {
   appWindow: AppWindow | null;
@@ -25,43 +28,54 @@ export type StartedNotifications = {
   readonly table: OwnTable;
   readonly unread: UnreadSource;
   readonly store: NotificationsStore;
-  /** Called whenever the window switches into/out of "This Mac" or closes. */
-  hereChanged(forceHere?: boolean): void;
+  /** The window has opened, closed or changed its place, or Offline mode has. */
+  changed(): void;
 };
 
 /**
  * Starts the memory-only notifications store, its single unread-count source,
  * and the call table for the native Notifications page. Writes nothing to disk.
- *
- * Note: the desktop app does not yet have an offline mode toggle
- * (`apps/window.ts` hardcodes `isOffline: () => false`). `store` checks
- * `isOffline()` on every guard and `syncAvailability()` will handle offline
- * transitions once that mode exists.
+ * The number is the one of the account, so it is also asked for while the apps
+ * are on this Mac. Nothing of this Mac leaves with it.
  */
 export function startNotifications(
   env: () => NotificationsEnv
 ): StartedNotifications {
-  const web = session.fromPartition(SESSION_PARTITION);
-  const { cookies } = web;
-  const read = () => cookies.get({ url: START_URL });
+  const read = () => account.read();
   const isOffline = () => env().appWindow?.apps.isOffline() ?? false;
-  const isHere = () => env().appWindow?.apps.isHere() ?? true;
   const workspaces = () => env().libraries?.all ?? [];
-
-  const store = new NotificationsStore({
-    webFor: accountWeb(web, isOffline),
-    person: async () => identityOf(await read()),
-    isLocked,
-    isOffline,
-    isHere,
-    workspaces,
-  });
 
   /** Only its own page: any other would ask its server for nothing. */
   const tellPage = () => {
     const { pages } = env();
     if (pages?.item === 'notifications') pages.changed();
   };
+
+  const store = new NotificationsStore({
+    webFor: accountWeb(account, isOffline),
+    person: async () => identityOf(await read()),
+    isLocked,
+    isOffline,
+    hasWindow: () => env().appWindow !== null,
+    isWatched() {
+      const window = env().appWindow?.window;
+      return (
+        window?.isVisible() === true &&
+        !window.isMinimized() &&
+        ['active', 'idle'].includes(powerMonitor.getSystemIdleState(60))
+      );
+    },
+    signIn() {
+      const web = account.store();
+      return {
+        endsSoon: async () => signInLastsMs(await web.read()) <= LEFT_MS,
+        isThere: async () => identityOf(await web.read()) !== null,
+      };
+    },
+    looked: tellPage,
+    workspaces,
+  });
+  setInterval(() => void store.refresh('timer'), EVERY_MS).unref();
 
   onLockNews(() => {
     store.syncAvailability();
@@ -79,7 +93,7 @@ export function startNotifications(
       tellPage();
     },
   });
-  cookies.on('changed', (_event, cookie) => signIn.changed(cookie));
+  account.follow(signIn);
 
   const table = notificationsTable({
     store,
@@ -96,26 +110,26 @@ export function startNotifications(
     table,
     unread: store,
     store,
-    hereChanged(forceHere = false) {
-      store.syncAvailability(forceHere);
+    changed() {
+      store.syncAvailability();
       tellPage();
     },
   };
 }
 
-/** Lazy holder so `main.ts` stays minimal and can connect `onHere` cleanly. */
-export function createNotifications() {
+/** Starts with the first window, which also an app without pages has. */
+export function createNotifications(env: () => NotificationsEnv) {
   let started: StartedNotifications | null = null;
+  const start = () => (started ??= startNotifications(env));
   return {
-    table(env: () => NotificationsEnv): OwnTable {
-      started ??= startNotifications(env);
-      return started.table;
+    get table(): OwnTable {
+      return start().table;
     },
-    get unread(): UnreadSource | null {
-      return started?.unread ?? null;
+    get unread(): UnreadSource {
+      return start().unread;
     },
-    hereChanged(forceHere = false): void {
-      started?.hereChanged(forceHere);
+    changed(): void {
+      started?.changed();
     },
   };
 }

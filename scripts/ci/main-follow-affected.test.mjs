@@ -28,7 +28,6 @@ test('MAIN_FOLLOW_ADMITTED_APPS aligns with tuturuuu.ci.ts policy and main-follo
     ...Object.keys(productionAppExclusions),
     'meet',
     'whiteboards',
-    'wiki',
     'research',
     'web',
     'deploy-coordinator',
@@ -43,6 +42,9 @@ test('MAIN_FOLLOW_ADMITTED_APPS aligns with tuturuuu.ci.ts policy and main-follo
     if (Object.hasOwn(productionPublicationPolicy, app)) {
       assert.equal(productionPublicationPolicy[app].state, 'admitted', app);
     }
+  }
+  for (const app of ['ai', 'external', 'git', 'wiki']) {
+    assert.ok(MAIN_FOLLOW_ADMITTED_APPS.includes(app), app);
   }
   const targetsSrc = readFileSync(
     path.join(REPO_ROOT, 'apps/deploy-coordinator/src/main-follow-targets.ts'),
@@ -134,6 +136,7 @@ test('Roadmap changes reach Admin and Marketing through roadmap-core', () => {
   const res = computeAffectedMainFollowApps({
     rootDir: REPO_ROOT,
     changedFiles: ['apps/roadmap/src/app/page.tsx'],
+    checkHold: () => ({ held: false, reason: null }),
     log: () => {},
   });
   assert.equal(res.mode, 'affected');
@@ -144,7 +147,7 @@ test('H1: computePerAppAffectedPlan diffs each app against its own liveSha and c
   const SHA1 = '1'.repeat(40);
   const SHA2 = '2'.repeat(40);
   const SHA3 = '3'.repeat(40);
-  // Use currently un-exempted serving apps (roadmap, learn, tools) against
+  // Use currently un-exempted serving apps (roadmap, teach, tools) against
   // live policy, with the GH-446 step-4 carve-out lifted so the per-app diff
   // alone keeps tools out.
   const plan = computePerAppAffectedPlan({
@@ -152,7 +155,7 @@ test('H1: computePerAppAffectedPlan diffs each app against its own liveSha and c
     headSha: SHA3,
     appStates: [
       { app: 'roadmap', liveSha: SHA1, dirty: false },
-      { app: 'learn', liveSha: SHA2, dirty: true },
+      { app: 'teach', liveSha: SHA2, dirty: true },
       { app: 'tools', liveSha: SHA2, dirty: false },
     ],
     diffRange: (base, head) => {
@@ -165,7 +168,7 @@ test('H1: computePerAppAffectedPlan diffs each app against its own liveSha and c
     log: () => {},
   });
   assert.equal(plan.includes('roadmap'), true);
-  assert.equal(plan.includes('learn'), true); // carried forward via dirty!
+  assert.equal(plan.includes('teach'), true); // carried forward via dirty!
   assert.equal(plan.includes('tools'), false);
 });
 

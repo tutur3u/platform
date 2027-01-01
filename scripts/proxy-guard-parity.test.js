@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   APP_ROUTER_DIRECTORY,
+  NATIVE_GUARD_APPS,
   NATIVE_GUARD_TEST,
   PUBLIC_BOUNDARY_APPS,
   PUBLIC_BOUNDARY_FILES,
@@ -16,7 +17,10 @@ const [VOID_CONFIG, PUBLIC_WORKER, PUBLIC_BOUNDARY_TEST] =
 const repoRoot = path.resolve(__dirname, '..');
 const appsDir = path.join(repoRoot, 'apps');
 
-function getAppsWithNextDependency() {
+// Apps whose API guard is checked here: every app with a Next dependency or an
+// App Router tree, plus the native Start apps named in NATIVE_GUARD_APPS. An
+// app stays covered after it drops its Next dependency.
+function getGuardedApps() {
   return fs
     .readdirSync(appsDir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
@@ -28,12 +32,16 @@ function getAppsWithNextDependency() {
       }
 
       const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
-      return Boolean(packageJson.dependencies?.next);
+      return (
+        Boolean(packageJson.dependencies?.next) ||
+        NATIVE_GUARD_APPS.includes(appName) ||
+        fs.existsSync(path.join(appsDir, appName, APP_ROUTER_DIRECTORY))
+      );
     });
 }
 
-// Native Start apps (e.g. Shortener) keep `next` only for shared Next-shaped
-// helpers; they have no App Router tree and do not build with `next build`.
+// Native Start apps (e.g. Shortener) have no App Router tree and do not build
+// with `next build`.
 function isNativeStartApp(appName) {
   const packageJson = JSON.parse(
     fs.readFileSync(path.join(appsDir, appName, 'package.json'), 'utf8')
@@ -44,16 +52,16 @@ function isNativeStartApp(appName) {
   );
 }
 
-function getNextApps() {
-  return getAppsWithNextDependency().filter((app) => !isNativeStartApp(app));
+function getProxyApps() {
+  return getGuardedApps().filter((app) => !isNativeStartApp(app));
 }
 
 // Native Start apps prove their guard wiring behaviourally in
 // NATIVE_GUARD_TEST, which drives the real Worker entry with only the shared
 // guard verdict and network faked.
 
-test('every Next app under apps/ has a src/proxy.ts file', () => {
-  const apps = getNextApps();
+test('every App Router app under apps/ has a src/proxy.ts file', () => {
+  const apps = getProxyApps();
 
   for (const appName of apps) {
     const proxyPath = path.join(appsDir, appName, 'src', 'proxy.ts');
@@ -95,7 +103,7 @@ function assertPublicBoundaryApp(appName, proxySource) {
 }
 
 test('every app proxy uses the shared API guard or the web-specific guard path', () => {
-  const apps = getNextApps();
+  const apps = getProxyApps();
 
   for (const appName of apps) {
     const proxyPath = path.join(appsDir, appName, 'src', 'proxy.ts');
@@ -124,7 +132,7 @@ test('every app proxy uses the shared API guard or the web-specific guard path',
 });
 
 test('native Start apps own a behavioural Worker API guard test', () => {
-  const nativeApps = getAppsWithNextDependency().filter(isNativeStartApp);
+  const nativeApps = getGuardedApps().filter(isNativeStartApp);
 
   for (const appName of nativeApps) {
     const appDir = path.join(appsDir, appName);

@@ -1,0 +1,16 @@
+{
+  "version": "1.0.1",
+  "number": 53,
+  "at": "2026-12-29T03:15:00Z",
+  "changes": [
+    {
+      "id": "canary-last-check",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "“Canary Updates” shows when the last check succeeded, and says why a Mac can’t be enrolled.",
+        "vi": "“Cập nhật Canary” cho biết lần kiểm tra thành công gần nhất và lý do không thể đăng ký máy Mac."
+      }
+    }
+  ]
+}

@@ -9,7 +9,8 @@ import {
   type Workspace,
 } from '../logic/workspace';
 import type { TaskPriority } from '../features/tasks/types';
-import { type Fetch, OfflineError, send } from './request';
+import { authorized, type AuthorizedOptions, joinUrl } from './authorized';
+import { OfflineError } from './request';
 
 export type ApiFailure =
   /** 401, or the account needs its second step again. */
@@ -37,7 +38,10 @@ export interface MyTask {
   readonly completed: boolean;
   readonly boardId: string | null;
   readonly boardName: string | null;
+  readonly listId: string | null;
   readonly listName: string | null;
+  /** The board's own workspace, which can differ from the one on screen. */
+  readonly workspaceId: string | null;
 }
 
 export interface MyTasksPage {
@@ -51,7 +55,6 @@ export interface AccountReads {
 }
 
 const COMPLETED_PER_PAGE = 20;
-const priorities: readonly unknown[] = ['critical', 'high', 'normal', 'low'];
 
 /**
  * Reads the signed-in person's workspaces and tasks. It sends a Bearer token,
@@ -59,12 +62,9 @@ const priorities: readonly unknown[] = ['critical', 'high', 'normal', 'low'];
  */
 export class AccountApi implements AccountReads {
   constructor(
-    private readonly options: {
+    private readonly options: AuthorizedOptions & {
       apiBase: string;
       tasksBase: string;
-      /** Null when signed out; throws OfflineError if it can't refresh now. */
-      token: () => Promise<string | null>;
-      fetch: Fetch;
     }
   ) {}
 
@@ -102,30 +102,19 @@ export class AccountApi implements AccountReads {
   }
 
   private async get(base: string, path: string): Promise<unknown> {
-    const token = await this.options.token().catch((error: unknown) => {
+    const response = await authorized(this.options, joinUrl(base, path), {
+      method: 'GET',
+    }).catch((error: unknown) => {
       throw error instanceof OfflineError ? new ApiError('offline') : error;
     });
-    if (!token) throw new ApiError('signInAgain');
-    const response = await send(
-      this.options.fetch,
-      base.replace(/\/+$/, '') + path,
-      {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-      }
-    ).catch((error: unknown) => {
-      throw error instanceof OfflineError ? new ApiError('offline') : error;
-    });
+    if (!response) throw new ApiError('signInAgain');
     const failure = failureOf(response.status, response.body);
     if (failure) throw new ApiError(failure);
     return parsed(() => JSON.parse(response.body) as unknown);
   }
 }
 
-function failureOf(status: number, body: string): ApiFailure | null {
+export function failureOf(status: number, body: string): ApiFailure | null {
   if (status >= 200 && status < 300) return null;
   if (status === 401) return 'signInAgain';
   if (status === 403) {
@@ -171,15 +160,21 @@ function parseTask(row: unknown, completed: boolean): MyTask {
   return {
     id,
     title: asNonEmptyTrimmedString(row.name) ?? '',
-    priority: priorities.includes(row.priority)
-      ? (row.priority as TaskPriority)
-      : null,
+    priority: readPriority(row.priority),
     endDate: readDate(row.end_date),
     completed,
     boardId: asNonEmptyTrimmedString(board.id),
     boardName: asNonEmptyTrimmedString(board.name),
+    listId: asNonEmptyTrimmedString(list.id),
     listName: asNonEmptyTrimmedString(list.name),
+    workspaceId: asNonEmptyTrimmedString(board.ws_id),
   };
+}
+
+const priorities: readonly unknown[] = ['critical', 'high', 'normal', 'low'];
+
+export function readPriority(value: unknown): TaskPriority {
+  return priorities.includes(value) ? (value as TaskPriority) : null;
 }
 
 function nested(row: JsonRecord, key: string): JsonRecord {

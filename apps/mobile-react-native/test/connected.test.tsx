@@ -1,6 +1,7 @@
 // Synthetic fixtures only. No real people, accounts or passwords.
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import type { AuthFailure } from '../src/auth/auth-service';
+import { KeptAdds } from '../src/data/kept-adds';
 import {
   FakeAuth,
   FakeChallenge,
@@ -10,6 +11,7 @@ import {
   twoWorkspaces,
   WORKSPACES_PATH,
 } from './fakes';
+import { FakeEntry } from './kept-entry';
 
 const email = 'p@example.test';
 const press = (id: string) => fireEvent.press(screen.getByTestId(id));
@@ -146,16 +148,10 @@ describe('second step', () => {
 describe('signed in', () => {
   const signedIn = () => new FakeAuth({ id: 'user-1', email });
 
-  test('tasks can be read but not changed', async () => {
+  test('opening the tasks changes nothing', async () => {
     const { backend } = await renderApp({ auth: signedIn() });
     expect(await screen.findByText('Task t-mine')).toBeOnTheScreen();
-    for (const id of [
-      'my-tasks-create',
-      'my-task-check-t-mine',
-      'my-task-snooze-t-mine',
-    ]) {
-      expect(screen.queryByTestId(id)).toBeNull();
-    }
+    expect(screen.queryByTestId('my-task-snooze-t-mine')).toBeNull();
     expect(backend.requests.map(({ init }) => init.method)).toEqual([
       'GET',
       'GET',
@@ -204,6 +200,41 @@ describe('signed in', () => {
       user: null,
       controller: null,
     });
+  });
+
+  test('sign-out warns about an event that is not confirmed', async () => {
+    const entry = new FakeEntry();
+    const keptAdds = new KeptAdds(entry);
+    const auth = signedIn();
+    const userId = auth.currentUser?.id ?? '';
+    await keptAdds.for(userId, 'mine').write(
+      {
+        body: JSON.stringify({
+          requestId: 'id-1',
+          connectionId: 'c-1',
+          title: 'Review',
+          description: '',
+          location: '',
+          start_at: '2027-01-04T02:00:00.000Z',
+          end_at: '2027-01-04T03:00:00.000Z',
+        }),
+        calendar: { connectionId: 'c-1', name: 'Work', accountEmail: email },
+        timeZone: 'UTC',
+        sentAt: Date.now(),
+      },
+      new AbortController().signal
+    );
+    await renderApp({ auth, keptAdds });
+    await screen.findByText('Task t-mine');
+    await press('openAccount');
+    await press('signOutItem');
+    expect(
+      await screen.findByText(/a calendar event that is not confirmed/)
+    ).toBeOnTheScreen();
+    expect(entry.value).not.toBeNull();
+    await press('confirmSignOut');
+    expect(await keptAdds.unsaved(userId)).toEqual([]);
+    expect(entry.value).toBeNull();
   });
 
   test.each([

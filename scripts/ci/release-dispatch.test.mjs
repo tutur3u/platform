@@ -1,8 +1,16 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { CATALOG_BY_APP } from './main-follow-catalog.mjs';
 import { planReleaseDispatch } from './release-dispatch.mjs';
+import { releaseTagGaps } from './release-tag-admission.mjs';
 import { RELEASE_GATE_WORKFLOWS } from './release-tip.mjs';
+import workflowYaml from './workflow-yaml-test-helper.js';
+
+const parsed = new Map();
+const cachedWorkflow = (name) => {
+  if (!parsed.has(name)) parsed.set(name, workflowYaml.readWorkflow(name));
+  return parsed.get(name);
+};
 
 const repository = { full_name: 'tutur3u/platform' };
 const SHA = 'b'.repeat(40);
@@ -38,38 +46,32 @@ const priorDispatch = (overrides = {}) => ({
   ...overrides,
 });
 
-const switchLine = (value) =>
-  `      DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED: bindings.text('${value}'),`;
-const encoded = (text) => ({
-  encoding: 'base64',
-  content: Buffer.from(text).toString('base64'),
+const LIVE = 'a'.repeat(40);
+const COMPARE = `repos/tutur3u/platform/compare/${LIVE}...${SHA}?per_page=1&page=2`;
+const compare = (overrides = {}) => ({
+  status: 'ahead',
+  ahead_by: 1,
+  behind_by: 0,
+  total_commits: 1,
+  base_commit: { sha: LIVE },
+  merge_base_commit: { sha: LIVE },
+  commits: [],
+  ...overrides,
 });
-const configFile = (...lines) =>
-  encoded(['    env: {', ...lines, '    },'].join('\n'));
-const MAIN_FOLLOW_ON = configFile(switchLine('true'));
-const MAIN_FOLLOW_OFF = configFile(switchLine('false'));
 
 /**
- * GitHub reads: main's coordinator config, gate runs per workflow, an optional
- * tag commit, run 42.
+ * GitHub reads: gate runs per workflow, the comparison with the live commit, an
+ * optional tag commit, run 42.
  */
 function github({
   app = 'chat',
   red = [],
   tagAt = null,
   run = priorDispatch(),
-  config = MAIN_FOLLOW_ON,
-  reads = [],
+  ahead = compare(),
 } = {}) {
   return ([, path]) => {
-    reads.push(path);
-    if (
-      path ===
-      'repos/tutur3u/platform/contents/apps/deploy-coordinator/cloudflare.config.ts?ref=main'
-    ) {
-      if (!config) throw new Error('HTTP 502');
-      return config;
-    }
+    if (path === COMPARE) return ahead;
     const gate = /\/workflows\/([^/]+)\/runs\?head_sha=/u.exec(path);
     if (gate) {
       return {
@@ -96,7 +98,9 @@ const plan = (options = {}, admits = () => {}) =>
     sha: SHA,
     gh: github(options),
     admits,
+    live: options.live ?? (options.rerun ? undefined : LIVE),
     rerunRunId: options.rerun,
+    readWorkflow: options.readWorkflow ?? cachedWorkflow,
   });
 
 test('a red gate at the SHA refuses before any dispatch is planned', () => {
@@ -130,10 +134,107 @@ test('an existing release tag at the SHA dispatches on that tag', () => {
   assert.ok(result.args.includes(`source_sha=${SHA}`));
   assert.ok(result.args.includes('app=chat'));
   assert.ok(result.args.includes('release=true'));
+  assert.ok(result.args.includes(`observed_current_sha=${LIVE}`));
+  assert.equal(result.createTag, undefined);
+});
+
+test('a missing release tag is created at the SHA before the dispatch', () => {
+  const result = plan();
+  assert.equal(result.kind, 'tag');
+  assert.deepEqual(result.createTag, [
+    'api',
+    'repos/tutur3u/platform/git/refs',
+    '-f',
+    `ref=refs/tags/${TAG}`,
+    '-f',
+    `sha=${SHA}`,
+  ]);
+  assert.ok(result.args.includes(`refs/tags/${TAG}`));
+});
+
+test('a SHA that is live, or not newer than the live one, is refused', () => {
+  const same = plan({ live: SHA });
+  assert.equal(same.kind, 'refuse');
+  assert.match(same.reason, /already live/u);
+  for (const ahead of [
+    compare({ status: 'behind', ahead_by: 0, behind_by: 1, total_commits: 0 }),
+    compare({ status: 'diverged', behind_by: 2 }),
+    { message: 'Not Found' },
+  ]) {
+    const result = plan({ ahead });
+    assert.equal(result.kind, 'refuse');
+    assert.match(result.reason, /not newer than the live commit/u);
+  }
+});
+
+test('a workflow that skips the build or publish on the tag is refused', () => {
+  const broken = (file, change) => (name) => {
+    const workflow = structuredClone(cachedWorkflow(name));
+    if (name === file) change(workflow.jobs);
+    return workflow;
+  };
+  const mainOnly = "github.ref == 'refs/heads/main'";
+  for (const [file, job] of [
+    ['mail-calendar-tasks-builds.yaml', 'tasks-cutover-artifact'],
+    ['tasks-cloudflare.yaml', 'publish'],
+  ]) {
+    const result = plan({
+      app: 'tasks',
+      readWorkflow: broken(file, (jobs) => {
+        jobs[job].if = mainOnly;
+      }),
+    });
+    assert.equal(result.kind, 'refuse', job);
+    assert.match(result.reason, new RegExp(`skips jobs.*${job}`, 'u'));
+  }
+  const step = plan({
+    app: 'tasks',
+    readWorkflow: broken('mail-calendar-tasks-builds.yaml', (jobs) => {
+      jobs['tasks-cutover-artifact'].env.TRUSTED = `\${{ ${mainOnly} }}`;
+    }),
+  });
+  assert.equal(step.kind, 'refuse');
+  assert.match(step.reason, /Require the production public inputs/u);
+  const unreadable = plan({
+    readWorkflow: () => {
+      throw new Error('HTTP 404');
+    },
+  });
+  assert.equal(unreadable.kind, 'refuse');
+  assert.match(unreadable.reason, /cannot check the workflow/u);
+});
+
+test('every app a person can start on a tag runs the same jobs as on main', () => {
+  for (const app of Object.keys(CATALOG_BY_APP)) {
+    const { workflow, inputs } = CATALOG_BY_APP[app];
+    assert.deepEqual(
+      releaseTagGaps({
+        app,
+        sha: SHA,
+        workflow,
+        inputs: inputs(SHA),
+        readWorkflow: cachedWorkflow,
+      }),
+      [],
+      app
+    );
+  }
+});
+
+test('a control Worker is started on a tag only by the driver', () => {
+  const result = plan({ app: 'coordination' });
+  assert.equal(result.kind, 'refuse');
+  assert.match(result.reason, /only the main-follow driver/u);
+});
+
+test('a start names either the live commit or a run to repeat', () => {
+  assert.throws(() => plan({ app: 'tasks', live: LIVE, rerun: 42 }), /either/u);
 });
 
 test('a tag at another commit is not used', () => {
-  assert.equal(plan({ tagAt: OTHER }).kind, 'refuse');
+  const result = plan({ tagAt: OTHER });
+  assert.equal(result.kind, 'refuse');
+  assert.match(result.reason, /exists at another commit/u);
   assert.equal(plan({ app: 'tasks', tagAt: OTHER, rerun: 42 }).kind, 'rerun');
 });
 
@@ -182,7 +283,6 @@ test('a rerun is refused for a workflow that publishes several apps', () => {
     assert.equal(result.kind, 'refuse', app);
     assert.match(result.reason, /publishes several apps/u);
   }
-  assert.equal(plan({ app: 'chat', tagAt: SHA, rerun: 42 }).kind, 'tag');
 });
 
 test('a tag dispatch names the fully qualified tag ref', () => {
@@ -194,76 +294,13 @@ test('a tag dispatch names the fully qualified tag ref', () => {
   }
 });
 
-test('main-follow off refuses the tag route before any other read', () => {
-  const reads = [];
-  const result = plan({ tagAt: SHA, config: MAIN_FOLLOW_OFF, reads });
-  assert.equal(result.kind, 'refuse');
-  assert.match(result.reason, /main-follow is off/u);
-  assert.equal(result.args, undefined);
-  assert.equal(reads.length, 1);
-  assert.equal(plan({ tagAt: SHA, config: MAIN_FOLLOW_ON }).kind, 'tag');
-});
-
-test('main-follow off never suggests the tag route', () => {
-  // Without a tag, or with a run that does not record its app, the usual
-  // refusals point at the tag, which the coordinator would refuse.
-  for (const options of [{}, { rerun: 42 }]) {
-    const result = plan({ ...options, config: MAIN_FOLLOW_OFF });
-    assert.equal(result.kind, 'refuse');
-    assert.match(result.reason, /main-follow is off/u);
-  }
-});
-
-test('main-follow off keeps the rerun route and its checks', () => {
-  const off = { app: 'tasks', rerun: 42, config: MAIN_FOLLOW_OFF };
-  assert.equal(plan(off).kind, 'rerun');
-  assert.equal(
-    plan({ ...off, red: [RELEASE_GATE_WORKFLOWS[0]] }).kind,
-    'refuse'
-  );
-  assert.equal(
-    plan({ ...off, run: priorDispatch({ head_sha: OTHER }) }).kind,
-    'refuse'
-  );
-  // A tag at the SHA takes precedence over a rerun, so it is refused too.
-  const tagged = plan({ ...off, tagAt: SHA });
-  assert.equal(tagged.kind, 'refuse');
-  assert.match(tagged.reason, /main-follow is off/u);
-});
-
-test('an unreadable main-follow switch refuses the tag route', () => {
-  for (const [label, config] of [
-    ['failed read', null],
-    ['other encoding', { encoding: 'none', content: '' }],
-    ['missing', configFile()],
-    ['commented out', configFile(`// ${switchLine('true').trim()}`)],
-    ['repeated', configFile(switchLine('true'), switchLine('false'))],
-  ]) {
-    const result = plan({ tagAt: SHA, config });
-    assert.equal(result.kind, 'refuse', label);
-    assert.match(
-      result.reason,
-      /cannot confirm that main-follow is on/u,
-      label
-    );
-  }
-});
-
-test('the switch is read from the checked-in coordinator config', () => {
-  const source = readFileSync(
-    new URL(
-      '../../apps/deploy-coordinator/cloudflare.config.ts',
-      import.meta.url
-    ),
-    'utf8'
-  );
-  const { kind, reason } = plan({ tagAt: SHA, config: encoded(source) });
-  // Either value may be checked in; the line itself must stay readable.
-  if (kind !== 'tag') assert.match(reason, /main-follow is off/u);
-});
-
-test('without a tag or a rerun the helper refuses rather than dispatch on main', () => {
-  const result = plan();
+test('without a live commit or a rerun the helper refuses rather than dispatch on main', () => {
+  const result = planReleaseDispatch({
+    app: 'chat',
+    sha: SHA,
+    gh: github({ tagAt: SHA }),
+    admits: () => {},
+  });
   assert.equal(result.kind, 'refuse');
   assert.match(result.reason, /main dispatch would bind the current main tip/u);
 });
@@ -275,7 +312,6 @@ test('no planned command ever targets main', () => {
     { tagAt: OTHER },
     { rerun: 42 },
     { app: 'tasks', rerun: 42 },
-    { tagAt: SHA, rerun: 42 },
   ]) {
     const result = plan(options);
     const args = result.args ?? [];

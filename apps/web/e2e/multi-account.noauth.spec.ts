@@ -305,11 +305,11 @@ async function expectVault(
 }
 
 /**
- * The last account signed out on the server while this browser kept its old
+ * The account signed out on the server while this browser kept its old
  * cookies. That session is refused before any route runs, so the list is asked
  * for with the device cookie alone.
  */
-async function expectLastAccountEnded(page: Page) {
+async function expectAccountEnded(page: Page, next: string | null) {
   const cookies = await page.context().cookies(page.url());
   const read = async (path: string, sent: typeof cookies) => {
     const cookie = sent.map(({ name, value }) => `${name}=${value}`).join('; ');
@@ -326,9 +326,12 @@ async function expectLastAccountEnded(page: Page) {
   };
   expect((await read('/api/v1/users/me/profile', cookies)).status).toBe(401);
   const device = cookies.filter(({ name }) => !name.startsWith('sb-'));
-  expect(await read(ACCOUNTS, device)).toEqual({
+  expect(await read(ACCOUNTS, device)).toMatchObject({
     status: 200,
-    body: { accounts: [], activeAccountId: null },
+    body: {
+      accounts: next ? [{ id: next }] : [],
+      activeAccountId: next,
+    },
   });
 }
 
@@ -451,7 +454,7 @@ test.describe('Multi-account server vault', () => {
 
   for (const withSecond of [true, false]) {
     const outcome = withSecond
-      ? 'keeps mismatched accounts separate'
+      ? 'keeps the other account saved'
       : 'checks the last browser session';
     test(`@smoke retry after a lost menu logout response ${outcome}`, async ({
       page,
@@ -459,10 +462,6 @@ test.describe('Multi-account server vault', () => {
     }) => {
       const { calls, item } = await openLogoutMenu(page, withSecond);
       const saved = withSecond ? SECOND_USER.id : null;
-      const expectStored = () =>
-        saved
-          ? expectVault(page, saved, [saved])
-          : expectLastAccountEnded(page);
       const original = await browserSession(page);
       expect(original.length).toBeGreaterThan(0);
       const { held, release } = await holdFirstAnswer(page, request);
@@ -479,7 +478,7 @@ test.describe('Multi-account server vault', () => {
         expect(calls).toEqual([LOGOUT]);
         // Keep credentials out of assertion failures.
         expect((await browserSession(page)) === original).toBe(true);
-        await expectStored();
+        await expectAccountEnded(page, saved);
       } finally {
         release();
       }
@@ -496,27 +495,13 @@ test.describe('Multi-account server vault', () => {
         ),
         check.click(),
       ]);
-      if (withSecond) {
-        expect(profile.status()).toBe(200);
-        expect((await profile.json()).id === TEST_USER.id).toBe(true);
-        await expect(
-          page.getByText(
-            'The saved account changed. You may still be signed in.'
-          )
-        ).toBeVisible();
-        await expect(
-          page.getByRole('button', { name: 'Reload page' })
-        ).toHaveCount(0);
-        await expect(check).toBeVisible();
-        expect((await browserSession(page)) === original).toBe(true);
-      } else {
-        expect(profile.status()).toBe(401);
-        await expect(page).toHaveURL(/\/login(?:[?#]|$)/);
-        await expect(
-          page.getByPlaceholder('Enter your email or username')
-        ).toBeVisible();
-      }
-      await expectStored();
+      // The server refuses the old session, so the page may say signed out.
+      expect(profile.status()).toBe(401);
+      await expect(page).toHaveURL(/\/login(?:[?#]|$)/);
+      await expect(
+        page.getByPlaceholder('Enter your email or username')
+      ).toBeVisible();
+      await expectAccountEnded(page, saved);
       expect(calls).toEqual([LOGOUT]);
     });
   }
@@ -713,7 +698,7 @@ test.describe('Multi-account server vault', () => {
       );
 
       await expect(
-        page.getByRole('button', { name: /continue to learn/i })
+        page.getByRole('button', { name: /^continue as /i })
       ).toBeVisible({ timeout: 30_000 });
 
       await page.getByRole('button', { name: /stored account/i }).click();

@@ -15,7 +15,7 @@ mkdir -p "$output"
 node "$here/point-to-stand-in.mjs"
 server=http://localhost:8787
 export APP_VARIANT=development CI=1
-export NEXT_PUBLIC_SUPABASE_URL="$server" API_BASE_URL="$server" TASKS_BASE_URL="$server" TURNSTILE_BASE_URL="$server"
+export NEXT_PUBLIC_SUPABASE_URL="$server" API_BASE_URL="$server" TASKS_BASE_URL="$server" FINANCE_BASE_URL="$server" CALENDAR_BASE_URL="$server" TURNSTILE_BASE_URL="$server"
 export NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=stand-in TURNSTILE_SITE_KEY=stand-in
 # The package's own entry, index.tsx.
 unset ENTRY_FILE

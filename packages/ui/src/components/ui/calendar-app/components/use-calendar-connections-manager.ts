@@ -98,6 +98,7 @@ export function useCalendarConnectionsManager(wsId: string) {
     onSuccess: (result) => {
       if (!result.ok) toast.error(t('sync_recovery.partial_failure'));
       else if (result.alreadyRunning) toast.info(t('syncing_calendars'));
+      else if (result.skipped) toast.info(t('sync_recovery.import_off'));
       else toast.success(t('sync_recovery.completed'));
     },
     onError: () => toast.error(t('sync_recovery.failed')),
@@ -212,6 +213,9 @@ export function useCalendarConnectionsManager(wsId: string) {
     ) => updateWorkspaceCalendarSyncPreferences(wsId, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({
+        queryKey: ['calendar-sync-status', wsId],
+      });
+      queryClient.invalidateQueries({
         queryKey: ['calendar-sync-preferences', wsId],
       });
       toast.success(
@@ -227,7 +231,15 @@ export function useCalendarConnectionsManager(wsId: string) {
     mutationFn: (
       payload: Parameters<typeof updateCalendarConnectionRequest>[0]
     ) => updateCalendarConnectionRequest(payload),
-    onSuccess: () => {
+    onSuccess: (saved) => {
+      // Being on or off is saved by its own request, so it stays as it is.
+      setCalendarConnections((current) =>
+        current.map((connection) =>
+          connection.id === saved.id
+            ? { ...connection, ...saved, is_enabled: connection.is_enabled }
+            : connection
+        )
+      );
       queryClient.invalidateQueries({
         queryKey: ['calendar-connections', wsId],
       });
@@ -412,7 +424,15 @@ export function useCalendarConnectionsManager(wsId: string) {
     onMutate: (accountId) => {
       setDisconnectingId(accountId);
     },
-    onSuccess: async () => {
+    onSuccess: async (_, accountId) => {
+      // The server switches the calendars of the account off.
+      setCalendarConnections((current) =>
+        current.map((connection) =>
+          connection.auth_token_id === accountId
+            ? { ...connection, is_enabled: false }
+            : connection
+        )
+      );
       toast.success(t('account_disconnected'));
       await Promise.all(
         [
@@ -453,8 +473,9 @@ export function useCalendarConnectionsManager(wsId: string) {
           accessRole: calendarData.accessRole,
           isEnabled: true,
         };
+        let saved: Awaited<ReturnType<typeof createCalendarConnection>>;
         try {
-          await createCalendarConnection(wsId, {
+          saved = await createCalendarConnection(wsId, {
             ...connection,
             calendarName: calendarData.calendar_name,
             color: calendarData.color,
@@ -468,9 +489,16 @@ export function useCalendarConnectionsManager(wsId: string) {
             )
           )
             throw error;
-          await updateCalendarConnectionRequest({ ...connection, wsId });
+          saved = await updateCalendarConnectionRequest({
+            ...connection,
+            wsId,
+          });
         }
-        updateCalendarConnection(calendarId, true);
+        // The next click needs the id of the saved connection.
+        setCalendarConnections((current) => [
+          ...current.filter(({ id }) => id !== saved.id),
+          { ...saved, just_added: true },
+        ]);
         queryClient.invalidateQueries({
           queryKey: ['provider-calendar-list', wsId],
         });

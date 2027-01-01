@@ -2,7 +2,7 @@
 
 import { ArrowLeft } from '@tuturuuu/icons';
 import type { NavLink } from '@tuturuuu/ui/custom/navigation';
-import { usePathname } from 'next/navigation';
+import { usePathname } from '@tuturuuu/start-bridge/next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import {
   flattenSingleChildLinks,

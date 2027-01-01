@@ -57,7 +57,8 @@ export function normalizeOptionalString(value: unknown) {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function normalizeBooleanValue(value: unknown) {
+/** The values that Web also reads as switched on. */
+export function normalizeBooleanValue(value: unknown) {
   if (typeof value === 'boolean') {
     return value;
   }

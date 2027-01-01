@@ -27,24 +27,27 @@ function createAdmin(tables: Record<string, Row[]>) {
         maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
         order: () => query,
         select: () => query,
+        then: (resolve: (value: unknown) => unknown) =>
+          resolve({ data: rows, error: null }),
       };
       return query;
     },
   };
 }
 
-const link = (status: string): Row => ({
+const link = (status: string, over: Row = {}): Row => ({
   parent_user_id: 'parent',
   status,
   student_platform_user_id: 'student-platform',
   student_workspace_user_id: 'student-ws',
   ws_id: 'ws-1',
+  ...over,
 });
 
-function resolveAsParent(linkStatus: string) {
+function resolveAsParent(...links: Row[]) {
   mocks.createAdminClient.mockResolvedValue(
     createAdmin({
-      tulearn_parent_student_links: [link(linkStatus)],
+      tulearn_parent_student_links: links,
       workspace_secrets: [
         { name: ENABLE_EDUCATION_SECRET, value: 'true', ws_id: 'ws-1' },
       ],
@@ -68,7 +71,7 @@ describe('parent link consent in learner access', () => {
   });
 
   it('grants read-only parent access only for an active link', async () => {
-    await expect(resolveAsParent('active')).resolves.toMatchObject({
+    await expect(resolveAsParent(link('active'))).resolves.toMatchObject({
       readOnly: true,
       role: 'parent',
       studentPlatformUserId: 'student-platform',
@@ -77,9 +80,26 @@ describe('parent link consent in learner access', () => {
   });
 
   it.each(['pending', 'revoked'])('denies a %s link', async (status) => {
-    const result = resolveAsParent(status);
+    const result = resolveAsParent(link(status));
 
     await expect(result).rejects.toBeInstanceOf(TulearnAccessError);
     await expect(result).rejects.toMatchObject({ status: 403 });
+  });
+
+  it.each([{ learn_access: false }, { student_platform_user_id: null }])(
+    'denies an active link that does not open Learn: %j',
+    async (over) => {
+      await expect(resolveAsParent(link('active', over))).rejects.toMatchObject(
+        {
+          status: 403,
+        }
+      );
+    }
+  );
+
+  it('uses the Learn link of a parent who also has a portal link', async () => {
+    await expect(
+      resolveAsParent(link('active', { learn_access: false }), link('active'))
+    ).resolves.toMatchObject({ role: 'parent' });
   });
 });

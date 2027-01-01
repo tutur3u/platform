@@ -24,6 +24,24 @@ const TASKS_APP_SESSION_AUTH = {
   targetApp: 'tasks',
 } as const;
 
+/** The most tasks that `include=later` returns; `totalLaterTasks` counts all. */
+const LATER_TASKS_LIMIT = 200;
+
+/** The most rows that `finishedSince` returns; `totalFinishedTasks` counts all. */
+const FINISHED_TASKS_LIMIT = 1000;
+const FINISHED_DAYS_LIMIT = 366;
+const UTC_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+
+/** Null: not a time. A time further back than the limit becomes the limit. */
+function readFinishedSince(value: string): number | null {
+  const asked = UTC_TIME.test(value) ? Date.parse(value) : Number.NaN;
+  if (Number.isNaN(asked)) return null;
+  return Math.max(asked, Date.now() - FINISHED_DAYS_LIMIT * 86_400_000);
+}
+
+/** The mapped rows carry it, but `TaskWithRelations` does not name it. */
+type CompletionTime = { completed_at?: string | null };
+
 /** Row shape returned by get_user_tasks_with_relations RPC */
 interface RpcTaskRow {
   task_id: string;
@@ -61,6 +79,93 @@ interface RpcTaskRow {
   assignees_data: Array<{ user: Record<string, unknown> | null }>;
   labels_data: Array<{ label: Record<string, unknown> | null }>;
   projects_data: Array<{ project: Record<string, unknown> | null }>;
+}
+
+/** How many tasks `view=short` returns, and the most it may be asked for. */
+const SHORT_LIMIT = { usual: 7, most: 20 };
+
+/**
+ * `view=short` is the short list for an overview. Null without a `view`: the
+ * answer is then the full one, and a `limit` means nothing. The same goes for
+ * `view=glance`: installed desktop apps send it, and their search and widgets
+ * count on every open task.
+ */
+function readShort(params: URLSearchParams) {
+  const views = params.getAll('view');
+  if (views.length === 0) return null;
+  if (views.length === 1 && views[0] === 'glance') return null;
+  const limits = params.getAll('limit');
+  const [limit = String(SHORT_LIMIT.usual)] = limits;
+  const isValid =
+    views.length === 1 &&
+    views[0] === 'short' &&
+    limits.length <= 1 &&
+    /^[1-9]\d?$/.test(limit) &&
+    Number(limit) <= SHORT_LIMIT.most;
+  return isValid ? { limit: Number(limit) } : ('invalid' as const);
+}
+
+/**
+ * Sample only the full answer's eligible rows. Compare instants so that equal
+ * deadlines with different UTC offsets have the same rank. Home sends no time
+ * zone, so the day ends at the same boundary as the full list.
+ */
+function shortSample(
+  dated: TaskWithRelations[],
+  undated: TaskWithRelations[],
+  now: number,
+  todayEnd: number,
+  limit: number
+) {
+  type Entry = { task: TaskWithRelations; due: number };
+  const today: Entry[] = [];
+  const next: Entry[] = [];
+  const late: Entry[] = [];
+  for (const task of dated) {
+    const due = Date.parse(task.end_date!);
+    const group = due < now ? late : due <= todayEnd ? today : next;
+    group.push({ task, due });
+  }
+  const byId = (a: Entry, b: Entry) => a.task.id.localeCompare(b.task.id);
+  const nearest = (a: Entry, b: Entry) => a.due - b.due || byId(a, b);
+  today.sort(nearest);
+  next.sort(nearest);
+  late.sort((a, b) => b.due - a.due || byId(a, b));
+
+  // Take turns until the list is full (usually 3, 2, 2). Keep each group
+  // together in the answer, with undated tasks filling any spare places.
+  const groups = [today, next, late].map((rows) => ({ rows, take: 0 }));
+  let left = limit;
+  for (let round = 0; round < limit && left > 0; round++) {
+    for (const group of groups) {
+      if (left > 0 && group.take < group.rows.length) {
+        group.take++;
+        left--;
+      }
+    }
+  }
+  const chosen = groups.flatMap(({ rows, take }) =>
+    rows.slice(0, take).map(({ task }) => task)
+  );
+  return chosen.concat(undated.slice(0, left));
+}
+
+/** What an overview shows of a task, and what opening or finishing it takes. */
+function shortTask(task: TaskWithRelations) {
+  const { list, overrides } = task;
+  const board = list?.board;
+  return {
+    id: task.id,
+    name: task.name,
+    end_date: task.end_date ?? null,
+    list_id: list?.id ?? null,
+    board_id: board?.id ?? null,
+    board_name: board?.name ?? null,
+    workspace_id: board?.ws_id ?? null,
+    workspace_name: board?.workspaces?.name ?? null,
+    personal_board_id: overrides?.personal_board_id ?? null,
+    personal_list_id: overrides?.personal_list_id ?? null,
+  };
 }
 
 type AssigneeUser = {
@@ -133,6 +238,13 @@ export const GET = withSessionAuth(
       const url = new URL(req.url);
       const wsId = url.searchParams.get('wsId');
       const isPersonal = url.searchParams.get('isPersonal') === 'true';
+      const short = readShort(url.searchParams);
+      if (short === 'invalid') {
+        return NextResponse.json(
+          { error: 'Invalid view or limit' },
+          { status: 400 }
+        );
+      }
 
       const normalizedWsId =
         !isPersonal && wsId ? await normalizeWorkspaceId(wsId) : undefined;
@@ -154,6 +266,17 @@ export const GET = withSessionAuth(
       const filterProjectIds = url.searchParams.getAll('filterProjectId');
       const selfManagedOnly =
         url.searchParams.get('selfManagedOnly') === 'true';
+      // Opt-in, so callers that do not ask get the same answer as before.
+      const includeLater = url.searchParams.getAll('include').includes('later');
+      const finishedParam = url.searchParams.get('finishedSince');
+      const finishedSince =
+        finishedParam === null ? undefined : readFinishedSince(finishedParam);
+      if (finishedSince === null) {
+        return NextResponse.json(
+          { error: 'Invalid finishedSince' },
+          { status: 400 }
+        );
+      }
 
       // Single consolidated RPC call: tasks + all relations
       const [rpcResult, boardListOverridesResult] = await Promise.all([
@@ -161,7 +284,10 @@ export const GET = withSessionAuth(
           p_user_id: user.id,
           p_ws_id: normalizedWsId,
           p_include_deleted: false,
-          p_list_statuses: ['not_started', 'active', 'review', 'done'],
+          // Keep finished rows from using up the RPC row limit on Home.
+          p_list_statuses: short
+            ? ['not_started', 'active']
+            : ['not_started', 'active', 'review', 'done'],
           p_exclude_personally_completed: false,
           p_exclude_personally_unassigned: false,
           p_filter_ws_ids: filterWsIds.length > 0 ? filterWsIds : undefined,
@@ -206,11 +332,22 @@ export const GET = withSessionAuth(
           : { ...row, labels_data: [], projects_data: [] }
       );
       if (rpcTasks.length === 0) {
+        if (short) {
+          return NextResponse.json({ tasks: [], totalActiveTasks: 0 });
+        }
         return NextResponse.json({
           overdue: [],
           today: [],
           upcoming: [],
           totalActiveTasks: 0,
+          ...(includeLater ? { later: [], totalLaterTasks: 0 } : {}),
+          ...(finishedSince === undefined
+            ? {}
+            : {
+                finished: [],
+                totalFinishedTasks: 0,
+                finishedSince: new Date(finishedSince).toISOString(),
+              }),
         });
       }
 
@@ -357,6 +494,20 @@ export const GET = withSessionAuth(
         )
         .sort((a, b) => (a.end_date! > b.end_date! ? 1 : -1));
 
+      // Open tasks due after the `upcoming` window. They stay out of `upcoming`
+      // and `totalActiveTasks`, which keep their meaning.
+      const laterTasks = includeLater
+        ? tasksWithRelations
+            .filter(
+              (task) =>
+                task.end_date &&
+                task.end_date > nextWeekEnd &&
+                task.list?.status &&
+                ['not_started', 'active'].includes(task.list.status)
+            )
+            .sort((a, b) => (a.end_date! > b.end_date! ? 1 : -1))
+        : [];
+
       const priorityOrder: Record<string, number> = {
         critical: 4,
         high: 3,
@@ -364,6 +515,8 @@ export const GET = withSessionAuth(
         low: 1,
       };
 
+      const rank = (task: TaskWithRelations) =>
+        priorityOrder[task.priority || 'normal'] || 0;
       const noDueDate = tasksWithRelations
         .filter(
           (task) =>
@@ -372,6 +525,12 @@ export const GET = withSessionAuth(
             ['not_started', 'active'].includes(task.list.status)
         )
         .sort((a, b) => {
+          if (short && rank(a) === rank(b)) {
+            return (
+              (b.created_at ?? '').localeCompare(a.created_at ?? '') ||
+              a.id.localeCompare(b.id)
+            );
+          }
           if (a.priority !== b.priority) {
             return (
               (priorityOrder[b.priority || 'normal'] || 0) -
@@ -385,6 +544,19 @@ export const GET = withSessionAuth(
       const totalActiveTasks =
         overdue.length + todayTasks.length + upcoming.length;
 
+      if (short) {
+        return NextResponse.json({
+          tasks: shortSample(
+            [...overdue, ...todayTasks, ...upcomingWithDate],
+            noDueDate,
+            Date.parse(now),
+            Date.parse(todayEnd),
+            short.limit
+          ).map(shortTask),
+          totalActiveTasks,
+        });
+      }
+
       // Completed tasks: list-level review/done + personally hidden (completed/unassigned)
       const listDoneTasks = tasksWithRelations.filter(
         (task) => task.list?.status === 'review' || task.list?.status === 'done'
@@ -396,6 +568,19 @@ export const GET = withSessionAuth(
           return bDate > aDate ? 1 : -1;
         }
       );
+
+      // When tasks were finished, newest first. `completed` is ordered by the
+      // time of creation, so a caller cannot find these without reading it all.
+      const finishedTasks =
+        finishedSince === undefined
+          ? []
+          : completedTasks
+              .flatMap((task: TaskWithRelations & CompletionTime) => {
+                const at = task.completed_at ?? task.overrides?.completed_at;
+                const time = at ? Date.parse(at) : Number.NaN;
+                return time >= finishedSince ? [{ id: task.id, time }] : [];
+              })
+              .sort((a, b) => b.time - a.time);
 
       // Pagination for completed tasks
       const completedPage = parseInt(
@@ -423,6 +608,24 @@ export const GET = withSessionAuth(
         totalCompletedTasks: completedTasks.length,
         hasMoreCompleted,
         completedPage,
+        ...(includeLater
+          ? {
+              later: laterTasks.slice(0, LATER_TASKS_LIMIT),
+              totalLaterTasks: laterTasks.length,
+            }
+          : {}),
+        ...(finishedSince === undefined
+          ? {}
+          : {
+              finished: finishedTasks
+                .slice(0, FINISHED_TASKS_LIMIT)
+                .map(({ id, time }) => ({
+                  id,
+                  finished_at: new Date(time).toISOString(),
+                })),
+              totalFinishedTasks: finishedTasks.length,
+              finishedSince: new Date(finishedSince).toISOString(),
+            }),
       });
     } catch (error) {
       console.error('Error in /api/v1/users/me/tasks:', error);

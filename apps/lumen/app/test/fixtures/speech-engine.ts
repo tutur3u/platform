@@ -1,18 +1,28 @@
 /** Stands in for the speech engine. The model file's text says how it behaves. */
-import type { SpeechRequest } from '../../src/voice/speech-worker';
+import { ASKS, OPEN, type SpeechRequest } from '../../src/voice/speech-worker';
 
-const model = process.argv.at(-1)!;
+const asks = process.argv.at(-1) === ASKS;
+const model = process.argv.at(asks ? -2 : -1)!;
 const mode = (await Bun.file(model).text()).trim();
 const say = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}\n`);
 if (mode === 'refuse') {
   say({ error: 'load' });
   process.exit(0);
 }
-say({ ready: true });
+let open = !asks;
+say(open ? { ready: true } : { started: true });
 let pending = Buffer.alloc(0);
 let request: SpeechRequest | undefined;
 for await (const chunk of Bun.stdin.stream()) {
   pending = Buffer.concat([pending, chunk]);
+  if (!open) {
+    const end = pending.indexOf(10);
+    if (end < 0) continue;
+    if (pending.toString('utf8', 0, end) !== OPEN) process.exit(1);
+    pending = pending.subarray(end + 1);
+    open = true;
+    say({ ready: true });
+  }
   if (!request) {
     const end = pending.indexOf(10);
     if (end < 0) continue;

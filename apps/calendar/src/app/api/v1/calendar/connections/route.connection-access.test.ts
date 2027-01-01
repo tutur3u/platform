@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  createAdminClient: vi.fn(),
   resolveSessionAuthContext: vi.fn(),
 }));
 
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: vi.fn(),
+  createAdminClient: mocks.createAdminClient,
 }));
 
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
@@ -95,6 +96,7 @@ function connectThrough(accountId: string | null) {
     {
       auth_token_id: accountId,
       calendar_id: 'calendar-1',
+      calendar_name: 'Private name',
       id: CONNECTION_ID,
       ws_id: WS_ID,
     },
@@ -115,9 +117,17 @@ describe('changing a calendar connection', () => {
     ];
     mocks.resolveSessionAuthContext.mockResolvedValue({
       ok: true,
-      supabase: { from: query, rpc },
+      supabase: {
+        from: (table: string) => {
+          if (table === 'calendar_connections')
+            throw new Error('Only the server client reads connections');
+          return query(table);
+        },
+        rpc,
+      },
       user: { id: 'user-1' },
     });
+    mocks.createAdminClient.mockResolvedValue({ from: query });
   });
 
   describe('through an account of their own', () => {
@@ -205,6 +215,22 @@ describe('changing a calendar connection', () => {
       ]);
     });
 
+    it('answers with what the person may see', async () => {
+      allowManaging();
+
+      const response = await patch({ id: CONNECTION_ID, isEnabled: false });
+
+      expect((await response.json()).connection).toEqual({
+        auth_token_id: null,
+        calendar_id: 'calendar-1',
+        calendar_name: 'Private name',
+        id: CONNECTION_ID,
+        name_hidden: false,
+        owner: 'colleague',
+        ws_id: WS_ID,
+      });
+    });
+
     it.each([
       { isEnabled: true },
       { calendarName: 'Renamed' },
@@ -234,6 +260,17 @@ describe('changing a calendar connection', () => {
       });
 
       expect(response.status).toBe(403);
+      expect(write).not.toHaveBeenCalled();
+    });
+
+    it("does not take the connection's id for a calendar", async () => {
+      await patch({
+        authTokenId: OWN_ACCOUNT,
+        calendarId: CONNECTION_ID,
+        isEnabled: true,
+        wsId: WS_ID,
+      });
+
       expect(write).not.toHaveBeenCalled();
     });
   });

@@ -600,6 +600,7 @@
       "default": "./src/components/ui/custom/satellite-footer-actions.tsx"
     },
     "./custom/satellite-user-menu-items": "./src/components/ui/custom/satellite-user-menu-items.tsx",
+    "./custom/session-end-notice": "./src/components/ui/custom/session-end-notice.ts",
     "./custom/satellite-account-switcher-menu": "./src/components/ui/custom/satellite-account-switcher-menu.tsx",
     "./custom/account-logout": "./src/components/ui/custom/account-logout.ts",
     "./custom/satellite-theme-dropdown-items": "./src/components/ui/custom/satellite-theme-dropdown-items.tsx",

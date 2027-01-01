@@ -28,13 +28,17 @@ function ilikeMatches(value: unknown, pattern: string) {
   return new RegExp(`^${source}$`, 'i').test(value);
 }
 
-// Service-role stand-in: every account is visible, so only the route's own
-// rules decide what a caller learns. It has no `.or()`: filters must be
-// separate parameters.
-function serviceRoleClient() {
+// Every account is visible, so only the route's own rules decide what a caller
+// learns. It has no `.or()`: filters must be separate parameters. The task is
+// and its shares are reached with server access; the caller's own client refuses
+// both.
+function stateClient(access: 'server' | 'session') {
   return {
     rpc: async () => ({ data: true, error: null }),
     from(table: string) {
+      const needsServer = table === 'tasks' || table === 'task_shares';
+      if (needsServer !== (access === 'server'))
+        throw new Error(`Unexpected table: ${table}`);
       const filters: Array<(row: Row) => boolean> = [];
       let write: { kind: 'insert' | 'update'; row: Row } | null = null;
       const rows = () =>
@@ -84,17 +88,21 @@ function serviceRoleClient() {
   };
 }
 
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: async () => stateClient('server'),
+}));
 vi.mock('@/lib/app-session-user', () => ({
   resolveAuthenticatedSessionUser: async () => ({
     user: { id: ACTOR_ID },
     authError: null,
-    supabase: serviceRoleClient(),
+    supabase: stateClient('session'),
   }),
 }));
 vi.mock('@/lib/workspace-helper', () => ({
   normalizeWorkspaceId: async (wsId: string) => wsId,
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+  getPermissions: async () => ({ containsPermission: () => true }),
   verifyWorkspaceMembershipType: async ({
     wsId,
     userId,

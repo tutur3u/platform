@@ -1,7 +1,7 @@
 import { QueryProvider } from '@/providers/query-provider';
 import '@tuturuuu/ui/globals.css';
 import { createCommonMetadata } from '@tuturuuu/utils/common/metadata';
-import { Geist, Geist_Mono } from 'next/font/google';
+import { Geist, Geist_Mono } from '@tuturuuu/start-bridge/next/font/google';
 import { Suspense } from 'react';
 
 const geistSans = Geist({

@@ -1,4 +1,13 @@
 export const messageLimit = 20_000;
+/** Tabs belong to pasted code. Anything else that can't be seen is refused. */
+export const isPlainMessage = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  value.length <= messageLimit &&
+  !!value.trim() &&
+  value.isWellFormed() &&
+  !/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/u.test(
+    value.replaceAll(/[\n\t]/g, '')
+  );
 export type Turn = { question: string; answer: string };
 /** Reserve room for the next message. Keep only complete, consecutive pairs. */
 export function recent(turns: readonly Turn[]) {

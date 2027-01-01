@@ -18,6 +18,7 @@ import {
   useTheme,
   type ScreenStatus,
 } from '../../ui';
+import { SyncNote } from './SyncNote';
 import type { CalendarEventItem } from './types';
 
 export interface EventDetailScreenProps {
@@ -27,6 +28,8 @@ export interface EventDetailScreenProps {
   locale?: Locale;
   event: CalendarEventItem | null;
   readOnly?: boolean;
+  /** When the events of connected calendars were copied, in words. */
+  syncNote?: string | null;
   onEdit?: () => void;
   onDelete?: () => void | Promise<void>;
   onDeleteError?: (error: unknown) => void;
@@ -43,6 +46,7 @@ export function EventDetailScreen({
   locale = 'en',
   event,
   readOnly = false,
+  syncNote,
   onEdit,
   onDelete,
   onDeleteError,
@@ -120,6 +124,18 @@ export function EventDetailScreen({
                 <Text variant="numeric" tone="muted">
                   {event.isAllDay ? m.calendarAllDay : event.timeRangeLabel}
                 </Text>
+                {event.sourceLabel ? (
+                  <>
+                    <Text
+                      testID="event-detail-source"
+                      variant="body-sm"
+                      tone="muted"
+                    >
+                      {event.sourceLabel}
+                    </Text>
+                    <SyncNote text={syncNote} />
+                  </>
+                ) : null}
                 {event.recurrenceSummary ? (
                   <View
                     style={[styles.inlineMeta, { gap: theme.space['1.5'] }]}

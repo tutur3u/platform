@@ -112,7 +112,9 @@ function runnerLabels(file, workflow, job, desktopPlatforms) {
     return Object.values(desktopPlatforms).map(({ runner }) => runner);
   }
   if (
-    file === 'mobile-deploy-stores.yaml' &&
+    ['mobile-deploy-stores.yaml', 'mobile-rn-internal-delivery.yaml'].includes(
+      file
+    ) &&
     route ===
       "${{ inputs.mode == 'rn_internal_ios' && 'xcode-27' || 'ubuntu-latest' }}"
   ) {
@@ -163,6 +165,17 @@ async function lintSelfHostedWorkflows(workflows) {
     for (const [id, job] of Object.entries(workflow.jobs || {})) {
       if (!Object.hasOwn(job, 'runs-on')) continue;
       if (isProtectedProductionJob(file, id, workflow, job)) continue;
+      if (
+        file === 'desktop-intel-beta.yaml' &&
+        (id === 'build' || id === 'verify') &&
+        job['runs-on'] === 'macos-26-intel' &&
+        require('node:crypto')
+          .createHash('sha256')
+          .update(JSON.stringify(workflow))
+          .digest('hex') ===
+          '6913f35fb654ddf405ed98f74eac5aa21ee083ac5c872c3529bea7d84a37a91b'
+      )
+        continue;
       if (
         file === 'desktop-intel-diagnostic.yaml' &&
         id === 'intel' &&

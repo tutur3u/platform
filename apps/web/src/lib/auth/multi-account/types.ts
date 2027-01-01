@@ -43,6 +43,8 @@ export interface WebAccountMutationResponse extends WebAccountsResponse {
    * a raw "account not found".
    */
   requiresReauth?: boolean;
+  /** The browser is signed out, but the session may still be open. */
+  revocationUnconfirmed?: boolean;
   success: boolean;
 }
 

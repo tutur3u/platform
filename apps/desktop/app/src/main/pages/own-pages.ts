@@ -84,6 +84,8 @@ export function createOwnPages(host: {
   let place = '/apps';
   /** Chosen while it was loading. */
   let next: string | null = null;
+  /** The other app that the page was told to go to, until it leaves this one. */
+  let going: string | null = null;
   let shown: PagesView | null = null;
   let isBehind = false;
   let isDrawn = false;
@@ -156,6 +158,7 @@ export function createOwnPages(host: {
       moved(to) {
         if (shown !== mine || !PLACE.test(to) || to === place) return;
         leave();
+        if (itemOf(to) !== itemOf(place)) going = null;
         place = to;
         news();
       },
@@ -192,9 +195,13 @@ export function createOwnPages(host: {
     limit = setTimeout(end, DRAWN_LIMIT_MS);
     return end;
   };
+  const tellGo = (mine: PagesView, to: string) => {
+    going = itemOf(to) === itemOf(place) ? null : to;
+    mine.send('pages:go', to);
+  };
   const turnTo = async (mine: PagesView, to: string) => {
     const end = wait(mine);
-    mine.send('pages:go', to);
+    tellGo(mine, to);
     await mine.drawn(itemOf(to));
     end();
   };
@@ -211,14 +218,15 @@ export function createOwnPages(host: {
     state = isThere ? 'open' : 'failed';
     if (isThere) void mine.drawn(itemOf(next ?? place)).then(end);
     else end();
-    // First, so that the new document hears where to go, and not the last one.
-    if (isStale && isThere) mine.loadAnew();
-    isStale = false;
+    const to = next;
     if (next !== null) {
-      if (isThere) mine.send('pages:go', next);
+      if (isThere) tellGo(mine, next);
       else place = next;
       next = null;
     }
+    // Its first document may have been told already, and goes now.
+    if (isStale && isThere) mine.loadAnew(to ?? going);
+    isStale = false;
     // Locked again by now: then the next unlock tells it.
     if (missed && !isLocked()) changed();
     missed = false;
@@ -231,6 +239,7 @@ export function createOwnPages(host: {
     clearTimeout(limit);
     shown = null;
     next = null;
+    going = null;
     missed = false;
     isStale = false;
     state = 'closed';
@@ -276,6 +285,7 @@ export function createOwnPages(host: {
     },
     left() {
       leave();
+      going = null;
       isFront = false;
       tellSide();
     },
@@ -315,7 +325,8 @@ export function createOwnPages(host: {
     },
     loadAnew(item) {
       if (itemOf(place) !== item) return;
-      if (state === 'open') shown?.loadAnew();
+      // The step to another page would go with the document that hears of it.
+      if (state === 'open') shown?.loadAnew(going);
       else if (state === 'starting') isStale = true;
     },
     otherProject() {
@@ -333,7 +344,7 @@ export function createOwnPages(host: {
         if (isChat) next = '/chat';
         return;
       }
-      shown?.loadAnew();
+      shown?.loadAnew(going);
       if (isChat && shown) void turnTo(shown, '/chat');
     },
     changed,

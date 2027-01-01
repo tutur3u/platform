@@ -7,7 +7,7 @@ const en = {
   exportBody:
     'The file holds the texts of this project’s records, and anyone who has the file can read them. Keep it somewhere safe.\n\nChats, history and the original files you added aren’t in it. Keys saved in Tuturuuu and your sign-in aren’t either. Text in a record that looks like a key is hidden.',
   exportYes: 'Choose Where to Save',
-  allTitle: (project: string) => `Export everything in “${project}”?`,
+  allTitle: (project: string) => `Export “${project}” with its files?`,
   allBody:
     'The file holds this project’s records, the original files you added, and the text Tuturuuu could read from them. Anyone who has the file can open all of it. Original files are saved exactly as they are, also those you added from Chat, so keys or private details in them aren’t hidden. In the records and the text, what looks like a key is hidden. Keep the file somewhere safe.\n\nYour chats, the history, keys saved in Tuturuuu and your sign-in aren’t in it.',
   allSize: (size: string) => `The file will be about ${size}.`,
@@ -36,7 +36,7 @@ const vi: typeof en = {
   exportBody:
     'Tệp chứa nội dung các bản ghi của dự án này, và ai có tệp đều đọc được. Hãy cất tệp ở nơi an toàn.\n\nTệp không có các cuộc trò chuyện, lịch sử và tệp gốc bạn đã thêm. Khóa đã lưu trong Tuturuuu và thông tin đăng nhập cũng không có trong đó. Đoạn chữ trông giống khóa trong bản ghi sẽ được ẩn đi.',
   exportYes: 'Chọn nơi lưu',
-  allTitle: (project) => `Xuất toàn bộ “${project}”?`,
+  allTitle: (project) => `Xuất “${project}” kèm các tệp?`,
   allBody:
     'Tệp chứa các bản ghi của dự án này, các tệp gốc bạn đã thêm và phần chữ mà Tuturuuu đọc được từ các tệp đó. Ai có tệp đều mở được tất cả. Tệp gốc được lưu nguyên vẹn, kể cả tệp bạn đã thêm từ Trò chuyện, nên khóa hoặc thông tin riêng tư trong đó không được ẩn đi. Trong các bản ghi và phần chữ, những gì trông giống khóa sẽ được ẩn. Hãy cất tệp ở nơi an toàn.\n\nTệp không có các cuộc trò chuyện, lịch sử, khóa đã lưu trong Tuturuuu và thông tin đăng nhập của bạn.',
   allSize: (size) => `Tệp sẽ có dung lượng khoảng ${size}.`,

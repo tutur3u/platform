@@ -145,7 +145,8 @@ export default function SessionsTable({
 
       return `${weekStart.format('DD MMM')} - ${weekEnd.format('DD MMM YYYY')}`;
     } else {
-      const monthDate = dayjs(`${periodStr}-01`);
+      // A month comes as 2026-12 or as its first day, 2026-12-01.
+      const monthDate = dayjs(`${periodStr.slice(0, 7)}-01`);
 
       if (now.isSame(monthDate, 'month') && now.isSame(monthDate, 'year')) {
         return tPeriod('thisMonth', { month: monthDate.format('MMMM YYYY') });

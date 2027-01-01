@@ -32,18 +32,13 @@ import {
   computeServerDroppedEntryFields,
   entryDraftEquals,
   mergeUntouchedEntryDraft,
+  resolveErrorMessage,
   resolveHabitEntryToday,
   validateAndBuildHabitEntryPayload,
 } from './habitEntryModel';
+import { useReportUnsaved } from './useReportUnsaved';
 
 const EMPTY_FIELD_ERRORS: HabitEntryFieldErrors = { fields: {} };
-
-function resolveErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.message.trim().length > 0) {
-    return error.message.trim();
-  }
-  return fallback;
-}
 
 export function HabitEntrySheet({
   scopeKey,
@@ -69,6 +64,7 @@ export function HabitEntrySheet({
   onClose,
   onBack,
   onRetry,
+  onUnsavedChange,
   testID = 'habit-entry-sheet',
 }: HabitEntrySheetProps) {
   const theme = useTheme();
@@ -162,6 +158,7 @@ export function HabitEntrySheet({
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const isDirty = !entryDraftEquals(draft.values, lastReadySourceRef.current);
+  useReportUnsaved(isDirty, onUnsavedChange);
   const wasVisible = prevVisibleRef.current;
 
   useEffect(() => {
@@ -481,7 +478,7 @@ export function HabitEntrySheet({
         latestValue={latestValue}
         fieldErrors={fieldErrors.fields}
         canManage={canManage}
-        disabled={deleteLock.isLocked}
+        disabled={isBusy}
         messages={m}
         onCheckToggle={handleCheckToggle}
         onQuickIncrement={handleQuickIncrement}
@@ -499,7 +496,7 @@ export function HabitEntrySheet({
         noteError={fieldErrors.note}
         tagsError={fieldErrors.tags}
         canManage={canManage}
-        disabled={deleteLock.isLocked}
+        disabled={isBusy}
         canPickDate={Boolean(onPickEntryDate)}
         messages={m}
         onPickDate={handlePickDate}

@@ -29,6 +29,13 @@ function database({
         },
         order: (_column: string, _options: unknown) => query,
         limit: (_count: number) => query,
+        // Parent links are read as a list.
+        then: (resolve: (value: unknown) => unknown) =>
+          query
+            .maybeSingle()
+            .then(({ data, error }) =>
+              resolve({ data: data ? [data] : [], error })
+            ),
         async maybeSingle(): Promise<{ data: Row | null; error: null }> {
           if (table === 'workspace_secrets')
             return { data: { value: enabled ? 'true' : 'false' }, error: null };

@@ -1,5 +1,5 @@
 import { cn } from '@tuturuuu/utils/format';
-import { notFound } from 'next/navigation';
+import { notFound } from '@tuturuuu/start-bridge/next/navigation';
 import { AppLink } from '@/components/showcase/app-link';
 import { DemoNav } from '@/components/showcase/demo-nav';
 import { DemoRenderer } from '@/components/showcase/demo-renderer';

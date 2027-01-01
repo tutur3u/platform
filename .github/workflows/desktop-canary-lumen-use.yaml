@@ -1,0 +1,145 @@
+name: Signed Canary Lumen steps
+run-name: Signed Canary Lumen steps
+
+# The ten steps of Lumen, projects, records and memories on a Mac that never had
+# the app, with made-up data. By hand only, and never a second start. The
+# environment canary-signature-check is limited to main and holds the key.
+# This log and these inputs are public.
+on:
+  workflow_dispatch:
+    inputs:
+      main_sha:
+        description: Reviewed commit of main that this runs from
+        required: true
+        type: string
+      app_commit:
+        description: Full SHA of the commit that the app was built from
+        required: true
+        type: string
+      build:
+        description: Build number of the app
+        required: true
+        type: string
+      cipher_sha256:
+        description: SHA-256 of the encrypted archive
+        required: true
+        type: string
+      zip_sha256:
+        description: SHA-256 of the archive after it is opened
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-canary-lumen-use
+  cancel-in-progress: false
+
+jobs:
+  use:
+    name: Use (${{ matrix.part }})
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && github.sha == inputs.main_sha
+    runs-on: macos-26
+    timeout-minutes: 25
+    environment: canary-signature-check
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [unsent, library, control]
+    outputs:
+      unsent: ${{ steps.word.outputs.unsent }}
+      library: ${{ steps.word.outputs.library }}
+      control: ${{ steps.word.outputs.control }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Get the pinned age
+        run: node scripts/desktop-canary/ci-transport.mjs tool
+      - name: Build the helper that reads and presses
+        run: node scripts/desktop-canary/signed-use/open.mjs hands
+      - name: Get the encrypted archive
+        env:
+          CANARY_CHECK_APP_URL: ${{ secrets.CANARY_CHECK_APP_URL }}
+          CIPHER_SHA256: ${{ inputs.cipher_sha256 }}
+        run: node scripts/desktop-canary/signed-use/open.mjs fetch
+      # The only step with the key. It starts age and nothing else.
+      - name: Open the archive
+        env:
+          CANARY_CHECK_AGE_KEY: ${{ secrets.CANARY_CHECK_AGE_KEY }}
+        run: node scripts/desktop-canary/signed-use/open.mjs open
+      - name: Check signature, build and commit
+        env:
+          ZIP_SHA256: ${{ inputs.zip_sha256 }}
+          BUILD: ${{ inputs.build }}
+          APP_COMMIT: ${{ inputs.app_commit }}
+        run: node scripts/desktop-canary/signed-use/open.mjs check
+      - name: The steps
+        id: use
+        timeout-minutes: 15
+        env:
+          PART: ${{ matrix.part }}
+        run: node scripts/desktop-canary-lumen-use/steps.mjs "$PART"
+      - name: Network is back
+        id: network
+        if: always()
+        timeout-minutes: 3
+        run: node scripts/desktop-canary/signed-use/end.mjs network
+      # Nothing leaves this Mac unless the network came back and this worked.
+      - name: Lock the pictures
+        id: seal
+        if: always() && steps.network.outcome == 'success'
+        run: node scripts/desktop-canary/signed-use/end.mjs seal
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.seal.outcome == 'success'
+        with:
+          name: canary-lumen-${{ matrix.part }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/signed-use.tar.age
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Remove the app, its data, the archive and the keychain
+        id: gone
+        if: always()
+        run: node scripts/desktop-canary/signed-use/end.mjs remove
+      - name: Result
+        id: word
+        if: always()
+        env:
+          PART: ${{ matrix.part }}
+          USED: ${{ steps.use.outcome }}
+          NETWORK: ${{ steps.network.outcome }}
+          SEALED: ${{ steps.seal.outcome }}
+          GONE: ${{ steps.gone.outcome }}
+        run: node scripts/desktop-canary-lumen-use/verdict.mjs job "$PART"
+
+  # Always runs, so a skipped or stopped job can't leave a green run behind.
+  verdict:
+    name: Verdict
+    needs: [use]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Judge all parts
+        env:
+          UNSENT: ${{ needs.use.outputs.unsent }}
+          LIBRARY: ${{ needs.use.outputs.library }}
+          CONTROL: ${{ needs.use.outputs.control }}
+          JOBS: ${{ needs.use.result }}
+          ATTEMPT: ${{ github.run_attempt }}
+          BUILD: ${{ inputs.build }}
+          APP_COMMIT: ${{ inputs.app_commit }}
+        run: node scripts/desktop-canary-lumen-use/verdict.mjs run

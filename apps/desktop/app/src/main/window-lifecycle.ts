@@ -1,13 +1,17 @@
 import { activity } from './update-activity.ts';
 import { app } from 'electron';
+import { isOnlyPlaced } from '../shared/apps/list.ts';
 import { type BarItem, isBarApp } from './app-bar.ts';
 import { placeOf } from './app-place.ts';
 import type { AppWindow } from './app-window.ts';
 import { appsWindow } from './apps/window.ts';
 import { START_URL } from './config.ts';
 import { hasQuestion, isLocked, whenOpen } from './lock/state.ts';
+import { isOn, isQuiet } from './offline/gate.ts';
+import { offlineInWindow, PagesClosing } from './offline/window.ts';
 import { askToClose, CLOSE_LIMIT_MS } from './questions.ts';
 import { watchSignIn } from './sign-in-cookie.ts';
+import type { SignInNews } from './sign-in-watch.ts';
 import { onColours, ownColour } from './theme/theme.ts';
 import { decideNavigation } from './url-policy.ts';
 import type { windowContext } from './window.ts';
@@ -15,6 +19,8 @@ import type { windowContext } from './window.ts';
 export class WindowState {
   /** Null until the sign-in cookie has been read. */
   signedIn: boolean | null = null;
+  /** Somebody signs in or out now. Until it has settled, nobody is known. */
+  isChanging = false;
   early: BarItem | null = null;
   initialUrl: string | undefined;
   /** What was typed in the app's own screens is saved, or may be lost. */
@@ -22,11 +28,23 @@ export class WindowState {
   asking = false;
   closing: NodeJS.Timeout | null = null;
   quitting = false;
+  /** Offline mode comes on, and the pages of the website close for it. */
+  readonly offline = new PagesClosing();
   /** Puts the new version in place once the window has closed. */
   installer: (() => void) | null = null;
 
   constructor(initialUrl?: string) {
     this.initialUrl = initialUrl;
+  }
+
+  /** Somebody keeps a page, so nothing closes, quits or installs any more. */
+  stays(): void {
+    if (this.closing) clearTimeout(this.closing);
+    this.closing = null;
+    this.quitting = false;
+    this.installer = null;
+    this.ownSaved = false;
+    this.offline.end(false);
   }
 }
 
@@ -75,46 +93,92 @@ export function attachWindow(
     goOnline,
     pageOf,
     isWanted,
+    place,
+    comeBack,
+    way,
+    choosePlace,
+    placed,
   } = context;
   const { text, use, firstStart, home, lumen, pages: ownPages } = options;
+  /** Counts the news of the sign-in. A look that took longer is too late. */
+  let turn = 0;
   const stopSignIn = watchSignIn({
     onChanging() {
+      turn += 1;
+      state.isChanging = true;
       apps.identityUnknown();
       bar.signInChanging();
     },
     onSettled(next, previous) {
       if (window.isDestroyed()) return;
-      // Before the pages of this person load ahead by these counts.
-      if (next !== undefined) use.belongsTo(next?.person ?? null);
+      turn += 1;
+      const mine = turn;
       const isFirst = state.signedIn === null;
-      // A sign-in that can't be read is still somebody's.
-      state.signedIn = next !== null;
-      over.askAgain();
-      bar.signInSettled(next);
-      if (next && !firstStart.isDone) firstStart.done();
-      if (next === null && previous) {
-        over.close();
-        if (isAtOwnHome()) covers.front = null;
-        apps.clear();
-        toDesk();
-      }
-      apps.identitySettled(next, previous);
-      // Someone who just signed in needs no page that asks for it.
-      if (!isFirst) return desk.show(desk.screen);
-      if (state.signedIn) {
-        apps.start(state.initialUrl ?? START_URL);
-        if (next && !state.initialUrl && home?.isOn()) toOwnHome(true);
-        // The screens stay away, but the Apps page has to know what is here.
-        void whenOpen()
-          .then(() => desk.look())
-          .then(() => ownPages?.changed())
-          .then(() => over.askAgain());
-      } else if (state.initialUrl) askToSignIn(state.initialUrl);
-      else openSignedOut('platform');
-      if (state.early && state.early !== 'settings' && state.early !== marked())
-        openApp(state.early);
+      const { thisMac } = options;
+      if (!isFirst || next === null || place.isEasy(thisMac))
+        return settle(next, isFirst ? undefined : previous);
+      // Which page comes first depends on whether something is on this Mac.
+      void whenOpen()
+        .then(() => place.look(thisMac))
+        .then(() => {
+          if (mine === turn && !window.isDestroyed()) settle(next, undefined);
+        });
     },
   });
+  const settle = (
+    ...[next, previous]: Parameters<SignInNews['onSettled']>
+  ): void => {
+    // Before the pages of this person load ahead by these counts.
+    if (next !== undefined) use.belongsTo(next?.person ?? null);
+    const isFirst = state.signedIn === null;
+    // On the first page nothing is chosen yet, so the sign-in is the choice.
+    const isStart = desk.isFirst && (!context.atDesk || context.leaving);
+    if (state.signedIn === false && next !== null) {
+      if (isStart && next) place.choose('account');
+      else if (isStart) place.forNow('account');
+      else place.afterSignIn(options.thisMac, next !== undefined);
+    }
+    // A sign-in that can't be read is still somebody's.
+    state.signedIn = next !== null;
+    state.isChanging = false;
+    over.askAgain();
+    bar.signInSettled(next);
+    if (next && !firstStart.isDone) firstStart.done();
+    if (next === null && previous) {
+      over.close();
+      if (isAtOwnHome()) covers.front = null;
+      apps.clear();
+      toDesk();
+    }
+    apps.identitySettled(next, previous);
+    // Someone who just signed in needs no page that asks for it.
+    if (!isFirst) {
+      desk.show(desk.screen);
+      // A page that asked while nobody was known got no answer.
+      ownPages?.changed();
+      return comeBack();
+    }
+    if (state.signedIn) {
+      if (isHere() && (!state.initialUrl || isOn())) {
+        desk.show('home');
+        toDesk();
+        // It says that this link needs a connection.
+        const link = state.initialUrl;
+        if (link) openWeb(link, placeOf(link)?.app);
+      } else {
+        apps.start(state.initialUrl ?? START_URL);
+        if (next && !state.initialUrl && home?.isOn()) toOwnHome(true);
+      }
+      // The screens stay away, but the Apps page has to know what is here.
+      void whenOpen()
+        .then(() => desk.look())
+        .then(() => ownPages?.changed())
+        .then(() => over.askAgain());
+    } else if (state.initialUrl) askToSignIn(state.initialUrl);
+    else openSignedOut('platform');
+    if (state.early && state.early !== 'settings' && state.early !== marked())
+      openApp(state.early);
+  };
 
   /** A link from elsewhere: the person decides whether to sign in for it. */
   const askToSignIn = (url: string) => {
@@ -181,6 +245,7 @@ export function attachWindow(
   window.on('closed', () => {
     apps.stop();
     stopSignIn();
+    state.offline.end(true);
     app.removeListener('before-quit', onQuit);
     stopColours();
     stopSearchKey();
@@ -213,6 +278,22 @@ export function attachWindow(
     },
     acceptsQuestions: () =>
       !state.asking && !state.ownSaved && !state.closing && !state.quitting,
+    ...offlineInWindow(context),
+    place() {
+      if (state.signedIn === null || state.isChanging) return null;
+      // Offline mode is no other choice: the lists of a person are here, too.
+      if (state.signedIn && isOn()) return place.now ?? 'mac';
+      return isHere() ? 'mac' : 'account';
+    },
+    choosePlace(to) {
+      if (!state.signedIn || state.isChanging) return;
+      const go = () => {
+        place.choose(to);
+        showBar();
+      };
+      if (to === 'account') placed.leave(go);
+      else placed.saveFirst(go);
+    },
     recentLumen: () =>
       state.signedIn === true &&
       !!ownPages?.has('chat') &&
@@ -231,6 +312,10 @@ export function attachWindow(
       state.installer = install;
       window.close();
       return true;
+    },
+    async isDone() {
+      if (!(await over.isDone()) || !(await desk.save(true))) return false;
+      return !ownPages || ownPages.save(true);
     },
     async quitForUpdate(arm, install) {
       // Web pages can ask about unsaved text. Never start that sequence
@@ -267,9 +352,12 @@ export function attachWindow(
     open(url) {
       const target = localLink(url);
       if (target) return openApp(target);
+      // The way back after a sign-in would take this page away again.
+      if (placeOf(url)) way.ends();
       leaveCover();
       if (state.signedIn === null) state.initialUrl = url;
       // Someone who is signing in may be on the way back from the browser.
+      else if (isQuiet()) openWeb(url, placeOf(url)?.app);
       else if (!state.signedIn && context.atDesk) askToSignIn(url);
       else if (context.atDesk) toWeb(url);
       else {
@@ -284,6 +372,20 @@ export function attachWindow(
       ...{
         desk,
         isHere,
+        isPlaced: placed.is,
+        chooseHere(then) {
+          if (isHere()) {
+            choosePlace('mac');
+            return then();
+          }
+          placed.saveFirst(() => {
+            choosePlace('mac');
+            showBar();
+            const { places } = options;
+            if (places?.turned) places.turned(then);
+            else then();
+          });
+        },
         marked,
         openApp,
         openWeb,
@@ -293,6 +395,7 @@ export function attachWindow(
       // Only the private document route and engine still use /chat.
       hasPage: (app) =>
         app !== 'chat' &&
+        !isOnlyPlaced(app) &&
         ownPages?.has(app === 'lumen' ? 'chat' : app) === true,
       isSignedIn: () => state.signedIn,
       workspace: () => apps.workspace,
@@ -306,7 +409,7 @@ export function attachWindow(
       }
       return desk;
     },
-    ...{ coverChanged, lumenInFront },
+    ...{ coverChanged, lumenInFront, sidebar: bar },
     drawBar() {
       // Its switch in Labs was turned off, so today's Home comes back.
       if (isAtOwnHome() && !home?.isOn()) uncover();
@@ -330,7 +433,14 @@ export function attachWindow(
       if (over.isOpen) return over.back();
       if (covers.front) {
         if (covers.front === ownPages && ownPages?.back()) return;
+        if (isAtOwnHome() && isHere()) {
+          if (active() && !atStart()) goOnline();
+          return;
+        }
         leaveCover();
+        // The page may have chosen the account, over the screens of this Mac.
+        if (state.signedIn && context.atDesk && !context.leaving)
+          choosePlace('mac');
         return showBar();
       }
       const page = active();

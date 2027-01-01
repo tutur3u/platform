@@ -12,18 +12,18 @@
   },
   "crons": [],
   "summary": {
-    "total": 1073,
+    "total": 1074,
     "categories": {
       "api": 841,
       "api-rewrite": 5,
       "candidate-probe": 1,
       "metadata": 9,
       "page": 196,
-      "route": 8,
+      "route": 9,
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 1061 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 1062 }
   },
   "routes": [
     {
@@ -2734,6 +2734,14 @@
       "cronOwner": null
     },
     {
+      "pattern": "/api/v1/auth/mfa/totp/complete",
+      "source": "apps/web/src/app/api/v1/auth/mfa/totp/complete/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
       "pattern": "/api/v1/auth/mobile/client-credential",
       "source": "apps/web/src/app/api/v1/auth/mobile/client-credential/route.ts",
       "category": "api",
@@ -3878,14 +3886,6 @@
       "cronOwner": null
     },
     {
-      "pattern": "/api/v1/mira/achievements/unlock",
-      "source": "apps/web/src/app/api/v1/mira/achievements/unlock/route.ts",
-      "category": "api",
-      "owner": "web-next",
-      "disposition": "Next-fallback",
-      "cronOwner": null
-    },
-    {
       "pattern": "/api/v1/mira/focus/[id]",
       "source": "apps/web/src/app/api/v1/mira/focus/[id]/route.ts",
       "category": "api",
@@ -3960,14 +3960,6 @@
     {
       "pattern": "/api/v1/mira/token",
       "source": "apps/web/src/app/api/v1/mira/token/route.ts",
-      "category": "api",
-      "owner": "web-next",
-      "disposition": "Next-fallback",
-      "cronOwner": null
-    },
-    {
-      "pattern": "/api/v1/mira/xp",
-      "source": "apps/web/src/app/api/v1/mira/xp/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",
@@ -4160,6 +4152,14 @@
     {
       "pattern": "/api/v1/partners/easy/parent/notifications",
       "source": "apps/web/src/app/api/v1/partners/easy/parent/notifications/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/partners/easy/parent/servers",
+      "source": "apps/web/src/app/api/v1/partners/easy/parent/servers/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",
@@ -4920,14 +4920,6 @@
     {
       "pattern": "/api/v1/workspaces/[wsId]/ai/model-favorites",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/ai/model-favorites/route.ts",
-      "category": "api",
-      "owner": "web-next",
-      "disposition": "Next-fallback",
-      "cronOwner": null
-    },
-    {
-      "pattern": "/api/v1/workspaces/[wsId]/ai/prompts/[promptId]",
-      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/ai/prompts/[promptId]/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",
@@ -6568,6 +6560,14 @@
     {
       "pattern": "/api/v1/workspaces/[wsId]/office/items",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/office/items/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/accounts",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/accounts/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",
@@ -8425,6 +8425,14 @@
       "pattern": "/manifest.webmanifest",
       "source": "apps/web/src/app/manifest.ts",
       "category": "metadata",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/native-integrity/desktop-check",
+      "source": "apps/web/src/app/native-integrity/desktop-check/route.ts",
+      "category": "route",
       "owner": "web-next",
       "disposition": "Next-fallback",
       "cronOwner": null

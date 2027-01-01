@@ -78,6 +78,17 @@ describe('inventory storefront checkout route', () => {
   });
 
   it('forwards category bundle selections to the reservation RPC', async () => {
+    mocks.getPublicStorefront.mockResolvedValue({
+      bundles: [],
+      listings: [{ id: '00000000-0000-4000-8000-000000000401' }],
+      storefront: {
+        analyticsEnabled: true,
+        checkoutMode: 'polar',
+        id: 'storefront-1',
+        visibility: 'public',
+        wsId: 'ws-1',
+      },
+    });
     mocks.createInventoryPolarCheckout.mockResolvedValue({
       checkoutUrl: 'https://checkout.example.com/session',
     });
@@ -149,6 +160,67 @@ describe('inventory storefront checkout route', () => {
         p_storefront_slug: 'shop',
       }
     );
+  });
+
+  it.each([
+    ['bundle', { bundleId: '00000000-0000-4000-8000-000000000101' }],
+    ['listing', { listingId: '00000000-0000-4000-8000-000000000402' }],
+  ])(
+    'refuses a %s the shop does not offer before reserving it',
+    async (_kind, target) => {
+      mocks.createInventoryPolarCheckout.mockResolvedValue({
+        checkoutUrl: 'https://checkout.example.com/session',
+      });
+
+      const response = await POST(
+        new Request('http://test.local/api', {
+          body: JSON.stringify({ lines: [{ ...target, quantity: 1 }] }),
+          method: 'POST',
+        }),
+        { params: Promise.resolve({ slug: 'shop' }) }
+      );
+
+      expect(response.status).toBe(409);
+      await expect(response.json()).resolves.toMatchObject({
+        code: 'checkout_item_unavailable',
+      });
+      expect(mocks.rpc).not.toHaveBeenCalled();
+      expect(mocks.createInventoryPolarCheckout).not.toHaveBeenCalled();
+    }
+  );
+
+  it('reserves a bundle the shop offers', async () => {
+    mocks.getPublicStorefront.mockResolvedValue({
+      bundles: [{ id: '00000000-0000-4000-8000-000000000101' }],
+      listings: [],
+      storefront: {
+        analyticsEnabled: false,
+        checkoutMode: 'polar',
+        id: 'storefront-1',
+        visibility: 'public',
+        wsId: 'ws-1',
+      },
+    });
+    mocks.createInventoryPolarCheckout.mockResolvedValue({
+      checkoutUrl: 'https://checkout.example.com/session',
+    });
+
+    const response = await POST(
+      new Request('http://test.local/api', {
+        body: JSON.stringify({
+          lines: [
+            {
+              bundleId: '00000000-0000-4000-8000-000000000101',
+              quantity: 1,
+            },
+          ],
+        }),
+        method: 'POST',
+      }),
+      { params: Promise.resolve({ slug: 'shop' }) }
+    );
+
+    expect(response.status).toBe(201);
   });
 
   it('blocks disabled storefront checkout before creating reservations', async () => {

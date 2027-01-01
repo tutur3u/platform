@@ -10,6 +10,8 @@ const expression = (body) => `\${{ ${body} }}`;
 const triggers = (workflow) => workflow.on ?? workflow.true;
 
 const checks = readWorkflow('security-checks.yaml');
+const registerGuard =
+  "always() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.scope.outputs.register == 'true'";
 
 test('dependency audit pins the Bun version and its official linux-x64 archive checksum together', () => {
   assert.deepEqual(
@@ -134,15 +136,53 @@ test('pull request scans run no package scripts and hold no secrets', () => {
   }
 });
 
+test('only trusted main runs can read dependency alerts', (t) => {
+  const dir = fs.mkdtempSync(
+    path.join(require('node:os').tmpdir(), 'register-')
+  );
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const outputFile = path.join(dir, 'output');
+  assert.equal(checks.jobs.register.if, registerGuard);
+  const mode = checks.jobs.scope.steps.find((step) => step.id === 'mode');
+  const main = 'refs/heads/main';
+  for (const [event, ref, expected] of [
+    ['schedule', main, true],
+    ['workflow_dispatch', main, true],
+    ['workflow_dispatch', 'refs/heads/Main', false],
+    ['workflow_dispatch', 'refs/heads/topic', false],
+    ['workflow_dispatch', 'refs/tags/main', false],
+    ['pull_request', main, false],
+    ['merge_group', main, false],
+    ['push', main, false],
+  ]) {
+    fs.writeFileSync(outputFile, '');
+    require('node:child_process').execFileSync('bash', ['-c', mode.run], {
+      encoding: 'utf8',
+      env: {
+        EVENT_NAME: event,
+        DEEP_INPUT: 'false',
+        GITHUB_REF: ref,
+        GITHUB_OUTPUT: outputFile,
+      },
+    });
+    assert.deepEqual(
+      fs
+        .readFileSync(outputFile, 'utf8')
+        .split('\n')
+        .filter((line) => line.startsWith('register=')),
+      ['register=' + expected],
+      event + ' ' + ref
+    );
+  }
+});
+
 test('the register job publishes only the redacted register', () => {
   const register = checks.jobs.register;
-  assert.equal(
-    register.if,
-    "always() && needs.scope.outputs.register == 'true'"
-  );
+  assert.equal(register.if, registerGuard);
   assert.deepEqual(register.permissions, {
     contents: 'read',
     'security-events': 'read',
+    'vulnerability-alerts': 'read',
   });
   const uploads = Object.values(checks.jobs)
     .flatMap((job) => job.steps ?? [])
@@ -186,10 +226,6 @@ test('the register reads reviewed risk acceptances from its trusted checkout', (
   // Register runs are schedule/dispatch only: pull request content never
   // supplies the acceptances.
   const mode = checks.jobs.scope.steps.find((step) => step.id === 'mode');
-  assert.match(
-    mode.run,
-    /if \[ "\$EVENT_NAME" = schedule \] \|\| \[ "\$EVENT_NAME" = workflow_dispatch \]; then\n\s+register=true/u
-  );
   assert.match(mode.run, /^register=false$/mu);
 });
 
@@ -216,13 +252,7 @@ test('no checkout-local selector or helper can skip or decide a security gate', 
       if (testJobs.has(`${file}/${id}`)) continue;
       // Register-only jobs run on main's schedule (or a dispatch), never for a
       // pull request, so main's own code builds the register.
-      if (
-        /^always\(\) && needs\.scope\.outputs\.register == 'true'$/u.test(
-          job.if ?? ''
-        )
-      ) {
-        continue;
-      }
+      if (id === 'register' && job.if === registerGuard) continue;
       for (const need of [job.needs ?? []].flat()) {
         assert.ok(workflow.jobs[need], `${file}:${id} needs ${need}`);
       }

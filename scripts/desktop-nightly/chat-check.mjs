@@ -1,0 +1,207 @@
+// Usage: chat-check.mjs prepare | try, on a hosted Mac only.
+// Opens a signed app on a Mac that never had it and goes to its chat, as a new
+// person does. The chat has to come: its page says that there are no chats yet,
+// the engine of this app has answered, and it is the version that the app was
+// built for. Then a question gets the answer of a made-up model, and after a new
+// start both are still there. Every entry is made up.
+// CHECK_APP names the app, CHECK_ZIP its file and ZIP_SHA256 its sum. With
+// OLDER_ZIP and OLDER_SHA256, that signed version was used here before, and the
+// new one takes its place. This is no test of the updater.
+// No app starts unless the preparation has ended well: a keychain made for this
+// run opens with its password and keeps an entry, and macOS asks nothing.
+import { createHash } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import {
+  assertFresh,
+  assertNoPrompt,
+  isThere,
+  newKeychain,
+  PATHS,
+  picture,
+  run,
+  Started,
+  step,
+  until,
+} from '../desktop-canary/signed-use/mac.mjs';
+import { NOT_TESTED, RED, Stop } from '../desktop-canary/signed-use/words.mjs';
+import { addRecord, answersFromIt, call } from './lumen-use.mjs';
+import { APPS, fitsNote, noteIn, stateOf, titleWords } from './chat-state.mjs';
+
+const {
+  RUNNER_TEMP: temp,
+  CHECK_APP,
+  CHECK_ZIP,
+  ZIP_SHA256,
+  OLDER_ZIP,
+  OLDER_SHA256,
+} = process.env;
+const { name, folder } = APPS[CHECK_APP];
+const TARGET = {
+  name,
+  app: join('/Applications', `${name}.app`),
+  program: join('/Applications', `${name}.app`, 'Contents/MacOS', name),
+  data: join(homedir(), 'Library/Application Support', folder),
+};
+const LUMEN = join(TARGET.data, 'Lumen');
+const marker = join(temp, 'prepared');
+const NONE = '^No chats yet$';
+const FAILED = 'chats couldn’t be read';
+/** What `answersFromIt` asks, and what its made-up model says. */
+const QUESTION = 'How much rice is in stock?';
+const ANSWER = '^We have 12 kilos of rice\\.';
+const need = (isDone, what, word = RED) => {
+  if (!isDone) throw new Stop(word, what);
+};
+
+function assertSum(zip, expected) {
+  const sum = createHash('sha256').update(readFileSync(zip)).digest('hex');
+  need(sum === expected, 'Another file');
+}
+/** Puts a signed app where a person has it, in the place of an older one. */
+function install(zip) {
+  rmSync(TARGET.app, { force: true, recursive: true });
+  run('ditto', '-x', '-k', zip, '/Applications');
+  run('codesign', '--verify', '--deep', '--strict', TARGET.app);
+  run('spctl', '--assess', '--type', 'execute', TARGET.app);
+}
+
+async function prepare() {
+  await step('the signed app that was named', () => {
+    assertSum(CHECK_ZIP, ZIP_SHA256);
+    if (OLDER_ZIP) assertSum(OLDER_ZIP, OLDER_SHA256);
+  });
+  await step('a fresh Mac', () => assertFresh(TARGET));
+  await step('a keychain that opens with its password', () => {
+    newKeychain();
+    run('security', 'lock-keychain', PATHS.keychain);
+    run('security', 'unlock-keychain', '-p', 'made-up', PATHS.keychain);
+    run(
+      ...['security', 'add-generic-password', '-a', 'check', '-s', 'check'],
+      ...['-w', 'made-up', PATHS.keychain]
+    );
+    assertNoPrompt(NOT_TESTED);
+  });
+  await step('in Applications', () => install(OLDER_ZIP || CHECK_ZIP));
+  writeFileSync(marker, ZIP_SHA256, { flag: 'wx' });
+}
+
+/** The running engine and what it says about itself, or null while it doesn't answer. */
+async function engineNow() {
+  try {
+    const read = (file) => readFileSync(join(LUMEN, 'data', file), 'utf8');
+    const { port } = JSON.parse(read('lumen.pid'));
+    const session = {
+      origin: `http://127.0.0.1:${port}`,
+      secret: read('session-token').trim(),
+    };
+    const { status, value } = await call(session, 'GET', 'meta');
+    return status === 200 && value ? { session, said: value } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The app offers its lock once, over everything else. */
+function closeOffer(started) {
+  if (started.shows('^Not Now$', 0)) started.hands('press', '^Not Now$');
+}
+/** Opens the chat and returns what its page says: `ready`, `failed` or null. */
+async function openChat(started, sign) {
+  closeOffer(started);
+  need(started.hands('menu', 'Go', 'Lumen'), 'The menu', NOT_TESTED);
+  const state = await until(150, () =>
+    stateOf(started.shows(sign, 0), started.shows(FAILED, 0))
+  );
+  picture('chat');
+  assertNoPrompt();
+  return state;
+}
+async function assertChat(started, sign) {
+  const state = await openChat(started, sign);
+  need(state, 'The chat says nothing', NOT_TESTED);
+  need(state === 'ready', 'The chat could not start');
+  // One look at the whole page.
+  need(started.hasOnly(sign, FAILED), 'It says both');
+  need(started.shows('^Ask a question$', 5), 'Nobody can ask anything');
+  // The app writes this file only after its engine was found to be the right one.
+  need(isThere(join(LUMEN, 'kept-data')), 'The engine was not accepted');
+}
+async function assertEngine() {
+  const engine = await until(20, engineNow);
+  need(engine, 'The engine does not answer');
+  const app = readFileSync(
+    join(TARGET.app, 'Contents/Resources/app.asar'),
+    'latin1'
+  );
+  need(fitsNote(noteIn(app), engine.said), 'Built for another engine');
+  return engine.session;
+}
+async function quit(started) {
+  closeOffer(started);
+  await started.quit();
+}
+
+async function tryIt() {
+  let started;
+  await step('the preparation ended well', () => {
+    need(existsSync(marker), 'It is not prepared', NOT_TESTED);
+    need(!isThere(LUMEN), 'The chat was here before', NOT_TESTED);
+  });
+  await step('the first start comes to Home', async () => {
+    started = await Started.open(TARGET);
+    await started.firstPage();
+  });
+  if (OLDER_ZIP) {
+    await step('the older version was used before', async () => {
+      // Whether its chat came makes no difference to the new one.
+      need(await openChat(started, NONE), 'Its chat says nothing', NOT_TESTED);
+      await quit(started);
+    });
+    await step('the new version starts in its place', async () => {
+      install(CHECK_ZIP);
+      started = await Started.open(TARGET);
+      await started.home();
+    });
+  }
+  await step('the chat is ready', () => assertChat(started, NONE));
+  let session;
+  await step('the engine is the one that the app was built for', async () => {
+    session = await assertEngine();
+  });
+  let title;
+  await step('a question gets its answer', async () => {
+    need((await addRecord(session)).list, 'The record', NOT_TESTED);
+    need((await answersFromIt(session)).passed, 'The chat got no answer');
+    const { value: chats } = await call(session, 'GET', 'chat');
+    need(chats?.length === 1, 'The chat is not in the list');
+    title = titleWords(chats[0].title || QUESTION);
+  });
+  await step('the chat is still there after a new start', async () => {
+    await quit(started);
+    started = await Started.open(TARGET);
+    await started.home();
+    await assertChat(started, title);
+    await assertEngine();
+    need(started.hands('press', title), 'press the chat', NOT_TESTED);
+    need(started.shows(ANSWER, 30), 'The answer is not shown');
+    picture('answer');
+  });
+  await step('quit', () => quit(started));
+}
+
+const modes = { prepare, try: tryIt };
+const mode = process.argv[2];
+if (!Object.hasOwn(modes, mode ?? '')) throw new Error('prepare or try');
+setTimeout(() => process.exit(1), 10 * 60_000).unref();
+mkdirSync(PATHS.shown, { recursive: true });
+await modes[mode]();
+console.log(`PASS ${mode} ${CHECK_APP}`);
+process.exit(0);

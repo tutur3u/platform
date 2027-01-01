@@ -186,10 +186,21 @@ async function all() {
       );
       assert.equal(
         rows.filter((row) => row.endsWith(': ' + SOURCE.engine)).length,
-        1
+        0
       );
-      assert.equal(copied.split(SOURCE.engine).length, 2);
-      assert.deepEqual(copied.split('\n'), ['Tuturuuu', ...rows]);
+      assert.ok(!copied.includes(SOURCE.engine));
+      // The page shows the build time as an age, and the copy keeps UTC.
+      const built = await over.executeJavaScript(
+        `Array.from(document.querySelectorAll('${card} dl > div')).findIndex(row => row.querySelector('time')?.dateTime === '2026-12-25T11:00:00.000Z')`
+      );
+      assert.ok(built >= 0, 'the build time');
+      const [title, ...lines] = copied.split('\n');
+      assert.equal(title, 'Tuturuuu');
+      assert.match(lines[built], /2026.* UTC$/u);
+      assert.match(lines[built], /11:00:00/u);
+      const others = (all) => all.filter((_, at) => at !== built);
+      assert.equal(lines.length, rows.length);
+      assert.deepEqual(others(lines), others(rows));
       await picture('settings-about-details');
     }
   );

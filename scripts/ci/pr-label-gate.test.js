@@ -87,7 +87,6 @@ const PROTECTED_TRIGGERS = {
   'external-project-page-versions-contract.yaml': '0a3cc2c97958f5cd',
   'external-project-storage-analytics-contract.yaml': '758af92233652dc0',
   'fee-lock-database-contract.yaml': '0a3cc2c97958f5cd',
-  // Finance also watches its owning input-cache action; other trigger fields stay fixed.
   'finance-cloudflare.yaml': '6df9f23094603e99',
   'forms-cloudflare.yaml': '0e554fe52a0af9c8',
   'gateway-cloudflare.yaml': '115ed9d5a84c7391',
@@ -156,6 +155,7 @@ const PROTECTED_TRIGGERS = {
   'teach-cloudflare.yaml': 'b37341dc49021b0b',
   'whiteboards-cloudflare.yaml': 'f3ba815e26c0262d',
   'wiki-cloudflare.yaml': '36d2e4306cec5f38',
+  'windows-programs.yaml': '44136fa355b3678a',
   'slides-cloudflare.yaml': '4c87843749f4886b',
   'sheets-cloudflare.yaml': '75b6fa03ee523488',
   'workspace-cloudflare.yaml': '9708b26510aea8f6',

@@ -26,7 +26,7 @@ import {
 } from './policy.ts';
 
 const execute = promisify(execFile);
-const run = async (file: string, args: string[]) =>
+export const run = async (file: string, args: string[]) =>
   (
     await execute(file, args, {
       env: { LC_ALL: 'C' },
@@ -127,18 +127,6 @@ export async function verify(path: string, expected?: Pin) {
   return info(path);
 }
 
-/** macOS would ask about this app, or run it from another place. */
-export class MarkedApp extends Error {}
-
-/**
- * Every file that a download leaves has the mark of macOS. Only macOS and the
- * person may take it away, so an app that still has it is not put in place.
- */
-export async function unmarked(path: string, look = run) {
-  const mark = ['-xattrname', 'com.apple.quarantine', '-print', '-quit'];
-  if (await look('/usr/bin/find', [path, ...mark])) throw new MarkedApp();
-}
-
 export function offer(root: string, current: Info) {
   const folder = join(root, 'incoming');
   directory(folder);
@@ -164,7 +152,6 @@ export async function stage(
     const copy = join(temp, NAME);
     await run('/usr/bin/ditto', [source, copy]);
     compatible(current, await verify(copy, expected), expected);
-    await unmarked(copy);
     await writeFile(join(temp, 'manifest.json'), JSON.stringify(expected), {
       mode: 0o600,
       flag: 'wx',

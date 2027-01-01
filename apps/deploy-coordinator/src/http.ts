@@ -442,9 +442,11 @@ async function createDeployment(
   if (claims instanceof Response) return claims;
   const reachabilityDenied = await enforceMainReachability(env, target, claims);
   if (reachabilityDenied) return reachabilityDenied;
-  const claimDenied = await enforceReleaseTagClaim(env, target, claims);
-  if (claimDenied) return claimDenied;
   const body = await v.readJson(request);
+  const cas =
+    target.environment === 'production' ? v.casProof(body) : undefined;
+  const claimDenied = await enforceReleaseTagClaim(env, target, claims, cas);
+  if (claimDenied) return claimDenied;
   const preview = target.environment === 'preview';
   // Staging and production deploy the token's own commit.
   const sha = preview ? v.sha(body.sha) : v.sha(claims.sha);
@@ -453,8 +455,6 @@ async function createDeployment(
   const lane = preview ? v.lane(body.lane) : 'default';
   const plan = v.plan(body.plan);
   const artifact = v.artifact(body.artifact);
-  const cas =
-    target.environment === 'production' ? v.casProof(body) : undefined;
   const casDenied = await enforceCasAncestry(env, target, sha, cas);
   if (casDenied) return casDenied;
   const runId = Number(claims.run_id);

@@ -7,6 +7,7 @@ import {
   rationalToMinorExact,
   type Rational,
 } from './decimal';
+import { trimFraction } from '../shared/money';
 
 /** Stands for a number that cannot be read; every parser here refuses it. */
 const UNREADABLE_NUMBER = '?';
@@ -115,7 +116,7 @@ export function toAmountInputText(
 ): string {
   const unmistakable = /^-?\d+\.\d{3}$/.test(canonical)
     ? canonical.endsWith('0')
-      ? canonical.replace(/\.?0+$/, '')
+      ? trimFraction(canonical)
       : `${canonical}0`
     : canonical;
   return unmistakable.split('.').join(decimalSeparator);

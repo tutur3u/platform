@@ -206,6 +206,11 @@ test(
       assert.equal(config.vars?.TUTURUUU_NOINDEX, '1');
     } else {
       assert.equal(config.vars?.TUTURUUU_NOINDEX, '0');
+      assert.match(config.vars?.NEXT_PUBLIC_SUPABASE_URL ?? '', /^https:/u);
+      assert.match(
+        config.vars?.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '',
+        /^sb_publishable_/u
+      );
     }
     for (const name of PUBLIC_FILES)
       assert.equal(

@@ -1,7 +1,10 @@
-import { google } from '@tuturuuu/google';
+import { google, OAuth2Client } from '@tuturuuu/google';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { resolveSessionAuthContext } from '@/lib/api-auth';
+import { isKnownPersonalWorkspace } from '@/lib/calendar/known-personal-workspace';
+import { listVisibleConnections } from '@tuturuuu/utils/calendar-visible-connections';
 
 export async function POST(request: Request) {
   try {
@@ -58,7 +61,7 @@ export async function POST(request: Request) {
     }
 
     // Initialize Google Calendar API client
-    const oauth2Client = new google.auth.OAuth2(
+    const oauth2Client = new OAuth2Client(
       process.env.GOOGLE_CLIENT_ID,
       process.env.GOOGLE_CLIENT_SECRET
     );
@@ -76,8 +79,10 @@ export async function POST(request: Request) {
 
     console.log(`Found ${calendars.length} calendars from Google`);
 
-    // Get existing connections to avoid duplicates
-    const { data: existingConnections } = await supabase
+    // Get existing connections to avoid duplicates. The server reads and adds
+    // them for the member checked above.
+    const sbAdmin = await createAdminClient({ noCookie: true });
+    const { data: existingConnections } = await sbAdmin
       .from('calendar_connections')
       .select('calendar_id')
       .eq('ws_id', wsId);
@@ -86,7 +91,9 @@ export async function POST(request: Request) {
       existingConnections?.map((c) => c.calendar_id) || []
     );
 
-    // Create calendar connections for calendars that don't exist yet
+    // Create calendar connections for calendars that don't exist yet. In a team
+    // they start switched off.
+    const isPersonal = await isKnownPersonalWorkspace(supabase, wsId);
     const newConnections = [];
     for (const cal of calendars) {
       if (!cal.id || existingCalendarIds.has(cal.id)) {
@@ -100,13 +107,14 @@ export async function POST(request: Request) {
         calendar_id: cal.id,
         calendar_name: cal.summary || cal.id,
         color: cal.backgroundColor || null,
-        is_enabled: cal.selected !== false, // Enable by default unless explicitly not selected
+        // Enable by default unless explicitly not selected
+        is_enabled: isPersonal && cal.selected !== false,
       });
     }
 
     // Insert new connections in batch
     if (newConnections.length > 0) {
-      const { error: insertError } = await supabase
+      const { error: insertError } = await sbAdmin
         .from('calendar_connections')
         .insert(newConnections);
 
@@ -121,19 +129,18 @@ export async function POST(request: Request) {
       }
     }
 
-    // Get all connections after import (ordered by created_at)
-    const { data: allConnections } = await supabase
-      .from('calendar_connections')
-      .select('*')
-      .eq('ws_id', wsId)
-      .order('created_at', { ascending: true });
+    // All connections after the import, as this person may see them
+    const connections = await listVisibleConnections(sbAdmin, {
+      userId: user.id,
+      wsId,
+    });
 
     return NextResponse.json({
       success: true,
       message: 'Calendars imported successfully',
       imported: newConnections.length,
-      total: allConnections?.length || 0,
-      connections: allConnections || [],
+      total: connections.length,
+      connections,
     });
   } catch (error) {
     console.error('Error importing calendars:', error);

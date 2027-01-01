@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-query';
 import { toast } from '@tuturuuu/ui/sonner';
 import {
+  type AnyChoice,
   type AppChoice,
   type AppChoices,
   type ChoicesCall,
@@ -15,6 +16,12 @@ import {
   CHOOSING_APPS,
   type ChoosingApp,
   choicesOf,
+  isAppChoice,
+  isLocalChoice,
+  isMacChoice,
+  type LocalChoice,
+  type LocalChoices,
+  USUAL_LOCAL,
   type ValueOf,
 } from '../../../../../src/shared/choices/calls';
 import { useI18n } from '../../i18n';
@@ -34,7 +41,9 @@ async function ask<Name extends ChoicesCall>(
 
 const KEY = ['app-choices'];
 const CHANGE = [...KEY, 'change'];
+const CHANGE_HERE = [...KEY, 'change-here'];
 type Change = { choice: AppChoice; value: string };
+type ChangeHere = { choice: LocalChoice; value: string };
 /** What this Mac knows already. It needs no internet, so it is there before the page is. */
 const stateQuery = queryOptions({
   queryKey: [...KEY, 'state'],
@@ -43,10 +52,10 @@ const stateQuery = queryOptions({
 });
 
 const keepIn = (client: QueryClient, known: AppChoices) =>
-  client.setQueryData<ChoicesState>(stateQuery.queryKey, {
-    signedIn: true,
-    known,
-  });
+  client.setQueryData<ChoicesState>(stateQuery.queryKey, (before) => ({
+    ...{ signedIn: true, known },
+    here: before?.here ?? USUAL_LOCAL,
+  }));
 /** Asks the account each time the page opens, because a choice may come from elsewhere. */
 const accountQuery = (client: QueryClient, app: ChoosingApp) => {
   const queryKey = [...KEY, app];
@@ -100,11 +109,34 @@ export function useAppChoices(app: ChoosingApp) {
       void account.refetch();
     },
   });
-  const unsaved = useUnsaved<Change>(CHANGE);
+  /** Without an account, or for this Mac alone. It stays here, and needs no internet. */
+  const changeHere = useMutation({
+    mutationKey: CHANGE_HERE,
+    networkMode: 'always',
+    mutationFn: (given: ChangeHere) => ask('setHere', given),
+    onSuccess: (here: LocalChoices) =>
+      client.setQueryData<ChoicesState>(
+        stateQuery.queryKey,
+        (before) => before && { ...before, here }
+      ),
+    onError: () => void toast.error(t('choices.notSaved')),
+  });
+  const isNobody = state?.signedIn === false;
+  const unsavedThere = useUnsaved<Change>(CHANGE);
+  const unsavedHere = useUnsaved<Change>(CHANGE_HERE);
+  /** With an account, its own choices count, and those of this Mac that it doesn't have. */
+  const countsHere = (choice: string) => isNobody || isMacChoice(choice);
+  const unsaved = [
+    ...(isNobody ? [] : unsavedThere),
+    ...unsavedHere.filter(({ choice }) => countsHere(choice)),
+  ];
   const shown = {
-    ...state?.known,
+    ...(isNobody ? {} : state?.known),
+    ...Object.fromEntries(
+      Object.entries(state?.here ?? {}).filter(([choice]) => countsHere(choice))
+    ),
     ...Object.fromEntries(unsaved.map(({ choice, value }) => [choice, value])),
-  } as AppChoices;
+  } as { [Name in AnyChoice]?: ValueOf<Name> };
   const failure = (): 'offline' | 'offlineOld' | 'old' | 'failed' | null => {
     if (!hasNoAnswer(account)) return null;
     const isKnown = choicesOf(app).some((choice) => state?.known?.[choice]);
@@ -114,24 +146,33 @@ export function useAppChoices(app: ChoosingApp) {
   return {
     signedIn: state?.signedIn,
     /** With what is being saved. `isSaving` tells the two apart. */
-    valueOf: <Name extends AppChoice>(choice: Name) => shown[choice],
-    isSaving: (choice: AppChoice) =>
+    valueOf: <Name extends AnyChoice>(choice: Name) => shown[choice],
+    isSaving: (choice: AnyChoice) =>
       unsaved.some((one) => one.choice === choice),
     /** The account has answered since Settings opened, and for the person who is signed in, so this one can be changed. */
-    isReady: (choice: AppChoice) =>
-      Boolean(state?.known) &&
-      account.isSuccess &&
-      !account.isRefetchError &&
-      !account.data.includes(choice),
+    isReady: (choice: AnyChoice) =>
+      isMacChoice(choice)
+        ? state !== undefined
+        : isNobody
+          ? isLocalChoice(choice)
+          : Boolean(state?.known) &&
+            account.isSuccess &&
+            !account.isRefetchError &&
+            !account.data.includes(choice),
     /** The account gave no answer at all. `old` and `offlineOld`: what is shown was known before. */
     failure: failure(),
     /** The account gave no answer about this one, but about others. */
-    hasFailed: (choice: AppChoice) =>
-      !account.isError && (account.data?.includes(choice) ?? false),
+    hasFailed: (choice: AnyChoice) =>
+      isAppChoice(choice) &&
+      !account.isError &&
+      (account.data?.includes(choice) ?? false),
     isAsking: account.isFetching,
     again: () => void account.refetch(),
-    choose: <Name extends AppChoice>(choice: Name, value: ValueOf<Name>) =>
-      change.mutate({ choice, value }),
+    choose: <Name extends AnyChoice>(choice: Name, value: ValueOf<Name>) => {
+      if (countsHere(choice)) {
+        if (isLocalChoice(choice)) changeHere.mutate({ choice, value });
+      } else if (isAppChoice(choice)) change.mutate({ choice, value });
+    },
     signIn: () => void leaveFor({ to: 'sign-in' }),
   };
 }

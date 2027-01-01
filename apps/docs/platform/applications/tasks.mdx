@@ -32,7 +32,10 @@ archived board reserves the localized default name, the new board gets an
 available numbered name, such as **Tasks (2)**. The archived board stays
 archived. If an authorized workspace has no board after provisioning, Tasks
 shows **No boards found** and **Create board**. If loading or provisioning
-fails, Tasks offers a retry. The automatic board's id derives from the
+fails, Tasks offers a retry. A member without `manage_projects` starts on the
+same preferred or first active board, which every member may view, and never
+gets a board created. Without an active board they see who can give them access
+instead of **Create board**. The automatic board's id derives from the
 workspace, not the locale or name, so concurrent or retried provisioning in
 any locale opens one board and keeps the list names of the request that
 created it. The entrypoint checks for a board created by a concurrent request
@@ -389,6 +392,34 @@ picks the caller's personal one. Regression coverage:
 `packages/utils/src/workspace-task-read-access.oracle.test.ts` and the route
 and loader tests beside each surface.
 
+### Tasks due after the next 7 days
+
+`/api/v1/users/me/tasks` groups open tasks into `overdue`, `today` and
+`upcoming`, which holds the next 7 days and tasks without a due date. A task due
+after that is in none of them, nor in `totalActiveTasks`. A caller that wants
+those tasks adds `include=later`. The answer then also has `later`, the 200
+soonest in order of due date, and `totalLaterTasks`, the count of all of them.
+The same access rule applies. Without the parameter the answer has neither
+field, so read both as optional.
+
+### When tasks were finished
+
+`completed` is ordered by the time of creation. A caller that counts finished
+tasks by day adds `finishedSince`, a UTC time such as `2026-12-01T00:00:00Z`.
+The answer then also has `finished`, up to 1,000 rows of `id` and `finished_at`
+with the newest first, and `totalFinishedTasks`, the count of all of them. It
+goes back 366 days at most, and `finishedSince` in the answer says from when it
+counted. A value that is not such a time is a 400. Without the parameter the
+answer has none of these fields.
+
+The lists and the counts cover the rows that the database call returned. That
+call has a row limit and no order, so for a person with very many tasks it can
+leave out any of them, a soon due or just finished one too. Do not present
+either as complete for such a person.
+
+A task with a completion time of its own counts from that time, also when the
+person had finished it for themselves earlier.
+
 ## Personal placement and template backgrounds
 
 Personal placement in Tasks requires current source-task access, including a
@@ -448,8 +479,12 @@ Exceptions: none. Regression coverage:
 - Duplicate board writes return `409` with `code: "TASK_BOARD_NAME_EXISTS"`. Duplicate list writes return `409` with `code: "TASK_LIST_NAME_EXISTS"`.
 - Existing duplicate rows are preserved by the forward migration that renames older duplicates with a deterministic ` (duplicate <id>)` suffix before the unique indexes are created. The migration does not move or delete tasks.
 
-## Permanent Board Deletion And Initiatives
+## Board Lifecycle And Initiatives
 
+- Archiving, unarchiving, trashing and restoring a board takes its creator or
+  `manage_projects`; the routes answer `403` otherwise. Every full member can
+  still rename a board and change its settings. `can_manage_lifecycle` on board
+  responses decides whether these actions show.
 - A board is deleted permanently only from the trash, by its creator or by a
   member with `manage_projects`. The creator must still be a full member.
 - Both `DELETE .../boards/{boardId}` and `DELETE .../task-boards/{boardId}`
@@ -461,6 +496,10 @@ Exceptions: none. Regression coverage:
   list leaves out boards in the trash.
 - Every member can read initiatives. Creating, editing and deleting them, and
   linking or unlinking projects, takes `manage_projects`.
+- Every member can read cycles. Creating, editing and deleting them, and
+  planning tasks into them, takes `manage_projects`.
+- Members create and edit their own progress metrics. Making a metric the
+  workspace default takes `manage_projects`.
 
 ## Satellite Auth And API Ownership
 
@@ -2164,6 +2203,25 @@ unchanged. Covered by `apps/tasks/cloudflare/offline-fallback.runtime.mjs` on
 the sealed native build, and by the artifact contract in
 `scripts/ci/tasks-native-artifact.test.py`, which rejects a missing or
 redirecting `html_handling`.
+
+## Opening a task link on the web
+
+- **Scope:** `/shared/task/<shareCode>` in the Tasks web app, for signed-in
+  people who may see the task. Other people get the no-access message.
+- **Default:** the page shows the task for reading, also to people who may edit
+  it. Members with the editing right change the task on its board.
+- **Changes through the link address:** the server accepts a change to the
+  name, description, priority, dates, list or estimate from someone with the
+  editing right or an editing share, and names them in the task history. A task
+  that is deleted in the meantime answers `404`.
+- **When the page can't be drawn:** it shows a short message. Workspace members
+  also get a link to the board; people outside the workspace can't open the
+  board, so they don't get the link.
+
+Regression coverage: `content.test.tsx` beside the page,
+`apps/tasks/src/runtime/shared-task-boundary.test.tsx`, the route's
+`route.permissions.test.ts`, and the browser checks in
+`apps/tasks/cloudflare/link-pages.test-fixture.mjs` on the sealed build.
 
 ## Task-list picker and sidebar
 

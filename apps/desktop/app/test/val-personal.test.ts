@@ -12,6 +12,7 @@ import { startVal } from '../src/main/val/start.ts';
 import { valActions } from '../src/main/val/actions.ts';
 import { enrollment } from '../src/main/val/enroll.ts';
 import { createOwnCalls } from '../src/main/pages/own-calls.ts';
+import type { Turn } from '../src/shared/val/conversation.ts';
 import { NOTICE_VERSION } from '../src/shared/val/notice.ts';
 
 test('explicit model load, streamed reply, restart, withdrawal and session renewal stay in the personal app', async (t) => {
@@ -136,6 +137,7 @@ test('explicit model load, streamed reply, restart, withdrawal and session renew
       );
     return {
       ask,
+      chat: table.chat,
       changing: backend.changing,
       follow,
       canUse: gate.mayUse,
@@ -157,8 +159,9 @@ test('explicit model load, streamed reply, restart, withdrawal and session renew
   );
   assert.deepEqual(await one.ask('enroll'), {
     ok: true,
-    value: { kind: 'done' },
+    value: { kind: 'done', connected: true },
   });
+  assert.deepEqual(requests.splice(0), ['GET']);
   one.close();
   assert.equal(existsSync(slot), true);
   const savedReads = decryptions;
@@ -237,9 +240,17 @@ test('explicit model load, streamed reply, restart, withdrawal and session renew
     ok: true,
     value: { kind: 'done' },
   });
-  const answer = next.ask('review', { model, text: 'example' });
+  const words: string[] = [];
+  const put = (text: string, history: Turn[] = []) =>
+    next.chat.ask(
+      { model, text, history },
+      () => true,
+      new AbortController().signal,
+      (soFar) => words.push(soFar)
+    );
+  const answer = put('example');
   await first.promise;
-  assert.deepEqual(await next.ask('progress'), { ok: true, value: 'first ' });
+  assert.deepEqual(words, ['first ']);
   const later = Date.now() + 120000;
   next.changing();
   assert.equal(next.canUse(), false);
@@ -251,43 +262,29 @@ test('explicit model load, streamed reply, restart, withdrawal and session renew
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(delivered, false);
   next.follow('one', later);
-  const reply = await answer;
-  assert.ok(reply.ok);
-  assert.equal((reply.value as { text: string }).text, 'first second');
+  assert.deepEqual(await answer, { kind: 'text', text: 'first second' });
   assert.equal(entries, 1);
-  const { continuation } = reply.value as { continuation: string };
-  assert.ok(continuation);
+  const before = [{ question: 'example', answer: 'first second' }];
   next.changing();
   next.follow('one', later + 60000);
-  const continued = next.ask('review', {
-    model,
-    text: 'continue',
-    continuation,
-  });
+  const continued = put('continue', before);
   await second.promise;
   finish();
-  const result = await continued;
-  assert.ok(result.ok);
-  const token = (result.value as { continuation: string }).continuation;
-  assert.ok(token);
+  assert.equal((await continued).kind, 'text');
   const beforeSwitch = next.signal();
   next.changing();
   next.follow('two', later + 120000);
   assert.ok(beforeSwitch.aborted);
-  assert.equal(
-    (await next.ask('review', { model, text: 'continue', continuation: token }))
-      .ok,
-    false
-  );
+  assert.deepEqual(await put('continue', before), { kind: 'not sent' });
   assert.equal(existsSync(slot), false);
   assert.ok(
     (await next.ask('accept', { agreed: true, version: NOTICE_VERSION })).ok
   );
   assert.deepEqual(await next.ask('enroll'), {
     ok: true,
-    value: { kind: 'done' },
+    value: { kind: 'done', connected: true },
   });
-  assert.deepEqual(requests, ['GET', 'POST', 'POST']);
+  assert.deepEqual(requests, ['GET', 'POST', 'POST', 'GET']);
   assert.deepEqual(await next.ask('withdraw', { withKey: true }), {
     ok: true,
     value: 'done',
@@ -298,7 +295,7 @@ test('explicit model load, streamed reply, restart, withdrawal and session renew
   );
   assert.deepEqual(await next.ask('enroll'), {
     ok: true,
-    value: { kind: 'done' },
+    value: { kind: 'done', connected: true },
   });
   next.follow(null);
   assert.ok(existsSync(slot));

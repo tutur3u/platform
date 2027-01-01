@@ -25,6 +25,7 @@ export const BRIDGE = {
   pageRoute: `${BRIDGE_PACKAGE}/start/page-route`,
   pageRender: `${BRIDGE_PACKAGE}/start/page-render`,
   pageLocation: `${BRIDGE_PACKAGE}/start/page-location`,
+  viteDevServer: `${BRIDGE_PACKAGE}/vite/dev-server`,
   viteRsc: `${BRIDGE_PACKAGE}/vite/rsc`,
   serverActions: `${BRIDGE_PACKAGE}/start/server-actions`,
 };

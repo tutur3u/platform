@@ -44,10 +44,13 @@ limit that applies to the public version. Warnings stand open under “Before yo
 install”, and a link beside the button leads there. The rest is folded under “Good
 to know”.
 
-`OFFERED_SYSTEMS` in the same file lists the systems that may offer the new app. For
-any other system, a public version changes nothing and its list isn't read. Add a
-system only when every sentence its limits show is true for the version that goes
-public, and reviewed.
+| System             | What names its version                                               |
+| ------------------ | -------------------------------------------------------------------- |
+| Mac, Apple silicon | `latest.json`; the limits stand in `NEW_DESKTOP`                     |
+| Mac, Intel         | `latest-mac-x64.json`, which also names the limits                   |
+| Windows, Linux     | A package with fixed values in `NEW_DESKTOP`; `null` until there is one |
+
+Name a limit only when its sentence was checked on exactly the public file.
 
 - `newest: true` reads the system's own file below
   `https://tuturuuu.com/desktop/download/`:
@@ -56,14 +59,12 @@ public, and reviewed.
   | ------------------- | ------------------------- | ------------------------------- | --------------------- |
   | Mac, Apple silicon  | `latest.json`             | `Tuturuuu-macos-arm64.dmg`      | `macos`               |
   | Mac, Intel          | `latest-mac-x64.json`     | `Tuturuuu-macos-x64.dmg`        | `macos`               |
-  | Windows             | `latest-windows-x64.json` | `Tuturuuu-windows-x64-setup.exe` | `windows`            |
-  | Linux               | `latest-linux-x64.json`   | `Tuturuuu-linux-x64.deb`        | `linux`               |
 
-  All four have the same form, with the download in `files.image`. Each system is
+  Both have the same form, with the download in `files.image`. Each system is
   read on its own and shows its own version and build. A list that is missing,
   late or broken changes nothing for the others. The page changes a few
   minutes after a list names a version, without a website release. It goes back
-  when the list says `{"version":null}`. For Intel, Windows and Linux, a list that
+  when the list says `{"version":null}`. For Intel, a list that
   answers 404 counts the same; `latest.json` is always served, so there a 404 is a
   failed read. A page cached before that can still show
   the old state for up to an hour after a quiet time. While a list cannot be
@@ -74,8 +75,20 @@ public, and reviewed.
   version that no longer needs a sentence. The page drops that sentence once the
   list names that version or a newer one. `since` does the opposite.
   Take the numbers from the signed app.
-- A package holds fixed values. Copy its version, size and SHA-256 from the
-  published release.
+- The Intel list needs one more field, `limits`: an array with the names of the
+  sentences that are true for its version, for example
+  `["beta", "no_updates", "no_account"]`. `named` for that system in `NEW_DESKTOP` holds the names it may use.
+  An empty array means that there is nothing to say. Without the field, or with an
+  unknown or repeated name, the version isn't offered. So a valid list puts the
+  Intel app on the page within minutes; publish it only once its file is public.
+- A package holds fixed values: address, version, size, SHA-256, lowest system
+  version and limits. Take them from the build's own output, not from the
+  published release: the Windows app has no signature yet, so its checksum must
+  not come from the place that holds the file. The file is on a GitHub release whose tag
+  doesn't start with `desktop-v`, because the page finds the earlier app by that
+  tag. Each version, and taking one back, needs a website release.
+- `native_library` continues the text of `native_details`, so name both. Don't
+  combine `no_lumen` with another sentence about Lumen.
 
 An Intel Mac that names its processor gets the Intel app as its main download.
 Safari and Firefox don't name it, so “Intel Mac” is the first row under “Other

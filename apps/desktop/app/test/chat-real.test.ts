@@ -85,7 +85,7 @@ test(
     });
     t.after(() => engine.stop());
     const session = await engine.ready;
-    t.diagnostic(`engine ${session.version}`);
+    assert.ok(session.contract);
     const set = await fetch(`${session.origin}/api/local-providers/ollama`, {
       method: 'PUT',
       headers: {
@@ -108,6 +108,7 @@ test(
     };
     assert.deepEqual(await value('chats'), []);
     assert.deepEqual(await value('running'), []);
+    now.clicks = 1;
     const { models, search } = await value('models');
     const mine = models.find((one: any) => one.provider === 'ollama');
     assert.deepEqual([mine?.model, mine?.place], ['small:latest', 'device']);

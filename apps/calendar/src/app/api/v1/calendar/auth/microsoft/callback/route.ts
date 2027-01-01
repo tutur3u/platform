@@ -5,6 +5,7 @@ import {
   MICROSOFT_CALENDAR_SCOPES,
 } from '@tuturuuu/microsoft';
 import { fetchMicrosoftCalendars } from '@tuturuuu/microsoft/calendar';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import {
   MAX_LONG_TEXT_LENGTH,
   MAX_NAME_LENGTH,
@@ -19,6 +20,7 @@ import {
 } from '@/lib/calendar/calendar-oauth-runtime';
 import { verifyCalendarOAuthState } from '@/lib/calendar/calendar-oauth-state';
 import { reactivateCalendarAuthToken } from '@/lib/calendar/calendar-token-reconnect';
+import { isKnownPersonalWorkspace } from '@/lib/calendar/known-personal-workspace';
 import {
   getMicrosoftOAuthConfig,
   isMicrosoftConfigComplete,
@@ -28,6 +30,7 @@ import {
   calendarOAuthDebug,
   calendarOAuthError,
 } from '@/lib/calendar/oauth-callback-logger';
+import { saveNewCalendars } from '@/lib/calendar/save-new-calendars';
 
 const microsoftCallbackQuerySchema = z.object({
   code: z.string().max(MAX_NAME_LENGTH).optional().nullable(),
@@ -265,7 +268,9 @@ export async function GET(request: Request): Promise<NextResponse> {
       calendarOAuthDebug('✅ [DEBUG] Microsoft token inserted successfully');
     }
 
-    // Auto-add all calendars to calendar_connections after successful authentication
+    // Auto-add all calendars to calendar_connections after successful
+    // authentication; in a team the person switches them on one by one
+    const isPersonal = await isKnownPersonalWorkspace(supabase, wsId);
     try {
       calendarOAuthDebug(
         '🔍 [DEBUG] Fetching Microsoft calendars to auto-add...'
@@ -282,45 +287,29 @@ export async function GET(request: Request): Promise<NextResponse> {
         .eq('is_active', true)
         .single();
 
-      if (tokenRecord?.id) {
+      if (isPersonal && tokenRecord?.id) {
         // Fetch all calendars for this Microsoft account
         const calendars = await fetchMicrosoftCalendars(graphClient);
         calendarOAuthDebug(
           `🔍 [DEBUG] Found ${calendars.length} Microsoft calendars to add`
         );
 
-        if (calendars.length > 0) {
-          // Prepare connections for batch upsert
-          const connectionsToUpsert = calendars
-            .filter((cal) => cal.id)
-            .map((cal) => ({
-              ws_id: wsId,
-              calendar_id: cal.id!,
-              calendar_name: cal.name || 'Untitled Calendar',
-              is_enabled: true,
-              color: cal.hexColor || '#0078D4',
-              auth_token_id: tokenRecord.id,
-              provider: 'microsoft',
-            }));
-
-          // Batch upsert into calendar_connections
-          const { error: upsertError } = await supabase
-            .from('calendar_connections')
-            .upsert(connectionsToUpsert, {
-              onConflict: 'ws_id, calendar_id',
-            });
-
-          if (upsertError) {
-            calendarOAuthError(
-              '⚠️ [DEBUG] Failed to batch upsert Microsoft calendar connections:',
-              upsertError
-            );
-          } else {
-            calendarOAuthDebug(
-              `✅ [DEBUG] Successfully batched upserted ${connectionsToUpsert.length} Microsoft calendars`
-            );
-          }
-        }
+        const sbAdmin = await createAdminClient({ noCookie: true });
+        await saveNewCalendars(sbAdmin, {
+          accountId: tokenRecord.id,
+          calendars: calendars.flatMap((cal) =>
+            cal.id
+              ? {
+                  id: cal.id,
+                  name: cal.name || 'Untitled Calendar',
+                  color: cal.hexColor || '#0078D4',
+                  accessRole: cal.canEdit ? 'writer' : 'reader',
+                }
+              : []
+          ),
+          provider: 'microsoft',
+          wsId,
+        });
       }
     } catch (calendarAddError) {
       calendarOAuthError(

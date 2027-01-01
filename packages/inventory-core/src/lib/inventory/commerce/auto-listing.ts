@@ -5,9 +5,10 @@ import {
   getPreferredStockRow,
   toListingPrice,
 } from '@tuturuuu/utils/listing-price';
-import { getWorkspaceDefaultCurrency } from '../workspace-currency';
+import { readWorkspaceDefaultCurrency } from '../workspace-currency';
 import { getDefaultStorefrontSlug } from './auto-listing-slug';
 import { createStorefront, createStorefrontListing } from './repository';
+import { canListAtStockPrice } from './stock-currency';
 
 type DefaultStorefront = { currency: string; id: string };
 
@@ -44,7 +45,10 @@ export async function ensureDefaultStorefront(
   const existing = await findDefaultStorefront(wsId);
   if (existing) return existing;
 
-  const currency = await getWorkspaceDefaultCurrency(wsId);
+  const currency = await readWorkspaceDefaultCurrency(
+    wsId,
+    await createAdminClient()
+  );
   const storefront = await createStorefront(wsId, {
     currency,
     name: 'Storefront',
@@ -72,7 +76,8 @@ async function listingExistsForProduct(wsId: string, productId: string) {
 /**
  * Best-effort: create a draft listing for a freshly created product. A product
  * without a price above zero gets no listing until it has one ("Re-sync now"
- * then picks it up). Never throws — a listing/Polar problem must not fail
+ * then picks it up), and neither does one whose stock price is in another
+ * currency than the storefront's. Never throws — a listing/Polar problem must not fail
  * product creation.
  */
 export async function autoCreateProductListing(
@@ -90,6 +95,9 @@ export async function autoCreateProductListing(
     const storefront = await ensureDefaultStorefront(wsId);
     const price = toListingPrice(params.priceMajor, storefront.currency);
     if (price === null) return;
+    const sbAdmin = await createAdminClient();
+    if (!(await canListAtStockPrice(wsId, storefront.currency, sbAdmin)))
+      return;
     await createStorefrontListing(wsId, storefront.id, {
       listingType: 'product',
       price,
@@ -106,17 +114,20 @@ export async function autoCreateProductListing(
 
 /**
  * Create draft listings for every workspace product that has priced stock but no
- * (non-archived) listing yet. Returns the number of listings created. Used by
- * the manual "Re-sync now" action so existing catalogs converge in one click.
+ * (non-archived) listing yet. Used by the manual "Re-sync now" action so
+ * existing catalogs converge in one click. Creates none, and says so, when stock
+ * prices are in another currency than the storefront's.
  */
-export async function backfillProductListings(wsId: string): Promise<number> {
+export async function backfillProductListings(
+  wsId: string
+): Promise<{ created: number; otherCurrency: boolean }> {
   const sbAdmin = await createAdminClient();
 
   const { data: products } = await sbAdmin
     .from('workspace_products')
     .select('id, name')
     .eq('ws_id', wsId);
-  if (!products?.length) return 0;
+  if (!products?.length) return { created: 0, otherCurrency: false };
 
   const { data: listings } = await sbAdmin
     .schema('private')
@@ -127,9 +138,12 @@ export async function backfillProductListings(wsId: string): Promise<number> {
   const listed = new Set((listings ?? []).map((row) => row.product_id));
 
   const missing = products.filter((product) => !listed.has(product.id));
-  if (missing.length === 0) return 0;
+  if (missing.length === 0) return { created: 0, otherCurrency: false };
 
   const storefront = await ensureDefaultStorefront(wsId);
+  if (!(await canListAtStockPrice(wsId, storefront.currency, sbAdmin))) {
+    return { created: 0, otherCurrency: true };
+  }
   let created = 0;
 
   for (const product of missing) {
@@ -158,5 +172,5 @@ export async function backfillProductListings(wsId: string): Promise<number> {
     }
   }
 
-  return created;
+  return { created, otherCurrency: false };
 }

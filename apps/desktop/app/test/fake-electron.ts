@@ -29,6 +29,7 @@ export const seen = {
   reasons: [] as string[],
   hasTouchId: true,
   idle: 0,
+  idleState: 'active',
   /** The system is asked for less motion. */
   lessMotion: false,
   /** The menu that is open over the window. */
@@ -187,8 +188,14 @@ export class FakeContents extends EventEmitter {
     this.#mustExist();
     this.focused += 1;
   }
-  capturePage = async () => new FakeImage();
+  capturePage = async () => new FakeImage({ width: 0, height: 0 });
   insertCSS = async (_css: string) => '';
+  /** What a page says to code of the app. Without it, the page has no answer. */
+  answers: (code: string) => unknown = () => null;
+  executeJavaScriptInIsolatedWorld = async (
+    _world: number,
+    [script]: { code: string }[]
+  ) => this.answers(script?.code ?? '');
   setWebRTCIPHandlingPolicy = (policy: string) => {
     this.webRtcPolicy = policy;
   };
@@ -205,10 +212,18 @@ export class FakeContents extends EventEmitter {
 
 class FakeImage {
   isEmpty = () => false;
-  getSize = () => ({ width: 1280 - 256, height: 860 });
+  readonly getSize: () => { width: number; height: number };
+  constructor({ width, height }: { width: number; height: number }) {
+    this.getSize = () => ({ width, height });
+  }
 }
 
 export class View {
+  radius = 0;
+  setBorderRadius(value: number) {
+    this.radius = value;
+  }
+  setBackgroundColor(_colour: string) {}
   children: View[] = [];
   bounds = { x: 0, y: 0, width: 0, height: 0 };
   shown = true;
@@ -240,12 +255,13 @@ export class WebContentsView extends View {
   constructor(options: { webPreferences: Record<string, unknown> }) {
     super();
     this.#contents = new FakeContents(options.webPreferences);
+    this.#contents.capturePage = async () => new FakeImage(this.bounds);
   }
   /** As in Electron: gone once the page has closed. */
   get webContents(): FakeContents | undefined {
     return this.#contents.destroyed ? undefined : this.#contents;
   }
-  setBackgroundColor() {}
+  override setBackgroundColor() {}
   override setVisible(visible: boolean) {
     super.setVisible(visible);
     this.#contents.visible = visible;
@@ -289,6 +305,7 @@ export class BaseWindow extends EventEmitter {
   hide() {
     this.hidden = true;
   }
+  isVisible = () => !this.isDestroyed();
   isDestroyed = () => this.destroyed;
   setTitle(title: string) {
     this.title = title;
@@ -318,6 +335,13 @@ export class BrowserWindow extends BaseWindow {
   constructor(options: { webPreferences: Record<string, unknown> }) {
     super();
     this.webContents = new FakeContents(options.webPreferences);
+  }
+  showInactive() {
+    this.hidden = false;
+  }
+  async loadURL(url: string) {
+    await this.webContents.loadURL(url);
+    this.emit('ready-to-show');
   }
 }
 
@@ -435,17 +459,57 @@ export const screen = {
   getAllDisplays: () => [screen.getPrimaryDisplay()],
 };
 /** No update is there. */
+/** Every note that was shown, with what it says. */
+export const notes: { title: string; body: string }[] = [];
+/** Those of them that the app has taken away again. */
+export const closedNotes: typeof notes = [];
+export class Notification {
+  static isSupported = () => true;
+  readonly text: { title: string; body: string };
+  constructor(text: { title: string; body: string }) {
+    this.text = text;
+  }
+  show() {
+    notes.push(this.text);
+  }
+  close() {
+    closedNotes.push(this.text);
+  }
+}
+
 export const net = {
   fetch: async () => ({ ok: false }),
   isOnline: () => true,
 };
 export const powerMonitor = Object.assign(new EventEmitter(), {
   getSystemIdleTime: () => seen.idle,
+  getSystemIdleState: () => seen.idleState,
 });
 export const webContents = {
   getAllWebContents: () => seen.contents.filter((page) => !page.destroyed),
 };
+/** The apps of this Mac that listen, and what one of them hears. */
+export const notices = {
+  sent: [] as [string, Record<string, unknown>][],
+  heard: new Map<number, [string, (name: string, info: object) => void]>(),
+  count: 0,
+};
 export const systemPreferences = {
+  subscribeNotification(
+    name: string,
+    run: (name: string, info: object) => void
+  ) {
+    notices.count += 1;
+    notices.heard.set(notices.count, [name, run]);
+    return notices.count;
+  },
+  unsubscribeNotification: (id: number) => void notices.heard.delete(id),
+  postNotification(name: string, info: Record<string, unknown>) {
+    notices.sent.push([name, info]);
+    for (const [wanted, run] of notices.heard.values())
+      if (wanted === name) run(name, info);
+  },
+  getUserDefault: () => false,
   canPromptTouchID: () => seen.hasTouchId,
   promptTouchID: (reason: string) =>
     new Promise<void>((resolve, reject) => {
@@ -572,6 +636,18 @@ class FakeMenu {
     (item?.click as (() => void) | undefined)?.();
   }
 }
+/** A picture says what it was made from. */
+export const nativeImage = {
+  createFromBuffer: (bytes: Buffer) => ({
+    ...{ bytes, isTemplate: false },
+    setTemplateImage(is: boolean) {
+      this.isTemplate = is;
+    },
+  }),
+  createFromBitmap: (bytes: Buffer) => ({
+    toDataURL: () => `data:image/png;base64,${bytes.toString('base64')}`,
+  }),
+};
 export const Menu = {
   setApplicationMenu() {},
   buildFromTemplate: (items: Electron.MenuItemConstructorOptions[]) =>

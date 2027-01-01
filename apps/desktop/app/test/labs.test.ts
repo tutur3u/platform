@@ -35,7 +35,7 @@ test('an experiment is off until somebody turns it on, also after a restart', as
   const { path, open, labs, ask, changes } = start(t);
   assert.deepEqual(await ask('labs.state'), {
     ok: true,
-    value: { tabs: false, search: false, home: false },
+    value: { tabs: false, search: false, home: false, stage: false },
   });
   assert.deepEqual(await ask('labs.set', { lab: 'tabs', on: true }), fine);
   assert.equal(labs.isOn('tabs'), true);
@@ -66,7 +66,12 @@ test('a build without the experiment keeps it off and the choice as it was', asy
   assert.equal(changes(), 0);
   writeFileSync(path, '{"tabs":true}');
   const without = new LabsFile(path, undefined, []);
-  assert.deepEqual(without.state, { tabs: false, search: false, home: false });
+  assert.deepEqual(without.state, {
+    tabs: false,
+    search: false,
+    home: false,
+    stage: false,
+  });
   assert.equal(readFileSync(path, 'utf8'), '{"tabs":true}');
   assert.equal(new LabsFile(path, undefined, ['tabs']).isOn('tabs'), true);
 });

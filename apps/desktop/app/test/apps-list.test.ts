@@ -23,7 +23,13 @@ import {
   PART_IDS,
   TRIED_OFFLINE,
 } from '../src/shared/apps/list.ts';
-import { firstPins, move, pin, readPins } from '../src/shared/apps/pins.ts';
+import {
+  firstPins,
+  move,
+  pin,
+  readPins,
+  savedPins,
+} from '../src/shared/apps/pins.ts';
 import { findApps, findTiles, plain } from '../src/shared/apps/search.ts';
 import {
   appAbout,
@@ -39,18 +45,20 @@ const WEB = ALL.filter((app) => app !== 'lumen');
 const BROWSER: readonly string[] = ['pay', 'inventory'];
 const INSIDE = WEB.filter((app) => !BROWSER.includes(app));
 
-test('there are 30 apps and 9 parts, each with its own name and one sentence', () => {
-  assert.equal(APP_IDS.length, 30);
+test('there are 31 apps and 9 parts, each with its own name and one sentence', () => {
+  assert.equal(APP_IDS.length, 31);
   assert.equal(PART_IDS.length, 9);
   for (const language of ['en', 'vi'] as const) {
     const names = ALL.map((app) => appName(app, language));
+    // The part Mira is an old way to the one chat, which has its name now.
+    assert.equal(appName('mira', language), appName('lumen', language));
     assert.equal(new Set(names).size, 39);
     // A page here that is another app has a name that no other app has.
     const here = APP_IDS.filter(isAnotherHere).map((app) =>
       nameHere(app, language)
     );
     assert.notEqual(nameHere('chat', language), appName('lumen', language));
-    assert.equal(new Set([...names, ...here]).size, names.length + here.length);
+    assert.equal(new Set([...names, ...here]).size, 39 + here.length);
     for (const app of ALL) {
       assert.match(appAbout(app, language), /^\p{Lu}[^.]+\.$/u);
       // It has to fit on one line of a narrow row.
@@ -69,7 +77,14 @@ test('there are 30 apps and 9 parts, each with its own name and one sentence', (
 
 test('only apps tried with the network off are said to work on this Mac', () => {
   const here = APP_IDS.filter((app) => needsOf(app) === 'mac');
-  assert.deepEqual(here, ['tasks', 'habits', 'calendar', 'lumen']);
+  assert.deepEqual(here, [
+    'tasks',
+    'habits',
+    'vision',
+    'calendar',
+    'lumen',
+    'track',
+  ]);
   // None yet. Add an app here and in the list with the log of its try.
   assert.deepEqual(TRIED_OFFLINE, []);
 });
@@ -179,6 +194,15 @@ test('search finds names first, without accents and in both languages', () => {
     findApps('  ', 'en'),
     APP_IDS.filter((app) => app !== 'git')
   );
+  for (const language of ['en', 'vi'] as const)
+    for (const phrase of [
+      'Track',
+      'Time Tracker',
+      'Pomodoro',
+      'Theo dõi thời gian',
+      'cham gio',
+    ])
+      assert.equal(findApps(phrase, language)[0], 'track');
   assert.equal(findApps('cal', 'en')[0], 'calendar');
   assert.equal(findApps('lich', 'vi')[0], 'calendar');
   assert.equal(findApps('calendar', 'vi')[0], 'calendar');
@@ -191,7 +215,14 @@ test('search finds names first, without accents and in both languages', () => {
   // A part is found by its name, and never by a word about it.
   for (const part of PART_IDS)
     for (const language of ['en', 'vi'] as const)
-      assert.equal(findApps(appName(part, 'en'), language)[0], part);
+      assert.equal(
+        findApps(appName(part, 'en'), language)[0],
+        part === 'mira' ? 'lumen' : part
+      );
+  // The one chat is found by its name and by the old one.
+  for (const language of ['en', 'vi'] as const)
+    for (const name of ['Mira', 'Lumen', 'Ask Mira', 'Hỏi Mira'])
+      assert.equal(findApps(name, language)[0], 'lumen', name);
   for (const language of ['en', 'vi'] as const)
     for (const query of ['Research', 'Nghiên cứu', 'nghien cuu']) {
       const matches = findApps(query, language);
@@ -386,4 +417,14 @@ test('no name and no description is too long for its tile', () => {
       for (const brief of [appBrief(app, language), briefHere(app, language)])
         assert.ok(fits(brief, 2), brief);
     }
+});
+
+test('a Track pin survives reopening on either side', () => {
+  for (const side of ['in', 'out'] as const) {
+    const pins = pin(firstPins(), side, 'track', true);
+    assert.deepEqual(readPins(JSON.parse(savedPins(pins)))[side], [
+      ...firstPins()[side],
+      'track',
+    ]);
+  }
 });

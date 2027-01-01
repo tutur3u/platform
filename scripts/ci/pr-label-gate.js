@@ -120,6 +120,7 @@ const HEAVY_PR_WORKFLOWS = [
   'web-start-candidate.yaml',
   'whiteboards-cloudflare.yaml',
   'wiki-cloudflare.yaml',
+  'windows-programs.yaml',
   'slides-cloudflare.yaml',
   'sheets-cloudflare.yaml',
   'workspace-cloudflare.yaml',
@@ -230,7 +231,7 @@ const DESKTOP_DIAGNOSTICS = Object.freeze({
 const diagnosticInputs = {
   intel: [
     'macos-26-intel',
-    'f7a55dfbc79188f2d342f21dd4e7ab9d8f85ca9554070a684f2837ab280bdd39',
+    '4b8bfeb437df501baa60f05bc61251ca8060f465ec5ccc26c86b1acd0a6af276',
   ],
   package: [
     'ubuntu-24.04',

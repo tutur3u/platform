@@ -62,6 +62,13 @@ content shown. With the switch off, editing a post or a student result preserves
 its approval and queued emails. With it on, Contacts warns before edits that
 require another review and cancel affected queued emails.
 
+`CONTACTS_PARENT_ACCOUNTS` in the same file defaults to true and opens only
+[Parent accounts](#parent-accounts): the page beside **Families** and its server
+route. Everything else above keeps following `CONTACTS_EDUCATION_EXTRAS`.
+Release Learn, Teach and the website with parent portal invites before Contacts
+shows the page. After the first invite, do not return any of them to a release
+without that handling; hide the page instead.
+
 An approved report can be shared whether or not it was emailed, with the switch
 on or off. An unapproved report cannot be shared.
 
@@ -112,6 +119,50 @@ Regression coverage:
 `apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/staff-classes.test.ts`,
 and `class-model.test.ts` and `class-portal.test.tsx` in
 `apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/`.
+
+### Parent accounts
+
+**Accounts** (**Tài khoản**) in the parent portal lists each student with their
+parents, how far each one is, and the next step. Parents sign in with their own
+Tuturuuu account; the center decides only what that account sees here and never
+closes or changes the account itself.
+
+- **Scope:** managers of enabled partner workspaces, behind
+  `CONTACTS_PARENT_ACCOUNTS`. Staff who only send reports do not see parents'
+  emails.
+- **Who is listed:** current students in a class, and any student with a parent.
+  Students without a login can have parents, because the link names the contact.
+- **Learn stays closed:** links made here never open the student's coursework in
+  Learn (`learn_access` is false). Learn's own invites still do. A parent who
+  already has a Learn link keeps that one link for both.
+- **Inviting:** staff enter a name and an email. The email links to Learn's
+  accept page, works once for 14 days, and only an account with that verified
+  email can accept. It names no student. Only a hash of its token is stored.
+  Sending again replaces the link and waits a minute between sends. A student
+  has at most 10 parents on the list.
+- **Verifying:** accepting shares nothing. Staff confirm who the parent is first,
+  and cannot invite, verify or disconnect anyone in their own family.
+- **Stopping:** the parent loses everything already sent, and staff can verify
+  them again later. Their Tuturuuu account and the student's records and invoices
+  stay.
+- **Disconnecting:** ends the connection, for example when the wrong person
+  accepted. It also ends the parent's Learn link to that student. Coming back
+  takes a new invite and a new verification.
+- **Deleted accounts:** when a parent deletes their Tuturuuu account, sharing
+  ends in the same step and the list says so. A new account needs a new invite
+  and a new verification, even with the same email. The web deletion page warns
+  a verified parent first; the mobile app's deletion screen does not.
+- **Removing:** clears the parent's name and email from the list. A connected
+  parent has to be disconnected first.
+
+Regression coverage lives in
+`apps/database/supabase/tests/partner-parent-accounts.sql`,
+`packages/education-core/src/tulearn/parent-consent-access.test.ts`,
+`apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/staff-accounts.test.ts`,
+`apps/web/src/legacy-api-routes/v1/users/me/delete/route.manager-guard.test.ts`,
+`apps/learn/src/app/api/v1/workspaces/[wsId]/tulearn/parent-invites/accept/route.test.ts`
+and
+`apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/accounts.test.tsx`.
 
 ### Sending reports to the parent app
 
@@ -361,6 +412,36 @@ Regression coverage:
 `apps/cron-control/src/partner-parent-push.test.ts` and
 `apps/easy-learning-center-react-native/test/notices.test.tsx`.
 
+### Production and staging for the parent app
+
+The parent app reads EASY's own center. A separate center with sample families,
+called staging, uses the same sign-in.
+
+- **Who can use staging:** accounts named in the server settings
+  `PARENT_PORTAL_TESTER_IDS` (either center) and
+  `PARENT_PORTAL_TEST_ACCOUNT_IDS` (staging only). Each holds at most five
+  account IDs, separated by commas. Both are empty by default.
+- **How a list goes live:** it is a secret of the protected environment
+  `web-vinext-production-publish`. Every Web release of `api-core` writes the
+  lists it finds there. A list that is missing is switched off with that release.
+  A changed list needs a release of a new commit: publishing the serving commit
+  again does not write it. Set the lists only there, never on the Worker itself.
+  Going back to an earlier version also restores that version's lists.
+- **How the app asks:** the header `X-Easy-Server` says `production` or
+  `staging`. Without it the account's usual center answers. A center the account
+  cannot use answers 403 and an unknown value 400, never the other center.
+- **Which center answered:** the same header in the answer. The app must not show
+  an answer from another center than the one it chose, or one without the header
+  while staging is chosen.
+- **Which centers to offer:** `GET /api/v1/partners/easy/parent/servers`.
+- **A list with a mistake** turns both lists off, and the server log names the
+  settings.
+- **Phone alerts** come from production only.
+- **Exceptions:** the staff pages in Contacts always use production.
+
+Regression coverage:
+`apps/web/src/app/api/v1/partners/parent-partner.test.ts`.
+
 ### Portal access coverage
 
 Regression coverage: `apps/contacts/src/app/[locale]/[wsId]/navigation.test.tsx`,
@@ -403,17 +484,28 @@ hold `view_user_groups`, or they are a `TEACHER` / group manager of that group i
 a Contacts session. The member APIs answer `404` for any other group.
 `manage_courses` covers every group in the workspace.
 
-Assigning, demoting, or removing a `TEACHER` / group manager — or changing any
-membership in a published course or a group with `workspace_course_modules` or
-`course_tests` — requires the creator-granted `manage_courses` permission.
-Workspace `admin` does not imply `manage_courses`.
+The same people can add, demote, and remove a `TEACHER` / group manager in an
+ordinary group. Without `manage_courses`, the audited membership RPCs refuse:
+
+- a change to the actor's own manager role, the workspace creator's, or that of a
+  Tuturuuu team member
+- making someone a manager whose account has a group or contact permission that
+  the actor lacks
+- adding someone who does not manage a group yet, unless the actor has
+  `manage_payroll`, because managers can receive tutoring credit
+
+Each refusal returns HTTP `403` with its own `code`, and Contacts shows the reason.
+
+Changing any membership in a published course or a group with
+`workspace_course_modules` or `course_tests` requires the creator-granted
+`manage_courses` permission. Workspace `admin` does not imply `manage_courses`.
 
 This rule applies across Contacts group detail UI (`/{wsId}/users/groups/{groupId}`),
 the shared Contacts/Web group-member APIs
 (`/api/v1/workspaces/{wsId}/user-groups/{groupId}/members` and
-`.../members/{userId}`), the audited membership RPCs, and direct
-`public.workspace_user_groups_users` RLS policies. Unauthorized course or
-teacher roster writes return HTTP `403` with an explicit permission error rather
+`.../members/{userId}`), and the audited membership RPCs. Direct
+`public.workspace_user_groups_users` writes of a `TEACHER` still require
+`manage_courses` under RLS. Unauthorized roster writes return HTTP `403` rather
 than `500`. Teach course-member endpoints continue to require `manage_courses`.
 
 Regression coverage:
@@ -488,11 +580,12 @@ merge widget tests cover cancellation and stopping after an unconfirmed pair.
 Open a group's **Group members** action to see its members and their roles.
 Members load in pages. People with `update_user_groups` can add or remove
 `STUDENT` members in ordinary unpublished Contacts groups that have no course
-modules or tests. Adding or removing `TEACHER` managers — or changing any
-membership in a published or LMS course group — requires `manage_courses`.
+modules or tests. They can also change `TEACHER` managers there, within the limits
+above. Changing any membership in a published or LMS course group requires
+`manage_courses`.
 The mobile UI currently gates the member sheet on `update_user_groups`, while
-the shared server API enforces `manage_courses` and returns HTTP `403` for
-unauthorized teacher or course-group mutations. Adding a member also requires
+the shared server API enforces the manager limits and `manage_courses` for
+course groups, and returns HTTP `403` with the reason. Adding a member also requires
 contact-directory access. Removing a group membership keeps the contact in the
 workspace directory.
 

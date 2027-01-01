@@ -2,7 +2,14 @@ import { execFile } from 'node:child_process';
 import { readFile, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { type Approval, approved, requireUpdate } from './approval.ts';
+import { begins, mayBegin } from '../offline/under-way.ts';
+import {
+  type Approval,
+  approved,
+  CheckFault,
+  OfferExpired,
+  requireUpdate,
+} from './approval.ts';
 import { decryptDevice, deviceRead } from './device.ts';
 import { ownerMaterial, signedAgeDigest } from './material.ts';
 import { ID, requirement } from './policy.ts';
@@ -70,7 +77,9 @@ Timeout.timeout(mode == 'chunks' ? 480 : 35) do
       '-o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile=' + hosts
     ].join(' ')
     git = ['/usr/bin/git', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.version=2']
-    head, _, status = Open3.capture3(*git, 'ls-remote', '--exit-code', '--refs', url, ref)
+    head, problem, status = Open3.capture3(*git, 'ls-remote', '--exit-code', '--refs', url, ref)
+    # GitHub answered, and it does not let this Mac in. The text goes no further.
+    exit 77 if !status.success? && problem =~ /Permission denied \(publickey\)|ERROR: Repository not found/
     raise unless status.success? && head =~ /\A[0-9a-f]{40}\trefs\/heads\/main\n\z/
     current = head[0, 40]
     raise if tip && tip != current
@@ -162,12 +171,17 @@ export function writeIdentity(
 }
 
 const execute = promisify(execFile);
+/** How `ACCESS` ends when GitHub does not let this Mac in. */
+const DENIED = 77;
 async function access(
   feed: Pick<OwnerFeed, 'repository' | 'hostKey'>,
   mode: 'offer' | 'chunks' | 'tip',
   dir: string,
   ...args: string[]
 ) {
+  // It connects in a process of its own, so Offline mode waits for its end.
+  if (!mayBegin()) throw new Error('Offline mode');
+  const ended = begins();
   const ttl = mode === 'chunks' ? 480 : 35;
   const stdout = await new Promise<string>((resolve, reject) => {
     const child = execFile(
@@ -187,18 +201,31 @@ async function access(
         maxBuffer: 8192,
       },
       (error, output) =>
-        error ? reject(new Error('Feed unavailable')) : resolve(output)
+        error
+          ? reject(new CheckFault(error.code === DENIED ? 'blocked' : 'server'))
+          : resolve(output)
     );
     const input = child.stdin!;
     input.on('error', reject);
     try {
       writeIdentity(input, 'github-read');
+    } catch {
+      // This Mac has no key that it may use.
+      reject(new CheckFault('blocked'));
     } finally {
       input.end();
     }
-  });
-  requireUpdate(/^[a-f0-9]{40}\n$/.test(stdout));
+  }).finally(ended);
+  if (!/^[a-f0-9]{40}\n$/.test(stdout)) throw new CheckFault('server');
   return stdout.trim();
+}
+
+function verified(bytes: Buffer, signature: Buffer, publicKey: string) {
+  try {
+    return approved(bytes, signature, publicKey, process.arch, Date.now());
+  } catch (error) {
+    throw error instanceof OfferExpired ? error : new CheckFault('refused');
+  }
 }
 
 export async function latest(root: string, feed: OwnerFeed): Promise<Offer> {
@@ -206,12 +233,10 @@ export async function latest(root: string, feed: OwnerFeed): Promise<Offer> {
   const dir = await mkdtemp(join(root, '.offer-'));
   try {
     const tip = await access(feed, 'offer', dir);
-    const record = approved(
+    const record = verified(
       await readFile(join(dir, 'offer.json')),
       await readFile(join(dir, 'offer.sig')),
-      feed.approvalPem,
-      process.arch,
-      Date.now()
+      feed.approvalPem
     );
     const { repository, hostKey } = feed;
     const authority = { repository, hostKey, tip, expires: record.expires };

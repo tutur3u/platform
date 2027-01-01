@@ -20,9 +20,21 @@ import { ApiError } from '../../api';
 import { Markdown } from '../../components/markdown';
 import { SavedMarkdown } from '../../components/saved-markdown';
 import { useI18n } from '../../i18n';
+import { LearnedProblem } from '../remembered/learned';
 import { ActivityLine } from './activity-line';
+import {
+  askedAt,
+  Dots,
+  FromMira,
+  type Sent,
+  SentLine,
+  sentOf,
+  TimeOfDay,
+  Waking,
+} from './bubbles';
 import { type Cited, citesOf, countSoFar, withoutMarks } from './cites';
 import { CopyButton, IconButton } from './copy-button';
+import { SentFiles } from './files';
 import type { Source, Turn } from './types';
 import type { Pending } from './use-answer';
 import { useWhy } from './why';
@@ -31,7 +43,22 @@ const copyCode = (text: string) => (
   <CopyButton text={text} className="chat-code-copy" />
 );
 
-function Asked({ text, onEdit }: { text: string; onEdit?: () => void }) {
+function Asked({
+  text,
+  files = [],
+  onFile,
+  onEdit,
+  sent,
+  at,
+}: {
+  text: string;
+  /** Only the last message says where it is. */
+  sent?: Sent;
+  at?: number;
+  files?: readonly { id?: string; title: string }[];
+  onFile?: (id: string) => void;
+  onEdit?: () => void;
+}) {
   const { t } = useI18n();
   return (
     <div className="chat-asked">
@@ -43,8 +70,12 @@ function Asked({ text, onEdit }: { text: string; onEdit?: () => void }) {
         )}
         <CopyButton text={text} />
       </div>
-      <div className="chat-bubble-own">
-        <SavedMarkdown text={text} />
+      <div className="chat-asked-words">
+        <SentFiles files={files} onOpen={onFile} />
+        <div className="chat-bubble-own">
+          <SavedMarkdown text={text} />
+        </div>
+        {sent && <SentLine is={sent} at={at} />}
       </div>
     </div>
   );
@@ -137,6 +168,8 @@ function Sources({
 
 export const Message = memo(function Message({
   turn,
+  isLast,
+  hasLearned,
   expanded,
   onReply,
   by,
@@ -145,6 +178,9 @@ export const Message = memo(function Message({
   onEdit,
 }: {
   turn: Turn;
+  isLast?: boolean;
+  /** What was learned from it stands below. */
+  hasLearned?: boolean;
   onReply?: (text: string) => void;
   expanded?: boolean;
   /** The model, when it isn't the one at the top. */
@@ -189,13 +225,89 @@ export const Message = memo(function Message({
     },
     [t, cited, wordsOf]
   );
-  return (
-    <article>
-      <Asked text={turn.question} onEdit={onEdit && (() => onEdit(turn))} />
-      <div className="chat-answer">
-        {!!turn.stages?.length && (
-          <ActivityLine stages={turn.stages} expanded={expanded} />
+  const under = (
+    <>
+      <div className="chat-under">
+        {cited.length > 0 && (
+          <button
+            type="button"
+            className="chat-sources-open"
+            aria-expanded={isOpen}
+            aria-controls={isOpen ? id : undefined}
+            onClick={() => {
+              setOpen(!isOpen);
+              setMarked(undefined);
+            }}
+          >
+            {t('chat.app.sources')}
+            <b className="font-semibold">{cited.length}</b>
+            <ChevronDown aria-hidden="true" />
+          </button>
         )}
+        <TimeOfDay
+          at={turn.createdAt}
+          className="px-1 text-xs tabular-nums"
+        />
+        {by && <span className="min-w-0 truncate px-1 text-sm">{by}</span>}
+        <span className="chat-under-more">
+          {onReply && (
+            <IconButton
+              name={t('chat.app.reply')}
+              onClick={() => onReply(withoutMarks(turn.answer, numbers))}
+            >
+              <Reply aria-hidden="true" />
+            </IconButton>
+          )}
+          <CopyButton text={withoutMarks(turn.answer, numbers)} />
+          {onAgain && (
+            <IconButton
+              name={t('chat.app.again')}
+              onClick={() => onAgain(turn)}
+            >
+              <RotateCcw aria-hidden="true" />
+            </IconButton>
+          )}
+        </span>
+      </div>
+      {isOpen && (
+        <Sources id={id} cited={cited} marked={marked} onSource={onSource} />
+      )}
+    </>
+  );
+  return (
+    <article data-last={isLast || undefined}>
+      <Asked
+        text={turn.question}
+        files={turn.files}
+        onFile={
+          onSource &&
+          ((id) => {
+            const file = turn.files?.find((one) => one.id === id);
+            if (file) onSource({ ...file, collectionId: '' });
+          })
+        }
+        onEdit={onEdit && (() => onEdit(turn))}
+        sent={isLast ? 'read' : undefined}
+        at={askedAt(turn)}
+      />
+      <FromMira
+        above={
+          !!turn.stages?.length && (
+            <ActivityLine stages={turn.stages} expanded={expanded}>
+              {hasLearned && (
+                <LearnedProblem
+                  turns={[
+                    turn.id,
+                    ...(turn.priorReceipts?.map(({ id }) => id) ?? []),
+                  ]}
+                />
+              )}
+            </ActivityLine>
+          )
+        }
+        under={under}
+      >
+        <div className="chat-answer">
         <Markdown
           text={turn.answer}
           onCitation={press}
@@ -204,48 +316,8 @@ export const Message = memo(function Message({
           pressable={pressable}
           codeActions={copyCode}
         />
-        <div className="chat-under">
-          {cited.length > 0 && (
-            <button
-              type="button"
-              className="chat-sources-open"
-              aria-expanded={isOpen}
-              aria-controls={isOpen ? id : undefined}
-              onClick={() => {
-                setOpen(!isOpen);
-                setMarked(undefined);
-              }}
-            >
-              {t('chat.app.sources')}
-              <b className="font-semibold">{cited.length}</b>
-              <ChevronDown aria-hidden="true" />
-            </button>
-          )}
-          {by && <span className="min-w-0 truncate px-1 text-sm">{by}</span>}
-          <span className="chat-under-more" data-first={!cited.length && !by}>
-            {onReply && (
-              <IconButton
-                name={t('chat.app.reply')}
-                onClick={() => onReply(withoutMarks(turn.answer, numbers))}
-              >
-                <Reply aria-hidden="true" />
-              </IconButton>
-            )}
-            <CopyButton text={withoutMarks(turn.answer, numbers)} />
-            {onAgain && (
-              <IconButton
-                name={t('chat.app.again')}
-                onClick={() => onAgain(turn)}
-              >
-                <RotateCcw aria-hidden="true" />
-              </IconButton>
-            )}
-          </span>
         </div>
-        {isOpen && (
-          <Sources id={id} cited={cited} marked={marked} onSource={onSource} />
-        )}
-      </div>
+      </FromMira>
     </article>
   );
 });
@@ -266,6 +338,7 @@ export function Unfinished({
   pending,
   expanded,
   model,
+  isHere,
   onAgain,
   onLook,
 }: {
@@ -273,6 +346,8 @@ export function Unfinished({
   expanded?: boolean;
   /** The name of the model that answers. */
   model?: string;
+  /** It runs on this Mac, so it may have to be loaded first. */
+  isHere?: boolean;
   onAgain?: () => void;
   onLook: () => void;
 }) {
@@ -283,9 +358,16 @@ export function Unfinished({
   const numbers = useMemo(() => countSoFar(text), [text]);
   const isWriting = failed === undefined;
   const isStopped = failed === 'cancelled';
+  const sent = sentOf(pending);
+  const isQueued = far?.state === 'waiting' && far.change > 0;
+  /** Something was heard from it. Before that, a model of this Mac is loaded. */
+  const hasBegun = Boolean(far?.stages?.length) || sent === 'read' || !isHere;
+  const [isNew] = useState(
+    () => pending.at !== undefined && Date.now() - pending.at < 500
+  );
   const status = !isWriting
     ? ''
-    : far?.state === 'waiting' && far.change > 0
+    : isQueued
       ? t('chat.app.waiting')
       : text
         ? t('chat.app.writing')
@@ -302,67 +384,91 @@ export function Unfinished({
       {t('chat.app.again')}
     </Button>
   );
+  const words = text && (isWriting || isStopped);
   return (
-    <article>
-      {question && <Asked text={question} />}
-      <div
-        className="chat-answer"
-        data-writing={(isWriting && Boolean(text)) || undefined}
+    <article data-new={isNew || undefined}>
+      {question && (
+        <Asked
+          text={question}
+          files={pending.files?.map((title) => ({ title }))}
+          // Whether an unclear one arrived isn't known.
+          sent={failed === 'unknown' ? undefined : sent}
+          at={pending.at}
+        />
+      )}
+      <p role="status" className="sr-only">
+        {status}
+      </p>
+      <FromMira
+        above={
+          isWriting &&
+          !!far?.stages?.length && (
+            <ActivityLine stages={far.stages} expanded={expanded} />
+          )
+        }
+        under={
+          <>
+            {isWriting && isQueued && (
+              <p className="chat-doing" aria-hidden="true">
+                {status}
+              </p>
+            )}
+            {isWriting &&
+              !hasBegun &&
+              !isQueued &&
+              sent === 'delivered' &&
+              model && <Waking model={model} />}
+            {isStopped && (
+              <div role="alert" className="chat-under">
+                <span className="px-1 text-sm">{t('chat.app.stopped')}</span>
+                <span className="chat-under-more">
+                  {text && <CopyButton text={withoutMarks(text, numbers)} />}
+                  {onAgain && (
+                    <IconButton name={t('chat.app.again')} onClick={onAgain}>
+                      <RotateCcw aria-hidden="true" />
+                    </IconButton>
+                  )}
+                </span>
+              </div>
+            )}
+            {failed === 'unknown' && (
+              <Failed
+                text={t('chat.app.unknown')}
+                action={
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="shrink-0"
+                    onClick={onLook}
+                  >
+                    {t('chat.app.look')}
+                  </Button>
+                }
+              />
+            )}
+            {!isWriting && !isStopped && failed !== 'unknown' && (
+              <Failed
+                text={t('chat.app.failed', { why: why(new ApiError(failed)) })}
+                action={again}
+              />
+            )}
+          </>
+        }
       >
-        {isWriting && !!far?.stages?.length && (
-          <ActivityLine stages={far.stages} expanded={expanded} />
-        )}
         {/* Once it failed, half an answer could be taken for a whole one. What the person stopped is marked as such. */}
-        {text && (isWriting || isStopped) && (
-          <Markdown
-            text={text}
-            streaming={isWriting}
-            numbers={numbers}
-            pressable={NONE}
-          />
-        )}
-        <p
-          role="status"
-          className={text || far?.stages?.length ? 'sr-only' : 'chat-doing'}
-        >
-          {status && <span className="chat-dot" aria-hidden="true" />}
-          {status}
-        </p>
-        {isStopped && (
-          <div role="alert" className="chat-under">
-            <span className="px-2.5 text-sm">{t('chat.app.stopped')}</span>
-            <span className="chat-under-more">
-              {text && <CopyButton text={withoutMarks(text, numbers)} />}
-              {onAgain && (
-                <IconButton name={t('chat.app.again')} onClick={onAgain}>
-                  <RotateCcw aria-hidden="true" />
-                </IconButton>
-              )}
-            </span>
+        {words ? (
+          <div className="chat-answer" data-writing={isWriting || undefined}>
+            <Markdown
+              text={text}
+              streaming={isWriting}
+              numbers={numbers}
+              pressable={NONE}
+            />
           </div>
-        )}
-        {failed === 'unknown' && (
-          <Failed
-            text={t('chat.app.unknown')}
-            action={
-              <Button
-                variant="secondary"
-                size="sm"
-                className="shrink-0"
-                onClick={onLook}
-              >
-                {t('chat.app.look')}
-              </Button>
-            }
-          />
-        )}
-        {failed !== undefined && !isStopped && failed !== 'unknown' && (
-          <Failed
-            text={t('chat.app.failed', { why: why(new ApiError(failed)) })}
-            action={again}
-          />
-        )}
-      </div>
+        ) : isWriting && hasBegun && !isQueued && sent !== 'sending' ? (
+          <Dots />
+        ) : undefined}
+      </FromMira>
     </article>
   );
 }

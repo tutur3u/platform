@@ -22,8 +22,8 @@ central workspace sync API with cron auth.
 
 - `src/google-calendar-sync.ts`: shared Google event formatting, batching, and
   sync-token helpers.
-- `src/google-calendar-full-sync.ts`: full-sync helper used by OAuth and manual
-  full sync.
+- `src/google-calendar-full-sync.ts`: full-sync helper for one Google
+  calendar.
 - `src/google-calendar-incremental-sync.ts`: incremental-sync helper.
 - `src/unified-schedule-helper.ts`: unified scheduling orchestration.
 - `src/schedule-tasks-helper.ts`: task scheduling orchestration.

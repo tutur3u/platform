@@ -7,6 +7,7 @@ import {
   BaseWindow,
   dialog,
   type MenuItemConstructorOptions,
+  net,
   powerMonitor,
   webContents,
 } from 'electron';
@@ -21,8 +22,9 @@ import type { AppWindow } from '../app-window.ts';
 import { BUNDLE_ID } from '../config.ts';
 import { appLanguage } from '../language.ts';
 import { hasQuestion, isLocked, whileOpen } from '../lock/state.ts';
+import { mayBegin } from '../offline/under-way.ts';
 import { isMeetPage } from '../permissions.ts';
-import { eligible } from './approval.ts';
+import { CheckFault, eligible, OfferExpired } from './approval.ts';
 import {
   enrollmentMessage,
   enrollmentReason,
@@ -39,18 +41,16 @@ import {
 } from './settings.ts';
 import { awaitStartup } from './startup.ts';
 import { prepare, receipt, STAYED } from './helper.ts';
-import { awaitConfirmed, goBack, pendingSwap } from './recover.ts';
+import { awaitConfirmed, discardLeft, goBack, pendingSwap } from './recover.ts';
 import { compatible, ID, NAME, pin, type Pin, PRODUCT } from './policy.ts';
 import {
   codeHash,
   directory,
   info,
-  MarkedApp,
   preferences,
   read,
   slot,
   stage,
-  unmarked,
   verify,
 } from './stage.ts';
 
@@ -181,6 +181,11 @@ export async function returnsToLastBuild(plain: boolean): Promise<boolean> {
   return false;
 }
 
+function whyFailed(error: unknown): UpdateFault {
+  const why = error instanceof CheckFault ? error.why : 'unknown';
+  return why === 'server' && !net.isOnline() ? 'offline' : why;
+}
+
 export function privateUpdates(plain: boolean, host: Host) {
   const place = installed(plain);
   if (!place) return;
@@ -211,7 +216,8 @@ export function privateUpdates(plain: boolean, host: Host) {
   let notify: (() => void) | undefined;
   let step: NonNullable<UpdateNews['failed']> = 'check';
   let status: UpdateNews['is'] = 'idle';
-  let fault: UpdateFault = 'unknown';
+  let why: UpdateFault = 'unknown';
+  let offerEndedAt: number | undefined;
   let currentBuild: string | null = null;
   let pendingSettings = '';
   let enrolled = false;
@@ -221,6 +227,20 @@ export function privateUpdates(plain: boolean, host: Host) {
     pending.record.expires > Date.now() &&
     JSON.stringify(preferences(root)) === pendingSettings &&
     status === 'ready';
+
+  const endOf = () =>
+    pending && pending.record.expires <= Date.now()
+      ? pending.record.expires
+      : undefined;
+  /** The offer ended while it was here, so nothing of it may be installed. */
+  const lapse = () => {
+    const end = endOf();
+    if (end === undefined) return false;
+    pending = undefined;
+    status = 'unoffered';
+    offerEndedAt = end;
+    return true;
+  };
 
   let feedback: 'locked' | 'question' | 'window' | undefined;
   const enroll = () => {
@@ -304,6 +324,7 @@ export function privateUpdates(plain: boolean, host: Host) {
 
   type Intent = 'accept' | 'tick' | 'check' | 'install' | 'quit';
   const check = async (intent: Intent): Promise<boolean | undefined> => {
+    if (!mayBegin()) return;
     const manual = intent === 'install' || intent === 'quit';
     const prefs = preferences(root);
     if (error || (intent === 'tick' && !Object.values(prefs).some(Boolean)))
@@ -313,7 +334,7 @@ export function privateUpdates(plain: boolean, host: Host) {
     const started = generation;
     const unchanged = () =>
       generation === started && JSON.stringify(preferences(root)) === settings;
-    if (pending && pending.record.expires <= Date.now()) pending = undefined;
+    lapse();
     const consent = intent === 'accept' ? pending : undefined;
     if (
       intent === 'accept' &&
@@ -327,12 +348,12 @@ export function privateUpdates(plain: boolean, host: Host) {
       due = deadline(15);
       notify?.();
       try {
-        if (await host.refused()) throw new Error('Check refused');
+        if (await host.refused()) throw new CheckFault('blocked');
         const current = await verify(live);
         if (!unchanged()) return;
+        currentBuild = String(current.TuturuuuBuild);
         const offer = await latest(root, feed);
         if (!unchanged()) return;
-        currentBuild = String(current.TuturuuuBuild);
         save(root, 'checked', Date.now());
         status = 'none';
         due = deadline(60);
@@ -398,7 +419,6 @@ export function privateUpdates(plain: boolean, host: Host) {
               await verify(join(directoryPath, NAME), candidate),
               candidate
             );
-            await unmarked(join(directoryPath, NAME));
             if (!unchanged()) return;
             if (host.attach) await stillOffered(offer.authority);
             if (!unchanged() || offer.record.expires <= Date.now()) return;
@@ -430,6 +450,7 @@ export function privateUpdates(plain: boolean, host: Host) {
     if (!window) return;
     const clear = () =>
       unchanged() &&
+      mayBegin() &&
       pending === offer &&
       Date.now() < record.expires &&
       window === host.current() &&
@@ -498,7 +519,7 @@ export function privateUpdates(plain: boolean, host: Host) {
       if (unchanged()) due = deadline(15);
       return;
     }
-    if (!idle() || (await host.refused())) return;
+    if (!idle() || (await host.refused()) || !mayBegin()) return;
     const helper = await prepare(
       live,
       folder,
@@ -512,7 +533,10 @@ export function privateUpdates(plain: boolean, host: Host) {
     try {
       await window.quitForUpdate?.(() => {
         if (!idle() || !helper.ready() || !window.desk().ready()) return false;
-        app.once('quit', helper.commit);
+        // It asks GitHub once the app is gone, so this is the last look.
+        app.once('quit', () =>
+          mayBegin() ? helper.commit() : helper.cancel()
+        );
         committing = true;
         armed = true;
         return true;
@@ -533,15 +557,30 @@ export function privateUpdates(plain: boolean, host: Host) {
     busy = true;
     const started = generation;
     try {
-      return (await check(intent)) === true;
+      const armed = (await check(intent)) === true;
+      // It stops without a word once the offer has ended.
+      if (!armed) lapse();
+      return armed;
     } catch (error) {
       if (started === generation) {
-        // The mark stays until macOS or the person removes it.
-        const isMarked = error instanceof MarkedApp;
-        due = deadline(isMarked ? 360 : 15);
+        const hasLapsed = lapse();
         pending = undefined;
-        fault = isMarked ? 'marked' : 'unknown';
-        status = 'failed';
+        if (hasLapsed) {
+          due = deadline(15);
+          console.info('[updates] The offer ended meanwhile');
+        } else if (error instanceof OfferExpired) {
+          // Not "none": a newer version may be there without being offered. The
+          // time of the last successful check stays, so a long gap is noticed.
+          due = deadline(60);
+          status = 'unoffered';
+          offerEndedAt = error.endedAt;
+          console.info('[updates] No current offer');
+        } else {
+          due = deadline(15);
+          status = 'failed';
+          why = whyFailed(error);
+          console.warn(`[updates] Failed: ${step}, ${why}`);
+        }
       }
       return false;
     } finally {
@@ -560,15 +599,20 @@ export function privateUpdates(plain: boolean, host: Host) {
           pending &&
           pending.record.expires > Date.now() &&
           pendingSettings === JSON.stringify(prefs);
+        // Also between two looks, whatever was being done with the offer.
+        const end = endOf() ?? (status === 'unoffered' && offerEndedAt);
+        const hasFailed = status === 'failed' && !end;
         return {
-          is:
-            (status === 'ready' || status === 'available') && !valid
+          is: end
+            ? 'unoffered'
+            : (status === 'ready' || status === 'available') && !valid
               ? 'idle'
               : status,
           progress: null,
-          failed: status === 'failed' ? step : null,
-          why: status === 'failed' ? fault : null,
-          canRetry: status === 'failed' && !error,
+          ...(end && { offerEndedAt: end }),
+          failed: hasFailed ? step : null,
+          why: hasFailed ? why : null,
+          canRetry: hasFailed && !error,
           current: currentBuild,
           available: valid && pending ? pending.record.pin.build : null,
           checkedAt: checkStatus(root, Date.now()).last ?? null,
@@ -632,6 +676,8 @@ export function privateUpdates(plain: boolean, host: Host) {
   refresh();
   setTimeout(
     () => {
+      // Not in the first start after an exchange, and not if this app stayed.
+      if (proven && !trial) void discardLeft(root, live);
       tick();
       setInterval(tick, 30_000).unref();
       powerMonitor.on('resume', tick);

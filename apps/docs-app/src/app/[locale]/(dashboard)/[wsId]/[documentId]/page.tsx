@@ -1,5 +1,5 @@
-import type { Metadata } from 'next';
-import { connection } from 'next/server';
+import type { Metadata } from '@tuturuuu/start-bridge/next';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import { loadDocsDocument } from '../_lib/context';
 import { DocumentEditor } from './_components/document-editor';
 

@@ -1,0 +1,3302 @@
+diff --git a/apps/desktop/app/pages/src/ui/app/texts/chat.ts b/apps/desktop/app/pages/src/ui/app/texts/chat.ts
+index 28a5069d9b5d3b59312288fec20d156c8932d345..80212bf695ccb8587647acfa1f204d5d6102280b 100644
+--- a/apps/desktop/app/pages/src/ui/app/texts/chat.ts
++++ b/apps/desktop/app/pages/src/ui/app/texts/chat.ts
+@@ -90,6 +90,19 @@ export const en = {
+     'Another computer gets your question, parts of your library and the earlier messages of this chat.',
+   'chat.app.cloudText':
+     '{who} gets your question, parts of your library and the earlier messages of this chat.',
++  'chat.app.needsModel': 'Chat needs an AI model on this Mac',
++  'chat.app.showHow': 'Show how',
++  'chat.app.getOllama':
++    'Get Ollama, a free app from another company. It needs macOS 14 or newer.',
++  'chat.app.ollamaPage': 'Open its download page',
++  'chat.app.getModel':
++    'In Ollama, download the model qwen3.5:4b (about 3.3 GB). We recommend a Mac with at least 16 GB of memory.',
++  'chat.app.keepOllama': 'Keep Ollama open, then press “Look again” here.',
++  'chat.app.smallMac':
++    'With 8 GB of memory, we don’t recommend any model. You can still read saved chats.',
++  'chat.app.lookAgain': 'Look again',
++  'chat.app.looking': 'Looking…',
++  'chat.app.stillNone': 'Still no model found.',
+   'chat.app.noModels':
+     'No model is set up for Chat or AI is turned off. You can still read saved chats.',
+   'chat.app.needKey': '{who} needs a key',
+@@ -235,6 +248,19 @@ export const vi: Record<keyof typeof en, string> = {
+     'Một máy tính khác nhận câu hỏi, một phần thư viện của bạn và các tin nhắn trước trong cuộc trò chuyện này.',
+   'chat.app.cloudText':
+     '{who} nhận câu hỏi, một phần thư viện của bạn và các tin nhắn trước trong cuộc trò chuyện này.',
++  'chat.app.needsModel': 'Trò chuyện cần một mô hình AI trên máy Mac này',
++  'chat.app.showHow': 'Xem cách làm',
++  'chat.app.getOllama':
++    'Tải Ollama, một ứng dụng miễn phí của công ty khác. Ứng dụng này cần macOS 14 trở lên.',
++  'chat.app.ollamaPage': 'Mở trang tải xuống',
++  'chat.app.getModel':
++    'Trong Ollama, tải mô hình qwen3.5:4b (khoảng 3,3 GB). Chúng tôi khuyên dùng máy Mac có bộ nhớ từ 16 GB trở lên.',
++  'chat.app.keepOllama': 'Để Ollama mở, rồi nhấn “Tìm lại” ở đây.',
++  'chat.app.smallMac':
++    'Với máy có bộ nhớ 8 GB, chúng tôi không khuyên dùng mô hình nào. Bạn vẫn có thể đọc các cuộc trò chuyện đã lưu.',
++  'chat.app.lookAgain': 'Tìm lại',
++  'chat.app.looking': 'Đang tìm…',
++  'chat.app.stillNone': 'Vẫn chưa tìm thấy mô hình nào.',
+   'chat.app.noModels':
+     'Chưa có mô hình nào được thiết lập cho Trò chuyện hoặc AI đang tắt. Bạn vẫn có thể đọc các cuộc trò chuyện đã lưu.',
+   'chat.app.needKey': '{who} cần có khóa',
+diff --git a/apps/desktop/app/pages/src/ui/app/texts/models.ts b/apps/desktop/app/pages/src/ui/app/texts/models.ts
+index 48bdfa23c3eaffbbb57538ae0d9233d90bb3dfe9..68bd07da325a2b54bd8c23f58e2d6767a371b138 100644
+--- a/apps/desktop/app/pages/src/ui/app/texts/models.ts
++++ b/apps/desktop/app/pages/src/ui/app/texts/models.ts
+@@ -34,7 +34,7 @@ export const en = {
+   'aiModels.keptInFile':
+     'Lumen keeps keys in a file on this Mac instead of the keychain, so no key can be added here.',
+   'aiModels.keptNever':
+-    'This version of the app can’t save or change keys. A later version will let you save one.',
++    'Saving, changing and removing keys isn’t available in this version. Keys you saved earlier still work. To stop using an old key, cancel it at the service.',
+   'aiModels.keptUnclear':
+     'No key can be added right now, because it isn’t clear where it would be kept.',
+   'aiModels.noKey': 'No key yet',
+@@ -142,7 +142,7 @@ export const vi: Record<keyof typeof en, string> = {
+   'aiModels.keptInFile':
+     'Lumen giữ khóa trong một tệp trên máy Mac này thay vì chuỗi khóa, nên không thêm được khóa ở đây.',
+   'aiModels.keptNever':
+-    'Phiên bản này của ứng dụng chưa lưu hay thay đổi được khóa. Một phiên bản sau sẽ cho bạn lưu khóa.',
++    'Phiên bản này chưa có tính năng lưu, thay đổi và gỡ khóa. Các khóa bạn đã lưu trước đây vẫn dùng được. Để ngừng dùng một khóa cũ, hãy hủy khóa đó tại dịch vụ đã cấp.',
+   'aiModels.keptUnclear':
+     'Hiện chưa thêm được khóa, vì chưa rõ khóa sẽ được giữ ở đâu.',
+   'aiModels.noKey': 'Chưa có khóa',
+diff --git a/apps/desktop/app/pages/src/ui/app/texts/remembered.ts b/apps/desktop/app/pages/src/ui/app/texts/remembered.ts
+index 259f0e2e677527484387263ec93582aa8df75ff2..9aa260f6500ed76fe10b6c5e22b6857258f8e297 100644
+--- a/apps/desktop/app/pages/src/ui/app/texts/remembered.ts
++++ b/apps/desktop/app/pages/src/ui/app/texts/remembered.ts
+@@ -1,5 +1,7 @@
+ /** Words that only the Memory page of the app has. The others are Lumen's own. */
+ export const en = {
++  readOnly:
++    'You can read your memories here. You can’t add, change or delete them in this version yet.',
+   empty: 'No memories yet',
+   emptyHint: 'What Lumen saves for you shows here.',
+   waitingHint: 'Kept only if you say yes. This page cannot answer them yet.',
+@@ -12,6 +14,8 @@ export const en = {
+ export type RememberedWord = keyof typeof en;
+ 
+ export const vi: Record<RememberedWord, string> = {
++  readOnly:
++    'Bạn có thể đọc các ghi nhớ của mình ở đây. Phiên bản này chưa cho thêm, sửa hay xóa chúng.',
+   empty: 'Chưa có ghi nhớ nào',
+   emptyHint: 'Những gì Lumen lưu cho bạn sẽ hiện ở đây.',
+   waitingHint: 'Chỉ được giữ nếu bạn đồng ý. Trang này chưa thể trả lời.',
+diff --git a/apps/desktop/app/pages/src/ui/office/slides/slides-editor.tsx b/apps/desktop/app/pages/src/ui/office/slides/slides-editor.tsx
+index c3709d50367f686e9e8eccd9b6beec3b9c674941..f330f98475ea39feb6ff73d6a40aaa08055b9c2b 100644
+--- a/apps/desktop/app/pages/src/ui/office/slides/slides-editor.tsx
++++ b/apps/desktop/app/pages/src/ui/office/slides/slides-editor.tsx
+@@ -28,8 +28,9 @@ export interface SlidesEditorProps {
+ 
+ /**
+  * Controlled deck editor: slide list, Markdown source, preview and notes.
+- * Phones stack the regions with a horizontal slide strip; wide screens show
+- * the list, source and preview side by side.
++ * A narrow page stacks the regions with a horizontal slide strip and scrolls:
++ * none of them may shrink there, or the preview lies over the source. A wide one
++ * shows the list, source and preview side by side.
+  */
+ export function SlidesEditor({
+   source,
+@@ -53,7 +54,7 @@ export function SlidesEditor({
+           {toolbar}
+         </div>
+       ) : null}
+-      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[12rem_minmax(0,1fr)_minmax(0,1fr)]">
++      <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[12rem_minmax(0,1fr)_minmax(0,1fr)]">
+         <SlidesSlideList
+           slides={slides}
+           selectedIndex={index}
+diff --git a/apps/desktop/app/pages/src/ui/routes/chat/choose.ts b/apps/desktop/app/pages/src/ui/routes/chat/choose.ts
+index c7ee9a774ab59d7aba17be47df68ea46e4afe163..55d4864c7fdd7261c521cf12e8746b99fdfed10f 100644
+--- a/apps/desktop/app/pages/src/ui/routes/chat/choose.ts
++++ b/apps/desktop/app/pages/src/ui/routes/chat/choose.ts
+@@ -53,3 +53,12 @@ export const makerOf = (model: Model) =>
+   model.place === 'cloud' && shortName(model) !== model.label
+     ? model.label
+     : undefined;
++
++/**
++ * AI is on, Ollama has nothing to answer with, and no saved key is still being checked. With AI off, the list names no
++ * service at all.
++ */
++export const canGetModel = ({ models, more }: Models) =>
++  !models.length &&
++  more.some(({ provider }) => provider === 'ollama') &&
++  !more.some(({ need }) => need === 'wait');
+diff --git a/apps/desktop/app/pages/src/ui/routes/chat/model-menu.tsx b/apps/desktop/app/pages/src/ui/routes/chat/model-menu.tsx
+index 9df8072af8a2f68e168601593bee0df90daaa370..6d7313b5c8a77a842f53d58d5da6a7ea09df91b3 100644
+--- a/apps/desktop/app/pages/src/ui/routes/chat/model-menu.tsx
++++ b/apps/desktop/app/pages/src/ui/routes/chat/model-menu.tsx
+@@ -11,7 +11,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
+ import { ValChoices } from './val';
+ import { useI18n } from '../../i18n';
+ import { modelsQuery } from './calls';
+-import { makerOf, nameOf, PLACES, shortName } from './choose';
++import { canGetModel, makerOf, nameOf, PLACES, shortName } from './choose';
++import { NoModel } from './no-model';
+ import type { Chosen, Model } from './types';
+ 
+ const ICONS = {
+@@ -39,7 +40,7 @@ export function ModelMenu({
+   onChoose: (model: Chosen) => void;
+ }) {
+   const { t } = useI18n();
+-  const { data: list, refetch } = useQuery(modelsQuery);
++  const { data: list, isFetching, refetch } = useQuery(modelsQuery);
+   const name = model ? shortName(model) : (gone ?? t('chat.app.choose'));
+   const maker = model && makerOf(model);
+   const place = model && t(`chat.app.${model.place}`);
+@@ -72,11 +73,15 @@ export function ModelMenu({
+         align="start"
+         className="max-h-[min(28rem,70vh)] w-80 overflow-y-auto p-2"
+       >
+-        {list && !list.models.length && (
+-          <p className="p-2 text-muted-foreground text-sm">
+-            {t('chat.app.noModels')}
+-          </p>
+-        )}
++        {list &&
++          !list.models.length &&
++          (canGetModel(list) ? (
++            <NoModel isLooking={isFetching} onLook={() => void refetch()} />
++          ) : (
++            <p className="p-2 text-muted-foreground text-sm">
++              {t('chat.app.noModels')}
++            </p>
++          ))}
+         {PLACES.map((place) => {
+           const models =
+             list?.models.filter((item) => item.place === place) ?? [];
+diff --git a/apps/desktop/app/pages/src/ui/routes/chat/no-model.tsx b/apps/desktop/app/pages/src/ui/routes/chat/no-model.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..89403dff6585588a3215eb3aaccfa68c01ca8610
+--- /dev/null
++++ b/apps/desktop/app/pages/src/ui/routes/chat/no-model.tsx
+@@ -0,0 +1,59 @@
++import { Button } from '@tuturuuu/ui/button';
++import { useState } from 'react';
++import { useI18n } from '../../i18n';
++
++/** Ollama's own page. The app shows the whole address and asks before it opens. */
++const DOWNLOAD = 'https://ollama.com/download';
++
++/** Nothing on this Mac can answer yet. Says how to get a model, and what a small Mac can expect. */
++export function NoModel({
++  isLooking,
++  onLook,
++}: {
++  isLooking: boolean;
++  onLook: () => void;
++}) {
++  const { t } = useI18n();
++  const [hasLooked, setLooked] = useState(false);
++  return (
++    <div className="grid gap-3 p-2 text-sm">
++      <p className="font-bold">{t('chat.app.needsModel')}</p>
++      <ol className="grid list-decimal gap-2 pl-5">
++        <li>
++          {t('chat.app.getOllama')}{' '}
++          <a
++            className="text-info underline"
++            href={DOWNLOAD}
++            rel="noreferrer noopener"
++            target="_blank"
++          >
++            {t('chat.app.ollamaPage')}
++          </a>
++        </li>
++        <li>{t('chat.app.getModel')}</li>
++        <li>{t('chat.app.keepOllama')}</li>
++      </ol>
++      <p className="text-muted-foreground">{t('chat.app.smallMac')}</p>
++      <div className="flex flex-wrap items-center gap-2">
++        {/* It keeps the keyboard while it looks, so it is never disabled. */}
++        <Button
++          type="button"
++          variant="secondary"
++          size="sm"
++          aria-disabled={isLooking}
++          onClick={() => {
++            if (isLooking) return;
++            setLooked(true);
++            onLook();
++          }}
++        >
++          {t('chat.app.lookAgain')}
++        </Button>
++        <span role="status" className="text-muted-foreground">
++          {hasLooked &&
++            t(isLooking ? 'chat.app.looking' : 'chat.app.stillNone')}
++        </span>
++      </div>
++    </div>
++  );
++}
+diff --git a/apps/desktop/app/pages/src/ui/routes/chat/talk.tsx b/apps/desktop/app/pages/src/ui/routes/chat/talk.tsx
+index 8616abdc092ca232745d6973966577675cfe0415..0b3327fbe36a4489630b9d69b2dd58b5a9ff7ce2 100644
+--- a/apps/desktop/app/pages/src/ui/routes/chat/talk.tsx
++++ b/apps/desktop/app/pages/src/ui/routes/chat/talk.tsx
+@@ -19,7 +19,7 @@ import { LumenLogo } from '../../components/lumen-logo';
+ import { useI18n } from '../../i18n';
+ import { useExpandedActivity } from './activity-line';
+ import { beginChat, chatKeys, chatQuery, modelsQuery, preferredQuery } from './calls';
+-import { firstChoice, isSame, shortName } from './choose';
++import { canGetModel, firstChoice, isSame, shortName } from './choose';
+ import { Composer, MOST } from './composer';
+ import { IconButton } from './copy-button';
+ import { drafts } from './drafts';
+@@ -127,6 +127,15 @@ export function Talk({
+     : firstChoice(models.data && { ...models.data, usual: null }, null, undefined);
+   /** What was used before and isn't there now, or runs somewhere else now. It is never replaced quietly. */
+   const gone = !model && models.data && before ? called(before) : undefined;
++  // The list was read again. With any model in it, none has to be got, and with the right one, none has to be chosen.
++  useEffect(() => {
++    setNotice((now) =>
++      (list.length && now === t('chat.app.needsModel')) ||
++      (model && now === t('chat.app.noneChosen'))
++        ? ''
++        : now
++    );
++  }, [models.dataUpdatedAt]);
+   const isCut = model?.place === 'cloud' && !isOnLine;
+   const turns = turnsShown(open.data?.turns ?? [], pending);
+ 
+@@ -210,7 +219,12 @@ export function Talk({
+       }
+       if (person !== drafts.person()) return;
+       if (code === undefined || code === 'unknown') {
+-        if (code === undefined) setEdited(undefined);
++        if (code === undefined) {
++          setEdited(undefined);
++          // A model has it, so a list without any is an old one.
++          if (client.getQueryData(modelsQuery.queryKey)?.models.length === 0)
++            void client.resetQueries({ queryKey: modelsQuery.queryKey, exact: true });
++        }
+         // Nobody knows yet whether it was taken, so its words stay with its chat.
+         if (code === 'unknown' && !replace && !chat) {
+           rememberUnknown(id, question);
+@@ -227,7 +241,8 @@ export function Talk({
+         made.current = undefined;
+         setNotice(t('chat.app.stale'));
+         await client.invalidateQueries({ queryKey: chatKeys.chat(id) });
+-      } else if (code !== 'cancelled') setNotice(why(new ApiError(code)));
++      } else if (code === 'no_model') setNotice(t('chat.app.needsModel'));
++      else if (code !== 'cancelled') setNotice(why(new ApiError(code)));
+       if (code === 'place_changed') {
+         setNotice(t('chat.app.noneChosen'));
+         void preferred.refetch();
+@@ -272,12 +287,18 @@ export function Talk({
+       void models.refetch();
+     },
+   };
++  const getModel = { text: t('chat.app.showHow'), press: choose.press };
+   const note = ((): Note | undefined => {
++    if (notice === t('chat.app.needsModel'))
++      return { text: notice, isAlert: true, button: getModel };
+     if (notice === t('chat.app.noneChosen'))
+       return { text: notice, isAlert: true, button: choose };
+     if (notice) return { text: notice, isAlert: true };
+     if (isUnsaved && text) return { text: t('chat.app.unsaved') };
+-    if (models.data && !list.length) return { text: t('chat.app.noModels') };
++    if (models.data && !list.length)
++      return canGetModel(models.data)
++        ? { text: t('chat.app.needsModel'), button: getModel }
++        : { text: t('chat.app.noModels') };
+     if (gone)
+       return { text: t('chat.app.gone', { model: gone }), button: choose };
+     if (models.data && !model && text.trim())
+diff --git a/apps/desktop/app/pages/src/ui/routes/remembered/index.tsx b/apps/desktop/app/pages/src/ui/routes/remembered/index.tsx
+index 8e4793ed8437eb9a2d9b61f6ea7015ae652fdd5d..a4c8bd37512ebcbfe3e070d8bba11a5faaa55e56 100644
+--- a/apps/desktop/app/pages/src/ui/routes/remembered/index.tsx
++++ b/apps/desktop/app/pages/src/ui/routes/remembered/index.tsx
+@@ -60,6 +60,7 @@ export function MemoryPage() {
+ 
+ function OpenMemory() {
+   const { t } = useI18n();
++  const word = useWords();
+   const saved = useQuery(savedQuery);
+   const learning = useQuery(learningQuery);
+   const use = useQuery(inChatsQuery);
+@@ -100,6 +101,7 @@ function OpenMemory() {
+   return (
+     <Page className="relative space-y-6">
+       <PageTitle>{t('settings.tab.memory')}</PageTitle>
++      <p className="text-muted-foreground text-sm">{word('readOnly')}</p>
+       {gone ? (
+         <div className="rounded-xl border bg-card">
+           <Trouble of={gone} />
+diff --git a/apps/desktop/app/pages/test/ai-models.test.tsx b/apps/desktop/app/pages/test/ai-models.test.tsx
+index 98b133718854fa0467a925c92e505e988dd4032d..329628c35fe43ab7735ccda7989f8574ec8baf47 100644
+--- a/apps/desktop/app/pages/test/ai-models.test.tsx
++++ b/apps/desktop/app/pages/test/ai-models.test.tsx
+@@ -103,7 +103,7 @@ test('a key can be added only where it goes into the keychain', () => {
+   expect(draw({ providers: null })).toContain(en['aiModels.key_slots_damaged']);
+ });
+ 
+-test('without saving, the page says that a later version brings it, and offers nothing that would fail', () => {
++test('without saving, the page says what still works and how to stop it, and offers nothing that would fail', () => {
+   for (const [language, words] of [
+     ['en', en],
+     ['vi', vi],
+@@ -121,8 +121,15 @@ test('without saving, the page says that a later version brings it, and offers n
+     for (const id of ['addFor', 'keyActions'] as const)
+       expect(html).not.toContain(words[`aiModels.${id}`].replace(/\{.*/, ''));
+   }
+-  expect(en['aiModels.keptNever']).toContain('A later version');
+-  expect(vi['aiModels.keptNever']).toContain('Một phiên bản sau');
++  const [inEnglish, inVietnamese] = [en, vi].map(
++    (words) => words['aiModels.keptNever']
++  );
++  expect(inEnglish).toContain('Keys you saved earlier still work.');
++  expect(inEnglish).toContain('cancel it at the service');
++  expect(inEnglish).not.toMatch(/later version/i);
++  expect(inVietnamese).toContain('Các khóa bạn đã lưu trước đây vẫn dùng được.');
++  expect(inVietnamese).toContain('hủy khóa đó tại dịch vụ');
++  expect(inVietnamese).not.toMatch(/phiên bản sau/i);
+ });
+ 
+ test('off in Lumen shows no choice, and a way to turn it on', () => {
+diff --git a/apps/desktop/app/pages/test/chat-no-model-flow.test.tsx b/apps/desktop/app/pages/test/chat-no-model-flow.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..269ca9b5bd6710ed4aba660840b0578ae959ff69
+--- /dev/null
++++ b/apps/desktop/app/pages/test/chat-no-model-flow.test.tsx
+@@ -0,0 +1,257 @@
++import { afterAll, beforeAll, expect, test } from 'bun:test';
++import { join } from 'node:path';
++import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
++import { CustomEvent, Event, parseHTML } from 'linkedom';
++import { I18nProvider } from '../src/ui/i18n';
++
++/** Set in the process of its own, where the page is drawn. */
++const ALONE = 'CHAT_NO_MODEL_ALONE';
++const NAME =
++  'a first question without a model stays, leads to one, and is sent once it is there';
++
++const { window, document } = parseHTML(
++  '<!doctype html><html><head></head><body><div id="root"></div></body></html>'
++);
++const asked: { question?: string }[] = [];
++const ollama = { provider: 'ollama', label: 'Ollama' };
++const model = { ...ollama, model: 'made-up:4b', place: 'device' };
++/** What Ollama has now. */
++const has: object[] = [];
++/** What new chats begin with. */
++let usual: object | null = null;
++/** How often the page asked for the list. */
++let looks = 0;
++const answers: Record<string, (values: object) => unknown> = {
++  'chat.models': () => {
++    looks += 1;
++    return {
++      models: [...has],
++      more: has.length ? [] : [{ ...ollama, need: 'setup' }],
++      usual: null,
++      search: { place: 'device' },
++    };
++  },
++  'chat.preferred': () => usual,
++  'chat.unsent': () => ({
++    text: '',
++    whose: 'nobody',
++    aside: false,
++    isSaved: true,
++    accounts: 0,
++    since: 0,
++  }),
++  'chat.keepUnsent': () => true,
++  'chat.ask': (values) => {
++    asked.push(values);
++    const base = { chat: crypto.randomUUID(), seen: 'x' };
++    return has.length
++      ? { ...base, run: crypto.randomUUID() }
++      : { ...base, code: 'no_model' };
++  },
++};
++const box = { x: 0, y: 0, top: 0, left: 0, right: 9, bottom: 9 };
++const style = () => ({ getPropertyValue: () => '' });
++Object.assign(window, {
++  getComputedStyle: style,
++  tuturuuu: {
++    call: async (name: string, values: object) => {
++      const answer = answers[name];
++      return answer
++        ? { ok: true, value: { value: answer(values) } }
++        : { ok: false, why: 'failed' };
++    },
++    onChange: () => () => {},
++    onSave: () => () => {},
++    onClear: () => () => {},
++  },
++});
++Object.assign(window.HTMLElement.prototype, {
++  focus() {},
++  scrollIntoView() {},
++  getBoundingClientRect: () => ({ ...box, width: 9, height: 9 }),
++  getClientRects: () => [],
++});
++class Watcher {
++  observe() {}
++  unobserve() {}
++  disconnect() {}
++}
++const page = {
++  window,
++  document,
++  // The made-up document takes only events of its own kind.
++  Event,
++  CustomEvent,
++  navigator: { language: 'en', onLine: true, userAgent: '' },
++  addEventListener() {},
++  removeEventListener() {},
++  getComputedStyle: style,
++  HTMLElement: window.HTMLElement,
++  requestAnimationFrame: (run: () => void) => setTimeout(run, 0),
++  cancelAnimationFrame: (timer: number) => clearTimeout(timer),
++  Element: window.Element,
++  Node: window.Node,
++  NodeFilter: { SHOW_ELEMENT: 1, FILTER_ACCEPT: 1, FILTER_SKIP: 3 },
++  MutationObserver: Watcher,
++  ResizeObserver: Watcher,
++};
++const before = new Map<string, PropertyDescriptor | undefined>();
++beforeAll(() => {
++  if (process.env[ALONE] !== '1') return;
++  for (const [name, value] of Object.entries(page)) {
++    before.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
++    Object.defineProperty(globalThis, name, {
++      configurable: true,
++      writable: true,
++      value,
++    });
++  }
++});
++afterAll(() => {
++  for (const [name, own] of before)
++    if (own) Object.defineProperty(globalThis, name, own);
++    else Reflect.deleteProperty(globalThis, name);
++});
++const settle = () => new Promise((resolve) => setTimeout(resolve, 400));
++
++// The window over the page looks for a document once, while it loads. Another
++// file of this run may have loaded it without one, so it gets a new process.
++test.skipIf(process.env[ALONE] === '1')(
++  `${NAME}, in a new process`,
++  async () => {
++    const run = Bun.spawn([process.execPath, 'test', import.meta.path], {
++      cwd: join(import.meta.dir, '..'),
++      env: { ...process.env, [ALONE]: '1' },
++      stdout: 'pipe',
++      stderr: 'pipe',
++    });
++    const [code, out, news] = await Promise.all([
++      run.exited,
++      new Response(run.stdout).text(),
++      new Response(run.stderr).text(),
++    ]);
++    expect(code === 0 ? '' : out + news).toBe('');
++    expect(news).toContain('1 pass');
++  },
++  30_000
++);
++
++test.skipIf(process.env[ALONE] !== '1')(
++  NAME,
++  async () => {
++    const { createRoot } = await import('react-dom/client');
++    const { Talk } = await import('../src/ui/routes/chat/talk');
++    const opened: string[] = [];
++    const place = document.getElementById('root') as never;
++    const drawn = async () => {
++      const root = createRoot(place);
++      root.render(
++        <I18nProvider>
++          <QueryClientProvider client={new QueryClient()}>
++            <Talk
++              picked={null}
++              onPick={() => {}}
++              onOpen={(chat) => void opened.push(chat)}
++            />
++          </QueryClientProvider>
++        </I18nProvider>
++      );
++      await settle();
++      return async () => {
++        root.unmount();
++        await settle();
++      };
++    };
++    /** What React has put on this element. The made-up document has no trusted clicks. */
++    const propsOf = (element: Element | null | undefined) => {
++      const key = Object.keys(element ?? {}).find((one) =>
++        one.startsWith('__reactProps$')
++      );
++      if (!element || !key) throw new Error('Not drawn by React');
++      return Reflect.get(element, key) as {
++        onClick(event: object): void;
++        onSubmit(event: object): void;
++        onChange(event: { target: { value: string } }): void;
++      };
++    };
++    const all = (query: string) =>
++      [...document.querySelectorAll(query)] as unknown as Element[];
++    const note = () => all('#chat-note')[0]?.textContent ?? '';
++    const button = (text: string) =>
++      all('button').find((one) => one.textContent === text);
++    const press = async (text: string) => {
++      propsOf(button(text)).onClick({ defaultPrevented: false });
++      await settle();
++    };
++    const send = async () => {
++      propsOf(all('form.chat-field')[0]).onSubmit({ preventDefault() {} });
++      await settle();
++    };
++    const field = () => all('form.chat-field textarea')[0];
++    const write = async (value: string) => {
++      propsOf(field()).onChange({ target: { value } });
++      await settle();
++    };
++    const needs = 'Chat needs an AI model on this Mac';
++
++    let close = await drawn();
++    await write('A made-up question?');
++    await send();
++    expect(asked).toHaveLength(1);
++    expect(opened).toEqual([]);
++    expect(note()).toContain(needs);
++    expect(Reflect.get(propsOf(field()), 'value')).toBe('A made-up question?');
++
++    await press('Show how');
++    expect(all('a').map((one) => one.getAttribute('href'))).toContain(
++      'https://ollama.com/download'
++    );
++    await press('Look again');
++    expect(document.body.textContent).toContain('Still no model found.');
++    expect(note()).toContain(needs);
++
++    has.push(model);
++    await press('Look again');
++    expect(document.body.textContent).not.toContain('Still no model found.');
++    expect(note()).toBe('');
++    expect(Reflect.get(propsOf(field()), 'value')).toBe('A made-up question?');
++    await send();
++    expect(asked.map(({ question }) => question)).toEqual([
++      'A made-up question?',
++      'A made-up question?',
++    ]);
++    expect(opened).toHaveLength(1);
++    await close();
++
++    // It is sent without looking again: the empty list of before says nothing any more.
++    has.length = 0;
++    close = await drawn();
++    await write('Another one?');
++    await send();
++    await press('Show how');
++    expect(note()).toContain(needs);
++    has.push(model);
++    const before = looks;
++    await send();
++    expect(opened).toHaveLength(2);
++    expect(note()).toBe('');
++    // Only a press on the menu may ask for the list.
++    expect(looks).toBe(before);
++    await close();
++
++    // Another model was used before, and it is gone.
++    has.length = 0;
++    usual = { provider: 'ollama', model: 'older:1b' };
++    close = await drawn();
++    await write('A third one?');
++    await send();
++    expect(note()).toContain(needs);
++    await press('Show how');
++    has.push(model);
++    await press('Look again');
++    expect(note()).not.toContain(needs);
++    expect(note()).toContain('older:1b');
++    await close();
++  },
++  20_000
++);
+diff --git a/apps/desktop/app/pages/test/chat-no-model.test.tsx b/apps/desktop/app/pages/test/chat-no-model.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..16bf63937cef3b95e86c439114663630f5c1de4e
+--- /dev/null
++++ b/apps/desktop/app/pages/test/chat-no-model.test.tsx
+@@ -0,0 +1,71 @@
++import { afterAll, beforeAll, expect, test } from 'bun:test';
++import { renderToStaticMarkup } from 'react-dom/server';
++import { en, vi } from '../src/ui/app/texts/chat';
++import { I18nProvider } from '../src/ui/i18n';
++import { canGetModel } from '../src/ui/routes/chat/choose';
++import { NoModel } from '../src/ui/routes/chat/no-model';
++import type { Models } from '../src/ui/routes/chat/types';
++
++// The page asks for the language of the browser, and there is none here.
++const page = {
++  navigator: { language: 'en' },
++  document: { documentElement: { lang: '' } },
++};
++const before = Object.keys(page).map(
++  (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const
++);
++beforeAll(() => {
++  for (const [name, value] of Object.entries(page))
++    Object.defineProperty(globalThis, name, { configurable: true, value });
++});
++// All test files share one process.
++afterAll(() => {
++  for (const [name, own] of before)
++    if (own) Object.defineProperty(globalThis, name, own);
++    else Reflect.deleteProperty(globalThis, name);
++});
++const nothing: Models = {
++  models: [],
++  more: [],
++  usual: null,
++  search: { place: 'device' },
++};
++const ollama = { provider: 'ollama', label: 'Ollama', need: 'setup' } as const;
++
++test('the way to a model shows only while there is none and AI is on', () => {
++  expect(canGetModel(nothing)).toBe(false);
++  expect(canGetModel({ ...nothing, more: [ollama] })).toBe(true);
++  // A saved key is still being checked, so waiting is enough.
++  const checked = { provider: 'openai', label: 'OpenAI', need: 'wait' } as const;
++  expect(canGetModel({ ...nothing, more: [checked, ollama] })).toBe(false);
++  const model = {
++    provider: 'lmstudio',
++    label: 'LM Studio',
++    model: 'made-up',
++    place: 'device',
++  } as const;
++  expect(canGetModel({ ...nothing, models: [model], more: [ollama] })).toBe(
++    false
++  );
++});
++
++test("it leads to Ollama's own page and says what a small Mac can expect", () => {
++  const shown = renderToStaticMarkup(
++    <I18nProvider>
++      <NoModel isLooking={false} onLook={() => {}} />
++    </I18nProvider>
++  );
++  expect(shown.match(/href="[^"]*"/g)).toEqual([
++    'href="https://ollama.com/download"',
++  ]);
++  expect(shown).toContain('target="_blank"');
++  for (const words of [en, vi]) {
++    expect(words['chat.app.smallMac']).toContain('8 GB');
++    expect(words['chat.app.getModel']).toContain('16 GB');
++    expect(words['chat.app.getModel']).toContain('qwen3.5:4b');
++    // The step names the button that is really there.
++    expect(words['chat.app.keepOllama']).toContain(
++      words['chat.app.lookAgain']
++    );
++  }
++});
+diff --git a/apps/desktop/app/pages/test/remembered-page.test.tsx b/apps/desktop/app/pages/test/remembered-page.test.tsx
+index 02aac23bc601ad0a29ac87982a6c869de108107e..571ba72d8ab4f085f5a7e5354d7b8f6c2899d022 100644
+--- a/apps/desktop/app/pages/test/remembered-page.test.tsx
++++ b/apps/desktop/app/pages/test/remembered-page.test.tsx
+@@ -75,6 +75,12 @@ const filled = (mode: 'off' | 'review', notes = [note('a')]) => {
+   return known;
+ };
+ 
++test('it says that memories can only be read here, also when there are none', () => {
++  expect(shown(filled('off'))).toContain(en.readOnly);
++  expect(shown(filled('review', []))).toContain(en.readOnly);
++  expect(vi.readOnly).toBeTruthy();
++});
++
+ test('each part asks the app once, without any value', async () => {
+   say = () => ({ ok: true, value: { value: [] } });
+   const known = client();
+diff --git a/apps/desktop/app/src/main/chat/host.ts b/apps/desktop/app/src/main/chat/host.ts
+index 1fcdf53d075a6e609fa25571d7b794d5bbcf9901..eab42a204a0fb3b14ad79492178183c1cb66ec27 100644
+--- a/apps/desktop/app/src/main/chat/host.ts
++++ b/apps/desktop/app/src/main/chat/host.ts
+@@ -53,5 +53,7 @@ export type Call = {
+   still(): void;
+   /** Something may have reached the engine that changes a thing. */
+   sent: boolean;
++  /** Only the page heard the press. A yes from before is not enough then. */
++  isReported: boolean;
+   signal(): AbortSignal;
+ };
+diff --git a/apps/desktop/app/src/main/chat/table.ts b/apps/desktop/app/src/main/chat/table.ts
+index b0d2181f85ad238ed697cb49c4d16c25f518d68a..7654cec6bd12ee359ff711dc85f050760b5a9bc5 100644
+--- a/apps/desktop/app/src/main/chat/table.ts
++++ b/apps/desktop/app/src/main/chat/table.ts
+@@ -28,6 +28,7 @@ import {
+   type Label,
+   type Model,
+   modelList,
++  needsModel,
+   type Models,
+   openChat,
+   currentQuestion,
+@@ -341,7 +342,9 @@ export function createChatTable(host: ChatHost): OwnTable {
+     const followsDefault = !input.picked && !previous;
+     const saved = host.preferred?.();
+     const target = input.picked ?? previous ?? saved;
+-    const { models } = await readModels(call);
++    const list = await readModels(call);
++    const { models } = list;
++    if (needsModel(list)) throw new Failed('no_model');
+     const selected = target
+       ? models.find(
+           (m) => m.provider === target.provider && m.model === target.model
+@@ -378,7 +381,7 @@ export function createChatTable(host: ChatHost): OwnTable {
+     let now = await checkQuestion(call, asked);
+     if (now.model.place !== 'device' || now.search.place !== 'device') {
+       const yes = yesFor(call, now);
+-      if (!agreed.has(yes)) {
++      if (call.isReported || !agreed.has(yes)) {
+         const search = searchOf(now);
+         await confirm(call, maySend(host.language, now));
+         // Somebody may have changed something while the question was open.
+@@ -621,7 +624,7 @@ export function createChatTable(host: ChatHost): OwnTable {
+     names: NAMES.map((name) => `chat.${name}`),
+     afterClick: ['chat.ask', 'chat.deleteChat', 'chat.models'],
+     asks: ['chat.ask', 'chat.deleteChat'],
+-    async run(given, value, isCurrent, page) {
++    async run(given, value, isCurrent, page, isReported = false) {
+       const name = nameOf(given);
+       const no = (code: string) => ({ ok: true, value: { code } }) as const;
+       if (!name) return no('invalid_request');
+@@ -677,6 +680,7 @@ export function createChatTable(host: ChatHost): OwnTable {
+           still,
+           sent: false,
+           signal,
++          isReported,
+         };
+         still();
+         const answer = await run(call, name, value);
+diff --git a/apps/desktop/app/src/main/chat/values.ts b/apps/desktop/app/src/main/chat/values.ts
+index 64ef0479c249753257556e0cebd0cd7ffbf5c22b..5cc32b9e091864068ef8a768bae189925db10d0b 100644
+--- a/apps/desktop/app/src/main/chat/values.ts
++++ b/apps/desktop/app/src/main/chat/values.ts
+@@ -329,6 +329,19 @@ const fitting =
+       })
+       .slice(0, most);
+ 
++/**
++ * AI is on, Ollama has nothing to answer with, and no saved key is still being
++ * checked. With AI off, the list names no service at all.
++ */
++export const needsModel = ({ models, more }: Models) => {
++  const others = more as { provider: string; need: string }[];
++  return (
++    !models.length &&
++    others.some(({ provider }) => provider === 'ollama') &&
++    !others.some(({ need }) => need === 'wait')
++  );
++};
++
+ export function modelList(answer: unknown): Models {
+   const { models, more, usual } = only({
+     models: fitting(aModel, 2_000),
+diff --git a/apps/desktop/app/src/main/home/home.ts b/apps/desktop/app/src/main/home/home.ts
+index aeee4033a9016959daf039a3057a15ef32b25a45..53a75118d0b244319daa0c0f0e2d9b75af0b0981 100644
+--- a/apps/desktop/app/src/main/home/home.ts
++++ b/apps/desktop/app/src/main/home/home.ts
+@@ -84,6 +84,7 @@ type Kept = {
+ 
+ const LOADING = { status: 'loading' } as const;
+ const ELSEWHERE = { status: 'elsewhere' } as const;
++const FAILED = { status: 'failed' } as const;
+ const nothing = (): Kept => ({
+   askedAt: -Infinity,
+   isShort: false,
+@@ -104,11 +105,15 @@ function shown<Row, Shown>(
+   return { status: 'known', rows: rows.map(show), total, isOld };
+ }
+ 
++const isSignInOver = (error: unknown): boolean =>
++  error instanceof Refused && error.status === 401;
++
+ /** What stays when a question brought nothing. */
+ function without<Row>(part: Part<Row>, error: unknown): Part<Row> {
+   // The person may not see it, so what was known of it goes too.
+   if (error instanceof Refused && error.status === 403)
+     return { status: 'denied' };
++  if (isSignInOver(error)) return FAILED;
+   return part.status === 'known'
+     ? { ...part, isOld: true }
+     : { status: 'failed' };
+@@ -252,14 +257,18 @@ export class Home {
+     /** One after another. False once the answers are for nobody. */
+     const part = async <Row>(
+       run: () => Promise<Part<Row>>,
+-      before: Part<Row>,
+-      keep: (next: Part<Row>) => void
++      before: () => Part<Row>,
++      keep: (next: Part<Row>) => void,
++      /** False for Tasks, which has a sign-in check of its own. */
++      isWebsite = true
+     ): Promise<boolean> => {
+       if (!isCurrent()) return false;
+       let isMissing = false;
+       const next = await run().catch((error) => {
+         isMissing = true;
+-        return without(before, error);
++        if (isWebsite && isSignInOver(error) && isCurrent())
++          this.#ended(library, kept);
++        return without(before(), error);
+       });
+       if (!isCurrent()) return false;
+       if (isMissing && !mayRenew) kept.isShort = true;
+@@ -276,7 +285,7 @@ export class Home {
+     const isOn =
+       (await part(
+         async () => known(await source.events(ask)),
+-        kept.events,
++        () => kept.events,
+         (next) => (kept.events = next)
+       )) &&
+       (!tasks ||
+@@ -294,12 +303,13 @@ export class Home {
+               kept.tasksRestTill = this.#clock() + EVERY_MS;
+             return known(found);
+           },
+-          kept.tasks,
+-          (next) => (kept.tasks = next)
++          () => kept.tasks,
++          (next) => (kept.tasks = next),
++          false
+         ))) &&
+       (await part(
+         async () => known(await source.chats(ask)),
+-        kept.chats,
++        () => kept.chats,
+         (next) => (kept.chats = next)
+       ));
+     if (this.#round !== round) return;
+@@ -433,6 +443,17 @@ export class Home {
+     );
+   }
+ 
++  /** The website has ended the sign-in, so nothing that it brought stays. */
++  #ended(library: Library, kept: Kept): void {
++    const { askedAt, day } = kept;
++    this.#kept.clear();
++    this.#kept.set(
++      library.id,
++      Object.assign(kept, nothing(), { askedAt, day })
++    );
++    kept.events = kept.tasks = kept.chats = FAILED;
++  }
++
+   /** An answer that is still on its way no longer counts. */
+   #stop(): void {
+     // Whoever came for it still wants to see Home.
+diff --git a/apps/desktop/app/src/main/main.ts b/apps/desktop/app/src/main/main.ts
+index ce424791c8944867db156b0499a5176867e529e9..d8f942db593e021f20d02d17ffd72509204b452c 100644
+--- a/apps/desktop/app/src/main/main.ts
++++ b/apps/desktop/app/src/main/main.ts
+@@ -53,6 +53,7 @@ import { createNotifications } from './notifications/start.ts';
+ import { PendingLogin } from './oauth.ts';
+ import { pagesHere } from './pages/files.ts';
+ import { createOwnCalls, signInTable, storeTable } from './pages/own-calls.ts';
++import { askAboutPress } from './pages/press-box.ts';
+ import { createOwnPages, type OwnPages } from './pages/own-pages.ts';
+ import {
+   createSearchPages,
+@@ -426,7 +427,9 @@ function preparePages(mac: ThisMac): OwnPages | null {
+         ...localLibrary.tables(),
+         ai.table,
+       ],
+-      () => !isLocked()
++      () => !isLocked(),
++      Date.now,
++      askAboutPress(() => appWindow?.window, appLanguage)
+     ),
+     // A page may show texts from elsewhere, so the person sees the address.
+     openLink(url: string) {
+diff --git a/apps/desktop/app/src/main/pages/own-calls.ts b/apps/desktop/app/src/main/pages/own-calls.ts
+index 70c2d1cd625d1cde81f00bcf197c583ae5e19696..a8a90debb24fab8b3d4bcd1435dd598bda516f20 100644
+--- a/apps/desktop/app/src/main/pages/own-calls.ts
++++ b/apps/desktop/app/src/main/pages/own-calls.ts
+@@ -2,6 +2,7 @@ import type { OwnAnswer } from '../../shared/own-calls.ts';
+ import { type AppActions, createCalls } from '../this-mac/calls.ts';
+ import type { ThisMac } from '../this-mac/this-mac.ts';
+ import type { Page } from './bridge.ts';
++import { wayFor } from './reported.ts';
+ 
+ /** Far more than anybody clicks or types, but an end to a script gone wild. */
+ const RATE = { calls: 300, within: 10_000 };
+@@ -32,7 +33,9 @@ export type OwnTable = {
+      */
+     isCurrent: () => boolean,
+     /** The loaded page that asks. After loading again it is another one. */
+-    page: Page
++    page: Page,
++    /** Only the page heard the press. Then a yes from before doesn't count. */
++    isReported?: boolean
+   ): OwnAnswer | Promise<OwnAnswer>;
+ };
+ 
+@@ -40,6 +43,11 @@ export type OwnTable = {
+ export type Asking = {
+   /** Uses up the click. */
+   wasClicked(): boolean;
++  /**
++   * Uses up a press that only the page heard (`presses.ts`). Gives whether the
++   * person is still at the same place, or null without such a press.
++   */
++  wasReported?(): (() => boolean) | null;
+   /** Settings lies over the page, so nobody can have clicked there. */
+   isBehind?(): boolean;
+   /** Each view has a rate of its own. */
+@@ -57,7 +65,10 @@ export function createOwnCalls(
+   tables: readonly OwnTable[],
+   /** False while the app is locked. Then nothing is answered. */
+   isOpen: () => boolean,
+-  clock = Date.now
++  clock = Date.now,
++  /** Names the call in a box of the app. True only after a yes. */
++  askFirst: (name: string, value: unknown) => Promise<boolean> = async () =>
++    false
+ ): OwnCalls {
+   const all = new Map<string, OwnTable>();
+   for (const table of tables)
+@@ -67,7 +78,13 @@ export function createOwnCalls(
+     }
+   const rates = new Map<string, number[]>();
+   let isAsking = false;
+-  return async (name, value, { wasClicked, isBehind, view = '', page }) => {
++  /** The box before a reported press. An answer that is awaited is none. */
++  let isBoxOpen = false;
++  return async (
++    name,
++    value,
++    { wasClicked, wasReported, isBehind, view = '', page }
++  ) => {
+     const now = clock();
+     const recent = (rates.get(view) ?? []).filter(
+       (at) => now - at < RATE.within
+@@ -80,7 +97,21 @@ export function createOwnCalls(
+     const asks = table.asks?.includes(name) ?? false;
+     const isClick = table.afterClick?.includes(name) ?? false;
+     if ((asks || isClick) && isBehind?.()) return FAILED;
+-    if (isClick && !wasClicked()) return FAILED;
++    let isReported = false;
++    if (isClick && !wasClicked()) {
++      const isStill = wasReported?.() ?? null;
++      const way = wayFor(name);
++      if (!isStill || !way || isBoxOpen) return FAILED;
++      isReported = true;
++      if (way === 'ask') {
++        if (isAsking) return FAILED;
++        isAsking = isBoxOpen = true;
++        const isYes = await askFirst(name, value).catch(() => false);
++        isAsking = isBoxOpen = false;
++        if (!isYes || !isStill() || !isOpen() || !page.isCurrent())
++          return FAILED;
++      }
++    }
+     if (asks && isAsking) return FAILED;
+     const foreground = table.foregroundSettings?.includes(name);
+     const isCurrent = () =>
+@@ -90,7 +121,7 @@ export function createOwnCalls(
+     if (foreground && !isCurrent()) return FAILED;
+     if (asks) isAsking = true;
+     try {
+-      const answer = await table.run(name, value, isCurrent, page);
++      const answer = await table.run(name, value, isCurrent, page, isReported);
+       if (isCurrent()) return answer;
+       // The page is gone or the app locked, so it learns nothing of the answer.
+       // But it must not take something that is done for something that failed.
+diff --git a/apps/desktop/app/src/main/pages/press-box.ts b/apps/desktop/app/src/main/pages/press-box.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..847f222b4f8677dc46b0244f64487ce59992b64c
+--- /dev/null
++++ b/apps/desktop/app/src/main/pages/press-box.ts
+@@ -0,0 +1,18 @@
++import { type BaseWindow, dialog } from 'electron';
++import { whileOpen } from '../lock/state.ts';
++import { pressQuestion } from './press-question.ts';
++
++/** Asks over the window of the app. The box closes when the app locks. */
++export const askAboutPress =
++  (window: () => BaseWindow | undefined, language: () => 'en' | 'vi') =>
++  async (name: string, value: unknown): Promise<boolean> => {
++    const question = pressQuestion(name, value, language());
++    const over = window();
++    if (!question || !over) return false;
++    const button = await whileOpen(
++      async (signal) =>
++        (await dialog.showMessageBox(over, { ...question, signal })).response,
++      question.cancelId
++    );
++    return button === 0;
++  };
+diff --git a/apps/desktop/app/src/main/pages/press-question.ts b/apps/desktop/app/src/main/pages/press-question.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..551d8370b382b58c6668a870c85dc1f6a9bf74f7
+--- /dev/null
++++ b/apps/desktop/app/src/main/pages/press-question.ts
+@@ -0,0 +1,148 @@
++import type { KeyProvider } from '../../shared/ai-models.ts';
++import { UPDATE_TIMES } from '../../shared/updates.ts';
++import { messageLimit } from '../../shared/val/conversation.ts';
++import { FROM_PAGE } from '../ai-models/values.ts';
++import { type Check, oneOf, only, words, yesNo } from './check.ts';
++
++const en = {
++  accept: 'Agree to the terms for Val and turn it on?',
++  withdraw: 'Turn Val off and delete its key from this Mac?',
++  verify: 'Check whether this Mac can read your Val key?',
++  list: 'Connect to Val and load its models?',
++  listMore: 'This sends your key to Val.',
++  review: 'Send this message to Val?',
++  use: 'Use another saved key for {provider}?',
++  rename: 'Rename this {provider} key?',
++  renameMore: 'New name: “{label}”',
++  choose: 'Use this model for new chats?',
++  chooseNone: 'Use no fixed model for new chats?',
++  turnOn: 'Turn AI on in this app?',
++  install: 'Install the update now?',
++  installMore: 'Tuturuuu restarts.',
++  download: 'Download version {version}?',
++  retry: 'Try the update again?',
++  autoOn: 'Update Tuturuuu automatically?',
++  autoOff: 'Stop updating Tuturuuu automatically?',
++  when: 'Change when updates are installed?',
++  idle: 'When idle',
++  ask: 'Ask first',
++  quit: 'On next quit',
++  yes: 'Continue',
++  no: 'Cancel',
++};
++const vi: typeof en = {
++  accept: 'Đồng ý với điều khoản của Val và bật Val?',
++  withdraw: 'Tắt Val và xóa khóa của Val khỏi máy Mac này?',
++  verify: 'Kiểm tra xem máy Mac này có đọc được khóa Val của bạn không?',
++  list: 'Kết nối với Val và tải danh sách mô hình?',
++  listMore: 'Khóa của bạn sẽ được gửi đến Val.',
++  review: 'Gửi tin nhắn này đến Val?',
++  use: 'Dùng một khóa đã lưu khác cho {provider}?',
++  rename: 'Đổi tên khóa {provider} này?',
++  renameMore: 'Tên mới: “{label}”',
++  choose: 'Dùng mô hình này cho các cuộc trò chuyện mới?',
++  chooseNone: 'Không dùng mô hình cố định cho các cuộc trò chuyện mới?',
++  turnOn: 'Bật AI trong ứng dụng này?',
++  install: 'Cài đặt bản cập nhật ngay bây giờ?',
++  installMore: 'Tuturuuu sẽ khởi động lại.',
++  download: 'Tải phiên bản {version}?',
++  retry: 'Thử cập nhật lại?',
++  autoOn: 'Tự động cập nhật Tuturuuu?',
++  autoOff: 'Ngừng tự động cập nhật Tuturuuu?',
++  when: 'Thay đổi thời điểm cài đặt bản cập nhật?',
++  idle: 'Khi không dùng Tuturuuu',
++  ask: 'Hỏi trước',
++  quit: 'Khi thoát ứng dụng',
++  yes: 'Tiếp tục',
++  no: 'Hủy',
++};
++type Texts = typeof en;
++type Said = readonly [message: string, detail?: string];
++
++const PROVIDERS: Record<KeyProvider, string> = {
++  openai: 'OpenAI',
++  anthropic: 'Anthropic',
++  google: 'Google',
++  'tuturuuu-ai': 'Tuturuuu AI',
++};
++/** What the box shows of a page's own words: nothing hidden in it, and an end. */
++const shown = (text: string, most: number) => {
++  const plain = text.replace(/[^\P{C}\n]/gu, '').trim();
++  return plain.length > most ? `${plain.slice(0, most)}…` : plain;
++};
++const put = (text: string, name: string, value: string) =>
++  text.replace(`{${name}}`, () => value);
++
++const onOff = only({ on: yesNo }) as Check<{ on: boolean }>;
++const time = only({ when: oneOf(...UPDATE_TIMES) }) as Check<{
++  when: (typeof UPDATE_TIMES)[number];
++}>;
++const version = only({ version: words(64, /^[\w.+ ()-]+$/) }) as Check<{
++  version: string;
++}>;
++const message = only({ text: words(messageLimit) }) as Check<{ text: string }>;
++
++const QUESTIONS: Record<string, (t: Texts, value: unknown) => Said> = {
++  'val.accept': (t) => [t.accept],
++  'val.withdraw': (t) => [t.withdraw],
++  'val.verify': (t) => [t.verify],
++  'val.list': (t) => [t.list, t.listMore],
++  'val.review': (t, value) => [t.review, shown(message(value).text, 600)],
++  'keys.use': (t, value) => {
++    const { provider } = FROM_PAGE['keys.use'](value) as KeyOf;
++    return [put(t.use, 'provider', PROVIDERS[provider])];
++  },
++  'keys.rename': (t, value) => {
++    const { provider, label } = FROM_PAGE['keys.rename'](value) as KeyOf;
++    return [
++      put(t.rename, 'provider', PROVIDERS[provider]),
++      put(t.renameMore, 'label', shown(label, 40)),
++    ];
++  },
++  'models.choose': (t, value) => {
++    const { chosen } = FROM_PAGE['models.choose'](value) as {
++      chosen: { provider: string; model: string } | null;
++    };
++    return chosen
++      ? [t.choose, shown(`${chosen.model} (${chosen.provider})`, 200)]
++      : [t.chooseNone];
++  },
++  'models.turnOn': (t) => [t.turnOn],
++  'settings.install': (t) => [t.install, t.installMore],
++  'settings.accept': (t, value) => [
++    put(t.download, 'version', version(value).version),
++  ],
++  'settings.retry': (t) => [t.retry],
++  'settings.updateAuto': (t, value) => [onOff(value).on ? t.autoOn : t.autoOff],
++  'settings.updateWhen': (t, value) => [t.when, t[time(value).when]],
++};
++type KeyOf = { provider: KeyProvider; label: string };
++
++/**
++ * The box before a call that a reported press asked for. It names what would be
++ * done, and with what. Null: this call has no such box, or its values are not
++ * what they have to be, so nothing is done.
++ */
++export function pressQuestion(
++  name: string,
++  value: unknown,
++  language: 'en' | 'vi'
++) {
++  if (!Object.hasOwn(QUESTIONS, name)) return null;
++  const t = language === 'vi' ? vi : en;
++  try {
++    const [text, detail] = QUESTIONS[name]?.(t, value) ?? [];
++    if (!text) return null;
++    return {
++      type: 'question' as const,
++      message: text,
++      ...(detail && { detail }),
++      buttons: [t.yes, t.no],
++      // Return says no, so that a key pressed by habit agrees to nothing.
++      defaultId: 1,
++      cancelId: 1,
++    };
++  } catch {
++    return null;
++  }
++}
+diff --git a/apps/desktop/app/src/main/pages/presses.ts b/apps/desktop/app/src/main/pages/presses.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..25b990c6a88fac63030f993b1e3899dff857bfd6
+--- /dev/null
++++ b/apps/desktop/app/src/main/pages/presses.ts
+@@ -0,0 +1,111 @@
++/** What a person pressed just before a call counts for this long. */
++export const CLICK_MS = 1_000;
++/** Nobody presses twice in this time with VoiceOver. */
++const BETWEEN_MS = 500;
++/** A button or key that is down for longer was let go somewhere else. */
++const HELD_MS = 10_000;
++
++/** Where somebody pressed. All of it has to be the same when it counts. */
++export type Spot = {
++  /** The loaded document. After loading again it is another one. */
++  page: object;
++  /** The whole address. */
++  place: string;
++  lockTurn: number;
++};
++
++/**
++ * What was pressed in one view. Each press opens one thing at most.
++ *
++ * The main process sees a mouse and a keyboard itself (`mouse`, `key`). A press
++ * of VoiceOver, Voice Control or Switch Control comes as neither: only the page
++ * hears it, and its preload reports it (`report`). Such a report is worth less,
++ * so it has a way of its own (`wasReported`), and never counts beside a real
++ * press, whether that one was used or not.
++ */
++export function createPresses(
++  /** Null: nothing can be pressed there now, or the app is locked. */
++  spot: () => Spot | null,
++  clock = Date.now
++) {
++  let click = 0;
++  let isBehind = false;
++  let lastReal = Number.NEGATIVE_INFINITY;
++  let downSince: number | null = null;
++  let lastReport = Number.NEGATIVE_INFINITY;
++  let reported: (Spot & { at: number }) | null = null;
++
++  const isAt = (then: Spot) => {
++    const now = isBehind ? null : spot();
++    return (
++      now !== null &&
++      now.page === then.page &&
++      now.place === then.place &&
++      now.lockTurn === then.lockTurn
++    );
++  };
++  const real = () => {
++    lastReal = clock();
++    reported = null;
++  };
++  return {
++    mouse(type: string): void {
++      if (isBehind) return;
++      if (type === 'mouseDown') {
++        real();
++        downSince = clock();
++        click = clock();
++      } else if (type === 'mouseUp') {
++        real();
++        downSince = null;
++        // Someone may have held it down for a while.
++        if (click) click = clock();
++      }
++    },
++    key(type: string, key: string, isAutoRepeat: boolean): void {
++      if (isBehind || (key !== 'Enter' && key !== ' ')) return;
++      if (type !== 'keyDown' && type !== 'keyUp') return;
++      real();
++      downSince = type === 'keyDown' ? clock() : null;
++      if (type === 'keyDown' && !isAutoRepeat) click = clock();
++    },
++    /** The preload heard a press that was neither. */
++    report(): void {
++      const now = clock();
++      const at = isBehind ? null : spot();
++      if (!at || now - lastReal < CLICK_MS || now - lastReport < BETWEEN_MS)
++        return;
++      if (downSince !== null && now - downSince < HELD_MS) return;
++      lastReport = now;
++      reported = { ...at, at: now };
++    },
++    /** Uses up a press of the mouse or of Enter or Space. */
++    wasClicked(): boolean {
++      const isNow = click !== 0 && clock() - click <= CLICK_MS;
++      click = 0;
++      return isNow;
++    },
++    /**
++     * Uses up a reported press. Null without one. What it gives says, also
++     * after a question, whether the person is still at the same place.
++     */
++    wasReported(): (() => boolean) | null {
++      const last = reported;
++      reported = null;
++      if (!last || clock() - last.at > CLICK_MS || !isAt(last)) return null;
++      return () => isAt(last);
++    },
++    /** The page went somewhere, or the keyboard did. */
++    forget(): void {
++      reported = null;
++      downSince = null;
++    },
++    /** Something lies over the view, or no longer does. */
++    setBehind(is: boolean): void {
++      isBehind = is;
++      click = 0;
++      reported = null;
++      downSince = null;
++    },
++  };
++}
+diff --git a/apps/desktop/app/src/main/pages/reported.ts b/apps/desktop/app/src/main/pages/reported.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2821891546766f7e3caa99bf4c6d6c06d038eddf
+--- /dev/null
++++ b/apps/desktop/app/src/main/pages/reported.ts
+@@ -0,0 +1,67 @@
++/**
++ * What a reported press may start (`presses.ts`). `start`: at once, because it
++ * only opens, shows or looks, can be undone in the same place, or asks in a box
++ * or window of its own. `ask`: the app asks first, because the call agrees to
++ * something, sends something away, installs, or changes a key or a model.
++ * What isn't here needs a mouse or a keyboard. A new name needs a security
++ * review.
++ */
++export const REPORTED: Readonly<Record<string, 'start' | 'ask'>> = {
++  'apps.open': 'start',
++  'apps.openHere': 'start',
++  'apps.openShop': 'start',
++  'apps.openTeam': 'start',
++  'apps.signIn': 'start',
++  changeAppLock: 'start',
++  // Asks by itself when anything leaves this Mac, for a reported press each time.
++  'chat.ask': 'start',
++  'chat.deleteChat': 'start',
++  'chat.models': 'start',
++  'choices.set': 'start',
++  'habits.change': 'start',
++  'home.arrange': 'start',
++  'home.log': 'start',
++  'home.open': 'start',
++  'keys.add': 'start',
++  'keys.remove': 'start',
++  'keys.rename': 'ask',
++  'keys.use': 'ask',
++  'labs.setTeam': 'start',
++  lockNow: 'start',
++  'look.export': 'start',
++  'look.import': 'start',
++  'models.choose': 'ask',
++  'models.state': 'start',
++  'models.turnOn': 'ask',
++  'notices.set': 'start',
++  'notifications.markAllRead': 'start',
++  'notifications.open': 'start',
++  'notifications.setRead': 'start',
++  saveFile: 'start',
++  'search.app': 'start',
++  'search.open': 'start',
++  'settings.accept': 'ask',
++  'settings.channel': 'start',
++  'settings.check': 'start',
++  'settings.expandActivity': 'start',
++  'settings.export': 'start',
++  'settings.go': 'start',
++  'settings.install': 'ask',
++  'settings.retry': 'ask',
++  'settings.updateAuto': 'ask',
++  'settings.updateWhen': 'ask',
++  signIn: 'start',
++  'val.accept': 'ask',
++  'val.cancel': 'start',
++  'val.enroll': 'start',
++  'val.list': 'ask',
++  'val.remove': 'start',
++  'val.retry': 'start',
++  'val.review': 'ask',
++  'val.verify': 'ask',
++  'val.withdraw': 'ask',
++};
++
++/** Own names only, so that no name of every object gets through. */
++export const wayFor = (name: string): 'start' | 'ask' | null =>
++  Object.hasOwn(REPORTED, name) ? (REPORTED[name] ?? null) : null;
+diff --git a/apps/desktop/app/src/main/pages/view.ts b/apps/desktop/app/src/main/pages/view.ts
+index aca4614438ae33c88e0266dc6858a8b4df687526..98cc58e6f099d748d83ec28f3fc931c39b0ac383 100644
+--- a/apps/desktop/app/src/main/pages/view.ts
++++ b/apps/desktop/app/src/main/pages/view.ts
+@@ -34,6 +34,7 @@ import {
+   projectAt,
+ } from './files.ts';
+ import type { OwnCalls } from './own-calls.ts';
++import { createPresses } from './presses.ts';
+ 
+ const PAGES_PARTITION = 'persist:tuturuuu-pages';
+ /** Among samples nothing stays. This one is only in memory. */
+@@ -103,7 +104,6 @@ function closedSession(partition: string, kind: Kind): Session {
+   return pages;
+ }
+ 
+-const CLICK_MS = 1_000;
+ const LINK_LENGTH = 2_048;
+ /** A page that hangs must not keep the app open. */
+ const PAGE_LIMIT_MS = 2_000;
+@@ -237,6 +237,7 @@ export function createPagesView(options: {
+     frame === contents.mainFrame &&
+     projectAt(frame.url) === project;
+   contents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
++    if (isMainFrame) presses.forget();
+     if (isMainFrame && !isSameDocument) leavePage();
+   });
+   contents.on('did-navigate', (_event, url) => {
+@@ -341,23 +342,22 @@ export function createPagesView(options: {
+   }
+ 
+   /** A press of the mouse or of Enter or Space. It opens one thing at most. */
+-  let click = 0;
++  const presses = createPresses(() =>
++    page && !isLocked() && isInPlace()
++      ? { page, place: contents.mainFrame.url, lockTurn: lockTurn() }
++      : null
++  );
++  const { wasClicked, wasReported } = presses;
+   let isBehind = false;
+-  contents.on('before-mouse-event', (_event, { type }) => {
+-    if (isBehind) return;
+-    if (type === 'mouseDown') click = Date.now();
+-    // Someone may have held it down for a while.
+-    else if (type === 'mouseUp' && click) click = Date.now();
+-  });
+-  contents.on('before-input-event', (_event, { type, key, isAutoRepeat }) => {
+-    if (isBehind || type !== 'keyDown' || isAutoRepeat) return;
+-    if (key === 'Enter' || key === ' ') click = Date.now();
++  contents.on('before-mouse-event', (_event, { type }) => presses.mouse(type));
++  contents.on('before-input-event', (_event, { type, key, isAutoRepeat }) =>
++    presses.key(type, key, isAutoRepeat)
++  );
++  contents.on('blur', presses.forget);
++  // VoiceOver, Voice Control and Switch Control press without either event.
++  contents.ipc.on('pages:pressed', ({ senderFrame }) => {
++    if (page && isHere(senderFrame, page.project)) presses.report();
+   });
+-  const wasClicked = () => {
+-    const isNow = click !== 0 && Date.now() - click <= CLICK_MS;
+-    click = 0;
+-    return isNow;
+-  };
+ 
+   contents.ipc.handle(
+     'pages:own',
+@@ -409,6 +409,7 @@ export function createPagesView(options: {
+       }
+       const answer = await options.own(name, value, {
+         wasClicked,
++        wasReported,
+         isBehind: () => isBehind,
+         view: kind,
+         page: caller,
+@@ -450,7 +451,11 @@ export function createPagesView(options: {
+     if (!event.isMainFrame) event.preventDefault();
+   });
+   contents.setWindowOpenHandler(({ url }) => {
+-    if (url.length <= LINK_LENGTH && isOutsideLink(url) && wasClicked())
++    if (
++      url.length <= LINK_LENGTH &&
++      isOutsideLink(url) &&
++      (wasClicked() || wasReported())
++    )
+       options.openLink(url);
+     return { action: 'deny' };
+   });
+@@ -538,7 +543,7 @@ export function createPagesView(options: {
+     },
+     setBehind(is) {
+       isBehind = is;
+-      click = 0;
++      presses.setBehind(is);
+     },
+     back() {
+       if (contents.isDestroyed()) return false;
+diff --git a/apps/desktop/app/src/main/updates/again.ts b/apps/desktop/app/src/main/updates/again.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ba03fd33c4ab3d9cb6ac645ebf5eecbe85237bbd
+--- /dev/null
++++ b/apps/desktop/app/src/main/updates/again.ts
+@@ -0,0 +1,62 @@
++/**
++ * Starts an app anew from its place, after this one has ended.
++ *
++ * Electron begins this once exactly that process has ended. For a moment, macOS
++ * can still count the app as running. It then answers a request to open it by
++ * bringing the ended one to the front, and nothing starts. So this asks, looks
++ * for a process with the program of the app's place, and asks again. What macOS
++ * lists as running counts for nothing here. Every request goes through macOS,
++ * which keeps one app of a kind, so two never run at once.
++ *
++ * It has to outlive the app, so macOS's own shell does it. Every value comes in
++ * as an argument, and none becomes part of the script. It ends within a minute,
++ * or ten minutes after a message that nobody answers.
++ */
++const SCRIPT = `
++app=$1 program=$2 title=$3 body=$4 open=$5 say=$6 pause=$7
++# Names and texts with accents stay readable.
++export LC_ALL=en_US.UTF-8
++# Only what this person runs counts.
++runs() { /bin/ps -xww -o args= | /usr/bin/grep -Fxq -e "$program"; }
++for try in 1 2 3 4 5 6; do
++  /bin/sleep "$pause"
++  if ! runs; then
++    "$open" "$app" &
++  fi
++  for look in 1 2 3 4 5 6; do
++    /bin/sleep "$pause"
++    # One that ends at once has not come back.
++    if runs; then
++      /bin/sleep "$pause"
++      /bin/sleep "$pause"
++      runs && exit 0
++    fi
++  done
++  # Without an answer by now, this request is given up.
++  kill %% 2>/dev/null
++done
++exec "$say" -e 'on run argv' -e 'display alert (item 1 of argv) message (item 2 of argv) giving up after 600' -e 'end run' "$title" "$body"
++`;
++
++/** What stands in for macOS in a test. The pause is in seconds. */
++export type Tools = { open: string; say: string; pause: string };
++const MACOS: Tools = {
++  open: '/usr/bin/open',
++  say: '/usr/bin/osascript',
++  pause: '1',
++};
++
++/** For `app.relaunch`, which runs this once the app has ended. */
++export function startAgain(
++  { path, program }: { path: string; program: string },
++  failed: { title: string; body: string },
++  { open, say, pause }: Tools = MACOS
++): { execPath: string; args: string[] } {
++  return {
++    execPath: '/bin/sh',
++    args: [
++      ...['-c', SCRIPT, 'again', path, program],
++      ...[failed.title, failed.body, open, say, pause],
++    ],
++  };
++}
+diff --git a/apps/desktop/app/src/main/updates/channels.ts b/apps/desktop/app/src/main/updates/channels.ts
+index 796c9ce7319177d653aaff0d04e5f7ef2cc64d5d..7a71918025dc1ff6bf341fc2edf501bcc708e95c 100644
+--- a/apps/desktop/app/src/main/updates/channels.ts
++++ b/apps/desktop/app/src/main/updates/channels.ts
+@@ -69,8 +69,8 @@ const words = {
+ };
+ 
+ /** Its text names no path and no person, so it may be logged. */
+-class Refused extends Error {}
+-function demand(ok: boolean, why: string): asserts ok {
++export class Refused extends Error {}
++export function demand(ok: boolean, why: string): asserts ok {
+   if (!ok) throw new Refused(why);
+ }
+ 
+@@ -85,7 +85,7 @@ export type ChannelHost = {
+   execPath: string;
+   /** The version of macOS. */
+   system(): string;
+-  /** Where apps live. The app itself has to be in one of them. */
++  /** Where apps live. */
+   folders(): string[];
+   temporary(): string;
+   fetch(url: string, init: RequestInit): Promise<Response>;
+@@ -97,7 +97,7 @@ export type ChannelHost = {
+   launch(path: string): Promise<string>;
+ };
+ 
+-const thisMac = (): ChannelHost => ({
++export const thisMac = (): ChannelHost => ({
+   channel: CHANNEL,
+   platform: process.platform,
+   arch: process.arch,
+@@ -192,7 +192,7 @@ async function get(
+   }
+ }
+ 
+-const isThere = (path: string) =>
++export const isThere = (path: string) =>
+   lstat(path).then(
+     () => true,
+     (error: NodeJS.ErrnoException) => {
+@@ -215,7 +215,7 @@ const rule = (id: string) =>
+ const ARM64 = Buffer.from('cffaedfe0c000001', 'hex');
+ 
+ /** Throws unless this is our signed and notarized app for this Mac. */
+-async function verify(
++export async function verify(
+   host: ChannelHost,
+   path: string,
+   edition: Edition,
+@@ -253,6 +253,28 @@ async function verify(
+   }
+ }
+ 
++const MARK = 'com.apple.quarantine';
++/**
++ * macOS marks what this app writes as a download. An app that nobody has moved
++ * in Finder then runs from a read-only copy, where it can not be updated and
++ * finds no other version beside it. Call this only for an app that `verify` has
++ * just let through.
++ */
++export async function unmark(host: ChannelHost, path: string): Promise<void> {
++  // The first file, folder or link in the app that has the mark.
++  const isMarked = async () => {
++    const find = [path, '-xattrname', MARK, '-print', '-quit'];
++    return (await host.run('/usr/bin/find', find)).stdout !== '';
++  };
++  if (!(await isMarked())) return;
++  await host.run('/usr/bin/xattr', ['-r', '-s', '-d', MARK, path]);
++  demand(!(await isMarked()), 'The app is still marked');
++}
++
++/** macOS runs this app from a read-only copy, and not from where it lies. */
++export const isReadOnlyCopy = ({ execPath }: Pick<ChannelHost, 'execPath'>) =>
++  execPath.includes('/AppTranslocation/');
++
+ async function offer(host: ChannelHost, edition: Edition): Promise<Release> {
+   const parts: Uint8Array[] = [];
+   await get(host, `${edition.base}latest.json`, MOST_LIST, 30_000, (part) => {
+@@ -334,6 +356,7 @@ async function install(
+     await host.run('/usr/bin/ditto', ['-x', '-k', zip, ready]);
+     demand((await readdir(ready)).join() === bundle, 'The zip holds more');
+     await verify(host, join(ready, bundle), edition, version);
++    await unmark(host, join(ready, bundle));
+ 
+     demand(!(await isThere(target)), 'Something else came there first');
+     // The system itself refuses to move a folder over a file or over a folder
+@@ -345,10 +368,14 @@ async function install(
+   await verify(host, target, edition, version);
+ }
+ 
+-/** The folder of this app, if apps belong there. */
++/**
++ * The folder of this app, if apps belong there. From a read-only copy nobody
++ * sees where the app lies, and the way to another version stays open.
++ */
+ function ownFolder(host: ChannelHost): string | null {
+   if (!host.isPackaged || host.platform !== 'darwin' || host.arch !== 'arm64')
+     return null;
++  if (isReadOnlyCopy(host)) return host.folders()[0] ?? null;
+   const folder = dirname(join(dirname(host.execPath), '../..'));
+   return host.folders().includes(folder) ? folder : null;
+ }
+@@ -408,6 +435,11 @@ export function createChannelDriver(
+       const path = join(place, bundle);
+       if (!(await isThere(path))) continue;
+       try {
++        await verify(host, path, edition);
++        // Without this it opens as well, but from a read-only copy.
++        await unmark(host, path).catch(() =>
++          console.warn('[channels] The app keeps its mark')
++        );
+         await verify(host, path, edition);
+         return path;
+       } catch (error) {
+diff --git a/apps/desktop/app/src/main/updates/place.ts b/apps/desktop/app/src/main/updates/place.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..43fbe64069d20897658b85f299a1b91e2c857a62
+--- /dev/null
++++ b/apps/desktop/app/src/main/updates/place.ts
+@@ -0,0 +1,136 @@
++import { mkdtemp, realpath, rename, rm } from 'node:fs/promises';
++import { dirname, join } from 'node:path';
++import { app, type BaseWindow, dialog, type MessageBoxOptions } from 'electron';
++import { appLanguage } from '../language.ts';
++import { whenOpen, whileOpen } from '../lock/state.ts';
++import { startAgain } from './again.ts';
++import {
++  type ChannelHost,
++  demand,
++  EDITIONS,
++  isReadOnlyCopy,
++  isThere,
++  Refused,
++  thisMac,
++  unmark,
++  verify,
++} from './channels.ts';
++
++const words = {
++  en: {
++    title: (name: string) => `Put ${name} in Applications?`,
++    body: 'macOS opened it from a temporary copy, so it can’t update itself. The app restarts once. Your chats and files stay where they are.',
++    yes: 'Put There and Restart',
++    no: 'Later',
++    failedTitle: (name: string) => `${name} couldn’t be put in Applications`,
++    failedBody:
++      'Quit the app and drag it to Applications in Finder. If another version is there, Finder asks whether to replace it. Your chats and files stay.',
++    goneTitle: (name: string) => `${name} didn’t open again`,
++    goneBody:
++      'It’s in your Applications folder. Open it from there. Your chats and files are still there.',
++  },
++  vi: {
++    title: (name: string) => `Đưa ${name} vào thư mục Ứng dụng?`,
++    body: 'macOS đã mở ứng dụng từ một bản sao tạm, nên ứng dụng không thể tự cập nhật. Ứng dụng sẽ khởi động lại một lần. Các cuộc trò chuyện và tệp của bạn vẫn ở nguyên chỗ cũ.',
++    yes: 'Đưa vào và khởi động lại',
++    no: 'Để sau',
++    failedTitle: (name: string) => `Không thể đưa ${name} vào thư mục Ứng dụng`,
++    failedBody:
++      'Hãy thoát ứng dụng rồi kéo vào thư mục Ứng dụng trong Finder. Nếu ở đó đã có phiên bản khác, Finder sẽ hỏi bạn có muốn thay thế không. Các cuộc trò chuyện và tệp của bạn vẫn còn.',
++    goneTitle: (name: string) => `${name} chưa mở lại được`,
++    goneBody:
++      'Ứng dụng đã nằm trong thư mục Ứng dụng. Hãy mở ứng dụng từ đó. Các cuộc trò chuyện và tệp của bạn vẫn còn.',
++  },
++};
++
++/** Stable and Nightly. The private versions are put in place by their own updater. */
++const editionOf = ({ channel }: ChannelHost) =>
++  channel === 'stable' || channel === 'nightly' ? EDITIONS[channel] : null;
++
++/**
++ * Where this very version lies among the apps, without the mark that made macOS
++ * copy it. If no app of this name is there, this one is put there. Another
++ * version is never replaced.
++ */
++export async function putInPlace(
++  host: ChannelHost,
++  version: string
++): Promise<string> {
++  const edition = editionOf(host);
++  demand(edition !== null, 'This version has no public place');
++  const bundle = `${edition.name}.app`;
++  for (const folder of host.folders()) {
++    const path = join(folder, bundle);
++    if (!(await isThere(path))) continue;
++    await verify(host, path, edition, version);
++    await unmark(host, path);
++    await verify(host, path, edition, version);
++    return path;
++  }
++  const [folder] = host.folders();
++  demand(folder !== undefined, 'There is no folder for apps');
++  const target = join(folder, bundle);
++  // On the same disk, so the finished app comes there in one step.
++  const temporary = await mkdtemp(join(folder, '.tuturuuu-'));
++  try {
++    const copy = join(temporary, bundle);
++    const own = join(dirname(host.execPath), '../..');
++    await host.run('/usr/bin/ditto', [own, copy]);
++    await verify(host, copy, edition, version);
++    await unmark(host, copy);
++    demand(!(await isThere(target)), 'Something else came there first');
++    await rename(copy, target);
++  } finally {
++    await rm(temporary, { recursive: true, force: true });
++  }
++  await verify(host, target, edition, version);
++  return target;
++}
++
++/** Asks once per start, and starts the app anew from its place after a yes. */
++export async function offerPlace(
++  window: () => BaseWindow | undefined,
++  changes: Partial<ChannelHost> = {}
++): Promise<void> {
++  const host = { ...thisMac(), ...changes };
++  const edition = editionOf(host);
++  if (host.platform !== 'darwin' || host.arch !== 'arm64' || !edition) return;
++  if (!host.isPackaged || !isReadOnlyCopy(host)) return;
++  const show = async (box: MessageBoxOptions): Promise<number> => {
++    await whenOpen();
++    const parent = window();
++    if (!parent || parent.isDestroyed()) return 0;
++    return whileOpen(
++      async (signal) =>
++        (await dialog.showMessageBox(parent, { ...box, signal })).response,
++      0
++    );
++  };
++  const t = words[appLanguage()];
++  const isAgreed = await show({
++    type: 'question',
++    message: t.title(edition.name),
++    detail: t.body,
++    buttons: [t.no, t.yes],
++    defaultId: 1,
++    cancelId: 0,
++  });
++  if (isAgreed !== 1) return;
++  try {
++    const path = await putInPlace(host, app.getVersion());
++    // As macOS names it once it runs.
++    const program = join(await realpath(path), 'Contents/MacOS', edition.name);
++    const failed = { title: t.goneTitle(edition.name), body: t.goneBody };
++    app.relaunch(startAgain({ path, program }, failed));
++    app.quit();
++  } catch (error) {
++    // Errors of the system name folders, and so the person.
++    const why = error instanceof Refused ? error.message : 'A step failed';
++    console.warn(`[place] ${why}`);
++    await show({
++      type: 'error',
++      message: t.failedTitle(edition.name),
++      detail: t.failedBody,
++    });
++  }
++}
+diff --git a/apps/desktop/app/src/main/updates/start.ts b/apps/desktop/app/src/main/updates/start.ts
+index f209b6ac4eebb7ad2e36cffdcc7badb398f6189d..8db5b995b3b7ef1761a6d247fd3a07ddc889cfee 100644
+--- a/apps/desktop/app/src/main/updates/start.ts
++++ b/apps/desktop/app/src/main/updates/start.ts
+@@ -33,6 +33,7 @@ import { LaterFile } from './later-file.ts';
+ import { updateItems } from './menu.ts';
+ import { createNotice } from './notice.ts';
+ import { createNoticeView } from './notice-view.ts';
++import { offerPlace } from './place.ts';
+ import { createPublicUpdates } from './public.ts';
+ 
+ const SETTLE_MS = 30_000;
+@@ -108,6 +109,9 @@ export function startUpdates(host: Host): Updates {
+   refresh();
+   setInterval(refresh, UPDATE_INTERVAL_MS);
+   startPublic(host, control);
++  void offerPlace(() => host.window()?.window).catch(() =>
++    console.warn('[place] Nobody could be asked')
++  );
+   return {
+     control,
+     items() {
+diff --git a/apps/desktop/app/src/preload/pages.cts b/apps/desktop/app/src/preload/pages.cts
+index 45a44ebabbfab301dff3f8ac296e1ca1444061ff..cc2922ba81445ed1c5ae51a3c2c8a5fa2fb27916 100644
+--- a/apps/desktop/app/src/preload/pages.cts
++++ b/apps/desktop/app/src/preload/pages.cts
+@@ -134,6 +134,58 @@ if (process.isMainFrame) {
+     };
+     look();
+   });
++  // VoiceOver presses without the mouse and the keyboard that the app watches.
++  // Its press is still one that no script can make: a trusted `mousedown` with
++  // no click count, and at once the click of the same control.
++  const CONTROL = [
++    ...['button', 'a[href]', 'summary', 'label', 'input', 'select'],
++    ...['button', 'link', 'menuitem', 'menuitemcheckbox', 'menuitemradio']
++      .concat(['option', 'tab', 'switch', 'checkbox', 'radio'])
++      .map((role) => `[role="${role}"]`),
++  ].join();
++  const PRESS_MS = 100;
++  let pressed: { on: EventTarget | undefined; at: number } | null = null;
++  const isMeant = (event: Event) =>
++    event.isTrusted && navigator.userActivation.isActive;
++  const canPress = (on: EventTarget | undefined) => {
++    const control = on instanceof Element ? on.closest(CONTROL) : null;
++    return (
++      control?.isConnected === true &&
++      control.checkVisibility({
++        opacityProperty: true,
++        visibilityProperty: true,
++      }) &&
++      !control.matches(':disabled') &&
++      !control.closest('[aria-disabled="true"], [inert]')
++    );
++  };
++  addEventListener(
++    'mousedown',
++    (event) => {
++      pressed =
++        isMeant(event) && event.detail === 0
++          ? { on: event.composedPath()[0], at: event.timeStamp }
++          : null;
++    },
++    true
++  );
++  addEventListener(
++    'click',
++    (event) => {
++      const last = pressed;
++      pressed = null;
++      const on = event.composedPath()[0];
++      if (
++        last?.on !== undefined &&
++        last.on === on &&
++        isMeant(event) &&
++        event.timeStamp - last.at <= PRESS_MS &&
++        canPress(on)
++      )
++        ipcRenderer.send('pages:pressed');
++    },
++    true
++  );
+   // Capture the form before page listeners run. A send can consume this
+   // snapshot once, synchronously during the trusted button activation.
+   let sendIntent: ((value: unknown) => boolean) | undefined;
+diff --git a/apps/desktop/app/test/app-lock.test.ts b/apps/desktop/app/test/app-lock.test.ts
+index e3eca1d879ed6cdc1b0d6e5fdf6c210862debcff..bda0efd2fa11a67041e951b8aceb4394322dd3df 100644
+--- a/apps/desktop/app/test/app-lock.test.ts
++++ b/apps/desktop/app/test/app-lock.test.ts
+@@ -533,7 +533,7 @@ test('the own pages reach nothing of a locked app', () => {
+   // What this Mac keeps, and what Lumen keeps.
+   assert.match(
+     text('main.ts'),
+-    /calls: createOwnCalls\(\n {6}\[\n[^]*?\n {6}\],\n {6}\(\) => !isLocked\(\)\n/
++    /calls: createOwnCalls\(\n {6}\[\n[^]*?\n {6}\],\n {6}\(\) => !isLocked\(\),\n/
+   );
+   const hosts = sources().flatMap(({ name, text }) =>
+     [...text.matchAll(/\bisOpen: (?!\(\) => boolean)(.*),/g)].map(
+diff --git a/apps/desktop/app/test/channels.test.ts b/apps/desktop/app/test/channels.test.ts
+index 4f5203109f908706d2640eab933f4fe4097eeed0..2bd4fd32fd732e38508b900cda75aafe8dc0f800 100644
+--- a/apps/desktop/app/test/channels.test.ts
++++ b/apps/desktop/app/test/channels.test.ts
+@@ -78,6 +78,10 @@ function mac(t: test.TestContext, to: To, changes: Partial<ChannelHost> = {}) {
+     /** The tool that says no. */
+     refuses: '',
+     launched: '',
++    /** The apps that macOS has marked as a download. */
++    marked: new Set<string>(),
++    /** The mark can not be taken off. */
++    staysMarked: false,
+     unpacked: () => {},
+   };
+   const asked: { url: string; init: RequestInit }[] = [];
+@@ -110,9 +114,22 @@ function mac(t: test.TestContext, to: To, changes: Partial<ChannelHost> = {}) {
+       const tool = file.split('/').at(-1);
+       if (tool === now.refuses) throw new Error('No');
+       if (tool === 'ditto') {
+-        write(join(String(args.at(-1)), bundle));
++        const ready = join(String(args.at(-1)), bundle);
++        write(ready);
++        now.marked.add(ready);
+         now.unpacked();
+       }
++      if (tool === 'xattr') {
++        const path = String(args.at(-1));
++        if (!now.staysMarked) now.marked.delete(path);
++      }
++      if (tool === 'find') {
++        const path = String(args[0]);
++        const isMarked = now.marked.has(path);
++        // Not the app itself, but something in it.
++        const stdout = isMarked ? `${path}/Contents/Info.plist\n` : '';
++        return { stdout, stderr: '' };
++      }
+       const stdout =
+         tool === 'plutil'
+           ? readFileSync(String(args.at(-1)), 'utf8')
+@@ -177,6 +194,65 @@ for (const to of ['stable', 'nightly'] as const)
+     }
+   });
+ 
++/** The tools that ran, in order, with what they were asked to do to the mark. */
++const steps = (ran: string[][]) =>
++  ran.map((call) =>
++    call.includes('-d') ? 'unmark' : (call[0]?.split('/').at(-1) ?? '')
++  );
++
++test('a download loses its mark only after every check, and before it is moved', async (t) => {
++  const on = mac(t, 'nightly');
++  assert.equal(await on.driver.open('nightly'), true);
++  const all = steps(on.ran);
++  const at = all.indexOf('unmark');
++  assert.equal(all.lastIndexOf('unmark'), at);
++  for (const tool of ['codesign', 'spctl', 'plutil'])
++    assert.ok(all.indexOf(tool) >= 0 && all.indexOf(tool) < at, tool);
++  const path = on.ran[at]?.at(-1) ?? '';
++  assert.ok(path.startsWith(on.temporary) && path.endsWith(on.bundle));
++  assert.equal(on.now.marked.size, 0);
++});
++
++test('what no check has let through keeps its mark', async (t) => {
++  for (const refuses of ['codesign', 'spctl', 'plutil']) {
++    const on = mac(t, 'nightly');
++    on.now.refuses = refuses;
++    await refused(on, 'nightly');
++    assert.equal(steps(on.ran).includes('unmark'), false);
++  }
++});
++
++test('a download that stays marked is not installed', async (t) => {
++  const on = mac(t, 'nightly');
++  on.now.staysMarked = true;
++  await refused(on, 'nightly');
++  assert.equal(existsSync(on.target), false);
++});
++
++test('an app that is there already loses its mark after its checks', async (t) => {
++  const on = mac(t, 'nightly');
++  on.write(on.target);
++  on.now.marked.add(on.target);
++  assert.equal(await on.driver.open('nightly'), true);
++  assert.equal(on.now.marked.size, 0);
++  assert.ok(steps(on.ran).indexOf('unmark') > steps(on.ran).indexOf('plutil'));
++  // If that fails, it still opens, as it did before.
++  on.now.marked.add(on.target);
++  on.now.staysMarked = true;
++  assert.equal(await on.driver.open('nightly'), true);
++  assert.equal(on.opened.length, 2);
++});
++
++test('from a read-only copy, the way to the other version stays open', async (t) => {
++  const execPath =
++    '/private/var/folders/x/T/AppTranslocation/1/d/This.app/Contents/MacOS/This';
++  const on = mac(t, 'stable', { execPath });
++  await on.driver.refresh();
++  assert.deepEqual(on.driver.ready(), ['stable']);
++  assert.equal(await on.driver.open('stable'), true);
++  assert.deepEqual(on.opened, [on.target]);
++});
++
+ test('the question comes first, in both languages, and Cancel is the default', async (t) => {
+   const on = mac(t, 'nightly');
+   seen.button = 0;
+diff --git a/apps/desktop/app/test/chat-help.ts b/apps/desktop/app/test/chat-help.ts
+index 3d7efee63a341459d3bf42c02858795f84a66917..bd709ff51f2ea0ed541f789e32a96f21f5ba2fb0 100644
+--- a/apps/desktop/app/test/chat-help.ts
++++ b/apps/desktop/app/test/chat-help.ts
+@@ -125,6 +125,9 @@ async function standIn(t: TestContext) {
+           models: say.models,
+           more: [
+             { provider: 'openai', label: 'OpenAI', need: 'key', hint: 'x' },
++            ...(say.models.some(({ provider }) => provider === 'ollama')
++              ? []
++              : [{ provider: 'ollama', label: 'Ollama', need: 'setup' }]),
+           ],
+           usual: { ask: say.usual, suggest: null },
+         });
+diff --git a/apps/desktop/app/test/chat-preferred.test.ts b/apps/desktop/app/test/chat-preferred.test.ts
+index e2ab0fdd5f8b33cbd5c411bb9c7be01d2277fe14..eb1ab3e397c3272e505b9c263bf22ad962d2b8e6 100644
+--- a/apps/desktop/app/test/chat-preferred.test.ts
++++ b/apps/desktop/app/test/chat-preferred.test.ts
+@@ -147,6 +147,26 @@ test('missing or disabled defaults never fall back to an online model', async (t
+   assert.deepEqual(app.sent(), []);
+ });
+ 
++test('without any model, Send says so, and one that comes later answers', async (t) => {
++  const app = await start(t);
++  const all = app.say.models.splice(0);
++  const { chat, question, locale, seen } = await app.question();
++  const values = { chat, question, locale, seen, resolve: true, picked: null };
++  app.now.clicks = 1;
++  assert.deepEqual(await app.call('ask', values), { code: 'no_model' });
++  assert.deepEqual(app.sent(), []);
++  // Nothing was started again in between.
++  app.say.models.push(all[0]!);
++  app.now.clicks = 1;
++  assert.ok((await app.call('ask', values))?.value);
++  assert.equal(app.sent().length, 1);
++  // Off is another matter: it is no reason to get a model.
++  app.say.models.splice(0);
++  app.choice.settings = off;
++  app.now.clicks = 1;
++  assert.deepEqual(await app.call('ask', values), { code: 'place_changed' });
++});
++
+ test('a default changed during confirmation cancels the pending send', async (t) => {
+   const app = await start(t);
+   app.choice.chosen = { provider: 'google', model: 'large' };
+diff --git a/apps/desktop/app/test/chat-real.test.ts b/apps/desktop/app/test/chat-real.test.ts
+index 4ecab958cad38b25322e644459e305c8d8f8a43d..45e58dbf02164646d9dcbf9d95f0f8e174f8eea7 100644
+--- a/apps/desktop/app/test/chat-real.test.ts
++++ b/apps/desktop/app/test/chat-real.test.ts
+@@ -108,6 +108,7 @@ test(
+     };
+     assert.deepEqual(await value('chats'), []);
+     assert.deepEqual(await value('running'), []);
++    now.clicks = 1;
+     const { models, search } = await value('models');
+     const mine = models.find((one: any) => one.provider === 'ollama');
+     assert.deepEqual([mine?.model, mine?.place], ['small:latest', 'device']);
+diff --git a/apps/desktop/app/test/chat-search-real.test.ts b/apps/desktop/app/test/chat-search-real.test.ts
+index 10f2438163b61a470c34e19770a19059a1869716..a9702823db9e4a8252e7059e855f57b3668127eb 100644
+--- a/apps/desktop/app/test/chat-search-real.test.ts
++++ b/apps/desktop/app/test/chat-search-real.test.ts
+@@ -75,7 +75,10 @@ test('real engine: a search elsewhere needs a yes', withReal, async (t) => {
+     );
+     return answer.value as any;
+   };
+-  const search = async () => (await value('models')).search;
++  const search = async () => {
++    now.clicks = 1;
++    return (await value('models')).search;
++  };
+   // The way it comes, the search runs on this Mac.
+   assert.deepEqual(await search(), { place: 'device' });
+ 
+diff --git a/apps/desktop/app/test/home.test.ts b/apps/desktop/app/test/home.test.ts
+index 48b7f204bdbaf4d446e48f73858c2114e52b3fe7..4365cee73d3c7a53181c72ffe8f5ed3d2c2ad9ac 100644
+--- a/apps/desktop/app/test/home.test.ts
++++ b/apps/desktop/app/test/home.test.ts
+@@ -46,13 +46,15 @@ async function aHome(t: test.TestContext, open = true) {
+   let tasks = [taskOf(10), taskOf(11)];
+   let hold: Promise<void> | null = null;
+   let fault: Error | null = null;
++  /** Only these questions fail, or all of them. */
++  let faults: RegExp | null = null;
+   let ticked: (task: TaskRow) => Promise<Ticked> = async () => 'done';
+   const unread = [{ app: 'mail', count: 3 }];
+   const answer = async <Value>(name: string, ask: For, value: () => Value) => {
+     asked.push(`${name} ${ask.person} ${ask.library.name}`);
+     renews.push(ask.mayRenew);
+     if (hold) await hold;
+-    if (fault) throw fault;
++    if (fault && (faults?.test(name) ?? true)) throw fault;
+     return value();
+   };
+   const source: HomeSource = {
+@@ -110,7 +112,11 @@ async function aHome(t: test.TestContext, open = true) {
+     tasks: () => known('tasks').rows,
+     taskPart: () => known('tasks'),
+     setTasks: (next: TaskRow[]) => (tasks = next),
+-    setFault: (next: Error | null) => (fault = next),
++    /** Every question fails so, or only these. */
++    setFault(next: Error | null, only: RegExp | null = null) {
++      fault = next;
++      faults = only;
++    },
+     setTick: (next: typeof ticked) => (ticked = next),
+     /** Holds every answer. Returns what lets them go. */
+     holdAll() {
+@@ -384,6 +390,43 @@ test('keeps what it knows when the account fails, and says so', async (t) => {
+   assert.equal(home.state?.tasks.status, 'failed');
+ });
+ 
++test('keeps nothing once the website has ended the sign-in', async (t) => {
++  for (const which of [/events/, /chats/]) {
++    const { home, later, setFault, taskPart, agenda } = await aHome(t);
++    home.opens(TEAM);
++    await settle();
++    assert.equal(agenda(), 'anna in Team');
++    setFault(new Refused(401), which);
++    await later();
++    assert.equal(agenda(), 'failed');
++    // The chats come last, so what the others brought just before goes too.
++    if (which.test('chats')) {
++      assert.equal(home.state?.tasks.status, 'failed');
++      assert.equal(home.state?.recent.status, 'failed');
++    }
++    // An old row would show now.
++    setFault(new Error('No network'));
++    await later();
++    assert.equal(agenda(), 'failed');
++    // Nor does the workspace that was open before have anything.
++    home.opens(MINE);
++    assert.equal(agenda(), 'loading');
++    assert.equal(home.state?.tasks.status, 'loading');
++    await settle();
++    setFault(null);
++    await later();
++    assert.equal(taskPart().isOld, false);
++  }
++});
++
++test('a no of Tasks alone takes only the tasks away', async (t) => {
++  const { home, later, setFault, agenda } = await aHome(t);
++  setFault(new Refused(401), /tasks/);
++  await later();
++  assert.equal(home.state?.tasks.status, 'failed');
++  assert.equal(agenda(), 'anna in Mine');
++});
++
+ test("yesterday's agenda is not today's", async (t) => {
+   const { home, now, agenda } = await aHome(t);
+   now.mayAsk = false;
+diff --git a/apps/desktop/app/test/native-chat-real.test.ts b/apps/desktop/app/test/native-chat-real.test.ts
+index 941b39a8b0f4f9011d8b86700184605bfde9528e..34213398a61280ca0f93bf4e8fb46621a89fa41c 100644
+--- a/apps/desktop/app/test/native-chat-real.test.ts
++++ b/apps/desktop/app/test/native-chat-real.test.ts
+@@ -149,6 +149,7 @@ test(
+     try {
+       assert.deepEqual(await first.value('chats'), []);
+       await first.useModel(address);
++      first.click();
+       const { models } = await first.value<{
+         models: { provider: string; model: string; place: string }[];
+       }>('models');
+diff --git a/apps/desktop/app/test/pages-pressed.test.ts b/apps/desktop/app/test/pages-pressed.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..003b12277155e98766b160820176e7406b25e09e
+--- /dev/null
++++ b/apps/desktop/app/test/pages-pressed.test.ts
+@@ -0,0 +1,205 @@
++import assert from 'node:assert/strict';
++import { readdirSync, readFileSync } from 'node:fs';
++import { registerHooks, stripTypeScriptTypes } from 'node:module';
++import test from 'node:test';
++import { ipcRenderer, contextBridge } from './fake-electron.ts';
++
++const fake = new URL('./fake-electron.ts', import.meta.url).href;
++registerHooks({
++  resolve: (specifier, context, next) =>
++    specifier === 'electron'
++      ? { url: fake, format: 'module-typescript', shortCircuit: true }
++      : next(specifier, context),
++});
++
++class FakeElement {
++  isConnected = true;
++  isVisible = true;
++  isDisabled = false;
++  isInert = false;
++  isControl = true;
++  closest(selector: string) {
++    if (selector.includes('[inert]')) return this.isInert ? this : null;
++    return this.isControl && selector.includes('a[href]') ? this : null;
++  }
++  matches(selector: string) {
++    assert.equal(selector, ':disabled');
++    return this.isDisabled;
++  }
++  checkVisibility() {
++    return this.isVisible;
++  }
++}
++
++/** The preload of the pages, as it runs before any script of a page. */
++function aPage() {
++  const heard: Record<string, ((event: object) => void)[]> = {};
++  const navigator = { userActivation: { isActive: true } };
++  const file = new URL('../src/preload/pages.cts', import.meta.url);
++  const code = stripTypeScriptTypes(readFileSync(file, 'utf8')).replace(
++    /^import .*'electron';/m,
++    ''
++  );
++  assert.ok(!/^import /m.test(code), 'a sandboxed preload imports nothing');
++  new Function(
++    ...['contextBridge', 'ipcRenderer', 'process', 'addEventListener'],
++    ...['navigator', 'Element', code]
++  )(
++    contextBridge,
++    ipcRenderer,
++    { isMainFrame: true },
++    (name: string, run: (event: object) => void, isFirst: boolean) => {
++      if (isFirst) (heard[name] ??= []).push(run);
++    },
++    navigator,
++    FakeElement
++  );
++  const before = ipcRenderer.sent.length;
++  const event = (name: string, on: object, more: object = {}) => {
++    const one = {
++      ...{ isTrusted: true, detail: 0, timeStamp: 1_000, target: null },
++      composedPath: () => [on],
++      ...more,
++    };
++    for (const run of heard[name] ?? []) run(one);
++  };
++  const reports = () =>
++    ipcRenderer.sent
++      .slice(before)
++      .filter(([channel]) => channel === 'pages:pressed').length;
++  return { event, navigator, reports };
++}
++
++test('a press of VoiceOver is reported once', () => {
++  const { event, reports } = aPage();
++  const button = new FakeElement();
++  event('mousedown', button);
++  assert.equal(reports(), 0);
++  event('click', button, { detail: 1, timeStamp: 1_100 });
++  assert.equal(reports(), 1);
++  event('click', button, { detail: 1, timeStamp: 1_100 });
++  assert.equal(reports(), 1);
++});
++
++test('a real mouse, a key and a script are never reported', () => {
++  const { event, navigator, reports } = aPage();
++  const button = new FakeElement();
++  const other = new FakeElement();
++  const press = (down: object, click: object = {}) => {
++    event('mousedown', button, down);
++    event('click', button, { detail: 1, ...click });
++  };
++  press({ detail: 1 });
++  press({ detail: 2 }, { detail: 2 });
++  press({ isTrusted: false });
++  press({}, { isTrusted: false });
++  press({}, { timeStamp: 1_101 });
++  // Return and Space: a click without any `mousedown`.
++  event('click', button);
++  event('mousedown', button);
++  event('click', other);
++  event('click', button);
++  // Another one in between, real or made by a script.
++  for (const more of [{ detail: 1 }, { isTrusted: false }]) {
++    event('mousedown', button);
++    event('mousedown', other, more);
++    event('click', button, { detail: 1 });
++  }
++  navigator.userActivation.isActive = false;
++  press({});
++  assert.equal(reports(), 0);
++});
++
++test('what nobody can press is not reported', () => {
++  const { event, reports } = aPage();
++  const press = (more: Partial<FakeElement>) => {
++    const one = Object.assign(new FakeElement(), more);
++    event('mousedown', one);
++    event('click', one, { detail: 1 });
++  };
++  press({ isConnected: false });
++  press({ isVisible: false });
++  press({ isDisabled: true });
++  press({ isInert: true });
++  press({ isControl: false });
++  assert.equal(reports(), 0);
++  press({});
++  assert.equal(reports(), 1);
++});
++
++test('every call that needs a click says what a reported press may do', async () => {
++  const none = {} as never;
++  const main = '../src/main/';
++  const own = await import('../src/main/pages/own-calls.ts');
++  const { REPORTED } = await import('../src/main/pages/reported.ts');
++  const { chatDisplay } = await import('../src/main/chat/display.ts');
++  const { LOOK_AFTER_A_CLICK } = await import('../src/shared/theme/calls.ts');
++  const tables = {
++    'ai-models/table.ts': (
++      await import('../src/main/ai-models/table.ts')
++    ).aiModelsTable(none),
++    'apps/table.ts': (await import('../src/main/apps/table.ts')).appsTable(
++      () => null,
++      none
++    ),
++    'chat/display.ts': chatDisplay(() => {}).table,
++    'chat/table.ts': (
++      await import('../src/main/chat/table.ts')
++    ).createChatTable(none),
++    'choices/table.ts': (
++      await import('../src/main/choices/table.ts')
++    ).choicesTable(none),
++    'habits/table.ts': (
++      await import('../src/main/habits/table.ts')
++    ).habitsTable('', none, none),
++    'home/table.ts': (await import('../src/main/home/table.ts')).homeTable(
++      () => null,
++      () => false
++    ),
++    'lock/table.ts': (await import('../src/main/lock/table.ts')).lockTable(
++      () => null
++    ),
++    'notices/table.ts': (
++      await import('../src/main/notices/table.ts')
++    ).noticesTable(none),
++    'notifications/table.ts': (
++      await import('../src/main/notifications/table.ts')
++    ).notificationsTable(none),
++    'pages/own-calls.ts': own.signInTable(() => {}),
++    'pages/save-file.ts': (
++      await import('../src/main/pages/save-file.ts')
++    ).saveTable(none),
++    'search/table.ts': (
++      await import('../src/main/search/table.ts')
++    ).searchTable(none),
++    'settings/table.ts': (
++      await import('../src/main/settings/table.ts')
++    ).settingsTable(none),
++    'team/team.ts': (await import('../src/main/team/team.ts')).teamTable(none),
++    'theme/table.ts': (await import('../src/main/theme/table.ts')).lookTable(
++      none
++    ),
++    'val/actions.ts': (await import('../src/main/val/actions.ts')).valActions(
++      none,
++      () => {}
++    ),
++    'val/agreement.ts': (
++      await import('../src/main/val/agreement.ts')
++    ).agreementTable(none),
++  };
++  assert.ok(LOOK_AFTER_A_CLICK.length > 0);
++  const folder = new URL(main, import.meta.url);
++  const read = (name: string) => readFileSync(new URL(name, folder), 'utf8');
++  const all = readdirSync(folder, { recursive: true, encoding: 'utf8' })
++    .filter((name) => name.endsWith('.ts') && /afterClick:/.test(read(name)))
++    .sort();
++  // This one starts a whole part of the app, so its line is read instead.
++  const line = /afterClick: \[([^\]]*)\]/.exec(read('val/start.ts'))?.[1] ?? '';
++  const started = [...line.matchAll(/'([^']+)'/g)].map(([, name]) => name);
++  assert.deepEqual(all, [...Object.keys(tables), 'val/start.ts'].sort());
++  const names = [
++    ...Object.values(tables).flatMap(({ afterClick = [] }) => afterClick),
++    ...started,
++  ];
++  assert.deepEqual([...new Set(names)].sort(), Object.keys(REPORTED).sort());
++});
+diff --git a/apps/desktop/app/test/pages-presses.test.ts b/apps/desktop/app/test/pages-presses.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..273de41671f447d9d65fa00059b41a309bd735ab
+--- /dev/null
++++ b/apps/desktop/app/test/pages-presses.test.ts
+@@ -0,0 +1,424 @@
++import assert from 'node:assert/strict';
++import test, { type TestContext } from 'node:test';
++import type { Page } from '../src/main/pages/bridge.ts';
++import { createOwnCalls } from '../src/main/pages/own-calls.ts';
++import { pressQuestion } from '../src/main/pages/press-question.ts';
++import { createPresses, type Spot } from '../src/main/pages/presses.ts';
++import { REPORTED } from '../src/main/pages/reported.ts';
++import { aChatApp, CLOUD, NETWORK } from './chat-help.ts';
++
++const REFUSED = { ok: false, why: 'failed' };
++
++function aPlace() {
++  const now = {
++    at: 10_000,
++    spot: { page: {}, place: 'tuturuuu://app/#/apps', lockTurn: 0 } as Spot,
++    isLocked: false,
++  };
++  const presses = createPresses(
++    () => (now.isLocked ? null : now.spot),
++    () => now.at
++  );
++  const wait = (ms: number) => {
++    now.at += ms;
++  };
++  return { now, presses, wait };
++}
++
++test('a reported press counts once, for a second', () => {
++  const { presses, wait } = aPlace();
++  assert.equal(presses.wasReported(), null);
++  presses.report();
++  assert.equal(presses.wasClicked(), false);
++  assert.equal(presses.wasReported()?.(), true);
++  assert.equal(presses.wasReported(), null);
++  wait(600);
++  presses.report();
++  wait(1_000);
++  assert.ok(presses.wasReported());
++  wait(600);
++  presses.report();
++  wait(1_001);
++  assert.equal(presses.wasReported(), null);
++});
++
++test('two reports at once are one press', () => {
++  const { presses, wait } = aPlace();
++  presses.report();
++  assert.ok(presses.wasReported());
++  wait(499);
++  presses.report();
++  assert.equal(presses.wasReported(), null);
++  wait(1);
++  presses.report();
++  assert.ok(presses.wasReported());
++});
++
++test('no report counts beside a real press, used or not', () => {
++  const real = [
++    (one: ReturnType<typeof createPresses>) => {
++      one.mouse('mouseDown');
++      one.mouse('mouseUp');
++    },
++    ...['Enter', ' '].map((key) => (one: ReturnType<typeof createPresses>) => {
++      one.key('keyDown', key, false);
++      one.key('keyUp', key, false);
++    }),
++  ];
++  for (const press of real)
++    for (const isUsed of [true, false]) {
++      const { presses, wait } = aPlace();
++      press(presses);
++      if (isUsed) assert.ok(presses.wasClicked());
++      presses.report();
++      assert.equal(presses.wasReported(), null);
++      wait(999);
++      presses.report();
++      assert.equal(presses.wasReported(), null);
++      wait(1);
++      presses.report();
++      assert.ok(presses.wasReported());
++      // A real press ends a report that came just before it.
++      wait(500);
++      presses.report();
++      press(presses);
++      assert.equal(presses.wasReported(), null);
++    }
++});
++
++test('a button that is held reports nothing until it was surely let go', () => {
++  const { presses, wait } = aPlace();
++  presses.mouse('mouseDown');
++  wait(9_999);
++  presses.report();
++  assert.equal(presses.wasReported(), null);
++  wait(1);
++  presses.report();
++  assert.ok(presses.wasReported());
++  // Loss of focus ends it at once, but not the second after a real press.
++  presses.mouse('mouseDown');
++  presses.forget();
++  wait(1_000);
++  presses.report();
++  assert.ok(presses.wasReported());
++});
++
++test('mouse and keyboard count as they always did', () => {
++  const { presses, wait } = aPlace();
++  presses.mouse('mouseDown');
++  assert.ok(presses.wasClicked());
++  // One press opens one thing, also when it is let go after the call.
++  presses.mouse('mouseUp');
++  assert.equal(presses.wasClicked(), false);
++  presses.mouse('mouseDown');
++  wait(5_000);
++  presses.mouse('mouseUp');
++  wait(1_000);
++  assert.ok(presses.wasClicked());
++  presses.key('keyDown', 'Enter', true);
++  presses.key('keyDown', 'a', false);
++  presses.key('keyUp', ' ', false);
++  assert.equal(presses.wasClicked(), false);
++  presses.key('keyDown', ' ', false);
++  wait(1_001);
++  assert.equal(presses.wasClicked(), false);
++});
++
++test('a reported press ends when the page, the place or the lock changes', () => {
++  const changes: ((
++    now: ReturnType<typeof aPlace>['now'],
++    presses: ReturnType<typeof createPresses>
++  ) => void)[] = [
++    (now) => {
++      now.spot = { ...now.spot, page: {} };
++    },
++    (now) => {
++      now.spot = { ...now.spot, place: 'tuturuuu://app/#/chat' };
++    },
++    (now) => {
++      now.spot = { ...now.spot, lockTurn: 1 };
++    },
++    (now) => {
++      now.isLocked = true;
++    },
++    (_now, presses) => presses.setBehind(true),
++  ];
++  for (const change of changes) {
++    const before = aPlace();
++    before.presses.report();
++    change(before.now, before.presses);
++    assert.equal(before.presses.wasReported(), null);
++    // Also while a question is open.
++    const during = aPlace();
++    during.presses.report();
++    const isStill = during.presses.wasReported();
++    assert.equal(isStill?.(), true);
++    change(during.now, during.presses);
++    assert.equal(isStill?.(), false);
++  }
++  const { presses } = aPlace();
++  presses.report();
++  presses.forget();
++  assert.equal(presses.wasReported(), null);
++  presses.setBehind(true);
++  presses.report();
++  presses.setBehind(false);
++  assert.equal(presses.wasReported(), null);
++});
++
++/** The calls of a page, with a box that waits until the test answers it. */
++function someCalls() {
++  const now = { isOpen: true, isCurrent: true, isStill: true, reports: 0 };
++  const ran: unknown[][] = [];
++  const boxes: { name: string; answer(yes: boolean): void }[] = [];
++  const own = createOwnCalls(
++    [
++      {
++        names: ['apps.open', 'keys.use', 'keys.remove', 'later', 'free'],
++        afterClick: ['apps.open', 'keys.use', 'keys.remove', 'later'],
++        asks: ['keys.remove'],
++        run(name, _value, _isCurrent, _page, isReported) {
++          ran.push([name, isReported]);
++          return { ok: true, value: null };
++        },
++      },
++    ],
++    () => now.isOpen,
++    Date.now,
++    (name) =>
++      new Promise((answer) => {
++        boxes.push({ name, answer });
++      })
++  );
++  const page: Page = { project: null, isCurrent: () => now.isCurrent };
++  const call = (name: string, clicked = false) =>
++    own(
++      name,
++      {},
++      {
++        wasClicked: () => clicked,
++        wasReported() {
++          if (!now.reports) return null;
++          now.reports -= 1;
++          return () => now.isStill;
++        },
++        page,
++      }
++    );
++  return { boxes, call, now, ran };
++}
++
++test('a reported press starts only what is in its list', async () => {
++  const { call, now, ran } = someCalls();
++  assert.deepEqual(await call('apps.open'), REFUSED);
++  now.reports = 1;
++  assert.ok((await call('apps.open')).ok);
++  // Two calls after one press.
++  assert.deepEqual(await call('apps.open'), REFUSED);
++  now.reports = 1;
++  assert.deepEqual(await call('later'), REFUSED);
++  assert.equal(now.reports, 0);
++  assert.ok((await call('later', true)).ok);
++  // A call without a click leaves the press for the one that needs it.
++  now.reports = 1;
++  assert.ok((await call('free')).ok);
++  assert.equal(now.reports, 1);
++  assert.deepEqual(ran, [
++    ['apps.open', true],
++    ['later', false],
++    ['free', false],
++  ]);
++});
++
++test('what needs a yes runs only after it, one box at a time', async () => {
++  const { boxes, call, now, ran } = someCalls();
++  now.reports = 5;
++  const first = call('keys.use');
++  for (const name of ['keys.use', 'apps.open', 'keys.remove'])
++    assert.deepEqual(await call(name), REFUSED);
++  assert.deepEqual(
++    boxes.map(({ name }) => name),
++    ['keys.use']
++  );
++  assert.deepEqual(ran, []);
++  boxes[0]?.answer(true);
++  assert.ok((await first).ok);
++  assert.deepEqual(ran, [['keys.use', true]]);
++  const second = call('keys.use');
++  boxes[1]?.answer(false);
++  assert.deepEqual(await second, REFUSED);
++  assert.equal(ran.length, 1);
++  // The box is gone, so the next press counts again.
++  now.reports = 1;
++  assert.ok((await call('apps.open')).ok);
++  // The mouse needs no box.
++  assert.ok((await call('keys.use', true)).ok);
++  assert.equal(boxes.length, 2);
++});
++
++test('while an answer is awaited, Stop and the lock still hear a press', async () => {
++  const boxes: string[] = [];
++  let finish = () => {};
++  const own = createOwnCalls(
++    [
++      {
++        names: ['val.review', 'val.cancel', 'lockNow', 'keys.use', 'keys.add'],
++        afterClick: [
++          ...['val.review', 'val.cancel', 'lockNow', 'keys.use', 'keys.add'],
++        ],
++        asks: ['val.review', 'keys.add'],
++        async run(name) {
++          if (name === 'val.review')
++            await new Promise<void>((done) => {
++              finish = done;
++            });
++          return { ok: true, value: name };
++        },
++      },
++    ],
++    () => true,
++    Date.now,
++    async (name) => {
++      boxes.push(name);
++      return true;
++    }
++  );
++  const call = (name: string, clicked = false) =>
++    own(
++      name,
++      {},
++      {
++        wasClicked: () => clicked,
++        wasReported: () => () => true,
++        page: { project: null, isCurrent: () => true },
++      }
++    );
++  const answer = call('val.review', true);
++  for (const name of ['val.cancel', 'lockNow'])
++    assert.deepEqual(await call(name), { ok: true, value: name });
++  for (const name of ['keys.use', 'keys.add'])
++    assert.deepEqual(await call(name), REFUSED);
++  assert.deepEqual(boxes, []);
++  finish();
++  assert.ok((await answer).ok);
++  assert.ok((await call('keys.use')).ok);
++  assert.deepEqual(boxes, ['keys.use']);
++});
++
++test('a yes for something that has changed meanwhile does nothing', async () => {
++  for (const field of ['isOpen', 'isCurrent', 'isStill'] as const) {
++    const { boxes, call, now, ran } = someCalls();
++    now.reports = 1;
++    const answer = call('keys.use');
++    now[field] = false;
++    boxes[0]?.answer(true);
++    assert.deepEqual(await answer, REFUSED, field);
++    assert.deepEqual(ran, []);
++  }
++});
++
++const VALUES: Record<string, unknown> = {
++  'keys.rename': { provider: 'openai', id: 'default', label: 'Shop' },
++  'keys.use': { provider: 'openai', id: 'default' },
++  'models.choose': { chosen: { provider: 'ollama', model: 'small' } },
++  'models.turnOn': {},
++  'settings.accept': { version: '1.1.1' },
++  'settings.updateAuto': { on: false },
++  'settings.updateWhen': { when: 'quit' },
++  'val.review': { text: 'Is the bread ready?', model: 'x', round: 1 },
++};
++
++test('each call that needs a yes has a question, and Return says no', () => {
++  const asks = Object.keys(REPORTED).filter((name) => REPORTED[name] === 'ask');
++  assert.ok(asks.length > 10);
++  for (const name of asks) {
++    const [en, vi] = (['en', 'vi'] as const).map((language) =>
++      pressQuestion(name, VALUES[name] ?? {}, language)
++    );
++    assert.ok(en && vi, name);
++    assert.notEqual(en.message, vi.message);
++    assert.deepEqual([en.defaultId, en.cancelId], [1, 1]);
++    assert.deepEqual(en.buttons, ['Continue', 'Cancel']);
++    assert.ok(!/[{}]/.test(en.message + vi.message + (vi.detail ?? '')), name);
++  }
++  for (const name of Object.keys(REPORTED))
++    if (!asks.includes(name))
++      assert.equal(pressQuestion(name, {}, 'en'), null, name);
++  assert.equal(pressQuestion('constructor', {}, 'en'), null);
++});
++
++test('the question names what it is about, and nothing it doesn’t know', () => {
++  const said = (name: string, value: unknown) => {
++    const box = pressQuestion(name, value, 'en');
++    return box && [box.message, box.detail];
++  };
++  assert.deepEqual(said('keys.rename', VALUES['keys.rename']), [
++    'Rename this OpenAI key?',
++    'New name: “Shop”',
++  ]);
++  assert.deepEqual(said('settings.accept', { version: '1.1.1' }), [
++    'Download version 1.1.1?',
++    undefined,
++  ]);
++  assert.deepEqual(said('val.review', VALUES['val.review']), [
++    'Send this message to Val?',
++    'Is the bread ready?',
++  ]);
++  const long = said('val.review', { text: `a\u202e${'b'.repeat(700)}` })?.[1];
++  assert.equal(long, `a${'b'.repeat(599)}…`);
++  for (const [name, value] of [
++    ['keys.use', { provider: 'somebody', id: 'default' }],
++    ['keys.rename', { provider: 'openai', id: 'default', label: 'a\nb' }],
++    ['models.choose', {}],
++    ['settings.accept', { version: 'one\ntwo' }],
++    ['settings.updateAuto', { on: 'yes' }],
++    ['settings.updateWhen', { when: 'never' }],
++    ['val.review', {}],
++  ] as const)
++    assert.equal(said(name, value), null, name);
++});
++
++/** Chat, and a question by a press that only the page heard. */
++async function aPressedChat(t: TestContext) {
++  const app = await aChatApp(t);
++  const own = createOwnCalls([app.table], () => app.now.isOpen);
++  const report = async (more: object) => {
++    const answer = await own('chat.ask', await app.question(more), {
++      wasClicked: () => false,
++      wasReported: () => () => true,
++      page: app.page,
++    });
++    return answer.ok
++      ? (answer.value as { value?: unknown; code?: string })
++      : {};
++  };
++  return { ...app, report };
++}
++
++test('Chat asks each time after a reported press', async (t) => {
++  const { ask, now, report } = await aPressedChat(t);
++  assert.ok((await ask(CLOUD))?.value);
++  assert.ok((await ask(CLOUD))?.value);
++  assert.equal(now.asked.length, 1);
++  // The yes from before is not enough.
++  assert.ok((await report(CLOUD)).value);
++  assert.ok((await report(CLOUD)).value);
++  assert.equal(now.asked.length, 3);
++});
++
++// An app of its own, because only four answers are read at once.
++test('after a no nothing is sent, and what stays here asks nothing', async (t) => {
++  const { ask, call, now, question, report, sent } = await aPressedChat(t);
++  assert.ok((await ask(CLOUD))?.value);
++  assert.equal(now.asked.length, 1);
++  now.button = 0;
++  const before = sent().length;
++  for (const place of [CLOUD, NETWORK])
++    assert.deepEqual(await report(place), { code: 'cancelled' });
++  assert.equal(sent().length, before);
++  assert.equal(now.asked.length, 3);
++  // On this Mac nothing leaves, so nothing is asked.
++  assert.ok((await report({})).value);
++  assert.equal(now.asked.length, 3);
++  assert.equal(await call('ask', await question()), null);
++});
+diff --git a/apps/desktop/app/test/pages-window.mjs b/apps/desktop/app/test/pages-window.mjs
+index b1f359411862a25f5a0152225e8c723b2fb22c91..d7f58f7819f749e28710906423e099591fc3ac97 100644
+--- a/apps/desktop/app/test/pages-window.mjs
++++ b/apps/desktop/app/test/pages-window.mjs
+@@ -63,9 +63,10 @@ async function all() {
+     ...{ kept: [], offline: false },
+   };
+   const window = new BaseWindow({ width: 1280, height: 860, show: true });
++  const side = new SideLists();
+   const pages = createOwnPages({
+-    side: new SideLists(),
+-    apps: ['tools', 'chat'],
++    side,
++    apps: ['tools', 'chat', 'slides'],
+     colour: '#fffbfa',
+     calls: createOwnCalls(
+       [
+@@ -88,6 +89,7 @@ async function all() {
+   });
+   void pages.open();
+   window.contentView.addChildView(pages.view);
++  pages.setShown(true);
+   const size = (width, height) => {
+     window.setContentSize(width, height);
+     pages.view.setBounds({ x: 0, y: 0, width, height });
+@@ -193,53 +195,37 @@ async function all() {
+     await type('');
+     await until(async () => (await tiles()) > 20, 'all');
+   });
+-  await check('the column folds, and a small window has a menu', async () => {
+-    // Chat is the page here that has a column. Nothing answers its calls.
+-    pages.go('/chat');
+-    const wide = () =>
+-      run(
+-        `document.querySelector('[data-sidebar-mode]')?.getBoundingClientRect().width ?? 0`
++  await check(
++    'the list of Chat goes to the sidebar of the window',
++    async () => {
++      // Every app that has a list gives it to the window, so no page has a column.
++      pages.go('/chat');
++      await until(() => side.now?.app === 'chat', 'Chat in the sidebar');
++      await until(
++        () => run(`Boolean(document.querySelector('[data-shell=chat]'))`),
++        'its page'
+       );
+-    await until(async () => (await wide()) === 232, 'the column');
+-    contents.sendInputEvent({
+-      type: 'keyDown',
+-      keyCode: 'B',
+-      modifiers: [process.platform === 'darwin' ? 'meta' : 'control'],
+-    });
+-    contents.sendInputEvent({ type: 'keyUp', keyCode: 'B' });
+-    await until(async () => (await wide()) === 72, 'folded');
+-    assert.equal(
+-      await run(`document.querySelector('[data-app-title]').offsetHeight`),
+-      52
+-    );
+-    await picture('column-folded');
+-    contents.sendInputEvent({
+-      type: 'keyDown',
+-      keyCode: 'B',
+-      modifiers: [process.platform === 'darwin' ? 'meta' : 'control'],
+-    });
+-    await until(async () => (await wide()) === 232, 'open');
+-    size(520, 700);
+-    await until(async () => (await wide()) === 0, 'no column');
+-    await picture('small');
+-    await press('header button');
+-    await until(
+-      () => run(`Boolean(document.querySelector('[role=dialog]'))`),
+-      'the menu'
+-    );
+-    await picture('small-menu');
+-    contents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+-    contents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+-    await until(
+-      () => run(`!document.querySelector('[role=dialog]')`),
+-      'the menu is closed'
+-    );
+-    size(1208, 860);
+-  });
++      for (const width of [1208, 520]) {
++        size(width, 860);
++        await sleep(200);
++        assert.equal(
++          await run(`document.querySelectorAll('[data-sidebar-mode]').length`),
++          0
++        );
++        assert.equal(
++          await run(`document.querySelector('[data-app-title]').offsetHeight`),
++          52
++        );
++      }
++      size(1208, 860);
++    }
++  );
+   await check('another place, its address, and back', async () => {
+     pages.go('/tools');
+     await until(async () => /QR/.test(await text()), 'the tools');
+     await until(() => pages.item === 'tools', 'its name');
++    // Chromium goes back only to a place where somebody has pressed something.
++    await press('[data-app-title]');
+     await run(`location.hash = '#/tools/other'`);
+     await until(() => pages.place === '/tools/other', 'its own link');
+     // The bar names the app only, so the person stays where they are in it.
+@@ -261,6 +247,34 @@ async function all() {
+     pages.go('/apps');
+     await until(async () => (await tiles()) > 20, 'the apps');
+   });
++  // A window 1024 and 1280 wide, without the 256 of the sidebar beside them.
++  for (const width of [1024 - 256, 1279 - 256, 1280 - 256])
++    await check(
++      `nothing lies over the text of slides at ${width}`,
++      async () => {
++        size(width, 700);
++        pages.go('/slides/new');
++        await until(
++          () => run(`Boolean(document.querySelector('textarea'))`),
++          'the text'
++        );
++        await sleep(300);
++        await picture(`slides-${width}`);
++        const over = await run(`(() => {
++        const field = document.querySelector('textarea');
++        field.scrollIntoView({ block: 'center' });
++        const { x, y, width, height } = field.getBoundingClientRect();
++        const parts = [0.1, 0.5, 0.9];
++        return parts.flatMap((down) => parts.map((along) =>
++          document.elementFromPoint(x + width * along, y + height * down)
++        )).filter((one) => one !== field).length;
++      })()`);
++        assert.equal(over, 0, `${over} of 9 points are covered`);
++        pages.go('/apps');
++        await until(async () => (await tiles()) > 20, 'the apps');
++      }
++    );
++  size(1208, 860);
+   await check('a call reaches its table, and only by its name', async () => {
+     const call = (name, value = {}) =>
+       run(
+diff --git a/apps/desktop/app/test/updates-again.test.ts b/apps/desktop/app/test/updates-again.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..63558033fc2a9970f0a69bc3d926821e1062cdb4
+--- /dev/null
++++ b/apps/desktop/app/test/updates-again.test.ts
+@@ -0,0 +1,131 @@
++import assert from 'node:assert/strict';
++import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
++import { existsSync, readFileSync, writeFileSync } from 'node:fs';
++import { join } from 'node:path';
++import test from 'node:test';
++import { setTimeout as sleep } from 'node:timers/promises';
++import { startAgain } from '../src/main/updates/again.ts';
++import { temporary } from './this-mac-help.ts';
++
++const isMac = process.platform === 'darwin';
++const TEXT = { title: 'Tệp “A” didn’t open', body: 'Mở ứng dụng từ đó.' };
++// Nothing in a name may be run or split.
++const NAME = `The "App" 'x' $(exit 7) ; \\ *`;
++const PATH = `/Applications/${NAME}.app`;
++
++/**
++ * An invented macOS. Each answer says what becomes of one request to open the
++ * app: nothing, as when macOS still counts the ended app as running, an app that
++ * ends at once, or one that stays.
++ */
++async function ask(
++  t: test.TestContext,
++  answers: ('nothing' | 'ends' | 'stays')[],
++  { isOpen = false, hangs = false } = {}
++) {
++  const root = temporary(t);
++  const program = join(root, 'Ứng dụng', NAME);
++  const tool = (name: string, line: string) => {
++    const path = join(root, name);
++    const rest = hangs && name === 'open' ? 'while :; do sleep 0.1; done' : '';
++    writeFileSync(path, `#!/bin/sh\n${line} >> "$0.said"\n${rest}\n`, {
++      mode: 0o700,
++    });
++    return path;
++  };
++  const said = (name: string) => {
++    const path = join(root, `${name}.said`);
++    return existsSync(path)
++      ? readFileSync(path, 'utf8').split('\n').slice(0, -1)
++      : [];
++  };
++  const apps: ChildProcess[] = [];
++  t.after(() => {
++    for (const app of apps) app.kill();
++  });
++  // It waits for a text that never comes, under the name of the app.
++  const start = () => {
++    const app = spawn('/bin/cat', [], {
++      argv0: program,
++      stdio: ['pipe', 'ignore', 'ignore'],
++    });
++    apps.push(app);
++    return app;
++  };
++  if (isOpen) start();
++  const { execPath, args } = startAgain({ path: PATH, program }, TEXT, {
++    open: tool('open', `printf '%s\\n' "$1"`),
++    say: tool('say', `printf '%s\\n' "$@"`),
++    pause: '0.3',
++  });
++  const again = spawn(execPath, args, { stdio: 'ignore' });
++  t.after(() => again.kill());
++  const ended = new Promise<number | null>((resolve) =>
++    again.once('exit', resolve)
++  );
++  let isOver = false;
++  void ended.then(() => {
++    isOver = true;
++  });
++  let answered = 0;
++  while (!isOver) {
++    if (said('open').length > answered) {
++      const answer = answers[answered];
++      answered += 1;
++      if (answer && answer !== 'nothing') {
++        const app = start();
++        if (answer === 'ends') setTimeout(() => app.kill(), 350);
++      }
++    }
++    await sleep(10);
++  }
++  await sleep(500);
++  const isLeft = execFileSync('/bin/ps', ['-axww', '-o', 'args='], {
++    encoding: 'utf8',
++  }).includes(`${join(root, 'open')} `);
++  return {
++    ...{ status: await ended, isLeft },
++    ...{ opened: said('open'), told: said('say') },
++  };
++}
++
++test('an app that starts is asked for once, and nobody is told', async (t) => {
++  const { status, opened, told } = await ask(t, ['stays']);
++  assert.deepEqual([status, opened, told], [0, [PATH], []]);
++});
++
++test('macOS is asked again while it counts the ended app as running', async (t) => {
++  const { status, opened, told } = await ask(t, [
++    'nothing',
++    'nothing',
++    'stays',
++  ]);
++  assert.deepEqual([status, told], [0, []]);
++  assert.deepEqual(opened, [PATH, PATH, PATH]);
++});
++
++test(
++  'an app that ends at once has not come back',
++  { skip: !isMac },
++  async (t) => {
++    const { status, opened, told } = await ask(t, ['ends', 'stays']);
++    assert.deepEqual([status, opened.length, told], [0, 2, []]);
++  }
++);
++
++test('an app that the person opened meanwhile stays the only one', async (t) => {
++  const { status, opened, told } = await ask(t, [], { isOpen: true });
++  assert.deepEqual([status, opened, told], [0, [], []]);
++});
++
++test(
++  'after six tries it ends, and the person hears once what to do',
++  { timeout: 60_000 },
++  async (t) => {
++    const answers = { hangs: true };
++    const { status, opened, told, isLeft } = await ask(t, [], answers);
++    assert.deepEqual([status, opened.length, isLeft], [0, 6, false]);
++    assert.equal(told.filter((line) => line === TEXT.title).length, 1);
++    assert.deepEqual(told.slice(-2), [TEXT.title, TEXT.body]);
++  }
++);
+diff --git a/apps/desktop/app/test/updates-place.test.ts b/apps/desktop/app/test/updates-place.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..747a2409387ccfdf095c81bad037f26196d690dd
+--- /dev/null
++++ b/apps/desktop/app/test/updates-place.test.ts
+@@ -0,0 +1,207 @@
++import assert from 'node:assert/strict';
++import {
++  existsSync,
++  mkdirSync,
++  readdirSync,
++  readFileSync,
++  realpathSync,
++  writeFileSync,
++} from 'node:fs';
++import { cp } from 'node:fs/promises';
++import { registerHooks } from 'node:module';
++import { join } from 'node:path';
++import test from 'node:test';
++import type { ChannelHost } from '../src/main/updates/channels.ts';
++import { app, BaseWindow, seen } from './fake-electron.ts';
++import { temporary } from './this-mac-help.ts';
++
++const fake = new URL('./fake-electron.ts', import.meta.url).href;
++registerHooks({
++  resolve: (specifier, context, next) =>
++    specifier === 'electron'
++      ? { url: fake, format: 'module-typescript', shortCircuit: true }
++      : next(specifier, context),
++});
++const { EDITIONS } = await import('../src/main/updates/channels.ts');
++const { offerPlace } = await import('../src/main/updates/place.ts');
++const { startAgain } = await import('../src/main/updates/again.ts');
++const { useLanguage } = await import('../src/main/language.ts');
++const { setLocked } = await import('../src/main/lock/state.ts');
++
++const ARM = Buffer.from('cffaedfe0c000001', 'hex');
++/** Every build runs these tests, but only the public ones have a place. */
++const PLACED = 'nightly';
++const { name, id } = EDITIONS[PLACED];
++const bundle = `${name}.app`;
++/** What runs once this one has ended, with the message in case it fails. */
++const started = (path: string) =>
++  startAgain(
++    { path, program: join(realpathSync(path), 'Contents/MacOS', name) },
++    {
++      title: `${name} didn’t open again`,
++      body: 'It’s in your Applications folder. Open it from there. Your chats and files are still there.',
++    }
++  );
++const turn = () => new Promise((resolve) => setImmediate(resolve));
++
++/** Nightly runs from a read-only copy on an invented Mac. */
++function mac(t: test.TestContext, changes: Partial<ChannelHost> = {}) {
++  const root = temporary(t);
++  const apps = join(root, 'apps');
++  const own = join(root, 'own');
++  const copy = join(root, 'AppTranslocation/1/d', bundle);
++  for (const path of [apps, own]) mkdirSync(path);
++  const version = app.getVersion();
++  const write = (path: string, version: string) => {
++    mkdirSync(join(path, 'Contents/MacOS'), { recursive: true });
++    writeFileSync(
++      join(path, 'Contents/Info.plist'),
++      JSON.stringify({
++        CFBundleIdentifier: id,
++        CFBundleName: name,
++        CFBundleExecutable: name,
++        CFBundleShortVersionString: version,
++      })
++    );
++    writeFileSync(join(path, 'Contents/MacOS', name), ARM);
++  };
++  write(copy, version);
++  const marked = new Set([join(apps, bundle)]);
++  const now = { refuses: '' };
++  const ran: string[] = [];
++  const again: { execPath?: string; args?: string[] }[] = [];
++  t.mock.method(app, 'relaunch', (how: object) => void again.push(how));
++  const quits = t.mock.method(app, 'quit', () => {});
++  t.mock.method(console, 'warn', () => {});
++  const host: Partial<ChannelHost> = {
++    ...{ channel: PLACED, platform: 'darwin', arch: 'arm64' },
++    isPackaged: true,
++    execPath: join(copy, 'Contents/MacOS', name),
++    folders: () => [apps, own],
++    async run(file, args) {
++      const tool = file.split('/').at(-1) ?? '';
++      const path = String(args.at(-1));
++      ran.push(args.includes('-d') ? 'unmark' : tool);
++      if (tool === now.refuses) throw new Error('No');
++      if (tool === 'ditto') {
++        await cp(String(args[0]), path, { recursive: true });
++        marked.add(path);
++      }
++      if (args.includes('-d')) marked.delete(path);
++      const stdout =
++        tool === 'plutil'
++          ? readFileSync(path, 'utf8')
++          : tool === 'find' && marked.has(String(args[0]))
++            ? `${args[0]}/Contents/Info.plist\n`
++            : '';
++      const stderr = tool === 'spctl' ? 'source=Notarized Developer ID\n' : '';
++      return { stdout, stderr };
++    },
++    ...changes,
++  };
++  seen.windows.length = 0;
++  seen.boxes.length = 0;
++  seen.button = 1;
++  const window = new BaseWindow();
++  useLanguage('en');
++  t.after(() => useLanguage(null));
++  const offer = () => offerPlace(() => window as never, host);
++  const target = join(apps, bundle);
++  return {
++    ...{ offer, now, ran, again, quits, marked, write, apps, own, target },
++    version,
++  };
++}
++
++test('the app that macOS copied loses its mark, and starts anew from there', async (t) => {
++  for (const place of ['apps', 'own'] as const) {
++    const on = mac(t);
++    const path = join(on[place], bundle);
++    on.write(path, on.version);
++    on.marked.add(path);
++    await on.offer();
++    assert.equal(on.marked.has(path), false);
++    assert.ok(on.ran.indexOf('unmark') > on.ran.indexOf('plutil'));
++    assert.ok(on.ran.lastIndexOf('plutil') > on.ran.indexOf('unmark'));
++    assert.equal(on.ran.includes('ditto'), false);
++    assert.deepEqual(on.again, [started(path)]);
++    assert.equal(on.quits.mock.callCount(), 1);
++  }
++});
++
++test('from another folder, the app is copied, checked and put among the apps', async (t) => {
++  const on = mac(t);
++  on.marked.clear();
++  await on.offer();
++  assert.deepEqual(readdirSync(on.apps), [bundle]);
++  assert.equal(on.marked.has(on.target), false);
++  assert.deepEqual(on.again, [started(on.target)]);
++  const first = on.ran.indexOf('unmark');
++  for (const tool of ['codesign', 'spctl', 'plutil'])
++    assert.ok(on.ran.indexOf(tool) < first, tool);
++});
++
++test('another version there is never replaced, and the person hears what to do', async (t) => {
++  const on = mac(t);
++  on.write(on.target, '9.9.9');
++  await on.offer();
++  assert.match(
++    readFileSync(join(on.target, 'Contents/Info.plist'), 'utf8'),
++    /9\.9\.9/
++  );
++  assert.ok(on.marked.has(on.target));
++  assert.deepEqual([on.again, on.quits.mock.callCount()], [[], 0]);
++  assert.match(seen.boxes[1]?.message ?? '', /couldn’t be put in Applications/);
++  assert.match(seen.boxes[1]?.detail ?? '', /in Finder/);
++});
++
++test('a copy that a check refuses leaves nothing behind', async (t) => {
++  for (const refuses of ['ditto', 'codesign', 'spctl', 'plutil']) {
++    const on = mac(t);
++    on.now.refuses = refuses;
++    await on.offer();
++    assert.deepEqual(readdirSync(on.apps), []);
++    assert.equal(on.ran.includes('unmark'), false);
++    assert.deepEqual([on.again, on.quits.mock.callCount()], [[], 0]);
++    assert.equal(seen.boxes.length, 2);
++  }
++});
++
++test('Later changes nothing, in both languages', async (t) => {
++  const on = mac(t);
++  seen.button = 0;
++  await on.offer();
++  useLanguage('vi');
++  await on.offer();
++  const [en, vi] = seen.boxes;
++  assert.match(en?.message ?? '', /in Applications\?$/);
++  assert.match(vi?.message ?? '', /vào thư mục Ứng dụng\?$/);
++  assert.deepEqual([on.ran, on.again], [[], []]);
++  assert.equal(existsSync(on.target), false);
++});
++
++test('a locked app asks only once it is open', async (t) => {
++  const on = mac(t);
++  setLocked(true);
++  t.after(() => setLocked(false));
++  const asked = on.offer();
++  await turn();
++  assert.equal(seen.boxes.length, 0);
++  seen.button = 0;
++  setLocked(false);
++  await asked;
++  assert.equal(seen.boxes.length, 1);
++});
++
++for (const [where, changes] of [
++  ['in its place', { execPath: '/Applications/This.app/Contents/MacOS/This' }],
++  ['from source', { isPackaged: false }],
++  ['as Canary', { channel: 'canary' }],
++  ['as Dev', { channel: 'dev' }],
++  ['on Windows', { platform: 'win32' }],
++] as const)
++  test(`an app that runs ${where} asks nothing`, async (t) => {
++    const on = mac(t, changes);
++    await on.offer();
++    assert.deepEqual([seen.boxes, on.ran], [[], []]);
++  });

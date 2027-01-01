@@ -24,9 +24,16 @@ export const user = (extra: object = {}) => ({
 export const stored = (
   expiresAt: number,
   extra: object = {},
-  aal = 'aal1'
+  aal = 'aal1',
+  /** Every sign-in has its own; a renewal keeps it. */
+  sessionId = 's-1'
 ) => ({
-  access_token: jwt({ sub: 'user-1', exp: expiresAt, aal }),
+  access_token: jwt({
+    sub: 'user-1',
+    session_id: sessionId,
+    exp: expiresAt,
+    aal,
+  }),
   refresh_token: 'refresh-1',
   token_type: 'bearer',
   expires_in: 3600,

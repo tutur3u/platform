@@ -1,7 +1,7 @@
 ---
 title: 'Inventory'
 description: 'How inventory.tuturuuu.com is wired as the inventory satellite app, operator console, public storefront, checkout reservation, and audit operations surface.'
-updatedAt: '2026-11-08'
+updatedAt: '2026-12-31'
 audience: users
 ---
 
@@ -569,6 +569,14 @@ supplier-style management model. Products store only
 package/product manufacturer text should upsert the trimmed name into
 `private.inventory_manufacturers`, assign the resulting `manufacturer_id`, and
 avoid writing manufacturer text back to `workspace_products`.
+
+Stock prices are in the workspace's currency. A storefront that sells in another
+currency never uses them: imports from stock are refused, no listing is created
+automatically, and bundles that use stock prices are neither listed nor sold
+there. These are bundles that add up the stock prices of set items, and bundles
+whose choices come from all stock, even at a fixed price, because each choice
+shows its stock price. All other bundles stay available, including those with
+choices from published listings. Nothing is converted.
 
 Bundle components are a workspace-scoped stock contract. When creating or
 updating a bundle, every component's product, unit, warehouse, and stock row

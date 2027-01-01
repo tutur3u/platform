@@ -4,17 +4,38 @@
  * long for them. Its tests read this list too, once `make.mjs` has written it.
  * The first five show at once.
  */
+/** True for every version with this source, so all of them say it first. */
 const research = {
   id: 'v110-research-export',
   about: 'lumen',
   kind: 'new',
   text: {
-    en: 'You can’t export research as a TAR file in 1.1.0. Your research stays on this Mac, and export returns in a later version.',
-    vi: 'Bạn không thể xuất dữ liệu nghiên cứu thành tệp TAR trong bản 1.1.0. Dữ liệu nghiên cứu vẫn nằm trên máy Mac này và tính năng xuất sẽ trở lại trong một phiên bản sau.',
+    en: 'You can’t export research as a TAR file in this version. Your research stays on this Mac, and export returns in a later version.',
+    vi: 'Bạn không thể xuất dữ liệu nghiên cứu thành tệp TAR trong phiên bản này. Dữ liệu nghiên cứu vẫn nằm trên máy Mac này và tính năng xuất sẽ trở lại trong một phiên bản sau.',
   },
 };
 
 const OWN = [
+  research,
+  {
+    id: 'v111-switch-in-place',
+    about: 'tuturuuu',
+    kind: 'fixed',
+    text: {
+      en: 'An app that you open by switching between Stable and Nightly can update itself now. If macOS runs it from a temporary copy, it offers to move to Applications.',
+      vi: 'Ứng dụng mở ra khi chuyển giữa Stable và Nightly giờ tự cập nhật được. Nếu macOS chạy ứng dụng từ một bản sao tạm, ứng dụng sẽ đề nghị chuyển vào thư mục Ứng dụng.',
+    },
+    open: '/settings/about',
+  },
+  {
+    id: 'v111-home-sign-in',
+    about: 'tuturuuu',
+    kind: 'fixed',
+    text: {
+      en: 'After your sign-in ends, Home no longer shows what your account had there.',
+      vi: 'Khi phiên đăng nhập của bạn kết thúc, Trang chủ không còn hiện những gì tài khoản của bạn có ở đó.',
+    },
+  },
   {
     id: 'v110-lumen-pages',
     about: 'lumen',
@@ -29,8 +50,8 @@ const OWN = [
     about: 'chat',
     kind: 'new',
     text: {
-      en: 'Chat has a page here. Choose an available model or open Mira on the web. Chat can turn off web search for your project.',
-      vi: 'Trò chuyện có trang riêng ở đây. Chọn một mô hình có sẵn hoặc mở Mira trên web. Bạn có thể tắt tìm kiếm trên web cho dự án trong Trò chuyện.',
+      en: 'Chat has a page here. It answers with an AI model on this Mac or with a key you saved earlier, and shows you how to get a model if there is none. Chat can turn off web search for your project.',
+      vi: 'Trò chuyện có trang riêng ở đây. Trò chuyện trả lời bằng một mô hình AI trên máy Mac này hoặc bằng khóa bạn đã lưu trước đây, và chỉ cách tải mô hình nếu máy chưa có. Bạn có thể tắt tìm kiếm trên web cho dự án trong Trò chuyện.',
     },
     open: 'app',
   },
@@ -58,8 +79,8 @@ const OWN = [
     about: 'tuturuuu',
     kind: 'better',
     text: {
-      en: 'Removing a key affects all projects using it. You can’t add it back in this version.',
-      vi: 'Gỡ khóa ảnh hưởng đến mọi dự án dùng khóa đó. Bạn không thể thêm lại khóa trong phiên bản này.',
+      en: 'Saving, changing and removing AI keys isn’t available in this version. Keys you saved earlier still work. To stop using an old key, cancel it at the service.',
+      vi: 'Phiên bản này chưa có tính năng lưu, thay đổi và gỡ khóa AI. Các khóa bạn đã lưu trước đây vẫn dùng được. Để ngừng dùng một khóa cũ, hãy hủy khóa đó tại dịch vụ đã cấp.',
     },
     open: '/settings/models',
   },
@@ -83,7 +104,7 @@ const KEPT = [
   'open-source-licences',
 ];
 
-/** By major and minor version. The TAR warning applies only to 1.1.0. */
+/** By major and minor version. */
 const NEWS = { 1.1: { own: OWN, kept: KEPT } };
 
 /** Without words of its own, a version cannot be made. */
@@ -91,6 +112,5 @@ export function newsFor(version) {
   const line = String(version).split('.').slice(0, 2).join('.');
   if (!Object.hasOwn(NEWS, line))
     throw new Error(`"What's new" has no words for ${version}`);
-  if (version === '1.1.0') return { own: [research, ...OWN], kept: KEPT };
   return NEWS[line];
 }

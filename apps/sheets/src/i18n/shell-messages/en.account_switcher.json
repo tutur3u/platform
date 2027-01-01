@@ -1,4 +1,5 @@
 {
+  "session_end_unconfirmed": "Signed out here, but we could not confirm that the old session has ended. Sign in to that account and check Active Sessions in Settings.",
   "switch_account_error": "Failed to switch account. Please try again.",
   "please_wait": "Please wait...",
   "manage_accounts": "Manage Accounts",

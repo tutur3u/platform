@@ -199,10 +199,11 @@ test('Entry point 3 (enqueue re-read): live-exempted app admitted by plan is sti
 
 test('End-to-end live exemptions: zero exempted apps get selected, planned, enqueued, or dispatched across all 4 runtime entry points', async () => {
   const allExempted = Object.keys(productionPublicationExemptions);
-  assert.ok(allExempted.includes('calendar'));
-  assert.ok(allExempted.includes('drive'));
-  assert.ok(allExempted.includes('finance'));
-  assert.ok(allExempted.includes('git'));
+  assert.ok(allExempted.includes('pay'));
+  assert.ok(allExempted.includes('playground'));
+  // Held although the shared serving workflow releases it.
+  assert.equal(APP_WORKFLOWS.learn, 'serving-workers-production.yaml');
+  assert.ok(allExempted.includes('learn'));
   assert.ok(allExempted.includes('tasks'));
   assert.ok(allExempted.includes('coordination'));
   assert.ok(allExempted.includes('cron-control'));

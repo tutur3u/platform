@@ -124,7 +124,8 @@ export function calendarEventOverlapsDay(
   const start = projected.wallStart;
   if (start === null) return false;
   const end = projected.wallEnd;
-  if (end === null || compareWallDateTimes(end, start) === 0) {
+  // When clocks go back, an event can end at an earlier wall time.
+  if (end === null || compareWallDateTimes(end, start) <= 0) {
     const dayStart = dayToWallStart(day);
     const nextDayStart = dayToWallStart(addDaysToCalendarDay(day, 1));
     return (
@@ -184,7 +185,11 @@ export function buildAgendaDayGroups(
       month: end.month,
       day: end.day,
     };
-    const lastDay = item.isAllDay ? addDaysToCalendarDay(rawEnd, -1) : rawEnd;
+    // Midnight belongs to the day before it, as in the day view.
+    const endsBeforeDay =
+      item.isAllDay ||
+      (isMidnight(end) && compareWallDateTimes(end, start) > 0);
+    const lastDay = endsBeforeDay ? addDaysToCalendarDay(rawEnd, -1) : rawEnd;
 
     while (compareCalendarDays(day, lastDay) <= 0) {
       if (compareCalendarDays(day, selectedDay) >= 0) {

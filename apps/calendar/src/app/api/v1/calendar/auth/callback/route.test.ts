@@ -2,12 +2,10 @@ import { withBridgeRequest } from '@tuturuuu/start-bridge/request-context';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
-  fullSyncMock,
   tokenFetchMock,
   resolveSessionAuthContextMock,
   verifyWorkspaceMembershipTypeMock,
 } = vi.hoisted(() => ({
-  fullSyncMock: vi.fn(),
   tokenFetchMock: vi.fn<typeof fetch>(),
   resolveSessionAuthContextMock: vi.fn(),
   verifyWorkspaceMembershipTypeMock: vi.fn(),
@@ -61,10 +59,6 @@ vi.mock('next-intl/server', () => ({
 
 vi.mock('@/lib/api-auth', () => ({
   resolveSessionAuthContext: resolveSessionAuthContextMock,
-}));
-
-vi.mock('@tuturuuu/trigger/google-calendar-full-sync', () => ({
-  performFullSyncForWorkspace: fullSyncMock,
 }));
 
 vi.mock('@tuturuuu/supabase/next/server', async () => {
@@ -156,7 +150,6 @@ describe('Google Calendar OAuth callback route', () => {
       .mockImplementation(async () => createTokenResponse());
     vi.stubGlobal('fetch', tokenFetchMock);
     mockResolvedAuthContext(createSupabaseClient().client);
-    fullSyncMock.mockResolvedValue([]);
     verifyWorkspaceMembershipTypeMock.mockResolvedValue({ ok: true });
   });
 
@@ -204,7 +197,7 @@ describe('Google Calendar OAuth callback route', () => {
     expect(response.headers.get('location')).toContain(`${origin}/workspace-1`);
     expect(tokenFetchMock).toHaveBeenCalledExactlyOnceWith(
       'https://oauth2.googleapis.com/token',
-      expect.objectContaining({ method: 'POST', redirect: 'error' })
+      expect.objectContaining({ method: 'POST', redirect: 'manual' })
     );
     const form = new URLSearchParams(
       String(tokenFetchMock.mock.calls[0]?.[1]?.body)
@@ -245,7 +238,6 @@ describe('Google Calendar OAuth callback route', () => {
       );
       expect(tokenFetchMock).toHaveBeenCalledTimes(1);
       expect(client.from).not.toHaveBeenCalled();
-      expect(fullSyncMock).not.toHaveBeenCalled();
     }
   );
 
@@ -264,7 +256,6 @@ describe('Google Calendar OAuth callback route', () => {
         error: 'Google Calendar integration is not configured',
       });
       expect(tokenFetchMock).not.toHaveBeenCalled();
-      expect(fullSyncMock).not.toHaveBeenCalled();
     }
   );
 
@@ -347,7 +338,6 @@ describe('Google Calendar OAuth callback route', () => {
       error: 'Calendar connection is temporarily unavailable',
     });
     expect(tokenFetchMock).not.toHaveBeenCalled();
-    expect(fullSyncMock).not.toHaveBeenCalled();
   });
 
   it('preserves an existing refresh token when Google omits one on reconnect', async () => {
@@ -371,12 +361,6 @@ describe('Google Calendar OAuth callback route', () => {
       })
     );
     expect(supabase.tokenInsertMock).not.toHaveBeenCalled();
-    expect(fullSyncMock).toHaveBeenCalledWith(
-      'primary',
-      'workspace-1',
-      'access-token',
-      'stored-refresh-token'
-    );
   });
 
   it('reactivates a quarantined account and clears its reason in the same update', async () => {
@@ -432,7 +416,6 @@ describe('Google Calendar OAuth callback route', () => {
     expect(location.searchParams.get('access_type')).toBe('offline');
     expect(supabase.tokenUpdateMock).not.toHaveBeenCalled();
     expect(supabase.tokenInsertMock).not.toHaveBeenCalled();
-    expect(fullSyncMock).not.toHaveBeenCalled();
   });
 
   it('caps consent restarts across fresh OAuth flows and still accepts a fresh credential', async () => {
@@ -533,7 +516,6 @@ describe('Google Calendar OAuth callback route', () => {
         ['is.deactivated_reason', null],
       ])
     );
-    expect(fullSyncMock).not.toHaveBeenCalled();
   });
 
   it('reactivates a fresh credential without the reuse guard', async () => {
@@ -555,20 +537,28 @@ describe('Google Calendar OAuth callback route', () => {
     expect(supabase.tokenUpdateFilters).toEqual([['id', 'existing-token-id']]);
   });
 
-  it('does not save an active Google connection without any refresh token', async () => {
-    tokenFetchMock.mockImplementation(async () => createTokenResponse(null));
-    const supabase = createSupabaseClient();
-    mockResolvedAuthContext(supabase.client);
+  it.each([
+    ['is disconnected', { id: 'existing-token-id', refresh_token: '' }],
+    ['is new here', null],
+  ])(
+    'asks again with consent when Google omits the refresh token and the account %s',
+    async (_, existing) => {
+      tokenFetchMock.mockImplementation(async () => createTokenResponse(null));
+      const supabase = createSupabaseClient({
+        existingToken: existing && { ...existing, is_active: false },
+      });
+      mockResolvedAuthContext(supabase.client);
 
-    const response = await GET(callbackRequest(signedState()));
-    const body = (await response.json()) as { error: string };
+      const response = await GET(callbackRequest(signedState()));
+      const location = new URL(response.headers.get('location') ?? '');
 
-    expect(response.status).toBe(500);
-    expect(body.error).toBe('No refresh token received');
-    expect(supabase.tokenUpdateMock).not.toHaveBeenCalled();
-    expect(supabase.tokenInsertMock).not.toHaveBeenCalled();
-    expect(fullSyncMock).not.toHaveBeenCalled();
-  });
+      expect(location.host).toBe('accounts.google.com');
+      expect(location.searchParams.get('prompt')).toBe('consent');
+      expect(supabase.tokenUpdateMock).not.toHaveBeenCalled();
+      expect(supabase.tokenInsertMock).not.toHaveBeenCalled();
+      expect(supabase.connectionsInsertMock).not.toHaveBeenCalled();
+    }
+  );
 
   it.each([
     ['an unsigned workspace id', () => 'workspace-1'],
@@ -600,7 +590,6 @@ describe('Google Calendar OAuth callback route', () => {
     });
     expect(resolveSessionAuthContextMock).not.toHaveBeenCalled();
     expect(tokenFetchMock).not.toHaveBeenCalled();
-    expect(fullSyncMock).not.toHaveBeenCalled();
   });
 
   it('rejects a state issued to a different signed-in user', async () => {
@@ -611,7 +600,6 @@ describe('Google Calendar OAuth callback route', () => {
     expect(response.status).toBe(403);
     expect(tokenFetchMock).not.toHaveBeenCalled();
     expect(verifyWorkspaceMembershipTypeMock).not.toHaveBeenCalled();
-    expect(fullSyncMock).not.toHaveBeenCalled();
   });
 
   it('rejects unauthenticated callbacks before exchanging the code', async () => {
@@ -621,7 +609,6 @@ describe('Google Calendar OAuth callback route', () => {
 
     expect(response.status).toBe(401);
     expect(tokenFetchMock).not.toHaveBeenCalled();
-    expect(fullSyncMock).not.toHaveBeenCalled();
   });
 
   it('rejects callbacks for a workspace the user is not a member of', async () => {
@@ -640,8 +627,7 @@ describe('Google Calendar OAuth callback route', () => {
     );
     expect(tokenFetchMock).not.toHaveBeenCalled();
     expect(supabase.tokenInsertMock).not.toHaveBeenCalled();
-    expect(supabase.calendarConnectionsUpsertMock).not.toHaveBeenCalled();
-    expect(fullSyncMock).not.toHaveBeenCalled();
+    expect(supabase.connectionsInsertMock).not.toHaveBeenCalled();
   });
 
   it('redirects to the configured Calendar origin regardless of request host headers', async () => {
@@ -675,7 +661,6 @@ describe('Google Calendar OAuth callback route', () => {
       error: 'Invalid OAuth state',
     });
     expect(tokenFetchMock).toHaveBeenCalledTimes(1);
-    expect(fullSyncMock).toHaveBeenCalledTimes(1);
     expect(nonceLedger.calls).toHaveLength(2);
     expect(nonceLedger.calls[0]).toMatchObject({
       args: { p_provider: 'google', p_user_id: 'user-1' },

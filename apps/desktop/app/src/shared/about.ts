@@ -2,7 +2,7 @@
 export function versionOf(value: unknown): string | null {
   return typeof value === 'string' &&
     value.length <= 64 &&
-    /^\d+\.\d+\.\d+(?:\.\d+)?(?:-(?:alpha|beta|rc|canary|nightly|dev|electron|node)(?:[.-]\d+)*)?$/u.test(
+    /^\d+\.\d+\.\d+(?:\.\d+|\.\d{6}\.\d{4})?(?:-(?:alpha|beta|rc|canary|nightly|dev|electron|node)(?:[.-]\d+)*)?$/u.test(
       value
     )
     ? value

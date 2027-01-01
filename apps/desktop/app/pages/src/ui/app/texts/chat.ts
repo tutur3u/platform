@@ -12,8 +12,6 @@ export const en = {
   'chat.app.part.records': 'Records',
   'chat.app.part.graph': 'Graph',
   'chat.app.part.memory': 'Memory',
-  'chat.app.coming':
-    'Your data is kept. Open the activity line to see the steps. File import is coming.',
   'chat.app.none': 'No chats yet',
   'chat.app.notFound': 'No chats found',
   'chat.app.count': '{n} chats',
@@ -29,6 +27,20 @@ export const en = {
   'chat.app.ask': 'Ask a question',
   'chat.app.send': 'Send',
   'chat.app.stop': 'Stop',
+  'chat.app.sending': 'Sending',
+  'chat.app.delivered': 'Delivered',
+  'chat.app.read': 'Read',
+  'chat.app.notSent': 'Not sent. {why}',
+  'chat.app.waking': 'Getting {model} ready',
+  'chat.app.used.records': 'Searched your records',
+  'chat.app.used.chats': 'Looked at earlier chats',
+  'chat.app.used.memories': 'Used what it remembers',
+  'chat.app.used.plan': 'Made a plan first',
+  'chat.app.used.none': 'How this was answered',
+  'chat.app.step.history': 'Read this chat',
+  'chat.app.step.total': 'Total',
+  'chat.app.unanswered': 'Not answered',
+  'chat.app.step.profile': 'Used your profile',
   'chat.app.waiting': 'Waiting for another answer to finish',
   'chat.app.waitingFor': 'Waiting for {model}',
   'chat.app.reading': 'Looking in your library',
@@ -108,11 +120,39 @@ export const en = {
   'chat.app.why.not_done': 'That didn’t go through. Please try again.',
   'chat.app.why.not_with_samples': 'This isn’t possible with samples.',
   'chat.app.why.place_changed':
-    'This model has moved or isn’t there any more. Look at the model at the top, then send again.',
+    'This model has moved or isn’t there any more. Look at the model in the box, then send again.',
+  'chat.app.why.files_changed':
+    'Who gets your files or what the model reads of them has changed, so your question wasn’t sent. Copies of the files may be in Records. Look at the files, then send again.',
+  'chat.app.why.file_unread':
+    'Nothing could be read in one of the files, so your question wasn’t sent. Copies of the files are in Records. Remove it or choose another model.',
+  'chat.app.why.file_replaced':
+    'One of these files was replaced in Records, so nothing was sent. Remove it and add it again.',
+  'chat.app.why.file_unnamed':
+    'One of these files was replaced in Records, so nothing was sent. Remove it and add it again.',
   'chat.app.why.search_changed':
     'The search for your records has changed. Look at the line below the text field, then send again.',
   'chat.app.why.busy':
     'Chat is busy with other answers. Try again in a moment.',
+  'chat.app.why.val_access':
+    'RMIT Val didn’t accept your key. Check it in Settings, API Keys.',
+  'chat.app.why.val_limited':
+    'RMIT Val is limiting requests. Try again later.',
+  'chat.app.why.val_filtered':
+    'RMIT Val declined this question.',
+  'chat.app.why.val_uncertain':
+    'RMIT Val may have received your question, but no complete answer arrived.',
+  'chat.app.why.val_key':
+    'Your RMIT Val key couldn’t be read. Check it in Settings, API Keys.',
+  'chat.app.why.val_not_sent':
+    'Your question wasn’t sent to RMIT Val. Check your connection, and that no API key stands in this chat.',
+  'chat.app.why.val_not_kept':
+    'RMIT Val answered, but the answer couldn’t be saved in this chat. Try again.',
+  'chat.app.why.val_files':
+    'RMIT Val gets no files. Remove them, or choose another model.',
+  'chat.app.why.val_text':
+    'This text has hidden characters that can’t go to RMIT Val. Remove them, or choose another model.',
+  'chat.app.why.val_busy':
+    'RMIT Val is still answering in another chat. Wait for it, or stop it there.',
   'chat.app.why.timeout': 'Chat took too long to answer. Try again.',
   'chat.app.why.offline': 'Chat couldn’t start. Please try again.',
   'chat.app.why.other_version':
@@ -137,6 +177,8 @@ export const en = {
     'The app’s own files couldn’t be confirmed, so nothing was changed. Restart the app.',
   'chat.app.why.unknown':
     'It isn’t clear whether this worked. Look again before you repeat it.',
+  'chat.app.why.too_long':
+    'This question is too long for this model. Shorten it, or choose another model.',
   'chat.app.why.too_large':
     'This chat is too long to display. Its messages are still saved.',
   'chat.app.why.project_database_unavailable':
@@ -156,8 +198,6 @@ export const vi: Record<keyof typeof en, string> = {
   'chat.app.part.records': 'Bản ghi',
   'chat.app.part.graph': 'Đồ thị',
   'chat.app.part.memory': 'Ghi nhớ',
-  'chat.app.coming':
-    'Dữ liệu của bạn vẫn được giữ nguyên. Mở dòng hoạt động để xem các bước. Sắp có tính năng nhập dữ liệu.',
   'chat.app.none': 'Chưa có cuộc trò chuyện nào',
   'chat.app.notFound': 'Không tìm thấy',
   'chat.app.count': '{n} cuộc trò chuyện',
@@ -174,6 +214,20 @@ export const vi: Record<keyof typeof en, string> = {
   'chat.app.ask': 'Đặt câu hỏi',
   'chat.app.send': 'Gửi',
   'chat.app.stop': 'Dừng',
+  'chat.app.sending': 'Đang gửi',
+  'chat.app.delivered': 'Đã gửi',
+  'chat.app.read': 'Đã đọc',
+  'chat.app.notSent': 'Chưa gửi được. {why}',
+  'chat.app.waking': 'Đang chuẩn bị {model}',
+  'chat.app.used.records': 'Đã tìm trong bản ghi của bạn',
+  'chat.app.used.chats': 'Đã xem các cuộc trò chuyện trước',
+  'chat.app.used.memories': 'Đã dùng những điều ghi nhớ',
+  'chat.app.used.plan': 'Đã lập kế hoạch trước',
+  'chat.app.used.none': 'Cách trả lời',
+  'chat.app.step.history': 'Đã đọc cuộc trò chuyện này',
+  'chat.app.step.total': 'Tổng cộng',
+  'chat.app.unanswered': 'Chưa được trả lời',
+  'chat.app.step.profile': 'Đã dùng hồ sơ của bạn',
   'chat.app.waiting': 'Đang chờ một câu trả lời khác xong',
   'chat.app.waitingFor': 'Đang chờ {model}',
   'chat.app.reading': 'Đang tìm trong thư viện của bạn',
@@ -254,11 +308,39 @@ export const vi: Record<keyof typeof en, string> = {
   'chat.app.why.not_done': 'Chưa thực hiện được. Hãy thử lại.',
   'chat.app.why.not_with_samples': 'Không làm được việc này với dữ liệu mẫu.',
   'chat.app.why.place_changed':
-    'Mô hình này đã chuyển chỗ hoặc không còn nữa. Hãy xem mô hình ở phía trên rồi gửi lại.',
+    'Mô hình này đã chuyển chỗ hoặc không còn nữa. Hãy xem mô hình trong ô nhập rồi gửi lại.',
+  'chat.app.why.files_changed':
+    'Nơi nhận tệp hoặc phần mà mô hình đọc được đã thay đổi nên câu hỏi chưa được gửi. Bản sao của các tệp có thể đã có trong Bản ghi. Hãy xem lại các tệp rồi gửi lại.',
+  'chat.app.why.file_unread':
+    'Không đọc được gì trong một tệp nên câu hỏi chưa được gửi. Bản sao của các tệp đã có trong Bản ghi. Hãy bỏ tệp đó hoặc chọn mô hình khác.',
+  'chat.app.why.file_replaced':
+    'Một tệp đã được thay trong Bản ghi nên chưa gửi gì cả. Hãy bỏ tệp đó rồi thêm lại.',
+  'chat.app.why.file_unnamed':
+    'Một tệp đã được thay trong Bản ghi nên chưa gửi gì cả. Hãy bỏ tệp đó rồi thêm lại.',
   'chat.app.why.search_changed':
     'Cách tìm bản ghi vừa thay đổi. Hãy xem dòng dưới ô nhập rồi gửi lại.',
   'chat.app.why.busy':
     'Trò chuyện đang bận trả lời các câu hỏi khác. Hãy thử lại sau giây lát.',
+  'chat.app.why.val_access':
+    'RMIT Val không chấp nhận khóa của bạn. Hãy kiểm tra trong Cài đặt, mục Khóa API.',
+  'chat.app.why.val_limited':
+    'RMIT Val đang giới hạn số yêu cầu. Hãy thử lại sau.',
+  'chat.app.why.val_filtered':
+    'RMIT Val đã từ chối câu hỏi này.',
+  'chat.app.why.val_uncertain':
+    'RMIT Val có thể đã nhận câu hỏi, nhưng chưa có câu trả lời đầy đủ.',
+  'chat.app.why.val_key':
+    'Không đọc được khóa RMIT Val của bạn. Hãy kiểm tra trong Cài đặt, mục Khóa API.',
+  'chat.app.why.val_not_sent':
+    'Câu hỏi chưa được gửi đến RMIT Val. Hãy kiểm tra kết nối và xem trong cuộc trò chuyện này có khóa API nào không.',
+  'chat.app.why.val_not_kept':
+    'RMIT Val đã trả lời nhưng không lưu được câu trả lời vào cuộc trò chuyện này. Hãy thử lại.',
+  'chat.app.why.val_files':
+    'RMIT Val không nhận tệp. Hãy bỏ các tệp hoặc chọn mô hình khác.',
+  'chat.app.why.val_text':
+    'Nội dung này có ký tự ẩn nên không gửi được đến RMIT Val. Hãy bỏ các ký tự đó hoặc chọn mô hình khác.',
+  'chat.app.why.val_busy':
+    'RMIT Val vẫn đang trả lời trong một cuộc trò chuyện khác. Hãy đợi hoặc dừng ở đó.',
   'chat.app.why.timeout': 'Trò chuyện phản hồi quá lâu. Hãy thử lại.',
   'chat.app.why.offline': 'Không khởi động được Trò chuyện. Hãy thử lại.',
   'chat.app.why.other_version':
@@ -283,6 +365,8 @@ export const vi: Record<keyof typeof en, string> = {
     'Không xác nhận được các tệp của ứng dụng nên chưa có gì thay đổi. Hãy khởi động lại ứng dụng.',
   'chat.app.why.unknown':
     'Chưa rõ việc này đã xong hay chưa. Hãy xem lại trước khi làm lại.',
+  'chat.app.why.too_long':
+    'Câu hỏi này quá dài với mô hình này. Hãy rút ngắn hoặc chọn mô hình khác.',
   'chat.app.why.too_large':
     'Cuộc trò chuyện này quá dài để hiển thị. Các tin nhắn vẫn được lưu.',
   'chat.app.why.project_database_unavailable':

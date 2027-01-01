@@ -34,6 +34,8 @@ const outgoingSchema = z.object({
   expires_at: z.number().optional(),
   user: z.object({ id: z.string().min(1) }),
 });
+/** Ending a session needs its access token. The proxy can withhold the other. */
+const endingSchema = outgoingSchema.extend({ refresh_token: z.string() });
 
 /**
  * Removes every stored session cookie, each chunk under its own name.
@@ -111,24 +113,42 @@ export async function createAccountSwitchAuth(
       detectSessionInUrl: false,
     },
   });
+  async function readIncoming(schema: typeof endingSchema) {
+    // Read the SSR wire format directly: getSession may refresh before admission.
+    try {
+      const raw = await combineChunks(
+        cookieOptions.name ?? '',
+        async (name) => incoming.find((c) => c.name === name)?.value ?? null
+      );
+      if (!raw) return null;
+      const parsed = schema.safeParse(
+        JSON.parse(
+          raw.startsWith('base64-') ? stringFromBase64URL(raw.slice(7)) : raw
+        )
+      );
+      return parsed.success ? parsed.data : null;
+    } catch {
+      return null;
+    }
+  }
   return {
-    async readOutgoing() {
-      // Read the SSR wire format directly: getSession may refresh before admission.
-      try {
-        const raw = await combineChunks(
-          cookieOptions.name ?? '',
-          async (name) => incoming.find((c) => c.name === name)?.value ?? null
-        );
-        if (!raw) return null;
-        const parsed = outgoingSchema.safeParse(
-          JSON.parse(
-            raw.startsWith('base64-') ? stringFromBase64URL(raw.slice(7)) : raw
-          )
-        );
-        return parsed.success ? parsed.data : null;
-      } catch {
-        return null;
-      }
+    readOutgoing: () => readIncoming(outgoingSchema),
+    /**
+     * The session to end at the provider. `unreadable` tells a session cookie
+     * that cannot be read from a browser that has none.
+     */
+    async readSessionToEnd() {
+      const session = await readIncoming(endingSchema);
+      const urls = getSupabaseAuthCookieUrls(url);
+      return {
+        session,
+        unreadable:
+          !session &&
+          initial.some(
+            ({ name, value }) =>
+              value && isSupabaseAuthCookieNameForUrls(name, urls)
+          ),
+      };
     },
     refreshTarget(tokens: { access_token: string; refresh_token: string }) {
       return detached.auth.setSession(tokens);

@@ -26,14 +26,16 @@ must match the build number in `YYMMDDNN` format. Show the Vietnam build
 date and counter-bearing build number beside the major and minor version.
 Public counters run from 01 to 99. Reserve 00 for private rehearsals.
 
-## Publishing Stable 1.1.0 for Apple silicon
+## Publishing Stable 1.1.1 for Apple silicon
 
 Use `desktop-stable-publish.yaml` on protected main only. Signing and
 publication have separate approvals. Keep the decryption key in
 `desktop-stable-check`. Supply the bucket writer only during the approved
 window and revoke it after the run. The workflow accepts first attempts only.
 
-1. Verify the live Worker version and inventory, the source package and
+1. Deploy the Worker with this version in `LIBRARIES` first. The app asks for
+   the library sources under its own version, and `verify` reads them there.
+   Verify the live Worker version and inventory, the source package and
    the warnings on both download pages. Record the Worker UUID and sorted
    object keys in the protected decision. The bucket writer cannot verify
    the active Worker version. The workflow checks the public route, reads
@@ -44,19 +46,25 @@ window and revoke it after the run. The workflow accepts first attempts only.
    package hashes, independent review, latest start and expiry.
    Dispatch `publish` with
    the signing run ID, claim and SHA-256 of those exact decision bytes.
+   Leave `checked_run` empty for a green signing run and omit it from the
+   decision. For a successful repeat, supply its run ID as a string in both
+   the dispatch and the decision. Keep the signing ID in `origin_run` and
+   `licence.run_id`. The receipt comes from the repeat and the release from
+   the signing run. Rollback accepts no repeat.
 3. Check the saved prepublication record, both fixed downloads and their hashes.
-   The native list must be readable before the website marker
+   The native list must name the release before the website marker
    advances. Confirm both language pages against the public marker.
 4. For rollback, review the publication run's `record.json` and its SHA-256.
    Issue a separate `rollback` decision for that run and Worker. Dispatch with
    the publication run ID. The conditional writes restore the saved
-   1.0.0 marker and leave a valid 1.1.0 list with no newer version. Versioned
+   marker and list of 1.1.0, byte for byte. Whoever has 1.1.1 keeps it, because
+   the app offers no older version. Versioned
    downloads remain available. The 1.0.x list stays absent.
 
 A lost write response, changed ETag or incomplete record requires inspection.
 Never infer pointer ownership from matching bytes. A fresh approval can resume
 with identical fixed files listed in the verified inventory while the native
-list is absent and the original website marker is unchanged. Reserve at least
+list and the website marker are still those of the version before. Reserve at least
 20 minutes for the first fixed write and 15 minutes for the native list.
 The workflow does not create a GitHub release or tag.
 The offline tests in `scripts/desktop-publish` and
@@ -137,6 +145,38 @@ update on each actual supported OS, including cancelled elevation, damaged
 packages, next-launch consent, and relaunch. Unit tests for the metadata and
 transport boundary do not establish native installer success.
 
+### Dated history in the app
+
+**Settings → What's new** lists the newest 50 builds, each with its version,
+number, time and all of its changes. Changes with a picture come first, and the
+others are grouped by app. **About** takes the build number and time
+from the same place. Both are empty in source. Packaging fills them, for every
+channel, with `writeNews` from
+`scripts/desktop-canary/template/desktop-canary/news.mjs`:
+
+- Whoever makes a change that people can see adds it to
+  `apps/desktop/app/src/shared/news/changes.ts` in the same commit, in English
+  and Vietnamese. The list is public, so it holds nothing private.
+- `writeNews` stops when the list holds nothing new for the channel. For a build
+  with nothing to notice, a person writes that sentence into `changes.ts`.
+- Run `writeNews` after the app's own tests, which expect a source without
+  builds, and before the app and its pages are built.
+- Each channel has its own folder of earlier builds. A build tells only what no
+  build in that folder has told. The first build of a channel passes `first`.
+- An app that is built on top of another channel passes that channel's folder as
+  `base`. Dev does this with Canary. Those builds keep their own channel's name.
+- `assertStamped` checks `dist/shared/news/built.js` of the packaged app for the
+  expected version, number and time.
+
+After people have a Canary build, add its record, in the order of the builds:
+
+```bash
+node scripts/desktop-canary/record.mjs NUMBER FULL_COMMIT 2026-12-25T06:41:55Z
+```
+
+Without the record, the next Canary tells the same changes again.
+`whats-new.test.tsx`, `news.test.mjs` and `record.test.mjs` cover these rules.
+
 ### Current provisioning prerequisites
 
 The existing Infrastructure mobile vault supports Android/iOS bundles and binds
@@ -148,9 +188,9 @@ environment-secret or explicit vault workflow path; do not copy a mobile CI
 token into desktop jobs or weaken that OIDC policy. A Microsoft Store developer
 account alone does not supply the Authenticode certificate used by this workflow.
 
-## Stable 1.1.0 for macOS
+## Stable 1.1.1 for macOS
 
-`desktop-stable-one-off.yaml` builds, signs and tries version 1.1.0 of the public
+`desktop-stable-one-off.yaml` builds, signs and tries version 1.1.1 of the public
 Mac app. It starts only by hand on protected `main` and publishes nothing. The
 repository keeps its own app version. The version and build exist only in the
 built copy.
@@ -189,32 +229,40 @@ built copy.
   clean session must restart into the successor. Use the same checkout to
   start and stop the feed. The receipt requires these trials and the upgrade
   and rollback checks to pass.
+- After the idle wait, select **On next quit** before releasing the answer.
+  The completion entry must identify the same chat, run, provider and model
+  with an empty question. Read the stored chat in the same poll and require
+  exactly one turn with the original question and the full answer. Opening
+  the chat can dismiss its completion entry. The upgrade trials check opening
+  a saved chat separately. The final answer finding records that distinction.
 - An unreleased app leaves a job only encrypted. `check.agepub` is the public
-  half of the key in `desktop-stable-check`. No other channel shares it. Until
-  the deletion, people who are signed in to GitHub can load the encrypted files.
-- The same source is also signed as 1.1.99, build 10199. It shows that 1.1.0 can
+  half of the key in `desktop-stable-check`. No other channel shares it. People
+  signed in to GitHub can download the encrypted files while GitHub retains them.
+- The same source is also signed as 1.1.99, build 10199. It shows that 1.1.1 can
   update itself. Every publishing step must call `assertPublishable` in
   `scripts/desktop-stable/contract.mjs`, which refuses that number.
 
-Version 1.1.0 reads `native/releases.json` below the download address. Version
+Versions from 1.1.0 on read `native/releases.json` below the download address. They
+accept only a version with three numbers and ignore any other form. Version
 1.0 reads `latest/releases.json`, which stays withdrawn: people come from 1.0 by
-downloading 1.1.0 on purpose. The checks answer with the older list only on the
+downloading the release on purpose. The checks answer with the older list only on the
 test Mac, to show what an automatic update would do.
 
-There are three new Macs. On the first, 1.0.0 is replaced as people do it: the
+There are four new Macs. On the first, 1.0.0 is replaced as people do it: the
 disk image has the mark of a browser, Finder copies the app over the older one,
 and macOS may ask about the download. The process of the app exists while macOS
 asks, so the app counts as started only once it has a window and macOS asks
 nothing. No local address is used there. On the
-others, 1.0.3 updates to 1.1.0 when it quits, and 1.1.0 to 1.1.99 with
-**Updates > Install now**. Each has made-up tasks, projects, records,
+others, 1.0.3 updates to 1.1.1 when it quits, and 1.1.0 to 1.1.1 and 1.1.1 to
+1.1.99 with **Updates > Install now**. Each has made-up tasks, projects, records,
 a chat, a file, a memory and a key. The library may not change before the person
-answers the question of 1.1.0. On both the empty 1.1.0 profile and the accepted 1.0.0 library, open
+answers the question of 1.1.1. Nobody who has 1.1.0 is asked it. On the empty profiles of 1.1 and the accepted 1.0.0 library, open
 **Settings > AI models and keys** before Chat or Lumen. Verify the signed engine
 and loaded content on every engine-backed Settings page. A stopped page or an
 unreadable window blocks publication. The new version also starts without a network. For
-the way back, 1.1.0 makes a form, returns to its newest copy for 1.0, and then
-the public version is installed again and has to open everything.
+the way back to 1.0, 1.1.1 makes a form, returns to its newest copy for 1.0, and
+then the public version is installed again and has to open everything. The way
+back to 1.1.0 needs no copy, because both open the same planner.
 
 `address.mjs` leads the website's name to the test Mac itself. The local server
 listens on the loopback addresses only, and this is checked before the app
@@ -237,33 +285,131 @@ Before the signing, a made-up text is locked to the same keys as the finished
 files, so a wrong key shows before an app is signed. The release is locked to two
 keys: `check.agepub`, whose private half only GitHub has, and `handover.agepub`,
 whose private half its keeper has. The successor is locked to the first one alone.
-The keeper opens the release only after a green receipt and a green deletion, and
-compares its two sums with the receipt first. The jobs for 1.0.0 and 1.0.3 print
+The signing run must have a successful deletion job. The keeper also
+requires a receipt from a successful signing run or a successful repeat.
+Compare both release sums with that receipt before opening the file.
+The jobs for 1.0.0, 1.0.3 and 1.1.0 print
 the SHA-256 and size of the ZIP, the disk image, the checksum file and the signed
 engine, which an approval to publish names.
 
-The last job deletes the private files and is part of the proof. It checks the
+The last job of the signing workflow handles deletion. It checks the
 number of every upload, wants a complete list without them twice, and looks on
-the website for 1.1.99. With a receipt, the release and the receipt stay and 1.1.99
-goes. The receipt is worth nothing unless that job is green. If the job fails, run
-only the failed job again. That deletes the files, but publishing accepts only a
-first attempt with every job green.
+the website for 1.1.99. With a successful signing receipt, the release and
+the receipt stay and the successor goes. A failed deletion job blocks
+publication. With written authorization, rerun only that failed job to
+finish deletion. Only first attempts qualify for publication.
 
-When both parts were signed in time and only a check failed, the locked release and
-the locked 1.1.99 stay, so that the checks can be repeated without another signing.
-This includes a receipt job that fails by itself. The log and the summary of the
-signing jobs name the sums of the kept files. There is no run for that repetition
-yet, and publishing refuses files without a receipt. A cancelled run keeps nothing.
-Delete what was kept after at most two days, and at once when the app is at fault,
-the approval was taken back or a new signing is due. The person who started the
-run does this and confirms it:
+### Opening the signed app from another place
+
+Before publication, dispatch `desktop-stable-place.yaml` on `main`. It opens the
+signed files of the run that it names and writes nothing outside its Macs.
+
+The first 32 Macs repeat the cases in which the app opens again from
+Applications: 24 times with an app there that still has the mark of a download,
+4 times as a download and 4 times with the same version there. macOS can still count the ended app as running and then
+starts nothing. That happens now and then, mostly at the first start on a Mac,
+so a single green case proves little. Each log says how long after the end of
+the app macOS was asked, and whether it was asked again.
+
+If all 32 are green at the first attempt, the five cases follow, each on a fresh
+hosted Mac: a download with nothing in Applications, an app in
+Applications that still has the mark of a download, the same version there,
+1.1.0 there, and the switch to Nightly. The first case also reads the public
+list, which names 1.1.0, and then updates to the private successor. Repeat it
+for every new signed pair with its own run, artifact IDs and sums. A red case
+blocks publication. The pictures are encrypted and expire after three days.
+
+### Repeating the seven update trials
+
+Use `desktop-stable-recheck.yaml` only for the approved signed pair. It has no
+build, signing, publication or artifact deletion step. The original run must
+have failed with both builds, both signatures, all approval jobs and deletion
+green. The receipt job must have failed. Each trial must have passed or failed. A
+cancelled trial counts as failed only if its final time check passed and
+every step passed or was skipped.
+
+1. Verify both artifact IDs against the signing run. Take the tar and sealed
+   SHA-256 for each part from the output of its signing job. The dispatch
+   gate pins the SHA-256 of compact JSON `[source_sha, signing, fixes]`.
+   In `signing`, keep the order `run`, `dispatch_sha`, `tools_sha`, `claim_id`,
+   `approval_id`, `files`. List `release` then `successor`, each with `id`,
+   `tar` and `sealed` as strings. Use the signing tools' patch hash and app
+   tree for `fixes`. A different patch cannot qualify.
+2. Prepare compact, single-line `RELEASE_RECHECK` in
+   `desktop-stable-approval` according to `scripts/desktop-stable/recheck.mjs`.
+   Include the fixed Chat rule, the failed trials, changed scripts, and all
+   earlier repeats in run-number order with their IDs and conclusions. Explain
+   the cause and name the last failed repeat in the reason. Obtain two
+   distinct approvals of the exact decision. Each review binds both commits
+   and `decision_sha256`, the SHA-256 of the same compact JSON with the
+   entire `reviews` field omitted. Use a new claim for each run.
+   Keep this text suitable for the public run log.
+3. Dispatch once by hand on protected main as the release owner. Supply
+   `expected_sha` with four green checks on main, `signing_run`, `claim_id`
+   and `approval_id` (SHA-256 of the exact text without a newline). The gate
+   runs from the dispatch commit. The approval needs 150 minutes remaining
+   before the trial cutoff. Trials end by 17:00 and the receipt
+   by 18:00 Vietnam time on 4 January 2027. An approval may shorten these
+   limits. Neither artifact expiry nor 48 hours after the later signing
+   completion may be exceeded.
+4. Check all seven trials and the receipt on that one green repeat. Inspect
+   `checked_again` and `idle_findings` in its receipt. A label from another
+   page can remain accessible to assistive technology.
+   Ask for the question field centre three times in one reading, waiting 0.3
+   seconds between calls. Discard the first answer. If the second or third
+   answer is missing or they identify different elements, the reading is
+   incomplete. Judge only the third answer. Accept only the field itself or a
+   hit whose accessibility parents reach that same field. A broken chain or
+   unknown role counts as covered.
+   For a miss, inspect `hitRole` and `parents` in the log. The first parent
+   is the one directly above the hit. These waits count against the existing
+   time limits.
+   Intersect each label with its own window and the single display.
+   Require Chat in front at the centre and all four corners of that
+   intersection. An empty intersection needs a separate
+   finding with the label, window and display bounds. Missing geometry or
+   a missing hit cannot establish that a label is hidden. A real click, focus,
+   typing and clearing must work before idle observation. Allow up to ten
+   seconds for the field to come to the front only during preparation.
+   Log each reading and elapsed time. A visible match stops immediately.
+   An uncertain match stops once the field is in front. If time runs out,
+   the result is NOT TESTED. An incomplete reading decides nothing.
+   It is read again for up to five seconds, also while arming and during
+   idle observation, and never extends the ten seconds.
+   Arming and idle observation repeat no other visibility check. After
+   each input in the field proof and the final activity key in the clean
+   case, check the focused field and its exact value every 0.2 seconds
+   for up to five seconds. The app must be in front.
+   A timeout stops the trial without repeating the input.
+   From 1.1.0, if macOS does not report focus on **Look again** when the
+   model menu opens, review the finding and its locked picture. The keyboard
+   must still reach the download link. Return must show the address, Cancel
+   must restore link focus and Tab must reach **Look again** for Return.
+   Review the locked pictures and any findings before publication. This
+   evidence does not establish what VoiceOver speaks.
+
+The repeat has read-only GitHub permissions. Before writing the receipt
+and after uploading it, the finish gate checks that the private successor
+cannot be downloaded from the website and neither public feed names it.
+Both locked files stay after every repeat, including a green one. A receipt
+uploaded before a failure or cancellation stays too. Publication requires
+the exact approved receipt SHA-256 and a successful repeat with precisely
+the expected jobs. The signing run still needs its own successful deletion job.
+
+GitHub expires the successor at 19:52 Vietnam time on 1 January 2027 and
+the release on 13 January 2027. Nobody may delete either file by hand
+without explicit written authorization. For authorized manual cleanup of
+a failed pair use the signing run ID below.
+Manual cleanup refuses active repeats, successful repeats and successful
+receipt jobs, even if a later job failed.
 
 ```bash
 GH_TOKEN=$(gh auth token) GITHUB_RUN_ID=<run> node scripts/desktop-stable/cleanup.mjs kept
 ```
 
-Publishing needs licence clearance and a separate decision.
-Coverage: the tests in `scripts/desktop-stable`.
+Publishing still requires licence clearance and a separate decision.
+See the regression tests in `scripts/desktop-stable`, `scripts/desktop-idle`
+and `scripts/desktop-publish`.
 
 ## Failed-draft recovery
 
@@ -457,6 +603,33 @@ Cleanup checks sibling signing inputs even if the trial directory is gone.
 The workflow test covers isolation and scheduling. Verify the packaged
 Electron module and the device's login Keychain separately before activation.
 
+## The download mark of a Canary update
+
+macOS puts its download mark (`com.apple.quarantine`) on every file that Canary writes,
+because the app asks for it with `LSFileQuarantineEnabled`. An app that still has the
+mark is questioned by macOS or runs from another place. So the helper of a private
+Canary update takes the mark off, and nothing else in the app does.
+
+- It happens as the last step before the exchange. The helper has then verified
+  signature, notarization, code hash and checksum, and the server has confirmed the
+  offer. An offer that is withdrawn before leaves the copy with its mark.
+- Only this one attribute goes, and only in the copy in the slot. The helper follows no
+  link, refuses a file with a second name, a file of somebody else and another disk,
+  and leaves every other attribute. The download and the installed app stay as they are.
+- After it, the helper verifies the whole copy again, and looks for the mark again in
+  the final place before the new app starts. An error, a mark that is still there or a
+  changed file opens the last build.
+- A slot is used once. When the last build starts the next time and no exchange is
+  open, it deletes the new app in that slot and keeps the records. If a record can't be
+  read, or if a folder is not the one of the exchange, nothing is deleted.
+- A build that somebody downloads keeps its mark, and macOS asks as usual. The other
+  channels are not part of this.
+
+The [exchange tests](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/private-update.test.ts)
+use real marks, and the
+[slot tests](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/private-discard.test.ts)
+cover what is deleted. Both need macOS.
+
 ## When a Canary exchange is interrupted
 
 The helper of a private Canary update waits for the trial to end before it brings
@@ -504,7 +677,9 @@ either, because the helper belongs to the build that is replaced.
 
 ### Put the last build back by hand
 
-No step of the way back deletes an app, so both builds are still there. One is in
+No step of the way back deletes an app, and while an exchange is open no start does, so
+both builds are still there. After the last build has come back and started again, only
+that one is left, and it is in the normal place. Until then, one of the two is in
 the normal place, and the other is `Updates/stage-<hash>/Tuturuuu (Canary).app` in
 the data of the app. Which one is where depends on how far the exchange got.
 

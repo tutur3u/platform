@@ -1,7 +1,7 @@
 import { useI18n } from '../../i18n';
 import { ChoiceRows } from '../choices/choice-rows';
 
-/** What the account has chosen for Contacts. People kept on this Mac have nothing to set. */
+/** Settings, Contacts: how the people kept on this Mac are sorted, and what the account has chosen. */
 export default function ContactsSettings() {
   const { t } = useI18n();
   return (

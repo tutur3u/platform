@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test src/*.test.mjs",
+    "test": "node --test src/*.test.mjs src/judge/*.test.mjs",
     "type-check": "tsc -p tsconfig.json"
   },
   "dependencies": {

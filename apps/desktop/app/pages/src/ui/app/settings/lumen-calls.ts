@@ -74,9 +74,9 @@ export class NotRead extends Error {}
 export const LUMEN_KEY = ['settings-mac', 'lumen'] as const;
 
 /** Personal content: nothing of it stays in memory once no page shows it. */
-const read = <Value>(name: string) =>
+const read = <Value>(name: string, page = name) =>
   queryOptions({
-    queryKey: [...LUMEN_KEY, name],
+    queryKey: [...LUMEN_KEY, page],
     queryFn: async () => {
       const answer = await askLumen<Value>(`lumenSettings.${name}`);
       if ('code' in answer) throw new NotRead(answer.code);
@@ -91,6 +91,8 @@ export const lumenQueries = {
   projects: read<LumenProjects>('projects'),
   datasets: read<LumenDatasets>('datasets'),
   data: read<LumenData>('data'),
+  // The same answer under a key of its own: a page that is left drops its own.
+  backups: read<LumenData>('data', 'backups'),
   history: read<LumenHistory>('history'),
   profile: read<LumenProfile>('profile'),
 };

@@ -1,6 +1,6 @@
 'use client';
 
-import dynamic from 'next/dynamic';
+import dynamic from '@tuturuuu/start-bridge/next/dynamic';
 import { SectionShell } from '@/components/landing/shared/section-shell';
 import type { GithubContributor } from './github-data';
 

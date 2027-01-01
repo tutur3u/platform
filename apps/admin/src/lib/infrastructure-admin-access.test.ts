@@ -1,10 +1,16 @@
+import { createCliAppSession } from '@tuturuuu/auth/cli-session';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   createAdminClient: vi.fn(),
   getPermissions: vi.fn(),
   getSatelliteAppSessionUser: vi.fn(),
+  isRequiredMfaAppSessionAllowed: vi.fn(),
+}));
+
+vi.mock('@tuturuuu/utils/required-mfa-app-session', () => ({
+  isRequiredMfaAppSessionAllowed: mocks.isRequiredMfaAppSessionAllowed,
 }));
 
 vi.mock('@tuturuuu/satellite/auth', () => ({
@@ -312,5 +318,179 @@ describe('Infrastructure request credential boundary', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.response.status).toBe(403);
     expect(getUser).toHaveBeenCalledExactlyOnceWith('eyJbuildInfo');
+  });
+});
+
+describe('Infrastructure ttr session authorization', () => {
+  const userId = '11111111-1111-4111-8111-111111111111';
+  const getUser = vi.fn();
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubEnv('TUTURUUU_APP_COORDINATION_SECRET', 'synthetic-test-secret');
+    getUser.mockResolvedValue({ data: { user: null }, error: new Error() });
+    mocks.createAdminClient.mockResolvedValue({ auth: { getUser } });
+    mocks.isRequiredMfaAppSessionAllowed.mockResolvedValue(true);
+    mocks.getPermissions.mockResolvedValue({
+      containsPermission: vi.fn(
+        (permission: string) => permission === 'manage_feature_flags'
+      ),
+      membershipType: 'MEMBER',
+    });
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  async function authorize(
+    token: string,
+    options?: { cliSession?: 'active' | 'signed' },
+    permission:
+      | 'manage_feature_flags'
+      | 'view_infrastructure' = 'manage_feature_flags'
+  ) {
+    const { authorizeInfrastructureAdminRequest } =
+      await import('./infrastructure-admin-access');
+    return authorizeInfrastructureAdminRequest(
+      permission,
+      true,
+      new Request('https://infra.tuturuuu.com/rules', {
+        headers: { authorization: `Bearer ${token}` },
+      }),
+      options
+    );
+  }
+  const status = (result: Awaited<ReturnType<typeof authorize>>) =>
+    result.ok ? 200 : result.response.status;
+
+  it('admits the operator of a ttr session with the permission', async () => {
+    const { access } = createCliAppSession({ userId });
+    const result = await authorize(access.token, { cliSession: 'signed' });
+
+    expect(result.ok && result.user.id).toBe(userId);
+    expect(mocks.isRequiredMfaAppSessionAllowed).toHaveBeenCalledWith(
+      expect.objectContaining({ sub: userId })
+    );
+    expect(mocks.getSatelliteAppSessionUser).not.toHaveBeenCalled();
+  });
+
+  it('refuses it on routes that do not ask for it', async () => {
+    const { access } = createCliAppSession({ userId });
+    expect(status(await authorize(access.token))).toBe(401);
+    expect(mocks.getPermissions).not.toHaveBeenCalled();
+  });
+
+  it('refuses a refresh, expired, altered or foreign token', async () => {
+    const session = createCliAppSession({ userId });
+    const expired = createCliAppSession(
+      { userId },
+      { now: new Date('2020-01-01T00:00:00Z') }
+    );
+    for (const token of [
+      session.refresh.token,
+      expired.access.token,
+      `${session.access.token}x`,
+      'not-a-token',
+    ]) {
+      expect(status(await authorize(token, { cliSession: 'signed' }))).toBe(
+        401
+      );
+    }
+    expect(mocks.getPermissions).not.toHaveBeenCalled();
+  });
+
+  it('refuses a session without the required second step', async () => {
+    mocks.isRequiredMfaAppSessionAllowed.mockResolvedValue(false);
+    const { access } = createCliAppSession({ userId });
+    const result = await authorize(access.token, { cliSession: 'signed' });
+
+    expect(status(result)).toBe(403);
+    expect(mocks.getPermissions).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when the account cannot be read', async () => {
+    mocks.isRequiredMfaAppSessionAllowed.mockRejectedValue(new Error('down'));
+    const { access } = createCliAppSession({ userId });
+    expect(
+      status(await authorize(access.token, { cliSession: 'signed' }))
+    ).toBe(503);
+  });
+
+  it('refuses a guest and a member without the permission', async () => {
+    const { access } = createCliAppSession({ userId });
+    expect(
+      status(
+        await authorize(
+          access.token,
+          { cliSession: 'signed' },
+          'view_infrastructure'
+        )
+      )
+    ).toBe(403);
+    mocks.getPermissions.mockResolvedValue({
+      containsPermission: () => true,
+      membershipType: 'GUEST',
+    });
+    expect(
+      status(await authorize(access.token, { cliSession: 'signed' }))
+    ).toBe(403);
+  });
+
+  describe('for a write', () => {
+    const cliSessionId = '22222222-2222-4222-8222-222222222222';
+    const rpc = vi.fn();
+    const schema = vi.fn(() => ({ rpc }));
+    const write = (session: { cliSessionId?: string } = { cliSessionId }) =>
+      authorize(createCliAppSession({ userId, ...session }).access.token, {
+        cliSession: 'active',
+      });
+
+    beforeEach(() => {
+      schema.mockReturnValue({ rpc });
+      mocks.createAdminClient.mockResolvedValue({ auth: { getUser }, schema });
+    });
+
+    it('admits a session the registry still holds for this account', async () => {
+      rpc.mockResolvedValue({ data: { status: 'ok' }, error: null });
+
+      expect(status(await write())).toBe(200);
+      expect(schema).toHaveBeenCalledWith('private');
+      expect(rpc).toHaveBeenCalledExactlyOnceWith('cli_session_list', {
+        p_actor_session_id: cliSessionId,
+        p_user_id: userId,
+      });
+    });
+
+    // The routine answers the same for a missing, revoked, expired or foreign
+    // session; apps/database/supabase/tests/cli-remote-sessions.sql covers it.
+    it('refuses a session that is missing, ended or of another account', async () => {
+      rpc.mockResolvedValue({
+        data: { status: 'actor_inactive' },
+        error: null,
+      });
+
+      expect(status(await write())).toBe(401);
+      expect(mocks.getPermissions).not.toHaveBeenCalled();
+    });
+
+    it('refuses a token that names no session', async () => {
+      expect(status(await write({}))).toBe(401);
+      expect(rpc).not.toHaveBeenCalled();
+      expect(mocks.getPermissions).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['an error', { data: null, error: { message: 'down' } }],
+      ['no answer', { data: null, error: null }],
+      ['an unknown answer', { data: { status: 'other' }, error: null }],
+    ])('refuses when the registry returns %s', async (_name, answer) => {
+      rpc.mockResolvedValue(answer);
+
+      expect(status(await write())).toBe(503);
+      expect(mocks.getPermissions).not.toHaveBeenCalled();
+    });
+
+    it('refuses when the registry cannot be reached', async () => {
+      rpc.mockRejectedValue(new Error('down'));
+      expect(status(await write())).toBe(503);
+    });
   });
 });

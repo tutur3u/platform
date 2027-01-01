@@ -67,11 +67,14 @@ function createPatchSupabase(
   update.select.mockReturnValue(update);
 
   let call = 0;
-  const supabase = {
+  createAdminClientMock.mockResolvedValue({
     from: vi.fn(() => {
       call += 1;
       return withLookup && call === 1 ? lookup : update;
     }),
+  });
+  // The session client has no `from`: only the server reads connections.
+  const supabase = {
     rpc: vi.fn().mockResolvedValue({ data: true, error: null }),
   };
   return { lookup, supabase, update };
@@ -104,7 +107,11 @@ describe('calendar connections route', () => {
     listQuery.eq.mockReturnValue(listQuery);
     listQuery.order.mockReturnValue(listQuery);
 
-    const supabase = { from: vi.fn(() => listQuery) };
+    const supabase = { from: vi.fn() };
+    createAdminClientMock.mockResolvedValue({
+      from: () => listQuery,
+      rpc: async () => ({ data: false, error: null }),
+    });
     resolveSessionAuthContextMock.mockResolvedValue({
       ok: true,
       supabase,
@@ -124,6 +131,23 @@ describe('calendar connections route', () => {
       wsId: NORMALIZED_WS_ID,
     });
     expect(listQuery.eq).toHaveBeenCalledWith('ws_id', NORMALIZED_WS_ID);
+    expect(supabase.from).not.toHaveBeenCalled();
+  });
+
+  it('reads nothing for somebody outside the workspace', async () => {
+    verifyWorkspaceMembershipTypeMock.mockResolvedValue({ ok: false });
+    resolveSessionAuthContextMock.mockResolvedValue({
+      ok: true,
+      supabase: {},
+      user: { id: 'user-1' },
+    });
+
+    const response = await GET(
+      new Request('http://localhost/api/v1/calendar/connections?wsId=ws')
+    );
+
+    expect(response.status).toBe(403);
+    expect(createAdminClientMock).not.toHaveBeenCalled();
   });
 
   it('keeps validation failures out of caches', async () => {
@@ -162,7 +186,6 @@ describe('calendar connections route', () => {
     connectionInsert.mockReturnValue(connectionInsertQuery);
 
     const supabase = {
-      from: vi.fn(() => ({ select: vi.fn(() => duplicateQuery) })),
       rpc: vi.fn().mockResolvedValue({ data: true, error: null }),
     };
     resolveSessionAuthContextMock.mockResolvedValue({
@@ -182,7 +205,10 @@ describe('calendar connections route', () => {
     workspaceCalendarQuery.select.mockReturnValue(workspaceCalendarQuery);
     workspaceCalendarInsert.mockReturnValue(workspaceCalendarQuery);
     createAdminClientMock.mockResolvedValue({
-      from: vi.fn(() => ({ insert: connectionInsert })),
+      from: vi.fn(() => ({
+        insert: connectionInsert,
+        select: vi.fn(() => duplicateQuery),
+      })),
       schema: vi.fn(() => ({
         from: vi.fn(() => ({ insert: workspaceCalendarInsert })),
       })),

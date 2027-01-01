@@ -304,6 +304,7 @@ test('an app leaves a Mac only encrypted', () => {
     'unsigned.age',
     '${{ runner.temp }}/sealed/',
     '${{ runner.temp }}/pictures.age',
+    '${{ runner.temp }}/pictures.age',
     'stable-receipt.json',
   ]);
   assert.doesNotMatch(
@@ -351,6 +352,7 @@ test('the private successor is made once, checked and never kept for long', () =
     ...[...Object.keys(OLDER), RELEASE.version].map(
       (from) => `stable-pictures-${from}`
     ),
+    ...['draft', 'answer', 'clean'].map((one) => `stable-pictures-idle-${one}`),
     'stable-receipt',
   ].map((name) => `${name}-\${{ github.run_id }}`);
   assert.deepEqual([...names].sort(), made.sort());
@@ -365,13 +367,13 @@ test('the private successor is made once, checked and never kept for long', () =
         `${job} ${part}`
       );
   for (const step of steps('upgrade').filter((one) => /successor/u.test(one)))
-    assert.match(step, /^ {8}if: matrix\.from == '1\.1\.0'$/mu);
+    assert.match(step, /^ {8}if: matrix\.from == '1\.1\.1'$/mu);
 });
 
 test('each older version is replaced on a Mac of its own', () => {
   assert.match(
     jobs.upgrade,
-    /^ {8}from: \['1\.0\.0', '1\.0\.3', '1\.1\.0'\]$/mu
+    /^ {8}from: \['1\.0\.0', '1\.0\.3', '1\.1\.0', '1\.1\.1'\]$/mu
   );
   assert.match(jobs.upgrade, /^ {6}fail-fast: false$/mu);
   const order = [
@@ -396,11 +398,11 @@ test('fresh Macs check both signed files before each idle case', () => {
   assert.match(jobs.idle, /^ {4}runs-on: macos-26$/mu);
   assert.match(jobs.idle, /^ {6}fail-fast: false$/mu);
   assert.match(jobs.idle, /^ {8}scenario: \[draft, answer, clean\]$/mu);
-  assert.match(jobs.idle, /^ {6}UPDATE_FROM: '1\.1\.0'$/mu);
+  assert.match(jobs.idle, /^ {6}UPDATE_FROM: '1\.1\.1'$/mu);
   assert.ok(jobs.idle.includes('IDLE_CASE: ${{ matrix.scenario }}'));
   assert.doesNotMatch(
     jobs.idle,
-    /run-id:|github-token:|continue-on-error|make\.mjs|sign\.mjs|upload-artifact/u
+    /run-id:|github-token:|continue-on-error|make\.mjs|sign\.mjs/u
   );
   const all = steps('idle');
   const downloads = all.filter((step) => step.includes('download-artifact@'));
@@ -441,6 +443,7 @@ test('fresh Macs check both signed files before each idle case', () => {
   for (const command of [
     'tools/scripts/desktop-stable/address.mjs down',
     'end.mjs network',
+    'tools/scripts/desktop-stable/transport.mjs pictures',
     'tools/scripts/desktop-idle/remove.mjs',
   ]) {
     const index = at('idle', command);

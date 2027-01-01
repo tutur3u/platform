@@ -17,6 +17,7 @@ import {
   type SignedInLoaderTiming,
 } from '@tuturuuu/utils/signed-in-loader-timing';
 import { getRequestWorkspace } from '@tuturuuu/utils/request-workspace';
+import { listVisibleConnectionsForPage } from '@tuturuuu/utils/calendar-visible-connections';
 import { notFound, redirect } from './next-navigation';
 import { cookies, headers } from './request-context';
 
@@ -53,13 +54,12 @@ export async function workspaceShellModel(
   const cookieStore = await cookies();
   const behavior = parseSidebarBehavior(cookieStore);
   const admin = await createAdminClient({ noCookie: true });
-  const [{ data: calendarConnections }, profile] = await Promise.all([
-    timing.measure('connections', async () =>
-      admin
-        .from('calendar_connections')
-        .select('*')
-        .eq('ws_id', workspace.id)
-        .order('created_at', { ascending: true })
+  const [calendarConnections, profile] = await Promise.all([
+    timing.measure('connections', () =>
+      listVisibleConnectionsForPage(admin, {
+        userId: user.id,
+        wsId: workspace.id,
+      })
     ),
     timing.measure('profile', () =>
       deferSatelliteCurrentUser('calendar', timing)
@@ -77,7 +77,7 @@ export async function workspaceShellModel(
     sidebarExpandedWidth: parseSidebarExpandedWidth(
       (await headers()).get('cookie')
     ),
-    calendarConnections: calendarConnections || [],
+    calendarConnections,
   };
 }
 export type CalendarWorkspaceModel = Extract<

@@ -1,5 +1,5 @@
-import { notFound } from 'next/navigation';
-import { connection } from 'next/server';
+import { notFound } from '@tuturuuu/start-bridge/next/navigation';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import {
   getDriveWorkspace,
   getDriveWorkspacePermissions,

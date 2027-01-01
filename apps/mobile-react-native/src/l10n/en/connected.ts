@@ -8,6 +8,12 @@ export const enConnected = {
   connectedSignInRefused:
     'The email or password is not right. If you normally use Google, Apple or an email code, your account may have no password yet. Set one on tuturuuu.com first.',
   connectedSignInFailed: 'Sign-in did not work. Try again in a moment.',
+  connectedProviderUnavailable:
+    'This phone cannot sign in with {provider}. Use your email and password.',
+  connectedProviderDisabled:
+    'Sign-in with {provider} is not available yet. Use your email and password.',
+  connectedProviderRefused:
+    'The server refused this sign-in. Use your email and password, or try again later.',
   connectedMfaBody:
     'Enter the 6-digit code from the authenticator app for {email}.',
   connectedMfaInvalid:
@@ -36,6 +42,8 @@ export const enConnected = {
   connectedSignOutTitle: 'Sign out?',
   connectedSignOutBody:
     'Your session on this phone ends. Entries kept from the previous version stay.',
+  connectedSignOutLoses:
+    'This phone still keeps {items}. Signing out deletes it from this phone.',
   signOutUnconfirmed:
     'You are signed out on this phone, but the server could not be reached to confirm it.',
   signOutIncomplete:
@@ -45,5 +53,64 @@ export const enConnected = {
   connectedUnreadable: 'The server sent an answer this version cannot read.',
   connectedTooMany: 'Too many requests. Wait a moment and try again.',
   connectedUntitledTask: 'Untitled task',
+  taskFormBoard: 'Board',
+  unnamedPerson: 'Unnamed person',
+  taskNotSaved: 'Not saved. {reason}',
+  taskNotMoved: 'Not moved. {reason}',
+  taskOffline: 'You are offline. Try again when you are connected.',
+  taskUnconfirmed:
+    'The server did not confirm that this was saved. Check your connection and try again. Nothing is saved twice.',
+  taskForbidden: 'You do not have permission to do this in this workspace.',
+  taskCheckBody: 'Complete this check to save your change.',
+  taskCheckNeeded: 'The security check was not completed. Try again.',
+  taskGone: 'This task, list or board no longer exists.',
+  taskFull: 'There is no room for another task here.',
+  taskRefused: 'The server did not accept this. Check what you entered.',
+  taskNoOpenList: 'This board has no list for open tasks.',
+  taskNotAssigned:
+    'The task was created, but it could not be assigned to you, so it is not in this list.',
+  taskMaybeCreated:
+    'The server did not confirm your new task. It may already be on its board. Check there before you create it again.',
+  taskDueLater:
+    'Saved. This list shows tasks due in the next 7 days, so this one is not here yet. You can find it on its board.',
+  taskMaybeDueLater:
+    'The server did not confirm your change. It may have been saved, and the task may now be due later than this list shows. Check its board.',
+  taskIdUnavailable:
+    'The server cannot confirm this task. It may already be on its board. Check there before you create it again.',
+  taskBoardChanged:
+    'Not saved. The task was moved to another board. Check its list, then save again.',
+  taskDescriptionKept:
+    'Your description was not saved, because the one on the server now has formatting. Everything else is saved. Copy your text and change the description on tuturuuu.com.',
+  taskDiscardOnlyDescription:
+    'Only your description will be lost. Everything else is saved.',
+  connectedSessionEndedTask:
+    'Your session ended before the server confirmed your new task. After you sign in, check its board before you create it again.',
+  taskReopenFirst: 'This task is done. Mark it as not done to change it.',
+  taskLoadFailed: 'This task cannot be opened',
+  taskListsFailed: 'The lists of this board could not be loaded.',
+  taskFormattedDescription:
+    'This description has formatting. Change it on tuturuuu.com.',
+  taskCommentUnconfirmed:
+    'The server did not confirm your comment. Try again. If it is there by then, it is not sent twice.',
+  taskCommentChanged:
+    'This comment was changed elsewhere and now shows the new text. Save again to replace it with yours.',
+  taskMovedElsewhere: 'Not moved. Someone else moved this task first.',
+  taskListClosed: 'Not moved. This list no longer accepts tasks.',
+  taskSavingWait: 'Saving. One moment.',
+  taskNoneLoaded: 'None among the tasks loaded so far',
+  taskOtherWorkspaces: 'Tasks from other workspaces are not shown here.',
+  taskConflictTitle: 'Changed elsewhere',
+  taskConflictBody:
+    'Someone changed the same task while you were editing. Nothing was saved yet. It now says:',
+  taskConflictReplace: 'Use mine',
+  accountRetryDays:
+    'Try again in {count, plural, =1{1 day} other{{count} days}}.',
+  accountRetryHours:
+    'Try again in {count, plural, =1{1 hour} other{{count} hours}}.',
+  accountRetryMinutes:
+    'Try again in {count, plural, =1{1 minute} other{{count} minutes}}.',
+  appearanceNotKept: 'Not saved. This phone could not keep the choice.',
+  connectedSessionOver: 'Your session ended.',
+  connectedSignInLosesText: 'Text you have not saved will be lost.',
   connectedVersion: 'Version {version} ({build})',
 } as const;
