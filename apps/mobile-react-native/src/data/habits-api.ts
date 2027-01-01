@@ -30,7 +30,13 @@ export type NewHabitEntry = HabitEntryContent & { readonly occurredAt: Date };
 /** What a person sets for a habit. */
 export type HabitContent = Omit<
   HabitTracker,
-  'id' | 'wsId' | 'createdBy' | 'archivedAt' | 'createdAt' | 'updatedAt'
+  | 'id'
+  | 'wsId'
+  | 'createdBy'
+  | 'archivedAt'
+  | 'createdAt'
+  | 'updatedAt'
+  | 'plan'
 >;
 
 /** Every call stops with `stopped` once `signal` is aborted. */
@@ -51,6 +57,12 @@ export interface HabitsService {
     today: string,
     signal: AbortSignal
   ): Promise<HabitDetailResponse>;
+  /** All entries of the person for one habit, the earliest day first. */
+  ownEntries(
+    workspaceId: string,
+    habitId: string,
+    signal: AbortSignal
+  ): Promise<readonly HabitEntry[]>;
   /**
    * The server applies one `key` once: a repeat returns the first habit as it
    * is now, whatever `content` says, with `created` false.
@@ -63,12 +75,14 @@ export interface HabitsService {
   ): Promise<{ readonly habit: HabitTracker; readonly created: boolean }>;
   /**
    * Sends only where `content` differs from `habit`. Fails with `conflict` when
-   * the server has a later version than `habit`.
+   * the server has a later version than `habit`. Another goal counts from
+   * `today` on: the server keeps the one that earlier days had.
    */
   updateHabit(
     workspaceId: string,
     habit: HabitTracker,
     content: HabitContent,
+    today: string,
     signal: AbortSignal
   ): Promise<HabitTracker>;
   archiveHabit(
@@ -119,6 +133,11 @@ export interface HabitsService {
   ): Promise<void>;
 }
 
+/** The most entries the server gives at once. */
+const PAGE = 1000;
+/** Far more entries than one person logs for a habit. */
+const MOST_PAGES = 20;
+
 /** Habits through the routes `apps/mobile` uses. */
 export class HabitsApi implements HabitsService {
   constructor(private readonly requests: WorkspaceRequests) {}
@@ -160,6 +179,26 @@ export class HabitsApi implements HabitsService {
     return detail;
   }
 
+  async ownEntries(workspaceId: string, habitId: string, signal: AbortSignal) {
+    const found: HabitEntry[] = [];
+    let after = '';
+    for (let page = 0; page < MOST_PAGES; page++) {
+      const body = await this.requests.read(
+        `${habitPath(workspaceId, habitId)}/entries?limit=${PAGE}${after}`,
+        signal
+      );
+      found.push(
+        ...readable(body, ['entries'], ({ entries }) =>
+          (entries as unknown[]).map(parseHabitEntry)
+        )
+      );
+      if (typeof body.next !== 'string' || !body.next) return found;
+      after = `&after=${encodeURIComponent(body.next)}`;
+    }
+    // A part of them would give wrong days, without anything that says so.
+    throw new RequestError('unavailable');
+  }
+
   async createHabit(
     workspaceId: string,
     key: string,
@@ -179,19 +218,21 @@ export class HabitsApi implements HabitsService {
     workspaceId: string,
     habit: HabitTracker,
     content: HabitContent,
+    today: string,
     signal: AbortSignal
   ) {
     const changed = changedKeys(habit, content);
     const { body } = await this.requests.write(
       'PATCH',
-      habitPath(workspaceId, habit.id),
+      `${habitPath(workspaceId, habit.id)}?today=${encodeURIComponent(today)}`,
       {
         ...Object.fromEntries(
           Object.entries(habitBody(content)).filter(
             ([key]) => changed.includes(key) || ALWAYS_SENT.has(key)
           )
         ),
-        ...asLastRead(habit),
+        // Without it the server refuses another goal for a habit with a plan.
+        expected_updated_at: habit.updatedAt,
       },
       signal
     );

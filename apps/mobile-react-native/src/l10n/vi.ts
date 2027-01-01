@@ -22,6 +22,7 @@ import { viFinance2 } from './vi/finance-2';
 import { viFinanceConnected } from './vi/finance-connected';
 import { viHomeConnected } from './vi/home-connected';
 import { viGuest } from './vi/guest';
+import { viHabitDay } from './vi/habit-day';
 import { viHabits } from './vi/habits';
 import { viInventory } from './vi/inventory';
 import { viLumen } from './vi/lumen';
@@ -76,6 +77,7 @@ export const vi = {
   ...viFinanceConnected,
   ...viHomeConnected,
   ...viGuest,
+  ...viHabitDay,
   ...viHabits,
   ...viInventory,
   ...viLumen,

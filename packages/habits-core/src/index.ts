@@ -27,7 +27,7 @@ export type DayTotals = ReadonlyMap<string, number>;
 
 /** Days to reach in a week unless the person says so. */
 const USUAL_WEEK = 5;
-/** Far more plans or pauses than anybody makes. The server takes no more. */
+/** The most plans, and the most pauses, that the server takes for a habit. */
 export const PLAN_LIMIT = 200;
 
 export function shiftDay(day: string, offset: number): string {
@@ -263,8 +263,9 @@ export function readPlan(
 
 /** What to send to the server for a habit. */
 export function planFields(habit: PlannedHabit): PlanFields {
-  const was = (habit.was ?? []).slice(-PLAN_LIMIT);
-  const pauses = (habit.pauses ?? []).slice(-PLAN_LIMIT);
+  // Nothing is cut off at the limit: the server refuses to lose earlier plans.
+  const was = habit.was ?? [];
+  const pauses = habit.pauses ?? [];
   return {
     weekly_days: habit.weekly ?? null,
     rest_days: [...(habit.rest ?? [])],

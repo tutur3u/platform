@@ -1,3 +1,4 @@
+export { AppLogo, type AppLogoProps } from './AppLogo';
 export { Avatar, initialsFrom, type AvatarProps } from './Avatar';
 export { Badge, type BadgeProps, type BadgeTone } from './Badge';
 export { Banner, type BannerProps, type BannerTone } from './Banner';

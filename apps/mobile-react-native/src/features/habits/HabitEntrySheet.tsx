@@ -44,6 +44,7 @@ export function HabitEntrySheet({
   scopeKey,
   tracker,
   initialEntry = null,
+  initialDate = null,
   currentPeriodTotal = 0,
   latestValue = null,
   latestOccurredAt = null,
@@ -129,11 +130,20 @@ export function HabitEntrySheet({
       buildInitialEntryDraft({
         tracker,
         initialEntry,
-        currentPeriodTotal,
-        todayDateKey,
+        // The total is that of today.
+        currentPeriodTotal:
+          initialDate && initialDate !== todayDateKey ? 0 : currentPeriodTotal,
+        todayDateKey: initialDate ?? todayDateKey,
         locale,
       }),
-    [tracker, initialEntry, currentPeriodTotal, todayDateKey, locale]
+    [
+      tracker,
+      initialEntry,
+      initialDate,
+      currentPeriodTotal,
+      todayDateKey,
+      locale,
+    ]
   );
 
   const draft = useHydratedDraft<HabitEntryDraft>({

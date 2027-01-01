@@ -35,11 +35,29 @@ export interface KeptEntryList {
   /** With null it is sent again. Does nothing for an entry not kept any more. */
   stop(key: string, reason: StoppedEntry | null): Promise<void>;
   remove(key: string): Promise<void>;
+  /** The timer that runs, also while the app is closed. */
+  timer(): Promise<KeptTimer | null>;
+  /** Replaces the one that ran. Null ends it without logging anything. */
+  setTimer(timer: KeptTimer | null): Promise<void>;
+  /** Ends the timer and keeps what it measured, both or neither. */
+  finishTimer(entries: readonly Omit<WaitingEntry, 'stopped'>[]): Promise<void>;
+}
+
+/** Time that is being measured for a habit. */
+export interface KeptTimer {
+  readonly habitId: string;
+  readonly startedAt: string;
 }
 
 const VERSION = 1;
 /** One encrypted entry holds them all, so their number has an end. */
 const MOST = 200;
+
+interface Kept {
+  readonly entries: readonly JsonRecord[];
+  readonly timers: readonly JsonRecord[];
+}
+const NOTHING: Kept = { entries: [], timers: [] };
 
 /**
  * Keeps new habit entries until the server confirms them, also while the app is
@@ -56,43 +74,73 @@ export class KeptEntries {
 
   for(userId: string, workspaceId: string): KeptEntryList {
     const own = (row: JsonRecord) => row.workspaceId === workspaceId;
-    const change = (next: (rows: readonly JsonRecord[]) => JsonRecord[]) =>
+    const change = (next: (kept: Kept) => Partial<Kept>) =>
       this.next(async () => {
         this.check(userId);
-        await this.save(userId, next(await this.load(userId)));
+        const kept = await this.load(userId);
+        await this.save(userId, { ...kept, ...next(kept) });
       });
+    const changeRows = (next: (rows: readonly JsonRecord[]) => JsonRecord[]) =>
+      change(({ entries }) => ({ entries: next(entries) }));
+    const added = (
+      rows: readonly JsonRecord[],
+      { key, habitId, content, loggedAt }: Omit<WaitingEntry, 'stopped'>
+    ): JsonRecord[] => {
+      const others = rows.filter((row) => row.key !== key);
+      if (others.length >= MOST) throw new Error('Too many entries');
+      const { entryDate, values, note, tags } = content;
+      return [
+        ...others,
+        {
+          key,
+          workspaceId,
+          habitId,
+          content: { entryDate, values, note, tags },
+          loggedAt,
+          stopped: null,
+        },
+      ];
+    };
+    const otherTimers = ({ timers }: Kept) =>
+      timers.filter((timer) => !own(timer));
     return {
       userId,
       read: () =>
         this.next(async () => {
           if (!this.isOwner(userId)) return [];
-          return (await this.load(userId)).filter(own).flatMap((row) => {
-            const entry = entryOf(row);
-            return entry ? [entry] : [];
-          });
+          return (await this.load(userId)).entries
+            .filter(own)
+            .flatMap((row) => {
+              const entry = entryOf(row);
+              return entry ? [entry] : [];
+            });
         }),
-      add: ({ key, habitId, content, loggedAt }) =>
-        change((rows) => {
-          const others = rows.filter((row) => row.key !== key);
-          if (others.length >= MOST) throw new Error('Too many entries');
-          const { entryDate, values, note, tags } = content;
-          return [
-            ...others,
-            {
-              key,
-              workspaceId,
-              habitId,
-              content: { entryDate, values, note, tags },
-              loggedAt,
-              stopped: null,
-            },
-          ];
-        }),
+      add: (entry) => changeRows((rows) => added(rows, entry)),
       stop: (key, stopped) =>
-        change((rows) =>
+        changeRows((rows) =>
           rows.map((row) => (row.key === key ? { ...row, stopped } : row))
         ),
-      remove: (key) => change((rows) => rows.filter((row) => row.key !== key)),
+      remove: (key) =>
+        changeRows((rows) => rows.filter((row) => row.key !== key)),
+      timer: () =>
+        this.next(async () => {
+          if (!this.isOwner(userId)) return null;
+          const { timers } = await this.load(userId);
+          const timer = timers.find(own);
+          return timer ? timerOf(timer) : null;
+        }),
+      setTimer: (timer) =>
+        change((kept) => ({
+          timers: [
+            ...otherTimers(kept),
+            ...(timer ? [{ workspaceId, ...timer }] : []),
+          ],
+        })),
+      finishTimer: (entries) =>
+        change((kept) => ({
+          timers: otherTimers(kept),
+          entries: entries.reduce<readonly JsonRecord[]>(added, kept.entries),
+        })),
     };
   }
 
@@ -100,7 +148,11 @@ export class KeptEntries {
   readonly unsaved = (userId: string): Promise<readonly MessageKey[]> =>
     this.next(async () => {
       if (!this.isOwner(userId)) return [];
-      return (await this.load(userId)).length > 0 ? ['habitsEntriesKept'] : [];
+      const { entries, timers } = await this.load(userId);
+      return [
+        ...(entries.length > 0 ? (['habitsEntriesKept'] as const) : []),
+        ...(timers.length > 0 ? (['habitsTimerKept'] as const) : []),
+      ];
     });
 
   /** Deletes everything. Called at sign-out. */
@@ -137,9 +189,9 @@ export class KeptEntries {
     return result;
   }
 
-  private async load(userId: string): Promise<readonly JsonRecord[]> {
+  private async load(userId: string): Promise<Kept> {
     const text = await this.entry.get();
-    if (text === null) return [];
+    if (text === null) return NOTHING;
     const value = parseBody(text);
     if (
       value?.version !== VERSION ||
@@ -147,21 +199,41 @@ export class KeptEntries {
       !Array.isArray(value.entries)
     ) {
       await this.clear();
-      return [];
+      return NOTHING;
     }
-    return value.entries.filter(
-      (row): row is JsonRecord => isRecord(row) && entryOf(row) !== null
-    );
+    const timers = Array.isArray(value.timers) ? value.timers : [];
+    return {
+      entries: value.entries.filter(
+        (row): row is JsonRecord => isRecord(row) && entryOf(row) !== null
+      ),
+      timers: timers.filter(
+        (row): row is JsonRecord => isRecord(row) && timerOf(row) !== null
+      ),
+    };
   }
 
-  private save(userId: string, entries: JsonRecord[]): Promise<void> {
-    return entries.length === 0
+  private save(userId: string, kept: Kept): Promise<void> {
+    return kept.entries.length + kept.timers.length === 0
       ? this.clear()
-      : this.entry.set(JSON.stringify({ version: VERSION, userId, entries }));
+      : this.entry.set(JSON.stringify({ version: VERSION, userId, ...kept }));
   }
 }
 
 const REASONS: readonly unknown[] = ['changed', 'gone', 'refused'];
+
+/** Null for what this app did not write. */
+function timerOf({
+  workspaceId,
+  habitId,
+  startedAt,
+}: JsonRecord): KeptTimer | null {
+  return typeof workspaceId === 'string' &&
+    typeof habitId === 'string' &&
+    typeof startedAt === 'string' &&
+    parseTimestamp(startedAt)
+    ? { habitId, startedAt }
+    : null;
+}
 
 /** Null for what this app did not write. */
 function entryOf({

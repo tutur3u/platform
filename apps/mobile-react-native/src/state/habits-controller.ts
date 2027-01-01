@@ -9,6 +9,7 @@ import {
   type HabitClock,
   type HabitDetailResponse,
   type HabitEntry,
+  type HabitEntryValue,
   type HabitCardSummary,
   habitToday,
   habitTotal,
@@ -22,6 +23,7 @@ import {
   type HabitEntryOutcome,
 } from './habit-entry-controller';
 import { HabitFormController } from './habit-form-controller';
+import type { HabitHistory } from './habit-history';
 import { Store } from './store';
 import type { LoadState } from './tasks-controller';
 import { WaitingEntries } from './waiting-entries';
@@ -47,10 +49,14 @@ export interface HabitsState {
   readonly habits: readonly HabitRow[] | null;
   /** The person's calendar day the totals belong to. */
   readonly today: string;
+  /** When the server last answered with the list. */
+  readonly syncedAt: Date | null;
   readonly userId: string;
   readonly open: OpenHabit | null;
   /** The open form for one entry. */
   readonly form: HabitEntryController | null;
+  /** The day a new entry in that form starts with. Null means today. */
+  readonly formDay: string | null;
   /** The open form for one habit. */
   readonly habitForm: HabitFormController | null;
   /** The open list of archived habits. */
@@ -76,17 +82,21 @@ export class HabitsController extends Store<HabitsState> {
     private readonly clock: () => HabitClock,
     private readonly newId: () => string,
     private readonly onSessionEnded: () => void,
-    private readonly kept?: KeptEntryList
+    private readonly kept?: KeptEntryList,
+    /** Read along with the list, for a screen that shows other days. */
+    private readonly history?: HabitHistory
   ) {
     super({
       load: 'loading',
       failure: null,
       habits: null,
       today: habitToday(clock()),
+      syncedAt: null,
       // Kept entries can be sent before the first list arrives.
       userId: kept?.userId ?? '',
       open: null,
       form: null,
+      formDay: null,
       habitForm: null,
       archived: null,
       problem: null,
@@ -109,6 +119,7 @@ export class HabitsController extends Store<HabitsState> {
     this.life.abort();
     this.listRun.abort();
     this.openRun.abort();
+    this.history?.dispose();
     this.getSnapshot().form?.dispose();
     this.getSnapshot().habitForm?.dispose();
     this.getSnapshot().archived?.dispose();
@@ -137,7 +148,11 @@ export class HabitsController extends Store<HabitsState> {
   };
 
   /** Logs `value` with one tap. It counts at once, and is sent after that. */
-  readonly quickAdd = async (habitId: string, value: number): Promise<void> => {
+  readonly quickAdd = async (
+    habitId: string,
+    value: HabitEntryValue,
+    day: string = habitToday(this.clock())
+  ): Promise<void> => {
     const row = this.rowOf(habitId);
     if (!row || !this.kept) return;
     this.patch({ problem: null });
@@ -146,7 +161,7 @@ export class HabitsController extends Store<HabitsState> {
         key: this.newId(),
         habitId,
         content: {
-          entryDate: habitToday(this.clock()),
+          entryDate: day,
           values: { [row.card.tracker.primaryMetricKey]: value },
           note: null,
           tags: [],
@@ -156,8 +171,18 @@ export class HabitsController extends Store<HabitsState> {
     } catch {
       return this.patch({ problem: 'notKept' });
     }
-    await this.outbox?.show();
+    await this.showKept();
     void this.refresh();
+  };
+
+  /** After something was put into what the phone keeps. */
+  readonly showKept = async (): Promise<void> => {
+    await this.outbox?.show();
+  };
+
+  /** Resolves once nothing is being sent. What is left is still waiting. */
+  readonly settled = async (): Promise<void> => {
+    await this.outbox?.idle();
   };
 
   /** Shows what a stopped entry would replace; the person decides in the form. */
@@ -166,7 +191,7 @@ export class HabitsController extends Store<HabitsState> {
     if (!entry) return;
     this.getSnapshot().form?.dispose();
     const form = this.entryController(entry.habitId, null, entry);
-    this.patch({ form, problem: null });
+    this.patch({ form, formDay: null, problem: null });
     const review = async (): Promise<HabitEntryOutcome> => {
       await form.load();
       const { failure } = form.getSnapshot();
@@ -212,12 +237,13 @@ export class HabitsController extends Store<HabitsState> {
   /** Logs something new, or changes `entryId`. */
   readonly openForm = (
     habitId: string,
-    entryId: string | null = null
+    entryId: string | null = null,
+    formDay: string | null = null
   ): void => {
     this.getSnapshot().form?.dispose();
     this.turnDay();
     const form = this.entryController(habitId, entryId);
-    this.patch({ form, problem: null });
+    this.patch({ form, formDay, problem: null });
     void this.watch(form.load().then(() => form.getSnapshot().failure));
   };
 
@@ -317,7 +343,10 @@ export class HabitsController extends Store<HabitsState> {
     return null;
   };
 
-  readonly dismissProblem = (): void => this.patch({ problem: null });
+  readonly report = (problem: HabitEntryFailure | null): void => {
+    this.patch({ problem });
+    if (problem === 'signInAgain') this.onSessionEnded();
+  };
 
   /** Logs a habit that is simply done, with one tap. */
   readonly checkOff = async (habitId: string): Promise<void> => {
@@ -492,7 +521,8 @@ export class HabitsController extends Store<HabitsState> {
   }
 
   /** What the server confirmed counts, even if reading it again fails. */
-  private showSaved(habitId: string, entry: HabitEntry, total: number): void {
+  showSaved(habitId: string, entry: HabitEntry, total: number): void {
+    this.history?.put(entry);
     this.showTotal(habitId, total);
     this.patchEntries(habitId, (entries) =>
       entries.some(({ id }) => id === entry.id)
@@ -501,7 +531,8 @@ export class HabitsController extends Store<HabitsState> {
     );
   }
 
-  private showRemoved(habitId: string, entryId: string, total: number): void {
+  showRemoved(habitId: string, entryId: string, total: number): void {
+    this.history?.drop(habitId, entryId);
     this.showTotal(habitId, total);
     this.patchEntries(habitId, (entries) =>
       entries.filter(({ id }) => id !== entryId)
@@ -567,20 +598,21 @@ export class HabitsController extends Store<HabitsState> {
           total: habitTotal(card),
         })),
         today: habitToday(clock),
+        syncedAt: clock.now,
         userId: list.viewerUserId,
       });
+      void this.history?.sync(list.trackers);
     } catch (error) {
       const failure = requestFailureOf(error, run.signal);
       run.abort();
       if (failure === 'stopped') return;
+      const hidden = failure === 'forbidden' || failure === 'notEnabled';
+      if (hidden) this.history?.clear();
       this.patch({
         load: 'failed',
         failure,
         // Nothing the server no longer shows to this person stays on screen.
-        ...((failure === 'forbidden' || failure === 'notEnabled') && {
-          habits: null,
-          open: null,
-        }),
+        ...(hidden && { habits: null, open: null }),
       });
       if (failure === 'signInAgain') this.onSessionEnded();
     }

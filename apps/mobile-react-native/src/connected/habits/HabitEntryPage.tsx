@@ -22,6 +22,8 @@ import { entryChangeProblem, habitReadProblem } from './habitMessages';
 
 export interface HabitEntryPageProps {
   readonly form: HabitEntryController;
+  /** The day a new entry starts with. Null means today. */
+  readonly day?: string | null;
   readonly scopeKey: string;
   /** True where other people see the entries. */
   readonly shared: boolean;
@@ -37,6 +39,7 @@ export interface HabitEntryPageProps {
 /** Logs or changes one entry of a habit. */
 export function HabitEntryPage({
   form,
+  day = null,
   scopeKey,
   shared: inShared,
   clock,
@@ -126,7 +129,7 @@ export function HabitEntryPage({
               ? (blocks as readonly HabitExerciseBlock[] as never)
               : undefined
           }
-          initialEntryDate={entry?.entryDate}
+          initialEntryDate={entry?.entryDate ?? day}
           initialNote={entry?.note ?? ''}
           initialTags={entry?.tags.join(', ') ?? ''}
           preservedValues={entry?.values}
@@ -148,6 +151,7 @@ export function HabitEntryPage({
           {...shared}
           tracker={tracker}
           initialEntry={entry}
+          initialDate={day}
           currentPeriodTotal={total}
           latestValue={detail?.currentMember?.latestValue}
           latestOccurredAt={detail?.currentMember?.latestOccurredAt}
