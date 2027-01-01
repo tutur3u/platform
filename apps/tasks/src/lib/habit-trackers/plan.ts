@@ -143,7 +143,8 @@ function closePlan(
 
 /**
  * Whether a history an app sends keeps every stored plan and pause. It may add
- * later ones up to yesterday and end an open pause, whatever its date says.
+ * later ones up to yesterday. Only an archived habit has an open pause, and no
+ * app edits that one.
  */
 const addsOnly = (
   stored: HabitTrackerPlanHistory | undefined,
@@ -165,13 +166,10 @@ const addsOnly = (
           until < now && until > (next.was[old.was.length + at - 1]?.[0] ?? -1)
       ) &&
     next.pauses.every(([from, to], at) => {
+      if (to === 0) return false;
       if (isSame(next.pauses[at], old.pauses[at])) return true;
       const before = next.pauses[at - 1];
-      return (
-        (!before || (before[1] !== 0 && before[1] <= from)) &&
-        from <= now &&
-        (to === 0 || (from < to && to <= now))
-      );
+      return (!before || before[1] <= from) && from < to && to <= now;
     })
   );
 };
@@ -207,16 +205,38 @@ export function nextHistory(
     : closePlan({ ...tracker, plan_history: history }, today);
 }
 
-/** The history after a habit comes back today, with the time it was away. */
+/** The history of a habit that is archived today, by the person's own day. */
+export function goAway(
+  history: HabitTrackerPlanHistory,
+  today: string
+): HabitTrackerPlanHistory {
+  const { was, pauses } = parts(history);
+  const last = pauses.at(-1);
+  if (last?.[1] === 0) return history;
+  const from = Math.max(dayNumber(today), last?.[1] ?? 0);
+  return { v: 1, was, pauses: [...pauses, [from, 0]] };
+}
+
+/** The day it is where the day starts first. */
+const latestDay = (at: string) =>
+  new Date(Date.parse(at) + 14 * 36e5).toISOString().slice(0, 10);
+
+/**
+ * The history after a habit comes back today, with the time it was away. If the
+ * archiving app did not say its day, the latest possible one counts: a day with
+ * the habit must never become a day off.
+ */
 export function comeBack(
   history: HabitTrackerPlanHistory | undefined,
-  archivedOn: string,
+  archivedAt: string,
   today: string
 ): HabitTrackerPlanHistory {
   const { was, pauses } = parts(history);
   const open = pauses.at(-1)?.[1] === 0 ? pauses.at(-1) : undefined;
   const closed = open ? pauses.slice(0, -1) : pauses;
-  const from = open ? open[0] : dayNumber(archivedOn);
+  const from = open
+    ? open[0]
+    : Math.max(dayNumber(latestDay(archivedAt)), closed.at(-1)?.[1] ?? 0);
   const to = dayNumber(today);
   // Archived and back on one day leaves nothing behind.
   return { v: 1, was, pauses: from < to ? [...closed, [from, to]] : closed };

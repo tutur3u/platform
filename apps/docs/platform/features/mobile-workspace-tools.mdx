@@ -706,10 +706,17 @@ many entries are not sent yet.
   the comparison: changing one of them counts all days by the new rule and
   leaves the stored goals as they are. A history holds at most 200 earlier plans
   and 200 pauses; a change or a restore that would add one more answers 413, a
-  longer history in a request answers 400, and both change nothing. A weekly
+  longer history in a request answers 400, and both change nothing. Archiving
+  with `today` starts a pause on that day and restoring ends it. Without it, the
+  pause starts on the latest day that it could be anywhere, so a day with the
+  habit never becomes a day off. A full history does not stop archiving. A weekly
   target counts a week as complete by the plan at its end. Regression coverage:
   `edits-plan.test.ts`, `edits.test.ts` and `streaks.test.ts` in
   `apps/tasks/src/lib/habit-trackers`.
+- **Deleting from an old copy:** deleting an entry, archiving and restoring take
+  an optional `expected_updated_at` in the address. If the stored row is a later
+  one, the server answers 409 and changes nothing. A repeat of something already
+  done succeeds.
 - **Not kept:** changes to an entry that exists, and changes to a habit, need a
   connection. Without one, the list appears only after it was read once since
   the app started.

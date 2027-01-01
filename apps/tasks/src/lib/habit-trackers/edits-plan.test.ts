@@ -44,7 +44,7 @@ describe('the plan of a habit that is edited', () => {
 
   it('takes further plans from an app, and never loses an earlier one', async () => {
     const first: [number, number, number, number] = [2550, 1, 0, 0];
-    const stored = { v: 1, was: [first], pauses: [[2551, 0]] };
+    const stored = { v: 1, was: [first], pauses: [[2551, 2552]] };
     const row: Row = { ...habit, ...plan, plan_history: stored };
     const send = (
       was: [number, number, number, number][],
@@ -62,29 +62,29 @@ describe('the plan of a habit that is edited', () => {
         '2026-12-30'
       );
     for (const edit of [
-      send([], [[2551, 0]]),
-      send([[2550, 9, 0, 0]], [[2551, 0]]),
-      send([[2552, 2, 0, 0]], [[2551, 0]]),
+      send([], [[2551, 2552]]),
+      send([[2550, 9, 0, 0]], [[2551, 2552]]),
+      send([[2552, 2, 0, 0]], [[2551, 2552]]),
       send([first], []),
-      send([first], [[2552, 0]]),
+      send([first], [[2551, 0]]),
       // Nothing may be added out of order, twice or for a day to come.
-      send([first, [2549, 2, 0, 0]], [[2551, 0]]),
-      send([first, [2550, 2, 0, 0]], [[2551, 0]]),
-      send([first, [2555, 2, 0, 0]], [[2551, 0]]),
+      send([first, [2549, 2, 0, 0]], [[2551, 2552]]),
+      send([first, [2550, 2, 0, 0]], [[2551, 2552]]),
+      send([first, [2555, 2, 0, 0]], [[2551, 2552]]),
       send([first], [[2551, 2551]]),
       send([first], [[2551, 2556]]),
       send(
         [first],
         [
-          [2551, 0],
+          [2551, 2552],
           [2553, 0],
         ]
       ),
       send(
         [first],
         [
-          [2551, 2553],
-          [2552, 2554],
+          [2551, 2552],
+          [2551, 2554],
         ]
       ),
     ]) {
@@ -236,7 +236,7 @@ describe('the plan of a new habit', () => {
       ],
       pauses: [
         [2540, 2545],
-        [2552, 0],
+        [2552, 2554],
       ],
     };
     const [row] = await create(plan_history, '2026-12-30');
@@ -261,6 +261,8 @@ describe('the plan of a new habit', () => {
         ],
       ],
       [[], [[2540, 2556]]],
+      // A habit in use is never away, or no day would count again.
+      [[], [[2540, 0]]],
       [
         [],
         [

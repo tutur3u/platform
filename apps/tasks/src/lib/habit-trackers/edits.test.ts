@@ -1,7 +1,9 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   listOwnHabitTrackerEntries,
+  archiveHabitTracker,
+  deleteHabitTrackerEntry,
   restoreHabitTracker,
   updateHabitTracker,
   updateHabitTrackerEntry,
@@ -249,6 +251,90 @@ describe('archived habits', () => {
     expect(await back([[9, 10]], '2026-12-30')).toEqual([[9, 10]]);
   });
 
+  it('count the days away by the own calendar of the person', async () => {
+    // 00:30 on 2 January in Vietnam. Day 2558 is that day.
+    vi.useFakeTimers({ now: new Date('2027-01-01T17:30:00Z') });
+    try {
+      const away = async (gone: string | undefined, back: string) => {
+        const row: Row = { ...habit, ...plan };
+        const db = database(habits(row));
+        for (let time = 0; time < 2; time++) {
+          await archiveHabitTracker(db, 'ws-1', 'habit-1', { today: gone });
+          await restoreHabitTracker(db, 'ws-1', 'habit-1', back);
+        }
+        return (row.plan_history as { pauses: unknown }).pauses;
+      };
+      for (const gone of ['2027-01-02', undefined]) {
+        expect(await away(gone, '2027-01-02')).toEqual([]);
+        // The second time starts no earlier than the first one ended.
+        expect(await away(gone, '2027-01-04')).toEqual([[2558, 2560]]);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('can always be archived, also with a full history', async () => {
+    const pauses = Array.from({ length: 200 }, (_, at) => [at * 2, at * 2 + 1]);
+    const row: Row = {
+      ...habit,
+      ...plan,
+      plan_history: { v: 1, was: [], pauses },
+    };
+    const today = '2026-12-30';
+    await archiveHabitTracker(database(habits(row)), 'ws-1', 'habit-1', {
+      today,
+    });
+    expect(row.archived_at).toBeTruthy();
+    expect(row.plan_history).toEqual({ v: 1, was: [], pauses });
+  });
+
+  it('are not archived or restored from an old copy', async () => {
+    const row: Row = { ...habit };
+    const db = database(habits(row));
+    const old = '2026-12-29T05:00:00+00:00';
+    const archive = (expected: string) =>
+      archiveHabitTracker(db, 'ws-1', 'habit-1', { expected });
+    const restore = (expected: string) =>
+      restoreHabitTracker(db, 'ws-1', 'habit-1', '2026-12-30', expected);
+    await expect(archive(old)).rejects.toMatchObject({ status: 409 });
+    expect(row.archived_at).toBeNull();
+    await archive(READ);
+    // A repeat after a lost answer finds it done.
+    await archive(old);
+    await expect(restore(old)).rejects.toMatchObject({ status: 409 });
+    expect(row.archived_at).toBeTruthy();
+    await restore(READ);
+    expect((await restore(old)).archived_at).toBeNull();
+  });
+
+  it('keep an edit that arrives while they are archived', async () => {
+    const row: Row = { ...habit, ...plan };
+    const rows = [row];
+    let edits = 1;
+    const db = {
+      from: () => {
+        const query = new Query(rows);
+        const { update } = query;
+        query.update = (changes) => {
+          if (edits-- > 0) {
+            row.plan_history = { v: 1, was: [[2550, 1, 0, 0]], pauses: [] };
+            row.updated_at = 'later';
+          }
+          return update.call(query, changes);
+        };
+        return query;
+      },
+    } as unknown as SupabaseTables;
+    await archiveHabitTracker(db, 'ws-1', 'habit-1', { today: '2026-12-30' });
+    expect(row.archived_at).toBeTruthy();
+    expect(row.plan_history).toEqual({
+      v: 1,
+      was: [[2550, 1, 0, 0]],
+      pauses: [[2555, 0]],
+    });
+  });
+
   it('stay archived with their history when it can take no more', async () => {
     const back = async (count: number) => {
       const row: Row = {
@@ -308,6 +394,25 @@ describe('archived habits', () => {
 });
 
 describe('entries', () => {
+  it('are not deleted when another device changed them', async () => {
+    const rows: Row[] = [
+      entry('a', '2026-12-02', 15),
+      entry('b', '2026-12-02'),
+    ];
+    const db = database({ workspace_habit_tracker_entries: rows });
+    const remove = (id: string, expected?: string, user = 'me') =>
+      deleteHabitTrackerEntry(db, 'ws-1', 'habit-1', id, user, expected);
+    await expect(
+      remove('a', '2026-12-01T05:00:00+00:00')
+    ).rejects.toMatchObject({ status: 409 });
+    await remove('a', READ, 'other');
+    expect(rows).toHaveLength(2);
+    await remove('a', READ);
+    await remove('a', READ);
+    await remove('b');
+    expect(rows).toEqual([]);
+  });
+
   const own = [
     entry('c', '2026-12-02'),
     entry('a', '2026-12-02'),

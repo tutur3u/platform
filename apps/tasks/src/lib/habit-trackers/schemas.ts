@@ -196,6 +196,11 @@ export const habitTrackerListQuerySchema = z.object({
   today: ownDay.optional(),
 });
 
+/** What an app last read, for a request without a body. */
+export const habitTrackerExpectedQuerySchema = z.object({
+  expected_updated_at: expectedUpdatedAt.optional(),
+});
+
 /** With `limit`, the member's own entries come in pages, oldest day first. */
 export const habitTrackerEntryPageSchema = z.object({
   limit: z.coerce.number().int().min(1).max(1000),

@@ -12,6 +12,7 @@ import {
   comeBack,
   changedPlanKeys,
   type HabitPlan,
+  goAway,
   hasPlan,
   isMissingColumn,
   isPlanTooLong,
@@ -180,24 +181,54 @@ export async function updateHabitTracker(
   return mapTrackerRow(data as Record<string, unknown>);
 }
 
+/**
+ * Archives a habit. With the person's own day, the pause starts here, so that
+ * both its ends are days of one calendar. A repeat changes nothing.
+ */
 export async function archiveHabitTracker(
   supabase: TypedSupabaseClient,
   wsId: string,
-  trackerId: string
+  trackerId: string,
+  { today, expected }: { today?: string; expected?: string } = {}
 ) {
-  const { error } = await supabase
-    .from('workspace_habit_trackers')
-    .update({
-      archived_at: new Date().toISOString(),
-      is_active: false,
-    })
-    .eq('ws_id', wsId)
-    .eq('id', trackerId)
-    .is('archived_at', null);
-
-  if (error) {
-    throw new HabitTrackerError('Failed to archive habit tracker', 500);
+  let notesDay = today !== undefined;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const current = await getTrackerOrThrow(supabase, wsId, trackerId, {
+      archived: true,
+    });
+    if (current.archived_at) return;
+    if (expected && expected !== current.updated_at) {
+      throw changedElsewhere('habit');
+    }
+    const history =
+      notesDay && today && current.plan_history
+        ? goAway(current.plan_history, today)
+        : undefined;
+    // A full history takes no pause, but the habit can still be archived.
+    const plan: HabitPlan =
+      history && isReadableHistory(history) ? { plan_history: history } : {};
+    let query = supabase
+      .from('workspace_habit_trackers')
+      .update({
+        archived_at: new Date().toISOString(),
+        is_active: false,
+        ...plan,
+      } as TrackerUpdate)
+      .eq('ws_id', wsId)
+      .eq('id', trackerId)
+      .is('archived_at', null);
+    if (expected || plan.plan_history) {
+      query = query.eq('updated_at', current.updated_at);
+    }
+    const { error } = await query.select('id').single();
+    if (!error) return;
+    if (isPlanTooLong(error, plan)) notesDay = false;
+    else if (!isNoRow(error)) {
+      throw new HabitTrackerError('Failed to archive habit tracker', 500);
+    }
+    // Somebody changed or archived it meanwhile: the next read tells which.
   }
+  throw changedElsewhere('habit');
 }
 
 /**
@@ -208,17 +239,21 @@ export async function restoreHabitTracker(
   supabase: TypedSupabaseClient,
   wsId: string,
   trackerId: string,
-  today = new Date().toISOString().slice(0, 10)
+  today = new Date().toISOString().slice(0, 10),
+  expected?: string
 ): Promise<HabitTracker> {
   const archived = await getTrackerOrThrow(supabase, wsId, trackerId, {
     archived: true,
   });
   if (!archived.archived_at) return archived;
+  if (expected && expected !== archived.updated_at) {
+    throw changedElsewhere('habit');
+  }
   const plan: HabitPlan = archived.plan_history
     ? {
         plan_history: comeBack(
           archived.plan_history,
-          archived.archived_at.slice(0, 10),
+          archived.archived_at,
           today
         ),
       }
@@ -370,22 +405,39 @@ export async function updateHabitTrackerEntry(
   return mapEntryRow(data as Record<string, unknown>);
 }
 
+/** Deletes an own entry. One that is gone already is no error. */
 export async function deleteHabitTrackerEntry(
   supabase: TypedSupabaseClient,
   wsId: string,
   trackerId: string,
   entryId: string,
-  actorUserId: string
+  actorUserId: string,
+  expected?: string
 ) {
-  const { error } = await supabase
+  const own = {
+    ws_id: wsId,
+    tracker_id: trackerId,
+    id: entryId,
+    user_id: actorUserId,
+  };
+  let query = supabase
     .from('workspace_habit_tracker_entries')
     .delete()
-    .eq('ws_id', wsId)
-    .eq('tracker_id', trackerId)
-    .eq('id', entryId)
-    .eq('user_id', actorUserId);
+    .match(own);
+  if (expected) query = query.eq('updated_at', expected);
+  const { data, error } = await query.select('id');
 
   if (error) {
     throw new HabitTrackerError('Failed to delete habit tracker entry', 500);
   }
+  if (!expected || data.length > 0) return;
+  const { data: left, error: leftError } = await supabase
+    .from('workspace_habit_tracker_entries')
+    .select('id')
+    .match(own)
+    .maybeSingle();
+  if (leftError) {
+    throw new HabitTrackerError('Failed to load habit tracker entry', 500);
+  }
+  if (left) throw changedElsewhere('entry');
 }

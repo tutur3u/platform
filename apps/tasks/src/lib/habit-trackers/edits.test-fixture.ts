@@ -14,6 +14,7 @@ export class Query {
   private changes?: Row;
   private added?: Row;
   private broken = false;
+  private removes = false;
 
   constructor(
     private rows: Row[],
@@ -35,6 +36,15 @@ export class Query {
   update(changes: Row) {
     this.changes = changes;
     return this;
+  }
+  delete() {
+    this.removes = true;
+    return this;
+  }
+  match(values: Row) {
+    return this.where((row) =>
+      Object.entries(values).every(([key, value]) => row[key] === value)
+    );
   }
   insert(row: Row) {
     this.added = row;
@@ -91,6 +101,9 @@ export class Query {
     const found = this.rows.filter((row) =>
       this.tests.every((test) => test(row))
     );
+    if (this.removes) {
+      for (const row of found) this.rows.splice(this.rows.indexOf(row), 1);
+    }
     if (this.changes) {
       for (const row of found) Object.assign(row, this.changes);
     }
