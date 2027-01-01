@@ -1,8 +1,9 @@
-import { mkdtemp, rename, rm } from 'node:fs/promises';
+import { mkdtemp, realpath, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { app, type BaseWindow, dialog, type MessageBoxOptions } from 'electron';
 import { appLanguage } from '../language.ts';
 import { whenOpen, whileOpen } from '../lock/state.ts';
+import { startAgain } from './again.ts';
 import {
   type ChannelHost,
   demand,
@@ -24,6 +25,9 @@ const words = {
     failedTitle: (name: string) => `${name} couldn’t be put in Applications`,
     failedBody:
       'Quit the app and drag it to Applications in Finder. If another version is there, Finder asks whether to replace it. Your chats and files stay.',
+    goneTitle: (name: string) => `${name} didn’t open again`,
+    goneBody:
+      'It’s in your Applications folder. Open it from there. Your chats and files are still there.',
   },
   vi: {
     title: (name: string) => `Đưa ${name} vào thư mục Ứng dụng?`,
@@ -33,6 +37,9 @@ const words = {
     failedTitle: (name: string) => `Không thể đưa ${name} vào thư mục Ứng dụng`,
     failedBody:
       'Hãy thoát ứng dụng rồi kéo vào thư mục Ứng dụng trong Finder. Nếu ở đó đã có phiên bản khác, Finder sẽ hỏi bạn có muốn thay thế không. Các cuộc trò chuyện và tệp của bạn vẫn còn.',
+    goneTitle: (name: string) => `${name} chưa mở lại được`,
+    goneBody:
+      'Ứng dụng đã nằm trong thư mục Ứng dụng. Hãy mở ứng dụng từ đó. Các cuộc trò chuyện và tệp của bạn vẫn còn.',
   },
 };
 
@@ -111,8 +118,10 @@ export async function offerPlace(
   if (isAgreed !== 1) return;
   try {
     const path = await putInPlace(host, app.getVersion());
-    // Opened as Finder does, once this one has ended.
-    app.relaunch({ execPath: '/usr/bin/open', args: [path] });
+    // As macOS names it once it runs.
+    const program = join(await realpath(path), 'Contents/MacOS', edition.name);
+    const failed = { title: t.goneTitle(edition.name), body: t.goneBody };
+    app.relaunch(startAgain({ path, program }, failed));
     app.quit();
   } catch (error) {
     // Errors of the system name folders, and so the person.
