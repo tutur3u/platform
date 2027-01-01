@@ -192,6 +192,9 @@ export class HabitsController extends Store<HabitsState> {
     } catch {
       return this.patch({ problem: 'notKept' });
     }
+    await this.outbox?.show();
+    // A round that is under way has had its turn with this entry.
+    await this.outbox?.idle();
     await this.refresh();
   };
 
@@ -232,6 +235,7 @@ export class HabitsController extends Store<HabitsState> {
       workspaceId: this.workspaceId,
       habitId,
       api: this.api,
+      clock: this.clock,
       newId: this.newId,
       onSaved: this.showHabit,
     });
@@ -483,8 +487,9 @@ export class HabitsController extends Store<HabitsState> {
   }
 
   private showTotal(habitId: string, total: number): void {
-    // A list on its way may be older. Every change is followed by a new one.
+    // What is on its way may be older. Every change is followed by a new read.
     this.listRun.abort();
+    this.openRun.abort();
     const { habits } = this.getSnapshot();
     this.patch({
       habits:
@@ -513,8 +518,12 @@ export class HabitsController extends Store<HabitsState> {
     const run = (this.listRun = new AbortController());
     this.patch({ load: 'loading' });
     try {
-      const list = await this.api.list(this.workspaceId, run.signal);
       const clock = this.clock();
+      const list = await this.api.list(
+        this.workspaceId,
+        habitToday(clock),
+        run.signal
+      );
       const habits = await this.withTotals(list, clock, run.signal);
       if (run.signal.aborted) return;
       this.patch({
@@ -561,6 +570,7 @@ export class HabitsController extends Store<HabitsState> {
         const detail = await this.api.detail(
           this.workspaceId,
           card.tracker.id,
+          habitToday(clock),
           signal
         );
         totals[index] = habitDetailTotal(detail, viewerUserId, clock);
@@ -576,13 +586,20 @@ export class HabitsController extends Store<HabitsState> {
     const run = (this.openRun = new AbortController());
     this.patchOpen(id, { load: 'loading' });
     try {
-      const detail = await this.api.detail(this.workspaceId, id, run.signal);
+      const clock = this.clock();
+      const detail = await this.api.detail(
+        this.workspaceId,
+        id,
+        habitToday(clock),
+        run.signal
+      );
+      if (run.signal.aborted) return;
       const { userId } = this.getSnapshot();
       this.patchOpen(id, {
         load: 'ready',
         failure: null,
         detail,
-        total: habitDetailTotal(detail, userId, this.clock()),
+        total: habitDetailTotal(detail, userId, clock),
       });
     } catch (error) {
       const failure = requestFailureOf(error, run.signal);

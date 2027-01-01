@@ -684,6 +684,11 @@ many entries are not sent yet.
 - **Account and workspace:** entries belong to one account and one workspace.
   Sign-out warns about them and deletes them; another account signing in deletes
   them too.
+- **Changes:** an edit names the version the phone last read. The server writes
+  nothing over a later one; the phone reads it again and, if it differs, the
+  person compares both and decides.
+- **Days:** totals and streaks are asked for as of the calendar day on the
+  phone, not the day in UTC.
 - **Not kept:** changes to an entry that exists, and changes to a habit, need a
   connection. Without one, the list appears only after it was read once since
   the app started.

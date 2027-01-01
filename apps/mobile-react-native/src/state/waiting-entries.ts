@@ -30,6 +30,7 @@ const MOST_FAILED = 3;
 
 /** Sends the kept entries one after the other, oldest first. */
 export class WaitingEntries {
+  private shown: readonly WaitingEntry[] = [];
   private running: Promise<HabitEntryOutcome | null> | null = null;
 
   constructor(
@@ -38,11 +39,16 @@ export class WaitingEntries {
     private readonly changed: (entries: readonly WaitingEntry[]) => void
   ) {}
 
-  /** Shows what is kept now. */
+  /** Shows what is kept now, or was last, while the phone cannot read it. */
   readonly show = async (): Promise<readonly WaitingEntry[]> => {
-    const entries = await this.kept.read().catch(() => []);
-    this.changed(entries);
-    return entries;
+    this.shown = await this.kept.read().catch(() => this.shown);
+    this.changed(this.shown);
+    return this.shown;
+  };
+
+  /** Resolves once no round is under way. */
+  readonly idle = async (): Promise<void> => {
+    await this.running?.catch(() => {});
   };
 
   /**

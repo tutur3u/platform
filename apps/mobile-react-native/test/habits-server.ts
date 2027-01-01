@@ -56,6 +56,8 @@ export const field = (key: string, type = 'number', extra: object = {}) => ({
   ...extra,
 });
 
+const CHANGED = json({ error: 'This was changed somewhere else' }, 409);
+
 export class HabitsServer {
   now = new Date('2026-06-10T05:00:00Z');
   enabled = true;
@@ -211,6 +213,8 @@ export class HabitsServer {
       if (method === 'GET') return this.detail(tracker);
       if (method === 'DELETE') tracker.archived_at = this.stamp();
       else {
+        const { expected_updated_at: expected, ...change } = body;
+        if (expected && expected !== tracker.updated_at) return CHANGED;
         Object.assign(
           tracker,
           // Defaults for what a change leaves out.
@@ -220,7 +224,7 @@ export class HabitsServer {
             composer_mode: 'advanced_custom',
             composer_config: {},
           },
-          body,
+          change,
           { updated_at: this.stamp() }
         );
       }
@@ -238,7 +242,9 @@ export class HabitsServer {
     if (!('primary_value' in body) || !/Z$/.test(String(body.occurred_at))) {
       return json({ error: 'Internal server error' }, 500);
     }
-    Object.assign(mine, body, { updated_at: this.stamp() });
+    const { expected_updated_at: expected, ...change } = body;
+    if (expected && expected !== mine.updated_at) return CHANGED;
+    Object.assign(mine, change, { updated_at: this.stamp() });
     return json({ entry: mine });
   }
 

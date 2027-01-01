@@ -294,6 +294,77 @@ test('a habit that cannot be read does not hold back the others', async () => {
   expect(stored('read')).toEqual([[TODAY, true]]);
 });
 
+test('a server that fails for every habit is not asked about all', async () => {
+  const names = ['water', 'tea', 'milk', 'juice'];
+  for (const name of names.slice(1)) server.habit(name);
+  const app = await start();
+  offline();
+  for (const name of names) await app.controller.quickAdd(name, 1);
+  await app.controller.refresh();
+  server.requests.length = 0;
+  server.rule = ({ path }, next) =>
+    names.some((name) => path.includes(`/${name}`)) ? json({}, 503) : next();
+  await app.controller.refresh();
+  const paths = server.requests.map(({ path }) => path);
+  // The list comes after the waiting entries.
+  const sent = paths.slice(
+    0,
+    paths.findIndex((path) => path.includes('/habit-trackers?'))
+  );
+  expect(sent.some((path) => path.includes('/milk'))).toBe(true);
+  expect(sent.some((path) => path.includes('/juice'))).toBe(false);
+  expect(app.state().waiting).toHaveLength(4);
+});
+
+test('trying again during a round sends the entry after it', async () => {
+  const app = await start();
+  await addOffline(app, [1, 2]);
+  let turn = 0;
+  let retry: Promise<void> | undefined;
+  server.rule = ({ method }, next) => {
+    if (method !== 'POST') return next();
+    turn++;
+    if (turn === 1) return json({ error: 'No' }, 400);
+    // The first one is stopped by now, and its round still goes on.
+    if (turn === 2) {
+      const key = app.state().waiting.find(({ stopped }) => stopped)?.key;
+      retry = app.controller.retryWaiting(key ?? '');
+    }
+    return next();
+  };
+  await app.controller.refresh();
+  await retry;
+  expect(retry).toBeDefined();
+  expect(stored().sort()).toEqual([
+    [TODAY, 1],
+    [TODAY, 2],
+  ]);
+  expect(app.state().waiting).toEqual([]);
+});
+
+test('an entry the phone cannot delete is still waiting, and is said', async () => {
+  const app = await start();
+  await addOffline(app, [2]);
+  const key = app.state().waiting[0]?.key ?? '';
+  phone.broken = true;
+  await app.controller.dropWaiting(key);
+  expect(app.state()).toMatchObject({ problem: 'notKept', waiting: [{ key }] });
+  phone.broken = false;
+  await app.controller.dropWaiting(key);
+  expect(app.state().waiting).toEqual([]);
+  expect(phone.value).toBeNull();
+});
+
+test('asks for the totals of the day on the phone', async () => {
+  server.now = new Date('2026-06-10T17:30:00Z');
+  const app = await start();
+  app.controller.openHabit('water');
+  await app.controller.refresh();
+  for (const { path } of server.requests) {
+    expect(path).toContain('?scope=self&today=2026-06-11');
+  }
+});
+
 test('an entry says when it was logged, not when it was sent', async () => {
   const app = await start();
   const logged = server.now.toISOString();
@@ -335,6 +406,35 @@ describe('saving again in the same form', () => {
     expect(await form.save(says(2))).toBe('saved');
     await close();
     expect(stored()).toEqual([[TODAY, 2]]);
+    expect(phone.value).toBeNull();
+  });
+
+  test('after an ended session takes a corrected amount', async () => {
+    const { form, close } = await openForm();
+    server.rule = ({ method }, next) =>
+      method === 'POST' ? json({}, 401) : next();
+    expect(await form.save(says(2))).toBe('signInAgain');
+    // The server refuses the first amount, and takes the corrected one.
+    server.rule = ({ body, method }, next) =>
+      method === 'POST' && (body.values as { value: number }).value === 2
+        ? json({ error: 'Invalid entry' }, 400)
+        : next();
+    expect(await form.save(says(2))).toBe('refused');
+    expect(await form.save(says(5))).toBe('saved');
+    await close();
+    expect(stored()).toEqual([[TODAY, 5]]);
+    expect(phone.value).toBeNull();
+  });
+
+  test('keeps the latest amount while nothing was sent', async () => {
+    const { form, close } = await openForm();
+    offline();
+    expect(await form.save(says(2))).toBe('kept');
+    server.now = new Date('2026-06-10T06:00:00Z');
+    expect(await form.save(says(5))).toBe('kept');
+    server.rule = null;
+    await close();
+    expect(stored()).toEqual([[TODAY, 5]]);
     expect(phone.value).toBeNull();
   });
 
