@@ -1,6 +1,7 @@
 // Run from the staged desktop app after tsc, before packaging.
 // The hosted computer has two drives: one for the system, one for the work.
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import fs, {
   existsSync,
   mkdtempSync,
@@ -10,9 +11,10 @@ import fs, {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { syncBuiltinESMExports } from 'node:module';
+import { registerHooks, syncBuiltinESMExports } from 'node:module';
 import { join, parse, resolve } from 'node:path';
 import test from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
 const file = resolve('dist/main/put-file.js');
@@ -171,36 +173,181 @@ test('Saves nothing without a mark that Windows can read', async (t) => {
   assert.equal(existsSync(join(here, 'missing.txt')), false);
 });
 
-test('Saves nothing on a drive that keeps no marks', async (t) => {
-  const { placeAt, putFile } = await import(pathToFileURL(file).href);
-  const [here, there] = folders(t);
-  const held = join(here, 'download');
+/** The copy on the other drive loses its mark, and a new one goes as `onMark` says. */
+function withoutMarks(t, onMark) {
   const { writeFileSync: write } = fs;
-  const inCopy = (path) => String(path).endsWith('.partial' + MARK);
   const copy = t.mock.method(fs.promises, 'copyFile', async (from, to) =>
     write(to, readFileSync(from))
   );
-  const mark = t.mock.method(fs, 'writeFileSync', (to, ...rest) => {
-    if (inCopy(to))
-      throw Object.assign(new Error('No marks here'), { code: 'EINVAL' });
-    write(to, ...rest);
-  });
+  const mark = t.mock.method(fs, 'writeFileSync', (to, ...rest) =>
+    String(to).endsWith('.partial' + MARK)
+      ? onMark(String(to).slice(0, -MARK.length))
+      : write(to, ...rest)
+  );
   syncBuiltinESMExports();
-  try {
-    for (const older of [null, 'older']) {
-      const path = join(there, 'report.txt');
-      write(held, 'new');
-      if (older) write(path, older);
-      await assert.rejects(putFile(held, placeAt(path)), { code: 'EINVAL' });
-      assert.deepEqual(readdirSync(there), older ? ['report.txt'] : []);
-      if (older) assert.equal(readFileSync(path, 'utf8'), older);
-    }
-  } finally {
+  return () => {
     copy.mock.restore();
     mark.mock.restore();
     syncBuiltinESMExports();
+    assert.equal(
+      mark.mock.calls.some(({ arguments: [to] }) =>
+        String(to).endsWith('.partial' + MARK)
+      ),
+      true
+    );
+  };
+}
+const fail = (code) => () => {
+  throw Object.assign(new Error(code), { code });
+};
+
+test('Tells a drive that keeps no marks from every other failure', async (t) => {
+  const { DriveWithoutMarks, placeAt, putFile } = await import(
+    pathToFileURL(file).href
+  );
+  const [here, there] = folders(t);
+  const held = join(here, 'download');
+  const path = join(there, 'report.txt');
+  for (const [name, onMark, isTheDrive] of [
+    ...['ENOENT', 'EINVAL', 'EPERM', 'UNKNOWN'].map((code) => [
+      code,
+      fail(code),
+      true,
+    ]),
+    ['the mark is lost without a word', () => {}, true],
+    ['the disk is full', fail('ENOSPC'), false],
+    // The drive was taken out, or another program removed the copy.
+    [
+      'the copy is gone',
+      (copy) => {
+        rmSync(copy);
+        fail('ENOENT')();
+      },
+      false,
+    ],
+  ])
+    for (const older of [null, 'older']) {
+      rmSync(path, { force: true });
+      writeFileSync(held, 'new');
+      if (older) writeFileSync(path, older);
+      const restore = withoutMarks(t, onMark);
+      try {
+        await assert.rejects(putFile(held, placeAt(path)), (error) => {
+          assert.equal(error instanceof DriveWithoutMarks, isTheDrive, name);
+          return true;
+        });
+      } finally {
+        restore();
+      }
+      assert.deepEqual(readdirSync(there), older ? ['report.txt'] : []);
+      if (older) assert.equal(readFileSync(path, 'utf8'), older);
+    }
+});
+
+test('Copies no download that lost its mark on the way', async (t) => {
+  const { DriveWithoutMarks, placeAt, putFile } = await import(
+    pathToFileURL(file).href
+  );
+  const [here, there] = folders(t);
+  const held = join(here, 'download');
+  writeFileSync(held, 'new');
+  const { linkSync } = fs;
+  const link = t.mock.method(fs, 'linkSync', (from, to) => {
+    // The same file again, but without the mark it just got.
+    rmSync(held);
+    writeFileSync(held, 'new');
+    linkSync(from, to);
+  });
+  syncBuiltinESMExports();
+  try {
+    await assert.rejects(
+      putFile(held, placeAt(join(there, 'report.txt'))),
+      (error) => !(error instanceof DriveWithoutMarks)
+    );
+  } finally {
+    link.mock.restore();
+    syncBuiltinESMExports();
   }
-  assert.equal(copy.mock.callCount(), 2);
+  assert.equal(link.mock.callCount(), 1);
+  assert.deepEqual(readdirSync(there), []);
+});
+
+test('Says why a drive without marks gets no download', async (t) => {
+  // The stand-in for Electron that the app's own tests use.
+  const fake = pathToFileURL(resolve('test/fake-electron.ts')).href;
+  const hooks = registerHooks({
+    resolve: (name, context, next) =>
+      name === 'electron'
+        ? { url: fake, format: 'module-typescript', shortCircuit: true }
+        : next(name, context),
+  });
+  t.after(() => hooks.deregister());
+  const { app, BaseWindow, dialog, seen } = await import(fake);
+  const { saveDownload } = await import(
+    pathToFileURL(resolve('dist/main/downloads.js')).href
+  );
+  const [here, there] = folders(t);
+  const path = join(there, 'report.txt');
+  const window = new BaseWindow();
+  t.after(() => window.destroy());
+  let locale = 'en';
+  t.mock.method(app, 'getLocale', () => locale);
+  t.mock.method(app, 'getPath', () => here);
+  t.mock.method(console, 'warn', () => {});
+  t.mock.method(dialog, 'showSaveDialog', async () => ({
+    canceled: false,
+    filePath: path,
+  }));
+  const until = async (isSo) => {
+    for (let turn = 0; turn < 400 && !isSo(); turn += 1) await sleep(5);
+    assert.ok(isSo());
+  };
+  const held = join(here, 'Unsaved downloads');
+  const save = async (onMark) => {
+    seen.boxes = [];
+    const item = Object.assign(new EventEmitter(), {
+      getFilename: () => 'report.txt',
+      getState: () => 'completed',
+      canResume: () => false,
+      cancel: () => {},
+      setSavePath: (to) => writeFileSync(to, 'new'),
+    });
+    const restore = withoutMarks(t, onMark);
+    try {
+      saveDownload({ preventDefault: () => assert.fail('Stopped') }, item);
+      item.emit('done', {}, 'completed');
+      await until(() => seen.boxes.length && !readdirSync(held).length);
+    } finally {
+      restore();
+    }
+    assert.deepEqual(readdirSync(there), []);
+    assert.equal(seen.boxes.length, 1);
+    return [seen.boxes[0].message, seen.boxes[0].detail];
+  };
+  for (const [language, title, drive, other] of [
+    [
+      'en',
+      'The file wasn’t saved',
+      /^This drive can’t keep the Windows download mark, .* save it to a folder on this computer\.$/u,
+      /^Download it again\. If that doesn’t help, check the free space/u,
+    ],
+    [
+      'vi',
+      'Tệp chưa được lưu',
+      /^Ổ đĩa này không giữ được dấu .* lưu vào một thư mục trên máy tính này\.$/u,
+      /^Hãy tải lại tệp\. Nếu vẫn không được, hãy kiểm tra dung lượng trống/u,
+    ],
+  ]) {
+    locale = language;
+    for (const [code, wanted] of [
+      ['ENOENT', drive],
+      ['ENOSPC', other],
+    ]) {
+      const [message, detail] = await save(fail(code));
+      assert.equal(message, title);
+      assert.match(detail, wanted);
+    }
+  }
 });
 
 test('Keeps a mark that Windows writes at the last moment', async (t) => {

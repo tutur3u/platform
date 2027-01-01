@@ -207,6 +207,45 @@ if (windows) {
     ]
   );
   assert.ok(!/child_process|\/usr\/bin|\/bin\//u.test(read(put)));
+  // Only for a copy that could not get its mark. The rest keeps its own text.
+  edit(
+    'src/main/strings.ts',
+    [
+      "  later: 'Later',",
+      `  noMarksBody:
+    'This drive can’t keep the Windows download mark, so the file wasn’t saved there. Download it again and save it to a folder on this computer.',
+  later: 'Later',`,
+    ],
+    [
+      "  later: 'Để sau',",
+      `  noMarksBody:
+    'Ổ đĩa này không giữ được dấu mà Windows gắn cho tệp tải về, nên tệp chưa được lưu ở đó. Hãy tải lại tệp và lưu vào một thư mục trên máy tính này.',
+  later: 'Để sau',`,
+    ]
+  );
+  edit(
+    'src/main/downloads.ts',
+    [
+      'import { type Place, placeAt, putFile }',
+      'import { DriveWithoutMarks, type Place, placeAt, putFile }',
+    ],
+    [
+      '    if (hasChosen) void tellNotSaved(window);\n    throw error;',
+      '    if (hasChosen)\n      void tellNotSaved(window, error instanceof DriveWithoutMarks);\n    throw error;',
+    ],
+    [
+      'async function tellNotSaved(window: BaseWindow): Promise<void> {',
+      'async function tellNotSaved(\n  window: BaseWindow,\n  isWithoutMarks = false\n): Promise<void> {',
+    ],
+    [
+      'const { notSavedTitle, notSavedBody } = appText;',
+      'const { notSavedTitle, notSavedBody, noMarksBody } = appText;',
+    ],
+    [
+      'detail: notSavedBody,',
+      'detail: isWithoutMarks ? noMarksBody : notSavedBody,',
+    ]
+  );
   write(
     main,
     "import { secureStorage } from './windows-storage.ts';\n" + read(main)

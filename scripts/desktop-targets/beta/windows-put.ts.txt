@@ -36,13 +36,25 @@ function markDownload(held: string): void {
     throw new Error('The download has no mark that Windows can read');
 }
 
+/** The file got to the chosen drive, but its mark did not. */
+export class DriveWithoutMarks extends Error {}
+
 /** Without the mark of the download, nothing is saved. */
 async function copyMarked(from: string, copy: string): Promise<void> {
   const mark = markOf(from);
   if (!mark) throw new Error('The download has lost its mark');
   await copyFile(from, copy, constants.COPYFILE_EXCL);
-  if (markOf(copy)?.equals(mark)) return;
-  writeFileSync(copy + MARK, mark);
-  if (!markOf(copy)?.equals(mark))
-    throw new Error('The copy is not marked as a download');
+  let cause: unknown;
+  try {
+    if (markOf(copy)?.equals(mark)) return;
+    writeFileSync(copy + MARK, mark);
+    if (markOf(copy)?.equals(mark)) return;
+  } catch (error) {
+    // Drives refuse a mark in different ways. Only a full one is known.
+    if (codeOf(error) === 'ENOSPC') throw error;
+    cause = error;
+  }
+  // Without the copy, this throws: then it is not about the mark.
+  lstatSync(copy);
+  throw new DriveWithoutMarks('The copy has no mark', { cause });
 }
