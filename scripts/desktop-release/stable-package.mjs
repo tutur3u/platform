@@ -65,7 +65,7 @@ function lineage(manifest, nightly) {
   assert.match(manifest.engineCommit, /^[a-f0-9]{40}$/u);
   assert.equal(manifest.sha, nightly.sha);
   assert.equal(manifest.engineSha256, nightly.engineSha256);
-  assert.equal(manifest.target, 'macos-arm64');
+  assert.equal(manifest.target, target.target);
   assert.equal(manifest.canaryVerified, true);
   assert.match(manifest.canaryArtifactSha256, /^[a-f0-9]{64}$/u);
   assert.equal(manifest.nightlyArtifactSha256, nightly.artifactSha256);

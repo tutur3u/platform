@@ -57,7 +57,7 @@ export function verifyRecord(info, stable, signed, receipt) {
   });
 }
 
-function verify(app, stable, receipt) {
+export function verify(app, stable, receipt) {
   const program = join(app, ENGINE);
   for (const [path, id] of [
     [app, PUBLIC.id],
@@ -107,8 +107,8 @@ export async function signStable({
     'Contents/Resources/lumen',
   ])
     assert.ok(lstatSync(join(app, name)).isDirectory());
-  const { dev, target } = checkpoint(process.env.STABLE_CHECKPOINT_DIR);
-  const bytes = regular(dev.protectedInputs.unsignedEngine);
+  const { target } = checkpoint(process.env.STABLE_CHECKPOINT_DIR);
+  const bytes = regular(join(process.env.STABLE_CHECKPOINT_DIR, 'engine'));
   assert.equal(bytes.length, target.engineBytes);
   assert.equal(digest(bytes), stable.engineSha256);
   writeFileSync(join(app, ENGINE), bytes, { flag: 'wx', mode: 0o755 });
@@ -118,7 +118,7 @@ export async function signStable({
     approved
   );
   let receipt;
-  await withMacosSigning(async ({ signStandaloneApp }) => {
+  await withMacosSigning(async ({ signStandaloneApp, notarize, stapleApp }) => {
     const signedDigest = await signStandaloneApp(app, {
       identifier: PUBLIC.id,
       entitlements: ENTITLEMENTS,
@@ -132,6 +132,32 @@ export async function signStable({
     await inspect(app, stable, 'signed');
     receipt = verify(app, stable);
     assert.equal(receipt.sha256, signedDigest);
+    const image = join(process.env.RUNNER_TEMP, 'Stable.dmg');
+    execFileSync('/usr/bin/hdiutil', [
+      'create',
+      '-volname',
+      PUBLIC.product,
+      '-srcfolder',
+      destination,
+      '-format',
+      'UDZO',
+      image,
+    ]);
+    await notarize(image, async () =>
+      assert.equal(
+        authorize('sign', selection, await refresh(), Date.now()),
+        approved
+      )
+    );
+    stapleApp(app);
+    verify(app, stable, receipt);
+    execFileSync('/usr/bin/ditto', [
+      '-c',
+      '-k',
+      '--keepParent',
+      app,
+      join(process.env.RUNNER_TEMP, 'Stable.zip'),
+    ]);
   });
   return receipt;
 }

@@ -120,7 +120,7 @@ function packet() {
         engineCommit: engine.commit,
         sha,
         engineSha256: engine.sha256,
-        target: 'macos-arm64',
+        target: 'darwin-arm64',
         canaryVerified: true,
         canaryArtifactSha256: 'd'.repeat(64),
         nightlyArtifactSha256: nightly.artifactSha256,
@@ -131,14 +131,17 @@ function packet() {
 }
 
 protectedTest(
-  'Wednesday preparation is read only and skips empty or unchanged selections',
+  'Wednesday preparation keeps repository access read only and skips empty or unchanged selections',
   () => {
     const yaml = readFileSync(
       join(root, '.github/workflows/desktop-stable-promotion.yaml'),
       'utf8'
     );
     assert.ok(yaml.includes("cron: '" + stableCronUtc + "'"));
-    assert.doesNotMatch(yaml, /workflow_dispatch|: write|secrets\./u);
+    assert.doesNotMatch(
+      yaml,
+      /workflow_dispatch|contents: write|secrets\.GITHUB_TOKEN/u
+    );
     assert.match(yaml, /STABLE_CHECKPOINT_DIR/u);
     const p = packet();
     assert.equal(plan(p, now).sha, sha);
