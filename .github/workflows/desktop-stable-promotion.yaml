@@ -1,4 +1,5 @@
 name: Verify Wednesday Stable and request publication
+run-name: stable-promotion ${{ github.run_id }}
 on:
   schedule:
     - cron: '0 3 * * 3'
@@ -35,9 +36,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: |
-            scripts
-            apps/desktop/app
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.24.0
@@ -136,6 +134,9 @@ jobs:
         run: node scripts/desktop-release/stable-job.mjs register
 
   sign:
+    concurrency:
+      group: desktop-developer-id
+      queue: max
     needs: [prepare, package]
     if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && vars.DESKTOP_STABLE_PROMOTION_ENABLED == 'true' && needs.prepare.outputs.decision == 'build'
     environment: desktop-beta
@@ -152,9 +153,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: |
-            scripts
-            apps/desktop/app
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.24.0
@@ -224,9 +222,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: |
-            scripts
-            apps/desktop/app
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.24.0
@@ -278,9 +273,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: |
-            scripts
-            apps/desktop/app
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.24.0

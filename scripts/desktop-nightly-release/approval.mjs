@@ -29,6 +29,7 @@ export const signers = {
   'desktop-intel-beta.yaml': ['sign'],
   'desktop-nightly-release.yaml': ['sign', 'canary-sign'],
   'desktop-stable-one-off.yaml': ['sign'],
+  'desktop-stable-promotion.yaml': ['sign'],
   'lumen-linux-release.yaml': ['sign'],
   'lumen-release.yaml': ['sign'],
   [WORKFLOW]: ['sign'],

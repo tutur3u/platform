@@ -66,12 +66,17 @@
       "channel": "stable",
       "platform": "macos-arm64",
       "start": "hand",
-      "cron": null,
-      "timer": null,
+      "cron": "0 3 * * 3",
+      "timer": "desktop-stable-promotion.yaml",
       "workflow": "desktop-nightly-release.yaml",
       "evidence": "desktop-nightly-release.yaml",
       "runs": "^Release Tuturuuu from ",
       "also": [
+        {
+          "workflow": "desktop-stable-promotion.yaml",
+          "runs": "^stable-promotion ",
+          "publishes": false
+        },
         {
           "workflow": "desktop-stable-one-off.yaml",
           "runs": "^stable-one-off ",
