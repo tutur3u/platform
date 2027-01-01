@@ -289,7 +289,7 @@ INSERT INTO definer_execute_expected VALUES
   ('public.get_wau_count()', false, true),
   ('public.get_weekly_invoice_totals(uuid,integer,uuid[],uuid[],date,date)', false, true),
   ('public.get_weekly_invoice_totals(uuid,integer,uuid[],uuid[],date,date,integer)', false, true),
-  ('public.get_workspace_habit_tracker_latest_stats(uuid,uuid,uuid[])', true, true),
+  ('public.get_workspace_habit_tracker_latest_stats(uuid,uuid,uuid[])', false, true),
   ('public.get_workspace_member_count(uuid)', true, true),
   ('public.get_workspace_member_distribution()', false, true),
   ('public.get_workspace_overview_summary()', false, true),
