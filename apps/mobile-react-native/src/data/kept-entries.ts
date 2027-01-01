@@ -116,11 +116,13 @@ export interface KeptEntryList {
   /**
    * With null it is sent again. An answer to sending it says nothing about
    * taking it back, so this does nothing once `undone` is not what was sent, or
-   * the entry is not kept any more.
+   * the entry is not kept any more. With `only` it also does nothing once the
+   * entry has another content.
    */
   stop(
     entry: Pick<WaitingEntry, 'key' | 'undone'>,
-    reason: StoppedEntry | null
+    reason: StoppedEntry | null,
+    only?: HabitEntryContent
   ): Promise<void>;
   remove(key: string): Promise<void>;
   /** The timer that runs, also while the app is closed. */
@@ -318,13 +320,16 @@ export class KeptEntries {
         );
         return result;
       },
-      stop: ({ key, undone }, stopped) =>
+      stop: ({ key, undone }, stopped, only) =>
         changeRows((rows) =>
-          rows.map((row) =>
-            row.key === key && (row.undone === true) === undone
-              ? { ...row, stopped, checking: false }
-              : row
-          )
+          rows.map((row) => {
+            const entry = entryOf(row);
+            const isMeant =
+              entry?.key === key &&
+              entry.undone === undone &&
+              (!only || sameContent(entry.content, only));
+            return isMeant ? { ...row, stopped, checking: false } : row;
+          })
         ),
       remove: (key) =>
         changeRows((rows) => rows.filter((row) => row.key !== key)),

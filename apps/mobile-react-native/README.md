@@ -290,7 +290,8 @@ what is done. What a day, a week and the garden are worth comes from
 - A waiting entry keeps its `id` when it gets another key, and undoing, changing or
   deleting it names that `id`. A value that the person changes while the entry is
   settled or sent stays on the phone. The older one is not sent any more, and the
-  new one gets a turn of its own in the same round.
+  new one gets a turn of its own in the same round. When the server refuses a value,
+  only that value is stopped. When it refuses the account, any value is.
 - `entries/settle` tells which entry belongs to a key and keeps a late request with
   that key from logging. Equal values and times prove nothing, as another device
   can log the same or change an entry back. Without an answer from that route, an

@@ -1,5 +1,6 @@
 // Changing a waiting entry while the phone is settling or sending it.
 // Synthetic fixtures only. No real people or habits.
+import { json } from './fakes';
 import {
   delayWrite,
   offline,
@@ -160,4 +161,126 @@ describe.each([
     expect(arrive().status).toBe(409);
     expect(stored(id)).toEqual([]);
   });
+
+  describe('a refusal that comes late', () => {
+    /**
+     * `first` waits without a connection. Then the server refuses each value in
+     * `edits` with `status`, after the person has changed it to the one there.
+     */
+    async function refuse(
+      edits: readonly (readonly [value: number, next: number | null])[],
+      status = 400
+    ) {
+      const app = await start();
+      offline();
+      await app.add(id, first);
+      await app.habits.settled();
+      const before = server.writes.length;
+      server.rule = async ({ method, path, body }, next) => {
+        if (method === 'GET' || isSettle(path)) return next();
+        const { [METRIC[id]]: value } = body.values as Record<string, unknown>;
+        const refused = edits.find(([one]) => one === value);
+        if (!refused) return next();
+        if (refused[1] !== null) await edit(app, id, refused[1]);
+        return json({ error: 'No' }, status);
+      };
+      await app.habits.refresh();
+      await app.habits.settled();
+      return { app, sent: () => sentSince(before, id) };
+    }
+
+    test('does not stop the corrected value', async () => {
+      const { app, sent } = await refuse([[first, latest]]);
+      expect(sent()).toEqual([
+        ['POST', first],
+        ['POST', latest],
+      ]);
+      expect(stored(id)).toEqual([[TODAY, latest]]);
+      expect(app.state().waiting).toEqual([]);
+      expect(phone.value).toBeNull();
+    });
+
+    test('leaves each of several corrections its own turn', async () => {
+      const { app, sent } = await refuse([
+        [first, second],
+        [second, latest],
+      ]);
+      expect(sent()).toEqual([
+        ['POST', first],
+        ['POST', second],
+        ['POST', latest],
+      ]);
+      expect(stored(id)).toEqual([[TODAY, latest]]);
+      expect(app.state().waiting).toEqual([]);
+      expect(phone.value).toBeNull();
+    });
+
+    test.each([
+      ['what was not changed', [[first, null]], first],
+      [
+        'a correction that is refused too',
+        [
+          [first, second],
+          [second, null],
+        ],
+        second,
+      ],
+    ] as const)('stops %s', async (_, edits, left) => {
+      const { app, sent } = await refuse(edits);
+      const values = edits.map(([value]) => ['POST', value]);
+      expect(sent()).toEqual(values);
+      const stopped = {
+        stopped: 'refused',
+        content: { values: { [METRIC[id]]: left } },
+      };
+      expect(app.state().waiting).toMatchObject([stopped]);
+      await app.habits.refresh();
+      app.close();
+      const next = await start();
+      await next.habits.refresh();
+      expect(sent()).toEqual(values);
+      expect(next.state().waiting).toMatchObject([stopped]);
+      expect(stored(id)).toEqual([]);
+    });
+
+    test('stops any value when the account may not log it', async () => {
+      const { app, sent } = await refuse([[first, latest]], 403);
+      await app.habits.refresh();
+      expect(sent()).toEqual([['POST', first]]);
+      expect(app.state().waiting).toMatchObject([
+        {
+          stopped: 'refused',
+          content: { values: { [METRIC[id]]: latest } },
+        },
+      ]);
+      expect(stored(id)).toEqual([]);
+    });
+  });
+});
+
+test('a refusal the phone could not note does not stop a later correction', async () => {
+  const app = await start();
+  offline();
+  await app.add('water', 1);
+  await app.habits.settled();
+  server.rule = ({ method, path }, next) => {
+    if (method === 'GET' || isSettle(path)) return next();
+    phone.set = async () => {
+      throw new Error('storage');
+    };
+    return json({ error: 'No' }, 400);
+  };
+  await app.habits.refresh();
+  expect(app.state().waiting).toMatchObject([{ stopped: 'refused' }]);
+  const { length } = server.writes;
+  await app.habits.refresh();
+  expect(server.writes).toHaveLength(length);
+  Reflect.deleteProperty(phone, 'set');
+  server.rule = null;
+  await edit(app, 'water', 5);
+  await app.habits.refresh();
+  await app.habits.settled();
+  expect(stored('water')).toEqual([[TODAY, 5]]);
+  expect(app.state().waiting).toEqual([]);
+  expect(phone.value).toBeNull();
 });
