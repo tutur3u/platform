@@ -260,6 +260,11 @@ test('heavy jobs skip docs-only PRs while code, admission and summary contexts s
     assert.equal(evaluateExpression(required.if, scope('true')), true);
     const env = {
       ...process.env,
+      UNIT_PARTS: JSON.stringify(
+        Object.fromEntries(
+          Array.from({ length: 6 }, (_, i) => [`shard${i}`, 'passed'])
+        )
+      ),
       TEST_RESULT: 'success',
       ROOT_SCRIPT_RESULT: 'success',
       UPLOAD_RESULT: 'success',

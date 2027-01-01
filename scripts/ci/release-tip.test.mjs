@@ -40,7 +40,7 @@ const executedJobs = [
   ...[
     'Root script tests (24)',
     'Run tests and collect coverage',
-    ...[0, 1, 2, 3].map((n) => `Unit test shard (${n})`),
+    ...[0, 1, 2, 3, 4, 5].map((n) => `Unit test shard (${n})`),
     'Oxlint Lint Check',
     'Oxfmt Format Check',
   ].map(job),

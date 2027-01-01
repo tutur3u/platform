@@ -1,6 +1,6 @@
 const ok = { status: 'completed', conclusion: 'success' };
 const repository = { id: 536896722, full_name: 'tutur3u/platform' };
-const SHARDS = [0, 1, 2, 3];
+const ROOT_SHARDS = [0, 1, 2, 3];
 export const QUEUE_RUN = 900;
 export const MAIN_RUN = 103;
 
@@ -36,8 +36,8 @@ export function queueFixture(sha) {
       'Require all root script shards from one plan'
     ),
     job('Run tests and collect coverage', 'Require tests and coverage upload'),
-    ...SHARDS.map((n) => job(`Unit test shard (${n})`, 'Test')),
-    ...SHARDS.map((n) =>
+    ...[0, 1, 2, 3, 4, 5].map((n) => job(`Unit test shard (${n})`, 'Test')),
+    ...ROOT_SHARDS.map((n) =>
       job(`Root script shard (${n})`, 'Run root script shard')
     ),
   ].map((entry) => ({

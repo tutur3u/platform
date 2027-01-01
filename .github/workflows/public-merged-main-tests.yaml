@@ -106,6 +106,10 @@ jobs:
             shard: 2
           - kind: unit
             shard: 3
+          - kind: unit
+            shard: 4
+          - kind: unit
+            shard: 5
           - kind: root
             shard: 0
           - kind: root
@@ -235,14 +239,14 @@ jobs:
             const url = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
             await core.summary.addHeading('Public merged-main tests').addRaw(`Source: ${process.env.SOURCE_SHA || 'REJECTED'}; control: ${context.sha}. [Run](${url})\n`)
               .addTable([['Job', 'Actual outcome'], ...Object.entries(results).map(([k,v]) => [k,v.result])])
-              .addRaw('13 disjoint shards requested. Counts, exact commands, exits and runtime identities are in each receipt artifact; missing/cancelled/skipped shards are not PASS.\n').write();
+              .addRaw('15 disjoint shards requested. Counts, exact commands, exits and runtime identities are in each receipt artifact; missing/cancelled/skipped shards are not PASS.\n').write();
             if (results.admit.result !== 'success' || results.trust.result !== 'success' || results.shards.result !== 'success') core.setFailed('Incomplete or failed public qualification');
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: always() && needs.trust.result == 'success' && steps.revalidate.outcome == 'success'
         with:
           pattern: public-tests-${{ needs.admit.outputs.sha }}-*-${{ github.run_attempt }}
           path: receipts
-      - name: Verify all thirteen bounded identity receipts
+      - name: Verify all fifteen bounded identity receipts
         if: always() && needs.trust.result == 'success' && steps.revalidate.outcome == 'success'
         run: |
           test "$(git -C control rev-parse HEAD)" = "$CONTROL_SHA"

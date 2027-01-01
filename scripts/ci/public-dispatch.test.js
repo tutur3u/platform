@@ -171,7 +171,7 @@ test('test accounting never treats zero, skipped or failing execution as clean',
   );
 });
 test('unsupported shard kinds and indices fail closed', () => {
-  for (const index of [-1, 4, NaN]) assert.throws(() => plan('unit', index));
+  for (const index of [-1, 6, NaN]) assert.throws(() => plan('unit', index));
   assert.throws(() => plan('deploy', 0));
 });
 test('artifact boundary includes hidden output files but refuses source, dependencies, env files and symlink escape', (t) => {
@@ -353,17 +353,17 @@ test('real command seam refuses zero/skipped summaries and nonzero exits', () =>
   }
 });
 
-test('canonical unit and root plans cover all workspaces and split the longest suites across four shards', () => {
+test('canonical unit and root plans cover all workspaces and split the longest suites across six shards', () => {
   const root = path.resolve(__dirname, '../..');
   const { discoverPackages } = require('./test-shards');
   const { discoverScriptTests } = require('../run-script-tests');
-  const units = [0, 1, 2, 3].map((i) => plan('unit', i, root));
+  const units = [0, 1, 2, 3, 4, 5].map((i) => plan('unit', i, root));
   for (const [i, p] of units.entries())
     assert.deepEqual(p.commands[0].argv, [
       process.execPath,
       'scripts/ci/run-test-shard.js',
       String(i),
-      '4',
+      '6',
       '--coverage',
     ]);
   assert.match(
@@ -380,7 +380,9 @@ test('canonical unit and root plans cover all workspaces and split the longest s
   );
   assert.deepEqual(
     targets.filter((name) => name.includes('#')).sort(),
-    split.flatMap((name) => [1, 2, 3, 4].map((i) => `${name}#${i}/4`)).sort()
+    split
+      .flatMap((name) => [1, 2, 3, 4, 5, 6].map((i) => `${name}#${i}/6`))
+      .sort()
   );
   assert.equal(new Set(names).size, names.length);
   assert.deepEqual(

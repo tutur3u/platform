@@ -29,9 +29,16 @@ const readWorkflow = (name) =>
     )
   );
 
-test('every enabled workspace runs exactly once, with identical unit and coverage partitioning', () => {
+for (const count of [4, 6]) {
+  test(`every workspace runs once across ${count} shards with or without coverage`, () =>
+    checkPlan(count));
+  test(`the sequencer covers each file once across ${count} shards, including new files`, () =>
+    checkFiles(count));
+}
+
+function checkPlan(count) {
   const packages = discoverPackages(root);
-  const plan = planUnitShards(root, 4);
+  const plan = planUnitShards(root, count);
   const assigned = plan.flatMap((shard) => shard.packages);
   const split = [
     ['@tuturuuu/web', '@tuturuuu/meet-core'],
@@ -48,9 +55,9 @@ test('every enabled workspace runs exactly once, with identical unit and coverag
   assert.ok(!assigned.includes('@tuturuuu/tanstack-web'));
   assert.deepEqual(
     plan.map(({ part }) => part),
-    ['1/4', '2/4', '3/4', '4/4']
+    Array.from({ length: count }, (_, i) => `${i + 1}/${count}`)
   );
-  for (let index = 0; index < 4; index++) {
+  for (let index = 0; index < count; index++) {
     const unit = commandForShard(plan, index);
     assert.deepEqual(commandForShard(plan, index, true), [
       ...unit,
@@ -79,9 +86,13 @@ test('every enabled workspace runs exactly once, with identical unit and coverag
     );
     for (const names of plan[index].split) {
       const parts = commandForParts(names, plan[index].part, true);
+      assert.deepEqual(
+        parts.slice(0, -2),
+        commandForParts(names, plan[index].part, false)
+      );
       for (const name of names) assert.ok(parts.includes(`--filter=${name}`));
       assert.ok(parts.includes('--concurrency=1'));
-      assert.ok(parts.includes(`--shard=${index + 1}/4`));
+      assert.ok(parts.includes(`--shard=${index + 1}/${count}`));
       assert.ok(
         parts.includes(
           `--coverage.reportsDirectory=coverage/shard-${index + 1}`
@@ -89,9 +100,9 @@ test('every enabled workspace runs exactly once, with identical unit and coverag
       );
     }
   }
-});
+}
 
-test('the duration sequencer covers discovered files exactly once, including untimed files', async () => {
+async function checkFiles(count) {
   const meetCore = path.join(root, 'packages/meet-core');
   const { default: Sequencer } = await import(
     pathToFileURL(path.join(meetCore, 'ci-test-sequencer.mjs'))
@@ -101,9 +112,9 @@ test('the duration sequencer covers discovered files exactly once, including unt
     'src/new.test.ts',
   ].map((file) => ({ moduleId: path.join(meetCore, file) }));
   const partition = (index) =>
-    new Sequencer({ config: { root: meetCore, shard: { index, count: 4 } } });
+    new Sequencer({ config: { root: meetCore, shard: { index, count } } });
   const shards = await Promise.all(
-    [1, 2, 3, 4].map((i) => partition(i).shard(files))
+    Array.from({ length: count }, (_, i) => partition(i + 1).shard(files))
   );
   assert.deepEqual(new Set(shards.flat()), new Set(files));
   assert.equal(shards.flat().length, files.length);
@@ -114,7 +125,7 @@ test('the duration sequencer covers discovered files exactly once, including unt
       shards[i]
     );
   }
-});
+}
 
 test('new suites join automatically and generated/dependency files do not inflate weights', (t) => {
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'test-shards-'));
@@ -131,6 +142,22 @@ test('new suites join automatically and generated/dependency files do not inflat
   assert.deepEqual(discoverPackages(fixture), [
     { name: '@test/new-app', weight: 1 },
   ]);
+  for (let i = 0; i < 12; i++) {
+    const dir = path.join(fixture, 'packages', 'pkg-' + i);
+    fs.mkdirSync(dir);
+    fs.writeFileSync(
+      path.join(dir, 'package.json'),
+      JSON.stringify({ name: 'pkg-' + i, scripts: { test: 'vitest run' } })
+    );
+  }
+  for (const count of [4, 6]) {
+    assert.equal(
+      planUnitShards(fixture, count)
+        .flatMap((s) => s.packages)
+        .filter((name) => name === '@test/new-app').length,
+      1
+    );
+  }
   fs.writeFileSync(
     path.join(directory, 'package.json'),
     JSON.stringify({
@@ -254,6 +281,11 @@ test('all matrix failures propagate through stable required check names', () => 
       CHANGES_RESULT: 'success',
       CODE: 'true',
       RUST_QUALIFICATION_REQUIRED: 'false',
+      UNIT_PARTS: JSON.stringify(
+        Object.fromEntries(
+          Array.from({ length: 6 }, (_, i) => [`shard${i}`, 'passed'])
+        )
+      ),
       TEST_RESULT: 'success',
       QUALITY_RESULT: 'success',
       REALTIME_RESULT: 'success',

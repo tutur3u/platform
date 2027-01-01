@@ -2130,8 +2130,10 @@
         "lifecycle": "Vòng đời",
         "lifecycleDescription": "Chỉ lưu trữ hoặc xóa sau khi đã kiểm tra phụ thuộc vận hành và lịch sử audit.",
         "limitedStock": "Tồn kho giới hạn",
+        "listingChangedError": "Listing này vừa được người khác thay đổi. Hãy tải lại trang, kiểm tra rồi lưu lại.",
         "listingCoverage": "Mức phủ listing cửa hàng",
         "listingCoverageDescription": "Tạo hoặc quản lý listing từ module Cửa hàng khi sản phẩm này sẵn sàng bán.",
+        "listingPriceUnitError": "Giá này thấp hơn giá trong kho ít nhất 98% nên chưa được lưu. Hãy kiểm tra giá của sản phẩm rồi thử lại.",
         "listingStatus": {
           "archived": "Đã lưu trữ",
           "draft": "Nháp",

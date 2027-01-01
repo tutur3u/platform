@@ -241,6 +241,28 @@ for (const [workflowName, jobs] of [['oxc-check.yaml', ['format', 'lint']]]) {
   }
 }
 
+const passedParts = Object.fromEntries(
+  Array.from({ length: 6 }, (_, i) => [`shard${i}`, 'passed'])
+);
+
+test('unit aggregate rejects a missing shard despite a successful matrix', () => {
+  const job = readWorkflow('turbo-unit-tests.yaml').jobs.build;
+  for (const index of [4, 5]) {
+    const parts = { ...passedParts };
+    delete parts[`shard${index}`];
+    const result = runAggregate(job, {
+      CHANGES_RESULT: 'success',
+      CODE: 'true',
+      TEST_RESULT: 'success',
+      UNIT_PARTS: JSON.stringify(parts),
+      ROOT_SCRIPT_RESULT: 'success',
+      RUST_QUALIFICATION_REQUIRED: 'false',
+    });
+    assert.notEqual(result.status, 0);
+    assert.ok(result.stderr.includes(`Missing unit shard ${index}`));
+  }
+});
+
 test('unit aggregate requires fresh root and shard success despite legacy receipts', () => {
   const job = readWorkflow('turbo-unit-tests.yaml').jobs.build;
   const needs = {
@@ -281,6 +303,7 @@ test('unit aggregate requires fresh root and shard success despite legacy receip
       DUPLICATE_RESULT: duplicate,
       DUPLICATE_RUN_CHECKS: runChecks,
       TEST_RESULT: shards,
+      UNIT_PARTS: JSON.stringify(passedParts),
       ROOT_SCRIPT_RESULT: rootResult,
       RUST_QUALIFICATION_REQUIRED: 'false',
     });
@@ -409,6 +432,7 @@ test('release aggregate requires fresh Rust success despite legacy receipts', ()
         DUPLICATE_RESULT: needs['duplicate-validation'].result,
         DUPLICATE_RUN_CHECKS: needs['duplicate-validation'].outputs.run_checks,
         TEST_RESULT: needs['test-shards'].result,
+        UNIT_PARTS: JSON.stringify(passedParts),
         ROOT_SCRIPT_RESULT: 'success',
         RUST_QUALIFICATION_REQUIRED: 'true',
         RUST_RESULT: rust,

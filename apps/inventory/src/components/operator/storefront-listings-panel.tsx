@@ -21,7 +21,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { parseAsString, useQueryState } from 'nuqs';
 import { type FormEvent, useState } from 'react';
-import { isBundleCurrencyError } from './bundle-currency-error';
+import { getListingSaveErrorKey } from './listing-save-error';
 import {
   OperatorDialogBody,
   OperatorDialogContent,
@@ -105,9 +105,7 @@ export function StorefrontListingsPanel({
             : null,
       }),
     onError: (error) =>
-      toast.error(
-        t(isBundleCurrencyError(error) ? 'bundleCurrencyError' : 'saveError')
-      ),
+      toast.error(t(getListingSaveErrorKey(error) ?? 'saveError')),
     onSuccess: () => {
       setTitle('');
       setPrice(0);
