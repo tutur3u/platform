@@ -110,12 +110,21 @@ export const OTHER_RELEASES = [
   },
   {
     id: 'desktop-stable-macos',
+    // The verification schedule cannot publish the public feed.
+    start: 'hand',
+    timer: 'desktop-stable-promotion.yaml',
     app: 'Tuturuuu Desktop',
     channel: 'stable',
     platform: 'macos-arm64',
     workflow: 'desktop-nightly-release.yaml',
     runs: '^Release Tuturuuu from ',
     also: [
+      {
+        workflow: 'desktop-stable-promotion.yaml',
+        title: 'stable-promotion ${{ github.run_id }}',
+        runs: '^stable-promotion ',
+        publishes: false,
+      },
       {
         workflow: 'desktop-stable-one-off.yaml',
         title: 'stable-one-off ${{ inputs.version }} ',

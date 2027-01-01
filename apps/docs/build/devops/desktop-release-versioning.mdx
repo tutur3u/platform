@@ -26,6 +26,22 @@ must match the build number in `YYMMDDNN` format. Show the Vietnam build
 date and counter-bearing build number beside the major and minor version.
 Public counters run from 01 to 99. Reserve 00 for private rehearsals.
 
+## Weekly Stable upgrade and rollback verification
+
+The Apple silicon adapter in `scripts/desktop-release/stable-journey.mjs`
+requires a disposable GitHub-hosted Mac with the signed-use accessibility
+helper prepared. The caller supplies the protected checkpoint, fresh release
+history, signed inspection and cleanup. Keep unconditional job cleanup for
+timeouts and cancellations. The adapter has no dispatch or publication step.
+
+For the 1.1.1 to 1.1.2 transition, the installed updater must fetch the exact
+signed ZIP from the isolated native feed. Check synthetic entries after restart,
+offline, and again after restoring the published 1.1.1 app over the same
+profile. Check the engine against each app's own menu and runtime metadata.
+A failed teardown or changed input invalidates the result. The checks in
+`stable-journey.test.mjs` cover evidence and failure handling. Only a completed
+hosted run can establish that the signed apps work together.
+
 ## Publishing Stable 1.1.1 for Apple silicon
 
 Use `desktop-stable-publish.yaml` on protected main only. Signing and
@@ -742,3 +758,50 @@ the data of the app. Which one is where depends on how far the exchange got.
 [Recovery tests](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/private-recover.test.ts)
 end the helper at each point and start small apps in place of the real ones. They
 need macOS.
+
+### Weekly promotion evidence
+
+The Wednesday schedule is inactive until protected transport, the evidence
+issuer and publisher readback are verified. Approval reads metadata only.
+The protected check environment handles preparation, packaging and installed
+checks. Only the signing environment receives the unsigned engine and signing
+inputs. Keep private source, proof files and decryption material out of PR jobs.
+
+The scheduler validates the hosted workflow identity for each phase. Its
+protected snapshot binds the main commit, run, checkpoint, reservation and
+published history. Sign the original JSON bytes with Ed25519 and verify them
+against the protected public key. Evidence expires after five minutes. Refresh
+the snapshot before signing or authorizing publication. Reject duplicate
+claims for a revision and consume each encrypted object once. Storage must
+enforce create-only writes, expiry and atomic consumption. Never substitute
+local paths from a receipt for approved object identities.
+
+For a hosted build, produce the encrypted source input with `packSource`
+against the scheduled public commit. The pack contains the checkpoint and
+reviewed commit objects plus the missing tree and file objects. The consumer
+checks both snapshots and the exact delta without fetching private history.
+For a verified local build, supply the encrypted unsigned archive instead.
+Its signed receipt must match the selected Stable identity, toolchain,
+source tree, engine, build checks, byte count and digest. Reject incomplete
+evidence without rebuilding or changing routes.
+
+Reserve one signer for the entire run. The hosted job accepts only hosted
+reservations. A local reservation requires the isolated `_appsign` account,
+a dedicated host Keychain with the selected Developer ID certificate and
+the matching `Tuturuuu-M3` or `Tuturuuu-M4` profile. Before claiming the
+phase, compare the SHA-256 of the uppercase platform UUID with the protected
+host pin. Keep the UUID and its digest out of logs. The protected service must atomically claim
+the signing phase in the same ledger as the hosted route. Neither Mac runs
+a GitHub runner. Keep local signing disabled until service provisioning and
+ledger integration are verified. Reconcile uncertain submissions before
+issuing a fresh reservation. Retain the isolated install and rollback checks.
+
+A publication authorization receipt does not establish availability. Record
+delivery only after the publisher verifies the public feed, package digest
+and installed version. On missing or conflicting evidence, leave the current
+feed in place and reconcile the reservation before retrying.
+
+Run the desktop-release Node tests with the protected checkpoint directory and
+an isolated source checkout to include staging. The recurring Wednesday
+simulation covers unchanged, advanced and duplicate slots. It does not admit
+a later checkpoint through the pinned production journey.
