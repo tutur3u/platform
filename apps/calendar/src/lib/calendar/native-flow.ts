@@ -161,7 +161,7 @@ export function sealTicket(flow: Flow, code: string) {
   cipher.setAAD(Buffer.from(flow.flowId));
   const encoded = Buffer.concat([
     iv,
-    cipher.update(packTicket(flow, code)),
+    cipher.update(Buffer.from(packTicket(flow, code))),
     cipher.final(),
     cipher.getAuthTag(),
   ]).toString('base64url');
