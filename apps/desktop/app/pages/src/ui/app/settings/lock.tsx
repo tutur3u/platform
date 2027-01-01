@@ -2,31 +2,14 @@ import { Lock } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Switch } from '@tuturuuu/ui/switch';
 import { useId, useState } from 'react';
-import { TIMES } from '../../../../../src/shared/lock';
 import {
   SettingsRow,
   SettingsSection,
 } from '../../components/settings-section';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '../../components/single-line-select';
 import { useI18n } from '../../i18n';
-import type { MessageKey } from '../../i18n/en';
 import { SettingsColumn } from './column';
+import { LockTime } from './lock-time';
 import { changeAppLock, lockNow, useAppLock, useReadLock } from './mac-api';
-
-/** The same words as in the menu, `src/main/lock/text.ts`. */
-export const LOCK_TIMES = {
-  0: 'lock.after0',
-  1: 'lock.after1',
-  5: 'lock.after5',
-  15: 'lock.after15',
-  60: 'lock.after60',
-} as const satisfies Record<(typeof TIMES)[number], MessageKey>;
 
 /** The lock of the app. macOS asks who it is, and the app says what went wrong, so this page only shows how it is now. */
 export default function LockPage() {
@@ -74,27 +57,12 @@ export default function LockPage() {
             <SettingsRow
               label={<span id={`${id}-after`}>{t('lock.after')}</span>}
             >
-              <Select
-                value={String(lock.after)}
-                disabled={isAsking}
-                onValueChange={(after) =>
-                  void ask(() => changeAppLock({ after: Number(after) }))
-                }
-              >
-                <SelectTrigger
-                  aria-labelledby={`${id}-after`}
-                  className="min-w-56"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {TIMES.map((time) => (
-                    <SelectItem key={time} value={String(time)}>
-                      {t(LOCK_TIMES[time])}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <LockTime
+                after={lock.after}
+                isAsking={isAsking}
+                labelledBy={`${id}-after`}
+                choose={(after) => void ask(() => changeAppLock({ after }))}
+              />
             </SettingsRow>
             <SettingsRow label={t('lock.nowHint')}>
               <Button

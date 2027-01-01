@@ -10,6 +10,16 @@ import type { Change } from './entries.ts';
  */
 export const CHANGES: readonly Change[] = [
   {
+    id: 'lock-after-a-day',
+    about: 'tuturuuu',
+    kind: 'better',
+    text: {
+      en: 'App Lock can wait up to 24 hours, or any time you type. It still locks at once when your Mac sleeps or its screen is locked.',
+      vi: 'Khóa ứng dụng có thể chờ tối đa 24 giờ, hoặc bất kỳ khoảng thời gian nào bạn nhập. Ứng dụng vẫn khóa ngay khi máy Mac ngủ hoặc khóa màn hình.',
+    },
+    open: '/settings/privacy',
+  },
+  {
     id: 'one-app-after-a-switch',
     about: 'tuturuuu',
     kind: 'better',

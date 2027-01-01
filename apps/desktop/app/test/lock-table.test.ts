@@ -47,7 +47,13 @@ test('a change goes the way of the menu, one thing after one click', async () =>
   for (const value of [
     ...[null, undefined, true, 'on', [], {}, [true]],
     ...[{ on: 1 }, { on: 'true' }, { on: false, after: 15 }],
-    ...[{ after: 2 }, { after: '15' }, { after: -1 }, { after: Number.NaN }],
+    ...[
+      { after: 1441 },
+      { after: 1.5 },
+      { after: '15' },
+      { after: -1 },
+      { after: Number.NaN },
+    ],
     ...[{ offered: false }, { damaged: true }, { on: false, offered: true }],
   ])
     assert.deepEqual(await change(value), notAllowed, JSON.stringify(value));
@@ -58,7 +64,9 @@ test('a change goes the way of the menu, one thing after one click', async () =>
   assert.deepEqual(await change({ on: false }), fine);
   assert.deepEqual(await change({ after: 0 }), fine);
   assert.deepEqual(await change({ after: 60 }), fine);
-  assert.deepEqual(asked, [false, 0, 60]);
+  for (const typed of [2, 95, 1440])
+    assert.deepEqual(await change({ after: typed }), fine);
+  assert.deepEqual(asked, [false, 0, 60, 2, 95, 1440]);
 });
 
 test('while the lock is off there is no time to choose', async () => {

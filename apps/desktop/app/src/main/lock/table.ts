@@ -1,4 +1,4 @@
-import { type AppLockSetting, TIMES } from '../../shared/lock.ts';
+import { type AppLockSetting, isLockTime } from '../../shared/lock.ts';
 import type { OwnTable } from '../pages/own-calls.ts';
 
 /** What the menu does for the lock. Opening the app is not part of it. */
@@ -10,15 +10,14 @@ export type LockSetting = {
   after(minutes: number): Promise<void>;
 };
 
-/** One thing at a time: on or off, or a time from the menu. */
+/** One thing at a time: on or off, or a time. */
 function wanted(value: unknown): { on: boolean } | { after: number } | null {
   if (typeof value !== 'object' || value === null) return null;
   const [entry, ...more] = Object.entries(value);
   if (!entry || more.length > 0) return null;
   const [name, to] = entry;
   if (name === 'on' && typeof to === 'boolean') return { on: to };
-  if (name === 'after' && (TIMES as readonly unknown[]).includes(to))
-    return { after: to as number };
+  if (name === 'after' && isLockTime(to)) return { after: to };
   return null;
 }
 
