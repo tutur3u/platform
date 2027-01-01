@@ -5,14 +5,19 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { requirePinnedSource } from '../../../desktop-stable/pinned-source.mjs';
 import { assertAlone } from '../../../desktop-dev/approval.mjs';
+import { RELEASE } from '../../../desktop-stable/contract.mjs';
 
 export const source = '01f67b744e4dcb198e8fdcba5f8e54cc2fa4988b';
+/** The version that the reviewed Stable source makes. */
+export const { version } = RELEASE;
 export const image = 'Tuturuuu-macos-x64.dmg';
 // Populated only after review of the public app fixes and the native receipts.
 export const pin = Object.freeze({
-  fixes: '145d5b93840db5673b52d421ba80b9a9e00d7fd73cf42f3d43e9a7b56f3ef546',
+  fixes: '3c77e5a1b629a0b30945c77b843e6f8bc95bc6e108e34710520b162451c190df',
   adapter: 'ec6c8da9ca5bdfd05bec4745978730ae4b07f09c55225e17e12680b422c6dac6',
   engineCommit: '380bde4795939f25fb4f4d16d7e34d0f9d50b131',
+  // The commit of main that holds the proven engine. Main has moved on since.
+  engineSource: '69340a2706803aff778bae1cf656f789d4f2bf17',
   engineTree: 'fa9f5a5b0b14fdac27c71cdab4ae22c36b68f76f',
   diagnosticRun: 52734422792,
   engineHash:
@@ -37,11 +42,10 @@ export function approvedInputs() {
   assert.equal(git('rev-parse', 'HEAD'), env.EXPECTED_SHA);
   for (const field of [pin.engineHash, pin.notices, pin.fixes, pin.adapter])
     assert.match(field, /^[0-9a-f]{64}$/u);
-  for (const field of [pin.engineTree, pin.engineCommit])
+  for (const field of [pin.engineTree, pin.engineCommit, pin.engineSource])
     assert.match(field, /^[0-9a-f]{40}$/u);
   for (const n of [pin.diagnosticRun, pin.engineSize])
     assert(Number.isSafeInteger(n) && n > 0);
-  assert.equal(git('rev-parse', 'HEAD:apps/lumen/app'), pin.engineTree);
   for (const [name, digest] of [
     ['app-fixes.patch', pin.fixes],
     ['fixes.mjs', pin.adapter],
@@ -87,7 +91,7 @@ export function checkApproval(context, stage, now = Date.now()) {
   assert.deepEqual(request, {
     schema: 1,
     target: 'darwin-x64',
-    version: '1.1.0',
+    version,
     mode,
     number: Number(context.GITHUB_RUN_NUMBER),
     commit: context.EXPECTED_SHA,
@@ -117,6 +121,17 @@ export async function qualify(
   assert.match(tip.sha, /^[a-f0-9]{40}$/u);
   assert.equal(rev('rev-parse', 'HEAD:' + file), tip.sha, 'Workflow changed');
   return prove({ app: 'desktop', source, dispatch });
+}
+
+/** The engine comes from an earlier commit of main, with exactly the proven files. */
+export async function requireEngineSource(context, get = read) {
+  const { engineSource, engineTree } = pin;
+  const tree = await get('git/trees/' + engineSource + ':apps/lumen/app');
+  assert.equal(tree.sha, engineTree, 'Another engine source');
+  const range = engineSource + '...' + context.EXPECTED_SHA;
+  const between = await get('compare/' + range + '?per_page=1');
+  assert.equal(between.merge_base_commit.sha, engineSource);
+  assert.equal(between.behind_by, 0, 'The engine is not from this history');
 }
 
 export async function requireUnsigned(context, get = read) {
@@ -169,6 +184,7 @@ async function authorize() {
   const jobs = await read('actions/runs/' + pin.diagnosticRun + '/jobs');
   assert.equal(jobs.total_count, 1);
   assert.equal(jobs.jobs[0].conclusion, 'success');
+  await requireEngineSource(env);
   const evidence = await qualify(env);
   console.log(JSON.stringify(evidence));
   const own = await read('actions/runs/' + env.GITHUB_RUN_ID);
