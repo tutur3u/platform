@@ -19,6 +19,7 @@ import {
   requireTap,
   runContracts,
 } from './database-contracts.mjs';
+import { rollbackRoundTrips } from './task-board-contract-profile.mjs';
 
 const root = new URL('../../../', import.meta.url);
 const workflow = readFileSync(
@@ -102,6 +103,58 @@ test('each contract starts on a restored database', async () => {
       user,
       file.includes('/calendar-') ? 'postgres' : 'supabase_admin'
     );
+});
+
+test('task board checks each rollback and the reapplied schema in order', async () => {
+  const ids = ['task-board'];
+  const { calls, results } = await run({ ids });
+  assert.equal(results['task-board'].passed, true);
+  const scripts = calls.filter((args) => args.includes('-f'));
+  const catalog = 'function-catalog.sql';
+  assert.deepEqual(
+    scripts.map((args) => path.basename(args.at(-1))),
+    [
+      ...contracts['task-board']
+        .fixtures(files, fileURLToPath(root))
+        .map((file) => path.basename(file)),
+      ...rollbackRoundTrips.flatMap(({ rollback, check, migration, test }) => [
+        catalog,
+        path.basename(rollback),
+        path.basename(check),
+        path.basename(migration),
+        catalog,
+        path.basename(test),
+      ]),
+    ]
+  );
+  const migrations = rollbackRoundTrips.flatMap(({ rollback, migration }) => [
+    path.basename(rollback),
+    path.basename(migration),
+  ]);
+  for (const args of scripts) {
+    const migration = migrations.includes(path.basename(args.at(-1)));
+    assert.equal(args.includes('-1'), migration);
+    assert.equal(args.includes('set role postgres'), migration);
+  }
+});
+
+test('a failed rollback check or changed catalog fails the task board', async () => {
+  for (const { check } of rollbackRoundTrips) {
+    const { results } = await run({
+      ids: ['task-board'],
+      answer: (file) => (file.endsWith(path.basename(check)) ? '' : PASS),
+    });
+    assert.match(results['task-board'].log, /Not every planned/u);
+    assert.equal(results['task-board'].passed, false);
+  }
+  let reads = 0;
+  const { results } = await run({
+    ids: ['task-board'],
+    answer: (file) =>
+      file.endsWith('function-catalog.sql') ? String(++reads) : PASS,
+  });
+  assert.equal(results['task-board'].passed, false);
+  assert.match(results['task-board'].log, /other functions/u);
 });
 
 test('one failed contract is reported and the others still run', async () => {

@@ -230,9 +230,16 @@ export async function runContracts({
       for (const fixture of selected)
         check(path.join(directory, 'supabase', fixture));
 
-      for (const { rollback, migration, check: rolledBack, test } of roundTrips) {
+      for (const {
+        rollback,
+        migration,
+        check: rolledBack,
+        test,
+      } of roundTrips) {
         const source = (file) => path.resolve(repositoryRoot, file);
-        const catalog = source('apps/database/verification/function-catalog.sql');
+        const catalog = source(
+          'apps/database/verification/function-catalog.sql'
+        );
         const applied = execute(catalog);
         const asMigration = ['-1', '-c', 'set role postgres'];
         execute(source(rollback), asMigration);
