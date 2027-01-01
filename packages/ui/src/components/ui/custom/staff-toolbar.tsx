@@ -1,16 +1,8 @@
-import { Suspense } from 'react';
-
-export async function StaffToolbar() {
-  // const user = await getCurrentSupabaseUser();
-  // const isEmployee = user?.email?.endsWith('@tuturuuu.com') ?? false;
-
-  const enabled = false;
-  if (!enabled) return null;
-
-  // const showToolbar = isEmployee;
-  return (
-    <Suspense fallback={<div />}>
-      {/* {showToolbar ? <VercelToolbar /> : null} */}
-    </Suspense>
-  );
+/**
+ * The place for staff-only tools; it renders nothing today. Client providers
+ * mount it too, so it has to stay a synchronous component: React can't finish
+ * an async one in the browser, and the page around it would never appear.
+ */
+export function StaffToolbar() {
+  return null;
 }

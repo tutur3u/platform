@@ -2204,6 +2204,25 @@ the sealed native build, and by the artifact contract in
 `scripts/ci/tasks-native-artifact.test.py`, which rejects a missing or
 redirecting `html_handling`.
 
+## Opening a task link on the web
+
+- **Scope:** `/shared/task/<shareCode>` in the Tasks web app, for signed-in
+  people who may see the task. Other people get the no-access message.
+- **Default:** the page shows the task for reading, also to people who may edit
+  it. Members with the editing right change the task on its board.
+- **Changes through the link address:** the server accepts a change to the
+  name, description, priority, dates, list or estimate from someone with the
+  editing right or an editing share, and names them in the task history. A task
+  that is deleted in the meantime answers `404`.
+- **When the page can't be drawn:** it shows a short message. Workspace members
+  also get a link to the board; people outside the workspace can't open the
+  board, so they don't get the link.
+
+Regression coverage: `content.test.tsx` beside the page,
+`apps/tasks/src/runtime/shared-task-boundary.test.tsx`, the route's
+`route.permissions.test.ts`, and the browser checks in
+`apps/tasks/cloudflare/link-pages.test-fixture.mjs` on the sealed build.
+
 ## Task-list picker and sidebar
 
 Every task-list picker (the editor's Status property, the card move menu,

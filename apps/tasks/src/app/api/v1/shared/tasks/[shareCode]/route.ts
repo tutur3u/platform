@@ -2,7 +2,9 @@ import {
   createAdminClient,
   createClient,
 } from '@tuturuuu/supabase/next/server';
+import { runTaskUpdateRpc } from '@tuturuuu/tasks-api/server/tasks/require-active-rpc';
 import { isArchivedTaskList } from '@tuturuuu/tasks-api/server/tasks/task-policy-rules';
+import type { TaskActorRpcArgs } from '@tuturuuu/types/db';
 import {
   SUPPORTED_COLORS,
   type SupportedColor,
@@ -300,12 +302,12 @@ export async function GET(
       workspace: { id: workspaceSource.id, name: workspaceSource.name },
       board: { id: boardId, name: boardSource.name },
       list: { id: listSource.id, name: listSource.name },
+      isWorkspaceMember,
     };
 
     if (effectivePermission === 'view') {
       const response: SharedTaskViewResponse = {
         ...baseResponse,
-        isWorkspaceMember,
         permission: 'view',
       };
       return NextResponse.json<SharedTaskResponse>(response);
@@ -565,19 +567,31 @@ export async function PATCH(
       }
     }
 
-    // Update the task (use admin client to bypass RLS)
-    const { data: updatedTask, error: updateError } = await adminClient
-      .from('tasks')
-      .update(updates)
-      .eq('id', shareLink.task_id)
-      .select('*')
-      .single();
+    // The RPC records the change in the task history for this person.
+    const updatePayload: TaskActorRpcArgs<'update_task_fields_with_actor'> = {
+      p_task_id: shareLink.task_id,
+      p_task_updates: updates,
+      p_actor_user_id: user.id,
+    };
+    const { data: updatedTask, error: updateError } = await runTaskUpdateRpc(
+      updatePayload,
+      true,
+      (args) =>
+        adminClient.rpc('update_task_fields_with_actor', args).maybeSingle()
+    );
 
     if (updateError) {
       console.error('Error updating task:', updateError);
       return NextResponse.json(
         { error: 'Failed to update task' },
         { status: 500 }
+      );
+    }
+    // No row means the task went to the trash after it was read.
+    if (!updatedTask) {
+      return NextResponse.json(
+        { error: 'Share link not found' },
+        { status: 404 }
       );
     }
 

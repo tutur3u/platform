@@ -65,18 +65,6 @@ export async function sharedTaskModel(shareCode: string) {
   const supabase = await createClient();
   const { user } = await resolveAuthenticatedSessionUser(supabase);
   if (!user) redirect(`/login?nextUrl=/shared/task/${shareCode}`);
-  const [{ data: profile }, { data: privateDetails }] = await Promise.all([
-    supabase
-      .from('users')
-      .select('id, display_name, avatar_url')
-      .eq('id', user.id)
-      .single(),
-    supabase
-      .from('user_private_details')
-      .select('email')
-      .eq('user_id', user.id)
-      .single(),
-  ]);
   const requestHeaders = await headers();
   const response = await getSharedTask(
     new Request(
@@ -98,15 +86,5 @@ export async function sharedTaskModel(shareCode: string) {
     console.error('Failed to parse shared task data');
     return { kind: 'shared-task-error' as const };
   }
-  return {
-    kind: 'shared-task' as const,
-    response: data,
-    shareCode,
-    currentUser: {
-      id: profile?.id || user.id,
-      display_name: profile?.display_name ?? undefined,
-      avatar_url: profile?.avatar_url ?? undefined,
-      email: privateDetails?.email ?? undefined,
-    },
-  };
+  return { kind: 'shared-task' as const, response: data };
 }

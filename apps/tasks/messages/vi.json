@@ -3771,6 +3771,9 @@
       "no_access": "Bạn chưa có quyền xem công việc này",
       "no_access_hint": "Hãy nhờ người gửi liên kết chia sẻ công việc này với bạn.",
       "only_invited_people": "Chỉ người được mời",
+      "open_board": "Mở bảng",
+      "open_failed": "Không thể mở công việc này",
+      "open_failed_hint": "Tải lại trang để thử lại.",
       "people_with_access": "Người có quyền truy cập",
       "permission_updated": "Đã cập nhật quyền",
       "public_access": "Truy cập công khai",
@@ -3778,6 +3781,7 @@
       "share_created": "Đã tạo chia sẻ thành công",
       "share_removed": "Đã xóa chia sẻ",
       "share_task": "Chia sẻ công việc",
+      "view_here": "Bạn có thể xem công việc này tại đây.",
       "view_only": "Chỉ xem",
       "view_only_hint": "Bạn có thể xem công việc này. Hãy xin quyền chỉnh sửa nếu muốn thay đổi.",
       "viewer": "Người xem"
