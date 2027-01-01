@@ -13,6 +13,7 @@ import {
   type HabitPlan,
   isMissingColumn,
   isPlanTooLong,
+  isReadableHistory,
   mapPlan,
   planColumns,
   planNotReady,
@@ -188,6 +189,9 @@ export async function restoreHabitTracker(
         ),
       }
     : {};
+  if (plan.plan_history && !isReadableHistory(plan.plan_history)) {
+    throw planTooLong();
+  }
   const { data, error } = await supabase
     .from('workspace_habit_trackers')
     .update({ archived_at: null, is_active: true, ...plan } as TrackerUpdate)
@@ -199,6 +203,7 @@ export async function restoreHabitTracker(
 
   if (isNoRow(error)) throw changedElsewhere('habit');
   if (isPlanTooLong(error, plan)) throw planTooLong();
+  if (isMissingColumn(error)) throw planNotReady();
   if (error?.code === '23505') {
     throw new HabitTrackerError('Another habit has taken its place', 409);
   }

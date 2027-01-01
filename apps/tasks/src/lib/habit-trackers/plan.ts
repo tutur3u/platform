@@ -16,7 +16,7 @@ const isObject = (value: unknown): value is object =>
   typeof value === 'object' && value !== null;
 
 /**
- * The columns from migration 20261229100026. Before it reaches a database they
+ * The columns from migration 20261229100044. Before it reaches a database they
  * are left out altogether, so an app can tell "not private" from "cannot say".
  */
 export function mapPlan(row: Record<string, unknown>): HabitPlan {
@@ -120,6 +120,13 @@ export const planNotReady = () =>
 
 export const isMissingColumn = (error: DatabaseError) =>
   error?.code === '42703' || error?.code === 'PGRST204';
+
+/** The columns a plan needs. A habit can keep a plan only with all of them. */
+export const PLAN_COLUMNS = 'is_private, rest_days, weekly_days, plan_history';
+
+/** A history nobody can read back would hide every earlier plan. */
+export const isReadableHistory = (history: HabitTrackerPlanHistory) =>
+  habitTrackerPlanHistorySchema.safeParse(history).success;
 
 /** The database measures the history. 22001 is its general rule for size. */
 export const isPlanTooLong = (error: DatabaseError, plan: HabitPlan) =>

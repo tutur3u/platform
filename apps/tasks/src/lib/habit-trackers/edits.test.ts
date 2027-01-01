@@ -354,19 +354,23 @@ describe('an empty list', () => {
       listHabitTrackerCards(tables, 'ws-1', 'me', 'self');
     const ready = database(habits());
     expect((await list(ready)).supports_plan).toBe(true);
-    const old = {
-      ...ready,
-      from: (table: string) => {
-        const query = new Query([]);
-        const { select } = query;
-        query.select = (columns?: string) =>
-          columns === 'weekly_days' && table === 'workspace_habit_trackers'
-            ? new Query([], { code: '42703' }).failing()
-            : select.call(query);
-        return query;
-      },
-    } as unknown as SupabaseTables;
-    expect((await list(old)).supports_plan).toBe(false);
+    const without = (missing: string) =>
+      ({
+        ...ready,
+        from: (table: string) => {
+          const query = new Query([]);
+          const { select } = query;
+          query.select = (columns?: string) =>
+            columns?.split(', ').includes(missing) &&
+            table === 'workspace_habit_trackers'
+              ? new Query([], { code: '42703' }).failing()
+              : select.call(query);
+          return query;
+        },
+      }) as unknown as SupabaseTables;
+    for (const column of Object.keys(plan)) {
+      expect((await list(without(column))).supports_plan).toBe(false);
+    }
   });
 });
 
@@ -404,6 +408,52 @@ describe('archived habits', () => {
     expect(await back([], '2027-01-01')).toEqual([[2555, 2557]]);
     expect(await back([[2550, 0]], '2027-01-01')).toEqual([[2550, 2557]]);
     expect(await back([[9, 10]], '2026-12-30')).toEqual([[9, 10]]);
+  });
+
+  it('stay archived with their history when it can take no more', async () => {
+    const back = async (count: number) => {
+      const row: Row = {
+        ...habit,
+        ...plan,
+        archived_at: READ,
+        is_active: false,
+        plan_history: {
+          v: 1,
+          was: [[9, 4, 0, 0]],
+          pauses: Array.from({ length: count }, (_, at) => [
+            10 + at * 2,
+            11 + at * 2,
+          ]),
+        },
+      };
+      const before = structuredClone(row);
+      const answer = await restoreHabitTracker(
+        database(habits(row)),
+        'ws-1',
+        'habit-1',
+        '2027-01-01'
+      ).catch((error: unknown) => error);
+      return { answer, before, row };
+    };
+    const last = await back(199);
+    expect(last.answer).toMatchObject({
+      archived_at: null,
+      plan_history: { was: [[9, 4, 0, 0]] },
+    });
+    const full = await back(200);
+    expect(full.answer).toMatchObject({ status: 413 });
+    expect(full.row).toEqual(full.before);
+  });
+
+  it('say when the database cannot keep the pause yet', async () => {
+    const row = { ...habit, ...plan, archived_at: READ };
+    await expect(
+      restoreHabitTracker(
+        database(habits(row), { code: 'PGRST204' }),
+        'ws-1',
+        'habit-1'
+      )
+    ).rejects.toMatchObject({ status: 501 });
   });
 
   it('stay archived when another habit took the place', async () => {
