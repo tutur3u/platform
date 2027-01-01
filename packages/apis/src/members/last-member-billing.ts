@@ -1,4 +1,4 @@
-import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
+import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { errorCodes } from '@tuturuuu/utils/log-sanitizer';
 import { getPayBillingUrl } from '@tuturuuu/utils/pay-app-url';

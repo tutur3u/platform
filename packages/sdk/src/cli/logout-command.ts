@@ -1,13 +1,17 @@
 import { refreshCliSession } from './auth';
 import { CLI_EXIT } from './cli-contracts';
-import { type CliSessionFetchDeps, cliSessionFetch } from './cli-session-api';
+import {
+  type CliSessionFetchDeps,
+  cliSessionFetch,
+  readCliApiError,
+} from './cli-session-api';
 import {
   type CliConfig,
   type CliSession,
   DEFAULT_BASE_URL,
   writeCliConfig,
 } from './config';
-import { SESSION_ID_PATTERN } from './sessions-command';
+import { readSessionRevocation, SESSION_ID_PATTERN } from './sessions-command';
 
 /** Upper bound for all server calls, so logging out offline stays quick. */
 const SERVER_TIMEOUT_MS = 10_000;
@@ -96,11 +100,8 @@ async function endServerSession(
       signal,
     });
     if (init?.method === 'DELETE' && response.status === 401) {
-      const body = (await response
-        .clone()
-        .json()
-        .catch(() => null)) as { code?: unknown } | null;
-      inactive ||= body?.code === 'CLI_SESSION_INACTIVE';
+      const { code } = await readCliApiError(response.clone(), '');
+      inactive ||= code === 'CLI_SESSION_INACTIVE';
     }
     return response;
   }) as typeof globalThis.fetch;
@@ -127,10 +128,7 @@ async function endServerSession(
         writeConfig: async () => {},
       }
     );
-    const body = (await response.json().catch(() => null)) as {
-      revoked?: unknown;
-      sessionId?: unknown;
-    } | null;
+    const body = await readSessionRevocation(response).catch(() => null);
     return result(
       response.ok && body?.revoked === true && body.sessionId === sessionId
     );

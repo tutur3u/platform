@@ -105,6 +105,10 @@ async function revokeSession(
     );
     throw new Error(message);
   }
+  return readSessionRevocation(response);
+}
+
+export async function readSessionRevocation(response: Response) {
   return (await response.json()) as { revoked: boolean; sessionId: string };
 }
 

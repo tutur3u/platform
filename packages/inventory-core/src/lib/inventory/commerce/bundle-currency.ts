@@ -5,7 +5,7 @@ import type {
   InventoryBundlePayload,
   InventoryPublicStorefrontResponse,
 } from '@tuturuuu/internal-api/inventory';
-import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
+import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { readWorkspaceDefaultCurrency } from '../workspace-currency';
 
 type BundlePricing = Pick<
