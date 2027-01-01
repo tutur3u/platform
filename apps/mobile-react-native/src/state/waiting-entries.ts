@@ -20,6 +20,14 @@ const GOES_ON: ReadonlySet<HabitEntryOutcome> = new Set([
   'unconfirmed',
 ]);
 
+/** One habit that cannot be read must not hold back the others. */
+const HABIT_ONLY: ReadonlySet<HabitEntryOutcome> = new Set([
+  'unavailable',
+  'malformed',
+]);
+/** With this many of them it is the server, and the rest waits. */
+const MOST_FAILED = 3;
+
 /** Sends the kept entries one after the other, oldest first. */
 export class WaitingEntries {
   private running: Promise<HabitEntryOutcome | null> | null = null;
@@ -54,11 +62,12 @@ export class WaitingEntries {
     skip: (habitId: string) => boolean
   ): Promise<HabitEntryOutcome | null> {
     const tried = new Set<string>();
+    const failed = new Set<string>();
     // Read anew every time, because entries can be added meanwhile.
     for (;;) {
       const next = (await this.show()).find(
         ({ key, habitId, stopped }) =>
-          !stopped && !tried.has(key) && !skip(habitId)
+          !stopped && !tried.has(key) && !failed.has(habitId) && !skip(habitId)
       );
       if (!next) return null;
       tried.add(next.key);
@@ -68,7 +77,10 @@ export class WaitingEntries {
       if (outcome === 'unconfirmed') outcome = await this.send(next);
       const reason = STOPS[outcome];
       if (reason) await this.kept.stop(next.key, reason).catch(() => {});
-      else if (!GOES_ON.has(outcome)) return outcome;
+      else if (HABIT_ONLY.has(outcome)) {
+        failed.add(next.habitId);
+        if (failed.size >= MOST_FAILED) return outcome;
+      } else if (!GOES_ON.has(outcome)) return outcome;
     }
   }
 }

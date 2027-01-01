@@ -151,6 +151,7 @@ export class HabitsController extends Store<HabitsState> {
           note: null,
           tags: [],
         },
+        loggedAt: this.clock().now.toISOString(),
       });
     } catch {
       return this.patch({ problem: 'notKept' });
@@ -181,6 +182,17 @@ export class HabitsController extends Store<HabitsState> {
       return outcome;
     };
     void this.watch(review());
+  };
+
+  /** Sends a stopped entry once more. */
+  readonly retryWaiting = async (key: string): Promise<void> => {
+    this.patch({ problem: null });
+    try {
+      await this.kept?.stop(key, null);
+    } catch {
+      return this.patch({ problem: 'notKept' });
+    }
+    await this.refresh();
   };
 
   /** Deletes an entry that was never confirmed from the phone. */
@@ -298,7 +310,10 @@ export class HabitsController extends Store<HabitsState> {
     this.checks.set(habitId, check);
     this.patch({ problem: null });
     const outcome = await this.sendCheck(check, entryDate);
-    if (outcome === 'kept' || !check.unconfirmed) this.checks.delete(habitId);
+    // What the phone keeps is sent with the others, not by the next tap.
+    if (outcome === 'kept' || outcome === 'signInAgain' || !check.unconfirmed) {
+      this.checks.delete(habitId);
+    }
     if (outcome === 'stopped') return;
     if (outcome === 'open') return this.openForm(habitId);
     if (outcome === 'kept') {
@@ -468,6 +483,8 @@ export class HabitsController extends Store<HabitsState> {
   }
 
   private showTotal(habitId: string, total: number): void {
+    // A list on its way may be older. Every change is followed by a new one.
+    this.listRun.abort();
     const { habits } = this.getSnapshot();
     this.patch({
       habits:

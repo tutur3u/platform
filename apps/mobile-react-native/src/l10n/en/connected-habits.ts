@@ -56,9 +56,12 @@ export const enConnectedHabits = {
   habitsWaitingCount:
     '{count, plural, =1{1 entry is saved on this phone, not sent yet} other{{count} entries are saved on this phone, not sent yet}}',
   habitsWaitingUnknown: 'Habit',
-  habitsWaitingChanged: 'This day has another entry by now.',
+  habitsWaitingChanged: 'This day may already have another entry.',
   habitsWaitingRefused: 'The server did not accept this entry.',
   habitsWaitingReview: 'Compare',
   habitsWaitingDeleteTitle: 'Delete this entry?',
-  habitsWaitingDeleteBody: 'It is only on this phone and cannot be restored.',
+  habitsWaitingDeleteBody:
+    'This phone stops sending it and cannot restore it. If the server already has it, it stays there.',
+  habitsWaitingShow: 'Show',
+  habitsWaitingHide: 'Hide',
 } as const;

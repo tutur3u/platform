@@ -267,6 +267,117 @@ test('an ended session keeps what was not sent', async () => {
   expect(phone.value).not.toBeNull();
 });
 
+test('a refused entry can be sent again', async () => {
+  const app = await start();
+  await addOffline(app, [2]);
+  server.rule = ({ method }, next) =>
+    method === 'POST' ? json({ error: 'No' }, 400) : next();
+  await app.controller.refresh();
+  const [entry] = app.state().waiting;
+  expect(entry?.stopped).toBe('refused');
+  server.rule = null;
+  await app.controller.retryWaiting(entry?.key ?? '');
+  expect(stored()).toEqual([[TODAY, 2]]);
+  expect(app.state().waiting).toEqual([]);
+});
+
+test('a habit that cannot be read does not hold back the others', async () => {
+  const app = await start();
+  await addOffline(app, [2]);
+  await app.controller.checkOff('read');
+  server.rule = ({ path }, next) =>
+    path.includes('/water') ? json({}, 503) : next();
+  await app.controller.refresh();
+  expect(app.state().waiting).toMatchObject([
+    { habitId: 'water', stopped: null },
+  ]);
+  expect(stored('read')).toEqual([[TODAY, true]]);
+});
+
+test('an entry says when it was logged, not when it was sent', async () => {
+  const app = await start();
+  const logged = server.now.toISOString();
+  await addOffline(app, [2]);
+  server.now = new Date('2026-06-10T12:00:00Z');
+  server.rule = null;
+  await app.controller.refresh();
+  expect(server.entries).toMatchObject([{ occurred_at: logged }]);
+});
+
+describe('saving again in the same form', () => {
+  const says = (value: number) => ({
+    entryDate: TODAY,
+    values: { value },
+    note: null,
+    tags: [],
+  });
+
+  async function openForm() {
+    const app = await start();
+    app.controller.openForm('water');
+    const { form } = app.state();
+    if (!form) throw new Error('no form');
+    await form.load();
+    const close = async () => {
+      app.controller.closeForm();
+      await app.controller.refresh();
+    };
+    return { ...app, form, close };
+  }
+
+  test('after an ended session logs one entry', async () => {
+    const { form, close } = await openForm();
+    server.rule = ({ method }, next) =>
+      method === 'POST' ? json({}, 401) : next();
+    expect(await form.save(says(2))).toBe('signInAgain');
+    expect(phone.value).not.toBeNull();
+    server.rule = null;
+    expect(await form.save(says(2))).toBe('saved');
+    await close();
+    expect(stored()).toEqual([[TODAY, 2]]);
+    expect(phone.value).toBeNull();
+  });
+
+  test('keeps the corrected amount when the first was not kept', async () => {
+    const { form, close } = await openForm();
+    offline();
+    phone.broken = true;
+    expect(await form.save(says(2))).toBe('offline');
+    phone.broken = false;
+    expect(await form.save(says(5))).toBe('kept');
+    server.rule = null;
+    await close();
+    expect(stored()).toEqual([[TODAY, 5]]);
+    expect(phone.value).toBeNull();
+  });
+
+  test('stays open while a sent amount differs from the new one', async () => {
+    const { form, close } = await openForm();
+    loseAnswers();
+    phone.broken = true;
+    expect(await form.save(says(2))).toBe('unconfirmed');
+    phone.broken = false;
+    expect(await form.save(says(5))).toBe('unconfirmed');
+    server.rule = null;
+    expect(await form.save(says(5))).toBe('saved');
+    await close();
+    expect(stored()).toEqual([[TODAY, 5]]);
+    expect(phone.value).toBeNull();
+  });
+});
+
+test('a tick that met an ended session is sent once', async () => {
+  const app = await start();
+  server.rule = ({ method }, next) =>
+    method === 'POST' ? json({}, 401) : next();
+  await app.controller.checkOff('read');
+  expect(app.ended).toHaveBeenCalled();
+  server.rule = null;
+  await app.controller.refresh();
+  expect(stored('read')).toEqual([[TODAY, true]]);
+  expect(app.state().waiting).toEqual([]);
+});
+
 test('a phone that cannot keep the entry says so', async () => {
   const app = await start();
   phone.broken = true;
@@ -282,10 +393,14 @@ describe('what the phone keeps', () => {
     note: null,
     tags: [],
   };
+  const loggedAt = '2026-06-10T05:00:00.000Z';
   const add = (entries: KeptEntries, userId: string, workspaceId: string) =>
-    entries
-      .for(userId, workspaceId)
-      .add({ key: `${userId}-${workspaceId}`, habitId: 'water', content });
+    entries.for(userId, workspaceId).add({
+      key: `${userId}-${workspaceId}`,
+      habitId: 'water',
+      content,
+      loggedAt,
+    });
 
   test('belongs to one workspace', async () => {
     const entries = new KeptEntries(phone);
@@ -322,10 +437,15 @@ describe('what the phone keeps', () => {
   test('has an end, and never drops an entry for a new one', async () => {
     const list = new KeptEntries(phone).for(ME, WS);
     for (let index = 0; index < 200; index++) {
-      await list.add({ key: `key-${index}`, habitId: 'water', content });
+      await list.add({
+        key: `key-${index}`,
+        habitId: 'water',
+        content,
+        loggedAt,
+      });
     }
     await expect(
-      list.add({ key: 'one-more', habitId: 'water', content })
+      list.add({ key: 'one-more', habitId: 'water', content, loggedAt })
     ).rejects.toThrow();
     expect(await list.read()).toHaveLength(200);
   });

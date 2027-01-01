@@ -30,6 +30,7 @@ export interface WaitingPanelProps {
   readonly habits: readonly HabitRow[] | null;
   readonly locale: Locale;
   readonly onReview: (key: string) => void;
+  readonly onRetry: (key: string) => Promise<void>;
   readonly onDelete: (key: string) => Promise<void>;
 }
 
@@ -39,14 +40,17 @@ export function WaitingPanel({
   habits,
   locale,
   onReview,
+  onRetry,
   onDelete,
 }: WaitingPanelProps) {
   const theme = useTheme();
   const m = getMessages(locale);
+  const [showing, setShowing] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   const lock = useSubmitLock();
   const stopped = waiting.filter((entry) => entry.stopped !== null);
   const count = waiting.length - stopped.length;
+  const shown = showing ? waiting : stopped;
 
   const textOf = ({ habitId, content }: WaitingEntry) => {
     const tracker = habits?.find(({ card }) => card.tracker.id === habitId)
@@ -71,21 +75,23 @@ export function WaitingPanel({
         <Banner
           tone="offline"
           title={formatMessage(m.habitsWaitingCount, { count }, locale)}
+          actionLabel={showing ? m.habitsWaitingHide : m.habitsWaitingShow}
+          onAction={() => setShowing(!showing)}
           testID="habits-waiting"
         />
       ) : null}
-      {stopped.map((entry) => {
+      {shown.map((entry) => {
         const { title, detail } = textOf(entry);
         return (
-          <Card key={entry.key} testID={`habits-stopped-${entry.key}`}>
+          <Card key={entry.key} testID={`habits-entry-${entry.key}`}>
             <View style={{ gap: theme.space['2'] }}>
               <Text variant="ui">{title}</Text>
               <Text variant="small" tone="muted">
                 {detail}
               </Text>
-              <Text variant="body-sm">
-                {m[REASONS[entry.stopped ?? 'refused']]}
-              </Text>
+              {entry.stopped ? (
+                <Text variant="body-sm">{m[REASONS[entry.stopped]]}</Text>
+              ) : null}
               <View style={[styles.actions, { gap: theme.space['2'] }]}>
                 {entry.stopped === 'changed' ? (
                   <Button
@@ -93,6 +99,13 @@ export function WaitingPanel({
                     size="sm"
                     onPress={() => onReview(entry.key)}
                     testID={`habits-review-${entry.key}`}
+                  />
+                ) : entry.stopped ? (
+                  <Button
+                    label={m.commonRetry}
+                    size="sm"
+                    onPress={() => void onRetry(entry.key)}
+                    testID={`habits-retry-${entry.key}`}
                   />
                 ) : null}
                 <Button

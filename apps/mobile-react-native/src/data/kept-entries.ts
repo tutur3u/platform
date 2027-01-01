@@ -1,7 +1,7 @@
 import type { MessageKey } from '../l10n';
 import type { HabitEntryValue } from '../logic/habits';
 import { isRecord, type JsonRecord } from '../logic/shared/json';
-import { parseDateKey } from '../logic/shared/zonedTime';
+import { parseDateKey, parseTimestamp } from '../logic/shared/zonedTime';
 import { parseBody } from './calendar-api';
 import type { HabitEntryContent } from './habits-api';
 import type { PhoneEntry } from './kept-adds';
@@ -20,6 +20,8 @@ export interface WaitingEntry {
   readonly key: string;
   readonly habitId: string;
   readonly content: HabitEntryContent;
+  /** When the person logged it, which is not when it is sent. */
+  readonly loggedAt: string;
   /** Null while it is sent by itself. */
   readonly stopped: StoppedEntry | null;
 }
@@ -30,8 +32,8 @@ export interface KeptEntryList {
   read(): Promise<readonly WaitingEntry[]>;
   /** Fails when the phone could not keep it. */
   add(entry: Omit<WaitingEntry, 'stopped'>): Promise<void>;
-  /** Does nothing for an entry that is not kept any more. */
-  stop(key: string, reason: StoppedEntry): Promise<void>;
+  /** With null it is sent again. Does nothing for an entry not kept any more. */
+  stop(key: string, reason: StoppedEntry | null): Promise<void>;
   remove(key: string): Promise<void>;
 }
 
@@ -69,7 +71,7 @@ export class KeptEntries {
             return entry ? [entry] : [];
           });
         }),
-      add: ({ key, habitId, content }) =>
+      add: ({ key, habitId, content, loggedAt }) =>
         change((rows) => {
           const others = rows.filter((row) => row.key !== key);
           if (others.length >= MOST) throw new Error('Too many entries');
@@ -81,6 +83,7 @@ export class KeptEntries {
               workspaceId,
               habitId,
               content: { entryDate, values, note, tags },
+              loggedAt,
               stopped: null,
             },
           ];
@@ -153,7 +156,7 @@ export class KeptEntries {
 
   private save(userId: string, entries: JsonRecord[]): Promise<void> {
     return entries.length === 0
-      ? this.entry.remove()
+      ? this.clear()
       : this.entry.set(JSON.stringify({ version: VERSION, userId, entries }));
   }
 }
@@ -166,6 +169,7 @@ function entryOf({
   workspaceId,
   habitId,
   content,
+  loggedAt,
   stopped,
 }: JsonRecord): WaitingEntry | null {
   if (
@@ -173,7 +177,9 @@ function entryOf({
     !key ||
     typeof workspaceId !== 'string' ||
     typeof habitId !== 'string' ||
-    !isRecord(content)
+    !isRecord(content) ||
+    typeof loggedAt !== 'string' ||
+    !parseTimestamp(loggedAt)
   ) {
     return null;
   }
@@ -197,6 +203,7 @@ function entryOf({
       note,
       tags,
     },
+    loggedAt,
     stopped: REASONS.includes(stopped) ? (stopped as StoppedEntry) : null,
   };
 }

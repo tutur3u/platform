@@ -671,9 +671,13 @@ after the app was closed, so it counts once however often it is sent. It keeps
 the day it was logged on. Totals include what is waiting, and the list says how
 many entries are not sent yet.
 
-- **One entry a day:** when the day has another entry by then, nothing is
-  replaced. The person compares both and decides. The same value needs no
-  decision.
+- **One entry a day:** when the phone sees another entry for that day before it
+  sends, it stops. The person compares both and decides. The same value needs no
+  decision. The server replaces a day's entry without asking, so one that another
+  device saves at the same moment can still be replaced.
+- **Deciding:** a person can show what waits, send a refused entry again, and
+  delete one. Deleting stops the phone from sending it; an entry the server
+  already has stays there.
 - **Deleted elsewhere:** an entry that was confirmed and then deleted does not
   come back. An entry for an archived habit is not logged, and the person is
   told.

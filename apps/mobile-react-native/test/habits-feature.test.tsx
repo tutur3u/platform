@@ -347,6 +347,32 @@ test('one tap adds an amount, and says what is not sent yet', async () => {
   expect(server.entries.map(({ values }) => values.value)).toEqual([250, 500]);
 });
 
+test('what waits can be shown and deleted', async () => {
+  const server = twoHabits();
+  server.rule = ({ method }, next) =>
+    method === 'GET' ? next() : json({}, 500);
+  const entries = new KeptEntries(server.phone).for(ME, WS);
+  await entries.add({
+    key: 'kept-1',
+    habitId: 'water',
+    content: {
+      entryDate: '2026-06-10',
+      values: { value: 300 },
+      note: null,
+      tags: [],
+    },
+    loggedAt: '2026-06-10T05:00:00.000Z',
+  });
+  await render(page(server));
+  await fireEvent.press(await screen.findByText('Show'));
+  expect(screen.getByText('Jun 10, 2026 · 300 ml')).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('habits-drop-kept-1'));
+  await fireEvent.press(
+    within(screen.getByTestId('habits-drop-dialog')).getByText('Delete')
+  );
+  await waitFor(() => expect(server.phone.value).toBeNull());
+});
+
 test('an entry that cannot be sent is deleted only after a question', async () => {
   const server = twoHabits();
   const entries = new KeptEntries(server.phone).for(ME, WS);
@@ -359,6 +385,7 @@ test('an entry that cannot be sent is deleted only after a question', async () =
       note: null,
       tags: [],
     },
+    loggedAt: '2026-06-09T05:00:00.000Z',
   });
   await entries.stop('kept-1', 'refused');
   await render(page(server));

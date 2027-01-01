@@ -57,10 +57,12 @@ export const viConnectedHabits = {
   habitsWaitingCount:
     '{count, plural, other{{count} lượt nhập đã lưu trên điện thoại này, chưa gửi}}',
   habitsWaitingUnknown: 'Thói quen',
-  habitsWaitingChanged: 'Ngày này đã có một lượt nhập khác.',
+  habitsWaitingChanged: 'Ngày này có thể đã có một lượt nhập khác.',
   habitsWaitingRefused: 'Máy chủ không chấp nhận lượt nhập này.',
   habitsWaitingReview: 'So sánh',
   habitsWaitingDeleteTitle: 'Xóa lượt nhập này?',
   habitsWaitingDeleteBody:
-    'Lượt nhập chỉ có trên điện thoại này và không thể khôi phục.',
+    'Điện thoại này sẽ ngừng gửi và không thể khôi phục. Nếu máy chủ đã có thì lượt nhập vẫn còn ở đó.',
+  habitsWaitingShow: 'Hiện',
+  habitsWaitingHide: 'Ẩn',
 } as const;

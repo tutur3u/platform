@@ -209,6 +209,7 @@ export function HabitsFeature({
             habits={habits}
             locale={locale}
             onReview={controller.reviewWaiting}
+            onRetry={controller.retryWaiting}
             onDelete={controller.dropWaiting}
           />
         </>

@@ -72,6 +72,14 @@ export interface HabitEntryFormOptions {
   readonly onRemoved?: (entry: HabitEntry, total: number) => void;
 }
 
+interface PendingEntry {
+  readonly key: string;
+  readonly content: HabitEntryContent;
+  readonly loggedAt: string;
+  /** The server may have it, so its content is fixed. */
+  readonly sent: boolean;
+}
+
 /** The entry may still get through, or already has. */
 const WAITS: ReadonlySet<HabitEntryOutcome> = new Set([
   'offline',
@@ -99,7 +107,7 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   readonly openedAt: Date;
   private readonly life = new AbortController();
   /** A new entry whose answer was lost, to be repeated under the same key. */
-  private pending: { key: string; content: HabitEntryContent } | null = null;
+  private pending: PendingEntry | null = null;
   /** What the next save changes; the form keeps the entry it opened with. */
   private base: HabitEntry | null = null;
   /** The entry this form logged. */
@@ -124,7 +132,8 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     this.openedAt = options.clock().now;
     const { resume } = options;
     if (resume) {
-      this.pending = { key: resume.key, content: resume.content };
+      const { key, content, loggedAt } = resume;
+      this.pending = { key, content, loggedAt, sent: true };
       this.keptKey = resume.key;
     }
   }
@@ -240,21 +249,36 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
       await this.letGo();
       return outcome;
     }
+    const { pending } = this;
+    // Only what was sent first is kept, so the form stays open with the rest.
+    if (pending?.sent && !sameContent(pending.content, content)) return outcome;
     if (this.keptKey) return 'kept';
     // Changes of an entry that exists are not kept.
     if (this.options.entryId || this.baseFor(content)) return outcome;
-    this.pending ??= { key: this.options.newId(), content };
+    this.pending = this.toSend(content);
     return (await this.keep()) ? 'kept' : outcome;
+  }
+
+  /** An entry that was never sent takes the latest content. */
+  private toSend(content: HabitEntryContent): PendingEntry {
+    const { newId, clock } = this.options;
+    if (this.pending?.sent) return this.pending;
+    return {
+      key: this.pending?.key ?? newId(),
+      content,
+      loggedAt: clock().now.toISOString(),
+      sent: false,
+    };
   }
 
   /** Before the entry leaves the phone, so that closing the app loses nothing. */
   private async keep(): Promise<boolean> {
     const { kept, habitId } = this.options;
     if (!kept || !this.pending) return false;
-    const { key, content } = this.pending;
+    const { key, content, loggedAt } = this.pending;
     if (this.keptKey === key) return true;
     try {
-      await kept.add({ key, habitId, content });
+      await kept.add({ key, habitId, content, loggedAt });
       this.keptKey = key;
       return true;
     } catch {
@@ -334,19 +358,18 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     content: HabitEntryContent,
     detail: HabitDetailResponse
   ): Promise<void> {
-    const { api, workspaceId, habitId, newId } = this.options;
-    const repeated = this.pending;
-    const { key, content: first } = (this.pending ??= {
-      key: newId(),
-      content,
-    });
+    const { api, workspaceId, habitId } = this.options;
+    const repeated = this.pending?.sent === true;
+    const pending = (this.pending = this.toSend(content));
+    const { key, content: first, loggedAt } = pending;
     await this.keep();
+    this.pending = { ...pending, sent: true };
     try {
       const saved = await api.createEntry(
         workspaceId,
         habitId,
         key,
-        first,
+        { ...first, occurredAt: new Date(loggedAt) },
         this.life.signal
       );
       this.pending = null;
@@ -372,7 +395,9 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
         return this.create(content, detail);
       }
       // Without a lost answer there is nothing to repeat.
-      if (!repeated && failure !== 'unconfirmed') this.pending = null;
+      // While the phone keeps the entry, a later save must use its key again.
+      const stays = this.keptKey === key && UNDECIDED.has(failure);
+      if (!repeated && !stays && failure !== 'unconfirmed') this.pending = null;
       throw error;
     }
   }

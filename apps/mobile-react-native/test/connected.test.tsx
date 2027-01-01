@@ -252,6 +252,7 @@ describe('signed in', () => {
         note: null,
         tags: [],
       },
+      loggedAt: '2027-01-04T02:00:00.000Z',
     });
     await renderApp({ auth, keptEntries });
     await screen.findByText('Task t-mine');

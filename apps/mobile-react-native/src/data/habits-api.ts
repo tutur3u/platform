@@ -24,6 +24,9 @@ export type HabitEntryContent = Pick<
   'entryDate' | 'values' | 'note' | 'tags'
 >;
 
+/** A new entry, with the time it was logged. */
+export type NewHabitEntry = HabitEntryContent & { readonly occurredAt: Date };
+
 /** What a person sets for a habit. */
 export type HabitContent = Omit<
   HabitTracker,
@@ -71,7 +74,7 @@ export interface HabitsService {
     workspaceId: string,
     habitId: string,
     key: string,
-    entry: HabitEntryContent,
+    entry: NewHabitEntry,
     signal: AbortSignal
   ): Promise<HabitEntry>;
   /** Only the person's own entries can be changed. */
@@ -171,7 +174,7 @@ export class HabitsApi implements HabitsService {
     workspaceId: string,
     habitId: string,
     key: string,
-    entry: HabitEntryContent,
+    entry: NewHabitEntry,
     signal: AbortSignal
   ) {
     const { body } = await this.requests.write(

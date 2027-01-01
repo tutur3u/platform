@@ -116,8 +116,8 @@ export interface HabitEntrySheetProps {
   onBack?: () => void;
   onRetry?: () => void;
   /** Told whether something typed is not saved yet. */
+  onUnsavedChange?: (unsaved: boolean) => void;
   /** Above the fields, for what has to be known before saving. */
   notice?: ReactNode;
-  onUnsavedChange?: (unsaved: boolean) => void;
   testID?: string;
 }

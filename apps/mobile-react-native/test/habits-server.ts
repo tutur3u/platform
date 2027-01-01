@@ -280,7 +280,7 @@ export class HabitsServer {
       values,
       note: (body.note as string | undefined) ?? null,
       tags: (body.tags as string[] | undefined) ?? [],
-      occurred_at: this.now.toISOString(),
+      occurred_at: String(body.occurred_at ?? this.now.toISOString()),
       updated_at: this.stamp(),
     };
     const entry = existing
