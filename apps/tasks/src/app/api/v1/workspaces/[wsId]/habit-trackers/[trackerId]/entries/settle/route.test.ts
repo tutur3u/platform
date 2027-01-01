@@ -147,10 +147,10 @@ describe.runIf(Boolean(socket))(
             to: 25,
             from: [1082, 1184],
             serialize: String,
-            parse: (value) =>
+            parse: (value: string) =>
               value
                 .replace(' ', 'T')
-                .replace(/([+-]\d{2})$/, (offset) =>
+                .replace(/([+-]\d{2})$/, (offset: string) =>
                   value.includes(' ') ? `${offset}:00` : offset
                 ),
           },
@@ -236,8 +236,8 @@ describe.runIf(Boolean(socket))(
         expect(replay.status).toBe(200);
         const { entry } = await settled.json();
         expect(entry).toMatchObject({
-          created_at: stored.created_at,
-          updated_at: stored.updated_at,
+          created_at: stored?.created_at,
+          updated_at: stored?.updated_at,
         });
         expect(await replay.json()).toEqual({ entry, replayed: true });
         return entry;
@@ -333,7 +333,7 @@ describe.runIf(Boolean(socket))(
     it.each(['commit', 'rollback'] as const)(
       'waits for a running original to %s with no lost data',
       async (end) => {
-        const [{ pid }] = await settleDb`select pg_backend_pid() as pid`;
+        const [settler] = await settleDb`select pg_backend_pid() as pid`;
         await originalDb`begin`;
         mocks.admin.mockResolvedValueOnce(originalClient);
         let settling: Promise<Response> | undefined;
@@ -342,9 +342,9 @@ describe.runIf(Boolean(socket))(
           settling = settle();
           await expect
             .poll(async () => {
-              const [{ blocked }] =
-                await originalDb`select pg_backend_pid() = any(pg_blocking_pids(${pid})) as blocked`;
-              return blocked;
+              const [lock] =
+                await originalDb`select pg_backend_pid() = any(pg_blocking_pids(${settler?.pid})) as blocked`;
+              return lock?.blocked;
             })
             .toBe(true);
         } finally {
