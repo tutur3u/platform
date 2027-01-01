@@ -691,6 +691,12 @@ many entries are not sent yet.
   phone, not the day in UTC. It refuses a date that is more than about a day
   away from its own; the list then asks the person to check the phone's date, and
   waiting entries stay until it is right.
+- **Plan:** the server keeps the weekdays off, the days to reach in a week, and
+  earlier goals with the day each one ended. A change of plan never changes how
+  an earlier day counted. An app that knows nothing of a plan leaves it as it is
+  when it edits the habit. The list answers `supports_plan` when the server keeps
+  plans. The [database contract](https://github.com/tutur3u/platform/blob/main/apps/database/supabase/tests/habit-plan.sql)
+  covers the limits.
 - **Archived habits:** the archive button above the list opens them, the latest
   first. **Restore** brings one back with its entries, for everyone in a shared
   workspace. Bringing back needs a connection. An entry that was stopped because
