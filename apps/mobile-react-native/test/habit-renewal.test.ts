@@ -257,7 +257,8 @@ describe('the app ends while the entry is sent under its new key', () => {
           {
             key: server.writes.at(-1)?.body.idempotency_key,
             stopped: null,
-            checking: id === 'mood',
+            // Noted before the day was read, and kept until the answer.
+            checking: true,
           },
         ]);
         atTheEnd = phone.value;

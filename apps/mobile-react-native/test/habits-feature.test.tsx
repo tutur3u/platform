@@ -438,7 +438,7 @@ test('an entry sent while the question is open is asked about again', async () =
     },
     loggedAt: '2026-06-10T05:00:00.000Z',
   });
-  await entries.stop('kept-1', 'refused');
+  await entries.stop({ key: 'kept-1', undone: false }, 'refused');
   await render(page(server));
   await fireEvent.press(await screen.findByTestId('habits-drop-kept-1'));
   const dialog = () => within(screen.getByTestId('habits-drop-dialog'));
@@ -470,7 +470,7 @@ test('an entry that cannot be sent is deleted only after a question', async () =
     },
     loggedAt: '2026-06-09T05:00:00.000Z',
   });
-  await entries.stop('kept-1', 'refused');
+  await entries.stop({ key: 'kept-1', undone: false }, 'refused');
   await render(page(server));
   expect(await screen.findByText('Jun 9, 2026 · 300 ml')).toBeTruthy();
   expect(

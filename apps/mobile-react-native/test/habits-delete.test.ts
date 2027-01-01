@@ -16,6 +16,9 @@ beforeEach(reset);
 
 type App = Awaited<ReturnType<typeof start>>;
 const keyOf = (app: App) => app.state().waiting[0]?.key ?? '';
+const isSettle = (path: string) => path.endsWith('/settle');
+const noted = (): object[] =>
+  phone.value === null ? [] : JSON.parse(phone.value).entries;
 const deletions = () =>
   server.writes.filter(({ method }) => method === 'DELETE');
 
@@ -104,5 +107,144 @@ describe.each([
       await next.habits.refresh();
       expect(stored(id)).toEqual([]);
     });
+
+    test('stays on the phone until an archived habit can be asked', async () => {
+      const { app, key } = await saved();
+      const tracker = server.trackers.find((row) => row.id === id);
+      if (!tracker) throw new Error(`no ${id}`);
+      tracker.archived_at = '2026-06-10T05:00:00Z';
+      server.rule = null;
+      await app.habits.refresh();
+      expect(app.state().waiting).toMatchObject([{ key, stopped: 'gone' }]);
+      expect(await app.habits.dropWaiting(key, false)).toBe(false);
+      expect(await app.habits.dropWaiting(key, true)).toBe(true);
+      await app.habits.refresh();
+      app.close();
+
+      const next = await start();
+      for (const alsoSent of [false, true]) {
+        await next.habits.dropWaiting(key, alsoSent);
+        await next.habits.refresh();
+        expect(next.state()).toMatchObject({
+          waiting: [],
+          undoing: [{ key, stopped: 'gone' }],
+        });
+        expect(noted()).toMatchObject([{ key, undone: true }]);
+      }
+      expect(deletions()).toEqual([]);
+      expect(stored(id)).toEqual([[TODAY, value]]);
+
+      tracker.archived_at = null;
+      await next.habits.retryWaiting(key);
+      expect(deletions()).toHaveLength(1);
+      expect(stored(id)).toEqual([]);
+      expect(phone.value).toBeNull();
+    });
   }
 );
+
+describe('an entry that meets another one while it is sent', () => {
+  const theirs = { occurred_at: '2026-06-10T04:00:00Z' };
+  const undone = { undone: true, stopped: null };
+  const cannotSettle = () => {
+    server.rule = ({ path }, next) => {
+      if (isSettle(path)) throw new Error('connection lost');
+      return next();
+    };
+  };
+
+  /** Kept without a connection. `onSent` runs before the server answers. */
+  async function meets(onSent: (app: App, key: string) => unknown) {
+    const app = await start();
+    offline();
+    await app.mood(4);
+    const key = keyOf(app);
+    let arrive = (): { status: number } => {
+      throw new Error('nothing was sent');
+    };
+    server.rule = async ({ path }, next) => {
+      if (isSettle(path)) throw new Error('connection lost');
+      if (!path.endsWith('/if-absent')) return next();
+      arrive = next;
+      server.entry('mood', TODAY, 3, theirs);
+      await onSent(app, key);
+      const answer = next();
+      expect(answer.status).toBe(409);
+      return answer;
+    };
+    await app.habits.refresh();
+    await app.habits.settled();
+    return { app, key, arrive: () => arrive() };
+  }
+
+  test.each(['before', 'after'] as const)(
+    'is still taken back when a copy of the request arrives %s that',
+    async (moment) => {
+      const { app, key, arrive } = await meets(async (sender, sent) => {
+        expect(await sender.habits.dropWaiting(sent, true)).toBe(true);
+      });
+      // The answer was about logging it, not about taking it back.
+      expect(noted()).toMatchObject([{ key, ...undone }]);
+      expect(app.state()).toMatchObject({
+        waiting: [],
+        undoing: [{ key, ...undone }],
+      });
+      app.close();
+
+      const second = await start();
+      await second.habits.dropWaiting(key, false);
+      await second.habits.settled();
+      expect(noted()).toMatchObject([{ key, ...undone }]);
+      second.close();
+
+      if (moment === 'before') {
+        server.entries = [];
+        expect(arrive().status).toBe(201);
+        expect(stored('mood')).toEqual([[TODAY, 4]]);
+      }
+      server.rule = null;
+      await start();
+      expect(phone.value).toBeNull();
+      if (moment === 'after') {
+        expect(stored('mood')).toEqual([[TODAY, 3]]);
+        server.entries = [];
+        expect(arrive().status).toBe(409);
+      }
+      expect(stored('mood')).toEqual([]);
+    }
+  );
+
+  test.each([false, true])(
+    'is taken back after the phone could not note the answer (while it is noted: %s)',
+    async (isMeanwhile) => {
+      const { app, key } = await meets(() => {
+        phone.set = async () => {
+          throw new Error('storage');
+        };
+      });
+      Reflect.deleteProperty(phone, 'set');
+      expect(app.state().waiting).toMatchObject([{ key, stopped: 'changed' }]);
+      expect(noted()).toMatchObject([{ undone: false, stopped: null }]);
+      cannotSettle();
+      if (isMeanwhile) {
+        const { read } = app.kept;
+        // Taken back between reading the entry and noting the answer.
+        const spy = jest.spyOn(app.kept, 'read');
+        spy.mockImplementationOnce(async () => {
+          const entries = await read();
+          expect(await app.kept.drop(key, true)).toBe(true);
+          return entries;
+        });
+      } else expect(await app.habits.dropWaiting(key, true)).toBe(true);
+      await app.habits.refresh();
+      await app.habits.settled();
+      expect(noted()).toMatchObject([{ key, ...undone }]);
+      expect(app.state().undoing).toMatchObject([{ key, ...undone }]);
+
+      server.rule = null;
+      await app.habits.refresh();
+      expect(phone.value).toBeNull();
+      expect(stored('mood')).toEqual([[TODAY, 3]]);
+    }
+  );
+});

@@ -87,8 +87,15 @@ export interface KeptEntryList {
    * answered.
    */
   drop(key: string, alsoSent: boolean): Promise<boolean>;
-  /** With null it is sent again. Does nothing for an entry not kept any more. */
-  stop(key: string, reason: StoppedEntry | null): Promise<void>;
+  /**
+   * With null it is sent again. An answer to sending it says nothing about
+   * taking it back, so this does nothing once `undone` is not what was sent, or
+   * the entry is not kept any more.
+   */
+  stop(
+    entry: Pick<WaitingEntry, 'key' | 'undone'>,
+    reason: StoppedEntry | null
+  ): Promise<void>;
   remove(key: string): Promise<void>;
   /** The timer that runs, also while the app is closed. */
   timer(): Promise<KeptTimer | null>;
@@ -264,10 +271,12 @@ export class KeptEntries {
         );
         return isAllowed;
       },
-      stop: (key, stopped) =>
+      stop: ({ key, undone }, stopped) =>
         changeRows((rows) =>
           rows.map((row) =>
-            row.key === key ? { ...row, stopped, checking: false } : row
+            row.key === key && (row.undone === true) === undone
+              ? { ...row, stopped, checking: false }
+              : row
           )
         ),
       remove: (key) =>

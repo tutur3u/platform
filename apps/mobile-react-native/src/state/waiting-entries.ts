@@ -101,10 +101,10 @@ export class WaitingEntries {
 
   /** Sends a stopped one again. Fails when the phone could not note that. */
   readonly sendAgain = async (key: string): Promise<void> => {
-    await this.kept.stop(key, null);
-    for (const undone of [true, false]) {
-      this.unkept.delete(turnOf({ key, undone }));
-    }
+    const entry = this.shown.find((one) => one.key === key);
+    if (!entry) return;
+    await this.kept.stop(entry, null);
+    this.unkept.delete(turnOf(entry));
   };
 
   /** Resolves once no round is under way. */
@@ -172,7 +172,7 @@ export class WaitingEntries {
   ): Promise<void> {
     const turn = turnOf(entry);
     this.unkept.set(turn, stopped);
-    await this.kept.stop(entry.key, stopped).then(
+    await this.kept.stop(entry, stopped).then(
       () => this.unkept.delete(turn),
       () => {}
     );
