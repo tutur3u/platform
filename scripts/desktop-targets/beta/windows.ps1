@@ -8,7 +8,7 @@ if (!$IsWindows -or $env:HOST_TYPE -ne 'github-hosted' -or $env:RUNNER_ARCH -ne 
 Set-Location $App
 & $env:BETA_BUN install --frozen-lockfile --ignore-scripts
 & $env:BETA_BUN run build
-& $env:BETA_NODE --test "$PSScriptRoot\windows-links.mjs" "$PSScriptRoot\windows-downloads.mjs"
+& $env:BETA_NODE --test "$PSScriptRoot\windows-links.mjs" "$PSScriptRoot\windows-downloads.mjs" "$PSScriptRoot\windows-release.test.mjs"
 if ($EngineHash -ne 'none') { & $env:BETA_NODE --test "$PSScriptRoot\windows-environment.mjs" }
 & $env:BETA_BUN run build:pages
 $config = Get-Content packaging/electron-builder.json -Raw | ConvertFrom-Json -AsHashtable
@@ -43,18 +43,20 @@ Get-ChildItem -LiteralPath $inno -File -Recurse -Force | Sort-Object FullName | 
     $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
     Write-Host "Inno Setup SHA256 $hash  $relative"
 }
-& $compiler /Qp "/DBuildRoot=$build" "/DOutputRoot=$work" "$PSScriptRoot\installer.iss"
+$version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+if ($version -cnotmatch '\A\d+\.\d+\.\d+\z') { throw 'Unknown version of the app' }
+& $compiler /Qp "/DAppVersion=$version" "/DBuildRoot=$build" "/DOutputRoot=$work" "$PSScriptRoot\installer.iss"
 $name = 'Tuturuuu-windows-x64-setup.exe'
 $setup = Join-Path $work $name
 $checksum = (Get-FileHash $setup).Hash
 Write-Host "Installer $checksum $((Get-Item $setup).Length) bytes"
-& "$PSScriptRoot\prove.ps1" -Setup $setup -Build $build -Digest $checksum -EngineHash $EngineHash
+& "$PSScriptRoot\prove.ps1" -Setup $setup -Build $build -Digest $checksum -Version $version -EngineHash $EngineHash
 $failed = $false
 foreach ($check in 'copy','reveal') {
     $result = @{}
     $label = if ($check -eq 'copy') { 'Export and import a copy' } else { 'Show the files' }
     try {
-        & "$PSScriptRoot\prove.ps1" -Setup $setup -Build $build -Digest $checksum -EngineHash $EngineHash -Journey $check -Result $result
+        & "$PSScriptRoot\prove.ps1" -Setup $setup -Build $build -Digest $checksum -Version $version -EngineHash $EngineHash -Journey $check -Result $result
         $outcome = if ($check -eq 'reveal' -and !$result.Available) { 'not verified' } else { 'passed' }
     } catch {
         $where = $_.InvocationInfo.ScriptLineNumber

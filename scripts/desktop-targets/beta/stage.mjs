@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { RELEASE } from '../../desktop-stable/contract.mjs';
 import { changeOnce } from '../../desktop-stable/make.mjs';
 import { versionOf } from './identity.mjs';
+import { withoutMacNotes } from './mac-notes.mjs';
 
 const [input, target, digest, version, commit, ...extra] =
   process.argv.slice(2);
@@ -351,12 +352,13 @@ export default function WithoutLumen() {
 const messages = 'src/main/this-mac/message-text.ts';
 write(messages, plannerText(read(messages), windows ? 'Windows' : 'Linux'));
 const changes = 'src/shared/news/changes.ts';
-write(
-  changes,
+const news = withoutMacNotes(
   read(changes)
     .replaceAll('this Mac', 'this computer')
     .replaceAll('máy Mac này', 'máy tính này')
 );
+write(changes, news.source);
+console.log('Left out news', news.left.map(({ id }) => id).join(' '));
 if (included) {
   assert.equal(version, versionOf(windows ? 'windows-x64' : 'linux-x64'));
   write(

@@ -1,4 +1,4 @@
-param([string]$Setup,[string]$Build,[string]$Digest,[string]$EngineHash, [ValidateSet('standard','copy','reveal')][string]$Journey = 'standard', [hashtable]$Result)
+param([string]$Setup,[string]$Build,[string]$Digest,[string]$Version,[string]$EngineHash, [ValidateSet('standard','copy','reveal')][string]$Journey = 'standard', [hashtable]$Result)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
@@ -20,6 +20,7 @@ $stageHandle = $null
 $timings = $null
 $observations = $null
 . "$PSScriptRoot\windows-report.ps1"
+. "$PSScriptRoot\windows-release.ps1"
 try {
     $account = New-LocalUser -Name $qa -Password $secret -AccountExpires (Get-Date).AddHours(1)
     $users = Get-LocalGroup -SID 'S-1-5-32-545'
@@ -89,6 +90,7 @@ try {
     foreach ($file in $payload) {
         if ((Get-FileHash "$installed\$file").Hash -ne (Get-FileHash "$Build\$file").Hash) { throw "Installed bytes changed in $file" }
     }
+    Assert-Release $Version $Setup $installed $sid
     & $env:BETA_NODE "$PSScriptRoot\fuses.mjs" $exe
     # The administrator control uses the identical packaged executable in
     # the build folder. Never execute files writable by the QA user as admin.

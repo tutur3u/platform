@@ -1,8 +1,10 @@
 [Setup]
 AppId={{149128F7-51F8-4B83-A597-D619492E9C65}
 AppName=Tuturuuu
-AppVersion=1.1.0
-AppVerName=Tuturuuu 1.1.0 Beta
+; windows.ps1 takes it from the staged app. Without it nothing is compiled.
+AppVersion={#AppVersion}
+AppVerName=Tuturuuu {#AppVersion} Beta
+VersionInfoVersion={#AppVersion}
 AppPublisher=Tuturuuu
 AppPublisherURL=https://tuturuuu.com
 AppUpdatesURL=https://tuturuuu.com/download
