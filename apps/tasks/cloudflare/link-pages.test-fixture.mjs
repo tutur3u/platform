@@ -185,7 +185,8 @@ export async function runLinkPageChecks({ app, browser, startWorker, t }) {
       serviceWorkers: 'block',
     });
     const stuck = [];
-    await context.route('**/*', async (route) => {
+    const pending = new Set();
+    const answer = async (route) => {
       const request = route.request();
       const url = new URL(request.url());
       if (url.origin !== SITE || !url.pathname.startsWith('/tasks'))
@@ -210,15 +211,24 @@ export async function runLinkPageChecks({ app, browser, startWorker, t }) {
         return route.abort();
       }
       const { body, response } = loaded;
-      const answer = Object.fromEntries(response.headers);
+      const answered = Object.fromEntries(response.headers);
       // The body is decoded already.
-      delete answer['content-encoding'];
-      delete answer['content-length'];
+      delete answered['content-encoding'];
+      delete answered['content-length'];
       return route.fulfill({
         status: response.status,
-        headers: answer,
+        headers: answered,
         body,
       });
+    };
+    await context.route('**/*', async (route) => {
+      const answering = answer(route);
+      pending.add(answering);
+      try {
+        await answering;
+      } finally {
+        pending.delete(answering);
+      }
     });
     const page = await context.newPage();
     const errors = [];
@@ -233,7 +243,7 @@ export async function runLinkPageChecks({ app, browser, startWorker, t }) {
       // A page route goes first: anything new stays unanswered until the page
       // closes. Refusing it could raise an error that the page does not have.
       await page.route('**/*', () => {});
-      await context.unrouteAll({ behavior: 'wait' });
+      await Promise.allSettled(pending);
       await context.close();
       assert.deepEqual(stuck, [], 'the Worker answered every request');
     }
