@@ -121,10 +121,14 @@ function teller(t: TestContext, file = fileOf(t)) {
     is: 'coming' as Word['is'],
   };
   const told: string[] = [];
+  let asked = 0;
   let moved = () => {};
   const host = {
     isSeen: () => at.isSeen,
-    isProven: async () => at.isProven,
+    isProven: async () => {
+      asked += 1;
+      return at.isProven;
+    },
     tell(version: string, moves: () => void) {
       if (!at.hasRoom) return null;
       told.push(version);
@@ -140,6 +144,7 @@ function teller(t: TestContext, file = fileOf(t)) {
   const app = new UpdatedOnce(file, '1.1.2', builds('1.1.2', 2));
   return {
     ...{ app, at, file, host, told },
+    asked: () => asked,
     isNoted: () => existsSync(file),
     becomes(is: Word['is']) {
       at.is = is;
@@ -155,7 +160,7 @@ function teller(t: TestContext, file = fileOf(t)) {
 }
 
 test('it waits until somebody has seen the app for a moment', async (t) => {
-  const { app, at, becomes, host, isNoted, pass, told } = teller(t);
+  const { app, asked, at, becomes, host, isNoted, pass, told } = teller(t);
   at.isSeen = false;
   tellUpdate(app, false, host);
   await pass(60_000);
@@ -169,6 +174,8 @@ test('it waits until somebody has seen the app for a moment', async (t) => {
   assert.deepEqual(told, []);
   at.hasRoom = false;
   await pass(AGAIN_MS);
+  // Without room it asks seldom, because each time the app is checked.
+  assert.equal(asked(), 1);
   at.hasRoom = true;
   await pass(1_000);
   assert.deepEqual(told, ['1.1.2']);

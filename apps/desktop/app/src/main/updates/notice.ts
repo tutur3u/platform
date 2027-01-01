@@ -76,6 +76,8 @@ export function createNotice({
     timer = null;
     const { state, version } = stateNow();
     const current = window();
+    // A word whose view is gone is told again by whoever follows it.
+    if (view?.isClosed) updated = null;
     if (view?.isClosed || (view && view.window !== current)) drop();
     const isNext = !!state && !!version && !later.has(version);
     // The next version counts more than the one that is here.
@@ -136,6 +138,7 @@ export function createNotice({
       const { state, version } = stateNow();
       if (!current?.notices || (state && version && !later.has(version)))
         return null;
+      if (view?.isClosed) drop();
       const one = { version: next, window: current, isAnswered: false, moved };
       updated = one;
       draw();

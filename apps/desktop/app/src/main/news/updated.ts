@@ -159,8 +159,8 @@ export function tellUpdate(
     const isGood = await isProven().catch(() => false);
     isAsking = false;
     if (isOver) return;
-    if (!isGood) stood = STANDS_MS - AGAIN_MS;
-    else if (isSeen()) word = tell(once.version, follow);
+    if (isGood && isSeen()) word = tell(once.version, follow);
+    if (!isGood || !word) stood = STANDS_MS - AGAIN_MS;
   };
   const look = setInterval(() => {
     if (follow() || isOver || isAsking) return;

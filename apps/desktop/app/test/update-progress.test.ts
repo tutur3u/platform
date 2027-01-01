@@ -105,6 +105,7 @@ function notices(t: TestContext, first: Partial<UpdateNews> = {}) {
   const shown: NoticeState[] = [];
   let press = (_act: NoticeAct) => {};
   let draws = () => {};
+  let crash = () => {};
   const control = createUpdateControl({
     channel: 'canary',
     changed: () => notice.draw(),
@@ -126,6 +127,9 @@ function notices(t: TestContext, first: Partial<UpdateNews> = {}) {
         };
         let isShown = false;
         let isClosed = false;
+        crash = () => {
+          isClosed = true;
+        };
         return {
           window,
           get isClosed() {
@@ -166,6 +170,7 @@ function notices(t: TestContext, first: Partial<UpdateNews> = {}) {
   return {
     ...{ announce, at, become, log, path, restart, shown },
     notice: () => notice,
+    crash: () => crash(),
     draws: () => draws(),
     press: (act: NoticeAct) => press(act),
   };
@@ -293,6 +298,33 @@ test('it goes with the X, with the page of the news, and with its window', (t) =
   at.window = null;
   assert.equal(tells(), null);
   assert.equal(moves.length, 4);
+});
+
+test('a view that is lost takes its word along, and no redraw brings it back', (t) => {
+  const { crash, draws, log, notice, press, shown } = notices(t, {
+    ...{ is: 'none', available: null },
+  });
+  const moves: string[] = [];
+  const tells = () =>
+    notice().tellUpdated('53', () => void moves.push('moved'));
+  const first = tells();
+  crash();
+  assert.equal(first?.is, 'gone');
+  // New colours or another language draw again.
+  notice().draw();
+  notice().draw();
+  assert.deepEqual([log.splice(0), shown.length], [['open', 'close'], 1]);
+  const second = tells();
+  assert.equal(second?.is, 'coming');
+  // Lost again, and the next word comes before anything is drawn.
+  crash();
+  const third = tells();
+  assert.deepEqual([second?.is, third?.is], ['gone', 'coming']);
+  draws();
+  press('later');
+  assert.equal(third?.is, 'answered');
+  assert.deepEqual(moves, ['moved', 'moved']);
+  assert.deepEqual(log, ['open', 'close', 'open', 'close']);
 });
 
 test('the next version comes before the word about this one', (t) => {
