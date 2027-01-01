@@ -25,6 +25,17 @@ function Use-FileApp([scriptblock]$Action) {
     }
 }
 
+# Only ever types while the dialog's own name field has the keyboard.
+function Write-SaveName($Program, $Field, [string]$Name) {
+    if ($Name -match '[+^%~(){}\[\]]') { throw 'Unexpected character in the file name' }
+    Wait-AppForeground $Program
+    $Field.SetFocus()
+    Start-Sleep -Milliseconds 300
+    $focused = [System.Windows.Automation.AutomationElement]::FocusedElement
+    if (!$focused -or ![System.Windows.Automation.Automation]::Compare($Field,$focused)) { throw 'Name field without the keyboard' }
+    Send-AppKeys $Program ('^a' + $Name)
+}
+
 # Windows common dialogs expose the name field directly or inside a combo.
 # Stay within the app's own dialog and never type into the focused desktop.
 function Submit-FileDialog($Program, [string]$Mode) {
@@ -69,8 +80,16 @@ function Submit-FileDialog($Program, [string]$Mode) {
                     if ($field -and $accept) {
                         $value = $inputBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
                         $invoke = $submit.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
-                        $value.SetValue($wanted)
-                        if ($value.Current.Value -cne $wanted) { throw 'Wrong file name' }
+                        if ($Mode -eq 'save') {
+                            # This dialog can show a value set from outside and
+                            # still save under its suggestion. Type like a person.
+                            Write-SaveName $Program $inputBox $wanted
+                        } else { $value.SetValue($wanted) }
+                        $typing = [Diagnostics.Stopwatch]::StartNew()
+                        while ($value.Current.Value -cne $wanted) {
+                            if ($typing.ElapsedMilliseconds -ge 5000) { throw 'Wrong file name' }
+                            Start-Sleep -Milliseconds 100
+                        }
                         $invoke.Invoke()
                         return
                     }
@@ -121,7 +140,11 @@ function Read-ExportedCopy {
             Where-Object { $_.FullName -ne $copyPath }
         $others = Get-ChildItem -LiteralPath $homeDir -Filter '*.jsonl*' -File -Recurse -ErrorAction SilentlyContinue |
             Where-Object { $_.FullName -ne $copyPath }
+        # Our task under the app's suggested name: saved, but not where we asked.
+        $suggested = $others | Where-Object { $_.Name -cmatch '\ATuturuuu \d{4}-\d{2}-\d{2}\.jsonl\z' } |
+            Where-Object { Select-String -LiteralPath $_.FullName -SimpleMatch $sampleTask -Quiet }
         if ($beside) { $place = 'beside' }
+        elseif ($suggested) { $place = 'suggested' }
         elseif ($others) { $place = 'profile' }
         throw 'Exported copy unreadable'
     } finally {
