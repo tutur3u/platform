@@ -6,6 +6,7 @@ import type {
   Source,
 } from '../../../../../src/shared/places/contract';
 import {
+  activityKey,
   addPlace,
   type Asker,
   type Counts,
@@ -487,6 +488,12 @@ export function tasksIn(
         .sort((a, b) => (b.completed ?? 0) - (a.completed ?? 0))
         .slice(0, MOST);
     },
+    async fleetActivity() {
+      if (!source.place.isPersonal || isOver) throw new NotDone('not-allowed');
+      const page = valueOf(await source.list('fleetActivity', {}));
+      if (isOver || page.next !== null) throw new NotDone('failed');
+      return page.rows;
+    },
     async fleetTask({ task, board, list }) {
       if (!source.place.isPersonal || isOver) throw new NotDone('not-allowed');
       const result = valueOf(await source.list('fleetTask', {
@@ -544,5 +551,6 @@ export function openPlace(
     remove();
     asker.stop();
     client.removeQueries({ queryKey });
+    client.removeQueries({ queryKey: activityKey(key) });
   };
 }

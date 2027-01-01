@@ -242,7 +242,11 @@ export class LastReads {
           this.clear(scope.person, scope.word);
         if (answer.is === 'gone' || answer.why === 'no-access')
           this.#changed(scope.person, true);
-      } else if (answer.is === 'here' && !visit.replaced) {
+      } else if (
+        answer.is === 'here' &&
+        !visit.replaced &&
+        remembers(scope.app, question)
+      ) {
         this.#put(visit, { at: Date.now(), value: answer.value });
         this.#changed(scope.person, false);
       }

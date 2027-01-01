@@ -301,7 +301,13 @@ test('an app that only reads knows no route that writes', async () => {
   assert.deepEqual(inMode([tasks], { tasks: 'save' }), [tasks]);
   const [app] = inMode([tasks], { tasks: 'read' });
   assert.ok(app);
-  assert.deepEqual(Object.keys(app.routes), ['boards', 'page', 'task']);
+  assert.deepEqual(Object.keys(app.routes), [
+    'fleetActivity',
+    'boards',
+    'page',
+    'task',
+  ]);
+  assert.equal(app.routes.fleetActivity?.method, 'GET');
   const { online, sent, word } = aPlace(app, SITE);
   const place = await word();
   assert.deepEqual(await online.state('tasks', place), {
