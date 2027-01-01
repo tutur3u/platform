@@ -1,5 +1,5 @@
 import Constants from 'expo-constants';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   BackHandler,
   Platform,
@@ -13,6 +13,7 @@ import {
   Button,
   Dialog,
   Divider,
+  Icon,
   List,
   Portal,
   Text,
@@ -29,16 +30,28 @@ import { useBrandTheme } from './theme';
 export function SettingsAction({
   onPress,
   color,
+  disabled,
 }: {
   onPress: () => void;
   color?: string;
+  disabled?: boolean;
 }) {
   const { t } = useStrings();
+  // Paper swaps the colour of a disabled icon for one made for light pages, so
+  // the icon brings its own. The function stays the same between renders:
+  // Paper turns the icon whenever it gets a new one, here on every typed key.
+  const gear = useCallback(
+    ({ size }: { size: number }) => (
+      <Icon source="settings" size={size} color={color} />
+    ),
+    [color]
+  );
   return (
     <Appbar.Action
       testID="accountMenu"
-      icon="settings"
-      color={color}
+      icon={color ? gear : 'settings'}
+      style={disabled && styles.disabled}
+      disabled={disabled}
       accessibilityLabel={t('settings')}
       onPress={onPress}
     />
@@ -75,6 +88,8 @@ function Choice({
     >
       <Text
         variant="labelLarge"
+        // Larger text would break inside a word.
+        maxFontSizeMultiplier={1.8}
         style={{
           textAlign: 'center',
           color: selected
@@ -130,7 +145,11 @@ export function SettingsScreen(props: {
           accessibilityLabel={t('back')}
           onPress={onBack}
         />
-        <Appbar.Content title={t('settings')} />
+        <Appbar.Content
+          // The bar has a fixed height; larger text would be cut off.
+          titleMaxFontSizeMultiplier={1.3}
+          title={t('settings')}
+        />
       </Appbar.Header>
       <ScrollView
         contentInsetAdjustmentBehavior="never"
@@ -141,43 +160,47 @@ export function SettingsScreen(props: {
         }}
       >
         <View style={styles.column}>
-          <Text variant="titleSmall" style={{ color: colors.primary }}>
-            {t('account')}
-          </Text>
-          <View style={[styles.card, { backgroundColor: colors.surface }]}>
-            {props.account && (
-              <Text variant="bodyMedium" style={styles.account}>
-                {t('signedInAs', { email: props.account.email ?? '' })}
+          {(props.account || props.demo) && (
+            <>
+              <Text variant="titleSmall" style={{ color: colors.primary }}>
+                {t('account')}
               </Text>
-            )}
-            {props.demo && (
-              <Text
-                testID="demoNotice"
-                variant="bodyMedium"
-                style={[styles.account, { color: colors.onSurfaceVariant }]}
-              >
-                {t('demoNotice')}
-              </Text>
-            )}
-            {props.account ? (
-              <List.Item
-                testID="signOutItem"
-                title={t('signOut')}
-                titleStyle={{ color: colors.error }}
-                onPress={() => setConfirming(true)}
-                left={(p) => (
-                  <List.Icon {...p} color={colors.error} icon="logout" />
+              <View style={[styles.card, { backgroundColor: colors.surface }]}>
+                {props.account && (
+                  <Text variant="bodyMedium" style={styles.account}>
+                    {t('signedInAs', { email: props.account.email ?? '' })}
+                  </Text>
                 )}
-              />
-            ) : (
-              <List.Item
-                testID="demoSignIn"
-                title={t('signIn')}
-                onPress={props.onSignIn}
-                left={(p) => <List.Icon {...p} icon="login" />}
-              />
-            )}
-          </View>
+                {props.demo && (
+                  <Text
+                    testID="demoNotice"
+                    variant="bodyMedium"
+                    style={[styles.account, { color: colors.onSurfaceVariant }]}
+                  >
+                    {t('demoNotice')}
+                  </Text>
+                )}
+                {props.account ? (
+                  <List.Item
+                    testID="signOutItem"
+                    title={t('signOut')}
+                    titleStyle={{ color: colors.error }}
+                    onPress={() => setConfirming(true)}
+                    left={(p) => (
+                      <List.Icon {...p} color={colors.error} icon="logout" />
+                    )}
+                  />
+                ) : (
+                  <List.Item
+                    testID="demoSignIn"
+                    title={t('signIn')}
+                    onPress={props.onSignIn}
+                    left={(p) => <List.Icon {...p} icon="login" />}
+                  />
+                )}
+              </View>
+            </>
+          )}
           {props.onServer && (
             <>
               <Text variant="titleSmall" style={{ color: colors.primary }}>
@@ -252,6 +275,8 @@ export function SettingsScreen(props: {
                 <List.Item
                   testID={`${id}Item`}
                   title={t(label)}
+                  // One line would cut the name off at large text.
+                  titleNumberOfLines={0}
                   onPress={() => {
                     const url = legalUrl(path, language);
                     void openLink(url, url);
@@ -321,6 +346,7 @@ export function SignOutDialog(props: {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  disabled: { opacity: 0.38 },
   column: {
     width: '100%',
     maxWidth: 560,

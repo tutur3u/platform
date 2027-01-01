@@ -4,10 +4,6 @@
  */
 const en = {
   appName: 'EASY Learning Center',
-  poweredBy: 'Powered by Tuturuuu',
-  signInTitle: 'Parent sign in',
-  signInSubtitle:
-    'Use the Tuturuuu account linked to your child at EASY Learning Center.',
   email: 'Email',
   password: 'Password',
   emailInvalid: 'Enter a valid email address.',
@@ -83,6 +79,7 @@ const en = {
   light: 'Light',
   dark: 'Dark',
   demoNotice: 'Offline demo • Fictional family',
+  demo: 'Demo',
   openDemo: 'Explore sample family',
   sampleNotice: 'Everything here is an example. No real family is shown.',
   leaveSample: 'Leave sample',
@@ -216,10 +213,6 @@ export type StringKey = keyof typeof en;
 
 const vi: Record<StringKey, string> = {
   appName: 'EASY Learning Center',
-  poweredBy: 'Vận hành bởi Tuturuuu',
-  signInTitle: 'Đăng nhập phụ huynh',
-  signInSubtitle:
-    'Dùng tài khoản Tuturuuu đã liên kết với con bạn tại EASY Learning Center.',
   email: 'Email',
   password: 'Mật khẩu',
   emailInvalid: 'Nhập địa chỉ email hợp lệ.',
@@ -295,6 +288,7 @@ const vi: Record<StringKey, string> = {
   light: 'Sáng',
   dark: 'Tối',
   demoNotice: 'Bản thử nghiệm • Dữ liệu giả lập',
+  demo: 'Demo',
   openDemo: 'Xem gia đình mẫu',
   sampleNotice:
     'Mọi thông tin ở đây đều là ví dụ, không phải của gia đình có thật.',

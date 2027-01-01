@@ -50,23 +50,20 @@ async function within<T>(work: Promise<T>, limitMs: number): Promise<T | null> {
  * step ends after a moment, and a late answer starts nothing: the next parent
  * may be signed in by then. `known` is the token the server has, if the app
  * knows it. Without one the phone is asked, because an earlier start of the app
- * may have registered it. The phone stops its alerts even when it gives no
- * token or the server cannot be reached.
+ * may have registered it, whether or not it may show alerts now. The phone
+ * stops its alerts even when it gives no token or the server cannot be reached.
  */
 export async function forgetPhone(
   api: Pick<NoticeApi, 'removeDevice'>,
   push: PushClient,
   known: string | null
 ): Promise<void> {
-  let token = known;
-  if (token === null) {
-    const permission = await within(push.permission(), ASK_MS);
-    if (permission !== null && permission !== 'granted') return;
-    token = await within(
+  const token =
+    known ??
+    (await within(
       push.token().then((device) => device.token),
       ASK_MS
-    );
-  }
+    ));
   await within(
     Promise.allSettled([
       token === null ? undefined : api.removeDevice(token),
