@@ -43,6 +43,7 @@ import { FEED, UPDATE } from '../desktop-nightly/release-files.mjs';
 import { TEAM } from '../desktop-nightly/signature.mjs';
 import { asked, traced, up } from './address.mjs';
 import { openAsked } from './by-hand.mjs';
+import { chooseNightly } from './channel-switch.mjs';
 import { LISTS, OLDER, PUBLIC, RELEASE, SUCCESSOR } from './contract.mjs';
 import { NIGHTLY } from './feed.mjs';
 import { inspectRelease } from './inspect.mjs';
@@ -379,23 +380,10 @@ const CASES = {
       up(RELEASE.version, paths.release, LISTS.release)
     );
     await step('Nightly is chosen in Settings', async () => {
-      const could = (isDone, what) => need(isDone, what, NOT_TESTED);
       started = await openNew();
       await started.home();
-      could(started.hands('menu', PRODUCT, 'Check for updates'), 'the menu');
-      could(started.shows('^Version channel', 30), 'Settings did not open');
-      could(started.hands('front'), 'The app is not in front');
-      picture('channels');
-      could(started.hands('click', '^Stable$'), 'click Stable');
-      could(started.shows('^Nightly$', 10), 'Nightly can not be chosen');
-      await sleep(500);
-      could(started.hands('click', '^Nightly$'), 'click Nightly');
-      could(
-        started.shows('^Open Tuturuuu \\(Nightly\\)\\?$', 15),
-        'No question'
-      );
-      picture('question');
-      could(started.hands('press', '^Open$'), 'press Open');
+      await chooseNightly(started);
+      need(started.hands('press', '^Open$'), 'press Open', NOT_TESTED);
     });
     await step('the switch opens Nightly, its chat is not tested', async () => {
       const pid = await until(300, () => {
