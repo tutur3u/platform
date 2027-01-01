@@ -16,7 +16,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { APP } from '../../lumen-packs/desktop.mjs';
 import { DATA_NAME, PRODUCT } from '../verify/app-info.mjs';
 import { judgeOff, wayBack } from './offline.mjs';
-import { tileWords } from './steps.mjs';
+import { EMPTY_DAY, tileWords } from './steps.mjs';
 import { NOT_TESTED, RED, Stop } from './words.mjs';
 
 const E = process.env;
@@ -239,8 +239,7 @@ export class Started {
     await this.home();
   }
   async home() {
-    if (!this.shows('^Nothing planned today', 60))
-      throw new Stop(RED, 'Home did not come');
+    if (!this.shows(EMPTY_DAY, 60)) throw new Stop(RED, 'Home did not come');
     // It is there behind the page before, a moment before it comes.
     await sleep(1500);
     // A generic Close on Home can belong to an unrelated dialog.
