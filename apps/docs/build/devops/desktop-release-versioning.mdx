@@ -302,8 +302,17 @@ finish deletion. Only first attempts qualify for publication.
 ### Opening the signed app from another place
 
 Before publication, dispatch `desktop-stable-place.yaml` on `main`. It opens the
-signed files of the run that it names and writes nothing outside its Macs. Each
-case has a fresh hosted Mac: a download with nothing in Applications, an app in
+signed files of the run that it names and writes nothing outside its Macs.
+
+The first 32 Macs repeat the cases in which the app opens again from
+Applications: 24 times with an app there that still has the mark of a download,
+4 times as a download and 4 times with the same version there. macOS can still count the ended app as running and then
+starts nothing. That happens now and then, mostly at the first start on a Mac,
+so a single green case proves little. Each log says how long after the end of
+the app macOS was asked, and whether it was asked again.
+
+If all 32 are green at the first attempt, the five cases follow, each on a fresh
+hosted Mac: a download with nothing in Applications, an app in
 Applications that still has the mark of a download, the same version there,
 1.1.0 there, and the switch to Nightly. The first case also reads the public
 list, which names 1.1.0, and then updates to the private successor. Repeat it
