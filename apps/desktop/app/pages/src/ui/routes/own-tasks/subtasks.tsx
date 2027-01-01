@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, Plus } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
@@ -17,6 +17,7 @@ import {
   type Choices,
   type Family,
   familyQuery,
+  hasSubtasksQuery,
   type List,
   type Named,
   type Place,
@@ -122,16 +123,26 @@ export function SubtaskList({
   const some = rows.data ?? [];
   const done = some.filter(({ completed }) => completed !== null).length;
   const over = tooMuch('name', draft.name);
+  const client = useQueryClient();
+  const first = useQuery({ ...hasSubtasksQuery, enabled: place === null });
+  const hasSome = () => client.setQueryData(hasSubtasksQuery.queryKey, true);
 
-  const add = () =>
-    fresh.add({
+  const add = async () => {
+    // What a first subtask means has to be on the page before one is added.
+    if (place === null && first.data === undefined && draft.name.trim()) {
+      if (first.error) void first.refetch();
+      return false;
+    }
+    return fresh.add({
       ...{ place, lists },
       added({ isFirst }) {
+        if (place === null) hasSome();
         added();
         if (isFirst) toast(t('ownTasks.olderVersions'));
         changed();
       },
     });
+  };
   useImperativeHandle(ref, () => ({ add, isWaiting: () => fresh.isWaiting }));
 
   const back = async (one: Named, before: Spot | null) => {
@@ -150,6 +161,7 @@ export function SubtaskList({
       const { before, isFirst } = await putBelow(one.id, {
         parent: parent?.id ?? null,
       });
+      if (parent) hasSome();
       const said = parent
         ? words.nowPartOf(one.name, parent.name)
         : words.nowItsOwn(one.name);

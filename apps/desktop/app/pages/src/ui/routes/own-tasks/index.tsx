@@ -41,6 +41,7 @@ import {
   bringBack,
   choicesQuery,
   countsQuery,
+  hasSubtasksQuery,
   type Kind,
   listsQuery,
   MOST,
@@ -295,7 +296,10 @@ export function TasksView({
       ...{ place, lists: lists.data, shown: list?.id },
       added({ isFirst }) {
         play('create');
-        if (isFirst) toast(t('ownTasks.olderVersions'));
+        if (isFirst) {
+          client.setQueryData(hasSubtasksQuery.queryKey, true);
+          toast(t('ownTasks.olderVersions'));
+        }
         void refresh();
       },
     });

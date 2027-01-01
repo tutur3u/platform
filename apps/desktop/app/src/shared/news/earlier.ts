@@ -189,6 +189,7 @@ export const EARLIER: readonly Change[] = [
     id: 'local-engine-on-demand',
     about: 'tuturuuu',
     kind: 'better',
+    channels: ['dev'],
     text: {
       en: 'The local engine starts automatically when you open a feature that needs it. You can use the rest of the app without starting it.',
       vi: 'Bộ máy xử lý trên máy tự khởi động khi bạn mở tính năng cần đến nó. Bạn vẫn có thể dùng các phần khác của ứng dụng mà không cần khởi động bộ máy này.',

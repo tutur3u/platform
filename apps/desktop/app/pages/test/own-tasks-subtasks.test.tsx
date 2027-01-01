@@ -94,13 +94,15 @@ const OPEN: Task = {
   ...{ description: '', deleted_at: null },
 };
 
-async function drawn(node: ReactNode) {
+/** A call that fails is asked only once. */
+const NEVER_AGAIN = { defaultOptions: { queries: { retry: false } } };
+async function drawn(node: ReactNode, client = new QueryClient(NEVER_AGAIN)) {
   const { createRoot } = await import('react-dom/client');
   const place = document.createElement('div');
   const root = createRoot(place);
   root.render(
     <I18nProvider>
-      <QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>
+      <QueryClientProvider client={client}>{node}</QueryClientProvider>
     </I18nProvider>
   );
   await settle();
@@ -326,9 +328,71 @@ test('what the first subtask means is said before it, and not after', async () =
     expect(place.textContent).toBe(words);
     stop();
   }
-  // An answer that is missing claims nothing.
+  // Nobody can say it, so that is said instead.
   answers = { hasSubtasks: { ok: false, why: 'failed' } };
   const { place, stop } = await drawn(<BeforeFirst />);
-  expect(place.textContent).toBe('');
+  expect(place.textContent).toBe(tasks['ownTasks.why.failed']);
   stop();
+});
+
+test('nothing is added before it is known what a first subtask means', async () => {
+  let isKnown = (_: OwnAnswer) => {};
+  calls = [];
+  answers = {
+    hasSubtasks: new Promise<OwnAnswer>((done) => {
+      isKnown = done;
+    }) as unknown as OwnAnswer,
+    add: say({ ...OPEN, id: 'new', name: 'Pack', isFirst: true }),
+  };
+  const client = new QueryClient(NEVER_AGAIN);
+  const list = createRef<Begun>();
+  let wasAdded = 0;
+  const node = (
+    <SubtaskList
+      ref={list}
+      place={null}
+      task={OPEN}
+      lists={[]}
+      now={new Date()}
+      changed={() => {}}
+      open={() => {}}
+      tick={() => {}}
+      added={() => {
+        wasAdded += 1;
+      }}
+    />
+  );
+  const { place, stop } = await drawn(node, client);
+  const field = place.querySelector('input') as unknown as HTMLInputElement;
+  const key = Object.keys(field).find((one) => one.startsWith('__reactProps'));
+  const props = () =>
+    (field as unknown as Record<string, {
+      onChange(event: unknown): void;
+      onKeyDown(event: unknown): void;
+    }>)[key ?? ''];
+  const enter = () =>
+    props()?.onKeyDown({
+      ...{ key: 'Enter', nativeEvent: {}, preventDefault() {} },
+    });
+  const sent = () => calls.filter(({ name }) => name === 'add').length;
+  props()?.onChange({ target: { value: 'Pack' } });
+  await settle();
+  enter();
+  await settle();
+  // The page doesn't leave it behind either.
+  expect(await list.current?.add()).toBe(false);
+  expect(list.current?.isWaiting()).toBe(true);
+  expect([sent(), wasAdded]).toEqual([0, 0]);
+  isKnown(say(false));
+  await settle();
+  expect(place.textContent).toContain(tasks['ownTasks.beforeFirst']);
+  enter();
+  await settle();
+  expect([sent(), wasAdded]).toEqual([1, 1]);
+  stop();
+  // Opened again at once, it is not said a second time.
+  answers = { hasSubtasks: new Promise(() => {}) as unknown as OwnAnswer };
+  const again = await drawn(<BeforeFirst />, client);
+  expect(again.place.textContent).toBe('');
+  again.stop();
 });
