@@ -67,7 +67,19 @@ describe('presence', { concurrency: true }, () => {
       },
       most: async () =>
         (await server.fetch(`/fixture/most?room=${name}`)).json(),
+      stored: async () =>
+        (await server.fetch(`/fixture/stored?room=${wsId}`)).json(),
     };
+  }
+
+  /** Asks only the storage; nobody connects to the room. */
+  async function forgotten(stored) {
+    for (let index = 0; index < 30; index += 1) {
+      const { alarm, users } = await stored();
+      if (users.length === 0) return alarm;
+      await sleep(500);
+    }
+    assert.fail('somebody is still stored');
   }
 
   const online = (client, userId = BOB) =>
@@ -268,6 +280,41 @@ describe('presence', { concurrency: true }, () => {
     const together = await most();
     assert.ok(together <= 2, `${together} changes in one go`);
     for (const client of [alice, ...pages.flat()]) client.close();
+  });
+
+  test('an empty room forgets who was in front without a new visit', async () => {
+    const { inbox, stored } = room('08');
+    const bob = await inbox(BOB);
+    bob.send(FRONT);
+    await sleep(2_000);
+    bob.close();
+    await sleep(500);
+    const left = await stored();
+    assert.deepEqual(left.users, [BOB]);
+    assert.notEqual(left.alarm, null);
+    // Afterwards nothing wakes the room again.
+    assert.equal(await forgotten(stored), null);
+  });
+
+  test('only those whose time is over are forgotten', async () => {
+    const { inbox, stored } = room('09');
+    const bob = await inbox(BOB);
+    const carol = await inbox(CAROL);
+    bob.send(FRONT);
+    carol.send(FRONT);
+    await sleep(500);
+    bob.close();
+    for (let index = 0; index < 5; index += 1) {
+      await sleep(1_500);
+      carol.send(FRONT);
+    }
+    // Bob's five seconds are over. Carol is in front, then within her own.
+    await sleep(300);
+    assert.deepEqual((await stored()).users, [CAROL]);
+    carol.close();
+    await sleep(3_000);
+    assert.deepEqual((await stored()).users, [CAROL]);
+    assert.equal(await forgotten(stored), null);
   });
 
   test('frames on a connection the room has closed do not count', async () => {

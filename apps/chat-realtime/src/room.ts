@@ -36,10 +36,10 @@ function safeClose(ws: WebSocket, code: number, reason: string) {
  * The alarm is the only scheduled wake. It fires at the earliest of the open
  * sockets' ticket expiries, the moment someone stops being in front, and the
  * time to go on with changes that had to wait. It closes expired sockets (or
- * every socket while the stop fence is set) and reschedules only while open
- * sockets remain, so an empty or stopped room schedules nothing further. Idle
- * receive-only sockets therefore close within one ticket lifetime even if they
- * never send a frame.
+ * every socket while the stop fence is set). Idle receive-only sockets
+ * therefore close within one ticket lifetime even if they never send a frame.
+ * An empty room wakes only until it has deleted who was in front; a stopped
+ * room deletes that at its next alarm and schedules nothing further.
  */
 export abstract class ChatRoom extends DurableObject<Env> {
   protected abstract readonly maxSockets: number;
@@ -134,7 +134,7 @@ export abstract class ChatRoom extends DurableObject<Env> {
     }
 
     // Schedule before accepting: if storage fails, no socket is left without
-    // an expiry wake. An alarm that finds no sockets schedules nothing.
+    // an expiry wake.
     await this.scheduleWake(ticket.exp * 1000);
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
@@ -161,11 +161,12 @@ export abstract class ChatRoom extends DurableObject<Env> {
     if (isStopped(this.env)) {
       // Terminal: a stopped room closes everything and schedules nothing.
       this.closeAll(CLOSE.stopped, 'stopped');
+      this.front.forgetAll();
       return;
     }
     const now = Date.now();
     this.evictExpired(now);
-    let next = this.announceFront();
+    let next = this.nextLook(this.announceFront());
     for (const ws of this.ctx.getWebSockets()) {
       if (ws.readyState !== WebSocket.OPEN) continue;
       const attachment = this.getAttachment(ws);
@@ -173,8 +174,7 @@ export abstract class ChatRoom extends DurableObject<Env> {
       const at = attachment.exp * 1000;
       if (next === null || at < next) next = at;
     }
-    if (next !== null && this.hasOpenSocket())
-      await this.ctx.storage.setAlarm(next);
+    if (next !== null) await this.ctx.storage.setAlarm(next);
   }
 
   /** Moves the single alarm earlier; never adds a second wake. */
@@ -239,8 +239,19 @@ export abstract class ChatRoom extends DurableObject<Env> {
   }
 
   private async tellFront(except?: WebSocket) {
-    const next = this.announceFront(except);
-    if (next !== null && this.hasOpenSocket()) await this.scheduleWake(next);
+    const next = this.nextLook(this.announceFront(except));
+    if (next !== null) await this.scheduleWake(next);
+  }
+
+  /**
+   * An empty room has nobody to tell. It deletes whose time is over and looks
+   * again when that is true of everybody, so nobody's time stays stored.
+   */
+  private nextLook(next: number | null) {
+    if (this.hasOpenSocket()) return next;
+    const now = Date.now();
+    this.front.forgetEnded(now);
+    return this.front.lastEnd(now);
   }
 
   /**
