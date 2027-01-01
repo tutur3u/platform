@@ -114,8 +114,9 @@ describe('linear-time scanner scaling guarantees', () => {
     expect(elapsed).toBeLessThan(3_000);
   });
 
-  it('scales linearly per workload from 50k to 100k to 200k characters', () => {
-    for (const { name, build, run } of workloads) {
+  it.each(workloads)(
+    'scales linearly from 50k to 100k to 200k characters: $name',
+    ({ name, build, run }) => {
       const small = build(50_000);
       const medium = build(100_000);
       const large = build(200_000);
@@ -147,5 +148,5 @@ describe('linear-time scanner scaling guarantees', () => {
       expect(median(ratio200Over100), `${name} 200k/100k`).toBeLessThan(4);
       expect(median(ratio200Over50), `${name} 200k/50k`).toBeLessThan(8);
     }
-  });
+  );
 });
