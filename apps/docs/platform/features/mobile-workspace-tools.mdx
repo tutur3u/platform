@@ -663,6 +663,32 @@ before currency and permission requests finish. Editing remains disabled until
 current permissions are confirmed. A denied request removes displayed content;
 cached data must never grant mutation permissions.
 
+### Habit entries without a connection in the React Native app
+
+A new habit entry is saved on the phone, encrypted, before it is sent. It is
+sent with the same key and the same content until the server confirms it, also
+after the app was closed, so it counts once however often it is sent. It keeps
+the day it was logged on. Totals include what is waiting, and the list says how
+many entries are not sent yet.
+
+- **One entry a day:** when the day has another entry by then, nothing is
+  replaced. The person compares both and decides. The same value needs no
+  decision.
+- **Deleted elsewhere:** an entry that was confirmed and then deleted does not
+  come back. An entry for an archived habit is not logged, and the person is
+  told.
+- **Account and workspace:** entries belong to one account and one workspace.
+  Sign-out warns about them and deletes them; another account signing in deletes
+  them too.
+- **Not kept:** changes to an entry that exists, and changes to a habit, need a
+  connection. Without one, the list appears only after it was read once since
+  the app started.
+
+One tap adds the habit's first three quick amounts when it asks for a single
+number that adds up. `test/habits-waiting.test.ts` and
+`test/habit-quick-amounts.test.ts` in `apps/mobile-react-native` cover these
+rules.
+
 ### Tablet layouts and shared controls
 
 Use the available window width, including split-screen windows, when choosing

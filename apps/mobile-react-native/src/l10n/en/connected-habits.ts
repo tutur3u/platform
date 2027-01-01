@@ -46,4 +46,15 @@ export const enConnectedHabits = {
     'Numbers already logged stay the same and will show the new unit.',
   habitsOptionRenameExistingEntries:
     'Old entries with "{before}" will now show "{after}". For a different choice, add it at the end and keep "{before}".',
+  habitsEntriesKept: 'habit entries that are not sent yet',
+  habitsNotKept:
+    'This phone could not save it. Free up some space or connect, then try again.',
+  habitsWaitingCount:
+    '{count, plural, =1{1 entry is saved on this phone, not sent yet} other{{count} entries are saved on this phone, not sent yet}}',
+  habitsWaitingUnknown: 'Habit',
+  habitsWaitingChanged: 'This day has another entry by now.',
+  habitsWaitingRefused: 'The server did not accept this entry.',
+  habitsWaitingReview: 'Compare',
+  habitsWaitingDeleteTitle: 'Delete this entry?',
+  habitsWaitingDeleteBody: 'It is only on this phone and cannot be restored.',
 } as const;

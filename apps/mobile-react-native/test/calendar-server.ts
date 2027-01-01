@@ -2,6 +2,7 @@
 // Synthetic fixtures only. No real people, IDs or events.
 import { CalendarApi } from '../src/data/calendar-api';
 import { KeptAdds } from '../src/data/kept-adds';
+import { KeptEntries } from '../src/data/kept-entries';
 import type { Fetch } from '../src/data/request';
 import {
   type WorkspaceAccess,
@@ -251,6 +252,7 @@ export const accessTo = (
       challenge: new FakeChallenge(),
       newId: () => `ID-${++ids}`,
       keptAdds,
+      keptEntries: new KeptEntries(new FakeEntry()),
     },
     { userId, signal, sessionEnded }
   );

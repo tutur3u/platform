@@ -1,0 +1,74 @@
+import type {
+  KeptEntryList,
+  StoppedEntry,
+  WaitingEntry,
+} from '../data/kept-entries';
+import type { HabitEntryOutcome } from './habit-entry-controller';
+
+/** An answer that sending again by itself would not change. */
+const STOPS: Partial<Record<HabitEntryOutcome, StoppedEntry>> = {
+  conflict: 'changed',
+  dayTaken: 'changed',
+  gone: 'gone',
+  refused: 'refused',
+  forbidden: 'refused',
+};
+
+/** An answer about one entry alone. Anything else holds for the next as well. */
+const GOES_ON: ReadonlySet<HabitEntryOutcome> = new Set([
+  'saved',
+  'unconfirmed',
+]);
+
+/** Sends the kept entries one after the other, oldest first. */
+export class WaitingEntries {
+  private running: Promise<HabitEntryOutcome | null> | null = null;
+
+  constructor(
+    private readonly kept: KeptEntryList,
+    private readonly send: (entry: WaitingEntry) => Promise<HabitEntryOutcome>,
+    private readonly changed: (entries: readonly WaitingEntry[]) => void
+  ) {}
+
+  /** Shows what is kept now. */
+  readonly show = async (): Promise<readonly WaitingEntry[]> => {
+    const entries = await this.kept.read().catch(() => []);
+    this.changed(entries);
+    return entries;
+  };
+
+  /**
+   * `skip` names habits that are being logged right now. The outcome is what
+   * ended it early, or null.
+   */
+  readonly flush = (
+    skip: (habitId: string) => boolean
+  ): Promise<HabitEntryOutcome | null> => {
+    this.running ??= this.sendAll(skip).finally(() => {
+      this.running = null;
+    });
+    return this.running;
+  };
+
+  private async sendAll(
+    skip: (habitId: string) => boolean
+  ): Promise<HabitEntryOutcome | null> {
+    const tried = new Set<string>();
+    // Read anew every time, because entries can be added meanwhile.
+    for (;;) {
+      const next = (await this.show()).find(
+        ({ key, habitId, stopped }) =>
+          !stopped && !tried.has(key) && !skip(habitId)
+      );
+      if (!next) return null;
+      tried.add(next.key);
+      let outcome = await this.send(next);
+      // Asking again tells whether the server has it, so that no total counts
+      // it twice meanwhile.
+      if (outcome === 'unconfirmed') outcome = await this.send(next);
+      const reason = STOPS[outcome];
+      if (reason) await this.kept.stop(next.key, reason).catch(() => {});
+      else if (!GOES_ON.has(outcome)) return outcome;
+    }
+  }
+}

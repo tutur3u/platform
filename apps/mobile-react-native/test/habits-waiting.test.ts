@@ -1,0 +1,340 @@
+import { KeptEntries } from '../src/data/kept-entries';
+import { HabitsController } from '../src/state/habits-controller';
+import { shownTotal } from '../src/connected/habits/habitItems';
+import { HabitsServer, ME, WS } from './habits-server';
+import { json } from './fakes';
+import { FakeEntry } from './kept-entry';
+
+const VN = 'Asia/Ho_Chi_Minh';
+const TODAY = '2026-06-10';
+
+let server: HabitsServer;
+let phone: FakeEntry;
+let ids: number;
+
+beforeEach(() => {
+  server = new HabitsServer();
+  server.habit('water', { quick_add_values: [1, 2] });
+  server.check('read');
+  phone = new FakeEntry();
+  ids = 0;
+});
+
+/** Opens the app on the same phone, with nothing in memory. */
+async function start({ userId = ME, workspaceId = WS } = {}) {
+  const ended = jest.fn();
+  const entries = new KeptEntries(phone);
+  const clock = () => ({ now: server.now, timeZone: VN });
+  const controller = new HabitsController(
+    workspaceId,
+    server.api(),
+    clock,
+    () => `operation-${++ids}`,
+    ended,
+    entries.for(userId, workspaceId)
+  );
+  controller.start();
+  await controller.refresh();
+  const state = controller.getSnapshot;
+  const total = (id = 'water') => {
+    const row = state().habits?.find(({ card }) => card.tracker.id === id);
+    return (
+      row && shownTotal(row.card.tracker, row.total, state().waiting, clock())
+    );
+  };
+  return { controller, ended, entries, state, total };
+}
+
+const offline = () => {
+  server.rule = () => {
+    throw new Error('no network');
+  };
+};
+/** The server does it, but the phone never hears back. */
+const loseAnswers = () => {
+  server.rule = ({ method }, next) => {
+    const answer = next();
+    if (method === 'GET') return answer;
+    throw new Error('connection lost');
+  };
+};
+const stored = (id = 'water') =>
+  server.entries
+    .filter(({ tracker_id }) => tracker_id === id)
+    .map(({ entry_date, values }) => [entry_date, Object.values(values)[0]]);
+
+async function addOffline(
+  { controller }: Awaited<ReturnType<typeof start>>,
+  values: readonly number[]
+) {
+  offline();
+  for (const value of values) {
+    await controller.quickAdd('water', value);
+    await controller.refresh();
+  }
+}
+
+test('what was logged offline is sent once, also after a restart', async () => {
+  server.entry('water', TODAY, 1);
+  const first = await start();
+  expect(first.total()).toBe(1);
+  await addOffline(first, [1, 1]);
+  expect(first.total()).toBe(3);
+  expect(first.state().waiting).toHaveLength(2);
+  first.controller.dispose();
+  expect(stored()).toHaveLength(1);
+
+  server.rule = null;
+  const second = await start();
+  expect(second.state().waiting).toEqual([]);
+  expect(second.total()).toBe(3);
+  await second.controller.refresh();
+  await second.controller.refresh();
+  expect(second.total()).toBe(3);
+  expect(stored()).toEqual([
+    [TODAY, 1],
+    [TODAY, 1],
+    [TODAY, 1],
+  ]);
+  expect(phone.value).toBeNull();
+});
+
+test('a lost answer never logs twice, also after a restart', async () => {
+  const first = await start();
+  loseAnswers();
+  await first.controller.quickAdd('water', 2);
+  await first.controller.refresh();
+  expect(stored()).toHaveLength(1);
+  expect(phone.value).not.toBeNull();
+  first.controller.dispose();
+
+  server.rule = null;
+  const second = await start();
+  expect(stored()).toEqual([[TODAY, 2]]);
+  expect(second.total()).toBe(2);
+  expect(second.state().waiting).toEqual([]);
+  const keys = server.writes.map(({ body }) => body);
+  expect(keys.length).toBeGreaterThan(1);
+  for (const body of keys) expect(body).toEqual(keys[0]);
+});
+
+test('an entry keeps the day it was logged on', async () => {
+  const app = await start();
+  server.now = new Date('2026-06-10T16:59:00Z');
+  await addOffline(app, [2]);
+  app.controller.dispose();
+  server.now = new Date('2026-06-10T17:01:00Z');
+  server.rule = null;
+  const next = await start();
+  expect(stored()).toEqual([[TODAY, 2]]);
+  expect(next.total()).toBe(0);
+});
+
+test('an entry that was deleted elsewhere does not come back', async () => {
+  const first = await start();
+  loseAnswers();
+  await first.controller.quickAdd('water', 2);
+  await first.controller.refresh();
+  first.controller.dispose();
+  server.entries = [];
+  server.rule = null;
+  const second = await start();
+  expect(stored()).toEqual([]);
+  expect(second.state().waiting).toEqual([]);
+  expect(second.total()).toBe(0);
+});
+
+test('an archived habit is not logged, and the person is told', async () => {
+  const first = await start();
+  await addOffline(first, [2]);
+  const water = server.trackers.find(({ id }) => id === 'water');
+  if (water) water.archived_at = '2026-06-10T05:00:00Z';
+  server.rule = null;
+  await first.controller.refresh();
+  const [entry] = first.state().waiting;
+  expect(entry).toMatchObject({ habitId: 'water', stopped: 'gone' });
+  expect(stored()).toEqual([]);
+
+  await first.controller.dropWaiting(entry?.key ?? '');
+  expect(first.state().waiting).toEqual([]);
+  expect(phone.value).toBeNull();
+});
+
+describe('a habit with one entry a day', () => {
+  const mood = { tracking_mode: 'daily_summary', aggregation_strategy: 'max' };
+
+  async function different() {
+    server.habit('mood', mood);
+    const app = await start();
+    offline();
+    app.controller.openForm('mood');
+    const { form } = app.state();
+    await form?.load();
+    expect(
+      await form?.save({
+        entryDate: TODAY,
+        values: { value: 2 },
+        note: null,
+        tags: [],
+      })
+    ).toBe('kept');
+    app.controller.closeForm();
+    server.entry('mood', TODAY, 4);
+    server.rule = null;
+    await app.controller.refresh();
+    await app.controller.refresh();
+    return app;
+  }
+
+  test('another entry for that day is shown, not replaced', async () => {
+    const app = await different();
+    const [entry] = app.state().waiting;
+    expect(entry).toMatchObject({ stopped: 'changed' });
+    expect(stored('mood')).toEqual([[TODAY, 4]]);
+
+    app.controller.reviewWaiting(entry?.key ?? '');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const { form } = app.state();
+    expect(form?.getSnapshot().conflict).toMatchObject({
+      kind: 'changed',
+      theirs: { values: { value: 4 } },
+    });
+    expect(await form?.replaceTheirs()).toBe('saved');
+    expect(stored('mood')).toEqual([[TODAY, 2]]);
+    app.controller.closeForm();
+    await app.controller.refresh();
+    expect(app.state().waiting).toEqual([]);
+  });
+
+  test('closing the comparison keeps both as they are', async () => {
+    const app = await different();
+    const key = app.state().waiting[0]?.key ?? '';
+    app.controller.reviewWaiting(key);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    app.controller.closeForm();
+    await app.controller.refresh();
+    expect(app.state().waiting).toMatchObject([{ key, stopped: 'changed' }]);
+    expect(stored('mood')).toEqual([[TODAY, 4]]);
+  });
+
+  test('the same tick from another device needs no decision', async () => {
+    const app = await start();
+    offline();
+    await app.controller.checkOff('read');
+    server.entry('read', TODAY, true, { note: 'On the computer' });
+    server.rule = null;
+    await app.controller.refresh();
+    await app.controller.refresh();
+    expect(app.state().waiting).toEqual([]);
+    expect(app.total('read')).toBe(1);
+    expect(server.entries).toMatchObject([{ note: 'On the computer' }]);
+    expect(server.writes).toHaveLength(0);
+  });
+
+  test('a tick without a connection counts once it is sent', async () => {
+    const app = await start();
+    offline();
+    await app.controller.checkOff('read');
+    expect(app.state()).toMatchObject({ problem: null });
+    expect(app.total('read')).toBe(1);
+    server.rule = null;
+    await app.controller.refresh();
+    expect(stored('read')).toEqual([[TODAY, true]]);
+    expect(app.state().waiting).toEqual([]);
+    expect(app.total('read')).toBe(1);
+  });
+});
+
+test('one refused entry does not hold back the others', async () => {
+  const app = await start();
+  await addOffline(app, [1, 2]);
+  server.rule = ({ body, method }, next) =>
+    method === 'POST' && (body.values as Record<string, unknown>).value === 1
+      ? json({ error: 'Invalid entry' }, 400)
+      : next();
+  await app.controller.refresh();
+  expect(app.state().waiting).toMatchObject([{ stopped: 'refused' }]);
+  expect(stored()).toEqual([[TODAY, 2]]);
+  expect(app.total()).toBe(2);
+});
+
+test('an ended session keeps what was not sent', async () => {
+  const app = await start();
+  await addOffline(app, [2]);
+  server.rule = () => json({}, 401);
+  await app.controller.refresh();
+  expect(app.ended).toHaveBeenCalled();
+  expect(phone.value).not.toBeNull();
+});
+
+test('a phone that cannot keep the entry says so', async () => {
+  const app = await start();
+  phone.broken = true;
+  await app.controller.quickAdd('water', 1);
+  expect(app.state().problem).toBe('notKept');
+  expect(server.writes).toHaveLength(0);
+});
+
+describe('what the phone keeps', () => {
+  const content = {
+    entryDate: TODAY,
+    values: { value: 1 },
+    note: null,
+    tags: [],
+  };
+  const add = (entries: KeptEntries, userId: string, workspaceId: string) =>
+    entries
+      .for(userId, workspaceId)
+      .add({ key: `${userId}-${workspaceId}`, habitId: 'water', content });
+
+  test('belongs to one workspace', async () => {
+    const entries = new KeptEntries(phone);
+    await add(entries, ME, 'one');
+    await add(entries, ME, 'two');
+    expect(await entries.for(ME, 'one').read()).toMatchObject([
+      { key: `${ME}-one` },
+    ]);
+    await entries.for(ME, 'one').remove(`${ME}-one`);
+    expect(await entries.for(ME, 'two').read()).toHaveLength(1);
+  });
+
+  test('is deleted once another account signs in', async () => {
+    const entries = new KeptEntries(phone);
+    await entries.keepOnlyFor(ME);
+    await add(entries, ME, WS);
+    expect(await entries.unsaved(ME)).toEqual(['habitsEntriesKept']);
+    await entries.keepOnlyFor('user-9');
+    expect(phone.value).toBeNull();
+    // What the earlier account still does must not reach the next one.
+    await expect(add(entries, ME, WS)).rejects.toThrow();
+    expect(await entries.for(ME, WS).read()).toEqual([]);
+    expect(phone.value).toBeNull();
+  });
+
+  test('is deleted at sign-out', async () => {
+    const entries = new KeptEntries(phone);
+    await add(entries, ME, WS);
+    await entries.forget();
+    expect(phone.value).toBeNull();
+    await expect(add(entries, ME, WS)).rejects.toThrow();
+  });
+
+  test('has an end, and never drops an entry for a new one', async () => {
+    const list = new KeptEntries(phone).for(ME, WS);
+    for (let index = 0; index < 200; index++) {
+      await list.add({ key: `key-${index}`, habitId: 'water', content });
+    }
+    await expect(
+      list.add({ key: 'one-more', habitId: 'water', content })
+    ).rejects.toThrow();
+    expect(await list.read()).toHaveLength(200);
+  });
+
+  test.each(['not json', '{"version":9,"entries":[]}'])(
+    'is empty when it cannot be read: %s',
+    async (value) => {
+      phone.value = value;
+      expect(await new KeptEntries(phone).for(ME, WS).read()).toEqual([]);
+    }
+  );
+});

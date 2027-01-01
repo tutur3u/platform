@@ -22,6 +22,7 @@ import {
 } from '../src/connected/shell/features';
 import { AccountApi } from '../src/data/account-api';
 import { KeptAdds } from '../src/data/kept-adds';
+import { KeptEntries } from '../src/data/kept-entries';
 import type { Fetch } from '../src/data/request';
 import { TaskApi, type TaskService } from '../src/data/task-api';
 import type { ServerAccess } from '../src/data/workspace-access';
@@ -343,6 +344,7 @@ export async function renderApp<Auth extends AuthService = FakeAuth>(
     features?: readonly ConnectedFeature[];
     appearance?: AppearanceFile;
     keptAdds?: KeptAdds;
+    keptEntries?: KeptEntries;
   } = {}
 ) {
   const auth = options.auth ?? (new FakeAuth() as AuthService as Auth);
@@ -350,6 +352,7 @@ export async function renderApp<Auth extends AuthService = FakeAuth>(
   const token = () => auth.accessToken();
   const challenge = options.challenge ?? new FakeChallenge();
   const keptAdds = options.keptAdds ?? new KeptAdds(new FakeEntry());
+  const keptEntries = options.keptEntries ?? new KeptEntries(new FakeEntry());
   const server: ServerAccess = {
     apiBase: 'https://platform.example.test',
     tasksBase: 'https://tasks.example.test/',
@@ -360,12 +363,13 @@ export async function renderApp<Auth extends AuthService = FakeAuth>(
     challenge,
     newId: () => 'feature-new',
     keptAdds,
+    keptEntries,
   };
   const session = new AppSession(
     auth,
     apiFor(backend, token),
     tasksFor(backend, token, challenge),
-    keptAdds
+    [keptAdds, keptEntries]
   );
   await session.start();
   await render(

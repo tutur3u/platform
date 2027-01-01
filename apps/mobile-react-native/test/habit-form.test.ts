@@ -97,6 +97,18 @@ test('a lost answer is not saved, and trying again creates one habit', async () 
   expect(habit.unconfirmed).toBe(false);
 });
 
+test('a habit that was archived meanwhile does not come back', async () => {
+  const server = new HabitsServer();
+  const habit = await form(server);
+  loseAnswers(server);
+  await habit.save(template('water'));
+  server.rule = null;
+  Object.assign(server.trackers[0] ?? {}, { archived_at: '2026-06-10T05:00Z' });
+  expect(await habit.save(template('water'))).toBe('gone');
+  expect(names(server)).toEqual([]);
+  expect(server.trackers).toHaveLength(1);
+});
+
 test('a repeat does not wipe out what someone changed meanwhile', async () => {
   const server = new HabitsServer();
   const habit = await form(server);

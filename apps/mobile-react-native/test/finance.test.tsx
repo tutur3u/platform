@@ -12,6 +12,7 @@ import { goBack } from '../src/connected/shell/backSteps';
 import type { FeatureProps } from '../src/connected/shell/features';
 import { RELOAD_EVERY_MS } from '../src/connected/shell/useReload';
 import { KeptAdds } from '../src/data/kept-adds';
+import { KeptEntries } from '../src/data/kept-entries';
 import { workspaceAccess } from '../src/data/workspace-access';
 import type { Locale } from '../src/l10n';
 import { ThemeProvider } from '../src/ui';
@@ -46,6 +47,7 @@ async function open(server = new FinanceServer(), locale: Locale = 'en') {
         challenge: new FakeChallenge(),
         newId: () => 'new',
         keptAdds: new KeptAdds(new FakeEntry()),
+        keptEntries: new KeptEntries(new FakeEntry()),
       },
       { userId, signal: stop.signal, sessionEnded }
     );

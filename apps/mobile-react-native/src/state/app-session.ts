@@ -49,7 +49,10 @@ export class AppSession extends Store<AppSessionState> {
     private readonly api: AccountReads,
     private readonly tasks: TaskService,
     /** What this phone keeps for one account while the app is closed. */
-    private readonly kept?: Pick<KeptAdds, 'forget' | 'keepOnlyFor'>
+    private readonly kept: readonly Pick<
+      KeptAdds,
+      'forget' | 'keepOnlyFor'
+    >[] = []
   ) {
     super({
       ready: false,
@@ -77,7 +80,7 @@ export class AppSession extends Store<AppSessionState> {
   readonly signOut = (): Promise<void> => {
     const ended = this.end(null);
     // Nothing can be kept any more, now that the account is closed.
-    void this.kept?.forget();
+    for (const kept of this.kept) void kept.forget();
     return ended;
   };
 
@@ -164,7 +167,7 @@ export class AppSession extends Store<AppSessionState> {
 
   private open(user: AccountUser | null) {
     if (!user) return { user: null, controller: null };
-    void this.kept?.keepOnlyFor(user.id);
+    for (const kept of this.kept) void kept.keepOnlyFor(user.id);
     const controller = new TasksController(this.api, this.expire, {
       userId: user.id,
       service: this.tasks,

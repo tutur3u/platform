@@ -12,6 +12,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { AccountUser } from '../../auth/auth-service';
 import { AccountSettingsApi } from '../../data/account-settings-api';
 import {
+  keptWork,
   type ServerAccess,
   workspaceAccess,
 } from '../../data/workspace-access';
@@ -127,6 +128,7 @@ export function Shell({
     [server, userId, controller, selection, onSessionEnded]
   );
 
+  const unsaved = useCallback((id: string) => keptWork(server, id), [server]);
   const latestApi = useRef(api);
   latestApi.current = api;
   const settings = useMemo(() => {
@@ -231,7 +233,7 @@ export function Shell({
                 version={version}
                 locale={locale}
                 onBack={() => setPage(null)}
-                unsaved={server.keptAdds.unsaved}
+                unsaved={unsaved}
                 onSignOut={onSignOut}
               />
             ) : null}

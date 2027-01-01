@@ -3,15 +3,17 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react-native';
 import { AppState } from 'react-native';
 import { HabitsFeature } from '../src/connected/habits/HabitsFeature';
+import { KeptEntries } from '../src/data/kept-entries';
 import { en, type Locale } from '../src/l10n';
 import { parseWorkspace } from '../src/logic/workspace';
 import { ThemeProvider } from '../src/ui';
 import { json, workspaceJson } from './fakes';
-import { HabitsServer, OTHER, WS } from './habits-server';
+import { HabitsServer, ME, OTHER, WS } from './habits-server';
 
 const workspace = { ...parseWorkspace(workspaceJson(WS)), personal: false };
 
@@ -319,4 +321,58 @@ test('changes and archives a habit', async () => {
   );
   expect(await screen.findByText('Reading')).toBeTruthy();
   expect(screen.queryByText('Water')).toBeNull();
+});
+
+test('one tap adds an amount, and says what is not sent yet', async () => {
+  const server = twoHabits();
+  const water = server.trackers.find(({ id }) => id === 'water');
+  if (water) water.quick_add_values = [250, 500];
+  await render(page(server));
+  const add = await screen.findByLabelText('Water: +250 ml');
+  // A habit that is done or not done has no amounts.
+  expect(screen.queryByTestId('habit-add-read-1')).toBeNull();
+
+  server.rule = () => {
+    throw new Error('no network');
+  };
+  await fireEvent.press(add);
+  expect(await screen.findByText('250 of 2,000 ml today')).toBeTruthy();
+  expect(
+    await screen.findByText('1 entry is saved on this phone, not sent yet')
+  ).toBeTruthy();
+  expect(server.entries).toHaveLength(0);
+
+  server.rule = null;
+  await fireEvent.press(screen.getByLabelText('Water: +500 ml'));
+  expect(await screen.findByText('750 of 2,000 ml today')).toBeTruthy();
+  expect(screen.queryByText(/not sent yet/)).toBeNull();
+  expect(server.entries.map(({ values }) => values.value)).toEqual([250, 500]);
+});
+
+test('an entry that cannot be sent is deleted only after a question', async () => {
+  const server = twoHabits();
+  const entries = new KeptEntries(server.phone).for(ME, WS);
+  await entries.add({
+    key: 'kept-1',
+    habitId: 'water',
+    content: {
+      entryDate: '2026-06-09',
+      values: { value: 300 },
+      note: null,
+      tags: [],
+    },
+  });
+  await entries.stop('kept-1', 'refused');
+  await render(page(server));
+  expect(await screen.findByText('Jun 9, 2026 · 300 ml')).toBeTruthy();
+  expect(
+    screen.getByText('The server did not accept this entry.')
+  ).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('habits-drop-kept-1'));
+  expect(server.phone.value).not.toBeNull();
+  await fireEvent.press(
+    within(screen.getByTestId('habits-drop-dialog')).getByText('Delete')
+  );
+  await waitFor(() => expect(server.phone.value).toBeNull());
+  expect(server.writes).toHaveLength(0);
 });

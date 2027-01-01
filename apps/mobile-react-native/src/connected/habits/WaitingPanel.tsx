@@ -1,0 +1,135 @@
+import React, { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import type { StoppedEntry, WaitingEntry } from '../../data/kept-entries';
+import {
+  formatMessage,
+  getMessages,
+  type Locale,
+  type MessageKey,
+} from '../../l10n';
+import type { HabitRow } from '../../state/habits-controller';
+import {
+  Banner,
+  Button,
+  Card,
+  Dialog,
+  Text,
+  useSubmitLock,
+  useTheme,
+} from '../../ui';
+import { dayText, entryText } from './habitItems';
+
+const REASONS: Record<StoppedEntry, MessageKey> = {
+  changed: 'habitsWaitingChanged',
+  gone: 'habitGone',
+  refused: 'habitsWaitingRefused',
+};
+
+export interface WaitingPanelProps {
+  readonly waiting: readonly WaitingEntry[];
+  readonly habits: readonly HabitRow[] | null;
+  readonly locale: Locale;
+  readonly onReview: (key: string) => void;
+  readonly onDelete: (key: string) => Promise<void>;
+}
+
+/** What is saved on this phone only, and what the person has to decide. */
+export function WaitingPanel({
+  waiting,
+  habits,
+  locale,
+  onReview,
+  onDelete,
+}: WaitingPanelProps) {
+  const theme = useTheme();
+  const m = getMessages(locale);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const lock = useSubmitLock();
+  const stopped = waiting.filter((entry) => entry.stopped !== null);
+  const count = waiting.length - stopped.length;
+
+  const textOf = ({ habitId, content }: WaitingEntry) => {
+    const tracker = habits?.find(({ card }) => card.tracker.id === habitId)
+      ?.card.tracker;
+    const day = dayText(content.entryDate, locale);
+    return tracker
+      ? {
+          title: tracker.name,
+          detail: `${day} · ${entryText(
+            tracker,
+            { values: content.values, primaryValue: null },
+            locale
+          )}`,
+        }
+      : { title: m.habitsWaitingUnknown, detail: day };
+  };
+
+  if (waiting.length === 0) return null;
+  return (
+    <View style={{ gap: theme.space['2'] }}>
+      {count > 0 ? (
+        <Banner
+          tone="offline"
+          title={formatMessage(m.habitsWaitingCount, { count }, locale)}
+          testID="habits-waiting"
+        />
+      ) : null}
+      {stopped.map((entry) => {
+        const { title, detail } = textOf(entry);
+        return (
+          <Card key={entry.key} testID={`habits-stopped-${entry.key}`}>
+            <View style={{ gap: theme.space['2'] }}>
+              <Text variant="ui">{title}</Text>
+              <Text variant="small" tone="muted">
+                {detail}
+              </Text>
+              <Text variant="body-sm">
+                {m[REASONS[entry.stopped ?? 'refused']]}
+              </Text>
+              <View style={[styles.actions, { gap: theme.space['2'] }]}>
+                {entry.stopped === 'changed' ? (
+                  <Button
+                    label={m.habitsWaitingReview}
+                    size="sm"
+                    onPress={() => onReview(entry.key)}
+                    testID={`habits-review-${entry.key}`}
+                  />
+                ) : null}
+                <Button
+                  label={m.commonDelete}
+                  variant="outline"
+                  size="sm"
+                  onPress={() => setDeleting(entry.key)}
+                  testID={`habits-drop-${entry.key}`}
+                />
+              </View>
+            </View>
+          </Card>
+        );
+      })}
+      <Dialog
+        testID="habits-drop-dialog"
+        visible={deleting !== null}
+        title={m.habitsWaitingDeleteTitle}
+        description={m.habitsWaitingDeleteBody}
+        confirmLabel={m.commonDelete}
+        cancelLabel={m.commonCancel}
+        destructive
+        confirmLoading={lock.isLocked}
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => {
+          const key = deleting;
+          if (!key) return;
+          lock.run(async () => {
+            await onDelete(key);
+            setDeleting(null);
+          });
+        }}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  actions: { flexDirection: 'row', flexWrap: 'wrap' },
+});

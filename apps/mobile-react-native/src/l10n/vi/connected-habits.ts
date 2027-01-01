@@ -47,4 +47,16 @@ export const viConnectedHabits = {
     'Các số đã ghi được giữ nguyên và sẽ hiển thị với đơn vị mới.',
   habitsOptionRenameExistingEntries:
     'Các lượt nhập cũ có "{before}" sẽ hiển thị "{after}". Nếu là lựa chọn khác, hãy thêm vào cuối và giữ lại "{before}".',
+  habitsEntriesKept: 'các lượt nhập thói quen chưa được gửi',
+  habitsNotKept:
+    'Điện thoại không lưu được. Hãy giải phóng dung lượng hoặc kết nối mạng rồi thử lại.',
+  habitsWaitingCount:
+    '{count, plural, other{{count} lượt nhập đã lưu trên điện thoại này, chưa gửi}}',
+  habitsWaitingUnknown: 'Thói quen',
+  habitsWaitingChanged: 'Ngày này đã có một lượt nhập khác.',
+  habitsWaitingRefused: 'Máy chủ không chấp nhận lượt nhập này.',
+  habitsWaitingReview: 'So sánh',
+  habitsWaitingDeleteTitle: 'Xóa lượt nhập này?',
+  habitsWaitingDeleteBody:
+    'Lượt nhập chỉ có trên điện thoại này và không thể khôi phục.',
 } as const;

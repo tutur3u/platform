@@ -181,6 +181,8 @@ export class HabitFormController extends Store<HabitFormState> {
       throw error;
     }
     this.pending = null;
+    // It was created and then archived elsewhere. That stays so.
+    if (habit.archivedAt) throw new RequestError('gone');
     this.sent = first;
     this.opened = first;
     this.confirmed(habit);
