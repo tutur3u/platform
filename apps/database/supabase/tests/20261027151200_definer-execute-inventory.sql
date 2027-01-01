@@ -618,7 +618,10 @@ INSERT INTO definer_added_later_authenticated VALUES
   -- apps/database/supabase/migrations/20261124141000_product_feedback_receipt_list.sql
   ('public.list_product_feedback_receipts(integer,timestamp with time zone,uuid)'),
   -- apps/database/supabase/migrations/20261221081000_public_credits.sql
-  ('public.set_workspace_public_credits(uuid,text,boolean)');
+  ('public.set_workspace_public_credits(uuid,text,boolean)'),
+  -- apps/database/supabase/migrations/20261225060611_admin_parent_portal_links.sql
+  ('public.admin_parent_portal_links()'),
+  ('public.admin_set_parent_portal_link(text,text,uuid,uuid)');
 SELECT is((SELECT count(*)::integer FROM definer_added_later_authenticated l
   WHERE to_regprocedure(l.signature) IS NULL
     OR has_function_privilege('anon', to_regprocedure(l.signature), 'EXECUTE')
