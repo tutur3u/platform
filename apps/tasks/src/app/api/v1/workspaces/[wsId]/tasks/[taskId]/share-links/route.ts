@@ -44,7 +44,7 @@ export async function GET(
 
     const access = await verifyTaskShareAccess(wsId, rawTaskId);
     if (!access.success) return access.response;
-    const { supabase, taskId, user } = access.data;
+    const { sbAdmin, supabase, taskId, user } = access.data;
 
     // Get single share link for this task
     const { data: existingShareLink, error: existingShareLinkError } =
@@ -94,7 +94,7 @@ export async function GET(
 
     while (attempts < maxAttempts) {
       const code = generateShareCode();
-      const { data, error } = await supabase
+      const { data, error } = await sbAdmin
         .from('task_share_links')
         .insert({
           task_id: taskId,
@@ -207,7 +207,7 @@ export async function PATCH(
 
     const access = await verifyTaskShareAccess(wsId, rawTaskId);
     if (!access.success) return access.response;
-    const { normalizedWsId, supabase, taskId } = access.data;
+    const { normalizedWsId, sbAdmin, supabase, taskId } = access.data;
 
     let body: unknown;
     try {
@@ -281,10 +281,11 @@ export async function PATCH(
       );
     }
 
-    const { data: shareLink, error: shareLinkError } = await supabase
+    const { data: shareLink, error: shareLinkError } = await sbAdmin
       .from('task_share_links')
       .update(updatePayload)
       .eq('id', existingShareLink.id)
+      .eq('task_id', taskId)
       .select(
         `
         id,
@@ -336,10 +337,10 @@ export async function DELETE(
 
     const access = await verifyTaskShareAccess(wsId, rawTaskId);
     if (!access.success) return access.response;
-    const { supabase, taskId } = access.data;
+    const { sbAdmin, taskId } = access.data;
 
     // The task was checked above; a link of another task stays untouched.
-    const { error: deleteError } = await supabase
+    const { error: deleteError } = await sbAdmin
       .from('task_share_links')
       .delete()
       .eq('id', linkId)

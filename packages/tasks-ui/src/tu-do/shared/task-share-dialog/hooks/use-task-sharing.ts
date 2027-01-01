@@ -48,11 +48,12 @@ export interface UseTaskSharingResult {
 
 async function parseApiError(
   res: Response,
-  fallbackMessage: string
+  fallbackMessage: string,
+  messageByCode: Record<string, string> = {}
 ): Promise<string> {
   try {
     const error = await res.json();
-    return error?.error || fallbackMessage;
+    return messageByCode[error?.code] ?? (error?.error || fallbackMessage);
   } catch {
     return fallbackMessage;
   }
@@ -151,7 +152,11 @@ export function useTaskSharing(
 
       if (!res.ok) {
         throw new Error(
-          await parseApiError(res, 'Failed to update permission')
+          await parseApiError(res, 'Failed to update permission', {
+            TASK_SHARE_EDIT_NOT_ALLOWED: t(
+              'common.task_sharing.errors.edit_not_allowed'
+            ),
+          })
         );
       }
     },

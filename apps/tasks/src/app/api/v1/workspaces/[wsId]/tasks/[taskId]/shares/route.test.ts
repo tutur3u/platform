@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   createAdminClient: vi.fn(),
   session: vi.fn(),
   membership: vi.fn(),
+  permissions: vi.fn(),
   normalize: vi.fn(),
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
@@ -24,11 +25,11 @@ vi.mock('@tuturuuu/tasks-api/server/board-access', async (importOriginal) => ({
   loadTaskBoardGuestSharesForBoard: mocks.boardShares,
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
-  getPermissions: async () => ({ containsPermission: mocks.canManage }),
+  getPermissions: mocks.permissions,
   verifyWorkspaceMembershipType: mocks.membership,
 }));
 
-import { PATCH, POST } from './route';
+import { DELETE, PATCH, POST } from './route';
 
 const wsId = '00000000-0000-4000-8000-000000000002';
 const taskId = '00000000-0000-4000-8000-000000000001';
@@ -48,6 +49,7 @@ function fixture({
   const insert = vi.fn();
   const update = vi.fn();
   const rpc = vi.fn().mockResolvedValue({ data: enabled, error });
+  const remove = vi.fn();
   const client = (table: string) => {
     const query = {
       select: () => query,
@@ -68,15 +70,6 @@ function fixture({
               : null,
         error: null,
       }),
-      insert: (row: unknown) => {
-        insert(row);
-        return query;
-      },
-      update: (row: unknown) => {
-        update(row);
-        return query;
-      },
-      single: async () => ({ data: { id: 'share-a' }, error: null }),
     };
     return query;
   };
@@ -95,6 +88,29 @@ function fixture({
           data: ownShare && { permission: ownShare },
           error: null,
         }),
+        insert: (row: unknown) => {
+          insert(row);
+          return own;
+        },
+        update: (row: unknown) => {
+          update(row);
+          return own;
+        },
+        delete: () => {
+          const filters: unknown[] = [];
+          const deletion = {
+            eq: (...filter: unknown[]) => {
+              filters.push(filter);
+              return deletion;
+            },
+            then: (resolve: (value: unknown) => unknown) => {
+              remove(filters);
+              return resolve({ count: 1, error: null });
+            },
+          };
+          return deletion;
+        },
+        single: async () => ({ data: { id: 'share-a' }, error: null }),
       };
       return own;
     }
@@ -114,6 +130,7 @@ function fixture({
   });
   mocks.boardShares.mockResolvedValue([]);
   mocks.canManage.mockReturnValue(true);
+  mocks.permissions.mockResolvedValue({ containsPermission: mocks.canManage });
   const supabase = { from, rpc };
   mocks.session.mockResolvedValue({
     user: { id: 'actor-a' },
@@ -122,7 +139,7 @@ function fixture({
   });
   mocks.normalize.mockResolvedValue(wsId);
   mocks.membership.mockResolvedValue({ ok: true });
-  return { adminFrom, insert, update, rpc, from };
+  return { adminFrom, insert, remove, update, rpc, from };
 }
 function post(permission = 'view') {
   return POST(
@@ -200,6 +217,25 @@ describe('task share POST creation boundary', () => {
   });
 });
 
+describe('task share DELETE', () => {
+  it('withdraws only a share of the checked task', async () => {
+    const db = fixture();
+    mocks.canManage.mockReturnValue(false);
+    const shareId = '00000000-0000-4000-8000-000000000003';
+    const response = await DELETE(
+      new Request(`https://synthetic.invalid/shares?id=${shareId}`, {
+        method: 'DELETE',
+      }) as never,
+      { params: Promise.resolve({ wsId, taskId }) }
+    );
+    expect(response.status).toBe(200);
+    expect(db.remove).toHaveBeenCalledWith([
+      ['id', shareId],
+      ['task_id', taskId],
+    ]);
+  });
+});
+
 describe('nobody gives more access than they have', () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -217,6 +253,20 @@ describe('nobody gives more access than they have', () => {
       await expect(response.json()).resolves.toMatchObject({
         code: 'TASK_SHARE_EDIT_NOT_ALLOWED',
       });
+      expect(db.insert).not.toHaveBeenCalled();
+      expect(db.update).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    ['POST', () => post('edit')],
+    ['PATCH', () => patch('edit')],
+  ])(
+    '%s answers 500 and writes nothing when the rights cannot be read',
+    async (_method, send) => {
+      const db = fixture({ existing: true, ownShare: 'edit' });
+      mocks.permissions.mockResolvedValue(null);
+      expect((await send()).status).toBe(500);
       expect(db.insert).not.toHaveBeenCalled();
       expect(db.update).not.toHaveBeenCalled();
     }

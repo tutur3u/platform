@@ -2,6 +2,7 @@ import {
   createAdminClient,
   createClient,
 } from '@tuturuuu/supabase/next/server';
+import { isArchivedTaskList } from '@tuturuuu/tasks-api/server/tasks/task-policy-rules';
 import {
   SUPPORTED_COLORS,
   type SupportedColor,
@@ -454,7 +455,7 @@ export async function PATCH(
       );
     }
 
-    const { data: taskWs } = await adminClient
+    const { data: taskWs, error: taskError } = await adminClient
       .from('tasks')
       .select(
         `
@@ -472,7 +473,15 @@ export async function PATCH(
       `
       )
       .eq('id', shareLink.task_id)
-      .single();
+      .maybeSingle();
+
+    if (taskError) {
+      console.error('Error loading the linked task:', taskError);
+      return NextResponse.json(
+        { error: 'Internal server error' },
+        { status: 500 }
+      );
+    }
 
     const taskBoard = taskWs?.task_lists?.workspace_boards;
     if (!taskBoard?.ws_id || isDeletedTask(taskWs)) {
@@ -535,13 +544,19 @@ export async function PATCH(
     if (updates.list_id) {
       const { data: targetList } = await adminClient
         .from('task_lists')
-        .select('board_id')
+        .select('board_id, archived, deleted')
         .eq('id', updates.list_id)
         .single();
 
       if (!targetList || targetList.board_id !== taskBoard.id) {
         return NextResponse.json(
           { error: 'Invalid list_id: Must belong to the same board' },
+          { status: 400 }
+        );
+      }
+      if (isArchivedTaskList(targetList)) {
+        return NextResponse.json(
+          { error: 'Target list is archived' },
           { status: 400 }
         );
       }

@@ -61,9 +61,9 @@ module.exports = {
       reviewed: '2027-01-01',
       review_by: '2027-01-29',
       digest:
-        'db7017156c5379b88f90c2a7cf30e9ce2c528630802f7344100e468cfb44504c',
+        '92ca53ff6427c5f2b03b70b2c313ec1ef07328fb57798b14045b0515e6e42dba',
       scope:
-        'GET, PATCH and DELETE require full membership (type MEMBER, not a guest) and a task on a board in the requested workspace. No further right is required. GET creates the link if there is none, and only then checks that sharing is allowed. PATCH and DELETE do not check it. Changes are scoped to the link of that task. Setting public access to view, or changing invite-only, is limited to the root workspace.',
+        'GET, PATCH and DELETE require full membership (type MEMBER, not a guest) and a task on a board in the requested workspace. No further right is required. GET creates the link if there is none, and only then checks that sharing is allowed. PATCH and DELETE do not check it. Changes use server access after these checks and are scoped to the link of that task. Setting public access to view, or changing invite-only, is limited to the root workspace.',
       imports: [
         ...supabaseCookieImports,
         'packages/supabase/src/next/server.ts',
@@ -90,12 +90,13 @@ module.exports = {
     },
   'apps/tasks/src/app/api/v1/shared/tasks/[shareCode]/route.ts': {
     ...taskSharingReview,
-    digest: '33f12be47b78c19faab229468a7aea18ba5d3a43cc5f319d3236ba5409f46df6',
+    digest: 'fc807315be3adf8160e716115044be1091c93e4e445644d6c8c044dfd5a826e6',
     scope:
-      'GET and PATCH require a signed-in person and the code of a task link. A deleted task, or one in a deleted list or on a deleted board, counts as not found. Full members may read; editing requires manage_projects or an editing share of the task or its board. Others need a share of the task, and editing needs an editing share. A public link alone allows reading. PATCH changes only the linked task, and a new list must be on the same board.',
+      'GET and PATCH require a signed-in person and the code of a task link. A deleted task, or one in a deleted list or on a deleted board, counts as not found. Full members may read; editing requires manage_projects or an editing share of the task or its board. Others need a share of the task, and editing needs an editing share. A public link alone allows reading. PATCH changes only the linked task, and a new list must be on the same board and neither archived nor deleted.',
     imports: [
       ...supabaseCookieImports,
       ...taskPermissionImports,
+      'packages/tasks-api/src/server/tasks/task-policy-rules.ts',
       'apps/tasks/src/lib/app-session-user.ts',
       'packages/auth/src/app-coordination.ts',
       'packages/auth/src/app-session.ts',
@@ -118,9 +119,9 @@ module.exports = {
     {
       ...taskSharingReview,
       digest:
-        '5bcfef347db75fbc7fb064c8c4816c48d0c72201222ebd99e3837dc61c89f7a0',
+        '6d1ac9bff3e149697c908166fb805fc3c4d12e3894897ea6b06b14615212fdcd',
       scope:
-        'GET, POST, DELETE and PATCH require membership and a task on a board in the requested workspace. Creation checks sharing policy and account recipient membership. Giving editing access requires manage_projects or an editing share of the task or its board. Changes are scoped to the task.',
+        'GET, POST, DELETE and PATCH require full membership (type MEMBER, not a guest) and a task on a board in the requested workspace. Creating a new share checks sharing policy; changing an existing one does not. A recipient given by account must be a member of the workspace. Giving editing access requires manage_projects or an editing share of the task or its board. Changes use server access after these checks and are scoped to the task.',
       imports: [
         ...supabaseCookieImports,
         ...taskPermissionImports,

@@ -40,8 +40,8 @@ let sharingEnabled: boolean;
 const params = { params: Promise.resolve({ taskId: TASK, wsId: WS }) };
 const used = (method: string) => calls.filter((call) => call.method === method);
 
-/** The person's own client: it may reach the sharing tables, never `tasks`. */
-function sessionClient() {
+/** Share links: readable by everyone here, writable with server access only. */
+function linkQuery(access: 'server' | 'session') {
   const query: unknown = new Proxy(
     {},
     {
@@ -52,17 +52,27 @@ function sessionClient() {
         if (method === 'single' || method === 'maybeSingle')
           return async () => next();
         return (...args: unknown[]) => {
+          if (
+            access === 'session' &&
+            ['delete', 'insert', 'update'].includes(method)
+          )
+            throw new Error(`Write without server access: ${method}`);
           calls.push({ args, method });
           return query;
         };
       },
     }
   );
+  return query;
+}
+
+/** The person's own client never reaches `tasks`. */
+function sessionClient() {
   return {
     from: (table: string) => {
       if (table !== 'task_share_links')
         throw new Error(`Unexpected table: ${table}`);
-      return query;
+      return linkQuery('session');
     },
     rpc: vi.fn(async () => ({ data: sharingEnabled, error: null })),
   };
@@ -114,8 +124,9 @@ describe('task share link routes', () => {
     };
     mocks.createAdminClient.mockImplementation(async () => ({
       from: (table: string) => {
-        if (table !== 'tasks') throw new Error(`Unexpected table: ${table}`);
-        return task;
+        if (table === 'tasks') return task;
+        if (table === 'task_share_links') return linkQuery('server');
+        throw new Error(`Unexpected table: ${table}`);
       },
     }));
   });
@@ -192,6 +203,29 @@ describe('task share link routes', () => {
     );
     expect(response.status).toBe(403);
     expect(used('update')).toEqual([]);
+  });
+
+  it('changes only the link of the checked task', async () => {
+    links = [
+      { data: { id: LINK }, error: null },
+      { data: { id: LINK, public_access: 'none' }, error: null },
+    ];
+    const response = await PATCH(
+      request('PATCH', { body: { publicAccess: 'none' } }),
+      params
+    );
+    expect(response.status).toBe(200);
+    expect(used('update').map((call) => call.args)).toEqual([
+      [{ public_access: 'none' }],
+    ]);
+    expect(
+      used('eq')
+        .slice(-2)
+        .map((call) => call.args)
+    ).toEqual([
+      ['id', LINK],
+      ['task_id', TASK],
+    ]);
   });
 
   it('deletes only the link of the checked task', async () => {

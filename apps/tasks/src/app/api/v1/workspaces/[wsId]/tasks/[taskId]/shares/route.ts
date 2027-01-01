@@ -161,6 +161,7 @@ export async function POST(
     }
 
     const {
+      sbAdmin,
       supabase,
       user,
       normalizedWsId,
@@ -268,13 +269,14 @@ export async function POST(
 
     if (existingShare) {
       // Update existing share
-      const { data: share, error: updateError } = await supabase
+      const { data: share, error: updateError } = await sbAdmin
         .from('task_shares')
         .update({
           permission,
           shared_by_user_id: user.id,
         })
         .eq('id', existingShare.id)
+        .eq('task_id', validatedTaskId)
         .select()
         .single();
 
@@ -299,7 +301,7 @@ export async function POST(
     if (sharingDenied) return sharingDenied;
 
     // Create new share
-    const { data: share, error: shareError } = await supabase
+    const { data: share, error: shareError } = await sbAdmin
       .from('task_shares')
       .insert({
         task_id: validatedTaskId,
@@ -351,7 +353,7 @@ export async function DELETE(
       return access.response;
     }
 
-    const { supabase, taskId: validatedTaskId } = access.data;
+    const { sbAdmin, taskId: validatedTaskId } = access.data;
 
     const { searchParams } = new URL(request.url);
     const shareId = searchParams.get('id');
@@ -360,8 +362,8 @@ export async function DELETE(
       return NextResponse.json({ error: 'Invalid share ID' }, { status: 400 });
     }
 
-    // Delete share (RLS will verify task belongs to workspace)
-    const { count, error: deleteError } = await supabase
+    // The task was checked above; a share of another task stays untouched.
+    const { count, error: deleteError } = await sbAdmin
       .from('task_shares')
       .delete({ count: 'exact' })
       .eq('id', shareId)
@@ -401,7 +403,7 @@ export async function PATCH(
       return access.response;
     }
 
-    const { supabase, taskId: validatedTaskId } = access.data;
+    const { sbAdmin, taskId: validatedTaskId } = access.data;
 
     let body: unknown;
     try {
@@ -431,8 +433,8 @@ export async function PATCH(
     const refused = await refuseBeyondOwnPermission(access.data, permission);
     if (refused) return refused;
 
-    // Update share (RLS will verify task belongs to workspace)
-    const { data: share, error: updateError } = await supabase
+    // The task was checked above; a share of another task stays untouched.
+    const { data: share, error: updateError } = await sbAdmin
       .from('task_shares')
       .update({ permission })
       .eq('id', shareId)

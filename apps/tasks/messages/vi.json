@@ -3757,6 +3757,7 @@
         "create_link": "Không thể tạo liên kết chia sẻ",
         "create_share": "Không thể tạo chia sẻ",
         "delete_link": "Không thể xóa liên kết chia sẻ",
+        "edit_not_allowed": "Bạn chỉ có thể chia sẻ quyền xem công việc này",
         "invalid_email": "Vui lòng nhập địa chỉ email hợp lệ",
         "remove_share": "Không thể xóa chia sẻ",
         "update_link": "Không thể cập nhật liên kết chia sẻ",

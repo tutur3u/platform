@@ -6,6 +6,8 @@ type Row = Record<string, unknown>;
 const state = vi.hoisted(() => ({
   boardShares: [] as Array<{ permission: 'view' | 'edit' }>,
   canManage: false,
+  list: {} as Record<string, unknown>,
+  permissionsKnown: true,
   isMember: false,
   link: {} as Record<string, unknown>,
   shares: [] as Array<Record<string, unknown>>,
@@ -26,7 +28,7 @@ function query(table: string) {
       );
     if (table === 'task_share_links') return state.link;
     if (table === 'tasks') return state.task;
-    if (table === 'task_lists') return { board_id: 'board' };
+    if (table === 'task_lists') return state.list;
     return null;
   };
   const builder = {
@@ -80,10 +82,13 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
   createClient: async () => ({}),
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
-  getPermissions: async () => ({
-    containsPermission: (name: string) =>
-      name === 'manage_projects' && state.canManage,
-  }),
+  getPermissions: async () =>
+    state.permissionsKnown
+      ? {
+          containsPermission: (name: string) =>
+            name === 'manage_projects' && state.canManage,
+        }
+      : null,
   verifyWorkspaceMembershipType: async () => ({ ok: state.isMember }),
 }));
 vi.mock('@tuturuuu/tasks-api/server/board-access', async (importOriginal) => ({
@@ -105,10 +110,10 @@ import { GET, PATCH } from './route';
 const context = { params: Promise.resolve({ shareCode: 'code' }) };
 const url = 'https://tasks.tuturuuu.com/api/v1/shared/tasks/code';
 const read = () => GET(new NextRequest(url), context);
-const write = () =>
+const write = (body: Row = { name: 'New name' }) =>
   PATCH(
     new NextRequest(url, {
-      body: JSON.stringify({ name: 'New name' }),
+      body: JSON.stringify(body),
       method: 'PATCH',
     }),
     context
@@ -125,6 +130,8 @@ describe('what a task link allows', () => {
     state.boardShares = [];
     state.canManage = false;
     state.isMember = false;
+    state.list = { archived: false, board_id: 'board', deleted: false };
+    state.permissionsKnown = true;
     state.shares = [];
     state.updates = [];
     state.task = {
@@ -287,5 +294,27 @@ describe('what a task link allows', () => {
     expect((await read()).status).toBe(404);
     expect((await write()).status).toBe(404);
     expect(state.updates).toEqual([]);
+  });
+
+  it('answers 500 and changes nothing when the rights cannot be read', async () => {
+    state.isMember = true;
+    state.permissionsKnown = false;
+    expect((await read()).status).toBe(500);
+    expect((await write()).status).toBe(500);
+    expect(state.updates).toEqual([]);
+  });
+
+  it.each<[string, number, Row]>([
+    ['an open list', 200, {}],
+    ['an archived list', 400, { archived: true }],
+    ['a deleted list', 400, { deleted: true }],
+    ['a list of another board', 400, { board_id: 'other-board' }],
+  ])('answers a move into %s with %i', async (_label, status, list) => {
+    state.isMember = true;
+    state.canManage = true;
+    Object.assign(state.list, list);
+    const body = { list_id: '00000000-0000-4000-8000-000000000009' };
+    expect((await write(body)).status).toBe(status);
+    expect(state.updates).toEqual(status === 200 ? [body] : []);
   });
 });
