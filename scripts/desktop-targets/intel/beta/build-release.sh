@@ -33,6 +33,8 @@ test ! -e engine/lumen
 install -m 0755 "$GITHUB_WORKSPACE/apps/lumen/app/dist/service/lumen-darwin-x64" engine/lumen
 node "$tools/real-check.mjs"
 node "$tools/unsigned-chat.mjs"
+# service.sh unpacked this Bun 1.4.4. The check compares its checksum.
+INTEL_BUN=$(echo /private/tmp/intel.*/bun-darwin-x64-baseline/bun) node "$tools/moved.mjs"
 node "$tools/pack.mjs" licences
 node_modules/.bin/electron-builder --config packaging/electron-builder.json --mac dir --x64 --publish never -c.electronDist="$RUNNER_TEMP/electron-dist"
 app=release/mac/Tuturuuu.app
