@@ -6,8 +6,10 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { Building2 } from '@tuturuuu/icons';
+import { InternalApiError } from '@tuturuuu/internal-api/client';
 import { Button } from '@tuturuuu/ui/button';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ResourceConfig } from './setup-helpers';
@@ -52,7 +54,10 @@ function holdUpdate() {
     },
   };
 }
-function mount(update: ResourceConfig['update']) {
+function mount(
+  update: ResourceConfig['update'],
+  remove: ResourceConfig['remove'] = vi.fn(async () => undefined)
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -63,7 +68,7 @@ function mount(update: ResourceConfig['update']) {
     title: 'Warehouse',
     rows: [{ id: 'warehouse-a', name: 'Original warehouse' }],
     create: vi.fn(async () => undefined),
-    remove: vi.fn(async () => undefined),
+    remove,
     update,
   };
   render(
@@ -165,5 +170,34 @@ describe('warehouse resource edit recovery', () => {
     expect(
       screen.getByRole('button', { name: 'Edit warehouse' }).textContent
     ).toBe('Edit warehouse');
+  });
+
+  it.each([
+    ['WAREHOUSE_HAS_INVOICES', 'deleteWarehouseInvoicesError'],
+    ['WAREHOUSE_HAS_STOCK', 'deleteWarehouseStockError'],
+    ['WAREHOUSE_IN_USE', 'deleteSetupInUseError'],
+    ['UNIT_HAS_INVOICES', 'deleteUnitInvoicesError'],
+    ['UNIT_HAS_PRODUCTS', 'deleteUnitProductsError'],
+    ['UNKNOWN', 'deleteError'],
+  ])('explains a refused delete: %s', async (code, text) => {
+    const remove = vi.fn(async () => {
+      throw new InternalApiError('Refused', 409, code);
+    });
+    mount(
+      vi.fn(async () => undefined),
+      remove
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'delete' }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'delete',
+      })
+    );
+    await waitFor(() =>
+      expect(notices.error).toHaveBeenCalledExactlyOnceWith(text)
+    );
+    expect(
+      screen.getByRole('dialog', { name: 'Edit warehouse' })
+    ).not.toBeNull();
   });
 });
