@@ -130,7 +130,7 @@ test('the choices of icons are with or without the badge', async (t) => {
 
 test('each app leaves the Dock alone until somebody chooses another icon', async (t) => {
   for (const [channel, set, packed] of [
-    ['', 'standard', 'night-sky'],
+    ['', 'standard', 'light'],
     ['Nightly', 'nightly', 'night-sky'],
     ['Canary', 'canary', 'neon'],
     ['Dev', 'plain', 'blueprint'],
@@ -166,6 +166,13 @@ test('what an app only came with is no choice', async (t) => {
     ...['night-sky', false],
   ]);
   assert.deepEqual(await saved('Dev', 'plain', came), ['blueprint', null]);
+  // Stable once came with the icon of Nightly.
+  const old = { icon: 'night-sky' };
+  assert.deepEqual((await saved('', 'standard', old))[0], 'light');
+  assert.deepEqual(
+    (await saved('', 'standard', { ...old, iconChosen: true }))[0],
+    'night-sky'
+  );
   // Somebody chose these.
   assert.deepEqual(
     await saved('Nightly', 'nightly', { ...came, badgeChosen: true }),

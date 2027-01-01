@@ -20,6 +20,8 @@ const BRAND = [
   ['#649fff', '#3f7ce6'],
 ];
 export const same = (a, b) => [0, 1, 2, 3].map(() => [a, b]);
+/** The colours of the logo itself, as `tuturuuu.svg` has them. */
+export const LOGO = ['#e94646', '#fb7b05', '#4aca3f', '#4180e9'];
 const TUBES = ['#ff4f7b', '#ffa13d', '#5dff8f', '#4fc3ff'];
 
 /** The first twelve icons. People have saved their ids, so these never change. */
@@ -37,9 +39,8 @@ export const FIRST_ICONS = [
     id: 'light',
     en: 'Light',
     vi: 'Sáng',
-    bg: ['#ffffff', '#f7f8fb', '#e6eaf3'],
-    colours: BRAND,
-    soft: true,
+    bg: ['#ffffff', '#ffffff'],
+    draw: () => mark((i) => `fill="${LOGO[i]}"`),
   },
   {
     id: 'dark',

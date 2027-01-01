@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { parseHTML } from 'linkedom';
 import type { ReactNode } from 'react';
-import { settingsFound } from '../src/ui/app/settings/list';
+import { settingsFound, type SettingsPlace } from '../src/ui/app/settings/list';
 import { SettingsNavigation } from '../src/ui/app/settings/navigation';
 import { Trying } from '../src/ui/app/settings/trying';
 import { en } from '../src/ui/app/texts/whats-new';
@@ -101,10 +101,10 @@ test('the notice about the test app stays closed once somebody closed it', async
 test('the groups fold and stay so, and the Library is one of the apps', async () => {
   const has = { lock: true, lumen: false, engine: true, models: true };
   const chosen: string[] = [];
-  const list = (typed = '') => (
+  const list = (typed = '', place?: SettingsPlace) => (
     <SettingsNavigation
       groups={settingsFound(has, typed, (key) => words[key])}
-      place={undefined}
+      place={place}
       isSearching={typed !== ''}
       id="list"
       choose={({ id }) => void chosen.push(id)}
@@ -154,17 +154,38 @@ test('the groups fold and stay so, and the Library is one of the apps', async ()
   await press('Your account');
   expect(inSight()).not.toContain('Notifications');
   await close();
-  // After a restart it is as somebody left it.
+  // After a restart the groups are as somebody left them, and the long list of
+  // the Library is folded again.
   close = await open(list());
-  expect(inSight()).toContain('Projects');
+  expect(inSight()).not.toContain('Projects');
   expect(inSight()).not.toContain('Notifications');
+  await press('Library');
+  expect(inSight()).toContain('Projects');
   // The apps fold with everything inside.
   await press('Apps');
   expect(inSight()).not.toContain('Projects');
+  expect(inSight()).not.toContain('Tasks');
+  await close();
+  // A link leads to a page in it, also while the apps are folded.
+  const [projects] = settingsFound(has, 'Projects', (key) => words[key])
+    .flatMap(({ places }) => places)
+    .filter(({ id }) => id === 'projects');
+  close = await open(list('', projects));
+  expect(inSight()).toContain('Projects');
+  // It can still be folded there, and the closed list shows where the page is.
+  await press('Library');
+  expect(inSight()).not.toContain('Projects');
+  await close();
+  close = await open(list());
+  expect(inSight()).not.toContain('Tasks');
+  await press('Apps');
   await close();
   // What was typed is found in a folded list, too.
   close = await open(list('Notifications'));
   expect(inSight()).toContain('Notifications');
   expect(lists()).toEqual([]);
+  await close();
+  close = await open(list('Projects'));
+  expect(inSight()).toContain('Projects');
   await close();
 });

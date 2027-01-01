@@ -1,5 +1,5 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { TIMES } from '../../shared/lock.ts';
+import { isLockTime } from '../../shared/lock.ts';
 
 export type LockSettings = {
   on: boolean;
@@ -32,7 +32,7 @@ export function readLockSettings(path: string): LockSettings {
     if (
       typeof on === 'boolean' &&
       typeof offered === 'boolean' &&
-      (TIMES as readonly number[]).includes(after)
+      isLockTime(after)
     )
       return { on, after, offered };
   } catch {

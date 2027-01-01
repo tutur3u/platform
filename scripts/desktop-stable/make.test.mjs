@@ -106,6 +106,28 @@ appTest('the Stable copy advances the installed app', async (t) => {
   );
 });
 
+appTest(
+  'the Stable copy packs its own icon if the source has one',
+  async (t) => {
+    const icon = (given) =>
+      readFileSync(join(given.folder, APP, 'packaging/icon.icns'));
+    const older = aCopy(t);
+    rmSync(join(older.folder, APP, 'packaging/icon-stable.icns'), {
+      force: true,
+    });
+    const before = icon(older);
+    await makeStable(older);
+    assert.deepEqual(icon(older), before);
+
+    const given = aCopy(t);
+    const own = join(given.folder, APP, 'packaging/icon-stable.icns');
+    writeFileSync(own, 'the icon of Stable');
+    await makeStable(given);
+    assert.equal(icon(given).toString(), 'the icon of Stable');
+    assert.ok(!existsSync(own));
+  }
+);
+
 appTest('the checkout keeps its own name, version and build', async (t) => {
   const files = ['package.json', 'packaging/electron-builder.json'];
   const before = files.map((file) => reader(appRoot)(`${APP}/${file}`));
