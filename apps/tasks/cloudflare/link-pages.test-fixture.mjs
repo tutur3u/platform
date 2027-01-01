@@ -122,27 +122,55 @@ async function messages(app, locale) {
 
 // A page can still be loading chunks when its assertions finish. Keep the
 // Worker alive until Playwright has drained those routes, even on failure.
-export async function withRoutedContext(context, handle, check) {
+export async function withRoutedContext(
+  context,
+  handle,
+  check,
+  drainMs = 3_000
+) {
+  const controller = new AbortController();
   const failures = [];
   try {
     await context.route('**/*', async (route) => {
       try {
-        await handle(route);
+        await handle(route, controller.signal);
       } catch (error) {
         failures.push(error);
-        await route.abort();
+        try {
+          await route.abort();
+        } catch (abortError) {
+          failures.push(abortError);
+        }
       }
     });
     await check();
   } catch (error) {
     failures.push(error);
   } finally {
-    try {
+    async function drain() {
       // Once interception stops, no late browser request may reach the network.
       await context.setOffline(true);
       await context.unrouteAll({ behavior: 'wait' });
+    }
+    let timer;
+    try {
+      const deadline = new Promise((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error('Task route drain timed out')),
+          drainMs
+        );
+      });
+      await Promise.race([drain(), deadline]);
+    } catch (error) {
+      failures.push(error);
+      controller.abort();
     } finally {
+      clearTimeout(timer);
+    }
+    try {
       await context.close();
+    } catch (error) {
+      failures.push(error);
     }
   }
   if (failures.length === 1) throw failures[0];
@@ -197,7 +225,7 @@ export async function runLinkPageChecks({ app, browser, startWorker, t }) {
       locale,
       serviceWorkers: 'block',
     });
-    async function handle(route) {
+    async function handle(route, signal) {
       const request = route.request();
       const url = new URL(request.url());
       if (url.origin !== SITE || !url.pathname.startsWith('/tasks'))
@@ -208,6 +236,7 @@ export async function runLinkPageChecks({ app, browser, startWorker, t }) {
       const write = !['GET', 'HEAD'].includes(request.method());
       if (write) headers.set('origin', SITE);
       const response = await worker.fetch(url.href, {
+        signal,
         method: request.method(),
         headers,
         body: write ? request.postData() : undefined,
