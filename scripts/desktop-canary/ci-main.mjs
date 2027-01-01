@@ -4,10 +4,16 @@ import { greenSource, sameReleaseInputs } from './ci-green.mjs';
 import { pagePattern, sharedInputs } from './prepare.mjs';
 import { pathToFileURL } from 'node:url';
 import { checkOwnerSwitches } from './owner-switches.mjs';
-import { dayOf } from './shown.mjs';
+import {
+  countOfDay,
+  publicationHistory,
+  scheduleDecision,
+  workflow,
+} from './ci-history.mjs';
+
+export { countOfDay } from './ci-history.mjs';
 
 const repository = 'tutur3u/platform';
-const workflow = 'desktop-nightly-release.yaml';
 
 async function get(path) {
   const url = `https://api.github.com/repos/${repository}/${path}`;
@@ -155,16 +161,8 @@ export async function shouldBuild(env, read = get) {
   if (!['schedule', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME))
     throw new Error('Unexpected Canary trigger');
   const sha = env.GITHUB_SHA;
-  const { workflow_runs: runs, total_count: count } = await read(
-    `actions/workflows/${workflow}/runs?branch=main&per_page=100`
-  );
-  if (
-    runs.length !== Math.min(count, 100) ||
-    !runs.some((run) => String(run.id) === env.GITHUB_RUN_ID)
-  )
-    throw new Error('Incomplete Canary history');
   const owner = env.CANARY_OWNER_ENABLED === 'true';
-  for (const run of runs) {
+  for await (const run of publicationHistory(read, env.GITHUB_RUN_ID)) {
     if (String(run.id) === env.GITHUB_RUN_ID) continue;
     if (run.status !== 'completed') {
       if (!owner || run.run_attempt === 1) continue;
@@ -290,7 +288,6 @@ export async function shouldBuild(env, read = get) {
     ]);
     return before !== current;
   }
-  if (runs.length < count) throw new Error('Incomplete Canary history');
   return true;
 }
 
@@ -309,106 +306,7 @@ export async function verifyProgression(env, read) {
   }
 }
 
-/**
- * The day of this run in Vietnam, and how many builds that day already has.
- * Canary runs follow one another, so each of them has its result here. One that
- * failed or was thrown away keeps its place, and no number is used twice. A
- * run of another kind can still be open, and its job without a result isn't one.
- */
-export async function countOfDay(env, read = get) {
-  const id = env.GITHUB_RUN_ID;
-  if (!/^[1-9]\d*$/u.test(id ?? '')) throw new Error('Invalid run ID');
-  const day = dayOf((await read('actions/runs/' + id)).created_at);
-  // A day in Vietnam begins at 17:00 UTC of the day before.
-  const start = Date.parse(
-    day.replace(/(..)(..)(..)/u, '20$1-$2-$3T00:00:00+07:00')
-  );
-  const since = new Date(start).toISOString().replace('.000Z', 'Z');
-  const { workflow_runs: runs, total_count: total } = await read(
-    `actions/workflows/${workflow}/runs?branch=main&created=` +
-      encodeURIComponent('>=' + since) +
-      '&per_page=100'
-  );
-  if (runs.length !== total || !runs.some((run) => String(run.id) === id))
-    throw new Error('Incomplete runs of the day');
-  const others = runs.filter(
-    (run) => String(run.id) !== id && dayOf(run.created_at) === day
-  );
-  const built = await Promise.all(
-    others.map(async (run) => {
-      const { jobs, total_count: all } = await read(
-        `actions/runs/${run.id}/attempts/1/jobs?per_page=100`
-      );
-      if (jobs.length !== all) throw new Error('Incomplete Canary jobs');
-      return jobs.some(
-        ({ name, conclusion }) =>
-          name === 'canary-build' && conclusion && conclusion !== 'skipped'
-      );
-    })
-  );
-  return { day, count: built.filter(Boolean).length };
-}
-
-// A delayed GitHub schedule can arrive after the override is cleared. Use
-// the schedule's creation time, not runner start time, to cover queue delays.
-async function clockReserved(env, read) {
-  if (env.CANARY_CLOCK_ENABLED === 'true') return true;
-  const id = env.GITHUB_RUN_ID;
-  if (!/^[1-9]\d*$/u.test(id ?? '')) throw new Error('Invalid run ID');
-  const current = await read('actions/runs/' + id);
-  const created = Date.parse(current.created_at);
-  if (
-    String(current.id) !== id ||
-    current.event !== 'schedule' ||
-    current.head_sha !== env.GITHUB_SHA ||
-    current.head_branch !== 'main' ||
-    current.path !== '.github/workflows/' + workflow ||
-    !Number.isSafeInteger(current.workflow_id) ||
-    !Number.isFinite(created)
-  )
-    throw new Error('Invalid scheduled Canary run');
-  const since = new Date(created - 4 * 60 * 60 * 1000)
-    .toISOString()
-    .replace(/\.\d{3}Z$/u, 'Z');
-  const { workflow_runs: runs, total_count: count } = await read(
-    `actions/workflows/${workflow}/runs?branch=main&event=workflow_dispatch&created=` +
-      encodeURIComponent('>=' + since) +
-      '&per_page=100'
-  );
-  if (runs.length !== count) throw new Error('Incomplete clock history');
-  for (const run of runs) {
-    if (
-      run.workflow_id !== current.workflow_id ||
-      run.event !== 'workflow_dispatch' ||
-      run.head_branch !== 'main' ||
-      !/^[a-f0-9]{40}$/u.test(run.head_sha ?? '') ||
-      !Number.isSafeInteger(run.id) ||
-      run.id < 1
-    )
-      throw new Error('Invalid clock history');
-    const { jobs, total_count: total } = await read(
-      `actions/runs/${run.id}/attempts/1/jobs?per_page=100`
-    );
-    const admissions = jobs.filter((job) => job.name === 'canary-admission');
-    const [job] = admissions;
-    if (
-      jobs.length !== total ||
-      admissions.length !== 1 ||
-      job.run_id !== run.id ||
-      job.run_attempt !== 1 ||
-      job.head_sha !== run.head_sha
-    )
-      throw new Error('Reconcile clock admission');
-    if (job.steps?.some((step) => step.name === 'Reserve Canary clock slot'))
-      return true;
-    if (job.conclusion === 'skipped') continue;
-    if (!job.steps?.some((step) => step.name === 'Verify Canary admission'))
-      throw new Error('Unknown clock reservation');
-  }
-  return false;
-}
-
-export async function admit(env, read = get) {
+export async function admit(env, read = get, now = Date.now()) {
   const clock = env.CANARY_CLOCK === 'true';
   if (
     clock &&
@@ -421,15 +319,18 @@ export async function admit(env, read = get) {
   )
     throw new Error('Expected an enabled private clock on pinned main');
   await checkMain(env, read);
-  if (env.GITHUB_EVENT_NAME === 'schedule' && (await clockReserved(env, read)))
-    return { build: false, decision: 'reserved' };
+  const scheduled = env.GITHUB_EVENT_NAME === 'schedule';
+  if (scheduled) {
+    const decision = await scheduleDecision(env, read, now);
+    if (decision) return { build: false, decision };
+  }
   const source =
-    env.CANARY_OWNER_RECEIVER === 'true'
+    scheduled || env.CANARY_OWNER_RECEIVER === 'true'
       ? await greenSource(
           read,
           env.GITHUB_SHA,
-          env.GITHUB_EVENT_NAME !== 'schedule' && !clock,
-          clock
+          !scheduled && !clock,
+          scheduled || clock
         )
       : env.GITHUB_SHA;
   if (!source) return { build: false, decision: 'pending' };

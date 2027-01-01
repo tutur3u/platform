@@ -523,7 +523,7 @@ describe('release schedule rows', () => {
   it('calls the release clock on only by its own recent runs', () => {
     const entry = row({
       start: 'clock',
-      cron: '45 3,7,11,15,19,23 * * *',
+      cron: '45 1-23/2 * * *',
       clockStep: 'Reserve',
       step: 'Deliver',
     });
@@ -541,7 +541,7 @@ describe('release schedule rows', () => {
       last: { outcome: 'succeeded' },
       reasons: ['clock_quiet'],
     });
-    expect(show(clock('2026-12-29T03:50:00Z'))).toMatchObject({
+    expect(show(clock('2026-12-29T05:50:00Z'))).toMatchObject({
       status: 'on_schedule',
       nextAt: at('2026-12-29T07:45:00Z'),
       reasons: [],

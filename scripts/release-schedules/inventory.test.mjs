@@ -22,6 +22,15 @@ test('the Admin view shows the inventory the repository has now', () => {
   );
 });
 
+test('private macOS Canary shows the GitHub admission schedule', () => {
+  const canary = buildInventory().rows.find(
+    ({ id }) => id === 'desktop-canary-macos'
+  );
+  assert.equal(canary.start, 'timer');
+  assert.equal(canary.timer, 'desktop-nightly-release.yaml');
+  assert.equal(canary.cron, '13,43 * * * *');
+});
+
 test('a new timer without a row fails', () => {
   const next = new Map(workflows).set(
     'new-app-release.yaml',

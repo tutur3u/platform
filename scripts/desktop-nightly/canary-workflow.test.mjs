@@ -53,7 +53,7 @@ test('Canary and Nightly cannot run together or reuse a run number', () => {
   };
   const group = nightly.match(/^  group: (.+)$/mu)[1];
   assert.match(nightly, /^  cancel-in-progress: false$/mu);
-  assert.match(nightly, /schedule:\n    - cron: '30 \*\/4 \* \* \*'/u);
+  assert.match(nightly, /schedule:\n    - cron: '13,43 \* \* \* \*'/u);
   assert.doesNotMatch(nightly, /^  push:/mu);
   for (const event_name of ['schedule', 'workflow_dispatch']) {
     const github = { ...base, event_name };
@@ -127,7 +127,7 @@ test('only encrypted objects cross jobs and signing never launches the app', () 
   assert.match(build, /--publish never/u);
   assert.ok(
     build.includes(
-      'scripts/desktop-canary/{prepare,ci-transport,ci-approval,ci-green,ci-snapshot,licences,shown}.test.mjs'
+      'scripts/desktop-canary/{prepare,ci-transport,ci-approval,ci-green,ci-history,ci-snapshot,licences,shown}.test.mjs'
     )
   );
   assert.match(build, /node --test scripts\/desktop-canary\/\*\.test\.mjs/u);

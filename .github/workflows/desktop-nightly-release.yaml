@@ -5,7 +5,7 @@ run-name: ${{ inputs.signed_trial && 'Signed Keychain trial' || inputs.withdraw_
 # stay in artifacts unless a protected owner offer is separately approved.
 on:
   schedule:
-    - cron: '30 */4 * * *'
+    - cron: '13,43 * * * *'
   workflow_dispatch:
     inputs:
       canary_clock:
@@ -43,14 +43,14 @@ on:
         required: true
         default: false
         type: boolean
-
 permissions:
   contents: read
 
 concurrency:
-  # A suppressed cron must not replace a pending dispatch or withdrawal.
+  # Keep pending dispatches and withdrawals when another tick arrives.
   group: ${{ github.event_name == 'schedule' && vars.CANARY_CLOCK_ENABLED == 'true' && 'desktop-suppressed-schedule' || inputs.signed_trial && 'desktop-signed-keychain-trial' || (inputs.withdraw_owner || github.event_name != 'workflow_dispatch' || inputs.canary) && 'desktop-private-canary' || 'desktop-nightly-release-without-copy' }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   build:
@@ -305,6 +305,8 @@ jobs:
           CANARY_OWNER_RECEIVER: ${{ vars.CANARY_OWNER_RECEIVER }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/desktop-canary/ci-main.mjs admit
+      - name: Canary admission ${{ steps.main.outputs.decision }}
+        run: 'true'
       - name: Canary clock pending
         if: inputs.canary_clock && steps.main.outputs.decision == 'pending'
         run: echo pending
@@ -314,7 +316,6 @@ jobs:
       - name: Canary clock selected
         if: inputs.canary_clock && steps.main.outputs.decision == 'selected'
         run: echo selected
-
   canary-build:
     env:
       CANARY_SOURCE: ${{ needs.canary-admission.outputs.source }}
@@ -342,7 +343,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$CANARY_SOURCE"
-          node --test scripts/desktop-canary/{prepare,ci-transport,ci-approval,ci-green,ci-snapshot,licences,shown}.test.mjs scripts/desktop-nightly/{canary-workflow,owner-workflow,release-workflow}.test.mjs
+          node --test scripts/desktop-canary/{prepare,ci-transport,ci-approval,ci-green,ci-history,ci-snapshot,licences,shown}.test.mjs scripts/desktop-nightly/{canary-workflow,owner-workflow,release-workflow}.test.mjs
           node scripts/desktop-canary/prepare.mjs "$RUNNER_TEMP/canary"
       - name: Fetch the pinned Bun and Electron
         working-directory: ${{ runner.temp }}
@@ -398,7 +399,6 @@ jobs:
           retention-days: 1
           compression-level: 0
           if-no-files-found: error
-
   canary-sign:
     concurrency:
       group: desktop-developer-id
