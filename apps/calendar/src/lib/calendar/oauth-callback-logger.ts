@@ -18,7 +18,7 @@ type ExchangeCode = Extract<
 >['providerCode'];
 
 export function oauthDatabaseCode(code: unknown) {
-  return typeof code === 'string' && /^[0-9A-Z]{5}$/u.test(code)
+  return typeof code === 'string' && /^(?:[0-9A-Z]{5}|PGRST\d{3})$/u.test(code)
     ? code
     : 'database_error';
 }

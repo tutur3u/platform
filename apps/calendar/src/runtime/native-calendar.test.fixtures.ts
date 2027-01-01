@@ -78,10 +78,14 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
   createClient: async () => ({
     auth: fake.auth,
     from(table: string) {
-      const filters = new Map<string, string>();
+      const filters = new Map<string, string | null>();
       const query = {
         select: () => query,
         eq: (key: string, value: string) => {
+          filters.set(key, value);
+          return query;
+        },
+        is: (key: string, value: null) => {
           filters.set(key, value);
           return query;
         },
