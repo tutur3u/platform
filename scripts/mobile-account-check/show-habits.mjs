@@ -1,5 +1,11 @@
 /** Made-up habits with two weeks of entries, for pictures of the screens. */
 const DAY_MS = 86_400_000;
+/** The Monday of the week that a day belongs to. */
+export const mondayOf = (day) => {
+  const time = Date.parse(`${day}T12:00:00Z`);
+  const since = (new Date(time).getUTCDay() + 6) % 7;
+  return new Date(time - since * DAY_MS).toISOString().slice(0, 10);
+};
 
 const field = (key, type, unit) => ({
   key,
@@ -106,3 +112,31 @@ export const shownEntries = (now = Date.now()) =>
       ];
     })
   );
+
+/**
+ * What the garden says with these entries, and with a mood for today. This is
+ * written apart from the app's own rules, so that it can prove them wrong: 10
+ * points for each day that reached its goal and 20 for each week that did, which
+ * takes five such days. The days move with the date, so the weeks do as well.
+ */
+export function shownGarden(now, { mood = 0 } = {}) {
+  let points = 0;
+  for (const { habit, days } of SHOWN) {
+    const weeks = new Map();
+    for (const [before, shown] of days.entries()) {
+      const value = habit.id === 'show-mood' && before === 0 ? mood : shown;
+      const day = new Date(now - before * DAY_MS).toISOString().slice(0, 10);
+      const isWeekly = habit.target_period === 'weekly';
+      const isReached = value >= habit.target_value;
+      if (!isWeekly && isReached) points += 10;
+      const monday = mondayOf(day);
+      const counted = isWeekly ? value : Number(isReached);
+      weeks.set(monday, (weeks.get(monday) ?? 0) + counted);
+    }
+    const wanted = habit.target_period === 'weekly' ? habit.target_value : 5;
+    for (const count of weeks.values()) if (count >= wanted) points += 20;
+  }
+  // Levels begin at 0, 50, 150, 300 and 500 points.
+  const level = [0, 50, 150, 300, 500].filter((start) => points >= start);
+  return `Level ${level.length}, ${points} points`;
+}

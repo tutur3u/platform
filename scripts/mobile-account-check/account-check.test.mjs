@@ -22,6 +22,7 @@ import { REPORT_MS } from './ios.mjs';
 import { judge, judgeRecordings } from './judge.mjs';
 import { pointToStandIn, REPLACED } from './point-to-stand-in.mjs';
 import { startRecorder } from './recorder.mjs';
+import { shownGarden } from './show-habits.mjs';
 import { LISTS, PEOPLE, startStandIn } from './stand-in.mjs';
 import { startStandInThread } from './stand-in-thread.mjs';
 
@@ -399,6 +400,49 @@ test('the pictures have the totals that the UI test waits for', async () => {
     ['show-read']
   );
   assert.equal(list.trackers[0].current_member.current_period_total, 750);
+});
+
+test('the garden has the totals of each weekday', async () => {
+  // Counted by hand. The app itself showed those of the Friday.
+  const totals = {
+    '2027-01-01': ['Level 3, 230 points', 'Level 3, 260 points'],
+    '2027-01-02': ['Level 3, 270 points', 'Level 3, 280 points'],
+    '2027-01-03': ['Level 3, 270 points', 'Level 3, 280 points'],
+    // A new week, and with the mood a new level.
+    '2027-01-04': ['Level 3, 290 points', 'Level 4, 300 points'],
+    '2027-01-05': ['Level 3, 250 points', 'Level 3, 260 points'],
+    '2027-01-06': ['Level 3, 230 points', 'Level 3, 240 points'],
+    '2027-01-07': ['Level 3, 250 points', 'Level 3, 260 points'],
+  };
+  for (const [day, [before, after]] of Object.entries(totals))
+    for (const time of ['00:00:00.000', '23:59:59.999']) {
+      const now = Date.parse(`${day}T${time}Z`);
+      assert.equal(shownGarden(now), before, day);
+      assert.equal(shownGarden(now, { mood: 4 }), after, day);
+      const { call } = await logTwice({ several: true, now });
+      const answer = await call('/check-garden');
+      assert.deepEqual(await answer.json(), { before, after });
+    }
+});
+
+test('the totals of one day do not depend on the weekday', async () => {
+  for (let day = 1; day <= 7; day++) {
+    const today = `2027-01-0${day}`;
+    const { call, trackers } = await logTwice({
+      several: true,
+      now: Date.parse(`${today}T12:00:00Z`),
+    });
+    const list = await (await call(`${trackers}?today=${today}`)).json();
+    const done = list.trackers.filter(
+      ({ current_period_metrics: [{ success }] }) => success
+    );
+    assert.deepEqual(
+      done.map(({ tracker }) => tracker.id),
+      ['show-read'],
+      today
+    );
+    assert.equal(list.trackers[0].current_member.current_period_total, 750);
+  }
 });
 
 test('a mood can be logged, taken back and logged again', async () => {

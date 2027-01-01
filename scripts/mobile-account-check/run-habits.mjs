@@ -26,11 +26,13 @@ const device = (test, family) =>
   });
 
 async function scenario(name, phone, options) {
-  const habits = habitsServer(options);
   let readings = {};
   let stopRecording = async () => {};
   const since = Date.now();
   await phone.prepare();
+  // Made after the phone is ready, so that both are on the same day.
+  const habits = habitsServer(options);
+  const day = new Date().toISOString().slice(0, 10);
   const handle = async (what, body) => {
     if (what === 'readings') readings = JSON.parse(body);
     else if (what === 'start')
@@ -74,6 +76,8 @@ async function scenario(name, phone, options) {
   );
   writeFileSync(path.join(evidence, `${name}.log`), phone.log());
   if (problem) {
+    if (new Date().toISOString().slice(0, 10) !== day)
+      console.log(`${name}: a new day began, which changes what is shown`);
     console.log(phone.log().slice(-15_000));
     // What is missing here must not hide the failure itself.
     for (const keep of [

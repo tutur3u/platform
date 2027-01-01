@@ -4,7 +4,7 @@
  * second device to log or to compare.
  */
 import { randomUUID } from 'node:crypto';
-import { SHOWN, shownEntries } from './show-habits.mjs';
+import { mondayOf, SHOWN, shownEntries, shownGarden } from './show-habits.mjs';
 
 const workspace = (id, name, personal = false) => ({
   id,
@@ -66,18 +66,16 @@ const habitOf = (ws, extra = {}) => ({
   updated_at: '2026-01-01T00:00:00.000Z',
   ...extra,
 });
-const DAY_MS = 86_400_000;
-const mondayOf = (day) => {
-  const time = Date.parse(`${day}T12:00:00Z`);
-  const since = (new Date(time).getUTCDay() + 6) % 7;
-  return new Date(time - since * DAY_MS).toISOString().slice(0, 10);
-};
 
 /**
  * `forgetKeys` adds an entry again when the phone repeats it. `several` gives
  * the person's own workspace a few habits with a history, for the pictures.
  */
-export function habitsServer({ forgetKeys = false, several = false } = {}) {
+export function habitsServer({
+  forgetKeys = false,
+  several = false,
+  now = Date.now(),
+} = {}) {
   const habitsOf = (ws) =>
     several && ws === 'own'
       ? SHOWN.map(({ habit }) => habitOf(ws, habit))
@@ -159,7 +157,7 @@ export function habitsServer({ forgetKeys = false, several = false } = {}) {
     receipts.set(key, entry);
     return { entry, replayed: false };
   }
-  for (const { habit, ...sent } of several ? shownEntries() : []) {
+  for (const { habit, ...sent } of several ? shownEntries(now) : []) {
     const tracker = habitsOf('own').find(({ id }) => id === habit);
     add(tracker, { ...sent, idempotency_key: randomUUID() }, false);
   }
@@ -169,6 +167,12 @@ export function habitsServer({ forgetKeys = false, several = false } = {}) {
 
   /** Null for what the sign-in server answers. `drop` ends the connection. */
   function answer({ request, url, sent, person, json }) {
+    // Only the UI test asks for this. The phone's own entries do not count.
+    if (url.pathname === '/check-garden')
+      return json({
+        before: shownGarden(now),
+        after: shownGarden(now, { mood: 4 }),
+      });
     const fromPhone = !request.headers[SECOND_DEVICE];
     if (fromPhone && network === 'offline') return { drop: true };
     if (!person) return null;

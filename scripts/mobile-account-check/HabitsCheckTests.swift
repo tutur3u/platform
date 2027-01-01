@@ -92,7 +92,8 @@ final class HabitsCheckTests: AccountCheckTests {
     picture("earlier-day")
     press("habits-day-today")
     if UIDevice.current.userInterfaceIdiom == .pad {
-      for _ in 1...10 { moodAndBack() }
+      let garden = try gardenOfMood()
+      for _ in 1...10 { moodAndBack(garden) }
     }
     press("habit-mood-show-mood", until: "habits-mood-4")
     picture("mood")
@@ -152,18 +153,40 @@ final class HabitsCheckTests: AccountCheckTests {
 
   /// A finished habit leaves the list, and comes back when it is undone. A
   /// fault in that transition may not show every time.
-  func moodAndBack() {
+  func moodAndBack(_ garden: GardenOfMood) {
     press("habit-mood-show-mood", until: "habits-mood-4")
     press("habits-mood-4")
-    seesAlive("Completed today · 2", "2 of 5 done today", "Level 3, 260 points")
+    seesAlive("Completed today · 2", "2 of 5 done today", garden.after)
     isGone("Mood, ")
     press("habits-completed", until: "habit-undo-show-mood")
     pressWhenEnabled("habit-undo-show-mood")
     seesAlive(
-      "Completed today · 1", "1 of 5 done today", "Level 3, 230 points",
+      "Completed today · 1", "1 of 5 done today", garden.before,
       "Mood, No check-in yet")
     press("habits-completed")
     isGone("Read ten pages")
+  }
+
+  /// What the garden says without and with today's mood. It depends on the
+  /// weekday, so show-habits.mjs works it out for the days it made up.
+  struct GardenOfMood: Decodable {
+    let before: String
+    let after: String
+  }
+
+  func gardenOfMood() throws -> GardenOfMood {
+    let url = URL(string: "http://localhost:8787/check-garden")!
+    let answered = DispatchSemaphore(value: 0)
+    var body: Data?
+    URLSession.shared.dataTask(with: url) { data, _, _ in
+      body = data
+      answered.signal()
+    }.resume()
+    answered.wait()
+    let garden = try JSONDecoder().decode(
+      GardenOfMood.self, from: XCTUnwrap(body, "The server did not answer"))
+    XCTAssertNotEqual(garden.before, garden.after)
+    return garden
   }
 
   func seesAlive(_ texts: String...) {
