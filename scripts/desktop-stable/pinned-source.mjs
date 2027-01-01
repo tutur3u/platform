@@ -57,6 +57,9 @@ export function freshReleaseRead(args, run = spawnSync) {
 
 // The GitHub list may interleave second parents. Follow parent zero only.
 // Pin each page to a commit so that a concurrent push cannot reorder it.
+// The age limit below decides how old a source may be. This bound only ends the
+// walk, so it must hold more commits than main gains within that age.
+const MAX_STEPS = 1024;
 function history(source, dispatch, read) {
   const ref = read('git/ref/heads/main');
   check(
@@ -68,7 +71,7 @@ function history(source, dispatch, read) {
   let current = mainHead;
   let dispatched = false;
   let rows = new Map();
-  for (let i = 0; i < 256; i++) {
+  for (let i = 0; i < MAX_STEPS; i++) {
     if (!rows.has(current)) {
       const batch = read('commits?sha=' + current + '&per_page=100');
       check(Array.isArray(batch) && batch[0]?.sha === current, 'PIN_HISTORY');

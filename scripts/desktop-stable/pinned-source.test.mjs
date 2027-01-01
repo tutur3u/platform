@@ -144,6 +144,31 @@ test('only Desktop can use the local data check instead of server migration evid
   assert.deepEqual(Object.keys(proof.gates), gates);
   assert.equal(requests.length, 10);
 });
+test('a busy main does not hide a source that is still young enough', async () => {
+  const chain = (between) => {
+    const ids = [
+      main,
+      dispatch,
+      ...Array.from({ length: between }, (_, i) =>
+        (i + 1).toString(16).padStart(40, 'a')
+      ),
+      source,
+      live,
+    ];
+    return ids.map((id, i) => commit(id, ...ids.slice(i + 1, i + 2)));
+  };
+  const read = async (between) => {
+    const { input, data } = await fixture();
+    const rows = chain(between);
+    for (let i = 0; i < rows.length; i += 100)
+      data.set(historyPath(rows[i].sha), rows.slice(i, i + 100));
+    return () => requirePinnedSource(input);
+  };
+  // Main, the dispatch and the source are steps of the walk as well.
+  assert.equal((await read(1021))().source, source);
+  assert.throws(await read(1022), { code: 'PIN_HISTORY' });
+});
+
 test('history follows the first parent across pages, excluding merged side parents and unconnected dispatches', async () => {
   const { input, rows, data } = await fixture();
   data.set(historyPath(main), rows.slice(0, 2));
