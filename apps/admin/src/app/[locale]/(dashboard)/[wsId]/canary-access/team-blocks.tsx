@@ -1,5 +1,6 @@
 'use client';
 
+import { InternalApiError } from '@tuturuuu/internal-api';
 import type { CanaryBlockView } from '@tuturuuu/internal-api/infrastructure';
 import { Button } from '@tuturuuu/ui/button';
 import {
@@ -13,7 +14,13 @@ import { useFormatter, useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
 import { changeError, useCanaryChange, useEntryId } from './change';
 
-export function TeamBlocks({ blocks }: { blocks: CanaryBlockView[] }) {
+export function TeamBlocks({
+  blocks,
+  allowances,
+}: {
+  blocks: CanaryBlockView[];
+  allowances: Pick<CanaryBlockView, 'id' | 'email'>[];
+}) {
   const t = useTranslations('canary-access');
   const format = useFormatter();
   const id = useId();
@@ -25,6 +32,8 @@ export function TeamBlocks({ blocks }: { blocks: CanaryBlockView[] }) {
   });
   const lift = useCanaryChange(() => {});
   const error = block.error ?? lift.error;
+  const conflict =
+    error instanceof InternalApiError ? error.canaryBlock : undefined;
 
   return (
     <SettingsSection description={t('blocks.hint')} title={t('blocks.title')}>
@@ -35,17 +44,22 @@ export function TeamBlocks({ blocks }: { blocks: CanaryBlockView[] }) {
             event.preventDefault();
             if (block.isPending) return;
             lift.reset();
+            const button = (event.nativeEvent as SubmitEvent).submitter;
             block.mutate({
               action: 'except',
-              rule: 'blocked',
+              rule:
+                button instanceof HTMLButtonElement && button.value === 'allow'
+                  ? 'allowed'
+                  : 'blocked',
               id: entry.take(),
               email,
             });
           }}
         >
           <Label htmlFor={`${id}-email`}>{t('blocks.email')}</Label>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Input
+              className="min-w-48 flex-1"
               autoComplete="off"
               disabled={block.isPending}
               id={`${id}-email`}
@@ -63,13 +77,48 @@ export function TeamBlocks({ blocks }: { blocks: CanaryBlockView[] }) {
             >
               {t('blocks.add')}
             </Button>
+            <Button
+              disabled={block.isPending}
+              type="submit"
+              value="allow"
+              variant="outline"
+            >
+              {t('blocks.allow')}
+            </Button>
           </div>
         </form>
       </SettingsSectionBlock>
       {error && (
         <SettingsSectionMessage tone="error">
-          {t(`errors.${changeError(error)}`)}
+          {conflict
+            ? t('blocks.conflict', conflict)
+            : t(`errors.${changeError(error)}`)}
         </SettingsSectionMessage>
+      )}
+      {allowances.length > 0 && (
+        <ul className="divide-y divide-border">
+          {allowances.map((item) => (
+            <li
+              key={item.id}
+              className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 md:px-5"
+            >
+              <span className="break-all text-sm">
+                {t('blocks.allowed', { email: item.email })}
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={lift.isPending}
+                onClick={() => {
+                  block.reset();
+                  lift.mutate({ action: 'unexcept', id: item.id });
+                }}
+              >
+                {t('blocks.remove')}
+              </Button>
+            </li>
+          ))}
+        </ul>
       )}
       {blocks.length > 0 && (
         <ul className="divide-y divide-border">

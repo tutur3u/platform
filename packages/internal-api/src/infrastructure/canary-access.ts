@@ -93,6 +93,7 @@ export interface DesktopInstallReport {
   build: number;
 }
 export interface CanaryInstallPerson {
+  block: Pick<CanaryBlockView, 'id' | 'email'> | null;
   personId: string;
   email: string;
   access: 'team' | 'allowed' | 'invited' | 'blocked' | 'none';

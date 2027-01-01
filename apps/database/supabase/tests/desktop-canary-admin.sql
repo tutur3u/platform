@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(113);
+select plan(126);
 
 create function pg_temp.person(n int) returns uuid language sql as
 $$ select ('00000000-0000-4000-8000-0000000cab' || lpad(n::text, 2, '0'))::uuid $$;
@@ -287,13 +287,28 @@ select pg_temp.signup(17,'canary-before@tuturuuu.com');
 update auth.users set email='canary-after@tuturuuu.com' where id=pg_temp.person(17);
 select is(pg_temp.may(17),false,'pre-signup block follows confirmed account');
 select pg_temp.signup(18,'canary-before@tuturuuu.com');
-select throws_ok($$select pg_temp.change(pg_temp.rule(18,'allowed'),21)$$,
-  '22023','CANARY_INVALID','an allowance cannot displace another account block');
+select is(pg_temp.change(pg_temp.rule(18,'allowed'),21),jsonb_build_object('ok',false,
+  'code','blocked','block',jsonb_build_object('id',pg_temp.entry(89),'email','canary-before@tuturuuu.com')),
+  'an allowance cannot displace another account block');
 select pg_temp.change(pg_temp.rule(18,'blocked'),22);
 select ok(exists(select from private.canary_links where account=pg_temp.person(18)),
   'repeat attaches new owner while retaining original');
 update auth.users set email='canary-second@tuturuuu.com' where id=pg_temp.person(18);
 select is(pg_temp.may(18),false,'reused address also follows the second owner');
+select pg_temp.signup(72,'canary-after+tag@tuturuuu.com');
+select pg_temp.signup(73,'canary-second+tag@tuturuuu.com');
+select is(pg_temp.may(72),false,'current primary mailbox covers tags');
+select is(pg_temp.may(73),false,'current linked mailbox covers tags');
+select is(pg_temp.change(pg_temp.rule(72,'allowed') || jsonb_build_object('id',pg_temp.entry(93)),23)#>>'{block,id}',pg_temp.entry(89)::text,
+  'allow conflict identifies the current mailbox block');
+select is(pg_temp.change(pg_temp.rule(18,'allowed'),24)#>>'{block,email}','canary-before@tuturuuu.com',
+  'allow conflict identifies a linked account block');
+select private.canary_report(pg_temp.person(73),gen_random_uuid(),'canary','1.2.3',1);
+select is(private.canary_install_list(pg_temp.person(1),null,pg_temp.person(72))#>'{people,0,block}',
+  jsonb_build_object('id',pg_temp.entry(89),'email','canary-before@tuturuuu.com'),
+  'report identifies the same blocking entry');
+update auth.users set email='canary-next@tuturuuu.com' where id=pg_temp.person(17);
+select is(pg_temp.may(72),true,'intermediate mailbox released on next rename');
 delete from auth.users where id=pg_temp.person(17);
 select pg_temp.signup(19,'canary-before@tuturuuu.com');
 update auth.users set email='canary-third@tuturuuu.com' where id=pg_temp.person(19);
@@ -301,6 +316,32 @@ select is(pg_temp.may(19),false,'block follows signup after deletion and rename'
 select private.canary_unblock(pg_temp.person(1),pg_temp.entry(89));
 select is(pg_temp.may(18),true,'lift clears secondary links');
 select is(pg_temp.may(19),true,'lift clears primary link');
+
+select is(pg_temp.may(73),true,'lift releases linked mailbox aliases');
+select is(private.canary_install_list(pg_temp.person(1),null,pg_temp.person(72))#>'{people,0,block}',
+  'null'::jsonb,'no stale block after lift');
+select is(pg_temp.change(pg_temp.rule(72,'allowed') || jsonb_build_object('id',pg_temp.entry(93)),23)->>'ok','true','conflicts do not consume request IDs');
+select pg_temp.signup(74,'canary-once@tuturuuu.com');
+select private.canary_block(pg_temp.person(1),pg_temp.entry(90),'canary-once@tuturuuu.com');
+update auth.users set email='canary-once+1@tuturuuu.com' where id=pg_temp.person(74);
+delete from auth.users where id=pg_temp.person(74);
+select is((select count(*) from private.canary_rules where private.canary_denial_key(email)='canary-once@tuturuuu.com'),
+  1::bigint,'no duplicate for a renamed tag');
+select pg_temp.signup(75,'canary-away@tuturuuu.com');
+select private.canary_block(pg_temp.person(1),pg_temp.entry(91),'canary-away@tuturuuu.com');
+update auth.users set email='canary-away@example.test' where id=pg_temp.person(75);
+select pg_temp.signup(76,'canary-away+tag@example.test');
+select private.canary_invite(pg_temp.person(1),pg_temp.entry(92),'canary-away+tag@example.test',now()+interval '1 day');
+select private.canary_accept(pg_temp.person(76),pg_temp.entry(92));
+select is(pg_temp.may(76),true,'current outside mailbox never spreads a denial');
+delete from auth.users where id=pg_temp.person(75);
+select pg_temp.signup(77,'canary-away@tuturuuu.com');
+update auth.users set email='canary-again@example.test' where id=pg_temp.person(77);
+delete from auth.users where id=pg_temp.person(77);
+select ok(not exists (select from private.canary_blocks where email in
+  ('canary-away@example.test','canary-again@example.test')),'outside addresses never become automatic blocks');
+select ok(not exists (select from private.canary_rules where email in
+  ('canary-away@example.test','canary-again@example.test')),'no retained outside rule on repeated deletion');
 
 -- A broken Canary write path cannot intercept unrelated Auth edits.
 create function pg_temp.fail_write() returns trigger language plpgsql as $$

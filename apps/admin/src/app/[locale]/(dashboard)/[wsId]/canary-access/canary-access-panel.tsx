@@ -16,6 +16,7 @@ import { useTranslations } from 'next-intl';
 import { CANARY_ACCESS_QUERY_KEY } from './change';
 import { InvitationRow } from './invitation-row';
 import { InviteForm } from './invite-form';
+import { ReportedBlocks } from './reported-blocks';
 import { TeamBlocks } from './team-blocks';
 
 type Before = { invitedAt: string; id: string };
@@ -85,7 +86,19 @@ export function CanaryAccessPanel() {
           </SettingsSectionFooter>
         )}
       </SettingsSection>
-      {query.data && <TeamBlocks blocks={query.data.pages[0]?.blocks ?? []} />}
+      {query.data && (
+        <>
+          <TeamBlocks
+            blocks={query.data.pages[0]?.blocks ?? []}
+            allowances={
+              query.data.pages[0]?.exceptions?.filter(
+                (item) => item.rule === 'allowed'
+              ) ?? []
+            }
+          />
+          <ReportedBlocks />
+        </>
+      )}
     </>
   );
 }

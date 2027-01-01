@@ -97,9 +97,13 @@ its setting `DESKTOP_CANARY_ACCESS_ENABLED` is not `true`, nobody has access.
   Blocking a team mailbox covers its base address and every `+tag` alias,
   whichever address was blocked. This comparison only denies access. It never
   combines accounts or grants access to another address. Outside addresses
-  remain distinct, including aliases. Blocks follow confirmed accounts when
-  they change address. On deletion, the original and current blocked addresses
-  stay blocked against new sign-ups until an administrator lifts each block.
+  remain distinct, including aliases. A block follows the confirmed account
+  and covers its current team mailbox and aliases. If the address changes
+  twice, an intermediate address is no longer covered unless separately
+  blocked. The original block stays until lifted. Account deletion adds a
+  block only for a different current team mailbox without an existing block.
+  It never adds a block for an outside address or a second tag of the same mailbox.
+  SSO accounts marked `is_sso_user` cannot receive individual allowances.
 - **Everybody else.** A root administrator invites an address under **Canary
   access** in Admin, for at most a year. No email is sent. The person signs in
   with that address at `tuturuuu.com/account/canary` and accepts within 30 days,
@@ -125,6 +129,10 @@ confirm an authenticator code in the same window at
 A mobile approval alone does not qualify. Send changes from the same origin,
 with the displayed revision and a new random request ID. Repeat the same
 request after a lost answer. On a conflict, read again before deciding.
+An allowance cannot override a block. HTTP 409 with code `blocked` includes
+the blocking entry’s `block.id` and `block.email`. Admin shows the same entry
+for blocked accounts in installation reports. Lift the relevant block and
+check access again before retrying an allowance.
 Deleting an account with Canary history can briefly hold the policy lock.
 If switching the team off times out, retry the switch-off with the same
 request ID and verify the switch is off before relying on it.
@@ -168,13 +176,17 @@ belongs in the report.
 
 ### Activation and rollback
 
+Make bulk Auth changes in small batches. Address changes and deletions take
+an advisory lock for each affected account until the transaction ends.
+
 Keep the flag off through the invitation migration `20261229100043` and the
 admin migration `20261229100046`.
 Verify retention, Web, Admin and the gateway before enabling either server.
 The download Worker must check Web for every feed, file and range. Only 204
 allows a read. Missing schema, unavailable checks and other responses refuse.
 Disable access first on rollback. Keep the database and retention job in
-place. SQL rollback scripts are for disposable rehearsals only.
+place. SQL rollback scripts are for disposable rehearsals only. After schema
+rollback, new aliases of blocked mailboxes are no longer covered.
 
 Coverage includes `apps/database/supabase/tests/desktop-canary-admin.sql`,
 the original invitation contract on its own schema,

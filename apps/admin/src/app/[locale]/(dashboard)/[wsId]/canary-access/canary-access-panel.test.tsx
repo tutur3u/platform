@@ -211,6 +211,72 @@ describe('Canary access page', () => {
     ).not.toBeInTheDocument();
   });
 
+  it.each(['en', 'vi'] as const)(
+    'shows the matching rule on conflicts and reported installs (%s)',
+    async (locale) => {
+      const copy = (locale === 'en' ? en : vi_)['canary-access'];
+      const block = {
+        id: '00000000-0000-4000-8000-000000000099',
+        email: 'original@tuturuuu.com',
+      };
+      const email = 'renamed+tag@tuturuuu.com';
+      let reports = 0;
+      list = (url) => {
+        if (!url.pathname.endsWith('/installs')) return answer(200, empty);
+        reports++;
+        return answer(200, {
+          people: [
+            {
+              personId: block.id,
+              email,
+              access: 'blocked',
+              block,
+              installs: [],
+            },
+          ],
+          next: null,
+        });
+      };
+      post = () => answer(409, { code: 'blocked', error: 'blocked', block });
+      open(locale);
+      await screen.findByText(copy.blocks.hint);
+      expect(reports).toBe(0);
+      type(copy.blocks.email, email);
+      click(copy.blocks.allow);
+      const conflict = await screen.findByRole('alert');
+      expect(conflict).toHaveTextContent(block.email);
+      expect(conflict).toHaveTextContent(block.id);
+      expect(posts[0]).toMatchObject({
+        action: 'except',
+        rule: 'allowed',
+        email,
+      });
+      click(copy.reports.show);
+      const row = await screen.findByText(new RegExp('renamed'));
+      expect(row).toHaveTextContent(block.email);
+      expect(row).toHaveTextContent(block.id);
+      expect(reports).toBe(1);
+      click(copy.reports.hide);
+      expect(row).not.toBeInTheDocument();
+    }
+  );
+
+  it('removes an individual allowance by its own ID', async () => {
+    const entry = {
+      id: '00000000-0000-4000-8000-000000000091',
+      email: 'team@tuturuuu.com',
+      rule: 'allowed',
+    };
+    list = () => answer(200, { ...empty, exceptions: [entry] });
+    open();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Remove allowance' })
+    );
+    await waitFor(() =>
+      expect(posts).toEqual([{ ...token, action: 'unexcept', id: entry.id }])
+    );
+  });
+
   it('blocks a team address and lifts the block', async () => {
     const block = {
       id: '00000000-0000-4000-8000-000000000099',

@@ -130,14 +130,28 @@ test('task board checks each rollback and the reapplied schema in order', async 
       ...contracts['task-board']
         .fixtures(files, fileURLToPath(root))
         .map((file) => path.basename(file)),
-      ...rollbackRoundTrips.flatMap(({ rollback, check, migration, test }) => [
-        catalog,
-        path.basename(rollback),
-        path.basename(check),
-        path.basename(migration),
-        catalog,
-        path.basename(test),
-      ]),
+      ...rollbackRoundTrips
+        .filter(({ test }) => !test.includes('desktop-canary'))
+        .flatMap(({ rollback, check, migration, test }) => [
+          catalog,
+          path.basename(rollback),
+          path.basename(check),
+          path.basename(migration),
+          catalog,
+          path.basename(test),
+        ]),
+      catalog,
+      '20261229100046_desktop_canary_admin.rollback.sql',
+      'desktop-canary-admin-rollback-roundtrip.sql',
+      catalog,
+      '20261229100043_desktop_canary_access.rollback.sql',
+      'desktop-canary-access-rollback-roundtrip.sql',
+      '20261229100043_desktop_canary_access.sql',
+      catalog,
+      'desktop-canary-access.sql',
+      '20261229100046_desktop_canary_admin.sql',
+      catalog,
+      'desktop-canary-admin.sql',
     ]
   );
   const migrations = rollbackRoundTrips.flatMap(({ rollback, migration }) => [

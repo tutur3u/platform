@@ -4119,13 +4119,17 @@
   "canary-access": {
     "blocks": {
       "add": "Block",
+      "allow": "Allow",
+      "allowed": "Individual allowance for {email}",
+      "conflict": "Cannot allow this account. Lift the block on {email} (ID {id}) first.",
       "email": "Team address",
       "email_placeholder": "name@tuturuuu.com",
-      "hint": "A block overrides team access and accepted invitations.",
+      "hint": "A block overrides team access and accepted invitations. A block on a team address also covers its base address and all +tag aliases, and follows the account if its address changes.",
       "lift": "Lift block",
       "lift_for": "Lift the block for {email}",
+      "remove": "Remove allowance",
       "since": "Blocked {date}",
-      "title": "Blocked addresses"
+      "title": "Individual access"
     },
     "cancel": "Cancel",
     "confirm": {
@@ -4169,6 +4173,13 @@
       "more": "Load more",
       "old": "The list could not be refreshed and may be out of date.",
       "title": "People from outside"
+    },
+    "reports": {
+      "block": "{person} is blocked by the entry for {email} (ID {id}).",
+      "empty": "No reported accounts are blocked.",
+      "hide": "Hide accounts",
+      "show": "Show accounts",
+      "title": "Blocked accounts in installation reports"
     },
     "retry": "Retry",
     "states": {

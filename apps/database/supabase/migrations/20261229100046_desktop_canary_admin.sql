@@ -159,15 +159,31 @@ returns boolean language sql stable set search_path = pg_catalog, pg_temp as $$
   )
 $$;
 
+-- Derive the current mailbox from linked IDs. No alias grants or address history.
+-- tuturuuu: no-grant (internal)
+create function private.canary_blocking(p_user uuid,p_mail text)
+returns jsonb language sql stable set search_path = pg_catalog, pg_temp as $$
+  select jsonb_build_object('id',b.id,'email',b.email)
+  from private.canary_rules b where b.rule = 'blocked' and (
+    private.canary_denial_key(b.email) = private.canary_denial_key(p_mail)
+    or b.subject = p_user or exists (select from private.canary_links
+      where account=p_user and rule_id=b.id)
+    or (p_mail ~ '^[^@[:space:]]+@tuturuuu[.]com$' and exists (
+      select from (select b.subject as account union all
+        select account from private.canary_links where rule_id=b.id) tied
+      join auth.users u on u.id=tied.account
+      where u.email_confirmed_at is not null and u.deleted_at is null
+        and private.canary_denial_key(u.email)=private.canary_denial_key(p_mail))))
+  order by (b.email=p_mail) desc,b.since,b.id limit 1
+$$;
+revoke all on function private.canary_blocking(uuid,text) from public, anon, authenticated, service_role;
+
 -- tuturuuu: no-grant (internal)
 create function private.canary_decision(p_user uuid, p_tenant text)
 returns text language sql stable set search_path = pg_catalog, pg_temp as $$
   select case
     when a.email is null then 'none'
-    when exists (select from private.canary_rules b where b.rule = 'blocked'
-      and (private.canary_denial_key(b.email) = private.canary_denial_key(a.email)
-        or b.subject = p_user or exists (select from private.canary_links
-          where account=p_user and rule_id=b.id))) then 'blocked'
+    when private.canary_blocking(p_user,a.email) is not null then 'blocked'
     when a.email ~ '^[^@[:space:]]+@tuturuuu[.]com$' then case
       when not private.canary_staff(p_user,p_tenant) then 'none'
       when r.rule = 'allowed' and r.subject = p_user then 'allowed'
@@ -358,10 +374,11 @@ begin
     or (i.user_id is null and (i.email = mail or exists (
       select from private.canary_events where entry = i.id and subject = old.id)));
   delete from private.canary_blocks where email=mail and lifted_at is not null;
-  if mail is not null and (exists (select from private.canary_rules
+  if mail ~ '^[^@[:space:]]+@tuturuuu[.]com$' and (exists (select from private.canary_rules
     where rule='blocked' and subject=old.id and email<>mail)
     or exists (select from private.canary_links where account=old.id))
-    and not exists (select from private.canary_rules where rule='blocked' and email=mail) then
+    and not exists (select from private.canary_rules where rule='blocked'
+      and private.canary_denial_key(email)=key_mail) then
     removed := gen_random_uuid();
     perform private.canary_use_id(removed);
     insert into private.canary_blocks(id,email,blocked_at) values(removed,mail,clock_timestamp());
@@ -431,10 +448,19 @@ begin
     if receipt.actor = p_actor and receipt.intent = p_change then return receipt.answer; end if;
     raise exception 'CANARY_ID_USED' using errcode='23505';
   end if;
-  perform private.canary_use_id(k);
   if (p_change->>'revision')::bigint is distinct from policy.revision then
     raise exception 'CANARY_CHANGED' using errcode='PT409';
   end if;
+  if op='except' and choice='allowed' then
+    item := private.canary_blocking(target,mail);
+    if item is not null then
+      return jsonb_build_object('ok',false,'code','blocked','block',item);
+    end if;
+    if not private.canary_staff(target,p_tenant) then
+      raise exception 'CANARY_INVALID' using errcode='22023';
+    end if;
+  end if;
+  perform private.canary_use_id(k);
   case op
     when 'team' then
       update private.canary_policy set enabled = (p_change->>'isOn')::boolean,
@@ -447,11 +473,6 @@ begin
         raise exception 'CANARY_INVALID' using errcode='22023';
       end if;
       select * into previous from private.canary_rules where email = mail;
-      if choice = 'allowed' and (not private.canary_staff(target,p_tenant)
-        or (previous.rule='blocked' and (previous.subject<>target or exists (
-          select from private.canary_links where rule_id=previous.id and account<>target)))) then
-        raise exception 'CANARY_INVALID' using errcode='22023';
-      end if;
       if previous.id is distinct from eid then perform private.canary_use_id(eid); end if;
       if choice = 'blocked' then
         -- A repeat must not detach a blocked account that changed address.
@@ -467,8 +488,6 @@ begin
         end if;
       else
         delete from private.canary_rules where email = mail;
-        update private.canary_blocks set lifted_at = clock_timestamp()
-          where id = previous.id and lifted_at is null;
         insert into private.canary_rules(id,email,rule,subject,since,actor)
           values(eid,mail,choice,target,clock_timestamp(),p_actor);
         perform private.canary_log(p_actor,op,eid,mail,previous.rule,choice,target);
@@ -593,6 +612,8 @@ begin
       (select owner_id from shown order by owner_id desc limit 1) end,
     'people',coalesce(jsonb_agg(jsonb_build_object(
       'personId',u.id,'email',u.email,'access',private.canary_decision(u.id,p_tenant),
+      'block',case when private.canary_address(u.id) is not null
+        then private.canary_blocking(u.id,lower(u.email)) end,
       'installs',(select jsonb_agg(jsonb_build_object(
         'key',list_key,'channel',channel,'version',version,'build',build,
         'lastReportAt',reported_at,'state',case when reported_at >= stamp - interval '14 days'

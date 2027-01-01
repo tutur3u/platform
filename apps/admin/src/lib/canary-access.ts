@@ -109,27 +109,38 @@ const RecordPage = z.strictObject({
     )
     .max(25),
 });
+const Block = z.strictObject({ id, email: z.string().max(320) });
+const Blocked = z.strictObject({
+  ok: z.literal(false),
+  code: z.literal('blocked'),
+  block: Block,
+});
 const Installs = z.strictObject({
   next: id.nullable(),
   people: z
     .array(
-      z.strictObject({
-        personId: id,
-        email: z.string(),
-        access: z.enum(['team', 'allowed', 'invited', 'blocked', 'none']),
-        installs: z
-          .array(
-            z.strictObject({
-              key: id,
-              channel: z.enum(['stable', 'nightly', 'canary']),
-              version: z.string(),
-              build: z.int().positive(),
-              lastReportAt: time,
-              state: z.enum(['recent', 'unknown']),
-            })
-          )
-          .max(20),
-      })
+      z
+        .strictObject({
+          personId: id,
+          block: Block.nullable(),
+          email: z.string(),
+          access: z.enum(['team', 'allowed', 'invited', 'blocked', 'none']),
+          installs: z
+            .array(
+              z.strictObject({
+                key: id,
+                channel: z.enum(['stable', 'nightly', 'canary']),
+                version: z.string(),
+                build: z.int().positive(),
+                lastReportAt: time,
+                state: z.enum(['recent', 'unknown']),
+              })
+            )
+            .max(20),
+        })
+        .refine(
+          (person) => (person.access === 'blocked') === (person.block !== null)
+        )
     )
     .max(50),
 });
@@ -310,6 +321,13 @@ async function handle(
       ).toISOString(),
     });
     if (error) return failure(error);
+    const blocked = Blocked.safeParse(data);
+    if (blocked.success)
+      return reply(409, {
+        code: 'blocked',
+        error: 'blocked',
+        block: blocked.data.block,
+      });
     const result = Result.safeParse(data);
     return result.success
       ? reply(200, result.data)

@@ -93,6 +93,44 @@ afterEach(() => {
 });
 
 describe('Canary access in Admin', () => {
+  it('identifies the same block on a refused allowance and a report', async () => {
+    const block = { id: randomUUID(), email: 'base@tuturuuu.com' };
+    mock.rpc.mockResolvedValueOnce({
+      data: { ok: false, code: 'blocked', block },
+      error: null,
+    });
+    const conflict = await change({
+      action: 'except',
+      rule: 'allowed',
+      id,
+      email: 'other@tuturuuu.com',
+    });
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toEqual({
+      code: 'blocked',
+      error: 'blocked',
+      block,
+    });
+    const person = {
+      personId: id,
+      email: 'other@tuturuuu.com',
+      access: 'blocked',
+      block,
+      installs: [],
+    };
+    mock.rpc.mockResolvedValueOnce({
+      data: { people: [person], next: null },
+      error: null,
+    });
+    expect(
+      await (await installs(new Request(url + '/installs'))).json()
+    ).toEqual({ people: [person], next: null });
+    mock.rpc.mockResolvedValueOnce({
+      data: { people: [{ ...person, block: null }], next: null },
+      error: null,
+    });
+    expect((await installs(new Request(url + '/installs'))).status).toBe(503);
+  });
   it('is off unless the setting is exactly true', async () => {
     for (const value of [undefined, '', '1', 'TRUE']) {
       vi.stubEnv('DESKTOP_CANARY_ACCESS_ENABLED', value);

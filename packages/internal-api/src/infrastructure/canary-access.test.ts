@@ -11,6 +11,29 @@ import {
 
 const baseUrl = 'https://web.example.test';
 const path = '/api/v1/infrastructure/canary-access';
+it('keeps the blocking entry for the administrator without serializing its address', async () => {
+  const block = { id: randomUUID(), email: 'base@tuturuuu.com' };
+  const fetch = vi.fn(async () =>
+    Response.json({ code: 'blocked', error: 'blocked', block }, { status: 409 })
+  );
+  const error = await changeCanaryAccess(
+    {
+      action: 'except',
+      rule: 'allowed',
+      id: randomUUID(),
+      email: 'base+tag@tuturuuu.com',
+      revision: 1,
+      requestId: randomUUID(),
+    },
+    { baseUrl, fetch }
+  ).catch((error) => error);
+  expect(error).toMatchObject({
+    code: 'blocked',
+    status: 409,
+    canaryBlock: block,
+  });
+  expect(JSON.stringify(error)).not.toContain(block.email);
+});
 it('keeps addresses out of URLs, sends the original revision and follows both cursors', async () => {
   const fetch = vi.fn().mockImplementation(async () => Response.json({}));
   const options = { baseUrl, fetch };

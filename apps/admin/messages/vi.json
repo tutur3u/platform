@@ -4119,13 +4119,17 @@
   "canary-access": {
     "blocks": {
       "add": "Chặn",
+      "allow": "Cho phép",
+      "allowed": "Cho phép riêng {email}",
+      "conflict": "Không thể cấp quyền. Hãy bỏ chặn {email} (mã {id}) trước.",
       "email": "Địa chỉ nội bộ",
       "email_placeholder": "ten@tuturuuu.com",
-      "hint": "Lệnh chặn có hiệu lực kể cả khi nhóm có quyền truy cập hoặc người nhận đã chấp nhận lời mời.",
+      "hint": "Lệnh chặn có hiệu lực kể cả khi nhóm có quyền truy cập hoặc người nhận đã chấp nhận lời mời. Khi chặn một địa chỉ nội bộ, địa chỉ gốc và mọi bí danh có +tag cũng bị chặn. Lệnh chặn vẫn áp dụng cho tài khoản khi đổi địa chỉ.",
       "lift": "Bỏ chặn",
       "lift_for": "Bỏ chặn {email}",
+      "remove": "Gỡ quyền riêng",
       "since": "Chặn ngày {date}",
-      "title": "Địa chỉ bị chặn"
+      "title": "Quyền truy cập riêng"
     },
     "cancel": "Hủy",
     "confirm": {
@@ -4169,6 +4173,13 @@
       "more": "Tải thêm",
       "old": "Không làm mới được danh sách nên thông tin có thể đã cũ.",
       "title": "Người bên ngoài"
+    },
+    "reports": {
+      "block": "{person} bị chặn do lệnh chặn {email} (mã {id}).",
+      "empty": "Không có tài khoản nào trong báo cáo bị chặn.",
+      "hide": "Ẩn tài khoản",
+      "show": "Xem tài khoản",
+      "title": "Tài khoản bị chặn trong báo cáo cài đặt"
     },
     "retry": "Thử lại",
     "states": {

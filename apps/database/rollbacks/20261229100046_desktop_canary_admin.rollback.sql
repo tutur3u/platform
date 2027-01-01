@@ -1,4 +1,5 @@
--- Disposable rehearsal only. Disable and drain consumers first. A service
+-- Disposable rehearsal only. New aliases of blocked mailboxes are not covered
+-- after rollback. Disable and drain consumers first. A service
 -- rollback retains the schema and cleanup job so no reports or records are lost.
 begin;
 set local lock_timeout = '5s';
@@ -22,10 +23,8 @@ on conflict(id) do update set lifted_at=null;
 with aliases as (
   insert into private.canary_blocks(id,email,blocked_at)
   select gen_random_uuid(),lower(u.email),clock_timestamp()
-    from private.canary_rules r join auth.users u on u.id=r.subject
-      or private.canary_denial_key(r.email)=private.canary_denial_key(u.email)
-      or exists (select from private.canary_links where rule_id=r.id and account=u.id)
-    where r.rule='blocked' and lower(u.email) ~ '^[^@[:space:]]+@tuturuuu[.]com$'
+    from auth.users u where lower(u.email) ~ '^[^@[:space:]]+@tuturuuu[.]com$'
+      and private.canary_blocking(u.id,lower(u.email)) is not null
   on conflict(email) where lifted_at is null do nothing returning id
 )
 insert into private.canary_used_ids select id from aliases;
@@ -50,6 +49,7 @@ drop function private.canary_redact(uuid,text);
 drop function private.canary_log(uuid,text,uuid,text,text,text,uuid);
 drop function private.canary_require_manager(uuid);
 drop function private.canary_decision(uuid,text);
+drop function private.canary_blocking(uuid,text);
 drop function private.canary_staff(uuid,text);
 alter function private.canary_original_access(uuid) rename to canary_access;
 -- tuturuuu: reviewed(function-grant): private.canary_access(uuid) review=canary-access
