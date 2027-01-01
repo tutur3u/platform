@@ -25,7 +25,7 @@ import { buildNumber } from '../desktop-canary/ci-pin.mjs';
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const workflow = read('../../.github/workflows/desktop-nightly-release.yaml');
 const [nightly, canary] = workflow.split('\n  canary-admission:\n');
-const [admit, build, sign] = canary.split(
+const [admit, build, sign, approval] = canary.split(
   /\n  canary-(?:build|sign|start|approval|withdraw):\n/u
 );
 
@@ -583,4 +583,45 @@ test('the timer skips unrelated commits and detects each Desktop input', async (
     shouldBuild(env, read('truncated')),
     /Incomplete Desktop inputs/u
   );
+});
+
+test('clock admission excludes the GitHub schedule and emits exactly one decision', () => {
+  for (const job of [admit, sign, approval]) {
+    assert.ok(job.includes('CANARY_CLOCK: ${{ inputs.canary_clock }}'));
+    assert.ok(
+      job.includes('CANARY_CLOCK_ENABLED: ${{ vars.CANARY_CLOCK_ENABLED }}')
+    );
+  }
+  const gate = admit.match(/^    if: (.+)$/mu)[1];
+  const evaluate = (expression, event_name, enabled, decision, scheduled) =>
+    expressions.evaluateExpression(expression, {
+      vars: {
+        CANARY_CLOCK_ENABLED: enabled,
+        CANARY_SCHEDULE_ENABLED: scheduled,
+      },
+      github: { event_name },
+      inputs: {
+        canary: event_name === 'workflow_dispatch',
+        canary_clock: event_name === 'workflow_dispatch',
+      },
+      steps: { main: { outputs: { decision } } },
+    });
+  assert.equal(evaluate(gate, 'schedule', 'true'), false);
+  assert.equal(evaluate(gate, 'schedule', 'false'), false);
+  assert.equal(evaluate(gate, 'schedule', 'false', null, 'true'), true);
+  assert.equal(evaluate(gate, 'schedule', 'true', null, 'true'), false);
+  assert.equal(evaluate(gate, 'workflow_dispatch', 'true'), true);
+  const signals = [
+    ...admit.matchAll(/- name: Canary clock (\w+)\n        if: (.+)/gu),
+  ];
+  for (const decision of ['pending', 'selected', 'unchanged']) {
+    assert.deepEqual(
+      signals
+        .filter(([, , condition]) =>
+          evaluate(condition, 'workflow_dispatch', 'true', decision)
+        )
+        .map(([, name]) => name),
+      [decision]
+    );
+  }
 });

@@ -310,6 +310,11 @@ export async function readStatus({ get, rows, now, env = {}, previous }) {
     schema: 1,
     writtenAt: now().toISOString(),
     webTimer: webTimerOf(env, rows),
+    ...(rows.some(({ id }) => id === 'desktop-canary-macos') && {
+      canaryScheduleEnabled:
+        env.CANARY_SCHEDULE_ENABLED === 'true' &&
+        env.CANARY_CLOCK_ENABLED?.toLowerCase() !== 'true',
+    }),
     workflows,
   };
 }
@@ -335,7 +340,16 @@ const inList = (values, list) =>
 export function assertPublic(document, rows) {
   const time = (value) => assert.equal(iso(value), value, 'no plain time');
   const asked = wanted(rows);
-  sameKeys(document, ['schema', 'writtenAt', 'webTimer', 'workflows']);
+  const hasCanarySchedule = Object.hasOwn(document, 'canaryScheduleEnabled');
+  sameKeys(document, [
+    'schema',
+    'writtenAt',
+    'webTimer',
+    'workflows',
+    ...(hasCanarySchedule ? ['canaryScheduleEnabled'] : []),
+  ]);
+  if (hasCanarySchedule)
+    assert.equal(typeof document.canaryScheduleEnabled, 'boolean');
   assert.equal(document.schema, 1);
   time(document.writtenAt);
   sameKeys(document.webTimer, ['enabled', 'leftOut']);

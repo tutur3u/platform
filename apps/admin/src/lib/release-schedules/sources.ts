@@ -75,6 +75,7 @@ export interface WebTimer {
 export interface GithubStatus {
   writtenAt: number;
   webTimer: WebTimer;
+  canaryScheduleEnabled?: boolean;
   states: Map<string, WorkflowSwitch>;
   /** By file; the patterns say which runs somebody looked for. */
   runs: Map<string, { patterns: string[]; runs: WorkflowRun[] }>;
@@ -143,6 +144,9 @@ export function parseStatus(value: unknown): GithubStatus | null {
   return {
     writtenAt,
     webTimer: { enabled: web.enabled, leftOut },
+    ...(typeof body.canaryScheduleEnabled === 'boolean' && {
+      canaryScheduleEnabled: body.canaryScheduleEnabled,
+    }),
     states,
     runs,
   };

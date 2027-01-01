@@ -477,3 +477,37 @@ test('Stable signing evidence uses the successful release matrix job completion'
   assert.equal(receipt.signedAt, '2027-01-01T04:54:58.000Z');
   assert.deepEqual(receipt.steps, ['job:Sign and notarize (release)']);
 });
+
+test('the public Canary schedule reports effective GitHub admission', async () => {
+  const rows = inventory.filter(({ id }) => id === 'desktop-canary-macos');
+  for (const [env, enabled] of [
+    [{}, false],
+    [{ CANARY_SCHEDULE_ENABLED: 'false' }, false],
+    [{ CANARY_SCHEDULE_ENABLED: 'true', CANARY_CLOCK_ENABLED: 'true' }, false],
+    [{ CANARY_SCHEDULE_ENABLED: 'true', CANARY_CLOCK_ENABLED: 'false' }, true],
+  ]) {
+    const document = await readStatus({
+      rows,
+      env,
+      now: () => new Date('2027-01-01T10:00:00Z'),
+      async get(path) {
+        if (path.startsWith('/actions/workflows?'))
+          return {
+            total_count: 1,
+            workflows: [
+              {
+                path: '.github/workflows/desktop-nightly-release.yaml',
+                state: 'active',
+              },
+            ],
+          };
+        if (path.startsWith('/actions/workflows/'))
+          return { workflow_runs: [] };
+        if (path.startsWith('/deployments?')) return [];
+        assert.fail(path);
+      },
+    });
+    assertPublic(document, rows);
+    assert.equal(document.canaryScheduleEnabled, enabled);
+  }
+});

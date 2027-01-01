@@ -36,6 +36,8 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /scripts/release-schedules/status.mjs
+            /scripts/release-schedules/desktop-results.mjs
+            /scripts/desktop-canary/deployment-history.mjs
             /apps/admin/src/lib/release-schedules/inventory.json
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -45,6 +47,8 @@ jobs:
       - name: Write the public status file
         env:
           GH_TOKEN: ${{ github.token }}
+          CANARY_SCHEDULE_ENABLED: ${{ vars.CANARY_SCHEDULE_ENABLED }}
+          CANARY_CLOCK_ENABLED: ${{ vars.CANARY_CLOCK_ENABLED }}
           MAIN_FOLLOW_DRIVER: ${{ vars.MAIN_FOLLOW_DRIVER }}
           MAIN_FOLLOW_LEFT_OUT: ${{ vars.MAIN_FOLLOW_LEFT_OUT }}
         run: node scripts/release-schedules/status.mjs

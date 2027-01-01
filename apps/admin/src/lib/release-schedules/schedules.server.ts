@@ -40,9 +40,10 @@ const STATUS_USABLE_MS = 3 * 60 * 60_000;
 function githubOf(
   reading: Reading<GithubStatus> | null,
   now: number
-): Pick<Readings, 'states' | 'runs' | 'webTimer'> {
+): Pick<Readings, 'states' | 'runs' | 'webTimer' | 'canarySchedule'> {
   if (!reading) return { states: null, webTimer: null, runs: new Map() };
-  const { states, runs, webTimer, writtenAt } = reading.value;
+  const { states, runs, webTimer, writtenAt, canaryScheduleEnabled } =
+    reading.value;
   const from = {
     at: writtenAt,
     failed: now - writtenAt > STATUS_USABLE_MS,
@@ -51,6 +52,9 @@ function githubOf(
   return {
     states: { value: states, ...from },
     webTimer: { value: webTimer, ...from },
+    ...(canaryScheduleEnabled !== undefined && {
+      canarySchedule: { value: canaryScheduleEnabled, ...from },
+    }),
     runs: new Map([...runs].map(([file, value]) => [file, { value, ...from }])),
   };
 }
