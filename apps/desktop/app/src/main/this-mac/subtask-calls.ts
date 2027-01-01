@@ -21,6 +21,11 @@ export const SUBTASK_CALLS: Calls = {
       return store ? subtasksOf(store, parents) : [];
     },
   },
+  /** Before the first one, the page says what it means for older versions. */
+  hasSubtasks: {
+    fields: [],
+    run: ({ store }) => store !== null && hasSubtasks(store),
+  },
   openBelow: {
     fields: ['id'],
     run: ({ store }, _app, { id }) => (store ? openBelow(store, idOf(id)) : 0),

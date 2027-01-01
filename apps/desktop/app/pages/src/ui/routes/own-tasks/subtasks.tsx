@@ -28,7 +28,7 @@ import {
 } from './calls';
 import { NewTask } from './new-task';
 import type { Begun } from './task-form';
-import { TaskPicker } from './task-picker';
+import { BeforeFirst, TaskPicker } from './task-picker';
 import { Row } from './task-row';
 import { tooMuch } from './task-saver';
 import type { Ticked } from './tick';
@@ -253,6 +253,7 @@ export function SubtaskList({
           </Button>
         )}
       </div>
+      {place === null && draft.name.trim() !== '' && <BeforeFirst />}
       {(over > 0 || failure !== undefined) && (
         <p role="alert" className="text-destructive text-sm">
           {over > 0

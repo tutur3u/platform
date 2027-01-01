@@ -10,6 +10,7 @@ import {
 } from 'react';
 import type { OwnAnswer } from '../../src/shared/own-calls';
 import { en } from '../src/ui/app/texts/own-home';
+import { en as tasks } from '../src/ui/app/texts/tasks';
 import { I18nProvider } from '../src/ui/i18n';
 import type { Task, TaskRow } from '../src/ui/routes/own-tasks/calls';
 import { NewTask } from '../src/ui/routes/own-tasks/new-task';
@@ -23,6 +24,7 @@ import {
   type OpenTask,
   TaskForm,
 } from '../src/ui/routes/own-tasks/task-form';
+import { BeforeFirst } from '../src/ui/routes/own-tasks/task-picker';
 import { useTick } from '../src/ui/routes/own-tasks/tick';
 
 const { window, document } = parseHTML(
@@ -312,4 +314,21 @@ test('a task stands where its first folded-in date belongs', () => {
   expect(firstDue(TRIP, waits, () => true)).toBe(5);
   expect(firstDue({ ...TRIP, end: 3 }, waits, () => true)).toBe(3);
   expect(firstDue(TRIP, waits, ({ id }) => id !== 'Pack')).toBeNull();
+});
+
+test('what the first subtask means is said before it, and not after', async () => {
+  for (const [has, words] of [
+    [false, tasks['ownTasks.beforeFirst']],
+    [true, ''],
+  ] as const) {
+    answers = { hasSubtasks: say(has) };
+    const { place, stop } = await drawn(<BeforeFirst />);
+    expect(place.textContent).toBe(words);
+    stop();
+  }
+  // An answer that is missing claims nothing.
+  answers = { hasSubtasks: { ok: false, why: 'failed' } };
+  const { place, stop } = await drawn(<BeforeFirst />);
+  expect(place.textContent).toBe('');
+  stop();
 });

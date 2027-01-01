@@ -226,6 +226,11 @@ export const subtasksQuery = (place: Place, of: readonly string[]) =>
     refetchInterval: whileRefused(place),
     queryFn: () => ask<TaskRow[]>(place, 'subtasks', { of }),
   });
+/** Whether this Mac has had a subtask. The first one closes the planner to older versions. */
+export const hasSubtasksQuery = queryOptions({
+  queryKey: [...tasksKey, null, 'hasSubtasks'],
+  queryFn: () => ask<boolean>(null, 'hasSubtasks', {}),
+});
 /** What a task is a part of now. */
 export const familyQuery = (place: Place, id: string) =>
   queryOptions({

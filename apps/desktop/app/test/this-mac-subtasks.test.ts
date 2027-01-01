@@ -521,11 +521,14 @@ test('the page adds, reads, finishes and brings back subtasks', async (t) => {
       ...(id && { id }),
     });
   assert.deepEqual(await ask('subtasks', { of: [NOWHERE] }), []);
+  assert.equal(await ask('hasSubtasks', {}), false);
   const trip = await add('Trip');
   assert.equal('isFirst' in trip, false);
+  assert.equal(await ask('hasSubtasks', {}), false);
   assert.equal('subtasks' in (await ask('tasks', { show: 'open' }))[0], false);
   const id = '3f2b8c1e-5a44-4f6d-9b7a-0c1d2e3f4a5b';
   assert.equal((await add('Book', trip.id, id)).isFirst, true);
+  assert.equal(await ask('hasSubtasks', {}), true);
   // Asked again after a lost answer, it adds nothing.
   assert.equal((await add('Book', trip.id, id)).id, id);
   assert.equal((await add('Pack', trip.id)).isFirst, false);

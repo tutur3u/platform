@@ -13,10 +13,23 @@ import { useI18n } from '../../i18n';
 import {
   type Choice,
   familyQuery,
+  hasSubtasksQuery,
   type Place,
   tasksFor,
   tasksKey,
 } from './calls';
+
+/** Said before the first subtask, and only then. */
+export function BeforeFirst() {
+  const { t } = useI18n();
+  const { data } = useQuery(hasSubtasksQuery);
+  if (data !== false) return null;
+  return (
+    <p className="text-muted-foreground text-sm">
+      {t('ownTasks.beforeFirst')}
+    </p>
+  );
+}
 
 /** While somebody still types, nothing is asked. */
 const WAIT_MS = 150;
@@ -78,6 +91,7 @@ export function TaskPicker({
             ))}
           </CommandList>
         </Command>
+        <BeforeFirst />
         <p role="status" className="text-muted-foreground text-sm">
           {error
             ? words.findFailed

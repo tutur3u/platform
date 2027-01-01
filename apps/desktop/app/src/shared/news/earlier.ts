@@ -69,7 +69,6 @@ export const EARLIER: readonly Change[] = [
     id: 'name-and-picture-kept',
     about: 'tuturuuu',
     kind: 'better',
-    channels: ['dev'],
     text: {
       en: 'Your name and picture show as soon as Tuturuuu opens, offline too.',
       vi: 'Tên và ảnh của bạn hiện ngay khi mở Tuturuuu, cả khi không có mạng.',
@@ -100,7 +99,6 @@ export const EARLIER: readonly Change[] = [
     id: 'profile-menu-short',
     about: 'tuturuuu',
     kind: 'better',
-    channels: ['dev'],
     text: {
       en: 'The menu at your name is short: Profile, Notifications, What’s new and Settings. A mark shows when there is something new. Your plan, your accounts and signing out are in Settings.',
       vi: 'Trình đơn ở tên của bạn nay gọn hơn: Hồ sơ, Thông báo, Có gì mới và Cài đặt. Một dấu nhỏ cho biết khi có điều mới. Gói, tài khoản và đăng xuất nằm trong Cài đặt.',
@@ -141,7 +139,6 @@ export const EARLIER: readonly Change[] = [
     id: 'vision-board',
     about: 'vision',
     kind: 'new',
-    channels: ['canary', 'dev'],
     text: {
       en: 'Put photos, words and goals side by side on a vision board. It works without an account or internet, and your photos stay on this Mac.',
       vi: 'Đặt ảnh, lời nhắn và mục tiêu cạnh nhau trên bảng ước mơ. Không cần tài khoản hay internet, và ảnh của bạn ở lại trên máy Mac này.',
@@ -152,7 +149,6 @@ export const EARLIER: readonly Change[] = [
     id: 'vision-board-canvas',
     about: 'vision',
     kind: 'better',
-    channels: ['dev'],
     text: {
       en: 'Your vision board now fills the whole window. Move it freely with two fingers or the mouse, zoom in and out, and see everything again with one button.',
       vi: 'Bảng ước mơ nay lấp đầy cả cửa sổ. Di chuyển tự do bằng hai ngón tay hoặc chuột, phóng to, thu nhỏ và hiện lại tất cả chỉ với một nút.',
@@ -163,7 +159,6 @@ export const EARLIER: readonly Change[] = [
     id: 'vision-board-heic',
     about: 'vision',
     kind: 'better',
-    channels: ['dev'],
     text: {
       en: 'Add HEIC photos from an iPhone to a vision board. This Mac converts them itself, without the internet.',
       vi: 'Thêm ảnh HEIC từ iPhone vào bảng ước mơ. Máy Mac này tự chuyển đổi ảnh, không cần internet.',
@@ -174,7 +169,6 @@ export const EARLIER: readonly Change[] = [
     id: 'chat-quote-selected-words',
     about: 'chat',
     kind: 'new',
-    channels: ['dev'],
     text: {
       en: 'Select words in a message in Chat and press Quote to add them to your draft. Nothing is sent until you send it.',
       vi: 'Chọn một đoạn trong tin nhắn ở Trò chuyện rồi nhấn Trích dẫn để thêm vào bản nháp. Không có gì được gửi cho đến khi bạn nhấn Gửi.',
@@ -185,7 +179,6 @@ export const EARLIER: readonly Change[] = [
     id: 'track-local-pomodoro',
     about: 'track',
     kind: 'new',
-    channels: ['canary', 'dev'],
     open: 'app',
     text: {
       en: 'Use Track on this Mac without an account. Start a stopwatch or Pomodoro, add time by hand and optionally log focus blocks to Habits.',
@@ -196,7 +189,6 @@ export const EARLIER: readonly Change[] = [
     id: 'local-engine-on-demand',
     about: 'tuturuuu',
     kind: 'better',
-    channels: ['dev'],
     text: {
       en: 'The local engine starts automatically when you open a feature that needs it. You can use the rest of the app without starting it.',
       vi: 'Bộ máy xử lý trên máy tự khởi động khi bạn mở tính năng cần đến nó. Bạn vẫn có thể dùng các phần khác của ứng dụng mà không cần khởi động bộ máy này.',
@@ -207,10 +199,10 @@ export const EARLIER: readonly Change[] = [
     about: 'tuturuuu',
     kind: 'better',
     text: {
-      en: 'Settings › About shows how long ago your version was built, with the exact time next to it. It also says how your version gets its updates.',
-      vi: 'Cài đặt › Giới thiệu cho biết phiên bản của bạn được dựng cách đây bao lâu, kèm thời điểm chính xác. Mục này cũng cho biết phiên bản của bạn được cập nhật bằng cách nào.',
+      en: 'Settings › Updates shows how long ago your version was built, with the exact time next to it. It also says how your version gets its updates.',
+      vi: 'Cài đặt › Cập nhật cho biết phiên bản của bạn được dựng cách đây bao lâu, kèm thời điểm chính xác. Mục này cũng cho biết phiên bản của bạn được cập nhật bằng cách nào.',
     },
-    open: '/settings/about',
+    open: '/settings/updates',
   },
   {
     id: 'sidebar-hints-sweep',
@@ -226,7 +218,6 @@ export const EARLIER: readonly Change[] = [
     id: 'sidebar-drag-fold',
     about: 'tuturuuu',
     kind: 'new',
-    channels: ['dev'],
     text: {
       en: 'Drag the sidebar edge to the left to fold it, or press Escape to cancel.',
       vi: 'Kéo mép thanh bên sang trái để thu gọn hoặc nhấn Escape để hủy.',
@@ -326,7 +317,6 @@ export const EARLIER: readonly Change[] = [
     id: 'subtasks-this-mac',
     about: 'tasks',
     kind: 'new',
-    channels: ['canary', 'dev'],
     text: {
       en: 'Tasks on this Mac can have subtasks. Open a task to add them, tick them there or in the list, and fold them away. After the first subtask, older versions of Tuturuuu can’t open this planner any more.',
       vi: 'Công việc trên máy Mac này nay có thể có việc con. Mở một công việc để thêm, đánh dấu xong tại đó hoặc trong danh sách, và thu gọn khi cần. Sau khi thêm việc con đầu tiên, các phiên bản Tuturuuu cũ hơn không thể mở sổ kế hoạch này nữa.',
@@ -346,7 +336,6 @@ export const EARLIER: readonly Change[] = [
     id: 'add-task-keeps-keyboard',
     about: 'tasks',
     kind: 'fixed',
-    channels: ['dev'],
     text: {
       en: 'After you add a task with Enter, you can type the next one right away.',
       vi: 'Sau khi thêm công việc bằng phím Enter, bạn có thể gõ ngay việc tiếp theo.',
@@ -356,7 +345,6 @@ export const EARLIER: readonly Change[] = [
     id: 'habits-dialogs',
     about: 'habits',
     kind: 'better',
-    channels: ['dev', 'canary'],
     text: {
       en: 'Select a habit or a day in Habits to log an amount, correct a total or check in with your mood in a dialog.',
       vi: 'Chọn một thói quen hoặc một ngày trong Thói quen để ghi thêm, sửa tổng số hoặc ghi tâm trạng trong hộp thoại.',
@@ -366,7 +354,6 @@ export const EARLIER: readonly Change[] = [
     id: 'habits-earlier-days',
     about: 'habits',
     kind: 'new',
-    channels: ['dev', 'canary'],
     text: {
       en: 'Fill in any earlier day in Habits from the week, a date or the monthly history. Streaks and points update with it.',
       vi: 'Ghi bù cho bất kỳ ngày nào trước đó trong Thói quen từ tuần, ngày đã chọn hoặc lịch sử theo tháng. Chuỗi ngày và điểm sẽ cập nhật theo.',
@@ -376,7 +363,6 @@ export const EARLIER: readonly Change[] = [
     id: 'habits-today',
     about: 'habits',
     kind: 'better',
-    channels: ['dev', 'canary'],
     text: {
       en: 'Habits starts with today: how much is done, what comes next, and amounts such as 7 h instead of 420 min.',
       vi: 'Thói quen bắt đầu với hôm nay: đã xong bao nhiêu, việc tiếp theo là gì, và số lượng dễ đọc như 7 giờ thay vì 420 phút.',
@@ -386,7 +372,6 @@ export const EARLIER: readonly Change[] = [
     id: 'habits-garden',
     about: 'habits',
     kind: 'new',
-    channels: ['dev', 'canary'],
     text: {
       en: 'Each habit grows its own plant in the Habits garden, up to 12 at a time, and new levels add things such as a tree, a pond and lanterns. You can hide the garden.',
       vi: 'Mỗi thói quen có một cây riêng trong khu vườn Thói quen, tối đa 12 cây cùng lúc, và mỗi cấp mới thêm những thứ như cây bóng mát, ao nhỏ và đèn lồng. Bạn có thể ẩn khu vườn.',
@@ -396,7 +381,6 @@ export const EARLIER: readonly Change[] = [
     id: 'habits-weekly-goals',
     about: 'habits',
     kind: 'new',
-    channels: ['dev', 'canary'],
     text: {
       en: 'Habits now has weekly goals worth 20 points each. Weeks you already completed count too, so your points may go up once.',
       vi: 'Thói quen có thêm mục tiêu tuần, mỗi mục tiêu được 20 điểm. Những tuần bạn đã đạt cũng được tính, nên điểm có thể tăng một lần.',
@@ -406,7 +390,6 @@ export const EARLIER: readonly Change[] = [
     id: 'habits-edit',
     about: 'habits',
     kind: 'new',
-    channels: ['dev', 'canary'],
     text: {
       en: 'Edit any habit: its name, days per week, days off and, for amounts and times, its daily goal and what one press of + adds. Earlier days keep the goal they had.',
       vi: 'Sửa bất kỳ thói quen nào: tên, số ngày mỗi tuần, ngày nghỉ và, với thói quen tính theo số lượng hoặc thời gian, mục tiêu ngày và lượng cộng mỗi lần bấm nút +. Các ngày trước giữ nguyên mục tiêu cũ.',
@@ -416,7 +399,6 @@ export const EARLIER: readonly Change[] = [
     id: 'habits-archive',
     about: 'habits',
     kind: 'new',
-    channels: ['dev', 'canary'],
     text: {
       en: 'Archive a habit you no longer need and restore it later with its whole history.',
       vi: 'Lưu trữ thói quen bạn không còn cần và khôi phục sau này cùng toàn bộ lịch sử.',
@@ -426,7 +408,6 @@ export const EARLIER: readonly Change[] = [
     id: 'habits-on-this-mac',
     about: 'habits',
     kind: 'fixed',
-    channels: ['dev', 'canary'],
     text: {
       en: 'Habits you made without an account stay in view after you sign in. Choose “Only on this Mac” in the sidebar to find them. Your account keeps a list of its own, and Habits tells you when the other list has something.',
       vi: 'Thói quen bạn tạo khi chưa có tài khoản vẫn hiển thị sau khi đăng nhập. Chọn “Chỉ trên máy này” ở thanh bên để xem. Tài khoản của bạn có danh sách riêng, và Thói quen cho bạn biết khi danh sách kia có dữ liệu.',
@@ -436,7 +417,6 @@ export const EARLIER: readonly Change[] = [
     id: 'habits-timer-kept',
     about: 'habits',
     kind: 'fixed',
-    channels: ['dev', 'canary'],
     text: {
       en: 'Habits asks before it discards a running timer, and you can enter the time yourself. Undo takes back a timer that ran past midnight as a whole.',
       vi: 'Thói quen hỏi lại trước khi bỏ bộ đếm giờ đang chạy, và bạn có thể tự nhập thời gian. Hoàn tác sẽ bỏ trọn vẹn lần bấm giờ kéo dài qua nửa đêm.',
@@ -446,7 +426,6 @@ export const EARLIER: readonly Change[] = [
     id: 'built-in-chat-skills',
     about: 'chat',
     kind: 'new',
-    channels: ['dev'],
     open: '/settings/skills',
     text: {
       en: 'Choose which built-in skills appear in Chat in Settings → Skills. Preview the instructions and add them to your draft to edit before sending.',

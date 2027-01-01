@@ -152,7 +152,7 @@ test('the pages read and write this Mac, but do not move its own screens', async
   assert.deepEqual(
     [...storeTable(thisMac).names].sort(),
     `add boards bringBack change changeSeen cmsCollections cmsEntries contacts
-     counts docs done events find findContacts finishAll forms lists notes
+     counts docs done events find findContacts finishAll forms hasSubtasks lists notes
      openAgain openBelow presentations putBelow read readVersion remove sheets
      subtasks tasks tasksFor useVersion versions`
       .split(/\s+/)
@@ -336,7 +336,7 @@ const nameOf = (what: string) => what.split(' ')[0] ?? '';
 /** These only look. */
 const READS = [
   ...['lists', 'counts', 'tasks', 'events', 'read'],
-  ...['subtasks', 'openBelow', 'tasksFor'],
+  ...['subtasks', 'openBelow', 'tasksFor', 'hasSubtasks'],
   ...['notes', 'contacts', 'docs', 'sheets', 'presentations', 'boards'],
   ...['forms', 'cmsCollections', 'cmsEntries'],
   ...['find', 'findContacts', 'versions', 'readVersion'],
