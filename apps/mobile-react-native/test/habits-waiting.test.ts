@@ -51,6 +51,9 @@ const offline = () => {
     throw new Error('no network');
   };
 };
+const endSession = () => {
+  server.rule = (r, next) => (r.method === 'POST' ? json({}, 401) : next());
+};
 /** The server does it, but the phone never hears back. */
 const loseAnswers = () => {
   server.rule = ({ method }, next) => {
@@ -427,10 +430,6 @@ describe('saving again in the same form', () => {
     note: null,
     tags: [],
   });
-
-  const endSession = () => {
-    server.rule = (r, next) => (r.method === 'POST' ? json({}, 401) : next());
-  };
 
   async function openForm() {
     const app = await start();
