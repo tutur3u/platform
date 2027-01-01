@@ -1,7 +1,9 @@
+import { revokeSeatFromMember } from '@tuturuuu/apis/members/member-seat';
 import {
   endWorkspaceShares,
   withEndedShares,
 } from '@tuturuuu/apis/members/workspace-shares';
+import { createPolarClient } from '@tuturuuu/payment/polar/server';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
@@ -41,7 +43,8 @@ const errorResponse = () =>
  * would leave no full member who can manage members. The person's shares in the
  * workspace end first, so a failure there removes nobody. Invitations are
  * cancelled only after that function removed the member or found nothing to
- * remove, so a refused removal cancels nothing.
+ * remove, so a refused removal cancels nothing. A removed member's paid seat is
+ * freed.
  */
 export async function removeExternalProjectTeamMember({
   access,
@@ -126,6 +129,13 @@ export async function removeExternalProjectTeamMember({
       wsId: access.normalizedWorkspaceId,
     });
     if (refusal) return withEndedShares(refusal, endedShares);
+    if (result === 'removed')
+      await revokeSeatFromMember(
+        createPolarClient,
+        access.admin,
+        access.normalizedWorkspaceId,
+        userId
+      );
   }
 
   let inviteUserIds: string[] = [];

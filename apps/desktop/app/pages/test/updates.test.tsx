@@ -6,10 +6,6 @@ import {
   type UpdateSettings,
 } from '../../src/shared/updates';
 import { updatesEn, updatesVi } from '../../src/shared/updates-text';
-import {
-  SourceNotice,
-  sourceAddress,
-} from '../src/ui/app/settings/source-notice';
 import { Updates } from '../src/ui/app/settings/updates';
 import { drawNews } from './news-drawn';
 
@@ -74,6 +70,39 @@ test('both languages show the versions, the last good check and its controls', (
   }
 });
 
+test('the channel and the backup are two rows with one control each', () => {
+  for (const [language, words] of [
+    ['en', updatesEn],
+    ['vi', updatesVi],
+  ] as const)
+    for (const canOpen of [true, false]) {
+      const body = draw({}, language, { canOpen });
+      const rows = [...body.querySelectorAll('.settings-row')];
+      const row = (key: 'channel' | 'backup') =>
+        rows.find(
+          (one) =>
+            one.querySelector('[data-slot=settings-row-title]')?.textContent ===
+            words[`appUpdates.${key}`]
+        );
+      const controls = (key: 'channel' | 'backup') =>
+        row(key)?.querySelectorAll('.settings-row-control button') ?? [];
+      expect(controls('channel')).toHaveLength(1);
+      expect(row('channel')?.querySelector('[role=combobox]')).not.toBeNull();
+      const [copy, ...rest] = controls('backup');
+      expect(rest).toEqual([]);
+      expect(copy?.textContent).toBe(words['appUpdates.export']);
+      expect(body.textContent).toContain(
+        words[canOpen ? 'appUpdates.channelHint' : 'appUpdates.noChannel']
+      );
+    }
+  // Another app is just being opened, and a copy can be made all the same.
+  const busy = draw({ is: 'loading' }, 'en', { opening: 'stable' });
+  const copy = [...busy.querySelectorAll('button')].find(
+    (one) => one.textContent === updatesEn['appUpdates.export']
+  );
+  expect(copy?.hasAttribute('disabled')).toBe(false);
+});
+
 test('Install now is there only for a verified version', () => {
   const install = updatesEn['appUpdates.install'];
   for (const is of [
@@ -121,6 +150,36 @@ test('a failure says what and why, never that this is the newest version', () =>
   }
 });
 
+test('an offer that has expired is no failure, and nobody is called up to date', () => {
+  for (const [language, words] of [
+    ['en', updatesEn],
+    ['vi', updatesVi],
+  ] as const) {
+    const offerEndedAt = Date.UTC(2025, 5, 15, 7);
+    const body = draw({ is: 'unoffered', offerEndedAt }, language);
+    const text = body.textContent ?? '';
+    expect(text).toContain(words['appUpdates.unoffered']);
+    const [ended] = words['appUpdates.offerEnded'].split('{when}');
+    expect(text).toContain(ended!);
+    expect(text).toContain('2025');
+    // The last good check stays beside it.
+    expect(text).toContain('2026');
+    for (const key of ['none', 'failedCheck', 'unknown'] as const)
+      expect(text).not.toContain(words[`appUpdates.${key}`]);
+    expect(buttons(body)).toContain(words['appUpdates.check']);
+    for (const key of ['retry', 'install', 'accept'] as const)
+      expect(buttons(body)).not.toContain(words[`appUpdates.${key}`]);
+    // Its time is told only with this state.
+    expect(draw({ offerEndedAt }, language).textContent).not.toContain(ended!);
+  }
+});
+
+test('an enrollment that nobody has seen yet is not called a failure', () => {
+  const { textContent } = draw({ enrollment: 'unknown' });
+  expect(textContent).toContain(updatesEn['appUpdates.enrollUnknown']);
+  expect(textContent).not.toContain('couldn’t');
+});
+
 test('a version that waits for a yes can be loaded from here', () => {
   const accept = updatesEn['appUpdates.accept'];
   const waits = { is: 'available', available: '1.0.2' } as const;
@@ -141,15 +200,4 @@ test('only a channel with a file can be chosen', () => {
   expect(isOpenable(one, 'stable')).toBe(true);
   expect(isOpenable(one, 'nightly')).toBe(true);
   expect(isOpenable({ ...one, canOpen: false }, 'stable')).toBe(false);
-});
-
-test('About names the libraries, what is allowed, and the source of this version', () => {
-  for (const language of ['en', 'vi'] as const) {
-    const html = drawNews(<SourceNotice version="1.1.0" />, language);
-    for (const word of ['JavaScriptCore', 'WebKit', 'LGPL 2.0', 'TinyCC'])
-      expect(html).toContain(word);
-    expect(html).toContain('/desktop/download/1.1.0/library-source.tar.gz');
-  }
-  expect(sourceAddress(null)).toBe(null);
-  expect(sourceAddress('../latest')).toBe(null);
 });

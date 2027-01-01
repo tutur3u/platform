@@ -29,7 +29,6 @@ import {
   deleteFutureHabitEvents,
   fetchHabitStreak,
 } from '@/lib/calendar/habit-scheduler';
-import { habitsNotFoundResponse, isHabitsEnabled } from '@/lib/habits/access';
 
 interface RouteParams {
   wsId: string;
@@ -100,10 +99,6 @@ export async function GET(
         { error: "You don't have access to this workspace" },
         { status: 403 }
       );
-    }
-
-    if (!(await isHabitsEnabled(normalizedWsId))) {
-      return habitsNotFoundResponse();
     }
 
     // Fetch habit
@@ -214,10 +209,6 @@ export async function PUT(
         { error: "You don't have access to this workspace" },
         { status: 403 }
       );
-    }
-
-    if (!(await isHabitsEnabled(normalizedWsId))) {
-      return habitsNotFoundResponse();
     }
 
     // Fetch existing habit
@@ -559,10 +550,6 @@ export async function DELETE(
         { error: "You don't have access to this workspace" },
         { status: 403 }
       );
-    }
-
-    if (!(await isHabitsEnabled(normalizedWsId))) {
-      return habitsNotFoundResponse();
     }
 
     // Verify habit exists and belongs to workspace

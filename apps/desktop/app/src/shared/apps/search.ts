@@ -20,6 +20,9 @@ import {
 const ALSO: Partial<Record<OpenId, string>> = { docs: 'Documents' };
 /** Words that find an app beside its name: the EduFest hall is inside Worlds. */
 const INSIDE: Partial<Record<OpenId, string>> = {
+  // Its old name, still that of the engine below it, and what became a part.
+  lumen: 'Lumen Rewise',
+  track: 'Time Tracker Pomodoro Theo dõi thời gian Chấm giờ',
   worlds: 'EduFest booths Gian hàng',
 };
 
@@ -44,6 +47,8 @@ function fit(
     [
       'ask lumen',
       'hoi lumen',
+      'ask mira',
+      'hoi mira',
       'ask a model',
       'hoi mo hinh ai',
       'chat',

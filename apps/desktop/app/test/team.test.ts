@@ -5,6 +5,7 @@ import { accountWeb, pageGone, pageSeen } from '../src/main/account-renewal.ts';
 import { setLocked } from '../src/main/lock/state.ts';
 import { deployments } from '../src/main/team/deployments.ts';
 import type { TeamScreen } from '../src/main/team/screen.ts';
+import { activeStore } from './account-store.ts';
 import { FIRST, feed, json, LATER, NO, row, soon, start } from './team-help.ts';
 
 const FEED = 'https://tuturuuu.com/admin/api/v1/infrastructure/deployment-feed';
@@ -220,7 +221,8 @@ test('a request that waits for the sign-in goes for this person, or not at all',
     ];
   };
   // A page that somebody sees may renew the sign-in, so the request waits.
-  const page = {};
+  const key = {};
+  const page = { store: key };
   pageSeen(page, true);
   t.after(() => pageGone(page));
   for (const [what, during, sent] of [
@@ -238,10 +240,10 @@ test('a request that waits for the sign-in goes for this person, or not at all',
         gone.push(url);
         return json(feed());
       },
-    } as unknown as Parameters<typeof accountWeb>[0];
+    };
     const team = make(
       [deployments],
-      accountWeb(site, () => false)
+      accountWeb(activeStore(site, key), () => false)
     );
     t.after(() => team.close());
     team.belongsTo('anna');

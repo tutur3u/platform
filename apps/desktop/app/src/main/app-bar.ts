@@ -6,7 +6,7 @@ import {
   isOnlyHere,
 } from '../shared/apps/list.ts';
 import { pinsIn } from '../shared/apps/bar.ts';
-import { appLogo, appSymbol, hasLogo } from '../shared/apps/logos.ts';
+import { appLogo, appSymbol, hasLogo, logoOf } from '../shared/apps/logos.ts';
 import type { Pins } from '../shared/apps/pins.ts';
 import { type AppRows, USUAL_APP_ROWS } from '../shared/apps/rows.ts';
 import { appName, nameHere } from '../shared/apps/words.ts';
@@ -66,7 +66,8 @@ export const isWebItem = (value: unknown): value is WebItem =>
 const ICONS = {
   web: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
   apps: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
-  online: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+  offline:
+    '<path d="m2 2 20 20"/><path d="M5.782 5.782A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.307-.193"/><path d="M21.532 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7.008 7.008 0 0 0 10 5.07"/>',
   more: '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
   fold: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',
   search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
@@ -90,7 +91,7 @@ const HAS_COLOUR = true;
 
 /** The logo for the open sidebar, and the plain shape for the folded one. */
 const picture = (item: BarItem, place: string) => {
-  const logo = item === 'ai' ? 'ai-studio' : item;
+  const logo = logoOf(item);
   const name = hasIcon(item) ? item : 'web';
   const plain = hasLogo(logo) ? appSymbol(logo) : icon(name);
   // A place of its own has no logo, and looks the same in both.
@@ -99,10 +100,9 @@ const picture = (item: BarItem, place: string) => {
   return `<i class="logo">${colour}</i>${plain}`;
 };
 
-/** Signed out, these three show what is on this Mac. */
+/** Signed out, these two show what is on this Mac. Tasks has a page of its own. */
 export const OWN_SCREENS: Partial<Record<BarItem, Screen>> = {
   platform: 'home',
-  tasks: 'tasks',
   calendar: 'calendar',
 };
 
@@ -113,6 +113,10 @@ export function settingsForApp(item: string | null): string {
     ? `/settings/${item}`
     : '/settings';
 }
+
+/** What the bar marks for a page of this app, by the page's own name. */
+export const markOf = (page: string | null): string | null =>
+  page === 'home' ? 'platform' : page === 'chat' ? 'lumen' : page;
 
 /** The only place that the sidebar names. */
 export type Saves = 'mac';
@@ -228,7 +232,7 @@ export function barPageUrl(
     `<div class="strip"><button type="button" data-press="fold" class="fold" aria-label="${text.sidebar}">${EXPAND_ICON}</button></div>`,
     '<div class="workspace">',
     `<button type="button" data-press="library" class="library" aria-haspopup="menu" aria-description="${text.library}">`,
-    `${icon('online', 'online')}${icon('mac', 'here')}<span class="online" dir="auto">${text.online}</span><span class="here">${text.mac}</span>${icon('more', 'more')}</button>`,
+    `<img class="online" alt="" draggable="false">${icon('mac', 'here')}<span class="online" dir="auto">${text.online}</span><span class="here">${text.mac}</span>${icon('more', 'more')}</button>`,
     hasSearch
       ? `<button type="button" data-press="search" class="search" aria-label="${text.search}" aria-haspopup="dialog" aria-keyshortcuts="Meta+K">${icon('search')}</button>`
       : '',
@@ -244,10 +248,12 @@ export function barPageUrl(
       : '',
     `<div class="apps">${apps}</div>`,
     '<div class="foot">',
+    `<button type="button" data-press="offline" class="offline" aria-haspopup="dialog">${icon('offline')}<span>${text.offlineMode}</span></button>`,
     hasPages
       ? `<button type="button" data-app="settings">${icon('settings')}<span>${text.settings}</span></button>`
       : '',
-    `<button type="button" data-app="user" class="guest">${icon('user')}<span>${text.signIn}</span></button>`,
+    `<button type="button" data-app="user" class="guest" aria-describedby="stays" data-hint="${text.signIn}. ${text.signInStays}">${icon('user')}<span>${text.signIn}</span></button>`,
+    `<p id="stays" class="guest">${text.signInStays}</p>`,
     `<button type="button" data-profile class="member" aria-haspopup="menu" aria-label="${text.you}" data-you="${text.you}" data-unread="${text.unread}"><i class="face"><em></em>${icon('user')}<img alt=""></i><span dir="auto"></span><b></b></button></div>`,
   ].join('');
   const html = `<!doctype html>

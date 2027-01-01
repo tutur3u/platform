@@ -28,13 +28,19 @@ export function createSyncAdminSupabaseMock(
     additionalGoogleConnections = [],
     completionFailure = false,
     googleAccountOwner,
+    importsChanges = true,
     managesCalendar = false,
+    permissionError = null,
+    sendsChanges = false,
     recentRuns = [],
   }: {
     additionalGoogleConnections?: Array<Record<string, unknown>>;
     completionFailure?: boolean;
     googleAccountOwner?: string;
+    importsChanges?: boolean;
     managesCalendar?: boolean;
+    permissionError?: { message: string } | null;
+    sendsChanges?: boolean;
     recentRuns?: Array<Record<string, unknown>>;
   } = {}
 ) {
@@ -112,8 +118,14 @@ export function createSyncAdminSupabaseMock(
     return query;
   };
 
+  const dashboardInsert = vi.fn();
+
   return {
-    rpc: vi.fn(async () => ({ data: managesCalendar, error: null })),
+    dashboardInsert,
+    rpc: vi.fn(async () => ({
+      data: permissionError ? null : managesCalendar,
+      error: permissionError,
+    })),
     schema: vi.fn((schema: string) => ({
       from: vi.fn((table: string) => {
         if (
@@ -124,8 +136,8 @@ export function createSyncAdminSupabaseMock(
             data: {
               conflict_policy: 'latest_write_wins',
               default_outbound_calendar_connection_id: null,
-              inbound_sync_enabled: true,
-              outbound_sync_enabled: false,
+              inbound_sync_enabled: importsChanges,
+              outbound_sync_enabled: sendsChanges,
             },
             error: null,
           });
@@ -177,7 +189,7 @@ export function createSyncAdminSupabaseMock(
 
       if (table === 'calendar_sync_dashboard') {
         return {
-          insert: () => ({
+          insert: dashboardInsert.mockReturnValue({
             select: () => ({
               single: async () => ({
                 data: { id: 'dashboard-run-id' },

@@ -6,6 +6,7 @@ import os
 import re
 import resource
 import selectors
+import signal
 import stat
 import subprocess
 import sys
@@ -70,6 +71,20 @@ CHECK_COMMANDS = {
         "-d", "/tmp/classes",
     ],
 }
+# Judged programs: one source file, one test case per launch. The command comes
+# only from this table; the program text is always a file, never an argument.
+JUDGE_SECONDS = 10
+JUDGE_STREAM_BYTES = 16 * 1024
+MAX_JUDGE_SOURCE_BYTES = 64 * 1024
+MAX_JUDGE_STDIN_BYTES = 16 * 1024
+# Bounds writable private memory. RLIMIT_AS would also count the address space
+# Node reserves without using, and stop it from starting.
+JUDGE_DATA_BYTES = 1024 * 1024 * 1024
+JUDGE_LANGUAGES = {
+    "python": ("main.py", ["/usr/bin/python3", "-I", "-S", "-B", "main.py"]),
+    # A heap cap below the data limit lets Node name the cause itself.
+    "javascript": ("main.js", ["/usr/bin/node", "--max-old-space-size=768", "main.js"]),
+}
 WORKSPACE = Path("/tmp/workspace")
 SEGMENT = re.compile(r"[a-zA-Z0-9_.@+-]+")
 EXCLUDED = {".", "..", ".git", ".venv", "node_modules", "__pycache__", "target"}
@@ -102,6 +117,8 @@ def read_job():
     job = json.loads(raw)
     if job.get("mode") == "check":
         return read_check(job)
+    if job.get("mode") == "judge":
+        return read_judge(job)
     command = job["command"]
     stdin = job.get("stdin", "")
     files = job["files"]
@@ -153,6 +170,22 @@ def read_check(job):
     ):
         raise ValueError("Invalid check sources")
     return job
+
+
+def read_judge(job):
+    if set(job) != {"mode", "language", "source", "stdin"}:
+        raise ValueError("Invalid judge job")
+    language, source, stdin = job["language"], job["source"], job["stdin"]
+    if not isinstance(language, str) or language not in JUDGE_LANGUAGES:
+        raise ValueError("Unsupported judge language")
+    if not isinstance(source, str) or not source or "\0" in source or (
+        len(source.encode()) > MAX_JUDGE_SOURCE_BYTES
+    ):
+        raise ValueError("Invalid judge source")
+    if not isinstance(stdin, str) or len(stdin.encode()) > MAX_JUDGE_STDIN_BYTES:
+        raise ValueError("Invalid standard input")
+    name = JUDGE_LANGUAGES[language][0]
+    return {**job, "files": [{"path": name, "content": source}]}
 
 
 def check_command(job):
@@ -240,6 +273,16 @@ def set_check_limits(language):
         if language != "java":
             resource.setrlimit(resource.RLIMIT_AS, (CHECK_ADDRESS_SPACE,) * 2)
     return apply
+
+
+def set_judge_limits():
+    set_limits()
+    resource.setrlimit(resource.RLIMIT_DATA, (JUDGE_DATA_BYTES,) * 2)
+    # If the guest as a whole runs out of memory, the kernel ends the program
+    # and everything it started, never the launcher. Children inherit this, and
+    # the program sees a read-only /proc, so it cannot undo it.
+    with open("/proc/self/oom_score_adj", "w") as handle:
+        handle.write("1000")
 
 
 def landlock_supported():
@@ -413,6 +456,86 @@ def run(args, stdin, timeout=COMMAND_TIMEOUT, limits=set_limits):
             return code if code >= 0 else 128 - code, output, "exited"
 
 
+def end_sandbox(process):
+    """Kill everything inside a sandbox, however it was left.
+
+    The program is the first process of its namespace and may have cleared its
+    parent-death signal, so ending `unshare` alone could leave it running. When
+    that first process dies, the kernel ends the whole namespace, and only then
+    does `unshare` exit. Waiting for `unshare` therefore proves all are gone.
+    """
+    ended = False
+    for name in os.listdir("/proc"):
+        if not name.isdigit():
+            continue
+        try:
+            with open("/proc/" + name + "/stat", "rb") as handle:
+                # The name in parentheses is the program's to choose.
+                parent = int(handle.read().rpartition(b")")[2].split()[1])
+            if parent == process.pid:
+                os.kill(int(name), signal.SIGKILL)
+                ended = True
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+    if not ended:
+        process.kill()
+    process.wait()
+
+
+def run_judged(args, stdin):
+    """Run one test case, keeping the program's two streams apart."""
+    with tempfile.TemporaryFile() as input_file:
+        input_file.write(stdin.encode())
+        input_file.seek(0)
+        started = time.monotonic()
+        deadline = started + JUDGE_SECONDS
+        with subprocess.Popen(
+            args,
+            cwd=WORKSPACE,
+            env=GUEST_ENV,
+            stdin=input_file,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            preexec_fn=set_judge_limits,
+        ) as process:
+            streams = {process.stdout: bytearray(), process.stderr: bytearray()}
+
+            def finish(code, outcome):
+                if outcome != "exited":
+                    end_sandbox(process)
+                return {
+                    "exitCode": code,
+                    "outcome": outcome,
+                    "stdout": streams[process.stdout].decode("utf-8", errors="replace"),
+                    "stderr": streams[process.stderr].decode("utf-8", errors="replace"),
+                    "durationMs": int((time.monotonic() - started) * 1000),
+                }
+
+            with selectors.DefaultSelector() as selector:
+                for stream in streams:
+                    selector.register(stream, selectors.EVENT_READ)
+                while selector.get_map():
+                    remaining = deadline - time.monotonic()
+                    ready = selector.select(remaining) if remaining > 0 else []
+                    if not ready:
+                        return finish(124, "timeout")
+                    for key, _ in ready:
+                        chunk = os.read(key.fileobj.fileno(), 8192)
+                        if not chunk:
+                            selector.unregister(key.fileobj)
+                            continue
+                        captured = streams[key.fileobj]
+                        available = JUDGE_STREAM_BYTES - len(captured)
+                        captured.extend(chunk[:available])
+                        if len(chunk) > available:
+                            return finish(125, "output_limit")
+            try:
+                code = process.wait(timeout=max(deadline - time.monotonic(), 0))
+            except subprocess.TimeoutExpired:
+                return finish(124, "timeout")
+            return finish(code if code >= 0 else 128 - code, "exited")
+
+
 def export_files(sources):
     """Return the saveable workspace, or None when a project file cannot be saved.
 
@@ -462,9 +585,11 @@ def export_files(sources):
 
 def main():
     stage = "input"
+    judged = None
     try:
         job = read_job()
-        checking = job.get("mode") == "check"
+        mode = job.get("mode")
+        checking = mode == "check"
         stage = "workspace"
         stage_files(job["files"])
         stage = "devices"
@@ -476,7 +601,10 @@ def main():
         stage = "preflight"
         preflight(landlock)
         stage = "command"
-        if checking:
+        if mode == "judge":
+            command = JUDGE_LANGUAGES[job["language"]][1]
+            judged = run_judged(sandboxed(*command, landlock=landlock), job["stdin"])
+        elif checking:
             exit_code, output, outcome = run(
                 sandboxed(*check_command(job), landlock=landlock), "",
                 CHECK_SECONDS, set_check_limits(job["language"]),
@@ -490,6 +618,9 @@ def main():
         # Only the fixed stage name leaves the guest, never the error text.
         checking, exit_code, outcome = False, 126, "sandbox_failed"
         output = ("sandbox_failed: " + stage + "\n").encode()
+    if judged is not None:
+        json.dump(judged, sys.stdout, ensure_ascii=True)
+        return
     files = None
     if outcome == "exited" and not checking:
         try:

@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { type BigIntStats, constants } from 'node:fs';
 import { lstat, mkdir, open, realpath, rename, rmdir, stat, statfs, unlink } from 'node:fs/promises';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
 import { LumenError } from '../errors';
+import { windowsFolder } from '../system-programs';
 import type { FoundFile } from '../mind/files';
 import { inside } from './catalog';
 
@@ -187,6 +188,6 @@ export async function showSaved({ path, id }: SavedFolder, run: (command: string
   const now = await lstat(path).catch(() => undefined);
   if (!now?.isDirectory() || idOf(now) !== id) throw new LumenError('sample_saved_moved', 404);
   // Explorer says 1 also when it worked.
-  const exit = await run(platform === 'darwin' ? ['/usr/bin/open', '-R', path] : platform === 'win32' ? ['explorer.exe', `/select,${path}`] : ['xdg-open', path]).catch(() => -1);
+  const exit = await run(platform === 'darwin' ? ['/usr/bin/open', '-R', path] : platform === 'win32' ? [win32.join(windowsFolder(), 'explorer.exe'), `/select,${path}`] : ['xdg-open', path]).catch(() => -1);
   if (exit !== 0 && platform !== 'win32') throw new LumenError('sample_show_failed', 500);
 }

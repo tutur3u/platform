@@ -1,5 +1,8 @@
 import {
+  Archive,
   Bell,
+  CircleArrowUp,
+  CreditCard,
   Database,
   FlaskConical,
   Folder,
@@ -8,16 +11,20 @@ import {
   History,
   Info,
   Keyboard,
+  KeyRound,
   Mic,
   Palette,
   Plug,
+  Puzzle,
+  RefreshCw,
   Scale,
+  Shield,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Table,
   User,
-  UserRound,
+  Users,
 } from '@tuturuuu/icons/lucide';
 import type { ComponentType } from 'react';
 import type { AppId } from '../../../../../src/shared/apps/list';
@@ -61,11 +68,10 @@ export const SETTINGS_GROUPS = [
   { id: 'tuturuuu', name: 'place.group.tuturuuu' },
   { id: 'account', name: 'notices.account' },
   { id: 'ai', name: 'place.group.ai' },
-  { id: 'lumen', name: 'place.group.lumen' },
   { id: 'apps', name: 'place.group.apps' },
   { id: 'activity', name: 'place.group.activity' },
 ] as const satisfies readonly {
-  id: SettingsPlace['group'];
+  id: Exclude<SettingsPlace['group'], 'lumen'>;
   name: MessageKey;
 }[];
 
@@ -84,22 +90,9 @@ export const SETTINGS: readonly SettingsPlace[] = [
     page: () => import('./appearance'),
   },
   {
-    id: 'account-security',
-    name: 'place.profileSecurity',
-    words: 'place.words.profileSecurity',
-    group: 'account',
-    icon: UserRound,
-    page: () => import('./account-security'),
-  },
-  {
     ...{ id: 'shortcuts', name: 'place.shortcuts' },
     ...{ words: 'place.words.shortcuts', group: 'tuturuuu', icon: Keyboard },
     page: () => import('./shortcuts'),
-  },
-  {
-    ...{ id: 'notifications', name: 'place.notifications' },
-    ...{ words: 'place.words.notifications', group: 'account', icon: Bell },
-    page: () => import('./notifications'),
   },
   {
     ...{ id: 'privacy', name: 'place.privacy', words: 'place.words.privacy' },
@@ -107,14 +100,61 @@ export const SETTINGS: readonly SettingsPlace[] = [
     page: () => import('./lock'),
   },
   {
+    ...{ id: 'sync', name: 'place.sync', words: 'place.words.sync' },
+    ...{ group: 'tuturuuu', icon: RefreshCw },
+    page: () => import('./sync'),
+  },
+  {
     ...{ id: 'storage', name: 'place.storage', words: 'place.words.storage' },
     ...{ group: 'tuturuuu', icon: HardDrive },
     page: () => import('./storage'),
   },
   {
+    id: 'public-profile',
+    name: 'profileSettings.publicProfile',
+    words: 'place.words.publicProfile',
+    group: 'account',
+    icon: User,
+    page: () => import('./public-profile'),
+  },
+  {
+    id: 'security',
+    name: 'profileSettings.security',
+    words: 'place.words.security',
+    group: 'account',
+    icon: Shield,
+    page: () => import('./security'),
+  },
+  {
+    id: 'plan',
+    name: 'profileSettings.plan',
+    words: 'place.words.plan',
+    group: 'account',
+    icon: CreditCard,
+    page: () => import('./plan'),
+  },
+  {
+    id: 'account-security',
+    name: 'place.profileSecurity',
+    words: 'place.words.profileSecurity',
+    group: 'account',
+    icon: Users,
+    page: () => import('./account-security'),
+  },
+  {
+    ...{ id: 'notifications', name: 'place.notifications' },
+    ...{ words: 'place.words.notifications', group: 'account', icon: Bell },
+    page: () => import('./notifications'),
+  },
+  {
     ...{ id: 'models', name: 'place.models', words: 'place.words.models' },
     ...{ group: 'ai', icon: Sparkles, needs: 'models' },
     page: () => import('./models'),
+  },
+  {
+    ...{ id: 'api-keys', name: 'place.apiKeys', words: 'place.words.apiKeys' },
+    ...{ group: 'ai', icon: KeyRound, needs: 'models' },
+    page: () => import('./api-keys'),
   },
   {
     ...{
@@ -133,6 +173,11 @@ export const SETTINGS: readonly SettingsPlace[] = [
     },
     ...{ group: 'ai', icon: Database, needs: 'engine' },
     page: () => import('./memory-settings'),
+  },
+  {
+    ...{ id: 'skills', name: 'studio.skill', words: 'place.words.skills' },
+    ...{ group: 'ai', icon: Puzzle, needs: 'engine' },
+    page: () => import('./skills'),
   },
   {
     ...{
@@ -156,6 +201,11 @@ export const SETTINGS: readonly SettingsPlace[] = [
     ...{ id: 'data', name: 'place.data', words: 'place.words.data' },
     ...{ group: 'lumen', icon: Database, needs: 'engine' },
     page: () => import('./data'),
+  },
+  {
+    ...{ id: 'backups', name: 'place.backups', words: 'place.words.backups' },
+    ...{ group: 'lumen', icon: Archive, needs: 'engine' },
+    page: () => import('./backups'),
   },
   {
     ...{ id: 'history', name: 'place.history', words: 'place.words.history' },
@@ -202,6 +252,11 @@ export const SETTINGS: readonly SettingsPlace[] = [
     page: () => import('./whats-new'),
   },
   {
+    ...{ id: 'updates', name: 'place.updates', words: 'place.words.updates' },
+    ...{ group: 'activity', icon: CircleArrowUp },
+    page: () => import('./updates'),
+  },
+  {
     id: 'open-source',
     name: 'place.openSource',
     words: 'place.words.openSource',
@@ -219,15 +274,22 @@ export const SETTINGS: readonly SettingsPlace[] = [
 /** Pages that became part of another one. Their old address opens that part. */
 const MOVED: Readonly<Record<string, { id: string; part: string }>> = {
   'lumen-storage': { id: 'storage', part: 'chat' },
-  updates: { id: 'about', part: 'updates' },
 };
-export const settingsAddress = (id?: string, part?: string) =>
-  id === 'about' && part === 'licences'
-    ? { id: 'open-source', part: undefined }
-    : (id !== undefined && Object.hasOwn(MOVED, id) && MOVED[id]) || {
-        id,
-        part,
-      };
+/** Parts that have a page of their own now, by their old address. */
+const MOVED_PARTS: Readonly<Record<string, string>> = {
+  'about/licences': 'open-source',
+  'about/updates': 'updates',
+  'models/models-keys': 'api-keys',
+};
+export function settingsAddress(
+  id?: string,
+  part?: string
+): { id?: string; part?: string } {
+  const own = `${id}/${part}`;
+  if (Object.hasOwn(MOVED_PARTS, own))
+    return { id: MOVED_PARTS[own], part: undefined };
+  return (id && Object.hasOwn(MOVED, id) && MOVED[id]) || { id, part };
+}
 
 /** News can link only to pages shipped in this Settings dialog. */
 export function linkedSettingsPage(address: string) {
@@ -252,7 +314,10 @@ export const settingsAt = (has: Has, id?: string) => {
   return here.find((place) => place.id === id) ?? here[0];
 };
 
-/** The groups with the pages that fit what was typed. An empty group goes. */
+/**
+ * The groups with the pages that fit what was typed. An empty group goes. The
+ * pages of Lumen stand together after the other apps.
+ */
 export const settingsFound = (
   has: Has,
   typed: string,
@@ -261,9 +326,15 @@ export const settingsFound = (
   SETTINGS_GROUPS.map(({ id, name }) => ({
     id,
     name,
-    places: settingsHere(has).filter(
-      (place) =>
-        place.group === id &&
-        (!typed || matchesSearch(typed, t(place.name), t(name), t(place.words)))
+    places: [id, ...(id === 'apps' ? (['lumen'] as const) : [])].flatMap(
+      (group) => {
+        const title = t(group === 'lumen' ? 'place.group.lumen' : name);
+        return settingsHere(has).filter(
+          (place) =>
+            place.group === group &&
+            (!typed ||
+              matchesSearch(typed, t(place.name), title, t(place.words)))
+        );
+      }
     ),
   })).filter(({ places }) => places.length > 0);

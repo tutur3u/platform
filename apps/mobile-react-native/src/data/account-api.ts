@@ -114,7 +114,7 @@ export class AccountApi implements AccountReads {
   }
 }
 
-function failureOf(status: number, body: string): ApiFailure | null {
+export function failureOf(status: number, body: string): ApiFailure | null {
   if (status >= 200 && status < 300) return null;
   if (status === 401) return 'signInAgain';
   if (status === 403) {

@@ -143,6 +143,8 @@ Do not create the product until billing is approved. Then:
 - **Kill switch:** `update private.workspace_domain_settings set enabled = false;`
   blocks adds, verification and serving through the resolver (the Worker returns
   404 once its 60-second cache expires; clear `STATIC_HOST_MAP` too).
+- **Taking one domain out of service:** remove its entry from `STATIC_HOST_MAP`
+  as well. A host in that map still gets the landing page while the resolver fails.
 - **Cap override:** insert into `private.workspace_domain_caps (ws_id, domain_cap, reason)`.
 - **Audit:** `private.workspace_domain_audit` by `ws_id`, newest first.
 - **Stuck provider cleanup:** removed rows keep their Cloudflare IDs and an `error`

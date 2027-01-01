@@ -29,14 +29,14 @@ vi.mock('next-intl', () => ({
     },
 }));
 
-vi.mock('next/image', () => ({
+vi.mock('@tuturuuu/start-bridge/next/image', () => ({
   default: (props: Record<string, unknown>) => (
     // biome-ignore lint/performance/noImgElement: test stub for next/image
     <img {...props} alt={String(props.alt ?? '')} />
   ),
 }));
 
-vi.mock('next/dynamic', () => ({
+vi.mock('@tuturuuu/start-bridge/next/dynamic', () => ({
   default: () => () => null,
 }));
 

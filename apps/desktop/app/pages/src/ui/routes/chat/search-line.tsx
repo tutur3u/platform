@@ -11,3 +11,18 @@ export function SearchLine({ search }: { search?: Search }) {
     </p>
   );
 }
+
+/**
+ * Val is outside this Mac, and no window asks before a question goes there. So this always stands beside Send. Another
+ * model reads the whole chat, also what was asked of Val in it.
+ */
+export function ValLine({ other }: { other?: string }) {
+  const { t } = useI18n();
+  return (
+    <p className="break-words px-3.5 pt-2 text-muted-foreground text-xs">
+      {other
+        ? t('chat.app.valBefore', { model: other })
+        : t('chat.app.valGoes')}
+    </p>
+  );
+}

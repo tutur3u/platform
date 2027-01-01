@@ -9,6 +9,7 @@ import {
   committedMountBases,
   readCommittedConfig,
 } from '../active-app-mounts.mjs';
+import { findMainFollowTarget } from '../../apps/deploy-coordinator/src/main-follow-targets.ts';
 import {
   publishableSatellites,
   satelliteConfig,
@@ -115,21 +116,23 @@ for (const mode of ['plan', 'publish']) {
   });
 }
 
-test('no automatic route dispatches external', () => {
-  const targets = readFileSync(
-    join(repoRoot, 'apps/deploy-coordinator/src/main-follow-targets.ts'),
-    'utf8'
-  );
-  assert.doesNotMatch(targets, /'external'/);
-  const workflow = readFileSync(
-    join(repoRoot, '.github/workflows/satellite-workers-production.yaml'),
-    'utf8'
-  );
-  assert.match(workflow, /^ {2}build-external:$/m);
+test('the driver releases external only through the satellite publisher', () => {
+  const target = findMainFollowTarget('external');
+  assert.equal(target?.autoDispatch, true);
+  assert.equal(target?.workflow, 'satellite-workers-production.yaml');
+  const read = (file) =>
+    readFileSync(join(repoRoot, '.github/workflows', file), 'utf8');
+  const publisher = read('satellite-workers-production.yaml');
+  assert.match(publisher, /^ {2}build-external:$/m);
   assert.match(
-    workflow,
+    publisher,
     /uses: \.\/\.github\/workflows\/external-cloudflare\.yaml/
   );
-  // Only a manual dispatch of the satellite publisher reaches external.
-  assert.doesNotMatch(workflow, /^ {2}(push|schedule|workflow_run):/m);
+  assert.doesNotMatch(publisher, /^ {2}(push|schedule|workflow_run):/m);
+  // Without this ref a release tag builds no production artifact to publish.
+  assert.ok(
+    read('external-cloudflare.yaml').includes(
+      "startsWith(github.ref, 'refs/tags/release/external/')"
+    )
+  );
 });

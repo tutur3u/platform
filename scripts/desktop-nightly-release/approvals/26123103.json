@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "kind": "nightly-sign",
+  "app": "com.tuturuuu.desktop.nightly",
+  "architecture": "arm64",
+  "source_sha": "61f36920db4f91b61efd47af6868238385248cbd",
+  "source_tree": "836f28b0ab236ec9188cfeea3cb27fba28ad365b",
+  "build": "26123103",
+  "sign": true,
+  "publish": false,
+  "news": {
+    "version": "1.1.26123103",
+    "at": "2026-12-31T16:00:00Z",
+    "ids": ["switch-puts-in-place"],
+    "sha256": "b4cfc91a444321eddc5bd74d91beab3611c9f243d51a489c3b5fe04e8360a1ca"
+  },
+  "reviews": [
+    {
+      "reviewer": "Reader 1",
+      "source_sha": "61f36920db4f91b61efd47af6868238385248cbd",
+      "result": "yes"
+    },
+    {
+      "reviewer": "Outside reader 2",
+      "source_sha": "61f36920db4f91b61efd47af6868238385248cbd",
+      "result": "yes"
+    }
+  ],
+  "valid_from": "2026-12-31T16:00:00Z",
+  "until": "2027-01-01T16:00:00Z"
+}

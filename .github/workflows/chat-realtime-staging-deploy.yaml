@@ -3,9 +3,9 @@ name: Chat Realtime Staging Deploy
 # Manual deploy of the chat-realtime Worker to its staging name,
 # `tuturuuu-chat-realtime-staging`, reached only on workers.dev (no zone route
 # or custom domain). The build job holds no credentials. The deploy job runs
-# behind the reviewer-gated `chat-realtime-staging` environment, publishes the
-# digest-checked build once, smokes ticket, connect, publish bounds and the
-# stop fence, and always leaves the Worker fenced (CHAT_REALTIME_STOPPED=true)
+# in the `chat-realtime-staging` environment (main only, no manual approval),
+# publishes the digest-checked build once, smokes ticket, connect, publish
+# bounds and the stop fence, and always leaves the Worker fenced (CHAT_REALTIME_STOPPED=true)
 # when it exits. CHAT_REALTIME_TOKEN_PREVIOUS_SECRET stays unset on staging.
 on:
   workflow_dispatch:

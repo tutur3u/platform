@@ -3,10 +3,10 @@
  * only the fields the page shows: operator notes, actors, run titles and
  * unknown fields never leave this file.
  */
-import type {
-  ReleaseAttempt,
-  ReleaseAttemptOutcome,
-  ReleaseLive,
+import {
+  RELEASE_ATTEMPT_OUTCOMES,
+  type ReleaseAttempt,
+  type ReleaseLive,
 } from '@tuturuuu/internal-api/infrastructure';
 import {
   boundedFetch,
@@ -16,12 +16,10 @@ import {
 
 const REPOSITORY = 'tutur3u/platform';
 const TIMEOUT_MS = 5000;
-const LIST_BYTES = 2 * 1024 * 1024;
+const STATUS_BYTES = 1024 * 1024;
 const VERSION_BYTES = 16 * 1024;
-const RUNS = 50;
 const SHA = /^[0-9a-f]{40}$/;
 const VERSION = /^\d{1,6}\.\d{1,6}\.\d{1,6}(?:-[0-9A-Za-z.-]{1,60})?$/;
-const FILE = /^[A-Za-z0-9._-]{1,100}\.ya?ml$/;
 
 type Json = Record<string, unknown>;
 const record = (value: unknown): Json | null =>
@@ -44,28 +42,10 @@ export interface WorkflowRun extends ReleaseAttempt {
   scheduled: boolean;
   /** When it was first created; `at` is later for a run started again. */
   createdAt: number;
-}
-
-function outcomeOf(
-  status: unknown,
-  conclusion: unknown
-): ReleaseAttemptOutcome {
-  if (typeof status !== 'string') return 'unknown';
-  if (status !== 'completed') return 'running';
-  switch (conclusion) {
-    case 'success':
-      return 'succeeded';
-    case 'failure':
-    case 'timed_out':
-    case 'startup_failure':
-      return 'failed';
-    case 'cancelled':
-      return 'cancelled';
-    case 'skipped':
-      return 'skipped';
-    default:
-      return 'unknown';
-  }
+  /** The asked steps that succeeded; null when nobody looked. */
+  steps: string[] | null;
+  /** It was held back until then. */
+  holdUntil: number | null;
 }
 
 /** A run's public page, built from its number alone. */
@@ -74,37 +54,6 @@ export const runUrl = (id: unknown) =>
     ? `https://github.com/${REPOSITORY}/actions/runs/${id}`
     : null;
 
-/** Runs of main, newest first. Null when the answer is not a run list. */
-export function parseRuns(
-  value: unknown,
-  patterns: readonly string[] = []
-): WorkflowRun[] | null {
-  const runs = record(value)?.workflow_runs;
-  if (!Array.isArray(runs)) return null;
-  return runs
-    .flatMap((entry) => {
-      const run = record(entry);
-      // A run started again keeps its first creation time.
-      const at = time(run?.run_started_at) ?? time(run?.created_at);
-      if (!run || at === null || run.head_branch !== 'main') return [];
-      const title =
-        typeof run.display_title === 'string' ? run.display_title : '';
-      return [
-        {
-          at,
-          outcome: outcomeOf(run.status, run.conclusion),
-          url: runUrl(run.id),
-          matches: patterns.filter((pattern) =>
-            new RegExp(pattern).test(title)
-          ),
-          scheduled: run.event === 'schedule',
-          createdAt: time(run.created_at) ?? at,
-        },
-      ];
-    })
-    .sort((a, b) => b.at - a.at);
-}
-
 export type WorkflowSwitch = 'on' | 'by_hand' | 'inactive' | 'off';
 const SWITCH: Record<string, WorkflowSwitch> = {
   active: 'on',
@@ -112,28 +61,87 @@ const SWITCH: Record<string, WorkflowSwitch> = {
   disabled_inactivity: 'inactive',
 };
 
-/** File name to its switch, for one page of the workflow list. */
-export function parseWorkflowStates(value: unknown): {
-  total: number;
-  count: number;
-  states: [string, WorkflowSwitch][];
-} | null {
-  const body = record(value);
-  if (!Array.isArray(body?.workflows) || typeof body.total_count !== 'number')
+export const STATUS_ADDRESS = `https://github.com/${REPOSITORY}/releases/download/app-release-status/release-schedules.json`;
+
+/** What GitHub knew when the status file was written. */
+/** What the repository's variables tell the web timer. */
+export interface WebTimer {
+  enabled: boolean;
+  /** Apps left out for now; null when the list was unclear. */
+  leftOut: string[] | null;
+}
+
+export interface GithubStatus {
+  writtenAt: number;
+  webTimer: WebTimer;
+  states: Map<string, WorkflowSwitch>;
+  /** By file; the patterns say which runs somebody looked for. */
+  runs: Map<string, { patterns: string[]; runs: WorkflowRun[] }>;
+}
+
+const strings = (value: unknown): string[] | null =>
+  Array.isArray(value) && value.every((entry) => typeof entry === 'string')
+    ? value
+    : null;
+
+function parseRun(value: unknown): WorkflowRun | null {
+  const run = record(value);
+  const at = time(run?.at);
+  const createdAt = time(run?.created);
+  const matches = strings(run?.matches);
+  const steps = run?.steps === null ? null : strings(run?.steps);
+  const outcome = RELEASE_ATTEMPT_OUTCOMES.find((one) => one === run?.outcome);
+  if (
+    !run ||
+    at === null ||
+    createdAt === null ||
+    !matches ||
+    (run.steps !== null && !steps) ||
+    typeof run.scheduled !== 'boolean' ||
+    !outcome
+  )
     return null;
   return {
-    total: body.total_count,
-    count: body.workflows.length,
-    states: body.workflows.flatMap((entry): [string, WorkflowSwitch][] => {
-      const workflow = record(entry);
-      if (
-        typeof workflow?.path !== 'string' ||
-        typeof workflow.state !== 'string'
-      )
-        return [];
-      const file = workflow.path.replace(/^\.github\/workflows\//, '');
-      return FILE.test(file) ? [[file, SWITCH[workflow.state] ?? 'off']] : [];
-    }),
+    at,
+    createdAt,
+    outcome,
+    url: runUrl(run.id),
+    matches,
+    scheduled: run.scheduled,
+    steps,
+    holdUntil: time(run.holdUntil),
+  };
+}
+
+/** The file scripts/release-schedules/status.mjs writes; all of it or null. */
+export function parseStatus(value: unknown): GithubStatus | null {
+  const body = record(value);
+  const workflows = record(body?.workflows);
+  const writtenAt = time(body?.writtenAt);
+  if (body?.schema !== 1 || !workflows || writtenAt === null) return null;
+  const web = record(body.webTimer);
+  const leftOut = strings(web?.leftOut);
+  if (typeof web?.enabled !== 'boolean' || (!leftOut && web.leftOut !== null))
+    return null;
+  const states: GithubStatus['states'] = new Map();
+  const runs: GithubStatus['runs'] = new Map();
+  for (const [file, entry] of Object.entries(workflows)) {
+    const workflow = record(entry);
+    const patterns = strings(workflow?.patterns);
+    if (!workflow || !patterns || typeof workflow.state !== 'string')
+      return null;
+    states.set(file, SWITCH[workflow.state] ?? 'off');
+    if (workflow.runs === null) continue;
+    if (!Array.isArray(workflow.runs)) return null;
+    const parsed = workflow.runs.flatMap((run) => parseRun(run) ?? []);
+    if (parsed.length < workflow.runs.length) return null;
+    runs.set(file, { patterns, runs: parsed.sort((a, b) => b.at - a.at) });
+  }
+  return {
+    writtenAt,
+    webTimer: { enabled: web.enabled, leftOut },
+    states,
+    runs,
   };
 }
 
@@ -141,6 +149,8 @@ export interface FollowApp {
   held: boolean;
   stopped: boolean;
   differs: boolean;
+  /** A release that failed for good, or one that waits to be tried again. */
+  stuck: boolean;
   /**
    * What the driver has running, or its last failure. A success is left out:
    * only the provider can say that a version is live.
@@ -191,6 +201,9 @@ export function parseFollow(value: unknown): FollowState | null {
       held: app.held,
       stopped: app.blockedByEnv,
       differs: app.liveDiverged,
+      stuck:
+        !record(app.inFlight) &&
+        (app.exhaustedSha != null || record(app.queued)?.lastError != null),
       attempt: followAttempt(app),
     });
   }
@@ -202,8 +215,6 @@ export type LiveVersion = Omit<ReleaseLive, 'checkedAt'>;
 export const LIVE_ADDRESSES = {
   'desktop-stable': 'https://tuturuuu.com/desktop/download/latest.json',
   lumen: 'https://tuturuuu.com/lumen/download/latest.json',
-  'mobile-ios': `https://github.com/${REPOSITORY}/releases/download/app-release-status/ios.json`,
-  'mobile-android': `https://github.com/${REPOSITORY}/releases/download/app-release-status/android.json`,
 } as const;
 export type LiveAddress = keyof typeof LIVE_ADDRESSES;
 export const isLiveAddress = (value: string): value is LiveAddress =>
@@ -226,7 +237,6 @@ export function parseLive(value: unknown): LiveVersion | null {
 
 export function createReaders(options: {
   fetcher: Fetcher;
-  token: string | null;
   timeoutMs?: number;
 }) {
   const timeout = options.timeoutMs ?? TIMEOUT_MS;
@@ -239,47 +249,14 @@ export function createReaders(options: {
       (response, controller) =>
         response.ok ? readBoundedJson(response, controller, bytes) : null
     );
-  const github = (path: string) =>
-    json(
-      `https://api.github.com/repos/${REPOSITORY}/actions/${path}`,
-      {
-        Accept: 'application/vnd.github+json',
-        'User-Agent': 'Tuturuuu-Release-Schedules',
-        'X-GitHub-Api-Version': '2022-11-28',
-        ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
-      },
-      LIST_BYTES
-    );
   const open = {
     Accept: 'application/json',
     'User-Agent': 'Tuturuuu-Release-Schedules',
   };
 
   return {
-    async runs(file: string, patterns: readonly string[]) {
-      if (!FILE.test(file)) return null;
-      return parseRuns(
-        await github(
-          `workflows/${file}/runs?branch=main&per_page=${RUNS}&exclude_pull_requests=true`
-        ),
-        patterns
-      );
-    },
-    /** All workflows, or null: a missing one must not look switched off. */
-    async workflowStates() {
-      const states = new Map<string, WorkflowSwitch>();
-      let seen = 0;
-      for (let page = 1; page <= 5; page++) {
-        const part = parseWorkflowStates(
-          await github(`workflows?per_page=100&page=${page}`)
-        );
-        if (!part) return null;
-        for (const [file, state] of part.states) states.set(file, state);
-        seen += part.count;
-        if (seen >= part.total) return states;
-        if (part.count === 0) return null;
-      }
-      return null;
+    async status() {
+      return parseStatus(await json(STATUS_ADDRESS, open, STATUS_BYTES));
     },
     async live(address: LiveAddress) {
       return parseLive(

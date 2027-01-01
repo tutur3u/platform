@@ -148,6 +148,7 @@ export const GET = withSessionAuth<{ wsId: string }>(
         access_type: memberCheck.ok ? 'member' : 'guest',
         // Members reach this point only with `manage_projects`.
         can_delete_permanently: memberCheck.ok && Boolean(board.deleted_at),
+        can_manage_lifecycle: memberCheck.ok,
         guest_permission: memberCheck.ok
           ? null
           : (guestShares.find((share) => share.board_id === board.id)

@@ -108,9 +108,12 @@ test('getSharedLocalEnvFilePaths deduplicates root and app env paths', () => {
   ]);
 });
 
-test('shouldLoadSharedLocalEnv only targets Next.js development commands', () => {
+test('shouldLoadSharedLocalEnv only targets Next.js and Vite+ development commands', () => {
   assert.equal(shouldLoadSharedLocalEnv(['next', 'dev']), true);
+  assert.equal(shouldLoadSharedLocalEnv(['vp', 'dev']), true);
   assert.equal(shouldLoadSharedLocalEnv(['next', 'start']), false);
+  assert.equal(shouldLoadSharedLocalEnv(['vp', 'build']), false);
+  assert.equal(shouldLoadSharedLocalEnv(['vp', 'preview']), false);
   assert.equal(
     shouldLoadSharedLocalEnv(['bun', '--watch', 'src/index.ts']),
     false

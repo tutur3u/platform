@@ -706,7 +706,7 @@
       "appsComplete": false,
       "sources": [
         "packages/utils/src/feature-flags/data.ts",
-        "apps/web/src/lib/workspaces/workspace-deletion-billing.ts",
+        "packages/apis/src/workspaces/deletion-billing.ts",
         "apps/database/supabase/migrations/20261119155010_owner_only_workspace_deletion.sql"
       ],
       "defaults": {
@@ -925,30 +925,6 @@
       "sources": [
         "apps/admin/src/app/[locale]/(dashboard)/[wsId]/secrets/constants.ts",
         "apps/web/src/app/[locale]/(dashboard)/[wsId]/link-shortener/layout.tsx"
-      ],
-      "defaults": {
-        "development": false,
-        "staging": false,
-        "production": false
-      },
-      "verifiedOnProdAt": null,
-      "legacy": true
-    },
-    {
-      "key": "ENABLE_HABITS",
-      "family": "workspace-secret",
-      "kind": "workspace-gate",
-      "scope": "workspace",
-      "description": "Enables habits features.",
-      "owner": null,
-      "createdAt": null,
-      "apps": ["calendar", "tasks", "web"],
-      "appsComplete": false,
-      "sources": [
-        "apps/admin/src/app/[locale]/(dashboard)/[wsId]/secrets/constants.ts",
-        "apps/calendar/src/lib/habits/constants.ts",
-        "apps/tasks/src/lib/habits/constants.ts",
-        "apps/web/src/lib/habits/constants.ts"
       ],
       "defaults": {
         "development": false,

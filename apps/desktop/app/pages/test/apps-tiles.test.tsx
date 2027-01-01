@@ -11,6 +11,8 @@ import {
   isAnotherHere,
   PART_IDS,
 } from '../../src/shared/apps/list';
+import { isAvailable } from '../../src/shared/apps/native-availability';
+import { isInBuild } from '../../src/shared/apps/only-in-dev';
 import { findApps, findTiles } from '../../src/shared/apps/search';
 import { tileInfo } from '../../src/shared/apps/tile-info';
 import { appName, nameHere } from '../../src/shared/apps/words';
@@ -27,7 +29,17 @@ const BASE: AppsState = {
   pins: ['tasks', 'calendar'],
   open: null,
   hasOwn: false,
-  own: ['notes', 'lumen', 'habits', 'tools', 'storefront', 'worlds'],
+  own: [
+    'tasks',
+    'notes',
+    'lumen',
+    'habits',
+    'vision',
+    'track',
+    'tools',
+    'storefront',
+    'worlds',
+  ],
   kept: [],
   offline: false,
 };
@@ -118,10 +130,12 @@ const hintOf = (tile: ReturnType<typeof tilesOf>[number] | undefined) => {
 const shows = (html: string, app: string) =>
   tilesOf(html, app).map((tile) => visibleText(tile));
 
-test('Habits has no tile without its local page', () => {
-  const own = BASE.own.filter((app) => app !== 'habits');
-  const html = draw(<AppsPage />, 'en', { signedIn: true, own });
-  expect(tilesOf(html, 'habits')).toHaveLength(0);
+test('Habits and Vision Board have no tile without their local page', () => {
+  for (const app of ['habits', 'vision']) {
+    const own = BASE.own.filter((one) => one !== app);
+    const html = draw(<AppsPage />, 'en', { signedIn: true, own });
+    expect(tilesOf(html, app)).toHaveLength(0);
+  }
 });
 
 test('with the account chosen, no name stands there twice, and there are no groups', () => {
@@ -143,6 +157,7 @@ test('with the account chosen, no name stands there twice, and there are no grou
     expect([...new Set(ids)]).toEqual(expected);
     expect(ids).toContain('lumen');
     expect(ids).toContain('habits');
+    expect(tilesOf(html,'track')).toHaveLength(1);
     expect(new Set(names).size).toBe(names.length);
     expect(shows(html, 'notes')).toEqual([
       `${appName('notes', language)} ${language === 'en' ? 'Write notes' : 'Ghi ý tưởng'}`,
@@ -165,8 +180,8 @@ test('with the account chosen, no name stands there twice, and there are no grou
 test('an app with entries on this Mac offers them on its one tile', () => {
   for (const [language, words] of LANGUAGES)
     for (const typed of ['', appName('notes', language)]) {
-      const kept = ['notes', 'tasks'] as const;
-      const own = [...BASE.own, 'tasks'] as const;
+      const kept = ['notes', 'contacts'] as const;
+      const own = [...BASE.own, 'contacts'] as const;
       const state = { signedIn: true, own, kept };
       const html = draw(<AppsPage typed={typed} />, language, state);
       const [tile, ...others] = tilesOf(html, 'notes');
@@ -203,7 +218,7 @@ test('signed out or with this Mac chosen, an app with a page here stands once, h
         ]);
       }
       expect(shows(html, 'lumen')).toEqual([
-        `Lumen ${language === 'en' ? 'Chat, records and graph' : 'Trò chuyện, bản ghi và đồ thị'}`,
+        `Mira ${language === 'en' ? 'Chat, records and graph' : 'Trò chuyện, bản ghi và đồ thị'}`,
       ]);
       expect(shows(html, 'chat')).toEqual([
         `${appName('chat', language)} ${language === 'en' ? 'Message your team' : 'Nhắn tin nhóm'}`,
@@ -212,10 +227,22 @@ test('signed out or with this Mac chosen, an app with a page here stands once, h
     }
 });
 
+test('Mira stands once, and neither Mira nor Rewise leads to the website', () => {
+  for (const [language] of LANGUAGES)
+    for (const signedIn of [true, false]) {
+      const html = draw(<AppsPage typed="Mira" />, language, { signedIn });
+      expect(shows(html, 'lumen')).toHaveLength(1);
+      expect(shows(html, 'mira')).toHaveLength(0);
+      const rewise = draw(<AppsPage typed="Rewise" />, language, { signedIn });
+      expect(shows(rewise, 'rewise')).toHaveLength(0);
+      expect(shows(rewise, 'lumen')).toHaveLength(1);
+    }
+});
+
 test('old sign-in links cannot offer an unavailable destination', () => {
-  for (const app of ['research', 'lumen', 'tasks', 'constructor', '/chat'])
+  for (const app of ['research', 'lumen', 'mira', 'rewise', 'tasks', 'constructor', '/chat'])
     expect(canOfferSignIn(app)).toBe(false);
-  for (const app of ['chat', 'mail', 'mira'])
+  for (const app of ['chat', 'mail', 'nova'])
     expect(canOfferSignIn(app)).toBe(true);
 });
 
@@ -238,6 +265,7 @@ test('offline, only what is on this Mac stands there', () => {
   for (const signedIn of [false, true]) {
     const html = draw(<AppsPage />, 'en', { signedIn, offline: true });
     expect(shows(html, 'notes')).toHaveLength(1);
+    expect(tilesOf(html,'track')).toHaveLength(1);
     expect(shows(html, 'chat')).toHaveLength(0);
     expect(shows(html, 'lumen')).toEqual([
       expect.stringContaining(nameHere('lumen', 'en')),
@@ -255,7 +283,7 @@ test('the search finds each of the two apps with one name by its own words', () 
     const ask = `${nameHere('lumen', language)} ${language === 'en' ? 'Chat, records and graph' : 'Trò chuyện, bản ghi và đồ thị'}`;
     const team = `${appName('chat', language)} ${language === 'en' ? 'Message your team' : 'Nhắn tin nhóm'}`;
     for (const state of [signedIn, { signedIn: true, here: true }]) {
-      for (const name of ['Lumen', 'Ask Lumen', 'research', 'chat'])
+      for (const name of ['Mira', 'Lumen', 'Ask Lumen', 'research', 'chat'])
         expect(shows(search(name, state), 'lumen')).toEqual([ask]);
       expect(shows(search(appName('chat', language), state), 'chat')).toEqual([
         team,
@@ -294,15 +322,21 @@ test('every offline claim has a local destination in this build', () => {
   // Review each new page. A local launcher alone does not count.
   const pages: AppId[] = [
     ...editors,
+    'tasks',
+    'calendar',
     'habits',
+    'vision',
+    'track',
     'tools',
     'chat',
     'worlds',
     'lms',
     'storefront',
   ];
-  expect(APP_PAGES.map(({ app }) => app).sort()).toEqual(pages.sort());
-  const both = new Set<string>(['tasks', 'calendar', ...editors]);
+  expect(APP_PAGES.map(({ app }) => app).sort()).toEqual(
+    pages.filter((app) => isInBuild(app)).sort()
+  );
+  const both = new Set<string>(['tasks', 'calendar', 'track', ...editors]);
   for (const app of APP_IDS) {
     for (const here of [true, false]) {
       const info = tileInfo(app, here);
@@ -312,9 +346,9 @@ test('every offline claim has a local destination in this build', () => {
       }
       if (!info) throw new Error(app);
       expect(info.connection).toBe(
-        app === 'tools' || app === 'habits'
+        ['tools', 'habits', 'vision'].includes(app)
           ? 'offline'
-          : both.has(app) || app === 'lumen'
+          : (both.has(app) && isInBuild(app)) || app === 'lumen'
             ? 'both'
             : 'online'
       );
@@ -328,7 +362,7 @@ test('every offline claim has a local destination in this build', () => {
   }
   for (const part of PART_IDS) {
     for (const here of [true, false]) {
-      if (part === 'research') expect(tileInfo(part, here)).toBeNull();
+      if (!isAvailable(part)) expect(tileInfo(part, here)).toBeNull();
       else expect(tileInfo(part, here)?.connection).toBe('online');
     }
   }
@@ -337,7 +371,7 @@ test('every offline claim has a local destination in this build', () => {
 test('short descriptions find each visible tile once in either language', () => {
   for (const [language] of LANGUAGES) {
     for (const app of [...APP_IDS, ...PART_IDS]) {
-      if (app === 'research' || app === 'git') continue;
+      if (!isAvailable(app)) continue;
       for (const here of isAnotherHere(app) ? [true, false] : [false]) {
         const info = tileInfo(app, here);
         if (!info) throw new Error(app);
@@ -386,10 +420,10 @@ test('connection hints stay the same across groups and sessions', () => {
         const name = tile.querySelector('.font-bold')?.textContent;
         const id = tile.getAttribute('data-app-tile');
         const questions = name === nameHere('lumen', language);
-        const local = id === 'tools' || id === 'habits';
+        const local = ['tools', 'habits', 'vision'].includes(id ?? '');
         const both =
           questions ||
-          ['tasks', 'calendar', ...editors].some((app) => app === id);
+          ['tasks', 'calendar', 'track', ...editors].some((app) => app === id);
         expect(mode).toBe(local ? 'offline' : both ? 'both' : 'online');
         const hint = questions
           ? words['apps.model']

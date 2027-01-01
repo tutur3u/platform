@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { approved } from '../../apps/desktop/app/src/main/private-update/approval.ts';
+import { FORMATS } from '../../apps/desktop/app/src/main/this-mac/formats.ts';
 import {
   ID,
   PRODUCT,
@@ -29,6 +30,7 @@ import {
 } from './ci-approval.mjs';
 import { admit, recheckSource } from './ci-main.mjs';
 import { greenFixture } from './green-fixture.mjs';
+import { storeFormats } from './ci-pin.mjs';
 import { ownerRecipient } from './ci-transport.mjs';
 import {
   checkConfig,
@@ -130,13 +132,17 @@ test('reject offline return and signer recipients, including commented copies', 
   );
 });
 
+test('the checks expect every format that the app opens', () => {
+  assert.equal(storeFormats, FORMATS.join(' '));
+});
+
 test('finished app must have its native pin, identity and compatible formats', (t) => {
   const { event } = release(t);
   const info = {
     CFBundleIdentifier: ID,
     CFBundleExecutable: PRODUCT,
     TuturuuuBuild: '48',
-    TuturuuuStoreFormats: '1 2 3 4 5 6 7 8 9',
+    TuturuuuStoreFormats: storeFormats,
     LumenDataFormat: '23',
   };
   assert.deepEqual(signedApp(info, event.pin, '48'), event.pin);

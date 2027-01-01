@@ -4,7 +4,13 @@ import type { OpenId } from './list.ts';
 const hidden = new Set<string>(['git']);
 export const isHidden = (id: string) => hidden.has(id);
 
-/** Research now opens Lumen, without a second tile. */
+/** Old names of the one chat, the app `lumen`. People see it as Mira. */
+const inMira = new Set<string>(['lumen', 'research', 'mira', 'rewise']);
+export const opensMira = (
+  id: string
+): id is 'lumen' | 'research' | 'mira' | 'rewise' => inMira.has(id);
+
+/** Research, Mira and Rewise open that one chat, without a tile of their own. */
 export function isAvailable(app: OpenId): boolean {
-  return app !== 'research' && !isHidden(app);
+  return (app === 'lumen' || !opensMira(app)) && !isHidden(app);
 }

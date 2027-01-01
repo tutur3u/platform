@@ -233,6 +233,9 @@ wrappers, mobile iOS settings and API mappings, script tests, next-intl setup,
 translation validity/key parity/sorting/namespaces and migration timestamps.
 Platform release alignment runs for release files; Discord Python validation
 runs for Discord changes. No component was replaced with a type-only command.
+The `partial-update-schemas` guard fails on `schema.partial()` when a field has
+`.default(...)`: an edit of one field would write the defaults over the others.
+Use `partialUpdate` from `@tuturuuu/utils/partial-update` for the edit schema.
 `bun check:changed` remains the separate build-free pre-push gate; other
 `check:*` commands retain their roles.
 

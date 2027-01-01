@@ -12,6 +12,7 @@ const RESULTS = {
   uploaded: 'uploaded and confirmed by the store',
   'already-present':
     'the store already held this build number; the file of this run was not sent',
+  stopped: 'stopped before the upload; nothing was sent',
   unconfirmed: 'upload asked for but not confirmed; check the store',
 };
 
@@ -22,7 +23,8 @@ export function receipt(env) {
   };
   const digest = /^[0-9a-f]{64}$/;
   const asked = field('MOBILE_RN_UPLOAD', /^(?:true|false)$/) === 'true';
-  const result = asked ? env.DELIVERY_RESULT || 'unconfirmed' : 'prepared';
+  const unsent = env.DELIVERY_OUTCOME === 'skipped' ? 'stopped' : 'unconfirmed';
+  const result = asked ? env.DELIVERY_RESULT || unsent : 'prepared';
   assert(Object.hasOwn(RESULTS, result), 'Unknown delivery result');
   return {
     platform: field('MOBILE_PLATFORM', /^(?:android|ios)$/),

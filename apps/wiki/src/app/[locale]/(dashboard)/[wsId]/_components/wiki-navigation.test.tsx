@@ -40,10 +40,6 @@ vi.mock('@tanstack/react-router', () => ({
   }),
 }));
 
-vi.mock('next/link', async () => ({
-  default: (await import('@tuturuuu/start-bridge/next/link')).default,
-}));
-
 vi.mock('@/i18n/routing', async () => ({
   Link: (await import('@tuturuuu/start-bridge/next/link')).default,
   usePathname: () => mocks.pathname,

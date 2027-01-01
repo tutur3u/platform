@@ -34,10 +34,6 @@ vi.mock('@/lib/calendar/habit-scheduler', () => ({
   fetchHabitStreak: vi.fn(async () => ({ current_streak: 0 })),
   scheduleHabit: vi.fn(),
 }));
-vi.mock('@/lib/habits/access', () => ({
-  habitsNotFoundResponse: () => new Response(null, { status: 404 }),
-  isHabitsEnabled: vi.fn(async () => true),
-}));
 
 import { GET as getHabit } from '@/app/api/v1/workspaces/[wsId]/habits/[habitId]/route';
 import { GET as getHistory } from '@/app/api/v1/workspaces/[wsId]/habits/[habitId]/schedule/history/route';

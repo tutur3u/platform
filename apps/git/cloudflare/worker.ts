@@ -1,5 +1,6 @@
 /// <reference types="@vitejs/plugin-rsc/types" />
 import type { AssetsBinding } from '@tuturuuu/start-bridge/assets';
+import { isLocalDevServer } from '@tuturuuu/start-bridge/dev-server';
 import { createFunctionProxy } from '@tuturuuu/start-bridge/function-proxy';
 import { withLegacySeoAsset } from '@tuturuuu/start-bridge/response-policy';
 import { defaultProxyMatches } from '@tuturuuu/start-bridge/proxy-bridge';
@@ -100,6 +101,23 @@ function cutoverMode(env: GitEnvironment) {
   });
 }
 
+/** Why this Worker must not serve; the dev server runs without these. */
+function startupProblem(env: GitEnvironment) {
+  if (isLocalDevServer()) return undefined;
+  if (process.env.NODE_ENV !== 'production')
+    return 'Production runtime required';
+  const required = [
+    'NEXT_PUBLIC_SUPABASE_URL',
+    'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
+    'SUPABASE_SECRET_KEY',
+    'TUTURUUU_APP_COORDINATION_SECRET',
+    'ENCRYPTION_MASTER_KEY',
+  ] as const;
+  if (!env.ASSETS || required.some((name) => !env[name]?.trim()))
+    return 'Missing required Worker bindings';
+  return undefined;
+}
+
 async function render(
   request: Request,
   env: GitEnvironment,
@@ -108,18 +126,8 @@ async function render(
 ) {
   let response: Response;
   try {
-    if (process.env.NODE_ENV !== 'production')
-      throw new Error('Production runtime required');
-    const required = [
-      'NEXT_PUBLIC_SUPABASE_URL',
-      'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
-      'SUPABASE_SECRET_KEY',
-      'TUTURUUU_APP_COORDINATION_SECRET',
-      'ENCRYPTION_MASTER_KEY',
-    ] as const;
-    if (!env.ASSETS || required.some((name) => !env[name]?.trim())) {
-      throw new Error('Missing required Worker bindings');
-    }
+    const problem = startupProblem(env);
+    if (problem) throw new Error(problem);
     configureGitAbuseGuard(env);
     response = await (
       await handler()

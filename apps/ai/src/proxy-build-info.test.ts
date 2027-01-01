@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from '@tuturuuu/start-bridge/next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { guard, refresh } = vi.hoisted(() => ({

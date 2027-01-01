@@ -107,6 +107,24 @@ const taskBlockReviews = [
     reason:
       'The migration rewrites the fixed catalog definition of an invoker task RPC with four checked literal substitutions and drops the two md5-checked invoker wrappers it then creates statically; the file revokes and grants EXECUTE on all three outside the DO block.',
   },
+  {
+    file: 'apps/database/supabase/migrations/20261229100040_task_notification_names.sql',
+    blockDigest:
+      '673bdee5cb36a8c7e8e30878bfa1a0c822d23818be5d9b21d4ba0cc07c1596bb',
+    sourceDigest:
+      '3645b9482f5d4681a97add2630faf9ad5974fe97ff8009628495dd63ce14e9b2',
+    reason:
+      'The migration rewrites the fixed catalog definitions of three invoker task functions with fixed substitutions, each checked for its exact number of matches, preserving ownership, search path and ACLs.',
+  },
+  {
+    file: 'apps/database/supabase/migrations/20261229100040_task_notification_names.sql',
+    blockDigest:
+      'da540171d91fb1634681603d0c6cd9efa6103c842fe1b12a5a720d1c5bac445c',
+    sourceDigest:
+      '3645b9482f5d4681a97add2630faf9ad5974fe97ff8009628495dd63ce14e9b2',
+    reason:
+      'The migration rewrites the fixed catalog definitions of two task history functions with two checked literal substitutions each, preserving ownership, security mode, search path and ACLs.',
+  },
 ];
 
 function reviewedTaskActorBlockMatches(file, finding, sql, sourceDigest) {

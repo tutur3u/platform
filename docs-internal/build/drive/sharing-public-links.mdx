@@ -14,7 +14,7 @@ A visitor who opens a link has no session. Drive's proxy sends every `/api`
 request through a session refresh (`refreshAppSessionForRequest`, or
 `mountedAuth.resolveSession` on the shared origin) and then
 `guardApiProxyRequest` (the MFA guard) before the `fallback` rewrite hands the
-request to web (`apps/drive/src/proxy.ts`, `apps/drive/next.config.ts`). For an
+request to web (`apps/drive/src/proxy.ts`, `apps/drive/cloudflare/worker.ts`). For an
 anonymous visitor that pipeline answers with a failure response or a login
 redirect, so the two public routes need an **anonymous pass-through** in the
 proxy:

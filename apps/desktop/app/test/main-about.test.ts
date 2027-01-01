@@ -28,7 +28,7 @@ test('macOS About reopens the app at Settings with the current build only', asyn
   const release = BUILD.version;
   t.mock.method(app, 'getVersion', () => release);
   const seenAt = BUILD.at;
-  const { places, noted } = await startWithPages(t, (folder) => {
+  const { overHome, noted } = await startWithPages(t, (folder) => {
     writeFileSync(join(folder, 'started'), '');
     writeFileSync(join(folder, 'news.json'), JSON.stringify({ build: seenAt }));
   });
@@ -47,7 +47,7 @@ test('macOS About reopens the app at Settings with the current build only', asyn
   BUILD.at = '2026-12-27T06:00:00Z';
   (about.click as () => void)();
   await sleep(100);
-  assert.deepEqual(places(), ['/settings/about']);
+  assert.deepEqual(overHome(), ['/settings/about']);
   assert.equal(noted(), seenAt);
   const page = seen.contents.findLast(
     (item) => !item.destroyed && item.url.endsWith('#/settings/about')
@@ -86,7 +86,7 @@ test('macOS About reopens the app at Settings with the current build only', asyn
   assert.equal(page.last.has('pages:go'), false);
   open();
   assert.deepEqual(page.last.get('pages:go'), ['/settings/about']);
-  assert.deepEqual(places(), ['/settings/about']);
+  assert.deepEqual(overHome(), ['/settings/about']);
 
   Object.assign(process, { getSystemVersion: () => '26.0' });
   const versions = process.versions;
@@ -126,9 +126,10 @@ test('macOS About reopens the app at Settings with the current build only', asyn
   const chat = appFacts(NO_UPDATES, native, ['chat'], null, true);
   assert.equal(chat.hasLumen, false);
   assert.equal(chat.hasEngine, true);
-  assert.equal(chat.engine, SOURCE.engine);
+  assert.ok(!Object.hasOwn(chat, 'engine'));
   const absent = { lumen: true, engine: false };
-  assert.equal(appFacts(NO_UPDATES, absent, [], null, false).engine, null);
+  const without = appFacts(NO_UPDATES, absent, [], null, false);
+  assert.ok(!Object.hasOwn(without, 'engine'));
   Object.assign(process.versions, { v8: '15.6.75.113-electron.private' });
   assert.equal(appFacts(NO_UPDATES, native, [], null, false).runtime.v8, null);
   BUILD.version = '0.0.1';

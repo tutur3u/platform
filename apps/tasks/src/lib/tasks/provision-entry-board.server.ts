@@ -20,7 +20,7 @@ function isUniqueViolation(error: unknown) {
   return error instanceof Object && 'code' in error && error.code === '23505';
 }
 
-async function authorizeWorkspaceBoardMutation(
+async function readWorkspaceCaller(
   workspaceId: string,
   requestHeaders: HeadersLike
 ) {
@@ -34,13 +34,24 @@ async function authorizeWorkspaceBoardMutation(
 
   const wsId = await normalizeWorkspaceId(workspaceId, supabase);
   const permissions = await getPermissions({ wsId, user });
-  if (!permissions?.containsPermission('manage_projects')) {
-    throw new InternalApiError(
-      "You don't have permission to perform this operation",
-      403
-    );
-  }
+  return {
+    mayManageBoards:
+      permissions?.containsPermission('manage_projects') === true,
+    permissionsRead: permissions !== null,
+    supabase,
+    user,
+    wsId,
+  };
+}
 
+async function requireWorkspaceMember({
+  supabase,
+  user,
+  wsId,
+}: Pick<
+  Awaited<ReturnType<typeof readWorkspaceCaller>>,
+  'supabase' | 'user' | 'wsId'
+>) {
   const memberCheck = await verifyWorkspaceMembershipType({
     wsId,
     userId: user.id,
@@ -54,12 +65,63 @@ async function authorizeWorkspaceBoardMutation(
   if (!memberCheck.ok) {
     throw new InternalApiError('Workspace access denied', 403);
   }
+}
 
-  const sbAdmin = (await createAdminClient({
-    noCookie: true,
-  })) as TypedSupabaseClient;
+async function createBoardAdminClient() {
+  return (await createAdminClient({ noCookie: true })) as TypedSupabaseClient;
+}
 
-  return { sbAdmin, user, wsId };
+async function authorizeWorkspaceBoardMutation(
+  workspaceId: string,
+  requestHeaders: HeadersLike
+) {
+  const caller = await readWorkspaceCaller(workspaceId, requestHeaders);
+  if (!caller.mayManageBoards) {
+    throw new InternalApiError(
+      "You don't have permission to perform this operation",
+      403
+    );
+  }
+  await requireWorkspaceMember(caller);
+
+  return {
+    sbAdmin: await createBoardAdminClient(),
+    user: caller.user,
+    wsId: caller.wsId,
+  };
+}
+
+/**
+ * Where a member without `manage_projects` starts: their preferred board when
+ * it is active, else the workspace's first active one, else no board. Every
+ * member may view these boards by their address. Answers null, and reads no
+ * board, for somebody who may manage boards or whose permissions are unknown.
+ */
+export async function findViewerEntryBoard(
+  workspaceId: string,
+  preferredBoardId: string | null,
+  requestHeaders: HeadersLike
+): Promise<{ boardId: string | null } | null> {
+  const caller = await readWorkspaceCaller(workspaceId, requestHeaders);
+  if (caller.mayManageBoards || !caller.permissionsRead) return null;
+  await requireWorkspaceMember(caller);
+
+  const sbAdmin = await createBoardAdminClient();
+  const { data: boards, error } = await sbAdmin
+    .from('workspace_boards')
+    .select('id')
+    .eq('ws_id', caller.wsId)
+    .is('archived_at', null)
+    .is('deleted_at', null)
+    .order('name', { ascending: true })
+    .order('created_at', { ascending: false });
+  if (error) {
+    throw new InternalApiError('Failed to load workspace boards', 500);
+  }
+
+  const board =
+    boards.find(({ id }) => id === preferredBoardId) ?? boards[0] ?? null;
+  return { boardId: board?.id ?? null };
 }
 
 /**

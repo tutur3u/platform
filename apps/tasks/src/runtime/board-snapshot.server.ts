@@ -34,6 +34,7 @@ import {
   withBoardReadSignal,
 } from '../lib/tasks/board-read-budget';
 import { readUserSuspension } from '../lib/session-security-lookups';
+import { readConfigValues } from './user-config-values.server';
 
 export type BoardSnapshotBoard = WorkspaceTaskBoardDetail;
 
@@ -128,26 +129,6 @@ async function isDeniedBeforeRead(userId: string) {
     !sessionKey ||
     !(await hasCachedIpBlockAppealRelief(sessionKey, `ip:${ipAddress}`))
   );
-}
-
-/** Stored values by id, with `null` for ids the user never stored. */
-async function readConfigValues(
-  ids: readonly string[],
-  signal: AbortSignal,
-  query: () => PromiseLike<{
-    data: { id: string; value: string | null }[] | null;
-    error: unknown;
-  }>
-): Promise<Record<string, string | null>> {
-  try {
-    const { data, error } = await readWithinBoardBudget(signal, query);
-    // Unread preferences load in the browser instead.
-    if (error || !data) return {};
-    const stored = new Map(data.map((row) => [row.id, row.value] as const));
-    return Object.fromEntries(ids.map((id) => [id, stored.get(id) ?? null]));
-  } catch {
-    return {};
-  }
 }
 
 /**

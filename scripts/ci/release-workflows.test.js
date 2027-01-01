@@ -935,7 +935,6 @@ test('package publish workflows release from main version bumps', () => {
     assert.doesNotMatch(workflow, /publish-jsr/);
     assert.doesNotMatch(workflow, /publish-gpr/);
     assert.doesNotMatch(workflow, /bunx jsr publish/);
-    assert.doesNotMatch(workflow, /bun publish --no-git-checks/);
     assert.doesNotMatch(workflow, /\bbun publish\b/);
     assert.doesNotMatch(workflow, /NODE_AUTH_TOKEN/);
     assert.doesNotMatch(workflow, /secrets\.NPM_TOKEN/);
@@ -968,8 +967,7 @@ test('package publish workflows release from main version bumps', () => {
       `${workflowName} must gate package releases before build starts`
     );
     assert.match(buildJob, /needs:\s*release-gate/);
-    // Builds run package code, so they only get the Turbo cache credentials.
-    assert.doesNotMatch(buildJob, /\bsecrets\.(?!TURBO_(?:TOKEN|TEAM)\b)/);
+    assert.doesNotMatch(buildJob, /\bsecrets\.(?!TURBO_(?:TOKEN|TEAM)\b)/); // Builds run package code
     assert.match(
       buildJob,
       /if: github\.ref == 'refs\/heads\/main' && needs\.release-gate\.outputs\.should_publish == 'true' && needs\.release-gate\.outputs\.dependencies_ready == 'true'/

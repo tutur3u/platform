@@ -2,10 +2,12 @@ import {
   GUARD_WORKSPACE_SELF_REMOVAL,
   lastManagerResponse,
 } from '@tuturuuu/apis/members/guarded-removal';
+import { revokeSeatFromMember } from '@tuturuuu/apis/members/member-seat';
 import {
   endWorkspaceShares,
   withEndedShares,
 } from '@tuturuuu/apis/members/workspace-shares';
+import { createPolarClient } from '@tuturuuu/payment/polar/server';
 import type { TablesInsert } from '@tuturuuu/types';
 import { NextResponse } from 'next/server';
 import { roleHasCreatorGrantPermission } from '@/lib/workspace-creator-grant-permissions';
@@ -148,6 +150,12 @@ export async function removeExternalAppWorkspaceMember({
 
       switch (data) {
         case 'removed':
+          await revokeSeatFromMember(
+            createPolarClient,
+            access.admin,
+            access.normalizedWorkspaceId,
+            userId
+          );
           break;
         case 'not_found': {
           const snapshot = await getWorkspaceMemberSnapshot(access);

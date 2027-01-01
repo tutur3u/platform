@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import type { Language } from '../../page/dates.ts';
 import { iconShapes } from '../../page/icons.ts';
+import { gridStyles } from '../../shared/calendar-grid.ts';
 
 /** The one private address of the screens. No website can open it. */
 export const SCHEME = 'tuturuuu-app';
@@ -11,46 +12,48 @@ export const MESSAGE_URL = `${OWN_ORIGIN}/message`;
 
 /** The modules of the page. A test compares them with the folder. */
 export const MODULES = [
+  'addtask',
   'agenda',
   'api',
+  'bin',
   'calendar',
+  'calview',
+  'charts',
+  'counted',
   'dates',
   'dom',
   'draft',
+  'family',
   'find',
   'home',
+  'hue',
   'nextdays',
   'panel',
+  'picktask',
+  'question',
   'room',
   'saver',
   'side',
+  'sound',
   'start',
+  'subtasks',
   'tasklists',
   'taskrow',
   'tasks',
   'text',
   'undo',
+  'widgets',
 ];
 
 /** What it shares with the other pages of the app. */
-const SHARED = ['side/list', 'side/plain', 'home-layout', 'home-editor'];
-
-/** Quarter hours of a day and places side by side, as the drawings name them. */
-function gridStyles(): string {
-  const rows = Array.from(
-    { length: 96 },
-    (_, at) =>
-      `[data-from='${at + 1}']{grid-row-start:${at + 1}}[data-span='${at + 1}']{grid-row-end:span ${at + 1}}`
-  );
-  const lanes = [1, 2, 3, 4, 6, 12].flatMap((of) =>
-    Array.from(
-      { length: of },
-      (_, at) =>
-        `.event[data-lane='${at + 1}/${of}']{grid-column:${(at * 12) / of + 1}/span ${12 / of}}`
-    )
-  );
-  return [...rows, ...lanes].join('\n');
-}
+export const SHARED = [
+  'choices/calls',
+  'home-editor',
+  'home-layout',
+  'most-rows',
+  'side/list',
+  'side/plain',
+];
 
 /**
  * The page may load its own files and nothing else. "sandbox" gives it an

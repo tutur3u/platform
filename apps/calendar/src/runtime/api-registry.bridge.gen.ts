@@ -55,6 +55,7 @@ export const endpoints: readonly BridgeEndpoint[] = sortEndpoints([
   { pattern: "/api/v1/workspaces/[wsId]/calendar/events/[eventId]/response", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/calendar/events/[eventId]/response/route'), ["POST"]) },
   { pattern: "/api/v1/workspaces/[wsId]/calendar/events/[eventId]", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/calendar/events/[eventId]/route'), ["GET","PUT","DELETE"]) },
   { pattern: "/api/v1/workspaces/[wsId]/calendar/events", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/calendar/events/route'), ["GET","POST"]) },
+  { pattern: "/api/v1/workspaces/[wsId]/calendar/google-events", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/calendar/google-events/route'), ["GET","POST"]) },
   { pattern: "/api/v1/workspaces/[wsId]/calendar/habit-events", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/calendar/habit-events/route'), ["GET"]) },
   { pattern: "/api/v1/workspaces/[wsId]/calendar/invitation-capabilities", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/calendar/invitation-capabilities/route'), ["GET"]) },
   { pattern: "/api/v1/workspaces/[wsId]/calendar/schedulable-tasks", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/calendar/schedulable-tasks/route'), ["GET"]) },

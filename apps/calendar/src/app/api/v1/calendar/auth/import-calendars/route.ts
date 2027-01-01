@@ -79,8 +79,10 @@ export async function POST(request: Request) {
 
     console.log(`Found ${calendars.length} calendars from Google`);
 
-    // Get existing connections to avoid duplicates
-    const { data: existingConnections } = await supabase
+    // Get existing connections to avoid duplicates. The server reads and adds
+    // them for the member checked above.
+    const sbAdmin = await createAdminClient({ noCookie: true });
+    const { data: existingConnections } = await sbAdmin
       .from('calendar_connections')
       .select('calendar_id')
       .eq('ws_id', wsId);
@@ -112,7 +114,7 @@ export async function POST(request: Request) {
 
     // Insert new connections in batch
     if (newConnections.length > 0) {
-      const { error: insertError } = await supabase
+      const { error: insertError } = await sbAdmin
         .from('calendar_connections')
         .insert(newConnections);
 
@@ -128,10 +130,10 @@ export async function POST(request: Request) {
     }
 
     // All connections after the import, as this person may see them
-    const connections = await listVisibleConnections(
-      await createAdminClient({ noCookie: true }),
-      { userId: user.id, wsId }
-    );
+    const connections = await listVisibleConnections(sbAdmin, {
+      userId: user.id,
+      wsId,
+    });
 
     return NextResponse.json({
       success: true,

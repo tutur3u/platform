@@ -19,6 +19,7 @@ import { Receipt } from './receipt';
 export function InvoiceScreen(props: {
   opened: OpenedInvoice;
   childName: string;
+  demo: boolean;
   onReceipt: () => void;
   onRetry: () => void;
   onSignOut: () => void;
@@ -52,7 +53,11 @@ export function InvoiceScreen(props: {
       refreshControl={refresher}
     >
       {opened.receipt ? (
-        <Receipt invoice={opened.details} childName={props.childName} />
+        <Receipt
+          invoice={opened.details}
+          childName={props.childName}
+          demo={props.demo}
+        />
       ) : (
         <Details invoice={opened.details} onReceipt={props.onReceipt} />
       )}

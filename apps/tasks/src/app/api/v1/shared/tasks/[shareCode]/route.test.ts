@@ -1,8 +1,10 @@
+import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   connection: vi.fn(),
+  canManageProjects: true,
   getUserById: vi.fn(),
   recipientEmail: null as string | null,
   membership: { ok: false, type: null } as {
@@ -139,10 +141,14 @@ class QueryBuilder implements PromiseLike<{ data: unknown; error: null }> {
     if (this.table === 'task_share_links') {
       return Promise.resolve({ data: mocks.shareLink, error: null });
     }
+    if (this.table === 'tasks') {
+      return Promise.resolve({ data: mocks.shareLink.tasks, error: null });
+    }
     return Promise.resolve({ data: null, error: null });
   }
 
   maybeSingle() {
+    if (this.table === 'tasks') return this.single();
     if (this.table === 'user_private_details') {
       return Promise.resolve({ data: { email: 'viewer@example.com' } });
     }
@@ -199,6 +205,9 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 }));
 
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+  getPermissions: async () => ({
+    containsPermission: () => mocks.canManageProjects,
+  }),
   verifyWorkspaceMembershipType: (
     ...args: Parameters<typeof mocks.verifyMembership>
   ) => mocks.verifyMembership(...args),
@@ -301,6 +310,10 @@ describe('shared task GET permission-shaped responses', () => {
     ['view invitee', 'view' as const],
   ])('returns a minimal response for a %s', async (_label, permission) => {
     mocks.sharePermission = permission;
+    const task = mocks.shareLink.tasks as {
+      task_lists: { workspace_boards: { ws_id: string } };
+    };
+    task.task_lists.workspace_boards.ws_id = ROOT_WORKSPACE_ID;
 
     const response = await GET(request(), context());
     const body = await response.json();
@@ -350,7 +363,10 @@ describe('shared task GET permission-shaped responses', () => {
       const body = await response.json();
 
       expect(response.status).toBe(200);
-      expect(body.permission).toBe('edit');
+      expect(body).toMatchObject({
+        isWorkspaceMember: member,
+        permission: 'edit',
+      });
       expect(body.availableLists).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ id: 'unrelated-list-id' }),

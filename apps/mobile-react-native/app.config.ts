@@ -84,6 +84,7 @@ const config: ExpoConfig = {
     'expo-status-bar',
     './plugins/with-unsigned-release.js',
     './plugins/with-ios-scene.js',
+    './plugins/with-covered-recents.js',
     './plugins/with-uncached-requests.js',
     './plugins/with-requests-sent-once.js',
     './plugins/with-no-backup.js',
@@ -100,6 +101,9 @@ const config: ExpoConfig = {
     // The app has its own defaults for these.
     ...(process.env.TASKS_BASE_URL && {
       tasksBaseUrl: process.env.TASKS_BASE_URL,
+    }),
+    ...(process.env.FINANCE_BASE_URL && {
+      financeBaseUrl: process.env.FINANCE_BASE_URL,
     }),
     ...(process.env.CALENDAR_BASE_URL && {
       calendarBaseUrl: process.env.CALENDAR_BASE_URL,

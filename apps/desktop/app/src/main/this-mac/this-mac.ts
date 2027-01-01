@@ -1,6 +1,7 @@
 import { type Db, memoryDatabase, meta, setMeta } from './database.ts';
 import { exportText } from './export.ts';
 import { NotAllowed } from './fields.ts';
+import { guardedStore } from './guarded-store.ts';
 import type { Refusal } from './gate.ts';
 import {
   bringsNewKind,
@@ -42,7 +43,7 @@ export type ThisMacOptions = {
 };
 
 export type Setting = 'exported_at' | 'remind' | 'closed_notes';
-type Open = { place: Place; key: Buffer; store: Store };
+type Open = { db: Db; place: Place; key: Buffer; raw: Store; store: Store };
 
 /** The one open place of this app, and what to do if there is none. */
 export class ThisMac {
@@ -62,7 +63,7 @@ export class ThisMac {
   #others: OtherPlace[] = [];
   #older: number | null = null;
 
-  /** Use the planner provider for both Homes. */
+  /** Use this channel's planner provider for both Homes. Dev has its own key. */
   get layoutKeys(): Keychain {
     return this.#options.keychain;
   }
@@ -77,8 +78,19 @@ export class ThisMac {
    */
   async situation(): Promise<Situation> {
     const found = await (this.#looking ??= this.#look());
+    if (found.is !== 'closed' && !this.#allowed())
+      return { is: 'closed', why: 'signature' };
     this.#isKnown = true;
     return found;
+  }
+
+  #allowed(): boolean {
+    try {
+      this.#options.places.checkAccess?.();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   get isKnown(): boolean {
@@ -87,12 +99,12 @@ export class ThisMac {
 
   /** Null before the first entry, and while a message page is showing. */
   get store(): Store | null {
-    return this.#open?.store ?? null;
+    return this.#open && this.#allowed() ? this.#open.store : null;
   }
 
   /** The other places on this Mac, as they were when this one opened. */
   others(): OtherPlace[] {
-    return this.#others;
+    return this.#allowed() ? this.#others : [];
   }
 
   /** The folder that holds all places. */
@@ -107,19 +119,20 @@ export class ThisMac {
 
   /** When this place was last changed before it opened, if another is newer. */
   get older(): number | null {
-    return this.#older;
+    return this.#allowed() ? this.#older : null;
   }
 
   /** The place that is open now, by the last change of an entry in it. */
   current(): OtherPlace | null {
-    if (!this.#open) return null;
+    if (!this.store || !this.#open) return null;
     const { place, store } = this.#open;
     return { id: place.id, changed: store.lastChange() ?? place.changed() };
   }
 
   /** Small things to remember with the place, such as the last export. */
   setting(name: Setting): string | null {
-    return this.#open ? meta(this.#open.store.db, name) : null;
+    const store = this.store;
+    return store ? meta(store.db, name) : null;
   }
   setSetting(name: Setting, value: string | number): void {
     if (this.#open) setMeta(this.#open.store.db, name, value);
@@ -131,6 +144,7 @@ export class ThisMac {
       if ((await this.situation()).is !== 'ready')
         throw new Error('The store is not open');
       if (!this.#open) this.#open = await this.#make();
+      this.#options.places.checkAccess?.();
       return this.#open.store;
     });
   }
@@ -160,6 +174,7 @@ export class ThisMac {
    */
   async earlier(): Promise<Earlier[] | null> {
     const { is } = await this.situation();
+    if (is === 'closed') return null;
     const { place, key } = this.#open ?? this.#stuck ?? {};
     if (place && key) return place.earlier(key);
     return ['ready', 'which', 'gone'].includes(is) ? [] : null;
@@ -186,7 +201,10 @@ export class ThisMac {
 
   /** Counting for a place that does not exist yet leaves nothing behind. */
   countImport(file: Incoming, choices: Choices): Counts {
-    if (this.#open) return countImport(this.#open.store, file, choices);
+    if (this.#open) {
+      this.#options.places.checkAccess?.();
+      return countImport(this.#open.raw, file, choices);
+    }
     const db = memoryDatabase();
     try {
       return countImport(this.#firstStore(db), file, choices);
@@ -222,7 +240,8 @@ export class ThisMac {
   import(file: Incoming, choices: Choices): Promise<Counts> {
     return this.#change(() => {
       if (!this.#open) return this.#importNew(file, choices);
-      const { place, key, store } = this.#open;
+      this.#options.places.checkAccess?.();
+      const { place, key, raw: store } = this.#open;
       return importFile(store, file, choices, () => {
         const isNew = bringsNewKind(store, file);
         place.copy(store.db, key, isNew ? 'format' : 'before');
@@ -265,7 +284,7 @@ export class ThisMac {
 
   /** Folds the log in and lets go of the files. */
   close(): void {
-    this.#open?.store.db.close();
+    this.#open?.db.close();
     this.#open = null;
     this.#stuck = null;
     this.#looking = null;
@@ -346,10 +365,13 @@ export class ThisMac {
   #opened(place: Place, key: Buffer, db: Db): Open {
     const { now, names, copyFailed } = this.#options;
     const copy: StoreOptions['copy'] = (kind) => place.copy(db, key, kind);
+    const raw = new Store(db, { now, names, copy, copyFailed });
     return {
       place,
       key,
-      store: new Store(db, { now, names, copy, copyFailed }),
+      db,
+      raw,
+      store: guardedStore(raw, this.#options.places.checkAccess),
     };
   }
 

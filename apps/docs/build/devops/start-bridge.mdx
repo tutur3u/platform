@@ -25,6 +25,7 @@ signature needs a new subpath and a coordinated migration.
 | `route-match` | `matchRoute`, `compareRoutePatterns`, `fromNextSourcePattern`, `routeParam`, `routeSegments`, `RouteParams` | `[x]`, `[...x]` (one or more), `[[...x]]` (zero or more); malformed encoding throws `URIError` |
 | `base-path` | `createBasePath`, `normalizeBasePath`, `prefixBase`, `retarget`, `BasePath`, `BasePathOptions` | Rules for one resolved base |
 | `mounts` | `resolveAppBase`, `APP_BASE_HEADER`, `AppMountConfig`, `ResolvedMount` | Per-request base from host + path |
+| `dev-server` | `isLocalDevServer`, `isLocalDevUrl`, `isLoopbackHostname` | A compile-time constant: `true` only in `vp dev`, see [Local dev server](#local-dev-server) |
 | `app-url` | `runtimeAppBase`, `withAppBase`, `appPath`, `appUrl`, `createApiPath`, `installAppBaseResolver`, `APP_BASE_GLOBAL` | Base-aware URLs for app code, SSR and packages; no Node/framework imports |
 | `request-context/core` | Portable context, `BridgeRequestStore`, `installRequestStore`, `REQUEST_STORE_KEY` | No Node or Next imports; the store is found under a global Symbol |
 | `request-context` | Server adapter: installs the AsyncLocalStorage store and adds Next's `cookies()`; re-exports the core: `withBridgeRequest`, `bridgeRequest`, `maybeBridgeRequest`, `createRequestLocal`, `headers`, `cookies`, `draftMode`, `connection`, `after`, `appendContextCookies` | One AsyncLocalStorage store for every alias; carries `appBase` |
@@ -529,6 +530,50 @@ use a DOM-free implementation for code that renders on the server. For example,
 without a `window`, so server-rendered rich text uses `sanitize-html` (Forms,
 Mail). Cover the swap with a `@vitest-environment node` test that mocks the
 DOM-only module to throw.
+
+## Local dev server
+
+Two plugins from `vite/dev-server` make `vp dev` serve an RSC app:
+
+- `startBridgeDevServerPlugin()` compiles `isLocalDevServer()` to `true` for
+  `vp dev` and to `false` for builds and previews. The Vite command decides;
+  `NODE_ENV`, the mode and bindings do not, and a build that sets the constant
+  to anything else stops.
+- `startBridgeLocalWorkerPlugin({ appDir })` takes the place of `voidPlugin()`
+  in `vp dev` only. It runs `cloudflare/worker.ts` in Vite's own ssr and rsc
+  runners, because Void 1.1.12 cannot load rsc modules in development. The
+  Worker gets the process environment, and central API calls go to the local
+  Web app unless `INTERNAL_WEB_API_ORIGIN`, `WEB_APP_URL` or
+  `NEXT_PUBLIC_WEB_APP_URL` names another address. This also replaces an app's
+  fixed `webApiOrigin`. An app that fixes its own and Web's address in
+  `src/constants/common.ts` (Docs, Sheets, Slides, Wiki) reads both through
+  `localDevAppUrls` from `@tuturuuu/start-bridge/local-app-urls`, so tokens,
+  page reads and sign-in stay local in `vp dev`. The plugin passes no D1, R2 or service
+  bindings, so Lettin's database and artwork routes answer an error there.
+
+The dev server accepts `localhost`, `*.localhost`, `127.0.0.1` and `[::1]` over
+plain HTTP on any port, even with `unknownHost: 'reject'`, and refuses every
+other unlisted host. A built Worker refuses the loopback addresses too, so
+`bun start` and `bun preview`, which serve the build, answer 404 on localhost
+for an app with `unknownHost: 'reject'`. Use `bun dev` for local work. Startup
+checks that need production settings may skip them only when
+`isLocalDevServer()` is true.
+
+`dev:app` scripts that run through `portless-dev-banner.js` read the shared
+`.env.local` for `vp dev` as they do for `next dev`.
+
+To prove one app's dev server on a machine that may run it, name the app and a
+free port:
+
+```bash
+node scripts/check-local-dev-server.mjs wiki 7999
+```
+
+The script starts the app's own dev script on `127.0.0.1`, loads one page,
+checks that a foreign host is refused, stops the process group it started and
+checks that the port is closed. It gives up after 60 seconds. CI does not start
+dev servers; the tests beside `vite/dev-server.ts` cover the constant, the
+accepted addresses and a real Worker bundle.
 
 ## CI template
 

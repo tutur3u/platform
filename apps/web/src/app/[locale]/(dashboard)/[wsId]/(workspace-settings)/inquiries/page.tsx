@@ -4,8 +4,11 @@ import {
   createClient,
 } from '@tuturuuu/supabase/next/server';
 import type { Product, SupportInquiry, SupportType } from '@tuturuuu/types';
+import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
+import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
 import { InquiriesClient } from './inquiries-client';
 
@@ -56,19 +59,27 @@ export default async function InquiriesPage({
 
         // Verify user has valid Tuturuuu email
         const { user } = await resolveAuthenticatedSessionUser(supabase);
+        const sbAdmin = await createAdminClient();
 
-        if (!isVerifiedTuturuuuStaffSession(user, { allowXwf: true })) {
+        const isRootMember =
+          !!user &&
+          isVerifiedTuturuuuStaffSession(user, { allowXwf: true }) &&
+          (
+            await verifyWorkspaceMembershipType({
+              supabase: sbAdmin,
+              userId: user.id,
+              wsId: ROOT_WORKSPACE_ID,
+            })
+          ).ok;
+
+        if (!isRootMember) {
+          const t = await getTranslations('common');
           return (
             <div className="container mx-auto py-6">
-              <div className="text-destructive">
-                Access denied. Only valid tuturuuu.com accounts can view
-                inquiries.
-              </div>
+              <div className="text-destructive">{t('access_denied')}</div>
             </div>
           );
         }
-
-        const sbAdmin = await createAdminClient();
 
         // Build count query with optional filters
         let countQuery = sbAdmin

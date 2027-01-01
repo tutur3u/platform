@@ -19,11 +19,11 @@ const mocks = vi.hoisted(() => ({
   updateGitAppValidation: vi.fn(),
 }));
 
-vi.mock('next/cache', () => ({
+vi.mock('@tuturuuu/start-bridge/next/cache', () => ({
   revalidateTag: mocks.revalidateTag,
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@tuturuuu/start-bridge/next/navigation', () => ({
   redirect: mocks.redirect,
 }));
 

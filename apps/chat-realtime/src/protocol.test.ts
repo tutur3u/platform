@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  changesPerEvent,
   consumeRate,
   isInboxEvent,
   isStopped,
@@ -51,6 +52,20 @@ describe('chat realtime protocol', () => {
         JSON.stringify({ on: true, pad: 'x'.repeat(3000), t: 'typing' })
       )
     ).toBe('too-big');
+  });
+
+  it('announces fewer changes per event the fuller a room is', () => {
+    for (const sockets of [1, 250, 251, 500, 2500, 2501, 5000]) {
+      const allowed = changesPerEvent(sockets);
+      const sends =
+        Math.min(allowed, LIMITS.presenceBroadcastsPerWindow) * sockets;
+      expect(sends).toBeLessThanOrEqual(LIMITS.presenceSendsPerEvent);
+    }
+    expect(changesPerEvent(250)).toBe(LIMITS.presenceBroadcastsPerWindow);
+    expect(changesPerEvent(LIMITS.conversationSockets)).toBe(10);
+    expect(changesPerEvent(LIMITS.inboxSockets)).toBe(1);
+    // Otherwise nobody would hear anything.
+    expect(changesPerEvent(LIMITS.inboxSockets * 2)).toBe(1);
   });
 
   it('caps inbound frames per socket window and resets after it', () => {

@@ -1,5 +1,6 @@
 import { Activity, use, useState } from 'react';
 import { useI18n } from '../../i18n';
+import { LocalSection } from './engine-page';
 import { BarPlace } from './in-bar';
 import type { SettingsPlace } from './list';
 import { PageBoundary } from './page-boundary';
@@ -8,6 +9,22 @@ import { pageModule } from './page-module';
 function PageContent({ place, part }: { place: SettingsPlace; part?: string }) {
   if (!place.page) return null;
   const { default: Page } = use(pageModule(place.page));
+  const id = place.id;
+  if (
+    id === 'skills' ||
+    id === 'projects' ||
+    id === 'datasets' ||
+    id === 'history' ||
+    id === 'profile' ||
+    id === 'data' ||
+    id === 'backups' ||
+    id === 'lumen-memory'
+  )
+    return (
+      <LocalSection kind={id === 'lumen-memory' ? 'memory' : id}>
+        <Page part={part} />
+      </LocalSection>
+    );
   return <Page part={part} />;
 }
 

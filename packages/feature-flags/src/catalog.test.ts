@@ -207,7 +207,7 @@ describe('feature flag catalog', () => {
       'MOBILE_CALENDAR_INTEGRATIONS_ENABLED',
     ]);
     const legacy = featureFlagCatalog.flags.filter((flag) => flag.legacy);
-    expect(legacy.length).toBe(50);
+    expect(legacy.length).toBe(49);
     for (const flag of legacy)
       expect(adopted.has(flag.key), flag.key).toBe(true);
   });

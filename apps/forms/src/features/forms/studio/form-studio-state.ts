@@ -17,6 +17,7 @@ import {
   useFormShareLink,
   useSaveFormMutation,
 } from '../hooks';
+import { showRequestError } from '../request-error';
 import { type FormStudioInput, formStudioSchema } from '../schema';
 import { canCopyShareLink, getSharedFormLink } from '../share-link';
 import { getFormToneClasses } from '../theme';
@@ -326,10 +327,15 @@ export function useFormStudioState({
       );
       const payload = (await response.json()) as {
         id?: string;
+        code?: string;
         error?: string;
       };
       if (!response.ok || !payload.id) {
-        toast.error(payload.error ?? t('toast.failed_to_save_form'));
+        showRequestError(
+          t,
+          { code: payload.code, message: payload.error },
+          t('toast.failed_to_save_form')
+        );
         return;
       }
       toast.success(t('toast.form_duplicated'));

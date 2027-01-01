@@ -89,12 +89,44 @@ function lend(
   return { went, call, kept: () => call('state', {})?.kept };
 }
 
+test('a task of this Mac opens on this Mac, also while a workspace is open', () => {
+  const went: string[] = [];
+  let isPlaced = true;
+  const window = appsWindow({
+    isSignedIn: () => true,
+    isHere: () => !isPlaced,
+    marked: () => 'tasks',
+    desk: { holds: () => true } as unknown as Desk,
+    workspace: () => 'w1',
+    openApp: (app) => went.push(`app ${app}`),
+    hasPage: () => true,
+    isPlaced: (app) => isPlaced && app === 'tasks',
+    chooseHere(then) {
+      went.push('this Mac');
+      then();
+    },
+    openWeb: (address) => went.push(`web ${address}`),
+    openPage: (place) => went.push(`page ${place}`),
+    signIn() {},
+  });
+  window.showHere('tasks', 'one');
+  assert.deepEqual(went.splice(0), ['this Mac', 'page /tasks/one']);
+  // The app alone opens in the place that is chosen.
+  window.showHere('tasks');
+  isPlaced = false;
+  window.showHere('tasks', 'one');
+  assert.deepEqual(went, ['page /tasks', 'page /tasks/one']);
+});
+
 test('with the account chosen, every app with entries here is told and opens', () => {
   const { went, call, kept } = lend(true, false);
   const all = kept() ?? [];
-  for (const app of SAVES) assert.ok(all.includes(app), app);
+  const others = SAVES.filter((app) => app !== 'tasks');
+  for (const app of others) assert.ok(all.includes(app), app);
   // These save nothing here, or have a tile of their own.
-  for (const app of ['lumen', 'chat', 'worlds', 'tools', 'lms', 'storefront'])
+  for (const app of [
+    ...['lumen', 'chat', 'worlds', 'tools', 'lms', 'storefront', 'tasks'],
+  ])
     assert.ok(!all.includes(app as AppId), app);
   for (const app of all) {
     went.length = 0;

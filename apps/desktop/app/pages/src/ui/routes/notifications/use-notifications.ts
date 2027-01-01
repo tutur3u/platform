@@ -93,6 +93,7 @@ export function useNotifications(): NotificationsScreenProps {
   const listTurn = useRef(0);
   const lastSelectedKey = useRef<string | null>(null);
   const lastFetchedAt = useRef(0);
+  const roundRef = useRef<number | undefined>(undefined);
   const filterRef = useRef(filter);
   const wsIdRef = useRef(wsId);
   const pageRef = useRef(page);
@@ -120,6 +121,8 @@ export function useNotifications(): NotificationsScreenProps {
         offset?: number;
         refresh?: boolean;
         quiet?: boolean;
+        /** Only then may it renew a sign-in that was refused. */
+        byClick?: boolean;
         keepActionError?: boolean;
       } = {}
     ) => {
@@ -141,15 +144,22 @@ export function useNotifications(): NotificationsScreenProps {
           wsId: nextWsId,
           offset,
           refresh: options.refresh ?? false,
+          byClick: options.byClick ?? false,
         });
         if (turn !== listTurn.current || stateAtStart !== stateTurn.current)
           return;
+        if (next === null) {
+          // What is on the page stays. Without a list, the button asks again.
+          if (!pageRef.current) setLoadFailed(true);
+          return;
+        }
         // If "Load more" returned a disjoint slice after cache wipe, reload from start.
         if (offset > 0 && next.items.length < prevLength) {
           void fetchList(nextFilter, nextWsId, {
             offset: 0,
             refresh: true,
             quiet: true,
+            byClick: options.byClick,
             keepActionError: options.keepActionError,
           });
           return;
@@ -192,7 +202,7 @@ export function useNotifications(): NotificationsScreenProps {
     }
   }, []);
 
-  const syncState = useCallback(async () => {
+  const syncState = useCallback(async (byClick = false) => {
     const turn = ++stateTurn.current;
     setLoadFailed(false);
     try {
@@ -210,6 +220,16 @@ export function useNotifications(): NotificationsScreenProps {
         return;
       }
       if (turn !== stateTurn.current) return;
+      const isSameRound =
+        next.round !== undefined && next.round === roundRef.current;
+      roundRef.current = next.round;
+      // Whoever reads further down stays there: only something new has come.
+      if (
+        isSameRound &&
+        reasonRef.current === 'ready' &&
+        (pageRef.current?.items.length ?? 0) > NOTIFICATION_PAGE_SIZE
+      )
+        return setWorkspaces(next.workspaces);
       setReason(next.reason);
       setWorkspaces(next.workspaces);
       // Reset workspace filter if the selected workspace does not belong to this person.
@@ -230,10 +250,24 @@ export function useNotifications(): NotificationsScreenProps {
         lastFetchedAt.current = Date.now();
         setPage(next.initial);
         setLoading(false);
-        void fetchList('unread', null, { refresh: true, quiet: true });
+        void fetchList('unread', null, {
+          refresh: true,
+          quiet: true,
+          byClick,
+        });
       } else {
-        setPage(null);
-        void fetchList(currentFilter, validWsId, { refresh: true });
+        const shown = pageRef.current;
+        const stays =
+          isSameRound &&
+          reasonRef.current === 'ready' &&
+          shown?.filter === currentFilter &&
+          shown.wsId === validWsId;
+        if (!stays) setPage(null);
+        void fetchList(currentFilter, validWsId, {
+          refresh: true,
+          quiet: stays,
+          byClick,
+        });
       }
     } catch {
       // A locked app refuses all calls: always clear kept rows before checking turn.
@@ -290,7 +324,7 @@ export function useNotifications(): NotificationsScreenProps {
     clearSelection();
     setFilter(next);
     setPage(null);
-    void fetchList(next, wsId, { refresh: true });
+    void fetchList(next, wsId, { refresh: true, byClick: true });
   };
 
   const handleGroupBy = (next: NotificationGroupBy) => {
@@ -305,21 +339,29 @@ export function useNotifications(): NotificationsScreenProps {
     wsIdRef.current = nextWsId;
     setWsId(nextWsId);
     setPage(null);
-    void fetchList(filter, nextWsId, { refresh: true });
+    void fetchList(filter, nextWsId, { refresh: true, byClick: true });
   };
 
   const handleRefresh = () => {
     if (reasonRef.current !== 'ready') {
       setLoading(true);
-      void syncState();
+      void syncState(true);
       return;
     }
-    void fetchList(filter, wsId, { refresh: true, quiet: page !== null });
+    void fetchList(filter, wsId, {
+      refresh: true,
+      quiet: page !== null,
+      byClick: true,
+    });
   };
 
   const handleLoadMore = () => {
     if (!page || loadingMore) return;
-    void fetchList(filter, wsId, { offset: page.items.length, refresh: true });
+    void fetchList(filter, wsId, {
+      offset: page.items.length,
+      refresh: true,
+      byClick: true,
+    });
   };
 
   const applyReadUpdate = useCallback(

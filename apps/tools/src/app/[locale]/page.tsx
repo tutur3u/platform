@@ -1,7 +1,7 @@
 import { QrCode, Shuffle } from '@tuturuuu/icons';
 import { createPageMetadata } from '@tuturuuu/utils/common/metadata';
-import type { Metadata } from 'next';
-import Link from 'next/link';
+import type { Metadata } from '@tuturuuu/start-bridge/next';
+import Link from '@tuturuuu/start-bridge/next/link';
 import { getTranslations } from 'next-intl/server';
 import { CANONICAL_URL } from '@/constants/common';
 

@@ -23,7 +23,7 @@ function pretend(
   signedIn: boolean | null,
   workspace: string | null = null,
   offline = false,
-  own: readonly AppId[] = [],
+  own: readonly AppId[] = ['tasks'],
   isHere = () => signedIn === false
 ) {
   const did: string[] = [];
@@ -61,7 +61,7 @@ test('signed out, every app opens here, on the web, or asks to sign in', () => {
       assert.throws(() => call('pin', { app, on: true }), AppsRefused);
       continue;
     }
-    if (app === 'lumen' || app === 'habits') {
+    if (['lumen', 'habits', 'vision', 'track'].includes(app)) {
       assert.throws(() => call('open', { app }), AppsRefused);
       assert.deepEqual(did, []);
       continue;
@@ -79,7 +79,8 @@ test('with an account, apps open in the open workspace', () => {
   for (const app of ['tasks', 'chat', 'tools']) call('open', { app });
   assert.throws(() => call('open', { app: 'lumen' }), AppsRefused);
   assert.deepEqual(did, [
-    'web https://tuturuuu.com/tasks/w1/tasks?source=sidebar-apps',
+    // The page here leads on to the website.
+    'here tasks',
     'web https://tuturuuu.com/chat/w1?source=sidebar-apps',
     'web https://tuturuuu.com/tools?source=sidebar-apps',
   ]);
@@ -88,33 +89,31 @@ test('with an account, apps open in the open workspace', () => {
 test('a part of another app opens its page, and only with an account', () => {
   const out = pretend(false);
   for (const app of PART_IDS) {
-    if (app === 'research')
+    if (['research', 'mira', 'rewise'].includes(app))
       assert.throws(() => out.call('open', { app }), AppsRefused);
     else out.call('open', { app });
   }
-  out.call('signIn', { app: 'mira' });
+  out.call('signIn', { app: 'nova' });
+  // Mira here needs no account, so nobody is sent to the website for one.
+  assert.throws(() => out.call('signIn', { app: 'mira' }), AppsRefused);
   assert.deepEqual(out.did, [
-    'ask mira',
     'ask nova',
     'ask wiki',
-    'ask rewise',
     'ask parley',
     'ask hive',
     'ask mind',
     'ask lettin',
-    'sign-in https://tuturuuu.com/mira?source=sidebar-apps',
+    'sign-in https://tuturuuu.com/nova?source=sidebar-apps',
   ]);
   const signedIn = pretend(true, 'w1');
   for (const app of PART_IDS) {
-    if (app === 'research')
+    if (['research', 'mira', 'rewise'].includes(app))
       assert.throws(() => signedIn.call('open', { app }), AppsRefused);
     else signedIn.call('open', { app });
   }
   assert.deepEqual(signedIn.did, [
-    'web https://tuturuuu.com/mira?source=sidebar-apps',
     'web https://tuturuuu.com/nova?source=sidebar-apps',
     'web https://tuturuuu.com/wiki/w1?source=sidebar-apps',
-    'web https://tuturuuu.com/mira?source=sidebar-apps',
     'web https://tuturuuu.com/parley?source=sidebar-apps',
     'web https://tuturuuu.com/worlds?source=sidebar-apps',
     'web https://tuturuuu.com/worlds?source=sidebar-apps',
@@ -122,15 +121,16 @@ test('a part of another app opens its page, and only with an account', () => {
   ]);
 });
 
-test('Habits has no web fallback even in a build missing its page', () => {
-  for (const signedIn of [true, false]) {
-    const local = pretend(signedIn, 'w1', true, ['habits']);
-    local.call('open', { app: 'habits' });
-    assert.deepEqual(local.did, ['here habits']);
-    const missing = pretend(signedIn);
-    assert.throws(() => missing.call('open', { app: 'habits' }), AppsRefused);
-    assert.deepEqual(missing.did, []);
-  }
+test('Habits and Vision Board have no web fallback even in a build missing their page', () => {
+  for (const app of ['habits', 'vision'] as const)
+    for (const signedIn of [true, false]) {
+      const local = pretend(signedIn, 'w1', true, [app]);
+      local.call('open', { app });
+      assert.deepEqual(local.did, [`here ${app}`]);
+      const missing = pretend(signedIn);
+      assert.throws(() => missing.call('open', { app }), AppsRefused);
+      assert.deepEqual(missing.did, []);
+    }
 });
 
 test('in offline mode nothing leaves this Mac', () => {
@@ -141,9 +141,11 @@ test('in offline mode nothing leaves this Mac', () => {
   assert.deepEqual(out.did, ['here tasks', 'here calendar']);
   assert.throws(() => out.call('signIn', { app: null }), AppsRefused);
   const signedIn = pretend(true, 'w1', true);
-  assert.throws(() => signedIn.call('open', { app: 'tasks' }), AppsRefused);
-  assert.throws(() => signedIn.call('open', { app: 'git' }), AppsRefused);
+  for (const app of ['calendar', 'git'])
+    assert.throws(() => signedIn.call('open', { app }), AppsRefused, app);
   assert.deepEqual(signedIn.did, []);
+  signedIn.call('open', { app: 'tasks' });
+  assert.deepEqual(signedIn.did, ['here tasks']);
 });
 
 test('an own page opens here for everyone, also offline', () => {
@@ -192,7 +194,7 @@ test('the window lends the pages that are built, and opens them', () => {
   assert.deepEqual(went, ['page /tools']);
 });
 
-test('with an account, the planner of this Mac lends its tasks and events', () => {
+test('with an account, the planner of this Mac lends its events', () => {
   const went: string[] = [];
   const lend = (signedIn: boolean | null, ...held: string[]) =>
     appsWindow({
@@ -211,17 +213,18 @@ test('with an account, the planner of this Mac lends its tasks and events', () =
       signIn() {},
     });
   const pins = new PinFile('/no/such/folder/bar.json');
-  const both = ['tasks', 'calendar'];
-  assert.deepEqual(lend(true, ...both).own(), both);
-  assert.deepEqual(lend(true, 'calendar').own(), ['calendar']);
+  // Tasks has a page of its own, so the planner lends none.
+  assert.deepEqual(lend(true, 'tasks', 'calendar').own(), ['calendar']);
   const calls = createAppsCalls(lend(true, 'calendar'), pins);
   calls('openHere', { app: 'calendar' });
   assert.deepEqual(went, ['app mac', 'screen calendar']);
   // Nothing is there, or it is not known who is there.
-  for (const lent of [lend(true), lend(null, 'tasks'), lend(false, 'tasks')]) {
+  for (const lent of [
+    ...[lend(true), lend(null, 'calendar'), lend(false, 'calendar')],
+  ]) {
     assert.deepEqual(lent.own(), []);
     const call = createAppsCalls(lent, pins);
-    assert.throws(() => call('openHere', { app: 'tasks' }), AppsRefused);
+    assert.throws(() => call('openHere', { app: 'calendar' }), AppsRefused);
   }
   assert.equal(went.length, 2);
 });
@@ -233,13 +236,13 @@ test('Lumen and team Chat each stand once, where the bar opens them', () => {
       groupsOf(app, { signedIn, own: mine }).includes('mac')
     );
   assert.deepEqual(here(true, []), []);
-  assert.deepEqual(here(true, own), ['lumen', 'tools']);
-  assert.deepEqual(here(false, []), ['tasks', 'calendar']);
+  assert.deepEqual(here(true, own), ['tasks', 'lumen', 'tools']);
+  assert.deepEqual(here(false, []), ['calendar']);
   const inAccount = { signedIn: true, own };
   assert.deepEqual(groupsOf('chat', inAccount), ['account']);
-  for (const app of ['tasks', 'calendar'] as const)
-    assert.deepEqual(groupsOf(app, inAccount), ['account']);
-  assert.deepEqual(groupsOf('tasks', { ...inAccount, offline: true }), ['mac']);
+  assert.deepEqual(groupsOf('calendar', inAccount), ['account']);
+  for (const offline of [true, false])
+    assert.deepEqual(groupsOf('tasks', { ...inAccount, offline }), ['mac']);
   assert.deepEqual(groupsOf('mira', inAccount), ['account']);
   const out = { signedIn: false, own };
   assert.deepEqual(groupsOf('tasks', out), ['mac']);
@@ -331,8 +334,8 @@ test('the state and the bar belong to the side the person is on', () => {
     pins: ['chat', 'tasks', 'calendar'],
     open: 'tasks',
     hasOwn: true,
-    own: [],
-    kept: [],
+    own: ['tasks'],
+    kept: ['tasks'],
     offline: false,
   });
   call('pin', { app: 'tasks', on: false });
@@ -341,7 +344,7 @@ test('the state and the bar belong to the side the person is on', () => {
 
 test('with this Mac chosen, somebody signed in changes what they see there', () => {
   let here = true;
-  const { call } = pretend(true, null, false, [], () => here);
+  const { call } = pretend(true, null, false, ['tasks'], () => here);
   call('pin', { app: 'tasks', on: false });
   assert.deepEqual(call('state', {})?.pins, ['calendar']);
   here = false;
@@ -350,7 +353,7 @@ test('with this Mac chosen, somebody signed in changes what they see there', () 
 
 test('with this Mac chosen, what is here opens here and not in the account', () => {
   let here = true;
-  const own: readonly AppId[] = ['contacts'];
+  const own: readonly AppId[] = ['tasks', 'contacts'];
   const { did, call } = pretend(true, 'w1', false, own, () => here);
   const both = () => {
     did.length = 0;
@@ -373,7 +376,9 @@ test('with this Mac chosen, what is here opens here and not in the account', () 
   assert.deepEqual(groupsOf('drive', chosen), ['account']);
   here = false;
   assert.equal(call('state', {})?.here, false);
-  assert.ok(both().every((what) => what.startsWith('web ')));
+  const [tasks, ...others] = both();
+  assert.equal(tasks, 'here tasks');
+  assert.ok(others.every((what) => what.startsWith('web ')));
 });
 
 test('a page cannot make the app write without end', (t) => {
@@ -540,4 +545,43 @@ test('what is typed or pasted becomes a name, or nothing', () => {
   for (const typed of ['a', 'my shop', 'cửa-hàng', 'orders', '-x-'])
     assert.equal(name(typed), 'no-name', typed);
   for (const typed of ['', '  ', '\n']) assert.equal(name(typed), 'nothing');
+});
+
+test('Tasks leaves for the website only after a click, signed in and online', () => {
+  assert.ok(AFTER_A_CLICK.includes('onlineTasks'));
+  for (const signedIn of [false, true])
+    for (const offline of [false, true])
+      for (const own of [['tasks'], []] as const) {
+        const { call, did } = pretend(signedIn, 'cached', offline, [...own]);
+        assert.throws(() => call('onlineTasks', { url: 'x' }), AppsRefused);
+        if (signedIn && !offline && own.length) {
+          call('onlineTasks', {});
+          assert.equal(did.length, 1);
+          assert.match(did[0] ?? '', /^web https:\/\/tuturuuu\.com\/tasks\b/);
+        } else {
+          assert.throws(() => call('onlineTasks', {}), AppsRefused);
+          assert.deepEqual(did, []);
+        }
+      }
+});
+
+test('Track opens the local page offline with or without an account and web access is explicit', () => {
+  assert.ok(AFTER_A_CLICK.includes('onlineTrack'));
+  for (const signedIn of [false, true]) {
+    for (const offline of [false, true]) {
+      const { call, did } = pretend(signedIn, 'cached', offline, ['track']);
+      call('open', { app: 'track' });
+      assert.deepEqual(did, ['here track']);
+      assert.throws(() => call('onlineTrack', { url: 'other' }), AppsRefused);
+      if (offline || !signedIn)
+        assert.throws(() => call('onlineTrack', {}), AppsRefused);
+      else {
+        call('onlineTrack', {});
+        assert.deepEqual(did, [
+          'here track',
+          'web https://tuturuuu.com/track/cached?source=sidebar-apps',
+        ]);
+      }
+    }
+  }
 });

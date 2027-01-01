@@ -9,6 +9,7 @@ import {
 } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { Json } from '@tuturuuu/types/db';
+import { partialUpdate } from '@tuturuuu/utils/partial-update';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import type {
@@ -260,7 +261,7 @@ export const hiveWorkflowPayloadSchema = z.object({
   name: z.string().trim().min(1).max(120),
 });
 
-export const hiveWorkflowPatchSchema = hiveWorkflowPayloadSchema.partial();
+export const hiveWorkflowPatchSchema = partialUpdate(hiveWorkflowPayloadSchema);
 
 export const hiveWorkflowRunPayloadSchema = z.object({
   input: hiveJsonObjectSchema.default({}),

@@ -8,7 +8,9 @@ const ITEM = '00000000-0000-4000-8000-000000000001';
 const mock = vi.hoisted(() => ({ load: vi.fn() }));
 
 vi.mock('../../_lib/context', () => ({ loadSlidesItem: mock.load }));
-vi.mock('next/server', () => ({ connection: async () => {} }));
+vi.mock('@tuturuuu/start-bridge/next/server', () => ({
+  connection: async () => {},
+}));
 vi.mock('next-intl/server', () => ({
   getLocale: async () => 'vi',
   getTranslations: async () => (key: string) => key,

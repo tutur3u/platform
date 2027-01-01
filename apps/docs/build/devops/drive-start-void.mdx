@@ -1,14 +1,14 @@
 ---
 title: "Drive on Start + Void"
-description: "Native Drive Worker profiles, the sealed Cloudflare artifact, and the cutover and Vercel rollback packet."
-updatedAt: "2026-12-01"
+description: "Native Drive Worker profiles, the sealed Cloudflare artifact, and the cutover and rollback packet."
+updatedAt: "2027-01-01"
 audience: developers
 ---
 
 Drive (`apps/drive`) runs on TanStack Start, Vite+ and Void behind
-[`@tuturuuu/start-bridge`](/build/devops/start-bridge). The Next.js build
-(`build:legacy`) and the Vercel project stay in place until the cutover has been
-stable, so the canonical host keeps a one-step route back.
+[`@tuturuuu/start-bridge`](/build/devops/start-bridge). The Worker is
+the app's only build. A rollback restores the previous Worker version and the
+captured hostname attachment, as described under [Rollback](#rollback).
 
 ## Worker profiles
 
@@ -96,8 +96,8 @@ Worker, and the publish preflight refuses while it stays attached there, so the
 hostname moves first. Each step is verified before the next one starts, and each
 has the reverse step listed under [Rollback](#rollback).
 
-1. **Record** the source SHA, the sealed artifact name, the Vercel deployment ID
-   and the captures listed in the packet.
+1. **Record** the source SHA, the sealed artifact name, the serving
+   `tuturuuu-drive` version ID and the captures listed in the packet.
 2. **1a, move the hostname.** Reattach `drive.tuturuuu.com` to the
    `tuturuuu-apex-redirect` Worker with `drive` *not* in `SUBDOMAIN_REDIRECT_APPS`.
    With no redirect list entry the Worker is a pure passthrough to its `APP_DRIVE`
@@ -167,13 +167,19 @@ storage request bodies, ranges and response status.
 4. Restore the captured gateway version at 100%, using the
    [gateway rollback procedure](/build/devops/gateway-worker#one-action-rollback-for-a-gateway-mount).
    `/drive` and `/drive/*` return to their captured dispatch.
-5. Restore the Worker preimage: the recorded vinext version of `tuturuuu-drive`.
+5. Restore the Worker preimage: the recorded vinext version of `tuturuuu-drive`,
+   only when the rollback floor guard allows it or after an independent review for
+   this Worker. Otherwise fix forward.
    Roll the Trusted Types profile back to `report` first when only the `enforce`
    release regressed, because that is a one-var change to a published version.
 
 - **Data:** a route rollback changes no stored files or metadata.
-- **Stability:** keep the Vercel project and domain for 14 consecutive stable
-  days before decommissioning, which is a separate approval.
+- **Later releases:** the rollback target is the version of `tuturuuu-drive` that
+  served before the release. Record its ID first and restore it at 100%.
+  Restore it only when the
+  [rollback floor guard](/build/devops/serving-workers-publication#stop-retry-and-roll-back)
+  allows that version, or after an independent review for this Worker. Otherwise fix
+  forward.
 
 ## Legacy hostname
 

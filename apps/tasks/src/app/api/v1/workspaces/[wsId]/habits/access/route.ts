@@ -8,7 +8,6 @@ import {
 } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
-import { isHabitsEnabled } from '@/lib/habits/access';
 
 interface Params {
   params: Promise<{
@@ -51,5 +50,6 @@ export async function GET(req: Request, { params }: Params) {
     return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
   }
 
-  return NextResponse.json({ enabled: await isHabitsEnabled(wsId) });
+  // Phones ask this before they show habits. Every member has them.
+  return NextResponse.json({ enabled: true });
 }

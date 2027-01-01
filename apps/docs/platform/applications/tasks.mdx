@@ -32,7 +32,10 @@ archived board reserves the localized default name, the new board gets an
 available numbered name, such as **Tasks (2)**. The archived board stays
 archived. If an authorized workspace has no board after provisioning, Tasks
 shows **No boards found** and **Create board**. If loading or provisioning
-fails, Tasks offers a retry. The automatic board's id derives from the
+fails, Tasks offers a retry. A member without `manage_projects` starts on the
+same preferred or first active board, which every member may view, and never
+gets a board created. Without an active board they see who can give them access
+instead of **Create board**. The automatic board's id derives from the
 workspace, not the locale or name, so concurrent or retried provisioning in
 any locale opens one board and keeps the list names of the request that
 created it. The entrypoint checks for a board created by a concurrent request
@@ -417,6 +420,22 @@ either as complete for such a person.
 A task with a completion time of its own counts from that time, also when the
 person had finished it for themselves earlier.
 
+## Names in task notifications
+
+A task notification names the person who changed the task. The name is chosen
+for each recipient:
+
+- between two full members of the workspace, the name members see;
+- otherwise the display name or handle of the public profile;
+- without a public name, "A member of the workspace", "Someone outside the
+  workspace" or, when the task has no workspace, "Someone".
+
+Guests count as outside the workspace, both as the person who changed the task
+and as a recipient. Notifications that already exist keep their text.
+`get_task_history` and `get_workspace_task_history` return the public name or
+nothing; the history routes resolve the names of members themselves. Regression
+coverage: `apps/database/supabase/tests/task-notification-names.sql`.
+
 ## Personal placement and template backgrounds
 
 Personal placement in Tasks requires current source-task access, including a
@@ -476,8 +495,12 @@ Exceptions: none. Regression coverage:
 - Duplicate board writes return `409` with `code: "TASK_BOARD_NAME_EXISTS"`. Duplicate list writes return `409` with `code: "TASK_LIST_NAME_EXISTS"`.
 - Existing duplicate rows are preserved by the forward migration that renames older duplicates with a deterministic ` (duplicate <id>)` suffix before the unique indexes are created. The migration does not move or delete tasks.
 
-## Permanent Board Deletion And Initiatives
+## Board Lifecycle And Initiatives
 
+- Archiving, unarchiving, trashing and restoring a board takes its creator or
+  `manage_projects`; the routes answer `403` otherwise. Every full member can
+  still rename a board and change its settings. `can_manage_lifecycle` on board
+  responses decides whether these actions show.
 - A board is deleted permanently only from the trash, by its creator or by a
   member with `manage_projects`. The creator must still be a full member.
 - Both `DELETE .../boards/{boardId}` and `DELETE .../task-boards/{boardId}`
@@ -489,6 +512,10 @@ Exceptions: none. Regression coverage:
   list leaves out boards in the trash.
 - Every member can read initiatives. Creating, editing and deleting them, and
   linking or unlinking projects, takes `manage_projects`.
+- Every member can read cycles. Creating, editing and deleting them, and
+  planning tasks into them, takes `manage_projects`.
+- Members create and edit their own progress metrics. Making a metric the
+  workspace default takes `manage_projects`.
 
 ## Satellite Auth And API Ownership
 
@@ -733,6 +760,32 @@ dialog, with the same copy.
 Regression coverage: `apps/mobile/test/features/tasks_boards/collaboration/*`
 (data, cubits, sections, sharing sheets, task detail integration, and the
 `collab_render_test.dart` light and dark renders).
+
+## Habits
+
+Habits are part of every workspace, personal and shared, without a setting.
+An `ENABLE_HABITS` workspace secret has no effect, whatever its value.
+
+- **Who:** every full member. A habit in a shared workspace belongs to its
+  members: each of them can see, change, archive and restore it, and see the
+  entries of the others. Entries, corrections and saved days are always the
+  caller's own. Somebody outside the workspace gets no answer about its habits.
+- **Discovery:** `GET /api/v1/workspaces/:wsId/habits/access` answers a member
+  with `enabled: true`, for phones that ask before they show habits.
+- **Private habits:** they stay on the device. The server refuses them with
+  `422` instead of saving them as ordinary ones. Days off, days a week and
+  earlier goals get `501` while the database has no columns for them.
+- **Repeats:** `creation_key` names one habit for good, so a repeat after the
+  habit was archived returns the archived one. Keys that begin with `mira:` name
+  a template that Mira may make again after it was archived. An entry with an
+  `idempotency_key` counts once, without an end date.
+- **Deletions:** there is no list of deleted entries. An app may only conclude
+  that an entry was deleted after it has read every page of
+  `GET .../entries?limit=...&after=...`.
+
+Regression coverage: `habit-trackers/access.test.ts`,
+`habit-trackers/[trackerId]/restore/route.test.ts` and
+`lib/habit-trackers/writes.test.ts` in `apps/tasks`.
 
 ## Mobile Task settings
 
@@ -2192,6 +2245,25 @@ unchanged. Covered by `apps/tasks/cloudflare/offline-fallback.runtime.mjs` on
 the sealed native build, and by the artifact contract in
 `scripts/ci/tasks-native-artifact.test.py`, which rejects a missing or
 redirecting `html_handling`.
+
+## Opening a task link on the web
+
+- **Scope:** `/shared/task/<shareCode>` in the Tasks web app, for signed-in
+  people who may see the task. Other people get the no-access message.
+- **Default:** the page shows the task for reading, also to people who may edit
+  it. Members with the editing right change the task on its board.
+- **Changes through the link address:** the server accepts a change to the
+  name, description, priority, dates, list or estimate from someone with the
+  editing right or an editing share, and names them in the task history. A task
+  that is deleted in the meantime answers `404`.
+- **When the page can't be drawn:** it shows a short message. Workspace members
+  also get a link to the board; people outside the workspace can't open the
+  board, so they don't get the link.
+
+Regression coverage: `content.test.tsx` beside the page,
+`apps/tasks/src/runtime/shared-task-boundary.test.tsx`, the route's
+`route.permissions.test.ts`, and the browser checks in
+`apps/tasks/cloudflare/link-pages.test-fixture.mjs` on the sealed build.
 
 ## Task-list picker and sidebar
 

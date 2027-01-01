@@ -178,6 +178,7 @@ function database(seed: Row[] = []) {
     };
   }
   const rpc = vi.fn(async (name: string, input: Record<string, unknown>) => {
+    if (name === 'has_workspace_permission') return { data: true, error: null };
     expect(name).toBe('calendar_retained_generation');
     expect(input).toMatchObject({ p_ws_id: WS_ID, p_actor_id: 'actor' });
     expect(input.p_event_id).toEqual(expect.any(String));

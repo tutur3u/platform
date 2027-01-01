@@ -6,6 +6,7 @@ import {
   revalidateStorefrontById,
   type SupabaseErrorLike,
 } from './repository-shared';
+import { canListAtStockPrice, StockCurrencyError } from './stock-currency';
 
 type StorefrontBulkImportResult = {
   created: number;
@@ -16,14 +17,19 @@ type StorefrontBulkImportResult = {
 
 /**
  * Creates draft listings for products that do not already have a live listing.
- * Existing listings are deliberately never updated or deleted.
+ * Existing listings are deliberately never updated or deleted. Refused when
+ * stock prices are in another currency than the storefront's.
  */
 export async function bulkCreateStorefrontListingsFromStock(
   wsId: string,
   storefrontId: string,
   currency: string
 ) {
-  const { inventory } = await createPrivateInventoryClient();
+  const { inventory, sbAdmin } = await createPrivateInventoryClient();
+  if (!(await canListAtStockPrice(wsId, currency, sbAdmin))) {
+    throw new StockCurrencyError();
+  }
+
   const { data, error } = (await inventory.rpc(
     'bulk_create_inventory_storefront_listings_from_stock' as never,
     {

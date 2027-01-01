@@ -1,6 +1,6 @@
 'use client';
 
-import dynamic from 'next/dynamic';
+import dynamic from '@tuturuuu/start-bridge/next/dynamic';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 function SectionFallback() {

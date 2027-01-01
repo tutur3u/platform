@@ -1,12 +1,19 @@
 import React from 'react';
-import { FlatList, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  FlatList,
+  type RefreshControlProps,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
 import {
-  Badge,
   Button,
   Card,
   EmptyState,
   IconButton,
+  type IconName,
+  ListRow,
   Screen,
   ScreenStateGate,
   Section,
@@ -14,13 +21,12 @@ import {
   useTheme,
   type ScreenStatus,
 } from '../../ui';
-import {
-  formatExpenseTotal,
-  formatMoney,
-  moneyAccessibilityLabel,
-} from './formatMoney';
+import { FinanceFlowCards } from './FinanceFlowCards';
+import { FinanceTotalCard } from './FinanceTotalCard';
+import { formatMoney, moneyAccessibilityLabel } from './formatMoney';
 import { TransactionRowCard } from './TransactionRowCard';
 import type {
+  FinanceCurrencyTotal,
   FinanceFlowTotals,
   FinanceTransaction,
   FinanceWallet,
@@ -35,10 +41,25 @@ export interface FinanceOverviewScreenProps {
   /** Pre-computed server total as exact decimal string (null if all hidden). */
   totalBalance: string | null;
   totalApproximate?: boolean;
+  /** One total per currency, in place of `totalBalance`. */
+  totals?: readonly FinanceCurrencyTotal[];
+  /** What the totals leave out. */
+  totalsNotice?: string | null;
   wallets: readonly FinanceWallet[];
   monthLabel: string;
   monthTotals?: FinanceFlowTotals | null;
+  /** Said in place of totals that could not be read. */
+  monthNotice?: string | null;
   recentTransactions: readonly FinanceTransaction[];
+  /** Said in place of transactions that are not there to show. */
+  recentNotice?: string | null;
+  /** Further pages, below everything else. */
+  links?: readonly {
+    readonly id: string;
+    readonly label: string;
+    readonly icon: IconName;
+    readonly onPress: () => void;
+  }[];
   showAmounts?: boolean;
   canCreateTransaction?: boolean;
   onToggleAmounts: () => void;
@@ -51,6 +72,10 @@ export interface FinanceOverviewScreenProps {
   onBack?: () => void;
   onRetry?: () => void;
   errorDescription?: string;
+  /** Said when there are no wallets to show. */
+  noWalletsTitle?: string;
+  /** Pull to refresh. */
+  refreshControl?: React.ReactElement<RefreshControlProps>;
 }
 
 export function FinanceOverviewScreen({
@@ -61,10 +86,15 @@ export function FinanceOverviewScreen({
   workspaceCurrency,
   totalBalance,
   totalApproximate = false,
+  totals,
+  totalsNotice,
   wallets,
   monthLabel,
   monthTotals,
+  monthNotice,
   recentTransactions,
+  recentNotice,
+  links = [],
   showAmounts = false,
   canCreateTransaction = true,
   onToggleAmounts,
@@ -77,26 +107,22 @@ export function FinanceOverviewScreen({
   onBack,
   onRetry,
   errorDescription,
+  noWalletsTitle,
+  refreshControl,
 }: FinanceOverviewScreenProps) {
   const theme = useTheme();
   const m = getMessages(locale);
 
   const visibleRecent = recentTransactions.slice(0, 6);
-  const formattedTotal =
-    totalBalance === null
-      ? m.financeBalanceHidden
-      : formatMoney(totalBalance, workspaceCurrency, {
-          approximate: totalApproximate,
-          showAmounts,
-        });
+  const shownTotals = totals ?? [
+    { currency: workspaceCurrency, amount: totalBalance },
+  ];
   const a11yMoney = (formatted: string) =>
     moneyAccessibilityLabel(formatted, {
       showAmounts,
       hiddenLabel: m.financeHiddenAmount,
       unreadableLabel: m.financeUnreadableAmount,
     });
-  const totalAccessibility =
-    totalBalance === null ? m.financeBalanceHidden : a11yMoney(formattedTotal);
 
   return (
     <Screen
@@ -152,10 +178,11 @@ export function FinanceOverviewScreen({
           offlineTitle: m.screenOfflineTitle,
           offlineDescription: m.screenOfflineDescription,
           noPermissionTitle: m.screenNoPermissionTitle,
-          noPermissionDescription: m.screenNoPermissionDescription,
+          noPermissionDescription: m.financeNoAccess,
         }}
       >
         <ScrollView
+          refreshControl={refreshControl}
           contentContainerStyle={{
             paddingHorizontal: theme.mobile.gutter,
             paddingVertical: theme.space['4'],
@@ -166,8 +193,10 @@ export function FinanceOverviewScreen({
             <Card>
               <EmptyState
                 icon="wallet-outline"
-                title={m.financeNoWallets}
-                description={m.financeOverviewNoWalletsBody}
+                title={noWalletsTitle ?? m.financeNoWallets}
+                description={
+                  noWalletsTitle ? undefined : m.financeOverviewNoWalletsBody
+                }
                 actionLabel={
                   onCreateWallet ? m.financeCreateFirstWallet : undefined
                 }
@@ -182,31 +211,22 @@ export function FinanceOverviewScreen({
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={{ gap: theme.space['3'] }}
               ListHeaderComponent={
-                <Card
-                  testID="finance-total-card"
-                  style={[
-                    styles.totalCard,
-                    {
-                      backgroundColor: theme.colors.primary,
-                      borderColor: theme.colors.primary,
-                      gap: theme.space['2'],
-                    },
-                  ]}
-                >
-                  <View style={styles.cardTop}>
-                    <Text variant="label" tone="onPrimary">
-                      {m.financeTotal}
-                    </Text>
-                    <Badge label={workspaceCurrency} tone="primary" />
-                  </View>
-                  <Text
-                    variant="title"
-                    tone="onPrimary"
-                    accessibilityLabel={totalAccessibility}
-                  >
-                    {formattedTotal}
-                  </Text>
-                </Card>
+                <View style={[styles.flowRow, { gap: theme.space['3'] }]}>
+                  {shownTotals.map((total) => (
+                    <FinanceTotalCard
+                      key={total.currency}
+                      testID={
+                        totals
+                          ? `finance-total-${total.currency}`
+                          : 'finance-total-card'
+                      }
+                      total={total}
+                      approximate={!totals && totalApproximate}
+                      locale={locale}
+                      showAmounts={showAmounts}
+                    />
+                  ))}
+                </View>
               }
               renderItem={({ item }) => {
                 const formatted =
@@ -221,7 +241,7 @@ export function FinanceOverviewScreen({
                   <Card
                     testID={`finance-wallet-card-${item.id}`}
                     onPress={() => onOpenWallet(item)}
-                    accessibilityLabel={`${item.name}, ${item.balance === null ? m.financeBalanceHidden : a11yMoney(formatted)}`}
+                    accessibilityLabel={`${item.name}${item.archived ? `, ${m.financeArchived}` : ''}, ${item.balance === null ? m.financeBalanceHidden : a11yMoney(formatted)}`}
                     style={[styles.walletCard, { gap: theme.space['2'] }]}
                   >
                     <Text variant="ui" numberOfLines={1}>
@@ -229,65 +249,36 @@ export function FinanceOverviewScreen({
                     </Text>
                     <Text variant="numeric">{formatted}</Text>
                     <Text variant="small" tone="muted" numberOfLines={1}>
-                      {`${typeLabel} · ${item.currency}`}
+                      {`${item.archived ? m.financeArchived : typeLabel} · ${item.currency}`}
                     </Text>
                   </Card>
                 );
               }}
             />
           )}
+          {totalsNotice ? (
+            <Text variant="small" tone="muted">
+              {totalsNotice}
+            </Text>
+          ) : null}
 
-          {monthTotals
-            ? (() => {
-                const incomeText = formatMoney(
-                  monthTotals.income,
-                  monthTotals.currency,
-                  {
-                    signed: true,
-                    approximate: monthTotals.approximate,
-                    showAmounts,
-                  }
-                );
-                const expenseText = formatExpenseTotal(
-                  monthTotals.expense,
-                  monthTotals.currency,
-                  {
-                    approximate: monthTotals.approximate,
-                    showAmounts,
-                  }
-                );
-                return (
-                  <Section title={monthLabel} grouped={false}>
-                    <View style={[styles.flowRow, { gap: theme.space['3'] }]}>
-                      <Card style={[styles.flex, { gap: theme.space['1'] }]}>
-                        <Text variant="label" tone="muted">
-                          {m.financeIncome}
-                        </Text>
-                        <Text
-                          variant="numeric"
-                          tone="green"
-                          accessibilityLabel={a11yMoney(incomeText)}
-                        >
-                          {incomeText}
-                        </Text>
-                      </Card>
-                      <Card style={[styles.flex, { gap: theme.space['1'] }]}>
-                        <Text variant="label" tone="muted">
-                          {m.financeExpense}
-                        </Text>
-                        <Text
-                          variant="numeric"
-                          tone="destructive"
-                          accessibilityLabel={a11yMoney(expenseText)}
-                        >
-                          {expenseText}
-                        </Text>
-                      </Card>
-                    </View>
-                  </Section>
-                );
-              })()
-            : null}
+          {monthTotals || monthNotice ? (
+            <Section title={monthLabel} grouped={false}>
+              {monthTotals ? (
+                <FinanceFlowCards
+                  totals={monthTotals}
+                  locale={locale}
+                  showAmounts={showAmounts}
+                  incomeLabel={m.financeIncome}
+                  expenseLabel={m.financeExpense}
+                />
+              ) : (
+                <Text variant="body-sm" tone="muted">
+                  {monthNotice}
+                </Text>
+              )}
+            </Section>
+          ) : null}
 
           <Section
             title={m.financeRecent}
@@ -301,7 +292,13 @@ export function FinanceOverviewScreen({
               />
             }
           >
-            {visibleRecent.length === 0 ? (
+            {recentNotice && visibleRecent.length === 0 ? (
+              <View style={{ padding: theme.space['4'] }}>
+                <Text variant="body-sm" tone="muted">
+                  {recentNotice}
+                </Text>
+              </View>
+            ) : visibleRecent.length === 0 ? (
               <EmptyState
                 icon="receipt-outline"
                 title={m.financeNoTransactions}
@@ -326,6 +323,22 @@ export function FinanceOverviewScreen({
               ))
             )}
           </Section>
+
+          {links.length > 0 ? (
+            <Section>
+              {links.map(({ id, label, icon, onPress }, index) => (
+                <ListRow
+                  key={id}
+                  testID={`finance-open-${id}`}
+                  title={label}
+                  leadingIcon={icon}
+                  showChevron
+                  divider={index < links.length - 1}
+                  onPress={onPress}
+                />
+              ))}
+            </Section>
+          ) : null}
         </ScrollView>
       </ScreenStateGate>
     </Screen>
@@ -333,15 +346,7 @@ export function FinanceOverviewScreen({
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
   headerRow: { flexDirection: 'row', alignItems: 'center' },
-  totalCard: { width: 224, justifyContent: 'space-between' },
   walletCard: { width: 176, justifyContent: 'space-between' },
-  cardTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
   flowRow: { flexDirection: 'row' },
 });

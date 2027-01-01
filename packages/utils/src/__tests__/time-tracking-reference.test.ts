@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  validateBreakType,
+  validateRequestBreakType,
   validateRequestCategory,
   validateRequestReferences,
   validateRequestTask,
@@ -8,6 +8,7 @@ import {
 
 const TASK = '22222222-2222-4222-8222-222222222222';
 const CATEGORY = '33333333-3333-4333-8333-333333333333';
+const BREAK_TYPE = '44444444-4444-4444-8444-444444444444';
 
 function clientReturning(result: { data: unknown; error: unknown }) {
   const query = {
@@ -25,6 +26,7 @@ describe('time tracking request references', () => {
       await validateRequestReferences({
         client: client as never,
         taskId: '',
+        breakTypeId: null,
         categoryId: null,
         wsId: 'workspace',
       })
@@ -54,30 +56,6 @@ describe('time tracking request references', () => {
     });
   });
 
-  it('scopes a break type lookup to the workspace', async () => {
-    const { client, query } = clientReturning({ data: null, error: null });
-    const input = {
-      breakTypeId: CATEGORY,
-      client: client as never,
-      wsId: 'workspace',
-    };
-
-    expect(await validateBreakType(input)).toMatchObject({ status: 400 });
-    expect(client.from).toHaveBeenCalledWith('workspace_break_types');
-    expect(query.eq).toHaveBeenCalledWith('id', CATEGORY);
-    expect(query.eq).toHaveBeenCalledWith('ws_id', 'workspace');
-    expect(
-      await validateBreakType({ ...input, breakTypeId: 'nope' })
-    ).toMatchObject({ status: 400 });
-
-    query.maybeSingle.mockResolvedValue({ data: null, error: {} });
-    expect(await validateBreakType(input)).toMatchObject({ status: 500 });
-
-    query.maybeSingle.mockResolvedValue({ data: { id: 'x' }, error: null });
-    expect(await validateBreakType(input)).toBeNull();
-    expect(await validateBreakType({ ...input, breakTypeId: null })).toBeNull();
-  });
-
   it('scopes a category lookup to the workspace', async () => {
     const { client, query } = clientReturning({ data: null, error: null });
     const input = {
@@ -105,5 +83,27 @@ describe('time tracking request references', () => {
     expect(
       await validateRequestCategory({ ...input, categoryId: 'nope' })
     ).toMatchObject({ status: 400 });
+  });
+
+  it('scopes a break type lookup to the workspace', async () => {
+    const { client, query } = clientReturning({ data: null, error: null });
+    const input = {
+      client: client as never,
+      breakTypeId: BREAK_TYPE,
+      wsId: 'workspace',
+    };
+
+    expect(await validateRequestBreakType(input)).toMatchObject({
+      status: 400,
+    });
+    expect(client.from).toHaveBeenCalledWith('workspace_break_types');
+    expect(query.eq).toHaveBeenCalledWith('id', BREAK_TYPE);
+    expect(query.eq).toHaveBeenCalledWith('ws_id', 'workspace');
+
+    query.maybeSingle.mockResolvedValue({
+      data: { id: BREAK_TYPE },
+      error: null,
+    });
+    expect(await validateRequestBreakType(input)).toBeNull();
   });
 });

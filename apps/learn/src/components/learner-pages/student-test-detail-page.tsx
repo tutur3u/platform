@@ -23,6 +23,7 @@ import {
 import { toast } from '@tuturuuu/ui/sonner';
 import { cn } from '@tuturuuu/utils/format';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -31,6 +32,8 @@ import {
   useStudentHref,
   useStudentId,
 } from './shared';
+import { TestLeaveDialog } from './test-leave-dialog';
+import { useTestLeaveGuard } from './use-test-leave-guard';
 
 interface StudentTestDetailPageProps {
   wsId: string;
@@ -175,6 +178,7 @@ export function StudentTestDetailPage({
   const t = useTranslations();
   const studentId = useStudentId();
   const courseHref = useStudentHref(`/${wsId}/courses/${courseId}`);
+  const router = useRouter();
   const queryClient = useQueryClient();
 
   // Fetch course details which includes tests
@@ -382,41 +386,19 @@ export function StudentTestDetailPage({
   }, [attempt, test, handleAutoSubmit]);
 
   // Prevent accidental navigation away during an active test
-  useEffect(() => {
-    if (!attempt || attempt.submitted_at) return;
+  const leaveGuard = useTestLeaveGuard(attempt, () =>
+    router.replace(courseHref)
+  );
+  // Every view that a running test can show needs it, also a failed refresh.
+  const leaveDialog = <TestLeaveDialog guard={leaveGuard} />;
 
-    // beforeunload: catches refresh, tab close, URL bar navigation
-    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-    };
-
-    // popstate: catches browser back button and swipe-back gestures.
-    // Push a sentinel entry so pressing back fires popstate instead of leaving.
-    const sentinel = { __testGuard: true };
-    window.history.pushState(sentinel, '');
-
-    const handlePopState = () => {
-      // The user pressed back — ask for confirmation
-      const leave = window.confirm(t('courses.leaveTestConfirm'));
-      if (leave) {
-        // Actually go back
-        window.history.back();
-      } else {
-        // Stay on the page — re-push sentinel
-        window.history.pushState(sentinel, '');
-      }
-    };
-
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    window.addEventListener('popstate', handlePopState);
-
-    return () => {
-      window.removeEventListener('beforeunload', handleBeforeUnload);
-      window.removeEventListener('popstate', handlePopState);
-    };
-  }, [attempt, t]);
-
-  if (courseQuery.isLoading || attemptQuery.isLoading) return <LoadingState />;
+  if (courseQuery.isLoading || attemptQuery.isLoading)
+    return (
+      <>
+        <LoadingState />
+        {leaveDialog}
+      </>
+    );
 
   if (courseQuery.isError || !courseQuery.data || !test) {
     return (
@@ -433,6 +415,7 @@ export function StudentTestDetailPage({
           }
           label={t('courses.testNotFound')}
         />
+        {leaveDialog}
       </main>
     );
   }
@@ -1206,6 +1189,7 @@ export function StudentTestDetailPage({
             </div>
           </div>
         </div>
+        {leaveDialog}
       </main>
     );
   }

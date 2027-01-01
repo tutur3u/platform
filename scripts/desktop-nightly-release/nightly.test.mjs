@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import {
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   assertApproval,
@@ -11,9 +22,11 @@ import {
   isOfDay,
   titleOf,
   sha256,
+  versionOf,
 } from './contract.mjs';
 import { assertLock, assertRuns, decide, signers } from './approval.mjs';
-import { requirePolicy } from './engine-pin.mjs';
+import { requirePolicy, versionOfEngine } from './engine-pin.mjs';
+import { FINISHED, openFinished, packFinished } from './transport.mjs';
 import { engineIn } from '../desktop-dev/transport.mjs';
 import {
   assertConfig,
@@ -37,7 +50,7 @@ const request = { source, build };
 const at = '2027-01-07T01:00:00Z';
 /** What people were told with a build, and what its approval says about it. */
 const told = (number, day) => ({
-  version: '1.1.0',
+  version: '1.1.' + number,
   number: Number(number),
   at: day + 'T01:00:00Z',
   changes: [
@@ -113,6 +126,8 @@ test('one reviewed commit for at most a day, including time waiting to sign', ()
     { until: at },
     { until: '2027-02-30T00:00:00Z' },
     { news: null },
+    { news: { ...news, version: '1.1.0' } },
+    { news: { ...news, version: '1.1.27010702' } },
   ])
     assert.throws(() => check(wrong));
   for (const time of ['2027-01-07T00:59:59Z', approval.until])
@@ -189,6 +204,28 @@ test('off and absent pins stop even a valid request, and both engine layers are 
   assert.throws(() => engineIn(Buffer.concat([frame(engine), bytes]), engine));
 });
 
+test('the app is built for the version that its engine says, never for a commit', () => {
+  assert.equal(versionOfEngine(), '0.7.0');
+  const known = { commit: source, sha256: 'a'.repeat(64), size: 7 };
+  assert.equal(versionOfEngine(known, { ...known, name: '0.8.0' }), '0.8.0');
+  for (const changes of [
+    { commit: tree },
+    { sha256: 'b'.repeat(64) },
+    { size: 8 },
+    { name: source },
+    { name: undefined },
+  ])
+    assert.throws(() =>
+      versionOfEngine(known, { ...known, name: '0.8.0', ...changes })
+    );
+  // The note is written once and read back from the finished app.
+  for (const file of ['make.mjs', 'audit.mjs']) {
+    const text = readFileSync(join(import.meta.dirname, file), 'utf8');
+    assert.match(text, /engine: versionOfEngine\(/u);
+    assert.doesNotMatch(text, /engine: engine\.commit/u);
+  }
+});
+
 const own = {
   id: 15,
   run_number: 5,
@@ -213,7 +250,10 @@ const prior = {
   conclusion: 'failure',
 };
 const record = told('27010601', '2027-01-06');
-const checkRuns = (rows, { changes = {}, earlier = [], count, first } = {}) =>
+const checkRuns = (
+  rows,
+  { changes = {}, earlier = [], count, first, keptBack } = {}
+) =>
   assertRuns(
     request,
     env,
@@ -230,7 +270,8 @@ const checkRuns = (rows, { changes = {}, earlier = [], count, first } = {}) =>
         };
       return { workflow_runs: rows, total_count: count ?? rows.length };
     },
-    earlier
+    earlier,
+    keptBack
   );
 
 test('only this first dispatch, with a higher number than every one used', () => {
@@ -272,6 +313,34 @@ test('a finished build needs its history, with the words of its approval', () =>
   assert.throws(() => checkRuns(rows), /missing in history/u);
   const other = { ...record, changes: told('27010602', '2027-01-06').changes };
   assert.throws(() => checkRuns(rows, { earlier: [other] }), /other words/u);
+});
+
+test('a signed build that nobody got needs no history, and its number stays used', () => {
+  const rows = [{ ...prior, conclusion: 'success' }, own];
+  const keptBack = new Map([['27010601', prior.id]]);
+  checkRuns(rows, { keptBack });
+  // Another run with that number, or another number, still needs its history.
+  for (const other of [
+    new Map([['27010601', 13]]),
+    new Map([['27010602', prior.id]]),
+  ])
+    assert.throws(
+      () => checkRuns(rows, { keptBack: other }),
+      /missing in history/u
+    );
+  assert.throws(
+    () => checkRuns(rows, { keptBack, earlier: [record] }),
+    /kept or taken back/u
+  );
+  const used = titleOf({ source, build });
+  assert.throws(
+    () =>
+      checkRuns(
+        [{ ...rows[0], created_at: own.created_at, display_title: used }, own],
+        { keptBack: new Map([[build, prior.id]]) }
+      ),
+    /already used/u
+  );
 });
 
 test('starting a finished run again does not hide that its build is missing', () => {
@@ -469,6 +538,44 @@ test('the manual workflow locks its signer and only transfers encrypted files', 
   assert.equal(yaml.match(/path: .*\.age$/gmu)?.length, 2);
 });
 
+test('the zip and the disk image travel together, and nothing else opens', (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'nightly-finished-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const at = (...names) => join(folder, ...names);
+  for (const name of FINISHED) writeFileSync(at(name), name);
+  packFinished(folder, at('good.tar'));
+  mkdirSync(at('open'));
+  openFinished(at('good.tar'), at('open'));
+  assert.deepEqual(readdirSync(at('open')).sort(), [...FINISHED].sort());
+  for (const name of FINISHED)
+    assert.equal(readFileSync(at('open', name), 'utf8'), name);
+  // A file that is there already stays as it is.
+  writeFileSync(at('open', FINISHED[0]), 'mine');
+  try {
+    openFinished(at('good.tar'), at('open'));
+  } catch {}
+  assert.equal(readFileSync(at('open', FINISHED[0]), 'utf8'), 'mine');
+
+  const pack = (name, ...files) =>
+    execFileSync('/usr/bin/tar', ['-cf', at(name), '-C', folder, ...files]);
+  writeFileSync(at('more'), 'more');
+  pack('one.tar', FINISHED[0]);
+  pack('more.tar', ...FINISHED, 'more');
+  pack('turned.tar', ...FINISHED.toReversed());
+  rmSync(at(FINISHED[1]));
+  symlinkSync('/etc/hosts', at(FINISHED[1]));
+  pack('link.tar', ...FINISHED);
+  rmSync(at(FINISHED[1]));
+  linkSync(at(FINISHED[0]), at(FINISHED[1]));
+  pack('hard.tar', ...FINISHED);
+  for (const name of ['one', 'more', 'turned', 'link', 'hard']) {
+    const into = at('into-' + name);
+    mkdirSync(into);
+    assert.throws(() => openFinished(at(name + '.tar'), into), name);
+    assert.deepEqual(readdirSync(into), [], name);
+  }
+});
+
 test('Nightly cannot use another app’s storage, scheme, updater or channel', () => {
   const fields = {
     PRODUCT_NAME: "'Tuturuuu (Nightly)'",
@@ -560,4 +667,10 @@ test('every program inside keeps the name that belongs to it', async () => {
   assertNames(numbered(shipIt), true);
   assert.throws(() => assertNames(numbered(shipIt)));
   assert.throws(() => assertNames(numbered(helper), true));
+});
+
+test('the version of a Nightly has the form that installed copies accept', () => {
+  // The app has a test that it takes each of these after the one before.
+  for (const build of ['27010101', '27010102', '27123199', '28010101'])
+    assert.equal(versionOf({ build }), `1.1.${build}`);
 });

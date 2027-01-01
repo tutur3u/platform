@@ -1,5 +1,5 @@
-import type { Metadata } from 'next';
-import { connection } from 'next/server';
+import type { Metadata } from '@tuturuuu/start-bridge/next';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import { buildSiteOverview } from '@/lib/site/site-model';
 import { SiteDesk } from './_components/site-desk';
 import { loadWikiSite } from './_lib/site-context';

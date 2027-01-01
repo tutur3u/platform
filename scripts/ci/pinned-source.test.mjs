@@ -8,6 +8,13 @@ import {
   requirePinnedPublish,
   requirePinnedSource,
 } from './pinned-source.mjs';
+import {
+  mainFixture,
+  QUEUE_RUN,
+  queueFixture,
+  REFUSED,
+  testAnswers,
+} from './queue-test-proof-fixture.mjs';
 
 const app = 'track';
 const live = '1'.repeat(40);
@@ -562,3 +569,28 @@ test('failed provider reads and a wrong digest despite a matching deployment fai
     );
   }
 });
+
+async function unfinishedMain(change = () => {}) {
+  const { input, data } = await fixture();
+  const queue = queueFixture(source);
+  const own = mainFixture(source);
+  change(queue, own);
+  for (const [path, answer] of Object.entries(testAnswers(queue, own, source)))
+    data.set(path, answer);
+  return input;
+}
+
+test('the queue run proves Test while the main run of the same commit is unfinished', async () => {
+  const { gates: proven } = requirePinnedSource(await unfinishedMain());
+  assert.deepEqual(proven['turbo-unit-tests.yaml'], {
+    runId: QUEUE_RUN,
+    attempt: 1,
+  });
+});
+
+for (const [name, change] of Object.entries(REFUSED)) {
+  test(`a pin is refused with ${name}`, async () => {
+    const input = await unfinishedMain(change);
+    assert.throws(() => requirePinnedSource(input), { code: 'PIN_GATE' });
+  });
+}

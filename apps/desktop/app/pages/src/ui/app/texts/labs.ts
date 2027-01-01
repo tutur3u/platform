@@ -11,7 +11,7 @@ export const en = {
   'labs.tabsHint': 'Keep several pages open and switch between them.',
   'labs.search': 'Search all apps',
   'labs.searchHint':
-    'Find what is on this Mac in one place, with ⌘K. Lumen is not searched yet.',
+    'Find what is on this Mac in one place, with ⌘K. Chats with Mira are not searched yet.',
   'labs.home': 'New Home',
   'labs.homeHint':
     'Your day and your open tasks at a glance. The chat field is still on today’s Home.',
@@ -41,7 +41,7 @@ export const vi: Record<keyof typeof en, string> = {
   'labs.tabsHint': 'Mở nhiều trang cùng lúc và chuyển qua lại giữa chúng.',
   'labs.search': 'Tìm trong mọi ứng dụng',
   'labs.searchHint':
-    'Tìm nội dung trên máy Mac này ở một nơi bằng ⌘K. Chưa tìm được trong Lumen.',
+    'Tìm nội dung trên máy Mac này ở một nơi bằng ⌘K. Chưa tìm được trong các cuộc trò chuyện với Mira.',
   'labs.home': 'Trang chủ mới',
   'labs.homeHint':
     'Xem nhanh lịch hôm nay và công việc đang mở. Ô trò chuyện vẫn ở Trang chủ hiện tại.',

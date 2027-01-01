@@ -32,6 +32,16 @@ const mocks = vi.hoisted(() => ({
   closeOnMobile: vi.fn(),
 }));
 
+// The page tree's links read the app's router.
+vi.mock('@tanstack/react-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-router')>()),
+  useRouter: () => ({
+    navigate: vi.fn(),
+    preloadRoute: vi.fn().mockResolvedValue(undefined),
+    options: { defaultPreload: false },
+  }),
+}));
+
 vi.mock('@/i18n/routing', () => ({
   Link: ({
     href,

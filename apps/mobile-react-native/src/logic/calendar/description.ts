@@ -1,5 +1,7 @@
 // Mirrors apps/mobile/lib/features/calendar/utils/calendar_description_content.dart, as plain text
 
+import { letterEntities } from './letterEntities';
+
 /** The longest description that the server stores. */
 export const MAX_DESCRIPTION_LENGTH = 10_000;
 
@@ -64,7 +66,9 @@ const startsWith = (text: string, word: string, at: number) =>
   text.slice(at, at + word.length).toLowerCase() === word;
 
 function decodeEntity(entity: string): string | null {
-  if (!entity.startsWith('#')) return entities[entity.toLowerCase()] ?? null;
+  if (!entity.startsWith('#')) {
+    return letterEntities.get(entity) ?? entities[entity.toLowerCase()] ?? null;
+  }
   const isHex = entity[1] === 'x' || entity[1] === 'X';
   const digits = entity.slice(isHex ? 2 : 1);
   if (!(isHex ? /^[0-9a-f]{1,6}$/iu : /^\d{1,7}$/u).test(digits)) return null;
@@ -107,24 +111,40 @@ interface Href {
   readonly end: number;
 }
 
-/** The quoted address of a link's opening tag between `start` and `end`. */
+/**
+ * The quoted address of a link's opening tag. Its attributes are between
+ * `start` and `end`; the first one that is called `href` counts.
+ */
 function hrefOf(source: string, start: number, end: number): Href | null {
   let at = start;
   while (at < end) {
-    if (isWordCharacter(source[at - 1]) || !startsWith(source, 'href', at)) {
+    if (isSpace(source[at]) || source[at] === '/') {
       at += 1;
       continue;
     }
-    at = skipSpaces(source, at + 4);
+    const nameStart = at;
+    at += 1;
+    while (at < end && !isSpace(source[at]) && !'/='.includes(source[at] ?? ''))
+      at += 1;
+    const isHref = source.slice(nameStart, at).toLowerCase() === 'href';
+    at = skipSpaces(source, at);
     if (source[at] !== '=') continue;
     at = skipSpaces(source, at + 1);
     const quote = source[at];
-    if (at >= end || (quote !== '"' && quote !== "'")) continue;
-    const close = source.indexOf(quote, at + 1);
-    if (close === -1) return null;
-    const value = source.slice(at + 1, close);
-    const last = close < end ? end : source.indexOf('>', close);
-    return last === -1 || value.includes('\n') ? null : { value, end: last };
+    if (at < end && (quote === '"' || quote === "'")) {
+      const close = source.indexOf(quote, at + 1);
+      if (close === -1) return null;
+      if (isHref) {
+        const value = source.slice(at + 1, close);
+        const last = close < end ? end : source.indexOf('>', close);
+        if (last === -1 || value.includes('\n')) return null;
+        return { value, end: last };
+      }
+      at = close + 1;
+    } else {
+      if (isHref) return null;
+      while (at < end && !isSpace(source[at])) at += 1;
+    }
   }
   return null;
 }
@@ -139,7 +159,7 @@ class Reader {
   private hasTag = false;
   private link: { readonly href: string; readonly label: string[] } | null =
     null;
-  /** Elements that are not closed any more after this point. */
+  /** Elements and comments that are not closed any more after this point. */
   private readonly unclosed = new Set<string>();
 
   constructor(
@@ -155,9 +175,19 @@ class Reader {
     while (at !== -1) {
       const closing = source[at + 1] === '/';
       const name = at + (closing ? 2 : 1);
-      // The label of a link is shown without its comments.
-      const isComment = this.link !== null && source[name] === '!';
-      if (!isLetter(source[name]) && !isComment) {
+      const comment = source.startsWith('<!--', at)
+        ? this.commentEnd(at + 2)
+        : null;
+      if (comment !== null) {
+        this.hasTag = true;
+        this.keep(source.slice(done, at));
+        done = comment;
+        at = source.indexOf('<', done);
+        continue;
+      }
+      // The label of a link is shown without declarations.
+      const isDeclaration = this.link !== null && source[name] === '!';
+      if (!isLetter(source[name]) && !isDeclaration) {
         at = source.indexOf('<', at + 1);
         continue;
       }
@@ -199,7 +229,7 @@ class Reader {
       return this.cut ? source.length : end + 1;
     }
     if (name === 'a' && !this.link) {
-      const href = hrefOf(source, start, end);
+      const href = hrefOf(source, nameEnd, end);
       if (href && this.closeOf('a', href.end + 1) !== null) {
         this.link = { href: href.value, label: [] };
         return href.end + 1;
@@ -234,6 +264,16 @@ class Reader {
     );
   }
 
+  /** Where the text goes on after a comment, or null when it has no end. */
+  private commentEnd(from: number): number | null {
+    if (this.unclosed.has('!--')) return null;
+    const end = this.source.indexOf('-->', from);
+    if (end !== -1) return end + 3;
+    if (this.cut) return this.source.length;
+    this.unclosed.add('!--');
+    return null;
+  }
+
   /** Where the text goes on after the end of an element, or null without one. */
   private closeOf(name: string, from: number): number | null {
     const { source } = this;
@@ -262,8 +302,11 @@ export function plainTextOf(source: string, cut = false): string {
 export function calendarDescriptionText(source: string): string {
   if (source.length <= MAX_DESCRIPTION_LENGTH) return plainTextOf(source);
   const last = source.charCodeAt(MAX_DESCRIPTION_LENGTH - 1);
-  // A character of two units stays whole.
+  // Half of a character is not shown.
   const isHalf = last >= 0xd800 && last <= 0xdbff;
-  const start = source.slice(0, MAX_DESCRIPTION_LENGTH - (isHalf ? 1 : 0));
+  let start = source.slice(0, MAX_DESCRIPTION_LENGTH - (isHalf ? 1 : 0));
+  // Nor does the beginning of a tag that has no name yet.
+  if (start.endsWith('</')) start = start.slice(0, -2);
+  else if (start.endsWith('<')) start = start.slice(0, -1);
   return `${plainTextOf(start, true)}…`;
 }

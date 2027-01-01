@@ -1,7 +1,7 @@
 ---
 title: "Teach on Start + Void"
 description: "Native Teach Worker, qualification for both production URLs, cutover and rollback."
-updatedAt: "2026-11-20"
+updatedAt: "2027-01-01"
 audience: developers
 ---
 
@@ -10,7 +10,7 @@ Teach (`apps/teach`) runs as a native TanStack Start app on Vite+ and Void throu
 [conversion codemod](/build/devops/start-bridge-codemod). All 44 App Router pages
 render unchanged through the generic RSC adapter and every route handler is served
 by the bridge API registry. The production Worker serves both Teach URLs.
-The last Vercel deployment is retained as the rollback target.
+The rollback target is the previous version of the same Worker.
 
 ## Cutover packet
 
@@ -31,7 +31,13 @@ preview hosts. The production archive is route-free with public previews off.
 
 ## Rollback
 
-Restore the captured gateway version in one operation and verify Web again
+For a release of the Worker, set the recorded previous version of `tuturuuu-teach`
+to 100% in one step. Restore it only when the
+[rollback floor guard](/build/devops/serving-workers-publication#stop-retry-and-roll-back)
+allows that version, or after an independent review for this Worker. Otherwise fix
+forward.
+
+For a change of the apex mount, restore the captured gateway version in one operation and verify Web again
 handles the apex paths. If a separate subdomain release regresses, restore its
 captured route and serving deployment. Teach data remains in Supabase and Storage.
 

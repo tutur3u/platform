@@ -91,6 +91,8 @@ export async function revokePendingParentInvites(
     | { ids: string[] }
     | {
         exceptId?: string;
+        /** Leaves parent portal invites, which staff manage in Contacts. */
+        learnOnly?: boolean;
         parentEmail: string;
         studentWorkspaceUserId: string;
         wsId: string;
@@ -102,7 +104,7 @@ export async function revokePendingParentInvites(
   } else {
     const { data, error } = await sbAdmin
       .from('tulearn_parent_invites')
-      .select('id, parent_email')
+      .select('*')
       .eq('ws_id', target.wsId)
       .eq('student_workspace_user_id', target.studentWorkspaceUserId)
       .eq('status', 'pending');
@@ -114,6 +116,7 @@ export async function revokePendingParentInvites(
       .filter(
         (pending) =>
           pending.id !== target.exceptId &&
+          !(target.learnOnly && pending.learn_access === false) &&
           emailsMatch(pending.parent_email, target.parentEmail)
       )
       .map((pending) => pending.id);
@@ -212,6 +215,7 @@ export async function createAndSendParentInvite(
   // A newer invite supersedes older pending tokens for the same recipient.
   await revokePendingParentInvites(sbAdmin, {
     exceptId: invite.id,
+    learnOnly: true,
     parentEmail,
     studentWorkspaceUserId,
     wsId,
@@ -289,6 +293,39 @@ async function resumeAcceptedParentInvite(
 }
 
 /**
+ * Accepts an invite from the EASY parent portal. The link it makes does not
+ * open Learn: that parent reads in the center's app, after staff verify them.
+ * The database claims the invite and adds the link in one step, so staff can
+ * cancel or replace an invite without an acceptance slipping through.
+ */
+async function acceptPortalInvite(
+  sbAdmin: TypedSupabaseClient,
+  invite: ParentInviteRow,
+  userId: string
+): Promise<AcceptParentInviteResult> {
+  if (
+    invite.status === 'pending' &&
+    invite.expires_at <= new Date().toISOString()
+  ) {
+    return { ok: false, reason: 'expired' };
+  }
+  // The generated database types do not list this function yet.
+  const db = sbAdmin.schema('private') as unknown as {
+    rpc: (
+      name: string,
+      args: Record<string, string>
+    ) => PromiseLike<{ data: ParentLinkRow | null; error: unknown }>;
+  };
+  const { data: link, error } = await db.rpc('accept_parent_portal_invite', {
+    p_parent_id: userId,
+    p_token_hash: invite.token_hash,
+    p_ws_id: invite.ws_id,
+  });
+  if (error) throw error;
+  return link ? { link, ok: true } : { ok: false, reason: 'unavailable' };
+}
+
+/**
  * Single-use acceptance: hashes the presented token, requires the caller's
  * verified email to equal the invited email, confirms the learner is still
  * bound, claims the invite with a conditional update on `pending`, then grants
@@ -322,6 +359,9 @@ export async function acceptParentInvite(
   if (!invite) return { ok: false, reason: 'not_found' };
   if (!verifiedEmail || !emailsMatch(verifiedEmail, invite.parent_email)) {
     return { ok: false, reason: 'email_mismatch' };
+  }
+  if (invite.learn_access === false) {
+    return acceptPortalInvite(sbAdmin, invite, userId);
   }
 
   if (invite.status === 'accepted') {

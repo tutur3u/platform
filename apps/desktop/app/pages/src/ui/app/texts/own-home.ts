@@ -1,4 +1,4 @@
-/** The app's own Home of the account: the day at a glance. */
+/** The app's own Home: the day at a glance, on this Mac and in an account. */
 export const en = {
   'ownHome.title': 'Home',
   'ownHome.morning': 'Good morning',
@@ -36,6 +36,31 @@ export const en = {
   'ownHome.chatsNotLoaded': 'Recent chats are unavailable.',
   'ownHome.mira': 'Open Mira',
   'ownHome.failed': 'That couldn’t be opened. Try again.',
+  'ownHome.belowFailed': 'Couldn’t check its subtasks',
+  'ownHome.belowFailedText': 'Nothing was changed. Try again.',
+  'ownHome.here': 'Only on this Mac',
+  'ownHome.chatsElsewhere': 'Chats in your account aren’t shown here. The ones on this Mac are in Mira.',
+  'ownHome.partOf': 'Part of “{name}”',
+  'ownHome.subtasks': '{done} of {all}',
+  'ownHome.finishTitle': 'Finish “{name}”?',
+  'ownHome.finishTextOne': '1 subtask is still to do.',
+  'ownHome.finishText': '{n} subtasks are still to do.',
+  'ownHome.finishOne': 'Only this task',
+  'ownHome.finishAll': 'Finish all',
+  'ownHome.finishedOne': '“{name}” and its subtask are done.',
+  'ownHome.finished': '“{name}” and {n} subtasks are done.',
+  'ownHome.find': 'Search tasks and today’s events',
+  'ownHome.findWhere':
+    'This searches today’s events and your open tasks that are overdue, due in the next 7 days or without a due date.',
+  'ownHome.findTasks':
+    'This searches your open tasks that are overdue, due in the next 7 days or without a due date.',
+  'ownHome.findPart': 'Some of your tasks couldn’t be searched.',
+  'ownHome.habitsNotSynced': 'Your habits aren’t synced yet.',
+  'ownHome.eventsNotLoaded': 'Your events couldn’t be loaded.',
+  'ownHome.widgetPart': 'There are too many events today to show them all here.',
+  'ownHome.didNotLoad':
+    'Home couldn’t load. Nothing was deleted. Try again, or open Tasks or Calendar.',
+  'ownHome.again': 'Try again',
 } as const;
 
 export const vi: Record<keyof typeof en, string> = {
@@ -76,4 +101,29 @@ export const vi: Record<keyof typeof en, string> = {
   'ownHome.chatsNotLoaded': 'Chưa xem được các cuộc trò chuyện gần đây.',
   'ownHome.mira': 'Mở Mira',
   'ownHome.failed': 'Chưa mở được. Hãy thử lại.',
+  'ownHome.belowFailed': 'Chưa kiểm tra được việc con',
+  'ownHome.belowFailedText': 'Chưa có gì thay đổi. Hãy thử lại.',
+  'ownHome.here': 'Chỉ trên máy này',
+  'ownHome.chatsElsewhere': 'Ở đây không hiện cuộc trò chuyện trong tài khoản của bạn. Các cuộc trò chuyện trên máy này nằm trong Mira.',
+  'ownHome.partOf': 'Thuộc “{name}”',
+  'ownHome.subtasks': '{done}/{all}',
+  'ownHome.finishTitle': 'Hoàn thành “{name}”?',
+  'ownHome.finishTextOne': 'Còn 1 việc con chưa xong.',
+  'ownHome.finishText': 'Còn {n} việc con chưa xong.',
+  'ownHome.finishOne': 'Chỉ việc này',
+  'ownHome.finishAll': 'Hoàn thành tất cả',
+  'ownHome.finishedOne': '“{name}” và 1 việc con đã xong.',
+  'ownHome.finished': '“{name}” và {n} việc con đã xong.',
+  'ownHome.find': 'Tìm công việc và lịch hôm nay',
+  'ownHome.findWhere':
+    'Chỉ tìm trong lịch hôm nay và các công việc đang mở đã quá hạn, đến hạn trong 7 ngày tới hoặc chưa có hạn.',
+  'ownHome.findTasks':
+    'Chỉ tìm trong các công việc đang mở đã quá hạn, đến hạn trong 7 ngày tới hoặc chưa có hạn.',
+  'ownHome.findPart': 'Một số công việc của bạn chưa được tìm đến.',
+  'ownHome.habitsNotSynced': 'Thói quen của bạn chưa được đồng bộ.',
+  'ownHome.eventsNotLoaded': 'Chưa tải được lịch của bạn.',
+  'ownHome.widgetPart': 'Hôm nay có quá nhiều sự kiện nên không hiện hết ở đây.',
+  'ownHome.didNotLoad':
+    'Chưa tải được Trang chủ. Không có gì bị xóa. Hãy thử lại, hoặc mở Công việc hay Lịch.',
+  'ownHome.again': 'Thử lại',
 };

@@ -1,5 +1,10 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import {
+  type RefreshControlProps,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
 import {
   Badge,
@@ -18,6 +23,7 @@ import {
   type ScreenStatus,
 } from '../../ui';
 import { formatMoney, moneyAccessibilityLabel } from './formatMoney';
+import { transferTitle } from './transferTitle';
 import type { FinanceTransaction } from './types';
 
 export interface TransactionDetailScreenProps {
@@ -37,6 +43,8 @@ export interface TransactionDetailScreenProps {
   onBack?: () => void;
   onRetry?: () => void;
   errorDescription?: string;
+  /** Pull to refresh. */
+  refreshControl?: React.ReactElement<RefreshControlProps>;
 }
 
 export function TransactionDetailScreen({
@@ -56,6 +64,7 @@ export function TransactionDetailScreen({
   onBack,
   onRetry,
   errorDescription,
+  refreshControl,
 }: TransactionDetailScreenProps) {
   const theme = useTheme();
   const m = getMessages(locale);
@@ -66,12 +75,15 @@ export function TransactionDetailScreen({
     status === 'ready' && !transaction ? 'empty' : status;
 
   const isTransfer = transaction?.kind === 'transfer';
-  const amountText = transaction
-    ? formatMoney(transaction.amount, transaction.currency, {
-        signed: !isTransfer,
-        showAmounts,
-      })
-    : '';
+  const isHidden = transaction?.amount === null;
+  const amountText = isHidden
+    ? m.financeHiddenAmount
+    : transaction
+      ? formatMoney(transaction.amount, transaction.currency, {
+          signed: !isTransfer,
+          showAmounts,
+        })
+      : '';
 
   return (
     <Screen
@@ -121,6 +133,7 @@ export function TransactionDetailScreen({
       >
         {transaction ? (
           <ScrollView
+            refreshControl={refreshControl}
             contentContainerStyle={{
               paddingHorizontal: theme.mobile.gutter,
               paddingVertical: theme.space['4'],
@@ -130,7 +143,7 @@ export function TransactionDetailScreen({
             <Card style={{ gap: theme.space['2'] }}>
               <Text variant="label" tone="muted">
                 {isTransfer
-                  ? `${transaction.walletName} → ${transaction.destinationWalletName ?? m.financeWallet}`
+                  ? transferTitle(transaction, m.financeWallet)
                   : transaction.categoryName || transaction.walletName}
               </Text>
               <Text
@@ -138,9 +151,11 @@ export function TransactionDetailScreen({
                 tone={
                   isTransfer
                     ? 'primary'
-                    : transaction.kind === 'income'
-                      ? 'green'
-                      : 'destructive'
+                    : isHidden
+                      ? 'muted'
+                      : transaction.kind === 'income'
+                        ? 'green'
+                        : 'destructive'
                 }
                 accessibilityLabel={moneyAccessibilityLabel(amountText, {
                   showAmounts,

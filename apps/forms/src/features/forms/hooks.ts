@@ -9,6 +9,7 @@ import {
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { apiFetch, uploadToStorageUrl } from '@/lib/api-fetch';
+import { isSecondStepDue, showRequestError } from './request-error';
 import type { FormStudioInput, FormSubmitInput } from './schema';
 import type {
   FormAnalytics,
@@ -76,12 +77,8 @@ export function useSaveFormMutation({
     },
     onError: (error, variables) => {
       const { isAutosave } = normalizeSaveVariables(variables);
-      if (!isAutosave) {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : t('toast.failed_to_save_form')
-        );
+      if (!isAutosave || isSecondStepDue(error)) {
+        showRequestError(t, error, t('toast.failed_to_save_form'));
       }
     },
   });
@@ -128,11 +125,7 @@ export function usePublicFormSubmit(shareCode: string) {
         body: JSON.stringify(payload),
       }),
     onError: (error) => {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t('toast.failed_to_submit_response')
-      );
+      showRequestError(t, error, t('toast.failed_to_submit_response'));
     },
   });
 }
@@ -158,11 +151,7 @@ export function usePublicFormResponseCopy(shareCode: string) {
         }
       ),
     onError: (error) => {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t('toast.failed_to_submit_response')
-      );
+      showRequestError(t, error, t('toast.failed_to_submit_response'));
     },
   });
 }
@@ -211,11 +200,7 @@ export function useFormMediaUploadMutation({ wsId }: { wsId: string }) {
       };
     },
     onError: (error) => {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t('toast.failed_to_upload_image')
-      );
+      showRequestError(t, error, t('toast.failed_to_upload_image'));
     },
   });
 }
@@ -358,11 +343,7 @@ export function useClearFormResponsesMutation({
       toast.success(t('toast.responses_cleared'));
     },
     onError: (error) => {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t('toast.failed_to_clear_responses')
-      );
+      showRequestError(t, error, t('toast.failed_to_clear_responses'));
     },
   });
 }
@@ -395,11 +376,7 @@ export function useClearFormAnalyticsMutation({
       toast.success(t('toast.analytics_cleared'));
     },
     onError: (error) => {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t('toast.failed_to_clear_analytics')
-      );
+      showRequestError(t, error, t('toast.failed_to_clear_analytics'));
     },
   });
 }

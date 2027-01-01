@@ -248,6 +248,28 @@ describe('CalendarSyncProvider optimistic visible events', () => {
     expect(result.current.events[0]?.id).toBe('saved');
   });
 
+  it('shows no sync time when nothing was synced', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({ ok: true, skipped: true, message: 'Switched off' })
+      )
+    );
+    const { result } = renderCalendarSync({ externalEvents: [] });
+    const progress = vi.fn();
+    await act(async () => {
+      await result.current.syncToTuturuuu(progress, { skipCooldown: true });
+    });
+    expect(result.current.syncStatus).toEqual({ state: 'idle' });
+    expect(result.current.error).toBeNull();
+    expect(progress).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        changesMade: false,
+        statusMessage: 'Switched off',
+      })
+    );
+  });
+
   it('keeps last successful events visible while a refetch is pending', async () => {
     const initialEvent = createEvent('event-1');
     let databaseCalls = 0;

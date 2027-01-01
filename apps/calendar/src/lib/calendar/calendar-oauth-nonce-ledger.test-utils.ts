@@ -23,6 +23,10 @@ export function createFakeCalendarOAuthNonceLedger() {
       ledger.failure = null;
     },
     client: {
+      /** Tables the server reads itself; a test gives the answers. */
+      from: vi.fn((table: string): unknown => {
+        throw new Error(`Unexpected server table: ${table}`);
+      }),
       schema: vi.fn((schema: string) => ({
         rpc: vi.fn(async (fn: string, args: LedgerArgs) => {
           ledger.calls.push({ args, fn, schema });

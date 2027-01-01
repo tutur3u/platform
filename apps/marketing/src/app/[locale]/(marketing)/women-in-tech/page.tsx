@@ -24,8 +24,8 @@ import { LoadingIndicator } from '@tuturuuu/ui/custom/loading-indicator';
 import { switchLocalePreference } from '@tuturuuu/ui/custom/locale-preference';
 import { cn } from '@tuturuuu/utils/format';
 import { motion, useScroll, useTransform } from 'framer-motion';
-import Image from 'next/image';
-import Link from 'next/link';
+import Image from '@tuturuuu/start-bridge/next/image';
+import Link from '@tuturuuu/start-bridge/next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { type ComponentProps, useEffect, useMemo, useState } from 'react';
 

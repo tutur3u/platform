@@ -60,16 +60,13 @@ export async function validateRequestCategory({
   return null;
 }
 
-/**
- * A break or request that names a break type must use one of its workspace.
- * An approved request copies the break type onto the break it creates.
- */
-export async function validateBreakType({
+/** A time tracking request's `break_type_id` must belong to its workspace. */
+export async function validateRequestBreakType({
   breakTypeId,
   client,
   wsId,
 }: {
-  breakTypeId?: string | null;
+  breakTypeId: string | null | undefined;
   client: TypedSupabaseClient;
   wsId: string;
 }): Promise<ReferenceError | null> {
@@ -87,9 +84,9 @@ export async function validateBreakType({
   return null;
 }
 
-/** Validates every request reference; the first failure wins. */
+/** Validates the request references; the first failure wins. */
 export async function validateRequestReferences(input: {
-  breakTypeId?: string | null;
+  breakTypeId: string | null | undefined;
   categoryId: string | null | undefined;
   client: TypedSupabaseClient;
   taskId: string | null | undefined;
@@ -98,6 +95,6 @@ export async function validateRequestReferences(input: {
   return (
     (await validateRequestTask(input)) ??
     (await validateRequestCategory(input)) ??
-    (await validateBreakType(input))
+    (await validateRequestBreakType(input))
   );
 }

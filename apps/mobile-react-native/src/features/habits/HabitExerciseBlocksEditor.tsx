@@ -91,6 +91,8 @@ export interface HabitExerciseBlocksEditorProps {
   onRetry?: () => void;
   /** Told whether something typed is not saved yet. */
   onUnsavedChange?: (unsaved: boolean) => void;
+  /** Above the fields, for what has to be known before saving. */
+  notice?: React.ReactNode;
   errorDescription?: string;
   testID?: string;
 }
@@ -124,6 +126,7 @@ export function HabitExerciseBlocksEditor({
   onBack,
   onRetry,
   onUnsavedChange,
+  notice,
   errorDescription,
   testID = 'habit-workout-blocks-editor',
 }: HabitExerciseBlocksEditorProps) {
@@ -612,8 +615,10 @@ export function HabitExerciseBlocksEditor({
           contentContainerStyle={{
             paddingHorizontal: theme.mobile.gutter,
             paddingVertical: theme.space['4'],
+            gap: theme.space['3'],
           }}
         >
+          {notice}
           {content}
         </ScrollView>
       ) : (

@@ -1,4 +1,7 @@
-import { type NextRequest, NextResponse } from 'next/server';
+import {
+  type NextRequest,
+  NextResponse,
+} from '@tuturuuu/start-bridge/next/server';
 import { tuturuuu } from 'tuturuuu';
 import { withStorageAccess } from '@/lib/storage-access';
 

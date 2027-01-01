@@ -1,0 +1,97 @@
+import React, { useSyncExternalStore } from 'react';
+import { RefreshControl } from 'react-native';
+import { DashboardScreen } from '../../features/dashboard/DashboardScreen';
+import type { HomeLayout } from '../../features/dashboard/homeLayout';
+import { getMessages } from '../../l10n';
+import { wallToEpochPseudoMs } from '../../logic/calendar';
+import type { FeatureProps } from '../shell/features';
+import { TaskNotices, useAccountTasks } from '../tasks/TasksContext';
+import {
+  type HomeCardData,
+  useEventsCard,
+  useHabitsCard,
+  useTasksCard,
+} from './cards';
+import { HomeCard } from './HomeCard';
+
+const layout: HomeLayout = [
+  { id: 'tasks', wide: true },
+  { id: 'calendar', wide: true },
+  { id: 'habits', wide: true },
+];
+/** The order is the same for everybody, so there is nothing to save. */
+const preferences = { scope: 'connected', load: async () => layout };
+
+/** Today in one workspace. Every card reads and fails by itself. */
+export function HomeFeature({
+  workspace,
+  api,
+  locale,
+  onBack,
+  onOpenFeature,
+}: FeatureProps) {
+  const m = getMessages(locale);
+  const { controller } = useAccountTasks();
+  const { notice } = useSyncExternalStore(
+    controller.subscribe,
+    controller.getSnapshot
+  );
+  const tasks = useTasksCard(locale, 0);
+  const events = useEventsCard(api, workspace.id, locale, 1);
+  const habits = useHabitsCard(api, workspace.id, locale, 2);
+  const cards = [tasks, events, habits];
+
+  const card = (
+    { state, refresh }: HomeCardData,
+    id: 'tasks' | 'calendar' | 'habits',
+    name: string,
+    empty: string
+  ) => (
+    <HomeCard
+      state={state}
+      name={name}
+      empty={empty}
+      locale={locale}
+      testID={`home-${id}`}
+      onOpen={() => onOpenFeature?.(id)}
+      onRetry={refresh}
+    />
+  );
+  // The day of the events, which can be another one than the phone's.
+  const { today } = events;
+
+  return (
+    <DashboardScreen
+      status="ready"
+      locale={locale}
+      hourOfDay={today.hour}
+      dateLabel={new Intl.DateTimeFormat(locale, {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        timeZone: 'UTC',
+      }).format(wallToEpochPseudoMs(today))}
+      notice={<TaskNotices notice={notice} locale={locale} />}
+      home={{
+        preferences,
+        cards: {
+          tasks: card(tasks, 'tasks', m.homeCardsTasks, m.homeTodayEmpty),
+          calendar: card(
+            events,
+            'calendar',
+            m.homeCardsCalendar,
+            m.homeNoMoreEvents
+          ),
+          habits: card(habits, 'habits', m.homeCardsHabits, m.homeHabitsNone),
+        },
+      }}
+      onBack={onBack}
+      refreshControl={
+        <RefreshControl
+          refreshing={cards.some(({ refreshing }) => refreshing)}
+          onRefresh={() => cards.forEach(({ refresh }) => refresh())}
+        />
+      }
+    />
+  );
+}

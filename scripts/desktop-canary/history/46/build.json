@@ -1,0 +1,17 @@
+{
+  "version": "1.0.1",
+  "number": 46,
+  "at": "2026-12-28T07:19:00Z",
+  "changes": [
+    {
+      "id": "val-in-labs",
+      "about": "chat",
+      "kind": "new",
+      "text": {
+        "en": "RMIT students and staff can turn on RMIT Val in Labs and ask it in Chat with their own key.",
+        "vi": "Sinh viên và nhân viên RMIT có thể bật RMIT Val trong mục Thử nghiệm và hỏi trong Trò chuyện bằng khóa của riêng mình."
+      },
+      "open": "/settings/labs"
+    }
+  ]
+}

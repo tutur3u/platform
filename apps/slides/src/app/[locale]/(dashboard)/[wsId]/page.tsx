@@ -1,8 +1,8 @@
 import { Presentation } from '@tuturuuu/icons';
 import { Empty } from '@tuturuuu/ui/empty';
 import { OfficeItemList } from '@tuturuuu/ui/office/workspace/office-item-list';
-import type { Metadata } from 'next';
-import { connection } from 'next/server';
+import type { Metadata } from '@tuturuuu/start-bridge/next';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import { getTranslations } from 'next-intl/server';
 import { listSlidesOrNotEnabled } from './_lib/context';
 import { slidesHref } from './_lib/routes';

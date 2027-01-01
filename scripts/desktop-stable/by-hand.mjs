@@ -67,9 +67,17 @@ export async function dragFrom(release) {
  */
 export async function openDragged() {
   await assertStopped('Something of the app still runs');
+  return openAsked(TARGET.app, () => {
+    const pid = appNow();
+    return pid && new Started(TARGET, pid);
+  });
+}
+
+/** `find` returns the start once its process is there, wherever it runs. */
+export async function openAsked(path, find) {
   const since = Date.now();
   // It can wait for the answer, so nothing here waits for it.
-  spawn('open', ['-a', TARGET.app], {
+  spawn('open', ['-a', path], {
     detached: true,
     env: { HOME: homedir(), PATH: '/usr/bin:/bin' },
     stdio: 'ignore',
@@ -78,7 +86,7 @@ export async function openDragged() {
     .unref();
   let hasAsked = false;
   let isOpened = false;
-  const pid = await until(180, () => {
+  const started = await until(180, () => {
     const asker = prompts().find((one) =>
       one.startsWith('CoreServicesUIAgent:')
     );
@@ -90,12 +98,12 @@ export async function openDragged() {
         isOpened = true;
       return null;
     }
-    const running = appNow();
+    const running = find();
     if (!running) return null;
-    const windows = new Started(TARGET, running).asked('windows');
+    const windows = running.asked('windows');
     return /^Windows: [1-9]/u.test(windows ?? '') && running;
   });
   note(`macOS asked about the download: ${hasAsked}, opened: ${isOpened}`);
-  need(pid, 'The new app did not start');
-  return Object.assign(new Started(TARGET, pid), { since });
+  need(started, 'The new app did not start');
+  return Object.assign(started, { since });
 }

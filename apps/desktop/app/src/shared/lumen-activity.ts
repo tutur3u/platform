@@ -6,6 +6,9 @@ const stages = [
   'context',
   'links',
   'recall',
+  'profile',
+  'memories',
+  'chats',
   'outline',
   'answer',
   'citations',
@@ -23,6 +26,70 @@ type Measurement = {
 export type Stage = Name | Measurement;
 export const stageName = (stage: Stage) =>
   typeof stage === 'string' ? stage : stage.kind;
+
+const atOf = (stage?: Stage) =>
+  typeof stage === 'object' ? stage.elapsedMs : undefined;
+
+/**
+ * The steps, each with the time it took itself, and all of it together. Lumen
+ * reports when a step begins, so a step ends where the next one begins.
+ */
+export function stepsOf(all: readonly Stage[]) {
+  const steps: { stage: Stage; ms?: number }[] = [];
+  let thought = 0;
+  for (const [index, stage] of all.entries()) {
+    const name = stageName(stage);
+    if (name === 'citations' || name === 'complete') continue;
+    if (typeof stage === 'object' && stage.durationMs !== undefined) {
+      if (name === 'thinking' && stage.elapsedMs === undefined)
+        thought += stage.durationMs;
+      steps.push({ stage, ms: stage.durationMs });
+      continue;
+    }
+    const from = atOf(stage);
+    const to = all
+      .slice(index + 1)
+      .map(atOf)
+      .find((at) => at !== undefined);
+    // A model thinks while it answers. That time is named once.
+    const less = name === 'answer' ? thought : 0;
+    steps.push({
+      stage,
+      ...(from !== undefined &&
+        to !== undefined && { ms: Math.max(0, to - from - less) }),
+    });
+  }
+  const end = all.at(-1);
+  return {
+    steps,
+    total: end && stageName(end) === 'complete' ? atOf(end) : undefined,
+  };
+}
+
+/**
+ * What an answer rests on besides the words of the chat, or nothing. Records
+ * count only once the answer names one of them. The others are what Lumen says
+ * it gave to the model.
+ */
+export type Used = 'records' | 'chats' | 'memories' | 'plan';
+export function usedFor(stages: readonly Stage[]): Used | undefined {
+  const has = (...names: Name[]) =>
+    stages.some(
+      (stage) =>
+        names.includes(stageName(stage)) &&
+        (typeof stage === 'string' || stage.count !== 0)
+    );
+  if (
+    stages.some(
+      (stage) =>
+        typeof stage === 'object' && stage.kind === 'citations' && stage.count
+    )
+  )
+    return 'records';
+  if (has('chats')) return 'chats';
+  if (has('memories', 'recall')) return 'memories';
+  return has('outline') ? 'plan' : undefined;
+}
 
 const bounded = (value: unknown, limit: number): value is number =>
   typeof value === 'number' &&

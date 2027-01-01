@@ -86,10 +86,10 @@ describe('POST time-tracking breaks', () => {
     ]);
   });
 
-  it('answers 400 for a break type outside the workspace', async () => {
+  it('answers 404 for a break type outside the workspace', async () => {
     state.breakTypeWorkspace = 'other-workspace';
 
-    expect((await post({ break_type_id: BREAK_TYPE_ID })).status).toBe(400);
+    expect((await post({ break_type_id: BREAK_TYPE_ID })).status).toBe(404);
     expect(state.inserts).toEqual([]);
   });
 

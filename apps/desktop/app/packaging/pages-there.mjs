@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { programsIn } from './programs.mjs';
 
 /**
@@ -39,8 +40,30 @@ export function licencesThere(app) {
       );
 }
 
+const DEV = 'com.tuturuuu.desktop.dev';
+
+/**
+ * Some pages may be in Tuturuuu (Dev) alone. This looks at what was built: the
+ * list of its pages, and the version that its code takes itself for.
+ */
+export async function onlyDevThere(app, id) {
+  if (id === DEV) return;
+  const load = (path) =>
+    import(pathToFileURL(join(app, 'dist/shared', path)).href);
+  const { CHANNEL } = await load('news/entries.js');
+  if (CHANNEL === 'dev') throw new Error(`${id} may not be built as Dev.`);
+  const { ONLY_IN_DEV } = await load('apps/only-in-dev.js');
+  const pages = JSON.parse(
+    readFileSync(join(app, 'dist/pages/apps.json'), 'utf8')
+  );
+  const early = pages.filter((page) => ONLY_IN_DEV.includes(page));
+  if (early.length)
+    throw new Error(`Only Tuturuuu (Dev) may have these: ${early.join()}`);
+}
+
 /** The packager calls this before anything else. */
-export default function beforePack({ packager }) {
+export default async function beforePack({ packager }) {
   pagesThere(join(packager.projectDir, 'dist/pages'));
   licencesThere(packager.projectDir);
+  await onlyDevThere(packager.projectDir, packager.config.appId);
 }

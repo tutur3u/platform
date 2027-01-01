@@ -1,6 +1,6 @@
 import { readSatelliteCurrentUserFromRequest } from '@tuturuuu/satellite/auth-request';
 import { createBridgeHandler } from '@tuturuuu/start-bridge/start/handler';
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from '@tuturuuu/start-bridge/next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The app reads its Web origin once, at import, and the Worker is always built

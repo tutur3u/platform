@@ -23,7 +23,7 @@ import {
 import { Input } from '@tuturuuu/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { Toggle } from '@tuturuuu/ui/toggle';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { WhiteboardCardAction } from './whiteboard-card-actions';

@@ -1,6 +1,10 @@
 import type { Polar, Subscription } from '@tuturuuu/payment/polar';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
 import { sanitizeLogValue } from '@tuturuuu/utils/log-sanitizer';
+import {
+  isAiCreditPackProduct,
+  isCustomDomainAddonProduct,
+} from './polar-product-metadata';
 import { SEAT_ACTIVE_STATUSES } from './subscription-constants';
 
 function privateSchema(supabase: TypedSupabaseClient) {
@@ -69,7 +73,18 @@ async function findFreeSubscriptionProduct(supabase: TypedSupabaseClient) {
     .maybeSingle();
 }
 
-// Helper function to check if a workspace has any active subscriptions
+/** One page of the provider's list; a workspace has far fewer subscriptions. */
+const SUBSCRIPTION_PAGE_SIZE = 100;
+
+/** Credit packs and domain add-ons run beside a plan and never replace it. */
+function isPlanSubscription(subscription: Subscription) {
+  const metadata = subscription.product?.metadata ?? {};
+  return (
+    !isAiCreditPackProduct(metadata) && !isCustomDomainAddonProduct(metadata)
+  );
+}
+
+/** Whether a workspace has a running plan at the provider. */
 export async function hasActiveSubscription(
   polar: Polar,
   supabase: TypedSupabaseClient,
@@ -94,6 +109,7 @@ export async function hasActiveSubscription(
   try {
     const { result } = await polar.subscriptions.list({
       metadata: { wsId },
+      limit: SUBSCRIPTION_PAGE_SIZE,
     });
 
     if (!Array.isArray(result?.items)) {
@@ -102,9 +118,15 @@ export async function hasActiveSubscription(
       );
       return { hasWorkspace: true, hasActive: true, subscription: null };
     }
-    const activeSubscription = result.items.find((sub) =>
-      SEAT_ACTIVE_STATUSES.some((status) => status === sub.status)
+    const activeSubscription = result.items.find(
+      (sub) =>
+        SEAT_ACTIVE_STATUSES.some((status) => status === sub.status) &&
+        isPlanSubscription(sub)
     );
+
+    // A full page may hide an older plan, so the answer stays unknown.
+    if (!activeSubscription && result.items.length >= SUBSCRIPTION_PAGE_SIZE)
+      return { hasWorkspace: true, hasActive: true, subscription: null };
 
     // Check if there's at least one active subscription
     return {
@@ -247,6 +269,12 @@ export async function createFreeSubscription(
 
     return { status: 'created', subscription };
   } catch (error) {
+    // A refusal can mean that a simultaneous request created it first.
+    const current = await hasActiveSubscription(polar, supabase, wsId);
+    if (current.subscription) {
+      return { status: 'already_active', subscription: current.subscription };
+    }
+
     const errorMessage = error instanceof Error ? error.message : String(error);
     console.error('Failed to create free subscription', {
       error: sanitizeLogValue(errorMessage),

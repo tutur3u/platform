@@ -1,15 +1,14 @@
 ---
 title: "Track on Start + Void"
-description: "Native Track Worker, qualification commands, cutover packet and Vercel rollback."
-updatedAt: "2026-11-09"
+description: "Native Track Worker, qualification commands, cutover packet and rollback."
+updatedAt: "2027-01-01"
 audience: developers
 ---
 
 Track (`apps/track`) runs as a native TanStack Start app on Vite+ and Void through
 [`@tuturuuu/start-bridge`](/build/devops/start-bridge). The App Router source is
 rendered unchanged by the generic RSC adapter; `cloudflare/worker.ts` is the
-Worker entry. `next build` (package `build`) remains the Vercel path. Production
-publication stays held in `tuturuuu.ci.ts` until a cutover PR admits the app.
+Worker entry. The production Worker `tuturuuu-track` serves the app.
 
 ## Cutover packet
 
@@ -22,15 +21,28 @@ publication stays held in `tuturuuu.ci.ts` until a cutover PR admits the app.
 | Secrets (names) | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `TUTURUUU_APP_COORDINATION_SECRET`. The Worker answers `503` without the last two |
 | Build | `bun turbo:local run build --filter=@tuturuuu/track^...`, then `bun run --cwd apps/track build:cloudflare`. Output: `apps/track/dist/server/wrangler.json` and `dist/client` |
 | Routing | Attach only `track.tuturuuu.com/*` to the Worker. Do not attach `tuturuuu.com/*` |
-| Prior Vercel deployment | Not recorded in the repository. The release owner captures the current production deployment id and DNS record before the flip |
+| Previous Worker version | Not recorded in the repository. The release operator captures the serving `tuturuuu-track` version ID and deployment ID before each release |
 
 ## Rollback
 
-Remove only the new `track.tuturuuu.com/*` Worker route (or restore the captured
-DNS record) so the hostname resolves to the captured immutable Vercel deployment.
-Never rebuild on the rollback path and never promote the Vercel project as a
-whole. Keep the Vercel project and domain until the new Worker has been stable.
+Before each release, record the serving version of `tuturuuu-track`. If smoke,
+sign-in, error rate or latency regresses, set that version to 100% in one step; do
+not rebuild during rollback. Restore it only when the
+[rollback floor guard](/build/devops/serving-workers-publication#stop-retry-and-roll-back)
+allows that version, or after an independent review for this Worker. Otherwise fix
+forward.
+
+Check first that the previous version works with the database changes applied since
+its release. Then run:
+
+```bash
+cf workers deployments create --worker tuturuuu-track --strategy percentage \
+  --versions '[{"version_id":"<previous>","percentage":100}]'
+```
+
+Then check `https://track.tuturuuu.com/api/build-info` and repeat the smoke checks.
 Track keeps no state in the Worker, so rollback touches no data.
+If the release also changed routing, restore the captured routing.
 
 ## Smoke
 
@@ -45,8 +57,7 @@ curl -s -o /dev/null -w '%{http_code}\n' https://track.tuturuuu.com/__missing__ 
 
 Check that every response carries `X-Robots-Tag: noindex, nofollow, nosnippet`,
 `X-Frame-Options: DENY` and `Cache-Control: private, no-store, max-age=0`
-(except hashed assets and public files). The rollback smoke is the same command
-with `--expect legacy`.
+(except hashed assets and public files). After a rollback, run the same checks again.
 
 ## Qualification
 

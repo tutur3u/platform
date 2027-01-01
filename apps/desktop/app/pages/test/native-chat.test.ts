@@ -2,24 +2,9 @@ import { expect, test } from 'bun:test';
 import { en, vi } from '../src/ui/app/texts/chat';
 import { PART_NAMES, partAt } from '../src/ui/routes/chat/library';
 
-test('native Chat explains what follows and who can see history', () => {
-  expect(en['chat.app.coming']).toContain('Your data is kept');
-  expect(vi['chat.app.coming']).toContain(
-    'Dữ liệu của bạn vẫn được giữ nguyên'
-  );
+test('native Chat says who can see history', () => {
   expect(en['chat.app.shared']).toContain('Anyone who uses this Mac account');
   expect(vi['chat.app.shared']).toContain('Ai dùng tài khoản macOS này');
-  const later = [
-    ['import', 'nhập dữ liệu'],
-    ['activity', 'hoạt động'],
-  ] as const;
-  for (const [english, vietnamese] of later) {
-    expect(en['chat.app.coming']).toContain(english);
-    expect(vi['chat.app.coming']).toContain(vietnamese);
-  }
-  // These are in Settings now.
-  expect(en['chat.app.coming']).not.toMatch(/model settings|keys/i);
-  expect(vi['chat.app.coming']).not.toMatch(/cài đặt mô hình|khóa/i);
 });
 
 test('a refusal never sends someone to an unavailable screen', () => {
@@ -46,8 +31,6 @@ test('each page beside Chat has a name, an address and nothing else', () => {
     expect(partAt(['chat', name])).toBe(name);
     expect(en[`chat.app.part.${name}`]).toBeTruthy();
     expect(vi[`chat.app.part.${name}`]).toBeTruthy();
-    // What is there already isn't said to come later.
-    expect(en['chat.app.coming']).not.toContain(name);
   }
   expect(partAt(['chat'])).toBeUndefined();
   expect(partAt(['chat', 'import'])).toBeUndefined();

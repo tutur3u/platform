@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { isAbsolute } from 'node:path';
 import type { Readable } from 'node:stream';
 
-type Worker = 'document' | 'unlock';
+type Worker = 'document' | 'speech' | 'unlock';
 type Role = 'guardian' | 'service' | Worker;
 type Frame = Record<string, unknown>;
 type Profile = { home: string; data: string; tmp: string; port: number; keychain: boolean };
@@ -79,11 +79,11 @@ export class LaunchGate {
 
 export const output = (frame: Frame) => { process.stdout.write(JSON.stringify(frame) + '\n'); };
 export const disposable = () => {
-  const { HOME, TMPDIR, LUMEN_OFFLINE } = process.env;
+  const { HOME, TMPDIR, LUMEN_OFFLINE, LUMEN_BACKGROUND } = process.env;
   if (!HOME || !TMPDIR || !isAbsolute(HOME) || !isAbsolute(TMPDIR) ||
       process.env.LUMEN_HOME !== undefined || process.env.LUMEN_KEYCHAIN !== undefined ||
       !['0', '1'].includes(LUMEN_OFFLINE ?? '')) return invalid();
-  return { HOME, TMPDIR, LUMEN_OFFLINE: LUMEN_OFFLINE!, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' };
+  return { HOME, TMPDIR, LUMEN_OFFLINE: LUMEN_OFFLINE!, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', ...(LUMEN_BACKGROUND === '1' && { LUMEN_BACKGROUND }) };
 };
 
 let workers: { gate: LaunchGate; env: ReturnType<typeof disposable> } | undefined;
@@ -116,11 +116,12 @@ export function waitForProfile() {
 
 // Start with an empty input pipe and a disposable environment. The parent
 // verifies this exact child before any document or unlock request is written.
+// Neither has any use for a network, and the switch cannot reach a worker that runs already.
 const launch = (env: ReturnType<typeof disposable>) => Bun.spawn([process.execPath, 'verified-worker'], {
-  cwd: '/', env, stdin: 'pipe', stdout: 'pipe', stderr: 'ignore',
+  cwd: '/', env: { ...env, LUMEN_OFFLINE: '1' }, stdin: 'pipe', stdout: 'pipe', stderr: 'ignore',
 });
 
-export async function checkedWorker(kind: Worker, input: Buffer, signal?: AbortSignal, ms = 155000) {
+export async function checkedWorker(kind: Exclude<Worker, 'speech'>, input: Buffer, signal?: AbortSignal, ms = 155000) {
   const env = workerEnvironment();
   if (!env) return invalid();
   signal?.throwIfAborted();

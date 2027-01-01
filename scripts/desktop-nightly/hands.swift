@@ -10,6 +10,7 @@
 // hands PID at PATTERN X Y | hands PID spot PART_OF_WIDTH PART_OF_HEIGHT
 // hands PID last TEXT quit|kill MILLISECONDS
 // hands PID only SECONDS THERE GONE | hands path
+// hands PID top SECONDS PATTERN
 // hands PID wide POINTS | hands PID scroll PATTERN
 import AppKit
 import ApplicationServices
@@ -398,6 +399,38 @@ case "press" where words.count == 3 || (words.count == 4 && words[3] == "bar"):
     here = value(one, "AXParent").map { $0 as! AXUIElement }
   }
   end("cannot be pressed: \(name)", 1)
+// A page can be read while it still loads behind another one or moves. This
+// waits until a click on these words would reach them, at a place that stays.
+case "top" where words.count == 4:
+  // The words, something in them, or the button or the entry around them.
+  func reaches(_ hit: AXUIElement, _ e: AXUIElement) -> Bool {
+    func line(_ from: AXUIElement) -> [AXUIElement] {
+      var all = [from]
+      while all.count < 4, let parent = value(all[all.count - 1], "AXParent") { all.append(parent as! AXUIElement) }
+      return all
+    }
+    if line(hit).contains(where: { CFEqual($0, e) }) { return true }
+    guard let role = value(hit, "AXRole") as? String, ["AXButton", "AXPopUpButton", "AXComboBox", "AXMenuItem"].contains(role) else { return false }
+    return line(e).contains { CFEqual($0, hit) }
+  }
+  let reach = screenReader()
+  let start = Date(), seconds = Double(words[2]) ?? 5
+  let waited = { String(format: "%.1f s", Date().timeIntervalSince(start)) }
+  guard find(app, words[3], seconds) != nil else { end("not there after \(waited())", 1) }
+  // Of the last look only, so one sight of another page long ago is no answer.
+  var seen: String?
+  repeat {
+    seen = nil
+    // The same one that `click` takes.
+    if let e = all(app).first(where: { names($0).contains { $0.range(of: words[3], options: .regularExpression) != nil } }),
+       let place = frame(e), let hit = confirmedHit({ reach(place.midX, place.midY) }) {
+      if reaches(hit, e), frame(e) == place { end("on top after \(waited())", 0) }
+      seen = "\((value(hit, "AXRole") as? String) ?? "unknown") \(names(hit).first ?? "")"
+    }
+    Thread.sleep(forTimeInterval: 0.2)
+  } while Date().timeIntervalSince(start) < seconds
+  guard let seen else { end("unclear after \(waited())", 1) }
+  end("something else after \(waited()): \(seen)", 3)
 case "click" where words.count >= 3:
   guard let (e, name) = find(app, words[2], 6), let place = value(e, "AXPosition"), let size = value(e, "AXSize") else { end("not there: \(words[2])", 1) }
   var p = CGPoint.zero, s = CGSize.zero

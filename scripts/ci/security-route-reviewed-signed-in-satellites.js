@@ -168,9 +168,11 @@ module.exports = {
   },
   'apps/calendar/src/app/api/v1/calendar/connections/route.ts': {
     ...connectionsReview,
-    digest: '3a450861edf1fea045568b6bb13e17ea4e49a101932a5d6a2021578766e73fb9',
+    reviewed: '2026-12-31',
+    review_by: '2027-01-29',
+    digest: '8bffe94bce226e050995779a000678d1a221991609737feaf4308453ffa1166a',
     scope:
-      'GET, POST, PATCH and DELETE require a Supabase session (cookie or access bearer) or Calendar/Tasks app session and workspace membership of type MEMBER. GET lists the connections of that workspace with an admin client. calendar-visible-connections.ts then decides what the caller sees: their own in full, of others the id, workspace calendar, color and state, and with manage_calendar also the name, provider and provider calendar id. The account of someone else is never sent. POST refuses the id of a connection as a calendar. POST with an account needs an active account of the caller in that workspace; without one it needs manage_calendar. The server then adds the row with an admin client. PATCH and DELETE read the saved connection and use its workspace and account. PATCH without an id uses the workspace and account in the request. The owner of the account can change everything. Others need manage_calendar, and with it can only switch off or remove a connection that has an account; they can also manage one without an account. Every update and delete is bound to the checked workspace and account.',
+      'GET, POST, PATCH and DELETE require a Supabase session (cookie or access bearer) or Calendar/Tasks app session and workspace membership of type MEMBER. GET lists the connections of that workspace with an admin client. calendar-visible-connections.ts then decides what the caller sees: their own in full, of others the id, workspace calendar, color and state, and with manage_calendar also the name, provider and provider calendar id. The account of someone else is never sent. POST refuses the id of a connection as a calendar. POST with an account needs an active account of the caller in that workspace; without one it needs manage_calendar. The server then adds the row with an admin client. PATCH and DELETE read and change the saved connection with an admin client and use its workspace and account. PATCH without an id uses the workspace and account in the request. The owner of the account can change everything. Others need manage_calendar, and with it can only switch off or remove a connection that has an account; they can also manage one without an account. Every update and delete is bound to the checked workspace and account.',
     imports: [
       ...workspaceRoleImports,
       ...commonImports,
@@ -384,6 +386,25 @@ module.exports = {
       'packages/supabase/src/next/user.ts',
       'packages/supabase/src/request/server.ts',
       'packages/utils/src/workspace-task-read-access.ts',
+    ],
+  },
+  'apps/tasks/src/app/api/v1/task-projects/resolve-workspace/route.ts': {
+    reviewer: 'independent reviewer (task projects)',
+    reviewed: '2027-01-01',
+    review_by: '2027-01-29',
+    digest: '6907e7d4b152b0f562916379c0ad91dc01adfac7e3162de74ca42f425210c5f0',
+    scope:
+      'POST requires a Supabase session (cookie or access bearer) or Platform/Calendar/Tasks app session (including Platform-target CLI access). Projects are looked up only in workspaces where the caller is a full member (type MEMBER, not a guest), and a board counts only if the caller is a full member of its workspace. IDs from other workspaces count as not found. Only a workspace ID is returned.',
+    imports: [
+      'packages/auth/src/cli-session.ts',
+      'packages/supabase/src/request/server.ts',
+      ...workspaceRoleImports,
+      ...commonImports,
+      'apps/tasks/src/lib/app-session-user.ts',
+      'packages/auth/src/supabase-session-user.ts',
+      'packages/utils/src/permissions.tsx',
+      'packages/utils/src/workspace-helper.ts',
+      ...workspaceRolePermissionImports,
     ],
   },
   'apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/[taskId]/embedding/route.ts':

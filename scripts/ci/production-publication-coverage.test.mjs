@@ -52,6 +52,7 @@ const AUTOMATIC_ROUTES = {
   chat: 'main-dispatch',
   'docs-app': 'main-dispatch',
   drive: 'main-dispatch',
+  external: 'main-dispatch',
   finance: 'main-dispatch',
   forms: 'main-dispatch',
   inventory: 'main-dispatch',
@@ -62,6 +63,7 @@ const AUTOMATIC_ROUTES = {
   slides: 'main-dispatch',
   ai: 'serving-workers',
   contacts: 'serving-workers',
+  git: 'serving-workers',
   lms: 'serving-workers',
   nova: 'serving-workers',
   research: 'serving-workers',
@@ -386,7 +388,7 @@ test('removing the planner changes no route or problem, driver on or off', (t) =
           .map(
             (app) =>
               `${app}: excluded from production publication without an exemption (the main-follow driver is disabled; ${
-                app === 'apps'
+                app === 'apps' || app === 'external'
                   ? 'the planner runs only on production, which no production environment admits'
                   : 'no automatic production publisher exists'
               })`

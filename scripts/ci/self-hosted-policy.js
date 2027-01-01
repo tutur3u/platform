@@ -112,7 +112,9 @@ function runnerLabels(file, workflow, job, desktopPlatforms) {
     return Object.values(desktopPlatforms).map(({ runner }) => runner);
   }
   if (
-    file === 'mobile-deploy-stores.yaml' &&
+    ['mobile-deploy-stores.yaml', 'mobile-rn-internal-delivery.yaml'].includes(
+      file
+    ) &&
     route ===
       "${{ inputs.mode == 'rn_internal_ios' && 'xcode-27' || 'ubuntu-latest' }}"
   ) {

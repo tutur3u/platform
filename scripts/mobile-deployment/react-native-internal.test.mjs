@@ -96,7 +96,7 @@ test('Play delivers the dev package once and confirms the served version', async
   assert.equal(calls.length, 4);
 });
 
-test('TestFlight rejects unknown, external, empty or ambiguous automatic audiences', async () => {
+test('TestFlight rejects unknown, external or ambiguous automatic audiences', async () => {
   for (const groups of [
     [],
     [{ ...target, attributes: { isInternalGroup: false } }],
@@ -118,14 +118,6 @@ test('TestFlight rejects unknown, external, empty or ambiguous automatic audienc
     await assert.rejects(
       requireGroup(async () => ({ data: groups }), 'app', groupId)
     );
-  await assert.rejects(
-    requireGroup(
-      async (path) => ({ data: path.includes('betaTesters') ? [] : [target] }),
-      'app',
-      groupId
-    ),
-    /No internal tester/
-  );
 });
 
 function appleFixture(overrides = {}) {
@@ -134,7 +126,6 @@ function appleFixture(overrides = {}) {
   let assigned = false;
   const apple = async (path, options) => {
     if (path.startsWith('/v1/apps/app/betaGroups?')) return { data: [target] };
-    if (path.includes('/betaTesters?')) return { data: [{ id: 'tester' }] };
     if (path.startsWith('/v1/builds?')) {
       const params = new URL(path, 'https://store.invalid').searchParams;
       assert.equal(params.get('filter[app]'), 'app');
@@ -250,7 +241,7 @@ test('TestFlight requires internal-only, matching build, ready state and a confi
 
 const automaticNumber = '1000047';
 const automaticVersion = '0.27.65';
-const automatic = { groupId, testers: 2 };
+const automatic = { groupId };
 const group = (attributes = {}, id = groupId) => ({
   id,
   attributes: {
@@ -259,8 +250,6 @@ const group = (attributes = {}, id = groupId) => ({
     ...attributes,
   },
 });
-const testers = (count) =>
-  Array.from({ length: count }, (_, id) => ({ id: `tester-${id}` }));
 
 /**
  * App Store Connect with one automatic group. `at` changes the answers from the
@@ -268,7 +257,6 @@ const testers = (count) =>
  */
 function appStore({
   groups = [group()],
-  people = testers(2),
   listed = [],
   state = 'IN_BETA_TESTING',
   at,
@@ -284,10 +272,6 @@ function appStore({
     if (path.startsWith('/v1/apps/app/betaGroups?')) {
       readings++;
       return { data: now().groups ?? groups };
-    }
-    if (path.includes('/betaTesters?')) {
-      assert.match(path, /fields\[betaTesters\]=inviteType&/);
-      return { data: now().people ?? people };
     }
     if (path === '/v1/builds/build?include=betaGroups')
       return { data: { relationships: { betaGroups: { data: listed } } } };
@@ -398,9 +382,6 @@ test('nothing is uploaded to an audience that was not approved', async (t) => {
       'other group of unknown type',
       { groups: [group(), group({ isInternalGroup: undefined }, other)] },
     ],
-    ['three testers', { people: testers(3) }],
-    ['one tester', { people: testers(1) }],
-    ['no testers', { people: [] }],
   ]) {
     const store = appStore(setup);
     if (name === 'no answer about the groups') {
@@ -422,57 +403,45 @@ test('nothing is uploaded to an audience that was not approved', async (t) => {
 test('an incomplete list from Apple stops the run', async (t) => {
   useBuildName(t, automaticVersion);
   const next = 'https://api.appstoreconnect.apple.com/v1/next';
-  for (const list of ['/betaGroups?', '/betaTesters?'])
-    for (const [name, first, second] of [
-      ['a second page without data', { links: { next } }, {}],
-      ['another total', { meta: { paging: { total: 3 } } }],
-      ['no data', { data: undefined }],
-      ['a repeated entry', { links: { next } }, 'repeat'],
-    ]) {
-      const store = appStore();
-      const { apple } = store.options;
-      let page;
-      store.options.apple = async (path, options) => {
-        if (path === '/v1/next') return second === 'repeat' ? page : second;
-        page = await apple(path, options);
-        return path.includes(list) ? { ...page, ...first } : page;
-      };
-      await assert.rejects(
-        publishIos(store.options),
-        /incomplete list/,
-        `${list} ${name}`
-      );
-      assert.deepEqual(store.calls, [], name);
-    }
+  for (const [name, first, second] of [
+    ['a second page without data', { links: { next } }, {}],
+    ['another total', { meta: { paging: { total: 3 } } }],
+    ['no data', { data: undefined }],
+    ['a repeated entry', { links: { next } }, 'repeat'],
+  ]) {
+    const store = appStore();
+    const { apple } = store.options;
+    let page;
+    store.options.apple = async (path, options) => {
+      if (path === '/v1/next') return second === 'repeat' ? page : second;
+      page = await apple(path, options);
+      return path.includes('/betaGroups?') ? { ...page, ...first } : page;
+    };
+    await assert.rejects(publishIos(store.options), /incomplete list/, name);
+    assert.deepEqual(store.calls, [], name);
+  }
 });
 
-test('no error names a group or tester ID', async (t) => {
+test('no error names a group ID', async (t) => {
   useBuildName(t, automaticVersion);
   const other = 'bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee';
   const failing = appStore();
   const { apple } = failing.options;
   failing.options.apple = async (path, options) => {
-    if (path.includes('/betaTesters?')) throw Error(`failed (503, ${path})`);
+    if (path.includes('/betaGroups?')) throw Error(`failed (503, ${groupId})`);
     return apple(path, options);
   };
   const wrong = appStore({ groups: [group({}, other)] });
-  const swapped = appStore({
-    at: { reading: 2, people: [{ id: 'tester-0' }, { id: 'new' }] },
-  });
-  for (const options of [
-    failing.options,
-    { ...wrong.options, groupId: other },
-    swapped.options,
-  ])
+  for (const options of [failing.options, { ...wrong.options, groupId: other }])
     await assert.rejects(publishIos(options), (error) => {
-      assert.doesNotMatch(inspect(error), /-cccc-dddd-|tester-0/);
+      assert.doesNotMatch(inspect(error), /-cccc-dddd-/);
       return true;
     });
 });
 
 test('a rerun for a build that is present warns about a changed audience', async (t) => {
   useBuildName(t, automaticVersion);
-  const store = appStore({ present: true, people: testers(3) });
+  const store = appStore({ present: true, groups: [] });
   await assert.rejects(
     publishIos(store.options),
     /^Error: Testers may already/
@@ -484,8 +453,6 @@ test('the audience is read again directly before the upload', async (t) => {
   useBuildName(t, automaticVersion);
   const other = 'bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee';
   for (const [name, change] of [
-    ['a third tester', { people: testers(3) }],
-    ['a swapped tester', { people: [{ id: 'tester-0' }, { id: 'new' }] }],
     ['the setting', { groups: [group({ hasAccessToAllBuilds: false })] }],
     ['a new automatic group', { groups: [group(), group({}, other)] }],
     ['the group is gone', { groups: [] }],
@@ -516,9 +483,9 @@ test('an unclear state after the upload fails and warns against another run', as
     ],
     ['no answer about the build', { listed: null }, /Missing TestFlight group/],
     [
-      'a third tester',
-      { at: { reading: 3, people: testers(3) } },
-      /number of testers/,
+      'the group is gone after the upload',
+      { at: { reading: 3, groups: [] } },
+      /configured internal TestFlight group/,
     ],
     [
       'never ready',

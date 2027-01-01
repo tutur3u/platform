@@ -7,7 +7,10 @@ import {
   verifyWorkspaceMembershipType,
 } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
+
+const taskIdSchema = z.guid();
 
 function removeMentions(node: any, deletedTaskId: string): any {
   if (
@@ -82,7 +85,37 @@ export async function POST(
       return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
     }
 
+    if (!taskIdSchema.safeParse(taskId).success) {
+      return NextResponse.json({ message: 'Task not found' }, { status: 404 });
+    }
+
     const sbAdmin = await createAdminClient();
+    const { data: deletedTask, error: deletedTaskError } = await sbAdmin
+      .from('tasks')
+      .select('id, deleted_at, task_lists!inner(workspace_boards!inner(ws_id))')
+      .eq('id', taskId)
+      .eq('task_lists.workspace_boards.ws_id', normalizedWsId)
+      .maybeSingle();
+
+    if (deletedTaskError) {
+      return NextResponse.json(
+        { message: 'Failed to load task for mention cleanup' },
+        { status: 500 }
+      );
+    }
+
+    if (!deletedTask) {
+      return NextResponse.json({ message: 'Task not found' }, { status: 404 });
+    }
+
+    // Mentions are cleaned up once their task is in the trash.
+    if (!deletedTask.deleted_at) {
+      return NextResponse.json(
+        { message: 'Task is not deleted' },
+        { status: 409 }
+      );
+    }
+
     const { data: tasks, error } = await sbAdmin
       .from('tasks')
       .select(

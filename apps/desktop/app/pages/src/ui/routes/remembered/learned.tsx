@@ -1,7 +1,7 @@
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
 import { Textarea } from '@tuturuuu/ui/textarea';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { en, vi, wordFor } from '../../app/texts/remembered';
 import { SavedMarkdown } from '../../components/saved-markdown';
@@ -191,6 +191,32 @@ export function Offer({
   }
 }
 
+/** What was learned from these questions couldn't be read. Stands with the steps of the answer. */
+export function LearnedProblem({ turns }: { turns: readonly string[] }) {
+  const { language } = useI18n();
+  const words = language === 'vi' ? vi : en;
+  const failed = useQueries({
+    queries: turns.map((turn) => learnedQuery(turn)),
+  }).filter(({ data, isError }) => !data && isError);
+  if (!failed.length) return null;
+  return (
+    <div role="alert" className="flex flex-wrap items-center gap-2">
+      <span>{words.notShown}</span>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        disabled={failed.some(({ isFetching }) => isFetching)}
+        onClick={() => {
+          for (const { refetch } of failed) void refetch();
+        }}
+      >
+        {words.tryAgain}
+      </Button>
+    </div>
+  );
+}
+
 /** Under an answer in Chat: what its question offered, and what became of it. */
 export function LearnedUnder({
   turn,
@@ -204,7 +230,7 @@ export function LearnedUnder({
   const client = useQueryClient();
   const outcome = useOutcome();
   const nameOf = useName();
-  const { data, isError, isFetching, refetch } = useQuery(learnedQuery(turn));
+  const { data } = useQuery(learnedQuery(turn));
   const [busy, setBusy] = useState<string>();
   const [problem, setProblem] = useState<string>();
   /** Undone a moment ago, so that the page says what became of it. */
@@ -218,24 +244,6 @@ export function LearnedUnder({
       status === 'auto' ||
       (isEarlier && status === 'undone' && undone.has(id))
   );
-  if (!data && isError)
-    return (
-      <div
-        role="alert"
-        className="mt-3 flex flex-wrap items-center gap-2 text-muted-foreground text-sm"
-      >
-        <span>{words.notShown}</span>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          disabled={isFetching}
-          onClick={() => void refetch()}
-        >
-          {words.tryAgain}
-        </Button>
-      </div>
-    );
   if (!items?.length) return null;
   const title = isEarlier ? words.earlier : t('learning.cards');
   const answer = async (item: Learned, verb: Verb, said?: Said) => {

@@ -119,7 +119,7 @@ export function sideOf(
   const extra = count && fault ? fault : isCut ? t('chat.app.cut') : '';
   return {
     app: 'chat',
-    name: library ? 'Lumen' : t('chat.app.list'),
+    name: library ? 'Mira' : t('chat.app.list'),
     create: { id: 'new', text: t('chat.app.new') },
     search: { label: t('chat.app.find'), answers, clears },
     isLoading,

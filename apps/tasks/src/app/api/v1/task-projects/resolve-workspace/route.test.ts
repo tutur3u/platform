@@ -33,6 +33,7 @@ let boardResult: { data: { ws_id: string } | null; error: unknown };
 let projectResult: { data: Array<{ ws_id: string }> | null; error: unknown };
 const boardIdFilter = vi.fn();
 const projectIdsFilter = vi.fn();
+const projectMemberFilter = vi.fn();
 
 function request(body: unknown) {
   return new Request(
@@ -67,21 +68,26 @@ describe('task project workspace resolver', () => {
     boardIdFilter.mockImplementation(() => ({
       maybeSingle: () => Promise.resolve(boardResult),
     }));
-    projectIdsFilter.mockImplementation(() => Promise.resolve(projectResult));
+    projectIdsFilter.mockImplementation(() => {
+      const query = Object.assign(Promise.resolve(projectResult), {
+        eq: (column: string, value: unknown) => {
+          projectMemberFilter(column, value);
+          return query;
+        },
+      });
+      return query;
+    });
 
     const supabase = {
       from: vi.fn((table: string) => {
-        if (table !== 'task_projects') {
-          throw new Error(`Unexpected user-client table: ${table}`);
-        }
-
-        return {
-          select: vi.fn(() => ({ in: projectIdsFilter })),
-        };
+        throw new Error(`Unexpected user-client table: ${table}`);
       }),
     };
     const sbAdmin = {
       from: vi.fn((table: string) => {
+        if (table === 'task_projects') {
+          return { select: vi.fn(() => ({ in: projectIdsFilter })) };
+        }
         if (table !== 'workspace_boards') {
           throw new Error(`Unexpected admin-client table: ${table}`);
         }
@@ -117,11 +123,7 @@ describe('task project workspace resolver', () => {
   });
 
   it('verifies membership with the app-session client, not the anonymous cookie client', async () => {
-    const sessionSupabase = {
-      from: vi.fn(() => ({
-        select: vi.fn(() => ({ in: projectIdsFilter })),
-      })),
-    };
+    const sessionSupabase = { from: vi.fn() };
     mocks.resolveAuthenticatedSessionUser.mockResolvedValue({
       authError: null,
       supabase: sessionSupabase,
@@ -255,6 +257,33 @@ describe('task project workspace resolver', () => {
     await expect(response.json()).resolves.toEqual({
       error: 'Conflicting workspaces for supplied IDs',
     });
-    expect(mocks.verifyWorkspaceMembershipType).not.toHaveBeenCalled();
+  });
+
+  it('looks for projects only in workspaces the person is a member of', async () => {
+    await POST(request({ projectIds: [PROJECT_ID] }));
+
+    expect(projectMemberFilter.mock.calls).toEqual([
+      ['workspaces.workspace_members.user_id', USER_ID],
+      ['workspaces.workspace_members.type', 'MEMBER'],
+    ]);
+  });
+
+  it("ignores another workspace's board instead of reporting a conflict", async () => {
+    boardResult = { data: { ws_id: OTHER_WORKSPACE_ID }, error: null };
+    mocks.verifyWorkspaceMembershipType.mockImplementation(
+      async ({ wsId }: { wsId: string }) =>
+        wsId === WORKSPACE_ID
+          ? { ok: true }
+          : { ok: false, error: 'membership_missing' }
+    );
+
+    const response = await POST(
+      request({ boardId: BOARD_ID, projectIds: [PROJECT_ID] })
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      workspaceId: WORKSPACE_ID,
+    });
   });
 });

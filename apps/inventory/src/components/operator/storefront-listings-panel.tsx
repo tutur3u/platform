@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PackagePlus, Plus, Sparkles } from '@tuturuuu/icons';
+import { InternalApiError } from '@tuturuuu/internal-api';
 import type {
   InventoryBundle,
   InventoryProductSummary,
@@ -20,6 +21,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { parseAsString, useQueryState } from 'nuqs';
 import { type FormEvent, useState } from 'react';
+import { isBundleCurrencyError } from './bundle-currency-error';
 import {
   OperatorDialogBody,
   OperatorDialogContent,
@@ -35,6 +37,7 @@ import {
 } from './storefront-listing-pricing';
 import { ListingRow } from './storefront-listing-row';
 import { resolveActiveStorefrontId } from './storefront-selection';
+import { useWorkspaceCurrency } from './workspace-currency';
 
 export function StorefrontListingsPanel({
   bundles,
@@ -71,7 +74,12 @@ export function StorefrontListingsPanel({
       ?.currency ?? 'USD';
   const activeProduct = products.find((product) => product.id === targetId);
   const activeInventory = getPreferredListingStock(activeProduct);
-  const stockPrice = getStockPriceMinor(activeProduct, activeCurrency);
+  const workspaceCurrency = useWorkspaceCurrency();
+  const stockPrice = getStockPriceMinor(
+    activeProduct,
+    activeCurrency,
+    workspaceCurrency
+  );
   const listings = useQuery({
     enabled: Boolean(activeStorefrontId),
     queryFn: () =>
@@ -96,7 +104,10 @@ export function StorefrontListingsPanel({
             ? (activeInventory?.warehouseId ?? null)
             : null,
       }),
-    onError: () => toast.error(t('saveError')),
+    onError: (error) =>
+      toast.error(
+        t(isBundleCurrencyError(error) ? 'bundleCurrencyError' : 'saveError')
+      ),
     onSuccess: () => {
       setTitle('');
       setPrice(0);
@@ -109,7 +120,15 @@ export function StorefrontListingsPanel({
   const bulkMutation = useMutation({
     mutationFn: () =>
       bulkImportInventoryStorefrontListings(wsId, activeStorefrontId),
-    onError: () => toast.error(t('bulkListingImport.error')),
+    onError: (error) =>
+      toast.error(
+        t(
+          error instanceof InternalApiError &&
+            error.code === 'stock_currency_mismatch'
+            ? 'bulkListingImport.currencyError'
+            : 'bulkListingImport.error'
+        )
+      ),
     onSuccess: ({ data }) => {
       toast.success(t('bulkListingImport.success', { count: data.created }));
       setBulkOpen(false);
@@ -249,7 +268,11 @@ export function StorefrontListingsPanel({
                         setTitle(product?.name ?? bundle?.name ?? '');
                         if (listingType === 'product' && product) {
                           setPrice(
-                            getStockPriceMinor(product, activeCurrency) ?? 0
+                            getStockPriceMinor(
+                              product,
+                              activeCurrency,
+                              workspaceCurrency
+                            ) ?? 0
                           );
                         }
                       }}

@@ -56,7 +56,7 @@ export function hintPlace(at: HintAt, size: Size, space: Size): Rectangle {
       y: within(button.y + (button.height - height) / 2, height, space.height),
       ...{ width, height },
     };
-  const under = button.y + button.height + GAP / 2;
+  const under = button.y + button.height + (at.beside === null ? 16 : GAP / 2);
   const fits = under + height + GAP <= space.height;
   return {
     x: within(button.x, width, space.width),

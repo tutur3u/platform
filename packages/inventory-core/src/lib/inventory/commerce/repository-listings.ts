@@ -8,11 +8,17 @@ import type {
   InventoryStorefrontListingVariantPayload,
   InventoryStorefrontStatus,
 } from '@tuturuuu/internal-api/inventory';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { assertBundleListingCurrency } from './bundle-currency';
 import {
   scheduleInventoryPolarProductArchive,
   scheduleListingPolarSync,
   scheduleVariantPolarSync,
 } from './polar-product-sync';
+import {
+  assertListingTarget,
+  assertStorefrontTarget,
+} from './repository-listing-targets';
 import { getOptionTemplate } from './repository-option-templates';
 import {
   createPrivateInventoryClient,
@@ -48,63 +54,6 @@ export async function listStorefrontListings(
   return mapRpcList(data, 'listing');
 }
 
-async function assertListingTarget(
-  wsId: string,
-  payload: InventoryStorefrontListingPayload
-) {
-  const { inventory, sbAdmin } = await createPrivateInventoryClient();
-
-  if ((payload.listingType ?? 'product') === 'product') {
-    if (!payload.productId || !payload.unitId || !payload.warehouseId) {
-      throw new Error('Invalid inventory listing product target');
-    }
-
-    const { data: product, error: productError } = await sbAdmin
-      .from('workspace_products')
-      .select('id')
-      .eq('id', payload.productId)
-      .eq('ws_id', wsId)
-      .maybeSingle();
-    if (productError) throw productError;
-
-    const { data: stock, error: stockError } = await inventory
-      .from('inventory_products')
-      .select('product_id')
-      .eq('product_id', payload.productId)
-      .eq('unit_id', payload.unitId)
-      .eq('warehouse_id', payload.warehouseId)
-      .maybeSingle();
-    if (stockError) throw stockError;
-    if (!product || !stock) {
-      throw new Error('Invalid inventory listing product target');
-    }
-    return;
-  }
-
-  const { data, error } = await inventory
-    .from('inventory_bundles')
-    .select('id')
-    .eq('ws_id', wsId)
-    .eq('id', payload.bundleId ?? '')
-    .maybeSingle();
-  if (error) throw error;
-  if (!data) throw new Error('Invalid inventory listing bundle target');
-}
-
-async function assertStorefrontTarget(wsId: string, storefrontId: string) {
-  const { inventory } = await createPrivateInventoryClient();
-  const { data, error } = await inventory
-    .from('inventory_storefronts')
-    .select('id')
-    .eq('id', storefrontId)
-    .eq('ws_id', wsId)
-    .is('deleted_at', null)
-    .maybeSingle();
-
-  if (error) throw error;
-  if (!data) throw new Error('Invalid inventory storefront target');
-}
-
 async function getListingTargetPayload(
   wsId: string,
   storefrontId: string,
@@ -115,7 +64,7 @@ async function getListingTargetPayload(
   const { data, error } = await inventory
     .from('inventory_storefront_listings')
     .select(
-      'listing_type, product_id, unit_id, warehouse_id, bundle_id, title, price'
+      'listing_type, product_id, unit_id, warehouse_id, bundle_id, title, price, status'
     )
     .eq('id', listingId)
     .eq('storefront_id', storefrontId)
@@ -133,6 +82,7 @@ async function getListingTargetPayload(
     listingType,
     price: payload.price ?? Number(data.price),
     productId: payload.productId ?? data.product_id,
+    status: payload.status ?? (data.status as InventoryListingStatus),
     title: payload.title ?? data.title,
     unitId: payload.unitId ?? data.unit_id,
     warehouseId: payload.warehouseId ?? data.warehouse_id,
@@ -513,6 +463,14 @@ export async function createStorefrontListing(
 ) {
   await assertStorefrontTarget(wsId, storefrontId);
   await assertListingTarget(wsId, payload);
+  if (payload.listingType === 'bundle' && payload.bundleId) {
+    await assertBundleListingCurrency(
+      wsId,
+      storefrontId,
+      payload.bundleId,
+      await createAdminClient()
+    );
+  }
 
   const { inventory } = await createPrivateInventoryClient();
   const listingType = payload.listingType ?? 'product';
@@ -586,6 +544,19 @@ export async function updateStorefrontListing(
   if (!targetPayload) return null;
 
   await assertListingTarget(wsId, targetPayload);
+  // Pausing or archiving must always work; only a published listing is sold.
+  if (
+    targetPayload.listingType === 'bundle' &&
+    targetPayload.bundleId &&
+    targetPayload.status === 'published'
+  ) {
+    await assertBundleListingCurrency(
+      wsId,
+      storefrontId,
+      targetPayload.bundleId,
+      await createAdminClient()
+    );
+  }
 
   const listingType = targetPayload.listingType ?? 'product';
   const update: Record<string, unknown> = {

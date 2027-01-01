@@ -1,11 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import type { NextConfig } from 'next';
-import { describe, expect, it, vi } from 'vitest';
-
-vi.mock('next-intl/plugin', () => ({
-  default: () => (config: NextConfig) => config,
-}));
+import { describe, expect, it } from 'vitest';
+import appConfig from '../../start-bridge.config';
 
 const APP_ROOT = join(__dirname, '..', '..');
 const REPO_ROOT = join(APP_ROOT, '..', '..');
@@ -34,14 +30,14 @@ describe('playground stays out of public SEO surfaces', () => {
       'User-agent: *\nDisallow: /\n'
     );
 
-    const config = (await import('../../next.config')).default;
-    const rules = (await config.headers?.()) ?? [];
-    const robots = rules.filter((rule) =>
-      rule.headers.some((header) => header.key === 'X-Robots-Tag')
-    );
-
-    expect(robots[0]?.source).toBe('/:path*');
-    expect(robots[0]?.headers[0]?.value).toMatch(/noindex/);
+    // The Worker passes no SEO policy, so even its public host stays private.
+    const request = new Request('https://playground.tuturuuu.com/');
+    const response = appConfig.wrapResponse?.(new Response('page'), {
+      request,
+      env: {},
+      seoPolicy: null,
+    });
+    expect((await response)?.headers.get('X-Robots-Tag')).toMatch(/noindex/);
   });
 });
 

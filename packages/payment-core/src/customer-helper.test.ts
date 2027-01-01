@@ -335,8 +335,10 @@ describe('customer-helper', () => {
         'Creating Polar customer for workspace ws-789 (personal: true)'
       );
       expect(mockConsoleLog).toHaveBeenCalledWith(
-        'Created new Polar customer:',
-        mockNewCustomer
+        'Created Polar customer for workspace ws-789'
+      );
+      expect(JSON.stringify(mockConsoleLog.mock.calls)).not.toContain(
+        'alice@example.com'
       );
     });
 
@@ -463,6 +465,73 @@ describe('customer-helper', () => {
           wsId: 'ws-no-email',
         })
       ).rejects.toThrow('Unable to retrieve workspace owner email');
+    });
+
+    describe('when Polar refuses the create call', () => {
+      const workspace = {
+        id: 'ws-race',
+        personal: true,
+        creator_id: 'user-race',
+        name: 'Race Workspace',
+        users: {
+          display_name: 'Race User',
+          user_private_details: { email: 'race@example.com' },
+        },
+      };
+      const supabase = {
+        from: () => ({
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          single: async () => ({ data: workspace, error: null }),
+        }),
+      } as unknown as TypedSupabaseClient;
+      const refusal = Object.assign(
+        new Error(
+          'API error occurred: {"detail":[{"input":"race@example.com"}]}'
+        ),
+        { statusCode: 422 }
+      );
+
+      it('returns the customer a simultaneous request created', async () => {
+        const customer = { id: 'cust-race', externalId: 'user-race' };
+        const getExternal = vi
+          .fn()
+          .mockRejectedValueOnce(new Error('Customer not found'))
+          .mockResolvedValueOnce(customer);
+        const create = vi.fn().mockRejectedValue(refusal);
+
+        await expect(
+          getOrCreatePolarCustomer({
+            polar: { customers: { create, getExternal } } as unknown as Polar,
+            supabase,
+            wsId: 'ws-race',
+          })
+        ).resolves.toEqual(customer);
+        expect(create).toHaveBeenCalledTimes(1);
+        expect(getExternal).toHaveBeenLastCalledWith({
+          externalId: 'user-race',
+        });
+      });
+
+      it('reports only the HTTP status when no customer exists', async () => {
+        const error = await getOrCreatePolarCustomer({
+          polar: {
+            customers: {
+              create: vi.fn().mockRejectedValue(refusal),
+              getExternal: vi
+                .fn()
+                .mockRejectedValue(new Error('Customer not found')),
+            },
+          } as unknown as Polar,
+          supabase,
+          wsId: 'ws-race',
+        }).catch((caught: unknown) => caught);
+
+        expect(error).toEqual(
+          new Error('Unable to create Polar customer (HTTP 422)')
+        );
+        expect((error as Error).cause).toBeUndefined();
+      });
     });
 
     it('should return null if Polar customer creation fails', async () => {

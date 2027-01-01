@@ -89,11 +89,11 @@ test('Lumen opens without an account and asks the website for nothing', async (t
     width: 1024,
     height: 860,
   });
-  press('tasks');
+  press('calendar');
   await tick();
   assert.equal(front(), 'this mac');
   assert.equal(held(), false);
-  assert.equal(marked().active, 'tasks');
+  assert.equal(marked().active, 'calendar');
   assert.equal(web().length, 0);
 });
 

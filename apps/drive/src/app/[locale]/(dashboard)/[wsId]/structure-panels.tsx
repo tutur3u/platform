@@ -5,7 +5,7 @@ import type { NavLink } from '@tuturuuu/ui/custom/navigation';
 import { SidebarNavSlide } from '@tuturuuu/ui/custom/sidebar-nav-slide';
 import { TuturuuLogo } from '@tuturuuu/ui/custom/tuturuuu-logo';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 import { type Dispatch, type SetStateAction, Suspense } from 'react';
 import { Nav } from './nav';
 import type { StructureNavigationState } from './use-structure-navigation';

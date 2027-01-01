@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, beforeEach, type TestContext } from 'node:test';
+import { nativeContract } from '../src/main/engine/contract.ts';
 import { createLumenData } from '../src/main/lumen-data/table.ts';
 import type { Question } from '../src/main/lumen-data/work.ts';
 import { archiveOf, ENTRIES } from './lumen-archive-help.ts';
@@ -56,7 +57,7 @@ export function fixture(t: TestContext) {
   const engine = {
     origin: 'https://example.invalid',
     secret: 'fake-secret',
-    version: '0.7.0',
+    contract: nativeContract as unknown,
   };
   const state = {
     engine: engine as typeof engine | null,

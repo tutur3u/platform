@@ -1,4 +1,4 @@
-import { refuseLmStudio, refuseOffline } from '../net/offline';
+import { endWhenOffline, offlineClosings, refuseLmStudio, refuseOffline, untilOffline } from '../net/offline';
 import { LumenError } from '../errors';
 import { localErrorCode } from '../llm/local-errors';
 import { type LinkState, readLink } from './runs-here';
@@ -71,11 +71,17 @@ export class LmsCommand implements LmStudioCommand {
     return this.find() !== undefined;
   }
 
-  private async run(args: string[], signal: AbortSignal) {
+  private async run(args: string[], asked: AbortSignal, begins?: () => void) {
     refuseLmStudio();
+    const signal = untilOffline(asked);
     const path = this.find();
     if (!path || !(await this.verify(path, signal))) throw new LumenError('local_runtime_missing', 409);
-    return this.output([path, ...args], signal);
+    if (!asked.aborted) signal.throwIfAborted();
+    begins?.();
+    const said = await this.output([path, ...args], signal);
+    // Ended by the switch, it did not fail by itself.
+    if (!asked.aborted) signal.throwIfAborted();
+    return said;
   }
 
   async load(model: string, settings: LoadSettings, signal: AbortSignal) {
@@ -112,7 +118,10 @@ export class LmsCommand implements LmStudioCommand {
 
   async update(signal: AbortSignal) {
     refuseOffline();
-    const { code } = await this.run(['runtime', 'update', '--yes'], signal);
+    let closings: number | undefined;
+    // Once the command runs, LM Studio may go on with what it began, and the person has to know.
+    const { code } = await this.run(['runtime', 'update', '--yes'], signal, () => { closings = offlineClosings(); })
+      .catch((error) => { throw closings !== undefined && offlineClosings() !== closings ? new LumenError('offline_lmstudio_loads', 409) : error; });
     signal.throwIfAborted();
     if (code !== 0) throw new LumenError('local_engine_update_failed', 502);
   }
@@ -121,7 +130,7 @@ export class LmsCommand implements LmStudioCommand {
 /** Ends with the command, or at once when the signal does: a helper it started may keep the output open for much longer. */
 export async function commandOutput(args: string[], signal: AbortSignal): ReturnType<Output> {
   signal.throwIfAborted();
-  const child = Bun.spawn(args, { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', signal });
+  const child = endWhenOffline(Bun.spawn(args, { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', signal }));
   const readers = [child.stdout.getReader(), child.stderr.getReader()] as const;
   const read = async (reader: (typeof readers)[number]) => {
     const decoder = new TextDecoder();

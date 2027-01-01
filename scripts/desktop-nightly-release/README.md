@@ -22,7 +22,7 @@ It refuses every run until `policy.json` holds both engine checksums and
    node scripts/desktop-nightly-release/news.mjs 27010701 2027-01-07T01:00:00Z
    ```
 
-   Its `news` goes into the approval. Keep its `history` for step 4.
+   Its `news` goes into the approval. Keep its `history` for step 7.
 
    ```json
    {
@@ -36,7 +36,7 @@ It refuses every run until `policy.json` holds both engine checksums and
      "sign": true,
      "publish": false,
      "news": {
-       "version": "1.1.0",
+       "version": "1.1.27010701",
        "at": "2027-01-07T01:00:00Z",
        "ids": ["the-first-change", "the-second-change"],
        "sha256": "of the exact words"
@@ -51,8 +51,26 @@ It refuses every run until `policy.json` holds both engine checksums and
 
 3. Start the workflow on main with the commit and the build number. A number
    works once, also after a failure. The next try takes the next number.
-4. After a green run, add the `history` of step 2 to main as
-   `history/BUILD.json`. The next build stops without it.
+4. The run ends with one encrypted file, `Nightly.zip.age`. It holds a tar with
+   `Nightly.zip` and `Nightly.dmg`, both notarized. The run prints the checksums
+   of the zip and of the encrypted file.
+5. After a green run, start `desktop-nightly-chat.yaml` on main with the number of
+   the run and both checksums from its summary. It opens the finished app on Macs
+   that never had it and on Macs that had the version before. Its chat has to come,
+   answer a question and still be there after a new start. Offer no build without
+   this green check.
+6. Then make the public folder, from a checkout of the main
+   commit that the run used: `prepare` in `scripts/lumen-packs/README.md`. The
+   check in it refuses a build that `history/` already has, and the encrypted file
+   is gone after a day.
+7. Then add the `history` of step 2 to main as `history/BUILD.json`. The next
+   build stops without it.
+
+## The version
+
+A Nightly is `1.1.BUILD`, whatever the source calls itself. So each one is newer
+than the one before, which the updater and the website need. `LINE` in
+`contract.mjs` holds the first part and may only go up.
 
 ## What's new
 
@@ -80,6 +98,10 @@ failed run is then free again: don't delete a run before its `history` file is o
 main, and don't use a number twice. Starting a finished run again signs nothing,
 and its build still has to be in `history/`.
 
+A signed build that is never published goes into `KEPT_BACK` in `approval.mjs`
+with the id of its run, and never into `history/`. Its number stays used, and the
+next build tells its news.
+
 A start by another person, or with a number of another day, is refused and uses
 no number. A wrong number of today by the right person does count: with 27010799
 the next one is tomorrow's.
@@ -89,6 +111,15 @@ the next one is tomorrow's.
 `policy.json` pins the engine itself and the encrypted file that holds it. That
 file is one line of JSON with `commit`, `target`, `size` and `sha256`, then the
 program, encrypted with `age` for `scripts/desktop-canary/signing.agepub`.
+
+The app opens its chat only if the engine says the version that the build wrote
+into the app. `versionOfEngine` takes it from Stable's pin of the same program and
+refuses any other one. The check of the chat asks the running engine itself.
+
+The engine comes in when the app is signed, so `build.sh` writes its licences and
+source links into the app before. It takes them from `scripts/desktop-stable`,
+where they were written for exactly one engine. The signing job refuses an app
+without them, and any other engine: a new one needs its own texts first.
 
 The secret `NIGHTLY_ENGINE_URL` of the environment `desktop-beta` is the HTTPS
 address of exactly that file. A repository administrator sets it on the release

@@ -2,18 +2,23 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isWhole, planOf, type Timed } from '../src/page/agenda.ts';
 import {
+  clock,
   dayNames,
+  dayOf,
   daysBetween,
   dueAt,
+  fieldTime,
   fromFields,
   hasDueTime,
   hasStartTime,
+  hourName,
   isoDate,
   longDate,
   monthTitle,
   shortDate,
   weekOf,
   weekTitle,
+  writeTimes,
 } from '../src/page/dates.ts';
 
 const at = (day: number, hour = 0, minute = 0) =>
@@ -99,6 +104,49 @@ test('days are counted by the calendar, also when the clocks change', () => {
   assert.equal(daysBetween(new Date(2026, 2, 1), new Date(2026, 10, 30)), 274);
   assert.equal(isoDate(weekOf(at(27))), '2026-12-21');
   assert.equal(isoDate(weekOf(at(21))), '2026-12-21');
+});
+
+test('a week begins with the chosen day, and its names go along', () => {
+  for (const [begins, first, before, name] of [
+    ['monday', 21, 21, 'Mon'],
+    ['sunday', 27, 20, 'Sun'],
+    ['saturday', 26, 26, 'Sat'],
+  ] as const) {
+    // The week of Sunday 27 December. The day before it belongs to another one.
+    assert.equal(isoDate(weekOf(at(27), begins)), `2026-12-${first}`);
+    const eve = dayOf(weekOf(at(27), begins), -1);
+    assert.equal(isoDate(dayOf(weekOf(eve, begins), 7)), `2026-12-${first}`);
+    assert.equal(isoDate(weekOf(at(before), begins)), `2026-12-${before}`);
+    const names = dayNames('en', begins);
+    assert.equal(names[0], name);
+    assert.equal(new Set(names).size, 7);
+  }
+  assert.equal(dayNames('vi', 'sunday').join(), 'CN,T2,T3,T4,T5,T6,T7');
+  assert.equal(dayNames('vi', 'saturday').join(), 'T7,CN,T2,T3,T4,T5,T6');
+});
+
+test('times follow the chosen format, and fields never do', (t) => {
+  t.after(() => writeTimes('24', 'en'));
+  const times = [at(24), at(24, 9, 5), at(24, 12), at(24, 23, 59)];
+  const all = () => [times.map(clock), [0, 9, 12, 13].map(hourName)];
+  const usual = [
+    ['00:00', '09:05', '12:00', '23:59'],
+    ['00:00', '09:00', '12:00', '13:00'],
+  ];
+  assert.deepEqual(all(), usual);
+  writeTimes('12', 'en');
+  assert.deepEqual(all(), [
+    ['12:00 AM', '9:05 AM', '12:00 PM', '11:59 PM'],
+    ['12 AM', '9 AM', '12 PM', '1 PM'],
+  ]);
+  writeTimes('12', 'vi');
+  assert.deepEqual(all(), [
+    ['12:00 SA', '9:05 SA', '12:00 CH', '11:59 CH'],
+    ['12 SA', '9 SA', '12 CH', '1 CH'],
+  ]);
+  assert.deepEqual(times.map(fieldTime), usual[0]);
+  writeTimes('24', 'vi');
+  assert.deepEqual(all(), usual);
 });
 
 test('dates read as people write them in both languages', () => {

@@ -15,6 +15,7 @@ import type {
   HabitDetailResponse,
   HabitEntry,
   HabitTargetPeriod,
+  HabitTracker,
 } from './types';
 
 const MS_PER_DAY = 86_400_000;
@@ -118,6 +119,55 @@ export function habitDetailTotal(
     startDate,
     endDate
   ).total;
+}
+
+/** `total` with entries that are still on the phone only. */
+export function habitTotalWaiting(
+  tracker: HabitTracker,
+  total: number,
+  waiting: readonly Pick<
+    HabitEntry,
+    'entryDate' | 'values' | 'note' | 'tags'
+  >[],
+  clock: HabitClock
+): number {
+  const { startDate, endDate } = currentHabitPeriod(
+    tracker.targetPeriod,
+    clock
+  );
+  const entries = waiting.map((content, index): HabitEntry => {
+    const value = content.values[tracker.primaryMetricKey];
+    return {
+      ...content,
+      id: String(index),
+      wsId: tracker.wsId,
+      trackerId: tracker.id,
+      userId: '',
+      entryKind: tracker.trackingMode,
+      occurredAt: null,
+      primaryValue:
+        typeof value === 'boolean'
+          ? Number(value)
+          : typeof value === 'number'
+            ? value
+            : null,
+      createdBy: null,
+      createdAt: '',
+      updatedAt: '',
+      member: null,
+    };
+  });
+  const { total: more, entryCount } = aggregateHabitPeriodEntries(
+    tracker,
+    entries,
+    startDate,
+    endDate
+  );
+  if (entryCount === 0) return total;
+  return tracker.aggregationStrategy === 'sum' ||
+    tracker.aggregationStrategy === 'count_entries'
+    ? total + more
+    : Math.max(total, more);
 }
 
 /** `total` once the entry is deleted, for `detail` that still lists it. */

@@ -16,7 +16,13 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { createBridgePageRoute } from '@tuturuuu/start-bridge/start/page-route';
-import { type AbstractIntlMessages, NextIntlClientProvider } from 'next-intl';
+import {
+  type AbstractIntlMessages,
+  createTranslator,
+  NextIntlClientProvider,
+} from 'next-intl';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import en from '../../messages/en.json';
 import viMessages from '../../messages/vi.json';
 import { getPublicClientMessages } from '../i18n/client-messages';
@@ -258,13 +264,14 @@ describe('Workspace logout inside a private bridge page', () => {
 it.each([
   ['en', en],
   ['vi', viMessages],
-] as const)('ships the recovery actions to the %s root shell', (_, catalog) => {
+] as const)('ships the sign-out texts to the %s root shell', (_, catalog) => {
   const {
     logout_all,
     logout_all_confirm,
     logout_all_error,
     logout_all_retry,
     please_wait,
+    session_end_unconfirmed,
   } = catalog.account_switcher;
   expect(getPublicClientMessages(catalog).account_switcher).toEqual({
     logout_all,
@@ -272,5 +279,27 @@ it.each([
     logout_all_error,
     logout_all_retry,
     please_wait,
+    session_end_unconfirmed,
   });
+});
+
+it('ships every text the account switcher names to the root shell', () => {
+  const source = readFileSync(
+    join(import.meta.dirname, 'account-switcher-context.tsx'),
+    'utf8'
+  );
+  const used = [...source.matchAll(/\bt\(\s*'([a-z_.]+)'/gu)].map(
+    ([, key]) => key as string
+  );
+  expect(used).toContain('account_switcher.session_end_unconfirmed');
+  for (const catalog of [en, viMessages]) {
+    const t = createTranslator({
+      locale: 'en',
+      messages: getPublicClientMessages(catalog) as AbstractIntlMessages,
+      onError: (error) => {
+        throw error;
+      },
+    });
+    for (const key of used) expect(t(key as never)).not.toBe(key);
+  }
 });

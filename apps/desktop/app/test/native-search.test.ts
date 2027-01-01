@@ -36,11 +36,11 @@ test('search redirects old shortcuts only when the local page exists', async () 
   });
   assert.deepEqual(pins, ['lumen', 'chat', 'tasks']);
   local = true;
-  for (const app of ['lumen', 'research', 'chat', 'mira'])
+  for (const app of ['lumen', 'research', 'chat', 'mira', 'rewise'])
     assert.deepEqual(await ask('search.app', { app }), {
       ok: true,
       value: null,
     });
   await new Promise<void>((resolve) => setImmediate(resolve));
-  assert.deepEqual(opened, ['lumen', 'lumen', 'chat', 'mira']);
+  assert.deepEqual(opened, ['lumen', 'lumen', 'chat', 'lumen', 'lumen']);
 });
