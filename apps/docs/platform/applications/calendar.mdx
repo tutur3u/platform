@@ -511,11 +511,12 @@ external browser never needs to sign in to Tuturuuu for this flow.
    A reconnect requires a stored provider email. An account without one
    returns `other_account` before consent.
 2. After checking the signed state, the callback shows the calendar provider
-   and the initiating Tuturuuu account’s public display name. Check the name
-   before selecting **Open Tuturuuu**. This applies to every channel, including
-   development builds. The app opens only after a click. **Cancel** returns
-   `result=cancelled` without a ticket. An unreadable or empty name, invalid
-   state or expired flow prevents handoff.
+   and the initiating Tuturuuu account’s sign-in email above its display name.
+   Check the email before selecting **Open Tuturuuu**. The server reads it
+   from Auth for this confirmation only. If either field is missing or the
+   state is invalid or expired, the page withholds the ticket. This applies
+   to every channel, including development builds. The app opens only after
+   a click. **Cancel** returns `result=cancelled` without a ticket.
    The `calendar-connected` link carries the flow ID and an encrypted ticket
    of at most 8 KiB, or a cancelled or failed result. The browser neither
    parks the code in a cookie nor exchanges it.

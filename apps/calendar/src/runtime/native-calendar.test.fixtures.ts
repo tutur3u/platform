@@ -6,8 +6,8 @@ import { expect, vi } from 'vitest';
 import { sharedFakeCalendarOAuthNonceLedger } from '../lib/calendar/calendar-oauth-nonce-ledger.test-utils';
 
 const fake = vi.hoisted(() => ({
-  getUser: vi.fn(),
-  getClaims: vi.fn(),
+  auth: { getUser: vi.fn(), getClaims: vi.fn() },
+  admin: { getUserById: vi.fn() },
   updateSession: vi.fn(),
   member: vi.fn(),
   guard: vi.fn(),
@@ -76,7 +76,7 @@ vi.mock('@tuturuuu/utils/workspace-helper', async (original) => ({
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createClient: async () => ({
-    auth: { getUser: fake.getUser, getClaims: fake.getClaims },
+    auth: fake.auth,
     from(table: string) {
       const filters = new Map<string, string>();
       const query = {
@@ -98,7 +98,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
   }),
   createAdminClient: async () => ({
     schema: sharedFakeCalendarOAuthNonceLedger().client.schema,
-    auth: { getUser: fake.getUser, getClaims: fake.getClaims },
+    auth: { ...fake.auth, admin: fake.admin },
     from: (table: string) => {
       if (table === 'users')
         return {
@@ -208,20 +208,13 @@ export const cookie =
   ).toString('base64url');
 
 export function signedIn(id: string | null = 'person', owed = false) {
+  const factors = [{ factor_type: 'totp', status: 'verified' }];
   const claims = id ? { sub: id, exp: 9e9, aal: owed ? 'aal1' : 'aal2' } : null;
-  fake.getUser.mockResolvedValue({
-    data: {
-      user: id
-        ? {
-            id,
-            app_metadata: {},
-            factors: [{ factor_type: 'totp', status: 'verified' }],
-          }
-        : null,
-    },
+  fake.auth.getUser.mockResolvedValue({
+    data: { user: id ? { id, app_metadata: {}, factors } : null },
     error: null,
   });
-  fake.getClaims.mockResolvedValue({ data: { claims }, error: null });
+  fake.auth.getClaims.mockResolvedValue({ data: { claims }, error: null });
   fake.updateSession.mockImplementation(async () => ({
     res: NextResponse.next(),
     claims,
@@ -246,6 +239,9 @@ export function setup() {
   fake.insert.mockResolvedValue({ error: null });
   fake.connections.mockResolvedValue({ error: null });
   fake.limit.mockResolvedValue({ allowed: true, headers: {} });
+  fake.admin.getUserById.mockImplementation(async (id: string) => ({
+    data: { user: { id, email: 'signin@example.com' } },
+  }));
   fake.profile.mockResolvedValue({ data: { display_name: 'Mai Nguyen' } });
   fake.row = {
     id: accountId,

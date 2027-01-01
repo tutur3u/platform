@@ -1798,8 +1798,10 @@
     "native_return": {
       "cancel": "Hủy",
       "cancelled": "Đã hủy kết nối lịch",
+      "email": "Email đăng nhập",
       "expired": "Lượt kết nối này không hợp lệ hoặc đã hết hạn. Hãy bắt đầu lại trong ứng dụng.",
       "failed": "Không thể kết nối lịch",
+      "name": "Tên hiển thị",
       "open": "Mở Tuturuuu",
       "title": "Kết nối lịch {provider} với tài khoản Tuturuuu này?",
       "unavailable": "Không thể xác minh tài khoản Tuturuuu. Hãy bắt đầu lại trong ứng dụng."

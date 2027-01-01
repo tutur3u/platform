@@ -1798,8 +1798,10 @@
     "native_return": {
       "cancel": "Cancel",
       "cancelled": "Calendar connection cancelled",
+      "email": "Sign-in email",
       "expired": "This connection is invalid or has expired. Start again in the app.",
       "failed": "Could not connect your calendar",
+      "name": "Display name",
       "open": "Open Tuturuuu",
       "title": "Connect {provider} Calendar to this Tuturuuu account?",
       "unavailable": "Could not verify your Tuturuuu account. Start again in the app."
