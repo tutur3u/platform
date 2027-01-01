@@ -1,11 +1,10 @@
 name: Release Tuturuuu
 run-name: ${{ inputs.signed_trial && 'Signed Keychain trial' || inputs.withdraw_owner && 'Withdraw owner Canary' || (github.event_name != 'workflow_dispatch' || inputs.canary) && 'Private Canary' || inputs.update_test && 'Sign the older app for the update test' || 'Release Tuturuuu' }} from ${{ inputs.expected_sha || github.sha }}
 
-# Builds and signs one version of Tuturuuu. The verified files
-# stay in artifacts unless a protected owner offer is separately approved.
+# Verified files stay in artifacts unless a protected owner offer is approved.
 on:
   schedule:
-    - cron: '30 */4 * * *'
+    - cron: '13,43 * * * *'
   workflow_dispatch:
     inputs:
       canary_clock:
@@ -43,15 +42,14 @@ on:
         required: true
         default: false
         type: boolean
-
 permissions:
   contents: read
 
 concurrency:
-  # A suppressed cron must not replace a pending dispatch or withdrawal.
-  group: ${{ github.event_name == 'schedule' && vars.CANARY_CLOCK_ENABLED == 'true' && 'desktop-suppressed-schedule' || inputs.signed_trial && 'desktop-signed-keychain-trial' || (inputs.withdraw_owner || github.event_name != 'workflow_dispatch' || inputs.canary) && 'desktop-private-canary' || 'desktop-nightly-release-without-copy' }}
+  # Keep pending dispatches and withdrawals when another tick arrives.
+  group: ${{ github.event_name == 'schedule' && (vars.CANARY_SCHEDULE_ENABLED != 'true' || vars.CANARY_CLOCK_ENABLED == 'true') && 'desktop-suppressed-schedule' || inputs.signed_trial && 'desktop-signed-keychain-trial' || (inputs.withdraw_owner || github.event_name != 'workflow_dispatch' || inputs.canary) && 'desktop-private-canary' || 'desktop-nightly-release-without-copy' }}
   cancel-in-progress: false
-
+  queue: max
 jobs:
   build:
     name: Build without credentials
@@ -212,7 +210,6 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
-
   smoke:
     name: Start the signed app
     needs: sign
@@ -267,12 +264,12 @@ jobs:
       - name: Save an archive from Lumen
         continue-on-error: true
         run: node scripts/desktop-nightly/lumen-check.mjs "$RUNNER_TEMP/desktop-nightly/image/Tuturuuu.app" "$RUNNER_TEMP/desktop-nightly-archive" archive
-
   canary-admission:
-    if: (github.event_name == 'schedule' && vars.CANARY_CLOCK_ENABLED != 'true') || (github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.signed_trial && !inputs.withdraw_owner && (inputs.canary_clock || vars.CANARY_CLOCK_ENABLED != 'true' || vars.CANARY_OWNER_ENABLED != 'true'))
+    if: (github.event_name == 'schedule' && vars.CANARY_SCHEDULE_ENABLED == 'true' && vars.CANARY_CLOCK_ENABLED != 'true') || (github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.signed_trial && !inputs.withdraw_owner && (inputs.canary_clock || vars.CANARY_CLOCK_ENABLED != 'true' || vars.CANARY_OWNER_ENABLED != 'true'))
     permissions:
       contents: read
       actions: read
+      deployments: read
     outputs:
       build: ${{ steps.main.outputs.build }}
       source: ${{ steps.main.outputs.source }}
@@ -283,7 +280,7 @@ jobs:
     steps:
       - name: ${{ inputs.canary_clock && 'Reserve Canary clock slot' || 'Verify Canary admission' }}
         env:
-          ALLOWED: ${{ github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && ((github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.signed_trial && !inputs.withdraw_owner && !inputs.update_test && github.sha == inputs.expected_sha) || github.event_name == 'schedule') }}
+          ALLOWED: ${{ github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && ((github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.signed_trial && !inputs.withdraw_owner && !inputs.update_test && github.sha == inputs.expected_sha) || (github.event_name == 'schedule' && vars.CANARY_SCHEDULE_ENABLED == 'true' && vars.CANARY_CLOCK_ENABLED != 'true')) }}
         run: test "$ALLOWED" = true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -296,6 +293,7 @@ jobs:
         env:
           CANARY_CLOCK: ${{ inputs.canary_clock }}
           CANARY_CLOCK_ENABLED: ${{ vars.CANARY_CLOCK_ENABLED }}
+          CANARY_SCHEDULE_ENABLED: ${{ vars.CANARY_SCHEDULE_ENABLED }}
           CANARY_EXPECTED_SHA: ${{ inputs.expected_sha }}
           CANARY_PUBLIC_VERSION: ${{ inputs.public_version }}
           CANARY_FEED_BOOTSTRAP: ${{ vars.CANARY_FEED_BOOTSTRAP }}
@@ -305,6 +303,11 @@ jobs:
           CANARY_OWNER_RECEIVER: ${{ vars.CANARY_OWNER_RECEIVER }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/desktop-canary/ci-main.mjs admit
+      - name: Canary admission ${{ steps.main.outputs.decision }}
+        run: 'true'
+      - name: Reject a blocked Canary tick
+        if: steps.main.outputs.decision == 'rejected' || steps.main.outputs.decision == 'security-hold'
+        run: exit 1
       - name: Canary clock pending
         if: inputs.canary_clock && steps.main.outputs.decision == 'pending'
         run: echo pending
@@ -314,7 +317,6 @@ jobs:
       - name: Canary clock selected
         if: inputs.canary_clock && steps.main.outputs.decision == 'selected'
         run: echo selected
-
   canary-build:
     env:
       CANARY_SOURCE: ${{ needs.canary-admission.outputs.source }}
@@ -342,7 +344,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$CANARY_SOURCE"
-          node --test scripts/desktop-canary/{prepare,ci-transport,ci-approval,ci-green,ci-snapshot,licences,shown}.test.mjs scripts/desktop-nightly/{canary-workflow,owner-workflow,release-workflow}.test.mjs
+          node --test scripts/desktop-canary/{prepare,ci-transport,ci-approval,ci-green,ci-history,ci-snapshot,licences,shown}.test.mjs scripts/desktop-nightly/{canary-workflow,owner-workflow,release-workflow}.test.mjs
           node scripts/desktop-canary/prepare.mjs "$RUNNER_TEMP/canary"
       - name: Fetch the pinned Bun and Electron
         working-directory: ${{ runner.temp }}
@@ -398,7 +400,6 @@ jobs:
           retention-days: 1
           compression-level: 0
           if-no-files-found: error
-
   canary-sign:
     concurrency:
       group: desktop-developer-id
@@ -557,7 +558,6 @@ jobs:
           retention-days: 1
           compression-level: 0
           if-no-files-found: error
-
   canary-approval:
     env:
       CANARY_CLOCK: ${{ inputs.canary_clock }}

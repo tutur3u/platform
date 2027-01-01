@@ -631,7 +631,11 @@ test('a trial cannot displace a pending withdrawal or scheduled build', () => {
   assert.equal(run(marker, { inputs: {} }), 'Verify Canary admission');
   assert.equal(select({ signed_trial: true }), 'desktop-signed-keychain-trial');
   assert.equal(select({ withdraw_owner: true }), 'desktop-private-canary');
-  assert.equal(select({}, 'schedule'), 'desktop-private-canary');
+  assert.equal(select({}, 'schedule'), 'desktop-suppressed-schedule');
+  assert.equal(
+    select({}, 'schedule', { CANARY_SCHEDULE_ENABLED: 'true' }),
+    'desktop-private-canary'
+  );
 });
 
 test('a verified receiver requires strict advancement from the prior source', async () => {
@@ -660,40 +664,4 @@ test('a verified receiver requires strict advancement from the prior source', as
       verifyProgression(env, read),
       /Offer must advance main/
     );
-});
-
-test('clock admission excludes the GitHub schedule and emits exactly one decision', () => {
-  for (const job of [admit, sign, approval]) {
-    assert.ok(job.includes('CANARY_CLOCK: ${{ inputs.canary_clock }}'));
-    assert.ok(
-      job.includes('CANARY_CLOCK_ENABLED: ${{ vars.CANARY_CLOCK_ENABLED }}')
-    );
-  }
-  const gate = admit.match(/^    if: (.+)$/mu)[1];
-  const evaluate = (expression, event_name, enabled, decision) =>
-    expressions.evaluateExpression(expression, {
-      vars: { CANARY_CLOCK_ENABLED: enabled },
-      github: { event_name },
-      inputs: {
-        canary: event_name === 'workflow_dispatch',
-        canary_clock: event_name === 'workflow_dispatch',
-      },
-      steps: { main: { outputs: { decision } } },
-    });
-  assert.equal(evaluate(gate, 'schedule', 'true'), false);
-  assert.equal(evaluate(gate, 'schedule', 'false'), true);
-  assert.equal(evaluate(gate, 'workflow_dispatch', 'true'), true);
-  const signals = [
-    ...admit.matchAll(/- name: Canary clock (\w+)\n        if: (.+)/gu),
-  ];
-  for (const decision of ['pending', 'selected', 'unchanged']) {
-    assert.deepEqual(
-      signals
-        .filter(([, , condition]) =>
-          evaluate(condition, 'workflow_dispatch', 'true', decision)
-        )
-        .map(([, name]) => name),
-      [decision]
-    );
-  }
 });

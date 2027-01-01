@@ -42,6 +42,7 @@ export interface WorkflowRun extends ReleaseAttempt {
   scheduled: boolean;
   /** When it was first created; `at` is later for a run started again. */
   createdAt: number;
+  signedAt?: number;
   /** The asked steps that succeeded; null when nobody looked. */
   steps: string[] | null;
   /** It was held back until then. */
@@ -74,6 +75,7 @@ export interface WebTimer {
 export interface GithubStatus {
   writtenAt: number;
   webTimer: WebTimer;
+  canaryScheduleEnabled?: boolean;
   states: Map<string, WorkflowSwitch>;
   /** By file; the patterns say which runs somebody looked for. */
   runs: Map<string, { patterns: string[]; runs: WorkflowRun[] }>;
@@ -101,9 +103,11 @@ function parseRun(value: unknown): WorkflowRun | null {
     !outcome
   )
     return null;
+  const signedAt = time(run.signedAt);
   return {
     at,
     createdAt,
+    ...(signedAt !== null && { signedAt }),
     outcome,
     url: runUrl(run.id),
     matches,
@@ -140,6 +144,9 @@ export function parseStatus(value: unknown): GithubStatus | null {
   return {
     writtenAt,
     webTimer: { enabled: web.enabled, leftOut },
+    ...(typeof body.canaryScheduleEnabled === 'boolean' && {
+      canaryScheduleEnabled: body.canaryScheduleEnabled,
+    }),
     states,
     runs,
   };

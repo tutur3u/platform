@@ -93,13 +93,11 @@ export const OTHER_RELEASES = [
     timer: 'desktop-nightly-release.yaml',
     workflow: 'desktop-nightly-release.yaml',
     runs: '^Private Canary from ',
-    // A repository variable hands the timer over from GitHub to the clock.
-    start: 'clock',
-    clock: '45 3,7,11,15,19,23 * * *',
     clockStep: 'Reserve Canary clock slot',
+    note: 'canary_check_cadence',
     step: 'Revalidate the offer and replace only the private feed snapshot',
     proof:
-      "github.event_name == 'schedule' && vars.CANARY_CLOCK_ENABLED != 'true'",
+      "github.event_name == 'schedule' && vars.CANARY_SCHEDULE_ENABLED == 'true' && vars.CANARY_CLOCK_ENABLED != 'true'",
   },
   {
     id: 'desktop-nightly-macos',
