@@ -15,6 +15,19 @@ The same files go to `https://tuturuuu.com/lumen/download/X.Y.Z/`. The download 
 links to `https://tuturuuu.com/lumen/download/latest/`, which gives out the version
 that `latest-2.json` there names. Both places belong to every release.
 
+## Windows files stay closed
+
+Lumen for Windows is being replaced by Tuturuuu. No release offers
+`lumen-windows-x64.exe` or `install.ps1`, neither at GitHub nor at our own address. When
+an earlier version is put back, these two stay out as well.
+
+**Don't publish the Worker `tuturuuu-lumen-downloads` from `main`.** The live version
+answers 410 for these two files and knows the address `upgrade.json`. The Worker's code on
+`main` does neither, so a normal publish would undo both.
+
+**Don't run `publish.mjs` either** while `RELEASE_FILES` and `pointerFiles` in
+`scripts/lumen-release/release-files.mjs` name these two files. It would upload them again.
+
 ## The old addresses stay at 0.7.3
 
 **Never put a version above 0.7.3 into `latest.json` or into `releases.json` of
@@ -85,7 +98,8 @@ app has worked, and only once the release lead has allowed the exact version. Un
 `latest-2.json` answers 404 and the download page follows `latest.json`. Both scripts refuse
 every version above 0.7.3 while it is open.
 
-1. Name the way back first: write down which version of the Worker `tuturuuu-lumen-downloads`
+1. Stop here while the rule under "Windows files stay closed" stands. Then name the way
+   back: write down which version of the Worker `tuturuuu-lumen-downloads`
    is live, and how to put it back.
 2. `node --test scripts/lumen-packs/worker.runtime.mjs` is green for this commit.
 3. Publish the Worker as `scripts/lumen-packs/README.md` says, with `downloads`.
@@ -115,8 +129,8 @@ and new installations have to go back too:
 
 ```sh
 gh release download "lumen-v${BEFORE:?}" --repo tutur3u/platform --dir path/to/back \
-  --pattern VERSION --pattern install.sh --pattern install.ps1 --pattern Lumen-macos-arm64.dmg
-gh release upload lumen-latest path/to/back/VERSION path/to/back/install.sh path/to/back/install.ps1 \
+  --pattern VERSION --pattern install.sh --pattern Lumen-macos-arm64.dmg
+gh release upload lumen-latest path/to/back/VERSION path/to/back/install.sh \
   path/to/back/Lumen-macos-arm64.dmg --repo tutur3u/platform --clobber
 ```
 
@@ -153,8 +167,9 @@ check. They take all files of one attempt from one place and check them alike. C
 | --- | --- |
 | `Lumen-macos-arm64.dmg` | first installation on a Mac |
 | `Lumen-macos-arm64.zip`, `releases.json` | updates of the installed Mac app |
-| `lumen-darwin-arm64`, `lumen-linux-*`, `lumen-windows-x64.exe` | standalone executables |
-| `install.sh`, `install.ps1` | standalone installers |
+| `lumen-darwin-arm64`, `lumen-linux-*` | standalone executables |
+| `install.sh` | standalone installer |
+| `lumen-windows-x64.exe`, `install.ps1` | built, not offered |
 | `VERSION`, `SHA256SUMS` | version and checksums |
 | `SHA256SUMS.sig` | release signature that installed copies check before updating |
 
