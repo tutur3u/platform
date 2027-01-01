@@ -1,4 +1,4 @@
-import type { HabitsService } from '../data/habits-api';
+import { type HabitsService, sameContent } from '../data/habits-api';
 import type {
   KeptEntryList,
   KeptTimer,
@@ -195,7 +195,13 @@ export class HabitDay extends Store<HabitDayState> {
     const { habits, history } = this.options;
     const { waiting } = habits.getSnapshot();
     const entries = history.of(tracker.id) ?? [];
-    const copy = entries.find((entry) => isCopyOf(entry, undone));
+    const known = [undone.content, ...undone.sent];
+    // Another entry can carry the same moment, so what it says counts as well.
+    const copy = entries.find(
+      (entry) =>
+        isCopyOf(entry, undone) &&
+        known.some((content) => sameContent(content, entry))
+    );
     // Without the undo on the phone, the copy is still what the person has.
     if (!copy || waiting.some((entry) => entry.key === undone.key)) {
       return;

@@ -352,12 +352,16 @@ test('a settled key names its entry, or adds nothing any more', async () => {
         body: JSON.stringify({ idempotency_key: key }),
       })
     ).json();
-  assert.deepEqual(await settle('one'), {
+  assert.deepEqual(await settle('same'), {
     entry,
+    outcome: 'saved',
     is_own_version: true,
     revision: 1,
   });
-  assert.equal((await settle('never-sent')).entry, null);
+  for (let again = 0; again < 2; again++) {
+    const { entry: none, outcome } = await settle('never-sent');
+    assert.deepEqual([none, outcome], [null, 'never_saved']);
+  }
   const late = await call(path, {
     method: 'POST',
     body: JSON.stringify({
@@ -368,6 +372,8 @@ test('a settled key names its entry, or adds nothing any more', async () => {
   });
   assert.equal(late.status, 409);
   assert.deepEqual((await (await call(path)).json()).entries, [entry]);
+  await call(`${path}/${entry.id}`, { method: 'DELETE' });
+  assert.equal((await settle('same')).outcome, 'removed');
 });
 
 test('the pictures have the totals that the UI test waits for', async () => {

@@ -405,9 +405,17 @@ export class HabitsServer {
     const entry = this.entries.find(
       (row) => row.id === receipt?.entry && row.tracker_id === id
     );
-    if (!entry) return json({ entry: null, ...this.proof(false, 0) });
+    if (!entry) {
+      const isRemoved = receipt !== undefined && receipt.entry !== '';
+      const outcome = isRemoved ? 'removed' : 'never_saved';
+      return json({ entry: null, outcome, ...this.proof(false, 0) });
+    }
     const isOwn = entry.revision === receipt?.revision;
-    return json({ entry, ...this.proof(isOwn, entry.revision) });
+    return json({
+      entry,
+      outcome: 'saved',
+      ...this.proof(isOwn, entry.revision),
+    });
   }
 
   private createTracker(body: Record<string, unknown>) {

@@ -17,6 +17,10 @@ async function open() {
   const server = new HabitsServer();
   server.habit('water');
   server.habit('gym', { composer_mode: 'workout_session' });
+  server.habit('weight', {
+    tracking_mode: 'daily_summary',
+    aggregation_strategy: 'max',
+  });
   const holders = new Set<object>();
   const hold = {
     refused: false,
@@ -104,4 +108,21 @@ test('a refused save says that the session ended, and still holds', async () => 
   expect(
     screen.getByTestId('habit-entry-sheet-primary-input').props.value
   ).toBe('42');
+});
+
+test('a question says when only the page has what was typed', async () => {
+  const { server } = await open();
+  await press('habit-log-weight');
+  await type('habit-entry-sheet-primary-input', '70');
+  server.entry('weight', '2026-06-10', 71, {
+    occurred_at: '2026-06-10T04:00:00Z',
+  });
+  server.phone.broken = true;
+  await press('habit-entry-sheet-save');
+  expect(await screen.findByTestId('habit-entry-not-kept')).toBeOnTheScreen();
+  await fireEvent.press(screen.getByText('Keep editing'));
+  expect(
+    screen.getByTestId('habit-entry-sheet-primary-input').props.value
+  ).toBe('70');
+  expect(server.writes).toEqual([]);
 });

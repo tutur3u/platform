@@ -31,12 +31,13 @@ function fillAtTheLastMoment(id: string, value: number | boolean) {
 /** The person compares both and takes the one on the phone. */
 async function choose(
   { habits, state }: Awaited<ReturnType<typeof start>>,
-  key = ''
+  key = '',
+  kind = 'changed'
 ) {
   habits.reviewWaiting(key);
   await new Promise((resolve) => setTimeout(resolve, 0));
   const { form } = state();
-  expect(form?.getSnapshot().conflict).toMatchObject({ kind: 'changed' });
+  expect(form?.getSnapshot().conflict).toMatchObject({ kind });
   expect(await form?.replaceTheirs()).toBe('saved');
   habits.closeForm();
   await habits.refresh();
@@ -122,7 +123,7 @@ describe('another mood for a day', () => {
     expect(phone.value).toBeNull();
   });
 
-  test('a mood deleted elsewhere does not take the new one along', async () => {
+  test('a mood deleted elsewhere is not replaced without asking', async () => {
     const app = await start();
     loseConnection();
     await app.mood(4);
@@ -130,6 +131,13 @@ describe('another mood for a day', () => {
     server.entries = [];
     server.rule = null;
     await app.habits.refresh();
+    expect(stored('mood')).toEqual([]);
+    const [entry] = app.state().waiting;
+    expect(entry).toMatchObject({
+      stopped: 'changed',
+      content: { values: { rating: 2 } },
+    });
+    await choose(app, entry?.key, 'missing');
     expect(stored('mood')).toEqual([[TODAY, 2]]);
     expect(app.state().waiting).toEqual([]);
     expect(phone.value).toBeNull();
@@ -318,6 +326,27 @@ describe('another mood for a day', () => {
     expect(stored('mood')).toEqual([[TODAY, 2]]);
   });
 
+  test.each([undefined, null, 'later'])(
+    'waits while the server says %p of the first',
+    async (outcome) => {
+      const { app } = await replaced();
+      const { proof } = server;
+      server.proof = (isOwn, revision) => ({
+        ...proof(isOwn, revision),
+        outcome,
+      });
+      server.rule = null;
+      await app.habits.refresh();
+      expect(stored('mood')).toEqual([]);
+      expect(app.state().waiting).toMatchObject([
+        { stopped: null, content: { values: { rating: 2 } } },
+      ]);
+      server.proof = proof;
+      await app.habits.refresh();
+      expect(stored('mood')).toEqual([[TODAY, 2]]);
+    }
+  );
+
   test('a replaced mood can be undone', async () => {
     const app = await start();
     loseConnection();
@@ -427,6 +456,22 @@ describe('the first entry of a day', () => {
       expect(phone.value).toBeNull();
     }
   );
+
+  test('a server that is not ready stored nothing, and gets the same key', async () => {
+    const app = await start();
+    server.rule = ({ path }, next) =>
+      path.endsWith('/if-absent') ? { status: 503, body: '{}' } : next();
+    await app.mood(4);
+    expect(stored('mood')).toEqual([]);
+    expect(app.state().waiting).toMatchObject([{ stopped: null }]);
+    server.rule = null;
+    await app.habits.refresh();
+    expect(stored('mood')).toEqual([[TODAY, 4]]);
+    expect(
+      new Set(server.writes.map(({ body }) => body.idempotency_key)).size
+    ).toBe(1);
+    expect(phone.value).toBeNull();
+  });
 
   test('an amount, which adds up, needs no such answer', async () => {
     const app = await start();

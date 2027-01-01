@@ -79,8 +79,10 @@ export class ArchivedHabitsController extends Store<ArchivedHabitsState> {
     if (this.getSnapshot().restoring) return 'stopped';
     const { api, workspaceId } = this.options;
     const { signal } = this.life;
-    const known = this.getSnapshot().habits?.find((habit) => habit.id === id);
-    if (!known) return 'gone';
+    const { habits: listed } = this.getSnapshot();
+    const known = listed?.find((habit) => habit.id === id);
+    // A list without it says that it came back already.
+    if (!known) return listed ? null : 'stopped';
     // A list on its way may be older.
     this.run.abort();
     this.patch({ restoring: id, problem: null });

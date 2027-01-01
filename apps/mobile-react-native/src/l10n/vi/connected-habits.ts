@@ -27,6 +27,12 @@ export const viConnectedHabits = {
   habitsMaybeLoggedTitle: 'Thay thế ngày đó?',
   habitsMaybeLoggedBody:
     'Ngày này có thể đã có lượt nhập quá cũ để hiển thị ở đây. Lưu sẽ thay thế lượt nhập đó.',
+  habitsMissingTitle: 'Thêm lượt nhập này?',
+  habitsMissingBody:
+    'Máy chủ không còn lượt nhập này. Có thể nó đã bị xóa trên thiết bị khác. Chưa có gì được lưu.',
+  habitsMissingAdd: 'Thêm',
+  habitsEntryOnlyHere:
+    'Điện thoại không giữ được bản sao. Nội dung bạn nhập chỉ còn trên trang này. Hãy giải phóng dung lượng rồi lưu lại.',
   habitsUpTo: 'Tối đa {count}',
   habitsUpToValues: 'Tối đa {count} giá trị',
   habitsUpToCharacters: 'Tối đa {count} ký tự',

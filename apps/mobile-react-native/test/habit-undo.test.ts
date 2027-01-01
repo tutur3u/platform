@@ -237,22 +237,48 @@ describe('undoing what the server may already have', () => {
     expect(next.state().undoing).toMatchObject([{ stopped: 'changed' }]);
   });
 
-  test.each(['', 'yesterday', null, undefined])(
-    'a version with the time %p deletes nothing',
-    async (updated_at) => {
-      const app = await undone('mood', 4);
-      server.proof = (_, revision) => ({
-        entry: { ...server.entries[0], updated_at },
-        is_own_version: true,
-        revision,
+  test.each([
+    '',
+    'yesterday',
+    '2026-06-10',
+    '2026-06-10T05:00:00',
+    null,
+    undefined,
+  ])('a version with the time %p deletes nothing', async (updated_at) => {
+    const app = await undone('mood', 4);
+    server.proof = (_, revision) => ({
+      entry: { ...server.entries[0], updated_at },
+      is_own_version: true,
+      revision,
+    });
+    server.rule = null;
+    await app.habits.refresh();
+    expect(stored('mood')).toEqual([[TODAY, 4]]);
+    expect(server.writes.some(({ method }) => method === 'DELETE')).toBe(false);
+    expect(app.state().undoing).toMatchObject([{ stopped: 'changed' }]);
+  });
+
+  test.each([undefined, null, 'later'])(
+    'a server that says %p of a key it has no entry for is asked again',
+    async (outcome) => {
+      const app = await start();
+      loseRequests();
+      await app.mood(4);
+      offline();
+      await app.undo('mood');
+      const { proof } = server;
+      server.proof = (isOwn, revision) => ({
+        ...proof(isOwn, revision),
+        outcome,
       });
       server.rule = null;
       await app.habits.refresh();
-      expect(stored('mood')).toEqual([[TODAY, 4]]);
-      expect(server.writes.some(({ method }) => method === 'DELETE')).toBe(
-        false
-      );
-      expect(app.state().undoing).toMatchObject([{ stopped: 'changed' }]);
+      expect(app.state().undoing).toMatchObject([{ stopped: null }]);
+      expect(phone.value).not.toBeNull();
+      server.proof = proof;
+      await app.habits.refresh();
+      expect(app.state().undoing).toEqual([]);
+      expect(phone.value).toBeNull();
     }
   );
 

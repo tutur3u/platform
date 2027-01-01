@@ -73,3 +73,32 @@ export const shownBefore = (
   shown && entries.length >= LISTED_ENTRIES && onDay(shown, entryDate)
     ? shown
     : undefined;
+
+/** Finds the entry of the server that a waiting one is compared with. */
+export const isCounterpart =
+  (
+    detail: HabitDetailResponse,
+    entry: Pick<SentEntry, 'content' | 'loggedAt'>
+  ) =>
+  (item: HabitEntry): boolean =>
+    oneADay(detail)
+      ? onDay(item, entry.content.entryDate)
+      : isCopyOf(item, entry);
+
+/** Whether the day may have an entry from further back than the list. */
+export const mayHaveOlder = (
+  detail: HabitDetailResponse,
+  { entryDate }: HabitEntryContent,
+  today: string
+): boolean =>
+  oneADay(detail) &&
+  detail.entries.length >= LISTED_ENTRIES &&
+  entryDate < today;
+
+/** Whether `content` can wait as an entry of its own, next to `base`. */
+export const standsForDay = (
+  detail: HabitDetailResponse | null,
+  base: HabitEntry | null,
+  { entryDate }: HabitEntryContent
+): boolean =>
+  !base || (detail !== null && oneADay(detail) && onDay(base, entryDate));

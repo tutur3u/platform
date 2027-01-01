@@ -155,14 +155,20 @@ test.each(['water', 'weight'])(
   }
 );
 
-test('logs anew when the unconfirmed entry was deleted elsewhere', async () => {
+test('asks before it logs an entry anew that was deleted elsewhere', async () => {
   const server = habits();
   const entry = await form(server, 'water');
   loseAnswers(server);
   await entry.save(says(2));
   server.rule = null;
   server.entries = [];
-  expect(await entry.save(says(2))).toBe('saved');
+  expect(await entry.save(says(2))).toBe('conflict');
+  expect(entry.getSnapshot().conflict).toEqual({
+    kind: 'missing',
+    theirs: null,
+  });
+  expect(stored(server, 'water')).toEqual([]);
+  expect(await entry.replaceTheirs()).toBe('saved');
   expect(stored(server, 'water')).toEqual([[TODAY, 2, null]]);
 });
 

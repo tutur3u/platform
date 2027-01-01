@@ -27,6 +27,12 @@ export const enConnectedHabits = {
   habitsMaybeLoggedTitle: 'Replace that day?',
   habitsMaybeLoggedBody:
     'This day may already have an entry that is too old to show here. Saving would replace it.',
+  habitsMissingTitle: 'Add this entry?',
+  habitsMissingBody:
+    'The server has no such entry any more. It may have been deleted on another device. Nothing was saved yet.',
+  habitsMissingAdd: 'Add',
+  habitsEntryOnlyHere:
+    'This phone could not keep a copy. Only this page has what you entered. Free up some space, then save again.',
   habitsUpTo: 'At most {count}',
   habitsUpToValues: 'At most {count} values',
   habitsUpToCharacters: 'At most {count} characters',

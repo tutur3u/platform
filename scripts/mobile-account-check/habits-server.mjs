@@ -164,6 +164,9 @@ export function habitsServer({ forgetKeys = false, several = false } = {}) {
     add(tracker, { ...sent, idempotency_key: randomUUID() }, false);
   }
 
+  /** True for a key that added an entry once, also one that is deleted. */
+  const savedOnce = (key) => receipts.get(key)?.id !== undefined;
+
   /** Null for what the sign-in server answers. `drop` ends the connection. */
   function answer({ request, url, sent, person, json }) {
     const fromPhone = !request.headers[SECOND_DEVICE];
@@ -198,12 +201,18 @@ export function habitsServer({ forgetKeys = false, several = false } = {}) {
     if (request.method === 'POST' && entryId === 'settle') {
       const key = sent.idempotency_key;
       // A late request with this key adds nothing any more.
+      const wasSaved = savedOnce(key);
       if (!receipts.has(key)) receipts.set(key, {});
       const entry = receipts.get(key);
       // Nothing here changes an entry, so it is always the version of its key.
       return entries.includes(entry)
-        ? reply({ entry, is_own_version: true, revision: 1 })
-        : reply({ entry: null, is_own_version: false, revision: null });
+        ? reply({ entry, outcome: 'saved', is_own_version: true, revision: 1 })
+        : reply({
+            entry: null,
+            outcome: wasSaved ? 'removed' : 'never_saved',
+            is_own_version: false,
+            revision: null,
+          });
     }
     if (
       request.method === 'POST' &&

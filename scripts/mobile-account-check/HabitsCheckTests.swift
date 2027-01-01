@@ -190,7 +190,7 @@ final class HabitsCheckTests: AccountCheckTests {
       "second-sees", "{\"ws\":\"\(workspace)\",\"total\":\(total),\"count\":\(count)}")
   }
 
-  func report(_ step: String, _ text: String) {
+  @nonobjc func report(_ step: String, _ text: String) {
     report(step, Data(text.utf8))
   }
 

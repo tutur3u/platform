@@ -290,16 +290,22 @@ what is done. What a day, a week and the garden are worth comes from
 - `entries/settle` tells which entry belongs to a key and keeps a late request with
   that key from logging. Equal values and times prove nothing, as another device
   can log the same or change an entry back. Without an answer from that route, an
-  undo or another value stays on the phone.
+  undo or another value stays on the phone. The same holds when it has no entry and
+  does not say why: `never_saved` lets the phone log what the person entered under
+  a new key, and after `removed` the person is asked first.
 - The phone deletes or changes such an entry by itself only when the server says
   that it is still the version its key wrote (`is_own_version`, a `revision` from 1
-  on and the time of the version), and names that version in the request. Else the entry stays, and the phone says so
-  until the person decides.
+  on and the full time of the version with its offset), and names that version in
+  the request. Else the entry stays, and the phone says so until the person
+  decides.
+- Comparing only reads, also after a restart. When the other entry is gone by
+  then, the person is asked whether to add theirs, and nothing is sent before that.
 - The first entry of a day, for a habit with one a day, is logged through
   `entries/if-absent`. It leaves a day alone that another device filled at the last
   moment, and the person compares both. What they entered is kept on the phone
-  before the question appears, and stays there until they decide. On a server without these routes the entry
-  waits. It is never sent in a way that could replace another, so a build needs the
+  before the question appears, and stays there until they decide. A phone that
+  cannot keep it says so, and the form stays open with what was typed. On a server
+  without these routes the entry waits. It is never sent in a way that could replace another, so a build needs the
   routes to be live first.
 - Another mood replaces one that is still waiting in a single step, so that the
   phone always keeps one of them.
@@ -314,6 +320,7 @@ what is done. What a day, a week and the garden are worth comes from
   change and the server keeps the goals of earlier days.
 
 `test/habits-day.test.tsx`, `test/habit-undo.test.ts`, `test/habit-replace.test.ts`,
+`test/habit-compare.test.ts`,
 `test/habit-history.test.ts` and `test/habit-timer.test.ts` cover this.
 
 ## Data of the Flutter app

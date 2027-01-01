@@ -200,7 +200,8 @@ test('a timer keeps running while the app is closed', async () => {
   await show(server);
   expect(
     await screen.findByTestId('habit-timer-save-guitar')
-  ).toHaveTextContent('Save 12 min');
+    // An icon stands before the words.
+  ).toHaveTextContent(/Save 12 min$/);
   await press('habit-timer-save-guitar');
   expect(await screen.findByText('12 / 30 min')).toBeTruthy();
   await waitFor(() => expect(stored(server)).toEqual([[TODAY, 12]]));

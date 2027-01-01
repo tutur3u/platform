@@ -71,8 +71,9 @@ export async function finishUndo(
     return api.settleEntry(workspaceId, habitId, key, signal);
   };
   try {
-    const { entry: found, ownRevision } = await settle();
-    if (!found) return GONE;
+    const { entry: found, outcome, ownRevision } = await settle();
+    // Without a word on it the first request may still come.
+    if (!found) return outcome ? GONE : { outcome: 'unavailable' };
     if (ownRevision === null) return { outcome: 'conflict' };
     try {
       await api.deleteEntry(workspaceId, found, signal, ownRevision);

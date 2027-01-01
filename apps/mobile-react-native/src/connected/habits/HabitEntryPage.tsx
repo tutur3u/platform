@@ -169,17 +169,25 @@ export function HabitEntryPage({
         title={
           conflict?.kind === 'maybe'
             ? m.habitsMaybeLoggedTitle
-            : m.taskConflictTitle
+            : conflict?.kind === 'missing'
+              ? m.habitsMissingTitle
+              : m.taskConflictTitle
         }
         description={
           conflict?.kind === 'maybe'
             ? m.habitsMaybeLoggedBody
-            : m.habitsEntryChangedBody
+            : conflict?.kind === 'missing'
+              ? m.habitsMissingBody
+              : m.habitsEntryChangedBody
         }
-        confirmLabel={m.taskConflictReplace}
+        confirmLabel={
+          conflict?.kind === 'missing'
+            ? m.habitsMissingAdd
+            : m.taskConflictReplace
+        }
         confirmTestID="habit-entry-conflict-replace"
         cancelLabel={m.taskDetailKeepEditing}
-        destructive
+        destructive={conflict?.kind !== 'missing'}
         confirmLoading={replacing}
         onConfirm={() => void replace()}
         onCancel={form.resumes ? onClose : form.keepEditing}
@@ -195,6 +203,13 @@ export function HabitEntryPage({
               .filter(Boolean)
               .join('\n')}
           </Text>
+        ) : null}
+        {conflict && failure === 'notKept' ? (
+          <Banner
+            tone="warning"
+            title={m.habitsEntryOnlyHere}
+            testID="habit-entry-not-kept"
+          />
         ) : null}
       </Dialog>
     </>

@@ -11,7 +11,7 @@ import {
   parseHabitTracker,
 } from '../logic/habits';
 import type { JsonRecord } from '../logic/shared/json';
-import { parseTimestamp } from '../logic/shared/timestamp';
+import { isFullTimestamp, parseTimestamp } from '../logic/shared/timestamp';
 import {
   RequestError,
   workspacePath,
@@ -29,8 +29,13 @@ export type NewHabitEntry = HabitEntryContent & { readonly occurredAt: Date };
 
 /** What became of the operation with one key. */
 export interface SettledEntry {
-  /** As it is now, or null when it is gone or was never logged. */
+  /** As it is now. */
   readonly entry: HabitEntry | null;
+  /**
+   * `removed` was logged and then deleted. `neverSaved` cannot be logged any
+   * more. Null when the server did not say, which decides nothing.
+   */
+  readonly outcome: 'saved' | 'removed' | 'neverSaved' | null;
   /**
    * The version of `entry` that the operation itself wrote, from 1 on. Null
    * unless the server says that nobody wrote to it since, and when.
@@ -343,7 +348,7 @@ export class HabitsApi implements HabitsService {
     habitId: string,
     key: string,
     signal: AbortSignal
-  ) {
+  ): Promise<SettledEntry> {
     const { body } = await this.requests
       .write(
         'POST',
@@ -356,11 +361,22 @@ export class HabitsApi implements HabitsService {
     const { is_own_version: isOwn, revision } = body;
     const isProof =
       entry !== null &&
-      parseTimestamp(entry.updatedAt) !== null &&
+      body.outcome === 'saved' &&
+      isFullTimestamp(entry.updatedAt) &&
       isOwn === true &&
       Number.isSafeInteger(revision) &&
       Number(revision) >= 1;
-    return { entry, ownRevision: isProof ? Number(revision) : null };
+    const gone =
+      body.outcome === 'removed'
+        ? 'removed'
+        : body.outcome === 'never_saved'
+          ? 'neverSaved'
+          : null;
+    return {
+      entry,
+      outcome: entry ? 'saved' : gone,
+      ownRevision: isProof ? Number(revision) : null,
+    };
   }
 
   async updateEntry(

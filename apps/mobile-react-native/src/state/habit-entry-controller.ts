@@ -18,58 +18,35 @@ import {
   habitTotalWith,
   habitTotalWithout,
 } from '../logic/habits';
+import { afterFailure, UNDECIDED, WAITS } from './habit-entry-outcomes';
 import {
-  NOT_REFUSED,
-  TURNED_AWAY,
-  UNDECIDED,
-  WAITS,
-} from './habit-entry-outcomes';
-import {
+  isCounterpart,
   keyToSettle,
   LISTED_ENTRIES,
+  mayHaveOlder,
   oneADay,
   onDay,
   type PendingEntry,
   says,
   type SentEntry,
   shownBefore,
+  standsForDay,
 } from './habit-entry-rules';
-import type { HabitEntryFormOptions } from './habit-entry-options';
+import type {
+  HabitEntryConflict,
+  HabitEntryFormOptions,
+  HabitEntryFormState,
+  HabitEntryOutcome,
+} from './habit-entry-options';
 import { Store } from './store';
-import type { LoadState } from './tasks-controller';
 import { isSameMoment } from './undone-entries';
 
-export type HabitEntryFailure =
-  | RequestFailure
-  /** The habit has one entry a day, and that day has another one. */
-  | 'dayTaken'
-  /** Another device changed what was to be deleted. */
-  | 'entryChanged'
-  /** The phone could not keep it. */
-  | 'notKept';
-
-/** What saving would replace. The person decides. */
-export type HabitEntryConflict =
-  /** The entry on the server is not the one the person started from. */
-  | { readonly kind: 'changed'; readonly theirs: HabitEntry }
-  /** The day may have an older entry that the server does not list. */
-  | { readonly kind: 'maybe'; readonly theirs: null };
-
-export interface HabitEntryFormState {
-  readonly load: LoadState;
-  readonly failure: HabitEntryFailure | null;
-  readonly detail: HabitDetailResponse | null;
-  /** The entry being changed; null for a new one. */
-  readonly entry: HabitEntry | null;
-  readonly total: number;
-  readonly conflict: HabitEntryConflict | null;
-}
-
-/**
- * Saved, kept on the phone until the server confirms it, or why not. `conflict`
- * waits for `replaceTheirs`.
- */
-export type HabitEntryOutcome = 'saved' | 'kept' | HabitEntryFailure;
+export type {
+  HabitEntryConflict,
+  HabitEntryFailure,
+  HabitEntryFormState,
+  HabitEntryOutcome,
+} from './habit-entry-options';
 
 /**
  * Logs or changes one entry. Nothing counts as saved before the server's
@@ -159,15 +136,32 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   };
 
   readonly save = (content: HabitEntryContent): Promise<HabitEntryOutcome> =>
-    this.submit(content, null);
+    this.submit(content, () => this.write(content, null));
+
+  /**
+   * Shows what the server has next to `content`. It sends nothing: only the
+   * answer to the question does, also when nothing is there to compare.
+   */
+  readonly review = (content: HabitEntryContent): Promise<HabitEntryOutcome> =>
+    this.submit(content, async () => {
+      const detail = await this.read();
+      const loggedAt = this.options.resume?.loggedAt ?? '';
+      const theirs = this.own(detail).find(
+        isCounterpart(detail, { loggedAt, content })
+      );
+      if (theirs) this.stopFor(theirs);
+      this.checkOlderDays(detail, content);
+      this.ask({ kind: 'missing', theirs: null });
+    });
 
   /** Saves over what the person was shown, and over nothing newer. */
   readonly replaceTheirs = async (): Promise<HabitEntryOutcome> => {
     const { conflict } = this.getSnapshot();
-    if (!this.waiting || !conflict) return 'stopped';
+    const { waiting } = this;
+    if (!waiting || !conflict) return 'stopped';
     let outcome: HabitEntryOutcome;
     try {
-      outcome = await this.submit(this.waiting, conflict);
+      outcome = await this.submit(waiting, () => this.write(waiting, conflict));
     } catch {
       // Whatever broke, nobody knows how far the change got.
       outcome = 'unconfirmed';
@@ -207,13 +201,13 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
 
   private async submit(
     content: HabitEntryContent,
-    accepted: HabitEntryConflict | null
+    work: () => Promise<void>
   ): Promise<HabitEntryOutcome> {
     if (this.saving) return 'stopped';
     this.waiting = content;
     this.question = null;
     this.patch({ failure: null });
-    const sent = await this.run(() => this.write(content, accepted));
+    const sent = await this.run(work);
     const outcome = this.options.kept ? await this.settle(content, sent) : sent;
     if (this.question) this.patch({ conflict: this.question });
     return outcome;
@@ -231,7 +225,8 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     // What becomes of a kept entry is up to the one who sends it again.
     if (this.options.resume || UNDECIDED.has(outcome)) return outcome;
     if (outcome === 'conflict') {
-      await this.hold(content);
+      // Without a copy the person has to know that only the form has it.
+      if (!(await this.hold(content))) this.patch({ failure: 'notKept' });
       return outcome;
     }
     const { pending, keptEntry } = this;
@@ -253,24 +248,26 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   /**
    * Keeps what the person entered while they decide, also when the app ends
    * before that. A change of an entry that adds up is not a new entry, so that
-   * one stays in the form only.
+   * one stays in the form only. False when the phone could not keep it.
    */
-  private async hold(content: HabitEntryContent): Promise<void> {
+  private async hold(content: HabitEntryContent): Promise<boolean> {
     const { kept, habitId } = this.options;
-    const { detail } = this.getSnapshot();
     const { pending, keptEntry } = this;
-    const base = this.baseFor(content);
-    const isNew = !base || (detail && oneADay(detail));
-    const isOnDay = !base || onDay(base, content.entryDate);
-    if (!kept || !(keptEntry || pending?.sent || (isNew && isOnDay))) return;
+    const isNew = standsForDay(
+      this.getSnapshot().detail,
+      this.baseFor(content),
+      content
+    );
+    if (!kept || !(keptEntry || pending?.sent || isNew)) return true;
     const { key, loggedAt } = (this.pending = this.toSend(content));
     const sent = pending?.sent ? [pending.content] : [];
     try {
       await kept.hold({ key, habitId, content, loggedAt }, sent);
       this.keptEntry = { key, content };
       this.held = true;
+      return true;
     } catch {
-      // The form still has it.
+      return false;
     }
   }
 
@@ -342,13 +339,23 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     theirs: HabitEntry | undefined
   ): Promise<void> {
     const { api, workspaceId, habitId } = this.options;
-    const { entry: found, ownRevision } = await api.settleEntry(
-      workspaceId,
-      habitId,
-      key,
-      this.life.signal
-    );
+    const {
+      entry: found,
+      outcome,
+      ownRevision,
+    } = await api.settleEntry(workspaceId, habitId, key, this.life.signal);
     if (!found) {
+      // The server did not say what became of it, so it is asked again.
+      if (!outcome) throw new RequestError('unavailable');
+      if (outcome === 'removed') {
+        // Somebody deleted it, and only the person can bring it back.
+        if (!theirs && accepted?.theirs !== null) {
+          this.ask({ kind: 'missing', theirs: null });
+        }
+        if (theirs && !sameContent(theirs, content)) {
+          this.compare(theirs, null, accepted);
+        }
+      }
       // That key logs nothing any more, so what the person wants needs another.
       await this.renew(key, content);
       this.unsettled = null;
@@ -437,8 +444,12 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
       this.pending = null;
       return;
     }
-    if (oneADay(detail)) this.checkOlderDays(detail, content, accepted);
-    await this.create(content, detail);
+    // What the person agreed to replace is gone, which they have not seen.
+    if (accepted?.kind === 'changed') {
+      this.ask({ kind: 'missing', theirs: null });
+    }
+    if (accepted?.kind !== 'maybe') this.checkOlderDays(detail, content);
+    await this.create(content, detail, accepted);
   }
 
   /** What the server may have, or may still get, of this entry. */
@@ -463,7 +474,8 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
 
   private async create(
     content: HabitEntryContent,
-    detail: HabitDetailResponse
+    detail: HabitDetailResponse,
+    accepted: HabitEntryConflict | null
   ): Promise<void> {
     const { api, workspaceId, habitId } = this.options;
     const repeated = this.pending?.sent === true;
@@ -499,28 +511,19 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
         if (!entryWasRemoved(error)) {
           throw resume ? error : new RequestError('unconfirmed');
         }
-        this.pending = null;
-        // It was saved and then deleted elsewhere. That stays so.
-        if (resume) return;
-        await this.letGo();
-        return this.create(content, detail);
+        // It was saved and then deleted elsewhere. Only the person undoes that.
+        if (accepted?.theirs !== null) {
+          if (resume) return;
+          this.ask({ kind: 'missing', theirs: null });
+        }
+        await this.renew(key, content);
+        this.unsettled = null;
+        return this.create(content, detail, null);
       }
       // Without a lost answer there is nothing to repeat.
       if (!repeated || pending.turnedAway) {
-        // While the phone keeps the entry, a later save must use its key again.
-        const kept = this.keptEntry?.key === key;
-        const mayBeSent = kept || pending.turnedAway;
-        if (
-          (mayBeSent && NOT_REFUSED.has(failure)) ||
-          (kept && TURNED_AWAY.has(failure))
-        ) {
-          this.pending = { ...pending, sent: true, turnedAway: true };
-        } else if (
-          failure !== 'unconfirmed' &&
-          !(kept && (WAITS.has(failure) || UNDECIDED.has(failure)))
-        ) {
-          this.pending = null;
-        }
+        const isKept = this.keptEntry?.key === key;
+        this.pending = afterFailure(this.pending, pending, failure, isKept);
       }
       throw error;
     }
@@ -633,25 +636,21 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
 
   /** Lets the person choose between `theirs` and what they entered. */
   private stopFor(theirs: HabitEntry): never {
-    this.question = { kind: 'changed', theirs };
+    return this.ask({ kind: 'changed', theirs });
+  }
+
+  private ask(question: HabitEntryConflict): never {
+    this.question = question;
     throw new RequestError('conflict');
   }
 
   private checkOlderDays(
-    { entries }: HabitDetailResponse,
-    { entryDate }: HabitEntryContent,
-    accepted: HabitEntryConflict | null
+    detail: HabitDetailResponse,
+    content: HabitEntryContent
   ): void {
-    const { clock } = this.options;
-    if (
-      entries.length < LISTED_ENTRIES ||
-      entryDate >= habitToday(clock()) ||
-      accepted?.kind === 'maybe'
-    ) {
-      return;
+    if (mayHaveOlder(detail, content, habitToday(this.options.clock()))) {
+      this.ask({ kind: 'maybe', theirs: null });
     }
-    this.question = { kind: 'maybe', theirs: null };
-    throw new RequestError('conflict');
   }
 
   private async read(): Promise<HabitDetailResponse> {

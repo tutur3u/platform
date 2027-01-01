@@ -202,7 +202,7 @@ export class HabitsController extends Store<HabitsState> {
     const review = async (): Promise<HabitEntryOutcome> => {
       await form.load();
       const { failure } = form.getSnapshot();
-      const outcome = failure ?? (await form.save(entry.content));
+      const outcome = failure ?? (await form.review(entry.content));
       if (this.getSnapshot().form !== form) return outcome;
       // Without anything to choose from, the form would be empty.
       if (!form.getSnapshot().conflict) {
