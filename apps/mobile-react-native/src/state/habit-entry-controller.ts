@@ -191,8 +191,9 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
       // Whatever broke, nobody knows how far the change got.
       outcome = 'unconfirmed';
     }
-    if (outcome === 'saved') this.patch({ conflict: null });
-    else if (outcome !== 'conflict' && outcome !== 'stopped') {
+    if (outcome === 'saved' || outcome === 'kept') {
+      this.patch({ conflict: null });
+    } else if (outcome !== 'conflict' && outcome !== 'stopped') {
       this.patch({ conflict: null, failure: outcome });
     }
     return outcome;

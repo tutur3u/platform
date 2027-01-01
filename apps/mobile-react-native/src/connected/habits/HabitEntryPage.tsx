@@ -90,7 +90,10 @@ export function HabitEntryPage({
     now: form.openedAt,
     status: screenStatus(
       load,
-      detail || failure === 'dayTaken' ? null : failure,
+      // Neither comes from a habit that cannot be shown.
+      detail || failure === 'dayTaken' || failure === 'notKept'
+        ? null
+        : failure,
       detail !== null
     ),
     offline: !detail && failure === 'offline',
