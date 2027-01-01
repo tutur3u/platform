@@ -42,7 +42,6 @@ import {
   stateOf,
   titleWords,
 } from './chat-state.mjs';
-import { engine as PIN } from '../desktop-nightly-release/engine-pin.mjs';
 
 const {
   RUNNER_TEMP: temp,
@@ -150,7 +149,7 @@ async function assertEngine() {
     join(TARGET.app, 'Contents/Resources/app.asar'),
     'latin1'
   );
-  need(fitsNote(noteIn(app), PIN, engine.said), 'Built for another engine');
+  need(fitsNote(noteIn(app), engine.said), 'Built for another engine');
   return engine.session;
 }
 async function quit(started) {

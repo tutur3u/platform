@@ -26,17 +26,16 @@ export const CHAT = 'Mira';
 export const OLDER_CHAT = 'Lumen';
 
 /**
- * Whether the app was built for the pinned engine, and the one that runs is made
- * for this app. An engine without pages names no version: the signing job has
- * compared its bytes with the pin, and here its contract and format are asked for.
+ * Whether the engine that runs is made for this app. An engine without pages
+ * names no version, so its contract and format are asked for. That the note and
+ * the bytes of the engine are the pinned ones is checked before the signing, by
+ * `desktop-nightly-release/audit.mjs`.
  */
-export const fitsNote = (note, pin, said) =>
-  typeof note.engine === 'string' &&
-  note.engine === pin.version &&
+export const fitsNote = (note, said) =>
+  /^\d+\.\d+\.\d+$/u.test(note.engine ?? '') &&
   Number.isSafeInteger(note.format) &&
-  note.format === Number(pin.lumenFormat) &&
   note.format === said.format &&
-  (said.version === undefined || said.version === pin.version) &&
+  (said.version === undefined || said.version === note.engine) &&
   admitsNativeService(said, false);
 
 /** Finds a chat in the list by the beginning of its line. */

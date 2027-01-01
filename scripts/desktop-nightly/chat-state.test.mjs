@@ -5,7 +5,6 @@ import { nativeContract } from '../../apps/desktop/app/src/main/engine/contract.
 import { stringsFor } from '../../apps/desktop/app/src/main/strings.ts';
 import { CHAT, fitsNote, noteIn, stateOf, titleWords } from './chat-state.mjs';
 
-const pin = { version: '0.7.0', lumenFormat: '23' };
 /** What an engine without pages answers. It names no version. */
 const said = {
   ...{ desktopService: 1, background: false, format: 23 },
@@ -14,14 +13,13 @@ const said = {
 const app = (engine) =>
   `\u0000export const SOURCE = ${JSON.stringify({ commit: 'c', engine, format: 23 })};\u0000`;
 
-test('the app and its engine fit only as they were pinned', () => {
+test('an engine fits the app that was built for it', () => {
   const note = noteIn(app('0.7.0'));
-  assert.ok(fitsNote(note, pin, said));
-  assert.ok(fitsNote(note, pin, { ...said, version: '0.7.0' }));
+  assert.ok(fitsNote(note, said));
+  assert.ok(fitsNote(note, { ...said, version: '0.7.0' }));
   // The commit of the engine is no version.
-  for (const other of ['a'.repeat(40), null, '0.7.1'])
-    assert.ok(!fitsNote(noteIn(app(other)), pin, said));
-  assert.ok(!fitsNote(note, { ...pin, lumenFormat: '24' }, said));
+  for (const other of ['a'.repeat(40), null, '0.7'])
+    assert.ok(!fitsNote(noteIn(app(other)), said));
   assert.throws(() => noteIn('nothing'));
   assert.throws(() => noteIn(app('0.7.0') + app('0.7.0')));
 });
@@ -41,7 +39,7 @@ test('an engine that says something else is refused, also without a version', ()
     { ...said, contract: { ...nativeContract, features: ['chat'] } },
     { ...said, contract: { ...nativeContract, protections: [] } },
   ])
-    assert.ok(!fitsNote(noteIn(app('0.7.0')), pin, wrong));
+    assert.ok(!fitsNote(noteIn(app('0.7.0')), wrong));
 });
 
 test('a chat that could not start is never ready', () => {
