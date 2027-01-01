@@ -114,6 +114,7 @@ describe('a timer that is kept on the phone', () => {
     expect(await own.read()).toEqual([
       {
         ...entry,
+        id: entry.key,
         stopped: null,
         checking: false,
         sent: [],

@@ -23,6 +23,7 @@ const isDetail = (method: string, path: string) =>
 
 /** What the phone has noted, as the next start of the app finds it. */
 const noted = (): {
+  id: string;
   key: string;
   stopped: string | null;
   checking: boolean;
@@ -217,7 +218,7 @@ describe('a round that ends early', () => {
     server.rule = async ({ method, path }, next) => {
       if (isSettled && isDetail(method, path)) {
         isSettled = false;
-        await app.kept.takeBack(noted()[0]?.key ?? '');
+        await app.kept.takeBack(noted()[0]?.id ?? '');
       }
       isSettled ||= isSettle(path);
       return next();

@@ -1,6 +1,10 @@
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import type { StoppedEntry, WaitingEntry } from '../../data/kept-entries';
+import type {
+  DroppedEntry,
+  StoppedEntry,
+  WaitingEntry,
+} from '../../data/kept-entries';
 import {
   formatMessage,
   getMessages,
@@ -31,8 +35,10 @@ export interface WaitingPanelProps {
   readonly locale: Locale;
   readonly onReview: (key: string) => void;
   readonly onRetry: (key: string) => Promise<void>;
-  /** False when it was sent, and `alsoSent` does not say so. */
-  readonly onDelete: (key: string, alsoSent: boolean) => Promise<boolean>;
+  readonly onDelete: (
+    id: string,
+    alsoSent: boolean
+  ) => Promise<DroppedEntry | null>;
 }
 
 /** What is saved on this phone only, and what the person has to decide. */
@@ -49,10 +55,16 @@ export function WaitingPanel({
   const [showing, setShowing] = useState(false);
   /** With what the person is told about it, which is all they agree to. */
   const [deleting, setDeleting] = useState<{
-    readonly key: string;
+    readonly id: string;
     readonly isSent: boolean;
+    readonly isMissing?: boolean;
   } | null>(null);
   const lock = useSubmitLock();
+  /** Sent or deleted while the question was open, which then has no answer. */
+  const isMissing =
+    deleting !== null &&
+    (deleting.isMissing === true ||
+      (!lock.isLocked && !waiting.some(({ id }) => id === deleting.id)));
   const stopped = waiting.filter((entry) => entry.stopped !== null);
   const unsent = waiting.filter(({ stopped: reason }) => reason === null);
   const undone = unsent.filter((entry) => entry.undone).length;
@@ -78,9 +90,18 @@ export function WaitingPanel({
       : { title: m.habitsWaitingUnknown, detail: day };
   };
 
-  if (waiting.length === 0) return null;
+  if (waiting.length === 0 && !isMissing) return null;
   return (
     <View style={{ gap: theme.space['2'] }}>
+      {isMissing ? (
+        <Banner
+          tone="warning"
+          title={m.habitsWaitingMissing}
+          actionLabel={m.habitsUndoDismiss}
+          onAction={() => setDeleting(null)}
+          testID="habits-drop-missing"
+        />
+      ) : null}
       {counts.map(([text, count, testID]) =>
         count > 0 ? (
           <Banner
@@ -96,7 +117,7 @@ export function WaitingPanel({
       {shown.map((entry) => {
         const { title, detail } = textOf(entry);
         return (
-          <Card key={entry.key} testID={`habits-entry-${entry.key}`}>
+          <Card key={entry.id} testID={`habits-entry-${entry.id}`}>
             <View style={{ gap: theme.space['2'] }}>
               <Text variant="ui">{title}</Text>
               <Text variant="small" tone="muted">
@@ -118,14 +139,14 @@ export function WaitingPanel({
                     label={m.habitsWaitingReview}
                     size="sm"
                     onPress={() => onReview(entry.key)}
-                    testID={`habits-review-${entry.key}`}
+                    testID={`habits-review-${entry.id}`}
                   />
                 ) : entry.stopped ? (
                   <Button
                     label={m.commonRetry}
                     size="sm"
                     onPress={() => void onRetry(entry.key)}
-                    testID={`habits-retry-${entry.key}`}
+                    testID={`habits-retry-${entry.id}`}
                   />
                 ) : null}
                 {entry.undone && entry.stopped === 'changed' ? (
@@ -133,8 +154,8 @@ export function WaitingPanel({
                     label={m.habitsUndoDismiss}
                     variant="outline"
                     size="sm"
-                    onPress={() => void onDelete(entry.key, false)}
-                    testID={`habits-dismiss-${entry.key}`}
+                    onPress={() => void onDelete(entry.id, false)}
+                    testID={`habits-dismiss-${entry.id}`}
                   />
                 ) : entry.undone ? null : (
                   <Button
@@ -143,11 +164,11 @@ export function WaitingPanel({
                     size="sm"
                     onPress={() =>
                       setDeleting({
-                        key: entry.key,
+                        id: entry.id,
                         isSent: entry.sent.length > 0,
                       })
                     }
-                    testID={`habits-drop-${entry.key}`}
+                    testID={`habits-drop-${entry.id}`}
                   />
                 )}
               </View>
@@ -157,7 +178,7 @@ export function WaitingPanel({
       })}
       <Dialog
         testID="habits-drop-dialog"
-        visible={deleting !== null}
+        visible={deleting !== null && !isMissing}
         title={
           deleting?.isSent
             ? m.habitsWaitingDeleteSentTitle
@@ -177,11 +198,14 @@ export function WaitingPanel({
         onCancel={() => setDeleting(null)}
         onConfirm={() => {
           if (!deleting) return;
-          const { key, isSent } = deleting;
+          const { id, isSent } = deleting;
           lock.run(async () => {
             // It can have been sent since the question appeared.
-            const isDone = await onDelete(key, isSent);
-            setDeleting(isDone ? null : { key, isSent: true });
+            const result = await onDelete(id, isSent);
+            if (result === 'sent') setDeleting({ id, isSent: true });
+            else if (result === 'missing') {
+              setDeleting({ id, isSent, isMissing: true });
+            } else setDeleting(null);
           });
         }}
       />

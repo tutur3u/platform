@@ -83,6 +83,8 @@ export const viConnectedHabits = {
   habitsWaitingDeleteSentBody:
     'Lượt nhập này đã được gửi nên máy chủ có thể đã có. Khi đó, nó cũng bị xóa trên máy chủ và các thiết bị khác của bạn, trừ khi đã được thay đổi sau đó. Không thể khôi phục.',
   habitsWaitingDeleteSent: 'Xóa ở mọi nơi',
+  habitsWaitingMissing:
+    'Chưa xóa gì. Lượt nhập này không còn chờ trên điện thoại và có thể đã có trên máy chủ. Hãy kiểm tra ngày đó.',
   habitsUndoDismiss: 'Bỏ qua',
   habitsWaitingShow: 'Hiện',
   habitsWaitingHide: 'Ẩn',

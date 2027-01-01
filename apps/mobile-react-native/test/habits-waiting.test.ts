@@ -517,7 +517,7 @@ describe('saving again in the same form', () => {
   ] as const;
 
   test.each(denials)(
-    'an entry a round sends during the first save stays one when %s',
+    'a round leaves an entry to the form that saves it, also when %s',
     async (_, outcome, answer) => {
       const { form, close, controller } = await openForm();
       server.challenge.failNext = true;
@@ -528,7 +528,7 @@ describe('saving again in the same form', () => {
         return answer;
       };
       expect(await form.save(says(2))).toBe(outcome);
-      expect(stored()).toEqual([[TODAY, 2]]);
+      expect(stored()).toEqual([]);
       expect(await form.save(says(5))).toBe('saved');
       await close();
       expect(stored()).toEqual([[TODAY, 5]]);

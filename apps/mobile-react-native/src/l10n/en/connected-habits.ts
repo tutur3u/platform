@@ -81,6 +81,8 @@ export const enConnectedHabits = {
   habitsWaitingDeleteSentBody:
     'This entry was sent, so the server may already have it. Then it is deleted there and on your other devices too, unless it was changed since. It cannot be restored.',
   habitsWaitingDeleteSent: 'Delete everywhere',
+  habitsWaitingMissing:
+    'Nothing was deleted. This entry no longer waits on this phone, and the server may have it. Check that day.',
   habitsUndoDismiss: 'Dismiss',
   habitsWaitingShow: 'Show',
   habitsWaitingHide: 'Hide',

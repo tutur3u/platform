@@ -16,6 +16,11 @@ export type StoppedEntry =
 
 /** A new habit entry that the server has not confirmed. */
 export interface WaitingEntry {
+  /**
+   * Stays the same when the entry gets another key, so that what the person
+   * decides about it reaches it. It is the first key.
+   */
+  readonly id: string;
   /** The server applies it once, however often it is sent. */
   readonly key: string;
   readonly habitId: string;
@@ -45,7 +50,17 @@ export type NewWaitingEntry = Pick<
   'key' | 'habitId' | 'content' | 'loggedAt'
 >;
 
-/** What is kept for one person in one workspace, oldest first. */
+/**
+ * What came of deleting one: it is deleted, or will be once the server has
+ * answered. `sent` asks for the agreement to that, and nothing happened. With
+ * `missing` nothing happened either, and the server may have it.
+ */
+export type DroppedEntry = 'deleted' | 'sent' | 'missing';
+
+/**
+ * What is kept for one person in one workspace, oldest first. What the person
+ * does names an entry by its `id`, and what is sent by its `key`.
+ */
 export interface KeptEntryList {
   readonly userId: string;
   read(): Promise<readonly WaitingEntry[]>;
@@ -61,7 +76,7 @@ export interface KeptEntryList {
   /** Removes it, unless it was changed or taken back after `content` was sent. */
   confirmed(key: string, content: HabitEntryContent): Promise<void>;
   /** Replaces the content in one step. False when it is not kept any more. */
-  change(key: string, content: HabitEntryContent): Promise<boolean>;
+  change(id: string, content: HabitEntryContent): Promise<boolean>;
   /**
    * Keeps `entry` for the person to decide about, in one step and not to be sent
    * by itself. `sent` is what the server may have of it.
@@ -72,21 +87,20 @@ export interface KeptEntryList {
   ): Promise<void>;
   /**
    * Puts `entry` in the place of `key` in one step. What waits for a decision
-   * goes on waiting for it, and so does `checking`. False as for `change`.
+   * goes on waiting for it, and `checking` and `id` stay. False as for `change`.
    */
   renew(key: string, entry: NewWaitingEntry): Promise<boolean>;
   /**
    * Removes what never left the phone. Anything else stays as `undone` until
    * the server no longer has it. False when it is not kept any more.
    */
-  takeBack(key: string): Promise<boolean>;
+  takeBack(id: string): Promise<boolean>;
   /**
    * Deletes it when it never left the phone. What was sent is taken back as by
-   * `takeBack`, but only with `alsoSent`: without it nothing happens, and the
-   * answer is false. What is being taken back already stays until the server has
-   * answered.
+   * `takeBack`, but only with `alsoSent`. What is being taken back already stays
+   * until the server has answered.
    */
-  drop(key: string, alsoSent: boolean): Promise<boolean>;
+  drop(id: string, alsoSent: boolean): Promise<DroppedEntry>;
   /**
    * With null it is sent again. An answer to sending it says nothing about
    * taking it back, so this does nothing once `undone` is not what was sent, or
@@ -154,6 +168,7 @@ export class KeptEntries {
       return [
         ...others,
         {
+          id: known ? entryOf(known)?.id : key,
           key,
           workspaceId,
           habitId,
@@ -168,14 +183,15 @@ export class KeptEntries {
     };
     /** Changes one that is kept and was not taken back. */
     const changeOne = async (
-      key: string,
-      next: (entry: WaitingEntry) => Partial<WaitingEntry> | null
+      name: string,
+      next: (entry: WaitingEntry) => Partial<WaitingEntry> | null,
+      by: 'id' | 'key' = 'key'
     ): Promise<boolean> => {
       let found = false;
       await changeRows((rows) =>
         rows.flatMap((row) => {
-          const entry = row.key === key ? entryOf(row) : null;
-          if (!entry || entry.undone) return [row];
+          const entry = entryOf(row);
+          if (entry?.[by] !== name || entry.undone) return [row];
           found = true;
           const changed = next(entry);
           return changed ? [{ ...row, ...changed }] : [];
@@ -233,43 +249,54 @@ export class KeptEntries {
           sameContent(entry.content, content) ? null : {}
         );
       },
-      change: (key, content) =>
-        changeOne(key, () => ({ content: plain(content), stopped: null })),
+      change: (id, content) =>
+        changeOne(id, () => ({ content: plain(content), stopped: null }), 'id'),
       renew: async (key, entry) => {
         let found = false;
         await changeRows((rows) => {
           const old = rows.find((row) => row.key === key);
-          found = old !== undefined && old.undone !== true;
-          if (!found) return [...rows];
+          const before = old && entryOf(old);
+          found = before?.undone === false;
+          if (!before || !found) return [...rows];
           return added(
             rows.filter((row) => row !== old),
             entry
           ).map((row) =>
             row.key === entry.key
-              ? { ...row, stopped: old?.stopped, checking: old?.checking }
+              ? {
+                  ...row,
+                  id: before.id,
+                  stopped: before.stopped,
+                  checking: before.checking,
+                }
               : row
           );
         });
         return found;
       },
-      takeBack: (key) =>
-        changeOne(key, ({ sent }) =>
-          sent.length > 0 ? { undone: true, stopped: null } : null
+      takeBack: (id) =>
+        changeOne(
+          id,
+          ({ sent }) =>
+            sent.length > 0 ? { undone: true, stopped: null } : null,
+          'id'
         ),
-      drop: async (key, alsoSent) => {
-        let isAllowed = true;
+      drop: async (id, alsoSent) => {
+        let result: DroppedEntry = 'missing';
         await changeRows((rows) =>
           rows.flatMap((row) => {
-            const entry = row.key === key ? entryOf(row) : null;
-            if (!entry) return [row];
+            const entry = entryOf(row);
+            if (entry?.id !== id) return [row];
+            result = 'deleted';
             // The server has answered, and keeps what somebody changed.
             if (entry.undone) return entry.stopped === 'changed' ? [] : [row];
             if (entry.sent.length === 0) return [];
-            isAllowed = alsoSent;
-            return [alsoSent ? { ...row, undone: true, stopped: null } : row];
+            if (alsoSent) return [{ ...row, undone: true, stopped: null }];
+            result = 'sent';
+            return [row];
           })
         );
-        return isAllowed;
+        return result;
       },
       stop: ({ key, undone }, stopped) =>
         changeRows((rows) =>
@@ -404,6 +431,7 @@ function timerOf({
 
 /** Null for what this app did not write. */
 function entryOf({
+  id,
   key,
   workspaceId,
   habitId,
@@ -427,6 +455,7 @@ function entryOf({
     return null;
   }
   return {
+    id: typeof id === 'string' && id ? id : key,
     key,
     habitId,
     content: wanted,

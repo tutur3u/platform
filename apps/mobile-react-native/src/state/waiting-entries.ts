@@ -1,4 +1,5 @@
 import type {
+  DroppedEntry,
   KeptEntryList,
   StoppedEntry,
   WaitingEntry,
@@ -87,16 +88,19 @@ export class WaitingEntries {
   };
 
   /** Takes one off the list that is confirmed or deleted. */
-  readonly hide = (key: string): void => {
-    this.shown = this.shown.filter((entry) => entry.key !== key);
+  readonly hide = (id: string): void => {
+    this.shown = this.shown.filter((entry) => entry.id !== id);
     this.changed(this.shown);
   };
 
   /** As `drop` of what the phone keeps. */
-  readonly drop = async (key: string, alsoSent: boolean): Promise<boolean> => {
-    const isAllowed = await this.kept.drop(key, alsoSent);
-    if (isAllowed) this.hide(key);
-    return isAllowed;
+  readonly drop = async (
+    id: string,
+    alsoSent: boolean
+  ): Promise<DroppedEntry> => {
+    const result = await this.kept.drop(id, alsoSent);
+    if (result === 'deleted') this.hide(id);
+    return result;
   };
 
   /** Sends a stopped one again. Fails when the phone could not note that. */

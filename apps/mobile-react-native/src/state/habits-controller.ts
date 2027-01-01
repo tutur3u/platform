@@ -230,25 +230,25 @@ export class HabitsController extends Store<HabitsState> {
     await this.refresh();
   };
 
-  /** False when the server may have it, and the person agreed to less. */
-  readonly dropWaiting = async (key: string, alsoSent: boolean) => {
-    const isDone = await this.outbox?.drop(key, alsoSent).catch(() => {
+  /** Null when the phone could not do it, which the page then says. */
+  readonly dropWaiting = async (id: string, alsoSent: boolean) => {
+    const result = await this.outbox?.drop(id, alsoSent).catch(() => {
       this.patch({ problem: 'notKept' });
     });
     await this.outbox?.show();
     void this.refresh();
-    return isDone !== false;
+    return result ?? null;
   };
 
   /** False when it is not waiting any more, and the server has it. */
-  readonly takeBack = (key: string): Promise<boolean> =>
-    this.changeKept((kept) => kept.takeBack(key));
+  readonly takeBack = (id: string): Promise<boolean> =>
+    this.changeKept((kept) => kept.takeBack(id));
 
   /** As `takeBack`. Without room for it, the first content stays. */
   readonly changeWaiting = (
-    key: string,
+    id: string,
     content: HabitEntryContent
-  ): Promise<boolean> => this.changeKept((kept) => kept.change(key, content));
+  ): Promise<boolean> => this.changeKept((kept) => kept.change(id, content));
 
   private async changeKept(
     change: (kept: KeptEntryList) => Promise<boolean>
@@ -543,7 +543,7 @@ export class HabitsController extends Store<HabitsState> {
       known: () => knownHabit(this.getSnapshot(), habitId),
       onSaved: (entry, total) => {
         // From here on the total has it.
-        if (resume) this.outbox?.hide(resume.key);
+        if (resume) this.outbox?.hide(resume.id);
         this.showSaved(habitId, entry, total);
       },
       onRemoved: ({ id }, total) => this.showRemoved(habitId, id, total),

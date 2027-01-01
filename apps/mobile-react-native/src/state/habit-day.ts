@@ -58,7 +58,7 @@ export class HabitDay extends Store<HabitDayState> {
     this.alone(tracker.id, async () => {
       const { api, workspaceId, habits, history } = this.options;
       const waiting = await this.waitingOn(tracker.id, day);
-      if (waiting && (await habits.takeBack(waiting.key))) {
+      if (waiting && (await habits.takeBack(waiting.id))) {
         return this.hideCopy(tracker, waiting);
       }
       const entry = lastEntryOn(history.of(tracker.id) ?? [], day);
@@ -99,7 +99,7 @@ export class HabitDay extends Store<HabitDayState> {
         const { content } = waiting;
         const values = { ...content.values, [key]: value };
         // The first one stays until the phone has the other in its place.
-        if (await habits.changeWaiting(waiting.key, { ...content, values })) {
+        if (await habits.changeWaiting(waiting.id, { ...content, values })) {
           return;
         }
       }

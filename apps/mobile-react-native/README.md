@@ -286,7 +286,8 @@ what is done. What a day, a week and the garden are worth comes from
   phone is taken away there. One that the server may have, because its answer was
   lost, stays on the phone as undone, also after a restart. With a connection the
   phone asks the server about it by its key and deletes it, unless another device
-  changed it since. What is logged on that day meanwhile is sent after that.
+  changed it since. A waiting entry keeps its `id` when it gets another key, and
+  undoing, changing or deleting it names that `id`. What is logged on that day meanwhile is sent after that.
 - `entries/settle` tells which entry belongs to a key and keeps a late request with
   that key from logging. Equal values and times prove nothing, as another device
   can log the same or change an entry back. Without an answer from that route, an
