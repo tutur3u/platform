@@ -61,6 +61,7 @@ export function binding(selection, reservation) {
       reservation.id,
       reservation.signer ?? 'hosted',
       reservation.certificateSha256 ?? null,
+      reservation.hostSha256 ?? null,
       slot,
       stable.sha,
       stable.build,

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 const identityOutputLimit = 65536;
 export function hasAsciiControl(value) {
@@ -95,4 +96,28 @@ export function certificateDigest(execute, identity, keychain, handle) {
   if (hashes.length !== 2 || !digest || selector?.[1].toUpperCase() !== handle)
     throw new Error('Unique imported certificate required');
   return digest[1].toUpperCase();
+}
+
+// The ledger pins the enrolled machine independently of its display name.
+export function enrolledMac(route, registry) {
+  const tag = new Map([
+    ['m3-pro', 'M3'],
+    ['m4', 'M4'],
+  ]).get(route.host);
+  const ids = [
+    ...registry.matchAll(
+      /"IOPlatformUUID"\s*=\s*"([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})"/giu
+    ),
+  ];
+  if (
+    !tag ||
+    ids.length !== 1 ||
+    createHash('sha256').update(ids[0][1].toUpperCase()).digest('hex') !==
+      route.hostSha256
+  )
+    throw new Error('Enrolled signing host required');
+  return {
+    keychain: '/private/var/db/appsign/signing.keychain-db',
+    profile: 'Tuturuuu-' + tag,
+  };
 }

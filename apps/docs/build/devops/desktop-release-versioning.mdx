@@ -788,7 +788,9 @@ evidence without rebuilding or changing routes.
 Reserve one signer for the entire run. The hosted job accepts only hosted
 reservations. A local reservation requires the isolated `_appsign` account,
 a dedicated host Keychain with the selected Developer ID certificate and
-the `tuturuuu-notary` profile. The protected service must atomically claim
+the matching `Tuturuuu-M3` or `Tuturuuu-M4` profile. Before claiming the
+phase, compare the SHA-256 of the uppercase platform UUID with the protected
+host pin. Keep the UUID and its digest out of logs. The protected service must atomically claim
 the signing phase in the same ledger as the hosted route. Neither Mac runs
 a GitHub runner. Keep local signing disabled until service provisioning and
 ledger integration are verified. Reconcile uncertain submissions before

@@ -121,6 +121,8 @@ export async function signStable({
         reservationId: route.id,
         run: route.run,
         phase: 'sign',
+        hostSha256: route.hostSha256,
+        certificateSha256: route.certificateSha256,
         host,
         sha256: approved,
       }),

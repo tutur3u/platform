@@ -303,6 +303,7 @@ test('signer cannot move between Macs or to hosted within a reservation', async 
       reservation: {
         ...reservation,
         signer,
+        hostSha256: 'a'.repeat(64),
         certificateSha256: 'F'.repeat(64),
       },
     };
@@ -311,4 +312,30 @@ test('signer cannot move between Macs or to hosted within a reservation', async 
       if (host !== signer) assert.throws(() => signerRoute(facts, host, now));
     assert.throws(() => signerRoute(facts, signer, 1100));
   }
+});
+
+test('local signers match the enrollment keychain, physical Mac and notary profile', async () => {
+  const { enrolledMac } =
+    await import('../desktop-deployment/signing-identity.mjs');
+  const { createHash } = await import('node:crypto');
+  const id = 'AAAAAAAA-1111-2222-3333-444444444444';
+  const registry = '"IOPlatformUUID" = "' + id + '"';
+  const hostSha256 = createHash('sha256').update(id).digest('hex');
+  for (const [host, profile] of [
+    ['m3-pro', 'Tuturuuu-M3'],
+    ['m4', 'Tuturuuu-M4'],
+  ]) {
+    const route = { host, hostSha256 };
+    assert.deepEqual(enrolledMac(route, registry), {
+      keychain: '/private/var/db/appsign/signing.keychain-db',
+      profile,
+    });
+    for (const wrong of [
+      '',
+      registry + registry,
+      registry.replace('1111', '2222'),
+    ])
+      assert.throws(() => enrolledMac(route, wrong));
+  }
+  assert.throws(() => enrolledMac({ host: 'hosted', hostSha256 }, registry));
 });

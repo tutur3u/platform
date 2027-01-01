@@ -13,6 +13,8 @@ export function signerRoute(facts, host, now) {
   const result = { host, id: r.id, run: r.run };
   if (host !== 'hosted') {
     assert.match(r.certificateSha256, /^[A-F0-9]{64}$/u);
+    assert.match(r.hostSha256, /^[a-f0-9]{64}$/u);
+    result.hostSha256 = r.hostSha256;
     result.certificateSha256 = r.certificateSha256;
   }
   return result;

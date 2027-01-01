@@ -1,4 +1,5 @@
 import {
+  enrolledMac,
   hasAsciiControl,
   keychainSearchList,
   importedIdentity,
@@ -97,7 +98,9 @@ export function requireOwnedMac(local) {
     process.platform !== 'darwin' ||
     process.arch !== 'arm64' ||
     userInfo().username !== '_appsign' ||
-    process.getuid() !== process.geteuid() ||
+    process.getuid() !== 482 ||
+    process.geteuid() !== 482 ||
+    process.getgid() !== 482 ||
     process.env.GITHUB_ACTIONS ||
     [
       'MACOS_CERTIFICATE_P12_B64',
@@ -109,8 +112,15 @@ export function requireOwnedMac(local) {
     !/^[A-F0-9]{64}$/u.test(local.certificateSha256)
   )
     throw new Error('Local signer unavailable');
-  const keychain =
-    '/Library/AppSigning/tuturuuu-' + local.host + '.keychain-db';
+  const enrollment = enrolledMac(
+    local,
+    execFileSync('/usr/sbin/ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice'], {
+      encoding: 'utf8',
+      timeout: 5000,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+  );
+  const { keychain } = enrollment;
   const stat = lstatSync(keychain);
   if (
     !stat.isFile() ||
@@ -118,11 +128,11 @@ export function requireOwnedMac(local) {
     (stat.mode & 0o077) !== 0
   )
     throw new Error('Dedicated keychain required');
-  return keychain;
+  return enrollment;
 }
 export function withOwnedMacSigning(callback, local) {
-  requireOwnedMac(local);
-  return signingSession(callback, false, {}, local);
+  const enrollment = requireOwnedMac(local);
+  return signingSession(callback, false, {}, { ...local, ...enrollment });
 }
 
 async function signingSession(
@@ -166,7 +176,7 @@ async function signingSession(
   const temp = process.env.DESKTOP_SIGNING_TEMP ?? process.env.RUNNER_TEMP;
   if (!temp) throw new Error('CI runner required');
   const keychain = local
-    ? requireOwnedMac(local)
+    ? local.keychain
     : join(temp, 'desktop-signing.keychain-db');
   const certificate = join(temp, 'desktop-signing.p12');
   const profile = join(temp, 'desktop-developer-id.provisionprofile');
@@ -583,12 +593,7 @@ async function signingSession(
             'submit',
             dmg,
             ...(local
-              ? [
-                  '--keychain-profile',
-                  'tuturuuu-notary',
-                  '--keychain',
-                  keychain,
-                ]
+              ? ['--keychain-profile', local.profile, '--keychain', keychain]
               : [
                   '--key',
                   key,
