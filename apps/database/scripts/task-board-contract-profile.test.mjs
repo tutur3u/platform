@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { test } from 'node:test';
 import {
   fullSprintFixtures,
+  rollbackRoundTrips,
   taskBoardContractFixtures,
 } from './task-board-contract-profile.mjs';
 
@@ -17,6 +18,7 @@ const files = [
   'apps/database/supabase/tests/task-cycle-workspace-guard.sql',
   'apps/database/supabase/migrations/20261105223308_assign_task_cycle_legacy_schema.sql',
   'apps/database/supabase/migrations/20261029050300_guard_task_cycle_task_workspace.sql',
+  ...rollbackRoundTrips.flatMap((entry) => Object.values(entry)),
 ];
 const readSource = (file) => readFileSync(resolve(repositoryRoot, file));
 const retained = (overrides = {}) =>
@@ -36,11 +38,12 @@ test('default retains all full sprint and ticket fixtures', () => {
     'tests/task-project-ticket-keys.sql',
   ]);
 });
-test('explicit retained profile covers cycles, guards and unchanged ticket contract', () => {
+test('explicit retained profile covers cycles, guards, tickets and notification names', () => {
   assert.deepEqual(retained(), [
     'tests/task-board-retained-cycles.sql',
     'tests/task-cycle-workspace-guard.sql',
     'tests/task-project-ticket-keys.sql',
+    'tests/task-notification-names.sql',
   ]);
 });
 test('unknown or additional arguments fail closed', () => {

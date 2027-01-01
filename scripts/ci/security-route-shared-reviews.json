@@ -488,6 +488,20 @@
     ]
   },
   {
+    "scope": "Habit tracker access, reads and writes.",
+    "reviewer": "independent reviewer (habit trackers)",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-29",
+    "files": [
+      "d568aa201f7e3bdcb4653cbff0608ffb496e74e08311ab7327f49fdf45011099  apps/tasks/src/lib/habit-trackers/access.ts",
+      "2290c8f52fa5e1eb697ea3c4181c0e164f37ec3e36883e72e6bb197a07a04d81  apps/tasks/src/lib/habit-trackers/edits.ts",
+      "fa3e6641cda83df52d62ba70ee1bab76974470a7492467f51837b99e3f444ffc  apps/tasks/src/lib/habit-trackers/route-utils.ts",
+      "6e6efd5252f2ee4397e2ed831d812457454778516ce1977ed5f91cc808633cf6  apps/tasks/src/lib/habit-trackers/schemas.ts",
+      "f279607e51c5de2388958e39e01796536f54ca405d024f949ffad09a4deec4ca  apps/tasks/src/lib/habit-trackers/service.ts",
+      "de3679997e546c03cacc02602d2cbe6c8d3c415c50f91cb8cb1577483a8fe0ac  apps/tasks/src/lib/habit-trackers/writes.ts"
+    ]
+  },
+  {
     "scope": "Membership, task and editing checks for sharing a task.",
     "reviewer": "independent reviewer (task sharing)",
     "reviewed": "2027-01-01",

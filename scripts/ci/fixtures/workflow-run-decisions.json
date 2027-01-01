@@ -45,6 +45,7 @@
   "desktop-canary-signed-use.yaml": ["always"],
   "desktop-canary-transition.yaml": ["always"],
   "desktop-canary-update-use.yaml": ["always"],
+  "desktop-delivery-check.yaml": ["always"],
   "desktop-dev-sign.yaml": ["always"],
   "desktop-engine-check.yaml": ["always"],
   "desktop-intel-beta.yaml": ["always"],

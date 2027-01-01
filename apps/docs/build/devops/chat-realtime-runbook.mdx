@@ -76,8 +76,8 @@ The **Chat Realtime Staging Deploy** workflow is `workflow_dispatch` only, from
 workerd runtime checks, builds the staging config, asserts the staging name,
 `workers.dev`, no domains or fetch triggers, staging Durable Object bindings
 and no previous ticket secret, and uploads the tar with its SHA-256. The deploy
-job runs behind the reviewer-gated `chat-realtime-staging` environment, which
-holds two secrets:
+job runs in the `chat-realtime-staging` environment, which accepts only `main`,
+needs no manual approval and holds two secrets:
 
 - `CHAT_REALTIME_STAGING_CLOUDFLARE_API_TOKEN`: a short-lived account token
   (Workers Scripts Write and Account Settings Read). Mint it for one run,
@@ -153,8 +153,9 @@ everybody one change at a time, 100 ms apart. Each room keeps a single alarm, at
 the earliest of its open sockets' ticket expiries, the next person to stop being
 in front, and the time to go on with changes that had to wait. The alarm closes
 expired sockets, or every socket while the stop fence
-is set, and reschedules only while open sockets remain, so an empty or stopped
-room has no further wakes. Wakes are bounded by accepted connects, which are
+is set. An empty room wakes only until it has deleted who was in front, about
+five minutes after the last person was. A stopped room deletes that at its next
+alarm and has no further wakes. Wakes are bounded by accepted connects, which are
 throttled per user, and by the frame limit per socket. Hosted request volume
 and account cost require monitoring during acceptance.
 

@@ -42,6 +42,7 @@ export const appApiPatterns = [
   "/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]",
   "/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/entries",
   "/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/entries/[entryId]",
+  "/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/restore",
   "/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/streak-actions",
   "/api/v1/workspaces/[wsId]/habits",
   "/api/v1/workspaces/[wsId]/habits/[habitId]",

@@ -8,6 +8,19 @@ export const fullSprintFixtures = [
   'tests/task-project-ticket-keys.sql',
 ];
 
+// Each migration is rolled back, checked and applied again on the retained schema.
+export const rollbackRoundTrips = [
+  {
+    migration:
+      'apps/database/supabase/migrations/20261229100040_task_notification_names.sql',
+    rollback:
+      'apps/database/rollbacks/20261229100040_task_notification_names.rollback.sql',
+    check:
+      'apps/database/verification/task-notification-names-rollback-roundtrip.sql',
+    test: 'apps/database/supabase/tests/task-notification-names.sql',
+  },
+];
+
 const retainedBarrierSources = {
   'apps/tasks/src/app/api/v1/workspaces/[wsId]/task-boards/[boardId]/sprints/_lib.ts':
     'e0276a55e3d8798c57017aa2df6ebf6fce29f26f75db5e2db8247abb863541c7',
@@ -51,12 +64,14 @@ export function taskBoardContractFixtures({ args, trackedFiles, readSource }) {
     'tests/task-board-retained-cycles.sql',
     'tests/task-cycle-workspace-guard.sql',
     'tests/task-project-ticket-keys.sql',
+    'tests/task-notification-names.sql',
   ];
   const required = [
     ...fullSprintFixtures.map((file) => `apps/database/supabase/${file}`),
     ...fixtures.map((file) => `apps/database/supabase/${file}`),
     'apps/database/supabase/migrations/20261105223308_assign_task_cycle_legacy_schema.sql',
     'apps/database/supabase/migrations/20261029050300_guard_task_cycle_task_workspace.sql',
+    ...rollbackRoundTrips.flatMap((files) => Object.values(files)),
   ];
   for (const file of required) {
     if (!trackedFiles.includes(file))
