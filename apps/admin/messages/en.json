@@ -4121,11 +4121,11 @@
       "add": "Block",
       "email": "Team address",
       "email_placeholder": "name@tuturuuu.com",
-      "hint": "Everybody with a verified tuturuuu.com team account may use Canary unless the address is on this list.",
+      "hint": "A block overrides team access and accepted invitations.",
       "lift": "Lift block",
       "lift_for": "Lift the block for {email}",
       "since": "Blocked {date}",
-      "title": "Blocked in the team"
+      "title": "Blocked addresses"
     },
     "cancel": "Cancel",
     "confirm": {
@@ -4138,9 +4138,10 @@
     },
     "errors": {
       "already_invited": "This person already has an open invitation. End it first to change it.",
+      "changed": "Access changed. Review the refreshed list before trying again.",
       "forbidden": "You can't change this. Your sign-in or your rights may have changed.",
       "invalid": "Check the address and the date.",
-      "second_step": "Changes here need a recent second step. Sign out, sign in again with your second step, then try again.",
+      "second_step": "Open /login?mfa=fresh-totp to confirm your second step, then try again.",
       "unsure": "We can't tell whether this worked. Check the list before you try again."
     },
     "form": {

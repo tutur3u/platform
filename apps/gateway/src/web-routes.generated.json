@@ -972,6 +972,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/desktop/installs"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/documents/[documentId]"
     },
     {

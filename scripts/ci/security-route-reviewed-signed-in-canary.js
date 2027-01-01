@@ -1,7 +1,7 @@
 // Desktop Canary access. Each digest pins the route. `imports` names the shared
 // files its authorization relies on, pinned in security-route-shared-reviews.json.
 const review = {
-  reviewer: 'independent reviewer (desktop Canary access)',
+  reviewer: 'Desktop Canary implementation owner',
   reviewed: '2027-01-01',
   review_by: '2027-01-29',
 };
@@ -10,6 +10,7 @@ const sharedImports = [
   'apps/database/supabase/migrations/20260505193000_add_qr_login_challenges.sql',
   'apps/database/supabase/migrations/20260923130000_required_account_mfa.sql',
   'apps/database/supabase/migrations/20261229100043_desktop_canary_access.sql',
+  'apps/database/supabase/migrations/20261229100044_desktop_canary_admin.sql',
   'apps/web/src/lib/auth/device-mfa/registry.ts',
   'apps/web/src/lib/auth/mfa-mobile-approval-context.ts',
   'apps/web/src/lib/auth/mfa-mobile-approval.ts',
@@ -27,6 +28,8 @@ const sharedImports = [
 ];
 
 const adminImports = [
+  'apps/gateway/src/worker.ts',
+  'apps/gateway/src/forwarding-headers.ts',
   'apps/admin/src/lib/admin-access/gate.ts',
   'apps/admin/src/lib/admin-access/manager.ts',
   'apps/admin/src/lib/admin-access/same-origin.ts',
@@ -78,6 +81,7 @@ const adminImports = [
 ];
 
 const webImports = [
+  'apps/web/src/lib/desktop/provider-session.ts',
   'apps/database/supabase/migrations/20260217110000_add_user_suspensions.sql',
   'apps/database/supabase/migrations/20261129094200_external_app_session_state.sql',
   'apps/web/src/lib/auth/external-session-state.ts',
@@ -92,14 +96,35 @@ module.exports = {
     ...review,
     digest: '2253ef2aa50b5d025ab33bb08a918fafdd3da86f1bfe1457881989fde8b2a971',
     scope:
-      'GET lists invitations and active team blocks only for a signed-in Infrastructure app session or shared Supabase browser session whose actor currently has root-workspace MEMBER status and the admin permission. POST requires the same authority, passes the same-origin CSRF check, and permits invite, end, delete, block, or unblock only with the same actor’s current-factor MFA proof still unexpired and at most ten minutes old when the mutation is dispatched. Both require DESKTOP_CANARY_ACCESS_ENABLED to equal true, and the private RPCs recheck the actor’s root authority.',
+      'GET lists invitations, policy and account exceptions only for a signed-in Infrastructure app session or shared Supabase browser session whose actor currently has root-workspace MEMBER status and the admin permission. POST requires the same authority, passes the same-origin CSRF check, and permits a revision-checked, idempotent team switch, exception or invitation change only with the same actor’s current-factor MFA proof still unexpired and at most ten minutes old when the mutation is dispatched. Both require DESKTOP_CANARY_ACCESS_ENABLED to equal true, and the private RPCs recheck the actor’s root authority.',
     imports: [...sharedImports, ...adminImports],
   },
   'apps/web/src/app/api/v1/desktop/canary-access/route.ts': {
     ...review,
-    digest: '27d7bb5d2b765bcb6150def7eff4cb5ac3e5f9c76cd51dbcb5a56bdc14626f6c',
+    digest: '375dbe2c3dafc56337776054f851ac5f8efba36daaaf1de8e16cc03c627a6104',
     scope:
-      'POST requires DESKTOP_CANARY_ACCESS_ENABLED to equal true and accepts only the caller’s first-party Supabase access bearer on a bodyless, queryless, cookie-free request. It returns 204 only when the token identifies a live session for the same current, confirmed, unsuspended account, applicable MFA is still valid, and the private RPC confirms an unblocked verified team account or a current accepted invitation bound to the same outside account and address. All decisions are bodyless and private no-store.',
+      'POST requires DESKTOP_CANARY_ACCESS_ENABLED to equal true and accepts only the caller’s first-party Supabase access bearer on a bodyless, queryless, cookie-free request. It returns 204 only when the token identifies a live session for the same current, confirmed, unsuspended account, applicable MFA is still valid, and the private RPC confirms an unblocked verified team account with the switch on or an individual allowance, or a current unblocked accepted invitation bound to the same outside account and address. All decisions are bodyless and private no-store.',
+    imports: [...sharedImports, ...webImports],
+  },
+  'apps/admin/src/app/api/v1/infrastructure/canary-access/record/route.ts': {
+    ...review,
+    digest: '772a756ea57855493719aaa81993806402799c5bdf05a7307bfd2a5149c4e764',
+    scope:
+      'Disabled unless DESKTOP_CANARY_ACCESS_ENABLED equals true. GET exposes the paginated read-only change record only to verified Admin or first-party sessions with current root MEMBER and admin permission, rechecked in the private RPC.',
+    imports: [...sharedImports, ...adminImports],
+  },
+  'apps/admin/src/app/api/v1/infrastructure/canary-access/installs/route.ts': {
+    ...review,
+    digest: 'aaf65b1aaeb61d22431d3248454c262dac4dd0ea7e19e9215cb20c1e6a566a89',
+    scope:
+      'Disabled unless DESKTOP_CANARY_ACCESS_ENABLED equals true. GET returns eligible grouped version reports with independent display keys only to verified Admin or first-party sessions with current root MEMBER and admin permission, rechecked in the private RPC.',
+    imports: [...sharedImports, ...adminImports],
+  },
+  'apps/web/src/app/api/v1/desktop/installs/route.ts': {
+    ...review,
+    digest: 'f8c24bcccc2057564f4a0cedb2c88163744f379372b87d8e43b47a4593dbd79b',
+    scope:
+      'Disabled unless DESKTOP_CANARY_ACCESS_ENABLED equals true. POST and DELETE require a live first-party provider bearer with applicable MFA and no cookie. Only the verified account can write or remove its own report. The RPC bounds daily writes and retained installs per account and grants no access.',
     imports: [...sharedImports, ...webImports],
   },
 };

@@ -135,13 +135,17 @@ const passesPgTap = (container, file) => {
     passes.every((n, i) => n === i + 1)
   );
 };
-const passesRollbackRoundTrip = (container, files) => {
+const passesRollbackRoundTrip = (container, files, prerequisite) => {
   const source = (file) => path.resolve(repositoryRoot, file);
   const applied = psql(container, source(functionCatalog));
   // Migrations run as postgres, in one transaction each.
   const asMigration = ['-1', '-c', 'set role postgres'];
   psql(container, source(files.rollback), asMigration);
   if (!passesPgTap(container, source(files.check))) return false;
+  // Test the original access contract against its schema, including its
+  // default team policy and exact grants, before upgrading it again.
+  if (prerequisite && !passesRollbackRoundTrip(container, prerequisite))
+    return false;
   psql(container, source(files.migration), asMigration);
   if (psql(container, source(functionCatalog)) !== applied) {
     console.error(`Applied again, ${files.migration} gives other functions`);
@@ -156,8 +160,16 @@ const runner = async (command, args, cwd) => {
       const file = path.resolve(metadata.disposableRoot, 'supabase', fixture);
       if (!passesPgTap(container, file)) return { code: 1 };
     }
+    const access = roundTrips.find((files) =>
+      files.test.endsWith('/desktop-canary-access.sql')
+    );
     for (const files of roundTrips) {
-      if (!passesRollbackRoundTrip(container, files)) return { code: 1 };
+      if (files === access) continue;
+      const prerequisite = files.test.endsWith('/desktop-canary-admin.sql')
+        ? access
+        : undefined;
+      if (!passesRollbackRoundTrip(container, files, prerequisite))
+        return { code: 1 };
     }
     return { code: 0 };
   }

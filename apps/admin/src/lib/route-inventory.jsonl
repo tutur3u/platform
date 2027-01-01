@@ -134,6 +134,8 @@
 {"file":"api/v1/infrastructure/auth-recovery/route.ts","path":"/api/v1/infrastructure/auth-recovery","methods":[{"method":"GET","classification":"ADMIN"},{"method":"POST","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/balancer/runs/route.ts","path":"/api/v1/infrastructure/balancer/runs","methods":[{"method":"GET","classification":"ADMIN"},{"method":"POST","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/blocked-ips/route.ts","path":"/api/v1/infrastructure/blocked-ips","methods":[{"method":"GET","classification":"ADMIN"},{"method":"POST","classification":"ADMIN"},{"method":"DELETE","classification":"ADMIN"}]}
+{"file":"api/v1/infrastructure/canary-access/installs/route.ts","path":"/api/v1/infrastructure/canary-access/installs","methods":[{"method":"GET","classification":"ADMIN"}]}
+{"file":"api/v1/infrastructure/canary-access/record/route.ts","path":"/api/v1/infrastructure/canary-access/record","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/canary-access/route.ts","path":"/api/v1/infrastructure/canary-access","methods":[{"method":"GET","classification":"ADMIN"},{"method":"POST","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/changelog/[id]/publish/route.ts","path":"/api/v1/infrastructure/changelog/[id]/publish","methods":[{"method":"POST","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/changelog/[id]/route.ts","path":"/api/v1/infrastructure/changelog/[id]","methods":[{"method":"GET","classification":"ADMIN"},{"method":"PUT","classification":"ADMIN"},{"method":"DELETE","classification":"ADMIN"}]}

@@ -91,8 +91,9 @@ Canary is private. The website decides for each check and each download. While
 its setting `DESKTOP_CANARY_ACCESS_ENABLED` is not `true`, nobody has access.
 
 - **The team.** A verified team account with an address of exactly
-  `tuturuuu.com` may use Canary, unless the address is on the block list in
-  Admin. A Microsoft sign-in has to come from the company directory.
+  `tuturuuu.com` needs the team switch (off by default) or an individual
+  allowance for that verified account. A Microsoft sign-in has to come from
+  the company directory. A block overrides both the switch and invitations.
 - **Everybody else.** A root administrator invites an address under **Canary
   access** in Admin, for at most a year. No email is sent. The person signs in
   with that address at `tuturuuu.com/account/canary` and accepts within 30 days,
@@ -107,8 +108,55 @@ its setting `DESKTOP_CANARY_ACCESS_ENABLED` is not `true`, nobody has access.
   **Delete** in Admin removes the entry from the database at once. Backups keep
   their copies until they expire.
 
-The database rules are tested in
-`apps/database/supabase/tests/desktop-canary-access.sql`, the decision in
+### Managing access
+
+The Mac window uses its first-party session at
+`https://tuturuuu.com/api/v1/infrastructure/canary-access`. The gateway maps
+that exact path, `/record` and `/installs` below it to the Admin mount. Each
+read requires current root membership and the admin permission. For a change,
+confirm an authenticator code in the same window at
+[sign-in](https://tuturuuu.com/login?mfa=fresh-totp) within ten minutes.
+A mobile approval alone does not qualify. Send changes from the same origin,
+with the displayed revision and a new random request ID. Repeat the same
+request after a lost answer. On a conflict, read again before deciding.
+
+A change and its record commit together. Records are visible for two calendar
+years in UTC. The daily job removes expired records and retry copies older than
+24 hours in bounded batches. Forgetting an invitation also removes its address
+and acceptance identity from history and drops its retry copies immediately.
+Account deletion removes reports and identifying references. A removed actor
+or an imported block with no known author has a null author. Erasure takes
+priority over returning an earlier answer.
+
+### Sharing a version
+
+Sharing is voluntary and off by default for each Mac and app. It does not
+affect access. Only Stable, Nightly and Canary may send a version, build,
+channel and random installation ID to `/api/v1/desktop/installs` with the
+account's provider bearer and no cookies. Send once a day and after an update.
+The server accepts up to 24 reports per UTC day and keeps the latest 20
+installations per account. IDs are scoped to that account. Turning sharing off
+or signing out sends DELETE for that ID. If offline, retry only under the
+same account and use a fresh ID when sharing resumes.
+
+Only people reporting Canary or at least two channels appear. A report is
+recent through 14 days, then unknown. Silence says nothing about removal.
+Reports disappear at 90 days and the daily job deletes them. Monitor the
+job's `late` count for backlog. No device name, network address or location
+belongs in the report.
+
+### Activation and rollback
+
+Keep the flag off through the invitation migration and the admin migration.
+Verify retention, Web, Admin and the gateway before enabling either server.
+The download Worker must check Web for every feed, file and range. Only 204
+allows a read. Missing schema, unavailable checks and other responses refuse.
+Disable access first on rollback. Keep the database and retention job in
+place. SQL rollback scripts are for disposable rehearsals only.
+
+Coverage includes `apps/database/supabase/tests/desktop-canary-admin.sql`,
+the original invitation contract on its own schema,
+`apps/gateway/src/canary-mount.test.ts` and
 `apps/web/src/app/api/v1/desktop/canary-access/route.test.ts`.
 
 ## Library source

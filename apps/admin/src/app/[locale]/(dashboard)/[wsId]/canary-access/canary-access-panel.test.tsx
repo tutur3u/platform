@@ -27,7 +27,8 @@ const person = (name: string, state: string, more = {}) => ({
   endedAt: null,
   ...more,
 });
-const empty = { items: [], more: false, blocks: [] };
+const token = { requestId: expect.any(String), revision: 7 };
+const empty = { revision: 7, items: [], more: false, blocks: [] };
 const answer = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
     status,
@@ -87,6 +88,7 @@ describe('Canary access page', () => {
   it('keeps the entry when the same invitation is sent again', async () => {
     open();
     await screen.findByText('No one from outside is invited');
+    await waitFor(() => expect(gets.length).toBeGreaterThan(0));
     type('Email', 'visitor@example.test');
     post = () => Promise.reject(new TypeError('offline'));
     click('Invite');
@@ -98,12 +100,14 @@ describe('Canary access page', () => {
     await waitFor(() => expect(screen.getByLabelText('Email')).toHaveValue(''));
 
     expect(posts).toHaveLength(2);
+    expect(posts[0]).toMatchObject(token);
     expect(posts[1]).toEqual(posts[0]);
     expect(posts[0]).toMatchObject({
       action: 'invite',
       email: 'visitor@example.test',
     });
 
+    await waitFor(() => expect(gets.length).toBeGreaterThan(0));
     type('Email', 'visitor@example.test');
     click('Invite');
     await waitFor(() => expect(posts).toHaveLength(3));
@@ -111,13 +115,14 @@ describe('Canary access page', () => {
   });
 
   it.each([
-    [403, 'second_step', 'sign in again with your second step'],
+    [403, 'second_step', 'confirm your second step'],
     [403, 'forbidden', "You can't change this"],
     [409, 'already_invited', 'already has an open invitation'],
     [400, 'invalid', 'Check the address and the date'],
     [503, 'unavailable', "can't tell whether this worked"],
   ])('explains a refusal (%s %s)', async (status, code, text) => {
     open();
+    await waitFor(() => expect(gets.length).toBeGreaterThan(0));
     type('Email', 'visitor@example.test');
     post = () => answer(status, { code, error: code });
     click('Invite');
@@ -144,9 +149,10 @@ describe('Canary access page', () => {
     await waitFor(() =>
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     );
+    expect(posts[1]).toEqual(posts[0]);
     expect(posts).toEqual([
-      { action: 'end', id: anna.id },
-      { action: 'end', id: anna.id },
+      { ...token, action: 'end', id: anna.id },
+      { ...token, action: 'end', id: anna.id },
     ]);
   });
 
@@ -180,7 +186,7 @@ describe('Canary access page', () => {
       })
     );
     await waitFor(() =>
-      expect(posts).toEqual([{ action: 'forget', id: ended.id }])
+      expect(posts).toEqual([{ ...token, action: 'forget', id: ended.id }])
     );
   });
 
@@ -222,10 +228,12 @@ describe('Canary access page', () => {
     click('Lift the block for kim@tuturuuu.com');
     await waitFor(() => expect(posts).toHaveLength(2));
     expect(posts[0]).toMatchObject({
-      action: 'block',
+      ...token,
+      action: 'except',
+      rule: 'blocked',
       email: 'lee@tuturuuu.com',
     });
-    expect(posts[1]).toEqual({ action: 'unblock', id: block.id });
+    expect(posts[1]).toEqual({ ...token, action: 'unexcept', id: block.id });
   });
 
   it('offers another try when the list fails, in Vietnamese too', async () => {

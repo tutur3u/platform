@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DELETE as remove, POST as report } from '../installs/route';
 import { POST } from './route';
 
 const api = vi.hoisted(() => ({
@@ -65,7 +66,7 @@ function setClaims(fields: Record<string, unknown>) {
 }
 
 async function decision(
-  status: 204 | 401 | 403 | 503,
+  status: 204 | 404 | 401 | 403 | 503,
   init: RequestInit = {},
   path = url
 ) {
@@ -120,7 +121,7 @@ describe('Canary access', () => {
     'is off unless the setting is exactly true (%#)',
     async (value) => {
       vi.stubEnv('DESKTOP_CANARY_ACCESS_ENABLED', value);
-      await decision(403);
+      await decision(404);
       expect(api.getClaims).not.toHaveBeenCalled();
       expect(api.getUser).not.toHaveBeenCalled();
       expect(api.admin).not.toHaveBeenCalled();
@@ -129,18 +130,31 @@ describe('Canary access', () => {
 
   it('checks the same credential, account and session again for each file', async () => {
     await decision(204);
+    await decision(204);
     api.rpc.mockResolvedValue({ data: null, error: null });
     await decision(401);
     for (const method of [api.getUser, api.getClaims]) {
-      expect(method.mock.calls).toEqual([[token], [token]]);
+      expect(method.mock.calls).toEqual([[token], [token], [token]]);
     }
     expect(api.admin).toHaveBeenCalledWith({ noCookie: true });
-    expect(api.suspended.mock.calls).toEqual([[id], [id]]);
+    expect(api.suspended.mock.calls).toEqual([[id], [id], [id]]);
     expect(api.access.mock.calls).toEqual([
-      ['canary_access', { p_user_id: id }],
-      ['canary_access', { p_user_id: id }],
+      [
+        'canary_access_v2',
+        {
+          p_user_id: id,
+          p_tenant: process.env.TUTURUUU_AZURE_TENANT_ID ?? null,
+        },
+      ],
+      [
+        'canary_access_v2',
+        {
+          p_user_id: id,
+          p_tenant: process.env.TUTURUUU_AZURE_TENANT_ID ?? null,
+        },
+      ],
     ]);
-    expect(api.rpc).toHaveBeenCalledTimes(2);
+    expect(api.rpc).toHaveBeenCalledTimes(3);
     expect(api.rpc).toHaveBeenCalledWith('get_external_app_session_state', {
       p_user_id: id,
       p_session_id: session,
@@ -407,5 +421,81 @@ describe('Canary access', () => {
       await decision(503);
     }
     for (const log of logs) expect(log).not.toHaveBeenCalled();
+  });
+});
+
+describe('Voluntary desktop reports', () => {
+  const installId = randomUUID();
+  const body = { installId, channel: 'nightly', version: '1.0.0', build: 1 };
+  const send = (
+    payload: unknown = body,
+    headers: HeadersInit = { authorization },
+    method = 'POST'
+  ) =>
+    (method === 'POST' ? report : remove)(
+      new Request('https://tuturuuu.com/api/v1/desktop/installs', {
+        headers,
+        method,
+        body: JSON.stringify(payload),
+      })
+    );
+  it.each(['POST', 'DELETE'])(
+    'requires a live first-party bearer for %s',
+    async (method) => {
+      const sendAs = (headers: HeadersInit) =>
+        send(method === 'POST' ? body : { installId }, headers, method);
+      for (const headers of [
+        new Headers(),
+        new Headers({ authorization, cookie: 'session=fixture' }),
+      ])
+        expect((await sendAs(headers)).status).toBe(401);
+      setClaims({ client_id: randomUUID() });
+      expect((await sendAs({ authorization })).status).toBe(401);
+      setClaims({});
+      api.rpc.mockResolvedValueOnce({ data: null, error: null });
+      expect((await sendAs({ authorization })).status).toBe(401);
+      vi.stubEnv('DESKTOP_CANARY_ACCESS_ENABLED', 'false');
+      expect((await sendAs({ authorization })).status).toBe(404);
+      expect(api.access).not.toHaveBeenCalled();
+    }
+  );
+  it('allows ordinary accounts and non-root staff independently of access', async () => {
+    for (const email of ['ordinary@example.test', 'staff@tuturuuu.com']) {
+      setUser({ email });
+      expect((await send()).status).toBe(204);
+      expect(
+        (await send({ installId }, { authorization }, 'DELETE')).status
+      ).toBe(204);
+    }
+    expect(api.access.mock.calls).toEqual(
+      Array(2)
+        .fill([
+          [
+            'canary_report',
+            {
+              p_user_id: id,
+              p_install_id: installId,
+              p_channel: 'nightly',
+              p_version: '1.0.0',
+              p_build: 1,
+            },
+          ],
+          ['canary_report', { p_user_id: id, p_install_id: installId }],
+        ])
+        .flat()
+    );
+  });
+  it('refuses unexpected fields, dev and malformed versions and builds', async () => {
+    for (const fields of [
+      { channel: 'dev' },
+      { name: 'fixture' },
+      { version: '1.2' },
+      { version: '12345678901234567.0.1' },
+      { build: 0 },
+      { build: 2 ** 53 },
+      { extra: 'x'.repeat(1024) },
+    ])
+      expect((await send({ ...body, ...fields })).status).toBe(400);
+    expect(api.access).not.toHaveBeenCalled();
   });
 });

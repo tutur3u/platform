@@ -1,0 +1,168 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path = public, extensions;
+select plan(63);
+
+create function pg_temp.person(n int) returns uuid language sql as
+$$ select ('00000000-0000-4000-8000-0000000cab' || lpad(n::text, 2, '0'))::uuid $$;
+create function pg_temp.entry(n int) returns uuid language sql as
+$$ select ('00000000-0000-4000-8000-0000000cac' || lpad(n::text, 2, '0'))::uuid $$;
+
+insert into auth.users (id, email, email_confirmed_at)
+select pg_temp.person(n), mail, sure from (values
+  (1, 'canary-root@tuturuuu.com', now()),
+  (2, 'canary-team@tuturuuu.com', now()),
+  (3, 'canary-unsure@tuturuuu.com', null),
+  (4, 'canary-guest@example.test', now()),
+  (5, 'canary-other@example.test', now()),
+  (6, 'canary-sub@xwf.tuturuuu.com', now()),
+  (7, 'canary-fake@tuturuuu.com.example.test', now()),
+  (8, 'canary-late@example.test', null),
+  (9, 'canary-member@tuturuuu.com', now()),
+  (10, 'canary-creator@tuturuuu.com', now())
+) as people (n, mail, sure);
+insert into public.users (id) select pg_temp.person(n) from generate_series(1, 10) n
+on conflict do nothing;
+insert into public.workspaces (id, name, creator_id, personal)
+values ('00000000-0000-0000-0000-000000000000', 'Root', pg_temp.person(10), false)
+on conflict (id) do update set creator_id = excluded.creator_id;
+insert into public.workspace_members (ws_id, user_id, type)
+select '00000000-0000-0000-0000-000000000000', pg_temp.person(n), 'MEMBER'
+from unnest(array[1, 9]) n on conflict do nothing;
+insert into public.workspace_roles (id, ws_id, name)
+values (pg_temp.entry(99), '00000000-0000-0000-0000-000000000000', 'Canary test');
+insert into public.workspace_role_permissions (role_id, ws_id, permission, enabled)
+values (pg_temp.entry(99), '00000000-0000-0000-0000-000000000000', 'admin', true);
+insert into public.workspace_role_members (role_id, user_id)
+values (pg_temp.entry(99), pg_temp.person(1));
+insert into auth.identities (id,provider_id,user_id,provider,identity_data)
+select gen_random_uuid(),pg_temp.person(n)::text,pg_temp.person(n),'email',
+  jsonb_build_object('sub',pg_temp.person(n)) from generate_series(1,9) n;
+create function pg_temp.change(c jsonb, k int, rev bigint default null, actor int default 1)
+returns jsonb language sql as $$
+select private.canary_change(pg_temp.person(actor),c || jsonb_build_object(
+  'requestId',pg_temp.entry(k),'revision',coalesce(rev,(select revision from private.canary_policy))),
+  clock_timestamp()+interval '5 minutes',null)
+$$;
+create function pg_temp.may(n int) returns boolean language sql as $$
+  select private.canary_access_v2(pg_temp.person(n),null) $$;
+create function pg_temp.rule(n int,r text) returns jsonb language sql as $$
+  select jsonb_build_object('action','except','id',pg_temp.entry(50+n),
+    'email',(select email from auth.users where id=pg_temp.person(n)),'rule',r) $$;
+select is(pg_temp.may(2),false,'team starts off');
+select throws_ok($$select pg_temp.change('{"action":"team","isOn":true}',1,0,9)$$,'42501',null,'ordinary member denied');
+select throws_ok($$select private.canary_record(pg_temp.person(9))$$,'42501',null,'no records');
+select throws_ok($$select private.canary_admin_list(pg_temp.person(9))$$,'42501',null,'no addresses');
+select throws_ok($$select private.canary_install_list(pg_temp.person(9),null)$$,'42501',null,'no installs');
+select throws_ok($$select private.canary_change(pg_temp.person(1),'{}',now(),null)$$,'42501','CANARY_SECOND_STEP','stale factor');
+select is(pg_temp.change('{"action":"team","isOn":true}',1,0),'{"ok":true,"revision":1}'::jsonb,'turn on');
+select is(pg_temp.may(2),true,'team allowed');
+select is(pg_temp.may(3),false,'unconfirmed refused');
+select is(pg_temp.may(6),false,'subdomain refused');
+select is(pg_temp.may(7),false,'suffix refused');
+update auth.users set raw_app_meta_data='{"qa_test":true}' where id=pg_temp.person(2);
+select is(pg_temp.may(2),false,'QA refused');
+update auth.users set raw_app_meta_data='{}' where id=pg_temp.person(2);
+update auth.identities set provider='azure',identity_data='{"tid":"fixture"}' where user_id=pg_temp.person(2);
+select is(pg_temp.may(2),false,'unknown tenant denied');
+select is(private.canary_access_v2(pg_temp.person(2),'fixture'),true,'linked tenant');
+update auth.identities set provider='email' where user_id=pg_temp.person(2);
+select throws_ok($$select pg_temp.change('{"action":"team","isOn":false}',1,0)$$,'23505','CANARY_ID_USED','intent mismatch');
+select throws_ok($$select pg_temp.change('{"action":"team","isOn":false}',2,0)$$,'40001','CANARY_CHANGED','stale revision');
+select is(pg_temp.change('{"action":"team","isOn":false}',2,1)->>'revision','2','retry after stale');
+select is(pg_temp.may(2),false,'next check after switch off');
+select is(pg_temp.change('{"action":"team","isOn":true}',1,0)->>'revision','1','replay old answer');
+select is(pg_temp.may(2),false,'no second effect');
+select throws_ok($$select pg_temp.change(pg_temp.rule(4,'allowed'),3)$$,'22023',null,'outsider needs invitation');
+select throws_ok($$select pg_temp.change(pg_temp.rule(3,'allowed'),3)$$,'22023',null,'unverified needs confirmation');
+select is(pg_temp.change(pg_temp.rule(2,'allowed'),3)->>'revision','3','allow verified staff');
+select is(pg_temp.may(2),true,'explicit allow');
+select pg_temp.change(pg_temp.rule(2,'blocked'),4);
+select pg_temp.change('{"action":"team","isOn":true}',5);
+select is(pg_temp.may(2),false,'block beats team');
+select is(private.canary_admin_list(pg_temp.person(1))#>>'{blocks,0,email}','canary-team@tuturuuu.com','compatible block');
+select pg_temp.change(jsonb_build_object('action','unexcept','id',pg_temp.entry(52)),6);
+select is(pg_temp.may(2),true,'team again');
+create temp table request as select jsonb_build_object('action','invite','email','canary-guest@example.test',
+  'id',pg_temp.entry(60),'endsOn',(current_date+10)::text) c;
+create temp table first_reply as select pg_temp.change(c,7,6) answer from request;
+select is(private.canary_accept(pg_temp.person(5),pg_temp.entry(60)),false,'wrong account');
+select is(private.canary_accept(pg_temp.person(4),pg_temp.entry(60)),true,'matching confirmed account accepts');
+select is((select pg_temp.change(c,7,6) from request),(select answer from first_reply),'original invitation response after acceptance');
+select is(pg_temp.may(4),true,'invited');
+select pg_temp.change(pg_temp.rule(4,'blocked'),8);
+select is(pg_temp.may(4),false,'block beats invitation');
+select pg_temp.change(jsonb_build_object('action','unexcept','id',pg_temp.entry(54)),9);
+select is(pg_temp.may(4),true,'active again');
+select pg_temp.change(jsonb_build_object('action','end','id',pg_temp.entry(60)),10);
+select is(pg_temp.may(4),false,'next check refuses ended invitation');
+select pg_temp.change(jsonb_build_object('action','forget','id',pg_temp.entry(60)),11);
+select is((select count(*) from private.canary_events where entry=pg_temp.entry(60)
+  and (about is not null or (action='accept' and actor is not null))),0::bigint,'forgotten including accepting actor');
+select is((select count(*) from private.canary_receipts where entry=pg_temp.entry(60)
+  and answer ? 'item'),0::bigint,'no address in replay copies');
+select is((select revision from private.canary_policy),12::bigint,'one revision per actual change');
+select is(jsonb_array_length(private.canary_record(pg_temp.person(1))->'items'),12,'only successful changes');
+select throws_ok($$select private.canary_report(pg_temp.person(4),pg_temp.entry(1),'dev','1.0.0',1)$$,'23514',null,'no dev');
+select private.canary_report(pg_temp.person(4),pg_temp.entry(1),'stable','1.2.3',1);
+select is(private.canary_install_list(pg_temp.person(1),null)->'people','[]'::jsonb,'single stable hidden');
+select private.canary_report(pg_temp.person(5),pg_temp.entry(1),'canary','1.2.3',1);
+select private.canary_report(pg_temp.person(4),pg_temp.entry(1));
+select private.canary_report(pg_temp.person(4),pg_temp.entry(1));
+select is(private.canary_install_list(pg_temp.person(1),null)#>>'{people,0,access}','none','report without access survives other delete');
+select is(pg_temp.may(5),false,'report never grants access');
+select is((select list_key <> install_id from private.canary_installs),true,'independent list key');
+update private.canary_installs set reported_at=now()-interval '15 days';
+select is(private.canary_install_list(pg_temp.person(1),null)#>>'{people,0,installs,0,state}','unknown','stale reports unknown');
+select private.canary_report(pg_temp.person(4),gen_random_uuid(),'nightly','1.2.3',n)
+ from generate_series(1,60) n;
+select is((select count(*) from private.canary_installs where owner_id=pg_temp.person(4)),20::bigint,'bounded installs');
+select is((select max(build) from private.canary_installs where owner_id=pg_temp.person(4)),23::bigint,'deleting cannot reset daily cap');
+update private.canary_installs set reported_at=now()-interval '91 days' where owner_id=pg_temp.person(5);
+update private.canary_events set at=now()-interval '2 years' where action='accept';
+update private.canary_receipts set at=now()-interval '25 hours';
+select private.canary_cleanup(100);
+select is((select count(*) from private.canary_receipts),0::bigint,'receipts expire');
+select is((select count(*) from private.canary_events),11::bigint,'two-year horizon');
+select is((select count(*) from private.canary_installs),20::bigint,'90-day purge');
+delete from auth.users where id=pg_temp.person(4);
+select is((select count(*) from private.canary_installs),0::bigint,'account erases reports');
+select is((select count(*) from private.canary_events where about='canary-guest@example.test'),0::bigint,'account erases history addresses');
+select is((select count(*) from pg_class c cross join unnest(array['anon','authenticated','service_role']) r
+ where c.relnamespace='private'::regnamespace and relkind='r' and relname like 'canary\_%'
+ and (not relrowsecurity or has_table_privilege(r,c.oid,'select, insert, update, delete'))),0::bigint,'RLS and no direct access');
+select is((select count(*) from pg_proc p cross join unnest(array['anon','authenticated']) r
+ where p.pronamespace='private'::regnamespace and proname like 'canary\_%'
+ and has_function_privilege(r,p.oid,'execute')),0::bigint,'no client RPC grants');
+
+-- Keyset cursors never carry addresses, including when timestamps tie.
+insert into private.canary_events(at,action) select now(),'team' from generate_series(1,26);
+create temp table log_page as select private.canary_record(pg_temp.person(1)) as body;
+select is((select jsonb_array_length(body->'items') from log_page),25,'record page size');
+select is((select body->>'more' from log_page),'true','more records');
+select is((select jsonb_array_length(private.canary_record(pg_temp.person(1),
+  (body#>>'{items,24,at}')::timestamptz,(body#>>'{items,24,id}')::uuid)->'items') from log_page),
+  12,'timestamp and id continue past ties');
+insert into auth.users(id,email,email_confirmed_at)
+select pg_temp.person(n),'install-'||n||'@example.test',now() from generate_series(20,70)n;
+select private.canary_report(pg_temp.person(n),gen_random_uuid(),'canary','2.0.1',10)
+ from generate_series(20,70)n;
+select private.canary_report(pg_temp.person(20),gen_random_uuid(),'stable','2.0.1',10);
+create temp table report_page as select private.canary_install_list(pg_temp.person(1),null) body;
+select is((select jsonb_array_length(body->'people') from report_page),50,'people page size');
+select is((select jsonb_array_length(body#>'{people,0,installs}') from report_page),2,'person not split');
+select is((select jsonb_array_length(private.canary_install_list(pg_temp.person(1),null,
+  (body->>'next')::uuid)->'people') from report_page),1,'last person on next page');
+select is((select body#>>'{people,0,installs,0,state}' from report_page),'recent','fresh reports');
+select is((select count(*) from pg_proc p where p.pronamespace='private'::regnamespace
+  and proname like 'canary\_%' and not coalesce('search_path=pg_catalog, pg_temp'=any(p.proconfig),false)),
+  0::bigint,'all routines use a fixed search path');
+select is((select count(*) from pg_proc p where p.pronamespace='private'::regnamespace
+  and proname like 'canary\_original\_%' and has_function_privilege('service_role',p.oid,'execute')),
+  0::bigint,'legacy internals stay closed');
+update auth.users set deleted_at=clock_timestamp() where id=pg_temp.person(20);
+select is((select count(*) from private.canary_installs where owner_id=pg_temp.person(20)),
+  0::bigint,'soft deletion clears reports');
+
+select * from finish();
+rollback;

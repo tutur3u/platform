@@ -20,23 +20,34 @@ const time = z.iso.datetime({ offset: true });
 const address = z.string().trim().toLowerCase().pipe(z.email().max(320));
 const isTeam = (value: string) => value.endsWith('@tuturuuu.com');
 const outside = address.refine((value) => !isTeam(value));
-const team = address.refine(isTeam);
 
-// Addresses travel in the body only, so no address reaches a URL or its logs.
-const Change = z.discriminatedUnion('action', [
-  // The caller makes the ID, so a repeated request invites once.
-  z.strictObject({
-    action: z.literal('invite'),
-    id,
-    email: outside,
-    /** The day on which access ends, in UTC. */
-    endsOn: z.iso.date(),
-  }),
-  z.strictObject({ action: z.literal('end'), id }),
-  z.strictObject({ action: z.literal('forget'), id }),
-  z.strictObject({ action: z.literal('block'), id, email: team }),
-  z.strictObject({ action: z.literal('unblock'), id }),
-]);
+const revision = z.int().nonnegative();
+const base = { requestId: id, revision };
+const rule = z.enum(['allowed', 'blocked']);
+const Change = z
+  .discriminatedUnion('action', [
+    z.strictObject({ ...base, action: z.literal('team'), isOn: z.boolean() }),
+    z.strictObject({
+      ...base,
+      action: z.literal('except'),
+      id,
+      email: address,
+      rule,
+    }),
+    z.strictObject({ ...base, action: z.literal('unexcept'), id }),
+    z.strictObject({
+      ...base,
+      action: z.literal('invite'),
+      id,
+      email: outside,
+      endsOn: z.iso.date(),
+    }),
+    z.strictObject({ ...base, action: z.literal('end'), id }),
+    z.strictObject({ ...base, action: z.literal('forget'), id }),
+  ])
+  .refine(
+    (c) => c.action !== 'except' || c.rule !== 'allowed' || isTeam(c.email)
+  );
 const Query = z.union([
   z.strictObject({}),
   z.strictObject({ before: time, beforeId: id }),
@@ -53,15 +64,84 @@ const Item = z.strictObject({
   endedAt: time.nullable(),
 });
 const Page = z.strictObject({
+  revision,
+  team: z.strictObject({
+    isOn: z.boolean(),
+    changedAt: time.nullable(),
+    changedBy: z.string().nullable(),
+  }),
+  exceptions: z.array(
+    z.strictObject({
+      id,
+      email: z.string(),
+      rule,
+      since: time,
+      by: z.string().nullable(),
+    })
+  ),
   items: z.array(Item).max(25),
   more: z.boolean(),
   blocks: z.array(z.strictObject({ id, email: z.string(), blockedAt: time })),
 });
 
+const RecordPage = z.strictObject({
+  more: z.boolean(),
+  items: z
+    .array(
+      z.strictObject({
+        id,
+        at: time,
+        by: z.string().nullable(),
+        about: z.string().nullable(),
+        from: z.string().nullable(),
+        to: z.string().nullable(),
+        action: z.enum([
+          'team',
+          'except',
+          'unexcept',
+          'invite',
+          'accept',
+          'end',
+          'forget',
+        ]),
+      })
+    )
+    .max(25),
+});
+const Installs = z.strictObject({
+  next: id.nullable(),
+  people: z
+    .array(
+      z.strictObject({
+        personId: id,
+        email: z.string(),
+        access: z.enum(['team', 'allowed', 'invited', 'blocked', 'none']),
+        installs: z
+          .array(
+            z.strictObject({
+              key: id,
+              channel: z.enum(['stable', 'nightly', 'canary']),
+              version: z.string(),
+              build: z.int().positive(),
+              lastReportAt: time,
+              state: z.enum(['recent', 'unknown']),
+            })
+          )
+          .max(20),
+      })
+    )
+    .max(50),
+});
+const Result = z.strictObject({
+  ok: z.literal(true),
+  revision,
+  item: Item.nullable().optional(),
+});
+
 type Functions = {
   rpc(
     name: string,
-    args: Record<string, string>
+    args: Record<string, unknown>
   ): PromiseLike<{
     data: unknown;
     error: { code?: string; message?: string } | null;
@@ -78,7 +158,11 @@ const refuse = (status: number, code: string) =>
 
 function failure(error: { code?: string; message?: string }) {
   switch (error.code) {
+    case '40001':
+      return refuse(409, 'changed');
     case '42501':
+      if (error.message === 'CANARY_SECOND_STEP')
+        return refuse(403, 'second_step');
       return refuse(403, 'forbidden');
     case '23505':
       return refuse(
@@ -95,72 +179,105 @@ function failure(error: { code?: string; message?: string }) {
   }
 }
 
-function call(db: Functions, actor: string, change: z.infer<typeof Change>) {
-  const base = { p_actor: actor, p_id: change.id };
-  switch (change.action) {
-    case 'invite':
-      return db.rpc('canary_invite', {
-        ...base,
-        p_email: change.email,
-        p_ends_at: `${change.endsOn}T00:00:00Z`,
-      });
-    case 'block':
-      return db.rpc('canary_block', { ...base, p_email: change.email });
-    default:
-      return db.rpc(`canary_${change.action}`, base);
-  }
-}
-
 /**
  * The second step of this person. At tuturuuu.com/admin the sign-in is the
  * shared one, so it comes from there. Admin's own session carries its proof.
  */
-async function secondStep(request: Request, userId: string, now: number) {
+async function sessionProof(request: Request, userId: string, now: number) {
   const claims = getAppSessionClaimsFromRequest(request, {
     targetApp: 'infra',
   });
-  if (claims) return claims.sub === userId ? claims.mfa : undefined;
+  if (claims) return claims.sub === userId ? { proof: claims.mfa } : null;
   const { auth } = await createClient(request);
   const { data, error } = await auth.getClaims();
-  if (error || data?.claims?.sub !== userId) return undefined;
-  return mfaProofFromVerifiedClaims(data.claims, now);
+  if (
+    error ||
+    data?.claims?.sub !== userId ||
+    data.claims.client_id !== undefined
+  )
+    return null;
+  return { proof: mfaProofFromVerifiedClaims(data.claims, now) };
 }
 
 /** Who may use desktop Canary, for root administrators in Admin only. */
-export async function handleCanaryAccess(request: Request): Promise<Response> {
+export const handleCanaryAccess = (request: Request) => handle(request, 'list');
+export const handleCanaryRecord = (request: Request) =>
+  handle(request, 'record');
+export const handleCanaryInstalls = (request: Request) =>
+  handle(request, 'installs');
+async function handle(
+  request: Request,
+  view: 'list' | 'record' | 'installs'
+): Promise<Response> {
   const isChange = request.method === 'POST';
-  if (!isChange && request.method !== 'GET') return refuse(405, 'method');
+  if ((isChange && view !== 'list') || (!isChange && request.method !== 'GET'))
+    return refuse(405, 'method');
   if (process.env.DESKTOP_CANARY_ACCESS_ENABLED !== 'true')
     return refuse(404, 'off');
   try {
     const access = await (isChange
       ? authorizeAdminAccessChange(request)
       : authorizeAdminAccessManager(request));
-    if (!access.ok) return refuse(access.response.status, 'forbidden');
+    if (!access.ok) {
+      const status = access.response.status;
+      return status === 401
+        ? refuse(401, 'sign_in')
+        : status === 403
+          ? refuse(403, 'forbidden')
+          : refuse(503, 'unavailable');
+    }
+    const p_tenant = process.env.TUTURUUU_AZURE_TENANT_ID ?? null;
+    const params = new URL(request.url).searchParams;
+    if (
+      (isChange && params.size) ||
+      new Set(params.keys()).size !== params.size
+    )
+      return refuse(400, 'invalid');
     const { user, sbAdmin } = access;
     const db = sbAdmin.schema('private') as unknown as Functions;
 
+    const now = Math.floor(Date.now() / 1000);
+    const session = await sessionProof(request, user.id, now);
     if (!isChange) {
-      const params = new URL(request.url).searchParams;
+      if (!session) return refuse(401, 'sign_in');
+      if (view === 'installs') {
+        const query = z
+          .strictObject({ after: id.optional() })
+          .safeParse(Object.fromEntries(params));
+        if (!query.success) return refuse(400, 'invalid');
+        const { data, error } = await db.rpc('canary_install_list', {
+          p_actor: user.id,
+          p_tenant,
+          p_after: query.data.after ?? null,
+        });
+        if (error) return failure(error);
+        const page = Installs.safeParse(data);
+        return page.success
+          ? reply(200, page.data)
+          : refuse(503, 'unavailable');
+      }
       const query = Query.safeParse(Object.fromEntries(params));
-      if (!query.success || new Set(params.keys()).size !== params.size)
-        return refuse(400, 'invalid');
-      const { data, error } = await db.rpc('canary_list', {
-        p_actor: user.id,
-        ...('before' in query.data && {
-          p_before: query.data.before,
-          p_before_id: query.data.beforeId,
-        }),
-      });
+      if (!query.success) return refuse(400, 'invalid');
+      const { data, error } = await db.rpc(
+        view === 'record' ? 'canary_record' : 'canary_admin_list',
+        {
+          p_actor: user.id,
+          ...('before' in query.data && {
+            p_before: query.data.before,
+            p_before_id: query.data.beforeId,
+          }),
+        }
+      );
       if (error) return failure(error);
-      const page = Page.safeParse(data);
+      const page = (view === 'record' ? RecordPage : Page).safeParse(data);
       return page.success ? reply(200, page.data) : refuse(503, 'unavailable');
     }
 
-    const now = Math.floor(Date.now() / 1000);
-    const proof = await secondStep(request, user.id, now);
+    const proof = session?.proof;
     if (
       !proof ||
+      !Number.isSafeInteger(proof.verifiedAt) ||
+      proof.verifiedAt > now ||
       now - proof.verifiedAt > FRESH_SECONDS ||
       !satisfiesRequiredMfaPolicy(
         { ...readRequiredMfaPolicy(user.app_metadata), required: true },
@@ -180,17 +297,24 @@ export async function handleCanaryAccess(request: Request): Promise<Response> {
       (proof.expiresAt !== undefined && proof.expiresAt <= late)
     )
       return refuse(403, 'second_step');
-    const { data, error } = await call(db, user.id, change.data);
+
+    const { data, error } = await db.rpc('canary_change', {
+      p_actor: user.id,
+      p_tenant,
+      p_change: change.data,
+      p_valid_until: new Date(
+        Math.min(
+          proof.verifiedAt + FRESH_SECONDS,
+          proof.expiresAt ?? Infinity
+        ) * 1000
+      ).toISOString(),
+    });
     if (error) return failure(error);
-    const { action } = change.data;
-    if (action !== 'invite' && action !== 'end')
-      return reply(200, { ok: true });
-    const item = Item.nullable().safeParse(data);
-    return item.success
-      ? reply(200, { ok: true, item: item.data })
+    const result = Result.safeParse(data);
+    return result.success
+      ? reply(200, result.data)
       : refuse(503, 'unavailable');
   } catch {
-    console.error('Canary access request failed');
     return refuse(503, 'unavailable');
   }
 }

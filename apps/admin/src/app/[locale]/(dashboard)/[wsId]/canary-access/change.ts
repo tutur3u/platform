@@ -2,9 +2,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { InternalApiError } from '@tuturuuu/internal-api';
 import {
   type CanaryAccessChange,
+  type ListCanaryAccessResponse,
   changeCanaryAccess,
 } from '@tuturuuu/internal-api/infrastructure';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 export const CANARY_ACCESS_QUERY_KEY = [
   'infrastructure',
@@ -25,6 +26,7 @@ export const dayLimits = (now: number) => ({
 
 const KNOWN = [
   'already_invited',
+  'changed',
   'forbidden',
   'invalid',
   'second_step',
@@ -38,9 +40,41 @@ export function changeError(error: unknown) {
 
 export function useCanaryChange(onSuccess: () => void) {
   const queryClient = useQueryClient();
+  const retry = useRef<{
+    key: string;
+    requestId: string;
+    revision: number;
+  } | null>(null);
   return useMutation({
-    mutationFn: (change: CanaryAccessChange) => changeCanaryAccess(change),
-    onSuccess,
+    mutationFn: async (change: CanaryAccessChange) => {
+      const key = JSON.stringify(change);
+      if (retry.current?.key !== key) {
+        const page = queryClient.getQueryData<{
+          pages: ListCanaryAccessResponse[];
+        }>(CANARY_ACCESS_QUERY_KEY)?.pages[0];
+        if (page?.revision === undefined)
+          throw new Error('Canary list unavailable');
+        retry.current = {
+          key,
+          revision: page.revision,
+          requestId: crypto.randomUUID(),
+        };
+      }
+      const { requestId, revision } = retry.current;
+      return changeCanaryAccess({ ...change, requestId, revision });
+    },
+    onError(error) {
+      if (
+        error instanceof InternalApiError &&
+        error.status < 500 &&
+        error.code !== 'second_step'
+      )
+        retry.current = null;
+    },
+    onSuccess() {
+      retry.current = null;
+      onSuccess();
+    },
     // Also after an error: the change may have happened all the same.
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: CANARY_ACCESS_QUERY_KEY }),

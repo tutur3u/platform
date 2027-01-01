@@ -35,7 +35,12 @@ export function TeamBlocks({ blocks }: { blocks: CanaryBlockView[] }) {
             event.preventDefault();
             if (block.isPending) return;
             lift.reset();
-            block.mutate({ action: 'block', id: entry.take(), email });
+            block.mutate({
+              action: 'except',
+              rule: 'blocked',
+              id: entry.take(),
+              email,
+            });
           }}
         >
           <Label htmlFor={`${id}-email`}>{t('blocks.email')}</Label>
@@ -88,7 +93,7 @@ export function TeamBlocks({ blocks }: { blocks: CanaryBlockView[] }) {
                 disabled={lift.isPending}
                 onClick={() => {
                   block.reset();
-                  lift.mutate({ action: 'unblock', id: item.id });
+                  lift.mutate({ action: 'unexcept', id: item.id });
                 }}
                 size="sm"
                 variant="outline"
