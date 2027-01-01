@@ -94,10 +94,12 @@ its setting `DESKTOP_CANARY_ACCESS_ENABLED` is not `true`, nobody has access.
   `tuturuuu.com` needs the team switch (off by default) or an individual
   allowance for that verified account. A Microsoft sign-in has to come from
   the company directory. A block overrides both the switch and invitations.
-  It follows a known account through an address change. The blocked address
-  stays blocked until an administrator lifts the block, even if the account is
-  deleted and someone signs up again. A separate account using a different
-  address, including a plus alias, needs its own block.
+  Blocking a team mailbox covers its base address and every `+tag` alias,
+  whichever address was blocked. This comparison only denies access. It never
+  combines accounts or grants access to another address. Outside addresses
+  remain distinct, including aliases. Blocks follow confirmed accounts when
+  they change address. On deletion, the original and current blocked addresses
+  stay blocked against new sign-ups until an administrator lifts each block.
 - **Everybody else.** A root administrator invites an address under **Canary
   access** in Admin, for at most a year. No email is sent. The person signs in
   with that address at `tuturuuu.com/account/canary` and accepts within 30 days,
@@ -123,11 +125,16 @@ confirm an authenticator code in the same window at
 A mobile approval alone does not qualify. Send changes from the same origin,
 with the displayed revision and a new random request ID. Repeat the same
 request after a lost answer. On a conflict, read again before deciding.
+Deleting an account with Canary history can briefly hold the policy lock.
+If switching the team off times out, retry the switch-off with the same
+request ID and verify the switch is off before relying on it.
 
 A change and its record commit together. Records are visible for two calendar
 years in UTC. The daily job removes expired records and retry copies older than
 24 hours in bounded batches. Forgetting an invitation also removes its address
 and acceptance identity from history and drops retry copies for that address.
+Each invitation is separate. To remove earlier ended invitations for that
+address too, delete each one in Admin.
 Account deletion removes reports, individual allowances and identifying
 references except the blocked address. The block stays until lifted. A removed actor
 or an imported block with no known author has a null author. Erasure takes
@@ -148,8 +155,10 @@ or leaving an invitation remain available while access is off.
 A report beyond the daily limit returns HTTP 429 with code `rate_limited`.
 After DELETE the server ignores delayed reports for that ID through the end
 of the following UTC day. It keeps only the account, UTC day and up to 48
-withdrawn IDs per day for this check. At 48 it pauses all reports for that
-account for the same period. The daily job clears expired IDs.
+withdrawn IDs per day for this check. At 48 it returns HTTP 429 for new
+reports during that period. Delayed reports for recorded withdrawals still
+receive 204 and stay deleted. The daily job clears expired IDs and counts
+quota and withdrawal rows older than two UTC days as late.
 
 Only people reporting Canary or at least two channels appear. A report is
 recent through 14 days, then unknown. Silence says nothing about removal.

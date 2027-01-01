@@ -572,7 +572,7 @@
     "review_by": "2027-01-29",
     "files": [
       "98bdcdca9cdc52e72e1a52e8c24ee278676bc43e4ec97877cbc40d311ea1ad93  apps/admin/src/lib/canary-access.ts",
-      "22728b13ed3d338769b55bc1cfc057809a353cef4c54aedfd106018042b9bd87  apps/database/supabase/migrations/20261229100046_desktop_canary_admin.sql",
+      "c72fb4662ef2e6f3933c3c3919bdf73875d0171f333b0cfb5e7755f3a4636735  apps/database/supabase/migrations/20261229100046_desktop_canary_admin.sql",
       "505ba2929f7f4f82027020f78788455b9352f69b0b2ebb291e4d7f5fe494056e  apps/gateway/src/forwarding-headers.ts",
       "20bfdf4573e2155839b59df2f94cad89d8f4d6a2cd1397f2df0694fe571d46c7  apps/gateway/src/worker.ts",
       "61e7604e4fa687472568d3bcac8c3639839de23573b609f69592cf6ef318954b  apps/web/src/lib/desktop/provider-session.ts"

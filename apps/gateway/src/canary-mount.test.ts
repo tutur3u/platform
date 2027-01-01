@@ -1,11 +1,17 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { manifest } from './manifest';
 import { withWebRest } from './web-rest.test-helper';
 import { createHandler } from './worker';
 
+afterEach(() => vi.unstubAllGlobals());
+
 it.each(['', '/record', '/installs'])(
   'mounts exactly the Canary API %s inside Admin',
   async (suffix) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('fallback', { status: 502 }))
+    );
     const handle = createHandler({
       manifest,
       cache: () => ({ match: async () => undefined, put: async () => {} }),
@@ -46,14 +52,12 @@ it.each(['', '/record', '/installs'])(
     ]) {
       await handle(new Request(url), env);
     }
-    expect(
-      (
-        await handle(new Request(origin + path), {
-          ...env,
-          MOUNT_ADMIN: undefined,
-        })
-      ).status
-    ).toBe(404);
+    const missing = await handle(new Request(origin + path), {
+      ...env,
+      MOUNT_ADMIN: undefined,
+    });
+    expect(missing.status).toBe(404);
+    expect(await missing.text()).toBe('off');
     expect(fetch).toHaveBeenCalledTimes(1);
   }
 );

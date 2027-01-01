@@ -2,6 +2,8 @@
 -- rollback retains the schema and cleanup job so no reports or records are lost.
 begin;
 set local lock_timeout = '5s';
+lock table auth.users in share row exclusive mode;
+drop trigger canary_account_email on auth.users;
 drop trigger canary_account_delete on auth.users;
 drop trigger canary_account_disable on auth.users;
 drop trigger canary_track_invitations on private.canary_invitations;
@@ -11,7 +13,8 @@ drop trigger canary_track_blocks on private.canary_blocks;
 lock table private.canary_invitations, private.canary_blocks in share row exclusive mode;
 update private.canary_invitations i set ended_at=clock_timestamp()
 where ended_at is null and exists (select from private.canary_rules r
-  where r.rule='blocked' and (r.email=i.email or r.subject=i.user_id));
+  where r.rule='blocked' and (r.email=i.email or r.subject=i.user_id or exists (
+    select from private.canary_links where rule_id=r.id and account=i.user_id)));
 insert into private.canary_blocks(id,email,blocked_at)
 select id,email,since from private.canary_rules where rule='blocked'
   and email ~ '^[^@[:space:]]+@tuturuuu[.]com$'
@@ -20,6 +23,8 @@ with aliases as (
   insert into private.canary_blocks(id,email,blocked_at)
   select gen_random_uuid(),lower(u.email),clock_timestamp()
     from private.canary_rules r join auth.users u on u.id=r.subject
+      or private.canary_denial_key(r.email)=private.canary_denial_key(u.email)
+      or exists (select from private.canary_links where rule_id=r.id and account=u.id)
     where r.rule='blocked' and lower(u.email) ~ '^[^@[:space:]]+@tuturuuu[.]com$'
   on conflict(email) where lifted_at is null do nothing returning id
 )
@@ -59,7 +64,8 @@ alter function private.canary_original_cleanup(integer) rename to canary_cleanup
 -- tuturuuu: reviewed(function-grant): private.canary_cleanup(integer) review=canary-access
 grant execute on function private.canary_cleanup(integer) to service_role;
 alter function private.canary_original_manager(uuid) rename to canary_require_manager;
-drop table private.canary_rules, private.canary_events, private.canary_policy,
+drop table private.canary_links, private.canary_rules, private.canary_events, private.canary_policy,
   private.canary_receipts, private.canary_installs, private.canary_report_limits,
   private.canary_withdrawals;
+drop function private.canary_denial_key(text);
 commit;
