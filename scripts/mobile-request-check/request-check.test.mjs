@@ -339,12 +339,22 @@ test('nothing that builds for a store can choose the check', () => {
         /index\.request-check|request-check\/build\.sh|remove-protection/,
         name
       );
-  for (const name of readdirSync('scripts/mobile-deployment'))
+  // This list names the stand-in only so that a change to it stops an upload.
+  const stopList = 'scripts/mobile-deployment/rn-timer/paths.mjs';
+  const listed = "  'scripts/mobile-request-check/stand-in.mjs',\n";
+  for (const entry of readdirSync('scripts/mobile-deployment', {
+    recursive: true,
+    withFileTypes: true,
+  })) {
+    if (entry.isDirectory()) continue;
+    const file = `${entry.parentPath}/${entry.name}`;
+    const text = readFileSync(file, 'utf8');
     assert.doesNotMatch(
-      readFileSync(`scripts/mobile-deployment/${name}`, 'utf8'),
+      file === stopList ? text.replace(listed, '') : text,
       /request-check|remove-protection/,
-      name
+      file
     );
+  }
   for (const name of ['index.tsx', 'index.preview.tsx'])
     assert.doesNotMatch(
       readFileSync(`${APP}/${name}`, 'utf8'),

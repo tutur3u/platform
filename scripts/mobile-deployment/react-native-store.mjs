@@ -37,8 +37,11 @@ export const STORE_PACKAGE = 'com.tuturuuu.app.mobile';
 export const APPROVED_TESTFLIGHT_GROUP = Object.freeze({
   groupId: '490a5c7f-33f7-43c7-b10c-de5c94689c0a',
 });
-const WORKFLOW =
-  'tutur3u/platform/.github/workflows/mobile-deploy-stores.yaml@refs/heads/main';
+/** The only workflows that can deliver this app. */
+const WORKFLOWS = [
+  'mobile-deploy-stores.yaml',
+  'mobile-rn-internal-delivery.yaml',
+].map((file) => `tutur3u/platform/.github/workflows/${file}@refs/heads/main`);
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const NOTES =
   'Internal test of the new Tuturuuu app. Check sign-in, navigation, language and appearance.\n';
@@ -47,7 +50,10 @@ export function requireStoreDispatch(env) {
   assert.equal(env.GITHUB_REPOSITORY, 'tutur3u/platform');
   assert.equal(env.GITHUB_EVENT_NAME, 'workflow_dispatch');
   assert.equal(env.GITHUB_REF, 'refs/heads/main');
-  assert.equal(env.GITHUB_WORKFLOW_REF, WORKFLOW);
+  assert(
+    WORKFLOWS.includes(env.GITHUB_WORKFLOW_REF),
+    'This workflow may not deliver'
+  );
   assert.equal(env.RUNNER_ENVIRONMENT, 'github-hosted');
   assert.match(env.MOBILE_PLATFORM ?? '', /^(android|ios)$/);
   assert.equal(env.MOBILE_MODE, `rn_internal_${env.MOBILE_PLATFORM}`);

@@ -76,6 +76,9 @@ export const ci = {
   'mobile-golden-refresh.yaml': false,
   'mobile-e2e-framework-report-only.yaml': false,
   'mobile-store-release-trigger.yaml': false,
+  // Internal delivery of the React Native app, by hand or by its timer. The
+  // timer has its own switch as well, the variable MOBILE_RN_INTERNAL_TIMER.
+  'mobile-rn-internal-delivery.yaml': false,
   'release-ai-package.yaml': true,
   'release-apis-package.yaml': true,
   'release-devbox-package.yaml': true,

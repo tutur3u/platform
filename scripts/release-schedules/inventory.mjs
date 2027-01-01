@@ -46,6 +46,8 @@ export const NOT_RELEASES = new Set([
   'mobile-build-macos.yaml',
   'mobile-build-windows.yaml',
   'mobile-e2e-framework-report-only.yaml',
+  // Switched off; until it is on, internal uploads are started by hand.
+  'mobile-rn-internal-timer.yaml',
   // Starts, but releases nothing since the React Native app took over.
   'mobile-testflight-review-queue.yaml',
   // Switched off and being retired; it only wrote the changelog.
