@@ -3,20 +3,28 @@ name: Mobile Account Check
 # Presses the React Native app's real buttons on an emulator and a simulator as
 # two made-up people who share a phone, and proves that the second one never sees
 # the first one's list. It uses no secrets, no account and no production service,
-# and keeps screen recordings and logs, but no app file.
+# and keeps screen recordings and logs, but no app file. `habits` instead logs on
+# a habit on the simulator, offline, across a restart and next to a second device.
 on:
   workflow_dispatch:
+    inputs:
+      check:
+        description: What to check
+        type: choice
+        options: [accounts, habits]
+        default: accounts
 
 permissions:
   contents: read
 
 concurrency:
-  group: mobile-account-check-${{ github.sha }}
+  group: mobile-account-check-${{ github.sha }}-${{ inputs.check }}
   cancel-in-progress: true
 
 jobs:
   android:
     name: Android emulator
+    if: inputs.check == 'accounts'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -78,7 +86,11 @@ jobs:
       - name: Compile the app and its UI test
         working-directory: apps/mobile-react-native
         run: bash ../../scripts/mobile-account-check/build.sh ios "$RUNNER_TEMP/account-check"
+      - name: Log on a habit with two devices
+        if: inputs.check == 'habits'
+        run: node scripts/mobile-account-check/run-habits.mjs "$RUNNER_TEMP/account-check/derived/Build/Products" "$RUNNER_TEMP/evidence"
       - name: Use the app as two people
+        if: inputs.check == 'accounts'
         run: node scripts/mobile-account-check/run.mjs ios "$RUNNER_TEMP/account-check/derived/Build/Products" "$RUNNER_TEMP/evidence"
       - name: Keep the recordings and logs
         if: always()
@@ -89,4 +101,5 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Read every frame
+        if: inputs.check == 'accounts'
         run: node scripts/mobile-account-check/read-recordings.mjs ios "$RUNNER_TEMP/evidence"

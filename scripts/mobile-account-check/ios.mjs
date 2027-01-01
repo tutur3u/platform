@@ -1,11 +1,15 @@
-/** Runs AccountCheckTests.swift on a simulator and records its screen. */
+/** Runs one of the UI tests on a simulator and records its screen. */
 import { execFileSync, spawn } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
 
 const APP = 'com.tuturuuu.app.mobile.dev';
 
-export function ios({ build }) {
+export function ios({
+  build,
+  tests = 'AccountCheckTests/AccountCheckTests/testTwoPeople',
+  family = 'iPhone',
+}) {
   const simctl = (args, timeout = 60_000) =>
     execFileSync('xcrun', ['simctl', ...args], {
       encoding: 'utf8',
@@ -22,8 +26,8 @@ export function ios({ build }) {
     .filter(([runtime]) => version(runtime) > 0)
     .sort(([first], [second]) => version(second) - version(first))
     .flatMap(([, list]) => list)
-    .filter(({ name }) => name.startsWith('iPhone'));
-  if (!phone) throw new Error('This machine has no iPhone simulator.');
+    .filter(({ name }) => name.startsWith(family));
+  if (!phone) throw new Error(`This machine has no ${family} simulator.`);
   const specs = readdirSync(build).filter((name) =>
     name.endsWith('.xctestrun')
   );
@@ -56,6 +60,10 @@ export function ios({ build }) {
         install();
       }
     },
+    picture: (file) =>
+      simctl(['io', phone.udid, 'screenshot', '--type=png', file]),
+    appearance: (mode) => simctl(['ui', phone.udid, 'appearance', mode]),
+    stop: () => simctl(['shutdown', phone.udid], 120_000),
     async record(file) {
       const recorder = spawn('xcrun', [
         'simctl',
@@ -94,6 +102,7 @@ export function ios({ build }) {
         path.join(build, specs[0]),
         '-destination',
         `platform=iOS Simulator,id=${phone.udid}`,
+        `-only-testing:${tests}`,
         '-parallel-testing-enabled',
         'NO',
         '-collect-test-diagnostics',

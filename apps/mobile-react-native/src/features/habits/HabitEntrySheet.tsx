@@ -74,7 +74,7 @@ export function HabitEntrySheet({
 
   const [sessionNow, setSessionNow] = useState<Date>(() => new Date());
   const effectiveNow = now ?? sessionNow;
-  const todayDateKey = useMemo(
+  const today = useMemo(
     () => resolveHabitEntryToday(effectiveNow, timeZone),
     [effectiveNow, timeZone]
   );
@@ -130,20 +130,11 @@ export function HabitEntrySheet({
       buildInitialEntryDraft({
         tracker,
         initialEntry,
-        // The total is that of today.
-        currentPeriodTotal:
-          initialDate && initialDate !== todayDateKey ? 0 : currentPeriodTotal,
-        todayDateKey: initialDate ?? todayDateKey,
+        currentPeriodTotal: initialDate ? 0 : currentPeriodTotal,
+        todayDateKey: initialDate ?? today,
         locale,
       }),
-    [
-      tracker,
-      initialEntry,
-      initialDate,
-      currentPeriodTotal,
-      todayDateKey,
-      locale,
-    ]
+    [tracker, initialEntry, initialDate, currentPeriodTotal, today, locale]
   );
 
   const draft = useHydratedDraft<HabitEntryDraft>({

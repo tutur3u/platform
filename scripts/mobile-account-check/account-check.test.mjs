@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { afterEach, test } from 'node:test';
+import { habitsServer, WORKSPACES } from './habits-server.mjs';
 import { judge, judgeRecordings } from './judge.mjs';
 import { pointToStandIn, REPLACED } from './point-to-stand-in.mjs';
 import { LISTS, PEOPLE, startStandIn } from './stand-in.mjs';
@@ -252,6 +253,102 @@ test('both phones use IDs that the app has', () => {
     assert(swift.includes(`"${email}"`));
     assert(swift.includes(`"${word} plan"`));
   }
+});
+
+/** The phone of the habits check: it repeats an entry it got no answer for. */
+async function logTwice(options) {
+  const habits = habitsServer(options);
+  const server = opened(
+    await startStandIn({
+      port: 0,
+      answerFirst: habits.answer,
+      onStep: (what, body) => habits.steps[what](body),
+    })
+  );
+  const token = server.open('first').access_token;
+  habits.connect(server.port, token);
+  const call = (path, options) =>
+    fetch(`http://127.0.0.1:${server.port}${path}`, {
+      ...options,
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  const report = async (step, body) =>
+    (await call(`/check/${step}`, { method: 'POST', body })).status;
+  const today = new Date().toISOString().slice(0, 10);
+  const trackers = '/api/v1/workspaces/own/habit-trackers';
+  const log = () =>
+    call(`${trackers}/water-own/entries`, {
+      method: 'POST',
+      body: JSON.stringify({
+        entry_date: today,
+        values: { value: 1 },
+        idempotency_key: 'same',
+      }),
+    });
+  return { call, habits, log, report, today, trackers };
+}
+
+test('the second device notices an entry that was added twice', async () => {
+  const once = JSON.stringify({ ws: 'own', total: 1, count: 1 });
+  for (const forgetKeys of [false, true]) {
+    const phone = await logTwice({ forgetKeys });
+    await phone.report('network', 'offline');
+    await assert.rejects(phone.log());
+    assert.equal(await phone.report('repeated'), 500);
+    await phone.report('network', 'lossy');
+    await assert.rejects(phone.log());
+    await phone.report('network', 'online');
+    assert.equal((await phone.log()).status, 201);
+    assert.equal(await phone.report('repeated'), 204);
+    assert.equal(
+      await phone.report('second-sees', once),
+      forgetKeys ? 500 : 204
+    );
+  }
+});
+
+test('an entry can be taken back, and an own list of entries is read', async () => {
+  const { call, log, trackers } = await logTwice();
+  const { entry } = await (await log()).json();
+  const path = `${trackers}/water-own/entries`;
+  const read = async () => (await call(path)).json();
+  assert.deepEqual(await read(), { entries: [entry], next: null });
+  await call(`${path}/${entry.id}`, { method: 'DELETE' });
+  assert.deepEqual((await read()).entries, []);
+});
+
+test('the pictures have the totals that the UI test waits for', async () => {
+  const { call, today, trackers } = await logTwice({ several: true });
+  const list = await (await call(`${trackers}?today=${today}`)).json();
+  const done = list.trackers.filter(
+    ({ current_period_metrics: [{ success }] }) => success
+  );
+  assert.deepEqual(
+    done.map(({ tracker }) => tracker.id),
+    ['show-read']
+  );
+  assert.equal(list.trackers[0].current_member.current_period_total, 750);
+});
+
+test('the habits check presses what the app has', () => {
+  const swift = read(`${HERE}/HabitsCheckTests.swift`);
+  const sources = readdirSync(`${APP}/src`, { recursive: true })
+    .filter((name) => /(?<!\.test)\.tsx?$/u.test(name))
+    .map((name) => read(`${APP}/src/${name}`))
+    .join('\n');
+  for (const id of [
+    'habits-garden',
+    'habits-day-previous',
+    'habits-day-today',
+    'habits-completed',
+    'habits-create',
+    'apps-search',
+    'side-bar',
+  ]) {
+    assert(swift.includes(`"${id}"`), id);
+    assert(sources.includes(`testID="${id}"`), id);
+  }
+  for (const { id } of WORKSPACES) assert(swift.includes(`"${id}"`), id);
 });
 
 test('the workflow starts by hand only and keeps no app file', () => {
