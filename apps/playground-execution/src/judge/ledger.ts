@@ -13,19 +13,42 @@ export const QUICK_CLEANUPS = 20;
 export interface JudgeCapacity {
   readonly concurrent: number;
   readonly startsPerDay: number;
-  readonly warnAt: number;
+  readonly startsPerMonth: number;
+  /** Day of the month on which the monthly count begins again, in UTC. */
+  readonly monthStartsOn: number;
+}
+
+export type StartPeriod = 'day' | 'month';
+
+/** Sent once when a start brings a period's use to one of these shares. */
+export interface StartWarning {
+  readonly period: StartPeriod;
+  readonly starts: number;
+  readonly limit: number;
 }
 
 export const JUDGE_CAPACITY: JudgeCapacity = Object.freeze({
   concurrent: 5,
-  startsPerDay: 500,
-  warnAt: 250,
+  startsPerDay: 1000,
+  // Bounds the monthly cost even if every machine lives as long as it may.
+  startsPerMonth: 7200,
+  // The day on which the platform's billing period begins.
+  monthStartsOn: 2,
 });
+
+/** Far longer than any job may take: such a machine did not end when told. */
+const STUCK_MS = 30 * 60_000;
+
+const WARNING_PERCENTS = [50, 80];
+const warningsAt = (limit: number) =>
+  WARNING_PERCENTS.map((percent) => Math.ceil((limit * percent) / 100));
 
 /** Configuration may lower the ceilings, never raise them. */
 export function parseJudgeCapacity(env: {
   JUDGE_MAX_CONCURRENT?: string;
   JUDGE_MAX_STARTS_PER_UTC_DAY?: string;
+  JUDGE_MAX_STARTS_PER_UTC_MONTH?: string;
+  JUDGE_MONTH_STARTS_ON?: string;
 }): JudgeCapacity {
   function limit(value: string | undefined, maximum: number) {
     if (value === undefined) return maximum;
@@ -34,14 +57,20 @@ export function parseJudgeCapacity(env: {
       throw new Error('Invalid judge capacity configuration');
     return count;
   }
-  const startsPerDay = limit(
-    env.JUDGE_MAX_STARTS_PER_UTC_DAY,
-    JUDGE_CAPACITY.startsPerDay
-  );
   return {
     concurrent: limit(env.JUDGE_MAX_CONCURRENT, JUDGE_CAPACITY.concurrent),
-    startsPerDay,
-    warnAt: Math.min(JUDGE_CAPACITY.warnAt, startsPerDay),
+    startsPerDay: limit(
+      env.JUDGE_MAX_STARTS_PER_UTC_DAY,
+      JUDGE_CAPACITY.startsPerDay
+    ),
+    startsPerMonth: limit(
+      env.JUDGE_MAX_STARTS_PER_UTC_MONTH,
+      JUDGE_CAPACITY.startsPerMonth
+    ),
+    monthStartsOn:
+      env.JUDGE_MONTH_STARTS_ON === undefined
+        ? JUDGE_CAPACITY.monthStartsOn
+        : limit(env.JUDGE_MONTH_STARTS_ON, 31),
   };
 }
 
@@ -51,6 +80,7 @@ export type JudgeMode =
   | 'paused'
   | 'unchecked'
   | 'daily_limit'
+  | 'monthly_limit'
   | 'blocked';
 
 type GateRow = {
@@ -65,6 +95,21 @@ type GateRow = {
   open: number;
   last_job_at: number;
 };
+
+type MonthRow = { month: number; starts: number };
+
+/** `month` counts from year 0. A short month begins on its last day at most. */
+function monthStart(month: number, startsOn: number) {
+  const year = Math.floor(month / 12);
+  const days = new Date(Date.UTC(year, (month % 12) + 1, 0)).getUTCDate();
+  return Date.UTC(year, month % 12, Math.min(startsOn, days));
+}
+
+function monthOf(now: number, startsOn: number) {
+  const date = new Date(now);
+  const month = date.getUTCFullYear() * 12 + date.getUTCMonth();
+  return now < monthStart(month, startsOn) ? month - 1 : month;
+}
 
 /** Run ids and times only. Code, inputs, answers and output never enter it. */
 export type JudgeRow = {
@@ -102,6 +147,13 @@ export class JudgeLedger {
       `INSERT OR IGNORE INTO judge_gate VALUES (1, 0, 0, -1, 0, 0, '', 0, 0, 0, 0)`
     );
     storage.query(`
+      CREATE TABLE IF NOT EXISTS judge_month (
+        singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+        month INTEGER NOT NULL,
+        starts INTEGER NOT NULL
+      )`);
+    storage.query('INSERT OR IGNORE INTO judge_month VALUES (1, -1, 0)');
+    storage.query(`
       CREATE TABLE IF NOT EXISTS judge_runs (
         run_id TEXT PRIMARY KEY,
         slot INTEGER UNIQUE,
@@ -126,9 +178,21 @@ export class JudgeLedger {
     return Math.floor(now / DAY_MS) > gate.day ? 0 : gate.starts;
   }
 
+  private monthly(now: number): MonthRow {
+    const [row] = this.storage.query<MonthRow>(
+      'SELECT month, starts FROM judge_month WHERE singleton = 1'
+    );
+    if (!row) throw new Error('Judge month missing');
+    const month = monthOf(now, this.capacity.monthStartsOn);
+    // As with the day, a clock reversal keeps the newest month charged.
+    return month > row.month ? { month, starts: 0 } : row;
+  }
+
   status(now: number) {
     const gate = this.gate();
     const starts = this.starts(gate, now);
+    const { month, starts: startsThisMonth } = this.monthly(now);
+    const { startsPerDay, startsPerMonth, monthStartsOn } = this.capacity;
     const languages = JUDGE_LANGUAGES.filter((language) =>
       gate.languages.split(',').includes(language)
     );
@@ -136,17 +200,30 @@ export class JudgeLedger {
       ? 'paused'
       : !languages.length
         ? 'unchecked'
-        : starts >= this.capacity.startsPerDay
-          ? 'daily_limit'
-          : this.blocked()
-            ? 'blocked'
-            : 'ready';
+        : startsThisMonth >= startsPerMonth
+          ? 'monthly_limit'
+          : starts >= startsPerDay
+            ? 'daily_limit'
+            : this.blocked()
+              ? 'blocked'
+              : 'ready';
     return {
       mode,
       languages,
       starts,
-      startsPerDay: this.capacity.startsPerDay,
-      warning: starts >= this.capacity.warnAt,
+      startsPerDay,
+      startsThisMonth,
+      startsPerMonth,
+      monthEndsAt: monthStart(month + 1, monthStartsOn),
+      /** Machines that did not end although their time is long over. */
+      stuck: this.unfinished().filter(
+        (row) => row.slot !== null && now - row.taken_at >= STUCK_MS
+      ).length,
+      /** Periods whose use is at least at the first warning. */
+      warnings: {
+        day: starts >= Math.min(...warningsAt(startsPerDay)),
+        month: startsThisMonth >= Math.min(...warningsAt(startsPerMonth)),
+      },
       faults: gate.faults,
       /** Work may still be queued for this runner. */
       open: Boolean(gate.open),
@@ -202,6 +279,10 @@ export class JudgeLedger {
     return undefined;
   }
 
+  holdsMachine() {
+    return this.unfinished().some(({ slot }) => slot !== null);
+  }
+
   hasFreeSlot() {
     return this.freeSlot() !== undefined;
   }
@@ -216,7 +297,7 @@ export class JudgeLedger {
     wantsMachine: boolean,
     expiresAt: number,
     now: number
-  ): { slot: number | null; warn: boolean } | undefined {
+  ): { slot: number | null; warnings: StartWarning[] } | undefined {
     return this.storage.transaction(() => {
       this.storage.query(
         `DELETE FROM judge_runs
@@ -240,17 +321,27 @@ export class JudgeLedger {
         'UPDATE judge_gate SET last_job_at = ? WHERE singleton = 1',
         now
       );
-      return { slot: machine?.slot ?? null, warn: machine?.warn ?? false };
+      return {
+        slot: machine?.slot ?? null,
+        warnings: machine?.warnings ?? [],
+      };
     });
   }
 
+  /**
+   * The only place that grants a start. Both callers hold one storage
+   * transaction, so the counts read here cannot change before they are stored.
+   */
   private reserve(now: number) {
     const gate = this.gate();
+    const { startsPerDay, startsPerMonth } = this.capacity;
     const starts = this.starts(gate, now);
+    const monthly = this.monthly(now);
     const slot = this.freeSlot();
     if (
       !gate.enabled ||
-      starts >= this.capacity.startsPerDay ||
+      starts >= startsPerDay ||
+      monthly.starts >= startsPerMonth ||
       slot === undefined
     )
       return null;
@@ -259,7 +350,21 @@ export class JudgeLedger {
       Math.max(Math.floor(now / DAY_MS), gate.day),
       starts + 1
     );
-    return { slot, warn: starts + 1 === this.capacity.warnAt };
+    this.storage.query(
+      'UPDATE judge_month SET month = ?, starts = ? WHERE singleton = 1',
+      monthly.month,
+      monthly.starts + 1
+    );
+    const used: StartWarning[] = [
+      { period: 'day', starts: starts + 1, limit: startsPerDay },
+      { period: 'month', starts: monthly.starts + 1, limit: startsPerMonth },
+    ];
+    return {
+      slot,
+      warnings: used.filter((use) =>
+        warningsAt(use.limit).includes(use.starts)
+      ),
+    };
   }
 
   /** Takes a machine for the readiness check when one is due. */

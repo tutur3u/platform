@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { authenticated, readBoundedJson } from '../protocol';
 import { JudgeCoordinator as Coordinator } from './coordinator';
 import { type JudgeEnv, WEB_ORIGIN } from './environment';
+import type { StartPeriod } from './ledger';
 import { runnerApi } from './runner-api';
 import { STAGING_TOKEN, type StagingQueue } from './staging-queue';
 
@@ -38,13 +39,17 @@ export class JudgeCoordinator extends Coordinator {
     return this.wake();
   }
 
-  /** Leaves `left` starts in today's budget. */
-  setStartsLeft(left: number) {
-    const { startsPerDay } = this.ledger.status(Date.now());
-    this.ctx.storage.sql.exec(
-      'UPDATE judge_gate SET starts = ? WHERE singleton = 1',
-      Math.max(0, startsPerDay - left)
-    );
+  /** Leaves `left` starts in the budget of the current day or month. */
+  setStartsLeft(left: number, period: StartPeriod) {
+    const { startsPerDay, startsPerMonth } = this.ledger.status(Date.now());
+    const [query, limit] =
+      period === 'day'
+        ? ['UPDATE judge_gate SET starts = ? WHERE singleton = 1', startsPerDay]
+        : [
+            'UPDATE judge_month SET starts = ? WHERE singleton = 1',
+            startsPerMonth,
+          ];
+    this.ctx.storage.sql.exec(query, Math.max(0, limit - left));
     return this.status();
   }
 
@@ -67,7 +72,8 @@ const Action = z.discriminatedUnion('action', [
   }),
   z.strictObject({
     action: z.literal('starts-left'),
-    left: z.number().int().min(0).max(500),
+    left: z.number().int().min(0).max(1000),
+    period: z.enum(['day', 'month']),
   }),
   z.strictObject({ action: z.literal('crash') }),
 ]);
@@ -92,7 +98,7 @@ async function act(env: StagingEnv, input: z.infer<typeof Action>) {
     case 'read':
       return { runs: await queue(env).read(input.runIds) };
     case 'starts-left':
-      return coordinator.setStartsLeft(input.left);
+      return coordinator.setStartsLeft(input.left, input.period);
     case 'crash':
       // The call itself fails because the object it runs in is gone.
       await Promise.resolve(coordinator.crash()).catch(() => {});
