@@ -1,9 +1,17 @@
 /** Runs one of the UI tests on a simulator and records its screen. */
 import { execFileSync, spawn } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { copyFileSync, readdirSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
 
 const APP = 'com.tuturuuu.app.mobile.dev';
+const CRASHES = path.join(homedir(), 'Library/Logs/DiagnosticReports');
+
+/**
+ * The longest work for one report of the UI test, which waits for the answer
+ * and gives up after `timeoutInterval` in AccountCheckTests.swift.
+ */
+export const REPORT_MS = 120_000;
 
 export function ios({
   build,
@@ -16,6 +24,7 @@ export function ios({
       maxBuffer: 64 * 1024 ** 2,
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout,
+      killSignal: 'SIGKILL',
     });
   const { devices } = JSON.parse(
     simctl(['list', 'devices', 'available', '--json'])
@@ -39,14 +48,16 @@ export function ios({
   );
   if (apps.length !== 1) throw new Error('Expected one app.');
   /** A simulator that has just started can get stuck on a first command. */
-  const twice = (what, args) => {
+  const twice = (what, args, timeout) => {
     try {
-      simctl(args, 300_000);
+      simctl(args, timeout);
     } catch (error) {
       console.log(`${what} again: ${error.message}`);
-      simctl(args, 300_000);
+      simctl(args, timeout);
     }
   };
+  const appearance = (mode, timeout) =>
+    twice('Appearance', ['ui', phone.udid, 'appearance', mode], timeout);
   let output = '';
 
   return {
@@ -59,12 +70,28 @@ export function ios({
         // screen, and the test would stop there.
       }
       simctl(['keychain', phone.udid, 'reset'], 300_000);
-      twice('Install', ['install', phone.udid, path.join(products, apps[0])]);
+      twice(
+        'Install',
+        ['install', phone.udid, path.join(products, apps[0])],
+        300_000
+      );
+      appearance('light', 300_000);
     },
     picture: (file) =>
       simctl(['io', phone.udid, 'screenshot', '--type=png', file]),
-    appearance: (mode) =>
-      twice('Appearance', ['ui', phone.udid, 'appearance', mode]),
+    /** While the UI test waits, so both tries fit in one report. */
+    appearance: (mode) => appearance(mode, REPORT_MS / 2),
+    /** Copies what macOS wrote about crashes of the app since then. */
+    crashes(since, file) {
+      const name = path.basename(apps[0], '.app');
+      const reports = readdirSync(CRASHES)
+        .filter((report) => report.startsWith(name) && report.endsWith('.ips'))
+        .map((report) => path.join(CRASHES, report))
+        .filter((report) => statSync(report).mtimeMs >= since);
+      for (const [index, report] of reports.entries())
+        copyFileSync(report, `${file}-crash-${index + 1}.ips`);
+      return reports.length;
+    },
     stop: () => simctl(['shutdown', phone.udid], 120_000),
     async record(file) {
       const recorder = spawn('xcrun', [
@@ -80,10 +107,10 @@ export function ios({
         recorder.once('exit', resolve);
       });
       await new Promise((resolve, reject) => {
-        const timer = setTimeout(
-          () => reject(new Error('The screen recording did not start')),
-          120_000
-        );
+        const timer = setTimeout(() => {
+          recorder.kill('SIGKILL');
+          reject(new Error('The screen recording did not start'));
+        }, REPORT_MS);
         const read = (part) => {
           if (!String(part).includes('Recording started')) return;
           clearTimeout(timer);

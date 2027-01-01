@@ -68,7 +68,7 @@ final class HabitsCheckTests: AccountCheckTests {
     bothWays("team")
 
     choose("left")
-    sees("You can no longer read this workspace.")
+    sees("You do not have permission to view this section.")
     isGone("/ 20 glasses")
     choose("old")
     sees("Habits are not turned on for this workspace")

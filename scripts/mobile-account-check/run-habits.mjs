@@ -29,21 +29,31 @@ async function scenario(name, phone, options) {
   const habits = habitsServer(options);
   let readings = {};
   let stopRecording = async () => {};
+  const since = Date.now();
   await phone.prepare();
-  phone.appearance('light');
+  const handle = async (what, body) => {
+    if (what === 'readings') readings = JSON.parse(body);
+    else if (what === 'start')
+      stopRecording = await phone.record(path.join(evidence, `${name}.mp4`));
+    else if (what === 'picture')
+      phone.picture(path.join(evidence, `${name}-${body}.png`));
+    else if (what === 'appearance') phone.appearance(body);
+    else await habits.steps[what]?.(body);
+  };
   const server = await startStandIn({
     answerFirst: habits.answer,
     onStep: async (what, body) => {
-      console.log(
-        `${new Date().toISOString()} ${name}: ${what} ${what === 'readings' ? '' : body}`
-      );
-      if (what === 'readings') readings = JSON.parse(body);
-      else if (what === 'start')
-        stopRecording = await phone.record(path.join(evidence, `${name}.mp4`));
-      else if (what === 'picture')
-        phone.picture(path.join(evidence, `${name}-${body}.png`));
-      else if (what === 'appearance') phone.appearance(body);
-      else await habits.steps[what]?.(body);
+      const text = what === 'readings' ? '' : body;
+      const began = Date.now();
+      console.log(`${new Date().toISOString()} ${name}: ${what} ${text}`);
+      try {
+        await handle(what, body);
+      } catch (error) {
+        const seconds = (Date.now() - began) / 1000;
+        console.log(`${name}: ${what} ${text} failed after ${seconds} s`);
+        // The server answers with an error, which fails the UI test.
+        throw error;
+      }
     },
   });
   habits.connect(server.port, server.open('first').access_token);
@@ -61,8 +71,20 @@ async function scenario(name, phone, options) {
   );
   writeFileSync(path.join(evidence, `${name}.log`), phone.log());
   if (problem) {
-    phone.picture(path.join(evidence, `${name}-failed.png`));
     console.log(phone.log().slice(-15_000));
+    // What is missing here must not hide the failure itself.
+    for (const keep of [
+      () => phone.picture(path.join(evidence, `${name}-failed.png`)),
+      () =>
+        console.log(
+          `${name}: ${phone.crashes(since, path.join(evidence, name))} crash reports`
+        ),
+    ])
+      try {
+        keep();
+      } catch (error) {
+        console.log(`${name}: ${error.message}`);
+      }
   }
   return { problem, problems: habits.problems };
 }

@@ -8,6 +8,7 @@ import {
   secondDeviceNoticed,
   WORKSPACES,
 } from './habits-server.mjs';
+import { REPORT_MS } from './ios.mjs';
 import { judge, judgeRecordings } from './judge.mjs';
 import { pointToStandIn, REPLACED } from './point-to-stand-in.mjs';
 import { LISTS, PEOPLE, startStandIn } from './stand-in.mjs';
@@ -389,6 +390,13 @@ test('the pictures have the totals that the UI test waits for', async () => {
   assert.equal(list.trackers[0].current_member.current_period_total, 750);
 });
 
+test('the UI test waits longer than the work for one report takes', () => {
+  const [, seconds] = /timeoutInterval = (\d+)/u.exec(
+    read(`${HERE}/AccountCheckTests.swift`)
+  );
+  assert(Number(seconds) * 1000 >= REPORT_MS + 30_000);
+});
+
 test('the habits check presses what the app has', () => {
   const swift = read(`${HERE}/HabitsCheckTests.swift`);
   const sources = readdirSync(`${APP}/src`, { recursive: true })
@@ -408,6 +416,9 @@ test('the habits check presses what the app has', () => {
     assert(sources.includes(`testID="${id}"`), id);
   }
   for (const { id } of WORKSPACES) assert(swift.includes(`"${id}"`), id);
+  const forbidden = 'You do not have permission to view this section.';
+  assert(swift.includes(`"${forbidden}"`));
+  assert(sources.includes(`'${forbidden}'`));
 });
 
 test('the workflow starts by hand only and keeps no app file', () => {

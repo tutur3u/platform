@@ -88,6 +88,8 @@ jobs:
         run: bash ../../scripts/mobile-account-check/build.sh ios "$RUNNER_TEMP/account-check"
       - name: Log on a habit with two devices
         if: inputs.check == 'habits'
+        # Leaves time to keep what it recorded.
+        timeout-minutes: 95
         run: node scripts/mobile-account-check/run-habits.mjs "$RUNNER_TEMP/account-check/derived/Build/Products" "$RUNNER_TEMP/evidence"
       - name: Use the app as two people
         if: inputs.check == 'accounts'

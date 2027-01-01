@@ -30,8 +30,10 @@ import { HabitDayRow } from './HabitDayRow';
 import { AmountSheet, MoodSheet } from './HabitSheets';
 import { useSettledDone } from './useSettledDone';
 
-/** From this width on, a habit fits in one line. */
-export const WIDE = 700;
+/** From this width on, the page has the margins of a tablet. */
+const TABLET = 700;
+/** From this width on, a habit fits in one line with room for its name. */
+export const WIDE = 800;
 /** Lines longer than this are hard to follow with the eye. */
 const WIDEST = 1100;
 
@@ -270,7 +272,7 @@ export function HabitsDayScreen({
             styles.content,
             {
               paddingHorizontal:
-                listWidth >= WIDE
+                listWidth >= TABLET
                   ? theme.mobile.tabletGutter
                   : theme.mobile.gutter,
               paddingBottom: theme.space['8'],
