@@ -767,6 +767,16 @@ The protected check environment handles preparation, packaging and installed
 checks. Only the signing environment receives the unsigned engine and signing
 inputs. Keep private source, proof files and decryption material out of PR jobs.
 
+For offline Canary input validation, run
+`node --test scripts/desktop-release/checkpoint-selection.test.mjs` with
+`STABLE_CHECKPOINT_DIR`, `STABLE_PRIVATE_REPO` and `CANARY_OFFLINE_SERVICE`
+pointing to the protected checkpoint, source object store and unsigned service
+directory. Require both tests to pass without skips. The fixture uses synthetic
+transport bytes. It does not prove delivery or authorize packaging. A real
+transport receipt must come from independent authenticated storage and bind
+the selection, ciphertext size and SHA-256. Check the decoded service frame
+against the checkpoint even when its length matches.
+
 The scheduler validates the hosted workflow identity for each phase. Its
 protected snapshot binds the main commit, run, checkpoint, reservation and
 published history. Sign the original JSON bytes with Ed25519 and verify them
