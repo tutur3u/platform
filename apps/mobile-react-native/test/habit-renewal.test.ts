@@ -542,3 +542,89 @@ describe('deleting an entry that the day had no room for', () => {
     expect(stored('mood')).toEqual([]);
   });
 });
+
+describe('another entry that is gone at the next read', () => {
+  test.each([
+    ['unchanged', 'first'],
+    ['unchanged', 'deciding'],
+    ['renewed', 'deciding'],
+  ] as const)(
+    'still needs an answer (%s key, met by the %s read)',
+    async (kind, read) => {
+      const isRenewed = kind === 'renewed';
+      const { app } = isRenewed ? await replaced() : await kept();
+      const wanted = isRenewed ? 2 : 4;
+      const before = server.writes.length;
+      // One that says something else, so that its key has to be settled.
+      server.rule = ({ method, path }, next) => {
+        const isChecking = noted()[0]?.checking === true;
+        const isMet =
+          isDetail(method, path) && isChecking === (read === 'deciding');
+        if (!isMet || stored('mood').length > 0) return next();
+        server.entry('mood', TODAY, 3, theirs);
+        const answer = next();
+        server.entries = [];
+        server.rule = null;
+        return answer;
+      };
+      await app.habits.refresh();
+      await app.habits.refresh();
+      expect(moodsSentSince(before)).toEqual([]);
+      expect(stored('mood')).toEqual([]);
+      expect(app.state().waiting).toMatchObject([{ stopped: 'changed' }]);
+      app.close();
+      const next = await start();
+      expect(moodsSentSince(before)).toEqual([]);
+      await add(next);
+      expect(stored('mood')).toEqual([[TODAY, wanted]]);
+    }
+  );
+});
+
+test('a round leaves alone what a form that was opened meanwhile saves', async () => {
+  const app = await start();
+  offline();
+  await app.add('water', 1);
+  const gate = () => {
+    let open = () => {};
+    const opened = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    return { opened, open: () => open() };
+  };
+  const [water, mood] = [gate(), gate()];
+  const [waterSent, moodSent] = [gate(), gate()];
+  server.rule = async ({ method, path }, next) => {
+    if (method === 'POST' && path.includes('/water/')) {
+      waterSent.open();
+      await water.opened;
+    }
+    if (path.endsWith('/if-absent')) {
+      moodSent.open();
+      await mood.opened;
+    }
+    return next();
+  };
+  const round = app.habits.refresh();
+  await waterSent.opened;
+  app.habits.openForm('mood', null, TODAY);
+  const { form } = app.state();
+  if (!form) throw new Error('no form');
+  await form.load();
+  const typed = { entryDate: TODAY, values: { rating: 4 }, note: null };
+  const saving = form.save({ ...typed, tags: [] });
+  await moodSent.opened;
+  expect(noted()).toContainEqual(expect.objectContaining({ checking: true }));
+  // The round goes on while the form is still saving.
+  water.open();
+  await round;
+  expect(stored('water')).toEqual([[TODAY, 1]]);
+  expect(server.writes.some(({ path }) => isSettle(path))).toBe(false);
+  mood.open();
+  expect(await saving).toBe('saved');
+  expect(stored('mood')).toEqual([[TODAY, 4]]);
+  app.habits.closeForm();
+  await app.habits.refresh();
+  expect(app.state().waiting).toEqual([]);
+  expect(phone.value).toBeNull();
+});

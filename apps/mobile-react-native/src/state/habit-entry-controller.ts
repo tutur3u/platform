@@ -369,6 +369,7 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     let detail = await this.read();
     // By now the phone is online and knows what kind of habit it is.
     if (oneADay(detail) && (await this.copy.check())) {
+      if (!entry) this.noteOther(this.onDayOf(content, detail), accepted);
       detail = await this.read();
     }
     if (entry) {
@@ -384,9 +385,10 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
       return this.change(listed ?? entry, content, detail);
     }
     const theirs = oneADay(detail)
-      ? (this.own(detail).find((item) => onDay(item, content.entryDate)) ??
+      ? (this.onDayOf(content, detail) ??
         shownBefore(content, detail, accepted?.theirs))
       : undefined;
+    this.noteOther(theirs, accepted);
     // One that may have arrived is settled, which logs nothing.
     const lost =
       this.copy.isUncertain && !theirs && !accepted ? this.unsettled : null;
@@ -408,13 +410,31 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
       this.pending = null;
       return;
     }
-    // What the person agreed to replace is gone, which they have not seen. Or an
-    // earlier attempt met something here, and nobody knows what.
-    if (accepted ? accepted.kind === 'changed' : this.copy.isUncertain) {
+    // What the person agreed to replace is gone, which they have not seen. Or
+    // something was here a moment ago, or may have been in an earlier attempt.
+    if (
+      this.metOther ||
+      (accepted ? accepted.kind === 'changed' : this.copy.isUncertain)
+    ) {
       this.ask({ kind: 'missing', theirs: null });
     }
     if (accepted?.kind !== 'maybe') this.checkOlderDays(detail, content);
     await this.create(content, detail, accepted);
+  }
+
+  private onDayOf(
+    { entryDate }: HabitEntryContent,
+    detail: HabitDetailResponse
+  ): HabitEntry | undefined {
+    return this.own(detail).find((item) => onDay(item, entryDate));
+  }
+
+  /** Stays true for this attempt, also when the entry is gone at the next read. */
+  private noteOther(
+    theirs: HabitEntry | undefined,
+    accepted: HabitEntryConflict | null
+  ): void {
+    if (theirs && theirs.id !== accepted?.theirs?.id) this.metOther = true;
   }
 
   /** What the server may have, or may still get, of this entry. */

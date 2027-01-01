@@ -510,9 +510,9 @@ export class HabitsController extends Store<HabitsState> {
 
   /** Before reading, so that the totals already include what was sent. */
   private async sendWaiting(): Promise<void> {
-    const { form } = this.getSnapshot();
     const outcome = await this.outbox?.flush(
-      (habitId) => this.checks.has(habitId) || !!form?.isSaving(habitId)
+      (id) =>
+        this.checks.has(id) || this.getSnapshot().form?.isSaving(id) === true
     );
     if (outcome === 'signInAgain' && !this.life.signal.aborted) {
       this.onSessionEnded();
