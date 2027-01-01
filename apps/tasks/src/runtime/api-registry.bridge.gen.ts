@@ -46,6 +46,7 @@ export const endpoints: readonly BridgeEndpoint[] = sortEndpoints([
   { pattern: "/api/v1/workspaces/[wsId]/boards", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/boards/route'), ["GET"]) },
   { pattern: "/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/entries/[entryId]", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/entries/[entryId]/route'), ["PATCH","DELETE"]) },
   { pattern: "/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/entries", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/entries/route'), ["GET","POST"]) },
+  { pattern: "/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/entries/settle", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/entries/settle/route'), ["POST"]) },
   { pattern: "/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/restore", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/restore/route'), ["POST"]) },
   { pattern: "/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/route'), ["GET","PATCH","DELETE"]) },
   { pattern: "/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/streak-actions", module: lazyRouteModule(() => import('../app/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/streak-actions/route'), ["GET","POST"]) },

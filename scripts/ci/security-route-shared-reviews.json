@@ -509,10 +509,19 @@
       "13e586c5f191992dfec7fb87af17389417ec19265db26e6efa80e1b56f34ed65  apps/tasks/src/lib/habit-trackers/edits.ts",
       "ac5daf2b841c649957d694f6b138300548eaf75f8315b40c264cf177243efd49  apps/tasks/src/lib/habit-trackers/plan.ts",
       "58c8a6ce0d152a0e1fb4318d0a18bd692912eca27de1df19be77d8b66018ff08  apps/tasks/src/lib/habit-trackers/route-utils.ts",
-      "92bc5f12f1cfc4ea630e131cb2f6aed730d4d7448f96400415671ded771dd2ff  apps/tasks/src/lib/habit-trackers/schemas.ts",
       "ac61322341be921c15a26e0815c6c84e552216a5dc7175f810b16076419957ae  apps/tasks/src/lib/habit-trackers/service.ts",
-      "a952fda15dc9602adefae7b48328d75128344ae2056a72696bb2afd9db990068  apps/tasks/src/lib/habit-trackers/writes.ts",
       "7d72d3b1e81e1083d2dbc49a999d753c60c077d63153a3c31547996fcba774b5  packages/supabase/src/next/protected-tables.ts"
+    ]
+  },
+  {
+    "scope": "Validation, receipt scope and replay for habit entries.",
+    "reviewer": "Tasks implementation review",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-29",
+    "files": [
+      "4d1afdb18a359eb3f4dc6f8cae8dd94f08d22edc02d2187a80c2aa45621cd9ad  apps/tasks/src/lib/habit-trackers/entry-receipts.ts",
+      "8bf9ab9ae4b7e0993d5b671cb02755d42b7638125321a986d8a023e9873edfbf  apps/tasks/src/lib/habit-trackers/schemas.ts",
+      "965eccb06d4953e0cd2f1035901faacf5a74f2ed1bac3e66c6226b89bcc1cb4a  apps/tasks/src/lib/habit-trackers/writes.ts"
     ]
   },
   {

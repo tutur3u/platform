@@ -218,6 +218,27 @@ export async function createWorkspaceHabitTrackerEntryWithStatus(
   return { entry: payload.entry, replayed: payload.replayed === true };
 }
 
+export function settleWorkspaceHabitTrackerEntry(
+  wsId: string,
+  trackerId: string,
+  idempotencyKey: string,
+  options?: InternalApiClientOptions
+) {
+  return getTaskApiClient(options).json<{
+    entry: HabitTrackerEntry | null;
+    is_own_version: boolean;
+    revision: number | null;
+  }>(
+    `/api/v1/workspaces/${encodePathSegment(wsId)}/habit-trackers/${encodePathSegment(trackerId)}/entries/settle`,
+    {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idempotency_key: idempotencyKey }),
+    }
+  );
+}
+
 export async function updateWorkspaceHabitTrackerEntry(
   wsId: string,
   trackerId: string,

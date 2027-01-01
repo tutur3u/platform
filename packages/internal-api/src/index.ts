@@ -621,6 +621,7 @@ export {
   getWorkspaceHabitTracker,
   listWorkspaceHabitTrackerEntries,
   listWorkspaceHabitTrackers,
+  settleWorkspaceHabitTrackerEntry,
   updateWorkspaceHabitTracker,
   updateWorkspaceHabitTrackerEntry,
 } from './habit-trackers';
