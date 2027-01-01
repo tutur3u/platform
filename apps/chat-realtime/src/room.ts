@@ -85,7 +85,11 @@ export abstract class ChatRoom extends DurableObject<Env> {
     _attachment: SocketAttachment,
     _frame: ClientFrame
   ) {}
-  protected onLeave(_userId: string, _stillConnected: boolean) {}
+  protected onLeave(
+    _userId: string,
+    _stillConnected: boolean,
+    _left: WebSocket
+  ) {}
 
   private async acceptTicket(ticket: ChatRealtimeSubscribeTicket, url: URL) {
     const now = Date.now();
@@ -123,7 +127,8 @@ export abstract class ChatRoom extends DurableObject<Env> {
       count: 0,
       exp: ticket.exp,
       iat: ticket.iat,
-      state: 'foreground',
+      // Not in the foreground until the client says so.
+      state: 'background',
       userId: ticket.userId,
       windowStart: now,
     } satisfies SocketAttachment);
@@ -194,7 +199,7 @@ export abstract class ChatRoom extends DurableObject<Env> {
     const stillConnected = this.ctx
       .getWebSockets(attachment.userId)
       .some((other) => other !== ws && other.readyState === WebSocket.OPEN);
-    this.onLeave(attachment.userId, stillConnected);
+    this.onLeave(attachment.userId, stillConnected, ws);
   }
 
   private getAttachment(ws: WebSocket) {
@@ -203,6 +208,10 @@ export abstract class ChatRoom extends DurableObject<Env> {
     const attachment = ws.deserializeAttachment() as SocketAttachment | null;
     if (attachment) this.attachments.set(ws, attachment);
     return attachment;
+  }
+
+  protected stateOf(ws: WebSocket) {
+    return this.getAttachment(ws)?.state;
   }
 
   protected saveAttachment(ws: WebSocket, attachment: SocketAttachment) {
@@ -282,12 +291,15 @@ export abstract class ChatRoom extends DurableObject<Env> {
     }
   }
 
-  /** Distinct live users; any foreground socket makes its user foreground. */
-  protected liveUsers() {
+  /**
+   * Distinct live users; any foreground socket makes its user foreground.
+   * `except` leaves out a socket that is only just joining or leaving.
+   */
+  protected liveUsers(except?: WebSocket) {
     const now = Date.now();
     const users = new Map<string, SocketAttachment['state']>();
     for (const ws of this.ctx.getWebSockets()) {
-      if (ws.readyState !== WebSocket.OPEN) continue;
+      if (ws === except || ws.readyState !== WebSocket.OPEN) continue;
       const attachment = this.getAttachment(ws);
       if (!attachment || isExpired(attachment, now)) continue;
       if (users.get(attachment.userId) !== 'foreground') {

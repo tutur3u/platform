@@ -39,7 +39,10 @@ apps/web ─publish─▶ chat-realtime Worker ─▶ ConversationRoom DO ─▶
   matching the REST visibility rules.
 - **ConversationRoom** (one per conversation) holds sockets for clients that
   have the conversation open. It carries full message events, reactions,
-  edits, deletes, read receipts, typing and presence.
+  edits, deletes, read receipts, typing and presence. A new connection counts
+  as `background` until its client reports `foreground`. Others see a person in
+  the foreground while at least one of their connections is. A client that
+  reports nothing still receives every event, and push stays on for it.
 - Both use the WebSocket Hibernation API, so idle sockets do not bill duration.
   Per-socket state (user, ticket expiry, rate window) lives in the socket
   attachment, which survives hibernation.

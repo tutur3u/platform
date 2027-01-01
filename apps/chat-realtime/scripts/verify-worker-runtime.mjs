@@ -96,6 +96,8 @@ test('fans out persisted events by audience with ordered sequence numbers', asyn
     await conversationTicket(ALICE)
   );
   const bob = await openSocket(server.origin, await conversationTicket(BOB));
+  for (const client of [alice, bob])
+    client.send({ state: 'foreground', t: 'presence' });
   await alice.next(
     (f) => f.t === 'presence' && f.userId === BOB && f.state === 'foreground'
   );
@@ -143,9 +145,14 @@ test('fans out persisted events by audience with ordered sequence numbers', asyn
   // Typing reaches others only; background presence leaves push enabled.
   alice.send({ on: true, t: 'typing' });
   await bob.next((f) => f.t === 'typing' && f.userId === ALICE && f.on);
+  const before = alice.frames.length;
   bob.send({ state: 'background', t: 'presence' });
   await alice.next(
-    (f) => f.t === 'presence' && f.userId === BOB && f.state === 'background'
+    (f, index) =>
+      index >= before &&
+      f.t === 'presence' &&
+      f.userId === BOB &&
+      f.state === 'background'
   );
   const after = await (
     await publish(server, messageEvent('message.created'))
@@ -157,6 +164,67 @@ test('fans out persisted events by audience with ordered sequence numbers', asyn
   );
 
   for (const client of [alice, bob, aliceInbox, bobInbox]) client.close();
+});
+
+test('shows a person in the foreground only while one of their pages is', async () => {
+  const conversationId = '00000000-0000-4000-8000-0000000000c4';
+  const join = async (userId) =>
+    openSocket(
+      server.origin,
+      await conversationTicket(userId, { conversationId })
+    );
+  const foreground = async () =>
+    (
+      await (
+        await publish(
+          server,
+          messageEvent('message.created', { conversationId })
+        )
+      ).json()
+    ).foregroundUserIds;
+  const alice = await join(ALICE);
+  const seen = () =>
+    alice.frames
+      .filter((f) => f.t === 'presence' && f.userId === BOB)
+      .map((f) => f.state);
+  const seenAre = async (...states) => {
+    await alice.next(() => seen().length >= states.length);
+    assert.deepEqual(seen(), states);
+  };
+
+  // A client that says nothing, as before, still gets every event.
+  const hidden = await join(BOB);
+  assert.deepEqual(
+    hidden.frames.find((f) => f.t === 'ready').present.map((p) => p.state),
+    ['background', 'background']
+  );
+  await seenAre('background');
+  assert.deepEqual(await foreground(), []);
+  await hidden.next((f) => f.event?.type === 'message.created');
+  hidden.send({ state: 'background', t: 'presence' });
+
+  const front = await join(BOB);
+  front.send({ state: 'foreground', t: 'presence' });
+  await seenAre('background', 'foreground');
+  assert.deepEqual(await foreground(), [BOB]);
+
+  // Neither a new hidden page nor its report changes what others see.
+  const later = await join(BOB);
+  later.send({ state: 'foreground', t: 'presence' });
+  later.send({ state: 'background', t: 'presence' });
+  later.send({ on: true, t: 'typing' });
+  await alice.next((f) => f.t === 'typing');
+  assert.deepEqual(seen(), ['background', 'foreground']);
+
+  // The page in view closes while the hidden ones stay.
+  front.close();
+  await seenAre('background', 'foreground', 'background');
+  assert.deepEqual(await foreground(), []);
+
+  hidden.close();
+  later.close();
+  await seenAre('background', 'foreground', 'background', 'offline');
+  alice.close();
 });
 
 test('replays the gap after reconnect and asks for resync beyond it', async () => {

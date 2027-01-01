@@ -166,9 +166,12 @@ describe('Chat on a page loaded out of sight', () => {
       for (const socket of FakeSocket.all)
         socket.frame(ready(socket === room ? 'conversation' : 'inbox'));
     });
+    expect(room.sent).toEqual([{ state: 'foreground', t: 'presence' }]);
     await turn('hidden');
     expect(live()).toHaveLength(2);
-    expect(room.sent).toEqual([{ state: 'background', t: 'presence' }]);
+    expect(room.sent.slice(1)).toEqual([
+      { state: 'background', t: 'presence' },
+    ]);
 
     refetch.mockClear();
     await turn('visible');
@@ -220,6 +223,17 @@ describe('Chat on a page someone has seen', () => {
     await settle();
     for (const socket of before) expect(socket.readyState).toBe(3);
     expect(live()).toHaveLength(2);
+    unmount();
+  });
+
+  it('says it is out of sight when it reconnects there', async () => {
+    const { rerender, unmount } = await openChat();
+    await turn('hidden');
+    rerender({ wsId: OTHER_WS });
+    await settle();
+    const room = live().find(({ url }) => url.includes(ROOM))!;
+    act(() => room.frame(ready('conversation')));
+    expect(room.sent).toEqual([{ state: 'background', t: 'presence' }]);
     unmount();
   });
 

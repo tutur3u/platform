@@ -220,6 +220,31 @@ void main() {
     client.dispose();
   });
 
+  test('ready while in front reports foreground presence', () async {
+    final sent = <String>[];
+    final sockets = <_ScriptedSocket>[];
+    final client = _client(
+      ticket: (_, {conversationId}) async => {
+        'enabled': true,
+        'ticket': 'tok',
+        'url': 'ws://127.0.0.1:9/v1/connect',
+      },
+      openSocket: (url, protocols) async {
+        final socket = _ScriptedSocket(url, protocols, sent: sent);
+        sockets.add(socket);
+        return socket.live;
+      },
+    );
+    final subscription = client.connect('workspace').listen((_) {});
+    await _until(() => sockets.length == 1);
+    sockets.single.add({'t': 'ready', 'seq': 1, 'userId': 'self'});
+    await _until(() => sent.isNotEmpty);
+    expect(sent, ['{"state":"foreground","t":"presence"}']);
+
+    await subscription.cancel();
+    client.dispose();
+  });
+
   test('ready after the app is already inactive reports background', () async {
     final binding = TestWidgetsFlutterBinding.ensureInitialized()
       ..handleAppLifecycleStateChanged(AppLifecycleState.inactive);
@@ -309,6 +334,7 @@ void main() {
     expect(client.sendTyping('workspace', room, typing: true), isTrue);
     expect(client.sendTyping('workspace', 'elsewhere', typing: true), isFalse);
     expect(sent.map(jsonDecode), [
+      {'state': 'foreground', 't': 'presence'},
       {'on': true, 't': 'typing'},
     ]);
 

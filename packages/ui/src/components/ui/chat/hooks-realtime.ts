@@ -196,7 +196,8 @@ export function useChatRealtime(
       },
       onReady: (frame) => {
         self = frame.userId;
-        if (document.visibilityState !== 'visible') reportPresence();
+        // The room takes a new connection for a page out of sight.
+        reportPresence();
       },
       onResync: () => {
         invalidateConversationMessages(queryClient, wsId, conversationId);

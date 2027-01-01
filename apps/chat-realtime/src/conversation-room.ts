@@ -9,6 +9,7 @@ import {
   canReceive,
   json,
   LIMITS,
+  type PresenceState,
   type SocketAttachment,
 } from './protocol';
 import { ChatRoom } from './room';
@@ -37,10 +38,9 @@ export class ChatConversationRoom extends ChatRoom {
       t: 'ready',
       userId: ticket.userId,
     });
-    this.broadcastPresence(
-      { state: 'foreground', t: 'presence', userId: ticket.userId },
-      (attachment, other) => other !== ws && attachment.userId !== ticket.userId
-    );
+    // Someone who is already here with another page keeps that page's state.
+    if (!this.liveUsers(ws).has(ticket.userId))
+      this.announce(ticket.userId, 'background');
 
     this.replay(ws, ticket.userId, url);
   }
@@ -50,27 +50,38 @@ export class ChatConversationRoom extends ChatRoom {
     attachment: SocketAttachment,
     frame: ClientFrame
   ) {
-    const others = (other: SocketAttachment) =>
-      other.userId !== attachment.userId;
+    const { userId } = attachment;
     if (frame.t === 'typing') {
       this.broadcastPresence(
-        { on: frame.on, t: 'typing', userId: attachment.userId },
-        others
+        { on: frame.on, t: 'typing', userId },
+        (other) => other.userId !== userId
       );
       return;
     }
     if (attachment.state === frame.state) return;
     attachment.state = frame.state;
     this.saveAttachment(ws, attachment);
-    this.broadcastPresence(
-      { state: frame.state, t: 'presence', userId: attachment.userId },
-      others
-    );
+    // Another page of theirs in the foreground hides this change from others.
+    if (this.liveUsers(ws).get(userId) !== 'foreground')
+      this.announce(userId, frame.state);
   }
 
-  protected onLeave(userId: string, stillConnected: boolean) {
-    if (stillConnected) return;
-    this.broadcastPresence({ state: 'offline', t: 'presence', userId });
+  protected onLeave(userId: string, stillConnected: boolean, left: WebSocket) {
+    if (!stillConnected) return this.announce(userId, 'offline');
+    // Their last page in view is gone, and only hidden ones remain.
+    if (
+      this.stateOf(left) === 'foreground' &&
+      this.liveUsers(left).get(userId) !== 'foreground'
+    )
+      this.announce(userId, 'background');
+  }
+
+  /** Tells the other members how one person is present, over all their pages. */
+  private announce(userId: string, state: PresenceState | 'offline') {
+    this.broadcastPresence(
+      { state, t: 'presence', userId },
+      (other) => other.userId !== userId
+    );
   }
 
   protected publish(event: ChatRealtimeEvent) {
