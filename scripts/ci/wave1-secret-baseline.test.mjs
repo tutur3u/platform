@@ -135,10 +135,7 @@ test('a secret write may add the secret of the browser check', async () => {
 });
 
 test('the names a secret write may add are exactly the reviewed ones', () => {
-  assert.deepEqual(
-    [...ADDED_SECRET_NAMES],
-    ['TURNSTILE_SECRET_KEY', 'WORKSPACE_DOMAINS_EDGE_SECRET']
-  );
+  assert.deepEqual([...ADDED_SECRET_NAMES], ['TURNSTILE_SECRET_KEY']);
 });
 
 test('an annotated serving version keeps today’s proof and walks nothing', async () => {

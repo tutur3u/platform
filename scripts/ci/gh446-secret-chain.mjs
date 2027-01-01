@@ -36,13 +36,8 @@ export const GH446_SECRET_NAMES = Object.freeze([
  * Other secret_text bindings a step may add, never remove. Each is set on the
  * live Worker before the release that requires it:
  * - TURNSTILE_SECRET_KEY checks the answer to the browser check.
- * - WORKSPACE_DOMAINS_EDGE_SECRET lets the customer-domain Worker ask apps/web
- *   which domains it may serve.
  */
-export const ADDED_SECRET_NAMES = Object.freeze([
-  'TURNSTILE_SECRET_KEY',
-  'WORKSPACE_DOMAINS_EDGE_SECRET',
-]);
+export const ADDED_SECRET_NAMES = Object.freeze(['TURNSTILE_SECRET_KEY']);
 /** Secret writes walked at most; a longer chain refuses. */
 export const SECRET_CHAIN_CAP = 4;
 /** Listed versions read: the chain, its release and two newer uploads. */
@@ -146,7 +141,12 @@ const isSecretText = (binding) =>
  * names added or removed and ADDED_SECRET_NAMES added, each of them bare
  * secret_text.
  */
-export function assertSecretStep(child, parent, switchNames = []) {
+export function assertSecretStep(
+  child,
+  parent,
+  switchNames = [],
+  addedNames = []
+) {
   assert.ok(isSecretWrite(child), FAIL.trigger);
   assert.ok(
     known(child, VERSION) &&
@@ -190,7 +190,11 @@ export function assertSecretStep(child, parent, switchNames = []) {
       continue;
     }
     if (sides.length === 2 && isDeepStrictEqual(sides[0], sides[1])) continue;
-    if (ADDED_SECRET_NAMES.includes(name) && !before.has(name)) {
+    // addedNames: names only the caller's Worker may gain, under the same rule.
+    if (
+      (ADDED_SECRET_NAMES.includes(name) || addedNames.includes(name)) &&
+      !before.has(name)
+    ) {
       assert.ok(isSecretText(now.get(name)), FAIL.secretType);
       continue;
     }
@@ -207,7 +211,8 @@ export function assertSecretStep(child, parent, switchNames = []) {
  * writes to the version `isRelease` recognises, and proves every link holds
  * the same module digests (each version read once, at most CAP + 1). `listing` is the newest-first versions page;
  * `readVersion(id)` and `moduleDigests(id)` are the publisher's reads.
- * `switchNames` admits one app's reviewed switches on its steps.
+ * `switchNames` admits one app's reviewed switches on its steps, `addedNames`
+ * the reviewed names that one Worker may gain and never lose.
  * Returns the release version and the walked step count; the caller keeps
  * `head` as its restore target.
  */
@@ -218,6 +223,7 @@ export async function walkSecretChain({
   isRelease,
   moduleDigests,
   switchNames = [],
+  addedNames = [],
 }) {
   assert.ok(isSecretWrite(head), FAIL.trigger);
   assert.ok(
@@ -250,7 +256,7 @@ export async function walkSecretChain({
       parent?.id === entry.id && parent.number === entry.number,
       FAIL.contiguous
     );
-    assertSecretStep(child, parent, switchNames);
+    assertSecretStep(child, parent, switchNames, addedNames);
     const [mine, theirs] = await Promise.all([
       modulesOf(child.id),
       modulesOf(parent.id),

@@ -80,9 +80,9 @@ account, not a Tuturuuu organization account. Consequences:
 
 The live settings hold more than the repository. `STATIC_HOST_MAP` is a plain
 variable that only the live Worker has. `keep_vars` in `wrangler.jsonc` keeps it,
-and the commands below also pass `--keep-vars`, so a publish from an older commit
-keeps it too. Without both, the variable is deleted and every bootstrap host
-answers 404. Secrets and routes stay through a publish. Publishing, secrets and
+and the upload below also passes `--keep-vars`, so a publish from an older commit
+keeps it too. Either one is enough. Without either, the variable is deleted and
+every bootstrap host answers 404. Secrets and routes stay through a publish. Publishing, secrets and
 routes each need their own release decision.
 
 Every command names its Wrangler version and runs from `apps/workspace-domains`
@@ -94,7 +94,9 @@ ask for one.
 
 Keep these private, outside the repository. They name customers.
 
-- The serving version and its share: `bunx wrangler@4.152.0 deployments status --json`.
+- The serving version: `bunx wrangler@4.152.0 deployments status --json`. Exactly
+  one version must have 100%. If traffic is split, finish or undo that rollout
+  first: the steps below and the way back assume one live version.
 - Its settings: `bunx wrangler@4.152.0 versions view <live-id> --json`. Note every binding
   by name and kind, the compatibility date and the limits. Keep the value of
   `STATIC_HOST_MAP`.
@@ -124,7 +126,8 @@ bunx wrangler@4.152.0 versions view <new-id> --json
 Compare the new version with the recorded one. Every existing binding must be
 there with the same kind, and `STATIC_HOST_MAP` with the same value. `RESOLVE_URL`
 may be new; the repository sets it to the default that the code uses without it.
-Stop on any other difference.
+When the resolver is turned on, `WORKSPACE_DOMAINS_EDGE_SECRET` is the one other
+new binding. Stop on any other difference.
 
 #### Plan limits
 
@@ -133,17 +136,22 @@ Check the plan of the Worker's account before the upload. See Cloudflare's
 
 - **Workers Free** refuses an upload that sets `limits.cpu_ms` (error 100328). Its
   own limits always apply: 10 ms of CPU time per request (error 1102 above it)
-  and 100,000 requests per day for the whole account (error 1027 above it). The
-  landing page stays far below 10 ms. A published site is rendered with React,
-  and the first page after a fresh start can need several times as much. Do not
-  turn on the resolver for an account on Workers Free.
-- **Workers Paid** allows 30 seconds of CPU time per request by default. Before
-  adding a lower `limits.cpu_ms`, check in the Worker's metrics that the slowest
-  page stays well below it. A page above it fails for the visitor.
+  and 100,000 requests per day for the whole account. Above that, a route set to
+  fail closed shows error 1027; one set to fail open skips the Worker and sends
+  the visitor to the zone's origin. A published site is rendered with React, and
+  the first page after a fresh start can need more than 10 ms. Do not turn on
+  the resolver for an account on Workers Free.
+- **Workers Paid** allows 30 seconds of CPU time per request by default. A version
+  keeps the default of the plan it was uploaded under, so upload a new one after
+  an upgrade. Before adding a lower `limits.cpu_ms`, check in the Worker's
+  metrics that the slowest page stays well below it. A page above it fails for the visitor.
 
 `wrangler.jsonc` sets no CPU limit, so the same file works on both plans.
 
 ### 3. Check at 0%
+
+Read the serving version again right before the command. It must still be the
+recorded one at 100%.
 
 ```bash
 bunx wrangler@4.152.0 versions deploy <live-id>@100% <new-id>@0%
@@ -185,6 +193,11 @@ compatibility date, so this also brings `STATIC_HOST_MAP` back. Routes,
 command writes the repository's observability setting again: compare them with
 the record and restore them from it. Finish by repeating the recorded requests.
 
+Going back does not delete the rejected version, which stays the newest upload,
+and it leaves the secret on apps/web in place. Both are harmless while the
+restored version has no secret, but the next `versions secret put` would build on
+the rejected one.
+
 ### Turning on the resolver
 
 Without `WORKSPACE_DOMAINS_EDGE_SECRET` the Worker serves only the hosts in
@@ -196,21 +209,22 @@ understand each other are live:
 
 1. Check that the Worker's account is on Workers Paid, and that every host in
    `STATIC_HOST_MAP` is an active, allowed domain in the database with a
-   published site. One secret covers all hosts, so one host
-   that is not ready holds back the others.
+   published site. One secret covers all hosts, so one host that is not ready
+   holds back the others.
 2. Set the secret on apps/web first, on the Worker that answers
    `/api/v1/workspace-domains/*` (`tuturuuu-web-vinext-api-core`). Nothing calls
    these routes until the customer-domain Worker has the secret too.
    - Use the normal Cloudflare secret write, which goes live at once. The web
-     publisher recognizes only such a write, and only for names in
-     `ADDED_SECRET_NAMES` (`scripts/ci/gh446-secret-chain.mjs`). A version made
-     with `versions secret put` would make it refuse the next web release.
+     publisher recognizes only such a write, and only for the names reviewed for
+     this Worker (`scripts/ci/web-vinext-hosted-secret-baseline.mjs`). A version
+     made with `versions secret put` would make it refuse the next web release.
    - The write publishes the newest uploaded version. Check right before it that
-     this is the serving version.
+     this is the serving version. Wrangler may refuse the write if it is not.
    - The deployment coordinator does not see secret writes. Agree on a time
      without a web release, and make at most four secret writes between two
      releases.
-   - Afterwards check that the routes answer 401 without the secret instead of 503.
+   - Afterwards check that the routes answer 401 without the secret instead of
+     503. This proves that a secret is set, not that it is the right one.
 3. Make sure that the newest uploaded version is the live one. `versions secret
    put` copies the newest version, not the live one, so a version that was
    uploaded and rejected would come back with the secret. If they differ, upload
@@ -219,6 +233,15 @@ understand each other are live:
    version without traffic. Do not use `wrangler secret put` here, which goes live
    at once.
 5. Continue with steps 2 to 4 above, starting with the settings of that version.
+   The pages now come from the database, so the old landing page is no longer
+   the expected answer. At 0% every host in `STATIC_HOST_MAP` must show its own
+   published content, `/robots.txt` must answer 200 and an unknown path 404.
+   - A landing page here is a failure, not a pass. With a wrong secret apps/web
+     answers 401 and the Worker falls back to `STATIC_HOST_MAP`. The tail then
+     shows `workspace-domains: resolver unavailable`, and apps/web logs
+     `secret_differs`.
+   - Check that no host shows the content of another workspace.
+   - Repeat this after the publish and once more after the 60-second cache.
 
 ### Routes and behavior
 
