@@ -7,6 +7,7 @@ import { StoreFull } from '../src/main/this-mac/leaf.ts';
 import { Changed } from '../src/main/this-mac/apps/entries.ts';
 import { NotAllowed } from '../src/main/this-mac/fields.ts';
 import { StorageRefused } from '../src/main/this-mac/guarded-store.ts';
+import type { Change } from '../src/shared/app-records/changes.ts';
 import { add, FILES, start, THINGS, thing } from './app-records-help.ts';
 import { Places } from '../src/main/this-mac/places.ts';
 import { aMac, fakeKeychain, snapshot, temporary } from './this-mac-help.ts';
@@ -500,6 +501,22 @@ test('the planner beside it stays as it is', async (t) => {
   await mac.save(thing('Rice'));
   mac.records.close();
   assert.deepEqual(snapshot(planner.root), before);
+});
+
+test('what to do with an entry is one word, and nothing else', async (t) => {
+  const mac = start(t);
+  const [rice] = await mac.save(thing('Rice'));
+  assert.ok(rice);
+  const { id, name, box, revision: seen } = rice;
+  for (const what of [['change'], { change: 1 }, 'toString', 1, null])
+    await assert.rejects(
+      mac.save({
+        ...{ do: what, kind: 'thing', id, seen },
+        fields: { name, box },
+      } as unknown as Change),
+      refuses('changes')
+    );
+  assert.deepEqual(await mac.things(), ['Rice']);
 });
 
 test('too much in one save is refused', async (t) => {

@@ -1,3 +1,4 @@
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import {
   currentCycleLink,
   isWorkspaceCycle,
@@ -116,11 +117,13 @@ export async function PUT(
     }
     const { name, description, status, start_date, end_date } = parsed.data;
 
+    const sbAdmin = await createAdminClient();
+
     // Board sprints change only through the sprint routes, which check board
     // access and keep start/end consistent. Before the sprint migration lands
     // there is no board_id column and every cycle is a workspace cycle.
     const updateCycle = (scopedToWorkspaceCycles: boolean) => {
-      const query = supabase
+      const query = sbAdmin
         .from('task_cycles')
         .update({
           name,
@@ -233,9 +236,11 @@ export async function DELETE(
     const permissionError = await requireCycleManager(wsId, user);
     if (permissionError) return permissionError;
 
+    const sbAdmin = await createAdminClient();
+
     // Board sprints are never deleted here; see the sprint routes and PUT.
     const deleteCycle = (scopedToWorkspaceCycles: boolean) => {
-      const query = supabase
+      const query = sbAdmin
         .from('task_cycles')
         .delete()
         .eq('id', cycleId)

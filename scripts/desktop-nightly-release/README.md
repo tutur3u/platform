@@ -22,7 +22,7 @@ It refuses every run until `policy.json` holds both engine checksums and
    node scripts/desktop-nightly-release/news.mjs 27010701 2027-01-07T01:00:00Z
    ```
 
-   Its `news` goes into the approval. Keep its `history` for step 6.
+   Its `news` goes into the approval. Keep its `history` for step 7.
 
    ```json
    {
@@ -54,11 +54,16 @@ It refuses every run until `policy.json` holds both engine checksums and
 4. The run ends with one encrypted file, `Nightly.zip.age`. It holds a tar with
    `Nightly.zip` and `Nightly.dmg`, both notarized. The run prints the checksums
    of the zip and of the encrypted file.
-5. After a green run, make the public folder first, from a checkout of the main
+5. After a green run, start `desktop-nightly-chat.yaml` on main with the number of
+   the run and both checksums from its summary. It opens the finished app on Macs
+   that never had it and on Macs that had the version before. Its chat has to come,
+   answer a question and still be there after a new start. Offer no build without
+   this green check.
+6. Then make the public folder, from a checkout of the main
    commit that the run used: `prepare` in `scripts/lumen-packs/README.md`. The
    check in it refuses a build that `history/` already has, and the encrypted file
    is gone after a day.
-6. Then add the `history` of step 2 to main as `history/BUILD.json`. The next
+7. Then add the `history` of step 2 to main as `history/BUILD.json`. The next
    build stops without it.
 
 ## The version
@@ -106,6 +111,10 @@ the next one is tomorrow's.
 `policy.json` pins the engine itself and the encrypted file that holds it. That
 file is one line of JSON with `commit`, `target`, `size` and `sha256`, then the
 program, encrypted with `age` for `scripts/desktop-canary/signing.agepub`.
+
+The app opens its chat only if the engine says the version that the build wrote
+into the app. `versionOfEngine` takes it from Stable's pin of the same program and
+refuses any other one. The check of the chat asks the running engine itself.
 
 The engine comes in when the app is signed, so `build.sh` writes its licences and
 source links into the app before. It takes them from `scripts/desktop-stable`,

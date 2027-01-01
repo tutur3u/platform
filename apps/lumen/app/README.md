@@ -28,12 +28,8 @@ curl -fsSL https://github.com/tutur3u/platform/releases/download/lumen-latest/in
 ~/.local/bin/lumen start
 ```
 
-On Windows x64, use PowerShell.
-
-```powershell
-irm https://github.com/tutur3u/platform/releases/download/lumen-latest/install.ps1 | iex
-lumen start
-```
+Lumen for Windows is being replaced by Tuturuuu and can no longer be downloaded.
+Keep your Lumen data folder.
 
 Stop Lumen with Ctrl+C. Use the same executable with `--version`, `update --check`
 or `update` to check or install a newer release. Restart after updating.
@@ -48,7 +44,7 @@ Keep a backup before opening a data folder with a newer version. See
 
 ## Install from source
 
-You need [Bun](https://bun.sh) 1.3 or newer. On Windows, run `./install.ps1` from PowerShell in place of `./install.sh`.
+You need [Bun](https://bun.sh) 1.3 or newer.
 
 ```sh
 git clone --depth 1 https://github.com/tutur3u/platform.git

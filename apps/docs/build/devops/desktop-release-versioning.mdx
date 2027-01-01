@@ -299,6 +299,17 @@ the receipt stay and the successor goes. A failed deletion job blocks
 publication. With written authorization, rerun only that failed job to
 finish deletion. Only first attempts qualify for publication.
 
+### Opening the signed app from another place
+
+Before publication, dispatch `desktop-stable-place.yaml` on `main`. It opens the
+signed files of the run that it names and writes nothing outside its Macs. Each
+case has a fresh hosted Mac: a download with nothing in Applications, an app in
+Applications that still has the mark of a download, the same version there,
+1.1.0 there, and the switch to Nightly. The first case also reads the public
+list, which names 1.1.0, and then updates to the private successor. Repeat it
+for every new signed pair with its own run, artifact IDs and sums. A red case
+blocks publication. The pictures are encrypted and expire after three days.
+
 ### Repeating the seven update trials
 
 Use `desktop-stable-recheck.yaml` only for the approved signed pair. It has no

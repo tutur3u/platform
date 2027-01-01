@@ -220,7 +220,10 @@ const NOT_APPS = new Set([
 ]);
 
 /** Repeats the update trials with files signed before; publishes nothing. */
-const STABLE_TRIALS = new Set(['desktop-stable-recheck.yaml']);
+const STABLE_TRIALS = new Set([
+  'desktop-stable-place.yaml',
+  'desktop-stable-recheck.yaml',
+]);
 
 /** Never on the timer: they can reach the database. */
 const BY_HAND_ON_PURPOSE = new Set(['cron-control', 'devbox-control']);

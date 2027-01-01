@@ -1,0 +1,96 @@
+name: Check the chat of Tuturuuu (Nightly)
+run-name: Check the chat of Tuturuuu (Nightly) from run ${{ inputs.signing_run }}
+
+# Opens the chat of a signed Nightly on hosted Macs before anybody is offered it.
+# `new` never had the app. `replaced` had the version before, with its data. It
+# builds, signs and publishes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      signing_run:
+        description: Number of the run that signed the app
+        required: true
+        type: string
+      zip_sha256:
+        description: SHA-256 of the zip, from the summary of that run
+        required: true
+        type: string
+      cipher_sha256:
+        description: SHA-256 of the encrypted file, from the summary of that run
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: desktop-nightly-chat
+  cancel-in-progress: false
+
+jobs:
+  chat:
+    name: Open the chat (${{ matrix.case }})
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor == 'vhpx' && github.triggering_actor == 'vhpx'
+    environment: desktop-stable-check
+    runs-on: macos-26
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [new, replaced]
+    env:
+      CHECK_APP: nightly
+      ZIP_SHA256: ${{ inputs.zip_sha256 }}
+      CIPHER_SHA256: ${{ inputs.cipher_sha256 }}
+      OLDER_SHA256: e10af6f7495c4c58c0397f14a51be545599e94de57cc20bd138a88b29b557298
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nightly-signed-${{ inputs.signing_run }}
+          run-id: ${{ inputs.signing_run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/incoming
+      - name: Get the pinned age
+        run: node scripts/desktop-canary/ci-transport.mjs tool
+      # Only this step has the key. It is handed on to age alone.
+      - name: Open the signed app
+        env:
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+        run: node scripts/desktop-nightly-release/transport.mjs recover
+      - name: Fetch the version before
+        if: matrix.case == 'replaced'
+        run: |
+          set -euo pipefail
+          curl -qfsS --proto '=https' --retry 2 --max-time 300 \
+            -o "$RUNNER_TEMP/older.zip" \
+            "https://tuturuuu.com/desktop/nightly/1.1.26123103/Tuturuuu-Nightly-macos-arm64.zip"
+          echo "OLDER_ZIP=$RUNNER_TEMP/older.zip" >> "$GITHUB_ENV"
+      - name: Name the signed app
+        run: echo "CHECK_ZIP=$RUNNER_TEMP/Nightly.zip" >> "$GITHUB_ENV"
+      - name: Build the helper that reads and presses
+        run: node scripts/desktop-canary/signed-use/open.mjs hands
+      - name: Prepare
+        run: node scripts/desktop-nightly/chat-check.mjs prepare
+      - name: Use the chat
+        run: node scripts/desktop-nightly/chat-check.mjs try
+      - name: Lock the pictures
+        id: seal
+        if: always()
+        run: node scripts/desktop-stable/transport.mjs pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.seal.outcome == 'success'
+        with:
+          name: nightly-chat-${{ matrix.case }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/pictures.age
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
