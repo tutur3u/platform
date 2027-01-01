@@ -103,7 +103,7 @@ const TURNED_AWAY: ReadonlySet<HabitEntryOutcome> = new Set([
   'offline',
 ]);
 
-/** These say nothing about the entry, which may have been sent meanwhile. */
+/** These say nothing about the entry, which a round may have sent meanwhile. */
 const NOT_REFUSED: ReadonlySet<HabitEntryOutcome> = new Set([
   'securityCheck',
   'forbidden',
@@ -421,8 +421,11 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
       if (!repeated || pending.turnedAway) {
         // While the phone keeps the entry, a later save must use its key again.
         const kept = this.keptEntry?.key === key;
-        const again = pending.turnedAway && NOT_REFUSED.has(failure);
-        if (again || (kept && TURNED_AWAY.has(failure))) {
+        const mayBeSent = kept || pending.turnedAway;
+        if (
+          (mayBeSent && NOT_REFUSED.has(failure)) ||
+          (kept && TURNED_AWAY.has(failure))
+        ) {
           this.pending = { ...pending, sent: true, turnedAway: true };
         } else if (
           failure !== 'unconfirmed' &&
@@ -526,7 +529,10 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
       return await api.detail(workspaceId, habitId, today, signal);
     } catch (error) {
       // The server refused the phone's date, not the kept entry, which waits.
-      if (resume && requestFailureOf(error, signal) === 'refused') {
+      if (
+        (resume || this.keptEntry) &&
+        requestFailureOf(error, signal) === 'refused'
+      ) {
         throw new RequestError('unavailable');
       }
       throw error;

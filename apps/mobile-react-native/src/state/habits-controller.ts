@@ -215,6 +215,7 @@ export class HabitsController extends Store<HabitsState> {
     entryId: string | null = null
   ): void => {
     this.getSnapshot().form?.dispose();
+    this.turnDay();
     const form = this.entryController(habitId, entryId);
     this.patch({ form, problem: null });
     void this.watch(form.load().then(() => form.getSnapshot().failure));
@@ -331,7 +332,14 @@ export class HabitsController extends Store<HabitsState> {
     this.patch({ problem: null });
     const outcome = await this.sendCheck(check, entryDate);
     // What the phone keeps is sent with the others, not by the next tap.
-    if (outcome === 'kept' || outcome === 'signInAgain' || !check.unconfirmed) {
+    // Without access the next tap reads the day anew.
+    const denied = outcome === 'forbidden' || outcome === 'securityCheck';
+    if (
+      outcome === 'kept' ||
+      outcome === 'signInAgain' ||
+      (denied && !again) ||
+      !check.unconfirmed
+    ) {
       this.checks.delete(habitId);
     }
     if (outcome === 'stopped') return;

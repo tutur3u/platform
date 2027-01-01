@@ -304,7 +304,6 @@ test('logging offline after midnight starts from zero', async () => {
   expect(app.total()).toBe(2);
   server.now = new Date('2026-06-10T17:01:00Z');
   offline();
-  await app.controller.refresh();
   app.controller.openForm('water');
   const { form } = app.state();
   await form?.load();
@@ -429,6 +428,10 @@ describe('saving again in the same form', () => {
     tags: [],
   });
 
+  const endSession = () => {
+    server.rule = (r, next) => (r.method === 'POST' ? json({}, 401) : next());
+  };
+
   async function openForm() {
     const app = await start();
     app.controller.openForm('water');
@@ -444,8 +447,7 @@ describe('saving again in the same form', () => {
 
   test('after an ended session logs one entry', async () => {
     const { form, close } = await openForm();
-    server.rule = ({ method }, next) =>
-      method === 'POST' ? json({}, 401) : next();
+    endSession();
     expect(await form.save(says(2))).toBe('signInAgain');
     expect(phone.value).not.toBeNull();
     server.rule = null;
@@ -463,8 +465,7 @@ describe('saving again in the same form', () => {
     async (_, outcome) => {
       const { form, close, entries } = await openForm();
       const kept = () => entries.for(ME, WS).read();
-      server.rule = ({ method }, next) =>
-        method === 'POST' ? json({}, 401) : next();
+      endSession();
       expect(await form.save(says(2))).toBe('signInAgain');
       const first = await kept();
       expect(first).toHaveLength(1);
@@ -493,8 +494,7 @@ describe('saving again in the same form', () => {
 
   test('after an ended session takes a corrected amount', async () => {
     const { form, close } = await openForm();
-    server.rule = ({ method }, next) =>
-      method === 'POST' ? json({}, 401) : next();
+    endSession();
     expect(await form.save(says(2))).toBe('signInAgain');
     // The server refuses the first amount, and takes the corrected one.
     server.rule = ({ body, method }, next) =>
@@ -508,19 +508,49 @@ describe('saving again in the same form', () => {
     expect(phone.value).toBeNull();
   });
 
-  test.each([
+  const denials = [
     ['access is refused', 'forbidden', json({ error: 'No' }, 403)],
     [
       'a security check is not passed',
       'securityCheck',
       { status: 403, body: '{}', headers: { 'x-abuse-challenge': '1' } },
     ],
-  ] as const)(
+  ] as const;
+
+  test.each(denials)(
+    'an entry a round sends during the first save stays one when %s',
+    async (_, outcome, answer) => {
+      const { form, close, controller } = await openForm();
+      server.challenge.failNext = true;
+      server.rule = async ({ method }, next) => {
+        if (method !== 'POST') return next();
+        server.rule = null;
+        await controller.refresh();
+        return answer;
+      };
+      expect(await form.save(says(2))).toBe(outcome);
+      expect(stored()).toEqual([[TODAY, 2]]);
+      expect(await form.save(says(5))).toBe('saved');
+      await close();
+      expect(stored()).toEqual([[TODAY, 5]]);
+      expect(phone.value).toBeNull();
+    }
+  );
+
+  test('a wrong date on the phone keeps what the phone has', async () => {
+    const { form } = await openForm();
+    endSession();
+    expect(await form.save(says(2))).toBe('signInAgain');
+    server.rule = () => json({ error: 'Invalid request' }, 400);
+    expect(await form.save(says(2))).toBe('kept');
+    expect(phone.value).not.toBeNull();
+  });
+
+  test.each(denials)(
     'an entry a round has sent stays one entry when %s',
     async (_, outcome, answer) => {
       const { form, close, controller } = await openForm();
-      server.rule = ({ method }, next) =>
-        method === 'POST' ? json({}, 401) : next();
+      endSession();
       expect(await form.save(says(2))).toBe('signInAgain');
       server.rule = null;
       await controller.refresh();
@@ -579,8 +609,7 @@ describe('saving again in the same form', () => {
 
 test('a tick that met an ended session is sent once', async () => {
   const app = await start();
-  server.rule = ({ method }, next) =>
-    method === 'POST' ? json({}, 401) : next();
+  endSession();
   await app.controller.checkOff('read');
   expect(app.ended).toHaveBeenCalled();
   server.rule = null;
