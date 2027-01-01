@@ -1,0 +1,20 @@
+{
+  "name": "@tuturuuu/habits-core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "license": "MIT",
+  "scripts": {
+    "test": "vitest run",
+    "type-check": "tsc --project tsconfig.json"
+  },
+  "packageManager": "bun@1.5.0",
+  "devDependencies": {
+    "@tuturuuu/typescript-config": "workspace:*",
+    "typescript": "7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

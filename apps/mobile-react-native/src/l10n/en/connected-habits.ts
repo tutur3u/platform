@@ -20,11 +20,19 @@ export const enConnectedHabits = {
   habitEntryGone: 'This entry or habit was deleted.',
   habitsEntryWaits: 'There is another entry for this day.',
   habitsDayTaken: 'That day already has an entry. Change that one instead.',
+  habitsEntryChanged:
+    'Not deleted. Another device changed this entry. Look at it, then try again.',
   habitsEntryChangedBody:
     'The server has an entry you have not seen. Nothing was saved yet. It says:',
   habitsMaybeLoggedTitle: 'Replace that day?',
   habitsMaybeLoggedBody:
     'This day may already have an entry that is too old to show here. Saving would replace it.',
+  habitsMissingTitle: 'Add this entry?',
+  habitsMissingBody:
+    'The server has no such entry any more. It may have been deleted on another device. Nothing was saved yet.',
+  habitsMissingAdd: 'Add',
+  habitsEntryOnlyHere:
+    'This phone could not keep a copy. Only this page has what you entered. Free up some space, then save again.',
   habitsUpTo: 'At most {count}',
   habitsUpToValues: 'At most {count} values',
   habitsUpToCharacters: 'At most {count} characters',
@@ -57,13 +65,25 @@ export const enConnectedHabits = {
     'This phone could not save it. Free up some space or connect, then try again.',
   habitsWaitingCount:
     '{count, plural, =1{1 entry is saved on this phone, not sent yet} other{{count} entries are saved on this phone, not sent yet}}',
+  habitsUndoWaitingCount:
+    '{count, plural, =1{1 entry is taken back on this phone, not on the server yet} other{{count} entries are taken back on this phone, not on the server yet}}',
+  habitsUndoWaiting: 'Taken back on this phone. The server may still have it.',
+  habitsUndoChanged:
+    'Not taken back. The entry on the server may have been changed since. Check that day, and undo it there if you still want to.',
   habitsWaitingUnknown: 'Habit',
   habitsWaitingChanged: 'This day may already have another entry.',
   habitsWaitingRefused: 'The server did not accept this entry.',
   habitsWaitingReview: 'Compare',
   habitsWaitingDeleteTitle: 'Delete this entry?',
   habitsWaitingDeleteBody:
-    'This phone stops sending it and cannot restore it. If the server already has it, it stays there.',
+    'It was not sent. It is deleted from this phone only, and cannot be restored.',
+  habitsWaitingDeleteSentTitle: 'Delete it from the server too?',
+  habitsWaitingDeleteSentBody:
+    'This entry was sent, so the server may already have it. Then it is deleted there and on your other devices too, unless it was changed since. It cannot be restored.',
+  habitsWaitingDeleteSent: 'Delete everywhere',
+  habitsWaitingMissing:
+    'Nothing was deleted. This entry no longer waits on this phone, and the server may have it. Check that day.',
+  habitsUndoDismiss: 'Dismiss',
   habitsWaitingShow: 'Show',
   habitsWaitingHide: 'Hide',
   habitsArchivedTitle: 'Archived habits',

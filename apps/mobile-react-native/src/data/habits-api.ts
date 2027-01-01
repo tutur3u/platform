@@ -11,7 +11,7 @@ import {
   parseHabitTracker,
 } from '../logic/habits';
 import type { JsonRecord } from '../logic/shared/json';
-import { parseTimestamp } from '../logic/shared/timestamp';
+import { isFullTimestamp, parseTimestamp } from '../logic/shared/timestamp';
 import {
   RequestError,
   workspacePath,
@@ -27,10 +27,32 @@ export type HabitEntryContent = Pick<
 /** A new entry, with the time it was logged. */
 export type NewHabitEntry = HabitEntryContent & { readonly occurredAt: Date };
 
+/** What became of the operation with one key. */
+export interface SettledEntry {
+  /** As it is now. */
+  readonly entry: HabitEntry | null;
+  /**
+   * `removed` was logged and then deleted. `neverSaved` cannot be logged any
+   * more. Null when the server did not say, which decides nothing.
+   */
+  readonly outcome: 'saved' | 'removed' | 'neverSaved' | null;
+  /**
+   * The version of `entry` that the operation itself wrote, from 1 on. Null
+   * unless the server says that nobody wrote to it since, and when.
+   */
+  readonly ownRevision: number | null;
+}
+
 /** What a person sets for a habit. */
 export type HabitContent = Omit<
   HabitTracker,
-  'id' | 'wsId' | 'createdBy' | 'archivedAt' | 'createdAt' | 'updatedAt'
+  | 'id'
+  | 'wsId'
+  | 'createdBy'
+  | 'archivedAt'
+  | 'createdAt'
+  | 'updatedAt'
+  | 'plan'
 >;
 
 /** Every call stops with `stopped` once `signal` is aborted. */
@@ -51,6 +73,12 @@ export interface HabitsService {
     today: string,
     signal: AbortSignal
   ): Promise<HabitDetailResponse>;
+  /** All entries of the person for one habit, the earliest day first. */
+  ownEntries(
+    workspaceId: string,
+    habitId: string,
+    signal: AbortSignal
+  ): Promise<readonly HabitEntry[]>;
   /**
    * The server applies one `key` once: a repeat returns the first habit as it
    * is now, whatever `content` says, with `created` false.
@@ -63,17 +91,24 @@ export interface HabitsService {
   ): Promise<{ readonly habit: HabitTracker; readonly created: boolean }>;
   /**
    * Sends only where `content` differs from `habit`. Fails with `conflict` when
-   * the server has a later version than `habit`.
+   * the server has a later version than `habit`. Another goal counts from
+   * `today` on: the server keeps the one that earlier days had.
    */
   updateHabit(
     workspaceId: string,
     habit: HabitTracker,
     content: HabitContent,
+    today: string,
     signal: AbortSignal
   ): Promise<HabitTracker>;
+  /**
+   * From `today` on. Fails with `conflict` when the server has a later version
+   * than `habit`, unless it is archived already.
+   */
   archiveHabit(
     workspaceId: string,
-    habitId: string,
+    habit: HabitVersion,
+    today: string,
     signal: AbortSignal
   ): Promise<void>;
   /** The habits that were archived, the latest first. */
@@ -82,42 +117,67 @@ export interface HabitsService {
     today: string,
     signal: AbortSignal
   ): Promise<readonly HabitTracker[]>;
-  /** Brings back a habit with its entries. A repeat changes nothing. */
+  /**
+   * Brings back a habit with its entries. A repeat changes nothing. Fails with
+   * `conflict` when the server has a later version than `habit`.
+   */
   restoreHabit(
     workspaceId: string,
-    habitId: string,
+    habit: HabitVersion,
     today: string,
     signal: AbortSignal
   ): Promise<void>;
   /**
-   * Adds an entry, or replaces the day's one where a habit has one a day. The
-   * server applies one `key` once: a repeat returns the first entry, and fails
-   * with `conflict` when that entry was deleted since.
+   * Adds an entry. The server applies one `key` once: a repeat returns the
+   * first entry, and fails with `conflict` when that entry was deleted since.
    */
   createEntry(
     workspaceId: string,
     habitId: string,
     key: string,
     entry: NewHabitEntry,
-    signal: AbortSignal
+    signal: AbortSignal,
+    /**
+     * For a habit with one entry a day: fails with `conflict` when the day has
+     * one from elsewhere, which the server would replace otherwise.
+     */
+    onlyNew: boolean
   ): Promise<HabitEntry>;
   /**
    * Only the person's own entries can be changed. Fails with `conflict` when
-   * the server has a later version than `entry`.
+   * the server has a later version than `entry`, or than `ownRevision`.
    */
   updateEntry(
     workspaceId: string,
     entry: HabitEntry,
     content: HabitEntryContent,
     primaryMetricKey: string,
-    signal: AbortSignal
+    signal: AbortSignal,
+    ownRevision?: number | null
   ): Promise<HabitEntry>;
+  /**
+   * Ends the operation `key`. After that a late request with the same key logs
+   * nothing.
+   */
+  settleEntry(
+    workspaceId: string,
+    habitId: string,
+    key: string,
+    signal: AbortSignal
+  ): Promise<SettledEntry>;
+  /** Fails with `conflict` as `updateEntry` does. */
   deleteEntry(
     workspaceId: string,
     entry: HabitEntry,
-    signal: AbortSignal
+    signal: AbortSignal,
+    ownRevision?: number | null
   ): Promise<void>;
 }
+
+/** The most entries the server gives at once. */
+const PAGE = 1000;
+/** Far more entries than one person logs for a habit. */
+const MOST_PAGES = 20;
 
 /** Habits through the routes `apps/mobile` uses. */
 export class HabitsApi implements HabitsService {
@@ -160,6 +220,26 @@ export class HabitsApi implements HabitsService {
     return detail;
   }
 
+  async ownEntries(workspaceId: string, habitId: string, signal: AbortSignal) {
+    const found: HabitEntry[] = [];
+    let after = '';
+    for (let page = 0; page < MOST_PAGES; page++) {
+      const body = await this.requests.read(
+        `${habitPath(workspaceId, habitId)}/entries?limit=${PAGE}${after}`,
+        signal
+      );
+      found.push(
+        ...readable(body, ['entries'], ({ entries }) =>
+          (entries as unknown[]).map(parseHabitEntry)
+        )
+      );
+      if (typeof body.next !== 'string' || !body.next) return found;
+      after = `&after=${encodeURIComponent(body.next)}`;
+    }
+    // A part of them would give wrong days, without anything that says so.
+    throw new RequestError('unavailable');
+  }
+
   async createHabit(
     workspaceId: string,
     key: string,
@@ -179,19 +259,21 @@ export class HabitsApi implements HabitsService {
     workspaceId: string,
     habit: HabitTracker,
     content: HabitContent,
+    today: string,
     signal: AbortSignal
   ) {
     const changed = changedKeys(habit, content);
     const { body } = await this.requests.write(
       'PATCH',
-      habitPath(workspaceId, habit.id),
+      `${habitPath(workspaceId, habit.id)}?today=${encodeURIComponent(today)}`,
       {
         ...Object.fromEntries(
           Object.entries(habitBody(content)).filter(
             ([key]) => changed.includes(key) || ALWAYS_SENT.has(key)
           )
         ),
-        ...asLastRead(habit),
+        // Without it the server refuses another goal for a habit with a plan.
+        expected_updated_at: habit.updatedAt,
       },
       signal
     );
@@ -202,12 +284,13 @@ export class HabitsApi implements HabitsService {
 
   async archiveHabit(
     workspaceId: string,
-    habitId: string,
+    habit: HabitVersion,
+    today: string,
     signal: AbortSignal
   ) {
     await this.requests.write(
       'DELETE',
-      habitPath(workspaceId, habitId),
+      `${habitPath(workspaceId, habit.id)}${versionQuery(habit, today)}`,
       undefined,
       signal
     );
@@ -228,18 +311,18 @@ export class HabitsApi implements HabitsService {
 
   async restoreHabit(
     workspaceId: string,
-    habitId: string,
+    habit: HabitVersion,
     today: string,
     signal: AbortSignal
   ) {
     const { body } = await this.requests.write(
       'POST',
-      `${habitPath(workspaceId, habitId)}/restore?today=${encodeURIComponent(today)}`,
+      `${habitPath(workspaceId, habit.id)}/restore${versionQuery(habit, today)}`,
       undefined,
       signal
     );
     const { id, archivedAt } = savedHabit(body);
-    if (id !== habitId || archivedAt) throw new RequestError('unconfirmed');
+    if (id !== habit.id || archivedAt) throw new RequestError('unconfirmed');
   }
 
   async createEntry(
@@ -247,15 +330,53 @@ export class HabitsApi implements HabitsService {
     habitId: string,
     key: string,
     entry: NewHabitEntry,
-    signal: AbortSignal
+    signal: AbortSignal,
+    onlyNew: boolean
   ) {
-    const { body } = await this.requests.write(
-      'POST',
-      `${habitPath(workspaceId, habitId)}/entries`,
-      { ...buildHabitEntryBody(entry), idempotency_key: key },
-      signal
-    );
+    const path = `${habitPath(workspaceId, habitId)}/entries`;
+    const content = { ...buildHabitEntryBody(entry), idempotency_key: key };
+    const { body } = onlyNew
+      ? await this.requests
+          .write('POST', `${path}/if-absent`, content, signal)
+          .catch(withoutRoute)
+      : await this.requests.write('POST', path, content, signal);
     return savedEntry(body, habitId);
+  }
+
+  async settleEntry(
+    workspaceId: string,
+    habitId: string,
+    key: string,
+    signal: AbortSignal
+  ): Promise<SettledEntry> {
+    const { body } = await this.requests
+      .write(
+        'POST',
+        `${habitPath(workspaceId, habitId)}/entries/settle`,
+        { idempotency_key: key },
+        signal
+      )
+      .catch(withoutRoute);
+    const entry = body.entry === null ? null : savedEntry(body, habitId);
+    const { is_own_version: isOwn, revision } = body;
+    const isProof =
+      entry !== null &&
+      body.outcome === 'saved' &&
+      isFullTimestamp(entry.updatedAt) &&
+      isOwn === true &&
+      Number.isSafeInteger(revision) &&
+      Number(revision) >= 1;
+    const gone =
+      body.outcome === 'removed'
+        ? 'removed'
+        : body.outcome === 'never_saved'
+          ? 'neverSaved'
+          : null;
+    return {
+      entry,
+      outcome: entry ? 'saved' : gone,
+      ownRevision: isProof ? Number(revision) : null,
+    };
   }
 
   async updateEntry(
@@ -263,8 +384,10 @@ export class HabitsApi implements HabitsService {
     entry: HabitEntry,
     content: HabitEntryContent,
     primaryMetricKey: string,
-    signal: AbortSignal
+    signal: AbortSignal,
+    ownRevision: number | null = null
   ) {
+    const version = seenVersion(entry, ownRevision);
     const primary = content.values[primaryMetricKey];
     const { body } = await this.requests.write(
       'PATCH',
@@ -283,7 +406,7 @@ export class HabitsApi implements HabitsService {
               : null,
         note: content.note,
         tags: content.tags,
-        ...asLastRead(entry),
+        ...version,
       },
       signal
     );
@@ -295,11 +418,13 @@ export class HabitsApi implements HabitsService {
   async deleteEntry(
     workspaceId: string,
     entry: HabitEntry,
-    signal: AbortSignal
+    signal: AbortSignal,
+    ownRevision: number | null = null
   ) {
+    const version = queryOf(Object.entries(seenVersion(entry, ownRevision)));
     await this.requests.write(
       'DELETE',
-      entryPath(workspaceId, entry),
+      `${entryPath(workspaceId, entry)}${version}`,
       undefined,
       signal
     );
@@ -329,6 +454,26 @@ function changedKeys(from: HabitContent, to: HabitContent): string[] {
   );
 }
 
+/** Whether both log the same on the same day. */
+export function sameContent(
+  a: HabitEntryContent,
+  b: HabitEntryContent
+): boolean {
+  const text = ({ entryDate, values, note, tags }: HabitEntryContent) =>
+    JSON.stringify([
+      entryDate.slice(0, 10),
+      Object.entries(values)
+        .filter(([, value]) => value !== null)
+        .sort(([left], [right]) => (left < right ? -1 : 1)),
+      note || null,
+      tags,
+    ]);
+  return text(a) === text(b);
+}
+
+/** What tells the server which version of a habit the person saw. */
+export type HabitVersion = Pick<HabitTracker, 'id' | 'updatedAt'>;
+
 export type HabitPart = keyof HabitContent;
 
 /** What a person would see change from one to the other. */
@@ -349,6 +494,34 @@ export const sameHabit = (a: HabitContent, b: HabitContent): boolean =>
 /** The server writes nothing over a version the phone has not seen. */
 const asLastRead = ({ updatedAt }: { readonly updatedAt: string }) =>
   updatedAt ? { expected_updated_at: updatedAt } : {};
+
+/** For a request without a body. The time is encoded, as it may have a plus. */
+function versionQuery(
+  { updatedAt }: { readonly updatedAt: string },
+  today?: string
+): string {
+  return queryOf([
+    ...(today ? [['today', today] as const] : []),
+    ...Object.entries(asLastRead({ updatedAt })),
+  ]);
+}
+
+const queryOf = (values: readonly (readonly [string, string | number])[]) =>
+  values.length > 0
+    ? `?${values.map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&')}`
+    : '';
+
+/**
+ * What a change or a deletion of an entry names. Its time is always part of it,
+ * and a revision never goes without it.
+ */
+function seenVersion({ updatedAt }: HabitEntry, ownRevision: number | null) {
+  if (!updatedAt) throw new RequestError('malformed');
+  return {
+    expected_updated_at: updatedAt,
+    ...(ownRevision === null ? {} : { expected_revision: ownRevision }),
+  };
+}
 
 /** Without `today` the server would count the days by UTC. */
 const ownQuery = (today: string) =>
@@ -378,6 +551,22 @@ export const entryWasRemoved = (error: unknown): boolean =>
   error instanceof RequestError &&
   error.failure === 'conflict' &&
   (error.reason?.includes('since been removed') ?? false);
+
+/** The other one of these reasons. */
+export const keyWasUsed = (error: unknown): boolean =>
+  error instanceof RequestError &&
+  error.failure === 'conflict' &&
+  (error.reason?.includes('already used for a different') ?? false);
+
+/** A server that does not have a route yet has not decided anything. */
+function withoutRoute(error: unknown): never {
+  const isMissing =
+    error instanceof RequestError &&
+    (error.failure === 'gone' ||
+      // The habit routes say why they refuse something.
+      (error.failure === 'refused' && error.reason === null));
+  throw isMissing ? new RequestError('unavailable') : error;
+}
 
 /** The server's answer to a write proves it only when it shows the entry. */
 function savedEntry(body: JsonRecord, habitId: string): HabitEntry {

@@ -40,45 +40,64 @@ export const habitTotal = ({
 }: Pick<HabitCardSummary, 'currentMember'>): number =>
   currentMember?.currentPeriodTotal ?? 0;
 
+type EntryContent = Pick<HabitEntry, 'entryDate' | 'values' | 'note' | 'tags'>;
+
+/** How an entry will look once the server has it. */
+function unsentEntry(
+  tracker: HabitTracker,
+  content: EntryContent,
+  id = '',
+  at = ''
+): HabitEntry {
+  const value = content.values[tracker.primaryMetricKey];
+  return {
+    ...content,
+    id,
+    wsId: tracker.wsId,
+    trackerId: tracker.id,
+    userId: '',
+    entryKind: tracker.trackingMode,
+    occurredAt: at || null,
+    primaryValue:
+      typeof value === 'boolean'
+        ? Number(value)
+        : typeof value === 'number'
+          ? value
+          : null,
+    createdBy: null,
+    createdAt: at,
+    updatedAt: at,
+    member: null,
+  };
+}
+
+/** Entries that are still on the phone only, as if the server had them. */
+export const waitingAsEntries = (
+  tracker: HabitTracker,
+  waiting: readonly {
+    readonly key: string;
+    readonly content: EntryContent;
+    readonly loggedAt: string;
+  }[]
+): HabitEntry[] =>
+  waiting.map(({ key, content, loggedAt }) =>
+    unsentEntry(tracker, content, key, loggedAt)
+  );
+
 /** `total` with entries that are still on the phone only. */
 export function habitTotalWaiting(
   tracker: HabitTracker,
   total: number,
-  waiting: readonly Pick<
-    HabitEntry,
-    'entryDate' | 'values' | 'note' | 'tags'
-  >[],
+  waiting: readonly EntryContent[],
   clock: HabitClock
 ): number {
   const { startDate, endDate } = currentHabitPeriod(
     tracker.targetPeriod,
     clock
   );
-  const entries = waiting.map((content, index): HabitEntry => {
-    const value = content.values[tracker.primaryMetricKey];
-    return {
-      ...content,
-      id: String(index),
-      wsId: tracker.wsId,
-      trackerId: tracker.id,
-      userId: '',
-      entryKind: tracker.trackingMode,
-      occurredAt: null,
-      primaryValue:
-        typeof value === 'boolean'
-          ? Number(value)
-          : typeof value === 'number'
-            ? value
-            : null,
-      createdBy: null,
-      createdAt: '',
-      updatedAt: '',
-      member: null,
-    };
-  });
   const { total: more, entryCount } = aggregateHabitPeriodEntries(
     tracker,
-    entries,
+    waiting.map((content) => unsentEntry(tracker, content)),
     startDate,
     endDate
   );
@@ -138,4 +157,14 @@ export function habitTotalWith(
     tracker.aggregationStrategy === 'count_entries'
     ? total + after - before
     : Math.max(total, after);
+}
+
+/** True when `day` counts towards the same day or week as now. */
+export function isCurrentPeriod(
+  period: HabitTracker['targetPeriod'],
+  day: string,
+  clock: HabitClock
+): boolean {
+  const { periodStart, periodEnd } = currentHabitPeriod(period, clock);
+  return day >= periodStart && day <= periodEnd;
 }

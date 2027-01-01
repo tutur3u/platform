@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { SectionList, StyleSheet, View } from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
 import {
+  AppLogo,
   Badge,
   EmptyState,
   ListRow,
@@ -29,6 +30,7 @@ export interface AppModuleItem {
   name: string;
   description?: string;
   category: AppCategoryId;
+  /** Shown while the app has no logo. */
   icon: IconName;
   tone?: SorbetHueName;
   pinned?: boolean;
@@ -195,13 +197,16 @@ export function AppListScreen({
           stickySectionHeadersEnabled={false}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{
-            paddingHorizontal: theme.mobile.gutter,
-            paddingVertical: theme.space['4'],
-            gap: theme.space['2'],
-          }}
+          contentContainerStyle={[
+            styles.content,
+            {
+              // Only sections have space between them: their rows are joined.
+              paddingHorizontal: theme.mobile.gutter,
+              paddingVertical: theme.space['4'],
+            },
+          ]}
           ListHeaderComponent={
-            <View style={{ marginBottom: theme.space['2'] }}>
+            <View>
               <SearchField
                 testID="apps-search"
                 value={searchQuery}
@@ -224,8 +229,8 @@ export function AppListScreen({
           renderSectionHeader={({ section }) => (
             <View
               style={{
-                paddingTop: theme.space['3'],
-                paddingBottom: theme.space['1'],
+                paddingTop: theme.space['5'],
+                paddingBottom: theme.space['2'],
               }}
             >
               <Text variant="label" tone="muted" accessibilityRole="header">
@@ -257,8 +262,7 @@ export function AppListScreen({
                   testID={`app-item-${section.id}-${app.id}`}
                   title={app.name}
                   subtitle={app.description}
-                  leadingIcon={app.icon}
-                  leadingTone={app.tone ?? 'blue'}
+                  leading={<AppLogo app={app.id} icon={app.icon} />}
                   trailing={
                     app.hidden ? (
                       <Badge label={m.appsHiddenSection} tone="gray" />
@@ -278,6 +282,7 @@ export function AppListScreen({
 }
 
 const styles = StyleSheet.create({
+  content: { width: '100%', maxWidth: 720, alignSelf: 'center' },
   rowFrame: {
     borderLeftWidth: 1,
     borderRightWidth: 1,

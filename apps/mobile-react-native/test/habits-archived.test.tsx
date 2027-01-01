@@ -60,7 +60,7 @@ describe('in the app', () => {
     expect(screen.getByText('Tea')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Back'));
     expect(await screen.findByText('Running')).toBeTruthy();
-    expect(screen.getByText('2 of 3 today')).toBeTruthy();
+    expect(screen.getByText('2 / 3')).toBeTruthy();
     expect(screen.queryByText('Tea')).toBeNull();
   });
 

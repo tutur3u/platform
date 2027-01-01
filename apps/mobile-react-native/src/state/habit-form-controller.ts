@@ -244,11 +244,17 @@ export class HabitFormController extends Store<HabitFormState> {
     habit: HabitTracker,
     content: HabitContent
   ): Promise<void> {
-    const { api, workspaceId } = this.options;
+    const { api, workspaceId, clock } = this.options;
     this.base = habit;
     this.sent = content;
     this.confirmed(
-      await api.updateHabit(workspaceId, habit, content, this.life.signal)
+      await api.updateHabit(
+        workspaceId,
+        habit,
+        content,
+        habitToday(clock()),
+        this.life.signal
+      )
     );
   }
 

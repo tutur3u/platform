@@ -1,17 +1,35 @@
-/** Runs AccountCheckTests.swift on a simulator and records its screen. */
+/** Runs one of the UI tests on a simulator and records its screen. */
 import { execFileSync, spawn } from 'node:child_process';
 import { readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
+import { crashesIn } from './crash-summary.mjs';
+import { startRecorder } from './recorder.mjs';
 
 const APP = 'com.tuturuuu.app.mobile.dev';
+const CRASHES = path.join(homedir(), 'Library/Logs/DiagnosticReports');
 
-export function ios({ build }) {
+/**
+ * The longest work for one report of the UI test, which waits for the answer
+ * and gives up after `timeoutInterval` in AccountCheckTests.swift.
+ */
+export const REPORT_MS = 120_000;
+/** One report can stop a recording and start the next one. */
+const RECORD_MS = 90_000;
+const STOP_MS = 20_000;
+
+export function ios({
+  build,
+  tests = 'AccountCheckTests/AccountCheckTests/testTwoPeople',
+  family = 'iPhone',
+}) {
   const simctl = (args, timeout = 60_000) =>
     execFileSync('xcrun', ['simctl', ...args], {
       encoding: 'utf8',
       maxBuffer: 64 * 1024 ** 2,
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout,
+      killSignal: 'SIGKILL',
     });
   const { devices } = JSON.parse(
     simctl(['list', 'devices', 'available', '--json'])
@@ -22,8 +40,8 @@ export function ios({ build }) {
     .filter(([runtime]) => version(runtime) > 0)
     .sort(([first], [second]) => version(second) - version(first))
     .flatMap(([, list]) => list)
-    .filter(({ name }) => name.startsWith('iPhone'));
-  if (!phone) throw new Error('This machine has no iPhone simulator.');
+    .filter(({ name }) => name.startsWith(family));
+  if (!phone) throw new Error(`This machine has no ${family} simulator.`);
   const specs = readdirSync(build).filter((name) =>
     name.endsWith('.xctestrun')
   );
@@ -34,8 +52,17 @@ export function ios({ build }) {
     (name) => name.endsWith('.app') && !name.endsWith('-Runner.app')
   );
   if (apps.length !== 1) throw new Error('Expected one app.');
-  const install = () =>
-    simctl(['install', phone.udid, path.join(products, apps[0])], 300_000);
+  /** A simulator that has just started can get stuck on a first command. */
+  const twice = (what, args, timeout) => {
+    try {
+      simctl(args, timeout);
+    } catch (error) {
+      console.log(`${what} again: ${error.message}`);
+      simctl(args, timeout);
+    }
+  };
+  const appearance = (mode, timeout) =>
+    twice('Appearance', ['ui', phone.udid, 'appearance', mode], timeout);
   let output = '';
 
   return {
@@ -47,46 +74,41 @@ export function ios({ build }) {
         // Not installed yet. A session that stayed would hide the sign-in
         // screen, and the test would stop there.
       }
-      simctl(['keychain', phone.udid, 'reset'], 300_000);
-      // A simulator that has just started can get stuck on its first install.
-      try {
-        install();
-      } catch (error) {
-        console.log(`Install again: ${error.message}`);
-        install();
-      }
+      twice('Keychain', ['keychain', phone.udid, 'reset'], 300_000);
+      twice(
+        'Install',
+        ['install', phone.udid, path.join(products, apps[0])],
+        300_000
+      );
+      appearance('light', 300_000);
     },
-    async record(file) {
-      const recorder = spawn('xcrun', [
-        'simctl',
-        'io',
-        phone.udid,
-        'recordVideo',
-        '--codec=h264',
-        '--force',
-        file,
-      ]);
-      const ended = new Promise((resolve) => {
-        recorder.once('exit', resolve);
-      });
-      await new Promise((resolve, reject) => {
-        const timer = setTimeout(
-          () => reject(new Error('The screen recording did not start')),
-          120_000
-        );
-        const read = (part) => {
-          if (!String(part).includes('Recording started')) return;
-          clearTimeout(timer);
-          resolve();
-        };
-        recorder.stdout.on('data', read);
-        recorder.stderr.on('data', read);
-      });
-      return async () => {
-        recorder.kill('SIGINT');
-        await ended;
-      };
-    },
+    picture: (file) =>
+      simctl(['io', phone.udid, 'screenshot', '--type=png', file]),
+    /** While the UI test waits, so both tries fit in one report. */
+    appearance: (mode) => appearance(mode, REPORT_MS / 2),
+    /** Where the app crashed on this simulator since then. */
+    crashes: (since) =>
+      crashesIn(CRASHES, {
+        program: path.basename(apps[0], '.app'),
+        bundleId: APP,
+        udid: phone.udid,
+        since,
+      }),
+    stop: () => simctl(['shutdown', phone.udid], 120_000),
+    record: (file) =>
+      startRecorder(
+        'xcrun',
+        [
+          'simctl',
+          'io',
+          phone.udid,
+          'recordVideo',
+          '--codec=h264',
+          '--force',
+          file,
+        ],
+        { startMs: RECORD_MS, stopMs: STOP_MS }
+      ),
     async use() {
       const test = spawn('xcodebuild', [
         'test-without-building',
@@ -94,6 +116,7 @@ export function ios({ build }) {
         path.join(build, specs[0]),
         '-destination',
         `platform=iOS Simulator,id=${phone.udid}`,
+        `-only-testing:${tests}`,
         '-parallel-testing-enabled',
         'NO',
         '-collect-test-diagnostics',
@@ -105,10 +128,10 @@ export function ios({ build }) {
           output += part;
         });
       const timer = setTimeout(() => test.kill('SIGKILL'), 20 * 60_000);
-      const code = await new Promise((resolve) => {
+      const code = await new Promise((resolve, reject) => {
+        test.once('error', reject);
         test.once('exit', resolve);
-      });
-      clearTimeout(timer);
+      }).finally(() => clearTimeout(timer));
       if (code !== 0) throw new Error(`The UI test ended with ${code}`);
     },
     log: () =>

@@ -29,6 +29,8 @@ export type EntryRow = Row & {
   entry_date: string;
   occurred_at: string;
   updated_at: string;
+  /** One more with every write. The phone hears of it only from `settle`. */
+  revision: number;
   values: Record<string, unknown>;
   primary_value: number | null;
   note: string | null;
@@ -62,11 +64,16 @@ export class HabitsServer {
   enabled = true;
   trackers: Row[] = [];
   entries: EntryRow[] = [];
-  readonly receipts = new Map<string, { body: string; entry: string }>();
+  readonly receipts = new Map<
+    string,
+    { body: string; entry: string; revision: number }
+  >();
   readonly requests: HabitRequest[] = [];
   rule: Rule | null = null;
   /** The phone's access token; throws while it cannot get one. */
   token: () => Promise<string | null> = async () => 'token-1';
+  /** How many entries one answer may have at most. */
+  pageSize = 1000;
   /** What the server sends as the other member's name. */
   otherName = 'Someone else';
   readonly challenge = new FakeChallenge();
@@ -178,6 +185,7 @@ export class HabitsServer {
       tags: [],
       created_at: at,
       updated_at: at,
+      revision: 1,
       ...extra,
     };
     this.entries.push(row);
@@ -208,6 +216,9 @@ export class HabitsServer {
       ) ?? [];
     if (!this.enabled || ws !== WS) return json({ error: 'Not found' }, 404);
     const today = /[?&]today=([\d-]+)/.exec(path)?.[1];
+    const seen = new URL(path, 'https://tasks.example.test').searchParams.get(
+      'expected_updated_at'
+    );
     this.today = today ?? this.now.toISOString().slice(0, 10);
     const away = Date.parse(`${this.today}T12:00:00Z`) - this.now.getTime();
     if (Math.abs(away) > 1.5 * 864e5) {
@@ -217,13 +228,17 @@ export class HabitsServer {
       if (method === 'POST') return this.createTracker(body);
       return this.list(path.includes('archived=include'));
     }
-    if (method === 'POST' && path.includes('/restore')) return this.restore(id);
+    if (method === 'POST' && path.includes('/restore')) {
+      return this.restore(id, seen);
+    }
     const tracker = this.active().find((row) => row.id === id);
     if (!tracker) return json({ error: 'Habit tracker not found' }, 404);
     if (!entries) {
       if (method === 'GET') return this.detail(tracker);
-      if (method === 'DELETE') tracker.archived_at = this.stamp();
-      else {
+      if (method === 'DELETE') {
+        if (seen && seen !== tracker.updated_at) return CHANGED;
+        tracker.archived_at = this.stamp();
+      } else {
         const { expected_updated_at: expected, ...change } = body;
         if (expected && expected !== tracker.updated_at) return CHANGED;
         Object.assign(
@@ -241,11 +256,36 @@ export class HabitsServer {
       }
       return method === 'DELETE' ? json({ success: true }) : json({ tracker });
     }
-    if (!entryId) return this.createEntry(tracker, body);
+    if (!entryId) {
+      return method === 'GET'
+        ? this.ownEntries(id, path)
+        : this.createEntry(tracker, body);
+    }
+    if (entryId === 'settle') return this.settle(id, body);
+    if (entryId === 'if-absent') {
+      if (!this.canLogOnlyNew) return { status: 405, body: '' };
+      const isTaken =
+        tracker.tracking_mode === 'daily_summary' &&
+        !this.receipts.has(String(body.idempotency_key)) &&
+        this.entries.some(
+          (row) =>
+            row.tracker_id === id &&
+            row.user_id === ME &&
+            row.entry_date === body.entry_date
+        );
+      return isTaken
+        ? json({ error: 'This day already has an entry' }, 409)
+        : this.createEntry(tracker, body);
+    }
     const mine = this.entries.find(
       (row) => row.id === entryId && row.user_id === ME
     );
+    const known = new URL(path, 'https://tasks.example.test').searchParams.get(
+      'expected_revision'
+    );
     if (method === 'DELETE') {
+      if (mine && seen && seen !== mine.updated_at) return CHANGED;
+      if (mine && known && Number(known) !== mine.revision) return CHANGED;
       this.entries = this.entries.filter((row) => row !== mine);
       return json({ success: true });
     }
@@ -253,10 +293,33 @@ export class HabitsServer {
     if (!('primary_value' in body) || !/Z$/.test(String(body.occurred_at))) {
       return json({ error: 'Internal server error' }, 500);
     }
-    const { expected_updated_at: expected, ...change } = body;
+    const {
+      expected_updated_at: expected,
+      expected_revision: version,
+      ...change
+    } = body;
     if (expected && expected !== mine.updated_at) return CHANGED;
-    Object.assign(mine, change, { updated_at: this.stamp() });
+    if (version !== undefined && version !== mine.revision) return CHANGED;
+    Object.assign(mine, change, {
+      updated_at: this.stamp(),
+      revision: mine.revision + 1,
+    });
     return json({ entry: mine });
+  }
+
+  /** The person's own entries of a habit, a page at a time. */
+  private ownEntries(id: string, path: string): FakeResponse {
+    const own = this.entries.filter(
+      (row) => row.tracker_id === id && row.user_id === ME
+    );
+    const query = new URL(path, 'https://tasks.example.test').searchParams;
+    const size = Math.min(Number(query.get('limit')), this.pageSize);
+    const from = Number(query.get('after') ?? 0);
+    const rest = own.slice(from);
+    return json({
+      entries: rest.slice(0, size),
+      next: rest.length > size ? String(from + size) : null,
+    });
   }
 
   private createEntry(tracker: Row, body: Record<string, unknown>) {
@@ -301,15 +364,58 @@ export class HabitsServer {
       updated_at: this.stamp(),
     };
     const entry = existing
-      ? Object.assign(existing, fields)
+      ? Object.assign(existing, fields, { revision: existing.revision + 1 })
       : this.entry(
           tracker.id,
           String(body.entry_date),
           values[String(tracker.primary_metric_key)],
-          fields
+          { ...fields, created_at: fields.updated_at }
         );
-    this.receipts.set(key, { body: text, entry: entry.id });
+    this.receipts.set(key, {
+      body: text,
+      entry: entry.id,
+      revision: entry.revision,
+    });
     return json({ entry, replayed: false }, 201);
+  }
+
+  /** Without them, as on a server from before, the routes take no POST. */
+  canSettle = true;
+  canLogOnlyNew = true;
+  /** What it says of who wrote an entry last. */
+  proof = (isOwn: boolean, revision: number): object => ({
+    is_own_version: isOwn,
+    revision: isOwn ? revision : null,
+  });
+
+  /** Another device writes to an entry, maybe the same as it says already. */
+  elsewhere(change: Partial<EntryRow> = {}, entry = this.entries[0]): void {
+    if (!entry) throw new Error('no entry to change');
+    const revision = entry.revision + 1;
+    Object.assign(entry, { updated_at: this.stamp() }, change, { revision });
+  }
+
+  private settle(id: string, body: Record<string, unknown>): FakeResponse {
+    if (!this.canSettle) return { status: 405, body: '' };
+    const key = String(body.idempotency_key);
+    const receipt = this.receipts.get(key);
+    if (!receipt) {
+      this.receipts.set(key, { body: 'settled', entry: '', revision: 0 });
+    }
+    const entry = this.entries.find(
+      (row) => row.id === receipt?.entry && row.tracker_id === id
+    );
+    if (!entry) {
+      const isRemoved = receipt !== undefined && receipt.entry !== '';
+      const outcome = isRemoved ? 'removed' : 'never_saved';
+      return json({ entry: null, outcome, ...this.proof(false, 0) });
+    }
+    const isOwn = entry.revision === receipt?.revision;
+    return json({
+      entry,
+      outcome: 'saved',
+      ...this.proof(isOwn, entry.revision),
+    });
   }
 
   private createTracker(body: Record<string, unknown>) {
@@ -334,10 +440,11 @@ export class HabitsServer {
     return this.now.toISOString();
   }
 
-  private restore(id: string): FakeResponse {
+  private restore(id: string, seen: string | null): FakeResponse {
     const tracker = this.trackers.find((row) => row.id === id);
     if (!tracker) return json({ error: 'Habit tracker not found' }, 404);
     if (tracker.archived_at) {
+      if (seen && seen !== tracker.updated_at) return CHANGED;
       Object.assign(tracker, { archived_at: null, updated_at: this.stamp() });
     }
     return json({ tracker });

@@ -68,6 +68,13 @@ export function parseTimestamp(raw: string | null | undefined): Date | null {
   return new Date(utcMs);
 }
 
+const FULL_TIME =
+  /[Tt ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:[Zz]|[+-]\d{2}(?::?\d{2})?)$/;
+
+/** Whether it names one moment: a day, a time to the second and an offset. */
+export const isFullTimestamp = (raw: string): boolean =>
+  parseTimestamp(raw) !== null && FULL_TIME.test(raw.trim());
+
 /**
  * Parses a nullable server timestamp field strictly: returns `null` when
  * `value` is `null` or `undefined`, and throws if a non-null value is not a

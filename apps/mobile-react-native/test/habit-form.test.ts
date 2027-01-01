@@ -453,6 +453,24 @@ describe('in the list', () => {
     // A repeated request finds nothing to archive.
     expect(await controller.archiveHabit('run')).toBeNull();
   });
+
+  test('does not archive a version the person has not seen', async () => {
+    const server = new HabitsServer();
+    const row = server.habit('run');
+    const controller = await list(server);
+    Object.assign(row, {
+      name: 'Changed on the tablet',
+      updated_at: '2026-06-10T04:00:00+00:00',
+    });
+    expect(await controller.archiveHabit('run')).toBe('conflict');
+    await controller.refresh();
+    expect(shown(controller)).toEqual(['Changed on the tablet']);
+    expect(await controller.archiveHabit('run')).toBeNull();
+    // The day it ends on is the person's. A plus in the time stays a plus.
+    expect(server.writes.at(-1)?.path).toContain(
+      'run?today=2026-06-10&expected_updated_at=2026-06-10T04%3A00%3A00%2B00%3A00'
+    );
+  });
 });
 
 test.each(['en', 'vi'] as const)(

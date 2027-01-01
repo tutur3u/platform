@@ -159,7 +159,7 @@ test('an archived habit is not logged, and the person is told', async () => {
   expect(entry).toMatchObject({ habitId: 'water', stopped: 'gone' });
   expect(stored()).toEqual([]);
 
-  await first.controller.dropWaiting(entry?.key ?? '');
+  await first.controller.dropWaiting(entry?.key ?? '', false);
   expect(first.state().waiting).toEqual([]);
   expect(phone.value).toBeNull();
 });
@@ -379,10 +379,10 @@ test('an entry the phone cannot delete is still waiting, and is said', async () 
   await addOffline(app, [2]);
   const key = app.state().waiting[0]?.key ?? '';
   phone.broken = true;
-  await app.controller.dropWaiting(key);
+  await app.controller.dropWaiting(key, false);
   expect(app.state()).toMatchObject({ problem: 'notKept', waiting: [{ key }] });
   phone.broken = false;
-  await app.controller.dropWaiting(key);
+  await app.controller.dropWaiting(key, false);
   expect(app.state().waiting).toEqual([]);
   expect(phone.value).toBeNull();
 });
@@ -396,7 +396,7 @@ test('a deleted entry stays away when the phone cannot read after that', async (
     await remove.call(phone);
     phone.unreadable = true;
   };
-  await app.controller.dropWaiting(key);
+  await app.controller.dropWaiting(key, false);
   expect(app.state()).toMatchObject({ problem: null, waiting: [] });
   server.rule = null;
   await app.controller.refresh();
@@ -517,7 +517,7 @@ describe('saving again in the same form', () => {
   ] as const;
 
   test.each(denials)(
-    'an entry a round sends during the first save stays one when %s',
+    'a round leaves an entry to the form that saves it, also when %s',
     async (_, outcome, answer) => {
       const { form, close, controller } = await openForm();
       server.challenge.failNext = true;
@@ -528,7 +528,7 @@ describe('saving again in the same form', () => {
         return answer;
       };
       expect(await form.save(says(2))).toBe(outcome);
-      expect(stored()).toEqual([[TODAY, 2]]);
+      expect(stored()).toEqual([]);
       expect(await form.save(says(5))).toBe('saved');
       await close();
       expect(stored()).toEqual([[TODAY, 5]]);

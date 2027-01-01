@@ -12,6 +12,8 @@ test('mobile analysis and every Jest shard cover the React Native workspace and 
     for (const file of [
       'apps/mobile-react-native/**',
       'packages/ui/src/sorbet-tokens.json',
+      'packages/habits-core/**',
+      'apps/desktop/app/src/shared/apps/logos.ts',
       'bun.lock',
       'package.json',
       '.github/actions/setup-mobile-react-native/**',

@@ -21,6 +21,7 @@ import { enFinance2 } from './en/finance-2';
 import { enFinanceConnected } from './en/finance-connected';
 import { enHomeConnected } from './en/home-connected';
 import { enGuest } from './en/guest';
+import { enHabitDay } from './en/habit-day';
 import { enHabits } from './en/habits';
 import { enInventory } from './en/inventory';
 import { enLumen } from './en/lumen';
@@ -75,6 +76,7 @@ export const en = {
   ...enFinanceConnected,
   ...enHomeConnected,
   ...enGuest,
+  ...enHabitDay,
   ...enHabits,
   ...enInventory,
   ...enLumen,
