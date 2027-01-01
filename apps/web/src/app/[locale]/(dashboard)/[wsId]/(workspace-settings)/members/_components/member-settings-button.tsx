@@ -10,7 +10,10 @@ import type { Workspace } from '@tuturuuu/types';
 import type { User } from '@tuturuuu/types/primitives/User';
 import { Avatar, AvatarFallback, AvatarImage } from '@tuturuuu/ui/avatar';
 import { Button } from '@tuturuuu/ui/button';
-import { getWorkspaceAccessRemovalRefusalMessage } from '@tuturuuu/ui/custom/workspace-access';
+import {
+  getWorkspaceAccessRemovalRefusalMessage,
+  getWorkspaceAccessRemovalToastOptions,
+} from '@tuturuuu/ui/custom/workspace-access';
 import {
   Dialog,
   DialogContent,
@@ -22,6 +25,7 @@ import {
 import { toast } from '@tuturuuu/ui/hooks/use-toast';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
+import { toast as actionToast } from '@tuturuuu/ui/sonner';
 import { MAX_NAME_LENGTH } from '@tuturuuu/utils/constants';
 import {
   getInitials,
@@ -84,6 +88,14 @@ export function MemberSettingsButton({
       setOpen(false);
     },
     onError: (error) => {
+      const options = getWorkspaceAccessRemovalToastOptions(
+        error,
+        t('last_member_open_billing')
+      );
+      if (options) {
+        actionToast.error(t('last_member_plan_active'), options);
+        return;
+      }
       const invited = user?.pending;
       toast({
         title: t('error'),
@@ -94,6 +106,8 @@ export function MemberSettingsButton({
               user.id && currentUser?.id === user.id
                 ? t('last_manager_leave_refused')
                 : t('last_manager_removal_refused'),
+            billingOpen: t('last_member_billing_open'),
+            planActive: t('last_member_plan_active'),
           }) ??
           (invited
             ? t('revoke_error')

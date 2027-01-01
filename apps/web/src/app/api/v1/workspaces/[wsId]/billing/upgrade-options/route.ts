@@ -4,6 +4,7 @@ import type {
   WorkspaceUpgradeOptions,
 } from '@tuturuuu/internal-api';
 import { checkManageSubscriptionPermission } from '@tuturuuu/payment-core/billing-helper';
+import { readCurrentSubscription } from '@tuturuuu/payment-core/current-subscription';
 import {
   activeWorkspaceCatalog,
   PUBLIC_WORKSPACE_PRODUCT_IDS,
@@ -53,25 +54,15 @@ export async function GET(request: Request, { params }: Params) {
     const products = db
       .schema('private')
       .from('workspace_subscription_products');
-    const [catalog, subscription] = await Promise.all([
+    const [catalog, active] = await Promise.all([
       products
         .select(
           'id,name,description,tier,pricing_model,price,price_per_seat,recurring_interval,min_seats,max_seats,archived'
         )
         .eq('archived', false),
-      db
-        .from('workspace_subscriptions')
-        .select(
-          'product_id,status,current_period_end,cancel_at_period_end,seat_count'
-        )
-        .eq('ws_id', wsId)
-        .eq('status', 'active')
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle(),
+      readCurrentSubscription(db, wsId),
     ]);
     if (catalog.error) throw catalog.error;
-    if (subscription.error) throw subscription.error;
 
     const catalogIds =
       activeWorkspaceCatalog()?.map(({ productId }) => productId) ??
@@ -97,7 +88,6 @@ export async function GET(request: Request, { params }: Params) {
       });
     }
 
-    const active = subscription.data;
     const activeProduct = active?.product_id
       ? (catalog.data ?? []).find((row) => row.id === active.product_id)
       : undefined;

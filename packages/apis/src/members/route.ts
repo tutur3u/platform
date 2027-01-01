@@ -1,4 +1,3 @@
-import type { Polar } from '@tuturuuu/payment/polar';
 import { createPolarClient } from '@tuturuuu/payment/polar/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
 import {
@@ -18,6 +17,11 @@ import {
   lastManagerResponse,
   WORKSPACE_CREATOR_PROTECTED,
 } from './guarded-removal';
+import {
+  lastMemberBillingRefusal,
+  releaseOrphanedWorkspaceBilling,
+} from './last-member-billing';
+import { revokeSeatFromMember } from './member-seat';
 import { endWorkspaceShares, withEndedShares } from './workspace-shares';
 
 interface Params {
@@ -75,10 +79,6 @@ interface WorkspaceMemberRow {
     email: string | null;
     id: string;
   };
-}
-
-function privateSchema(supabase: TypedSupabaseClient) {
-  return supabase.schema('private');
 }
 
 export async function GET(
@@ -226,6 +226,21 @@ export async function DELETE(
   // mutations so satellite app sessions do not depend on browser RLS cookies.
   const sbAdmin = await createAdminClient({ noCookie: true });
 
+  if (userId) {
+    try {
+      const refusal = await lastMemberBillingRefusal({
+        actorId: user.id,
+        sbAdmin,
+        userId,
+        wsId: resolvedWsId,
+      });
+      if (refusal) return refusal;
+    } catch (error) {
+      console.error('Error checking the billing of the last member:', error);
+      return memberRemovalFailure();
+    }
+  }
+
   // Shares end first. When that fails, the person is still a member and the
   // request can be repeated, also by someone who is leaving.
   let endedShares = 0;
@@ -288,16 +303,12 @@ export async function DELETE(
       return withEndedShares(memberRemovalFailure(), endedShares);
     }
 
-    try {
-      await revokeSeatFromMember(
-        createPolarClient(),
-        sbAdmin,
-        resolvedWsId,
-        userId
-      );
-    } catch (error) {
-      console.error('Error preparing workspace member seat revocation:', error);
-    }
+    await revokeSeatFromMember(
+      createPolarClient,
+      sbAdmin,
+      resolvedWsId,
+      userId
+    );
   }
 
   try {
@@ -314,7 +325,7 @@ export async function DELETE(
 
   // After successful removal, check if workspace is now orphaned
   const workspaceDeleted = userId
-    ? await cleanupOrphanedWorkspace(resolvedWsId)
+    ? await cleanupOrphanedWorkspace(resolvedWsId, user.id)
     : false;
 
   return NextResponse.json({
@@ -403,8 +414,9 @@ async function isMember(
 
 /**
  * Checks if a workspace has zero remaining members after a removal.
- * If orphaned (and not personal/system), cancels any active Polar subscription
- * and deletes the workspace. Returns true if the workspace was deleted.
+ * If orphaned (and not personal/system), ends its free subscriptions and deletes
+ * the workspace. Paid or unverified billing keeps it. Returns true if the
+ * workspace was deleted.
  */
 async function deleteWorkspaceWithAttendanceIntent(
   sbAdmin: TypedSupabaseClient,
@@ -438,7 +450,20 @@ async function deleteWorkspaceWithAttendanceIntent(
   return { error: null };
 }
 
-async function cleanupOrphanedWorkspace(wsId: string): Promise<boolean> {
+/** Whether the workspace has no members left. Unknown counts as not empty. */
+async function hasNoMembers(sbAdmin: TypedSupabaseClient, wsId: string) {
+  const { count, error } = await sbAdmin
+    .from('workspace_members')
+    .select('*', { count: 'exact', head: true })
+    .eq('ws_id', wsId);
+  if (error) console.error('Error counting workspace members:', error);
+  return !error && count === 0;
+}
+
+async function cleanupOrphanedWorkspace(
+  wsId: string,
+  actorId: string
+): Promise<boolean> {
   if (wsId === ROOT_WORKSPACE_ID) return false;
 
   try {
@@ -465,44 +490,14 @@ async function cleanupOrphanedWorkspace(wsId: string): Promise<boolean> {
       return false;
     }
 
-    // Count remaining members (admin client needed since user just left)
-    const { count, error: countError } = await sbAdmin
-      .from('workspace_members')
-      .select('*', { count: 'exact', head: true })
-      .eq('ws_id', wsId);
+    if (!(await hasNoMembers(sbAdmin, wsId))) return false;
 
-    if (countError) {
-      console.error('Error counting workspace members:', countError);
+    if (!(await releaseOrphanedWorkspaceBilling({ actorId, sbAdmin, wsId })))
       return false;
-    }
 
-    if ((count ?? 0) > 0) return false;
-
-    // Workspace is orphaned — cancel active subscription (best-effort)
-    try {
-      const { data: subscription } = await sbAdmin
-        .from('workspace_subscriptions')
-        .select('polar_subscription_id')
-        .eq('ws_id', wsId)
-        .neq('status', 'canceled')
-        .maybeSingle();
-
-      if (subscription?.polar_subscription_id) {
-        const polar = createPolarClient();
-        await polar.subscriptions.revoke({
-          id: subscription.polar_subscription_id,
-        });
-        console.log(
-          `Revoked Polar subscription ${subscription.polar_subscription_id} for orphaned workspace ${wsId}`
-        );
-      }
-    } catch (subError) {
-      console.error(
-        `Failed to revoke subscription for orphaned workspace ${wsId}:`,
-        subError
-      );
-      // Continue — Polar webhook reconciliation will catch this
-    }
+    // Ending subscriptions takes time in which somebody can accept an
+    // invitation, so the members are counted again right before the deletion.
+    if (!(await hasNoMembers(sbAdmin, wsId))) return false;
 
     // Delete the workspace. Related rows cascade with it.
     // A supplied plan is stored in that same delete.
@@ -529,79 +524,5 @@ async function cleanupOrphanedWorkspace(wsId: string): Promise<boolean> {
       error
     );
     return false;
-  }
-}
-
-/**
- * Revokes a Polar seat from a workspace member
- * Best-effort: logs warning if seat not found but doesn't throw
- */
-async function revokeSeatFromMember(
-  polar: Polar,
-  supabase: TypedSupabaseClient,
-  wsId: string,
-  userId: string
-): Promise<void> {
-  // Fetch active subscription
-  const { data: subscription } = await supabase
-    .from('workspace_subscriptions')
-    .select('polar_subscription_id, product_id')
-    .eq('ws_id', wsId)
-    .eq('status', 'active')
-    .single();
-
-  const { data: product } = subscription?.product_id
-    ? await privateSchema(supabase)
-        .from('workspace_subscription_products')
-        .select('pricing_model')
-        .eq('id', subscription.product_id)
-        .maybeSingle()
-    : { data: null };
-
-  // No active subscription or not seat-based
-  if (!subscription || product?.pricing_model !== 'seat_based') {
-    return; // Skip for non-seat-based subscriptions
-  }
-
-  try {
-    const customer = await polar.customers.getExternal({
-      externalId: userId,
-    });
-
-    if (!customer) {
-      console.warn(
-        `No Polar customer found for user ${userId} - cannot revoke seat`
-      );
-      return;
-    }
-
-    // List all seats for this subscription
-    const seatsList = await polar.customerSeats.listSeats({
-      subscriptionId: subscription.polar_subscription_id!,
-    });
-
-    // Match seats using Polar's internal customer id, not the app user id.
-    const userSeat = seatsList.seats.find((seat) => {
-      return seat.customerId === customer.id;
-    });
-
-    if (!userSeat) {
-      console.warn(
-        `No Polar seat found for user ${userId} in workspace ${wsId} - may have already been revoked`
-      );
-      return;
-    }
-
-    // Revoke the seat
-    await polar.customerSeats.revokeSeat({
-      seatId: userSeat.id,
-    });
-
-    console.log(
-      `Revoked Polar seat ${userSeat.id} from user ${userId} in workspace ${wsId}`
-    );
-  } catch (error) {
-    // Best-effort: log error but don't throw
-    console.error(`Failed to revoke Polar seat for user ${userId}:`, error);
   }
 }

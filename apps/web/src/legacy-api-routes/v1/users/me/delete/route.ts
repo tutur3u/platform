@@ -2,11 +2,14 @@ import { deleteWorkspaceRowWithAttendance } from '@tuturuuu/meet-core/features/c
 import { isPolarSubscriptionEnded } from '@tuturuuu/payment/polar/errors';
 import { createPolarClient } from '@tuturuuu/payment/polar/server';
 import { revokeSeatFromMember } from '@tuturuuu/payment-core/polar-seat-helper';
-import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
 import { meetClassAttendanceEnabled } from '@tuturuuu/realtime/meet';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import {
+  ACCOUNT_DELETION_BILLING_OPEN_CODE,
+  getUserWorkspaceSubscriptionInfo,
+} from '@/lib/account-deletion-billing';
 import {
   endsParentAccess,
   getAccountDeletionBlockingWorkspaces,
@@ -19,75 +22,6 @@ import { deleteWorkspaceWithAttendanceIntent } from '@/lib/meet/workspace-attend
 const DeleteAccountSchema = z.object({
   email: z.string().email(),
 });
-
-// --- Types ---
-
-type WorkspaceSubscriptionInfo = {
-  wsId: string;
-  wsName: string;
-  wsPersonal: boolean;
-  tier: string;
-  memberCount: number;
-  polarSubscriptionId: string | null;
-  pricingModel: string | null;
-};
-
-type CategorizedWorkspaces = {
-  blocking: WorkspaceSubscriptionInfo[];
-  singleMemberFree: WorkspaceSubscriptionInfo[];
-  multiMember: WorkspaceSubscriptionInfo[];
-};
-
-// --- Shared helper using RPC ---
-
-async function getUserWorkspaceSubscriptionInfo(
-  sbAdmin: TypedSupabaseClient,
-  userId: string
-): Promise<CategorizedWorkspaces> {
-  const { data, error } = await sbAdmin.rpc(
-    'get_user_workspace_subscription_info',
-    { _user_id: userId }
-  );
-
-  if (error) throw error;
-
-  const result: CategorizedWorkspaces = {
-    blocking: [],
-    singleMemberFree: [],
-    multiMember: [],
-  };
-
-  for (const row of data ?? []) {
-    const isSoleMember = (row.member_count ?? 0) <= 1;
-    const hasPaidSubscription =
-      row.subscription_tier != null && row.subscription_tier !== 'FREE';
-
-    const info: WorkspaceSubscriptionInfo = {
-      wsId: row.ws_id,
-      wsName: row.ws_name ?? 'Unnamed Workspace',
-      wsPersonal: row.ws_personal ?? false,
-      tier: row.subscription_tier ?? 'FREE',
-      memberCount: Number(row.member_count ?? 0),
-      polarSubscriptionId: row.polar_subscription_id ?? null,
-      pricingModel: row.pricing_model ?? null,
-    };
-
-    if (isSoleMember && hasPaidSubscription) {
-      // Personal workspaces are auto-cleaned, don't block deletion
-      if (row.ws_personal) {
-        result.singleMemberFree.push(info);
-      } else {
-        result.blocking.push(info);
-      }
-    } else if (isSoleMember) {
-      result.singleMemberFree.push(info);
-    } else {
-      result.multiMember.push(info);
-    }
-  }
-
-  return result;
-}
 
 // --- GET: Pre-check endpoint ---
 
@@ -111,6 +45,7 @@ export const GET = withSessionAuth(async (_req, { user }) => {
         wsName: ws.wsName,
         tier: ws.tier,
         memberCount: ws.memberCount,
+        needsSupport: ws.needsSupport,
       })),
       lastManagerWorkspaces,
       endsParentAccess: parentAccess,
@@ -176,10 +111,14 @@ export const POST = withSessionAuth(
       if (categorized.blocking.length > 0) {
         return NextResponse.json(
           {
+            ...(categorized.blocking.every((ws) => ws.needsSupport)
+              ? { code: ACCOUNT_DELETION_BILLING_OPEN_CODE }
+              : {}),
             message: 'Cannot delete account with active paid subscriptions',
             blockingWorkspaces: categorized.blocking.map((ws) => ({
               wsName: ws.wsName,
               tier: ws.tier,
+              needsSupport: ws.needsSupport,
             })),
           },
           { status: 409 }

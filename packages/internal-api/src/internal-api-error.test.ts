@@ -78,6 +78,23 @@ describe('duplicate citation recovery', () => {
   );
 });
 
+describe('billing that keeps a workspace', () => {
+  const url = 'https://pay.example/ws/billing';
+
+  it.each([
+    ['WORKSPACE_PLAN_ACTIVE', url, url],
+    ['WORKSPACE_PLAN_ACTIVE', 'javascript:alert(1)', undefined],
+    ['WORKSPACE_BILLING_OPEN', url, undefined],
+  ])(
+    'reads the billing address of %s (%s)',
+    async (code, billingUrl, expected) => {
+      const { parseInternalApiError } = await import('./internal-api-error');
+      const response = Response.json({ billingUrl, code }, { status: 409 });
+      expect((await parseInternalApiError(response)).billingUrl).toBe(expected);
+    }
+  );
+});
+
 describe('payment of an invoice', () => {
   const id = 'c4f7f9d2-5b72-4a02-8867-39850ec60c44';
 

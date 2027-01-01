@@ -2764,14 +2764,6 @@
     "digest": "bf7b43a7e2d9ec64b105b417cbf0f9ad7c774764d6b3a82b709e0b2c1a82bc8d"
   },
   {
-    "file": "apps/pay/src/app/api/payment/seats/route.ts",
-    "digest": "d1f7dac79e05f0887a54b89437cee55625ff066fb4a5642d0869c470292cf774"
-  },
-  {
-    "file": "apps/pay/src/app/api/payment/subscriptions/[subscriptionId]/change/route.ts",
-    "digest": "8f70cfe7ab6d1e78071a888cfe9e4cb9b75938653c73d56fd7c1dac53b02d642"
-  },
-  {
     "file": "apps/pay/src/app/api/payment/subscriptions/[subscriptionId]/checkouts/route.ts",
     "digest": "07c667fe556ea82025565e3891f8ecd9069acbe7e201f100683871b002fe2970"
   },

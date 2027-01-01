@@ -113,6 +113,21 @@ describe('subscription transition seats', () => {
     expect(mocks.update).not.toHaveBeenCalled();
     expect(mocks.sync).not.toHaveBeenCalled();
   });
+  it.each([
+    ['refuses a change', 'current-product', 409],
+    ['reconciles an applied change', 'product', 200],
+  ])('%s while a payment is retried', async (_name, productId, status) => {
+    const f = adminFixture({ currentSeats: 3, count: 2 });
+    mocks.resolve.mockResolvedValue({ admin: f.admin, user: { id: 'user' } });
+    mocks.get.mockResolvedValue({
+      id: 'polar-sub',
+      productId,
+      seats: 3,
+      status: 'past_due',
+    });
+    expect((await change(request(), params())).status).toBe(status);
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
   it('waits for projection before reporting synchronized success', async () => {
     const f = adminFixture({ currentSeats: 3, count: 2 });
     mocks.resolve.mockResolvedValue({ admin: f.admin, user: { id: 'user' } });

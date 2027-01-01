@@ -38,9 +38,20 @@ export async function createCustomerSession({
   return session;
 }
 
+function describeProviderFailure(error: unknown) {
+  const statusCode =
+    error && typeof error === 'object' && 'statusCode' in error
+      ? error.statusCode
+      : undefined;
+  return typeof statusCode === 'number' ? `HTTP ${statusCode}` : 'no response';
+}
+
 /**
  * Get or create a Polar customer for the given workspace.
- * First attempts to retrieve existing customer, creates new one if not found.
+ *
+ * Polar accepts an external ID once, so of two simultaneous first visits one
+ * create call is refused. The refused caller reads the customer the other one
+ * created. A failure reports only the provider's HTTP status.
  */
 export async function getOrCreatePolarCustomer({
   polar,
@@ -93,16 +104,28 @@ export async function getOrCreatePolarCustomer({
     `Creating Polar customer for workspace ${sanitizeLogValue(wsId)} (personal: ${isPersonalWorkspace})`
   );
 
-  const newCustomer = await polar.customers.create({
-    email: isPersonalWorkspace
-      ? ownerEmail
-      : generateEmailSubaddressing(ownerEmail, wsId),
-    name: isPersonalWorkspace ? workspace.users.display_name : workspace.name,
-    externalId,
-    type: isPersonalWorkspace ? 'individual' : 'team',
-  });
+  try {
+    const newCustomer = await polar.customers.create({
+      email: isPersonalWorkspace
+        ? ownerEmail
+        : generateEmailSubaddressing(ownerEmail, wsId),
+      name: isPersonalWorkspace ? workspace.users.display_name : workspace.name,
+      externalId,
+      type: isPersonalWorkspace ? 'individual' : 'team',
+    });
 
-  console.log('Created new Polar customer:', newCustomer);
+    console.log(
+      `Created Polar customer for workspace ${sanitizeLogValue(wsId)}`
+    );
 
-  return newCustomer;
+    return newCustomer;
+  } catch (createError) {
+    try {
+      return await polar.customers.getExternal({ externalId });
+    } catch {
+      throw new Error(
+        `Unable to create Polar customer (${describeProviderFailure(createError)})`
+      );
+    }
+  }
 }

@@ -32,5 +32,6 @@ export {
 export {
   describeWorkspaceAccessRoleSaveError,
   getWorkspaceAccessRemovalRefusalMessage,
+  getWorkspaceAccessRemovalToastOptions,
 } from './workspace-access-removal-error';
 export { WorkspaceAccessPage } from './workspace-access-page';

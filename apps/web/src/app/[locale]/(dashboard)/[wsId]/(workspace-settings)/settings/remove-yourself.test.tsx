@@ -58,7 +58,8 @@ describe('Leave workspace', () => {
 
     await waitFor(() =>
       expect(mocks.error).toHaveBeenCalledExactlyOnceWith(
-        'ws-members.last_manager_leave_refused'
+        'ws-members.last_manager_leave_refused',
+        undefined
       )
     );
     expect(mocks.remove).toHaveBeenCalledExactlyOnceWith('ws-id', {

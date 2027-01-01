@@ -9,5 +9,6 @@ export {
   type DeleteCurrentUserAccountResponse,
   deleteCurrentUserAccount,
   getCurrentUserAccountDeletePrecheck,
+  ACCOUNT_DELETION_BILLING_OPEN_CODE,
   isAccountDeletionLastManagerError,
 } from './account-delete';
