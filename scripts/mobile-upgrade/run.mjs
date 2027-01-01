@@ -312,19 +312,9 @@ async function proveCheckFails(before) {
   requireUnchanged(before, await device.record(), 'after-restoring-the-byte');
 }
 
-function requireNoWarning(name) {
-  screen.read();
-  screen.save(name);
-  if (screen.nodes.some(byId('keptDataNotice'))) {
-    throw new Error(`${name}: unexpected uninstall warning`);
-  }
-  pass(`${name}: no uninstall warning`);
-}
-
 async function startReactNative(name) {
   await device.start();
-  await screen.find('sign-in', byId('emailField'), { seconds: 180 });
-  requireNoWarning(name);
+  await screen.requireNoWarning(name, 'emailField', 180);
   await sleep(10_000);
   device.assertHealthy();
   await device.stop();
@@ -346,16 +336,18 @@ async function signIn(before) {
     await screen.tap('passwordField', byId('passwordField'), { scroll: true });
     device.shell('input text not-a-real-password');
     await screen.tap('signInButton', byId('signInButton'), { scroll: true });
-    await screen.find('signed-in home', byId('openAccount'), { seconds: 120 });
+    await screen.requireNoWarning('react-native-signed-in', 'openAccount', 120);
     pass('React Native signed in afresh against the stand-in services');
-    requireNoWarning('react-native-signed-in');
     device.assertHealthy();
     await device.stop();
     requireUnchanged(before, await recordAs('5-signed-in'), 'after-sign-in');
 
     await device.start();
-    await screen.find('signed-in home', byId('openAccount'), { seconds: 120 });
-    requireNoWarning('react-native-signed-in-restart');
+    await screen.requireNoWarning(
+      'react-native-signed-in-restart',
+      'openAccount',
+      120
+    );
     if (!options['sign-out']) {
       await device.stop();
       requireUnchanged(
