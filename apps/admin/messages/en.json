@@ -4124,7 +4124,7 @@
       "conflict": "Cannot allow this account. Lift the block on {email} (ID {id}) first.",
       "email": "Team address",
       "email_placeholder": "name@tuturuuu.com",
-      "hint": "A block overrides team access and invitations. It follows the account and covers each team mailbox it uses, including all +tag aliases. Lift each mailbox’s block separately.",
+      "hint": "A block overrides team access and invitations. It follows the account and covers each team mailbox it uses, including all +tag aliases. Lift each listed block separately. Access stays blocked while any matching block remains.",
       "lift": "Lift block",
       "lift_for": "Lift the block for {email}",
       "remove": "Remove allowance",

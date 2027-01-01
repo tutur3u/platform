@@ -4124,7 +4124,7 @@
       "conflict": "Không thể cấp quyền. Hãy bỏ chặn {email} (mã {id}) trước.",
       "email": "Địa chỉ nội bộ",
       "email_placeholder": "ten@tuturuuu.com",
-      "hint": "Lệnh chặn có hiệu lực kể cả khi nhóm có quyền truy cập hoặc đã có lời mời. Lệnh chặn áp dụng cho tài khoản và mọi hộp thư nội bộ tài khoản đã dùng trong thời gian bị chặn, kể cả các bí danh +tag. Cần bỏ chặn riêng từng hộp thư.",
+      "hint": "Lệnh chặn có hiệu lực kể cả khi nhóm có quyền truy cập hoặc đã có lời mời. Lệnh chặn áp dụng cho tài khoản và mọi hộp thư nội bộ tài khoản đã dùng trong thời gian bị chặn, kể cả các bí danh +tag. Cần bỏ chặn riêng từng mục trong danh sách. Quyền truy cập vẫn bị chặn nếu còn mục chặn phù hợp.",
       "lift": "Bỏ chặn",
       "lift_for": "Bỏ chặn {email}",
       "remove": "Gỡ quyền riêng",

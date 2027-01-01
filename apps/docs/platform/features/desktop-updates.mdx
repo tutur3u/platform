@@ -100,8 +100,10 @@ its setting `DESKTOP_CANARY_ACCESS_ENABLED` is not `true`, nobody has access.
   remain distinct, including aliases. A block follows the confirmed account
   and covers its current team mailbox and aliases. When a blocked account
   changes its address or is deleted, each team mailbox it leaves stays
-  blocked, including intermediate addresses. This also covers new accounts
-  at those mailboxes. Lift each mailbox’s block separately in Admin.
+  blocked, including intermediate addresses. If a colleague inherits the
+  mailbox, it stays blocked until a root administrator lifts the block, and
+  the block follows the colleague if they move to another address.
+  Lift each listed block separately. Access stays blocked while any matching block remains.
   Changing or deleting an account never adds a block for an outside address
   or a second tag of the same mailbox.
   SSO accounts marked `is_sso_user` cannot receive individual allowances.

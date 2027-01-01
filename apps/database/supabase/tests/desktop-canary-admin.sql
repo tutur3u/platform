@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(135);
+select plan(145);
 
 create function pg_temp.person(n int) returns uuid language sql as
 $$ select ('00000000-0000-4000-8000-0000000cab' || lpad(n::text, 2, '0'))::uuid $$;
@@ -367,6 +367,36 @@ select private.canary_unblock(pg_temp.person(1),pg_temp.entry(94));
 select is(pg_temp.may(80),false,'intermediate block survives original lift for linked account');
 select private.canary_unblock(pg_temp.person(1),id) from private.canary_rules where email='canary-middle@tuturuuu.com';
 select is(pg_temp.may(80),true,'separate lift restores team access');
+
+-- Reassignment and a tagged account leaving a shared mailbox in either order.
+select pg_temp.signup(82,'canary-source@tuturuuu.com');
+select pg_temp.signup(83,'canary-shared+x@tuturuuu.com');
+select private.canary_block(pg_temp.person(1),pg_temp.entry(95),'canary-source@tuturuuu.com');
+update auth.users set email='canary-shared@tuturuuu.com' where id=pg_temp.person(82);
+select is(pg_temp.may(83),false,'tagged account denied through current mailbox');
+update auth.users set email='canary-moved@tuturuuu.com' where id=pg_temp.person(83);
+select is(pg_temp.may(83),false,'tagged account leaves first and stays blocked');
+update auth.users set email='canary-left@tuturuuu.com' where id=pg_temp.person(82);
+select is(pg_temp.may(83),false,'tagged account stays blocked after both leave');
+select is((select count(*) from private.canary_rules where rule='blocked' and
+  private.canary_denial_key(email)='canary-shared@tuturuuu.com'),1::bigint,'one shared block when tag leaves first');
+select private.canary_unblock(pg_temp.person(1),pg_temp.entry(95));
+select is(pg_temp.may(82),false,'remaining shared block still follows original owner');
+
+select pg_temp.signup(84,'canary-source-two@tuturuuu.com');
+select pg_temp.signup(85,'canary-shared-two+x@tuturuuu.com');
+select private.canary_block(pg_temp.person(1),pg_temp.entry(96),'canary-source-two@tuturuuu.com');
+update auth.users set email='canary-shared-two@tuturuuu.com' where id=pg_temp.person(84);
+update auth.users set email='canary-left-two@tuturuuu.com' where id=pg_temp.person(84);
+select is(pg_temp.may(85),false,'tagged account still denied when primary leaves first');
+update auth.users set email='canary-moved-two@tuturuuu.com' where id=pg_temp.person(85);
+select is(pg_temp.may(85),false,'tagged account leaves second and stays blocked');
+select is((select count(*) from private.canary_rules where rule='blocked' and
+  private.canary_denial_key(email)='canary-shared-two@tuturuuu.com'),1::bigint,'one shared block when primary leaves first');
+select pg_temp.signup(86,'canary-shared-two@tuturuuu.com');
+select is(pg_temp.may(86),false,'reassigned mailbox stays blocked');
+update auth.users set email='canary-reassigned@tuturuuu.com' where id=pg_temp.person(86);
+select is(pg_temp.may(86),false,'block follows the new owner after reassignment');
 
 -- A broken Canary write path cannot intercept unrelated Auth edits.
 create function pg_temp.fail_write() returns trigger language plpgsql as $$

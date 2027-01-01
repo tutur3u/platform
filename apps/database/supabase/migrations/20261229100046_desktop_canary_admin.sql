@@ -343,9 +343,7 @@ declare
 begin
   perform pg_advisory_xact_lock(hashtextextended('canary-account:' || key_mail,0));
   if changing then
-    if not exists (select from private.canary_rules where rule='blocked'
-        and (private.canary_denial_key(email)=key_mail or subject=old.id))
-      and not exists (select from private.canary_links where account=old.id) then return new; end if;
+    if private.canary_blocking(old.id, mail) is null then return new; end if;
   else
     -- Hard deletion already cascades. Keep unrelated Auth writes out of Canary DML.
     if tg_op='UPDATE' and (exists (select from private.canary_report_limits where owner_id=old.id)
@@ -369,10 +367,10 @@ begin
   end if;
   perform 1 from private.canary_policy for update;
   perform set_config('canary.manager','',true);
-  -- Keep a departed team mailbox blocked across renames and account deletion.
+  -- Recheck after waiting. A lift can release the account, and a mailbox
+  -- shared with another blocked account can tie a departing alias to a block.
   if mail ~ '^[^@[:space:]]+@tuturuuu[.]com$'
-    and (exists (select from private.canary_rules where rule='blocked' and subject=old.id)
-      or exists (select from private.canary_links where account=old.id))
+    and private.canary_blocking(old.id, mail) is not null
     and not exists (select from private.canary_rules where rule='blocked'
       and private.canary_denial_key(email)=key_mail) then
     removed := gen_random_uuid();

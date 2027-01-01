@@ -301,24 +301,24 @@ describe('Canary access page', () => {
   it('blocks a team address and lifts the block', async () => {
     const block = {
       id: '00000000-0000-4000-8000-000000000099',
-      email: 'kim@tuturuuu.com',
+      email: 'team-one@tuturuuu.com',
       blockedAt: '2027-01-01T00:00:00+00:00',
     };
     list = () => answer(200, { ...empty, blocks: [block] });
     open();
     await screen.findByText(block.email);
-    type('Team address', 'lee@tuturuuu.com');
+    type('Team address', 'team-two@tuturuuu.com');
     click('Block');
     await waitFor(() =>
       expect(screen.getByLabelText('Team address')).toHaveValue('')
     );
-    click('Lift the block for kim@tuturuuu.com');
+    click('Lift the block for team-one@tuturuuu.com');
     await waitFor(() => expect(posts).toHaveLength(2));
     expect(posts[0]).toMatchObject({
       ...token,
       action: 'except',
       rule: 'blocked',
-      email: 'lee@tuturuuu.com',
+      email: 'team-two@tuturuuu.com',
     });
     expect(posts[1]).toEqual({ ...token, action: 'unexcept', id: block.id });
   });
