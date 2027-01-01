@@ -98,11 +98,12 @@ its setting `DESKTOP_CANARY_ACCESS_ENABLED` is not `true`, nobody has access.
   whichever address was blocked. This comparison only denies access. It never
   combines accounts or grants access to another address. Outside addresses
   remain distinct, including aliases. A block follows the confirmed account
-  and covers its current team mailbox and aliases. If the address changes
-  twice, an intermediate address is no longer covered unless separately
-  blocked. The original block stays until lifted. Account deletion adds a
-  block only for a different current team mailbox without an existing block.
-  It never adds a block for an outside address or a second tag of the same mailbox.
+  and covers its current team mailbox and aliases. When a blocked account
+  changes its address or is deleted, each team mailbox it leaves stays
+  blocked, including intermediate addresses. This also covers new accounts
+  at those mailboxes. Lift each mailbox’s block separately in Admin.
+  Changing or deleting an account never adds a block for an outside address
+  or a second tag of the same mailbox.
   SSO accounts marked `is_sso_user` cannot receive individual allowances.
 - **Everybody else.** A root administrator invites an address under **Canary
   access** in Admin, for at most a year. No email is sent. The person signs in
@@ -144,7 +145,7 @@ and acceptance identity from history and drops retry copies for that address.
 Each invitation is separate. To remove earlier ended invitations for that
 address too, delete each one in Admin.
 Account deletion removes reports, individual allowances and identifying
-references except the blocked address. The block stays until lifted. A removed actor
+references except blocked addresses. Each block stays until lifted. A removed actor
 or an imported block with no known author has a null author. Erasure takes
 priority over returning an earlier answer.
 

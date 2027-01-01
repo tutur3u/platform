@@ -311,6 +311,17 @@ test('the copy is taken from a stopped server and put back before each start', a
   assert.equal(calls.at(-1), 'volume rm supabase_contract_copy_one');
 });
 
+test('changes to either desktop Canary SQL test trigger database contracts', () => {
+  const paths = workflow
+    .split('    paths:\n')[1]
+    .split('  workflow_dispatch:')[0];
+  assert.ok(
+    paths
+      .split('\n')
+      .includes("      - 'apps/database/supabase/tests/desktop-canary-*.sql'")
+  );
+});
+
 test('the workflow shows every contract under its own name', () => {
   for (const [id, { name }] of Object.entries(contracts)) {
     const step = workflow.split(`      - name: ${name}\n`)[1];

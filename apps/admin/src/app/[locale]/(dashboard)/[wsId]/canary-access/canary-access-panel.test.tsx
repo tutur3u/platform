@@ -261,21 +261,42 @@ describe('Canary access page', () => {
     }
   );
 
-  it('removes an individual allowance by its own ID', async () => {
-    const entry = {
-      id: '00000000-0000-4000-8000-000000000091',
-      email: 'team@tuturuuu.com',
-      rule: 'allowed',
-    };
-    list = () => answer(200, { ...empty, exceptions: [entry] });
+  it('requires an explicit action for an address', async () => {
     open();
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Remove allowance' })
-    );
-    await waitFor(() =>
-      expect(posts).toEqual([{ ...token, action: 'unexcept', id: entry.id }])
-    );
+    const input = await screen.findByLabelText('Team address');
+    type('Team address', 'team@tuturuuu.com');
+    for (const name of ['Block', 'Allow']) {
+      expect(screen.getByRole('button', { name })).toHaveAttribute(
+        'type',
+        'button'
+      );
+    }
+    fireEvent.keyDown(input, { key: 'Enter' });
+    const form = input.closest('form');
+    if (form) fireEvent.submit(form);
+    expect(posts).toHaveLength(0);
   });
+
+  it.each(['en', 'vi'] as const)(
+    'removes an individual allowance by address (%s)',
+    async (locale) => {
+      const entry = {
+        id: '00000000-0000-4000-8000-000000000091',
+        email: 'team@tuturuuu.com',
+        rule: 'allowed',
+      };
+      list = () => answer(200, { ...empty, exceptions: [entry] });
+      open(locale);
+      const name =
+        locale === 'en'
+          ? 'Remove allowance for team@tuturuuu.com'
+          : 'Gỡ quyền riêng của team@tuturuuu.com';
+      fireEvent.click(await screen.findByRole('button', { name }));
+      await waitFor(() =>
+        expect(posts).toEqual([{ ...token, action: 'unexcept', id: entry.id }])
+      );
+    }
+  );
 
   it('blocks a team address and lifts the block', async () => {
     const block = {

@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(126);
+select plan(135);
 
 create function pg_temp.person(n int) returns uuid language sql as
 $$ select ('00000000-0000-4000-8000-0000000cab' || lpad(n::text, 2, '0'))::uuid $$;
@@ -308,7 +308,7 @@ select is(private.canary_install_list(pg_temp.person(1),null,pg_temp.person(72))
   jsonb_build_object('id',pg_temp.entry(89),'email','canary-before@tuturuuu.com'),
   'report identifies the same blocking entry');
 update auth.users set email='canary-next@tuturuuu.com' where id=pg_temp.person(17);
-select is(pg_temp.may(72),true,'intermediate mailbox released on next rename');
+select is(pg_temp.may(72),false,'intermediate mailbox stays blocked on next rename');
 delete from auth.users where id=pg_temp.person(17);
 select pg_temp.signup(19,'canary-before@tuturuuu.com');
 update auth.users set email='canary-third@tuturuuu.com' where id=pg_temp.person(19);
@@ -320,6 +320,9 @@ select is(pg_temp.may(19),true,'lift clears primary link');
 select is(pg_temp.may(73),true,'lift releases linked mailbox aliases');
 select is(private.canary_install_list(pg_temp.person(1),null,pg_temp.person(72))#>'{people,0,block}',
   'null'::jsonb,'no stale block after lift');
+select is(pg_temp.may(72),false,'lifting the original leaves an intermediate mailbox blocked');
+select private.canary_unblock(pg_temp.person(1),id) from private.canary_rules where email='canary-after@tuturuuu.com';
+select is(pg_temp.may(72),true,'lifting the intermediate block releases its aliases');
 select is(pg_temp.change(pg_temp.rule(72,'allowed') || jsonb_build_object('id',pg_temp.entry(93)),23)->>'ok','true','conflicts do not consume request IDs');
 select pg_temp.signup(74,'canary-once@tuturuuu.com');
 select private.canary_block(pg_temp.person(1),pg_temp.entry(90),'canary-once@tuturuuu.com');
@@ -342,6 +345,28 @@ select ok(not exists (select from private.canary_blocks where email in
   ('canary-away@example.test','canary-again@example.test')),'outside addresses never become automatic blocks');
 select ok(not exists (select from private.canary_rules where email in
   ('canary-away@example.test','canary-again@example.test')),'no retained outside rule on repeated deletion');
+
+-- The linked account leaves its second team mailbox for a private address.
+select pg_temp.signup(78,'canary-first@tuturuuu.com');
+select private.canary_block(pg_temp.person(1),pg_temp.entry(94),'canary-first@tuturuuu.com');
+update auth.users set email='canary-retired@example.test' where id=pg_temp.person(78);
+select pg_temp.signup(79,'canary-first@tuturuuu.com');
+select pg_temp.signup(80,'canary-middle+x@tuturuuu.com');
+select is(pg_temp.may(80),true,'existing alias starts with team access');
+update auth.users set email='canary-middle@tuturuuu.com' where id=pg_temp.person(79);
+select is(pg_temp.may(80),false,'current mailbox covers existing alias');
+update auth.users set email='canary-private@example.test' where id=pg_temp.person(79);
+select pg_temp.signup(81,'canary-middle@tuturuuu.com');
+select is(pg_temp.may(81),false,'new signup at the intermediate address is blocked');
+select is(pg_temp.may(80),false,'existing alias stays blocked after departure');
+update auth.users set email='canary-middle+new@tuturuuu.com' where id=pg_temp.person(81);
+delete from auth.users where id=pg_temp.person(81);
+select is((select count(*) from private.canary_rules where rule='blocked' and
+  private.canary_denial_key(email)='canary-middle@tuturuuu.com'),1::bigint,'one block across tags and deletion');
+select private.canary_unblock(pg_temp.person(1),pg_temp.entry(94));
+select is(pg_temp.may(80),false,'intermediate block survives original lift for linked account');
+select private.canary_unblock(pg_temp.person(1),id) from private.canary_rules where email='canary-middle@tuturuuu.com';
+select is(pg_temp.may(80),true,'separate lift restores team access');
 
 -- A broken Canary write path cannot intercept unrelated Auth edits.
 create function pg_temp.fail_write() returns trigger language plpgsql as $$

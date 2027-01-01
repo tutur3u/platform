@@ -159,7 +159,7 @@ returns boolean language sql stable set search_path = pg_catalog, pg_temp as $$
   )
 $$;
 
--- Derive the current mailbox from linked IDs. No alias grants or address history.
+-- Linked accounts extend denials to their current team mailbox.
 -- tuturuuu: no-grant (internal)
 create function private.canary_blocking(p_user uuid,p_mail text)
 returns jsonb language sql stable set search_path = pg_catalog, pg_temp as $$
@@ -180,10 +180,14 @@ revoke all on function private.canary_blocking(uuid,text) from public, anon, aut
 
 -- tuturuuu: no-grant (internal)
 create function private.canary_decision(p_user uuid, p_tenant text)
-returns text language sql stable set search_path = pg_catalog, pg_temp as $$
+returns table (access text, block jsonb) language sql stable set search_path = pg_catalog, pg_temp as $$
+  with account as materialized (
+    select email, case when email is not null then private.canary_blocking(p_user,email) end as block
+    from (select private.canary_address(p_user) email) address
+  )
   select case
     when a.email is null then 'none'
-    when private.canary_blocking(p_user,a.email) is not null then 'blocked'
+    when a.block is not null then 'blocked'
     when a.email ~ '^[^@[:space:]]+@tuturuuu[.]com$' then case
       when not private.canary_staff(p_user,p_tenant) then 'none'
       when r.rule = 'allowed' and r.subject = p_user then 'allowed'
@@ -191,14 +195,14 @@ returns text language sql stable set search_path = pg_catalog, pg_temp as $$
     when exists (select from private.canary_invitations i
       where i.user_id = p_user and i.email = a.email and i.accepted_at is not null
         and i.ended_at is null and i.open_until > clock_timestamp()) then 'invited'
-    else 'none' end
-  from (select private.canary_address(p_user) email) a
+    else 'none' end, a.block
+  from account a
   cross join private.canary_policy p left join private.canary_rules r on r.email = a.email
 $$;
 
 create function private.canary_access_v2(p_user_id uuid, p_tenant text)
 returns boolean language sql stable security definer set search_path = pg_catalog, pg_temp as $$
-  select private.canary_decision(p_user_id,p_tenant) in ('team','allowed','invited')
+  select access in ('team','allowed','invited') from private.canary_decision(p_user_id,p_tenant)
 $$;
 
 -- Older servers cannot establish an Azure tenant. Refuse those accounts.
@@ -340,8 +344,42 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('canary-account:' || key_mail,0));
   if changing then
     if not exists (select from private.canary_rules where rule='blocked'
-        and private.canary_denial_key(email)=key_mail) then return new; end if;
-    perform 1 from private.canary_policy for update;
+        and (private.canary_denial_key(email)=key_mail or subject=old.id))
+      and not exists (select from private.canary_links where account=old.id) then return new; end if;
+  else
+    -- Hard deletion already cascades. Keep unrelated Auth writes out of Canary DML.
+    if tg_op='UPDATE' and (exists (select from private.canary_report_limits where owner_id=old.id)
+      or exists (select from private.canary_installs where owner_id=old.id)
+      or exists (select from private.canary_withdrawals where owner_id=old.id)) then
+      delete from private.canary_installs where owner_id = old.id;
+      delete from private.canary_report_limits where owner_id = old.id;
+      delete from private.canary_withdrawals where owner_id = old.id;
+    end if;
+    if not exists (select from private.canary_invitations where user_id=old.id or email=mail)
+      and not exists (select from private.canary_blocks where email=mail and lifted_at is not null)
+      and not exists (select from private.canary_rules where subject=old.id or actor=old.id or email=mail)
+      and not exists (select from private.canary_links where account=old.id)
+      and not exists (select from private.canary_events where actor=old.id or subject=old.id or about=mail)
+      and not exists (select from private.canary_receipts where actor=old.id
+        or intent->>'email'=mail or answer#>>'{item,email}'=mail)
+      and not exists (select from private.canary_policy where changed_by=old.id) then
+      if tg_op = 'DELETE' then return old; end if;
+      return new;
+    end if;
+  end if;
+  perform 1 from private.canary_policy for update;
+  perform set_config('canary.manager','',true);
+  -- Keep a departed team mailbox blocked across renames and account deletion.
+  if mail ~ '^[^@[:space:]]+@tuturuuu[.]com$'
+    and (exists (select from private.canary_rules where rule='blocked' and subject=old.id)
+      or exists (select from private.canary_links where account=old.id))
+    and not exists (select from private.canary_rules where rule='blocked'
+      and private.canary_denial_key(email)=key_mail) then
+    removed := gen_random_uuid();
+    perform private.canary_use_id(removed);
+    insert into private.canary_blocks(id,email,blocked_at) values(removed,mail,clock_timestamp());
+  end if;
+  if changing then
     update private.canary_rules set subject=old.id where rule='blocked'
       and private.canary_denial_key(email)=key_mail and subject is null;
     insert into private.canary_links select id,old.id from private.canary_rules
@@ -349,40 +387,10 @@ begin
         and subject<>old.id on conflict do nothing;
     return new;
   end if;
-  -- Hard deletion already cascades. Keep unrelated Auth writes out of Canary DML.
-  if tg_op='UPDATE' and (exists (select from private.canary_report_limits where owner_id=old.id)
-    or exists (select from private.canary_installs where owner_id=old.id)
-    or exists (select from private.canary_withdrawals where owner_id=old.id)) then
-    delete from private.canary_installs where owner_id = old.id;
-    delete from private.canary_report_limits where owner_id = old.id;
-    delete from private.canary_withdrawals where owner_id = old.id;
-  end if;
-  if not exists (select from private.canary_invitations where user_id=old.id or email=mail)
-    and not exists (select from private.canary_blocks where email=mail and lifted_at is not null)
-    and not exists (select from private.canary_rules where subject=old.id or actor=old.id or email=mail)
-    and not exists (select from private.canary_links where account=old.id)
-    and not exists (select from private.canary_events where actor=old.id or subject=old.id or about=mail)
-    and not exists (select from private.canary_receipts where actor=old.id
-      or intent->>'email'=mail or answer#>>'{item,email}'=mail)
-    and not exists (select from private.canary_policy where changed_by=old.id) then
-    if tg_op = 'DELETE' then return old; end if;
-    return new;
-  end if;
-  perform 1 from private.canary_policy for update;
-  perform set_config('canary.manager','',true);
   delete from private.canary_invitations i where i.user_id = old.id
     or (i.user_id is null and (i.email = mail or exists (
       select from private.canary_events where entry = i.id and subject = old.id)));
   delete from private.canary_blocks where email=mail and lifted_at is not null;
-  if mail ~ '^[^@[:space:]]+@tuturuuu[.]com$' and (exists (select from private.canary_rules
-    where rule='blocked' and subject=old.id and email<>mail)
-    or exists (select from private.canary_links where account=old.id))
-    and not exists (select from private.canary_rules where rule='blocked'
-      and private.canary_denial_key(email)=key_mail) then
-    removed := gen_random_uuid();
-    perform private.canary_use_id(removed);
-    insert into private.canary_blocks(id,email,blocked_at) values(removed,mail,clock_timestamp());
-  end if;
   update private.canary_rules set redacted=true,subject=nullif(subject,old.id)
     where rule='blocked' and (subject=old.id or email=mail or id in
       (select rule_id from private.canary_links where account=old.id));
@@ -611,15 +619,14 @@ begin
     'next',case when (select count(*) from page)>50 then
       (select owner_id from shown order by owner_id desc limit 1) end,
     'people',coalesce(jsonb_agg(jsonb_build_object(
-      'personId',u.id,'email',u.email,'access',private.canary_decision(u.id,p_tenant),
-      'block',case when private.canary_address(u.id) is not null
-        then private.canary_blocking(u.id,lower(u.email)) end,
+      'personId',u.id,'email',u.email,'access',d.access,'block',d.block,
       'installs',(select jsonb_agg(jsonb_build_object(
         'key',list_key,'channel',channel,'version',version,'build',build,
         'lastReportAt',reported_at,'state',case when reported_at >= stamp - interval '14 days'
           then 'recent' else 'unknown' end) order by reported_at desc,list_key)
         from private.canary_installs where owner_id=u.id and reported_at > stamp - interval '90 days')
-    ) order by u.id),'[]')) from shown join auth.users u on u.id=shown.owner_id);
+    ) order by u.id),'[]')) from shown join auth.users u on u.id=shown.owner_id
+    cross join lateral private.canary_decision(u.id,p_tenant) d);
 end $$;
 
 alter function private.canary_cleanup(integer) rename to canary_original_cleanup;

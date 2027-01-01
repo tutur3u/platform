@@ -10,6 +10,7 @@ on:
       - '.github/actions/cache-supabase-images/**'
       - 'scripts/ci/supabase-image-cache*'
       - 'apps/database/supabase/tests/calendar-*.sql'
+      - 'apps/database/supabase/tests/desktop-canary-*.sql'
       - 'apps/database/supabase/tests/task-board-*.sql'
       - 'apps/database/rollbacks/**'
       - 'apps/database/verification/**'

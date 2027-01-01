@@ -11,7 +11,7 @@ import {
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
 import { useFormatter, useTranslations } from 'next-intl';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { changeError, useCanaryChange, useEntryId } from './change';
 
 export function TeamBlocks({
@@ -24,6 +24,7 @@ export function TeamBlocks({
   const t = useTranslations('canary-access');
   const format = useFormatter();
   const id = useId();
+  const input = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState('');
   const entry = useEntryId(email);
   const block = useCanaryChange(() => {
@@ -35,27 +36,16 @@ export function TeamBlocks({
   const conflict =
     error instanceof InternalApiError ? error.canaryBlock : undefined;
 
+  function apply(rule: 'allowed' | 'blocked') {
+    if (block.isPending || !input.current?.reportValidity()) return;
+    lift.reset();
+    block.mutate({ action: 'except', rule, id: entry.take(), email });
+  }
+
   return (
     <SettingsSection description={t('blocks.hint')} title={t('blocks.title')}>
       <SettingsSectionBlock>
-        <form
-          className="grid gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (block.isPending) return;
-            lift.reset();
-            const button = (event.nativeEvent as SubmitEvent).submitter;
-            block.mutate({
-              action: 'except',
-              rule:
-                button instanceof HTMLButtonElement && button.value === 'allow'
-                  ? 'allowed'
-                  : 'blocked',
-              id: entry.take(),
-              email,
-            });
-          }}
-        >
+        <div className="grid gap-2">
           <Label htmlFor={`${id}-email`}>{t('blocks.email')}</Label>
           <div className="flex flex-wrap gap-2">
             <Input
@@ -66,27 +56,29 @@ export function TeamBlocks({
               maxLength={320}
               onChange={(event) => setEmail(event.target.value)}
               placeholder={t('blocks.email_placeholder')}
+              ref={input}
               required
               type="email"
               value={email}
             />
             <Button
               disabled={block.isPending}
-              type="submit"
+              type="button"
+              onClick={() => apply('blocked')}
               variant="destructive"
             >
               {t('blocks.add')}
             </Button>
             <Button
               disabled={block.isPending}
-              type="submit"
-              value="allow"
+              type="button"
+              onClick={() => apply('allowed')}
               variant="outline"
             >
               {t('blocks.allow')}
             </Button>
           </div>
-        </form>
+        </div>
       </SettingsSectionBlock>
       {error && (
         <SettingsSectionMessage tone="error">
@@ -106,6 +98,7 @@ export function TeamBlocks({
                 {t('blocks.allowed', { email: item.email })}
               </span>
               <Button
+                aria-label={t('blocks.remove_for', { email: item.email })}
                 size="sm"
                 variant="outline"
                 disabled={lift.isPending}
