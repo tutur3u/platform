@@ -32,8 +32,8 @@ export interface SettledEntry {
   /** As it is now, or null when it is gone or was never logged. */
   readonly entry: HabitEntry | null;
   /**
-   * The version of `entry` that the operation itself wrote. Null unless the
-   * server says that nobody wrote to it since.
+   * The version of `entry` that the operation itself wrote, from 1 on. Null
+   * unless the server says that nobody wrote to it since, and when.
    */
   readonly ownRevision: number | null;
 }
@@ -354,13 +354,13 @@ export class HabitsApi implements HabitsService {
       .catch(withoutRoute);
     const entry = body.entry === null ? null : savedEntry(body, habitId);
     const { is_own_version: isOwn, revision } = body;
-    return {
-      entry,
-      ownRevision:
-        entry && isOwn === true && Number.isSafeInteger(revision)
-          ? (revision as number)
-          : null,
-    };
+    const isProof =
+      entry !== null &&
+      parseTimestamp(entry.updatedAt) !== null &&
+      isOwn === true &&
+      Number.isSafeInteger(revision) &&
+      Number(revision) >= 1;
+    return { entry, ownRevision: isProof ? Number(revision) : null };
   }
 
   async updateEntry(

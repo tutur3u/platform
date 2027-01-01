@@ -54,6 +54,14 @@ export interface KeptEntryList {
   confirmed(key: string, content: HabitEntryContent): Promise<void>;
   /** Replaces the content in one step. False when it is not kept any more. */
   change(key: string, content: HabitEntryContent): Promise<boolean>;
+  /**
+   * Keeps `entry` for the person to decide about, in one step and not to be sent
+   * by itself. `sent` is what the server may have of it.
+   */
+  hold(
+    entry: NewWaitingEntry,
+    sent: readonly HabitEntryContent[]
+  ): Promise<void>;
   /** Puts `entry` in the place of `key` in one step. False as for `change`. */
   renew(key: string, entry: NewWaitingEntry): Promise<boolean>;
   /**
@@ -164,6 +172,24 @@ export class KeptEntries {
             });
         }),
       add: (entry) => changeRows((rows) => added(rows, entry)),
+      hold: (entry, sent) =>
+        changeRows((rows) => {
+          const known = rows.find((row) => row.key === entry.key);
+          // One that was taken back meanwhile stays that way.
+          if (known?.undone === true) return [...rows];
+          return added(rows, entry).map((row) => {
+            if (row.key !== entry.key) return row;
+            const before = entryOf(row)?.sent ?? [];
+            const more = sent.filter(
+              (one) => !before.some((other) => sameContent(other, one))
+            );
+            return {
+              ...row,
+              sent: [...before, ...more.map(plain)],
+              stopped: 'changed',
+            };
+          });
+        }),
       sending: (key) =>
         changeOne(key, ({ content, sent }) => ({
           sent: sent.some((known) => sameContent(known, content))

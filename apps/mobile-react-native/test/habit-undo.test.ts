@@ -221,6 +221,10 @@ describe('undoing what the server may already have', () => {
     ['a text', { is_own_version: true, revision: '1' }],
     ['a word for yes', { is_own_version: 'true', revision: 1 }],
     ['no', { is_own_version: false, revision: 1 }],
+    ['a revision of zero', { is_own_version: true, revision: 0 }],
+    ['a negative revision', { is_own_version: true, revision: -1 }],
+    ['a broken revision', { is_own_version: true, revision: 1.5 }],
+    ['too large a revision', { is_own_version: true, revision: 2 ** 53 }],
   ])('a server that proves %s deletes nothing', async (_, proof) => {
     const app = await undone('mood', 4);
     server.proof = () => proof;
@@ -232,6 +236,25 @@ describe('undoing what the server may already have', () => {
     expect(server.writes.some(({ method }) => method === 'DELETE')).toBe(false);
     expect(next.state().undoing).toMatchObject([{ stopped: 'changed' }]);
   });
+
+  test.each(['', 'yesterday', null, undefined])(
+    'a version with the time %p deletes nothing',
+    async (updated_at) => {
+      const app = await undone('mood', 4);
+      server.proof = (_, revision) => ({
+        entry: { ...server.entries[0], updated_at },
+        is_own_version: true,
+        revision,
+      });
+      server.rule = null;
+      await app.habits.refresh();
+      expect(stored('mood')).toEqual([[TODAY, 4]]);
+      expect(server.writes.some(({ method }) => method === 'DELETE')).toBe(
+        false
+      );
+      expect(app.state().undoing).toMatchObject([{ stopped: 'changed' }]);
+    }
+  );
 
   test('the deletion names the version, which is compared once more', async () => {
     const app = await undone('mood', 4);

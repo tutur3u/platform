@@ -2,6 +2,7 @@
 // Synthetic fixtures only. No real people or habits.
 import {
   delayWrite,
+  EARLIER,
   loseConnection,
   offline,
   phone,
@@ -268,6 +269,15 @@ describe('another mood for a day', () => {
   test.each([
     ['proves nothing', () => (server.proof = () => ({}))],
     [
+      'leaves out the time of the version',
+      () =>
+        (server.proof = (_, revision) => ({
+          entry: { ...server.entries[0], updated_at: undefined },
+          is_own_version: true,
+          revision,
+        })),
+    ],
+    [
       'cannot compare the version',
       () =>
         (server.rule = ({ method }, next) =>
@@ -424,5 +434,117 @@ describe('the first entry of a day', () => {
     await app.add('water', 2);
     expect(stored('water')).toEqual([[TODAY, 2]]);
     expect(phone.value).toBeNull();
+  });
+});
+
+describe('what was typed when another device filled the day', () => {
+  const typed = (rating: number, note: string) => ({
+    entryDate: TODAY,
+    values: { rating },
+    note,
+    tags: [],
+  });
+  const question = { kind: 'changed', theirs: { values: { rating: 3 } } };
+
+  /** A form that was opened before the other device logged. */
+  async function opened(before?: number) {
+    if (before !== undefined) server.entry('mood', TODAY, before);
+    const app = await start();
+    app.habits.openForm('mood', null, TODAY);
+    const { form } = app.state();
+    if (!form) throw new Error('no form');
+    await form.load();
+    if (before === undefined) server.entry('mood', TODAY, 3);
+    else server.elsewhere({ values: { rating: 3 }, primary_value: 3 });
+    return { app, form };
+  }
+
+  test.each([
+    ['empty', undefined],
+    ['filled', 4],
+  ])('is kept on a day that was %s, also after a restart', async (_, was) => {
+    const { app, form } = await opened(was);
+    // The app can end as soon as the question is on the screen.
+    let keptThen: string | null | undefined;
+    form.subscribe(() => {
+      if (form.getSnapshot().conflict) keptThen ??= phone.value;
+    });
+    expect(await form.save(typed(1, 'Typed'))).toBe('conflict');
+    expect(form.getSnapshot().conflict).toMatchObject(question);
+    expect(keptThen).toContain('Typed');
+    app.close();
+
+    const next = await start();
+    await next.habits.refresh();
+    expect(stored('mood')).toEqual([[TODAY, 3]]);
+    const [entry] = next.state().waiting;
+    expect(next.state().waiting).toHaveLength(1);
+    expect(entry).toMatchObject({
+      stopped: 'changed',
+      content: { values: { rating: 1 }, note: 'Typed' },
+    });
+    await choose(next, entry?.key);
+    expect(server.entries).toMatchObject([
+      { values: { rating: 1 }, note: 'Typed' },
+    ]);
+    expect(phone.value).toBeNull();
+  });
+
+  test('is kept for another day than the form was opened with', async () => {
+    server.entry('mood', TODAY, 4);
+    const app = await start();
+    app.habits.openForm('mood');
+    const { form } = app.state();
+    await form?.load();
+    server.entry('mood', EARLIER, 3);
+    const earlier = { ...typed(1, 'Typed'), entryDate: EARLIER };
+    expect(await form?.save(earlier)).toBe('conflict');
+    app.close();
+    expect((await start()).state().waiting).toMatchObject([
+      { stopped: 'changed', content: { note: 'Typed', entryDate: EARLIER } },
+    ]);
+    expect(stored('mood')).toEqual([
+      [TODAY, 4],
+      [EARLIER, 3],
+    ]);
+  });
+
+  test('is kept once, as it was typed last', async () => {
+    const { app, form } = await opened();
+    expect(await form.save(typed(1, 'First'))).toBe('conflict');
+    form.keepEditing();
+    expect(await form.save(typed(2, 'Second'))).toBe('conflict');
+    app.close();
+    expect((await start()).state().waiting).toMatchObject([
+      { stopped: 'changed', content: { note: 'Second' } },
+    ]);
+  });
+
+  test('is not kept any more once it took the place', async () => {
+    const { app, form } = await opened();
+    expect(await form.save(typed(1, 'Typed'))).toBe('conflict');
+    expect(await form.replaceTheirs()).toBe('saved');
+    expect(stored('mood')).toEqual([[TODAY, 1]]);
+    expect(phone.value).toBeNull();
+    app.habits.closeForm();
+    await app.habits.refresh();
+    expect(app.state().waiting).toEqual([]);
+  });
+
+  test('stays for a decision when replacing gets no answer', async () => {
+    const { app, form } = await opened();
+    expect(await form.save(typed(1, 'Typed'))).toBe('conflict');
+    server.rule = ({ method }, next) => {
+      if (method === 'GET') return next();
+      throw new Error('connection lost');
+    };
+    expect(await form.replaceTheirs()).toBe('unconfirmed');
+    app.close();
+    server.rule = null;
+    const next = await start();
+    expect(stored('mood')).toEqual([[TODAY, 3]]);
+    expect(next.state().waiting).toMatchObject([
+      { stopped: 'changed', content: { note: 'Typed' } },
+    ]);
   });
 });

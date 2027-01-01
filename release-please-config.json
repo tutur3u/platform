@@ -266,6 +266,10 @@
       "component": "google",
       "package-name": "@tuturuuu/google"
     },
+    "packages/habits-core": {
+      "component": "habits-core",
+      "package-name": "@tuturuuu/habits-core"
+    },
     "packages/hive-ui": {
       "component": "hive-ui",
       "package-name": "@tuturuuu/hive-ui"

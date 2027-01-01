@@ -12,6 +12,17 @@ export type SentEntry = Pick<
   'key' | 'content' | 'loggedAt' | 'sent'
 >;
 
+/** A new entry that the form is logging. */
+export interface PendingEntry {
+  readonly key: string;
+  readonly content: HabitEntryContent;
+  readonly loggedAt: string;
+  /** The server may have it, so its content and its time are fixed. */
+  readonly sent: boolean;
+  /** So far no attempt got as far as logging it. */
+  readonly turnedAway?: boolean;
+}
+
 /**
  * The key of `before` when only the server can say what became of it. An entry
  * with the same values can be another device's, and the one that was sent can
