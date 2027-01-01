@@ -4147,7 +4147,7 @@
       "email": "Email",
       "email_placeholder": "name@example.com",
       "ends_on": "Access ends on",
-      "hint": "No email is sent. Ask them to sign in with this address at tuturuuu.com/account/canary within 30 days and accept.",
+      "hint": "No email is sent. Ask them to sign in with this address at tuturuuu.com/account/canary and accept by the date in the list.",
       "submit": "Invite",
       "success": "{email} is invited",
       "title": "Invite a person"

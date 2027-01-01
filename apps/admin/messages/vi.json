@@ -4147,7 +4147,7 @@
       "email": "Email",
       "email_placeholder": "ten@example.com",
       "ends_on": "Quyền kết thúc vào",
-      "hint": "Hệ thống không gửi email. Hãy nhờ người đó đăng nhập bằng địa chỉ này tại tuturuuu.com/account/canary trong vòng 30 ngày và chấp nhận.",
+      "hint": "Hệ thống không gửi email. Hãy nhờ người đó đăng nhập bằng địa chỉ này tại tuturuuu.com/account/canary và chấp nhận trước ngày ghi trong danh sách.",
       "submit": "Mời",
       "success": "Đã mời {email}",
       "title": "Mời một người"

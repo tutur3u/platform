@@ -5,9 +5,10 @@ import type { ProcessorContext, ProcessorResult } from './types';
 export function cleanCanaryAccess(
   context: ProcessorContext
 ): Promise<ProcessorResult> {
-  return callMaintenanceRpc(context, 'canary_cleanup', [
-    'invitations',
-    'blocks',
-    'late',
-  ]);
+  return callMaintenanceRpc(
+    context,
+    'canary_cleanup',
+    ['invitations', 'blocks'],
+    ['late']
+  );
 }

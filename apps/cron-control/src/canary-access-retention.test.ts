@@ -10,7 +10,7 @@ const NOW = Date.parse('2027-01-02T19:43:00Z');
 function run(enabled: string) {
   const core = new LedgerCore(memoryLedgerStore().store);
   const fetchMock = vi.fn<typeof fetch>(async () =>
-    Response.json({ invitations: 2, blocks: 1, late: 0 })
+    Response.json({ invitations: 2, blocks: 1, late: 1001 })
   );
   const result = dispatchScheduledJobs(
     '43 19 * * *',
@@ -41,7 +41,7 @@ it('deletes due Canary entries once a day, and only when it is enabled', async (
       attempts: 1,
       id: ID,
       outcome: 'ok',
-      detail: { invitations: 2, blocks: 1, late: 0 },
+      detail: { invitations: 2, blocks: 1, late: 1001 },
     },
   ]);
   expect(on.fetchMock).toHaveBeenCalledOnce();

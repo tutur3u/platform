@@ -76,7 +76,10 @@ beforeEach(() => {
   mock.bind.mockResolvedValue(true);
   mock.rpc.mockResolvedValue({ data: item, error: null });
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
 
 describe('Canary access in Admin', () => {
   it('is off unless the setting is exactly true', async () => {
@@ -115,6 +118,24 @@ describe('Canary access in Admin', () => {
     expect((await change(invite)).status).toBe(403);
     mock.bind.mockResolvedValueOnce(false);
     expect((await change(invite)).status).toBe(403);
+    expect(mock.rpc).not.toHaveBeenCalled();
+  });
+
+  it('needs the second step to be fresh when the change is made', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const now = nowSeconds();
+    for (const mfa of [
+      { verifiedAt: now - 599 },
+      { verifiedAt: now - 5, expiresAt: now + 1 },
+    ]) {
+      vi.setSystemTime(now * 1000);
+      mock.claims.mockReturnValueOnce({ sub: actor, mfa });
+      mock.bind.mockImplementationOnce(async () => {
+        vi.setSystemTime((now + 2) * 1000);
+        return true;
+      });
+      expect((await change(invite)).status).toBe(403);
+    }
     expect(mock.rpc).not.toHaveBeenCalled();
   });
 

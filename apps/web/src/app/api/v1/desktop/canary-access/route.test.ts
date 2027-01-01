@@ -309,31 +309,39 @@ describe('Canary access', () => {
     }
   );
 
-  it('ends an approval from the phone at its own time', async () => {
-    setUser({
-      factors: [{ id: randomUUID(), factor_type: 'totp', status: 'verified' }],
-    });
-    setClaims({ aal: 'aal1' });
-    const time = (seconds: number) => new Date(seconds * 1000).toISOString();
-    const approval = {
-      data: {
-        approved_at: time(now - 10),
-        approval_metadata: {
-          mobileMfaValidUntil: time(now + 30),
-          requiredMfaProof: { sessionId: session, verifiedAt: now - 20 },
+  it.each([
+    ['with', { sessionId: session, verifiedAt: now - 20 }],
+    ['without', undefined],
+  ])(
+    'ends an approval from a phone %s a second step at its own time',
+    async (_, requiredMfaProof) => {
+      setUser({
+        factors: [
+          { id: randomUUID(), factor_type: 'totp', status: 'verified' },
+        ],
+      });
+      setClaims({ aal: 'aal1' });
+      const time = (seconds: number) => new Date(seconds * 1000).toISOString();
+      const approval = {
+        data: {
+          approved_at: time(now - 10),
+          approval_metadata: {
+            mobileMfaValidUntil: time(now + 30),
+            requiredMfaProof,
+          },
         },
-      },
-      error: null,
-    };
-    api.approval.mockResolvedValue(approval);
-    await decision(204);
-    // The approval is still good when it is read and ends before the decision.
-    api.approval.mockImplementationOnce(async () => {
-      vi.setSystemTime((now + 30) * 1000);
-      return approval;
-    });
-    await decision(401);
-  });
+        error: null,
+      };
+      api.approval.mockResolvedValue(approval);
+      await decision(204);
+      // The approval is still good when it is read and ends before the decision.
+      api.approval.mockImplementationOnce(async () => {
+        vi.setSystemTime((now + 30) * 1000);
+        return approval;
+      });
+      await decision(401);
+    }
+  );
 
   it('denies errors even when Auth also returned data', async () => {
     api.getClaims.mockResolvedValueOnce({ data: { claims }, error: {} });

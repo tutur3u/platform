@@ -173,6 +173,13 @@ export async function handleCanaryAccess(request: Request): Promise<Response> {
 
     const change = Change.safeParse(await request.json().catch(() => null));
     if (!change.success) return refuse(400, 'invalid');
+    // The checks above take time, so the step has to be fresh at the change.
+    const late = Math.floor(Date.now() / 1000);
+    if (
+      late - proof.verifiedAt > FRESH_SECONDS ||
+      (proof.expiresAt !== undefined && proof.expiresAt <= late)
+    )
+      return refuse(403, 'second_step');
     const { data, error } = await call(db, user.id, change.data);
     if (error) return failure(error);
     const { action } = change.data;
