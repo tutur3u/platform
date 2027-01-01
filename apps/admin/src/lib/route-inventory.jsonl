@@ -15,6 +15,7 @@
 {"file":"[locale]/(dashboard)/[wsId]/balancer/page.tsx","path":"/[wsId]/balancer","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/blocked-ips/page.tsx","path":"/[wsId]/blocked-ips","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/calendar-sync/page.tsx","path":"/[wsId]/calendar-sync","methods":[{"method":"GET","classification":"ADMIN"}]}
+{"file":"[locale]/(dashboard)/[wsId]/canary-access/page.tsx","path":"/[wsId]/canary-access","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/changelog/[id]/page.tsx","path":"/[wsId]/changelog/[id]","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/changelog/new/page.tsx","path":"/[wsId]/changelog/new","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/changelog/page.tsx","path":"/[wsId]/changelog","methods":[{"method":"GET","classification":"ADMIN"}]}
@@ -133,6 +134,7 @@
 {"file":"api/v1/infrastructure/auth-recovery/route.ts","path":"/api/v1/infrastructure/auth-recovery","methods":[{"method":"GET","classification":"ADMIN"},{"method":"POST","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/balancer/runs/route.ts","path":"/api/v1/infrastructure/balancer/runs","methods":[{"method":"GET","classification":"ADMIN"},{"method":"POST","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/blocked-ips/route.ts","path":"/api/v1/infrastructure/blocked-ips","methods":[{"method":"GET","classification":"ADMIN"},{"method":"POST","classification":"ADMIN"},{"method":"DELETE","classification":"ADMIN"}]}
+{"file":"api/v1/infrastructure/canary-access/route.ts","path":"/api/v1/infrastructure/canary-access","methods":[{"method":"GET","classification":"ADMIN"},{"method":"POST","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/changelog/[id]/publish/route.ts","path":"/api/v1/infrastructure/changelog/[id]/publish","methods":[{"method":"POST","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/changelog/[id]/route.ts","path":"/api/v1/infrastructure/changelog/[id]","methods":[{"method":"GET","classification":"ADMIN"},{"method":"PUT","classification":"ADMIN"},{"method":"DELETE","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/changelog/route.ts","path":"/api/v1/infrastructure/changelog","methods":[{"method":"GET","classification":"ADMIN"},{"method":"POST","classification":"ADMIN"}]}

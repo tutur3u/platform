@@ -4116,6 +4116,67 @@
     "sync-dashboard": "Bảng điều khiển đồng bộ",
     "sync-history": "Đồng bộ hóa lịch sử"
   },
+  "canary-access": {
+    "blocks": {
+      "add": "Chặn",
+      "email": "Địa chỉ nội bộ",
+      "email_placeholder": "ten@tuturuuu.com",
+      "hint": "Mọi người có địa chỉ tuturuuu.com đều được dùng Canary, trừ các địa chỉ trong danh sách này.",
+      "lift": "Bỏ chặn",
+      "lift_for": "Bỏ chặn {email}",
+      "since": "Chặn ngày {date}",
+      "title": "Địa chỉ nội bộ bị chặn"
+    },
+    "cancel": "Hủy",
+    "confirm": {
+      "end_description": "Từ lần kiểm tra hoặc tải bản cập nhật tiếp theo, người này sẽ không nhận được gì mới. Ứng dụng đã cài vẫn dùng được.",
+      "end_submit": "Kết thúc quyền",
+      "end_title": "Kết thúc quyền của {email}?",
+      "forget_description": "Thao tác này xóa mục và địa chỉ.",
+      "forget_submit": "Xóa",
+      "forget_title": "Xóa mục của {email}?"
+    },
+    "errors": {
+      "already_invited": "Người này đã có lời mời đang mở. Hãy kết thúc lời mời đó trước khi thay đổi.",
+      "forbidden": "Bạn không thể thay đổi mục này. Phiên đăng nhập hoặc quyền của bạn có thể đã thay đổi.",
+      "invalid": "Hãy kiểm tra địa chỉ và ngày.",
+      "second_step": "Thay đổi ở đây cần bước xác minh thứ hai gần đây. Hãy đăng xuất, đăng nhập lại bằng bước xác minh thứ hai rồi thử lại.",
+      "unsure": "Chưa rõ thay đổi đã thành công hay chưa. Hãy kiểm tra danh sách trước khi thử lại."
+    },
+    "form": {
+      "email": "Email",
+      "email_placeholder": "ten@example.com",
+      "ends_on": "Quyền kết thúc vào",
+      "hint": "Hệ thống không gửi email. Hãy nhờ người đó đăng nhập bằng địa chỉ này tại tuturuuu.com/account/canary trong vòng 30 ngày và chấp nhận.",
+      "submit": "Mời",
+      "success": "Đã mời {email}",
+      "title": "Mời một người"
+    },
+    "list": {
+      "accept_until": "Có thể chấp nhận đến {date}",
+      "delete": "Xóa",
+      "delete_for": "Xóa mục của {email}",
+      "empty_description": "Người bạn mời sẽ hiện ở đây.",
+      "empty_title": "Chưa mời ai bên ngoài",
+      "end": "Kết thúc quyền",
+      "end_for": "Kết thúc quyền của {email}",
+      "ended": "Đã kết thúc {date}",
+      "ends": "Kết thúc {date}",
+      "failed": "Không tải được danh sách.",
+      "hint": "Các mục sẽ bị xóa 90 ngày sau khi kết thúc.",
+      "loading": "Đang tải danh sách",
+      "more": "Tải thêm",
+      "old": "Không làm mới được danh sách nên thông tin có thể đã cũ.",
+      "title": "Người bên ngoài"
+    },
+    "retry": "Thử lại",
+    "states": {
+      "active": "Đang dùng",
+      "ended": "Đã kết thúc",
+      "invited": "Đã mời"
+    },
+    "title": "Quyền dùng Canary"
+  },
   "changelog-data-table": {
     "category": "Danh mục",
     "created_at": "Ngày tạo",
@@ -9713,6 +9774,7 @@
     "auth_recovery": "Khôi phục xác thực",
     "backups": "Sao lưu",
     "blocked_ips": "IP bị chặn",
+    "canary_access": "Quyền dùng Canary",
     "changelog": "Nhật ký thay đổi",
     "costs": "Chi phí",
     "desktop_deployment": "Triển khai máy tính",

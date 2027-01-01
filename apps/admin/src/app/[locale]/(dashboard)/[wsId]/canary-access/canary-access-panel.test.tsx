@@ -1,0 +1,249 @@
+/** @vitest-environment jsdom */
+import '@testing-library/jest-dom/vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import en from '../../../../../../messages/en.json';
+import vi_ from '../../../../../../messages/vi.json';
+import { CanaryAccessPanel } from './canary-access-panel';
+import { dayLimits } from './change';
+
+const person = (name: string, state: string, more = {}) => ({
+  id: `00000000-0000-4000-8000-0000000000${name.length}0`,
+  email: `${name}@example.test`,
+  state,
+  invitedAt: '2027-01-01T00:00:00+00:00',
+  acceptedAt: null,
+  openUntil: '2027-01-31T09:00:00+00:00',
+  endsAt: '2027-03-01T00:00:00+00:00',
+  endedAt: null,
+  ...more,
+});
+const empty = { items: [], more: false, blocks: [] };
+const answer = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+
+const gets: string[] = [];
+const posts: Record<string, string>[] = [];
+let list: (url: URL) => Response | Promise<Response>;
+let post: () => Response | Promise<Response>;
+
+beforeEach(() => {
+  gets.length = 0;
+  posts.length = 0;
+  list = () => answer(200, empty);
+  post = () => answer(200, { ok: true });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'https://admin.example.test');
+      if (init?.method !== 'POST') {
+        gets.push(url.search);
+        return list(url);
+      }
+      posts.push(JSON.parse(String(init.body)));
+      return post();
+    })
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const open = (locale: 'en' | 'vi' = 'en') =>
+  render(
+    <NextIntlClientProvider
+      locale={locale}
+      messages={locale === 'en' ? en : vi_}
+      timeZone="Asia/Ho_Chi_Minh"
+    >
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <CanaryAccessPanel />
+      </QueryClientProvider>
+    </NextIntlClientProvider>
+  );
+const click = (name: string) =>
+  fireEvent.click(screen.getByRole('button', { name }));
+const type = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+describe('Canary access page', () => {
+  it('keeps the entry when the same invitation is sent again', async () => {
+    open();
+    await screen.findByText('No one from outside is invited');
+    type('Email', 'visitor@example.test');
+    post = () => Promise.reject(new TypeError('offline'));
+    click('Invite');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "can't tell whether this worked"
+    );
+    post = () => answer(200, { ok: true });
+    click('Invite');
+    await waitFor(() => expect(screen.getByLabelText('Email')).toHaveValue(''));
+
+    expect(posts).toHaveLength(2);
+    expect(posts[1]).toEqual(posts[0]);
+    expect(posts[0]).toMatchObject({
+      action: 'invite',
+      email: 'visitor@example.test',
+    });
+
+    type('Email', 'visitor@example.test');
+    click('Invite');
+    await waitFor(() => expect(posts).toHaveLength(3));
+    expect(posts[2]?.id).not.toBe(posts[0]?.id);
+  });
+
+  it.each([
+    [403, 'second_step', 'sign in again with your second step'],
+    [403, 'forbidden', "You can't change this"],
+    [409, 'already_invited', 'already has an open invitation'],
+    [400, 'invalid', 'Check the address and the date'],
+    [503, 'unavailable', "can't tell whether this worked"],
+  ])('explains a refusal (%s %s)', async (status, code, text) => {
+    open();
+    type('Email', 'visitor@example.test');
+    post = () => answer(status, { code, error: code });
+    click('Invite');
+    expect(await screen.findByRole('alert')).toHaveTextContent(text);
+    expect(screen.getByLabelText('Email')).toHaveValue('visitor@example.test');
+  });
+
+  it('asks before ending access, and keeps the question after an error', async () => {
+    const anna = person('anna', 'active');
+    list = () => answer(200, { ...empty, items: [anna] });
+    open();
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'End access for anna@example.test',
+      })
+    );
+    expect(posts).toEqual([]);
+    const question = within(await screen.findByRole('alertdialog'));
+    post = () => answer(503, { code: 'unavailable', error: 'unavailable' });
+    fireEvent.click(question.getByRole('button', { name: 'End access' }));
+    expect(await question.findByRole('alert')).toBeVisible();
+    post = () => answer(200, { ok: true });
+    fireEvent.click(question.getByRole('button', { name: 'End access' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    );
+    expect(posts).toEqual([
+      { action: 'end', id: anna.id },
+      { action: 'end', id: anna.id },
+    ]);
+  });
+
+  it('shows states and days, and deletes only what has ended', async () => {
+    const ended = person('berta', 'ended', {
+      endedAt: '2027-01-10T23:30:00+00:00',
+    });
+    list = () =>
+      answer(200, {
+        ...empty,
+        items: [person('ann', 'active'), person('carl', 'invited'), ended],
+      });
+    open();
+    const row = async (email: string) =>
+      within((await screen.findByText(email)).closest('li') as HTMLElement);
+
+    const invited = await row('carl@example.test');
+    expect(invited.getByText('Invited')).toBeVisible();
+    expect(invited.getByText('Ends Mar 1, 2027')).toBeVisible();
+    expect(invited.getByText('Can accept until Jan 31, 2027')).toBeVisible();
+    const active = await row('ann@example.test');
+    expect(active.queryByText(/Can accept/)).not.toBeInTheDocument();
+    const past = await row('berta@example.test');
+    // A day later in Vietnam: everybody reads the day in UTC.
+    expect(past.getByText('Ended Jan 10, 2027')).toBeVisible();
+
+    fireEvent.click(past.getByRole('button'));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Delete',
+      })
+    );
+    await waitFor(() =>
+      expect(posts).toEqual([{ action: 'forget', id: ended.id }])
+    );
+  });
+
+  it('loads older people after the last one shown', async () => {
+    const first = person('ann', 'active');
+    list = (url) =>
+      answer(
+        200,
+        url.search
+          ? { ...empty, items: [person('dora', 'ended')] }
+          : { ...empty, items: [first], more: true }
+      );
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    await screen.findByText('dora@example.test');
+    expect(Object.fromEntries(new URLSearchParams(gets[1]))).toEqual({
+      before: first.invitedAt,
+      beforeId: first.id,
+    });
+    expect(
+      screen.queryByRole('button', { name: 'Load more' })
+    ).not.toBeInTheDocument();
+  });
+
+  it('blocks a team address and lifts the block', async () => {
+    const block = {
+      id: '00000000-0000-4000-8000-000000000099',
+      email: 'kim@tuturuuu.com',
+      blockedAt: '2027-01-01T00:00:00+00:00',
+    };
+    list = () => answer(200, { ...empty, blocks: [block] });
+    open();
+    await screen.findByText(block.email);
+    type('Team address', 'lee@tuturuuu.com');
+    click('Block');
+    await waitFor(() =>
+      expect(screen.getByLabelText('Team address')).toHaveValue('')
+    );
+    click('Lift the block for kim@tuturuuu.com');
+    await waitFor(() => expect(posts).toHaveLength(2));
+    expect(posts[0]).toMatchObject({
+      action: 'block',
+      email: 'lee@tuturuuu.com',
+    });
+    expect(posts[1]).toEqual({ action: 'unblock', id: block.id });
+  });
+
+  it('offers another try when the list fails, in Vietnamese too', async () => {
+    list = () => answer(503, { code: 'unavailable', error: 'unavailable' });
+    open('vi');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Không tải được danh sách.'
+    );
+    expect(screen.queryByText('Chưa mời ai bên ngoài')).not.toBeInTheDocument();
+    list = () => answer(200, empty);
+    click('Thử lại');
+    await screen.findByText('Chưa mời ai bên ngoài');
+  });
+
+  it('lets access end tomorrow at the earliest and after a year at most', () => {
+    expect(dayLimits(Date.parse('2027-12-31T23:59:00Z'))).toEqual({
+      first: '2028-01-01',
+      last: '2028-12-30',
+    });
+  });
+});

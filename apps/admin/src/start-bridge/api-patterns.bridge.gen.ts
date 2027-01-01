@@ -57,6 +57,7 @@ export const appApiPatterns = [
   "/api/v1/infrastructure/auth-recovery/[overrideId]/send-email",
   "/api/v1/infrastructure/balancer/runs",
   "/api/v1/infrastructure/blocked-ips",
+  "/api/v1/infrastructure/canary-access",
   "/api/v1/infrastructure/changelog",
   "/api/v1/infrastructure/changelog/[id]",
   "/api/v1/infrastructure/changelog/[id]/publish",

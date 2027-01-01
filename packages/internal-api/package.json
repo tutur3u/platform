@@ -56,6 +56,11 @@
       "import": "./dist/calendar-guests.js",
       "require": "./dist/calendar-guests.js"
     },
+    "./canary-invitation": {
+      "types": "./dist/canary-invitation.d.ts",
+      "import": "./dist/canary-invitation.js",
+      "require": "./dist/canary-invitation.js"
+    },
     "./user-bootstrap": {
       "types": "./dist/user-bootstrap.d.ts",
       "import": "./dist/user-bootstrap.js",

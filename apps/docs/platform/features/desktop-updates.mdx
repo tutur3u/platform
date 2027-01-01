@@ -85,6 +85,27 @@ copy** has a row of its own, **Backup**, and works also while an update is busy.
 saves the open planner in a file, without chats or other planners. A channel without a
 confirmed signed file stays in the list as not available yet and can't be chosen.
 
+## Who may use Canary
+
+Canary is private. The website decides for each check and each download. While
+its setting `DESKTOP_CANARY_ACCESS_ENABLED` is not `true`, nobody has access.
+
+- **The team.** An account with a confirmed address of exactly `tuturuuu.com`
+  may use Canary, unless the address is on the block list in Admin.
+- **Everybody else.** A root administrator invites an address under **Canary
+  access** in Admin, for at most a year. No email is sent. The person signs in
+  with that address at `tuturuuu.com/account/canary` within 30 days and accepts.
+  An invitation gives access to Canary only.
+- **The end.** Access ends with the invitation, when an administrator ends it, or
+  when the account changes its address. The app on the Mac keeps working but gets
+  nothing new.
+- **Addresses.** An entry is deleted within 90 days after it ends. A person who
+  declines or stops deletes it right away.
+
+The database rules are tested in
+`apps/database/supabase/tests/desktop-canary-access.sql`, the decision in
+`apps/web/src/app/api/v1/desktop/canary-access/route.test.ts`.
+
 ## Library source
 
 About names the libraries under the LGPL, says that people may modify the whole

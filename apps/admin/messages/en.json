@@ -4116,6 +4116,67 @@
     "sync-dashboard": "Sync Dashboard",
     "sync-history": "Sync History"
   },
+  "canary-access": {
+    "blocks": {
+      "add": "Block",
+      "email": "Team address",
+      "email_placeholder": "name@tuturuuu.com",
+      "hint": "Everybody with a tuturuuu.com address may use Canary unless the address is on this list.",
+      "lift": "Lift block",
+      "lift_for": "Lift the block for {email}",
+      "since": "Blocked {date}",
+      "title": "Blocked in the team"
+    },
+    "cancel": "Cancel",
+    "confirm": {
+      "end_description": "From their next update check or download on, this person gets nothing new. The app they have keeps working.",
+      "end_submit": "End access",
+      "end_title": "End access for {email}?",
+      "forget_description": "This deletes the entry and the address.",
+      "forget_submit": "Delete",
+      "forget_title": "Delete the entry for {email}?"
+    },
+    "errors": {
+      "already_invited": "This person already has an open invitation. End it first to change it.",
+      "forbidden": "You can't change this. Your sign-in or your rights may have changed.",
+      "invalid": "Check the address and the date.",
+      "second_step": "Changes here need a recent second step. Sign out, sign in again with your second step, then try again.",
+      "unsure": "We can't tell whether this worked. Check the list before you try again."
+    },
+    "form": {
+      "email": "Email",
+      "email_placeholder": "name@example.com",
+      "ends_on": "Access ends on",
+      "hint": "No email is sent. Ask them to sign in with this address at tuturuuu.com/account/canary within 30 days and accept.",
+      "submit": "Invite",
+      "success": "{email} is invited",
+      "title": "Invite a person"
+    },
+    "list": {
+      "accept_until": "Can accept until {date}",
+      "delete": "Delete",
+      "delete_for": "Delete the entry for {email}",
+      "empty_description": "People you invite appear here.",
+      "empty_title": "No one from outside is invited",
+      "end": "End access",
+      "end_for": "End access for {email}",
+      "ended": "Ended {date}",
+      "ends": "Ends {date}",
+      "failed": "The list could not be loaded.",
+      "hint": "Entries are deleted 90 days after they end.",
+      "loading": "Loading people",
+      "more": "Load more",
+      "old": "The list could not be refreshed and may be out of date.",
+      "title": "People from outside"
+    },
+    "retry": "Retry",
+    "states": {
+      "active": "Active",
+      "ended": "Ended",
+      "invited": "Invited"
+    },
+    "title": "Canary access"
+  },
   "changelog-data-table": {
     "category": "Category",
     "created_at": "Created At",
@@ -9713,6 +9774,7 @@
     "auth_recovery": "Auth Recovery",
     "backups": "Backups",
     "blocked_ips": "Blocked IPs",
+    "canary_access": "Canary access",
     "changelog": "Changelog",
     "costs": "Costs",
     "desktop_deployment": "Desktop deployment",
