@@ -193,6 +193,10 @@ if (windows) {
       ' * Moves a file to its place with the mark of a download. False',
     ],
     [
+      '  try {\n    return takeName(held, place);',
+      '  // Before the first name, so the mark is there on every drive.\n  markDownload(held);\n  try {\n    return takeName(held, place);',
+    ],
+    [
       `    // Some disks keep no rights or times. Only the content has to be the same.
     await run('/bin/cp', '-p', held, partial).catch(() =>
       run('/usr/bin/cmp', '-s', held, partial)
