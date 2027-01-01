@@ -20,6 +20,15 @@
     ]
   },
   {
+    "scope": "TOTP completion tries the signed-in caller’s confirmed factors as one attempt and passes the first successful token to the server-side account MFA check.",
+    "reviewer": "independent reviewer (second step in the desktop app)",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-22",
+    "files": [
+      "a328777676bcd6b8880e638968bc80be0290e1e1a8a38dc642fa2edb38a2477e  apps/web/src/app/api/v1/auth/mfa/totp/complete/verify-factors.ts"
+    ]
+  },
+  {
     "scope": "Session renewal and request identity checks.",
     "reviewer": "independent reviewer (session renewal)",
     "reviewed": "2026-12-28",

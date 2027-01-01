@@ -313,13 +313,14 @@ module.exports = {
   },
   'apps/web/src/app/api/v1/auth/mfa/totp/complete/route.ts': {
     reviewer: 'independent reviewer (second step in the desktop app)',
-    reviewed: '2026-12-31',
+    reviewed: '2027-01-01',
     review_by: '2027-01-22',
-    digest: 'a0548e6bd4f0592e17e188603b3864ed891fbc5e58cd7dc836f3ce034ab3ccb8',
+    digest: 'da480f1337e23b5c61832d8cd8110b9758bc733007ae628d53f8c511b77d160f',
     scope:
       'POST takes one code for the session in the request’s own cookie. Bearer and app-session credentials are refused, and so is a page without an approved origin. Only the caller’s confirmed authenticators are tried, as one attempt within the address and account limits. It answers complete only once the account MFA check allows the new session and never returns a token.',
     imports: [
       ...supabaseCookieImports,
+      'apps/web/src/app/api/v1/auth/mfa/totp/complete/verify-factors.ts',
       'apps/web/src/legacy-api-routes/v1/auth/accounts/cors.ts',
       'apps/web/src/lib/auth/desktop-account-action.ts',
       'packages/supabase/src/next/auth-session-user.ts',
