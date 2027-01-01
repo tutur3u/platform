@@ -38,7 +38,9 @@ describe('public Wiki hostname checks', () => {
     }
   });
 
-  it('matches the pinned host rules across 6,000 generated texts', () => {
+  // Keep the seeded sequence intact, with one long prefix per independent case.
+  const batchSize = 500;
+  function generatedTexts() {
     let state = 0x6f4a0c1d;
     function pick<T>(options: readonly T[]): T {
       state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
@@ -82,27 +84,36 @@ describe('public Wiki hostname checks', () => {
       ].join('');
     }
 
-    for (let index = 0; index < 6000; index++) {
+    return Array.from({ length: 6_000 }, (_, index) => {
       const left = fragment();
       const right = fragment();
-      const input =
-        index % 500 === 0
-          ? pick(['a:b ', 'ab.cd ', '...:', 'a.b-']).repeat(100_000) +
+      return index % batchSize === 0
+        ? pick(['a:b ', 'ab.cd ', '...:', 'a.b-']).repeat(100_000) +
             ' ' +
             left +
             ' ' +
             right
-          : index % 3 === 0
-            ? left + pick([' ', ':', '\n', '/', '_', '.', '-']) + right
-            : left;
-      const normalized = input.normalize('NFKC').replace(/\p{Cf}/gu, '');
-      expect(detectHosts(input), `generated text ${index}`).toEqual(
-        pinnedHostRules
-          .filter(([, rule]) => rule.test(normalized))
-          .map(([label]) => label)
-      );
-    }
-  }, 30_000);
+        : index % 3 === 0
+          ? left + pick([' ', ':', '\n', '/', '_', '.', '-']) + right
+          : left;
+    });
+  }
+  const texts = generatedTexts();
+  for (let start = 0; start < texts.length; start += batchSize) {
+    const inputs = texts.slice(start, start + batchSize);
+    it(`matches the pinned host rules for generated texts ${start}–${start + batchSize - 1}`, () => {
+      expect(inputs).toHaveLength(batchSize);
+      for (const [offset, input] of inputs.entries()) {
+        const index = start + offset;
+        const normalized = input.normalize('NFKC').replace(/\p{Cf}/gu, '');
+        expect(detectHosts(input), `generated text ${index}`).toEqual(
+          pinnedHostRules
+            .filter(([, rule]) => rule.test(normalized))
+            .map(([label]) => label)
+        );
+      }
+    });
+  }
 });
 
 function detectHosts(title: string) {
