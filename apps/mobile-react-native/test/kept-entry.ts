@@ -5,9 +5,12 @@ export class FakeEntry implements PhoneEntry {
   value: string | null = null;
   /** Fails like a locked phone or a full disk. */
   broken = false;
+  /** Fails only while something is read. */
+  unreadable = false;
 
   async get() {
     this.check();
+    if (this.unreadable) throw new Error('storage');
     return this.value;
   }
 

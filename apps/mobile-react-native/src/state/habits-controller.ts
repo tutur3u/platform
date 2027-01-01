@@ -207,6 +207,7 @@ export class HabitsController extends Store<HabitsState> {
   readonly dropWaiting = async (key: string): Promise<void> => {
     try {
       await this.kept?.remove(key);
+      this.outbox?.hide(key);
     } catch {
       this.patch({ problem: 'notKept' });
     }
@@ -433,12 +434,6 @@ export class HabitsController extends Store<HabitsState> {
   private waitingEntry = (key: string): WaitingEntry | undefined =>
     this.getSnapshot().waiting.find((entry) => entry.key === key);
 
-  private hideWaiting(key: string): void {
-    this.patch({
-      waiting: this.getSnapshot().waiting.filter((entry) => entry.key !== key),
-    });
-  }
-
   private rowOf = (habitId: string): HabitRow | undefined =>
     this.getSnapshot().habits?.find(({ card }) => card.tracker.id === habitId);
 
@@ -470,7 +465,7 @@ export class HabitsController extends Store<HabitsState> {
       known: () => this.known(habitId),
       onSaved: (entry, total) => {
         // From here on the total has it.
-        if (resume) this.hideWaiting(resume.key);
+        if (resume) this.outbox?.hide(resume.key);
         this.showSaved(habitId, entry, total);
       },
       onRemoved: ({ id }, total) => this.showRemoved(habitId, id, total),

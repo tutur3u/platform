@@ -356,6 +356,22 @@ test('an entry the phone cannot delete is still waiting, and is said', async () 
   expect(phone.value).toBeNull();
 });
 
+test('a deleted entry stays away when the phone cannot read after that', async () => {
+  const app = await start();
+  await addOffline(app, [2]);
+  const key = app.state().waiting[0]?.key ?? '';
+  const { remove } = phone;
+  phone.remove = async () => {
+    await remove.call(phone);
+    phone.unreadable = true;
+  };
+  await app.controller.dropWaiting(key);
+  expect(app.state()).toMatchObject({ problem: null, waiting: [] });
+  server.rule = null;
+  await app.controller.refresh();
+  expect(stored()).toEqual([]);
+});
+
 test('asks for the totals of the day on the phone', async () => {
   server.now = new Date('2026-06-10T17:30:00Z');
   const app = await start();

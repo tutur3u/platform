@@ -46,6 +46,12 @@ export class WaitingEntries {
     return this.shown;
   };
 
+  /** Takes one off the list that is confirmed or deleted. */
+  readonly hide = (key: string): void => {
+    this.shown = this.shown.filter((entry) => entry.key !== key);
+    this.changed(this.shown);
+  };
+
   /** Resolves once no round is under way. */
   readonly idle = async (): Promise<void> => {
     await this.running?.catch(() => {});
