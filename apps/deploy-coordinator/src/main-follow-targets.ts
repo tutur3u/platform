@@ -126,6 +126,9 @@ export const MAIN_FOLLOW_TARGETS: readonly MainFollowTarget[] = [
   servingTarget('nova', 'P1'),
   servingTarget('tools', 'P1'),
   servingTarget('lms', 'P1'),
+  servingTarget('ai', 'P1'),
+  servingTarget('git', 'P1'),
+  servingTarget('wiki', 'P1'),
 
   // P1 — Wave-1 Native
   wave1Target('calendar', 'P1'),
@@ -152,6 +155,7 @@ export const MAIN_FOLLOW_TARGETS: readonly MainFollowTarget[] = [
   satelliteTarget('chat'),
   satelliteTarget('cms'),
   satelliteTarget('docs-app'),
+  satelliteTarget('external'),
   satelliteTarget('forms'),
   satelliteTarget('inventory'),
   satelliteTarget('marketing'),

@@ -74,9 +74,15 @@ export class AppSession extends Store<AppSessionState> {
       // A session that cannot be restored opens at sign-in, never a blank app.
     }
     this.auth.onUserChange((user) => this.onUser(user));
+    const user = this.auth.currentUser;
+    // The choice lasts as long as the session it was made in.
+    if (this.choice && this.choice.stagingFor() !== user?.id) {
+      this.choice.setStagingFor(null);
+    }
+    if (!user) this.silence();
     this.set({
       ...this.getSnapshot(),
-      ...this.open(this.auth.currentUser),
+      ...this.open(user),
       ready: true,
     });
     void this.checkServers();
@@ -141,9 +147,18 @@ export class AppSession extends Store<AppSessionState> {
     }
     // A different account (or none): discard every prior account's data.
     this.close();
-    if (!user) return;
+    if (!user) {
+      // A sign-out has closed the account by now, and ends the alerts itself.
+      if (state.user) this.silence();
+      return;
+    }
     this.set({ ...this.getSnapshot(), ...this.open(user) });
     void this.checkServers();
+  }
+
+  /** A signed-out phone shows no alerts. */
+  private silence(): void {
+    void this.push.forget().catch(() => undefined);
   }
 
   private open(user: ParentUser | null) {

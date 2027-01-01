@@ -35,10 +35,17 @@ export const signers = {
 };
 
 /**
- * Signed builds that nobody got, with their run. Their numbers stay used, but
- * nobody was told their news, so they have no file in history/.
+ * Signed builds that nobody got or that were taken back, with their run. Their
+ * numbers stay used, but they have no file in history/, so the next build tells
+ * their news.
  */
-export const KEPT_BACK = new Map([['26123101', 52952537288]]);
+export const KEPT_BACK = new Map([
+  ['26123101', 52952537288],
+  // Its chat could not start.
+  ['26123103', 52996610392],
+  // It could fail to open again after being put in Applications.
+  ['27010101', 53073196712],
+]);
 
 export function assertLock(text, job) {
   const block =
@@ -97,7 +104,10 @@ export function assertRuns(request, env, read, earlier, keptBack = KEPT_BACK) {
   assert.ok(Number.isSafeInteger(own.run_number) && own.run_number > 0);
   for (const { number } of earlier) {
     assert.ok(number < Number(request.build), 'Build number already told');
-    assert.ok(!keptBack.has(String(number)), 'Nobody got this build');
+    assert.ok(
+      !keptBack.has(String(number)),
+      'This build was kept or taken back'
+    );
   }
 
   let count;

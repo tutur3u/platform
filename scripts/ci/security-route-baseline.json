@@ -2009,7 +2009,7 @@
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/warehouses/[warehouseId]/route.ts",
-    "digest": "d3039733f83645c2b9f6a847c1c7e50e9b99f53bb0e187d1dc1c950de3bfa249"
+    "digest": "9d4639d500383588c9f067d47c5732bec60abf9bf9c4fb3e073c0ca0125d3ce9"
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/warehouses/route.ts",
@@ -2033,7 +2033,7 @@
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/product-units/[unitId]/route.ts",
-    "digest": "b4b4250dc2bb76f57542aa109d3f2ad770708bb6b49fbbb67677589f1957b78f"
+    "digest": "ffb689189413509073f00852c71e7f656042d7ba4d218fbe4b291f466115419d"
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/product-units/route.ts",
@@ -2041,7 +2041,7 @@
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/product-warehouses/[warehouseId]/route.ts",
-    "digest": "26c2b47cdefc696c9b1b526c1ff48fc7b2700416a83a2d537a0df94d67f9dddd"
+    "digest": "28c3aaea688a817f1c18b9bc683f8b47417313f38bd102f069784cb1b3f8d308"
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/product-warehouses/route.ts",
@@ -2764,14 +2764,6 @@
     "digest": "bf7b43a7e2d9ec64b105b417cbf0f9ad7c774764d6b3a82b709e0b2c1a82bc8d"
   },
   {
-    "file": "apps/pay/src/app/api/payment/seats/route.ts",
-    "digest": "d1f7dac79e05f0887a54b89437cee55625ff066fb4a5642d0869c470292cf774"
-  },
-  {
-    "file": "apps/pay/src/app/api/payment/subscriptions/[subscriptionId]/change/route.ts",
-    "digest": "8f70cfe7ab6d1e78071a888cfe9e4cb9b75938653c73d56fd7c1dac53b02d642"
-  },
-  {
     "file": "apps/pay/src/app/api/payment/subscriptions/[subscriptionId]/checkouts/route.ts",
     "digest": "07c667fe556ea82025565e3891f8ecd9069acbe7e201f100683871b002fe2970"
   },
@@ -2905,16 +2897,8 @@
     "digest": "3d461641776449e1e6d789526623a39a36775fb2b0a1745b9f2919933fdcdc1f"
   },
   {
-    "file": "apps/tasks/src/app/api/v1/shared/tasks/[shareCode]/route.ts",
-    "digest": "fb47a0c03d5e77399ae6d7f092efd1ee72cbf57a76c1a7df76a3eeb325736b7f"
-  },
-  {
     "file": "apps/tasks/src/app/api/v1/task-board-status-templates/route.ts",
     "digest": "632d5fee3e64ff56a67b87cb1120ed5b2ac44f9ea051a3bb75fb16a7609ff93b"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/task-projects/resolve-workspace/route.ts",
-    "digest": "a8a90fd3a9a2475c259ec6619df401945c71e3f957ef81cc780aefdec76173ca"
   },
   {
     "file": "apps/tasks/src/app/api/v1/users/me/tasks/[taskId]/route.ts",
@@ -2937,48 +2921,28 @@
     "digest": "88cf44d0bc74150c742807fd50bec018f4690a03c48ebfda6808f7df4ec6534e"
   },
   {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/entries/[entryId]/route.ts",
-    "digest": "755174fa8c8dd06a9014586eaefe08aba5bfbb59161b75f482b3304e96715da8"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/entries/route.ts",
-    "digest": "f9372fafd5ad7f5e28384d93bdbdb4a3aeef5f16cac8e64b2ba752f353dfe86d"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/route.ts",
-    "digest": "3871d240dce1707e6b8266c2940dfddf37cc2ca5c30208eb2e477244db9935fa"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habit-trackers/[trackerId]/streak-actions/route.ts",
-    "digest": "4cd984ba9f02d7c5cdd55547bd8a27f1fa9a5fecddae81ae0218ac365d42cf1c"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habit-trackers/route.ts",
-    "digest": "a5ff6e2b501cfa3d238389d427f111068bd652e2b9c0a877c7127e83cb66c130"
-  },
-  {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habits/[habitId]/complete/route.ts",
-    "digest": "cdad1754c05f71af1cac906b927a4bf155068e977edb1889c0286ba3afb71efe"
+    "digest": "743d6d02605f956d358a6732f127bb66124bc29dccf374e9ba98debc7d3861bc"
   },
   {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habits/[habitId]/route.ts",
-    "digest": "b5ba379e1c10934dbf9dc89aec1027485ded03174815e6a4ed1ede1e07c16f6d"
+    "digest": "56b31689cecf354d16768d26b213978c668dbe7c0653d10ff9e74f36bead2389"
   },
   {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habits/[habitId]/schedule/history/route.ts",
-    "digest": "2e98499a462bfeed49b5ebc8582a8f73c4629f537fda5032c3c666f7fb02bdec"
+    "digest": "0a35aca9d921aec0a0947dadd69a14a1a3e617793bbee4df20728fcce463637a"
   },
   {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habits/[habitId]/schedule/route.ts",
-    "digest": "cb477eaec587def6e3b995f5f6d2d0c2ded66af01b7b50bf50d745ce6ab1d6e8"
+    "digest": "2f9e194425c3600d514040853ec21e1b08a3953ca89ad47495f16ae3d83c7b15"
   },
   {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habits/[habitId]/skips/route.ts",
-    "digest": "41197bb65403c3f187517427707dc12fb6e4ed2598e7030edaedf3c804f2e5c5"
+    "digest": "6e806973836ad5ce3ac10bd5c2acf22dac2b9f0ea5bf2c7c59858d892e319a7c"
   },
   {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habits/[habitId]/stats/route.ts",
-    "digest": "b30a841d009647b4fa296015c2981123f54a0de7c313f96d0943b22d847cf3ac"
+    "digest": "ee8017d1bbc95e3ddc430378b054f162bf48e99315caf917262209385642e13f"
   },
   {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-plans/[planId]/digest/route.ts",
@@ -3003,18 +2967,6 @@
   {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-plans/route.ts",
     "digest": "443444a72d9160539d3b46a2098077d1d84d0dd0f94a61a8a19954e7e739c1df"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-projects/[projectId]/updates/[updateId]/comments/[commentId]/route.ts",
-    "digest": "ea9ba844c10658ee43f91af8463eb6aa1fe2e111f419bb1e0e726adf8b2c937c"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-projects/[projectId]/updates/[updateId]/comments/route.ts",
-    "digest": "de8a799abfedc87fe01c568bfb3d09fa00887237b089fe3986add19c645a4e2c"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-projects/[projectId]/updates/[updateId]/reactions/route.ts",
-    "digest": "bc411fabb51d0c152a5b021f541cab3480df9cdbebd534dc8c67930faf430a9d"
   },
   {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/[taskId]/embedding/route.ts",

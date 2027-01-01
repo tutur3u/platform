@@ -22,7 +22,7 @@ import {
   step,
   works,
 } from './mac.mjs';
-import { APPS } from './steps.mjs';
+import { APPS, EMPTY_DAY } from './steps.mjs';
 import { GREEN, LOSS_SEEN, NOT_TESTED, RED, ROUNDS, Stop } from './words.mjs';
 
 const KEYS = {
@@ -132,7 +132,7 @@ async function install() {
     await started.home();
     // Home is there behind the first page too, so that one has to be missing.
     need(
-      started.hasOnly('^Nothing planned today', '^Start on this Mac$'),
+      started.hasOnly(EMPTY_DAY, '^Start on this Mac$'),
       RED,
       'The first page is back'
     );

@@ -7,7 +7,7 @@ import {
 import { createMountedAppAuth } from '@tuturuuu/auth/proxy';
 import { resolveAppBase } from '@tuturuuu/start-bridge/mounts';
 import { createBridgeHandler } from '@tuturuuu/start-bridge/start/handler';
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from '@tuturuuu/start-bridge/next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import appConfig from '../../start-bridge.config';
 

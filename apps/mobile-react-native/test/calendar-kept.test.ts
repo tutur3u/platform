@@ -266,7 +266,7 @@ async function openApp() {
   const keptAdds = new KeptAdds(entry);
   const waiting = () => new Promise<never>(() => {});
   const reads: AccountReads = { workspaces: waiting, myTasks: waiting };
-  const app = new AppSession(auth, reads, {} as TaskService, keptAdds);
+  const app = new AppSession(auth, reads, {} as TaskService, [keptAdds]);
   await app.start();
   return { auth, settled: () => keptAdds.tidy() };
 }

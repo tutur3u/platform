@@ -1,14 +1,14 @@
 ---
 title: "Contacts Start Worker qualification"
 description: "Build, verify and hand off the Contacts Worker for controlled Cloudflare cutover."
-updatedAt: "2026-11-20"
+updatedAt: "2027-01-01"
 audience: developers
 ---
 
-Vercel is the Contacts production origin while publication is held in
-`tuturuuu.ci.ts`. The Contacts native workflow qualifies a route-free production
-artifact for `tuturuuu-contacts`. It has no provider credentials or publish job.
-The hold also freezes new Vercel Contacts deployments.
+The `tuturuuu-contacts` Worker serves Contacts in production. The Contacts native
+workflow qualifies a route-free production artifact for it and has no provider
+credentials or publish job. The rollback target is the previous version of the
+same Worker.
 
 ## Routes and ownership
 
@@ -122,21 +122,25 @@ require the release owner's approval and the native migration cutover PR.
    account, zone and immutable Worker version. Match the sealed public-input
    digest to the authorized tier. Record the bindings and secret names, staging
    acceptance receipt, operator, and rollback owner.
-2. **Capture both ingress mappings.** Export the live Contacts Vercel domain
-   mapping and immutable deployment ID, URL and source SHA. Capture DNS,
+2. **Capture both ingress mappings.** Record the serving `tuturuuu-contacts`
+   version ID, deployment ID and source SHA. Capture DNS,
    proxy/TLS settings and TTLs for the subdomain, and the current Gateway
    config revision and route precedence for the apex mount. Record the live
    response on each ingress before preparing replacement routing.
 
    | Ingress | Cutover mapping | Recorded rollback target |
    | --- | --- | --- |
-   | `https://contacts.tuturuuu.com/*` | Send the request to the accepted Contacts version at the original host and path. | Restore the captured subdomain routing to the retained Vercel origin. |
+   | `https://contacts.tuturuuu.com/*` | Send the request to the accepted Contacts version at the original host and path. | Set the recorded `tuturuuu-contacts` version to 100% and, if the release changed it, restore the captured subdomain routing. |
    | `https://tuturuuu.com/contacts` and `/contacts/*` | Route through Gateway to the same Contacts version with the original host and mount prefix. | Restore the captured Gateway revision and its existing mount behavior. |
 
    Confirm the apex mapping uses segment boundaries and preserves the raw
    query. Keep Web-owned API and page destinations on Web.
-3. **Rehearse rollback before admission.** Prove the immutable Vercel
-   deployment still answers. In the private environment, apply equivalent
+3. **Rehearse rollback before admission.** Check the recorded previous version.
+   Restore it only when the
+   [rollback floor guard](/build/devops/serving-workers-publication#stop-retry-and-roll-back)
+   allows that version, or after an independent review for this Worker. Otherwise fix
+   forward.
+   In the private environment, apply equivalent
    test mappings for both ingress paths, run the signed-in smoke checks,
    then execute the prepared one-step rollback. Verify that it restores the
    subdomain fallback and the prior apex mount behavior, including login
@@ -150,7 +154,7 @@ require the release owner's approval and the native migration cutover PR.
 5. **Restore on regression.** Use the rehearsed action on a failed
    acceptance check, authentication loop, or material error/latency
    regression. Verify both ingress paths against the captured baseline.
-   Keep the prior Vercel deployment and Gateway revision through one
+   Keep the recorded Worker version and Gateway revision usable through one
    release cycle. Rollback restores routing without rebuilding or
    modifying application data.
 

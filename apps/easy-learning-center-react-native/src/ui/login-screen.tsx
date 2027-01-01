@@ -1,5 +1,5 @@
 import { StatusBar } from 'expo-status-bar';
-import { type ComponentProps, useEffect, useRef } from 'react';
+import { type ComponentProps, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   KeyboardAvoidingView,
@@ -19,11 +19,13 @@ import {
 import { useStrings } from '../l10n/context';
 import type { StringKey } from '../l10n/strings';
 import type { SignOutProblem } from '../state/app-session';
+import { SettingsAction, SettingsScreen } from './account-menu';
 import { Wordmark } from './brand';
 import { ContactHelp } from './contact-help';
 import { legalLinks, legalUrl } from './legal-links';
 import { Notice, useAnnouncement } from './notice';
 import { openLink } from './open-link';
+import type { Preferences } from './preferences';
 import { SampleButton } from './sample-button';
 import { SecurityCheckHost } from './security-check-host';
 import { TextButton } from './text-button';
@@ -49,6 +51,7 @@ export function LoginScreen(props: {
   /** Required configuration this build is missing. */
   missingConfig: string[];
   signOutProblem: SignOutProblem | null;
+  preferences: Preferences;
   /** Only in the staff app. Offered while no sign-in is running. */
   onOpenSample?: () => void;
 }) {
@@ -56,6 +59,7 @@ export function LoginScreen(props: {
   const { colors } = useBrandTheme();
   const login = useLogin(props.auth, props.challenge);
   const { mode, busy, checking, error } = login;
+  const [settings, setSettings] = useState(false);
   const misconfigured = props.missingConfig.length > 0;
   const locked = misconfigured || busy;
   // Shown for every address, before and after sending: the server never says
@@ -75,9 +79,28 @@ export function LoginScreen(props: {
     }
   }, [invalid, t]);
 
+  // What is typed so far stays, because this page keeps its state.
+  if (settings)
+    return (
+      <SettingsScreen
+        preferences={props.preferences}
+        demo={false}
+        onBack={() => setSettings(false)}
+      />
+    );
   return (
     <SafeAreaView style={[styles.fill, { backgroundColor: colors.hero }]}>
       <StatusBar style="light" />
+      <View style={styles.toolbar}>
+        {props.onOpenSample && (mode === 'password' || mode === 'otpEmail') ? (
+          <SampleButton disabled={busy} onPress={props.onOpenSample} />
+        ) : null}
+        <SettingsAction
+          color={colors.onHero}
+          disabled={busy}
+          onPress={() => setSettings(true)}
+        />
+      </View>
       <KeyboardAvoidingView
         style={styles.fill}
         // Android draws edge to edge, so its window does not resize either.
@@ -90,20 +113,14 @@ export function LoginScreen(props: {
           <View style={styles.form}>
             <View style={styles.brand}>
               <Wordmark height={64} color={colors.onHero} />
-              <Text variant="bodySmall" style={{ color: colors.onHero }}>
-                {t('poweredBy')}
-              </Text>
             </View>
             <View style={[styles.card, { backgroundColor: colors.surface }]}>
               <Text
                 variant="titleLarge"
                 accessibilityRole="header"
-                style={{ color: colors.primary }}
+                style={[styles.title, { color: colors.primary }]}
               >
-                {t('signInTitle')}
-              </Text>
-              <Text variant="bodyMedium" style={styles.subtitle}>
-                {t('signInSubtitle')}
+                {t('signIn')}
               </Text>
               {misconfigured ? (
                 <Notice
@@ -129,6 +146,10 @@ export function LoginScreen(props: {
               ) : null}
               <Button
                 testID="submitButton"
+                // The label has one line. The longest one still fits a narrow
+                // phone at the largest text size.
+                maxFontSizeMultiplier={1.5}
+                labelStyle={styles.submitLabel}
                 mode="contained"
                 buttonColor={colors.accent}
                 textColor={colors.onAccent}
@@ -176,25 +197,23 @@ export function LoginScreen(props: {
                   prompt={mode === 'otpCode' ? 'codeMissing' : 'contactHelp'}
                 />
               ) : null}
-              <View style={styles.legal}>
-                {legalLinks.map(({ id, label, path }) => {
-                  const url = legalUrl(path, language);
-                  return (
-                    <TextButton
-                      key={id}
-                      testID={`${id}Link`}
-                      role="link"
-                      label={t(label)}
-                      onPress={() => void openLink(url, url)}
-                    />
-                  );
-                })}
-              </View>
             </View>
-            {props.onOpenSample &&
-            (mode === 'password' || mode === 'otpEmail') ? (
-              <SampleButton disabled={busy} onPress={props.onOpenSample} />
-            ) : null}
+            <View style={styles.legal}>
+              {legalLinks.map(({ id, label, path }) => {
+                const url = legalUrl(path, language);
+                return (
+                  <TextButton
+                    key={id}
+                    testID={`${id}Link`}
+                    role="link"
+                    small
+                    color={colors.onHero}
+                    label={t(label)}
+                    onPress={() => void openLink(url, url)}
+                  />
+                );
+              })}
+            </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -317,23 +336,30 @@ function Field({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  toolbar: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+  },
   scroll: { flexGrow: 1, justifyContent: 'center', padding: 16 },
   form: { width: '100%', maxWidth: 440, alignSelf: 'center' },
-  brand: { alignItems: 'center', gap: 12, marginBottom: 24 },
+  brand: { alignItems: 'center', marginBottom: 24 },
   card: { padding: 24, borderRadius: 8 },
   outline: { borderRadius: 8 },
-  subtitle: { marginTop: 8, marginBottom: 24 },
+  title: { marginBottom: 24 },
   fields: { gap: 16 },
   mfaTitle: { marginBottom: 8 },
   intro: { marginBottom: 16 },
   notice: { marginBottom: 16 },
   error: { marginTop: 16 },
   submit: { marginTop: 24 },
+  submitLabel: { marginHorizontal: 8 },
   submitContent: { minHeight: 52 },
   secondary: { marginTop: 8 },
   checkingText: { textAlign: 'center' },
   legal: {
-    marginTop: 16,
+    marginTop: 8,
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 
 const APEX = 'tuturuuu.com';
 const SUPABASE_ORIGIN = 'https://synthetic.supabase.invalid';
-const ACTOR_ID = '11111111-1111-4111-8111-000000000001';
+export const ACTOR_ID = '11111111-1111-4111-8111-000000000001';
 const TEAM_WS_ID = '22222222-2222-4222-8222-222222222222';
 const LIST_IDS = [
   '44444444-4444-4444-8444-000000000001',
@@ -20,7 +20,7 @@ const LIST_IDS = [
 const b64url = (value) =>
   Buffer.from(JSON.stringify(value)).toString('base64url');
 
-function buildSyntheticSessionCookie() {
+export function buildSyntheticSessionCookie() {
   const now = Math.floor(Date.now() / 1000);
   const accessToken = `${b64url({ alg: 'HS256', typ: 'JWT' })}.${b64url({
     sub: ACTOR_ID,
@@ -45,7 +45,7 @@ function buildSyntheticSessionCookie() {
   };
 }
 
-function postgrestResponse(request, rows) {
+export function postgrestResponse(request, rows) {
   const accept = request.headers.get('accept') ?? '';
   const single = accept.includes('application/vnd.pgrst.object+json');
   const headers = {

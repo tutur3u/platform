@@ -606,6 +606,7 @@ test('Mastermind publishes only its sealed artifact from the gated deploy job', 
     'artifact',
     'production-policy',
     'deploy',
+    'record-deployment',
   ]);
   assert.match(jobs.artifact.env.MASTERMIND_SOURCE_SHA, /github\.sha/);
   assert.deepEqual(jobs.deploy.needs, [

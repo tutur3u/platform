@@ -13,10 +13,8 @@ import type { WikiSpaceSummary } from '@tuturuuu/internal-api/wiki';
 import { Nav } from '@tuturuuu/ui/custom/nav';
 import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import { TooltipProvider } from '@tuturuuu/ui/tooltip';
-import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
-import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { NextIntlClientProvider } from 'next-intl';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, Context, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import commandLauncherEn from '@/i18n/shell-messages/en.command_launcher.json';
 import common1En from '@/i18n/shell-messages/en.common-1.json';
@@ -76,11 +74,7 @@ vi.mock('@tanstack/react-router', () => ({
   }),
 }));
 
-vi.mock('next/link', async () => ({
-  default: (await import('@tuturuuu/start-bridge/next/link')).default,
-}));
-
-vi.mock('next/navigation', () => ({
+vi.mock('@tuturuuu/start-bridge/next/navigation', () => ({
   usePathname: () => mocks.pathname,
   useRouter: () => ({
     push: mocks.push,
@@ -293,15 +287,16 @@ const TEST_MESSAGES = {
   'workspace-invitation': workspaceInvitationEn,
 };
 
+// Shared UI reads the router from its own Next contexts.
 const requireFromUi = createRequire(
   resolve(__dirname, '../../../../../../../../packages/ui/package.json')
 );
 const { AppRouterContext: UiAppRouterContext } = requireFromUi(
   'next/dist/shared/lib/app-router-context.shared-runtime'
-) as { AppRouterContext: typeof AppRouterContext };
+) as { AppRouterContext: Context<unknown> };
 const { PathnameContext: UiPathnameContext } = requireFromUi(
   'next/dist/shared/lib/hooks-client-context.shared-runtime'
-) as { PathnameContext: typeof PathnameContext };
+) as { PathnameContext: Context<string | null> };
 
 function renderWithRealControls(content: ReactNode) {
   const queryClient = new QueryClient({
@@ -316,44 +311,40 @@ function renderWithRealControls(content: ReactNode) {
     replace: mocks.replace,
   };
   return render(
-    <AppRouterContext.Provider value={appRouter as never}>
-      <PathnameContext.Provider value={mocks.pathname}>
-        <UiAppRouterContext.Provider value={appRouter as never}>
-          <UiPathnameContext.Provider value={mocks.pathname}>
-            <NextIntlClientProvider
-              locale="en"
-              messages={TEST_MESSAGES}
-              timeZone="UTC"
-            >
-              <QueryClientProvider client={queryClient}>
-                <TooltipProvider>
-                  <WorkspaceVisibilityProvider actorId="actor-1">
-                    <WikiWorkspaceShell
-                      actions={null}
-                      actorId="actor-1"
-                      defaultCollapsed={false}
-                      initialSpaces={SPACES}
-                      notificationPopover={null}
-                      userPopover={null}
-                      workspace={{
-                        id: WS_ONE_ID,
-                        name: 'Alpha Workspace',
-                        personal: false,
-                        tier: 'FREE',
-                      }}
-                      ws={WS_ONE_ID}
-                      wsId={WS_ONE_ID}
-                    >
-                      {content}
-                    </WikiWorkspaceShell>
-                  </WorkspaceVisibilityProvider>
-                </TooltipProvider>
-              </QueryClientProvider>
-            </NextIntlClientProvider>
-          </UiPathnameContext.Provider>
-        </UiAppRouterContext.Provider>
-      </PathnameContext.Provider>
-    </AppRouterContext.Provider>
+    <UiAppRouterContext.Provider value={appRouter}>
+      <UiPathnameContext.Provider value={mocks.pathname}>
+        <NextIntlClientProvider
+          locale="en"
+          messages={TEST_MESSAGES}
+          timeZone="UTC"
+        >
+          <QueryClientProvider client={queryClient}>
+            <TooltipProvider>
+              <WorkspaceVisibilityProvider actorId="actor-1">
+                <WikiWorkspaceShell
+                  actions={null}
+                  actorId="actor-1"
+                  defaultCollapsed={false}
+                  initialSpaces={SPACES}
+                  notificationPopover={null}
+                  userPopover={null}
+                  workspace={{
+                    id: WS_ONE_ID,
+                    name: 'Alpha Workspace',
+                    personal: false,
+                    tier: 'FREE',
+                  }}
+                  ws={WS_ONE_ID}
+                  wsId={WS_ONE_ID}
+                >
+                  {content}
+                </WikiWorkspaceShell>
+              </WorkspaceVisibilityProvider>
+            </TooltipProvider>
+          </QueryClientProvider>
+        </NextIntlClientProvider>
+      </UiPathnameContext.Provider>
+    </UiAppRouterContext.Provider>
   );
 }
 

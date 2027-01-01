@@ -5,11 +5,10 @@ import {
 } from '@tuturuuu/realtime/chat/ticket';
 import {
   CLOSE,
-  type ClientFrame,
   canReceive,
   json,
   LIMITS,
-  type SocketAttachment,
+  type PresenceState,
 } from './protocol';
 import { ChatRoom } from './room';
 
@@ -25,10 +24,15 @@ export class ChatConversationRoom extends ChatRoom {
     ticket: ChatRealtimeSubscribeTicket,
     url: URL
   ) {
-    const present = [...this.liveUsers()].map(([userId, state]) => ({
-      state,
-      userId,
-    }));
+    // What the others were told, so that a change still waiting reaches the
+    // newcomer together with them.
+    const told = new Set(this.front.told(LIMITS.conversationSockets));
+    const present = [...this.liveUsers().keys()].map(
+      (userId): { state: PresenceState; userId: string } => ({
+        state: told.has(userId) ? 'foreground' : 'background',
+        userId,
+      })
+    );
     this.send(ws, {
       expiresAt: ticket.exp,
       present,
@@ -37,40 +41,45 @@ export class ChatConversationRoom extends ChatRoom {
       t: 'ready',
       userId: ticket.userId,
     });
-    this.broadcastPresence(
-      { state: 'foreground', t: 'presence', userId: ticket.userId },
-      (attachment, other) => other !== ws && attachment.userId !== ticket.userId
-    );
+    // Someone who is already here with another page keeps that page's state.
+    if (!this.isHere(ticket.userId, ws) && !this.isTold(ticket.userId))
+      this.announce(ticket.userId, 'background');
 
     this.replay(ws, ticket.userId, url);
   }
 
-  protected onClientFrame(
-    ws: WebSocket,
-    attachment: SocketAttachment,
-    frame: ClientFrame
-  ) {
-    const others = (other: SocketAttachment) =>
-      other.userId !== attachment.userId;
-    if (frame.t === 'typing') {
-      this.broadcastPresence(
-        { on: frame.on, t: 'typing', userId: attachment.userId },
-        others
-      );
-      return;
-    }
-    if (attachment.state === frame.state) return;
-    attachment.state = frame.state;
-    this.saveAttachment(ws, attachment);
-    this.broadcastPresence(
-      { state: frame.state, t: 'presence', userId: attachment.userId },
-      others
-    );
+  protected override onTyping(userId: string, on: boolean) {
+    this.broadcastTyping({ on, t: 'typing', userId });
   }
 
-  protected onLeave(userId: string, stillConnected: boolean) {
-    if (stillConnected) return;
-    this.broadcastPresence({ state: 'offline', t: 'presence', userId });
+  protected override onLeave(userId: string, stillConnected: boolean) {
+    // Someone the others believe in front is announced with that change.
+    if (!stillConnected && !this.isTold(userId))
+      this.announce(userId, 'offline');
+  }
+
+  /** In front for as long as one of their open pages is, and no longer. */
+  protected frontUntil(
+    userId: string,
+    _seenInFront: boolean,
+    now: number,
+    except?: WebSocket
+  ) {
+    return this.lastSeenInFront(userId, now, except) + this.frontMs;
+  }
+
+  protected frontFrame(userId: string, front: boolean, except?: WebSocket) {
+    const away = this.isHere(userId, except) ? 'background' : 'offline';
+    return {
+      state: front ? 'foreground' : away,
+      t: 'presence',
+      userId,
+    } as const;
+  }
+
+  /** Tells the other members how one person is present, over all their pages. */
+  private announce(userId: string, state: PresenceState | 'offline') {
+    this.broadcastPresence({ state, t: 'presence', userId });
   }
 
   protected publish(event: ChatRealtimeEvent) {

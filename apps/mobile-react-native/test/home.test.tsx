@@ -29,6 +29,28 @@ const press = (id: string) => fireEvent.press(screen.getByTestId(id));
 const minutes = (count: number) =>
   new Date(Date.now() + count * 60_000).toISOString();
 
+// The events of these tests must end on the day they start on.
+const NOON = new Date('2026-06-10T12:00:00Z');
+beforeEach(() => {
+  jest.useFakeTimers({
+    now: NOON,
+    doNotFake: [
+      'setTimeout',
+      'clearTimeout',
+      'setInterval',
+      'clearInterval',
+      'setImmediate',
+      'clearImmediate',
+      'nextTick',
+      'queueMicrotask',
+      'performance',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+    ],
+  });
+});
+afterEach(() => jest.useRealTimers());
+
 /** One address for the three servers, as the app sees them. */
 class HomeServer extends FakeBackend {
   readonly tasks = new TasksServer();
@@ -292,7 +314,7 @@ test.each([
 test.each(Object.keys(rows) as (keyof typeof rows)[])(
   'nothing in %s and then a failed reload is told as a failure',
   async (part) => {
-    jest.useFakeTimers();
+    jest.useFakeTimers({ now: NOON });
     try {
       const server = new HomeServer();
       server.tasks.tasks.clear();
@@ -321,7 +343,7 @@ test.each(Object.keys(rows) as (keyof typeof rows)[])(
 );
 
 test('the cards take turns when they load by themselves', async () => {
-  jest.useFakeTimers();
+  jest.useFakeTimers({ now: NOON });
   try {
     const { server } = await open();
     const tick = (ms: number) =>

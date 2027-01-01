@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   createAdminClient: vi.fn(),
-  isHabitsEnabled: vi.fn(),
   normalizeWorkspaceId: vi.fn(),
   resolveSessionAuthContext: vi.fn(),
   verifyWorkspaceMembershipType: vi.fn(),
@@ -26,13 +25,6 @@ vi.mock('@/lib/api-auth', () => ({
   resolveSessionAuthContext: (
     ...args: Parameters<typeof mocks.resolveSessionAuthContext>
   ) => mocks.resolveSessionAuthContext(...args),
-}));
-
-vi.mock('@/lib/habits/access', () => ({
-  habitsNotFoundResponse: () =>
-    Response.json({ error: 'Not found' }, { status: 404 }),
-  isHabitsEnabled: (...args: Parameters<typeof mocks.isHabitsEnabled>) =>
-    mocks.isHabitsEnabled(...args),
 }));
 
 function createAdminClientMock() {
@@ -79,29 +71,13 @@ describe('workspace calendar habit-events route', () => {
       user: { id: 'user-1' },
     });
     mocks.normalizeWorkspaceId.mockResolvedValue('workspace-1');
-    mocks.isHabitsEnabled.mockResolvedValue(true);
     mocks.verifyWorkspaceMembershipType.mockResolvedValue({
       ok: true,
     });
     mocks.createAdminClient.mockResolvedValue(createAdminClientMock());
   });
 
-  it('returns not found before membership or admin reads when habits are disabled', async () => {
-    mocks.isHabitsEnabled.mockResolvedValue(false);
-
-    const { GET } = await import('./route');
-    const response = await GET(createRequest(), {
-      params: Promise.resolve({ wsId: 'personal' }),
-    });
-
-    expect(response.status).toBe(404);
-    await expect(response.json()).resolves.toEqual({ error: 'Not found' });
-    expect(mocks.isHabitsEnabled).toHaveBeenCalledWith('workspace-1');
-    expect(mocks.verifyWorkspaceMembershipType).not.toHaveBeenCalled();
-    expect(mocks.createAdminClient).not.toHaveBeenCalled();
-  });
-
-  it('returns habit event IDs when habits are enabled and membership passes', async () => {
+  it('returns habit event IDs for a member', async () => {
     const admin = createAdminClientMock();
     mocks.createAdminClient.mockResolvedValue(admin);
 

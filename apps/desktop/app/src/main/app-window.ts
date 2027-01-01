@@ -33,6 +33,8 @@ export type AppWindow = {
    * `install` runs once it has closed, and never if they stay.
    */
   closeForUpdate?(install: () => void): boolean;
+  /** What is typed is saved, and no page says that it is busy. It asks nobody. */
+  isDone?(): Promise<boolean>;
   /** A small view that lies over the pages and leaves the rest of them free. */
   notices?: {
     add(view: View): void;

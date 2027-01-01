@@ -79,6 +79,8 @@ jobs:
         run: node apps/playground-execution/verify-image.mjs "$PLAYGROUND_IMAGE_ID"
       - name: Qualify the trusted launcher sandbox
         run: node apps/playground-execution/qualify-launcher.mjs "$PLAYGROUND_IMAGE_ID"
+      - name: Qualify the judge mode of the launcher
+        run: node apps/playground-execution/qualify-judge.mjs "$PLAYGROUND_IMAGE_ID"
       - name: Archive the image and write the receipt
         run: |
           set -euo pipefail

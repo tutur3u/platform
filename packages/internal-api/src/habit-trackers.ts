@@ -16,16 +16,24 @@ import {
   withTaskApiBaseUrl,
 } from './client';
 
+/** What a list or one habit may also hold, and which day counts as today. */
+export type HabitTrackerQuery = {
+  scope?: HabitTrackerScope;
+  userId?: string;
+  archived?: 'include';
+  /** Ask for it only on a page of Habits. Elsewhere, no private name shows. */
+  private?: 'include';
+  /** The person's own day, such as 2026-12-31. Without it: the day in UTC. */
+  today?: string;
+};
+
 function getTaskApiClient(options?: InternalApiClientOptions) {
   return getInternalApiClient(withTaskApiBaseUrl(options));
 }
 
 export async function listWorkspaceHabitTrackers(
   wsId: string,
-  query?: {
-    scope?: HabitTrackerScope;
-    userId?: string;
-  },
+  query?: HabitTrackerQuery,
   options?: InternalApiClientOptions
 ) {
   const client = getTaskApiClient(options);
@@ -88,10 +96,7 @@ export async function createWorkspaceHabitTrackerWithStatus(
 export async function getWorkspaceHabitTracker(
   wsId: string,
   trackerId: string,
-  query?: {
-    scope?: HabitTrackerScope;
-    userId?: string;
-  },
+  query?: HabitTrackerQuery,
   options?: InternalApiClientOptions
 ) {
   const client = getTaskApiClient(options);

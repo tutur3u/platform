@@ -1,4 +1,4 @@
-import { permanentRedirect } from 'next/navigation';
+import { permanentRedirect } from '@tuturuuu/start-bridge/next/navigation';
 
 /**
  * `logs` used to render the same activity explorer as `runs`. It now redirects

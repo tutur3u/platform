@@ -2,6 +2,7 @@
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import type { AuthFailure } from '../src/auth/auth-service';
 import { KeptAdds } from '../src/data/kept-adds';
+import { KeptEntries } from '../src/data/kept-entries';
 import {
   FakeAuth,
   FakeChallenge,
@@ -234,6 +235,34 @@ describe('signed in', () => {
     expect(entry.value).not.toBeNull();
     await press('confirmSignOut');
     expect(await keptAdds.unsaved(userId)).toEqual([]);
+    expect(entry.value).toBeNull();
+  });
+
+  test('sign-out warns about habit entries that are not sent', async () => {
+    const entry = new FakeEntry();
+    const keptEntries = new KeptEntries(entry);
+    const auth = signedIn();
+    const userId = auth.currentUser?.id ?? '';
+    await keptEntries.for(userId, 'mine').add({
+      key: 'id-1',
+      habitId: 'habit-1',
+      content: {
+        entryDate: '2027-01-04',
+        values: { value: 1 },
+        note: null,
+        tags: [],
+      },
+      loggedAt: '2027-01-04T02:00:00.000Z',
+    });
+    await renderApp({ auth, keptEntries });
+    await screen.findByText('Task t-mine');
+    await press('openAccount');
+    await press('signOutItem');
+    expect(
+      await screen.findByText(/habit entries that are not sent yet/)
+    ).toBeOnTheScreen();
+    await press('confirmSignOut');
+    expect(await keptEntries.unsaved(userId)).toEqual([]);
     expect(entry.value).toBeNull();
   });
 

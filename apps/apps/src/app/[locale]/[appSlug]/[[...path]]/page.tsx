@@ -1,7 +1,7 @@
 import { NO_INDEX_ROBOTS } from '@tuturuuu/utils/common/metadata';
-import type { Metadata } from 'next';
-import { headers } from 'next/headers';
-import { notFound, redirect } from 'next/navigation';
+import type { Metadata } from '@tuturuuu/start-bridge/next';
+import { headers } from '@tuturuuu/start-bridge/next/headers';
+import { notFound, redirect } from '@tuturuuu/start-bridge/next/navigation';
 import {
   buildGatewayRedirectUrl,
   GATEWAY_SEARCH_HEADER,

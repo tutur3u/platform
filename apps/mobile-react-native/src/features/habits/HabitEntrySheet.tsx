@@ -65,6 +65,7 @@ export function HabitEntrySheet({
   onBack,
   onRetry,
   onUnsavedChange,
+  notice,
   testID = 'habit-entry-sheet',
 }: HabitEntrySheetProps) {
   const theme = useTheme();
@@ -447,6 +448,7 @@ export function HabitEntrySheet({
 
   const formBody = tracker ? (
     <View testID={testID} style={{ gap: theme.space['3'] }}>
+      {notice}
       {formError ? (
         <Banner testID={`${testID}-error`} title={formError} tone="error" />
       ) : null}

@@ -3,15 +3,17 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react-native';
 import { AppState } from 'react-native';
 import { HabitsFeature } from '../src/connected/habits/HabitsFeature';
+import { KeptEntries } from '../src/data/kept-entries';
 import { en, type Locale } from '../src/l10n';
 import { parseWorkspace } from '../src/logic/workspace';
 import { ThemeProvider } from '../src/ui';
 import { json, workspaceJson } from './fakes';
-import { HabitsServer, OTHER, WS } from './habits-server';
+import { HabitsServer, ME, OTHER, WS } from './habits-server';
 
 const workspace = { ...parseWorkspace(workspaceJson(WS)), personal: false };
 
@@ -154,11 +156,9 @@ test('logs an amount and shows it once it is saved', async () => {
     '500'
   );
   server.rule = ({ method }, next) =>
-    method === 'GET' ? next() : json({}, 429);
+    method === 'GET' ? next() : json({}, 400);
   await fireEvent.press(screen.getByTestId('habit-entry-sheet-save'));
-  expect(
-    await screen.findByText(/^Not saved\. Too many requests/)
-  ).toBeTruthy();
+  expect(await screen.findByText(/^Not saved\./)).toBeTruthy();
   // What was typed is still there.
   expect(
     screen.getByTestId('habit-entry-sheet-primary-input').props.value
@@ -212,23 +212,46 @@ test("changes and deletes only the person's own entries", async () => {
   expect(server.entries).toHaveLength(2);
 });
 
-test('an entry just after midnight counts at once, without an old streak', async () => {
+test('an entry just after midnight counts at once, with its streak', async () => {
   const server = twoHabits();
   server.entry('read', '2026-06-10', true);
-  // 00:30 on 11 June for the person, still 10 June for the server.
+  // 00:30 on 11 June for the person, still 10 June by UTC.
   server.now = new Date('2026-06-10T17:30:00Z');
   await render(page(server));
   await fireEvent.press(await screen.findByTestId('habit-check-read'));
   expect(await screen.findByText('Done today')).toBeTruthy();
-  expect(screen.queryByText(/in a row|No streak yet/)).toBeNull();
+  expect(await screen.findByText('2 days in a row')).toBeTruthy();
 
   await fireEvent.press(screen.getByTestId('habit-open-read'));
   await fireEvent.press(
     await screen.findByTestId('habit-detail-tabs-leaderboard')
   );
   expect(screen.getByText('#1 Someone else')).toBeTruthy();
-  expect(screen.queryByText('77')).toBeNull();
-  expect(screen.queryByText('4 days')).toBeNull();
+  expect(screen.getByText('77')).toBeTruthy();
+  expect(screen.getByText('4 days')).toBeTruthy();
+});
+
+test('a phone with a wrong date is told to check it', async () => {
+  const server = twoHabits();
+  const { now } = server;
+  const right = server.access();
+  const wrong = () => ({
+    now: new Date(now.getTime() + 5 * 864e5),
+    timeZone: 'Asia/Ho_Chi_Minh',
+  });
+  await render(
+    <ThemeProvider mode="light" reducedMotion>
+      <HabitsFeature
+        workspace={workspace}
+        api={right}
+        locale="en"
+        clock={wrong}
+      />
+    </ThemeProvider>
+  );
+  expect(
+    await screen.findByText(/Check that the date on this phone is right/)
+  ).toBeTruthy();
 });
 
 test.each(['someone@example.test', 'someone\uFF20example.test'])(
@@ -310,7 +333,7 @@ test('changes and archives a habit', async () => {
 
   await fireEvent.press(screen.getByTestId('habit-detail-archive'));
   expect(
-    screen.getByText(/for everyone in this workspace.*can't be undone/)
+    screen.getByText(/for everyone in this workspace.*You can restore it/)
   ).toBeTruthy();
   await fireEvent.press(
     within(screen.getByTestId('habit-detail-archive-dialog')).getByText(
@@ -319,4 +342,121 @@ test('changes and archives a habit', async () => {
   );
   expect(await screen.findByText('Reading')).toBeTruthy();
   expect(screen.queryByText('Water')).toBeNull();
+});
+
+test('one tap adds an amount, and says what is not sent yet', async () => {
+  const server = twoHabits();
+  const water = server.trackers.find(({ id }) => id === 'water');
+  if (water) water.quick_add_values = [250, 500];
+  await render(page(server));
+  const add = await screen.findByLabelText('Water: +250 ml');
+  // A habit that is done or not done has no amounts.
+  expect(screen.queryByTestId('habit-add-read-1')).toBeNull();
+
+  server.rule = () => {
+    throw new Error('no network');
+  };
+  await fireEvent.press(add);
+  expect(await screen.findByText('250 of 2,000 ml today')).toBeTruthy();
+  expect(
+    await screen.findByText('1 entry is saved on this phone, not sent yet')
+  ).toBeTruthy();
+  expect(server.entries).toHaveLength(0);
+
+  server.rule = null;
+  await fireEvent.press(screen.getByLabelText('Water: +500 ml'));
+  expect(await screen.findByText('750 of 2,000 ml today')).toBeTruthy();
+  expect(screen.queryByText(/not sent yet/)).toBeNull();
+  expect(server.entries.map(({ values }) => values.value)).toEqual([250, 500]);
+});
+
+test('what waits can be shown and deleted', async () => {
+  const server = twoHabits();
+  server.rule = ({ method }, next) =>
+    method === 'GET' ? next() : json({}, 500);
+  const entries = new KeptEntries(server.phone).for(ME, WS);
+  await entries.add({
+    key: 'kept-1',
+    habitId: 'water',
+    content: {
+      entryDate: '2026-06-10',
+      values: { value: 300 },
+      note: null,
+      tags: [],
+    },
+    loggedAt: '2026-06-10T05:00:00.000Z',
+  });
+  await render(page(server));
+  await fireEvent.press(await screen.findByText('Show'));
+  expect(screen.getByText('Jun 10, 2026 · 300 ml')).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('habits-drop-kept-1'));
+  await fireEvent.press(
+    within(screen.getByTestId('habits-drop-dialog')).getByText('Delete')
+  );
+  await waitFor(() => expect(server.phone.value).toBeNull());
+});
+
+test('an entry that cannot be sent is deleted only after a question', async () => {
+  const server = twoHabits();
+  const entries = new KeptEntries(server.phone).for(ME, WS);
+  await entries.add({
+    key: 'kept-1',
+    habitId: 'water',
+    content: {
+      entryDate: '2026-06-09',
+      values: { value: 300 },
+      note: null,
+      tags: [],
+    },
+    loggedAt: '2026-06-09T05:00:00.000Z',
+  });
+  await entries.stop('kept-1', 'refused');
+  await render(page(server));
+  expect(await screen.findByText('Jun 9, 2026 · 300 ml')).toBeTruthy();
+  expect(
+    screen.getByText('The server did not accept this entry.')
+  ).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('habits-drop-kept-1'));
+  expect(server.phone.value).not.toBeNull();
+  await fireEvent.press(
+    within(screen.getByTestId('habits-drop-dialog')).getByText('Delete')
+  );
+  await waitFor(() => expect(server.phone.value).toBeNull());
+  expect(server.writes).toHaveLength(0);
+});
+
+test.each([
+  ['en', /everyone in this workspace can see/i],
+  ['vi', /mọi người trong không gian làm việc này đều xem được/i],
+] as const)(
+  'a shared workspace says who sees an entry before it is logged (%s)',
+  async (locale, words) => {
+    await render(page(twoHabits(), locale));
+    await screen.findByText('Water');
+    // One tap logs from the list.
+    expect(screen.getByText(words)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('habit-log-water'));
+    await screen.findByTestId('habit-entry-sheet-save');
+    expect(screen.getByText(words)).toBeTruthy();
+  }
+);
+
+test('a shared workspace says who sees a habit before it is created', async () => {
+  await render(page(new HabitsServer()));
+  await fireEvent.press(await screen.findByTestId('habits-create'));
+  await fireEvent.press(
+    await screen.findByTestId('habit-template-chooser-item-water')
+  );
+  await screen.findByTestId('habit-form-save');
+  expect(screen.getByText(/can change or archive the habit/)).toBeTruthy();
+});
+
+test('a personal workspace says nothing about other people', async () => {
+  await render(page(twoHabits(), 'en', true));
+  await fireEvent.press(await screen.findByTestId('habit-log-water'));
+  await screen.findByTestId('habit-entry-sheet-save');
+  expect(screen.queryByText(/everyone in this workspace/i)).toBeNull();
+  await fireEvent.press(screen.getByLabelText('Back'));
+  await screen.findByTestId('habit-log-water');
+  expect(screen.queryByText(/everyone in this workspace/i)).toBeNull();
 });

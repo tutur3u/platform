@@ -212,12 +212,18 @@ function createUnitAdminClient() {
       };
     }
 
+    if (table === 'finance_invoice_products') {
+      return {
+        select: vi.fn(() => createUnitQuery({ data: [], error: null }).chain),
+      };
+    }
+
     return { select: vi.fn(() => createUnitQuery().chain) };
   });
   const schema = vi.fn(() => ({ from }));
 
   return {
-    client: { schema },
+    client: { from, schema },
     deleteMutation,
     deleteQuery,
     existingQuery,
@@ -339,10 +345,10 @@ describe('inventory item mutation workspace scope', () => {
     expect(warehouseAdmin.updateChain.selectCalls).toEqual(['id']);
   });
 
-  it('binds warehouse deletes to the normalized route workspace', async () => {
-    const warehouseAdmin = createWarehouseAdminClient();
-    mocks.createClient.mockResolvedValue({});
-    mocks.createAdminClient.mockResolvedValue(warehouseAdmin.client);
+  it('answers a warehouse from another workspace as not found', async () => {
+    const existing = createUnitQuery({ data: null, error: null });
+    const from = vi.fn((_table: string) => ({ select: () => existing.chain }));
+    mocks.createAdminClient.mockResolvedValue({ schema: () => ({ from }) });
     const request = new Request('https://app.example.com/api', {
       method: 'DELETE',
     });
@@ -356,12 +362,12 @@ describe('inventory item mutation workspace scope', () => {
       }),
     });
 
-    expect(response.status).toBe(200);
-    expect(warehouseAdmin.deleteChain.eqCalls).toEqual([
+    expect(response.status).toBe(404);
+    expect(existing.eqCalls).toEqual([
       ['id', 'warehouse-from-workspace-b'],
       ['ws_id', 'workspace-a'],
     ]);
-    expect(warehouseAdmin.deleteChain.selectCalls).toEqual(['id']);
+    expect(from.mock.calls).toEqual([['inventory_warehouses']]);
   });
 
   it('binds unit updates to the authorized inventory workspace', async () => {

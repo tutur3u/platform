@@ -289,7 +289,7 @@ INSERT INTO definer_execute_expected VALUES
   ('public.get_wau_count()', false, true),
   ('public.get_weekly_invoice_totals(uuid,integer,uuid[],uuid[],date,date)', false, true),
   ('public.get_weekly_invoice_totals(uuid,integer,uuid[],uuid[],date,date,integer)', false, true),
-  ('public.get_workspace_habit_tracker_latest_stats(uuid,uuid,uuid[])', true, true),
+  ('public.get_workspace_habit_tracker_latest_stats(uuid,uuid,uuid[])', false, true),
   ('public.get_workspace_member_count(uuid)', true, true),
   ('public.get_workspace_member_distribution()', false, true),
   ('public.get_workspace_overview_summary()', false, true),
@@ -618,7 +618,10 @@ INSERT INTO definer_added_later_authenticated VALUES
   -- apps/database/supabase/migrations/20261124141000_product_feedback_receipt_list.sql
   ('public.list_product_feedback_receipts(integer,timestamp with time zone,uuid)'),
   -- apps/database/supabase/migrations/20261221081000_public_credits.sql
-  ('public.set_workspace_public_credits(uuid,text,boolean)');
+  ('public.set_workspace_public_credits(uuid,text,boolean)'),
+  -- apps/database/supabase/migrations/20261225060611_admin_parent_portal_links.sql
+  ('public.admin_parent_portal_links()'),
+  ('public.admin_set_parent_portal_link(text,text,uuid,uuid)');
 SELECT is((SELECT count(*)::integer FROM definer_added_later_authenticated l
   WHERE to_regprocedure(l.signature) IS NULL
     OR has_function_privilege('anon', to_regprocedure(l.signature), 'EXECUTE')

@@ -1,11 +1,11 @@
 {
   "totals": {
-    "shadcn/no-arbitrary-values": 3111,
+    "shadcn/no-arbitrary-values": 3109,
     "shadcn/no-inline-styles": 2583,
     "shadcn/no-raw-colors": 2652,
-    "shadcn/no-restyle": 18815,
+    "shadcn/no-restyle": 18758,
     "shadcn/no-unknown-classes": 2175,
-    "shadcn/require-static-classes": 419
+    "shadcn/require-static-classes": 418
   },
   "files": {
     "apps/admin/src/app/[locale]/(dashboard)/[wsId]/_components/auth-provider-stats.tsx": {
@@ -8916,10 +8916,6 @@
       "shadcn/no-inline-styles": 1,
       "shadcn/no-restyle": 1
     },
-    "packages/tasks-ui/src/tu-do/boards/boardId/task-form.tsx": {
-      "shadcn/no-restyle": 46,
-      "shadcn/require-static-classes": 1
-    },
     "packages/tasks-ui/src/tu-do/boards/boardId/task-list-form.tsx": {
       "shadcn/no-restyle": 1
     },
@@ -9459,13 +9455,6 @@
     "packages/tasks-ui/src/tu-do/shared/task-estimation-display.tsx": {
       "shadcn/no-restyle": 6,
       "shadcn/require-static-classes": 1
-    },
-    "packages/tasks-ui/src/tu-do/shared/task-estimation-picker.tsx": {
-      "shadcn/no-restyle": 5
-    },
-    "packages/tasks-ui/src/tu-do/shared/task-label-selector.tsx": {
-      "shadcn/no-arbitrary-values": 2,
-      "shadcn/no-restyle": 6
     },
     "packages/tasks-ui/src/tu-do/shared/task-labels-display.tsx": {
       "shadcn/no-inline-styles": 3,

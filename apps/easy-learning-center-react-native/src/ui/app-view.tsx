@@ -82,6 +82,7 @@ export function AppView({
               challenge={services.challenge}
               missingConfig={services.missingConfig}
               signOutProblem={signOutProblem}
+              preferences={preferences}
               onOpenSample={onOpenSample}
             />
           )}

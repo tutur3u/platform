@@ -1,25 +1,44 @@
 import type { Polar } from '@tuturuuu/payment/polar';
 import { isPolarNotFound } from '@tuturuuu/payment/polar/errors';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
+import { errorCodes } from '@tuturuuu/utils/log-sanitizer';
 import { SEAT_ACTIVE_STATUSES } from './subscription-constants';
+
+/** A full page could hide a further product, so it counts as unverified. */
+const ACTIVE_ROW_LIMIT = 20;
 
 function privateSchema(supabase: TypedSupabaseClient) {
   return supabase.schema('private');
 }
 
+/**
+ * The active subscription that decides about seats, or null without one.
+ *
+ * Two active rows of the same product are simultaneous copies of one plan, so
+ * the newest is used. Rows of different products stay an error: a newer free
+ * plan must not hide the seats of a paid one.
+ */
 async function getActiveSeatSubscription(
   supabase: TypedSupabaseClient,
   wsId: string
 ) {
-  const { data: subscription, error: subscriptionError } = await supabase
+  const { data: subscriptions, error: subscriptionError } = await supabase
     .from('workspace_subscriptions')
     .select('polar_subscription_id, product_id')
     .eq('ws_id', wsId)
     .in('status', SEAT_ACTIVE_STATUSES)
-    .maybeSingle();
+    .order('created_at', { ascending: false })
+    .order('id')
+    .limit(ACTIVE_ROW_LIMIT);
 
-  if (subscriptionError)
+  if (
+    subscriptionError ||
+    !subscriptions ||
+    subscriptions.length === ACTIVE_ROW_LIMIT ||
+    subscriptions.some((row) => row.product_id !== subscriptions[0]?.product_id)
+  )
     throw new Error('Seat subscription could not be verified');
+  const subscription = subscriptions[0];
   if (!subscription) return null;
   if (!subscription.product_id)
     throw new Error('Seat product could not be verified');
@@ -139,11 +158,11 @@ export async function assignSeatToMember(
 
     return { required: true, success: true, seatId: seat.id };
   } catch (error) {
-    console.error(`Failed to assign Polar seat:`, error);
+    console.error('Failed to assign Polar seat:', errorCodes(error));
     return {
       required: true,
       success: false,
-      error: error instanceof Error ? error.message : 'Unknown error',
+      error: 'A seat could not be assigned.',
     };
   }
 }
@@ -206,7 +225,7 @@ export async function revokeSeatFromMember(
     );
   } catch (error) {
     if (isPolarNotFound(error)) return;
-    console.error(`Failed to revoke Polar seat:`, error);
+    console.error('Failed to revoke Polar seat:', errorCodes(error));
     if (options.throwOnFailure) throw error;
   }
 }
@@ -262,7 +281,10 @@ export async function assignSeatsToAllMembers(
       successCount++;
     } catch (error) {
       failureCount++;
-      console.error(`Failed to assign seat to user ${member.user_id}:`, error);
+      console.error(
+        `Failed to assign seat to user ${member.user_id}:`,
+        errorCodes(error)
+      );
     }
   }
 

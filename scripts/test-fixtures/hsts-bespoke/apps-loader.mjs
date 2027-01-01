@@ -92,6 +92,8 @@ async function loadWorkerNow(app, result) {
       target = 'packages/start-bridge/src/core/app-redirect.ts';
     else if (specifier === '@tuturuuu/start-bridge/base-path')
       target = 'packages/start-bridge/src/core/base-path.ts';
+    else if (specifier === '@tuturuuu/start-bridge/dev-server')
+      target = 'packages/start-bridge/src/core/dev-server.ts';
     else if (specifier === '@tuturuuu/start-bridge/mounts')
       target = 'packages/start-bridge/src/core/mounts.ts';
     else if (specifier === '@tuturuuu/start-bridge/startup')

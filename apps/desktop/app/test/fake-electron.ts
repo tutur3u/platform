@@ -305,6 +305,7 @@ export class BaseWindow extends EventEmitter {
   hide() {
     this.hidden = true;
   }
+  isVisible = () => !this.isDestroyed();
   isDestroyed = () => this.destroyed;
   setTitle(title: string) {
     this.title = title;
@@ -487,7 +488,27 @@ export const powerMonitor = Object.assign(new EventEmitter(), {
 export const webContents = {
   getAllWebContents: () => seen.contents.filter((page) => !page.destroyed),
 };
+/** The apps of this Mac that listen, and what one of them hears. */
+export const notices = {
+  sent: [] as [string, Record<string, unknown>][],
+  heard: new Map<number, [string, (name: string, info: object) => void]>(),
+  count: 0,
+};
 export const systemPreferences = {
+  subscribeNotification(
+    name: string,
+    run: (name: string, info: object) => void
+  ) {
+    notices.count += 1;
+    notices.heard.set(notices.count, [name, run]);
+    return notices.count;
+  },
+  unsubscribeNotification: (id: number) => void notices.heard.delete(id),
+  postNotification(name: string, info: Record<string, unknown>) {
+    notices.sent.push([name, info]);
+    for (const [wanted, run] of notices.heard.values())
+      if (wanted === name) run(name, info);
+  },
   getUserDefault: () => false,
   canPromptTouchID: () => seen.hasTouchId,
   promptTouchID: (reason: string) =>

@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   writeFileSync,
 } from 'node:fs';
 import { cp } from 'node:fs/promises';
@@ -23,6 +24,7 @@ registerHooks({
 });
 const { EDITIONS } = await import('../src/main/updates/channels.ts');
 const { offerPlace } = await import('../src/main/updates/place.ts');
+const { startAgain } = await import('../src/main/updates/again.ts');
 const { useLanguage } = await import('../src/main/language.ts');
 const { setLocked } = await import('../src/main/lock/state.ts');
 
@@ -31,6 +33,15 @@ const ARM = Buffer.from('cffaedfe0c000001', 'hex');
 const PLACED = 'nightly';
 const { name, id } = EDITIONS[PLACED];
 const bundle = `${name}.app`;
+/** What runs once this one has ended, with the message in case it fails. */
+const started = (path: string) =>
+  startAgain(
+    { path, program: join(realpathSync(path), 'Contents/MacOS', name) },
+    {
+      title: `${name} didn’t open again`,
+      body: 'It’s in your Applications folder. Open it from there. Your chats and files are still there.',
+    }
+  );
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 
 /** Nightly runs from a read-only copy on an invented Mac. */
@@ -113,7 +124,7 @@ test('the app that macOS copied loses its mark, and starts anew from there', asy
     assert.ok(on.ran.indexOf('unmark') > on.ran.indexOf('plutil'));
     assert.ok(on.ran.lastIndexOf('plutil') > on.ran.indexOf('unmark'));
     assert.equal(on.ran.includes('ditto'), false);
-    assert.deepEqual(on.again, [{ execPath: '/usr/bin/open', args: [path] }]);
+    assert.deepEqual(on.again, [started(path)]);
     assert.equal(on.quits.mock.callCount(), 1);
   }
 });
@@ -124,9 +135,7 @@ test('from another folder, the app is copied, checked and put among the apps', a
   await on.offer();
   assert.deepEqual(readdirSync(on.apps), [bundle]);
   assert.equal(on.marked.has(on.target), false);
-  assert.deepEqual(on.again, [
-    { execPath: '/usr/bin/open', args: [on.target] },
-  ]);
+  assert.deepEqual(on.again, [started(on.target)]);
   const first = on.ran.indexOf('unmark');
   for (const tool of ['codesign', 'spctl', 'plutil'])
     assert.ok(on.ran.indexOf(tool) < first, tool);

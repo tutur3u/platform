@@ -45,7 +45,7 @@ import {
   earlierBuilds,
   shown,
 } from './news.mjs';
-import { engine } from './engine-pin.mjs';
+import { engine, versionOfEngine } from './engine-pin.mjs';
 import { engine as stableEngine } from '../desktop-stable/engine-pin.mjs';
 import { verifyArchive } from '../desktop-stable/licences.mjs';
 import { assertFutureNames, assertSignedNames, NAMES } from './names.mjs';
@@ -303,7 +303,7 @@ export async function inspect(app, { source, build }, phase) {
     const made = read('dist/shared/build.js');
     const record = JSON.stringify({
       commit: source,
-      engine: engine.commit,
+      engine: versionOfEngine(),
       format: Number(engine.lumenFormat),
     });
     assert.equal(

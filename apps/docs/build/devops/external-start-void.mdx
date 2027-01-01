@@ -28,7 +28,8 @@ paths forward to `INTERNAL_WEB_API_ORIGIN` (default `https://tuturuuu.com`).
 ## Build and artifact
 
 `external-cloudflare.yaml` builds and seals both profiles on affected `main`
-pushes, `workflow_dispatch` on `main`, and reusable `workflow_call` invocations.
+pushes, and on `workflow_dispatch` on `main` or on a `release/external/<sha12>` tag,
+including runs called by the publisher.
 The workflow checks bridge routes, native types and emitted bindings, then runs
 workerd acceptance on the original output and a fresh restore. The production
 archive is `external-native-<source SHA>-production`; its seal records the
@@ -37,12 +38,13 @@ restore job passed before using the artifact. CI holds no publication credential
 
 ## Production publication
 
-`satellite-workers-production.yaml` publishes `tuturuuu-external` from a manual
-`release` dispatch at an exact `main` SHA with `app: external`, in the
+`satellite-workers-production.yaml` publishes `tuturuuu-external` from a `release`
+dispatch at an exact `main` SHA with `app: external`, started by hand or by the
+[main-follow driver](/build/devops/main-follow-rollout) from a release tag, in the
 `satellite-external-production` environment. It stages the sealed
 `external-native-<sha>-production` archive at 0%, smokes it under
 `https://tuturuuu.com/external`, promotes it to 100% and keeps one-step version
-rollback. No planner or main-follow route dispatches External.
+rollback.
 
 Until the gateway mounts `/external`, the publisher has no verification origin:
 an `app: external` dispatch refuses at plan, before any build or coordinator

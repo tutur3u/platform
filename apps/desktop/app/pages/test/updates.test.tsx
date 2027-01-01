@@ -70,6 +70,39 @@ test('both languages show the versions, the last good check and its controls', (
   }
 });
 
+test('the channel and the backup are two rows with one control each', () => {
+  for (const [language, words] of [
+    ['en', updatesEn],
+    ['vi', updatesVi],
+  ] as const)
+    for (const canOpen of [true, false]) {
+      const body = draw({}, language, { canOpen });
+      const rows = [...body.querySelectorAll('.settings-row')];
+      const row = (key: 'channel' | 'backup') =>
+        rows.find(
+          (one) =>
+            one.querySelector('[data-slot=settings-row-title]')?.textContent ===
+            words[`appUpdates.${key}`]
+        );
+      const controls = (key: 'channel' | 'backup') =>
+        row(key)?.querySelectorAll('.settings-row-control button') ?? [];
+      expect(controls('channel')).toHaveLength(1);
+      expect(row('channel')?.querySelector('[role=combobox]')).not.toBeNull();
+      const [copy, ...rest] = controls('backup');
+      expect(rest).toEqual([]);
+      expect(copy?.textContent).toBe(words['appUpdates.export']);
+      expect(body.textContent).toContain(
+        words[canOpen ? 'appUpdates.channelHint' : 'appUpdates.noChannel']
+      );
+    }
+  // Another app is just being opened, and a copy can be made all the same.
+  const busy = draw({ is: 'loading' }, 'en', { opening: 'stable' });
+  const copy = [...busy.querySelectorAll('button')].find(
+    (one) => one.textContent === updatesEn['appUpdates.export']
+  );
+  expect(copy?.hasAttribute('disabled')).toBe(false);
+});
+
 test('Install now is there only for a verified version', () => {
   const install = updatesEn['appUpdates.install'];
   for (const is of [

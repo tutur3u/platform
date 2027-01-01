@@ -1,4 +1,5 @@
 import { LumenError } from '../errors';
+import { encodedCommand, powershell } from '../desktop/windows-runtime';
 
 /** `any` is folders and zips in one window. Only a Mac has such a window. `place` is one folder, to put something into. */
 export type PickKind = 'any' | 'folder' | 'zip' | 'place';
@@ -70,11 +71,7 @@ export const systemPicker: Picker = async (wanted, prompt, button) => {
     throw new LumenError('mind_no_picker');
   }
   if (process.platform === 'win32') {
-    const dialog = kind === 'folder'
-      ? '$d = New-Object System.Windows.Forms.FolderBrowserDialog; if ($d.ShowDialog() -eq "OK") { $d.SelectedPath }'
-      : '$d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = "Zip|*.zip"; $d.Multiselect = $true; if ($d.ShowDialog() -eq "OK") { $d.FileNames }';
-    const { output, exit } = await run(['powershell.exe', '-NoProfile', '-STA', '-Command',
-      `[Console]::OutputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; ${dialog}`]);
+    const { output, exit } = await run([powershell(), '-STA', ...encodedCommand(windowsDialog(kind))]);
     if (exit !== 0) throw new LumenError('mind_no_picker');
     return output.trim() ? lines(output) : null;
   }
@@ -84,3 +81,18 @@ export const systemPicker: Picker = async (wanted, prompt, button) => {
   if (exit !== 0) throw new LumenError('mind_no_picker');
   return lines(output);
 };
+
+/** The window of Windows by .NET alone: no command, so PowerShell loads no module. One path per line. */
+export function windowsDialog(kind: 'zip' | 'folder') {
+  const dialog = kind === 'folder'
+    ? ['$d = [System.Windows.Forms.FolderBrowserDialog]::new()', 'if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::WriteLine($d.SelectedPath) }']
+    : ['$d = [System.Windows.Forms.OpenFileDialog]::new()', "$d.Filter = 'Zip|*.zip'", '$d.Multiselect = $true',
+      'if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { foreach ($f in $d.FileNames) { [Console]::WriteLine($f) } }'];
+  return [
+    "$PSModuleAutoLoadingPreference = 'None'",
+    "$ErrorActionPreference = 'Stop'",
+    '[Console]::OutputEncoding = [Text.Encoding]::UTF8',
+    "[void][System.Reflection.Assembly]::Load('System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089')",
+    ...dialog,
+  ].join('\n');
+}

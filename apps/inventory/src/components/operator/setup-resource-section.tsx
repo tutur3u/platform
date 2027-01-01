@@ -2,6 +2,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus } from '@tuturuuu/icons';
+import { InternalApiError } from '@tuturuuu/internal-api/client';
 import {
   AccordionContent,
   AccordionItem,
@@ -25,6 +26,24 @@ import {
   type NamedResource,
   type ResourceConfig,
 } from './setup-helpers';
+
+function deleteErrorKey(code: string | undefined) {
+  switch (code) {
+    case 'UNIT_HAS_INVOICES':
+      return 'deleteUnitInvoicesError';
+    case 'UNIT_HAS_PRODUCTS':
+      return 'deleteUnitProductsError';
+    case 'WAREHOUSE_HAS_INVOICES':
+      return 'deleteWarehouseInvoicesError';
+    case 'WAREHOUSE_HAS_STOCK':
+      return 'deleteWarehouseStockError';
+    case 'UNIT_IN_USE':
+    case 'WAREHOUSE_IN_USE':
+      return 'deleteSetupInUseError';
+    default:
+      return 'deleteError';
+  }
+}
 
 export function ResourceDialog({
   config,
@@ -54,7 +73,10 @@ export function ResourceDialog({
   });
   const deleteMutation = useMutation({
     mutationFn: () => (item ? config.remove(item.id) : Promise.resolve()),
-    onError: () => toast.error(t('deleteError')),
+    onError: (error) => {
+      const code = error instanceof InternalApiError ? error.code : undefined;
+      toast.error(t(deleteErrorKey(code)));
+    },
     onSuccess: () => {
       toast.success(t('deleteSuccess'));
       setOpen(false);

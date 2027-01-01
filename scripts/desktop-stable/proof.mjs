@@ -150,6 +150,23 @@ export function copyScript(app) {
   return `tell application "Finder" to duplicate ${file(app)} to ${file('/Applications')} with replacing`;
 }
 
+/**
+ * The app in `ps -o pid=,args=` that runs from the read-only copy of macOS, or
+ * null. Its helpers have longer paths.
+ */
+export function copyRunning(text, product) {
+  for (const line of text.split('\n')) {
+    const [, pid, program] = line.match(/^\s*(\d+)\s+(\/.*\S)\s*$/u) ?? [];
+    if (
+      program?.includes('/AppTranslocation/') &&
+      /^\/[^/]+\/d\/(.+)$/u.exec(program.split('/AppTranslocation')[1])?.[1] ===
+        `${product}.app/Contents/MacOS/${product}`
+    )
+      return { pid: Number(pid), program };
+  }
+  return null;
+}
+
 /** macOS keeps the line after the work, with a dash instead of its process. */
 export const isInstallingIn = (list, id) =>
   list

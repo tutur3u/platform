@@ -36,7 +36,8 @@ const files = git(
   'ls-files',
   '-z',
   'apps/database/supabase',
-  'apps/database/rollbacks'
+  'apps/database/rollbacks',
+  'apps/database/verification'
 )
   .split('\0')
   .filter(Boolean);

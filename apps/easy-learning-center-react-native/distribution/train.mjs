@@ -440,6 +440,12 @@ async function plan() {
   if (staff) requireStaffUpload(env);
   else if (checkHold(env.EASY_RELEASE_HOLD)) {
     // Leave ready and changed unset at every gate, including reservation.
+    // A step's name shows the end of the hold.
+    if (env.GITHUB_OUTPUT)
+      appendFileSync(
+        env.GITHUB_OUTPUT,
+        `hold=${JSON.parse(env.EASY_RELEASE_HOLD).until}\n`
+      );
     console.log('Skipping EASY delivery while the release hold is active.');
     return;
   }

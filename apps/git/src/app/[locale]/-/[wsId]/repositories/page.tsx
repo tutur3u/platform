@@ -4,8 +4,8 @@ import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { Card } from '@tuturuuu/ui/card';
 import { Input } from '@tuturuuu/ui/input';
-import Link from 'next/link';
-import { connection } from 'next/server';
+import Link from '@tuturuuu/start-bridge/next/link';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import { listRegisteredRepositories } from '@/lib/github/registry';
 import {
   registerRepositoryAction,

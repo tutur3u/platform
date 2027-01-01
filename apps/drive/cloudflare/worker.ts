@@ -5,6 +5,7 @@ import { withHstsResponsePolicy } from '@tuturuuu/start-bridge/response-policy';
 import { missingRequiredBindings } from './required-bindings';
 
 import type { AssetsBinding } from '@tuturuuu/start-bridge/assets';
+import { isLocalDevServer } from '@tuturuuu/start-bridge/dev-server';
 import { createFunctionProxy } from '@tuturuuu/start-bridge/function-proxy';
 import { resolveAppBase } from '@tuturuuu/start-bridge/mounts';
 import { defaultProxyMatches } from '@tuturuuu/start-bridge/proxy-bridge';
@@ -81,7 +82,10 @@ export default {
     env: DriveEnvironment,
     ctx: WorkerContext
   ) {
-    if (missingRequiredBindings(env)) {
+    // Local development has its own environment; `resolveAppBase` admits only
+    // the listed hosts and, in the dev server, loopback addresses.
+    const local = isLocalDevServer();
+    if (!local && missingRequiredBindings(env)) {
       return new Response('Required configuration unavailable', {
         status: 503,
         headers: { 'Cache-Control': 'no-store' },
@@ -104,9 +108,11 @@ export default {
     }
     const production =
       mount.mode === 'mounted' || url.hostname === 'drive.tuturuuu.com';
-    const validEnvironment = production
-      ? isDriveProductionEnvironment(env)
-      : isDriveStagingEnvironment(env);
+    const validEnvironment =
+      local ||
+      (production
+        ? isDriveProductionEnvironment(env)
+        : isDriveStagingEnvironment(env));
     if (!validEnvironment) {
       return new Response('Drive configuration unavailable', {
         status: 503,

@@ -9,6 +9,24 @@ test "$(uname -sm)" = 'Darwin x86_64'
 test "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = 0
 test "$(git rev-parse HEAD)" = "$INTEL_HEAD"
 test -z "$(git status --porcelain --untracked-files=all -- apps/lumen/app)"
+source scripts/desktop-targets/intel/beta/check.sh
+# A release builds the proven engine from its own commit of main, in this same
+# folder. A diagnostic builds the engine of the pull request, to prove a new one,
+# or runs only the checks of a release, with the proven engine.
+checks=${INTEL_CHECKS:-}
+[[ -z "$checks" || "$checks $GITHUB_EVENT_NAME" = 'only pull_request' ]] || exit 1
+proven=
+if [[ "$GITHUB_EVENT_NAME" = workflow_dispatch || "$checks" = only ]]; then
+  proven=1
+fi
+engine=$INTEL_HEAD
+if [[ -n "$proven" ]]; then
+  read -r engine tree < <(node scripts/desktop-targets/intel/beta/engine-source.mjs)
+  [[ "$engine $tree" =~ ^[0-9a-f]{40}\ [0-9a-f]{40}$ ]] || exit 1
+  git fetch --quiet --no-tags --depth 1 --filter=blob:none origin "$engine"
+  test "$(git rev-parse "$engine:apps/lumen/app")" = "$tree"
+  git checkout --quiet --detach "$engine"
+fi
 git rev-parse HEAD HEAD:apps/lumen/app
 work=$(mktemp -d /private/tmp/intel.XXXXXXXX)
 mkdir "$work/home" "$work/tmp"
@@ -22,31 +40,36 @@ mkdir "$work/home" "$work/tmp"
 )
 cd apps/lumen/app
 test "$(node -p "require('./package.json').version")" = 0.7.3
-clean=(/usr/bin/env -i "PATH=$work/bun-darwin-x64-baseline:$PATH" "HOME=$work/home" "TMPDIR=$work/tmp" "EXPECTED_SOURCE_COMMIT=$INTEL_HEAD" LUMEN_KEYCHAIN=off NO_COLOR=1)
+clean=(/usr/bin/env -i "PATH=$work/bun-darwin-x64-baseline:$PATH" "HOME=$work/home" "TMPDIR=$work/tmp" "EXPECTED_SOURCE_COMMIT=$engine" LUMEN_KEYCHAIN=off NO_COLOR=1)
 "${clean[@]}" bun install --frozen-lockfile --ignore-scripts
 "${clean[@]}" BUN_CONFIG_NO_INSTALL=1 bun test ./test/service-targets.test.ts
-"${clean[@]}" BUN_CONFIG_NO_INSTALL=1 BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 python3 release/service-check/check.py
 program=dist/service/lumen-darwin-x64
-# A second compiler process gets its own temporary folder. Keep the first
-# receipt and binary intact until both comparisons pass.
-mv "$program" "$work/first"
-mv "$program.json" "$work/first.json"
-"${clean[@]}" BUN_CONFIG_NO_INSTALL=1 BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 LUMEN_OFFLINE=1 bun release/service.ts lumen-darwin-x64
-cmp "$work/first" "$program"
-cmp "$work/first.json" "$program.json"
-echo 'Two identical Intel programs and manifests'
+build=("${clean[@]}" BUN_CONFIG_NO_INSTALL=1 BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 LUMEN_OFFLINE=1 bun release/service.ts lumen-darwin-x64)
+if [[ "$checks" = only ]]; then
+  # The proven engine has passed its own tests. Its checksum is compared below.
+  "${build[@]}"
+else
+  "${clean[@]}" BUN_CONFIG_NO_INSTALL=1 BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 python3 release/service-check/check.py
+  # A second compiler process gets its own temporary folder. Keep the first
+  # receipt and binary intact until both comparisons pass.
+  mv "$program" "$work/first"
+  mv "$program.json" "$work/first.json"
+  "${build[@]}"
+  cmp "$work/first" "$program"
+  cmp "$work/first.json" "$program.json"
+  echo 'Two identical Intel programs and manifests'
+fi
 test "$(lipo -archs "$program")" = x86_64
-python3 - "$program" <<'PY'
+python3 - "$program" "$engine" <<'PY'
 import hashlib
 import json
-import os
 from pathlib import Path
 import sys
 
 program = Path(sys.argv[1])
 data = program.read_bytes()
 record = json.loads(Path(str(program) + '.json').read_text())
-if (record['target'] != 'darwin-x64' or record['commit'] != os.environ['INTEL_HEAD']
+if (record['target'] != 'darwin-x64' or record['commit'] != sys.argv[2]
         or record['sha256'] != hashlib.sha256(data).hexdigest() or record['size'] != len(data)):
     raise SystemExit('Wrong Intel service record')
 start = data.index(b'Open-source notices for Lumen service')
@@ -54,18 +77,23 @@ notice = data[start:data.index(b'\0', start)]
 print('Intel service', json.dumps(record, sort_keys=True))
 print('Intel notices', len(notice), hashlib.sha256(notice).hexdigest())
 PY
+# The programs are ignored by Git, so they stay when the tools come back.
+git checkout --quiet --detach "$INTEL_HEAD"
+test "$(git rev-parse HEAD)" = "$INTEL_HEAD"
+test -z "$(git status --porcelain --untracked-files=no)"
+test -s "$program"
 
-if [[ "${GITHUB_EVENT_NAME}" = workflow_dispatch ]]; then
+if [[ -n "$proven" ]]; then
   tests="$GITHUB_WORKSPACE/scripts/desktop-targets/intel/beta"
   export INTEL_BUN="$work/bun-darwin-x64-baseline/bun"
-  node --test "$tests/runtime-check.mjs"
+  check runtime node --test "$tests/runtime-check.mjs"
   (
     cd "$GITHUB_WORKSPACE/legacy/apps/lumen/app"
     "${clean[@]}" bun install --frozen-lockfile --ignore-scripts
   )
-  node "$tests/legacy.mjs"
+  check old-data node "$tests/legacy.mjs"
   (
     cd "$GITHUB_WORKSPACE/scripts/desktop-targets/beta"
-    node --test service.test.mjs identity.test.mjs
+    check contract node --test service.test.mjs identity.test.mjs
   )
 fi

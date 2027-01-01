@@ -1,7 +1,12 @@
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 import { startBridgePreset } from '@tuturuuu/start-bridge/vite';
+import {
+  startBridgeDevServerPlugin,
+  startBridgeLocalWorkerPlugin,
+} from '@tuturuuu/start-bridge/vite/dev-server';
 import {
   startBridgeNodeBuiltinsPlugin,
   startBridgeRscPlugin,
@@ -80,12 +85,14 @@ const bridge = startBridgePreset({
   ],
 });
 
-export default defineConfig(({ command }) => ({
+export default defineConfig(({ command, isPreview }) => ({
   base: bridge.base,
   experimental: bridge.experimental,
   define: {
     ...bridge.define,
-    'process.env.NODE_ENV': JSON.stringify('production'),
+    ...(command === 'build'
+      ? { 'process.env.NODE_ENV': JSON.stringify('production') }
+      : {}),
     'process.env.NEXT_PUBLIC_MEETING_APP': JSON.stringify('parley'),
     'process.env.VITE_PARLEY_NATIVE_PROFILE': JSON.stringify(
       process.env.VITE_PARLEY_NATIVE_PROFILE ?? 'staging'
@@ -106,7 +113,15 @@ export default defineConfig(({ command }) => ({
       },
     }),
     startBridgeNodeBuiltinsPlugin(),
-    voidPlugin(),
+    startBridgeDevServerPlugin(),
+    // Void cannot load rsc modules in `vp dev`; builds and previews use it.
+    ...(command === 'serve' && !isPreview
+      ? [
+          startBridgeLocalWorkerPlugin({
+            appDir: fileURLToPath(new URL('.', import.meta.url)),
+          }),
+        ]
+      : [voidPlugin()]),
     tanstackStart(bridge.tanstackStart),
     rsc(),
     react(),

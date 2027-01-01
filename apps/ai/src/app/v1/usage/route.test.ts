@@ -7,7 +7,9 @@ const mocks = vi.hoisted(() => ({
   filter: vi.fn(),
   rpc: vi.fn(),
 }));
-vi.mock('next/server', () => ({ connection: async () => {} }));
+vi.mock('@tuturuuu/start-bridge/next/server', () => ({
+  connection: async () => {},
+}));
 vi.mock('@/lib/public-credential', () => ({
   authenticatePublicAiRequest: mocks.auth,
 }));

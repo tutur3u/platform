@@ -54,6 +54,56 @@ function makePolar(overrides?: { create?: () => Promise<unknown> }) {
   } as never;
 }
 
+describe('createFreeSubscription beside other subscriptions', () => {
+  const freeProduct = {
+    data: { id: 'prod-free', price_per_seat: null, pricing_model: 'free' },
+    error: null,
+  };
+  const running = (id: string, metadata: Record<string, string>) => ({
+    id,
+    product: { metadata },
+    status: 'active',
+  });
+  const pack = running('pack', { product_type: 'ai_credit_pack' });
+  const attempt = async (items: { id: string; status: string }[]) => {
+    const create = vi.fn(async () => ({ id: 'sub-free' }));
+    const list = vi.fn(async () => ({ result: { items } }));
+    const result = await createFreeSubscription(
+      { subscriptions: { create, list } } as never,
+      makeSupabase(freeProduct),
+      'ws1'
+    );
+    return { create, list, result };
+  };
+
+  it.each([
+    ['a credit pack', pack],
+    ['a domain', running('domain', { product_kind: 'custom_domain_addon' })],
+  ])('creates the free plan when only %s runs', async (_name, item) => {
+    const { create, list, result } = await attempt([item]);
+    expect(result.status).toBe('created');
+    expect(create).toHaveBeenCalledOnce();
+    expect(list).toHaveBeenCalledWith({
+      limit: 100,
+      metadata: { wsId: 'ws1' },
+    });
+  });
+
+  it('finds the plan behind a newer credit pack', async () => {
+    const plan = running('plan', { product_tier: 'PLUS' });
+    const { create, result } = await attempt([pack, plan]);
+    expect(result).toEqual({ status: 'already_active', subscription: plan });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('creates nothing when a full page may hide a plan', async () => {
+    const ended = { id: 'ended', status: 'canceled' };
+    const { create, result } = await attempt(Array(100).fill(ended));
+    expect(result.status).toBe('error');
+    expect(create).not.toHaveBeenCalled();
+  });
+});
+
 describe('createFreeSubscription free-product guard', () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -162,5 +212,43 @@ describe('createFreeSubscription free-product guard', () => {
       externalCustomerId: 'workspace_ws1',
       metadata: { wsId: 'ws1' },
     });
+  });
+});
+
+describe('createFreeSubscription when Polar refuses the create call', () => {
+  const product = {
+    data: { id: 'prod-free', price_per_seat: null, pricing_model: 'free' },
+    error: null,
+  };
+
+  function setup(after: unknown[]) {
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce({ result: { items: [] } })
+      .mockResolvedValue({ result: { items: after } });
+    const create = vi.fn(async () => {
+      throw new Error('already active');
+    });
+    return { create, polar: { subscriptions: { create, list } } as never };
+  }
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it('returns the one a simultaneous request created', async () => {
+    const existing = { id: 'sub-existing', status: 'active' };
+    const { create, polar } = setup([existing]);
+
+    await expect(
+      createFreeSubscription(polar, makeSupabase(product), 'ws1')
+    ).resolves.toEqual({ status: 'already_active', subscription: existing });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports the refusal when none is active', async () => {
+    const { polar } = setup([{ id: 'sub-ended', status: 'canceled' }]);
+
+    await expect(
+      createFreeSubscription(polar, makeSupabase(product), 'ws1')
+    ).resolves.toEqual({ status: 'error', message: 'already active' });
   });
 });

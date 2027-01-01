@@ -1,9 +1,11 @@
-import { NextRequest } from 'next/server';
+import { NextRequest } from '@tuturuuu/start-bridge/next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ authorize: vi.fn(), rpc: vi.fn() }));
-vi.mock('next/server', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('next/server')>()),
+vi.mock('@tuturuuu/start-bridge/next/server', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@tuturuuu/start-bridge/next/server')
+  >()),
   connection: vi.fn(),
 }));
 vi.mock('@/lib/session-api', () => ({

@@ -375,6 +375,15 @@
     ]
   },
   {
+    "scope": "Workspace membership in the database, which the permission check for plan changes relies on.",
+    "reviewer": "independent reviewer (billing)",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-30",
+    "files": [
+      "c1f414ea3c9ac46cacd7e3900a3f27a5d8824850730ae183e868c500039b1053  apps/database/supabase/migrations/20261204020543_personal_workspace_access_boundary.sql"
+    ]
+  },
+  {
     "scope": "Mailbox access, the list of the caller's mailboxes and creating a shared mailbox.",
     "reviewer": "independent reviewer (Mail mailbox list)",
     "reviewed": "2026-12-31",
@@ -422,7 +431,6 @@
       "201888885497666aeebf60410dfc0bb68462c8b5b12b8ff5ad18ef8136ff48e6  packages/ai/src/memory/config.ts",
       "275780e0a80fed0aee69506e3cc0e2a1275f02c8b704d3db16c2c9fff4039894  apps/web/src/lib/sso/management-schema.ts",
       "2c478f68f35232f26a1633a6859c6f10202778e3ea34fa641acc7840e500a857  apps/web/src/lib/sso/identity.ts",
-      "4b4cc0aa10b48d6ae1f75534c82b30cdd70f8f5c38f7e6bdd00f7fc19aca1116  apps/tasks/src/lib/task-perm-helper.ts",
       "4bed457b2fb79d2ce4103ac5cb241ed40ed6ddeaa49fa226b5654690d10de195  apps/web/src/lib/ai-whitelist/email-repository.ts",
       "5f18a07f979325e44679bdef455c7a41bfc40536ed938eed1d6acda67620af5d  apps/tasks/src/lib/workspace-helper.ts",
       "6c0dfb46451087e3450cb17802fecee6a47bd49be539e5a20dad514f42200239  apps/database/supabase/migrations/20261223060093_sso_pilot_readiness.sql",
@@ -477,6 +485,32 @@
     "files": [
       "1e686176f8ae852d06f49896c58b02dc27487bd0c759f3777a92ec07efab88c5  apps/web/src/lib/auth/desktop-account-action.ts",
       "1dc94fe8622d20e38deb6fd971aef52a3279340e41735e2b3c8a8e6aea1d18a1  packages/utils/src/abuse-protection/mfa-subject-limits.ts"
+    ]
+  },
+  {
+    "scope": "Habit tracker access, reads and writes.",
+    "reviewer": "independent reviewer (habit trackers)",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-29",
+    "files": [
+      "d568aa201f7e3bdcb4653cbff0608ffb496e74e08311ab7327f49fdf45011099  apps/tasks/src/lib/habit-trackers/access.ts",
+      "2290c8f52fa5e1eb697ea3c4181c0e164f37ec3e36883e72e6bb197a07a04d81  apps/tasks/src/lib/habit-trackers/edits.ts",
+      "fa3e6641cda83df52d62ba70ee1bab76974470a7492467f51837b99e3f444ffc  apps/tasks/src/lib/habit-trackers/route-utils.ts",
+      "6e6efd5252f2ee4397e2ed831d812457454778516ce1977ed5f91cc808633cf6  apps/tasks/src/lib/habit-trackers/schemas.ts",
+      "f279607e51c5de2388958e39e01796536f54ca405d024f949ffad09a4deec4ca  apps/tasks/src/lib/habit-trackers/service.ts",
+      "de3679997e546c03cacc02602d2cbe6c8d3c415c50f91cb8cb1577483a8fe0ac  apps/tasks/src/lib/habit-trackers/writes.ts"
+    ]
+  },
+  {
+    "scope": "Membership, task and editing checks for sharing a task.",
+    "reviewer": "independent reviewer (task sharing)",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-29",
+    "files": [
+      "0deeefead94b9ec959fef1cec64f69c68ef0faf7f1a19e2a18cc6f3018d35e07  apps/tasks/src/lib/task-share-permission.ts",
+      "24174df421e63c104dc4f92ae757fc2532e1eabf57b4872437ad6b8f2577ae8c  packages/tasks-api/src/server/tasks/task-policy-rules.ts",
+      "4e6a5de1eb9f3c7e1ca34c706317f0069619e05f4c044a0f334519cdbfa4f42c  apps/tasks/src/lib/task-perm-helper.ts",
+      "7a369c2656525649cb72ed20b04e8c90fb2d6aadb6e36abcb0e6deed67192b2d  packages/tasks-api/src/server/board-access.ts"
     ]
   }
 ]

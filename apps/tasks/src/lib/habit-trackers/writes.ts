@@ -6,9 +6,17 @@ import type {
   HabitTrackerEntryInput,
   HabitTrackerInput,
 } from '@tuturuuu/types/primitives/HabitTracker';
+import { HabitTrackerError } from './errors';
+import {
+  chosenPlan,
+  isMissingColumn,
+  isPlanTooLong,
+  planColumns,
+  planNotReady,
+  planTooLong,
+} from './plan';
 import {
   getTrackerOrThrow,
-  HabitTrackerError,
   mapEntryRow,
   mapTrackerRow,
   sanitizeEntryValues,
@@ -36,23 +44,33 @@ const isUniqueViolation = (error: PostgrestError) => error?.code === '23505';
  * not exist. Keyed writes then fall back to the previous behaviour instead of
  * failing every request.
  */
-const isMissingKeyColumn = (error: PostgrestError) =>
-  error?.code === '42703' || error?.code === 'PGRST204';
+const isMissingKeyColumn = isMissingColumn;
 
+/**
+ * Mira gives the same key whenever it makes its template again, so for these an
+ * archived habit does not count. Every other key names one habit for good.
+ */
+const namesTemplate = (creationKey: string) => creationKey.startsWith('mira:');
+
+/** The habit made with this key. An archived one counts too, also as paused. */
 async function findTrackerByCreationKey(
   supabase: TypedSupabaseClient,
   wsId: string,
   actorUserId: string,
   creationKey: string
 ): Promise<KeyedLookup<HabitTracker>> {
-  const { data, error } = await supabase
+  let query = supabase
     .from('workspace_habit_trackers')
     .select('*')
     .eq('ws_id', wsId)
     .eq('created_by', actorUserId)
-    .filter('creation_key', 'eq', creationKey)
-    .eq('is_active', true)
-    .is('archived_at', null)
+    .filter('creation_key', 'eq', creationKey);
+  if (namesTemplate(creationKey)) {
+    query = query.eq('is_active', true).is('archived_at', null);
+  }
+  const { data, error } = await query
+    .order('archived_at', { ascending: false, nullsFirst: true })
+    .limit(1)
     .maybeSingle();
   if (isMissingKeyColumn(error)) return { row: null, columnMissing: true };
   if (error) throw new HabitTrackerError('Failed to load habit tracker', 500);
@@ -64,7 +82,8 @@ async function findTrackerByCreationKey(
 
 /**
  * Creates a tracker. With `creation_key`, at most one active tracker exists per
- * workspace creator and key; a repeat or a lost race returns that tracker.
+ * workspace creator and key; a repeat or a lost race returns that tracker. An
+ * app that repeats after the habit was archived gets the archived one back.
  */
 export async function createHabitTracker(
   supabase: TypedSupabaseClient,
@@ -73,6 +92,7 @@ export async function createHabitTracker(
   input: KeyedTrackerInput
 ): Promise<{ tracker: HabitTracker; created: boolean }> {
   const payload: KeyedTrackerInput = sanitizeTrackerInput(input);
+  const plan = chosenPlan(planColumns(payload));
   let creationKey = payload.creation_key;
   if (creationKey) {
     const existing = await findTrackerByCreationKey(
@@ -109,6 +129,7 @@ export async function createHabitTracker(
     ws_id: wsId,
     created_by: actorUserId,
     ...(creationKey ? { creation_key: creationKey } : {}),
+    ...plan,
   };
   const { data, error } = await supabase
     .from('workspace_habit_trackers')
@@ -124,6 +145,10 @@ export async function createHabitTracker(
       creationKey
     );
     if (winner.row) return { tracker: winner.row, created: false };
+  }
+  if (isPlanTooLong(error, plan)) throw planTooLong();
+  if (Object.keys(plan).length > 0 && isMissingColumn(error)) {
+    throw planNotReady();
   }
   if (error) {
     throw new HabitTrackerError('Failed to create habit tracker', 500);

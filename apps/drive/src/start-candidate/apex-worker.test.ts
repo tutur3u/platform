@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { NextResponse } from 'next/server';
+import { NextResponse } from '@tuturuuu/start-bridge/next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import productionVars from '../../cloudflare/production-profile.json';
 

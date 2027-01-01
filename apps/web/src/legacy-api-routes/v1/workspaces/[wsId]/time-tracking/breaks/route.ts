@@ -224,6 +224,24 @@ export async function POST(
       );
     }
 
+    if (break_type_id) {
+      const { data: breakType, error: breakTypeError } = await sbAdmin
+        .from('workspace_break_types')
+        .select('id')
+        .eq('id', break_type_id)
+        .eq('ws_id', normalizedWsId)
+        .maybeSingle();
+
+      if (breakTypeError) throw breakTypeError;
+
+      if (!breakType) {
+        return NextResponse.json(
+          { error: 'Break type not found' },
+          { status: 404 }
+        );
+      }
+    }
+
     // Create the break record
     const { data: breakRecord, error: breakError } = await sbAdmin
       .from('time_tracking_breaks')

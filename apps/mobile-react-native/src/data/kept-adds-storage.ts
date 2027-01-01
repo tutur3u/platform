@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import type { PhoneEntry } from './kept-adds';
 
 const KEY = 'tuturuuu-rn-calendar-add';
+export const HABIT_ENTRIES_KEY = 'tuturuuu-rn-habit-entries';
 
 /**
  * On an iPhone it can be read only while the phone is unlocked, and it never
@@ -26,13 +27,16 @@ export const keptAddsStorage: SupportedStorage = {
   },
 };
 
-/** The one entry of `storage` that holds what is not confirmed. */
-export const keptAddsEntry = (storage: SupportedStorage): PhoneEntry => ({
-  get: async () => (await storage.getItem(KEY)) ?? null,
+/** The one entry of `storage` under `key` that holds what is not confirmed. */
+export const keptAddsEntry = (
+  storage: SupportedStorage,
+  key = KEY
+): PhoneEntry => ({
+  get: async () => (await storage.getItem(key)) ?? null,
   set: async (value) => {
-    await storage.setItem(KEY, value);
+    await storage.setItem(key, value);
   },
   remove: async () => {
-    await storage.removeItem(KEY);
+    await storage.removeItem(key);
   },
 });

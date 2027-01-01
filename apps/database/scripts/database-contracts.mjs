@@ -4,7 +4,10 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { taskBoardContractFixtures } from './task-board-contract-profile.mjs';
+import {
+  rollbackRoundTrips,
+  taskBoardContractFixtures,
+} from './task-board-contract-profile.mjs';
 
 /** The SQL fixtures of each contract, relative to apps/database/supabase. */
 export const contracts = {
@@ -36,6 +39,7 @@ export const contracts = {
   },
   'task-board': {
     name: 'Task board database contract',
+    roundTrips: rollbackRoundTrips,
     fixtures: (files, repositoryRoot) =>
       taskBoardContractFixtures({
         args: ['--profile=retained-workspace-cycles'],
@@ -184,7 +188,12 @@ export async function runContracts({
   const { container, docker } = database;
   const results = {};
   for (const id of ids) {
-    const { user = 'supabase_admin', variables = [], fixtures } = contracts[id];
+    const {
+      user = 'supabase_admin',
+      variables = [],
+      fixtures,
+      roundTrips = [],
+    } = contracts[id];
     const log = [];
     let passed = false;
     try {
@@ -198,25 +207,40 @@ export async function runContracts({
         path.join(directory, 'supabase/tests/helpers'),
         `${container}:/tmp/contract/helpers`,
       ]);
-      for (const fixture of selected) {
-        const target = `/tmp/contract/${path.basename(fixture)}`;
-        docker([
-          'cp',
-          path.join(directory, 'supabase', fixture),
-          `${container}:${target}`,
-        ]);
-        log.push(`SQL fixture: ${fixture}`);
-        const tap = docker(
+      const execute = (source, args = []) => {
+        const target = `/tmp/contract/${path.basename(source)}`;
+        docker(['cp', source, `${container}:${target}`]);
+        return docker(
           psql(
             container,
             user,
             ...variables.flatMap((variable) => ['-v', variable]),
+            ...args,
             '-f',
             target
           )
         );
+      };
+      const check = (source) => {
+        log.push(`SQL fixture: ${path.basename(source)}`);
+        const tap = execute(source);
         log.push(tap);
         requireTap(tap);
+      };
+      for (const fixture of selected)
+        check(path.join(directory, 'supabase', fixture));
+
+      for (const { rollback, migration, check: rolledBack, test } of roundTrips) {
+        const source = (file) => path.resolve(repositoryRoot, file);
+        const catalog = source('apps/database/verification/function-catalog.sql');
+        const applied = execute(catalog);
+        const asMigration = ['-1', '-c', 'set role postgres'];
+        execute(source(rollback), asMigration);
+        check(source(rolledBack));
+        execute(source(migration), asMigration);
+        if (execute(catalog) !== applied)
+          throw new Error(`Applied again, ${migration} gives other functions`);
+        check(source(test));
       }
       passed = true;
     } catch (error) {

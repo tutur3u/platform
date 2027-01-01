@@ -121,7 +121,12 @@ test('generated config targets the staging Worker and keeps Next build', (t) => 
   );
   assert.match(
     read('vite.config.mts'),
-    /startBridgeRscPlugin\([\s\S]*?\),\n(?: {4}\/\/.*\n)* {4}startBridgeNodeBuiltinsPlugin\(\),\n {4}voidPlugin\(\),/
+    /startBridgeRscPlugin\([\s\S]*?\),\n(?: {4}\/\/.*\n)* {4}startBridgeNodeBuiltinsPlugin\(\),\n {4}startBridgeDevServerPlugin\(\),/
+  );
+  // Only `vp dev` replaces Void with the bridge's local Worker runner.
+  assert.match(
+    read('vite.config.mts'),
+    /\.\.\.\(command === 'serve' && !isPreview\s+\? \[\s*startBridgeLocalWorkerPlugin\([\s\S]*?\)\s*,?\s*\]\s+: \[voidPlugin\(\)\]\),/
   );
   assert.match(
     read('src/start-bridge/public-assets.bridge.gen.ts'),

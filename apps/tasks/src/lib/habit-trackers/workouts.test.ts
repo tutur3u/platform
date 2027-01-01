@@ -4,7 +4,8 @@ import type {
   HabitTrackerEntry,
 } from '@tuturuuu/types/primitives/HabitTracker';
 import { describe, expect, it, vi } from 'vitest';
-import { sanitizeEntryValues, updateHabitTrackerEntry } from './service';
+import { updateHabitTrackerEntry } from './edits';
+import { sanitizeEntryValues } from './service';
 import { keepWorkoutFacts } from './workouts';
 
 const day = '2026-12-31';

@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { APPS, tileWords } from './steps.mjs';
+import { APPS, EMPTY_DAY, tileWords } from './steps.mjs';
 import {
   judgeOff,
   LAST_SECONDS,
@@ -479,6 +479,19 @@ test('what could not be read never counts as fine', () => {
   assert.match(prompts, /else \{ end\("a window without a name", 1\) \}/u);
 });
 
+test('an empty day is found on both pages of Home, in the words of the app', () => {
+  const app = '../../../apps/desktop/app/';
+  for (const [file, line] of [
+    ['src/page/text.ts', /^ {2}nothingToday: '([^']+)'/mu],
+    ['pages/src/ui/app/texts/own-home.ts', /^ {2}'ownHome\.free': '([^']+)'/mu],
+  ])
+    assert.match(line.exec(read(app + file))[1], new RegExp(EMPTY_DAY, 'u'));
+  assert.doesNotMatch(
+    'Nothing planned in the next 7 days.',
+    new RegExp(EMPTY_DAY, 'u')
+  );
+});
+
 test('a page that was not read as a whole never counts as empty', () => {
   const hands = read('../../desktop-nightly/hands.swift');
   const whole = hands.split('\nfunc whole(')[1].split('\n}\n')[0];
@@ -501,7 +514,7 @@ test('a page that was not read as a whole never counts as empty', () => {
   assert.match(mac, /throw new Stop\(NOT_TESTED, [^)]+\);$/u);
   assert.match(
     read('./use.mjs'),
-    /hasOnly\('\^Nothing planned today', '\^Start on this Mac\$'\)/u
+    /hasOnly\(EMPTY_DAY, '\^Start on this Mac\$'\)/u
   );
 });
 

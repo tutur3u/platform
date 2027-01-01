@@ -4,7 +4,7 @@ import {
   type WikiMarkdownVariant,
   WikiMarkdownView,
 } from '@tuturuuu/ui/wiki/wiki-markdown-view';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 import { useCallback } from 'react';
 
 const LEGACY_WEB_WIKI_PREFIX = /^(\/(?:en|vi))?\/([^/]+)\/wiki\/$/u;

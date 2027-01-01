@@ -1,11 +1,11 @@
 ---
 title: "Git on Start + Void"
-description: "Cutover packet for the native Git Worker: names, bindings, build, smoke checks and rollback to Vercel."
-updatedAt: "2026-11-10"
+description: "Cutover packet for the native Git Worker: names, bindings, build, smoke checks and rollback."
+updatedAt: "2027-01-01"
 audience: developers
 ---
 
-`apps/git` runs natively on TanStack Start + Vite+ + Void on `main`, beside its Next build.
+`apps/git` runs on TanStack Start, Vite+ and Void.
 The sealed Cloudflare artifact supports an operator-managed release.
 
 ## Worker
@@ -22,8 +22,8 @@ The sealed Cloudflare artifact supports an operator-managed release.
   `cloudflare/api-origin-check.mjs` proves the origin on the emitted Worker.
 - Secrets (names, set in the Worker, never in the repo): `NEXT_PUBLIC_SUPABASE_URL`,
   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `ENCRYPTION_MASTER_KEY`,
-  `TUTURUUU_APP_COORDINATION_SECRET`. Compare with the Vercel project environment list
-  before the flip.
+  `TUTURUUU_APP_COORDINATION_SECRET`. Compare the names with the
+  serving Worker version before a release.
 
 ## Build and qualification
 
@@ -51,7 +51,7 @@ attaches the host.
 
 ## Worker caches
 
-The Worker keeps two Cache API layers (per colo, no extra charge); Vercel/Node uses neither.
+The Worker keeps two Cache API layers (per colo, no extra charge). A Node server uses neither.
 
 | Layer | Scope | TTL |
 | --- | --- | --- |
@@ -78,11 +78,20 @@ No smoke request may return `5xx`.
 
 ## Rollback
 
-1. Before the flip, record the current production Vercel deployment id (the repo does not
-   store it) and the DNS records and TTLs for `git.tuturuuu.com` in the release record.
-2. Roll back by detaching the Worker route or restoring the captured DNS records to the
-   recorded deployment. Use the retained serving version and the captured routing for rollback.
-3. Rerun the smoke checks against the Vercel origin.
+1. Before each release, record the serving version ID of `tuturuuu-git` (the repo does not
+   store it) and its routing in the release record.
+2. Restore that version only when the
+   [rollback floor guard](/build/devops/serving-workers-publication#stop-retry-and-roll-back)
+   allows it, or after an independent review for this Worker. Otherwise fix forward.
+   Roll back at 100%:
+
+   ```bash
+   cf workers deployments create --worker tuturuuu-git --strategy percentage \
+     --versions '[{"version_id":"<previous>","percentage":100}]'
+   ```
+
+3. If the release also changed routing, restore the captured routing.
+4. Rerun the smoke checks. `/api/build-info` reports the commit of the restored version.
 
 Rolling back touches no database rows and no migrations. Route, DNS and deployment
 changes belong to the release owner.

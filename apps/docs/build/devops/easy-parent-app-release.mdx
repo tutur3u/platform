@@ -298,10 +298,13 @@ app, and only internal testers get the result.
 - **Version code:** 100 plus the workflow's run number. A repeated run keeps its
   number. Codes 5 to 99 are for uploads by hand; Google Play offers testers the
   highest code, so an upload by hand no longer reaches them once this runs.
-- **Newer commit:** the last step stops without an upload when `main` holds a newer
-  EASY app. The run of that commit delivers it.
-- **Slow release checks:** a run started by a push waits up to 150 minutes for them.
-  After that it ends without a delivery, and the next change includes this one.
+- **Newer commit:** the run stops before it builds, and again before the upload, when
+  `main` holds a newer EASY app. The run of that commit delivers it.
+- **Release checks:** a run started by a push waits up to 150 minutes for them. It
+  does not wait for the tests on `main` when the merge queue passed all of them on
+  the same commit. After 150 minutes it ends without a delivery, and the next change
+  includes this one.
+- **Nothing delivered:** the run is green and its page says why.
 - **Run workflow:** a run started by hand does not wait. Start it after the release
   checks on `main` have passed; earlier it stops and names the running checks.
 - **Failed release checks:** nothing is delivered. The next change, or **Run
@@ -516,6 +519,11 @@ such as `{"reason":"Maintenance","until":"2026-12-28T09:00:00Z"}`.
 Use UTC seconds. Delete the variable to resume early. New runs skip delivery cleanly during an active hold. Malformed holds fail validation.
 An upload already in progress continues.
 
+The sign-in page names no operator: a parent sees only the center. The gear
+opens language and appearance before anybody is signed in. Only the staff app has
+the **Demo** button beside it, which opens the sample family. An account without
+a linked child is told after sign-in to ask the center.
+
 The internal entry opens a full-screen landing page. The gear opens Settings
 from there and from each family tab. The demo notice lives in Settings, where
 sign-in opens only the sample family. Language follows the device until a parent
@@ -529,7 +537,7 @@ The internal entry uses fictional data in memory. It never creates the online
 services. The signed app must carry both the offline marker and Apple's
 internal-only distribution flag. Store verification rejects the marker. A manual run without
 **staff_testflight** does not upload. Only a staff iPhone app waits for an approval. Android stops at the
-unsigned bundle. The Google internal track handoff is disabled pending account approval.
+unsigned bundle.
 
 The main-only environment `easy-testflight-internal` holds the dedicated
 distribution and upload secrets. Keep its Apple certificate, profile, team,

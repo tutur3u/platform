@@ -20,8 +20,10 @@ vi.mock('@/lib/session-api', () => ({
   authorizeAiStudioWorkspaceRequest: mocks.authorize,
   getAiKeyCreationApproval: mocks.approval,
 }));
-vi.mock('next/server', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('next/server')>()),
+vi.mock('@tuturuuu/start-bridge/next/server', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@tuturuuu/start-bridge/next/server')
+  >()),
   connection: vi.fn(),
 }));
 

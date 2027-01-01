@@ -236,6 +236,12 @@ export async function askDictation<Value>(
 }
 export const dictationState = () => askDictation<DictationState>('state');
 
+/** An app that would restart or quit by itself asks this first. */
+export const holdWhile = (page: EventTarget, one: Pick<Dictate, 'now'>) =>
+  page.addEventListener('tuturuuu:before-update', (event) => {
+    if (one.now()) event.preventDefault();
+  });
+
 let sound: AudioContext | undefined;
 export const dictate = makeDictate({
   ask: askDictation,
@@ -264,8 +270,11 @@ export const dictate = makeDictate({
   },
 });
 // Another person is there now. What the one before said is not theirs.
-if (typeof window !== 'undefined')
+if (typeof window !== 'undefined') {
   onClear((reason) => {
     if (reason === 'account') dictate.discard();
     else dictate.stop();
   });
+  // The sound is only here until it is written down, also after a failure.
+  holdWhile(window, dictate);
+}

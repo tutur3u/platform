@@ -60,6 +60,12 @@ export const OLDER = {
 /** The one version that this adapter makes for people. */
 export const RELEASE = { version: '1.1.1', build: '10101' };
 /**
+ * A signed 1.1.1 that nobody gets: its app could fail to open again after being
+ * put in Applications. Its one green repetition doesn't count as a made version,
+ * so 1.1.1 can be made once more, and no path accepts the files of its signing.
+ */
+export const WITHDRAWN = { signing: '52996230036', repetition: '53020780020' };
+/**
  * The same source once more under a number that is never public. It only shows
  * that the release can update itself. Repeats leave its locked file to expire.
  */

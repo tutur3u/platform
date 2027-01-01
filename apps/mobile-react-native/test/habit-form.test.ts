@@ -49,6 +49,7 @@ async function form(server: HabitsServer, habitId: string | null = null) {
     workspaceId: WS,
     habitId,
     api: server.api(),
+    clock: () => ({ now: server.now, timeZone: 'Asia/Ho_Chi_Minh' }),
     newId: () => `operation-${++ids}`,
   });
   await controller.load();
@@ -95,6 +96,18 @@ test('a lost answer is not saved, and trying again creates one habit', async () 
   expect(await habit.save(template('water', { name: 'Tea' }))).toBe('saved');
   expect(names(server)).toEqual(['Tea']);
   expect(habit.unconfirmed).toBe(false);
+});
+
+test('a habit that was archived meanwhile does not come back', async () => {
+  const server = new HabitsServer();
+  const habit = await form(server);
+  loseAnswers(server);
+  await habit.save(template('water'));
+  server.rule = null;
+  Object.assign(server.trackers[0] ?? {}, { archived_at: '2026-06-10T05:00Z' });
+  expect(await habit.save(template('water'))).toBe('gone');
+  expect(names(server)).toEqual([]);
+  expect(server.trackers).toHaveLength(1);
 });
 
 test('a repeat does not wipe out what someone changed meanwhile', async () => {
@@ -158,6 +171,7 @@ test('sends what the person changed and leaves the rest alone', async () => {
   expect(Object.keys(server.writes[0]?.body ?? {}).sort()).toEqual([
     'composer_config',
     'composer_mode',
+    'expected_updated_at',
     'name',
     'template_category',
     'use_case',
@@ -250,6 +264,51 @@ test('going back stays a choice when the server refused the change in between', 
   server.rule = null;
   expect(await habit.save({ ...mine, targetValue: 8 })).toBe('saved');
   expect(row).toMatchObject({ name: 'Mine', target_value: 8 });
+});
+
+describe('a change that arrives between reading and saving', () => {
+  /** Someone else's change, just before the person's first one gets there. */
+  const meanwhile = (server: HabitsServer, change: () => void) => {
+    let left = 1;
+    server.rule = ({ method }, next) => {
+      if (method === 'PATCH' && left-- > 0) change();
+      return next();
+    };
+  };
+  async function open() {
+    const server = new HabitsServer();
+    const row = server.habit('run');
+    const habit = await form(server, 'run');
+    const { habit: opened } = habit.getSnapshot();
+    if (!opened) throw new Error('not loaded');
+    return { server, row, habit, mine: { ...opened, name: 'Mine' } };
+  }
+  const later = { updated_at: '2026-06-10T06:00:00Z' };
+
+  test('is shown, not replaced', async () => {
+    const { server, row, habit, mine } = await open();
+    meanwhile(server, () => Object.assign(row, { target_value: 9, ...later }));
+    expect(await habit.save(mine)).toBe('conflict');
+    expect(habit.getSnapshot().conflict?.targetValue).toBe(9);
+    expect(row).toMatchObject({ name: 'Habit run', target_value: 9 });
+    expect(await habit.replaceTheirs()).toBe('saved');
+    expect(row).toMatchObject({ name: 'Mine', target_value: 9 });
+  });
+
+  test('needs no question when it changed nothing the person sees', async () => {
+    const { server, row, habit, mine } = await open();
+    meanwhile(server, () => Object.assign(row, later));
+    expect(await habit.save(mine)).toBe('saved');
+    expect(row.name).toBe('Mine');
+  });
+
+  test('is not chased forever', async () => {
+    const { server, habit, mine } = await open();
+    server.rule = ({ method }, next) =>
+      method === 'PATCH' ? json({ error: 'Changed' }, 409) : next();
+    expect(await habit.save(mine)).toBe('unconfirmed');
+    expect(server.writes).toHaveLength(2);
+  });
 });
 
 test('saving an unchanged habit sends nothing', async () => {

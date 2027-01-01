@@ -10,6 +10,15 @@ import type { Change } from './entries.ts';
  */
 export const CHANGES: readonly Change[] = [
   {
+    id: 'one-app-after-a-switch',
+    about: 'tuturuuu',
+    kind: 'better',
+    text: {
+      en: 'After you open another version of Tuturuuu from Settings, the one you came from quits by itself. It waits until nothing is running or unsaved, and stays if you go back to it.',
+      vi: 'Sau khi bạn mở một phiên bản Tuturuuu khác từ Cài đặt, phiên bản trước đó sẽ tự thoát. Ứng dụng chờ đến khi không còn việc đang chạy hoặc chưa lưu, và vẫn mở nếu bạn quay lại.',
+    },
+  },
+  {
     id: 'mira-messages',
     about: 'chat',
     kind: 'better',
@@ -682,16 +691,6 @@ export const CHANGES: readonly Change[] = [
     text: {
       en: 'Home now lists your habits by name, with today’s progress, a button to log each one and Undo. Water and Focus are left out of the list while they have their own widgets.',
       vi: 'Trang chủ nay hiện tên từng thói quen cùng tiến độ hôm nay, nút ghi nhanh và nút hoàn tác. Nước uống và Tập trung không hiện trong danh sách khi đã có tiện ích riêng.',
-    },
-  },
-  {
-    id: 'habits-done-last',
-    about: 'habits',
-    kind: 'better',
-    channels: ['dev'],
-    text: {
-      en: 'In Habits, what you have done that day moves to the bottom and is dimmed. A row moves only once your pointer has left the list.',
-      vi: 'Trong Thói quen, việc bạn đã làm xong trong ngày chuyển xuống cuối và mờ đi. Các dòng chỉ đổi chỗ khi con trỏ đã rời danh sách.',
     },
   },
   ...EARLIER,

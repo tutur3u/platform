@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 /** The app in the named commit of main, which passed the four gates there. */
 export const BASE_TREE = '03994002483671db8fe2d53ac2e78e5a1f98e87b';
 /** That app with `app-fixes.patch`: what is approved, before its public identity. */
-export const APP_TREE = '9c05586cd0ef447ae833aecbfc4be5f3d53bd95c';
+export const APP_TREE = 'acd172e920da223800ace8167ff8819927378fd2';
 
 export function assertAppTree(tree) {
   if (tree !== APP_TREE)

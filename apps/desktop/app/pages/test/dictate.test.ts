@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { ApiError } from '../src/ui/api';
 import {
+  holdWhile,
   joinWords,
   makeDictate,
   MOST_SECONDS,
@@ -184,4 +185,32 @@ test('a page that nobody can see any more records nothing', async () => {
     expect(written()).toEqual([]);
     expect(put).toEqual([]);
   }
+});
+
+test('the app stays while a recording is not in the box, also after a failure', async () => {
+  const { dictate, now } = aPage();
+  const page = new EventTarget();
+  holdWhile(page, dictate);
+  const mayLeave = () =>
+    page.dispatchEvent(
+      new Event('tuturuuu:before-update', { cancelable: true })
+    );
+  expect(mayLeave()).toBe(true);
+  now.answers = [{ code: 'failed' }, 'Order flour'];
+  await dictate.start('a');
+  expect(mayLeave()).toBe(false);
+  const wait = Promise.withResolvers<void>();
+  now.hold = wait.promise;
+  now.hears?.onAudio(speech(2), 0.5);
+  dictate.stop();
+  expect(dictate.now()?.state).toBe('writing');
+  expect(mayLeave()).toBe(false);
+  wait.resolve();
+  await settle();
+  expect(dictate.now()).toMatchObject({ state: 'failed', canRetry: true });
+  expect(mayLeave()).toBe(false);
+  dictate.retry();
+  await settle();
+  expect(dictate.now()).toBeNull();
+  expect(mayLeave()).toBe(true);
 });

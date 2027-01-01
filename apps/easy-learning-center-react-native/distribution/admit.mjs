@@ -1,26 +1,28 @@
 import { reviewedRun, verifyBranch } from './branch-ci.mjs';
+import { steady, steadyApi } from './steady.mjs';
 import { lockReader, requireSameSigningInputs } from './train.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import {
   assertGitHubAncestor,
-  githubApi,
   latestRun,
   readObservedMainHeads,
   requireAppReleaseCi,
   succeeded,
   writeMainHeadOutput,
 } from '../../../scripts/ci/independent-release-ci.mjs';
+import { testEvidence } from '../../../scripts/ci/queue-test-proof.mjs';
 import { admitWorkflowRelease } from '../../../scripts/ci/workflow-release-admission.mjs';
 
 const appDir = 'apps/easy-learning-center-react-native';
 const repository = 'tutur3u/platform';
+const testGate = 'turbo-unit-tests.yaml';
 const gates = [
   'security-checks.yaml',
   'type-check.yaml',
   'oxc-check.yaml',
-  'turbo-unit-tests.yaml',
+  testGate,
 ];
 
 // Leave time for exact-source evidence and ancestry checks in the 60-minute job.
@@ -33,21 +35,39 @@ export function waitMinutes(value) {
   return Number(value);
 }
 
-export function waitForRun(id, timeout) {
-  try {
-    execFileSync('gh', ['run', 'watch', String(id), '--interval', '30'], {
-      stdio: 'ignore',
-      timeout,
-      killSignal: 'SIGKILL',
-    });
-  } catch (error) {
-    if (error.code !== 'ETIMEDOUT') throw error;
-  }
+export function waitForRun(id, timeout, exec = execFileSync, pause) {
+  const deadline = Date.now() + timeout;
+  const watch = () => {
+    const left = deadline - Date.now();
+    if (left <= 0) return;
+    try {
+      exec('gh', ['run', 'watch', String(id), '--interval', '60'], {
+        stdio: ['ignore', 'ignore', 'pipe'],
+        timeout: left,
+        killSignal: 'SIGKILL',
+      });
+    } catch (error) {
+      if (error.code !== 'ETIMEDOUT') throw error;
+    }
+  };
+  steady(watch, { pause });
+}
+
+/**
+ * Whether the merge queue passed every test of this commit while main's own
+ * first Test run is unfinished. queue-test-proof.mjs decides what counts.
+ */
+function queueTested(run, gh) {
+  const read = (path) => gh(['api', `repos/${repository}/${path}`]);
+  const own = read(
+    `actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`
+  );
+  return succeeded(testEvidence(run, own, read).run);
 }
 
 // Inspect every gate before waiting so a terminal failure takes precedence.
 // A watch is only a wake-up. Re-read the latest attempts before admission.
-function checkMain(latest, head, wait, minutes) {
+function checkMain(latest, head, wait, minutes, gh) {
   const deadline = Date.now() + minutes * 60 * 1000;
   const pending = () =>
     gates
@@ -58,6 +78,12 @@ function checkMain(latest, head, wait, minutes) {
           'Missing main check ' + workflow
         );
         if (succeeded(run)) return null;
+        if (
+          workflow === testGate &&
+          run.status !== 'completed' &&
+          queueTested(run, gh)
+        )
+          return null;
         assert.ok(
           wait &&
             [
@@ -145,7 +171,7 @@ export function admitPush(
       assert.equal(current.conclusion, run.conclusion);
     }
   } else {
-    if (!checkMain(latest, head, wait, minutes)) return null;
+    if (!checkMain(latest, head, wait, minutes, gh)) return null;
     const evidence = verify({ appDir, source: head, gh });
     for (const workflow of gates)
       assert.equal(evidence[workflow]?.source, head);
@@ -180,7 +206,7 @@ if (
     const wait = process.argv[2] === '--wait' ? waitForRun : undefined;
     const minutes = waitMinutes(process.argv[3]);
     reportAdmission(
-      admitPush(process.env, head, githubApi, wait, undefined, minutes)
+      admitPush(process.env, head, steadyApi, wait, undefined, minutes)
     );
   }
 }

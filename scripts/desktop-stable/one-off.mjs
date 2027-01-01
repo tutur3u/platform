@@ -24,6 +24,7 @@ import {
   RELEASE,
   requestFrom,
   SUCCESSOR,
+  WITHDRAWN,
 } from './contract.mjs';
 import { fixesNow } from './fixes.mjs';
 
@@ -120,7 +121,8 @@ const TITLE = /^stable-(?:one-off|recheck) (\d+\.\d+\.\d+) [1-9]\d* \S/u;
  * A green run made the version in its title. One that made another version says
  * nothing about this one. A title that cannot be read counts as this version.
  */
-function assertNotMade({ conclusion, display_title: title }, version) {
+function assertNotMade({ id, conclusion, display_title: title }, version) {
+  if (String(id) === WITHDRAWN.repetition) return;
   const [, made = version] = TITLE.exec(title ?? '') ?? [];
   assert.ok(
     conclusion !== 'success' || made !== version,

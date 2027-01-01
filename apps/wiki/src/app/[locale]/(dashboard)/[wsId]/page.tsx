@@ -1,7 +1,7 @@
 import { BookOpen } from '@tuturuuu/icons';
 import { Empty } from '@tuturuuu/ui/empty';
-import type { Metadata } from 'next';
-import { connection } from 'next/server';
+import type { Metadata } from '@tuturuuu/start-bridge/next';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import { getTranslations } from 'next-intl/server';
 import { hasWikiSite } from './-/site/_lib/site-context';
 import { WikiHome } from './_components/wiki-home';

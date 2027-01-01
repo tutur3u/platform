@@ -50,6 +50,8 @@ export interface HabitItem {
   streakLabel?: string | null;
   /** False when one tap cannot say everything the habit asks for. */
   quickCheck?: boolean;
+  /** Amounts one tap adds. */
+  quickAdd?: readonly { readonly value: number; readonly label: string }[];
 }
 
 export interface HabitActivityItem {
@@ -79,9 +81,11 @@ export interface HabitsScreenProps {
   entryDateLabel?: string;
   onPressEntryDate?: () => void;
   onCreateHabit?: () => void;
+  onOpenArchived?: () => void;
   onOpenHabit?: (habit: HabitItem) => void;
   onQuickCheck?: (habit: HabitItem) => void | Promise<void>;
   onQuickCheckError?: (error: unknown) => void;
+  onQuickAdd?: (habit: HabitItem, value: number) => void;
   /** Opens a form of its own in place of the short one of this screen. */
   onStartLog?: (habit: HabitItem) => void;
   onLogEntry?: (draft: HabitLogDraft) => void | Promise<void>;
@@ -92,6 +96,8 @@ export interface HabitsScreenProps {
   onRefresh?: () => void;
   onRetry?: () => void;
   onBack?: () => void;
+  /** Stays above the list, also while the list cannot be read. */
+  notice?: React.ReactNode;
 }
 
 const ALL_TABS: readonly HabitsTab[] = ['overview', 'activity', 'library'];
@@ -113,9 +119,11 @@ export function HabitsScreen({
   entryDateLabel = '',
   onPressEntryDate,
   onCreateHabit,
+  onOpenArchived,
   onOpenHabit,
   onQuickCheck,
   onQuickCheckError,
+  onQuickAdd,
   onStartLog,
   onLogEntry,
   onLogEntryError,
@@ -125,6 +133,7 @@ export function HabitsScreen({
   onRefresh,
   onRetry,
   onBack,
+  notice,
 }: HabitsScreenProps) {
   const theme = useTheme();
   const m = getMessages(locale);
@@ -209,14 +218,24 @@ export function HabitsScreen({
       onBack={onBack}
       backLabel={m.navBack}
       headerRight={
-        onCreateHabit ? (
-          <IconButton
-            icon="add"
-            accessibilityLabel={m.habitsCreateTrackerAction}
-            onPress={onCreateHabit}
-            testID="habits-create"
-          />
-        ) : null
+        <View style={[styles.headerActions, { gap: theme.space['1'] }]}>
+          {onOpenArchived ? (
+            <IconButton
+              icon="archive-outline"
+              accessibilityLabel={m.habitsArchivedTitle}
+              onPress={onOpenArchived}
+              testID="habits-archived"
+            />
+          ) : null}
+          {onCreateHabit ? (
+            <IconButton
+              icon="add"
+              accessibilityLabel={m.habitsCreateTrackerAction}
+              onPress={onCreateHabit}
+              testID="habits-create"
+            />
+          ) : null}
+        </View>
       }
     >
       <View
@@ -247,6 +266,7 @@ export function HabitsScreen({
             testID="habits-search"
           />
         ) : null}
+        {notice}
       </View>
 
       <ScreenStateGate
@@ -421,6 +441,18 @@ export function HabitsScreen({
                     ) : item.doneToday ? (
                       <Badge label={m.habitsMetricMet} tone="green" />
                     ) : null}
+                    {onQuickAdd
+                      ? item.quickAdd?.map(({ value, label }) => (
+                          <Button
+                            key={value}
+                            label={label}
+                            accessibilityLabel={`${item.name}: ${label}`}
+                            size="sm"
+                            onPress={() => onQuickAdd(item, value)}
+                            testID={`habit-add-${item.id}-${value}`}
+                          />
+                        ))
+                      : null}
                     {onStartLog || onLogEntry ? (
                       <Button
                         label={m.habitsLogEntryAction}
@@ -492,6 +524,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
+  headerActions: { flexDirection: 'row', alignItems: 'center' },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',

@@ -13,6 +13,8 @@ export class InternalApiError extends Error {
   guardReason?: string;
   /** The invoice of a payment that can't be deleted, if the caller may view it. */
   invoiceId?: string;
+  /** Where the caller can end the billing that keeps a workspace. */
+  billingUrl?: string;
 
   constructor(
     message: string,
@@ -79,6 +81,7 @@ export async function parseInternalApiError(response: Response) {
   let message: string;
   let refusal: MeetAiRefusal | undefined;
   let invoiceId: string | undefined;
+  let billingUrl: string | undefined;
   try {
     const data = (await response.json()) as {
       code?: string;
@@ -88,6 +91,7 @@ export async function parseInternalApiError(response: Response) {
       retryAfterSeconds?: number;
       existingId?: unknown;
       invoiceId?: unknown;
+      billingUrl?: unknown;
       billingStatus?: unknown;
       refusal?: unknown;
     };
@@ -115,6 +119,12 @@ export async function parseInternalApiError(response: Response) {
       /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(data.invoiceId)
     )
       invoiceId = data.invoiceId;
+    if (
+      code === 'WORKSPACE_PLAN_ACTIVE' &&
+      typeof data.billingUrl === 'string' &&
+      /^https?:\/\//i.test(data.billingUrl)
+    )
+      billingUrl = data.billingUrl;
     const header = Number(response.headers?.get?.('retry-after'));
     // Room action envelopes name the hint `retryAfterSeconds`.
     const body = Number(data.retryAfter ?? data.retryAfterSeconds);
@@ -149,6 +159,7 @@ export async function parseInternalApiError(response: Response) {
   )
     error.meetAiRefusal = refusal;
   if (invoiceId) error.invoiceId = invoiceId;
+  if (billingUrl) error.billingUrl = billingUrl;
   const guardReason = response.headers?.get?.('x-tuturuuu-guard-reason');
   if (guardReason) error.guardReason = guardReason;
   const workspaceRequest = workspaceRequests.get(response);

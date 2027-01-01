@@ -2,7 +2,7 @@ import { enforceAiDataConsent } from '@tuturuuu/ai/chat/ai-data-consent';
 import type { AiStudioCredential } from '@tuturuuu/ai/studio/auth';
 import { AiStudioError } from '@tuturuuu/ai/studio/errors';
 import { getAiStudioRequestId } from '@tuturuuu/ai/studio/request';
-import { connection } from 'next/server';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import { z } from 'zod';
 import { listAllowedModels, publicApiError } from '@/lib/public-api';
 import { authorizeAiStudioWorkspaceRequest } from '@/lib/session-api';

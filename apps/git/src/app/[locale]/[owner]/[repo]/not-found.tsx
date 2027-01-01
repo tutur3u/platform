@@ -1,6 +1,6 @@
 import { FolderX } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 
 export default function RepositoryNotFound() {
   return (

@@ -299,6 +299,26 @@ the receipt stay and the successor goes. A failed deletion job blocks
 publication. With written authorization, rerun only that failed job to
 finish deletion. Only first attempts qualify for publication.
 
+### Opening the signed app from another place
+
+Before publication, dispatch `desktop-stable-place.yaml` on `main`. It opens the
+signed files of the run that it names and writes nothing outside its Macs.
+
+The first 32 Macs repeat the cases in which the app opens again from
+Applications: 24 times with an app there that still has the mark of a download,
+4 times as a download and 4 times with the same version there. macOS can still count the ended app as running and then
+starts nothing. That happens now and then, mostly at the first start on a Mac,
+so a single green case proves little. Each log says how long after the end of
+the app macOS was asked, and whether it was asked again.
+
+If all 32 are green at the first attempt, the five cases follow, each on a fresh
+hosted Mac: a download with nothing in Applications, an app in
+Applications that still has the mark of a download, the same version there,
+1.1.0 there, and the switch to Nightly. The first case also reads the public
+list, which names 1.1.0, and then updates to the private successor. Repeat it
+for every new signed pair with its own run, artifact IDs and sums. A red case
+blocks publication. The pictures are encrypted and expire after three days.
+
 ### Repeating the seven update trials
 
 Use `desktop-stable-recheck.yaml` only for the approved signed pair. It has no
@@ -390,6 +410,42 @@ GH_TOKEN=$(gh auth token) GITHUB_RUN_ID=<run> node scripts/desktop-stable/cleanu
 Publishing still requires licence clearance and a separate decision.
 See the regression tests in `scripts/desktop-stable`, `scripts/desktop-idle`
 and `scripts/desktop-publish`.
+
+## Checking what the website delivers
+
+`desktop-delivery-check.yaml` answers one question after a version is public: do
+people get the files that were signed and tested? It is started by hand from
+`main`, holds no credentials and changes nothing on the website. The Canary
+computer isn't involved.
+
+- **Before the release** a reviewed file
+  `scripts/desktop-delivery/releases/<channel>-macos-arm64-<version>.json` names the
+  commit, the build number, the signing run, the engine before and after signing,
+  both files with size and SHA-256, and the commit whose test steps are used. The
+  values come from the log of the signing run, never from a download.
+- **Lists and files** reads the record and the update list of the channel, and
+  downloads the DMG and the ZIP from the address of the version and from `latest`.
+  Everything has to match the reviewed file.
+- **From the version before, by its own update** runs for Stable. On a fresh Mac of
+  GitHub, the public older version makes a few entries, finds the update on the
+  website, and installs it with the button in the app. The installed app has to be
+  the signed one, and the entries have to be there.
+- **Receipts** are kept for 90 days as `delivery-receipt-download-<run>` and
+  `delivery-receipt-update-<run>`. Each ties channel, system, processor, commit,
+  version, build, signing run and sums to what was downloaded or installed.
+
+A green run says something about that version at that moment. After the lists have
+been put back to the version before, run the check again for that version. Only its
+lists and files are read then, because it has nothing to update to. So keep the
+reviewed file of every version that a release may go back to.
+
+The two engine sums aren't the same. One is the reviewed engine before signing, and
+the other is the engine in the signed app. The second differs per channel, so it is
+never compared with another channel.
+
+A channel that is withdrawn on purpose has to answer 404 on its lists. Nightly is
+in that state until a Nightly is offered. Intel Mac, Windows and Linux get a row in
+`scripts/desktop-delivery/lists.mjs` when they have a public list.
 
 ## Failed-draft recovery
 

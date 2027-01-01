@@ -3,7 +3,7 @@
 import { Search } from '@tuturuuu/icons';
 import { Input } from '@tuturuuu/ui/input';
 import debounce from 'lodash/debounce';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams } from '@tuturuuu/start-bridge/next/navigation';
 import { usePathname, useRouter } from '@/i18n/routing';
 import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';

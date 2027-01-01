@@ -19,6 +19,10 @@ import { UPDATE_FEED_URL, UPDATE_INTERVAL_MS } from '../config.ts';
 import { appLanguage, onLanguage, appText as text } from '../language.ts';
 import { hasQuestion, isLocked } from '../lock/state.ts';
 import type { privateUpdates } from '../no-private-update.ts';
+import { microphone } from '../dictation/microphone.ts';
+import { isDownloading } from '../downloads.ts';
+import type { Session } from '../engine/contract.ts';
+import { isAsked } from '../pages/own-calls.ts';
 import { offerDownload } from '../offer-download.ts';
 import { isMeetPage } from '../permissions.ts';
 import type { UpdateBlock } from '../private-update/enrollment.ts';
@@ -30,10 +34,13 @@ import { mayCloseFor } from './blocks.ts';
 import { createChannelDriver } from './channels.ts';
 import { ChoiceFile } from './choice-file.ts';
 import { createUpdateControl, type UpdateControl } from './control.ts';
+import { hasEngineWork } from './engine-work.ts';
 import { LaterFile } from './later-file.ts';
+import { createLeave } from './leave.ts';
 import { updateItems } from './menu.ts';
 import { createNotice } from './notice.ts';
 import { createNoticeView } from './notice-view.ts';
+import { hearOpened, sayOpened } from './opened.ts';
 import { offerPlace } from './place.ts';
 import { createPublicUpdates } from './public.ts';
 
@@ -46,6 +53,8 @@ type Host = {
   isPlain: boolean;
   window(): AppWindow | null;
   blocked(): false | UpdateBlock;
+  /** Null while no engine runs. */
+  engine(): Session | null;
   refused(): Promise<string | null>;
   /** The menu and the pages show it again. */
   changed(): void;
@@ -104,12 +113,16 @@ export function startUpdates(host: Host): Updates {
     attach: (driver: UpdateDriver) => control.attach(driver),
   };
   host.privateUpdates(host.isPlain, privateHost);
-  const channels = createChannelDriver();
+  const channels = createChannelDriver({}, leaveFor(host));
   const notify = control.channels(channels);
   const refresh = () => void channels.refresh().then(notify);
   refresh();
   setInterval(refresh, UPDATE_INTERVAL_MS);
   startPublic(host, control);
+  sayOpened(() => {
+    const window = host.window()?.window;
+    return !!window && !window.isDestroyed() && window.isVisible();
+  });
   void offerPlace(() => host.window()?.window).catch(() =>
     console.warn('[place] Nobody could be asked')
   );
@@ -127,6 +140,45 @@ export function startUpdates(host: Host): Updates {
     windowChanged: notice.draw,
   };
 }
+
+/** No page is in a call or plays a sound. */
+const isSilent = () =>
+  webContents
+    .getAllWebContents()
+    .every(
+      (page) =>
+        !page.isDestroyed() &&
+        !isMeetPage(page.getURL()) &&
+        !page.isCurrentlyAudible()
+    );
+
+/** Quits this app after the person has gone on to another one of ours. */
+export const leaveFor = (host: Pick<Host, 'window' | 'blocked' | 'engine'>) =>
+  createLeave({
+    hear: hearOpened,
+    checkpoint: () => activity.checkpoint(),
+    async isFree() {
+      const isQuiet = () =>
+        !host.blocked() &&
+        !isLocked() &&
+        !hasQuestion() &&
+        !isAsked() &&
+        !BaseWindow.getFocusedWindow() &&
+        !isDownloading() &&
+        !microphone.isWanted() &&
+        isSilent();
+      if (!isQuiet()) return false;
+      const engine = host.engine();
+      if (engine && (await hasEngineWork(engine))) return false;
+      return (await host.window()?.isDone?.()) !== false && isQuiet();
+    },
+    quit() {
+      const window = host.window();
+      if (window) return window.closeForUpdate?.(() => app.quit()) ?? false;
+      app.quit();
+      return true;
+    },
+  });
 
 /**
  * Only Stable and Nightly ask the public feed. Any other build, such as a
@@ -178,14 +230,7 @@ export function startPublic(
       !hasQuestion() &&
       activity.quietFor(IDLE_SECONDS) &&
       BaseWindow.getAllWindows().every((one) => one === window.window) &&
-      webContents
-        .getAllWebContents()
-        .every(
-          (page) =>
-            !page.isDestroyed() &&
-            !isMeetPage(page.getURL()) &&
-            !page.isCurrentlyAudible()
-        )
+      isSilent()
     );
   };
   const updates = createPublicUpdates({

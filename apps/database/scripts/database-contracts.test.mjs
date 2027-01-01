@@ -27,7 +27,13 @@ const workflow = readFileSync(
 );
 const files = execFileSync(
   'git',
-  ['ls-files', '-z', 'apps/database/supabase', 'apps/database/rollbacks'],
+  [
+    'ls-files',
+    '-z',
+    'apps/database/supabase',
+    'apps/database/rollbacks',
+    'apps/database/verification',
+  ],
   { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
 )
   .split('\0')

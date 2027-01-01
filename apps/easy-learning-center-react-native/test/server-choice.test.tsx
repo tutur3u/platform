@@ -175,6 +175,7 @@ describe('the choice in Settings', () => {
     const other = await open({ chosen: 'parent-other' });
     expect(await screen.findByText('Real child')).toBeOnTheScreen();
     expect(other.staging.requests).toEqual([]);
+    expect(other.store.account).toBeNull();
   });
 
   test('an account made for testing opens staging by itself', async () => {
@@ -332,8 +333,8 @@ describe('alerts', () => {
     expect(store.account).toBeNull();
   });
 
-  test.each(['granted', 'denied'] as const)(
-    'signing out in staging ends them on a phone that has them %s',
+  test.each(['granted', 'denied', 'ask'] as const)(
+    'signing out in staging ends them on a phone whose permission is "%s"',
     async (permission) => {
       const push = new FakePush(permission);
       const { auth, production, staging, session, store } = await open({
@@ -344,12 +345,16 @@ describe('alerts', () => {
       const removed = production.requests.filter(
         ({ path }) => path === DEVICE_REMOVE_PATH
       );
-      expect(removed).toHaveLength(permission === 'granted' ? 1 : 0);
-      expect(push.forgotten).toBe(permission === 'granted' ? 1 : 0);
+      expect(removed.map(({ init }) => JSON.parse(String(init.body)))).toEqual([
+        { token: push.device },
+      ]);
+      expect(push.forgotten).toBe(1);
       expect(paths(staging)).not.toContain(DEVICE_REMOVE_PATH);
       expect(auth.signOuts).toBe(1);
       expect(store.account).toBeNull();
-      expect(await screen.findByText('Parent sign in')).toBeOnTheScreen();
+      expect(
+        await screen.findByRole('header', { name: 'Sign in' })
+      ).toBeOnTheScreen();
       expect(screen.queryByTestId('stagingBar')).toBeNull();
     }
   );
@@ -375,6 +380,7 @@ describe('alerts', () => {
     });
     production.routes[DEVICE_REMOVE_PATH] = () => status(503);
     await act(async () => session.signOut());
+    expect(paths(production)).toContain(DEVICE_REMOVE_PATH);
     expect(push.forgotten).toBe(1);
     expect(auth.signOuts).toBe(1);
   });
@@ -462,9 +468,17 @@ describe('the mark', () => {
     marked();
   });
 
-  test('is not on the sign-in page', async () => {
-    await open({ auth: new FakeAuth(null), chosen: parent.id });
-    expect(await screen.findByText('Parent sign in')).toBeOnTheScreen();
+  test('is not on the sign-in page, and a start there ends the choice', async () => {
+    const { auth, store } = await open({
+      auth: new FakeAuth(null),
+      chosen: parent.id,
+    });
+    expect(
+      await screen.findByRole('header', { name: 'Sign in' })
+    ).toBeOnTheScreen();
     expect(screen.queryByTestId('stagingBar')).toBeNull();
+    expect(store.account).toBeNull();
+    await act(async () => auth.emit(parent));
+    expect(await screen.findByText('Real child')).toBeOnTheScreen();
   });
 });

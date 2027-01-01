@@ -19,6 +19,7 @@ import type { ChannelDriver } from '../../shared/updates.ts';
 import { appLanguage } from '../language.ts';
 import { whenOpen, whileOpen } from '../lock/state.ts';
 import { gateFetch } from '../offline/gate.ts';
+import type { Leave } from './leave.ts';
 
 type Public = 'stable' | 'nightly';
 type Edition = { name: string; id: string; base: string; zip: string };
@@ -49,7 +50,7 @@ const SYSTEM = /^[1-9]\d{0,2}(?:\.\d{1,3}){0,2}$/;
 const words = {
   en: {
     title: (name: string) => `Open ${name}?`,
-    body: 'It’s a separate app with its own data. If it isn’t on this Mac yet, it will be downloaded first.\n\nYour chats and files stay in this app. Nothing is moved or deleted.',
+    body: 'It’s a separate app with its own data. If it isn’t on this Mac yet, it will be downloaded first.\n\nYour chats and files stay in this app. Nothing is moved or deleted. Once the other app is open, this one may quit by itself.',
     test: 'Nightly is a test version and may be unstable.',
     yes: 'Open',
     no: 'Cancel',
@@ -59,7 +60,7 @@ const words = {
   },
   vi: {
     title: (name: string) => `Mở ${name}?`,
-    body: 'Đây là ứng dụng riêng, có dữ liệu riêng. Nếu máy Mac này chưa có, ứng dụng sẽ được tải về trước.\n\nCác cuộc trò chuyện và tệp của bạn vẫn ở trong ứng dụng này. Không có gì bị di chuyển hay xóa.',
+    body: 'Đây là ứng dụng riêng, có dữ liệu riêng. Nếu máy Mac này chưa có, ứng dụng sẽ được tải về trước.\n\nCác cuộc trò chuyện và tệp của bạn vẫn ở trong ứng dụng này. Không có gì bị di chuyển hay xóa. Khi ứng dụng kia đã mở, ứng dụng này có thể tự thoát.',
     test: 'Nightly là bản thử nghiệm và có thể hoạt động chưa ổn định.',
     yes: 'Mở',
     no: 'Hủy',
@@ -388,7 +389,8 @@ function ownFolder(host: ChannelHost): string | null {
  * replaced.
  */
 export function createChannelDriver(
-  changes: Partial<ChannelHost> = {}
+  changes: Partial<ChannelHost> = {},
+  leave?: Leave
 ): ChannelDriver {
   const host = { ...thisMac(), ...changes };
   let isBusy = false;
@@ -472,10 +474,15 @@ export function createChannelDriver(
       const window = BaseWindow.getFocusedWindow();
       if (isBusy || !folder || !window) return false;
       isBusy = true;
+      leave?.forget();
       try {
         if (!(await agrees(to, window))) return false;
         const path = await find(EDITIONS[to], folder);
-        demand((await host.launch(path)) === '', 'macOS did not open the app');
+        // First, because an app that runs already answers at once.
+        const stay = leave?.expect(to);
+        const why = await host.launch(path).catch(() => 'It failed');
+        if (why !== '') stay?.();
+        demand(why === '', 'macOS did not open the app');
         return true;
       } catch (error) {
         // Errors of the system name folders, and so the person.

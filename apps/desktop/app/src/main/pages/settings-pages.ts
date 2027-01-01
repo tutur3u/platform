@@ -29,6 +29,8 @@ export type OverPages = {
   changed(reason?: 'account' | 'changing'): void;
   /** Another project of Lumen opens now. What is typed here stays. */
   otherProject(): void;
+  /** False: something is typed here, or it can not say. */
+  isDone?(): Promise<boolean>;
   close(): void;
 };
 export type SettingsPages = OverPages;
@@ -221,6 +223,7 @@ function createOverPages(
       shown?.forgetProject();
       changed();
     },
+    isDone: async () => !shown || (isThere && shown.save(true)),
     close() {
       deferred = null;
       close();

@@ -2,6 +2,7 @@
 /// <reference types="@vitejs/plugin-rsc/types" />
 import { withHstsResponsePolicy } from '@tuturuuu/start-bridge/response-policy';
 import type { AssetsBinding } from '@tuturuuu/start-bridge/assets';
+import { isLocalDevServer } from '@tuturuuu/start-bridge/dev-server';
 import { createFunctionProxy } from '@tuturuuu/start-bridge/function-proxy';
 import { defaultProxyMatches } from '@tuturuuu/start-bridge/proxy-bridge';
 import { createProxyMatcher } from '@tuturuuu/start-bridge/proxy-matcher';
@@ -81,7 +82,7 @@ const handler = (
 export default {
   fetch: withHstsResponsePolicy(
     async (request: Request, env: ToolsEnvironment, ctx: WorkerContext) => {
-      assertStartupEnvironment(env);
+      if (!isLocalDevServer()) assertStartupEnvironment(env);
       configureToolsAbuseGuard(env);
       let response: Response;
       try {

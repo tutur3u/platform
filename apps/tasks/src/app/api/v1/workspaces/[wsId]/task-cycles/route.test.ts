@@ -9,9 +9,11 @@ import {
 const state = {
   rows: [] as unknown[],
   selects: [] as string[],
+  filters: [] as [string, unknown][],
   admin: { from: () => ({}) } as unknown,
   inserts: [] as unknown[],
   permitted: false,
+  member: true,
 };
 
 function builder() {
@@ -20,7 +22,10 @@ function builder() {
     state.selects.push(columns);
     return query;
   };
-  query.eq = () => query;
+  query.eq = (column: string, value: unknown) => {
+    state.filters.push([column, value]);
+    return query;
+  };
   query.insert = (row: unknown) => {
     state.inserts.push(row);
     return query;
@@ -32,7 +37,11 @@ function builder() {
 
 vi.mock('@/lib/app-session-user', () => ({
   resolveAuthenticatedSessionUser: async () => ({
-    supabase: { from: () => builder() },
+    supabase: {
+      from: (table: string) => {
+        throw new Error(`Session client must not read ${table}`);
+      },
+    },
     user: { id: 'member-1' },
     authError: null,
   }),
@@ -43,11 +52,16 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
     containsPermission: (id: string) =>
       state.permitted && id === 'manage_projects',
   }),
-  verifyWorkspaceMembershipType: async () => ({ ok: true }),
+  verifyWorkspaceMembershipType: async () => ({ ok: state.member }),
 }));
 
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: async () => state.admin,
+  createAdminClient: async () => ({
+    from: (table: string) =>
+      table === 'task_cycles'
+        ? builder()
+        : (state.admin as { from: (name: string) => unknown }).from(table),
+  }),
 }));
 
 import { GET, POST } from './route';
@@ -193,4 +207,54 @@ describe('POST task cycles', () => {
       expect(state.inserts).toHaveLength(inserted);
     }
   );
+});
+
+describe('task cycles workspace boundary', () => {
+  it('refuses someone outside the workspace before any cycle is read or written', async () => {
+    state.member = false;
+    state.permitted = true;
+    state.selects = [];
+    state.inserts = [];
+    const params = Promise.resolve({ wsId: 'ws-1' });
+
+    const list = await GET(new NextRequest('http://localhost/api'), { params });
+    const create = await POST(
+      new NextRequest('http://localhost/api', {
+        body: JSON.stringify({ name: 'Cycle' }),
+        method: 'POST',
+      }),
+      { params }
+    );
+    state.member = true;
+
+    expect([list.status, create.status]).toEqual([403, 403]);
+    expect(state.selects).toEqual([]);
+    expect(state.inserts).toEqual([]);
+  });
+
+  it('lists only the workspace in the address and creates in it as the signed-in person', async () => {
+    state.permitted = true;
+    state.rows = [];
+    state.filters = [];
+    state.inserts = [];
+    const params = Promise.resolve({ wsId: 'ws-1' });
+
+    await GET(new NextRequest('http://localhost/api'), { params });
+    await POST(
+      new NextRequest('http://localhost/api', {
+        body: JSON.stringify({
+          name: 'Cycle',
+          ws_id: 'ws-2',
+          creator_id: 'other',
+        }),
+        method: 'POST',
+      }),
+      { params }
+    );
+
+    expect(state.filters).toEqual([['ws_id', 'ws-1']]);
+    expect(state.inserts).toEqual([
+      expect.objectContaining({ ws_id: 'ws-1', creator_id: 'member-1' }),
+    ]);
+  });
 });

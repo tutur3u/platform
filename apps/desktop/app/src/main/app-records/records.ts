@@ -8,6 +8,7 @@ import {
 import { setMeta } from '../this-mac/database.ts';
 import { isThere, makeFolder, namesIn } from '../this-mac/disk.ts';
 import type { Refusal } from '../this-mac/gate.ts';
+import { StorageRefused } from '../this-mac/guarded-store.ts';
 import type { Keychain } from '../this-mac/keys.ts';
 import type { Earlier, Place } from '../this-mac/place.ts';
 import type { Places } from '../this-mac/places.ts';
@@ -141,6 +142,7 @@ class RecordFile {
       if (namesIn(join(look.place.folder, 'aside')).length > 0) return null;
       // An open store without its tables: nothing was ever saved.
       if (state === 'none') return { rows: [], gone: [] };
+      if (!this.#isUpdated(look.store)) return null;
       return look.store.everything(this.#app, kind);
     });
   }
@@ -208,6 +210,7 @@ class RecordFile {
       if (look.is !== 'open' || look.store.stateOf(this.#app) === 'too-new')
         return { is: 'unknown' };
       this.check();
+      if (!this.#isUpdated(look.store)) return { is: 'unknown' };
       return { is: 'known', ...look.store.count(this.#app) };
     });
   }
@@ -320,6 +323,21 @@ class RecordFile {
     if (look.store.stateOf(this.#app) === 'too-new') throw new Error('Too new');
     look.store.update(this.#app);
     return look.store;
+  }
+
+  /**
+   * A later step of the app may have added a table, and nobody has read since.
+   * False: it could not be made now, for example on a full disk. Whoever only
+   * counts or deletes goes on without it.
+   */
+  #isUpdated(store: RecordStore): boolean {
+    try {
+      store.update(this.#app);
+      return true;
+    } catch (error) {
+      if (error instanceof StorageRefused) throw error;
+      return false;
+    }
   }
 
   /** What may be over in a moment, such as a full disk, is looked at again. */
