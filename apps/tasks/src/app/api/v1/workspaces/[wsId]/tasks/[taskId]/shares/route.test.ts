@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  createAdminClient: vi.fn(),
   session: vi.fn(),
   membership: vi.fn(),
   normalize: vi.fn(),
+}));
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: mocks.createAdminClient,
 }));
 vi.mock('@/lib/app-session-user', () => ({
   resolveAuthenticatedSessionUser: mocks.session,
@@ -33,7 +37,7 @@ function fixture({
   const insert = vi.fn();
   const update = vi.fn();
   const rpc = vi.fn().mockResolvedValue({ data: enabled, error });
-  const from = vi.fn((table: string) => {
+  const client = (table: string) => {
     const query = {
       select: () => query,
       eq: () => query,
@@ -62,7 +66,17 @@ function fixture({
       single: async () => ({ data: { id: 'share-a' }, error: null }),
     };
     return query;
+  };
+  const from = vi.fn((table: string) => {
+    if (table === 'tasks')
+      throw new Error('The task is read with server access');
+    return client(table);
   });
+  const adminFrom = vi.fn((table: string) => {
+    if (table !== 'tasks') throw new Error(`Unexpected table: ${table}`);
+    return client(table);
+  });
+  mocks.createAdminClient.mockResolvedValue({ from: adminFrom });
   const supabase = { from, rpc };
   mocks.session.mockResolvedValue({
     user: { id: 'actor-a' },
@@ -71,7 +85,7 @@ function fixture({
   });
   mocks.normalize.mockResolvedValue(wsId);
   mocks.membership.mockResolvedValue({ ok: true });
-  return { insert, update, rpc, from };
+  return { adminFrom, insert, update, rpc, from };
 }
 function post() {
   return POST(
@@ -131,6 +145,7 @@ describe('task share POST creation boundary', () => {
     mocks.membership.mockResolvedValue({ ok: false });
     expect((await post()).status).toBe(403);
     expect(db.from).not.toHaveBeenCalled();
+    expect(db.adminFrom).not.toHaveBeenCalled();
     expect(db.insert).not.toHaveBeenCalled();
   });
 });

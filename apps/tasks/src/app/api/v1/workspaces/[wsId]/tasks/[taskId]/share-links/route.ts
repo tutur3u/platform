@@ -1,12 +1,13 @@
 import crypto from 'node:crypto';
 import type { TablesUpdate } from '@tuturuuu/types';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
-import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { type NextRequest, NextResponse } from 'next/server';
 import { validate } from 'uuid';
 import { z } from 'zod';
-import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
-import { normalizeWorkspaceId } from '@/lib/workspace-helper';
+import {
+  verifyTaskShareAccess,
+  verifyTaskSharingEnabled,
+} from '@/lib/task-perm-helper';
 
 interface ShareLinkParams {
   wsId: string;
@@ -39,66 +40,11 @@ export async function GET(
   { params }: { params: Promise<ShareLinkParams> }
 ): Promise<NextResponse> {
   try {
-    const { wsId, taskId } = await params;
+    const { wsId, taskId: rawTaskId } = await params;
 
-    const { supabase, user, authError } =
-      await resolveAuthenticatedSessionUser();
-    if (authError || !user || !supabase) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-    const normalizedWsId = await normalizeWorkspaceId(wsId, supabase);
-
-    if (!normalizedWsId || !validate(normalizedWsId) || !validate(taskId)) {
-      return NextResponse.json(
-        { error: 'Invalid workspace or task ID' },
-        { status: 400 }
-      );
-    }
-
-    // Verify workspace access
-    const memberCheck = await verifyWorkspaceMembershipType({
-      wsId: normalizedWsId,
-      userId: user.id,
-      supabase: supabase,
-    });
-
-    if (memberCheck.error === 'membership_lookup_failed') {
-      return NextResponse.json(
-        { error: 'Failed to verify workspace access' },
-        { status: 500 }
-      );
-    }
-
-    if (!memberCheck.ok) {
-      return NextResponse.json(
-        { error: "You don't have access to this workspace" },
-        { status: 403 }
-      );
-    }
-
-    // Verify task belongs to workspace
-    const { data: task } = await supabase
-      .from('tasks')
-      .select(
-        `
-        id,
-        task_lists!inner (
-          id,
-          workspace_boards!inner (
-            ws_id
-          )
-        )
-      `
-      )
-      .eq('id', taskId)
-      .single();
-
-    if (!task || task.task_lists?.workspace_boards?.ws_id !== normalizedWsId) {
-      return NextResponse.json(
-        { error: 'Task not found in this workspace' },
-        { status: 404 }
-      );
-    }
+    const access = await verifyTaskShareAccess(wsId, rawTaskId);
+    if (!access.success) return access.response;
+    const { supabase, taskId, user } = access.data;
 
     // Get single share link for this task
     const { data: existingShareLink, error: existingShareLinkError } =
@@ -135,6 +81,9 @@ export async function GET(
     if (existingShareLink) {
       return NextResponse.json({ shareLink: existingShareLink });
     }
+
+    const sharingDenied = await verifyTaskSharingEnabled(supabase, taskId);
+    if (sharingDenied) return sharingDenied;
 
     // Lazily create the single share link the first time the share dialog is opened.
     // Note: a DB unique constraint on (task_id) enforces one link per task.
@@ -254,65 +203,11 @@ export async function PATCH(
   { params }: { params: Promise<ShareLinkParams> }
 ): Promise<NextResponse> {
   try {
-    const { wsId, taskId } = await params;
+    const { wsId, taskId: rawTaskId } = await params;
 
-    const { supabase, user, authError } =
-      await resolveAuthenticatedSessionUser();
-    if (authError || !user || !supabase) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-    const normalizedWsId = await normalizeWorkspaceId(wsId, supabase);
-
-    if (!normalizedWsId || !validate(normalizedWsId) || !validate(taskId)) {
-      return NextResponse.json(
-        { error: 'Invalid workspace or task ID' },
-        { status: 400 }
-      );
-    }
-
-    const memberCheck = await verifyWorkspaceMembershipType({
-      wsId: normalizedWsId,
-      userId: user.id,
-      supabase,
-    });
-
-    if (memberCheck.error === 'membership_lookup_failed') {
-      return NextResponse.json(
-        { error: 'Failed to verify workspace access' },
-        { status: 500 }
-      );
-    }
-
-    if (!memberCheck.ok) {
-      return NextResponse.json(
-        { error: "You don't have access to this workspace" },
-        { status: 403 }
-      );
-    }
-
-    // Verify task belongs to workspace
-    const { data: task } = await supabase
-      .from('tasks')
-      .select(
-        `
-        id,
-        task_lists!inner (
-          id,
-          workspace_boards!inner (
-            ws_id
-          )
-        )
-      `
-      )
-      .eq('id', taskId)
-      .single();
-
-    if (!task || task.task_lists?.workspace_boards?.ws_id !== normalizedWsId) {
-      return NextResponse.json(
-        { error: 'Task not found in this workspace' },
-        { status: 404 }
-      );
-    }
+    const access = await verifyTaskShareAccess(wsId, rawTaskId);
+    if (!access.success) return access.response;
+    const { normalizedWsId, supabase, taskId } = access.data;
 
     let body: unknown;
     try {
@@ -432,81 +327,18 @@ export async function DELETE(
   { params }: { params: Promise<ShareLinkParams> }
 ): Promise<NextResponse> {
   try {
-    const { wsId, taskId } = await params;
+    const { wsId, taskId: rawTaskId } = await params;
 
-    const { supabase, user, authError } =
-      await resolveAuthenticatedSessionUser();
-    if (authError || !user || !supabase) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-    const normalizedWsId = await normalizeWorkspaceId(wsId, supabase);
-
-    if (!normalizedWsId || !validate(normalizedWsId) || !validate(taskId)) {
-      return NextResponse.json(
-        { error: 'Invalid workspace or task ID' },
-        { status: 400 }
-      );
-    }
-
-    const { searchParams } = new URL(request.url);
-    const linkId = searchParams.get('id');
-
+    const linkId = new URL(request.url).searchParams.get('id');
     if (!linkId || !validate(linkId)) {
       return NextResponse.json({ error: 'Invalid link ID' }, { status: 400 });
     }
 
-    const memberCheck = await verifyWorkspaceMembershipType({
-      wsId: normalizedWsId,
-      userId: user.id,
-      supabase,
-    });
+    const access = await verifyTaskShareAccess(wsId, rawTaskId);
+    if (!access.success) return access.response;
+    const { supabase, taskId } = access.data;
 
-    if (memberCheck.error === 'membership_lookup_failed') {
-      return NextResponse.json(
-        { error: 'Failed to verify workspace access' },
-        { status: 500 }
-      );
-    }
-
-    if (!memberCheck.ok) {
-      return NextResponse.json(
-        { error: "You don't have access to this workspace" },
-        { status: 403 }
-      );
-    }
-
-    // Verify task belongs to workspace
-    const { data: task, error: taskError } = await supabase
-      .from('tasks')
-      .select(
-        `
-        id,
-        task_lists!inner (
-          workspace_boards!inner (
-            ws_id
-          )
-        )
-      `
-      )
-      .eq('id', taskId)
-      .eq('task_lists.workspace_boards.ws_id', normalizedWsId)
-      .single();
-
-    if (taskError || !task) {
-      if (taskError && taskError.code !== 'PGRST116') {
-        console.error('Error verifying task ownership:', taskError);
-        return NextResponse.json(
-          { error: 'Internal server error' },
-          { status: 500 }
-        );
-      }
-      return NextResponse.json(
-        { error: 'Task not found in this workspace' },
-        { status: 404 }
-      );
-    }
-
-    // Delete share link (RLS will verify task belongs to workspace)
+    // The task was checked above; a link of another task stays untouched.
     const { error: deleteError } = await supabase
       .from('task_share_links')
       .delete()

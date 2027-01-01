@@ -1,4 +1,5 @@
 import type { SupabaseClient, SupabaseUser } from '@tuturuuu/supabase';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { validate } from 'uuid';
@@ -68,8 +69,10 @@ export async function verifyTaskShareAccess(
     };
   }
 
-  // Verify task belongs to workspace
-  const { data: task, error: taskError } = await supabase
+  // Tasks are read with server access for every kind of session. Membership is
+  // settled above, and the task must sit on a board of that workspace.
+  const sbAdmin = await createAdminClient({ noCookie: true });
+  const { data: task, error: taskError } = await sbAdmin
     .from('tasks')
     .select(
       `

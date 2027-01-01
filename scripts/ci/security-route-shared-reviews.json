@@ -422,7 +422,6 @@
       "201888885497666aeebf60410dfc0bb68462c8b5b12b8ff5ad18ef8136ff48e6  packages/ai/src/memory/config.ts",
       "275780e0a80fed0aee69506e3cc0e2a1275f02c8b704d3db16c2c9fff4039894  apps/web/src/lib/sso/management-schema.ts",
       "2c478f68f35232f26a1633a6859c6f10202778e3ea34fa641acc7840e500a857  apps/web/src/lib/sso/identity.ts",
-      "4b4cc0aa10b48d6ae1f75534c82b30cdd70f8f5c38f7e6bdd00f7fc19aca1116  apps/tasks/src/lib/task-perm-helper.ts",
       "4bed457b2fb79d2ce4103ac5cb241ed40ed6ddeaa49fa226b5654690d10de195  apps/web/src/lib/ai-whitelist/email-repository.ts",
       "5f18a07f979325e44679bdef455c7a41bfc40536ed938eed1d6acda67620af5d  apps/tasks/src/lib/workspace-helper.ts",
       "6c0dfb46451087e3450cb17802fecee6a47bd49be539e5a20dad514f42200239  apps/database/supabase/migrations/20261223060093_sso_pilot_readiness.sql",
@@ -477,6 +476,15 @@
     "files": [
       "1e686176f8ae852d06f49896c58b02dc27487bd0c759f3777a92ec07efab88c5  apps/web/src/lib/auth/desktop-account-action.ts",
       "1dc94fe8622d20e38deb6fd971aef52a3279340e41735e2b3c8a8e6aea1d18a1  packages/utils/src/abuse-protection/mfa-subject-limits.ts"
+    ]
+  },
+  {
+    "scope": "Membership and task checks for sharing a task.",
+    "reviewer": "independent reviewer (task sharing)",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-29",
+    "files": [
+      "5c63b8c5d35750b978f4c42fa6e51167fdf885a120a1fe079c9115e817e6df8a  apps/tasks/src/lib/task-perm-helper.ts"
     ]
   }
 ]

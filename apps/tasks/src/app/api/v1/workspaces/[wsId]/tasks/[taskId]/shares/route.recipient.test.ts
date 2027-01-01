@@ -28,13 +28,15 @@ function ilikeMatches(value: unknown, pattern: string) {
   return new RegExp(`^${source}$`, 'i').test(value);
 }
 
-// Service-role stand-in: every account is visible, so only the route's own
-// rules decide what a caller learns. It has no `.or()`: filters must be
-// separate parameters.
-function serviceRoleClient() {
+// Every account is visible, so only the route's own rules decide what a caller
+// learns. It has no `.or()`: filters must be separate parameters. The task is
+// read with server access, so the caller's own client refuses `tasks`.
+function stateClient(access: 'server' | 'session') {
   return {
     rpc: async () => ({ data: true, error: null }),
     from(table: string) {
+      if ((table === 'tasks') !== (access === 'server'))
+        throw new Error(`Unexpected table: ${table}`);
       const filters: Array<(row: Row) => boolean> = [];
       let write: { kind: 'insert' | 'update'; row: Row } | null = null;
       const rows = () =>
@@ -84,11 +86,14 @@ function serviceRoleClient() {
   };
 }
 
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: async () => stateClient('server'),
+}));
 vi.mock('@/lib/app-session-user', () => ({
   resolveAuthenticatedSessionUser: async () => ({
     user: { id: ACTOR_ID },
     authError: null,
-    supabase: serviceRoleClient(),
+    supabase: stateClient('session'),
   }),
 }));
 vi.mock('@/lib/workspace-helper', () => ({
