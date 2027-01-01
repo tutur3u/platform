@@ -115,6 +115,9 @@ export function callerWorkflow({
         entry !== 'package.json' &&
         entry !== 'bun.lock')
   );
+  // The build does not read the workflow switches and publication records, so
+  // they start no build on main. A pull request that changes them still builds.
+  const pushPaths = paths.filter((entry) => entry !== 'tuturuuu.ci.ts');
   const pathList = (paths) =>
     paths.map((entry) => `        ${quote(entry)},`).join('\n');
   const sameRepo =
@@ -137,7 +140,7 @@ ${pathList(prPaths)}
     branches: [main]
     paths:
       [
-${pathList(paths)}
+${pathList(pushPaths)}
       ]
 permissions:
   contents: read

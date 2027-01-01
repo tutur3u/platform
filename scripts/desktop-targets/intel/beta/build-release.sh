@@ -43,3 +43,7 @@ node_modules/.bin/electron-builder --config packaging/electron-builder.json --ma
 app=release/mac/Tuturuuu.app
 cmp engine/lumen "$app/Contents/Resources/lumen/lumen"
 plutil -replace NSAppTransportSecurity -json '{"NSAllowsArbitraryLoads":false}' "$app/Contents/Info.plist"
+# Without a signature, the app must keep the planner closed and write no planner
+# or Lumen data.
+node "$GITHUB_WORKSPACE/scripts/desktop-canary/signed-use/open.mjs" hands
+check unsigned-refusal node "$tools/refusal.mjs"

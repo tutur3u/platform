@@ -7,6 +7,9 @@ const { readWorkflow } = createRequire(import.meta.url)(
 );
 const suites = ['Calendar', 'Web', 'shared Tasks'];
 const commands = ['apps/calendar', 'apps/web', 'packages/tasks-ui'];
+// main-app-build-starts.test.mjs checks when Test covers these suites instead.
+const unlessTestCovers =
+  "github.event_name != 'push' || github.ref != 'refs/heads/main' || github.run_attempt > 1 || vars.WAVE1_STAGING_PUBLISH_ENABLED != 'false'";
 
 function assertSuiteSteps(workflow) {
   const job = workflow.jobs['calendar-native'];
@@ -52,6 +55,7 @@ function assertSuiteSteps(workflow) {
     assert.equal(position, previous + 1);
     assert.deepEqual(steps[position], {
       name: `Run owning ${suite} tests`,
+      ...(index > 0 && { if: unlessTestCovers }),
       run: `bun run --cwd ${commands[index]} test`,
     });
     previous = position;
@@ -87,6 +91,12 @@ test('suite timing guards reject command, order, environment and success-barrier
     },
     (w, s) => {
       s[1].if = 'always()';
+    },
+    (w, s) => {
+      s[0].if = unlessTestCovers;
+    },
+    (w, s) => {
+      delete s[1].if;
     },
     (w, s) => {
       s[2]['continue-on-error'] = true;

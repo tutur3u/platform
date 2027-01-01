@@ -1,4 +1,6 @@
 export const viConnectedHabits = {
+  habitsCheckDate:
+    'Không tải được thói quen. Hãy kiểm tra ngày trên điện thoại này.',
   habitsNotEnabled: 'Không gian làm việc này chưa bật thói quen',
   habitsProgressToday: 'Hôm nay {total}/{target}',
   habitsProgressWeek: 'Tuần này {total}/{target}',

@@ -95,7 +95,6 @@ on:
         'package.json',
         'turbo.json',
         'tuturuuu.ts',
-        'tuturuuu.ci.ts',
       ]
 permissions:
   contents: read

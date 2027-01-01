@@ -1,4 +1,6 @@
 export const enConnectedHabits = {
+  habitsCheckDate:
+    "Habits can't be loaded. Check that the date on this phone is right.",
   habitsNotEnabled: 'Habits are not turned on for this workspace',
   habitsProgressToday: '{total} of {target} today',
   habitsProgressWeek: '{total} of {target} this week',
