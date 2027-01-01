@@ -88,6 +88,8 @@ export async function sharedTaskModel(shareCode: string) {
     ) as Parameters<typeof getSharedTask>[0],
     { params: Promise.resolve({ shareCode }) }
   );
+  if (response.status === 403)
+    return { kind: 'shared-task-no-access' as const };
   if (!response.ok) return { kind: 'shared-task-missing' as const };
   let data: SharedTaskResponse;
   try {

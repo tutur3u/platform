@@ -23,7 +23,7 @@ export function SharedTaskReadOnlyContent({
 }: SharedTaskReadOnlyContentProps) {
   const t = useTranslations('common');
   const locale = useLocale();
-  const { task, workspace, board, list } = response;
+  const { task, workspace, board, list, isWorkspaceMember } = response;
   const description = getSharedTaskDescriptionText(task.description);
   const dueDate = task.end_date
     ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(
@@ -56,6 +56,11 @@ export function SharedTaskReadOnlyContent({
         </DialogHeader>
 
         <div className="space-y-6">
+          {isWorkspaceMember && (
+            <p className="text-muted-foreground text-sm">
+              {t('task_sharing.view_only_hint')}
+            </p>
+          )}
           {(task.priority || dueDate) && (
             <dl className="grid gap-3 rounded-lg border bg-muted/20 p-4 sm:grid-cols-2">
               {task.priority && (

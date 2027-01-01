@@ -3185,6 +3185,7 @@
         "create_link": "Failed to create share link",
         "create_share": "Failed to create share",
         "delete_link": "Failed to delete share link",
+        "edit_not_allowed": "You can share this task for viewing only",
         "invalid_email": "Please enter a valid email address",
         "remove_share": "Failed to remove share",
         "update_link": "Failed to update share link",

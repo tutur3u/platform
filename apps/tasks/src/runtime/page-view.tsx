@@ -47,6 +47,18 @@ function PublicBoardMissing() {
   );
 }
 
+function SharedTaskNoAccess() {
+  const t = useTranslations('common.task_sharing');
+  return (
+    <main className="flex min-h-screen items-center justify-center p-4">
+      <div className="text-center">
+        <h1 className="mb-2 font-semibold text-2xl">{t('no_access')}</h1>
+        <p className="text-muted-foreground">{t('no_access_hint')}</p>
+      </div>
+    </main>
+  );
+}
+
 /** Holds a lazily loaded page's place while its chunk downloads. */
 function PageChunk({ children }: { children: ReactNode }) {
   return (
@@ -214,6 +226,8 @@ export function PageView({
           />
         </PageChunk>
       );
+    case 'shared-task-no-access':
+      return <SharedTaskNoAccess />;
     case 'shared-task-missing':
       return (
         <SharedMessage

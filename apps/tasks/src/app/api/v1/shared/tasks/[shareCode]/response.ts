@@ -15,6 +15,8 @@ interface SharedTaskResponseBase {
 }
 
 export interface SharedTaskViewResponse extends SharedTaskResponseBase {
+  /** A member sees how to get editing access. */
+  isWorkspaceMember: boolean;
   permission: 'view';
 }
 

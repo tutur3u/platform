@@ -2905,10 +2905,6 @@
     "digest": "3d461641776449e1e6d789526623a39a36775fb2b0a1745b9f2919933fdcdc1f"
   },
   {
-    "file": "apps/tasks/src/app/api/v1/shared/tasks/[shareCode]/route.ts",
-    "digest": "fb47a0c03d5e77399ae6d7f092efd1ee72cbf57a76c1a7df76a3eeb325736b7f"
-  },
-  {
     "file": "apps/tasks/src/app/api/v1/task-board-status-templates/route.ts",
     "digest": "632d5fee3e64ff56a67b87cb1120ed5b2ac44f9ea051a3bb75fb16a7609ff93b"
   },
