@@ -314,10 +314,9 @@ export async function runLinkPageChecks({ app, browser, startWorker, t }) {
     await t.test(`${locale}: a failing page shows the error page`, async () => {
       // React refuses an object as text, on the server and in the browser.
       database.state.name = { broken: true };
-      const { close, page } = await open(
-        `/shared/task-boards/${BOARD_CODE}`,
-        { locale }
-      );
+      const { close, page } = await open(`/shared/task-boards/${BOARD_CODE}`, {
+        locale,
+      });
       await page.locator('#ttr-sp-title-error').waitFor({ timeout: 15000 });
       await close();
     });
