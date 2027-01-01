@@ -139,4 +139,34 @@ describe('Tasks proxy on the tuturuuu.com/tasks mount', () => {
     expect(mocks.refreshAppSessionForRequest).toHaveBeenCalledOnce();
     expect(mocks.resolveMountedTasksSession).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['/en/ws-1/habits', '/en/ws-1/boards?settingsTab=task_habits'],
+    ['/personal/habits/', '/personal/boards?settingsTab=task_habits'],
+    [
+      '/vi/personal/habits/habit-1?scope=team&settingsTab=other',
+      '/vi/personal/boards?scope=team&settingsTab=task_habits',
+    ],
+  ])('opens habit settings in Tasks for %s', async (path, destination) => {
+    for (const [request, base] of [
+      [based(path), 'https://tuturuuu.com/tasks'],
+      [
+        new NextRequest(`https://tasks.tuturuuu.com${path}`),
+        'https://tasks.tuturuuu.com',
+      ],
+    ] as const) {
+      const response = await proxy(request);
+      expect(response.headers.get('location')).toBe(`${base}${destination}`);
+    }
+  });
+
+  it('asks for a sign-in before opening habit settings', async () => {
+    const login =
+      'https://tuturuuu.com/login?next=%2Ftasks%2Fen%2Fws-1%2Fhabits';
+    mocks.mountedTasksAuth.mockResolvedValueOnce(NextResponse.redirect(login));
+
+    const response = await proxy(based('/en/ws-1/habits'));
+
+    expect(response.headers.get('location')).toBe(login);
+  });
 });

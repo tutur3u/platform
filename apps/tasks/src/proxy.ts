@@ -162,6 +162,33 @@ function getNonTasksWorkspaceRedirect(req: NextRequest) {
     : new NextResponse('Invalid workspace path', { status: 400 });
 }
 
+/**
+ * Habits are managed in the settings dialog, not on a page of their own. The
+ * website sends its `/habits` addresses here, so sending them back as a
+ * section Tasks doesn't own would never end.
+ */
+function getHabitsRedirect(req: NextRequest) {
+  const segments = req.nextUrl.pathname.split('/').filter(Boolean);
+  const locale = supportedLocales.includes(segments[0] as Locale)
+    ? segments.shift()
+    : undefined;
+  const [workspace, section] = segments;
+  if (
+    !workspace ||
+    section !== 'habits' ||
+    TASKS_NON_WORKSPACE_SEGMENTS.has(workspace)
+  ) {
+    return null;
+  }
+
+  const destination = proxyAppUrl(
+    req,
+    `${locale ? `/${locale}` : ''}/${workspace}/boards${req.nextUrl.search}`
+  );
+  destination.searchParams.set('settingsTab', 'task_habits');
+  return NextResponse.redirect(destination);
+}
+
 function getAllowedFirstPartyOrigin(origin: string | null) {
   return getAllowedFirstPartyCorsOrigin(origin);
 }
@@ -325,7 +352,8 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
     return loginRedirect;
   }
 
-  const nonTasksWorkspaceRedirect = getNonTasksWorkspaceRedirect(req);
+  const nonTasksWorkspaceRedirect =
+    getHabitsRedirect(req) ?? getNonTasksWorkspaceRedirect(req);
   if (nonTasksWorkspaceRedirect) {
     propagateAuthCookies(authRes, nonTasksWorkspaceRedirect);
     return nonTasksWorkspaceRedirect;
