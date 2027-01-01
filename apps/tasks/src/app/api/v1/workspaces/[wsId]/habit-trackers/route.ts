@@ -54,7 +54,8 @@ export async function POST(
       sbAdmin,
       wsId,
       user.id,
-      body
+      body,
+      readQuery(request).options.today
     );
 
     return NextResponse.json(

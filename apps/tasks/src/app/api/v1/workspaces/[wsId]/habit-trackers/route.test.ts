@@ -82,9 +82,10 @@ describe('habit trackers route', () => {
     const { POST } =
       await import('@/app/api/v1/workspaces/[wsId]/habit-trackers/route');
 
+    const today = new Date().toISOString().slice(0, 10);
     const response = await POST(
       new NextRequest(
-        'http://localhost/api/v1/workspaces/ws-1/habit-trackers',
+        `http://localhost/api/v1/workspaces/ws-1/habit-trackers?today=${today}`,
         {
           method: 'POST',
           headers: {
@@ -134,7 +135,8 @@ describe('habit trackers route', () => {
       expect.objectContaining({
         name: 'Hydration',
         primary_metric_key: 'glasses',
-      })
+      }),
+      today
     );
   });
 
@@ -178,7 +180,8 @@ describe('habit trackers route', () => {
       {},
       'ws-1',
       'user-1',
-      expect.objectContaining({ creation_key: 'mira:body_weight' })
+      expect.objectContaining({ creation_key: 'mira:body_weight' }),
+      undefined
     );
   });
 

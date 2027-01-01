@@ -8,6 +8,7 @@ import {
   assertValidTrackerId,
   createHabitTrackerRouteContext,
   habitTrackerErrorResponse,
+  readExpected,
 } from '@/lib/habit-trackers/route-utils';
 import { habitTrackerEntryUpdateSchema } from '@/lib/habit-trackers/schemas';
 
@@ -61,7 +62,14 @@ export async function DELETE(
       rawWsId,
       trackerId
     );
-    await deleteHabitTrackerEntry(sbAdmin, wsId, trackerId, entryId, user.id);
+    await deleteHabitTrackerEntry(
+      sbAdmin,
+      wsId,
+      trackerId,
+      entryId,
+      user.id,
+      readExpected(request)
+    );
 
     return NextResponse.json({ success: true });
   } catch (error) {

@@ -9,7 +9,10 @@ import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
 import { ZodError } from 'zod';
 import { maySee, readHabitTrackerAccess } from './access';
 import { HabitTrackerError } from './errors';
-import { habitTrackerListQuerySchema } from './schemas';
+import {
+  habitTrackerExpectedQuerySchema,
+  habitTrackerListQuerySchema,
+} from './schemas';
 import {
   getTrackerOrThrow,
   type HabitTrackerReadOptions,
@@ -40,6 +43,12 @@ export function readQuery(request: Request) {
   };
   return { scope: query.scope ?? 'self', userId: query.userId, options };
 }
+
+/** The `updated_at` a delete, an archive or a restore goes by, if it says so. */
+export const readExpected = (request: Request) =>
+  habitTrackerExpectedQuerySchema.parse(
+    Object.fromEntries(new URL(request.url).searchParams)
+  ).expected_updated_at;
 
 /** Who asks, and where. With a habit: only if this person may see it. */
 export async function createHabitTrackerRouteContext(

@@ -17,7 +17,7 @@ import type {
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { maySee } from './access';
 import { HabitTrackerError } from './errors';
-import { mapPlan } from './plan';
+import { mapPlan, PLAN_COLUMNS } from './plan';
 import {
   habitTrackerEntryInputSchema,
   habitTrackerInputSchema,
@@ -626,11 +626,11 @@ export async function listHabitTrackers(
     .filter((tracker) => options.private || !tracker.is_private);
 }
 
-/** Asks for the column itself, because an empty list has no row to look at. */
+/** Asks for the columns themselves, because an empty list has no row to look at. */
 async function supportsPlan(supabase: TypedSupabaseClient, wsId: string) {
   const { error } = await supabase
     .from('workspace_habit_trackers')
-    .select('weekly_days')
+    .select(PLAN_COLUMNS)
     .eq('ws_id', wsId)
     .limit(1);
   return !error;
