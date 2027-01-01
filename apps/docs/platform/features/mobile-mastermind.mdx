@@ -696,6 +696,30 @@ Regression coverage: `scripts/mastermind-fleet/fleet-account-merge.test.mjs`,
 `scripts/mastermind-fleet/fleet-account-collector.test.mjs` and
 `packages/agent-quota/tests/fleet-publisher-parity.test.ts`.
 
+### Workspace fleet read
+
+`GET /api/v1/workspaces/{wsId}/mastermind/fleet` gives the owner the fleet inside
+their own personal workspace, for native apps that show it beside Tasks. The type
+is `WorkspaceFleet` in `@tuturuuu/internal-api/workspace-fleet`.
+
+- **Who:** the session and owner rules of `GET /api/v1/mastermind/fleet/state`,
+  and `wsId` must be the ID of a personal workspace that this person created. A
+  name, the alias `personal`, a shared workspace, another person's workspace and
+  a person who isn't the owner all get the same `403 forbidden`.
+- **Answer:** the checked `workspaceId`, machines, lanes, counts, the release
+  state, ordinary asks and their receipts. Each field is picked by name, so a
+  new field of the snapshot stays out until it is added.
+- **Left out:** the text and choices of an ask (`flags` says whether they exist),
+  sign-in, review and secret requests, reply texts, the chosen option, usage and
+  provider names.
+- **Reads only.** Answers go through Mastermind. Lanes carry no task IDs, so a
+  client must not match them to tasks.
+- `404 not_published` means that there is no usable snapshot, `503 unavailable`
+  that the store or the database doesn't answer. Nothing is cached by the client or on the way.
+
+Regression coverage:
+`apps/web/src/app/api/v1/workspaces/[wsId]/mastermind/fleet/route.test.ts`.
+
 ### Iris activity and recovery coverage
 
 Set `orchestratorThreadId` in the publisher config before deploying: it pins the
