@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { greenShardJobs } from './main-follow-gate-fixture.mjs';
 import { qualifyBeta } from './beta-release.mjs';
 import { REPOSITORY, REQUIRED_WORKFLOWS } from './release-candidate-core.mjs';
 
@@ -17,11 +18,7 @@ const checks = {
   ],
   'oxc-check.yaml': [step('Oxlint Lint Check'), step('Oxfmt Format Check')],
   'turbo-unit-tests.yaml': [
-    {
-      ...step('Root script tests (24)'),
-      steps: [step('Run complete root script suite')],
-    },
-    ...[0, 1, 2, 3, 4, 5].map((n) => step(`Unit test shard (${n})`)),
+    ...greenShardJobs(),
     step('Unit Tests (24)'),
     step('Run tests and collect coverage'),
   ],

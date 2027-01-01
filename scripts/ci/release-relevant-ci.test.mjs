@@ -225,14 +225,20 @@ const rootShards = [0, 1, 2, 3].map((index) =>
   job(`Root script shard (${index})`, 'success', [job('Run root script shard')])
 );
 
-test('pinned releases require one complete plan from a single attempt', () => {
+test('pinned releases require four root shards and six unit shards in one attempt', () => {
   const unit = [0, 1, 2, 3, 4, 5].map((n) => job(`Unit test shard (${n})`));
   const name = 'Root script tests (24)';
   const step = 'Run complete root script suite';
   const full = job(name, 'success', [job(step)]);
   const executed = (...root) =>
     runExecuted('turbo-unit-tests.yaml', { jobs: [...unit, ...root] });
-  assert.equal(executed(full), true);
+  assert.equal(executed(full), false);
+  assert.equal(
+    runExecuted('turbo-unit-tests.yaml', {
+      jobs: [...unit.slice(0, 4), job(name), ...rootShards],
+    }),
+    false
+  );
   assert.equal(executed(job(name), ...rootShards), true);
   assert.equal(executed(job(name)), false);
   assert.equal(executed(full, full), false);

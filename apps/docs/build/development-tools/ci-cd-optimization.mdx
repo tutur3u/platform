@@ -36,9 +36,10 @@ unexpectedly skipped shard fails the gate. Flutter's native `--total-shards=8`
 and zero-based `--shard-index` partition all test files, with two processes per
 runner. Format, static analysis and Bloc lint run once in the analysis job.
 
-TypeScript unit tests with coverage use six runners, one shard each. The number
-has one setting: `MACHINES` in the `changes` job of `turbo-unit-tests.yaml`. The
-planner in `scripts/ci/test-shards.js` assigns every workspace with a `test` script
+TypeScript unit tests with coverage use six runners, one shard each. The
+`changes` job in `turbo-unit-tests.yaml` builds the matrix from `MACHINES`.
+Other plans and checks also specify the count. The planner in
+`scripts/ci/test-shards.js` assigns every workspace with a `test` script
 (except the paused TanStack app) exactly once, putting longer suites first and
 balancing by the seconds in `scripts/ci/test-shard-durations.json`. Times only
 guide scheduling: each workspace still runs its complete configured Vitest
@@ -62,9 +63,12 @@ When changing `MACHINES`, keep the public and fleet plans, receipt counts,
 matrix outputs, coverage checks and queue verdict aligned. The release and
 duplicate-validation readers in `release-relevant-ci.mjs`,
 `queue-test-proof.mjs` and `check-completed-validation.js` require unit shards
-0 through 5. The four root script shards are independent. The signed Turbo
-snapshot family allowlist is separate and the Test workflow does not request
-per-shard snapshots.
+0 through 5. The four root script shards are independent.
+
+The Test workflow does not request signed Turbo snapshots for individual
+shards. The allowlist in `scripts/ci/turbo-snapshot.js` covers only
+`unit-tests-0` through `unit-tests-3`. Extend it to cover shards 4 and 5
+before enabling per-shard snapshot reuse.
 
 Refresh the times from the job logs of all shards of a few recent
 successful runs of the same event, such as merge queue runs:

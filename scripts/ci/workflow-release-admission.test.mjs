@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
+import { greenShardJobs } from './main-follow-gate-fixture.mjs';
 import { admitWorkflowRelease } from './workflow-release-admission.mjs';
 
 const REPO_ROOT = join(import.meta.dirname, '..', '..');
@@ -93,19 +94,7 @@ function makeFakeGh({
       },
     ],
     103: [
-      {
-        name: 'Root script tests (24)',
-        status: 'completed',
-        conclusion: 'success',
-        steps: [
-          { name: 'Run complete root script suite', conclusion: 'success' },
-        ],
-      },
-      ...[0, 1, 2, 3, 4, 5].map((n) => ({
-        name: `Unit test shard (${n})`,
-        status: 'completed',
-        conclusion: 'success',
-      })),
+      ...greenShardJobs(),
       {
         name: 'Run tests and collect coverage',
         status: 'completed',
