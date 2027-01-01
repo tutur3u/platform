@@ -19,6 +19,15 @@ export const rollbackRoundTrips = [
       'apps/database/verification/task-notification-names-rollback-roundtrip.sql',
     test: 'apps/database/supabase/tests/task-notification-names.sql',
   },
+  {
+    migration:
+      'apps/database/supabase/migrations/20261229100041_habit_reads_through_server.sql',
+    rollback:
+      'apps/database/rollbacks/20261229100041_habit_reads_through_server.rollback.sql',
+    check:
+      'apps/database/verification/habit-reads-through-server-rollback-roundtrip.sql',
+    test: 'apps/database/supabase/tests/habit-tracker-write-rls.sql',
+  },
 ];
 
 const retainedBarrierSources = {
@@ -65,6 +74,10 @@ export function taskBoardContractFixtures({ args, trackedFiles, readSource }) {
     'tests/task-cycle-workspace-guard.sql',
     'tests/task-project-ticket-keys.sql',
     'tests/task-notification-names.sql',
+    'tests/habit-tracker-write-rls.sql',
+    'tests/habit-tracker-latest-stats-rpc.sql',
+    'tests/habit-tracker-idempotency.sql',
+    'tests/20261027151200_definer-execute-inventory.sql',
   ];
   const required = [
     ...fullSprintFixtures.map((file) => `apps/database/supabase/${file}`),

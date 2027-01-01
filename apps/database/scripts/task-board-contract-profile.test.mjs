@@ -18,6 +18,9 @@ const files = [
   'apps/database/supabase/tests/task-cycle-workspace-guard.sql',
   'apps/database/supabase/migrations/20261105223308_assign_task_cycle_legacy_schema.sql',
   'apps/database/supabase/migrations/20261029050300_guard_task_cycle_task_workspace.sql',
+  'apps/database/supabase/tests/habit-tracker-latest-stats-rpc.sql',
+  'apps/database/supabase/tests/habit-tracker-idempotency.sql',
+  'apps/database/supabase/tests/20261027151200_definer-execute-inventory.sql',
   ...rollbackRoundTrips.flatMap((entry) => Object.values(entry)),
 ];
 const readSource = (file) => readFileSync(resolve(repositoryRoot, file));
@@ -38,12 +41,16 @@ test('default retains all full sprint and ticket fixtures', () => {
     'tests/task-project-ticket-keys.sql',
   ]);
 });
-test('explicit retained profile covers cycles, guards, tickets and notification names', () => {
+test('explicit retained profile covers cycles, guards, tickets, notification names and habits', () => {
   assert.deepEqual(retained(), [
     'tests/task-board-retained-cycles.sql',
     'tests/task-cycle-workspace-guard.sql',
     'tests/task-project-ticket-keys.sql',
     'tests/task-notification-names.sql',
+    'tests/habit-tracker-write-rls.sql',
+    'tests/habit-tracker-latest-stats-rpc.sql',
+    'tests/habit-tracker-idempotency.sql',
+    'tests/20261027151200_definer-execute-inventory.sql',
   ]);
 });
 test('unknown or additional arguments fail closed', () => {
