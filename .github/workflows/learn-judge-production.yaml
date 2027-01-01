@@ -1,11 +1,13 @@
 name: Learn judge production deploy
 
 # Manual deploy of the Learn judge Worker to production, pinned to one
-# registry image digest that the judge's staging acceptance passed. The build
-# job holds no credentials. The deploy job runs behind the reviewer-gated
-# `playground-production` environment, whose reviewer confirms that staging
-# passed for the digest. The Worker has no public address. `enabled` decides
-# whether it takes learners' jobs; a deploy without it drains the runner.
+# registry image digest. The build job holds no credentials. The run starts from
+# a release tag `release/learn-judge/<sha12>`. It refuses unless the last
+# `Learn judge staging deploy` run from the same tag with the same digest is
+# green. The deploy job uses the `learn-judge-production` environment. The
+# Worker has no public address.
+# `enabled` decides whether it takes learners' jobs; a deploy without it drains
+# the runner.
 on:
   workflow_dispatch:
     inputs:
@@ -19,7 +21,7 @@ on:
         default: false
         type: boolean
       source_sha:
-        description: Full main SHA to release (defaults to dispatch SHA; must equal the dispatch SHA)
+        description: Full SHA to release (defaults to the tagged commit and must equal it)
         required: false
         default: ''
         type: string
@@ -33,7 +35,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main'
+    if: github.repository == 'tutur3u/platform' && startsWith(github.ref, 'refs/tags/release/learn-judge/')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # The production identity is set only on the steps that build and check
@@ -50,11 +52,12 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-bun-with-retry
         with:
+          cache-enabled: 'false'
           bun-version: 1.5.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+      - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts
       - name: Run the execution Worker tests
         run: node --test apps/playground-execution/src/*.test.mjs apps/playground-execution/src/judge/*.test.mjs
       - name: Build the published type entry points the bundle resolves
@@ -98,7 +101,7 @@ jobs:
           if-no-files-found: error
 
   release-admission:
-    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/release/learn-judge/')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -120,17 +123,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ inputs.source_sha }}
-        run: node scripts/ci/workflow-release-admission.mjs apps/playground-execution
+        run: node scripts/ci/workflow-release-admission.mjs apps/playground-execution --release-tag=learn-judge
+      - name: Require the staging acceptance of this commit and image digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAYGROUND_IMAGE: ${{ inputs.image_reference }}
+        run: node scripts/ci/learn-judge-staging-proof.mjs
 
   deploy:
     needs: [build, release-admission]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.release-admission.result == 'success' && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.release-admission.result == 'success' && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/release/learn-judge/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       actions: read
       contents: read
-    environment: playground-production
+    environment: learn-judge-production
     env:
       PLAYGROUND_IMAGE: ${{ inputs.image_reference }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -148,12 +156,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ inputs.source_sha }}
           OBSERVED_MAIN_HEAD: ${{ needs.release-admission.outputs.main_head }}
-        run: node scripts/ci/workflow-release-admission.mjs apps/playground-execution
+        run: node scripts/ci/workflow-release-admission.mjs apps/playground-execution --release-tag=learn-judge
+      - name: Require the staging acceptance of this commit and image digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAYGROUND_IMAGE: ${{ inputs.image_reference }}
+        run: node scripts/ci/learn-judge-staging-proof.mjs
       - uses: ./.github/actions/setup-bun-with-retry
         with:
           cache-enabled: 'false'
           bun-version: 1.5.0
-      - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+      - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: learn-judge-production-${{ github.run_id }}
@@ -171,8 +184,8 @@ jobs:
       - name: Deploy the production Worker with its secret
         working-directory: apps/playground-execution
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.PLAYGROUND_PRODUCTION_CLOUDFLARE_API_TOKEN }}
-          JUDGE_RUNNER_TOKEN: ${{ secrets.PLAYGROUND_PRODUCTION_JUDGE_RUNNER_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.LEARN_JUDGE_PRODUCTION_CLOUDFLARE_API_TOKEN }}
+          JUDGE_RUNNER_TOKEN: ${{ secrets.LEARN_JUDGE_PRODUCTION_RUNNER_TOKEN }}
         run: |
           set -euo pipefail
           [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ ]]
@@ -191,7 +204,7 @@ jobs:
             --message "learn judge production ${GITHUB_SHA:0:12}"
       - name: Confirm the schedule and that no public address exists
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.PLAYGROUND_PRODUCTION_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.LEARN_JUDGE_PRODUCTION_CLOUDFLARE_API_TOKEN }}
           JUDGE_ENABLED: ${{ inputs.enabled }}
         run: |
           set -euo pipefail

@@ -4,7 +4,7 @@ name: Playground execution staging acceptance
 # It opens staging admission only for the run, Runs every language's stock
 # template as two participants of one room through the production /run and
 # /result contract, and pauses admission again whatever the outcome. It runs
-# behind the reviewer-gated `playground-staging` environment and never touches
+# in the `playground-staging` environment and never touches
 # production.
 on:
   workflow_dispatch:
