@@ -214,6 +214,23 @@ test('a rollback restores the serving secret-write version, not the pipeline upl
   assert.deepEqual(restoredTargets, [PRIOR]);
 });
 
+test('the customer-domain secret may be added; the next release keeps it', async (t) => {
+  const name = 'WORKSPACE_DOMAINS_EDGE_SECRET';
+  const edit = (versions) => {
+    const [pipeline, written] = versions;
+    written.resources.bindings = [
+      ...structuredClone(pipeline.resources.bindings),
+      { name, type: 'secret_text' },
+    ];
+  };
+  const { provider, target, upload, serving } = fixture(t, { count: 1, edit });
+  const before = await provider.snapshot(target);
+  assert.equal(before.sha, PRIOR);
+  assert.equal(before.version.id, serving.id);
+  const uploaded = await upload(before);
+  assert.ok(uploaded.resources.bindings.some((item) => item.name === name));
+});
+
 test('a serving version that is not a secret write is refused as today, by name', async (t) => {
   const { provider, target, uploadRan } = fixture(t, {
     edit: (versions) => {

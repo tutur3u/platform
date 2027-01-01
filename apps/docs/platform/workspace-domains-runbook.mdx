@@ -182,16 +182,30 @@ resolver is final even for a host in `STATIC_HOST_MAP`. It therefore has its own
 decision and its own publish, after the Worker and apps/web versions that
 understand each other are live:
 
-1. Check that apps/web has the same secret and that every host in
-   `STATIC_HOST_MAP` is an active, allowed domain in the database.
-2. Make sure that the newest uploaded version is the live one. `versions secret
+1. Check that every host in `STATIC_HOST_MAP` is an active, allowed domain in
+   the database with a published site. One secret covers all hosts, so one host
+   that is not ready holds back the others.
+2. Set the secret on apps/web first, on the Worker that answers
+   `/api/v1/workspace-domains/*` (`tuturuuu-web-vinext-api-core`). Nothing calls
+   these routes until the customer-domain Worker has the secret too.
+   - Use the normal Cloudflare secret write, which goes live at once. The web
+     publisher recognizes only such a write, and only for names in
+     `ADDED_SECRET_NAMES` (`scripts/ci/gh446-secret-chain.mjs`). A version made
+     with `versions secret put` would make it refuse the next web release.
+   - The write publishes the newest uploaded version. Check right before it that
+     this is the serving version.
+   - The deployment coordinator does not see secret writes. Agree on a time
+     without a web release, and make at most four secret writes between two
+     releases.
+   - Afterwards check that the routes answer 401 without the secret instead of 503.
+3. Make sure that the newest uploaded version is the live one. `versions secret
    put` copies the newest version, not the live one, so a version that was
    uploaded and rejected would come back with the secret. If they differ, upload
    the live commit again (step 2) and compare it first.
-3. `bunx wrangler@4.152.0 versions secret put WORKSPACE_DOMAINS_EDGE_SECRET` creates a
-   version without traffic. Do not use `wrangler secret put`, which goes live at
-   once.
-4. Continue with steps 2 to 4 above, starting with the settings of that version.
+4. `bunx wrangler@4.152.0 versions secret put WORKSPACE_DOMAINS_EDGE_SECRET` creates a
+   version without traffic. Do not use `wrangler secret put` here, which goes live
+   at once.
+5. Continue with steps 2 to 4 above, starting with the settings of that version.
 
 ### Routes and behavior
 

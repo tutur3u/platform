@@ -36,8 +36,13 @@ export const GH446_SECRET_NAMES = Object.freeze([
  * Other secret_text bindings a step may add, never remove. Each is set on the
  * live Worker before the release that requires it:
  * - TURNSTILE_SECRET_KEY checks the answer to the browser check.
+ * - WORKSPACE_DOMAINS_EDGE_SECRET lets the customer-domain Worker ask apps/web
+ *   which domains it may serve.
  */
-export const ADDED_SECRET_NAMES = Object.freeze(['TURNSTILE_SECRET_KEY']);
+export const ADDED_SECRET_NAMES = Object.freeze([
+  'TURNSTILE_SECRET_KEY',
+  'WORKSPACE_DOMAINS_EDGE_SECRET',
+]);
 /** Secret writes walked at most; a longer chain refuses. */
 export const SECRET_CHAIN_CAP = 4;
 /** Listed versions read: the chain, its release and two newer uploads. */
