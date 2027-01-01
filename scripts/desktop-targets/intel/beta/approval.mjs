@@ -13,7 +13,7 @@ export const { version } = RELEASE;
 export const image = 'Tuturuuu-macos-x64.dmg';
 // Populated only after review of the public app fixes and the native receipts.
 export const pin = Object.freeze({
-  fixes: '3c77e5a1b629a0b30945c77b843e6f8bc95bc6e108e34710520b162451c190df',
+  fixes: 'a69ab75c37dfb597abd56c4e7cc372412e51480da8950cc49494eaa00d4829c0',
   adapter: 'ec6c8da9ca5bdfd05bec4745978730ae4b07f09c55225e17e12680b422c6dac6',
   engineCommit: '380bde4795939f25fb4f4d16d7e34d0f9d50b131',
   // The commit of main that holds the proven engine. Main has moved on since.
