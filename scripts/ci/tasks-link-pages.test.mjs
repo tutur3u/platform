@@ -9,7 +9,13 @@ function fixture() {
   const context = {
     async route(pattern, handle) {
       assert.equal(pattern, '**/*');
-      request = handle({ abort: async () => events.push('abort') });
+      request = handle({
+        request: () => ({
+          url: () =>
+            'https://example.invalid/tasks/chunk.js?key=private#fragment',
+        }),
+        abort: async () => events.push('abort'),
+      });
     },
     async setOffline(value) {
       assert.equal(value, true);
@@ -89,7 +95,13 @@ test(
       (error) => {
         assert.ok(error instanceof AggregateError);
         assert.equal(error.errors[0], failure);
-        assert.match(error.errors[1].message, /drain timed out/);
+        assert.match(error.errors[1].message, /drain timed out after 20 ms/);
+        assert.match(error.message, /Open requests: \/tasks\/chunk\.js\./);
+        assert.doesNotMatch(
+          error.message,
+          /key=|private|fragment|example\.invalid/
+        );
+        assert.match(error.message, /later product error may be missing/);
         return true;
       }
     );
@@ -138,4 +150,71 @@ test('a cleanup failure alone still fails a successful page check', async () => 
     ),
     close
   );
+});
+
+test('a healthy response can finish 3.4 seconds into the drain', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { context, draining, events } = fixture();
+  const check = withRoutedContext(
+    context,
+    async () => {
+      await draining.promise;
+      await new Promise((resolve) => setTimeout(resolve, 3_400));
+      events.push('fulfilled');
+    },
+    async () => {}
+  );
+  await draining.promise;
+  t.mock.timers.tick(3_400);
+  await check;
+  assert.deepEqual(events, ['offline', 'drain', 'fulfilled', 'close']);
+});
+
+test(
+  'a context that stops responding cannot block teardown',
+  { timeout: 2_000 },
+  async () => {
+    const { context } = fixture();
+    context.close = () => new Promise(() => {});
+    await assert.rejects(
+      withRoutedContext(
+        context,
+        async () => {},
+        async () => {},
+        20_000,
+        20
+      ),
+      /context close timed out after 20 ms/
+    );
+  }
+);
+
+test('the default drain reports every unfinished path at 20 seconds', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { context, draining } = fixture();
+  const originalRoute = context.route;
+  context.route = async (pattern, handle) => {
+    await originalRoute(pattern, handle);
+    void handle({
+      request: () => ({
+        url: () => 'https://example.invalid/tasks/second?a=secret',
+      }),
+    });
+  };
+  const check = withRoutedContext(
+    context,
+    async (_, signal) => {
+      await new Promise((resolve) => signal.addEventListener('abort', resolve));
+    },
+    async () => {}
+  );
+  await draining.promise;
+  t.mock.timers.tick(20_000);
+  await assert.rejects(check, (error) => {
+    assert.match(error.message, /drain timed out after 20000 ms/);
+    assert.match(error.message, /\/tasks\/chunk\.js, \/tasks\/second/);
+    assert.doesNotMatch(error.message, /secret|private/);
+    assert.match(error.message, /later product error may be missing/);
+    return true;
+  });
 });

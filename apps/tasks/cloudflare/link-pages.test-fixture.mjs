@@ -120,19 +120,35 @@ async function messages(app, locale) {
   return JSON.parse(await readFile(file, 'utf8')).common.task_sharing;
 }
 
+async function withDeadline(run, ms, message) {
+  let timer;
+  try {
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(message())), ms);
+    });
+    await Promise.race([run(), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // A page can still be loading chunks when its assertions finish. Keep the
 // Worker alive until Playwright has drained those routes, even on failure.
 export async function withRoutedContext(
   context,
   handle,
   check,
-  drainMs = 3_000
+  drainMs = 20_000,
+  closeMs = 5_000
 ) {
   const controller = new AbortController();
   const failures = [];
+  const pending = new Map();
+  const openRequests = () => [...pending.values()].join(', ') || 'none';
   try {
     await context.route('**/*', async (route) => {
       try {
+        pending.set(route, new URL(route.request().url()).pathname);
         await handle(route, controller.signal);
       } catch (error) {
         failures.push(error);
@@ -141,6 +157,8 @@ export async function withRoutedContext(
         } catch (abortError) {
           failures.push(abortError);
         }
+      } finally {
+        pending.delete(route);
       }
     });
     await check();
@@ -152,30 +170,37 @@ export async function withRoutedContext(
       await context.setOffline(true);
       await context.unrouteAll({ behavior: 'wait' });
     }
-    let timer;
     try {
-      const deadline = new Promise((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error('Task route drain timed out')),
-          drainMs
-        );
-      });
-      await Promise.race([drain(), deadline]);
+      await withDeadline(
+        drain,
+        drainMs,
+        () =>
+          `Task route drain timed out after ${drainMs} ms. Open requests: ${openRequests()}.`
+      );
     } catch (error) {
       failures.push(error);
       controller.abort();
-    } finally {
-      clearTimeout(timer);
     }
     try {
-      await context.close();
+      await withDeadline(
+        () => context.close(),
+        closeMs,
+        () =>
+          `Task context close timed out after ${closeMs} ms. Open requests: ${openRequests()}.`
+      );
     } catch (error) {
       failures.push(error);
     }
   }
-  if (failures.length === 1) throw failures[0];
-  if (failures.length)
-    throw new AggregateError(failures, 'Task link page failed');
+  if (failures.length === 1 && !controller.signal.aborted) throw failures[0];
+  if (failures.length) {
+    const messages = failures.map((error) => error?.message ?? String(error));
+    if (controller.signal.aborted)
+      messages.push(
+        'Requests cancelled. A later product error may be missing.'
+      );
+    throw new AggregateError(failures, messages.join('\n'));
+  }
 }
 
 export async function runLinkPageChecks({ app, browser, startWorker, t }) {
