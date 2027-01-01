@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Search } from '@tuturuuu/icons/lucide';
+import { ChevronDown, ChevronRight } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
 import { cn } from '@tuturuuu/utils/format';
@@ -45,10 +45,9 @@ export function FleetBoard({ place, tasks, lists, at, stale, onOpen }: Props) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-44 flex-1">
-          <Search aria-hidden="true" className="absolute top-2.5 left-3 size-4 text-muted-foreground" />
+        <div className="min-w-44 flex-1">
           <Input
-            type="search" value={search} className="pl-9"
+            type="search" value={search}
             placeholder={t('fleet.search')} aria-label={t('fleet.search')}
             onChange={(event) => { reset(); setSearch(event.target.value); }}
           />
