@@ -1,4 +1,55 @@
-import { checks, execution } from './ci-green.mjs';
+import { createHash } from 'node:crypto';
+import {
+  checks,
+  execution,
+  scriptInputs,
+  workflowInputs,
+} from './ci-green.mjs';
+
+/** A file that stands for a listed input; folders get one inside. */
+export const fileOf = (path) =>
+  /\.(?:ya?ml|json|[cm]?js)$/u.test(path) ? path : path + '/inside';
+
+// A small repository for each commit. `changes` maps a commit to the paths it
+// holds differently; null removes a path.
+export function inputsFixture(changes = {}) {
+  const trees = new Map();
+  const hash = (value) => createHash('sha1').update(value).digest('hex');
+  const store = (files) => {
+    const names = new Set(Object.keys(files).map((path) => path.split('/')[0]));
+    const tree = [...names].map((path) => {
+      if (path in files)
+        return { path, mode: '100644', type: 'blob', sha: hash(files[path]) };
+      const inner = Object.entries(files)
+        .filter(([file]) => file.startsWith(path + '/'))
+        .map(([file, text]) => [file.slice(path.length + 1), text]);
+      const sha = store(Object.fromEntries(inner));
+      return { path, mode: '040000', type: 'tree', sha };
+    });
+    const sha = hash(JSON.stringify(tree));
+    trees.set(sha, { tree, truncated: false });
+    return sha;
+  };
+  const files = Object.fromEntries(
+    [
+      ...[...workflowInputs, ...scriptInputs].map(fileOf),
+      '.github/actions/other/action.yml',
+      '.github/workflows/other.yaml',
+      'apps/desktop/app/src/main/private-update/owner.ts',
+      'apps/web/page.ts',
+      'scripts/ci/other.mjs',
+      'scripts/desktop-other/run.mjs',
+    ].map((path) => [path, 'first'])
+  );
+  return async (path) => {
+    const id = path.replace('git/trees/', '');
+    if (trees.has(id)) return trees.get(id);
+    const own = Object.entries({ ...files, ...changes[id] });
+    return trees.get(
+      store(Object.fromEntries(own.filter(([, text]) => text !== null)))
+    );
+  };
+}
 
 export function greenFixture(tip, base, side, change = () => {}) {
   const repo = { full_name: 'tutur3u/platform' };
@@ -36,7 +87,9 @@ export function greenFixture(tip, base, side, change = () => {}) {
       runs.push(run);
       jobs.set(id, list);
     }
+  const inputs = inputsFixture();
   return async (path) => {
+    if (path.startsWith('git/trees/')) return inputs(path);
     if (path.startsWith('commits?'))
       return [
         { sha: tip, parents: [{ sha: base }, { sha: side }] },

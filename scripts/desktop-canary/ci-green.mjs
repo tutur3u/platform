@@ -26,6 +26,100 @@ export const execution = new Map([
   ['Oxlint Lint Check', ['Check Oxc linting']],
 ]);
 
+// The release workflow and the checks that qualify a source, with every path
+// under .github that they name. The scripts of those checks are not listed: the
+// source has already passed with its own copy. ci-green.test.mjs reads the
+// workflows and fails for a path that is missing here.
+export const workflowInputs = [
+  '.github/actions/pr-runner-hygiene',
+  '.github/actions/run-with-turbo-remote-cache',
+  '.github/actions/setup-bun-with-retry',
+  '.github/actions/setup-turbo-fallback-cache',
+  '.github/security',
+  '.github/workflows/check-migration-timestamps.yml',
+  '.github/workflows/ci-check.yml',
+  '.github/workflows/ci-plan.yaml',
+  '.github/workflows/codecov.yaml',
+  '.github/workflows/codex-plugin.yaml',
+  '.github/workflows/desktop-nightly-release.yaml',
+  '.github/workflows/docs-seo-check.yaml',
+  '.github/workflows/i18n-validation.yaml',
+  '.github/workflows/main-fast-checks.yaml',
+  '.github/workflows/mobile-api-mappings.yaml',
+  '.github/workflows/oxc-check.yaml',
+  '.github/workflows/security-checks.yaml',
+  '.github/workflows/turbo-unit-tests.yaml',
+  '.github/workflows/type-check.yaml',
+];
+
+// The scripts that build, sign and deliver a Canary. Scripts of other systems
+// and channels are not used here. The same test checks their imports and the
+// scripts that the release workflow names.
+export const scriptInputs = [
+  'scripts/desktop-canary',
+  'scripts/desktop-deployment',
+  'scripts/desktop-nightly',
+  'scripts/lumen-packs/desktop.mjs',
+  'scripts/lumen-packs/downloads.mjs',
+  'scripts/mobile-deployment/build-name.mjs',
+  'scripts/ci/normalize-release-notes.js',
+  'scripts/ci/release-note-policy.js',
+  'scripts/safe-fs.js',
+  'packages/utils/src/release-note-policy-core.cjs',
+  'packages/utils/src/release-note-policy.json',
+];
+
+const kinds = new Map([
+  ['040000', 'tree'],
+  ['100644', 'blob'],
+  ['100755', 'blob'],
+]);
+
+// `trees` is shared by both commits, so equal folders are read once.
+async function releaseInputs(read, commit, trees) {
+  const entriesOf = (id) => {
+    if (!trees.has(id))
+      trees.set(
+        id,
+        read('git/trees/' + id).then(({ tree, truncated }) => {
+          assert.equal(truncated, false, 'Incomplete release inputs');
+          assert.ok(Array.isArray(tree), 'Incomplete release inputs');
+          return tree;
+        })
+      );
+    return trees.get(id);
+  };
+  async function identity(path) {
+    let entry = { type: 'tree', sha: commit };
+    for (const name of path.split('/')) {
+      assert.equal(entry.type, 'tree', 'Missing release input: ' + path);
+      const found = (await entriesOf(entry.sha)).filter(
+        (item) => item.path === name
+      );
+      assert.equal(found.length, 1, 'Missing release input: ' + path);
+      [entry] = found;
+      assert.ok(
+        kinds.has(entry.mode) &&
+          kinds.get(entry.mode) === entry.type &&
+          sha.test(entry.sha),
+        'Invalid release input: ' + path
+      );
+    }
+    return [entry.mode, entry.type, entry.sha].join(' ');
+  }
+  return Promise.all(
+    [
+      ...workflowInputs,
+      ...scriptInputs,
+      'apps/desktop/app/src/main/private-update',
+    ].map(async (path) => [path, await identity(path)])
+  );
+}
+
+// The workflow file comes from the tip, everything it runs from the source.
+// Both must hold the same release inputs. Otherwise the tip needs checks of
+// its own. Identities are compared, because a list of changes is cut off at
+// 300 files. A missing input is an error, never "unchanged".
 export async function sameReleaseInputs(read, source, tip) {
   assert.match(source, sha);
   assert.match(tip, sha);
@@ -34,23 +128,16 @@ export async function sameReleaseInputs(read, source, tip) {
   assert.equal(result.status, 'ahead');
   assert.equal(result.behind_by, 0);
   assert.equal(result.merge_base_commit?.sha, source);
+  const trees = new Map();
+  const before = await releaseInputs(read, source, trees);
+  const after = await releaseInputs(read, tip, trees);
+  const changed = after
+    .filter(([, identity], index) => identity !== before[index][1])
+    .map(([path]) => path);
   assert.ok(
-    Array.isArray(result.files) &&
-      result.files.length > 0 &&
-      result.files.length < 300
+    !changed.length,
+    'Changed since the last checked commit: ' + changed.join(', ')
   );
-  for (const entry of result.files) {
-    assert.equal(typeof entry.filename, 'string');
-    if (entry.status === 'renamed')
-      assert.equal(typeof entry.previous_filename, 'string');
-    for (const name of [entry.filename, entry.previous_filename].filter(
-      Boolean
-    ))
-      assert.doesNotMatch(
-        name,
-        /^(?:\.github\/|scripts\/(?:desktop-|safe-fs\.)|apps\/desktop\/app\/src\/main\/private-update\/)/
-      );
-  }
 }
 
 const ok = (result) =>
