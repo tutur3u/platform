@@ -294,8 +294,10 @@ what is done. What a day, a week and the garden are worth comes from
   only that value is stopped. When it refuses the account, any value is.
 - A phone that cannot store sends no entry. When it could not note a refusal before
   the app ended, the next start cannot tell it from an answer that was lost. An
-  amount is then sent once more under the same key, and that refusal is noted. In a
-  habit with one entry a day the person is asked instead.
+  amount is then sent once more under the same key. The server keeps no record of a
+  refusal, so it refuses again or logs the amount once. In a habit with one entry a
+  day the person is asked instead, because the note that the phone is looking for
+  another entry only goes in the same step that notes the refusal.
 - `entries/settle` tells which entry belongs to a key and keeps a late request with
   that key from logging. Equal values and times prove nothing, as another device
   can log the same or change an entry back. Without an answer from that route, an

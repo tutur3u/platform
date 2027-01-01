@@ -98,6 +98,58 @@ describe.each([
     expect(stored(id)).toEqual([]);
   });
 
+  test.each([
+    [400, 0],
+    [400, 1],
+    [403, 0],
+    [403, 1],
+  ])(
+    'is not repeated as new when a %d is followed by %d stored notes',
+    async (status, notes) => {
+      const app = await start();
+      offline();
+      await app.add(id, refused);
+      await app.habits.settled();
+      const store = phone.set.bind(phone);
+      const states: { stopped: string | null; checking: boolean }[] = [];
+      server.rule = ({ method, path }, next) => {
+        if (method === 'GET' || isSettle(path)) return next();
+        let left = notes;
+        phone.set = async (value) => {
+          left -= 1;
+          if (left < 0) throw new Error('storage');
+          await store(value);
+          states.push(...JSON.parse(value).entries);
+        };
+        return json({ error: 'No' }, status);
+      };
+      await app.habits.refresh();
+      app.close();
+      expect(states).toHaveLength(notes);
+      // At no moment does the phone have the entry as one that met nothing.
+      for (const state of states) {
+        expect(state.stopped !== null || state.checking).toBe(true);
+      }
+      Reflect.deleteProperty(phone, 'set');
+      server.rule = null;
+      const before = sent().length;
+      const next = await start();
+      await next.habits.refresh();
+      const isLost = notes === 0;
+      if (id === 'water' && isLost) {
+        // Nothing was noted, as after a lost answer, and the server takes it now.
+        expect(sent().slice(before)).toEqual([refused]);
+        expect(stored(id)).toEqual([[TODAY, refused]]);
+        return;
+      }
+      expect(sent().slice(before)).toEqual([]);
+      expect(stored(id)).toEqual([]);
+      expect(next.state().waiting).toMatchObject(
+        waiting(isLost ? 'changed' : 'refused', refused)
+      );
+    }
+  );
+
   test('takes a correction after that', async () => {
     const repair = await unnoted();
     repair();

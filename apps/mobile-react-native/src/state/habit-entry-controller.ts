@@ -18,7 +18,12 @@ import {
   habitTotalWith,
   habitTotalWithout,
 } from '../logic/habits';
-import { afterFailure, UNDECIDED, WAITS } from './habit-entry-outcomes';
+import {
+  afterFailure,
+  REFUSALS,
+  UNDECIDED,
+  WAITS,
+} from './habit-entry-outcomes';
 import {
   isCounterpart,
   keyToSettle,
@@ -219,7 +224,10 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     this.metOther = false;
     this.patch({ failure: null });
     const sent = await this.run(work);
-    if (sent !== 'saved' && !this.metOther) await this.copy.release();
+    // The note of a refusal takes the place of `checking`, in one step.
+    if (sent !== 'saved' && !this.metOther && !REFUSALS.has(sent)) {
+      await this.copy.release();
+    }
     const outcome = this.options.kept ? await this.settle(content, sent) : sent;
     if (this.question) this.patch({ conflict: this.question });
     return outcome;

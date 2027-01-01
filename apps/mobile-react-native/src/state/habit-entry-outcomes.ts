@@ -9,6 +9,13 @@ export const WAITS: ReadonlySet<HabitEntryOutcome> = new Set([
   'rateLimited',
 ]);
 
+/** The server will not log it, so it is stopped or deleted next. */
+export const REFUSALS: ReadonlySet<HabitEntryOutcome> = new Set([
+  'refused',
+  'forbidden',
+  'gone',
+]);
+
 /** Nothing was decided about the entry, so it stays where it is. */
 export const UNDECIDED: ReadonlySet<HabitEntryOutcome> = new Set([
   'stopped',

@@ -200,6 +200,10 @@ export class WaitingEntries {
         const now = (await this.show()).find(({ id }) => id === sent.id);
         if (now && !sameContent(now.content, sent.content)) {
           tried.delete(turnOf(now));
+          // The refused one met no other entry. Without this the person is asked.
+          if (reason && !sent.checking) {
+            await this.kept.check(now.key, false).catch(() => {});
+          }
         }
       }
     }
