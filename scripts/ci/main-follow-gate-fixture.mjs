@@ -12,7 +12,7 @@ export function greenJobs() {
     passed('Oxlint Lint Check'),
     passed('Oxfmt Format Check'),
     passed('Root script tests (24)', 'Run complete root script suite'),
-    ...[0, 1, 2, 3].map((index) => passed(`Unit test shard (${index})`)),
+    ...[0, 1, 2, 3, 4, 5].map((index) => passed(`Unit test shard (${index})`)),
     passed('Run tests and collect coverage'),
   ];
 }

@@ -193,7 +193,7 @@ test('all four executed push checks admit the selected main commit', () => {
     success('Oxfmt Format Check'),
     success('Run tests and collect coverage'),
     success('Root script tests (24)', 'Run complete root script suite'),
-    ...[0, 1, 2, 3].map((n) => success(`Unit test shard (${n})`)),
+    ...[0, 1, 2, 3, 4, 5].map((n) => success(`Unit test shard (${n})`)),
   ];
   const workflow_runs = [{ ...success('Check'), id: 1, head_sha: sha }];
   const api = () => ({ sha, workflow_runs, jobs });

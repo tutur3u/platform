@@ -21,7 +21,7 @@ const checks = {
       ...step('Root script tests (24)'),
       steps: [step('Run complete root script suite')],
     },
-    ...[0, 1, 2, 3].map((n) => step(`Unit test shard (${n})`)),
+    ...[0, 1, 2, 3, 4, 5].map((n) => step(`Unit test shard (${n})`)),
     step('Unit Tests (24)'),
     step('Run tests and collect coverage'),
   ],

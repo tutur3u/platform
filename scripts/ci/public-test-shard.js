@@ -4,7 +4,11 @@ const { execFileSync } = require('node:child_process');
 const { identity, command, save } = require('./public-ci');
 
 function plan(kind, index, root = process.cwd()) {
-  if (!Number.isInteger(index) || index < 0 || index > 3)
+  if (
+    !Number.isInteger(index) ||
+    index < 0 ||
+    index >= (kind === 'unit' ? 6 : 4)
+  )
     throw new Error('Invalid shard');
   if (kind === 'root') {
     const { discoverScriptTests } = require(
@@ -37,7 +41,7 @@ function plan(kind, index, root = process.cwd()) {
   if (kind === 'unit') {
     // The control workflow can qualify SHAs with the workspace-only planner.
     const shards =
-      planUnitShards?.(root, 4) ?? planShards(discoverPackages(root), 4);
+      planUnitShards?.(root, 6) ?? planShards(discoverPackages(root), 6);
     const { packages, split = [], part } = shards[index];
     return {
       targets: [...packages, ...split.flat().map((name) => `${name}#${part}`)],
@@ -47,7 +51,7 @@ function plan(kind, index, root = process.cwd()) {
             process.execPath,
             'scripts/ci/run-test-shard.js',
             String(index),
-            '4',
+            '6',
             '--coverage',
           ],
           tests: true,

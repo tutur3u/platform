@@ -167,8 +167,8 @@ const executionEvidence = {
       const steps = matches[0].steps?.filter((step) => step.name === stepName);
       return steps?.length === 1 && steps[0].conclusion === 'success';
     };
-    if (!indexes.every((n) => passedOnce(`Unit test shard (${n})`)))
-      return false;
+    const units = [0, 1, 2, 3, 4, 5];
+    if (!units.every((n) => passedOnce(`Unit test shard (${n})`))) return false;
 
     // A pinned source can predate partitioning. Never combine the two plans.
     const shards = jobs.filter((job) =>

@@ -101,7 +101,7 @@ function makeFakeGh({
           { name: 'Run complete root script suite', conclusion: 'success' },
         ],
       },
-      ...[0, 1, 2, 3].map((n) => ({
+      ...[0, 1, 2, 3, 4, 5].map((n) => ({
         name: `Unit test shard (${n})`,
         status: 'completed',
         conclusion: 'success',

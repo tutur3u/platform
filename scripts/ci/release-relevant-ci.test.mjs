@@ -226,7 +226,7 @@ const rootShards = [0, 1, 2, 3].map((index) =>
 );
 
 test('pinned releases require one complete plan from a single attempt', () => {
-  const unit = [0, 1, 2, 3].map((n) => job(`Unit test shard (${n})`));
+  const unit = [0, 1, 2, 3, 4, 5].map((n) => job(`Unit test shard (${n})`));
   const name = 'Root script tests (24)';
   const step = 'Run complete root script suite';
   const full = job(name, 'success', [job(step)]);
@@ -248,7 +248,7 @@ test('pinned releases require one complete plan from a single attempt', () => {
 test('each root shard needs unique successful execution in this attempt', () => {
   const other = [
     job('Root script tests (24)'),
-    ...[0, 1, 2, 3].map((n) => job(`Unit test shard (${n})`)),
+    ...[0, 1, 2, 3, 4, 5].map((n) => job(`Unit test shard (${n})`)),
   ];
   for (const shard of rootShards) {
     const rest = [...other, ...rootShards.filter((entry) => entry !== shard)];
@@ -286,7 +286,7 @@ test('a green run counts only when its checks executed', () => {
     ]),
   ];
   assert.equal(runExecuted('type-check.yaml', { jobs: skipped }), false);
-  const shards = [0, 1, 2, 3].map((n) => job(`Unit test shard (${n})`));
+  const shards = [0, 1, 2, 3, 4, 5].map((n) => job(`Unit test shard (${n})`));
   assert.equal(
     runExecuted('turbo-unit-tests.yaml', {
       jobs: [...shards, ...rootShards, job('Root script tests (24)')],
@@ -405,7 +405,7 @@ const executedJobs = {
   'turbo-unit-tests.yaml': [
     job('Root script tests (24)'),
     ...rootShards,
-    ...[0, 1, 2, 3].map((n) => job(`Unit test shard (${n})`)),
+    ...[0, 1, 2, 3, 4, 5].map((n) => job(`Unit test shard (${n})`)),
   ],
   'oxc-check.yaml': [job('Oxlint Lint Check'), job('Oxfmt Format Check')],
 };
