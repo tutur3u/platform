@@ -245,6 +245,52 @@ describe('429', () => {
     life.abort();
   });
 
+  describe('longer than one timer can measure', () => {
+    const LONGEST = 2 ** 31 - 1;
+    const SECONDS = 30 * 24 * 60 * 60;
+
+    async function longWait() {
+      const server = new CanaryServer();
+      const app = await shown(server);
+      server.canaryRule = () => tooMany(SECONDS);
+      await app.canary.load();
+      server.canaryRule = null;
+      const { length } = server.canaryRequests;
+      await jest.advanceTimersByTimeAsync(LONGEST);
+      expect(server.canaryRequests).toHaveLength(length);
+      expect(app.state()).toMatchObject({
+        failure: 'rateLimited',
+        wait: SECONDS,
+      });
+      expect(jest.getTimerCount()).toBe(1);
+      return { ...app, server, length };
+    }
+
+    test('lasts until its end', async () => {
+      const { server, canary, state, life, length } = await longWait();
+      await canary.load();
+      await jest.advanceTimersByTimeAsync(SECONDS * 1000 - LONGEST - 1);
+      expect(server.canaryRequests).toHaveLength(length);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(server.canaryRequests).toHaveLength(length + 1);
+      expect(state()).toMatchObject({
+        load: 'ready',
+        failure: null,
+        wait: null,
+      });
+      expect(jest.getTimerCount()).toBe(0);
+      life.abort();
+    });
+
+    test('ends with the account', async () => {
+      const { server, life, length } = await longWait();
+      life.abort();
+      expect(jest.getTimerCount()).toBe(0);
+      await jest.advanceTimersByTimeAsync(SECONDS * 1000);
+      expect(server.canaryRequests).toHaveLength(length);
+    });
+  });
+
   test('ends with the account', async () => {
     const server = new CanaryServer();
     const { canary, life } = await shown(server);
@@ -405,6 +451,21 @@ describe('an earlier read whose answer comes last', () => {
     expect(state()).toMatchObject({ load: 'ready', failure: null, wait: null });
     life.abort();
     expect(jest.getTimerCount()).toBe(0);
+  });
+
+  test('an extended wait that is very long is measured once', async () => {
+    const longest = 2 ** 31 - 1;
+    const { server, state, life, late } = await overlap(tooMany(2_200_000));
+    await late(tooMany(2_592_000));
+    const { length } = server.canaryRequests;
+    await jest.advanceTimersByTimeAsync(longest);
+    // The timer of the shorter wait is not set again.
+    expect(jest.getTimerCount()).toBe(1);
+    expect(state().wait).toBe(2_592_000);
+    await jest.advanceTimersByTimeAsync(2_592_000_000 - longest);
+    expect(server.canaryRequests).toHaveLength(length + 1);
+    expect(state().wait).toBeNull();
+    life.abort();
   });
 
   test('401 does not end the session during a wait', async () => {

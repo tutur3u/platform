@@ -52,7 +52,7 @@ const unread = {
   wait: null,
 } as const;
 
-/** A longer timer would end at once. */
+/** A timer for longer than this would end at once. */
 const LONGEST_TIMER = 2 ** 31 - 1;
 
 const nothing = (hidden: CanaryHidden) =>
@@ -186,22 +186,28 @@ export class CanaryController extends Store<CanaryState> {
     if (until <= this.waitUntil) return;
     this.waitUntil = until;
     this.patch({ wait: seconds });
+    let timer: ReturnType<typeof setTimeout>;
     const stop = () => clearTimeout(timer);
-    const timer = setTimeout(
-      () => {
-        signal.removeEventListener('abort', stop);
-        if (this.waitUntil !== until) return;
-        this.waitUntil = 0;
-        const { problem } = this.getSnapshot();
-        this.patch({
-          wait: null,
-          problem: problem === 'rateLimited' ? null : problem,
-        });
-        // What is shown has to be current before it can be answered.
-        void this.load();
-      },
-      Math.min(seconds * 1000, LONGEST_TIMER)
-    );
+    const end = () => {
+      if (signal.aborted) return;
+      const left = until - Date.now();
+      // One timer alone cannot measure a very long wait.
+      if (this.waitUntil === until && left > 0) {
+        timer = setTimeout(end, Math.min(left, LONGEST_TIMER));
+        return;
+      }
+      signal.removeEventListener('abort', stop);
+      if (this.waitUntil !== until) return;
+      this.waitUntil = 0;
+      const { problem } = this.getSnapshot();
+      this.patch({
+        wait: null,
+        problem: problem === 'rateLimited' ? null : problem,
+      });
+      // What is shown has to be current before it can be answered.
+      void this.load();
+    };
+    timer = setTimeout(end, Math.min(seconds * 1000, LONGEST_TIMER));
     signal.addEventListener('abort', stop);
   }
 
