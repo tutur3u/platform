@@ -22,6 +22,7 @@ import { Banner, EmptyState, Screen } from '../../ui';
 import { readProblem, screenStatus } from '../requestMessages';
 import type { FeatureProps } from '../shell/features';
 import { useReload } from '../shell/useReload';
+import { ArchivedHabitsPage } from './ArchivedHabitsPage';
 import { HabitEntryPage } from './HabitEntryPage';
 import { HabitFormPage } from './HabitFormPage';
 import { shownTotal, toHabitDetail, toHabitItem } from './habitItems';
@@ -70,6 +71,7 @@ export function HabitsFeature({
     open,
     form,
     habitForm,
+    archived,
     problem,
     waiting,
   } = state;
@@ -79,7 +81,7 @@ export function HabitsFeature({
     return controller.dispose;
   }, [controller]);
   const { refreshing, refresh } = useReload(controller.refresh, {
-    paused: form !== null || habitForm !== null,
+    paused: form !== null || habitForm !== null || archived !== null,
   });
 
   const isOpen = open !== null;
@@ -125,6 +127,19 @@ export function HabitsFeature({
         locale={locale}
         watch={controller.watch}
         onClose={controller.closeHabitForm}
+      />
+    );
+  }
+
+  if (archived) {
+    return (
+      <ArchivedHabitsPage
+        archived={archived}
+        shared={!workspace.personal}
+        timeZone={clock().timeZone}
+        locale={locale}
+        watch={controller.watch}
+        onClose={controller.closeArchived}
       />
     );
   }
@@ -189,6 +204,7 @@ export function HabitsFeature({
       onSearchChange={setQuery}
       habits={items}
       onCreateHabit={habits ? () => controller.openHabitForm(null) : undefined}
+      onOpenArchived={habits ? controller.openArchived : undefined}
       onQuickCheck={({ id }) => controller.checkOff(id)}
       onQuickAdd={({ id }, value) => void controller.quickAdd(id, value)}
       onStartLog={({ id }) => controller.openForm(id)}

@@ -76,6 +76,19 @@ export interface HabitsService {
     habitId: string,
     signal: AbortSignal
   ): Promise<void>;
+  /** The habits that were archived, the latest first. */
+  listArchived(
+    workspaceId: string,
+    today: string,
+    signal: AbortSignal
+  ): Promise<readonly HabitTracker[]>;
+  /** Brings back a habit with its entries. A repeat changes nothing. */
+  restoreHabit(
+    workspaceId: string,
+    habitId: string,
+    today: string,
+    signal: AbortSignal
+  ): Promise<void>;
   /**
    * Adds an entry, or replaces the day's one where a habit has one a day. The
    * server applies one `key` once: a repeat returns the first entry, and fails
@@ -110,9 +123,17 @@ export interface HabitsService {
 export class HabitsApi implements HabitsService {
   constructor(private readonly requests: WorkspaceRequests) {}
 
-  async list(workspaceId: string, today: string, signal: AbortSignal) {
+  list(workspaceId: string, today: string, signal: AbortSignal) {
+    return this.readList(workspaceId, ownQuery(today), signal);
+  }
+
+  private async readList(
+    workspaceId: string,
+    query: string,
+    signal: AbortSignal
+  ) {
     const body = await this.requests
-      .read(`${habitsPath(workspaceId)}?${ownQuery(today)}`, signal)
+      .read(`${habitsPath(workspaceId)}?${query}`, signal)
       .catch((error: unknown) => {
         // A workspace without habits answers as if the route did not exist.
         throw error instanceof RequestError && error.failure === 'gone'
@@ -190,6 +211,35 @@ export class HabitsApi implements HabitsService {
       undefined,
       signal
     );
+  }
+
+  async listArchived(workspaceId: string, today: string, signal: AbortSignal) {
+    const { trackers } = await this.readList(
+      workspaceId,
+      `${ownQuery(today)}&archived=include`,
+      signal
+    );
+    const at = ({ archivedAt }: HabitTracker) =>
+      (archivedAt && parseTimestamp(archivedAt)?.getTime()) || 0;
+    return trackers
+      .flatMap(({ tracker }) => (tracker.archivedAt ? [tracker] : []))
+      .sort((a, b) => at(b) - at(a));
+  }
+
+  async restoreHabit(
+    workspaceId: string,
+    habitId: string,
+    today: string,
+    signal: AbortSignal
+  ) {
+    const { body } = await this.requests.write(
+      'POST',
+      `${habitPath(workspaceId, habitId)}/restore?today=${encodeURIComponent(today)}`,
+      undefined,
+      signal
+    );
+    const { id, archivedAt } = savedHabit(body);
+    if (id !== habitId || archivedAt) throw new RequestError('unconfirmed');
   }
 
   async createEntry(

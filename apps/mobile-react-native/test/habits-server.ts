@@ -205,8 +205,10 @@ export class HabitsServer {
       ) ?? [];
     if (!this.enabled || ws !== WS) return json({ error: 'Not found' }, 404);
     if (!id) {
-      return method === 'POST' ? this.createTracker(body) : this.list();
+      if (method === 'POST') return this.createTracker(body);
+      return this.list(path.includes('archived=include'));
     }
+    if (method === 'POST' && path.includes('/restore')) return this.restore(id);
     const tracker = this.active().find((row) => row.id === id);
     if (!tracker) return json({ error: 'Habit tracker not found' }, 404);
     if (!entries) {
@@ -323,9 +325,18 @@ export class HabitsServer {
     return this.now.toISOString();
   }
 
-  private list(): FakeResponse {
+  private restore(id: string): FakeResponse {
+    const tracker = this.trackers.find((row) => row.id === id);
+    if (!tracker) return json({ error: 'Habit tracker not found' }, 404);
+    if (tracker.archived_at) {
+      Object.assign(tracker, { archived_at: null, updated_at: this.stamp() });
+    }
+    return json({ tracker });
+  }
+
+  private list(archived: boolean): FakeResponse {
     return json({
-      trackers: this.active().map((row) => {
+      trackers: (archived ? this.trackers : this.active()).map((row) => {
         const { tracker, current_member, team } = this.summary(row);
         return { tracker, current_member, team, leaderboard: [] };
       }),

@@ -20,7 +20,7 @@ export const enHabits = {
   habitsAppearanceLabel: 'Appearance',
   habitsArchiveTrackerAction: 'Archive tracker',
   habitsArchiveTrackerMessage:
-    "It disappears for everyone in this workspace. Its entries are kept but can no longer be seen here. This can't be undone in the app.",
+    'It disappears for everyone in this workspace. Its entries are kept. You can restore it from Archived habits.',
   habitsArchiveTrackerTitle: 'Archive habit tracker?',
   habitsBestStreak: 'Best streak',
   habitsCompleteNow: 'Complete now',

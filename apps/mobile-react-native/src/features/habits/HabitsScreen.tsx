@@ -81,6 +81,7 @@ export interface HabitsScreenProps {
   entryDateLabel?: string;
   onPressEntryDate?: () => void;
   onCreateHabit?: () => void;
+  onOpenArchived?: () => void;
   onOpenHabit?: (habit: HabitItem) => void;
   onQuickCheck?: (habit: HabitItem) => void | Promise<void>;
   onQuickCheckError?: (error: unknown) => void;
@@ -118,6 +119,7 @@ export function HabitsScreen({
   entryDateLabel = '',
   onPressEntryDate,
   onCreateHabit,
+  onOpenArchived,
   onOpenHabit,
   onQuickCheck,
   onQuickCheckError,
@@ -216,14 +218,24 @@ export function HabitsScreen({
       onBack={onBack}
       backLabel={m.navBack}
       headerRight={
-        onCreateHabit ? (
-          <IconButton
-            icon="add"
-            accessibilityLabel={m.habitsCreateTrackerAction}
-            onPress={onCreateHabit}
-            testID="habits-create"
-          />
-        ) : null
+        <View style={[styles.headerActions, { gap: theme.space['1'] }]}>
+          {onOpenArchived ? (
+            <IconButton
+              icon="archive-outline"
+              accessibilityLabel={m.habitsArchivedTitle}
+              onPress={onOpenArchived}
+              testID="habits-archived"
+            />
+          ) : null}
+          {onCreateHabit ? (
+            <IconButton
+              icon="add"
+              accessibilityLabel={m.habitsCreateTrackerAction}
+              onPress={onCreateHabit}
+              testID="habits-create"
+            />
+          ) : null}
+        </View>
       }
     >
       <View
@@ -512,6 +524,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
+  headerActions: { flexDirection: 'row', alignItems: 'center' },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',

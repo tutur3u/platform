@@ -17,6 +17,7 @@ import {
   habitTotalWithout,
   type HabitTracker,
 } from '../logic/habits';
+import { ArchivedHabitsController } from './archived-habits-controller';
 import {
   HabitEntryController,
   type HabitEntryFailure,
@@ -54,6 +55,8 @@ export interface HabitsState {
   readonly form: HabitEntryController | null;
   /** The open form for one habit. */
   readonly habitForm: HabitFormController | null;
+  /** The open list of archived habits. */
+  readonly archived: ArchivedHabitsController | null;
   /** A change made without a form that did not go through. */
   readonly problem: HabitEntryFailure | null;
   /** New entries that the server has not confirmed yet, oldest first. */
@@ -90,6 +93,7 @@ export class HabitsController extends Store<HabitsState> {
       open: null,
       form: null,
       habitForm: null,
+      archived: null,
       problem: null,
       waiting: [],
     });
@@ -112,6 +116,7 @@ export class HabitsController extends Store<HabitsState> {
     this.openRun.abort();
     this.getSnapshot().form?.dispose();
     this.getSnapshot().habitForm?.dispose();
+    this.getSnapshot().archived?.dispose();
     for (const check of this.checks.values()) check.dispose();
     this.checks.clear();
   };
@@ -225,6 +230,21 @@ export class HabitsController extends Store<HabitsState> {
     if (!form) return;
     form.dispose();
     this.patch({ form: null });
+    void this.refresh();
+  };
+
+  readonly openArchived = (): void => {
+    this.getSnapshot().archived?.dispose();
+    const { workspaceId, api, clock } = this;
+    this.patch({
+      archived: new ArchivedHabitsController({ workspaceId, api, clock }),
+      problem: null,
+    });
+  };
+
+  readonly closeArchived = (): void => {
+    this.getSnapshot().archived?.dispose();
+    this.patch({ archived: null });
     void this.refresh();
   };
 

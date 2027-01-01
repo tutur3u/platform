@@ -29,6 +29,13 @@ export const habitChangeProblem = (
   locale: Locale
 ): string => changeProblem(failure, locale, habitChange);
 
+/** Why an archived habit did not come back. */
+export const habitRestoreProblem = (
+  failure: RequestFailure,
+  locale: Locale
+): string =>
+  changeProblem(failure, locale, { conflict: 'habitChangedElsewhere' });
+
 /** What became of an entry that was not saved. */
 export function entryChangeProblem(
   failure: HabitEntryFailure,
