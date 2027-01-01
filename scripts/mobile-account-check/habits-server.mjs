@@ -134,6 +134,7 @@ export function habitsServer({ forgetKeys = false, several = false } = {}) {
     const known = receipts.get(key);
     if (known && !forgetKeys)
       return entries.includes(known) ? { entry: known, replayed: true } : null;
+    const now = at();
     const entry = {
       id: randomUUID(),
       ws_id: tracker.ws_id,
@@ -146,8 +147,8 @@ export function habitsServer({ forgetKeys = false, several = false } = {}) {
       primary_value: Number(sent.values[tracker.primary_metric_key]),
       note: null,
       tags: [],
-      created_at: at(),
-      updated_at: at(),
+      created_at: now,
+      updated_at: now,
     };
     if (tracker.tracking_mode === 'daily_summary')
       entries = entries.filter(

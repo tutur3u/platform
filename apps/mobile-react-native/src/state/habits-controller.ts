@@ -27,7 +27,7 @@ import { knownHabit, rowsWith, turnedDay } from './habits-state';
 import { Store } from './store';
 import type { LoadState } from './tasks-controller';
 import { finishUndo } from './undone-entries';
-import { WaitingEntries } from './waiting-entries';
+import { isOpenUndo, WaitingEntries } from './waiting-entries';
 
 export interface HabitRow {
   readonly card: HabitCardSummary;
@@ -268,8 +268,10 @@ export class HabitsController extends Store<HabitsState> {
   /** What is logged meanwhile has to wait for it. */
   readonly isUndoing = (habitId: string, day?: string): boolean =>
     this.getSnapshot().undoing.some(
-      (entry) =>
-        entry.habitId === habitId && (!day || entry.content.entryDate === day)
+      ({ habitId: id, content, undone, stopped }) =>
+        id === habitId &&
+        (!day || content.entryDate === day) &&
+        isOpenUndo(undone, stopped)
     );
 
   /** Logs something new, or changes `entryId`. */
@@ -497,15 +499,12 @@ export class HabitsController extends Store<HabitsState> {
   ): Promise<HabitEntryOutcome> {
     const { api, workspaceId, clock, history } = this;
     const result = await finishUndo(entry, { api, workspaceId, clock, signal });
-    if (result.outcome !== 'saved' && result.outcome !== 'changed') {
-      return result.outcome;
-    }
+    // The day then shows what is there now.
+    if (result.outcome === 'conflict') history?.expire();
+    if (result.outcome !== 'saved') return result.outcome;
     // One that the phone cannot delete is asked about again, and is gone then.
     await this.kept?.remove(entry.key).catch(() => {});
-    if (result.outcome === 'changed') {
-      history?.expire();
-      this.patch({ problem: 'entryChanged' });
-    } else if (result.removed) history?.drop(entry.habitId, result.removed.id);
+    if (result.removed) history?.drop(entry.habitId, result.removed.id);
     return 'saved';
   }
 

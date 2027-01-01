@@ -121,7 +121,12 @@ export interface HabitsService {
     habitId: string,
     key: string,
     entry: NewHabitEntry,
-    signal: AbortSignal
+    signal: AbortSignal,
+    /**
+     * In a habit with one entry a day, fails with `conflict` when the day has
+     * one from elsewhere, which would be replaced otherwise.
+     */
+    onlyNew?: boolean
   ): Promise<HabitEntry>;
   /**
    * Only the person's own entries can be changed. Fails with `conflict` when
@@ -309,14 +314,16 @@ export class HabitsApi implements HabitsService {
     habitId: string,
     key: string,
     entry: NewHabitEntry,
-    signal: AbortSignal
+    signal: AbortSignal,
+    onlyNew = false
   ) {
-    const { body } = await this.requests.write(
-      'POST',
-      `${habitPath(workspaceId, habitId)}/entries`,
-      { ...buildHabitEntryBody(entry), idempotency_key: key },
-      signal
-    );
+    const path = `${habitPath(workspaceId, habitId)}/entries`;
+    const content = { ...buildHabitEntryBody(entry), idempotency_key: key };
+    const { body } = onlyNew
+      ? await this.requests
+          .write('POST', `${path}/if-absent`, content, signal)
+          .catch(withoutRoute)
+      : await this.requests.write('POST', path, content, signal);
     return savedEntry(body, habitId);
   }
 
@@ -333,13 +340,7 @@ export class HabitsApi implements HabitsService {
         { idempotency_key: key },
         signal
       )
-      .catch((error: unknown) => {
-        const failure = error instanceof RequestError ? error.failure : null;
-        // A server without this route has not decided anything.
-        throw failure === 'refused' || failure === 'gone'
-          ? new RequestError('unavailable')
-          : error;
-      });
+      .catch(withoutRoute);
     return body.entry === null ? null : savedEntry(body, habitId);
   }
 
@@ -495,6 +496,16 @@ export const entryWasRemoved = (error: unknown): boolean =>
   error instanceof RequestError &&
   error.failure === 'conflict' &&
   (error.reason?.includes('since been removed') ?? false);
+
+/** A server that does not have a route yet has not decided anything. */
+function withoutRoute(error: unknown): never {
+  const isMissing =
+    error instanceof RequestError &&
+    (error.failure === 'gone' ||
+      // The habit routes say why they refuse something.
+      (error.failure === 'refused' && error.reason === null));
+  throw isMissing ? new RequestError('unavailable') : error;
+}
 
 /** The server's answer to a write proves it only when it shows the entry. */
 function savedEntry(body: JsonRecord, habitId: string): HabitEntry {

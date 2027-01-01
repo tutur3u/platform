@@ -19,9 +19,15 @@ import {
   habitTotalWith,
   habitTotalWithout,
 } from '../logic/habits';
+import {
+  NOT_REFUSED,
+  TURNED_AWAY,
+  UNDECIDED,
+  WAITS,
+} from './habit-entry-outcomes';
 import { Store } from './store';
 import type { LoadState } from './tasks-controller';
-import { isCopyOf, isSameMoment } from './undone-entries';
+import { isCopyOf, isSameMoment, isUntouched } from './undone-entries';
 
 export type HabitEntryFailure =
   | RequestFailure
@@ -88,33 +94,6 @@ interface PendingEntry {
   readonly turnedAway?: boolean;
 }
 
-/** The entry may still get through, or already has. */
-const WAITS: ReadonlySet<HabitEntryOutcome> = new Set([
-  'offline',
-  'unavailable',
-  'unconfirmed',
-  'rateLimited',
-]);
-
-/** Nothing was decided about the entry, so it stays where it is. */
-const UNDECIDED: ReadonlySet<HabitEntryOutcome> = new Set([
-  'stopped',
-  'signInAgain',
-]);
-
-/** Nothing was logged, and the same entry can still get through. */
-const TURNED_AWAY: ReadonlySet<HabitEntryOutcome> = new Set([
-  'signInAgain',
-  'rateLimited',
-  'offline',
-]);
-
-/** These say nothing about the entry, which a round may have sent meanwhile. */
-const NOT_REFUSED: ReadonlySet<HabitEntryOutcome> = new Set([
-  'securityCheck',
-  'forbidden',
-]);
-
 /** The server lists this many entries of a habit at most. */
 export const LISTED_ENTRIES = 50;
 
@@ -139,6 +118,8 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   private saving = false;
   /** A kept entry whose key the server may have, or may still get. */
   private unsettled: WaitingEntry | null = null;
+  /** The entry must not replace one that another device logs meanwhile. */
+  private onlyNew = false;
   /** What the phone keeps for this form. */
   private keptEntry: Pick<PendingEntry, 'key' | 'content'> | null = null;
 
@@ -159,6 +140,7 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
       this.pending = { key, content, loggedAt, sent: true };
       this.keptEntry = { key, content };
       this.unsettled = sent.length > 0 ? resume : null;
+      this.onlyNew = resume.onlyNew;
     }
   }
 
@@ -360,7 +342,9 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
       return this.write(content, accepted);
     }
     if (!sameContent(found, content)) {
+      // Without this proof the person compares both.
       const ours =
+        isUntouched(found) &&
         isCopyOf(found, { loggedAt, content }) &&
         sent.some((known) => sameContent(known, found));
       this.compare(found, ours ? found : null, accepted);
@@ -381,6 +365,7 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
     if (done === null) throw new RequestError('unavailable');
     if (!done) throw new RequestError('stopped');
     this.keptEntry = { key, content };
+    this.onlyNew = true;
   }
 
   private async run(work: () => Promise<unknown>): Promise<HabitEntryOutcome> {
@@ -479,14 +464,15 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
         habitId,
         key,
         { ...first, occurredAt: new Date(loggedAt) },
-        this.life.signal
+        this.life.signal,
+        this.onlyNew
       );
       this.pending = null;
       await this.letGo();
       this.sent = first;
       this.loggedId = saved.id;
-      if (!sameContent(first, content) && !sameContent(saved, first)) {
-        // Another device changed it before this phone heard of it.
+      if (!sameContent(first, content) && !isUntouched(saved)) {
+        // Another device may have changed it before this phone heard of it.
         this.base = saved;
         this.patch({ conflict: { kind: 'changed', theirs: saved } });
         throw new RequestError('conflict');
@@ -497,6 +483,9 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
       }
     } catch (error) {
       const failure = requestFailureOf(error, this.life.signal);
+      if (this.onlyNew && failure === 'conflict' && !entryWasRemoved(error)) {
+        return this.meetOther(content);
+      }
       if (repeated && this.pending && failure === 'conflict') {
         // The server knows the key, so logging anew could count twice.
         const { resume } = this.options;
@@ -528,6 +517,18 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
       }
       throw error;
     }
+  }
+
+  /** Another device logged on that day just before this phone did. */
+  private async meetOther(content: HabitEntryContent): Promise<void> {
+    const detail = await this.read();
+    const theirs = this.own(detail).find((item) =>
+      onDay(item, content.entryDate)
+    );
+    // It is gone again already, and the next round finds an empty day.
+    if (!theirs) throw new RequestError('unavailable');
+    if (sameContent(theirs, content)) return this.confirmed(theirs, detail);
+    this.compare(theirs, null, null);
   }
 
   private async change(

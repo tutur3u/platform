@@ -97,11 +97,15 @@ export function WaitingPanel({
               <Text variant="small" tone="muted">
                 {detail}
               </Text>
-              {entry.undone ? (
+              {entry.undone && entry.stopped !== 'changed' ? (
                 <Text variant="body-sm">{m.habitsUndoWaiting}</Text>
               ) : null}
               {entry.stopped ? (
-                <Text variant="body-sm">{m[REASONS[entry.stopped]]}</Text>
+                <Text variant="body-sm">
+                  {entry.undone && entry.stopped === 'changed'
+                    ? m.habitsUndoChanged
+                    : m[REASONS[entry.stopped]]}
+                </Text>
               ) : null}
               <View style={[styles.actions, { gap: theme.space['2'] }]}>
                 {entry.stopped === 'changed' && !entry.undone ? (

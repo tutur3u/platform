@@ -62,6 +62,8 @@ export const enConnectedHabits = {
   habitsUndoWaitingCount:
     '{count, plural, =1{1 entry is taken back on this phone, not on the server yet} other{{count} entries are taken back on this phone, not on the server yet}}',
   habitsUndoWaiting: 'Taken back on this phone. The server may still have it.',
+  habitsUndoChanged:
+    'Not taken back. The entry on the server may have been changed since. Check that day, and undo it there if you still want to.',
   habitsWaitingUnknown: 'Habit',
   habitsWaitingChanged: 'This day may already have another entry.',
   habitsWaitingRefused: 'The server did not accept this entry.',

@@ -291,6 +291,11 @@ what is done. What a day, a week and the garden are worth comes from
   a key and keeps a late request with that key from logging. Equal values prove
   nothing, as another device can log the same. Without an answer from that route,
   an undo or another mood stays on the phone.
+- The phone deletes or changes such an entry by itself only when nobody changed it
+  after its key logged it: `created_at` and `updated_at` are then the same. Else
+  the entry stays, and the phone says so until the person decides.
+- A mood that takes the place of an earlier one is logged through
+  `entries/if-absent`, which leaves a day alone that another device filled.
 - Another mood replaces one that is still waiting in a single step, so that the
   phone always keeps one of them.
 - A form that is opened from an earlier day changes the entry of that day, or
@@ -303,7 +308,7 @@ what is done. What a day, a week and the garden are worth comes from
 - Another goal counts from the day it is set. The phone sends its day with the
   change and the server keeps the goals of earlier days.
 
-`test/habits-day.test.tsx`, `test/habit-undo.test.ts`,
+`test/habits-day.test.tsx`, `test/habit-undo.test.ts`, `test/habit-replace.test.ts`,
 `test/habit-history.test.ts` and `test/habit-timer.test.ts` cover this.
 
 ## Data of the Flutter app

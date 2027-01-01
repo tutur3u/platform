@@ -34,14 +34,23 @@ const MOST_FAILED = 3;
 const turnOf = ({ key, undone }: WaitingEntry) => `${undone} ${key}`;
 
 /**
+ * Whether the server may still have exactly what was taken back. Once it has
+ * something else there, that stays and nothing has to wait.
+ */
+export const isOpenUndo = (
+  undone: boolean,
+  stopped: StoppedEntry | null
+): boolean => undone && stopped !== 'changed';
+
+/**
  * What the person logged after undoing something must not be taken for what they
  * undid, in a habit with one entry a day.
  */
 const isUndoneBefore = (
-  { undone, habitId, content }: WaitingEntry,
+  { undone, stopped, habitId, content }: WaitingEntry,
   later: WaitingEntry
 ) =>
-  undone &&
+  isOpenUndo(undone, stopped) &&
   habitId === later.habitId &&
   content.entryDate === later.content.entryDate;
 

@@ -30,6 +30,8 @@ export interface WaitingEntry {
    * `key`. Empty as long as nothing left the phone.
    */
   readonly sent: readonly HabitEntryContent[];
+  /** True when it may only be logged on a day that has no entry yet. */
+  readonly onlyNew: boolean;
   /** Taken back, while the server may still have it. It counts nowhere. */
   readonly undone: boolean;
 }
@@ -54,7 +56,10 @@ export interface KeptEntryList {
   confirmed(key: string, content: HabitEntryContent): Promise<void>;
   /** Replaces the content in one step. False when it is not kept any more. */
   change(key: string, content: HabitEntryContent): Promise<boolean>;
-  /** Puts `entry` in the place of `key` in one step. False as for `change`. */
+  /**
+   * Puts `entry` in the place of `key` in one step, as `onlyNew`. False as for
+   * `change`.
+   */
   renew(key: string, entry: NewWaitingEntry): Promise<boolean>;
   /**
    * Removes what never left the phone. Anything else stays as `undone` until
@@ -128,6 +133,7 @@ export class KeptEntries {
           loggedAt,
           stopped: null,
           sent: known ? (entryOf(known)?.sent ?? []) : [],
+          onlyNew: known?.onlyNew === true,
           undone: known?.undone === true,
         },
       ];
@@ -185,6 +191,8 @@ export class KeptEntries {
             ? added(
                 rows.filter((row) => row.key !== key),
                 entry
+              ).map((row) =>
+                row.key === entry.key ? { ...row, onlyNew: true } : row
               )
             : [...rows];
         });
@@ -330,6 +338,7 @@ function entryOf({
   loggedAt,
   stopped,
   sent,
+  onlyNew,
   undone,
 }: JsonRecord): WaitingEntry | null {
   const wanted = contentOf(content);
@@ -354,6 +363,7 @@ function entryOf({
     sent: Array.isArray(sent)
       ? sent.flatMap((one) => contentOf(one) ?? [])
       : [wanted],
+    onlyNew: onlyNew === true,
     undone: undone === true,
   };
 }

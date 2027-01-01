@@ -15,8 +15,7 @@ import { parseTimestamp } from '../logic/shared/zonedTime';
 export type UndoneResult =
   /** The server does not have it any more, or never had it. */
   | { readonly outcome: 'saved'; readonly removed: HabitEntry | null }
-  /** Another device changed it since, so it stays. */
-  | { readonly outcome: 'changed' }
+  /** With `conflict` it may have been changed since, so it stays. */
   | { readonly outcome: RequestFailure };
 
 /**
@@ -29,6 +28,13 @@ export const isCopyOf = (
 ): boolean =>
   entryDate.slice(0, 10) === content.entryDate &&
   isSameMoment(occurredAt, loggedAt);
+
+/**
+ * Whether nobody changed it after it was logged, not even to what it says now.
+ * The server sets both times to the same one, and a later one at every change.
+ */
+export const isUntouched = ({ createdAt, updatedAt }: HabitEntry): boolean =>
+  createdAt !== '' && createdAt === updatedAt;
 
 /** The server and the phone write the same time in different ways. */
 export function isSameMoment(
@@ -43,7 +49,7 @@ const GONE: UndoneResult = { outcome: 'saved', removed: null };
 
 /**
  * Takes an entry away that was undone on the phone while nobody knew whether
- * the server had it. Only what this phone sent is deleted.
+ * the server had it. Only what this phone logged, as it logged it, is deleted.
  */
 export async function finishUndo(
   entry: WaitingEntry,
@@ -88,19 +94,17 @@ export async function finishUndo(
   try {
     const found = await find();
     if (!found) return GONE;
-    // Another device may have logged the same over it, at another moment.
     if (
+      !isUntouched(found) ||
       !isCopyOf(found, entry) ||
       !sent.some((known) => sameContent(known, found))
     ) {
-      return { outcome: 'changed' };
+      return { outcome: 'conflict' };
     }
     try {
       await api.deleteEntry(workspaceId, found, signal);
     } catch (error) {
-      const failure = requestFailureOf(error, signal);
-      if (failure === 'conflict') return { outcome: 'changed' };
-      if (failure !== 'gone') throw error;
+      if (requestFailureOf(error, signal) !== 'gone') throw error;
     }
     return { outcome: 'saved', removed: found };
   } catch (error) {

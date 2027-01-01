@@ -64,6 +64,8 @@ export const viConnectedHabits = {
     '{count, plural, other{{count} lượt nhập đã hoàn tác trên điện thoại này, máy chủ chưa cập nhật}}',
   habitsUndoWaiting:
     'Đã hoàn tác trên điện thoại này. Máy chủ có thể vẫn còn lượt nhập.',
+  habitsUndoChanged:
+    'Chưa hoàn tác. Lượt nhập trên máy chủ có thể đã được thay đổi sau đó. Hãy xem lại ngày đó và hoàn tác tại đó nếu bạn vẫn muốn.',
   habitsWaitingUnknown: 'Thói quen',
   habitsWaitingChanged: 'Ngày này có thể đã có một lượt nhập khác.',
   habitsWaitingRefused: 'Máy chủ không chấp nhận lượt nhập này.',

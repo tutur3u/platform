@@ -256,6 +256,21 @@ export class HabitsServer {
         : this.createEntry(tracker, body);
     }
     if (entryId === 'settle') return this.settle(id, body);
+    if (entryId === 'if-absent') {
+      if (!this.canLogOnlyNew) return { status: 405, body: '' };
+      const isTaken =
+        tracker.tracking_mode === 'daily_summary' &&
+        !this.receipts.has(String(body.idempotency_key)) &&
+        this.entries.some(
+          (row) =>
+            row.tracker_id === id &&
+            row.user_id === ME &&
+            row.entry_date === body.entry_date
+        );
+      return isTaken
+        ? json({ error: 'This day already has an entry' }, 409)
+        : this.createEntry(tracker, body);
+    }
     const mine = this.entries.find(
       (row) => row.id === entryId && row.user_id === ME
     );
@@ -336,14 +351,15 @@ export class HabitsServer {
           tracker.id,
           String(body.entry_date),
           values[String(tracker.primary_metric_key)],
-          fields
+          { ...fields, created_at: fields.updated_at }
         );
     this.receipts.set(key, { body: text, entry: entry.id });
     return json({ entry, replayed: false }, 201);
   }
 
-  /** Without it, as on a server from before, the route takes no POST. */
+  /** Without them, as on a server from before, the routes take no POST. */
   canSettle = true;
+  canLogOnlyNew = true;
 
   private settle(id: string, body: Record<string, unknown>): FakeResponse {
     if (!this.canSettle) return { status: 405, body: '' };
