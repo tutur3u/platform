@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { formatMessage, getMessages, type Locale } from '../../../l10n';
 import { IconButton, Text, useTheme } from '../../../ui';
-import { amountText, moodWord } from './amounts';
+import { amountText, moodWord, progressText } from './amounts';
 import type { DayHabit } from './dayModel';
 import {
   HabitActions,
@@ -163,9 +163,10 @@ export function standing(habit: DayHabit, locale: Locale): string {
   if (kind === 'check' && isDaily) {
     return value ? m.habitDayDoneWord : m.habitDayNotDone;
   }
-  const total = amountText(tracker, value, locale);
   const text =
-    value > goal ? total : `${total} / ${amountText(tracker, goal, locale)}`;
+    value > goal
+      ? amountText(tracker, value, locale)
+      : progressText(tracker, value, goal, locale);
   return isDaily ? text : `${text} ${m.habitDayPerWeek}`;
 }
 

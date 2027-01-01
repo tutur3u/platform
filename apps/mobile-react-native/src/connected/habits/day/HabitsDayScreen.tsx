@@ -111,7 +111,8 @@ export function HabitsDayScreen({
   const [discarding, setDiscarding] = useState(false);
 
   const isToday = day === today;
-  const done = useSettledDone(habits, day);
+  // The first habits that arrive are in order at once.
+  const done = useSettledDone(habits, habits.length > 0 ? day : '');
   const garden = useMemo(() => gardenState(habits), [habits]);
   const acts: HabitActs = {
     ...given,

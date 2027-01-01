@@ -104,6 +104,12 @@ there.
 - A page inside a feature that Back should close registers with React Native's
   `BackHandler`. The shell runs the same step for the swipe on iPhone, and hides
   its bars while such a page is open.
+- `AppLogo` draws the logo of an app by its `id`, in the apps list, the picker,
+  the pins and the bars. `src/ui/app-logos.ts` is the file of Tuturuuu Desktop,
+  byte for byte, and a test compares the two. `icon` is for an app without a logo.
+- From `theme.mobile.tabletBreakpoint` on, `SideBar` takes the place of the two
+  bars and lists every app. A split screen that is narrower has the bars of a
+  phone, and the open page stays as it is.
 
 ## Home
 
@@ -262,6 +268,32 @@ deleting applies with the switches on.
 - Before a change, the habit is read again. Only what the person changed is sent,
   together with four composer settings that every change includes.
 - The warnings about fields that have entries know only the latest 50 entries.
+
+## The day of a habit
+
+`src/connected/habits/day` shows one day: what is left, the next habit to do and
+what is done. What a day, a week and the garden are worth comes from
+`packages/habits-core`, which every app shares.
+
+- The list gives the totals of today. `HabitHistory` reads the person's own
+  entries for the week and the garden, and reads a habit again only when the list
+  shows a change in it, after five minutes, or when the person asks.
+- Days that could not be read are shown as unknown, never as empty. The garden
+  shows its level only when every habit is known.
+- A habit that is done moves to the completed ones a moment later, so that the
+  button for undoing stays under the finger.
+- Undo takes back the last entry of the shown day. An entry that is still on the
+  phone only is taken away there.
+- One timer runs in a workspace. It is kept with the unsent entries, also while
+  the app is closed, and logs whole minutes on the day they were measured.
+- The line under the day names the workspace and says when it was last up to
+  date, or what is not sent yet. The list loads on opening and on return to the
+  app.
+- Another goal counts from the day it is set. The phone sends its day with the
+  change and the server keeps the goals of earlier days.
+
+`test/habits-day.test.tsx`, `test/habit-history.test.ts` and
+`test/habit-timer.test.ts` cover this.
 
 ## Data of the Flutter app
 

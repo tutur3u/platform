@@ -45,6 +45,7 @@
   "apps/database/supabase/tests/meet-transcription-model-entitlement.sql": [
     "packages/meet-core"
   ],
+  "apps/desktop/app/src/shared/apps/logos.ts": ["apps/mobile-react-native"],
   "apps/devbox-control/src/": ["packages/sdk"],
   "apps/docs-app/": ["packages/ui"],
   "apps/docs-app/src/app/": ["apps/desktop"],

@@ -67,6 +67,8 @@ export class HabitsServer {
   rule: Rule | null = null;
   /** The phone's access token; throws while it cannot get one. */
   token: () => Promise<string | null> = async () => 'token-1';
+  /** How many entries one answer may have at most. */
+  pageSize = 1000;
   /** What the server sends as the other member's name. */
   otherName = 'Someone else';
   readonly challenge = new FakeChallenge();
@@ -241,7 +243,11 @@ export class HabitsServer {
       }
       return method === 'DELETE' ? json({ success: true }) : json({ tracker });
     }
-    if (!entryId) return this.createEntry(tracker, body);
+    if (!entryId) {
+      return method === 'GET'
+        ? this.ownEntries(id, path)
+        : this.createEntry(tracker, body);
+    }
     const mine = this.entries.find(
       (row) => row.id === entryId && row.user_id === ME
     );
@@ -257,6 +263,21 @@ export class HabitsServer {
     if (expected && expected !== mine.updated_at) return CHANGED;
     Object.assign(mine, change, { updated_at: this.stamp() });
     return json({ entry: mine });
+  }
+
+  /** The person's own entries of a habit, a page at a time. */
+  private ownEntries(id: string, path: string): FakeResponse {
+    const own = this.entries.filter(
+      (row) => row.tracker_id === id && row.user_id === ME
+    );
+    const query = new URL(path, 'https://tasks.example.test').searchParams;
+    const size = Math.min(Number(query.get('limit')), this.pageSize);
+    const from = Number(query.get('after') ?? 0);
+    const rest = own.slice(from);
+    return json({
+      entries: rest.slice(0, size),
+      next: rest.length > size ? String(from + size) : null,
+    });
   }
 
   private createEntry(tracker: Row, body: Record<string, unknown>) {

@@ -100,6 +100,7 @@ export const OUTSIDE_FOLDERS = [
   '.github/actions/setup-bun-with-retry/',
   '.github/actions/setup-mobile-react-native/',
   '.github/actions/setup-turbo-fallback-cache/',
+  'packages/habits-core/',
   'patches/',
   'scripts/mobile-deployment/rn-timer/',
 ];

@@ -51,12 +51,14 @@ export function HabitActions({
   const { name } = tracker;
   const variant = prominent ? 'primary' : 'secondary';
   const common = { size: 'sm', disabled: busy } as const;
+  // The next habit stands in the list as well.
+  const part = prominent ? 'next' : 'habit';
   if (timer?.habitId === id) {
     const time = minutesText(timer.minutes, locale);
     return (
       <Button
         {...common}
-        testID={`habit-timer-save-${id}`}
+        testID={`${part}-timer-save-${id}`}
         icon="stop"
         label={formatMessage(m.habitDayTimerSave, { time })}
         accessibilityHint={timer.minutes < 1 ? m.habitDayTimerEarly : undefined}
@@ -73,7 +75,7 @@ export function HabitActions({
         return (
           <Button
             {...common}
-            testID={`habit-add-${id}`}
+            testID={`${part}-add-${id}`}
             variant={variant}
             label={`+${text}`}
             accessibilityLabel={formatMessage(m.habitDayAdd, {
@@ -87,7 +89,7 @@ export function HabitActions({
       case 'check':
         return (
           <IconButton
-            testID={`habit-check-${id}`}
+            testID={`${part}-check-${id}`}
             icon={reached ? 'checkmark-circle' : 'ellipse-outline'}
             size={28}
             disabled={busy}
@@ -101,7 +103,7 @@ export function HabitActions({
       case 'mood':
         return habit.value ? (
           <IconButton
-            testID={`habit-mood-${id}`}
+            testID={`${part}-mood-${id}`}
             icon="pencil"
             disabled={busy}
             accessibilityLabel={formatMessage(m.habitDayMoodChange, {
@@ -113,7 +115,7 @@ export function HabitActions({
         ) : (
           <Button
             {...common}
-            testID={`habit-mood-${id}`}
+            testID={`${part}-mood-${id}`}
             variant={variant}
             label={m.habitDayMoodCheckIn}
             accessibilityLabel={`${m.habitDayMoodCheckIn}: ${name}`}
@@ -124,7 +126,7 @@ export function HabitActions({
         return (
           <Button
             {...common}
-            testID={`habit-log-${id}`}
+            testID={`${part}-log-${id}`}
             variant={variant}
             label={m.habitDayLog}
             accessibilityLabel={formatMessage(m.habitDayLogNamed, { name })}
@@ -137,7 +139,7 @@ export function HabitActions({
     <View style={[styles.row, { gap: theme.space['1'] }]}>
       {habit.canTime && isToday && !timer ? (
         <IconButton
-          testID={`habit-timer-start-${id}`}
+          testID={`${part}-timer-start-${id}`}
           icon="play"
           disabled={busy}
           accessibilityLabel={formatMessage(m.habitDayTimerStart, { name })}

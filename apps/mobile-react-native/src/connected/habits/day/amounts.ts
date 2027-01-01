@@ -57,3 +57,21 @@ export function amountText(
   }
   return unit ? `${number(value)} ${unit}` : number(value);
 }
+
+/** "1.5 / 2 L": a unit that both share is said once. */
+export function progressText(
+  tracker: HabitTracker,
+  value: number,
+  goal: number,
+  locale: Locale
+): string {
+  const done = amountText(tracker, value, locale);
+  const wanted = amountText(tracker, goal, locale);
+  const [number, ...unit] = done.split(' ');
+  const shared = unit.join(' ');
+  const isShared =
+    shared !== '' &&
+    !/\d/u.test(shared) &&
+    wanted.split(' ').slice(1).join(' ') === shared;
+  return `${isShared ? number : done} / ${wanted}`;
+}
