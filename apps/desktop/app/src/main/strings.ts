@@ -5,7 +5,7 @@ const en = {
   olderQuit: 'Quit',
   olderGoOn: 'Go on',
   olderDetail:
-    'You can chat, manage projects, and add, edit and delete records and memories. You can’t yet import or export a library, add files as sources, or create or restore a library backup here. You also can’t manage datasets or profiles, run Autopilot in the background, use skills or install local models. You don’t need the separate Lumen app. Its data isn’t imported automatically.\n\nTo go back, if your planner requires a newer version, choose File → Go back to a copy → Newest copy for 1.0. This copy excludes later changes. Then reinstall 1.0.0 from tuturuuu.com/download.',
+    'You can chat, manage projects, add files, and add, edit and delete records and memories. You can’t yet import a library, restore a library backup, create or change datasets, change your profile or run Autopilot in the background. You don’t need the separate Lumen app. Its data isn’t imported automatically.\n\nTo go back, if your planner requires a newer version, choose File → Go back to a copy → Newest copy for 1.0. This copy excludes later changes. Then reinstall 1.0.0 from tuturuuu.com/download.',
   go: 'Go',
   mac: 'Only on this Mac',
   /** Where the open app saves. It may still ask a service elsewhere. */
@@ -107,7 +107,7 @@ const vi: Strings = {
   olderQuit: 'Thoát',
   olderGoOn: 'Tiếp tục',
   olderDetail:
-    'Bạn có thể trò chuyện, quản lý dự án và thêm, sửa hoặc xóa bản ghi, ký ức. Bạn chưa thể nhập hoặc xuất thư viện, thêm tệp làm nguồn, tạo bản sao lưu hoặc khôi phục thư viện từ bản sao lưu. Bạn cũng chưa thể quản lý tập dữ liệu hoặc hồ sơ, chạy Autopilot trong nền, dùng kỹ năng hoặc cài đặt mô hình cục bộ. Bạn không cần ứng dụng Lumen riêng. Dữ liệu từ ứng dụng đó sẽ không được tự động nhập.\n\nĐể quay lại, nếu dữ liệu lập kế hoạch cần phiên bản mới hơn, hãy chọn Tệp → Quay về bản sao trước → Bản mới nhất mở được bằng 1.0. Bản sao không có các thay đổi về sau. Sau đó, cài lại 1.0.0 từ tuturuuu.com/download.',
+    'Bạn có thể trò chuyện, quản lý dự án, thêm tệp và thêm, sửa hoặc xóa bản ghi, ghi nhớ. Bạn chưa thể nhập thư viện, khôi phục thư viện từ bản sao lưu, tạo hoặc thay đổi bộ dữ liệu, thay đổi hồ sơ hay chạy Autopilot trong nền. Bạn không cần ứng dụng Lumen riêng. Dữ liệu từ ứng dụng đó sẽ không được tự động nhập.\n\nĐể quay lại, nếu dữ liệu lập kế hoạch cần phiên bản mới hơn, hãy chọn Tệp → Quay về bản sao trước → Bản mới nhất mở được bằng 1.0. Bản sao không có các thay đổi về sau. Sau đó, cài lại 1.0.0 từ tuturuuu.com/download.',
   go: 'Đi tới',
   mac: 'Chỉ trên máy này',
   offlineMode: 'Ngoại tuyến',
