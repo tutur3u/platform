@@ -27,7 +27,7 @@ export function personalDemos(t: Copy) {
 <div class="d-ev afternoon d-teal" style="--c:3;--r:12;--n:2">${t.demoERehearsal}</div>
 <div class="d-ev outside d-green" style="--c:4;--r:4;--n:2">${t.demoECopypass}</div>
 <div class="d-ev outside d-orange" style="--c:4;--r:7;--n:2">${t.demoELunchoro}</div>
-<div class="d-ev outside d-blue" style="--c:4;--r:9;--n:4">${t.demoEUsability}${person('pim')}</div></div></div>`,
+<div class="d-ev outside d-blue" style="--c:4;--r:9;--n:4">${t.demoEUsability}${person('pim')}</div><i class="d-line" style="--c:3;--r:1;--n:13" aria-hidden="true"></i></div></div>`,
 
     notes: `<article class="td td-p td-note" aria-label="${t.demoNoteLabel}">
 <div class="d-in">

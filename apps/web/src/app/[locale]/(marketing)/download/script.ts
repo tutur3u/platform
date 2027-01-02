@@ -1,3 +1,5 @@
+export { inline } from '@/components/landing/flagship/live';
+
 /**
  * Runs before the hero paints. The server picks the platform from the user
  * agent; this corrects what the user agent hides, following `refinePlatform`:
@@ -43,7 +45,3 @@ if(link&&link.hash===location.hash)open();
 });
 open();
 })()`;
-
-// Cloudflare's script deferral would run the correction after the first paint.
-export const inline = (script: string) =>
-  `<script data-cfasync="false">${script}</script>`;

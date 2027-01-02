@@ -6,6 +6,15 @@ import {
   WORKSPACE_CATALOG_VERSION,
 } from './workspace-catalog';
 
+/**
+ * What one seat costs per month, in US cents, until the versioned catalog is
+ * active. Pages that announce the new prices show these next to them.
+ */
+export const CURRENT_MONTHLY_SEAT_PRICES = {
+  plus: approvedLegacyPrices.prices.plus.monthly,
+  pro: approvedLegacyPrices.prices.pro.monthly,
+} as const;
+
 export type PublicPlanAvailability =
   | 'self_serve'
   | 'unavailable'

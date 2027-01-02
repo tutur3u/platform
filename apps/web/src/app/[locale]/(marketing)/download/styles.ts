@@ -147,6 +147,7 @@ ${own('.dl-row')},${own('.dl-web')}{display:none}
   .dl-art .u.b,.dl-scan{display:none}
   .dl-art .slot{max-width:208px}
   .dl-card h4{font-size:19px}
+  .dl-row{flex-wrap:wrap}.dl-row>div{flex-basis:150px}
   .dl-row>.btn{padding:0 16px}
   .dl-one{gap:0 10px;padding:12px 0}
   .dl-one b{flex-basis:100%}

@@ -1,5 +1,6 @@
 import { TUTURUUU_LOCAL_LOGO_URL } from '@tuturuuu/ui/custom/tuturuuu-logo-urls';
 import type { Copy, Locale } from './copy';
+import { inline, liveScript } from './live';
 import { signup } from './pricing';
 
 function brand(loading: 'eager' | 'lazy') {
@@ -13,13 +14,13 @@ export interface Destinations {
   language: (code: Locale) => string;
 }
 
-function tourDestinations(t: Copy): Destinations {
+export function tourDestinations(t: Copy, plans: boolean): Destinations {
   const links = `<a href="#apps">${t.products}</a>
-    <a href="#pricing">${t.price}</a><a href="#open">${t.open}</a>
+    <a href="${plans ? '#pricing' : '/pricing'}">${t.price}</a><a href="#open">${t.open}</a>
     <a href="/about">${t.about}</a>`;
   return {
     links,
-    menu: `<a href="#task">${t.follow}</a>${links}`,
+    menu: links,
     language: (code) => `?lang=${code}`,
   };
 }
@@ -27,7 +28,7 @@ function tourDestinations(t: Copy): Destinations {
 export function navigation(
   t: Copy,
   locale: Locale,
-  { links, menu, language }: Destinations = tourDestinations(t)
+  { links, menu, language }: Destinations
 ) {
   const languages = `<div class="lang" role="group" aria-label="${t.languagesNav}">${(
     ['en', 'vi'] as const
@@ -53,7 +54,7 @@ export function navigation(
           <a class="btn quiet" href="/login">${t.login}</a>
         </div>
       </div><span id="closed" tabindex="-1"></span>
-    </nav></header>`;
+    </nav></header>${inline(liveScript)}`;
 }
 
 /** The note belongs on pages whose pictures visitors can change. */

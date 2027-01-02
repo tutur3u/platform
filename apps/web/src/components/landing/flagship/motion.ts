@@ -28,10 +28,22 @@ export const motion = `
 .giant i:nth-of-type(3){animation-range:entry 40% entry 112%}
 @media(max-width:820px){.step .n,.hit{animation-timeline:view()!important;animation-range:entry 60% cover 40%!important}
 .step+.step::before{animation:grow linear both;animation-timeline:view();animation-range:entry 20% cover 30%}}
-    @keyframes walk{to{transform:translate(3.46px,-2px)}}
-    #edufest .p{animation:walk linear both;animation-timeline:view();animation-range:entry 0 exit 100%}
-    #edufest .w1,#edufest .w3{animation-direction:reverse}
   }
+}
+@media(prefers-reduced-motion:no-preference){
+  /* a group of plans is dealt, then its jars fill */
+  @keyframes deal{from{transform:translateY(54px) rotate(var(--lean,-4deg)) scale(.94);opacity:0}}
+  @keyframes pourin{from{transform:translateY(-170px);opacity:0}30%{opacity:1}}
+  .price:has([value=personal]:checked) .personal,.price:has([value=professional]:checked) .professional,.price:has([value=business]:checked) .plans.business{--deal:deal;--pour:pourin}
+  .plans .plan{animation:var(--deal,none) .62s var(--spring) both;animation-delay:calc(var(--n,0)*70ms)}
+  .plan:nth-child(2){--n:1;--lean:2deg}.plan:nth-child(3){--n:2;--lean:5deg}
+  .jar:not(.flow) .balls g{animation:var(--pour,none) .62s cubic-bezier(.5,0,.75,1) both;animation-delay:calc(.22s + var(--n,0)*70ms + var(--i)*55ms)}
+  .tray i{animation:var(--pour,none) .6s var(--spring) both;animation-delay:calc(.5s - var(--i)*50ms)}
+  .slab{animation:var(--pour,none) .6s var(--spring) both;animation-delay:calc(.35s + var(--i)*120ms)}
+  @keyframes use{0%{transform:translateY(-130px);opacity:0}10%{opacity:1}26%,70%{transform:none;opacity:1}88%,100%{transform:translateY(34px);opacity:0}}
+  .flow .balls path{animation:use 5.2s cubic-bezier(.45,0,.6,1) calc(var(--i)*1.1s - 2s) infinite both}
+  @keyframes blink{50%{opacity:.25}}
+  .own .led{animation:blink 1.6s ease-in-out calc(var(--i)*.4s) infinite}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important;animation:none!important}}
 @media(forced-colors:active){.cf{display:none}
