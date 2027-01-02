@@ -124,7 +124,10 @@ signing run, at most a day old, and does steps 5 and 8 in one run:
 1. It reads the build, the commit and the three checksums from that run on GitHub,
    so nobody types them. It refuses a build that is not green, whose commit Canary
    took back, or while `stop.json` says stop.
-2. The chat and the sharing are used on fresh Macs, at the same time.
+2. It stops if Stable is being checked or published, or while the key for its
+   downloads is there: both use the environment `desktop-stable-check`. Start the
+   run again afterwards. Otherwise the chat and the sharing are used on fresh Macs,
+   at the same time.
 3. Only if both are green, the version is offered. **This step is not connected:
    it always fails, so the run offers nothing.**
 4. The version that people had before updates itself to it on two Macs.

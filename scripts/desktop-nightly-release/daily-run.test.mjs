@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import expressions from '../ci/github-expression-test-helper.js';
 import { canaryOnGitHub } from '../desktop-line/canary.fixture.mjs';
+import { assertFree, ENVIRONMENT, OTHERS } from './check-room.mjs';
 import { titleOf } from './contract.mjs';
 import { assertWay, JOBS, signedRun } from './signed-run.mjs';
 import { takeBack, WITHDRAWAL } from './take-back.mjs';
@@ -171,7 +172,7 @@ test('anything but a green update takes an offer back', () => {
 test('nothing is offered before every check is green', () => {
   assert.match(jobOf(daily, 'publish'), /needs: \[files, chat, share\]\n/u);
   assert.match(jobOf(daily, 'update'), /needs: \[files, publish\]\n/u);
-  for (const id of ['files', 'chat', 'share', 'update'])
+  for (const id of ['files', 'room', 'chat', 'share', 'update'])
     assert.doesNotMatch(jobOf(daily, id), /^ {4}if:/mu);
   assert.doesNotMatch(
     jobOf(daily, 'publish'),
@@ -195,7 +196,15 @@ test('the daily run is started by one person on main and holds no key itself', (
     assert.ok(jobOf(daily, 'files').includes(rule), rule);
   assert.deepEqual(
     new Set(daily.match(/secrets\.\w+/gu)),
-    new Set(['secrets.STABLE_CHECK_AGE_KEY'])
+    new Set([
+      'secrets.STABLE_CHECK_AGE_KEY',
+      'secrets.DESKTOP_DOWNLOADS_WRITER',
+    ])
+  );
+  // Of the key for Stable's downloads, only whether it is missing.
+  assert.equal(
+    daily.match(/DESKTOP_DOWNLOADS_WRITER/gu).length,
+    daily.match(/\$\{\{ secrets\.DESKTOP_DOWNLOADS_WRITER == '' \}\}/gu).length
   );
   // One job may start a workflow, and it is the one that takes back.
   assert.equal(daily.match(/: write\b/gu).length, 1);
@@ -204,6 +213,42 @@ test('the daily run is started by one person on main and holds no key itself', (
     assert.match(reference, /^actions\/[\w-]+@[0-9a-f]{40}$/u);
   for (const [command] of daily.matchAll(/^ +run: .+$/gmu))
     assert.doesNotMatch(command, /\$\{\{/u);
+});
+
+test('the checks stop while Stable uses their environment', async () => {
+  const folder = new URL('../../.github/workflows/', import.meta.url);
+  const own =
+    /^desktop-(?:nightly-(?:chat|share|promotion)|preview-release)\./u;
+  assert.deepEqual(
+    readdirSync(folder)
+      .filter((name) => workflow(name).includes(ENVIRONMENT) && !own.test(name))
+      .sort(),
+    OTHERS
+  );
+  for (const id of ['chat', 'share'])
+    assert.match(jobOf(daily, id), /needs: \[files, room\]\n/u);
+  assert.match(jobOf(daily, 'room'), /environment: desktop-stable-check\n/u);
+
+  const github = (runs, name = OTHERS[0]) => {
+    return async (path) => {
+      const mine = path.startsWith(`actions/workflows/${name}/`) ? runs : [];
+      return { workflow_runs: mine, total_count: mine.length };
+    };
+  };
+  const done = { status: 'completed' };
+  await assertFree('true', github([done, done]));
+  for (const missing of ['false', '', undefined])
+    await assert.rejects(assertFree(missing, github([])), /still there/u);
+  for (const name of OTHERS)
+    for (const status of ['queued', 'in_progress', 'waiting', 'pending'])
+      await assert.rejects(
+        assertFree('true', github([done, { status }], name)),
+        /Not finished/u
+      );
+  const short = async () => ({ workflow_runs: [done], total_count: 2 });
+  await assert.rejects(assertFree('true', short), /Runs missing/u);
+  const silent = async () => Promise.reject(new Error('no answer'));
+  await assert.rejects(assertFree('true', silent), /no answer/u);
 });
 
 test('a withdrawal is asked for until the list offers the version no more', async () => {
