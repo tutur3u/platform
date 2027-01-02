@@ -130,6 +130,9 @@ requests of its own and reads through the controllers of those features.
 - The date and the greeting follow the time zone of the calendar, as its events do.
 - Next 7 days is a card to add in Customize Home. It counts the events of each
   day and names none. It comes from the same read as Calendar.
+- Finished tasks is another card to add. It counts the tasks finished on each of
+  the last seven days, by the phone's time, and compares them with the seven days
+  before. Only a Home that shows the card asks the server for them.
 - Home shows no amounts of money and does not read the descriptions of events.
 - Customize Home saves card order, visibility and widths on this device for the
   current account and workspace. Compact cards share a row when at least 640
