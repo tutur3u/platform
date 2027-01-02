@@ -4954,6 +4954,72 @@ Stopping screen sharing stops both its audio and video tracks. The host’s
 shared audio is included in the existing consent-controlled transcription
 mixer.
 
+### Screen audio: echo regression plan
+
+Headless browsers cannot capture system audio, so these run by hand on real
+devices with speakers (not headphones) and two participants, A sharing and B
+listening. None has been run yet; Meet’s own sound is excluded only where
+the browser supports `restrictOwnAudio`, so run them on each platform before
+claiming it there:
+
+1. A shares the entire screen with system audio while B talks. B must not hear
+   their own voice back from A’s share.
+2. A shares the entire screen with system audio and plays a video in another
+   tab. B hears the video once, with no doubled copy from A’s microphone.
+3. A shares a tab with its audio and keeps hearing it locally. B hears it
+   once; A’s microphone, which keeps its own echo cancellation, must not add a
+   second copy.
+4. Mira speaks while A shares system audio. B hears Mira only from the room,
+   not again through A’s share.
+5. A turns the microphone off and on during the share. Shared audio continues
+   and does not echo.
+
+Unit coverage: `screen-capture-audio.test.ts` (options and per-surface
+classification), `screen-audio-status.test.tsx` (the notice in EN and VI, and
+the muted-track case) and `screen-capture-support.test.ts` (the arguments
+passed to `getDisplayMedia` on every share).
+
+### Screen audio: manual QA checklist
+
+| Platform | Check | Status | Date | Device | Owner |
+| --- | --- | --- | --- | --- | --- |
+| Windows, Chrome | Entire screen offers **Also share system audio**; with it on the badge reads *Sharing screen audio*; with it off the badge explains the option. Echo plan steps 1–5 pass. | Not yet run | | | |
+| Windows, Edge | Same as Chrome. | Not yet run | | | |
+| ChromeOS, Chrome | Same as Windows; confirm whether Meet’s own sound is excluded. | Not yet run | | | |
+| macOS, Chrome | On versions that offer system audio, as on Windows; confirm whether Meet’s own sound is excluded. Otherwise the badge reads *Screen shared without audio* with “No sound is being shared…” and suggests sharing a tab. Tab audio still works. | Not yet run | | | |
+| Any | Sharing a window shows the window-audio explanation unless the browser offered window audio. | Not yet run | | | |
+
+The host can click the meeting title to rename it in a dialog, without changing
+the meeting time or calendar linkage, and hover or keyboard-focus a participant's
+name to mute their microphone. Touch layouts keep the action visible. Participants
+cannot remotely unmute someone. Raised hands use a prominent orange tile badge and
+outline; reactions use larger, labeled overlays with reduced-motion support.
+Transcript and Notes have separate tabs, with expandable usage and session notes.
+
+Receiving badges distinguish an enabled remote device from an arriving track.
+A connected SFU receiver with a live track is not proof of packet delivery. Meet
+checks receiving counters with a 20-second grace period and rebuilds only the
+subscriber when an expected stream never delivers packets or remains muted and
+stalled. Automatic rebuilds are limited to one per minute. Missing statistics,
+normal silence/DTX, and a static screen with an unmuted track do not trigger this
+recovery. This is a recovery mechanism, not evidence that an affected physical
+network or device is fixed; verify each audio/video direction on those devices.
+
+
+Packet counters that are unavailable or invalid remain unknown rather than being
+counted as zero. The tile indicator distinguishes unknown packet statistics from
+confirmed receiving and waiting states. Ended tracks are excluded from stall
+recovery. Persisted title announcements are acknowledged by the room and retained
+across signaling reconnects until delivery; intentional leave clears that outbox.
+
+A browser can keep its signaling socket in `CLOSING` while waiting for a remote
+close handshake. Removal, admission denial, and meeting-end messages stop retries
+immediately, before the delayed policy close event arrives. Meet watches that state and retries after a five-second grace
+period instead of waiting for the browser's longer timeout. Events from the old
+socket cannot change the replacement connection or settle its pending requests.
+Intentional leave and promptly received policy-close codes still stop retries.
+
+
 ### Screen sharing in the desktop app
 
 The desktop app shares a screen on macOS 13 or later, and the sound of the Mac
@@ -5025,72 +5091,6 @@ something else and turning sound on later depend on it. Chromium has a feature
 that requires one, `GetDisplayMediaRequiresUserActivation`. If it is on, sharing
 something else ends the old share and starts no new one. The rules live in `apps/desktop/app/src/main/screen-share`, with
 regression tests in `test/screen-share.test.ts` and `test/permissions.test.ts`.
-
-### Screen audio: echo regression plan
-
-Headless browsers cannot capture system audio, so these run by hand on real
-devices with speakers (not headphones) and two participants, A sharing and B
-listening. None has been run yet; Meet’s own sound is excluded only where
-the browser supports `restrictOwnAudio`, so run them on each platform before
-claiming it there:
-
-1. A shares the entire screen with system audio while B talks. B must not hear
-   their own voice back from A’s share.
-2. A shares the entire screen with system audio and plays a video in another
-   tab. B hears the video once, with no doubled copy from A’s microphone.
-3. A shares a tab with its audio and keeps hearing it locally. B hears it
-   once; A’s microphone, which keeps its own echo cancellation, must not add a
-   second copy.
-4. Mira speaks while A shares system audio. B hears Mira only from the room,
-   not again through A’s share.
-5. A turns the microphone off and on during the share. Shared audio continues
-   and does not echo.
-
-Unit coverage: `screen-capture-audio.test.ts` (options and per-surface
-classification), `screen-audio-status.test.tsx` (the notice in EN and VI, and
-the muted-track case) and `screen-capture-support.test.ts` (the arguments
-passed to `getDisplayMedia` on every share).
-
-### Screen audio: manual QA checklist
-
-| Platform | Check | Status | Date | Device | Owner |
-| --- | --- | --- | --- | --- | --- |
-| Windows, Chrome | Entire screen offers **Also share system audio**; with it on the badge reads *Sharing screen audio*; with it off the badge explains the option. Echo plan steps 1–5 pass. | Not yet run | | | |
-| Windows, Edge | Same as Chrome. | Not yet run | | | |
-| ChromeOS, Chrome | Same as Windows; confirm whether Meet’s own sound is excluded. | Not yet run | | | |
-| macOS, Chrome | On versions that offer system audio, as on Windows; confirm whether Meet’s own sound is excluded. Otherwise the badge reads *Screen shared without audio* with “No sound is being shared…” and suggests sharing a tab. Tab audio still works. | Not yet run | | | |
-| Any | Sharing a window shows the window-audio explanation unless the browser offered window audio. | Not yet run | | | |
-
-The host can click the meeting title to rename it in a dialog, without changing
-the meeting time or calendar linkage, and hover or keyboard-focus a participant's
-name to mute their microphone. Touch layouts keep the action visible. Participants
-cannot remotely unmute someone. Raised hands use a prominent orange tile badge and
-outline; reactions use larger, labeled overlays with reduced-motion support.
-Transcript and Notes have separate tabs, with expandable usage and session notes.
-
-Receiving badges distinguish an enabled remote device from an arriving track.
-A connected SFU receiver with a live track is not proof of packet delivery. Meet
-checks receiving counters with a 20-second grace period and rebuilds only the
-subscriber when an expected stream never delivers packets or remains muted and
-stalled. Automatic rebuilds are limited to one per minute. Missing statistics,
-normal silence/DTX, and a static screen with an unmuted track do not trigger this
-recovery. This is a recovery mechanism, not evidence that an affected physical
-network or device is fixed; verify each audio/video direction on those devices.
-
-
-Packet counters that are unavailable or invalid remain unknown rather than being
-counted as zero. The tile indicator distinguishes unknown packet statistics from
-confirmed receiving and waiting states. Ended tracks are excluded from stall
-recovery. Persisted title announcements are acknowledged by the room and retained
-across signaling reconnects until delivery; intentional leave clears that outbox.
-
-A browser can keep its signaling socket in `CLOSING` while waiting for a remote
-close handshake. Removal, admission denial, and meeting-end messages stop retries
-immediately, before the delayed policy close event arrives. Meet watches that state and retries after a five-second grace
-period instead of waiting for the browser's longer timeout. Events from the old
-socket cannot change the replacement connection or settle its pending requests.
-Intentional leave and promptly received policy-close codes still stop retries.
-
 
 ### Media timeout and managed TURN fallback
 
