@@ -4,6 +4,9 @@
 -- Teach and apps without formatting read them. The new columns hold the
 -- formatted text beside it. Readers use one only while its words still equal
 -- the plain text, so an edit made elsewhere never shows old words.
+begin;
+set local lock_timeout = '2s';
+set local statement_timeout = '30s';
 
 alter table private.user_group_posts
   add column formatted_content jsonb
@@ -56,3 +59,5 @@ alter table private.user_group_post_media enable row level security;
 revoke all on table private.user_group_post_media
   from public, anon, authenticated, service_role;
 grant select, insert, update, delete on table private.user_group_post_media to service_role;
+
+commit;

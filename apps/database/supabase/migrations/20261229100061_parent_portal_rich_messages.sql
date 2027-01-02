@@ -4,6 +4,9 @@
 -- not show formatting read it. `content` holds the formatted text, and is null
 -- for a message without formatting. Files are kept in the workspace's storage
 -- and listed here; a message names them by ID.
+begin;
+set local lock_timeout = '2s';
+set local statement_timeout = '30s';
 
 create table private.parent_portal_message_media (
   id uuid primary key,
@@ -482,3 +485,5 @@ revoke all on function private.read_partner_parent_message(text, uuid, uuid)
   from public, anon, authenticated, service_role;
 -- tuturuuu: reviewed(function-grant): private.read_partner_parent_message(text,uuid,uuid) review=service-role-parent-portal-guardian-read
 grant execute on function private.read_partner_parent_message(text, uuid, uuid) to service_role;
+
+commit;

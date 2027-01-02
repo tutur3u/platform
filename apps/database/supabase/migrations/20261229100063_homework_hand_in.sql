@@ -5,6 +5,9 @@
 --   "hand_in": { homework item ID: { "image": { "min": 1, "max": 3 }, ... } },
 --   "deadline": timestamp
 -- A family can hand in while it can read the class day in the app.
+begin;
+set local lock_timeout = '2s';
+set local statement_timeout = '30s';
 
 -- One child's work for one class post. No foreign keys: handed in work is kept
 -- for good, also after a class or a student is removed.
@@ -306,3 +309,5 @@ grant execute on function private.read_partner_parent_hand_ins(text, uuid, uuid)
   to service_role;
 revoke all on function private.parent_portal_daily(uuid, uuid)
   from public, anon, authenticated, service_role;
+
+commit;

@@ -5,6 +5,9 @@
 -- "review_content": { homework item ID: { "passed": boolean, "score": number or
 -- null, "comment": text or null } }. A question that passed is closed. The
 -- others can be handed in again.
+begin;
+set local lock_timeout = '2s';
+set local statement_timeout = '30s';
 
 alter table private.homework_submissions
   add column review_content jsonb check (jsonb_typeof(review_content) = 'object'),
@@ -414,3 +417,5 @@ revoke all on function private.save_partner_parent_homework(text, uuid, uuid, uu
   from public, anon, authenticated, service_role;
 grant execute on function private.save_partner_parent_homework(text, uuid, uuid, uuid, integer, jsonb, boolean)
   to service_role;
+
+commit;
