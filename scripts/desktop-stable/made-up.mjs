@@ -368,7 +368,11 @@ export async function askFirst(started) {
   could(started.hands('press', '^Updates$'), 'press Updates');
   need(started.shows('^Install updates$', 30), 'The choice is not there');
   // The app keeps this choice only after a click of the mouse or a key.
+  // A click while the page or the list still opens would miss.
+  const inFront = (words) => started.told('top', '30', words).status === 0;
+  could(inFront('^On next quit$'), 'Install updates is not in front');
   could(started.hands('click', '^On next quit$'), 'open Install updates');
+  could(inFront('^Ask first$'), 'Ask first is not in front');
   could(started.hands('click', '^Ask first$'), 'click Ask first');
   need(
     await until(10, () => updateChoice()?.when === 'ask'),
