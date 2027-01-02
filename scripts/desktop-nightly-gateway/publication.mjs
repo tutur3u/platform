@@ -6,7 +6,6 @@ import {
   decodePublication,
   PUBLICATION_KEY,
 } from '../lumen-packs/publication-state.mjs';
-import { assertOffersGoOn } from './offers-end.mjs';
 import { isFile, isTime, keepOnce, MACOS, need, SHA } from './requests.mjs';
 
 export const APP = 'com.tuturuuu.desktop.nightly';
@@ -365,7 +364,7 @@ export async function offer(context, version, wanted) {
 async function change(bucket, edit) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const { state, onlyIf } = await snapshot(bucket);
-    const isNew = await edit(state);
+    const isNew = edit(state);
     if (!isNew || (await write(bucket, onlyIf, state))) return !isNew;
   }
   need(false, 412, 'changed-meanwhile');
@@ -373,19 +372,13 @@ async function change(bucket, edit) {
 
 /**
  * An installed app has updated itself to it. Only the workflow that offers says so, or a
- * person by hand. That also brings back an offer that was paused meanwhile.
+ * person by hand. It comes too late for a paused offer: only a new start of the checks
+ * brings that back, because it asks again all that an offer has to ask.
  */
-export async function confirm(
-  { bucket, now = Date.now, offersEnd = Infinity },
-  version
-) {
-  const repeated = await change(bucket, async (state) => {
+export async function confirm({ bucket }, version) {
+  const repeated = await change(bucket, (state) => {
     const { unproven } = state;
-    if (unproven?.version === version && unproven.paused) {
-      need(!state.stopped, 423, 'stopped');
-      assertOffersGoOn(now(), offersEnd);
-      bringBack(state, await signedOf(bucket, version));
-    }
+    need(unproven?.version !== version || !unproven.paused, 409, 'paused');
     need(state.latest?.version === version, 409, 'not-offered');
     if (!unproven) return false;
     delete state.unproven;
@@ -418,8 +411,8 @@ export async function resume(bucket) {
 
 /**
  * The timer of the Worker. It needs no run of GitHub that may have died. Nobody gets the
- * offer any more, and its number is not used up: a yes brings it back, a new start of
- * the checks gives it more time, and a withdrawal ends it for good.
+ * offer any more, and its number is not used up: a new start of the checks offers it
+ * again, and a withdrawal ends it for good.
  */
 export async function pauseUnproven({ bucket, now }) {
   if (!(await bucket.head(PUBLICATION_KEY))) return { paused: null };

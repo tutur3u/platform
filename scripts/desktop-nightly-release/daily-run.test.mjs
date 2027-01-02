@@ -156,20 +156,23 @@ const takesBack = (results) =>
     ),
   });
 
-test('anything but a green update takes an offer back', () => {
+test('a red update takes an offer back, and a lost yes does not', () => {
   const states = ['success', 'failure', 'cancelled', 'skipped'];
   for (const publish of states)
     for (const update of states)
-      for (const confirm of states)
-        assert.equal(
-          takesBack({ publish, update, confirm }),
-          publish !== 'skipped' &&
-            // A check that did not run is no bad one.
-            (publish !== 'success' ||
-              (update !== 'skipped' &&
-                [update, confirm].some((one) => one !== 'success'))),
-          `${publish}, ${update}, ${confirm}`
-        );
+      assert.equal(
+        takesBack({ publish, update }),
+        publish !== 'skipped' &&
+          // A check that did not run is no bad one.
+          (publish !== 'success' ||
+            (update !== 'skipped' && update !== 'success')),
+        `${publish}, ${update}`
+      );
+  // A yes that did not arrive is no bad check: the service pauses the offer.
+  assert.match(
+    jobOf(daily, 'withdraw'),
+    /needs: \[files, publish, update\]\n/u
+  );
   assert.equal(takesBack({ files: 'failure', publish: 'skipped' }), false);
 });
 

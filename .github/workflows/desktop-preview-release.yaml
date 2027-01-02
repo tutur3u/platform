@@ -118,7 +118,20 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git -C source rev-parse HEAD)" = "$NIGHTLY_SOURCE_SHA"
-          node --test tools/scripts/desktop-nightly-release/*.test.mjs tools/scripts/desktop-stable/pinned-source.test.mjs
+          # Each one by its name. A test that is not named here does not run beside the app.
+          node --test \
+            tools/scripts/desktop-nightly-release/daily-run.test.mjs \
+            tools/scripts/desktop-nightly-release/daily-slot.test.mjs \
+            tools/scripts/desktop-nightly-release/delivery-proof.test.mjs \
+            tools/scripts/desktop-nightly-release/licences.test.mjs \
+            tools/scripts/desktop-nightly-release/news.test.mjs \
+            tools/scripts/desktop-nightly-release/nightly-admission.test.mjs \
+            tools/scripts/desktop-nightly-release/nightly.test.mjs \
+            tools/scripts/desktop-nightly-release/previous-offer.test.mjs \
+            tools/scripts/desktop-nightly-release/shipped.test.mjs \
+            tools/scripts/desktop-nightly-release/signing-inputs.test.mjs \
+            tools/scripts/desktop-nightly-release/standing.test.mjs \
+            tools/scripts/desktop-stable/pinned-source.test.mjs
           node source/scripts/desktop-preview/stage.mjs "$RUNNER_TEMP/nightly"
           node tools/scripts/desktop-nightly-release/offers.mjs
           node tools/scripts/desktop-nightly-release/make.mjs

@@ -9,7 +9,7 @@
 // both files as the signing run did, if that run has recorded none. FOLDER holds
 // Nightly.zip and Nightly.dmg, and publishing needs macOS. Say `confirm` once an
 // installed app has updated itself, or the gateway pauses the offer after three hours.
-// `confirm` brings a paused one back. `start` lifts the stop that the gateway itself can only set. `restore` brings
+// Only a new `publish` brings a paused one back. `start` lifts the stop that the gateway itself can only set. `restore` brings
 // back a lost state from a copy that a run has kept, and leaves publishing stopped.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';

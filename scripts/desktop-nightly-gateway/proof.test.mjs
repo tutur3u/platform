@@ -55,7 +55,10 @@ test('the timer pauses an offer that the proof leaves, and the next one brings i
   const said = [];
   const log = (line) => said.push(line);
   await write(world.call, { ...quiet, now, log });
-  assert.equal(said[0], 'a paused offer came back');
+  assert.deepEqual(said.slice(0, 2), [
+    'refused: paused',
+    'a paused offer came back',
+  ]);
   const { releases } = world.publication().history;
   assert.equal(releases.length, 2);
   assert.ok(releases.every(({ withdrawn, paused }) => withdrawn && !paused));

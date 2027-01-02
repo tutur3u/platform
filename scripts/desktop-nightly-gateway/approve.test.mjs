@@ -11,6 +11,7 @@ import { toolsCheck } from './tools.mjs';
 const SIGNING = CHANNELS.nightly.signing;
 const OFFERING = CHANNELS.nightly.offering;
 const STANDING = 'scripts/desktop-nightly-release/standing.json';
+const { also } = CHANNELS.nightly;
 const PACKAGING = 'apps/desktop/app/packaging';
 const commit = 'a'.repeat(40);
 
@@ -19,7 +20,10 @@ const made = {
   [SIGNING]: `jobs:
   build:
     steps:
-      - run: node --test tools/scripts/a/*.test.mjs
+      - run: |
+          node --test \\
+            tools/scripts/a/one.test.mjs \\
+            tools/scripts/b/two.test.mjs
   sign:
     steps:
       - with:
@@ -30,13 +34,14 @@ const made = {
 `,
   'scripts/a/one.mjs': "import { two } from '../b/two.mjs';",
   'scripts/a/one.test.mjs': "import './one.mjs';",
+  'scripts/b/two.test.mjs': '',
   'scripts/a/key.agepub': 'age1',
   'scripts/a/three.sh': 'python3 "$here/four.py"',
   'scripts/a/four.py': 'pass',
   'scripts/b/two.mjs':
     "await import('../a/one.mjs'); new URL('./list.json', import.meta.url)",
   'scripts/b/list.json': '{}',
-  [STANDING]: '{}',
+  ...Object.fromEntries(also.map((path) => [path, '{}'])),
   [`${PACKAGING}/entitlements.plist`]: '<plist/>',
   [OFFERING]: `jobs:
   check:
@@ -53,6 +58,7 @@ const made = {
 };
 const unused = {
   'scripts/d/other.mjs': '',
+  'scripts/a/new.test.mjs': '',
   'scripts/c/check.test.mjs': '',
   'README.md': 'scripts/d/other.mjs',
 };
@@ -74,6 +80,7 @@ function treeHere() {
           relative(fileURLToPath(root), join(parentPath, name))
         )
   );
+  all.push('.gitattributes');
   return { all, read: (path) => readFileSync(new URL(path, root), 'utf8') };
 }
 
@@ -156,6 +163,24 @@ test('a file that is used and not on the list is named', () => {
   // A workflow that names a file which is not there is no list at all.
   const lost = { ...made, [OFFERING]: 'run: node scripts/c/gone.mjs' };
   assert.throws(() => approvedFor(lost), /missing scripts\/c\/gone/u);
+});
+
+test('no workflow on a list runs a file that it does not name', () => {
+  for (const run of [
+    'node --test tools/scripts/a/*.test.mjs',
+    'node --test tools/scripts/a/',
+    'node --test tools/scripts/a',
+    'node --test',
+    'node --no-warnings --test tools/scripts/a',
+    'node --test \\\n  scripts/a/one.test.mjs \\\n  scripts/a/*.test.mjs',
+    'for one in scripts/a/*.mjs; do node "$one"; done',
+  ])
+    for (const path of [SIGNING, OFFERING, '.github/workflows/check.yaml'])
+      assert.throws(
+        () => approvedFor({ ...made, [path]: `${made[path]}\n# x\n${run}\n` }),
+        /names no (?:single file|test)/u,
+        `${path}: ${run}`
+      );
 });
 
 test('this commit uses no file that the lists leave out', () => {

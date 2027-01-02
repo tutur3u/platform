@@ -115,7 +115,6 @@ export function gateway({
       tools: identity.tools,
       // A proof signs nothing, so there are no tools to compare.
       assertTools: isTest ? async () => {} : assertTools,
-      offersEnd: isTest ? Infinity : offersEnd,
     };
     if (operation === 'withdraw') return withdraw(bucket, version, now);
     if (operation === 'stop') return stop(context);
@@ -148,7 +147,7 @@ export function gateway({
         ])
       );
     assertDay(version, now());
-    assertOffersGoOn(now(), context.offersEnd);
+    assertOffersGoOn(now(), isTest ? Infinity : offersEnd);
     need(!(await stopped()), 423, 'stopped');
     if (operation === 'ask' || operation === 'offer')
       return (operation === 'ask' ? ask : offer)(

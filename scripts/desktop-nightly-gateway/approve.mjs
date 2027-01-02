@@ -9,8 +9,11 @@ import { posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { signingInputs } from '../desktop-nightly-release/signing-inputs.mjs';
 
-const NAMED = /(?:\.github|scripts)\/[\w.*/-]*\w\.[a-z]+\b/gu;
+const NAMED = /(?:\.github|scripts)\/[\w./-]*\w\.[a-z]+\b/gu;
+const PATTERN = /(?:\.github|scripts)\/[\w./-]*[*?[{]\S*/u;
 const LOADED = /['"`\s(=/]((?:\.\.?\/)*[\w@-][\w@./-]*\.[a-z]{1,12})\b/gu;
+const TESTS = /\bnode(?: +-\S+)*? +--test(?![\w-])((?:[^\n]*\\\n)*[^\n]*)/gu;
+const TEST_FILE = /^[\w./-]+\.test\.m?js$/u;
 const COMMENT = /^\s*(?:\/\/|#|\*|\/\*).*$/gmu;
 const SUM = /^[a-f0-9]{64}$/u;
 const WEEKLY = 'scripts/desktop-stable/weekly';
@@ -24,8 +27,27 @@ export const CHANNELS = {
   nightly: {
     signing: `${FLOWS}desktop-preview-release.yaml`,
     offering: `${FLOWS}desktop-nightly-promotion.yaml`,
-    // It decides whether a build needs a file of its own before it is signed.
-    also: ['scripts/desktop-nightly-release/standing.json'],
+    also: [
+      // It decides whether a build needs a file of its own before it is signed.
+      'scripts/desktop-nightly-release/standing.json',
+      // It can change a file while it is checked out.
+      '.gitattributes',
+      // Scripts put these names together, so they can't be found in their text.
+      ...[
+        'Binding.m',
+        'Decrypt.h',
+        'Device.h',
+        'Module.m',
+        'Recipient.h',
+        'Store.m',
+      ].map((name) => `scripts/desktop-canary/native/${name}`),
+      ...[
+        'package-pin.json',
+        'packaging/electron-builder.json',
+        'packaging/engine.json',
+        'src/main/config.ts',
+      ].map((name) => `scripts/desktop-nightly/stable-inputs/${name}`),
+    ],
   },
   stable: {
     signing: `${FLOWS}desktop-stable-promotion.yaml`,
@@ -36,11 +58,22 @@ export const CHANNELS = {
 };
 
 const isTest = (path) => /\.test\./u.test(path);
-const matching = (pattern) =>
-  new RegExp(
-    `^${pattern.replaceAll('.', '\\.').replaceAll('*', '[^/]*')}$`,
-    'u'
-  );
+
+/**
+ * A list can only have files that somebody has named. A pattern or a whole folder would
+ * run a new file that no list knows.
+ */
+function assertNamed(path, text) {
+  const [pattern] = text.match(PATTERN) ?? [];
+  assert.ok(!pattern, `${path} names no single file: ${pattern}`);
+  for (const [, given] of text.matchAll(TESTS)) {
+    const names = given.split(/[\s\\]+/u).filter(Boolean);
+    assert.ok(
+      names.length && names.every((name) => TEST_FILE.test(name)),
+      `${path} names no test:${given}`
+    );
+  }
+}
 
 /**
  * A workflow or a script with all that it names and loads: other workflows, scripts,
@@ -54,14 +87,12 @@ export function reachedFrom(starts, read, all) {
     if (seen.has(path)) return;
     seen.add(path);
     if (/\.ya?ml$/u.test(path)) {
-      for (const [name] of read(path).replace(COMMENT, '').matchAll(NAMED))
-        if (name.includes('*')) {
-          const pattern = matching(name);
-          all.filter((one) => pattern.test(one)).forEach(visit);
-        } else {
-          assert.ok(there.has(name), `${path} names a missing ${name}`);
-          visit(name);
-        }
+      const text = read(path).replace(COMMENT, '');
+      assertNamed(path, text);
+      for (const [name] of text.matchAll(NAMED)) {
+        assert.ok(there.has(name), `${path} names a missing ${name}`);
+        visit(name);
+      }
       return;
     }
     const folder = posix.dirname(path);

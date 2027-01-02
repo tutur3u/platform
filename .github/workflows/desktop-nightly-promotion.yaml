@@ -335,11 +335,13 @@ jobs:
           OPENED: nightly-offer-${{ github.run_id }}
         run: node scripts/desktop-nightly-gateway/forget.mjs "$OPENED"
 
-  # Also after a stop by hand, and if nobody knows whether the offer went out.
+  # Also after a stop by hand, and if nobody knows whether the offer went out. A yes that
+  # did not arrive takes nothing back: the service pauses the offer, and a new start of
+  # this run with the same signing run checks it once more.
   withdraw:
     name: Take it back
-    needs: [files, publish, update, confirm]
-    if: always() && needs.files.result == 'success' && needs.publish.result != 'skipped' && (needs.publish.result != 'success' || (needs.update.result != 'skipped' && (needs.update.result != 'success' || needs.confirm.result != 'success')))
+    needs: [files, publish, update]
+    if: always() && needs.files.result == 'success' && needs.publish.result != 'skipped' && (needs.publish.result != 'success' || (needs.update.result != 'skipped' && needs.update.result != 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

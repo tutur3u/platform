@@ -109,26 +109,26 @@ test('an offer that nobody confirms is paused without its run', async () => {
   assert.equal(world.writes.length, length);
 });
 
-test('a late yes brings a paused offer back as it was', async () => {
+test('a late yes brings nothing back, and takes nothing away', async () => {
+  const world = await setupPaused();
+  const { length } = world.writes;
+  await assert.rejects(world.confirm(first), /confirm: paused/u);
+  assert.equal(world.writes.length, length);
+  const { latest, unproven, history } = world.publication();
+  assert.equal(latest, null);
+  assert.ok(unproven.paused);
+  assert.equal(history.releases[0].withdrawn, undefined);
+});
+
+test('a yes in time ends the wait, also in the public history', async () => {
   const world = await setup();
   await world.record(first);
   await world.publish(first);
-  const { latest, feed } = world.publication();
+  await world.confirm(first);
+  assert.equal((await historyOf(world))[0].waits, undefined);
   world.now += PROOF;
   await world.timer();
-  await assert.rejects(
-    world.as('withdraw', () => world.confirm(first)),
-    /action/u
-  );
-  world.now += 5 * DAY;
-  await world.confirm(first);
-  const now = world.publication();
-  assert.deepEqual([now.latest, now.feed], [latest, feed]);
-  assert.equal(now.unproven, undefined);
-  const [entry] = await historyOf(world);
-  assert.deepEqual([entry.paused, entry.waits], [undefined, undefined]);
-  await world.timer();
-  assert.equal((await world.state()).latest.version, first.version);
+  assert.equal(world.publication().latest.version, first.version);
 });
 
 test('a new start of the checks offers a paused one again for three hours', async () => {
@@ -177,7 +177,7 @@ test('a paused offer can be withdrawn for good, and stays ended', async () => {
   // A stop keeps a paused one away from people as well.
   const stopped = await setupPaused();
   await stopped.endAll();
-  await assert.rejects(stopped.confirm(first), /stopped/u);
+  await assert.rejects(stopped.publish(first), /stopped/u);
   assert.equal(stopped.publication().latest, null);
 });
 
@@ -216,13 +216,12 @@ test('after the end of the offers only the way back is left', async () => {
   assert.equal((await world.endAll()).repeated, false);
   // What was paused before does not come back either.
   const paused = await setupPaused({ offersEnd });
-  paused.now = offersEnd - 1;
-  const { length } = paused.writes;
-  paused.now += 1;
-  await assert.rejects(paused.confirm(first), /ended/u);
-  assert.equal(paused.writes.length, length);
+  paused.now = offersEnd;
+  await assert.rejects(paused.publish(first), /ended/u);
+  assert.equal(paused.publication().latest, null);
   paused.now -= 1;
-  await paused.confirm(first);
+  await paused.publish(first);
+  assert.ok(paused.publication().latest);
   assert.equal(new Date(OFFERS_END).toISOString(), '2027-01-15T17:00:00.000Z');
 });
 

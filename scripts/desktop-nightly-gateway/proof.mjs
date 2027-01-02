@@ -77,11 +77,19 @@ export async function write(
   const before = await state(call);
   assert.equal(before.place, 'test', 'This is not the test bucket');
   if (before.unproven) {
-    const { version: left, paused } = before.unproven;
-    await confirmOffer(call, left);
-    assert.equal((await state(call)).latest.version, left);
+    const { version: left, paused, run: signing_run } = before.unproven;
+    if (paused) {
+      await refuses('paused', confirmOffer(call, left));
+      await call(
+        'offer',
+        'POST',
+        `/offer/${left}`,
+        json({ signing_run, clock: false })
+      );
+      assert.equal((await state(call)).latest.version, left);
+      log('a paused offer came back');
+    }
     await withdraw(call, left);
-    log(paused ? 'a paused offer came back' : 'confirmed what was left');
   }
   const [first, second] = numbersAfter(before.history, now());
   const files = {
