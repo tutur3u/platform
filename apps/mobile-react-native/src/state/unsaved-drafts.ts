@@ -47,6 +47,11 @@ export class UnsavedDrafts {
       .map(({ workspaceId }) => workspaceId);
   }
 
+  /** Whether signing out would lose text of this account. */
+  has(userId: string): boolean {
+    return (this.accounts.get(userId)?.size ?? 0) > 0;
+  }
+
   /** The person signed out. */
   forget(userId: string): void {
     this.accounts.delete(userId);

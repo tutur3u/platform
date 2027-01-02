@@ -6,6 +6,7 @@ import {
 } from '../logic/shared/json';
 import type { GoogleCalendar, NewGoogleEvent } from './calendar-add-api';
 import { parseBody } from './calendar-api';
+import { KeptAccounts } from './kept-accounts';
 
 /** One encrypted entry on this phone. */
 export interface PhoneEntry {
@@ -36,7 +37,6 @@ export interface KeptAdd {
   remove(): Promise<void>;
 }
 
-const VERSION = 1;
 const LONGEST_MS = 7 * 24 * 60 * 60_000;
 
 /** Whether a request is no longer kept. A clock that was set back counts too. */
@@ -75,29 +75,31 @@ export function eventOf({
 const isTime = (value: unknown): value is string =>
   typeof value === 'string' && !Number.isNaN(Date.parse(value));
 
-type Kept = { readonly userId: string; readonly adds: JsonRecord };
-
 /**
- * Keeps requests that are not confirmed while the app is closed. The phone has
- * a single entry for them, which belongs to one account and is deleted when
- * another one signs in, and at sign-out. Its steps run one after the other.
+ * Keeps requests that are not confirmed while the app is closed, for each
+ * account apart. Signing out deletes those of that account. The steps run one
+ * after the other.
  */
 export class KeptAdds {
   private last: Promise<unknown> = Promise.resolve();
 
+  private readonly accounts: KeptAccounts;
+
   constructor(
-    private readonly entry: PhoneEntry,
+    entry: PhoneEntry,
     private readonly now: () => number = Date.now
-  ) {}
+  ) {
+    this.accounts = new KeptAccounts(entry);
+  }
 
   for(userId: string, workspaceId: string): KeptAdd {
     const put = (value: unknown, signal?: AbortSignal) =>
       this.next(async () => {
-        // Reading for an account that was left would delete the next one's.
         if (signal?.aborted) return;
         const kept = await this.load(userId);
+        // The account can be left, and its part deleted, while the phone reads.
         if (signal?.aborted) return;
-        const { [workspaceId]: _old, ...others } = kept?.adds ?? {};
+        const { [workspaceId]: _old, ...others } = kept;
         await this.save(
           userId,
           value === null ? others : { ...others, [workspaceId]: value }
@@ -106,7 +108,7 @@ export class KeptAdds {
     return {
       read: () =>
         this.next(async () => {
-          const add = (await this.load(userId))?.adds[workspaceId];
+          const add = (await this.load(userId))[workspaceId];
           if (add === undefined) return null;
           return addOf(add, workspaceId) ?? 'note';
         }),
@@ -117,14 +119,16 @@ export class KeptAdds {
   }
 
   /** What signing out would delete, in words. */
-  readonly unsaved = (userId: string): Promise<readonly MessageKey[]> =>
-    this.next(async () => {
-      const kept = await this.load(userId);
-      const some = Object.entries(kept?.adds ?? {}).some(([id, add]) =>
-        addOf(add, id)
-      );
-      return some ? ['calendarAddKept'] : [];
-    });
+  readonly unsaved = async (userId: string): Promise<readonly MessageKey[]> =>
+    (await this.workspacesOf(userId)).length > 0 ? ['calendarAddKept'] : [];
+
+  /** Where this account has a request that is not settled. */
+  readonly workspacesOf = (userId: string): Promise<readonly string[]> =>
+    this.next(async () =>
+      Object.entries(await this.load(userId)).flatMap(([id, add]) =>
+        addOf(add, id) ? [id] : []
+      )
+    );
 
   /**
    * Deletes the text of old requests, whoever is signed in, and what an earlier
@@ -132,24 +136,14 @@ export class KeptAdds {
    */
   readonly tidy = (): Promise<void> =>
     this.next(async () => {
-      const userId = parseBody((await this.entry.get()) ?? '')?.userId;
-      if (typeof userId === 'string') await this.load(userId);
+      for (const userId of await this.accounts.owners()) {
+        await this.load(userId);
+      }
     }).catch(() => {});
 
-  /** Deletes everything. Called at sign-out. */
-  readonly forget = (): Promise<void> =>
-    this.next(() => this.clear()).catch(() => {});
-
-  /** Deletes what another account left. Called once `userId` is signed in. */
-  readonly keepOnlyFor = (userId: string): Promise<void> =>
-    this.next(async () => {
-      await this.load(userId);
-    }).catch(() => {});
-
-  private clear(): Promise<void> {
-    // An entry that cannot be deleted can often still be overwritten.
-    return this.entry.remove().catch(() => this.entry.set('{}'));
-  }
+  /** Deletes what `userId` has here. Called when the person signs out. */
+  readonly forget = (userId: string): Promise<void> =>
+    this.next(() => this.accounts.write(userId, null)).catch(() => {});
 
   private next<T>(step: () => Promise<T>): Promise<T> {
     const result = this.last.then(step);
@@ -158,34 +152,24 @@ export class KeptAdds {
   }
 
   /** What this account has here, without the text of requests that are old. */
-  private async load(userId: string): Promise<Kept | null> {
-    const text = await this.entry.get();
-    if (text === null) return null;
-    const value = parseBody(text);
-    if (
-      value?.version !== VERSION ||
-      value.userId !== userId ||
-      !isRecord(value.adds)
-    ) {
-      await this.clear();
-      return null;
-    }
+  private async load(userId: string): Promise<JsonRecord> {
+    const kept = (await this.accounts.read(userId))?.adds;
+    if (!isRecord(kept)) return {};
     const adds: Record<string, unknown> = {};
     let changed = false;
-    for (const [workspaceId, add] of Object.entries(value.adds)) {
+    for (const [workspaceId, add] of Object.entries(kept)) {
       const known = addOf(add, workspaceId);
       const keep = known !== null && !isTooOld(known, this.now());
       adds[workspaceId] = keep ? add : NOTE;
       changed ||= !keep && !isNote(add);
     }
     if (changed) await this.save(userId, adds);
-    return { userId, adds };
+    return adds;
   }
 
   private save(userId: string, adds: JsonRecord): Promise<void> {
-    return Object.keys(adds).length === 0
-      ? this.entry.remove()
-      : this.entry.set(JSON.stringify({ version: VERSION, userId, adds }));
+    const some = Object.keys(adds).length > 0;
+    return this.accounts.write(userId, some ? { adds } : null);
   }
 }
 

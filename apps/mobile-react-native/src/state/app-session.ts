@@ -1,6 +1,5 @@
 import type { AccountUser, AuthService } from '../auth/auth-service';
 import type { AccountReads } from '../data/account-api';
-import type { KeptAdds } from '../data/kept-adds';
 import type { TaskService } from '../data/task-api';
 import { hideAmounts } from './amounts-visibility';
 import type { LastWorkspace } from './last-workspace';
@@ -38,6 +37,12 @@ export function signOutProblemOf(
   );
 }
 
+/** What this phone keeps for each account while the app is closed. */
+export interface KeptForAccounts {
+  readonly forget: (userId: string) => Promise<void>;
+  readonly openFor?: (userId: string) => void;
+}
+
 /** Owns the signed-in account and everything read for it. */
 export class AppSession extends Store<AppSessionState> {
   /** One for each open page with unsaved text. */
@@ -49,11 +54,7 @@ export class AppSession extends Store<AppSessionState> {
     private readonly auth: AuthService,
     private readonly api: AccountReads,
     private readonly tasks: TaskService,
-    /** What this phone keeps for one account while the app is closed. */
-    private readonly kept: readonly Pick<
-      KeptAdds,
-      'forget' | 'keepOnlyFor'
-    >[] = [],
+    private readonly kept: readonly KeptForAccounts[] = [],
     private readonly lastWorkspace?: LastWorkspace
   ) {
     super({
@@ -80,9 +81,10 @@ export class AppSession extends Store<AppSessionState> {
   }
 
   readonly signOut = (): Promise<void> => {
+    const { user } = this.getSnapshot();
     const ended = this.end(null);
     // Nothing can be kept any more, now that the account is closed.
-    for (const kept of this.kept) void kept.forget();
+    if (user) for (const kept of this.kept) void kept.forget(user.id);
     void this.lastWorkspace?.forget();
     return ended;
   };
@@ -170,7 +172,7 @@ export class AppSession extends Store<AppSessionState> {
 
   private open(user: AccountUser | null) {
     if (!user) return { user: null, controller: null };
-    for (const kept of this.kept) void kept.keepOnlyFor(user.id);
+    for (const kept of this.kept) kept.openFor?.(user.id);
     const last = this.lastWorkspace;
     void last?.keepOnlyFor(user.id);
     const controller = new TasksController(this.api, this.expire, {

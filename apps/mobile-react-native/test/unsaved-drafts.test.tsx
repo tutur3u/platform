@@ -103,6 +103,21 @@ test('text waits for its workspace to come back', async () => {
   expect(typed()).toBe('Mine');
 });
 
+test('signing out names the text before it is lost', async () => {
+  const { session, signIn } = await writing();
+  await act(async () => session.expire());
+  await signIn(person, async () => {
+    await press('openAccount');
+    await press('signOutItem');
+    expect(
+      await screen.findByText(/note text that is not saved/)
+    ).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('Cancel'));
+    await fireEvent.press(screen.getByLabelText('Back'));
+  });
+  expect(typed()).toBe('Mine');
+});
+
 test('signing out forgets the text', async () => {
   const { session } = await writing();
   const place = session.drafts.place('user-1', 'mine', 'notes');

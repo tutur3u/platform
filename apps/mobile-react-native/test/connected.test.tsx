@@ -231,6 +231,7 @@ describe('signed in', () => {
     expect(
       await screen.findByText(/a calendar event that is not confirmed/)
     ).toBeOnTheScreen();
+    expect(screen.getByText('Delete and sign out')).toBeOnTheScreen();
     expect(entry.value).not.toBeNull();
     await press('confirmSignOut');
     expect(await keptAdds.unsaved(userId)).toEqual([]);
@@ -263,6 +264,45 @@ describe('signed in', () => {
     await press('confirmSignOut');
     expect(await keptEntries.unsaved(userId)).toEqual([]);
     expect(entry.value).toBeNull();
+  });
+
+  test('sign-out waits while it sends, and can be cancelled', async () => {
+    const keptEntries = new KeptEntries(new FakeEntry());
+    const auth = signedIn();
+    const userId = auth.currentUser?.id ?? '';
+    await keptEntries.for(userId, 'team').add({
+      key: 'id-1',
+      habitId: 'habit-1',
+      content: {
+        entryDate: '2027-01-04',
+        values: { value: 1 },
+        note: null,
+        tags: [],
+      },
+      loggedAt: '2027-01-04T02:00:00.000Z',
+    });
+    const backend = twoWorkspaces();
+    const silent = new Proxy(backend, {
+      get: (target, name) =>
+        name === 'fetch'
+          ? (url: string, init: RequestInit) =>
+              url.includes('/habit-trackers')
+                ? new Promise<never>(() => {})
+                : target.fetch(url, init)
+          : Reflect.get(target, name),
+    });
+    await renderApp({ auth, backend: silent, keptEntries });
+    await screen.findByText('Task t-mine');
+    await press('openAccount');
+    await press('signOutItem');
+    expect(
+      await screen.findByText(/Saving what only this phone has/)
+    ).toBeOnTheScreen();
+    await press('confirmSignOut');
+    expect(auth.signOuts).toBe(0);
+    await fireEvent.press(screen.getByText('Cancel'));
+    expect(screen.queryByText('Sign out?')).toBeNull();
+    expect(await keptEntries.unsaved(userId)).toEqual(['habitsEntriesKept']);
   });
 
   test.each([

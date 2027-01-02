@@ -445,12 +445,13 @@ describe('undoing what the server may already have', () => {
     loseAnswers();
     await app.add('water', 2);
     app.close();
-    const kept = JSON.parse(phone.value ?? '');
+    const all = JSON.parse(phone.value ?? '');
+    const kept = all.accounts[ME];
     for (const entry of kept.entries) {
       delete entry.sent;
       delete entry.undone;
     }
-    phone.value = JSON.stringify(kept);
+    phone.value = JSON.stringify(all);
     offline();
     const list = new KeptEntries(phone).for(ME, WS);
     const [entry] = await list.read();

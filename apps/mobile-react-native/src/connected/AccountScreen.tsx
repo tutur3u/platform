@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView } from 'react-native';
 import type { AccountUser } from '../auth/auth-service';
 import {
@@ -27,8 +27,14 @@ export interface AccountScreenProps {
   readonly onOpenProfile: () => void;
   readonly onOpenSettings: () => void;
   readonly onBack: () => void;
-  /** What signing out deletes although no server has it for certain. */
-  readonly unsaved: (userId: string) => Promise<readonly MessageKey[]>;
+  /**
+   * Sends what only this phone has. Answers with what is left, which signing out
+   * deletes, or with null when the phone cannot tell.
+   */
+  readonly sendUnsaved: (
+    signal: AbortSignal,
+    onSending: () => void
+  ) => Promise<readonly MessageKey[] | null>;
   readonly onSignOut: () => void;
 }
 
@@ -40,27 +46,34 @@ export function AccountScreen({
   onOpenProfile,
   onOpenSettings,
   onBack,
-  unsaved,
+  sendUnsaved,
   onSignOut,
 }: AccountScreenProps) {
   const theme = useTheme();
   const m = getMessages(locale);
   const name = profile?.displayName || profile?.fullName;
-  const [asking, setAsking] = useState(false);
-  const [lost, setLost] = useState<readonly MessageKey[]>([]);
-  useEffect(() => {
-    let open = true;
-    unsaved(user.id).then(
-      (items) => {
-        if (open) setLost(items);
-      },
-      // The phone cannot say what it keeps; signing out still works.
-      () => {}
-    );
-    return () => {
-      open = false;
-    };
-  }, [unsaved, user.id]);
+  const [step, setStep] = useState<'reading' | 'sending' | 'ready' | null>(
+    null
+  );
+  const [lost, setLost] = useState<readonly MessageKey[] | null>([]);
+  const sending = useRef<AbortController | null>(null);
+  useEffect(() => () => sending.current?.abort(), []);
+  const ask = () => {
+    const run = new AbortController();
+    sending.current = run;
+    setLost([]);
+    setStep('reading');
+    void sendUnsaved(run.signal, () => setStep('sending')).then((left) => {
+      if (run.signal.aborted) return;
+      setLost(left);
+      setStep('ready');
+    });
+  };
+  const close = () => {
+    sending.current?.abort();
+    setStep(null);
+  };
+  const deletes = lost === null || lost.length > 0;
   return (
     <Screen
       testID="accountScreen"
@@ -102,7 +115,7 @@ export function AccountScreen({
             title={m.settingsSignOut}
             leadingIcon="log-out-outline"
             destructive
-            onPress={() => setAsking(true)}
+            onPress={ask}
           />
         </Section>
         <Text variant="small" tone="muted" align="center">
@@ -113,22 +126,31 @@ export function AccountScreen({
         </Text>
       </ScrollView>
       <Dialog
-        visible={asking}
+        visible={step !== null}
         title={m.connectedSignOutTitle}
         description={
-          lost.length > 0
-            ? `${formatMessage(m.connectedSignOutLoses, {
-                items: lost.map((key) => m[key]).join(', '),
-              })} ${m.connectedSignOutBody}`
-            : m.connectedSignOutBody
+          step === 'sending'
+            ? m.connectedSignOutSending
+            : [
+                lost === null && m.connectedSignOutUnknown,
+                lost?.length &&
+                  formatMessage(m.connectedSignOutLoses, {
+                    items: lost.map((key) => m[key]).join(', '),
+                  }),
+                m.connectedSignOutBody,
+              ]
+                .filter(Boolean)
+                .join(' ')
         }
-        confirmLabel={m.settingsSignOut}
+        confirmLabel={deletes ? m.connectedSignOutDelete : m.settingsSignOut}
+        confirmLoading={step !== 'ready'}
+        cancelWhileLoading
         cancelLabel={m.commonCancel}
         destructive
         confirmTestID="confirmSignOut"
-        onCancel={() => setAsking(false)}
+        onCancel={close}
         onConfirm={() => {
-          setAsking(false);
+          close();
           onSignOut();
         }}
       />

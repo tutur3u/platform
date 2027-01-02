@@ -652,23 +652,10 @@ describe('what the phone keeps', () => {
     expect(await entries.for(ME, 'two').read()).toHaveLength(1);
   });
 
-  test('is deleted once another account signs in', async () => {
-    const entries = new KeptEntries(phone);
-    await entries.keepOnlyFor(ME);
-    await add(entries, ME, WS);
-    expect(await entries.unsaved(ME)).toEqual(['habitsEntriesKept']);
-    await entries.keepOnlyFor('user-9');
-    expect(phone.value).toBeNull();
-    // What the earlier account still does must not reach the next one.
-    await expect(add(entries, ME, WS)).rejects.toThrow();
-    expect(await entries.for(ME, WS).read()).toEqual([]);
-    expect(phone.value).toBeNull();
-  });
-
   test('is deleted at sign-out', async () => {
     const entries = new KeptEntries(phone);
     await add(entries, ME, WS);
-    await entries.forget();
+    await entries.forget(ME);
     expect(phone.value).toBeNull();
     await expect(add(entries, ME, WS)).rejects.toThrow();
   });

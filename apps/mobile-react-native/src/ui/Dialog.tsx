@@ -13,6 +13,8 @@ export interface DialogProps {
   cancelLabel: string;
   destructive?: boolean;
   confirmLoading?: boolean;
+  /** For work that cancelling ends. */
+  cancelWhileLoading?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
   children?: React.ReactNode;
@@ -28,6 +30,7 @@ export function Dialog({
   cancelLabel,
   destructive = false,
   confirmLoading = false,
+  cancelWhileLoading = false,
   onConfirm,
   onCancel,
   children,
@@ -37,8 +40,9 @@ export function Dialog({
   const theme = useTheme();
   const reducedMotion = useReducedMotion();
 
+  const cancelBlocked = confirmLoading && !cancelWhileLoading;
   const handleCancel = () => {
-    if (!confirmLoading) onCancel();
+    if (!cancelBlocked) onCancel();
   };
 
   return (
@@ -51,10 +55,10 @@ export function Dialog({
     >
       <View style={[styles.backdrop, { padding: theme.space['6'] }]}>
         <Pressable
-          disabled={confirmLoading}
+          disabled={cancelBlocked}
           accessibilityRole="button"
           accessibilityLabel={cancelLabel}
-          accessibilityState={{ disabled: confirmLoading }}
+          accessibilityState={{ disabled: cancelBlocked }}
           onPress={handleCancel}
           style={[styles.scrim, { backgroundColor: theme.colors.scrim }]}
         />
@@ -91,7 +95,7 @@ export function Dialog({
             <Button
               label={cancelLabel}
               variant="outline"
-              disabled={confirmLoading}
+              disabled={cancelBlocked}
               onPress={handleCancel}
               style={styles.actionButton}
             />

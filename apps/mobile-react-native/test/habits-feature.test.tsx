@@ -443,9 +443,10 @@ test('an entry sent while the question is open is asked about again', async () =
   await fireEvent.press(await screen.findByTestId('habits-drop-kept-1'));
   const dialog = () => within(screen.getByTestId('habits-drop-dialog'));
   expect(dialog().getByText(/deleted from this phone only/)).toBeTruthy();
-  const row = JSON.parse(server.phone.value ?? '');
+  const all = JSON.parse(server.phone.value ?? '');
+  const row = all.accounts[ME];
   row.entries[0].sent = [row.entries[0].content];
-  server.phone.value = JSON.stringify(row);
+  server.phone.value = JSON.stringify(all);
   await fireEvent.press(dialog().getByText('Delete'));
   expect(
     await screen.findByText('Delete it from the server too?')
