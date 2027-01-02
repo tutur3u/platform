@@ -26,9 +26,45 @@ const workoutFactsSchema = z.object({
 const workoutFactKeys = ['workout_kind', 'duration_minutes'] as const;
 
 /** A field of the habit's own with the same key keeps its own rules. */
-function factKeysOf(tracker: Pick<HabitTracker, 'input_schema'>) {
+export function factKeysOf(tracker: Pick<HabitTracker, 'input_schema'>) {
   const own = new Set(tracker.input_schema.map(({ key }) => key));
   return workoutFactKeys.filter((key) => !own.has(key));
+}
+
+export function normalizeExerciseBlocks(
+  input: unknown
+): HabitTrackerExerciseBlock[] {
+  if (!Array.isArray(input)) {
+    return [];
+  }
+
+  return input
+    .filter(
+      (block): block is Record<string, unknown> =>
+        typeof block === 'object' && block !== null && !Array.isArray(block)
+    )
+    .map((block) => ({
+      exercise_name:
+        typeof block.exercise_name === 'string'
+          ? block.exercise_name.trim()
+          : '',
+      sets: Number(block.sets ?? 0),
+      reps: Number(block.reps ?? 0),
+      weight:
+        typeof block.weight === 'number' && Number.isFinite(block.weight)
+          ? block.weight
+          : null,
+      unit: typeof block.unit === 'string' ? block.unit : null,
+      notes: typeof block.notes === 'string' ? block.notes : null,
+    }))
+    .filter(
+      (block) =>
+        block.exercise_name.length > 0 &&
+        Number.isFinite(block.sets) &&
+        block.sets > 0 &&
+        Number.isFinite(block.reps) &&
+        block.reps > 0
+    );
 }
 
 /**
