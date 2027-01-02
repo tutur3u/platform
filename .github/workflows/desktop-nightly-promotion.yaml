@@ -1,0 +1,362 @@
+name: Check and offer Tuturuuu (Nightly)
+run-name: Check and offer Tuturuuu (Nightly) from run ${{ inputs.signing_run }}
+
+# Takes the app of one finished signing run, uses it on fresh Macs, offers it, and
+# lets the version before update itself to it. Nothing is offered unless every
+# check is green. Once it may be offered, anything but a green update takes it
+# back. It builds and signs nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      signing_run:
+        description: Number of the run that signed the app
+        required: true
+        type: string
+      hotfix:
+        description: All 40 characters of the signed commit, to offer a second Nightly on one day
+        default: ''
+        type: string
+      clock:
+        description: Only for the daily clock
+        default: false
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  group: desktop-nightly-promotion
+  cancel-in-progress: false
+
+jobs:
+  # Without a condition, so that a wrong start is red and not only skipped.
+  files:
+    name: Read what was signed
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+    outputs:
+      build: ${{ steps.run.outputs.build }}
+      version: ${{ steps.run.outputs.version }}
+      source: ${{ steps.run.outputs.source }}
+      zip: ${{ steps.run.outputs.zip }}
+      dmg: ${{ steps.run.outputs.dmg }}
+      cipher: ${{ steps.run.outputs.cipher }}
+    steps:
+      - name: Only the first try by hand on protected main
+        env:
+          ALLOWED: ${{ github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && github.actor == 'vhpx' && github.triggering_actor == 'vhpx' }}
+        run: test "$ALLOWED" = true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Read the run that signed it
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNING_RUN: ${{ inputs.signing_run }}
+          HOTFIX: ${{ inputs.hotfix }}
+          CLOCK: ${{ inputs.clock }}
+        run: node scripts/desktop-nightly-release/signed-run.mjs
+
+  # Holds no key: GitHub only tells it whether the one for Stable is there.
+  room:
+    name: Stable uses nothing here
+    needs: files
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: desktop-stable-check
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Stop while Stable is checked or published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NO_WRITER: ${{ secrets.DESKTOP_DOWNLOADS_WRITER == '' }}
+        run: node scripts/desktop-nightly-release/check-room.mjs
+
+  chat:
+    name: Chat
+    needs: [files, room]
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/desktop-nightly-chat.yaml
+    with:
+      signing_run: ${{ inputs.signing_run }}
+      zip_sha256: ${{ needs.files.outputs.zip }}
+      dmg_sha256: ${{ needs.files.outputs.dmg }}
+      cipher_sha256: ${{ needs.files.outputs.cipher }}
+    secrets:
+      STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+
+  share:
+    name: Sharing
+    needs: [files, room]
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/desktop-nightly-share.yaml
+    with:
+      signing_run: ${{ inputs.signing_run }}
+      source_sha: ${{ needs.files.outputs.source }}
+      zip_sha256: ${{ needs.files.outputs.zip }}
+      cipher_sha256: ${{ needs.files.outputs.cipher }}
+    secrets:
+      STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+
+  # Changes nothing. Files that nobody may be offered are never opened.
+  ask:
+    name: May it be offered
+    needs: [files, chat, share]
+    if: github.run_attempt == 1
+    environment: desktop-nightly-publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      source: ${{ steps.ask.outputs.source }}
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Ask the publication service
+        id: ask
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NIGHTLY_GATEWAY: ${{ vars.DESKTOP_NIGHTLY_GATEWAY }}
+          SIGNING_RUN: ${{ inputs.signing_run }}
+          HOTFIX: ${{ inputs.hotfix }}
+          CLOCK: ${{ inputs.clock }}
+          VERSION: ${{ needs.files.outputs.version }}
+        run: node scripts/desktop-nightly-gateway/client.mjs ask "$VERSION"
+
+  # The key that opens the app and the sign-in that publishes it never meet. What
+  # this job keeps is what people are offered next, and it is not secret any more.
+  open:
+    name: Open the signed files
+    needs: [files, ask]
+    if: github.run_attempt == 1
+    environment: desktop-stable-check
+    runs-on: macos-15
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Stop while Stable is checked or published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NO_WRITER: ${{ secrets.DESKTOP_DOWNLOADS_WRITER == '' }}
+        run: node scripts/desktop-nightly-release/check-room.mjs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nightly-signed-${{ inputs.signing_run }}
+          run-id: ${{ inputs.signing_run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/incoming
+      - name: Get the pinned age
+        run: node scripts/desktop-canary/ci-transport.mjs tool
+      # Only this step has the key. It is handed on to age alone.
+      - name: Open exactly the signed files
+        env:
+          ZIP_SHA256: ${{ needs.files.outputs.zip }}
+          DMG_SHA256: ${{ needs.files.outputs.dmg }}
+          CIPHER_SHA256: ${{ needs.files.outputs.cipher }}
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+        run: node scripts/desktop-nightly-release/transport.mjs recover
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-offer-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/Nightly.zip
+            ${{ runner.temp }}/Nightly.dmg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  # The service compares both files with what the signing run has recorded.
+  publish:
+    name: Offer it
+    needs: [files, chat, share, ask, open]
+    if: github.run_attempt == 1
+    environment: desktop-nightly-publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nightly-offer-${{ github.run_id }}
+          path: ${{ runner.temp }}/offer
+      - name: Upload both files and offer them
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NIGHTLY_GATEWAY: ${{ vars.DESKTOP_NIGHTLY_GATEWAY }}
+          SIGNING_RUN: ${{ inputs.signing_run }}
+          HOTFIX: ${{ inputs.hotfix }}
+          CLOCK: ${{ inputs.clock }}
+          SOURCE: ${{ needs.ask.outputs.source }}
+          VERSION: ${{ needs.files.outputs.version }}
+          COPY: ${{ runner.temp }}/publication-state.json
+        run: node scripts/desktop-nightly-gateway/client.mjs publish "$VERSION" "$RUNNER_TEMP/offer"
+      # A copy of the state outside the bucket, for the day it is lost.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: nightly-state-publish-${{ github.run_id }}
+          path: ${{ runner.temp }}/publication-state.json
+          if-no-files-found: ignore
+          retention-days: 90
+
+  update:
+    name: Installed update
+    needs: [files, publish]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/desktop-nightly-installed-update.yaml
+    with:
+      app: nightly
+      version: ${{ needs.files.outputs.version }}
+      zip_sha256: ${{ needs.files.outputs.zip }}
+      dmg_sha256: ${{ needs.files.outputs.dmg }}
+
+  # Without this, the service itself pauses the offer after three hours, also
+  # if this run is gone by then.
+  confirm:
+    name: It stays offered
+    needs: [files, update]
+    if: github.run_attempt == 1
+    environment: desktop-nightly-publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Tell the service that the update works
+        env:
+          NIGHTLY_GATEWAY: ${{ vars.DESKTOP_NIGHTLY_GATEWAY }}
+          VERSION: ${{ needs.files.outputs.version }}
+          COPY: ${{ runner.temp }}/publication-state.json
+        run: node scripts/desktop-nightly-gateway/client.mjs confirm "$VERSION"
+      # A copy of the state outside the bucket, for the day it is lost.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: nightly-state-confirm-${{ github.run_id }}
+          path: ${{ runner.temp }}/publication-state.json
+          if-no-files-found: ignore
+          retention-days: 90
+
+  # A check that did not run says nothing bad about the offer. So nothing goes back
+  # here. Nothing newer is offered either, until somebody has confirmed or withdrawn it.
+  unchecked:
+    name: Nobody has checked the update
+    needs: [publish, update]
+    if: always() && needs.publish.result == 'success' && needs.update.result == 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Say what has to be done
+        run: |
+          echo "::error::The offer is out and its update was not checked. Check it, then confirm or withdraw it by hand. After three hours the service pauses it. Nothing newer is offered until then."
+          exit 1
+
+  # The opened files were only for the job above, whatever came of it.
+  forget:
+    name: Delete the opened files
+    needs: [open, publish]
+    if: always() && needs.open.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Delete them from this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPENED: nightly-offer-${{ github.run_id }}
+        run: node scripts/desktop-nightly-gateway/forget.mjs "$OPENED"
+
+  # Also after a stop by hand, and if nobody knows whether the offer went out. A yes that
+  # did not arrive takes nothing back: the service pauses the offer, and a new start of
+  # this run with the same signing run checks it once more.
+  withdraw:
+    name: Take it back
+    needs: [files, publish, update]
+    if: always() && needs.files.result == 'success' && needs.publish.result != 'skipped' && (needs.publish.result != 'success' || (needs.update.result != 'skipped' && needs.update.result != 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Start the withdrawal and wait for it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.files.outputs.version }}
+        run: node scripts/desktop-nightly-release/take-back.mjs "$VERSION"

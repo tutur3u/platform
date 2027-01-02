@@ -1,0 +1,86 @@
+name: Withdraw Tuturuuu Stable
+run-name: Withdraw Tuturuuu Stable ${{ inputs.version }} ${{ inputs.asked }}
+
+# Takes one release back. People get the one from before, and the withdrawn number
+# never comes back. Installed copies stay. It waits for no other run and no person,
+# and works while publishing is stopped. Withdrawing twice changes nothing.
+# Also add the Nightly that it came from to `blocked` in
+# scripts/desktop-stable/weekly/rule.json on main.
+# With `stop` it also ends all publishing at once, and only a person can lift that.
+# With `proof` it withdraws nothing and tries the publication service instead.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to withdraw, such as 1.1.3
+        default: ''
+        type: string
+      stop:
+        description: Also stop every Stable from now on
+        default: false
+        type: boolean
+      asked:
+        description: Only for a run that starts this one, its number
+        default: ''
+        type: string
+      proof:
+        description: Try the service instead, reading only or with its test bucket
+        default: none
+        type: choice
+        options:
+          - none
+          - read
+          - write
+
+permissions: {}
+
+jobs:
+  withdraw:
+    name: Withdraw it
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && (github.actor == 'vhpx' || github.actor == 'github-actions[bot]')
+    environment: desktop-stable-publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Stop publishing
+        if: inputs.proof == 'none' && inputs.stop
+        env:
+          STABLE_GATEWAY: ${{ vars.DESKTOP_STABLE_GATEWAY }}
+          COPY: ${{ runner.temp }}/publication-state.json
+        run: node scripts/desktop-stable-gateway/client.mjs stop
+      - name: Withdraw this version
+        if: inputs.proof == 'none' && (inputs.version != '' || !inputs.stop)
+        env:
+          STABLE_GATEWAY: ${{ vars.DESKTOP_STABLE_GATEWAY }}
+          VERSION: ${{ inputs.version }}
+          COPY: ${{ runner.temp }}/publication-state.json
+        run: node scripts/desktop-stable-gateway/client.mjs withdraw "$VERSION"
+      # A copy of the state outside the bucket, for the day it is lost.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        continue-on-error: true
+        with:
+          name: stable-state-withdraw-${{ github.run_id }}
+          path: ${{ runner.temp }}/publication-state.json
+          if-no-files-found: ignore
+          retention-days: 90
+      - name: Read through the service
+        if: inputs.proof == 'read'
+        env:
+          STABLE_GATEWAY: ${{ vars.DESKTOP_STABLE_GATEWAY || vars.DESKTOP_STABLE_GATEWAY_TEST }}
+        run: node scripts/desktop-stable-gateway/proof.mjs read
+      - name: Try everything with the test bucket
+        if: inputs.proof == 'write'
+        env:
+          STABLE_GATEWAY: ${{ vars.DESKTOP_STABLE_GATEWAY_TEST }}
+        run: node scripts/desktop-stable-gateway/proof.mjs write

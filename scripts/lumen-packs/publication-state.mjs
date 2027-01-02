@@ -1,5 +1,11 @@
 // The updater, download listing and history are projections of one R2 object.
 export const PUBLICATION_KEY = 'current/publication.json';
+/**
+ * Every release stays in the history, so this lasts for two years of daily ones.
+ * The Worker reads the whole object for each list and has 50 ms for it. A larger
+ * limit needs another way to read it.
+ */
+export const MOST_RELEASES = 730;
 
 const timestamp = (value) =>
   typeof value === 'string' &&
@@ -13,7 +19,7 @@ export function decodePublication(text, app) {
     state.history?.schema !== 1 ||
     state.history.app !== app ||
     !Array.isArray(state.history.releases) ||
-    state.history.releases.length > 50 ||
+    state.history.releases.length > MOST_RELEASES ||
     state.history.releases.some(
       (entry, index, entries) =>
         !Number.isSafeInteger(entry.build) ||

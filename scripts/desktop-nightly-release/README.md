@@ -50,7 +50,10 @@ It refuses every run until `policy.json` holds both engine checksums and
    ```
 
 3. Start the workflow on main with the commit and the build number. A number
-   works once, also after a failure. The next try takes the next number.
+   works once, also after a failure. The next try takes the next number. It stops
+   at once while Stable is checked or published, because its last job reads the app
+   back in the environment of Stable's checks. That job looks again, so a Stable
+   check that starts meanwhile costs this build.
 4. The run ends with one encrypted file, `Nightly.zip.age`. It holds a tar with
    `Nightly.zip` and `Nightly.dmg`, both notarized. The run prints the checksums
    of the zip and of the encrypted file.
@@ -79,6 +82,71 @@ It refuses every run until `policy.json` holds both engine checksums and
    stuck. The same workflow with `stable` and its public version shows beforehand
    that the check itself works. Each run uploads its pictures encrypted, for 3
    days.
+
+## Without a file of its own
+
+`standing.json` can let a build in that has no file in `approvals/`. It is off.
+Once on, it holds for 14 days at most, and only a reviewed change renews it. A
+file in `approvals/` always comes first. `stop.json` and `policy.json` stop both
+ways.
+
+The signer then proves all of this by itself, in the first job, before the first
+secret, before the certificate and after Apple's answer. It trusts no answer of
+another job. Anything missing or unclear refuses the build.
+
+| Proof | Where |
+| --- | --- |
+| On main's own line, newer than every Nightly that was offered, also one that was taken back | `shipped.mjs` |
+| An independent reader's mark on every change since the Nightly that people have: in what the app takes in, up to its commit, and in what releases it, up to the commit that runs | `marks.mjs` |
+| The same mark with a yes for security, if a change touches the release itself, the packaging, an update, a key or the start of the engine | `SENSITIVE` in `shipped.mjs` |
+| The required checks and Main Fast Checks are green on exactly this commit, and the last daily look at the security findings is green and at most 30 hours old | `findings.mjs`, `standing.mjs` |
+| Canary offered this commit, for at least 6 hours as its newest, and did not take it back. This says the same commit, not the same files | `../desktop-line/canary.mjs` |
+| A higher number than all before, one signed build a day, at most three tries | `approval.mjs`, `standing.mjs` |
+| The same signing files in the commit, on main and in the run | `approval.mjs` |
+
+`marks.mjs` finds no mark yet, because nothing that an author can set may count.
+`offers.mjs` has no address yet. So turning `standing.json` on signs nothing until
+both are there.
+
+Nobody approves the words as a whole. Each was read with its change. The build
+tells what is new, and the signer checks in the finished app that the words are
+new, in both languages and of this day.
+
+`next.mjs` prints the commit and the number to start with, or why there is none.
+A wrong answer only costs a refused start.
+
+Once the offers are public, a finished build that is not among them counts as
+used and never offered. It then needs no file in `history/` and no entry in
+`KEPT_BACK`, and the next build tells its news. Until then both stay as below.
+
+## The daily run
+
+`.github/workflows/desktop-nightly-promotion.yaml` takes the number of a finished
+signing run, at most a day old, and does steps 5 and 8 in one run:
+
+1. It reads the build, the commit and the three checksums from that run on GitHub,
+   so nobody types them. It refuses a build that is not green, whose commit Canary
+   took back, or while `stop.json` says stop.
+2. It stops if Stable is being checked or published, or while the key for its
+   downloads is there: both use the environment `desktop-stable-check`. Start the
+   run again afterwards. Each check looks again itself, also if somebody starts it
+   alone. Nightly never waits for Stable, because Stable waits for Nightly's runs.
+   Otherwise the chat and the sharing are used on fresh Macs,
+   at the same time.
+3. Only if both are green, the version is offered. **This step is not connected:
+   it always fails, so the run offers nothing.**
+4. The version that people had before updates itself to it on two Macs.
+5. Unless that update is green, the run starts `desktop-nightly-withdraw.yaml` and
+   waits until the public list offers the version no more. This also happens after
+   a cancelled run, and if it is unclear whether the offer went out. If the last
+   step is red, the version may still be offered: withdraw it by hand at once.
+
+`hotfix` offers a second Nightly on one day. It has to be the signed commit, and
+together with `clock` it is refused. A finished run is never started again. Start
+a new one.
+
+The checks are the same workflows that can be started by hand. Called from here,
+each job still gets its key from its own environment.
 
 ## The version
 
@@ -172,27 +240,7 @@ that key only opens finished apps for a check, and the job has no certificate. T
 same key also opens Stable's sealed results. Keys of its own would need a new
 environment, a new pair of keys and a second public key file.
 
-## Daily admission and publication contracts
-
-The daily policy template has standing approval disabled. An enabled policy
-requires separate reviewed files for signing and publishing. Each names its own
-pull request, approver, input digests, start and expiry. The 14-day ceiling does
-not extend a shorter decision. The approval reader checks the reviewed file
-bytes and an independent review on the merged pull request. Separate exact-source
-check and Findings register evidence, written risk acceptance where applicable,
-and the original review of each selected news entry are required. The privileged
-job reads `stop.json` at the point of use. An unavailable switch refuses.
-
-Use the current Vietnam calendar day and reserve a check before touching the
-GitHub API. The daily ledger allows five checks of at most 60 API requests each
-outside the build. Missing checks and refused starts get separate records. A
-reservation consumes the next build number. There are up to three reserved
-numbers per calendar day and at most one usable signed build at a time. A
-sealed result can be resumed through its first 24 hours. A confirmed expiry
-allows the same source and a new number. A withdrawal needs a newer source and
-a new number. The reader supplies the candidates' positions and ancestry on
-protected main. An uncertain signer can be reconciled using a reviewed terminal
-run and exact artifact evidence.
+## Publication contracts
 
 Publication requires the ordered signing, independent read-back, chat, and
 download and installed-update proofs. The Nightly publication transaction
@@ -212,20 +260,6 @@ Nightly is available and has not been withdrawn. An interrupted receipt write
 is recoverable from the committed publication object. A withdrawal clears the
 offer without depending on the archive and preserves the receipt for repair.
 
-Before arming the clock, connect the reviewed readers and durable ledger to
-the workflow. Rehearse the sealed artifact handoff on hosted Macs and qualify
-the installed update against an isolated feed. Rehearse full-sized writes
-through the scoped [publication gateway](../desktop-nightly-gateway/README.md).
-Record the timer in the schedule inventory alongside the Canary row.
-
-The fixed check times are 08:11, 11:11, 14:11, 17:11 and 20:11 in Vietnam.
-Repeated triggers for one time cannot claim the other four. A terminal run
-that used the certificate and produced no artifact can retire the number
-with independent review. Its successor must advance the source. When a
-withdrawal clears the live pointers, the baseline reader uses the checked
-ZIP described by the offer history. Missing or incomplete history cannot
-certify a first release.
-
 ## Initial history and request accounting
 
 The release authority reviews the initial history import before the publication
@@ -233,20 +267,10 @@ operator installs it as the first canonical snapshot using a create-only
 write. The import reconciles legacy listings, update feeds, published build
 records, retained ZIP hashes, and withdrawals. The operator sets
 `history.complete: true` in that reviewed import. An empty, independently
-verified import is allowed for a genuinely unused channel. The same migration
-records `offersComplete: true` in the private admission ledger. An empty bucket,
+verified import is allowed for a genuinely unused channel. An empty bucket,
 missing pointers, or a pre-offer withdrawal never establish completeness.
-The activation wiring must authenticate the import and verify it after writing.
 
 Signing compares the approved and currently protected Git trees with the
 working checkout's blob hashes. The exact revisions are fetched without blob
-contents. The number of signing inputs does not multiply the REST reads.
-The manual admission uses the same 60-call limit for source proof and record
-lookups together. Five daily reservations allow at most 300 REST calls
-outside the build. Git fetches for exact trees are separate from that REST
-budget. A late check for a past day or a superseded time is recorded as missed.
-The newest due time gets the only claim after an outage.
-
-The signer charges certificate use against its Vietnam day even when the
-reviewed run produces no artifact. A second signature on that day requires
-a separate reviewed decision for its exact source, build and day.
+contents, and outside the 60 requests that one check may make to GitHub's API.
+The proofs of `standing.json` have another 60.

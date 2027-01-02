@@ -199,7 +199,7 @@ const prior = {
 const record = told('27010601', '2027-01-06');
 const checkRuns = (
   rows,
-  { changes = {}, earlier = [], count, first, keptBack } = {}
+  { changes = {}, earlier = [], count, first, keptBack, offers } = {}
 ) =>
   assertRuns(
     request,
@@ -218,7 +218,7 @@ const checkRuns = (
       return { workflow_runs: rows, total_count: count ?? rows.length };
     },
     earlier,
-    keptBack
+    { keptBack, offers }
   );
 
 test('only this first dispatch, with a higher number than every one used', () => {
@@ -260,6 +260,26 @@ test('a finished build needs its history, with the words of its approval', () =>
   assert.throws(() => checkRuns(rows), /missing in history/u);
   const other = { ...record, changes: told('27010602', '2027-01-06').changes };
   assert.throws(() => checkRuns(rows, { earlier: [other] }), /other words/u);
+});
+
+test('with the public offers, a build that is not among them was never offered', () => {
+  const rows = [{ ...prior, conclusion: 'success' }, own];
+  const offers = { releases: [], blocked: [] };
+  const before = [{ number: '27010601', source, signed: true }];
+  assert.deepEqual(checkRuns(rows, { offers }), before);
+  // An offered one has its words in the list, and no approval has to name them.
+  const other = { ...record, changes: told('27010602', '2027-01-06').changes };
+  offers.releases.push({ build: 27010601 });
+  checkRuns(rows, { offers, earlier: [other] });
+  const same = [
+    {
+      ...rows[0],
+      created_at: own.created_at,
+      display_title: own.display_title,
+    },
+    own,
+  ];
+  assert.throws(() => checkRuns(same, { offers }), /already used/u);
 });
 
 test('a signed build that nobody got needs no history, and its number stays used', () => {

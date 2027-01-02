@@ -11,7 +11,10 @@ test('a signed Nightly shares its screen by hand, on main alone', async () => {
     'utf8'
   );
   const on = check.split('\non:\n')[1].split('\npermissions:')[0];
-  assert.deepEqual(on.match(/^ {2}\w+/gmu), ['  workflow_dispatch']);
+  assert.deepEqual(on.match(/^ {2}\w+/gmu), [
+    '  workflow_dispatch',
+    '  workflow_call',
+  ]);
   for (const rule of [
     "github.repository == 'tutur3u/platform'",
     "github.ref == 'refs/heads/main'",
@@ -21,8 +24,10 @@ test('a signed Nightly shares its screen by hand, on main alone', async () => {
   ])
     assert.ok(check.includes(rule), rule);
   assert.match(check, /persist-credentials: false/u);
-  // Only the step that opens the app has the key.
-  assert.deepEqual(check.match(/secrets\.\w+/gu), [
+  // Only the step that opens the app has the key. Of Stable's, the job learns only
+  // whether it is missing.
+  assert.deepEqual(check.match(/secrets\.\w+(?: == '')?/gu), [
+    "secrets.DESKTOP_DOWNLOADS_WRITER == ''",
     'secrets.STABLE_CHECK_AGE_KEY',
   ]);
   for (const [command] of check.matchAll(/^ +run: .+\n(?: {10}.*\n)*/gmu))

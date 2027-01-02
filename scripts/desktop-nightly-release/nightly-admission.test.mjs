@@ -5,8 +5,9 @@ import test from 'node:test';
 import { assertLock, decide, signers } from './approval.mjs';
 import { WORKFLOW } from './contract.mjs';
 import { approval, build, env, own, source, tree } from './nightly-fixture.mjs';
+import { STANDING } from './standing.mjs';
 
-test('one changed answer about the commit, main, its files or the lock refuses the run', () => {
+test('one changed answer about the commit, main, its files or the lock refuses the run', async (context) => {
   const policy = 'scripts/desktop-nightly-release/policy.json';
   const approved = `scripts/desktop-nightly-release/approvals/${build}.json`;
   const workflow = '.github/workflows/' + WORKFLOW;
@@ -81,6 +82,11 @@ test('one changed answer about the commit, main, its files or the lock refuses t
     const state = setup();
     change(state);
     return decide(env, {
+      has: (path) => Object.hasOwn(state.files, path) && path === approved,
+      offers: async () => state.offers ?? null,
+      changesSince: () => {
+        throw new Error('Only the standing rule asks for this');
+      },
       prove: () => state.proof,
       blobAt: () => 'e'.repeat(40),
       treeAt(ref, paths) {
@@ -113,6 +119,7 @@ test('one changed answer about the commit, main, its files or the lock refuses t
       },
       history: () => [],
       read(path) {
+        if (path === 'git/ref/heads/main') state.onMain?.();
         if (path === 'git/ref/heads/main')
           return {
             object: {
@@ -150,13 +157,13 @@ test('one changed answer about the commit, main, its files or the lock refuses t
       },
     });
   };
-  assert.equal(run().requests, Object.keys(signers).length + 6);
-  assert.doesNotThrow(() =>
+  assert.equal((await run()).requests, Object.keys(signers).length + 6);
+  await assert.doesNotReject(() =>
     run((state) => {
       state.advanced = true;
     })
   );
-  assert.throws(
+  await assert.rejects(
     () =>
       run((state) => {
         state.advanced = true;
@@ -164,7 +171,7 @@ test('one changed answer about the commit, main, its files or the lock refuses t
       }),
     /Live signing input differs/u
   );
-  assert.throws(
+  await assert.rejects(
     () =>
       run((state) => {
         state.advanced = true;
@@ -174,7 +181,7 @@ test('one changed answer about the commit, main, its files or the lock refuses t
       }),
     /stopped/u
   );
-  assert.throws(
+  await assert.rejects(
     () =>
       run((state) => {
         state.advanced = true;
@@ -182,7 +189,7 @@ test('one changed answer about the commit, main, its files or the lock refuses t
       }),
     /first-parent history/u
   );
-  assert.throws(
+  await assert.rejects(
     () =>
       run((state) => {
         state.advanced = true;
@@ -194,18 +201,18 @@ test('one changed answer about the commit, main, its files or the lock refuses t
     /stopped/u
   );
   for (const path of [approved, '.github/workflows/desktop-beta.yaml'])
-    assert.throws(() =>
+    await assert.rejects(() =>
       run((state) => {
         state.advanced = true;
         state.elsewhere[path + '?ref=' + advanced] = 'changed';
       })
     );
-  assert.doesNotThrow(() =>
+  await assert.doesNotReject(() =>
     run((state) => {
       state.heads = [state.proof.mainHead, advanced, second, second];
     })
   );
-  assert.throws(
+  await assert.rejects(
     () =>
       run((state) => {
         state.heads = [state.proof.mainHead, advanced, second, second];
@@ -213,7 +220,7 @@ test('one changed answer about the commit, main, its files or the lock refuses t
       }),
     /Live signing input differs/u
   );
-  assert.throws(
+  await assert.rejects(
     () =>
       run((state) => {
         state.heads = [state.proof.mainHead, advanced, second, third, third];
@@ -226,6 +233,35 @@ test('one changed answer about the commit, main, its files or the lock refuses t
       ...changes,
     });
   };
+  // Without its own file, a build needs the rule and every proof behind it.
+  const byRule = (changes) => (state) => {
+    delete state.files[approved];
+    state.files[STANDING] = JSON.stringify({
+      schema: 1,
+      kind: 'nightly-standing',
+      app: approval.app,
+      architecture: 'arm64',
+      enabled: true,
+      valid_from: time(-1),
+      until: time(1),
+      ...changes,
+    });
+  };
+  await assert.rejects(run(byRule({})), /Unknown which Nightlies/u);
+  await assert.rejects(run(byRule({ enabled: false })), /a file of its own/u);
+  await assert.rejects(run(byRule({ until: time(-0.5) })), /does not hold/u);
+  // An approval that ends while this check runs.
+  let reads = 0;
+  context.mock.timers.enable({ apis: ['Date'], now });
+  await assert.rejects(
+    run((state) => {
+      state.onMain = () => {
+        if (++reads === 1) context.mock.timers.setTime(now + 2 * 3600_000);
+      };
+    }),
+    /has ended/u
+  );
+  context.mock.timers.reset();
   for (const change of [
     rewrite(policy, { enabled: false }),
     rewrite(policy, { engine: null }),
@@ -253,7 +289,7 @@ test('one changed answer about the commit, main, its files or the lock refuses t
       state.files[path] = state.files[path].replace('queue: max', '');
     }),
   ])
-    assert.throws(() => run(change));
+    await assert.rejects(() => run(change));
 });
 
 test('the manual workflow locks its signer and only transfers encrypted files', () => {
@@ -271,8 +307,13 @@ test('the manual workflow locks its signer and only transfers encrypted files', 
   assertLock(yaml, 'sign');
   for (const token of ['queue: max', 'group: desktop-developer-id', '  sign:'])
     assert.throws(() => assertLock(yaml.replaceAll(token, 'other'), 'sign'));
+  // The one sign-in belongs to the job that hands on the record. It has no secret
+  // and no file.
+  const [signing, record] = yaml.split('\n  record:\n');
+  assert.match(record, /\n {6}contents: read\n {6}id-token: write\n/u);
+  assert.doesNotMatch(record, /secrets\.|artifact|github\.token/u);
   assert.doesNotMatch(
-    yaml,
+    signing + record.replace('id-token: write', ''),
     /\bwrite\b|actions\/cache|workflow_call|pull_request|^  (?:schedule|push):/mu
   );
   for (const match of yaml.matchAll(/uses: (.+)/gu))

@@ -14,8 +14,9 @@ import { pathToFileURL } from 'node:url';
 const SUM = /^[a-f0-9]{64}$/u;
 const SITE = 'https://tuturuuu.com/desktop';
 /**
- * `older` is what people update from. Stable is here because its versions are
- * public already, so this check can be tried without offering anything.
+ * `older` is what people update from, if no public history names a later one.
+ * Stable is here because its versions are public already, so this check can be
+ * tried without offering anything.
  */
 export const UPDATES = {
   nightly: {
@@ -50,9 +51,41 @@ export function isNewer(one, other) {
   return at !== -1 && a[at] > b[at];
 }
 
+/**
+ * What people have before this Nightly: the newest offer before it that stands,
+ * or else the newest one before it. Without a public history, `UPDATES` names it.
+ */
+export function olderIn(text, version) {
+  const { schema, app, releases } = JSON.parse(text);
+  if (
+    schema !== 1 ||
+    app !== 'com.tuturuuu.desktop.nightly' ||
+    !Array.isArray(releases)
+  )
+    throw new Error('The public history is unclear');
+  const before = releases
+    .filter((one) => isNewer(version, one.version))
+    .sort((a, b) => b.build - a.build);
+  const one = before.find(({ withdrawn }) => !withdrawn) ?? before[0];
+  if (!one) return UPDATES.nightly.older;
+  const { version: older, zip } = one;
+  if (
+    !/^1\.1\.\d{8}$/u.test(older) ||
+    !SUM.test(zip?.sha256 ?? '') ||
+    !Number.isSafeInteger(zip.size) ||
+    zip.size <= 0
+  )
+    throw new Error('The version before is unclear');
+  return { version: older, sha256: zip.sha256, size: zip.size };
+}
+
 /** The address and the size of the one version in the list, or an error. */
-export function offerIn(text, name, { version, zip }) {
-  const { site, file, older } = UPDATES[name];
+export function offerIn(
+  text,
+  name,
+  { version, zip, older = UPDATES[name].older }
+) {
+  const { site, file } = UPDATES[name];
   if (!/^\d+\.\d+\.\d+$/u.test(version) || !SUM.test(zip))
     throw new Error('No version or no checksum was named');
   if (!isNewer(version, older.version))
@@ -73,12 +106,13 @@ export function offerIn(text, name, { version, zip }) {
   return { url: to.url, size: to.size };
 }
 
-async function get(url) {
+async function get(url, mayMiss = false) {
   const answer = await fetch(url, {
     cache: 'no-store',
     redirect: 'error',
     signal: AbortSignal.timeout(240_000),
   });
+  if (mayMiss && answer.status === 404) return null;
   if (answer.status !== 200) throw new Error(`${url}: ${answer.status}`);
   return Buffer.from(await answer.arrayBuffer());
 }
@@ -97,9 +131,15 @@ async function main() {
   const { CHECK_APP: name, CHECK_VERSION: version } = E;
   if (!Object.hasOwn(UPDATES, name ?? '')) throw new Error('Another app');
   if (!SUM.test(E.DMG_SHA256 ?? '')) throw new Error('No checksum');
-  const { site, list, file, older } = UPDATES[name];
+  const { site, list, file } = UPDATES[name];
   const text = (await get(site + list)).toString('utf8');
-  const offer = offerIn(text, name, { version, zip: E.ZIP_SHA256 ?? '' });
+  const history =
+    name === 'nightly' ? await get(`${site}history.json`, true) : null;
+  const older = history
+    ? olderIn(history.toString('utf8'), version)
+    : UPDATES[name].older;
+  const named = { version, zip: E.ZIP_SHA256 ?? '', older };
+  const offer = offerIn(text, name, named);
   console.log(`PASS ${site}${list} offers ${version} alone`);
   const at = (one) => join(E.RUNNER_TEMP, one);
   await Promise.all([

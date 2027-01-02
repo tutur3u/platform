@@ -41,6 +41,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      deployments: read
     steps:
       - name: Only the first try by hand on protected main
         env:
@@ -58,6 +59,12 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      # The last job opens the app where Stable's checks run. A start that would be
+      # stopped there ends here, before anything is signed.
+      - name: Stop while Stable is checked or published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/desktop-nightly-release/check-room.mjs runs
       - name: Check the approval, the commit and the build number
         env:
           GH_TOKEN: ${{ github.token }}
@@ -111,8 +118,22 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git -C source rev-parse HEAD)" = "$NIGHTLY_SOURCE_SHA"
-          node --test tools/scripts/desktop-nightly-release/*.test.mjs tools/scripts/desktop-stable/pinned-source.test.mjs
+          # Each one by its name. A test that is not named here does not run beside the app.
+          node --test \
+            tools/scripts/desktop-nightly-release/daily-run.test.mjs \
+            tools/scripts/desktop-nightly-release/daily-slot.test.mjs \
+            tools/scripts/desktop-nightly-release/delivery-proof.test.mjs \
+            tools/scripts/desktop-nightly-release/licences.test.mjs \
+            tools/scripts/desktop-nightly-release/news.test.mjs \
+            tools/scripts/desktop-nightly-release/nightly-admission.test.mjs \
+            tools/scripts/desktop-nightly-release/nightly.test.mjs \
+            tools/scripts/desktop-nightly-release/previous-offer.test.mjs \
+            tools/scripts/desktop-nightly-release/shipped.test.mjs \
+            tools/scripts/desktop-nightly-release/signing-inputs.test.mjs \
+            tools/scripts/desktop-nightly-release/standing.test.mjs \
+            tools/scripts/desktop-stable/pinned-source.test.mjs
           node source/scripts/desktop-preview/stage.mjs "$RUNNER_TEMP/nightly"
+          node tools/scripts/desktop-nightly-release/offers.mjs
           node tools/scripts/desktop-nightly-release/make.mjs
       - name: Fetch the pinned Bun and Electron
         working-directory: ${{ runner.temp }}
@@ -166,6 +187,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      deployments: read
     outputs:
       zip_sha256: ${{ steps.seal.outputs.zip_sha256 }}
       dmg_sha256: ${{ steps.seal.outputs.dmg_sha256 }}
@@ -246,9 +268,12 @@ jobs:
     environment: desktop-stable-check
     runs-on: macos-15
     timeout-minutes: 20
+    outputs:
+      record: ${{ steps.record.outputs.record }}
     permissions:
       contents: read
       actions: read
+      deployments: read
     steps:
       - name: Read the tools from main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -268,6 +293,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/desktop-nightly-release/approval.mjs check
+      - name: Stop while Stable is checked or published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NO_WRITER: ${{ secrets.DESKTOP_DOWNLOADS_WRITER == '' }}
+        run: node scripts/desktop-nightly-release/check-room.mjs
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: nightly-signed-${{ github.run_id }}
@@ -282,9 +312,43 @@ jobs:
           STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
         run: node scripts/desktop-nightly-release/transport.mjs recover
       - run: node scripts/desktop-nightly-release/sign.mjs verify
+      # Reads the finished app and both files, and starts nothing.
+      - name: Write down what was made
+        id: record
+        if: vars.DESKTOP_NIGHTLY_GATEWAY != ''
+        run: node scripts/desktop-nightly-gateway/record.mjs
+      # The daily run reads this name, because GitHub shows no output of a job.
+      - name: Record Nightly files ${{ needs.sign.outputs.zip_sha256 }} ${{ needs.sign.outputs.dmg_sha256 }} ${{ needs.sign.outputs.cipher_sha256 }}
+        run: 'true'
       - name: Say which files these are
         env:
           ZIP_SHA256: ${{ needs.sign.outputs.zip_sha256 }}
           DMG_SHA256: ${{ needs.sign.outputs.dmg_sha256 }}
           CIPHER_SHA256: ${{ needs.sign.outputs.cipher_sha256 }}
         run: printf 'build %s\nsource %s\nzip %s\ndmg %s\nencrypted %s\n' "$NIGHTLY_BUILD" "$NIGHTLY_SOURCE_SHA" "$ZIP_SHA256" "$DMG_SHA256" "$CIPHER_SHA256" >> "$GITHUB_STEP_SUMMARY"
+
+  # The publication service takes only files that stand in this record. The job has
+  # no file and no key, and without the service it is skipped.
+  record:
+    name: Record the signed files
+    needs: verify
+    if: vars.DESKTOP_NIGHTLY_GATEWAY != '' && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1
+    environment: desktop-nightly-publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Send the record
+        env:
+          NIGHTLY_GATEWAY: ${{ vars.DESKTOP_NIGHTLY_GATEWAY }}
+          RECORD: ${{ needs.verify.outputs.record }}
+        run: node scripts/desktop-nightly-gateway/client.mjs record

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { budgetedRead } from './daily-slot.mjs';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -20,15 +20,32 @@ import {
   titleOf,
 } from './contract.mjs';
 import { requirePolicy } from './engine-pin.mjs';
+import { FindingsStop } from './findings.mjs';
 import { checksumOf, earlierBuilds } from './news.mjs';
+import { offersIn, readOffers, saveOffers } from './offers.mjs';
+import { changesBetween, fetchHistory } from './shipped.mjs';
+import { assertStanding, proveStanding, STANDING } from './standing.mjs';
 
 const POLICY = 'scripts/desktop-nightly-release/policy.json';
 const STOP = 'scripts/desktop-nightly-release/stop.json';
 import { signingInputs } from './signing-inputs.mjs';
 
-const local = (path) =>
-  readFileSync(join(import.meta.dirname, '../..', path), 'utf8');
-export const approvalText = (request) => local(approvalPath(request));
+const root = join(import.meta.dirname, '../..');
+const local = (path) => readFileSync(join(root, path), 'utf8');
+const exists = (path) => existsSync(join(root, path));
+
+/**
+ * What lets this build be signed: the file in approvals/ that names it, or else
+ * the rule in standing.json. A file always comes first, also a wrong one.
+ */
+export function admission(request, file = local, has = exists) {
+  const path = approvalPath(request);
+  const isByHand = has(path);
+  const text = file(isByHand ? path : STANDING);
+  const check = () =>
+    isByHand ? assertApproval(text, request) : assertStanding(text);
+  return { isByHand, path: isByHand ? path : STANDING, text, check };
+}
 export const signers = {
   'desktop-beta.yaml': ['sign-macos'],
   'desktop-dev-sign.yaml': ['sign'],
@@ -92,9 +109,17 @@ function isFinished(run, read) {
 /**
  * A number works once, and the next one is higher. The files in history/ keep
  * every number that people may have. The runs that GitHub still lists add those
- * that failed, so a deleted run stops nothing.
+ * that failed, so a deleted run stops nothing. Once the offers are public, a
+ * finished build that is not among them was never offered: its number stays used,
+ * and the next build tells its news. Returns the runs before this one.
  */
-export function assertRuns(request, env, read, earlier, keptBack = KEPT_BACK) {
+export function assertRuns(
+  request,
+  env,
+  read,
+  earlier,
+  { keptBack = KEPT_BACK, offers = null } = {}
+) {
   const own = read('actions/runs/' + env.GITHUB_RUN_ID);
   assert.equal(String(own.id), env.GITHUB_RUN_ID);
   assert.equal(own.head_sha, env.GITHUB_SHA);
@@ -136,6 +161,7 @@ export function assertRuns(request, env, read, earlier, keptBack = KEPT_BACK) {
   assert.equal(seen.size, count, 'The list is incomplete');
   assert.equal(seen.get(own.run_number)?.id, own.id, 'This run is not listed');
 
+  const before = [];
   for (const run of seen.values()) {
     if (run.run_number === own.run_number) continue;
     if (run.head_branch !== 'main' || run.event !== 'workflow_dispatch')
@@ -150,15 +176,22 @@ export function assertRuns(request, env, read, earlier, keptBack = KEPT_BACK) {
       continue;
     }
     assert.ok(number < request.build, 'Build number already used, or lower');
-    if (!isFinished(run, read)) continue;
+    const signed = isFinished(run, read);
+    before.push({ number, source: run.display_title.slice(-40), signed });
+    if (!signed) continue;
     if (keptBack.has(number) && keptBack.get(number) === run.id) continue;
+    const isOffered = offers?.releases.some(
+      ({ build }) => build === Number(number)
+    );
     const record = earlier.find((build) => build.number === Number(number));
+    if (offers && (isOffered || !record)) continue;
     assert.ok(record, 'A finished build is missing in history');
     const { news } = JSON.parse(
       remote(read, approvalPath({ build: number }), run.head_sha)
     );
     assert.equal(checksumOf(record), news.sha256, 'History has other words');
   }
+  return before;
 }
 
 function remote(read, path, ref) {
@@ -226,6 +259,20 @@ const github = {
   blobAt: worktreeBlob,
   file: local,
   history: earlierBuilds,
+  has: exists,
+  offers: async () => {
+    const text = await readOffers();
+    saveOffers(text);
+    return text === null ? null : offersIn(text);
+  },
+  changesSince(before, { source, dispatch }) {
+    const workflow = local('.github/workflows/' + WORKFLOW);
+    fetchHistory(dispatch, before.published, root);
+    return changesBetween(
+      { before: before.source, source, dispatch },
+      { workflow, inputs: signingInputs(workflow) }
+    );
+  },
 };
 
 function requireFirstParentAdvance(read, head, previous) {
@@ -250,17 +297,21 @@ function requireFirstParentAdvance(read, head, previous) {
 }
 
 /** Runs again in every job, so a wait for the certificate cannot outlast it. */
-export function decide(
-  env,
-  { read: readGitHub, prove, file, history, treeAt, blobAt } = github
-) {
+export async function decide(env, readers = github) {
+  const { read: readGitHub, prove, file, history, treeAt, blobAt } = readers;
+  const { has, offers: offersNow, changesSince, mark } = readers;
   const budget = budgetedRead(readGitHub);
   const { read } = budget;
   const policy = file(POLICY);
   requirePolicy(policy);
   const request = requestFrom(env);
-  const text = file(approvalPath(request));
-  const tree = assertApproval(text, request);
+  const {
+    isByHand,
+    path: allowed,
+    text,
+    check,
+  } = admission(request, file, has);
+  const tree = check();
   const dispatch = env.GITHUB_SHA;
   const source = request.source;
   const proof = prove({ app: 'desktop', source, dispatch }, read);
@@ -270,7 +321,8 @@ export function decide(
   const reviewed = treeAt(source, paths);
   const main =
     proof.mainHead === source ? reviewed : treeAt(proof.mainHead, paths);
-  assert.equal(reviewed.sha, tree, 'Reviewed signing tree differs');
+  if (isByHand)
+    assert.equal(reviewed.sha, tree, 'Reviewed signing tree differs');
   for (const path of paths) {
     const blob = blobAt(path);
     assert.match(blob, /^[a-f0-9]{40}$/u);
@@ -281,8 +333,16 @@ export function decide(
     );
     assert.equal(main.blobs.get(path), blob, 'Live signing input differs');
   }
-  const { news } = JSON.parse(text);
-  assertRuns(request, env, read, history(news, request.build));
+  const offers = await offersNow();
+  // A run was let in before now, so nothing later counts as told.
+  const { news = { at: new Date().toISOString() } } = JSON.parse(text);
+  const told = history(news, request.build);
+  const runs = assertRuns(request, env, read, told, { offers });
+  if (!isByHand)
+    await proveStanding(
+      { request, dispatch, runs, offers },
+      { read: budgetedRead(readGitHub).read, changesSince, mark }
+    );
   const readMain = () => {
     const head = read('git/ref/heads/main').object?.sha;
     assert.match(head ?? '', /^[a-f0-9]{40}$/u, 'Unreadable main ref');
@@ -308,8 +368,8 @@ export function decide(
       assert.equal(remote(read, path, currentMain), contents);
       for (const job of jobs) assertLock(contents, job);
     }
-    assert.equal(remote(read, approvalPath(request), currentMain), text);
-    assertApproval(text, request);
+    assert.equal(remote(read, allowed, currentMain), text);
+    check();
     assert.deepEqual(
       JSON.parse(remote(read, STOP, currentMain)),
       { stop: false },
@@ -323,10 +383,13 @@ export function decide(
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   try {
-    decide(process.env);
-  } catch {
+    await decide(process.env);
+  } catch (error) {
+    // Another error could hold an address.
     console.error(
-      'Nightly approval, policy, history or required checks did not pass'
+      error instanceof FindingsStop
+        ? error.message
+        : 'Nightly approval, policy, history or required checks did not pass'
     );
     process.exitCode = 1;
   }

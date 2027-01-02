@@ -6,17 +6,20 @@
 // takes them from there. The signing job runs no file of that commit: it reads
 // them from the finished app and compares them with the approved checksum.
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   approvalPath,
   assertNews,
   ID,
+  isOfDay,
   requestFrom,
   sha256,
+  timeOf,
   versionOf,
 } from './contract.mjs';
+import { savedOffers } from './offers.mjs';
 
 const root = join(import.meta.dirname, '../..');
 const APP = 'apps/desktop/app';
@@ -36,34 +39,53 @@ const KEYS = new Set([
 export const checksumOf = (build) => sha256(JSON.stringify(build));
 export const shown = (build, earlier) => [build, ...earlier].slice(0, SHOWN);
 
+/** Null for a build that no approval names: standing.json lets it in. */
 export function approvedNews(request) {
   const path = join(root, approvalPath(request));
+  if (!existsSync(path)) return null;
   const { news, source_sha: source } = JSON.parse(readFileSync(path, 'utf8'));
   assert.equal(source, request.source);
   assertNews(news);
   return news;
 }
 
-/** What people were told so far, the newest first. */
+/**
+ * What people were told so far, the newest first: the files of history/, and with
+ * the public list of offers also what it holds. The next build tells again what
+ * was new in one that was taken back.
+ */
 export function earlierBuilds(
   { at },
   number,
-  folder = join(import.meta.dirname, 'history')
+  folder = join(import.meta.dirname, 'history'),
+  offers = null
 ) {
-  return readdirSync(folder)
-    .filter((name) => name.endsWith('.json'))
-    .sort()
-    .reverse()
-    .map((name) => {
-      const record = JSON.parse(readFileSync(join(folder, name), 'utf8'));
-      assert.equal(name, `${record.number}.json`);
-      assert.ok(
-        record.number < Number(number) && record.at < at,
-        `Not newer than build ${record.number}`
-      );
-      return record;
-    });
+  const told = new Map();
+  for (const name of readdirSync(folder)) {
+    if (!name.endsWith('.json')) continue;
+    const record = JSON.parse(readFileSync(join(folder, name), 'utf8'));
+    assert.equal(name, `${record.number}.json`);
+    told.set(record.number, record);
+  }
+  for (const { build, withdrawn, news } of offers?.releases ?? []) {
+    if (withdrawn) told.delete(build);
+    else if (!told.has(build)) {
+      assert.ok(news, `Unknown what build ${build} told`);
+      told.set(build, news);
+    }
+  }
+  const records = [...told.values()].sort((a, b) => b.number - a.number);
+  for (const record of records)
+    assert.ok(
+      record.number < Number(number) && record.at < at,
+      `Not newer than build ${record.number}`
+    );
+  return records;
 }
+
+/** The same, in a job that has saved the list of offers. */
+export const toldBefore = (news, number) =>
+  earlierBuilds(news, number, undefined, savedOffers());
 
 /**
  * The page shows Markdown and leaves out tags of HTML. So Markdown is fine, and
@@ -157,6 +179,35 @@ export function assertApproved(build, news, number) {
   for (const key of ['version', 'at'])
     assert.equal(build[key], news[key], `Another ${key} than approved`);
   assert.equal(checksumOf(build), news.sha256, 'Other words than approved');
+}
+
+/**
+ * Without an approval nobody saw the words of this build as a whole. Each of them
+ * was read with its change. Here they only have to be new, in both languages and
+ * of this day, and there have to be some.
+ */
+export function assertOwnNews(build, request, earlier, now = Date.now()) {
+  assert.ok(timeOf(build.at) <= now, 'A time that is not there yet');
+  assert.ok(isOfDay(request.build, build.at), 'A time of another day');
+  const made = nextBuild(
+    { version: versionOf(request), number: request.build, at: build.at },
+    {
+      changes: build.changes,
+      isNightly: () => true,
+      isApp: (id) => ID.test(id),
+    },
+    earlier
+  );
+  assert.equal(checksumOf(made), checksumOf(build), 'Other parts than known');
+}
+
+/** All the news in an app, the newest first, as this build has to have them. */
+export function assertNewsIn([latest, ...rest], request) {
+  const news = approvedNews(request);
+  const earlier = toldBefore(news ?? latest, request.build);
+  if (news) assertApproved(latest, news, request.build);
+  else assertOwnNews(latest, request, earlier);
+  assert.deepEqual([latest, ...rest], shown(latest, earlier));
 }
 
 /** Runs files of the source commit at APP: never call it in a signing job. */
