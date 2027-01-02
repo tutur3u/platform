@@ -3,6 +3,16 @@ import { OLDEST } from './oldest.ts';
 
 export const EARLIER: readonly Change[] = [
   {
+    id: 'workspace-pages-keep-last',
+    about: 'tuturuuu',
+    kind: 'better',
+    channels: ['dev'],
+    text: {
+      en: 'Go back to a workspace’s Calendar or Tasks and what you last saw there shows at once, while the app looks for changes. The first time after you open or unlock the app, both still load from the website.',
+      vi: 'Khi quay lại Lịch hoặc Công việc của một không gian làm việc, bạn thấy ngay những gì đã xem lần trước trong lúc ứng dụng tìm thay đổi. Lần đầu sau khi mở hoặc mở khóa ứng dụng, cả hai vẫn phải tải từ trang web.',
+    },
+  },
+  {
     id: 'tasks-in-workspaces',
     about: 'tasks',
     kind: 'new',
