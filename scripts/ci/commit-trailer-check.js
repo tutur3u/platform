@@ -460,9 +460,9 @@ function isValidSubject(subject) {
 
 function checkMessages(
   messages,
-  { local = false, attributionOnly = false } = {}
+  { local = false, attributionOnly = false, title = false } = {}
 ) {
-  const label = local ? 'Commit message' : 'PR commit';
+  const label = title ? 'PR title' : local ? 'Commit message' : 'PR commit';
   // The stripped view reports an empty message; the raw view only adds attribution.
   if (messages.length === 0 && attributionOnly) return { status: 0, error: '' };
   if (messages.length === 0) {
@@ -508,7 +508,7 @@ function checkMessages(
   };
 }
 
-const FLAGS = new Set(['--local', '--attribution-only']);
+const FLAGS = new Set(['--local', '--attribution-only', '--title']);
 
 function main(args = process.argv.slice(2)) {
   if (
@@ -516,7 +516,7 @@ function main(args = process.argv.slice(2)) {
     new Set(args).size !== args.length
   ) {
     console.error(
-      'Usage: node scripts/ci/commit-trailer-check.js [--local] [--attribution-only]'
+      'Usage: node scripts/ci/commit-trailer-check.js [--local] [--attribution-only] [--title]'
     );
     return 1;
   }
@@ -525,6 +525,7 @@ function main(args = process.argv.slice(2)) {
   const result = checkMessages(commitMessagesFrom(raw), {
     local,
     attributionOnly: args.includes('--attribution-only'),
+    title: args.includes('--title'),
   });
   if (result.error) console.error(result.error);
   return result.status;

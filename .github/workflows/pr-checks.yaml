@@ -74,7 +74,13 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR}/commits" --jq '.[] | .commit.message + "\u0000"' | node scripts/ci/commit-trailer-check.js
+          # The title becomes the squash subject on main. Merge commits disappear
+          # in the squash, so their wording is free, but not their attribution.
+          gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" --jq '.title + "\u0000"' | node scripts/ci/commit-trailer-check.js --title
+          commits="$RUNNER_TEMP/pr-commits.json"
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/pulls/${PR}/commits" > "$commits"
+          jq -j 'add[] | select((.parents | length) < 2) | .commit.message + "\u0000"' "$commits" | node scripts/ci/commit-trailer-check.js
+          jq -j 'add[] | select((.parents | length) > 1) | .commit.message + "\u0000"' "$commits" | node scripts/ci/commit-trailer-check.js --attribution-only
 
   staging-hosts:
     name: Staging cookie-domain isolation
