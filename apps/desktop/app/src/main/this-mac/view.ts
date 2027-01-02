@@ -13,7 +13,7 @@ import { filterRequests } from '../offline/gate.ts';
 import { PAGES_SCHEME } from '../pages/files.ts';
 import type { Answer } from './calls.ts';
 import type { SideLists } from '../side/lists.ts';
-import { macTitleRoom, onTitleRoom } from '../side/title-room.ts';
+import { keepTitleRoom, macTitleRoom } from '../side/title-room.ts';
 import { keepColours } from '../theme/live-style.ts';
 import { plannerColours } from '../theme/theme.ts';
 import { answer, MESSAGE_URL, OWN_ORIGIN, PAGE_URL, SCHEME } from './files.ts';
@@ -93,7 +93,7 @@ function closedView(
   });
   view.setBackgroundColor(colour);
   keepColours(view.webContents, plannerColours);
-  keepColours(view.webContents, macTitleRoom, onTitleRoom);
+  keepTitleRoom(view.webContents, macTitleRoom);
   const { webContents: contents } = view;
   views.set(contents, address);
   contents.on('destroyed', () => views.delete(contents));

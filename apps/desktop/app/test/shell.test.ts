@@ -148,7 +148,7 @@ test('the Go menu opens each app of the bar and each history action', () => {
   const open = itemsOf({ ...actions, isChoosing: true })
     .filter(({ enabled, role, type }) => enabled !== false && !role && !type)
     .map(({ label }) => label);
-  assert.deepEqual(open, ['Reload']);
+  assert.deepEqual(open, ['Reload', 'Actual Size', 'Zoom In', 'Zoom Out']);
 });
 
 test('no entry of the menu has the keys for a new chat or for the search in Chat', () => {

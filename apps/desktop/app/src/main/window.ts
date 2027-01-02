@@ -557,6 +557,8 @@ export function windowContext(options: AppWindowOptions) {
       });
     },
     ...{ hasLumen, hasPages: ownPages !== null },
+    topView: () =>
+      (covers.front === ownPages && covers.view) || (atDesk ? desk.page : null),
     ...{ pins: () => pins?.all, side: options.side, store: options.store },
     ...{ offline: options.offline, unread: options.unread },
     open: openApp,

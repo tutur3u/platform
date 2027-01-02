@@ -191,6 +191,8 @@ export class FakeContents extends EventEmitter {
     this.focused += 1;
   }
   capturePage = async () => new FakeImage({ width: 0, height: 0 });
+  zoomLevel = 0;
+  getZoomFactor = () => 1.2 ** this.zoomLevel;
   insertCSS = async (_css: string) => '';
   /** What a page says to code of the app. Without it, the page has no answer. */
   answers: (code: string) => unknown = () => null;

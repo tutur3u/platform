@@ -5,6 +5,7 @@ import { appMenu } from './lock/lock-menu.ts';
 import type { Strings } from './strings.ts';
 import type { Desk } from './this-mac/desk.ts';
 import type { MessageText } from './this-mac/message-text.ts';
+import { zoomBy } from './zoom.ts';
 
 /** A part of Lumen, in an app that shows more of it than Chat. */
 type LumenPart = 'settings' | 'graph';
@@ -168,9 +169,22 @@ export function menuTemplate(
           click: () => actions.reload(),
         },
         { type: 'separator' },
-        { role: 'resetZoom' },
-        { role: 'zoomIn' },
-        { role: 'zoomOut' },
+        // Not the roles of Electron: the top row has to hear of each step.
+        {
+          label: 'Actual Size',
+          accelerator: 'CommandOrControl+0',
+          click: () => zoomBy(0),
+        },
+        {
+          label: 'Zoom In',
+          accelerator: 'CommandOrControl+Plus',
+          click: () => zoomBy(0.5),
+        },
+        {
+          label: 'Zoom Out',
+          accelerator: 'CommandOrControl+-',
+          click: () => zoomBy(-0.5),
+        },
         { type: 'separator' },
         { role: 'togglefullscreen' },
       ],

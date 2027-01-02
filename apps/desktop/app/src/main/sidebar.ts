@@ -1,4 +1,4 @@
-import type { BaseWindow, Rectangle, View } from 'electron';
+import type { BaseWindow, Rectangle, View, WebContentsView } from 'electron';
 import { isAppId } from '../shared/apps/list.ts';
 import { appName } from '../shared/apps/words.ts';
 import { appLanguage } from './language.ts';
@@ -29,7 +29,9 @@ import { HintView } from './side/hint-view.ts';
 import type { SideLists } from './side/lists.ts';
 import { setTitleRoom } from './side/title-room.ts';
 import { chosenRows, chosenTextSize } from './theme/theme.ts';
+import { fitTopRoom, topRoom, windowButtons } from './top-room.ts';
 import { TOP_ROOM } from './window-top.ts';
+import { onZoom } from './zoom.ts';
 
 /** Until the sidebar says where the library's button is: from its top left. */
 const MENU = { open: 12, y: 44 };
@@ -82,6 +84,8 @@ type Options = Omit<
   /** Called whenever "This Mac" mode changes, or with true when the window closes. */
   onHere?(here: boolean): void;
   offline?: Pick<OfflinePart, 'ask' | 'toggle'> | undefined;
+  /** The page in front, if it has a top bar of its own. */
+  topView?(): WebContentsView | null | undefined;
 };
 
 /** Until the page of the sidebar has said that the pointer or the keyboard is back. */
@@ -106,6 +110,8 @@ export class Sidebar {
   #preview: number | undefined;
   #snap = false;
   readonly #stopResize: () => void;
+  readonly #stopZoom: () => void;
+  #room = TOP_ROOM;
   #lastHere: boolean | null = null;
 
   constructor(options: Options) {
@@ -247,6 +253,9 @@ export class Sidebar {
         })
       : null;
     this.#slide = new BarSlide(window, this.#bar.view, choosing, moved);
+    this.#stopZoom = onZoom(() => {
+      if (this.#fitTop()) moved();
+    });
     // The size may have changed before the window says that it is there.
     window.on('enter-full-screen', moved);
     window.on('leave-full-screen', moved);
@@ -336,6 +345,19 @@ export class Sidebar {
     );
   }
 
+  /** One height for the strip, the bar beside it and the window buttons. */
+  #fitTop(): boolean {
+    const { window, topView } = this.#options;
+    const pages = [this.#bar.view, topView?.()];
+    fitTopRoom(...pages.map((view) => view?.webContents));
+    // Compared with this window's own: another one may have fitted the row.
+    if (topRoom() === this.#room) return false;
+    this.#room = topRoom();
+    window.setWindowButtonPosition?.(windowButtons());
+    this.#placeExpand();
+    return true;
+  }
+
   #placeExpand(): void {
     const ready =
       !this.#expandFailed && this.#slide.share === 1 && !!this.#state;
@@ -365,8 +387,9 @@ export class Sidebar {
     this.#state = state;
     this.#hint.hide();
     this.#raiseOverlay();
+    const grew = this.#fitTop();
     this.#placeExpand();
-    if (hadRow !== this.#needsRow) this.#options.moved();
+    if (grew || hadRow !== this.#needsRow) this.#options.moved();
     // Where the apps open, also while a page of the website is visited.
     const isHere = state.pins ? state.pins === 'out' : state.here;
     if (isHere !== this.#lastHere) {
@@ -447,6 +470,7 @@ export class Sidebar {
 
   close(): void {
     this.#stopResize();
+    this.#stopZoom();
     this.#hint.close();
     this.#expand.close();
     if (this.#lastHere !== true) {
@@ -479,8 +503,8 @@ export class Sidebar {
       places.bar = placesFor(this.#size, share, wide).bar;
     }
     if (share === 1 && this.#needsRow) {
-      places.page.y = TOP_ROOM;
-      places.page.height = Math.max(0, places.page.height - TOP_ROOM);
+      places.page.y = topRoom();
+      places.page.height = Math.max(0, places.page.height - topRoom());
     }
     return places;
   }
@@ -543,7 +567,7 @@ export class Sidebar {
     const scale = this.#textSize / 100;
     const place = at ?? {
       x: this.#isFolded ? this.width / 2 - 16 * scale : MENU.open * scale,
-      y: TOP_ROOM + MENU.y * scale,
+      y: topRoom() + MENU.y * scale,
     };
     showLibraries({
       ...{ window, text, signedIn, isHere: here },
