@@ -179,6 +179,11 @@ channel, with `writeNews` from
 - Whoever makes a change that people can see adds it to
   `apps/desktop/app/src/shared/news/changes.ts` in the same commit, in English
   and Vietnamese. The list is public, so it holds nothing private.
+- The job **What's new in the Mac app** of a pull request asks for that entry when
+  files in `assets`, `pages` or `src` of the app change. Tests and files that only
+  hold types don't count. If nobody can notice the change, write
+  `No news: <reason>` on a line of its own in the description and run the job
+  again. The reviewer reads the reason. The merge queue doesn't repeat the job.
 - `writeNews` stops when the list holds nothing new for the channel. For a build
   with nothing to notice, a person writes that sentence into `changes.ts`.
 - Run `writeNews` after the app's own tests, which expect a source without

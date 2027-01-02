@@ -79,6 +79,16 @@
       "scripts/check-mobile-api-mappings.*",
       "tuturuuu*.ts"
     ],
+    "desktop-news": [
+      ".github/**",
+      "package.json",
+      "bun.lock",
+      "turbo.json",
+      "tsconfig*.json",
+      "apps/desktop/app/assets/**",
+      "apps/desktop/app/pages/**",
+      "apps/desktop/app/src/**"
+    ],
     "plugin": [
       ".github/**",
       "package.json",

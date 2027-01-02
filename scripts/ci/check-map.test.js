@@ -29,7 +29,7 @@ test('shared map selects local checks for changed and deleted supplier paths', (
   assert.equal(selectLocalChecks(['README.md']).size, 0);
 });
 
-test('map retains the six existing CI scopes and control paths', () => {
+test('map retains the seven existing CI scopes and control paths', () => {
   const filters = ciFilters();
   assert.deepEqual(Object.keys(filters), [
     'oxc',
@@ -37,6 +37,7 @@ test('map retains the six existing CI scopes and control paths', () => {
     'docs',
     'migrations',
     'mobile',
+    'desktop-news',
     'plugin',
   ]);
   for (const patterns of Object.values(filters)) {
