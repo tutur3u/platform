@@ -68,7 +68,7 @@ export function SignInForm({ t }: { t: SignInWords }) {
               id="forgot"
               type="button"
               variant="link"
-              className="h-auto justify-self-end p-0 text-muted-foreground hover:text-foreground"
+              className="h-auto justify-self-end"
             >
               {t.forgot}
             </Button>
@@ -90,7 +90,7 @@ export function SignInForm({ t }: { t: SignInWords }) {
               required
               id="proof"
               name="code"
-              className="h-12 pl-[calc(--spacing(3)+0.4em)] text-center font-medium text-xl tabular-nums tracking-[0.4em] md:text-xl"
+              className="h-12 text-center"
               inputMode="numeric"
               autoComplete="one-time-code"
               pattern="[0-9]{6}"
@@ -149,7 +149,6 @@ export function SignInForm({ t }: { t: SignInWords }) {
         type="button"
         variant="ghost"
         size="sm"
-        className="text-muted-foreground"
       >
         {t.cancel}
       </Button>

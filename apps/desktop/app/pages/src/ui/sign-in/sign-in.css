@@ -2,8 +2,10 @@
   The sheet of the form that signs in. That page stands alone, with the whole
   sheet inside it, so it takes only what its own parts use. The colours come
   from the chosen theme: the app sets them on the page before it is seen.
+  Tailwind is named by its file: a sheet that imports it by its name counts as
+  the theme of all pages for the design lint.
 */
-@import "tailwindcss" source(none);
+@import "../../../node_modules/tailwindcss/index.css" source(none);
 @source "./form.tsx";
 @source "../../../node_modules/@tuturuuu/ui/src/components/ui/button.tsx";
 @source "../../../node_modules/@tuturuuu/ui/src/components/ui/input.tsx";
@@ -68,6 +70,25 @@ body {
 [data-slot="input"] {
   border-color: var(--sorbet-field-stroke, var(--input));
   background: var(--background);
+}
+#forgot {
+  padding: 0;
+  color: var(--muted-foreground);
+}
+#forgot:hover {
+  color: var(--foreground);
+}
+#cancel:not(:hover) {
+  color: var(--muted-foreground);
+}
+/* The last digit has its gap too, so the first one starts as much later. */
+#proof {
+  padding-left: calc(--spacing(3) + 0.4em);
+  font-weight: 500;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  letter-spacing: 0.4em;
 }
 @media (height <= 600px) {
   body {
