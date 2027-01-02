@@ -28,6 +28,7 @@ export const seen = {
   /** What each of them says, after "is trying to". */
   reasons: [] as string[],
   hasTouchId: true,
+  screenAccess: 'granted',
   idle: 0,
   idleState: 'active',
   /** The system is asked for less motion. */
@@ -200,6 +201,10 @@ export class FakeContents extends EventEmitter {
     this.webRtcPolicy = policy;
   };
   webRtcPolicy = '';
+  throttled = true;
+  setBackgroundThrottling(throttled: boolean) {
+    this.throttled = throttled;
+  }
   setWindowOpenHandler(decide: () => { action: string }) {
     this.newWindow = decide;
   }
@@ -289,6 +294,7 @@ export class BaseWindow extends EventEmitter {
     this.options = options;
     seen.windows.push(this);
   }
+  getBounds = () => ({ x: 0, y: 0, width: 1280, height: 860 });
   getContentBounds = () => ({ width: 1280, height: 860 });
   isFocused = () => this.focused;
   isMinimized = () => this.minimized;
@@ -332,6 +338,19 @@ export class BaseWindow extends EventEmitter {
 /** A window with one page of its own, such as a sheet. */
 export class BrowserWindow extends BaseWindow {
   readonly webContents: FakeContents;
+  isProtected = false;
+  setContentProtection(isProtected: boolean) {
+    this.isProtected = isProtected;
+  }
+  setAlwaysOnTop() {}
+  setVisibleOnAllWorkspaces() {}
+  isVisible = () => true;
+  getMediaSourceId = () => 'window:999:0';
+  bounds = { x: 1000, y: 300, width: 248, height: 480 };
+  override getBounds = () => this.bounds;
+  setBounds(bounds: BrowserWindow['bounds']) {
+    this.bounds = bounds;
+  }
   constructor(options: { webPreferences: Record<string, unknown> }) {
     super();
     this.webContents = new FakeContents(options.webPreferences);
@@ -344,6 +363,8 @@ export class BrowserWindow extends BaseWindow {
     this.emit('ready-to-show');
   }
 }
+
+export { desktopCapturer } from './fake-capture.ts';
 
 export const dialog = {
   showMessageBoxSync(_window: unknown, box: { message: string }) {
@@ -454,8 +475,15 @@ export const app = Object.assign(new EventEmitter(), {
 export const screen = {
   getPrimaryDisplay: () => ({
     id: 1,
+    label: 'Built-in',
     workArea: { x: 0, y: 25, width: 1440, height: 875 },
   }),
+  getDisplayMatching: () => screen.getPrimaryDisplay(),
+  getDisplayNearestPoint: () => ({
+    ...screen.getPrimaryDisplay(),
+    bounds: { x: 0, y: 0, width: 1440, height: 900 },
+  }),
+  getCursorScreenPoint: () => ({ x: 700, y: 500 }),
   getAllDisplays: () => [screen.getPrimaryDisplay()],
 };
 /** No update is there. */
@@ -517,6 +545,7 @@ export const systemPreferences = {
       seen.proofs.push((yes) => (yes ? resolve() : reject(new Error('No'))));
     }),
   askForMediaAccess: async () => true,
+  getMediaAccessStatus: () => seen.screenAccess,
   getAnimationSettings: () => ({ prefersReducedMotion: seen.lessMotion }),
 };
 
@@ -606,6 +635,7 @@ export const website = Object.assign(new EventEmitter(), {
   setPermissionCheckHandler() {},
   setPermissionRequestHandler() {},
   setDevicePermissionHandler() {},
+  setDisplayMediaRequestHandler() {},
 });
 export const autoUpdater = Object.assign(new EventEmitter(), {
   setFeedURL() {},
@@ -639,7 +669,7 @@ class FakeMenu {
 /** A picture says what it was made from. */
 export const nativeImage = {
   createFromBuffer: (bytes: Buffer) => ({
-    ...{ bytes, isTemplate: false },
+    ...{ bytes, isTemplate: false, isEmpty: () => true },
     setTemplateImage(is: boolean) {
       this.isTemplate = is;
     },

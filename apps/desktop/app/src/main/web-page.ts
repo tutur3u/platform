@@ -13,6 +13,7 @@ import {
   shouldShowOfflinePage,
 } from './offline.ts';
 import { cssColour } from './page-colour.ts';
+import { answerShareWindow } from './screen-share/window.ts';
 import { styleWebPage } from './web-focus.ts';
 
 /** A page that never reports a drawing is shown after this long. */
@@ -346,8 +347,11 @@ export class WebPage implements AppPage {
         event.preventDefault();
     });
     contents.on('will-attach-webview', (event) => event.preventDefault());
-    // The app has one window: first-party popups open in it.
-    contents.setWindowOpenHandler(({ url, referrer }) => {
+    // The app has one window: first-party popups open in it. The other is the
+    // small one that a Meet call opens while it shares the screen.
+    contents.setWindowOpenHandler(({ url, frameName, referrer }) => {
+      const share = answerShareWindow(contents, url, frameName);
+      if (share) return share;
       events.popup(this, url, referrer.url);
       return { action: 'deny' };
     });

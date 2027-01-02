@@ -73,6 +73,7 @@ const KNOWN: Record<string, Partial<Record<Way, [number, string]>>> = {
   'main/out-of-backups.ts': { module: [1, TOOL] },
   'main/plain-start.ts': { module: [1, TOOL] },
   'main/put-file.ts': { module: [1, TOOL] },
+  'main/screen-share/elsewhere.ts': { module: [1, TOOL] },
   'main/this-mac/gate.ts': { module: [1, TOOL] },
   'main/unpacked-update.ts': { module: [1, TOOL] },
   'main/vision/heic.ts': { module: [1, TOOL] },

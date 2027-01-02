@@ -1,3 +1,12 @@
+/**
+ * The desktop app says so when the person closes its picker. Browsers report
+ * that with the same error as a refusal, so only the desktop app is told apart.
+ */
+export const isScreenShareCancelled = (error: unknown): boolean =>
+  error instanceof DOMException &&
+  error.name === 'AbortError' &&
+  error.message === 'screen_share_cancelled';
+
 export function getMediaErrorKey(
   error: unknown,
   device: 'microphone' | 'camera' | 'screen'

@@ -3,7 +3,11 @@ import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { type RefObject, useRef, useState } from 'react';
-import { getMediaErrorDiagnostic, getMediaErrorKey } from '../lib/media-error';
+import {
+  getMediaErrorDiagnostic,
+  getMediaErrorKey,
+  isScreenShareCancelled,
+} from '../lib/media-error';
 import { encodeRoomCode } from '../lib/room-code';
 import type { MeetRoomController } from '../lib/room-controller';
 
@@ -54,7 +58,9 @@ export function useCallMediaActions(
       await action();
       toast.dismiss(id);
     } catch (error) {
-      if (!leftRef.current) {
+      if (device === 'screen' && isScreenShareCancelled(error)) {
+        toast.dismiss(id);
+      } else if (!leftRef.current) {
         const key = getMediaErrorKey(error, device);
         toast.error(t(key), {
           id,

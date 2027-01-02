@@ -3,6 +3,25 @@ import { OLDEST } from './oldest.ts';
 
 export const EARLIER: readonly Change[] = [
   {
+    id: 'workspace-pictures',
+    about: 'tuturuuu',
+    kind: 'better',
+    text: {
+      en: 'The sidebar and its list of workspaces show each workspace’s own picture, or the Tuturuuu logo if it has none. The pictures are there offline too.',
+      vi: 'Thanh bên và danh sách không gian làm việc hiện ảnh riêng của từng không gian, hoặc logo Tuturuuu nếu chưa có ảnh. Ảnh vẫn hiện khi không có mạng.',
+    },
+  },
+  {
+    id: 'habits-on-home',
+    about: 'habits',
+    kind: 'better',
+    channels: ['canary', 'dev'],
+    text: {
+      en: 'Home now lists your habits by name, with today’s progress, a button to log each one and Undo. Water and Focus are left out of the list while they have their own widgets.',
+      vi: 'Trang chủ nay hiện tên từng thói quen cùng tiến độ hôm nay, nút ghi nhanh và nút hoàn tác. Nước uống và Tập trung không hiện trong danh sách khi đã có tiện ích riêng.',
+    },
+  },
+  {
     id: 'habits-done-last',
     about: 'habits',
     kind: 'better',

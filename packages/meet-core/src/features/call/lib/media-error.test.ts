@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { getMediaErrorKey } from './media-error';
+import { getMediaErrorKey, isScreenShareCancelled } from './media-error';
 
 it('distinguishes missing input devices from permissions and transmission', () => {
   const missing = new DOMException(
@@ -45,4 +45,13 @@ it('reports useful transmission codes without exposing sensitive error text', as
   ]) {
     expect(getMediaErrorDiagnostic(error)).toBe('MEDIA_UNKNOWN');
   }
+});
+
+it('tells a closed desktop picker apart from a refusal or a failure', () => {
+  const is = (message: string, name: string) =>
+    isScreenShareCancelled(new DOMException(message, name));
+  expect(is('screen_share_cancelled', 'AbortError')).toBe(true);
+  expect(is('Timeout starting video source', 'AbortError')).toBe(false);
+  expect(is('Permission denied', 'NotAllowedError')).toBe(false);
+  expect(isScreenShareCancelled(null)).toBe(false);
 });
