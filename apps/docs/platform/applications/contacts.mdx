@@ -361,7 +361,7 @@ and `apps/easy-learning-center-react-native/test/reports.test.tsx`.
 - **Parent app:** shows the formatting, images, videos and the note when a parent
   opens a class day. Older versions of the app show the plain text.
 - **Default:** off with the other expanded education features. Posts then keep
-  the plain editor.
+  the plain editor, and the API refuses formatted posts.
 
 Regression coverage: `apps/database/supabase/tests/class-post-formatting.sql`,
 `packages/users-core/src/lib/posts/post-write.test.ts`,
@@ -424,7 +424,13 @@ and `packages/users-ui/src/components/approval-post-text.test.tsx`.
   hides the day until it is approved.
 - **Files:** kept in the workspace's private storage without an end date. Only
   parents linked to that child get links to them, which last an hour. A file no
-  saved answer ever used is deleted after two days.
+  saved answer names is deleted after two days, also when newer work replaced it
+  before it was returned. Every returned attempt keeps its files.
+- **Open condition:** handed-in work has no end date and no way to delete it, also
+  after a student or a class is removed. Decide this before the portal opens to
+  families. Proposal: keep work until one year after the class ends; let managers
+  of the parent portal delete one student's work on request; delete a student's
+  work and files 90 days after the student leaves.
 - **Permissions:** the app asks for the camera or microphone when a parent taps
   that button. Choosing a file needs no permission.
 - **Exceptions:** only the React Native app hands work in. Versions without it
@@ -437,7 +443,8 @@ and `packages/users-ui/src/components/approval-post-text.test.tsx`.
   migrations, then Contacts and the app. A worker that does not know notices about
   returned homework rejects every alert claimed with one. The website and older
   apps work with and without the migrations; older apps skip these notices.
-- **Default:** off with the other expanded education features.
+- **Default:** off with the other expanded education features. The API then
+  refuses homework to hand in.
 
 Regression coverage: `apps/database/supabase/tests/partner-parent-homework.sql`,
 `packages/users-core/src/lib/homework-hand-in.test.ts`,
