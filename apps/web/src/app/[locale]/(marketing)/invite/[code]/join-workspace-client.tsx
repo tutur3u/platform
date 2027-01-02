@@ -9,6 +9,7 @@ import {
 } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
+import { isWorkspaceFullError } from '@tuturuuu/utils/free-member-limit';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -35,6 +36,7 @@ export default function JoinWorkspaceClient({
 }: Props) {
   const router = useRouter();
   const t = useTranslations('invite');
+  const invitationT = useTranslations('workspace-invitation');
   const [joining, setJoining] = useState(false);
   const [joined, setJoined] = useState(false);
 
@@ -72,8 +74,9 @@ export default function JoinWorkspaceClient({
         }, 1500);
       } else {
         const error = await response.json();
-        const errorMessage =
-          error.errorCode && errorCodeMap[error.errorCode]
+        const errorMessage = isWorkspaceFullError(error)
+          ? invitationT('workspace-full')
+          : error.errorCode && errorCodeMap[error.errorCode]
             ? t(errorCodeMap[error.errorCode as any] as any)
             : t('join-error-toast');
         toast.error(errorMessage);
@@ -145,6 +148,7 @@ export default function JoinWorkspaceClient({
   const {
     workspace,
     memberCount,
+    freePlanFull,
     seatLimitReached,
     seatStatus,
     memberType = 'MEMBER',
@@ -195,12 +199,14 @@ export default function JoinWorkspaceClient({
                     {t('seat-limit-reached-title')}
                   </p>
                   <p className="text-foreground/70 text-xs">
-                    {seatStatus?.maxSeats
-                      ? t('seat-limit-reached-description-with-count', {
-                          current: seatStatus.currentSeats,
-                          max: seatStatus.maxSeats,
-                        })
-                      : t('seat-limit-reached-description')}
+                    {freePlanFull
+                      ? invitationT('workspace-full')
+                      : seatStatus?.maxSeats
+                        ? t('seat-limit-reached-description-with-count', {
+                            current: seatStatus.currentSeats,
+                            max: seatStatus.maxSeats,
+                          })
+                        : t('seat-limit-reached-description')}
                   </p>
                 </div>
               </div>

@@ -71,6 +71,10 @@ export type WorkspaceAccessAdapter = {
     payload: WorkspaceAccessRolePayload
   ) => Promise<unknown>;
   deleteRole: (workspaceId: string, roleId: string) => Promise<unknown>;
+  /** Places on the Free plan, or null where its member limit doesn't apply. */
+  getFreeMemberPlaces?: (
+    workspaceId: string
+  ) => Promise<{ maxMembers: number; used: number } | null>;
   getContext?: (workspaceId: string) => Promise<WorkspaceAccessContext>;
   getDefaultRole: (
     workspaceId: string,
@@ -88,7 +92,12 @@ export type WorkspaceAccessAdapter = {
   inviteMembers: (
     workspaceId: string,
     payload: WorkspaceAccessInvitePayload
-  ) => Promise<{ message?: string; successCount?: number }>;
+  ) => Promise<{
+    message?: string;
+    successCount?: number;
+    /** Some invitations were refused because the workspace is full. */
+    workspaceFull?: boolean;
+  }>;
   listMembers: (
     workspaceId: string,
     status?: WorkspaceAccessMemberStatus

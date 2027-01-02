@@ -39,6 +39,8 @@ export const DEFAULT_NOTIFICATION_LABELS = {
   openIn: 'Open in {app}',
   opening: 'Opening…',
   actionError: 'Couldn’t complete that action',
+  workspaceFull:
+    'This workspace is full. Ask an administrator to make room or choose a paid plan.',
   accept: 'Accept',
   decline: 'Decline',
   accepted: 'Joined',
@@ -91,6 +93,7 @@ const KEYS: Record<keyof NotificationLabels, string[]> = {
   viewDetails: ['notifications.view-details'],
   opening: ['notifications.opening'],
   actionError: ['notifications.action-error'],
+  workspaceFull: ['workspace-invitation.workspace-full'],
   accept: ['notifications.accept'],
   decline: ['notifications.decline'],
   accepted: [

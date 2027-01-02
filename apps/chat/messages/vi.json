@@ -1284,7 +1284,8 @@
     "list-title": "Chọn lời mời vào không gian làm việc",
     "reject": "Từ chối",
     "rejecting": "Đang từ chối...",
-    "title": "Tham gia {workspace}"
+    "title": "Tham gia {workspace}",
+    "workspace-full": "Không gian làm việc này đã đủ người. Hãy nhờ quản trị viên bớt thành viên hoặc chọn gói trả phí."
   },
   "workspace-settings-layout": {
     "members": "Thành viên"
@@ -1328,6 +1329,8 @@
     "filter_by_permission": "Lọc theo quyền",
     "filter_by_role": "Lọc theo vai trò",
     "filters": "Bộ lọc",
+    "free_places_full": "Không gian làm việc đã đủ người. Hãy xóa bớt thành viên hoặc chọn gói trả phí để thêm người.",
+    "free_places_used": "Đã dùng {used}/{max} chỗ",
     "guest_badge": "Khách",
     "guest_self_join_description": "Cho phép người dùng đã đăng nhập có email khớp hồ sơ trong không gian làm việc tham gia với vai trò khách.",
     "guest_self_join_label": "Bật tham gia khách bằng khớp email",

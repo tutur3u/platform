@@ -8,6 +8,7 @@ import {
   declineWorkspaceInvite,
   listWorkspaceInvitations,
 } from '@tuturuuu/internal-api/workspaces';
+import { isWorkspaceFullError } from '@tuturuuu/utils/free-member-limit';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { Button } from '../button';
@@ -75,7 +76,11 @@ export function useWorkspaceInvitations({
             : 'workspace-invitation.decline-error'
         ),
         {
-          description: error instanceof Error ? error.message : undefined,
+          description: isWorkspaceFullError(error)
+            ? t('workspace-invitation.workspace-full')
+            : error instanceof Error
+              ? error.message
+              : undefined,
         }
       );
     },

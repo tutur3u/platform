@@ -11963,7 +11963,8 @@
     "list-title": "Chọn lời mời vào không gian làm việc",
     "reject": "Từ chối",
     "rejecting": "Đang từ chối...",
-    "title": "Tham gia {workspace}"
+    "title": "Tham gia {workspace}",
+    "workspace-full": "Không gian làm việc này đã đủ người. Hãy nhờ quản trị viên bớt thành viên hoặc chọn gói trả phí."
   },
   "workspace-mail": {
     "emails": "Lịch sử gửi thư",
@@ -13552,6 +13553,8 @@
     "filter_by_permission": "Lọc theo quyền",
     "filter_by_role": "Lọc theo vai trò",
     "filters": "Bộ lọc",
+    "free_places_full": "Không gian làm việc đã đủ người. Hãy xóa bớt thành viên hoặc chọn gói trả phí để thêm người.",
+    "free_places_used": "Đã dùng {used}/{max} chỗ",
     "from_default": "Từ mặc định",
     "from_role": "Từ vai trò",
     "from_roles": "Từ vai trò",

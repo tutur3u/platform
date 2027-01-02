@@ -98,4 +98,29 @@ describe('InvitationCard guest self-join mode', () => {
       );
     });
   });
+
+  it('says that the workspace is full', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 403,
+        json: async () => ({ errorCode: 'FREE_MEMBER_LIMIT_REACHED' }),
+      })
+    );
+    render(<InvitationCard workspace={testWorkspace} />, {
+      wrapper: createWrapper(),
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'invite.accept-invite' })
+    );
+
+    await vi.waitFor(() => {
+      expect(toastError).toHaveBeenCalledWith(
+        'invite.accept-invite-error-title',
+        { description: 'workspace-invitation.workspace-full' }
+      );
+    });
+  });
 });

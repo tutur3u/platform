@@ -11,6 +11,7 @@ import {
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { cn } from '@tuturuuu/utils/format';
+import { isWorkspaceFullError } from '@tuturuuu/utils/free-member-limit';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useState } from 'react';
@@ -56,7 +57,13 @@ export function SatelliteWorkspaceInvitationCard({
   const acceptMutation = useMutation({
     mutationFn: () => acceptWorkspaceInvite(workspace.id),
     onError: (error) => {
-      toast.error(error instanceof Error ? error.message : t('accept-error'));
+      toast.error(
+        isWorkspaceFullError(error)
+          ? t('workspace-full')
+          : error instanceof Error
+            ? error.message
+            : t('accept-error')
+      );
     },
     onSuccess: () => {
       toast.success(t('accept-success'));

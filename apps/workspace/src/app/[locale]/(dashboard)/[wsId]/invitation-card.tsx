@@ -11,6 +11,7 @@ import { Button } from '@tuturuuu/ui/button';
 import { LoadingIndicator } from '@tuturuuu/ui/custom/loading-indicator';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useRouter } from 'next/navigation';
+import { isWorkspaceFullError } from '@tuturuuu/utils/free-member-limit';
 import { useTranslations } from 'next-intl';
 import {
   WorkspaceJoinCardSurface,
@@ -63,6 +64,12 @@ export default function InvitationCard({
       router.refresh();
     },
     onError: (error) => {
+      if (isWorkspaceFullError(error)) {
+        toast.error(acceptInviteErrorTitle, {
+          description: t('workspace-invitation.workspace-full'),
+        });
+        return;
+      }
       const err = error as Error & { errorCode?: string };
       const shouldShowGuestError =
         allowGuestSelfJoin &&

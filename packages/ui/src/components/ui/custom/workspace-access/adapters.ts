@@ -24,6 +24,7 @@ import {
 } from '@tuturuuu/internal-api/settings';
 import type { WorkspaceInvitationRoleAssignment } from '@tuturuuu/internal-api/workspaces';
 import {
+  getWorkspaceMemberSettings,
   inviteWorkspaceMember,
   listEnhancedWorkspaceMembers,
   listWorkspaceInvitationRoles,
@@ -35,6 +36,7 @@ import type {
   InternalApiEnhancedWorkspaceMember,
   WorkspaceRole,
 } from '@tuturuuu/types';
+import { isWorkspaceFullError } from '@tuturuuu/utils/free-member-limit';
 import { addRoleMembersInBatches } from './role-member-batches';
 import type {
   WorkspaceAccessAdapter,
@@ -151,6 +153,10 @@ async function inviteStandardWorkspaceMembers(
   return {
     message: `${successCount} invite(s) sent successfully`,
     successCount,
+    workspaceFull: results.some(
+      (result) =>
+        result.status === 'rejected' && isWorkspaceFullError(result.reason)
+    ),
   };
 }
 
@@ -164,6 +170,8 @@ export function createStandardWorkspaceAccessAdapter(): WorkspaceAccessAdapter {
       normalizeWorkspaceAccessRole(
         await getWorkspaceDefaultPermissions(workspaceId, memberType)
       ),
+    getFreeMemberPlaces: async (workspaceId) =>
+      (await getWorkspaceMemberSettings(workspaceId)).freeMemberPlaces ?? null,
     hardenDefaultAdmin: async (
       workspaceId,
       { memberIds, permissions, roleId, roleName }

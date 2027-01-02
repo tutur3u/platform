@@ -4488,7 +4488,8 @@
     "list-title": "Choose a workspace invitation",
     "reject": "Reject",
     "rejecting": "Rejecting...",
-    "title": "Join {workspace}"
+    "title": "Join {workspace}",
+    "workspace-full": "This workspace is full. Ask an administrator to make room or choose a paid plan."
   },
   "workspace-mail": {
     "emails": "Emails",
@@ -5072,6 +5073,8 @@
     "description": "Manage members of your workspace.",
     "enter_email_or_username": "Enter an email or username",
     "error": "Error",
+    "free_places_full": "This workspace is full. Remove someone or choose a paid plan to add more people.",
+    "free_places_used": "{used} of {max} places used",
     "guest_self_join_description": "Allow signed-in users with matching workspace profile emails to join this workspace as guests.",
     "guest_self_join_label": "Enable guest self-join by email match",
     "guest_self_join_update_error": "Failed to update guest self-join setting.",

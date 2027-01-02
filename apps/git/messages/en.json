@@ -2197,11 +2197,14 @@
     "list-title": "Choose a workspace invitation",
     "reject": "Reject",
     "rejecting": "Rejecting...",
-    "title": "Join {workspace}"
+    "title": "Join {workspace}",
+    "workspace-full": "This workspace is full. Ask an administrator to make room or choose a paid plan."
   },
   "ws-members": {
     "assign_invitation_role": "Assign role",
     "clear_all_roles": "Clear all",
+    "free_places_full": "This workspace is full. Remove someone or choose a paid plan to add more people.",
+    "free_places_used": "{used} of {max} places used",
     "invitation_role": "Invitation role",
     "invitation_role_helper": "Applied when this person accepts the invitation.",
     "invitation_role_updated": "Invitation role updated",

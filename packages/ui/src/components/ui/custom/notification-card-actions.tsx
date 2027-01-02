@@ -14,6 +14,7 @@ import {
   waitForTaskOpenResult,
 } from '@tuturuuu/ui/lib/task-open-events';
 import { toast } from '@tuturuuu/ui/sonner';
+import { isWorkspaceFullError } from '@tuturuuu/utils/free-member-limit';
 import { useCallback, useState } from 'react';
 import type { NotificationStack } from './notification-grouping';
 import type { NotificationLabels } from './notification-labels';
@@ -182,7 +183,9 @@ export function NotificationInviteActions({
       router.refresh();
     } catch (error) {
       console.error('Notification invite action failed', error);
-      toast.error(labels.actionError);
+      toast.error(
+        isWorkspaceFullError(error) ? labels.workspaceFull : labels.actionError
+      );
     } finally {
       setPending(null);
     }
