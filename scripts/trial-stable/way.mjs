@@ -25,6 +25,7 @@ import {
   addKey,
   addSlides,
   addSubtask,
+  appNow,
   askFirst,
   assertAsksFirst,
   assertKept,
@@ -70,6 +71,7 @@ function look(name) {
 }
 async function part(name, action) {
   const since = Date.now();
+  let missed = false;
   let said;
   try {
     said = `OK   ${name}: ${(await action()) ?? ''}`;
@@ -77,6 +79,7 @@ async function part(name, action) {
     failures += 1;
     said = `MISS ${name}: ${error?.message ?? error}`;
     note(`${name}: ${error?.stack ?? error}`);
+    missed = true;
   }
   console.log(`${said} (${Math.round((Date.now() - since) / 1000)} s)`);
   try {
@@ -84,6 +87,8 @@ async function part(name, action) {
   } catch (error) {
     console.log(`     no picture of ${name}: ${error?.message}`);
   }
+  // A page that a miss left open may not spoil the next part.
+  if (missed) started?.hands('press', '^Close$');
 }
 const KEY = /key/iu;
 /** Everything up to the saved key, which this engine may not read. */
@@ -105,7 +110,9 @@ const planner = () =>
       return `${path.slice(PLANNER.length + 1).replace(/[0-9a-f-]{36}/gu, 'ID')} ${sum.slice(0, 12)}`;
     })
     .sort();
-const put = (version) => {
+const put = async (version) => {
+  // A miss can leave the app open, and no version goes in under a running one.
+  if (appNow()) await quit();
   rmSync(TARGET.app, { force: true, recursive: true });
   if (version === '1.1.1') run('ditto', '-x', '-k', zip, '/Applications');
   else run('ditto', app, TARGET.app);
@@ -124,7 +131,7 @@ async function open() {
 await part('get 1.1.1', async () => {
   assertFresh(TARGET);
   await prepare(app, zip);
-  put('1.1.1');
+  await put('1.1.1');
 });
 await part('1.1.1 starts', async () => {
   started = await openNew();
@@ -136,7 +143,7 @@ await part('entries in 1.1.1', async () => {
   return planner().join(', ');
 });
 await part('1.1.2 starts with them', async () => {
-  put('1.1.2');
+  await put('1.1.2');
   await open();
 });
 await part('Settings first', () => assertSettingsFirst(started, NEWER));
@@ -170,7 +177,7 @@ await part('later changes', async () => {
 });
 await part('1.1.1 without the copy', async () => {
   const before = planner().join();
-  put('1.1.1');
+  await put('1.1.1');
   started = await openNew();
   need(
     started.shows('^Your planner needs a newer Tuturuuu$', 60),
@@ -179,7 +186,7 @@ await part('1.1.1 without the copy', async () => {
   look('needs-newer');
   await quit();
   need(planner().join() === before, 'It changed the planner');
-  put('1.1.2');
+  await put('1.1.2');
   await open();
 });
 await part('step 1: updates ask first', () => askFirst(started));
@@ -201,7 +208,7 @@ await part('step 2: go back to a copy', async () => {
   return planner().join(', ');
 });
 await part('step 3: 1.1.1 in its place', async () => {
-  put('1.1.1');
+  await put('1.1.1');
   await open();
   await assertNoSubtask(started);
 });
@@ -245,7 +252,7 @@ await part('1.1.2 once more, with the key of 1.1.1', async () => {
   run('security', 'delete-generic-password', ...entry);
   const engine = join(app, 'Contents/Resources/lumen/lumen');
   openEntry(engine, account, SERVICE, secret);
-  put('1.1.2');
+  await put('1.1.2');
   await open();
   await assertSavedKey(started, entries.key.active, NEWER);
 });
