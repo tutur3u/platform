@@ -5,6 +5,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 // Addresses under /api that a person opens in the browser. The SAML start by
 // POST is not one: its form cannot be sent again after the step.
 const BROWSER_STARTS = [
+  /^\/native-integrity\/desktop-sign-in$/,
   /^\/api\/cli\/auth\/start$/,
   /^\/api\/v1\/sso\/saml\/[^/]+\/sso$/,
 ];

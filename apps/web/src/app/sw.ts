@@ -39,7 +39,10 @@ const ONE_ORIGIN_APP_PREFIXES = [
  * purges their cached entries, and a registration scoped under one
  * unregisters itself. See docs: build/devops/mastermind-web.
  */
-const STRICT_ONE_ORIGIN_APP_PREFIXES = ['/mastermind'] as const;
+const STRICT_ONE_ORIGIN_APP_PREFIXES = [
+  '/mastermind',
+  '/native-integrity/desktop-sign-in',
+] as const;
 
 const worker = createOfflineWorker({
   // Web's original cache names; changing this orphans installed caches.

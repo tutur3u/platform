@@ -7849,6 +7849,26 @@
       "unsigned": "The installer isn’t signed"
     }
   },
+  "desktop-sign-in": {
+    "again_description": "For your security, the app needs a fresh sign-in. This signs you out of the website in this browser first.",
+    "again_title": "Sign in again to continue",
+    "canary_staff_only": "Canary sign-in currently requires a verified @tuturuuu.com staff account. An invitation alone does not grant access.",
+    "cancel": "Cancel",
+    "cancelled": "Sign-in cancelled",
+    "continue": "Continue",
+    "description": "Tuturuuu will use this account.",
+    "failed_description": "Go back to the Tuturuuu app and start again.",
+    "failed_title": "This sign-in can’t continue",
+    "second_factor_action": "Enter the code",
+    "second_factor_description": "Enter the code from your authenticator app. You’ll then return to this page.",
+    "second_factor_title": "One more step",
+    "sign_in_again": "Sign in again",
+    "started": "Started at",
+    "title": "Sign in to Tuturuuu?",
+    "unavailable": "Sign-in to Tuturuuu is not available for this account.",
+    "warning_link": "If someone sent you this link, press Cancel.",
+    "warning_number": "Only continue if you just started signing in from the Tuturuuu app and it shows the same number:"
+  },
   "devbox-control": {
     "actions": {
       "release": "Release",

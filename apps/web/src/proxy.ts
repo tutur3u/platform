@@ -81,6 +81,7 @@ import { webProxyPayloadLimit } from './lib/proxy-payload-limit';
 import { isRoadmapPublicPath } from './lib/roadmap-public-proxy';
 import { guardApiCostAndCsrf } from './lib/security/api-request-guard';
 import { isVerifiedStaffCliSession } from './lib/staff-cli-session';
+import { proxyDesktopSignInPage } from './lib/auth/desktop-sign-in/proxy';
 import { expireSupabaseAuthCookies } from './lib/auth/expire-auth-cookies';
 import { proxyPublicPageRequest } from './lib/public-page-proxy';
 import { isDesktopCheckPath } from './lib/native-integrity/desktop-check';
@@ -771,6 +772,8 @@ async function guardGuestWorkspaceRoute({
 }
 
 async function webProxy(req: NextRequest): Promise<NextResponse> {
+  const desktop = await proxyDesktopSignInPage(req);
+  if (desktop) return desktop;
   const researchHostResponse = handleResearchHostRedirect(req);
   if (researchHostResponse) return researchHostResponse;
   const publicPageResponse = await proxyPublicPageRequest(req);

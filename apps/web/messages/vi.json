@@ -7849,6 +7849,26 @@
       "unsigned": "Bộ cài chưa được ký số"
     }
   },
+  "desktop-sign-in": {
+    "again_description": "Để bảo mật, bạn cần đăng nhập lại cho ứng dụng. Thao tác này sẽ đăng xuất bạn khỏi trang web trên trình duyệt này trước.",
+    "again_title": "Đăng nhập lại để tiếp tục",
+    "canary_staff_only": "Hiện bạn cần tài khoản nhân viên @tuturuuu.com đã xác minh để đăng nhập vào Canary. Chỉ có lời mời thì chưa đủ.",
+    "cancel": "Hủy",
+    "cancelled": "Đã hủy đăng nhập",
+    "continue": "Tiếp tục",
+    "description": "Tuturuuu sẽ dùng tài khoản này.",
+    "failed_description": "Hãy quay lại ứng dụng Tuturuuu và bắt đầu lại.",
+    "failed_title": "Không thể tiếp tục đăng nhập",
+    "second_factor_action": "Nhập mã",
+    "second_factor_description": "Hãy nhập mã từ ứng dụng xác thực của bạn. Sau đó, bạn sẽ quay lại trang này.",
+    "second_factor_title": "Còn một bước nữa",
+    "sign_in_again": "Đăng nhập lại",
+    "started": "Bắt đầu lúc",
+    "title": "Đăng nhập vào Tuturuuu?",
+    "unavailable": "Tài khoản này chưa thể đăng nhập vào Tuturuuu.",
+    "warning_link": "Nếu có người gửi cho bạn liên kết này, hãy nhấn Hủy.",
+    "warning_number": "Chỉ tiếp tục nếu bạn vừa bắt đầu đăng nhập từ ứng dụng Tuturuuu và ứng dụng hiển thị cùng số này:"
+  },
   "devbox-control": {
     "actions": {
       "release": "Giải phóng",
