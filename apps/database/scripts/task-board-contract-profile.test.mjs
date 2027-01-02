@@ -52,8 +52,8 @@ test('explicit retained profile covers cycles, guards, tickets, notification nam
     'tests/habit-tracker-idempotency.sql',
     'tests/habit-skips-through-server.sql',
     'tests/20261027151200_definer-execute-inventory.sql',
-    'tests/desktop-canary-access.sql',
     'tests/habit-plan.sql',
+    'tests/desktop-canary-admin.sql',
   ]);
 });
 test('unknown or additional arguments fail closed', () => {
