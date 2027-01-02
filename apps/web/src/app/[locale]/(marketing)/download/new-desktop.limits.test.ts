@@ -86,12 +86,29 @@ function textFor(
 
 describe.each(['en', 'vi'] as const)('the sentences in %s', (locale) => {
   const copy = messages[locale].desktop_download;
+  const { before, new_desktop: app } = copy;
+  // `native_details` also covers memories, which have a sentence of their own.
+  const inNote: Partial<Record<NewDesktopLimit, string>> = {
+    lumen_link: before.lm_link,
+    lumen_link_computer: before.lm_link_computer,
+    lumen_samples: before.lumen_samples,
+    lumen_tar: before.lumen_tar,
+    memories_read_only: before.missing_memories,
+    native_details: before.missing_projects,
+    native_library: before.missing_skills,
+    no_ai_keys: before.missing_keys,
+    no_lumen: before.missing_lumen,
+    no_tar_export: before.missing_research,
+    no_updates: before.missing_updates,
+    password_store_required: before.password_store,
+  };
   const sentence = (limit: NewDesktopLimit) => {
     if (limit === 'beta') return '9.8.7 beta';
     if (limit === 'no_account') return copy.lead.no_account;
     if (limit === 'sign_in') return copy.sign_in.title;
     if (limit === 'unsigned') return copy.windows.unsigned;
-    return copy.new_desktop[limit].replace('{version}', '9.8.7');
+    const text = inNote[limit] ?? app[limit as keyof typeof app];
+    return text.replaceAll('**', '').replace('{version}', '9.8.7');
   };
 
   it.each(others)('for %s show alone, together and only then', (system) => {

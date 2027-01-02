@@ -1,0 +1,100 @@
+name: Try the download mark with public apps
+run-name: Try the download mark with public apps
+
+# Public versions of Tuturuuu update themselves on a hosted Mac, and the download
+# mark of macOS is read before and after. scripts/trial-mark/plan.json names the
+# versions. It has no secret and no environment, and it publishes nothing.
+on:
+  push:
+    branches: [chore/stable-click-trial]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trial-stable-mark
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Read the versions
+    if: github.repository == 'tutur3u/platform'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      update: ${{ steps.plan.outputs.update }}
+      compare: ${{ steps.plan.outputs.compare }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        run: node scripts/trial-mark/public.mjs matrix
+
+  compare:
+    name: Compare ${{ needs.plan.outputs.compare }}
+    needs: plan
+    if: needs.plan.outputs.compare != ''
+    runs-on: macos-26
+    timeout-minutes: 15
+    env:
+      VERSIONS: ${{ needs.plan.outputs.compare }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Compare the parts that update the app
+        run: |
+          set -euo pipefail
+          read -r older newer <<< "$VERSIONS"
+          node scripts/trial-mark/public.mjs fetch "$older" "$newer"
+          node scripts/trial-mark/compare.mjs "$older" "$newer"
+
+  update:
+    name: From ${{ matrix.case.from }} to ${{ matrix.case.to }}
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        case: ${{ fromJSON(needs.plan.outputs.update) }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      UPDATE_FROM: ${{ matrix.case.from }}
+      UPDATE_TO: ${{ matrix.case.to }}
+      UPDATE_FEED: ${{ matrix.case.feed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Fetch both public apps
+        run: node scripts/trial-mark/public.mjs fetch "$UPDATE_FROM" "$UPDATE_TO"
+      - name: Build the helper that reads and presses
+        run: node scripts/desktop-canary/signed-use/open.mjs hands
+      - name: Let the older app update itself
+        timeout-minutes: 20
+        run: node scripts/trial-mark/update.mjs
+      - name: This Mac is as before
+        if: always()
+        timeout-minutes: 2
+        run: node scripts/desktop-stable/address.mjs down
+      - name: Keep every look at the mark
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/signed-use/shown"
+          test ! -f "$RUNNER_TEMP/marks.jsonl" || cp "$RUNNER_TEMP/marks.jsonl" "$RUNNER_TEMP/signed-use/shown/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: stable-mark-${{ matrix.case.from }}-${{ matrix.case.to }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/signed-use/shown
+          if-no-files-found: ignore
+          retention-days: 14

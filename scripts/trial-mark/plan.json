@@ -1,0 +1,26 @@
+{
+  "compare": ["1.1.0", "1.1.1"],
+  "update": [
+    { "from": "1.1.0", "to": "1.1.1", "feed": "website" },
+    { "from": "1.0.3", "to": "1.1.1", "feed": "this-mac" }
+  ],
+  "versions": {
+    "1.0.3": {
+      "build": "10003",
+      "size": 171517409,
+      "sha256": "8b3c156f10f20fddc0b391900239b83314a7f8ecfabf9e1a0d772bd2a9c6c7e6"
+    },
+    "1.1.0": {
+      "build": "10100",
+      "size": 177693536,
+      "sha256": "5cfb4cd2e8b3d1e39ff4f71a5c6637c93d8db388ebef052d5da3ffe9ced5b562",
+      "source": "01f67b744e4dcb198e8fdcba5f8e54cc2fa4988b"
+    },
+    "1.1.1": {
+      "build": "10101",
+      "size": 177698607,
+      "sha256": "9b0e65177e6ac929a57a396dd534a3058e6c1d98f4c690fc94878d38fa85ea3a",
+      "source": "01f67b744e4dcb198e8fdcba5f8e54cc2fa4988b"
+    }
+  }
+}
