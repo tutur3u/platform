@@ -266,6 +266,15 @@ appTest('the trial matches menu, planner, forms and upgrade text', () => {
   );
   // The app opens a tile only after a click that it saw itself.
   assert.match(read('made-up.mjs'), /await started\.openApp\('Forms'\);/u);
+  // So is the choice that keeps updates away on the way back.
+  assert.match(read('made-up.mjs'), /hands\('click', '\^Ask first\$'\)/u);
+  assert.match(
+    readFileSync(
+      join(copiedApp(), 'apps/desktop/app/src/main/settings/table.ts'),
+      'utf8'
+    ),
+    /afterClick: \[[^\]]*\.\.\.FOR_UPDATES/u
+  );
   for (const source of [
     'made-up.mjs',
     '../desktop-canary/signed-use/mac.mjs',
