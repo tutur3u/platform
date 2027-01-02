@@ -16,6 +16,11 @@ concurrency:
   group: trial-stable-clicks
   cancel-in-progress: true
 
+env:
+  # The commit of main whose app both jobs use, and the tree of that app.
+  APP_COMMIT: 1d1e66f807693931090b3e77cb2033862433a1c0
+  APP_TREE: 87f3525ff62e80f1e0a466adc44159e48497d1b1
+
 jobs:
   tests:
     name: Test the scripts
@@ -30,13 +35,17 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - name: Name the app that is tried
+        run: |
+          [ "$(git rev-parse HEAD:apps/desktop/app)" = "$APP_TREE" ]
+          echo "APP $APP_COMMIT"
       - name: Test without a named commit
         if: always()
         run: node --test --test-reporter=tap scripts/desktop-stable/*.test.mjs scripts/desktop-publish/*.test.mjs scripts/desktop-idle/*.test.mjs scripts/lumen-packs/*.test.mjs scripts/desktop-release/*.test.mjs scripts/desktop-delivery/*.test.mjs
       - name: Test with the named commit
         if: always()
         run: |
-          printf '{\n  "commit": "%s",\n  "tree": "%s"\n}\n' cf3674f926544ecc1062e8cdef3e42ffda993daf c2998cfff81a1793da49651d59d12324825301fc > scripts/desktop-stable/release-source.json
+          printf '{\n  "commit": "%s",\n  "tree": "%s"\n}\n' "$APP_COMMIT" "$APP_TREE" > scripts/desktop-stable/release-source.json
           node --test --test-reporter=tap scripts/desktop-stable/*.test.mjs scripts/desktop-publish/*.test.mjs scripts/desktop-idle/*.test.mjs scripts/lumen-packs/*.test.mjs scripts/desktop-release/*.test.mjs scripts/desktop-delivery/*.test.mjs
       - name: Lint
         if: always()
@@ -70,6 +79,10 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - name: Name the app that is tried
+        run: |
+          [ "$(git rev-parse HEAD:apps/desktop/app)" = "$APP_TREE" ]
+          echo "APP $APP_COMMIT"
       - name: Fetch the pinned tools
         working-directory: ${{ runner.temp }}
         run: |

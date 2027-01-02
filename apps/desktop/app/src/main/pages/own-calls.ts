@@ -3,6 +3,7 @@ import { type AppActions, createCalls } from '../this-mac/calls.ts';
 import { taskTable } from '../this-mac/task-table.ts';
 import type { ThisMac } from '../this-mac/this-mac.ts';
 import type { Page } from './bridge.ts';
+import { wayFor } from './reported.ts';
 
 /** Far more than anybody clicks or types, but an end to a script gone wild. */
 const RATE = { calls: 300, within: 10_000 };
@@ -38,7 +39,9 @@ export type OwnTable = {
      */
     isCurrent: () => boolean,
     /** The loaded page that asks. After loading again it is another one. */
-    page: Page
+    page: Page,
+    /** Only the page heard the press. Then a yes from before doesn't count. */
+    isReported?: boolean
   ): OwnAnswer | Promise<OwnAnswer>;
 };
 
@@ -46,6 +49,11 @@ export type OwnTable = {
 export type Asking = {
   /** Uses up the click. */
   wasClicked(): boolean;
+  /**
+   * Uses up a press that only the page heard (`presses.ts`). Gives whether the
+   * person is still at the same place, or null without such a press.
+   */
+  wasReported?(): (() => boolean) | null;
   /** Settings lies over the page, so nobody can have clicked there. */
   isBehind?(): boolean;
   /** Each view has a rate of its own. */
@@ -69,7 +77,10 @@ export function createOwnCalls(
   tables: readonly OwnTable[],
   /** False while the app is locked. Then nothing is answered. */
   isOpen: () => boolean,
-  clock = Date.now
+  clock = Date.now,
+  /** Names the call in a box of the app. True only after a yes. */
+  askFirst: (name: string, value: unknown) => Promise<boolean> = async () =>
+    false
 ): OwnCalls {
   const all = new Map<string, OwnTable>();
   for (const table of tables)
@@ -79,8 +90,10 @@ export function createOwnCalls(
     }
   const rates = new Map<string, number[]>();
   let isAsking = false;
+  /** The box before a reported press. An answer that is awaited is none. */
+  let isBoxOpen = false;
   return async (name, value, asking) => {
-    const { wasClicked, isBehind, view = '', page } = asking;
+    const { wasClicked, wasReported, isBehind, view = '', page } = asking;
     const now = clock();
     const recent = (rates.get(view) ?? []).filter(
       (at) => now - at < RATE.within
@@ -93,10 +106,24 @@ export function createOwnCalls(
     const asks = table.asks?.includes(name) ?? false;
     const isClick = table.afterClick?.includes(name) ?? false;
     if ((asks || isClick) && isBehind?.()) return FAILED;
+    let isReported = false;
     if (isClick && !wasClicked()) {
-      // The name is one of ours. What the page sent with it stays out of the log.
-      console.warn('[pages] Refused without a click:', name);
-      return FAILED;
+      const isStill = wasReported?.() ?? null;
+      const way = wayFor(name);
+      if (!isStill || !way || isBoxOpen) {
+        // The name is one of ours. What the page sent with it stays out of the log.
+        console.warn('[pages] Refused without a click:', name);
+        return FAILED;
+      }
+      isReported = true;
+      if (way === 'ask') {
+        if (isAsking) return FAILED;
+        isAsking = isBoxOpen = true;
+        const isYes = await askFirst(name, value).catch(() => false);
+        isAsking = isBoxOpen = false;
+        if (!isYes || !isStill() || !isOpen() || !page.isCurrent())
+          return FAILED;
+      }
     }
     if (asks && isAsking) return FAILED;
     const foreground = table.foregroundSettings?.includes(name);
@@ -112,7 +139,7 @@ export function createOwnCalls(
       asked += 1;
     }
     try {
-      const answer = await table.run(name, value, isCurrent, page);
+      const answer = await table.run(name, value, isCurrent, page, isReported);
       if (isCurrent()) return answer;
       // The page is gone or the app locked, so it learns nothing of the answer.
       // But it must not take something that is done for something that failed.

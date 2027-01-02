@@ -253,7 +253,7 @@ appTest('the trial matches menu, planner, forms and upgrade text', () => {
     'utf8'
   );
   for (const words of [
-    'This version of the app can’t save or change keys.',
+    'Saving, changing and removing keys isn’t available in this version.',
     'Add a key for',
   ]) {
     assert.ok(

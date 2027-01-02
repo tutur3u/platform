@@ -102,6 +102,8 @@ export const en = {
     'Another computer gets your question, parts of your library and the earlier messages of this chat.',
   'chat.app.cloudText':
     '{who} gets your question, parts of your library and the earlier messages of this chat.',
+  'chat.app.needsModel': 'Chat needs an AI model on this Mac',
+  'chat.app.showHow': 'Show how',
   'chat.app.noModels':
     'No model is set up for Chat or AI is turned off. You can still read saved chats.',
   'chat.app.needKey': '{who} needs a key',
@@ -289,6 +291,8 @@ export const vi: Record<keyof typeof en, string> = {
     'Một máy tính khác nhận câu hỏi, một phần thư viện của bạn và các tin nhắn trước trong cuộc trò chuyện này.',
   'chat.app.cloudText':
     '{who} nhận câu hỏi, một phần thư viện của bạn và các tin nhắn trước trong cuộc trò chuyện này.',
+  'chat.app.needsModel': 'Trò chuyện cần một mô hình AI trên máy Mac này',
+  'chat.app.showHow': 'Xem cách làm',
   'chat.app.noModels':
     'Chưa có mô hình nào được thiết lập cho Trò chuyện hoặc AI đang tắt. Bạn vẫn có thể đọc các cuộc trò chuyện đã lưu.',
   'chat.app.needKey': '{who} cần có khóa',

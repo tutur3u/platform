@@ -62,6 +62,7 @@ import { PendingLogin } from './oauth.ts';
 import { pagesHere } from './pages/files.ts';
 import { createOwnCalls, signInTable, storeTables } from './pages/own-calls.ts';
 import { createOwnPages, type OwnPages } from './pages/own-pages.ts';
+import { askAboutPress } from './pages/press-box.ts';
 import {
   createSearchPages,
   createSettingsPages,
@@ -377,9 +378,7 @@ function preparePages(mac: ThisMac): OwnPages | null {
         rules.guard(homeLayout),
         habits,
         ...startStores(rules, () => appWindow?.window ?? null),
-        saveTable({
-          choose: (name, extensions) => chooseFile(appWindow, name, extensions),
-        }),
+        saveTable({ choose: (...given) => chooseFile(appWindow, ...given) }),
         signInTable(() => appWindow?.openApp('user')),
         appsTable(() => appWindow?.apps ?? null, pins),
         boothsTable((address, options) => gateFetch(net, address, options)),
@@ -452,13 +451,14 @@ function preparePages(mac: ThisMac): OwnPages | null {
         ...changeTables({
           ...{ library, start: localLibrary.start, ask: askOver },
           language: appLanguage,
-          pages: () => pages,
-          settings: () => settings,
+          ...{ pages: () => pages, settings: () => settings },
         }),
         ...settingsLibrary(library, () => ({ appWindow, pages })),
         ...ai.tables,
       ],
-      () => !isLocked()
+      () => !isLocked(),
+      Date.now,
+      askAboutPress(() => appWindow?.window, appLanguage)
     ),
     // A page may show texts from elsewhere, so the person sees the address.
     openLink(url: string) {

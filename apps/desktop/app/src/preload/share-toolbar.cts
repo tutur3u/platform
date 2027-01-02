@@ -26,6 +26,12 @@ ipcRenderer.on('share-toolbar:look', (_event, look: NoticeLook) => {
   for (const [name, value] of Object.entries(look.colours))
     document.documentElement.style.setProperty(name, value);
 });
+ipcRenderer.on('share-toolbar:say', (_event, words: string) => {
+  const node = document.querySelector<HTMLElement>('.say')!;
+  node.textContent = words;
+  node.hidden = !words;
+  measure();
+});
 ipcRenderer.on('share-toolbar:draw', (_event, state: ToolbarState) => {
   for (const act of ['microphone', 'camera'] as const) {
     const node = button(act);

@@ -562,15 +562,10 @@ function watchShares(tell: Tell): void {
     now.motion = start.motion;
     if (start.offersSound) {
       sound = makeSound();
-      for (const track of stream.getAudioTracks()) {
-        stream.removeTrack(track);
-        sound.take(track);
-      }
       stream.addTrack(sound.track);
     }
     for (const track of stream.getTracks()) watch(track);
     const hints = stream.getVideoTracks().map(steerHint);
-    if (start.sound && !sound?.isOn()) tell.sound(false);
     applyHint = () => {
       for (const apply of hints) apply();
     };
@@ -579,6 +574,7 @@ function watchShares(tell: Tell): void {
       for (const track of stream.getTracks()) track.stop();
       throw new DOMException('screen_share_window', 'NotReadableError');
     }
+    if (now.sound) void addSound();
     return stream;
   };
 }

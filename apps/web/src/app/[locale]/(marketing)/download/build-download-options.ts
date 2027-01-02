@@ -36,8 +36,8 @@ export type Visitor = {
   architecture: DesktopArchitecture;
 };
 
-/** These are built from one source, so all of them have the same limits. */
-const FIRST_NATIVE_VERSIONS = ['1.1.0', '1.1.1'];
+/** In these, records, memories, projects and AI keys can only be read. */
+const READ_ONLY_VERSIONS = ['1.1.0', '1.1.1'];
 
 /** One quiet line, without the parts that are not known. */
 const line = (...parts: (string | null | undefined)[]) =>
@@ -251,27 +251,32 @@ export function buildDownloadOptions(
     const base = file(platform, name, item.url);
     const important = said(
       'native_update',
+      'native_update_both',
       'native_gaps',
       'password_store_required',
       'lumen_samples'
     );
-    const isFirstNative =
-      system === 'macos' && FIRST_NATIVE_VERSIONS.includes(item.version);
-    if (isFirstNative) {
-      const named = { version: item.version };
+    const named = { version: item.version };
+    const isReadOnly =
+      system === 'macos' && READ_ONLY_VERSIONS.includes(item.version);
+    if (isReadOnly) {
       important.push(
         t('new_desktop.native_research_export', named),
         t('new_desktop.native_memories', named),
         t('new_desktop.native_ai_keys', named)
       );
-    } else if (limits.includes('lumen_tar')) {
-      important.push(t('new_desktop.lumen_tar', { version: item.version }));
+    } else {
+      for (const key of [
+        'lumen_tar',
+        'native_tar_again',
+        'native_keys_kept',
+      ] as const)
+        if (limits.includes(key))
+          important.push(t(`new_desktop.${key}`, named));
     }
     important.push(...said('no_tar_export', 'memories_read_only'));
-    // People who come from 1.1.0 can go back to it and keep everything.
-    const fromPrevious = limits.includes('native_update');
     const restoreTo = (
-      restored: '1.0.0' | '1.1.0',
+      restored: '1.0.0' | '1.1.0' | '1.1.1',
       steps: string,
       label: string
     ) => ({
@@ -282,10 +287,26 @@ export function buildDownloadOptions(
         external: false,
       },
     });
+    // People go back to the version they had before. 1.1.1 can't open a planner
+    // that has subtasks from 1.1.2, so its steps start with an earlier copy.
+    const previous = limits.includes('native_update_both')
+      ? restoreTo(
+          '1.1.1',
+          t('new_desktop.native_restore_copy', named),
+          t('new_desktop.native_restore_copy_download')
+        )
+      : limits.includes('native_update')
+        ? restoreTo(
+            '1.1.0',
+            t('new_desktop.native_restore_previous'),
+            t('new_desktop.native_restore_previous_download')
+          )
+        : undefined;
     const texts = deliberate
       ? [
-          t('new_desktop.native_details'),
-          t('new_desktop.native_library'),
+          ...(isReadOnly
+            ? [t('new_desktop.native_details'), t('new_desktop.native_library')]
+            : said('native_missing')),
           ...said('lumen_link'),
         ]
       : said(
@@ -310,28 +331,19 @@ export function buildDownloadOptions(
             important,
             texts,
             links: deliberate && base.action ? [base.action] : [],
-            restore: isFirstNative
-              ? [
-                  ...(fromPrevious
-                    ? [
-                        restoreTo(
-                          '1.1.0',
-                          t('new_desktop.native_restore_previous'),
-                          t('new_desktop.native_restore_previous_download')
-                        ),
-                      ]
-                    : []),
-                  restoreTo(
-                    '1.0.0',
-                    fromPrevious
-                      ? t('new_desktop.native_restore_first')
-                      : t('new_desktop.native_restore', {
-                          version: item.version,
-                        }),
-                    t('new_desktop.native_restore_download')
-                  ),
-                ]
-              : undefined,
+            restore:
+              previous || isReadOnly
+                ? [
+                    ...(previous ? [previous] : []),
+                    restoreTo(
+                      '1.0.0',
+                      previous
+                        ? t('new_desktop.native_restore_first')
+                        : t('new_desktop.native_restore', named),
+                      t('new_desktop.native_restore_download')
+                    ),
+                  ]
+                : undefined,
           }
         : undefined;
     const onMac = platform === 'macos';
@@ -370,9 +382,11 @@ export function buildDownloadOptions(
         title: t('new_desktop.app_for', { app, version, platform: name }),
         older: [
           // Both Mac apps have the same file name.
-          ...(onMac && !limits.includes('native_replaces')
+          ...(onMac &&
+          !limits.includes('native_replaces') &&
+          !limits.includes('native_replaces_both')
             ? [t('new_desktop.replaces')]
-            : said('native_replaces')),
+            : said('native_replaces', 'native_replaces_both')),
           ...(deliberate ? [] : said('lumen_keep')),
           ...said('earlier_beta'),
         ],

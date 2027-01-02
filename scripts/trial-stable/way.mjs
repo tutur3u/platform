@@ -53,6 +53,7 @@ import { keysIn } from '../desktop-stable/proof.mjs';
 import { openEntry, prepare } from './older.mjs';
 
 const [app, dump] = process.argv.slice(2);
+console.log(`APP ${process.env.APP_COMMIT}`);
 mkdirSync(PATHS.shown, { recursive: true });
 const PLANNER = join(TARGET.data, 'This Mac');
 const zip = join(process.env.RUNNER_TEMP, 'older.zip');

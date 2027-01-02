@@ -23,7 +23,7 @@ export const en = {
   'aiModels.keptInFile':
     'Lumen stores keys in an unencrypted file on this Mac. Anyone who can read that file can see the keys. You can’t add keys here.',
   'aiModels.keptNever':
-    'This version of the app can’t save or change keys. A later version will let you save one.',
+    'Saving, changing and removing keys isn’t available in this version. Keys you saved earlier still work. To stop using an old key, cancel it at the service.',
   'aiModels.keptUnclear':
     'No key can be added right now, because it isn’t clear where it would be kept.',
   'aiModels.noKey': 'No key yet',
@@ -128,7 +128,7 @@ export const vi: Record<keyof typeof en, string> = {
   'aiModels.keptInFile':
     'Lumen lưu khóa trong một tệp không mã hóa trên máy Mac này. Ai đọc được tệp cũng xem được khóa. Bạn không thể thêm khóa ở đây.',
   'aiModels.keptNever':
-    'Phiên bản này của ứng dụng chưa lưu hay thay đổi được khóa. Một phiên bản sau sẽ cho bạn lưu khóa.',
+    'Phiên bản này chưa có tính năng lưu, thay đổi hoặc gỡ khóa. Các khóa bạn đã lưu trước đây vẫn dùng được. Để ngừng dùng một khóa cũ, hãy hủy khóa đó tại dịch vụ đã cấp.',
   'aiModels.keptUnclear':
     'Hiện chưa thêm được khóa, vì chưa rõ khóa sẽ được giữ ở đâu.',
   'aiModels.noKey': 'Chưa có khóa',

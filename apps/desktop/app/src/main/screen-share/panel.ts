@@ -2,7 +2,6 @@ import { fileURLToPath } from 'node:url';
 import {
   type BaseWindow,
   BrowserWindow,
-  desktopCapturer,
   screen,
   systemPreferences,
 } from 'electron';
@@ -13,35 +12,19 @@ import type { Strings } from '../strings.ts';
 import { noticeLook } from '../theme/theme.ts';
 import { windowsElsewhere } from './elsewhere.ts';
 import { PANEL_PAGE } from './panel-page.ts';
+import { PICTURE, takePictures } from './pictures.ts';
 import { type ShareChoice, shareChoice } from './rules.ts';
 
 const SCREEN_SETTINGS =
   'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture';
-const PICTURE = { width: 640, height: 400 };
 /** The pause between two rounds of pictures. */
 const PAUSE_MS = 2_000;
 /** The other desktops are out of sight, so their pictures can be older. */
 const ELSEWHERE_MS = 10_000;
-
-async function takePictures(own: string): Promise<SharePicture[]> {
-  const sources = await desktopCapturer.getSources({
-    types: ['screen', 'window'],
-    thumbnailSize: PICTURE,
-    fetchWindowIcons: true,
-  });
-  const displays = new Map(
-    screen.getAllDisplays().map((one) => [String(one.id), one.label])
-  );
-  return sources
-    .filter((one) => one.id !== own && one.name && !one.thumbnail.isEmpty())
-    .map((one) => ({
-      id: one.id,
-      kind: one.id.startsWith('screen:') ? 'screen' : 'window',
-      name: displays.get(one.display_id) || one.name,
-      icon: one.appIcon?.isEmpty() === false ? one.appIcon.toDataURL() : '',
-      picture: `data:image/jpeg;base64,${one.thumbnail.toJPEG(75).toString('base64')}`,
-    }));
-}
+/** The panel says by then that macOS has not answered. */
+const PICTURES_MS = 8_000;
+/** A busy Mac can take many seconds to start the page. */
+export const OPEN_MS = 20_000;
 
 function placeInFront(window: BrowserWindow): void {
   const { workArea } = screen.getDisplayNearestPoint(
@@ -59,6 +42,7 @@ function placeInFront(window: BrowserWindow): void {
 /**
  * A sheet of the app's own window with a picture of every screen and window.
  * Nothing is chosen until the person does it. Null: they changed their mind.
+ * `failed`: there was no panel, or it broke, so they had no say.
  * Without a parent it is a window of its own over all apps, for a choice while
  * another app is in front.
  */
@@ -69,8 +53,10 @@ export function openSharePanel(
   /** The switches that are on already. */
   now: { sound: boolean; motion: boolean },
   /** The app locks, so the panel goes and nothing was chosen. */
-  signal: AbortSignal
-): Promise<ShareChoice | null> {
+  signal: AbortSignal,
+  /** Asked when the panel could show. False: it must not. */
+  mayShow: () => Promise<boolean> = async () => true
+): Promise<ShareChoice | null | 'failed'> {
   const window = new BrowserWindow({
     ...(parent
       ? { parent, modal: true }
@@ -139,7 +125,25 @@ export function openSharePanel(
     isAsking = false;
     show();
   };
+  const isRefused = () =>
+    systemPreferences.getMediaAccessStatus('screen') !== 'granted';
+  /** The last round that began, and the last one that was drawn. */
+  let round = 0;
+  let drawn = 0;
+  const giveUp = () => {
+    if (isRefused()) {
+      near = null;
+      show();
+      // Nothing more is asked while macOS may still be asking the person.
+      timer = setTimeout(giveUp, PAUSE_MS);
+    } else if (near) void refresh();
+    else contents.send('share-panel:late');
+  };
   const refresh = async () => {
+    round += 1;
+    const mine = round;
+    clearTimeout(timer);
+    timer = setTimeout(giveUp, PICTURES_MS);
     let pictures: SharePicture[] | null = null;
     try {
       // The first try also puts the app into the list of System Settings.
@@ -147,45 +151,61 @@ export function openSharePanel(
     } catch (error) {
       console.info('[screen] No pictures to choose from:', String(error));
     }
-    if (window.isDestroyed()) return;
+    // A late answer is still good, unless there is a newer one.
+    if (window.isDestroyed() || mine < drawn) return;
+    drawn = mine;
     // Without the permission macOS gives empty pictures, and no names.
-    if (systemPreferences.getMediaAccessStatus('screen') !== 'granted')
-      pictures = null;
-    near = pictures;
-    show();
+    const refused = isRefused();
+    near = refused ? null : (pictures ?? near);
+    if (refused || near) show();
+    else contents.send('share-panel:late');
     if (near) void lookElsewhere();
-    if (!window.isVisible()) window.show();
+    clearTimeout(timer);
     timer = setTimeout(() => void refresh(), PAUSE_MS);
   };
   return new Promise((resolve) => {
-    let answer: ShareChoice | null = null;
+    let answer: ShareChoice | null | 'failed' = null;
     contents.ipc.on('share-panel:done', (event, value: unknown) => {
       if (event.senderFrame !== contents.mainFrame) return;
-      answer = shareChoice(value, shown);
-      if (answer && !offersSound) answer.sound = false;
+      const choice = shareChoice(value, shown);
+      if (choice && !offersSound) choice.sound = false;
       // Chosen, but gone in the meantime: the next pictures show it.
-      if (value !== null && !answer) return;
+      if (value !== null && !choice) return;
+      answer = choice;
       window.destroy();
     });
+    contents.ipc.on('share-panel:again', () => void refresh());
     contents.ipc.on('share-panel:settings', () =>
       openInSystemBrowser(SCREEN_SETTINGS)
     );
     const leave = () => {
       if (!window.isDestroyed()) window.destroy();
     };
+    const fail = () => {
+      if (!window.isDestroyed()) answer = 'failed';
+      leave();
+    };
+    const opening = setTimeout(fail, OPEN_MS);
     signal.addEventListener('abort', leave, { once: true });
     window.on('closed', () => {
+      clearTimeout(opening);
       clearTimeout(timer);
       signal.removeEventListener('abort', leave);
       resolve(answer);
     });
-    contents.on('render-process-gone', leave);
-    contents.once('dom-ready', () => {
+    contents.on('render-process-gone', fail);
+    contents.once('dom-ready', async () => {
+      if (window.isDestroyed()) return;
+      clearTimeout(opening);
       void giveFont(contents);
       contents.send('share-panel:text', text, offersSound, now);
       contents.send('share-panel:look', noticeLook());
+      if (!(await mayShow())) return fail();
+      if (window.isDestroyed()) return;
+      // It waits for no picture: the person sees what it does, and can leave.
+      window.show();
       void refresh();
     });
-    contents.loadURL(PANEL_PAGE).catch(leave);
+    contents.loadURL(PANEL_PAGE).catch(fail);
   });
 }

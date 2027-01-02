@@ -19,9 +19,13 @@ const LOOK_MS = 150;
 const FIRST_MS = 4_000;
 /** The pointer may leave it for a moment. */
 const LEAVE_MS = 600;
+/** Long enough to read one sentence. */
+const SAY_MS = 6_000;
 
 export type ShareToolbar = {
   draw(state: ToolbarState): void;
+  /** Comes with a few words beside its buttons for a while. Empty: no more. */
+  say(words: string, ms?: number): void;
   close(): void;
 };
 
@@ -78,7 +82,10 @@ export function openShareToolbar(
   let last = state;
   let isReady = false;
   let stayUntil = 0;
+  // `isVisible` also says no for a window that macOS has on the screen.
+  let isShown = false;
   let timer: NodeJS.Timeout | undefined;
+  let saying: NodeJS.Timeout | undefined;
   const place = (width = window.getBounds().width) => {
     const { bounds, workArea } = screen.getDisplayNearestPoint(
       screen.getCursorScreenPoint()
@@ -90,20 +97,23 @@ export function openShareToolbar(
       y: bounds.y + Math.max(workArea.y - bounds.y, MENU_BAR) + 4,
     });
   };
+  const come = (ms: number) => {
+    stayUntil = Math.max(stayUntil, Date.now() + ms);
+    if (isShown) return;
+    isShown = true;
+    place();
+    window.showInactive();
+  };
   const look = () => {
     if (window.isDestroyed()) return;
     const at = screen.getCursorScreenPoint();
     const { bounds } = screen.getDisplayNearestPoint(at);
-    const isShown = window.isVisible();
     const bar = isShown ? window.getBounds() : null;
-    const now = Date.now();
-    if (wantsToolbar(at, bounds, bar)) {
-      stayUntil = Math.max(stayUntil, now + LEAVE_MS);
-      if (!isShown) {
-        place();
-        window.showInactive();
-      }
-    } else if (isShown && now > stayUntil) window.hide();
+    if (wantsToolbar(at, bounds, bar)) come(LEAVE_MS);
+    else if (isShown && Date.now() > stayUntil) {
+      isShown = false;
+      window.hide();
+    }
   };
   contents.ipc.on('share-toolbar:press', (_event, act: unknown) => {
     const known = SHARE_ACTS.find((one) => one === act);
@@ -119,14 +129,13 @@ export function openShareToolbar(
     contents.send('share-toolbar:text', text);
     contents.send('share-toolbar:draw', last);
     isReady = true;
-    place();
-    window.showInactive();
-    stayUntil = Date.now() + FIRST_MS;
+    come(FIRST_MS);
     timer = setInterval(look, LOOK_MS);
   });
   // The small window still has the button that stops.
   const close = () => {
     clearInterval(timer);
+    clearTimeout(saying);
     if (!window.isDestroyed()) window.destroy();
   };
   window.on('closed', close);
@@ -137,6 +146,16 @@ export function openShareToolbar(
       last = next;
       if (isReady && !contents.isDestroyed())
         contents.send('share-toolbar:draw', next);
+    },
+    say(words, ms = SAY_MS) {
+      if (!isReady || contents.isDestroyed()) return;
+      clearTimeout(saying);
+      contents.send('share-toolbar:say', words);
+      if (!words) return;
+      come(ms);
+      saying = setTimeout(() => {
+        if (!contents.isDestroyed()) contents.send('share-toolbar:say', '');
+      }, ms);
     },
     close,
   };

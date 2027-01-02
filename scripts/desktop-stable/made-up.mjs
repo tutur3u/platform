@@ -270,7 +270,7 @@ export async function assertShown(started, entries) {
   );
   need(
     started.hasOnly(
-      '^This version of the app can’t save or change keys\\.',
+      '^Saving, changing and removing keys isn’t available in this version\\.',
       '^Add a key for'
     ),
     'It offers to save a key, or does not say that it cannot'

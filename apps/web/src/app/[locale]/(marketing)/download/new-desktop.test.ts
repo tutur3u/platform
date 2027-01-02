@@ -428,8 +428,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
     'puts the installer after the native limitations for %o',
     (visitor) => {
       const item = NEW_DESKTOP.macos!;
-      for (const version of ['1.1.0', '1.1.1', '1.1.2']) {
-        const isFirst = version !== '1.1.2';
+      for (const version of ['1.1.0', '1.1.1']) {
         apps = {
           ...apps,
           macos: { ...mac, version, limits: limitsOf(item, version) },
@@ -442,23 +441,13 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
         expect(link.getAttribute('href')).toBe(mac.url);
         const preceding = note.cloneNode(true) as Element;
         preceding.querySelector('.dl-links')!.remove();
-        const tarWarning = isFirst
-          ? own(app.native_research_export, version)
-          : tar(version);
-        expect(note.textContent).not.toContain(
-          isFirst ? tar(version) : own(app.native_research_export, version)
-        );
-        if (!isFirst) {
-          for (const text of [app.native_memories, app.native_ai_keys])
-            expect(note.textContent).not.toContain(own(text, version));
-        }
+        expect(note.textContent).not.toContain(tar(version));
         for (const text of [
-          tarWarning,
-          ...(isFirst
-            ? [app.native_memories, app.native_ai_keys].map((text) =>
-                own(text, version)
-              )
-            : []),
+          ...[
+            app.native_research_export,
+            app.native_memories,
+            app.native_ai_keys,
+          ].map((text) => own(text, version)),
           app.native_gaps,
           app.native_details,
           app.native_library,
@@ -473,8 +462,8 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
   );
 
   const restorePath = '/desktop/download/1.0.0/Tuturuuu-macos-arm64.dmg';
-  it.each(['1.0.0', '1.1.0', '1.1.1', '1.1.2'])(
-    'offers a separate Apple silicon restore download only for 1.1.0 and 1.1.1 (Stable %s)',
+  it.each(['1.0.0', '1.1.0', '1.1.1', '1.1.2', '1.1.3'])(
+    'offers a separate Apple silicon restore download from 1.1.0 to 1.1.2 (Stable %s)',
     (version) => {
       const offer = parseNewest('macos', {
         name: 'Tuturuuu',
@@ -497,7 +486,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
         },
       };
       const { main, hrefs } = read(appleSilicon, locale);
-      if (!['1.1.0', '1.1.1'].includes(version)) {
+      if (!['1.1.0', '1.1.1', '1.1.2'].includes(version)) {
         expect(hrefs('a')).not.toContain(restorePath);
         expect(main.textContent).not.toContain(
           own(app.native_restore, version)
@@ -508,9 +497,9 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
       const note = main.querySelector('#before-macos')!;
       expect(hrefs('a').filter((href) => href === restorePath)).toHaveLength(1);
       const steps10 =
-        version === '1.1.1'
-          ? app.native_restore_first
-          : own(app.native_restore, version);
+        version === '1.1.0'
+          ? own(app.native_restore, version)
+          : app.native_restore_first;
       const restore = note.querySelector(`a[href="${restorePath}"]`)!;
       expect(restore.textContent).toBe(app.native_restore_download);
       const steps =
@@ -526,7 +515,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
   );
 
   const previousPath = '/desktop/download/1.1.0/Tuturuuu-macos-arm64.dmg';
-  it.each(['1.1.0', '1.1.1', '1.1.2'])(
+  it.each(['1.1.0', '1.1.1'])(
     'tells people on 1.1.0 how to update and go back only for 1.1.1 (Stable %s)',
     (version) => {
       const limits = limitsOf(NEW_DESKTOP.macos!, version);
