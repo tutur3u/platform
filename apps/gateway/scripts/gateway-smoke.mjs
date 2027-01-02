@@ -20,7 +20,6 @@ const base = option('base', 'https://tuturuuu.com').replace(/\/$/, '');
 const tasksLegacyBase = option('tasks-legacy-base', null);
 
 const PUBLIC_PATHS = [
-  '/',
   '/about',
   '/careers',
   '/privacy',
@@ -34,12 +33,11 @@ const PUBLIC_PATHS = [
   '/legal/dpa',
   '/blog',
   '/contact',
-  '/vi',
   '/vi/about',
 ];
 
 /** Anonymous Web paths: served by a family, never by the gateway cache. */
-const WEB_PATHS = ['/changelog', '/robots.txt', '/sitemap.xml'];
+const WEB_PATHS = ['/', '/vi', '/changelog', '/robots.txt', '/sitemap.xml'];
 
 const failures = [];
 const fail = (message) => {

@@ -28,7 +28,7 @@
     // company, products, solutions, blog, home). Every deploy from this file
     // applies this value. Empty keeps every page on the web families; removing a
     // group is the one-flag rollback for that group.
-    "GATEWAY_MARKETING_GROUPS": "legal,company,products,solutions,blog,home",
+    "GATEWAY_MARKETING_GROUPS": "legal,company,products,solutions,blog",
     // "1" releases the exact private robots value on canonical Marketing pages
     // sent without the provenance marker by Marketing Worker builds that
     // predate it. Remove once the live Marketing Worker sends the marker.

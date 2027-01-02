@@ -23,7 +23,7 @@
     "vars": {
       "GATEWAY_MODE": "active",
       "PUBLIC_HOST": "tuturuuu.com",
-      "GATEWAY_MARKETING_GROUPS": "legal,company,products,solutions,blog,home",
+      "GATEWAY_MARKETING_GROUPS": "legal,company,products,solutions,blog",
       "GATEWAY_MARKETING_LEGACY_ROBOTS": "1",
       "GATEWAY_RESPECT_ORIGIN_CACHE_CONTROL": "false",
       "GATEWAY_MOUNTED_PATHS": ""

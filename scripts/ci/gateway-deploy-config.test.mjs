@@ -548,6 +548,17 @@ test('ignores a process environment value for the Research routing switch', () =
   );
 });
 
+test('takes the marketing page groups from the committed file only', () => {
+  const groups = deployConfig(
+    base,
+    [...live, plainVar('GATEWAY_MARKETING_GROUPS', 'legal,blog,home')],
+    activatedFamilies,
+    env
+  ).vars.GATEWAY_MARKETING_GROUPS;
+  assert.equal(groups, base.vars.GATEWAY_MARKETING_GROUPS);
+  assert.equal(parseFlagged(groups).includes('home'), false);
+});
+
 test('refuses a live secret named GATEWAY_WEB_START_PHASES', () => {
   assert.throws(
     () =>
