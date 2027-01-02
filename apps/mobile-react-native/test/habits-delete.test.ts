@@ -11,6 +11,7 @@ import {
   stored,
   TODAY,
 } from './habit-phone';
+import { partOf } from './kept-entry';
 
 beforeEach(reset);
 
@@ -18,7 +19,7 @@ type App = Awaited<ReturnType<typeof start>>;
 const keyOf = (app: App) => app.state().waiting[0]?.key ?? '';
 const isSettle = (path: string) => path.endsWith('/settle');
 const noted = (): { key: string }[] =>
-  phone.value === null ? [] : JSON.parse(phone.value).entries;
+  phone.value === null ? [] : partOf(phone.value).entries;
 const deletions = () =>
   server.writes.filter(({ method }) => method === 'DELETE');
 

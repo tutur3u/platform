@@ -12,7 +12,6 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { AccountUser } from '../../auth/auth-service';
 import { AccountSettingsApi } from '../../data/account-settings-api';
 import {
-  keptWork,
   type ServerAccess,
   workspaceAccess,
 } from '../../data/workspace-access';
@@ -24,6 +23,8 @@ import { dateSettingsChanged } from '../../state/calendar-controller';
 import type { TasksController } from '../../state/tasks-controller';
 import { useTheme } from '../../ui';
 import { AccountPages } from '../account/AccountPages';
+import { sendKept } from '../account/sendKept';
+import { useDrafts } from './DraftsContext';
 import { TasksProvider } from '../tasks/TasksContext';
 import { BackSwipe } from './BackSwipe';
 import { backSteps, setShellStep } from './backSteps';
@@ -125,7 +126,17 @@ export function Shell({
     [server, userId, controller, selection, onSessionEnded]
   );
 
-  const unsaved = useCallback((id: string) => keptWork(server, id), [server]);
+  const drafts = useDrafts();
+  const sendUnsaved = useCallback(
+    async (signal: AbortSignal, onSending: () => void) => {
+      const left = await sendKept(server, userId, signal, onSending);
+      // Typed text has no request that could be sent.
+      return left && drafts.has(userId)
+        ? [...left, 'noteTextKept' as const]
+        : left;
+    },
+    [server, userId, drafts]
+  );
   const latestApi = useRef(api);
   latestApi.current = api;
   const settings = useMemo(() => {
@@ -266,7 +277,7 @@ export function Shell({
                   version={version}
                   locale={locale}
                   onBack={() => setPage(null)}
-                  unsaved={unsaved}
+                  sendUnsaved={sendUnsaved}
                   onSignOut={onSignOut}
                 />
               ) : null}

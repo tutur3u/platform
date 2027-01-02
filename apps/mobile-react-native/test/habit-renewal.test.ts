@@ -11,6 +11,7 @@ import {
   stored,
   TODAY,
 } from './habit-phone';
+import { partOf } from './kept-entry';
 
 beforeEach(reset);
 
@@ -27,7 +28,7 @@ const noted = (): {
   key: string;
   stopped: string | null;
   checking: boolean;
-}[] => (phone.value === null ? [] : JSON.parse(phone.value).entries);
+}[] => (phone.value === null ? [] : partOf(phone.value).entries);
 
 /** 4 was sent and never arrived, and the person wants 2 by now. */
 async function replaced() {

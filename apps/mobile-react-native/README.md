@@ -93,6 +93,11 @@ there.
   front, once a minute while it is there, and on pull to refresh. Text that is
   being typed is kept apart from what is loaded. `onlyOnReturn` and `fresh` keep a
   feature that loads a lot, such as notes, from loading every minute.
+- Signing out first sends what only this phone has, in every workspace, for at
+  most 15 seconds. The dialog then names what is left and would be deleted. Each
+  account has its own part of what the phone keeps. It waits there for that
+  account when its session ends, and another account neither sees nor deletes it
+  (`test/send-kept.test.ts`).
 - A page with text that is not saved calls `useHoldSignIn(hasUnsavedText)` from
   `src/connected/shell/signInHold.ts`. An ended session then leaves the page
   open. The shell says that the person has to sign in again, and that the text

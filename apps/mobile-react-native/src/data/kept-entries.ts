@@ -2,8 +2,8 @@ import type { MessageKey } from '../l10n';
 import type { HabitEntryValue } from '../logic/habits';
 import { isRecord, type JsonRecord } from '../logic/shared/json';
 import { parseDateKey, parseTimestamp } from '../logic/shared/zonedTime';
-import { parseBody } from './calendar-api';
 import { type HabitEntryContent, sameContent } from './habits-api';
+import { KeptAccounts } from './kept-accounts';
 import type { PhoneEntry } from './kept-adds';
 
 /** Why an entry is not sent by itself any more. The person decides. */
@@ -139,8 +139,7 @@ export interface KeptTimer {
   readonly startedAt: string;
 }
 
-const VERSION = 1;
-/** One encrypted entry holds them all, so their number has an end. */
+/** One encrypted entry holds them all, so an account has room for so many. */
 const MOST = 200;
 
 interface Kept {
@@ -151,16 +150,19 @@ const NOTHING: Kept = { entries: [], timers: [] };
 
 /**
  * Keeps new habit entries until the server confirms them, also while the app is
- * closed. The phone has a single encrypted entry for them, which belongs to one
- * account. It is deleted when another one signs in, and at sign-out. Its steps
- * run one after the other.
+ * closed, for each account apart. Signing out deletes those of that account. The
+ * steps run one after the other.
  */
 export class KeptEntries {
   private last: Promise<unknown> = Promise.resolve();
   /** Undefined until an account is known, null after a sign-out. */
   private owner: string | null | undefined;
 
-  constructor(private readonly entry: PhoneEntry) {}
+  private readonly accounts: KeptAccounts;
+
+  constructor(entry: PhoneEntry) {
+    this.accounts = new KeptAccounts(entry);
+  }
 
   for(userId: string, workspaceId: string): KeptEntryList {
     const own = (row: JsonRecord) => row.workspaceId === workspaceId;
@@ -366,32 +368,32 @@ export class KeptEntries {
       ];
     });
 
-  /** Deletes everything. Called at sign-out. */
-  readonly forget = (): Promise<void> => {
+  /** Where this account has entries that are not confirmed. */
+  readonly workspacesOf = (userId: string): Promise<readonly string[]> =>
+    this.next(async () => {
+      if (!this.isOwner(userId)) return [];
+      const { entries } = await this.load(userId);
+      return [...new Set(entries.map((row) => String(row.workspaceId)))];
+    });
+
+  /** Deletes what `userId` has here. Called when the person signs out. */
+  readonly forget = (userId: string): Promise<void> => {
     this.owner = null;
-    return this.next(() => this.clear()).catch(() => {});
+    return this.next(() => this.accounts.write(userId, null)).catch(() => {});
   };
 
-  /** Deletes what another account left. Called once `userId` is signed in. */
-  readonly keepOnlyFor = (userId: string): Promise<void> => {
+  /** From now on only `userId`, who signed in, reads and writes here. */
+  readonly openFor = (userId: string): void => {
     this.owner = userId;
-    return this.next(async () => {
-      if (this.isOwner(userId)) await this.load(userId);
-    }).catch(() => {});
   };
 
   private isOwner(userId: string): boolean {
     return this.owner === undefined || this.owner === userId;
   }
 
-  /** An account that was left must not touch the next one's entries. */
+  /** What an account still does after it was left changes nothing. */
   private check(userId: string): void {
     if (!this.isOwner(userId)) throw new Error('Another account');
-  }
-
-  private clear(): Promise<void> {
-    // An entry that cannot be deleted can often still be overwritten.
-    return this.entry.remove().catch(() => this.entry.set('{}'));
   }
 
   private next<T>(step: () => Promise<T>): Promise<T> {
@@ -401,17 +403,8 @@ export class KeptEntries {
   }
 
   private async load(userId: string): Promise<Kept> {
-    const text = await this.entry.get();
-    if (text === null) return NOTHING;
-    const value = parseBody(text);
-    if (
-      value?.version !== VERSION ||
-      value.userId !== userId ||
-      !Array.isArray(value.entries)
-    ) {
-      await this.clear();
-      return NOTHING;
-    }
+    const value = await this.accounts.read(userId);
+    if (!value || !Array.isArray(value.entries)) return NOTHING;
     const timers = Array.isArray(value.timers) ? value.timers : [];
     return {
       entries: value.entries.filter(
@@ -424,9 +417,8 @@ export class KeptEntries {
   }
 
   private save(userId: string, kept: Kept): Promise<void> {
-    return kept.entries.length + kept.timers.length === 0
-      ? this.clear()
-      : this.entry.set(JSON.stringify({ version: VERSION, userId, ...kept }));
+    const some = kept.entries.length + kept.timers.length > 0;
+    return this.accounts.write(userId, some ? { ...kept } : null);
   }
 }
 

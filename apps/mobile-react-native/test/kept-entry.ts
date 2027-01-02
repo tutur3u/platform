@@ -28,3 +28,7 @@ export class FakeEntry implements PhoneEntry {
     if (this.broken) throw new Error('storage');
   }
 }
+
+/** What the phone has for the one account that it keeps something for. */
+export const partOf = (value: string | null) =>
+  Object.values<any>(JSON.parse(value ?? '').accounts)[0];

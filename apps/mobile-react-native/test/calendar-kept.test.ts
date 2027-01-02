@@ -252,12 +252,12 @@ test('each workspace keeps one, and settling it leaves the other', async () => {
   expect(entry.value).not.toContain('For team');
 });
 
-test('another account never sees it, and it is deleted', async () => {
+test('another account never sees it, and it waits for its own', async () => {
   lose = { saved: false };
   await saveNew(await start());
   const { state } = await start({ userId: 'user-2' });
   expect(state()).toMatchObject({ form: null, notice: null });
-  expect(entry.value).toBeNull();
+  expect((await start()).state().form?.draft.title).toBe('Review');
 });
 
 /** An open app with nobody signed in, on the same phone. */
@@ -268,30 +268,34 @@ async function openApp() {
   const reads: AccountReads = { workspaces: waiting, myTasks: waiting };
   const app = new AppSession(auth, reads, {} as TaskService, [keptAdds]);
   await app.start();
-  return { auth, settled: () => keptAdds.tidy() };
+  return { app, auth, settled: () => keptAdds.tidy() };
 }
 
-test('it is deleted as soon as another account signs in', async () => {
+test('only the sign-out of its own account deletes it', async () => {
   lose = { saved: false };
   await saveNew(await start());
-  const { auth, settled } = await openApp();
+  const { app, auth, settled } = await openApp();
   // Its own account comes back after the session ended.
   auth.emit({ id: 'user-1', email: 'one@example.test' });
   auth.emit(null);
   await settled();
   expect(entry.value).toContain('Review');
   auth.emit({ id: 'user-2', email: 'two@example.test' });
+  await app.signOut();
+  await settled();
+  expect(entry.value).toContain('Review');
+  auth.emit({ id: 'user-1', email: 'one@example.test' });
+  await app.signOut();
   await settled();
   expect(entry.value).toBeNull();
-  expect((await start()).state().form).toBeNull();
   expect(posts()).toHaveLength(1);
 });
 
-test('what cannot be deleted for another account is overwritten', async () => {
+test('what cannot be deleted at sign-out is overwritten', async () => {
   lose = { saved: false };
   await saveNew(await start());
   jest.spyOn(entry, 'remove').mockRejectedValue(new Error('storage'));
-  await new KeptAdds(entry).keepOnlyFor('user-2');
+  await new KeptAdds(entry).forget('user-1');
   expect(entry.value).toBe('{}');
 });
 
@@ -324,7 +328,7 @@ test('signing out deletes it, and is asked about before', async () => {
   await saveNew(app);
   expect(await app.keptAdds.unsaved('user-1')).toEqual(['calendarAddKept']);
   app.stop.abort();
-  await app.keptAdds.forget();
+  await app.keptAdds.forget('user-1');
   expect(entry.value).toBeNull();
   expect((await start()).state().form).toBeNull();
 });
@@ -338,9 +342,8 @@ test('after seven days only a note without text is left', async () => {
   await new KeptAdds(entry).tidy();
   // Only whose note it is, and where.
   expect(JSON.parse(String(entry.value))).toEqual({
-    version: 1,
-    userId: 'user-1',
-    adds: { mine: { note: true } },
+    version: 2,
+    accounts: { 'user-1': { adds: { mine: { note: true } } } },
   });
 
   const { add, settled, state } = await start();
@@ -507,13 +510,13 @@ test('a session that ended while saving keeps the event for its account', async 
   expect(server.events).toHaveLength(1);
 });
 
-test('a session that ended while saving keeps nothing for another account', async () => {
+test('a session that ended while saving shows nothing to another account', async () => {
   server.rule = ({ method }) => (method === 'POST' ? json({}, 401) : null);
   const app = await start();
   await saveNew(app);
   await app.settled();
   expect((await start({ userId: 'user-2' })).state().form).toBeNull();
-  expect(entry.value).toBeNull();
+  expect((await start()).state().form?.unconfirmed).toBeTruthy();
 });
 
 /** An unconfirmed event that the person started to change. */
