@@ -20,6 +20,15 @@ export const CHANGES: readonly Change[] = [
     },
   },
   {
+    id: 'sidebar-and-page-lines-at-every-zoom',
+    about: 'tuturuuu',
+    kind: 'fixed',
+    text: {
+      en: 'The lines under the sidebar’s top and the page’s top bar stay level at every zoom. Entries in the sidebar show an icon instead of letters; people keep their initials and calendars their colour. Back in an app’s sidebar leads to Home.',
+      vi: 'Đường kẻ dưới phần đầu thanh bên và thanh trên cùng của trang luôn thẳng hàng ở mọi mức thu phóng. Các mục trong thanh bên hiện biểu tượng thay cho chữ cái; người vẫn giữ chữ viết tắt tên và lịch vẫn giữ màu riêng. Nút Quay lại trong thanh bên của ứng dụng đưa bạn về Trang chủ.',
+    },
+  },
+  {
     id: 'ai-engine-starts-again',
     about: 'lumen',
     kind: 'fixed',
@@ -684,16 +693,6 @@ export const CHANGES: readonly Change[] = [
     text: {
       en: '“Open Mira” on Home now opens a chat in the app instead of the website’s Home. Your earlier chats with Mira are still on the website: choose “Open web Home” at the bottom of Home.',
       vi: '“Mở Mira” ở Trang chủ nay mở cuộc trò chuyện ngay trong ứng dụng thay vì Trang chủ trên web. Các cuộc trò chuyện trước đây với Mira vẫn ở trên web: chọn “Mở Trang chủ trên web” ở cuối Trang chủ.',
-    },
-  },
-  {
-    id: 'workspace-pages-keep-last',
-    about: 'tuturuuu',
-    kind: 'better',
-    channels: ['dev'],
-    text: {
-      en: 'Go back to a workspace’s Calendar or Tasks and what you last saw there shows at once, while the app looks for changes. The first time after you open or unlock the app, both still load from the website.',
-      vi: 'Khi quay lại Lịch hoặc Công việc của một không gian làm việc, bạn thấy ngay những gì đã xem lần trước trong lúc ứng dụng tìm thay đổi. Lần đầu sau khi mở hoặc mở khóa ứng dụng, cả hai vẫn phải tải từ trang web.',
     },
   },
   ...EARLIER,
