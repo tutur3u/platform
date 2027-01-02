@@ -7690,7 +7690,9 @@
       "title_missing": "Những gì chưa có",
       "title_update": "Cập nhật từ phiên bản cũ hơn",
       "update_by_hand": "Từ bản **1.0**, chỉ riêng lần này, hãy làm theo các bước sau.",
-      "update_inside": "Từ bản **1.1.0** trở lên, bạn cập nhật ngay trong ứng dụng. Nếu không được, hãy làm theo các bước sau."
+      "update_inside": "Từ bản **1.1.0** trở lên, bạn cập nhật ngay trong ứng dụng. Nếu không được, hãy làm theo các bước sau.",
+      "update_later": "Nếu ứng dụng báo chưa thể tự cài đặt phiên bản mới, hãy chọn **Để sau** rồi đợi nút **Khởi động lại để cập nhật** hiện ra. Nếu không thấy nút này, hãy làm theo các bước sau.",
+      "update_later_why": "Thông báo này có thể hiện ra dù không có lỗi, khi phiên bản mới đã ra mắt hơn một ngày."
     },
     "before_install": "Trước khi cài đặt",
     "beta_opt_in": "Tham gia bản beta",

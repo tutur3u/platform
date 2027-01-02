@@ -140,7 +140,13 @@ describe.each(['en', 'vi'] as const)('before you install in %s', (locale) => {
     const { open, folds } = pageFor(version, locale);
     expect(open).toEqual(say(version, 'tar_first', 'lm_link', 'memories'));
     expect(folds).toEqual([
-      update(version, 'update_inside', 'update_by_hand'),
+      update(
+        version,
+        'update_inside',
+        'update_later',
+        'update_later_why',
+        'update_by_hand'
+      ),
       fold('missing', 'title_missing', say(version, ...readOnlyGaps), []),
       fold('keys', 'title_keys', say(version, 'keys_locked', 'keys_first'), []),
       back(
@@ -159,7 +165,13 @@ describe.each(['en', 'vi'] as const)('before you install in %s', (locale) => {
     const { open, folds } = pageFor(version, locale);
     expect(open).toEqual(say(version, 'tar_first', 'lm_link', 'subtasks'));
     expect(folds).toEqual([
-      update(version, 'update_inside', 'update_by_hand'),
+      update(
+        version,
+        'update_inside',
+        'update_later',
+        'update_later_why',
+        'update_by_hand'
+      ),
       fold(
         'missing',
         'title_missing',
@@ -225,6 +237,7 @@ describe.each(['en', 'vi'] as const)('before you install in %s', (locale) => {
   it('uses the names the desktop app gives its buttons and menus', () => {
     const names = {
       en: {
+        update_later: ['Later', 'Restart to update'],
         step_ask: ['Settings', 'Install updates', 'Ask first'],
         step_copy: ['File → Go back to a copy'],
         step_copy_first: ['File → Go back to a copy → Newest copy for 1.0'],
@@ -233,6 +246,7 @@ describe.each(['en', 'vi'] as const)('before you install in %s', (locale) => {
         lm_link: ['Stays on this Mac', 'LM Link'],
       },
       vi: {
+        update_later: ['Để sau', 'Khởi động lại để cập nhật'],
         step_ask: ['Cài đặt', 'Cài đặt bản cập nhật', 'Hỏi trước'],
         step_copy: ['Tệp → Quay về bản sao trước'],
         step_copy_first: [
