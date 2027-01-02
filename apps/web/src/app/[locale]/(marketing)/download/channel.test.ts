@@ -128,6 +128,15 @@ describe.each(['en', 'vi'] as const)('%s desktop channels', (locale) => {
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
   });
+  it('says which version has to be replaced by hand once', async () => {
+    const doc = await page(locale);
+    const hints = [...doc.querySelectorAll('#nightly .dl-hint')];
+    const hint = hints.find((one) => one.textContent === copy.replace_once);
+    expect(copy.replace_once).toContain('1.1.26123102');
+    expect(hint?.closest('[hidden]')).not.toBeNull();
+    await render(doc, Response.json(record));
+    expect(hint?.closest('[hidden]')).toBeNull();
+  });
   it('checks the image size and skips the Mac listing on an iPad', async () => {
     const doc = await page(locale);
     await render(doc, Response.json(record), 1);
