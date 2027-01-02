@@ -28,6 +28,26 @@ const agents = {
 } as const;
 
 describe('describeSessionUserAgent', () => {
+  it('names our Mac app, and its channel if it has one', () => {
+    const app = (name: string) =>
+      describeSessionUserAgent(
+        `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) ${name}/1.1.0 Chrome/158.0.0.0 Electron/45.8.2 Safari/537.36`
+      );
+    expect(app('TuturuuuDesktop')).toMatchObject({
+      device: 'desktop',
+      kind: 'desktop-app',
+      label: 'Tuturuuu on macOS',
+      name: 'Tuturuuu',
+    });
+    expect(app('TuturuuuDesktopCanary')).toMatchObject({
+      kind: 'desktop-app',
+      label: 'Tuturuuu (Canary) on macOS',
+      name: 'Tuturuuu (Canary)',
+    });
+    // Any other word behind it is free text, and is not repeated.
+    expect(app('TuturuuuDesktopOther').name).toBeNull();
+  });
+
   it('identifies the browsers and systems that the old checks swapped', () => {
     expect(describeSessionUserAgent(agents.safariIphone)).toMatchObject({
       browser: 'Safari',

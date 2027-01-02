@@ -12,6 +12,10 @@ import {
   CLI_LOGIN_PAGE_SECURITY_HEADERS,
   CLI_LOGIN_START_PATH,
 } from './src/lib/auth/cli-login-page-headers';
+import {
+  DESKTOP_PAGE_HEADERS,
+  DESKTOP_SIGN_IN_PATH,
+} from './src/lib/auth/desktop-sign-in/page-headers';
 import { nativeIntegrityFramablePaths } from './src/lib/native-integrity/frame-policy';
 import { createUpskiiLiveClassPermissionRedirects } from './src/lib/integrations/upskii/live-class-permission-path';
 import { createProductMarketingRedirects } from './src/lib/product-marketing-redirects';
@@ -263,6 +267,13 @@ export function createWebNextConfig({
         {
           source: CLI_LOGIN_START_PATH,
           headers: CLI_LOGIN_PAGE_SECURITY_HEADERS,
+        },
+        {
+          source: DESKTOP_SIGN_IN_PATH,
+          headers: Object.entries(DESKTOP_PAGE_HEADERS).map(([key, value]) => ({
+            key,
+            value,
+          })),
         },
       ];
     },

@@ -4,6 +4,70 @@
 // it up; security-route-shared-reviews.json pins that file. An edit to a pinned
 // file flags it for another review.
 const REVIEWED_PUBLIC_ROUTES = {
+  'apps/web/src/app/api/v1/auth/desktop-sign-in/start/route.ts': {
+    digest: 'fad6b1670105f02092afc3aab0227bd9f227e959af0ce713c3fa11f138bfe492',
+    reason:
+      'POST follows a switch that is off and refuses browser requests. It stores an attempt with its challenge and a loopback port, within a limit per address. Nobody is signed in by it.',
+    returns: 'The name of the attempt or an empty refusal.',
+    also: [
+      'apps/web/src/lib/auth/desktop-sign-in/attempt.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/channels.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/config.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/offer.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/proof.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/request.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/start.ts',
+    ],
+  },
+  'apps/web/src/app/api/v1/auth/desktop-sign-in/approve/route.ts': {
+    digest: '076424994ead87bf2e8f185bd4213c5dd91f9833d20aa0b40719779c0bcd9d85',
+    reason:
+      'POST follows a switch that is off and accepts only the form of its own page. A code needs a recent interactive sign-in, the second factor of the account and a signed approval for this session and attempt. Anybody who knows an attempt may cancel it.',
+    returns:
+      'A page that leads to the loopback address with a one-time code, or a plain page.',
+    also: [
+      'apps/web/src/lib/auth/desktop-sign-in/approve.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/attempt.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/browser-session.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/channels.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/code.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/config.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/offer.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/request.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/store.ts',
+    ],
+  },
+  'apps/web/src/app/api/v1/auth/desktop-sign-in/exchange/route.ts': {
+    digest: 'a1613a66a22768369811e5d7ca1c04ecf41543b41743d75f4613d3365a16f13f',
+    reason:
+      'POST follows a switch that is off and refuses browser requests. It uses up a one-time code, then compares the verifier and the state, and emails the account before the session goes out.',
+    returns: 'Session cookies and a success flag or an empty refusal.',
+    also: [
+      'apps/web/src/lib/auth/desktop-sign-in/app-session.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/channels.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/code.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/config.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/exchange.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/notice.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/offer.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/proof.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/request.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/store.ts',
+    ],
+  },
+  'apps/web/src/app/api/v1/auth/desktop-sign-in/ways/route.ts': {
+    digest: 'f819bb723c943034dd21fb4c61a1734f83eed05a7bd84169adfb73ae2fcd0865',
+    reason:
+      'Public GET that follows a switch that is off and validates the channel and version. It reads no account.',
+    returns: 'The names of the browser sign-in ways for this build.',
+    also: [
+      'apps/web/src/lib/auth/desktop-sign-in/attempt.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/channels.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/config.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/offer.ts',
+      'apps/web/src/lib/auth/desktop-sign-in/ways.ts',
+    ],
+  },
   'apps/web/src/legacy-api-routes/auth/dev-session/route.ts': {
     digest: 'c9fd612ab6e8bdd54896f2224961f8c9871b311a7a51029aad1bfeccecaeec05',
     reason:

@@ -161,6 +161,11 @@ export function describeSessionUserAgent(
   if (/^Tuturuuu(?:-mobile)?\//iu.test(value)) {
     return described('tuturuuu-app', null, os, device);
   }
+  const desktop = /\bTuturuuuDesktop(Dev|Canary|Nightly)?\//u.exec(value);
+  if (desktop) {
+    const name = desktop[1] ? `Tuturuuu (${desktop[1]})` : 'Tuturuuu';
+    return described('desktop-app', name, os, 'desktop');
+  }
   if (/\bT3Code(?:Nightly|Beta|Dev)?\//iu.test(value)) {
     return described('desktop-app', 'T3 Code', os, 'desktop');
   }
