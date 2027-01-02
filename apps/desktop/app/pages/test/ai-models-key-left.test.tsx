@@ -45,6 +45,8 @@ const page = {
 };
 const before = new Map<string, PropertyDescriptor | undefined>();
 let menu: object;
+/** What each open menu does with the focus when it closes. */
+let closes: ((event: Event) => void) | undefined;
 beforeAll(async () => {
   for (const [name, value] of Object.entries(page)) {
     before.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
@@ -55,6 +57,16 @@ beforeAll(async () => {
   // The menu as plain buttons: this document has no places for it to open at.
   mock.module(MENU, () => ({
     ...Object.fromEntries(Object.keys(menu).map((name) => [name, Plain])),
+    DropdownMenuContent: ({
+      children,
+      onCloseAutoFocus,
+    }: {
+      children: ReactNode;
+      onCloseAutoFocus?: (event: Event) => void;
+    }) => {
+      closes = onCloseAutoFocus;
+      return <>{children}</>;
+    },
     DropdownMenuItem: ({
       children,
       onSelect,
@@ -210,6 +222,47 @@ test('a key that may remain is said after replacing and removing, whatever the c
     removed = false;
     await choose('Delete key');
     expect(said()).toContain(LEFT);
+  } finally {
+    root.unmount();
+    await settle();
+    client.clear();
+  }
+});
+
+test('the field for a new name keeps the focus when the menu closes', async () => {
+  const { createRoot } = await import('react-dom/client');
+  const { ServiceKeys } = await import('../src/ui/app/settings/model-keys');
+  const { I18nProvider } = await import('../src/ui/i18n');
+  const client = new QueryClient();
+  const root = createRoot(document.getElementById('root') as never);
+  /** Whether the focus stays where it is, as the menu asks when it closes. */
+  const staysAfterClose = () => {
+    let stays = false;
+    closes?.({ preventDefault: () => (stays = true) } as never);
+    return stays;
+  };
+  try {
+    root.render(
+      <I18nProvider>
+        <QueryClientProvider client={client}>
+          <ServiceKeys
+            service={{
+              ...{ provider: 'openai', label: 'OpenAI', refused: false },
+              active: '0123abcd',
+              keys: [{ ...key, id: '0123abcd' }],
+            }}
+            state={state}
+          />
+        </QueryClientProvider>
+      </I18nProvider>
+    );
+    await settle();
+    expect(closes).toBeDefined();
+    await press('Rename');
+    expect(document.querySelector('form input')).not.toBeNull();
+    expect(staysAfterClose()).toBe(true);
+    // The next time nothing opens, so the focus goes back to the menu's button.
+    expect(staysAfterClose()).toBe(false);
   } finally {
     root.unmount();
     await settle();

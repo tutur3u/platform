@@ -5,6 +5,7 @@ import type { OwnTable } from '../pages/own-calls.ts';
 import type { Enrolled } from './enroll.ts';
 import { isKeyName } from './keyring.ts';
 import type { startVal, TrustedKeySession } from './start.ts';
+import type { ValRemoval } from './words.ts';
 
 type Gate = ReturnType<typeof startVal>;
 type Proof = NonNullable<Awaited<ReturnType<Gate['approve']>>>;
@@ -46,7 +47,7 @@ export type ValService = {
     key?: string
   ): void;
   confirm(
-    action: { kind: 'remove'; label: string; others: readonly string[] },
+    action: { kind: 'remove' } & ValRemoval,
     signal: AbortSignal
   ): Promise<boolean>;
   exchange(
@@ -298,6 +299,7 @@ export function valActions(
             kind: 'remove',
             label: key.label,
             others,
+            isUsed: key.id === list.active,
           } as const;
           if (!(await service.confirm(question, signal)))
             return ok({ kind: 'cancelled' });

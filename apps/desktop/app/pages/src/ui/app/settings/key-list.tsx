@@ -1,6 +1,6 @@
 import { Check, KeyRound } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   freeName,
   type KeyAnswer,
@@ -35,6 +35,8 @@ export function KeyList({
     key?: SavedKey;
   } | null>(null);
   const [naming, setNaming] = useState<string | null>(null);
+  /** The menu that closes now has opened the field for a name. */
+  const opensField = useRef(false);
 
   const { label, keys, active, canAdd, canChange } = service;
   const numbered = (n: number) => t('aiModels.keyNumber', { n });
@@ -192,13 +194,20 @@ export function KeyList({
                     <MoreMenu
                       label={t('aiModels.moreFor', { name, service: label })}
                       isBusy={isBusy}
+                      onCloseAutoFocus={(event) => {
+                        if (opensField.current) event.preventDefault();
+                        opensField.current = false;
+                      }}
                     >
                       {canChange &&
                         key.state === 'saved' &&
                         item('aiModels.check', () => check(key))}
                       {canChange &&
                         (key.id !== 'default' || service.canNameFirst) &&
-                        item('aiModels.rename', () => setNaming(key.id))}
+                        item('aiModels.rename', () => {
+                          opensField.current = true;
+                          setNaming(key.id);
+                        })}
                       {canAdd &&
                         key.state === 'saved' &&
                         item('aiModels.replace', () => replace(key))}

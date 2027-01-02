@@ -8,6 +8,7 @@ import { valActions, type ValService } from '../src/main/val/actions.ts';
 import { enrollment } from '../src/main/val/enroll.ts';
 import { personalVal } from '../src/main/val/personal.ts';
 import { startVal } from '../src/main/val/start.ts';
+import { type ValRemoval, valRemovalQuestion } from '../src/main/val/words.ts';
 import { NOTICE_VERSION } from '../src/shared/val/notice.ts';
 import { fakeCrypto } from './val-help.ts';
 
@@ -16,6 +17,7 @@ async function fixture(t: test.TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'val-several-'));
   const typed = { key: 'made-up-1' };
   const asked: (string | undefined)[] = [];
+  const removals: ValRemoval[] = [];
   const say: { models: Awaited<ReturnType<ValService['exchange']>> } = {
     models: { kind: 'models', ids: ['model-1'] },
   };
@@ -30,7 +32,10 @@ async function fixture(t: test.TestContext) {
   gate.follow(personal.follow('me', Date.now() + 60_000));
   const table = valActions(gate, () => {}, {
     ...personal.api,
-    confirm: async () => true,
+    async confirm({ label, others, isUsed }) {
+      removals.push({ label, others, isUsed });
+      return true;
+    },
     enroll: enrollment(() => ({}) as never, personal.api),
     async exchange(action) {
       if (action.kind !== 'models') return { kind: 'text', text: 'example' };
@@ -71,7 +76,10 @@ async function fixture(t: test.TestContext) {
   };
   const idOf = async (label: string) =>
     (await call('keyState')).keys.find((one: any) => one.label === label)?.id;
-  return { add, asked, call, idOf, names, root, say, chat: table.chat, typed };
+  return {
+    ...{ add, asked, call, idOf, names, removals, root, say },
+    ...{ chat: table.chat, typed },
+  };
 }
 
 test('several named keys, and the person chooses which one is used', async (t) => {
@@ -169,4 +177,29 @@ test('a call about a key that is not there, or with more words, is refused', asy
   ] as const)
     assert.equal(typeof (await call(name, more)), 'string', name);
   assert.deepEqual(await names(), ['[Study]']);
+});
+
+test('the question before a key goes says whether it is the one in use, and Return says no', async (t) => {
+  const { add, call, idOf, removals } = await fixture(t);
+  await add('made-up-1', 'Study');
+  await add('made-up-2', 'Lab');
+  await call('remove', { id: await idOf('Lab') });
+  await add('made-up-3', 'Home');
+  await call('remove', { id: await idOf('Study') });
+  const other = { label: 'Lab', others: ['Study', 'Lab'], isUsed: false };
+  const used = { label: 'Study', others: ['Study', 'Home'], isUsed: true };
+  assert.deepEqual(removals, [other, used]);
+  for (const [language, gone, until] of [
+    ['en', /You can’t undo this/, /can’t be used until you choose or add/],
+    ['vi', /không thể hoàn tác/, /chưa dùng được RMIT Val cho đến khi/],
+  ] as const) {
+    const question = valRemovalQuestion(used, language);
+    assert.match(question.detail, /“Study”/);
+    assert.match(question.detail, gone);
+    assert.match(question.detail, until);
+    assert.deepEqual([question.defaultId, question.cancelId], [0, 0]);
+    const { detail } = valRemovalQuestion(other, language);
+    assert.match(detail, gone);
+    assert.doesNotMatch(detail, until);
+  }
 });

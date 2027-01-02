@@ -12,10 +12,13 @@ import { useI18n } from '../../i18n';
 export function MoreMenu({
   label,
   isBusy,
+  onCloseAutoFocus,
   children,
 }: {
   label: string;
   isBusy: boolean;
+  /** Closing gives the focus back to the "…", unless this prevents it. */
+  onCloseAutoFocus?: (event: Event) => void;
   children: ReactNode;
 }) {
   return (
@@ -32,7 +35,9 @@ export function MoreMenu({
           <Ellipsis aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">{children}</DropdownMenuContent>
+      <DropdownMenuContent align="end" onCloseAutoFocus={onCloseAutoFocus}>
+        {children}
+      </DropdownMenuContent>
     </DropdownMenu>
   );
 }
