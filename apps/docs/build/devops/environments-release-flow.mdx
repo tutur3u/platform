@@ -386,12 +386,14 @@ stops halfway could not go on. Resolve it before a production apply.
 
 Each migration file is applied and recorded on its own. When a file fails, the
 files before it stay in production, the files after it have not run, and the
-production marker does not move. Never mark a migration by hand and never use
-`supabase migration repair`.
+production marker does not move. Never mark a migration by hand and never type
+`supabase migration repair`: such a record looks the same as a real one.
 
 1. Read the error. A lock timeout needs a quieter moment and no change. Any
    other failure needs a reviewed correction on `main`, applied to staging.
-   Edit the failed file only while production has not recorded it.
+   Edit the failed file only while production has not recorded it. Staging does
+   not run an edited file again when it has recorded that number, so a new file
+   behind it must bring staging to the same state.
 2. Dispatch the workflow again with every version added since the last complete
    run, in order, including the ones already in production. A new file is added
    to the end of that list.
@@ -403,6 +405,52 @@ production marker does not move. Never mark a migration by hand and never use
 
 The check cannot show whether someone changed the database by hand after a
 migration ran. Regression coverage: `scripts/ci/check-pending-migrations.test.mjs`.
+
+#### A migration that is applied but not recorded
+
+A file with its own `begin` and `commit` is committed before the CLI records it.
+When the connection breaks between the two, production holds the whole file
+without its record, and every later run stops at its first statement. The gap
+damages nothing, but no later migration can run. Never run such a file again by
+editing it, and never type `supabase migration repair`: without a version it
+replaces the whole record.
+
+1. Wait ten minutes, then dispatch the workflow with `expected_sha`,
+   `unrecorded_version` and `stopped_run_id`. A job without secrets checks that
+   this run stopped at this version by losing its connection and that the file
+   is still the same. It then applies the file to a fresh database and notes
+   every object it writes. A second job reads the same objects from production.
+   All must be equal, one transaction must have written them after the migration
+   before it, and the version must be the next one without a record. It writes
+   nothing and prints one proof.
+2. Someone other than the dispatcher reads both job logs.
+3. The release owner approves that proof. Dispatch again with the same inputs
+   and `record_proof`. The workflow compares again, takes the deployment lease,
+   writes the one record and checks that no other record changed.
+4. Go on with the normal run and the same full list.
+
+The public log says only which objects of the file are the same. Rows, roles,
+scheduled jobs and storage buckets are not compared. They are in production only
+because they share the transaction of the compared objects. After step 3 the
+record says what `main` says, so the check before the next run proves nothing
+about this file: the proof is step 1. A file without a single transaction of its
+own can be compared but not recorded.
+
+Table rules, checks of domains, columns and rights of free-standing types, and
+comments on triggers, policies, constraints, indexes and types are not compared
+either. Before you use this for a file that writes them, extend the comparison.
+
+- Never press "Re-run" on a stopped run. Only a first attempt that failed can be
+  proven. A cancelled run, a run that hit its time limit and a run without a log
+  are refused.
+- When the release lease client, the setup actions or the CLI version change on
+  `main` between step 1 and step 3, repeat step 1 and ask for approval again.
+- When step 3 stops after the record command started, the record may already be
+  there. Run the workflow with `list_only` before anything else.
+
+To prove the access beforehand, dispatch step 1 for the newest recorded
+migration and leave `stopped_run_id` empty.
+Regression coverage: `scripts/ci/prove-applied-migration.test.mjs`.
 
 The staging-triggered path is an automatic retry for the case where production
 production deploy finishes before staging migration does. The production
