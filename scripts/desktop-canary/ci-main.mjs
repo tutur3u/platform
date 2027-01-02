@@ -5,7 +5,7 @@ import {
 import { deploymentJobs } from './deployment-history.mjs';
 import { appendFileSync } from 'node:fs';
 import { matchesGlob } from 'node:path';
-import { greenSource, sameReleaseInputs } from './ci-green.mjs';
+import { fixedSource, greenSource, sameReleaseInputs } from './ci-green.mjs';
 import { pagePattern, sharedInputs } from './prepare.mjs';
 import { pathToFileURL } from 'node:url';
 import { checkOwnerSwitches, requireDelivery } from './owner-switches.mjs';
@@ -398,6 +398,16 @@ export async function admit(
 ) {
   const clock = env.CANARY_CLOCK === 'true';
   const scheduled = env.GITHUB_EVENT_NAME === 'schedule';
+  const fixed = env.CANARY_FIXED_SOURCE;
+  // The clock chooses by itself. Without the receiver nothing looks at the source again.
+  if (
+    fixed &&
+    (clock ||
+      env.GITHUB_EVENT_NAME !== 'workflow_dispatch' ||
+      env.CANARY_OWNER_RECEIVER !== 'true' ||
+      !/^[a-f0-9]{40}$/.test(fixed))
+  )
+    throw new Error('Expected a full source commit for a manual Canary');
   if (scheduled && env.CANARY_SCHEDULE_ENABLED !== 'true')
     return { build: false, decision: 'schedule-disabled' };
   if (
@@ -414,11 +424,15 @@ export async function admit(
     const decision = await scheduleDecision(env, read, now);
     if (decision) return { build: false, decision };
   }
+  // A source that isn't the newest commit may lack a repair that main has.
   const register =
-    scheduled || clock ? await readFreshSecurityRegister(read, now) : null;
+    scheduled || clock || fixed
+      ? await readFreshSecurityRegister(read, now)
+      : null;
   if (register?.reason) return securityHold(register.reason);
-  const source =
-    scheduled || env.CANARY_OWNER_RECEIVER === 'true'
+  const source = fixed
+    ? await fixedSource(read, fixed, env.GITHUB_SHA)
+    : scheduled || env.CANARY_OWNER_RECEIVER === 'true'
       ? await greenSource(
           read,
           env.GITHUB_SHA,
@@ -446,7 +460,14 @@ export async function admit(
 
 export async function recheckSource(env, read = get, now = Date.now()) {
   await checkMain(env, read);
-  if (env.GITHUB_EVENT_NAME === 'schedule' || env.CANARY_CLOCK === 'true') {
+  const fixed = env.CANARY_FIXED_SOURCE;
+  if (fixed && fixed !== env.CANARY_SOURCE)
+    throw new Error('Expected the chosen source');
+  if (
+    env.GITHUB_EVENT_NAME === 'schedule' ||
+    env.CANARY_CLOCK === 'true' ||
+    fixed
+  ) {
     const reason = await securityRegisterHold(
       await readFreshSecurityRegister(read, now),
       env.CANARY_SOURCE

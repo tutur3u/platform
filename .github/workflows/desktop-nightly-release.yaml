@@ -19,6 +19,10 @@ on:
         description: Build a private macOS Canary with encrypted artifacts
         type: boolean
         default: false
+      canary_source:
+        description: Only for a manual private Canary. Full SHA of a checked commit on main to build (blank for the newest)
+        required: false
+        type: string
       public_version:
         description: Public version to verify before numbering (leave blank for private Canary)
         type: string
@@ -288,6 +292,7 @@ jobs:
       - id: main
         env:
           CANARY_CLOCK: ${{ inputs.canary_clock }}
+          CANARY_FIXED_SOURCE: ${{ inputs.canary_source }}
           CANARY_CLOCK_ENABLED: ${{ vars.CANARY_CLOCK_ENABLED }}
           CANARY_SCHEDULE_ENABLED: ${{ vars.CANARY_SCHEDULE_ENABLED }}
           CANARY_EXPECTED_SHA: ${{ inputs.expected_sha }}
@@ -402,6 +407,7 @@ jobs:
     name: ${{ inputs.signed_trial && 'signed-keychain-trial' || 'canary-sign' }}
     env:
       CANARY_CLOCK: ${{ inputs.canary_clock }}
+      CANARY_FIXED_SOURCE: ${{ inputs.canary_source }}
       CANARY_CLOCK_ENABLED: ${{ vars.CANARY_CLOCK_ENABLED }}
       CANARY_SIGNED_TRIAL: ${{ inputs.signed_trial }}
       CANARY_SOURCE: ${{ needs.canary-admission.outputs.source }}
@@ -556,6 +562,7 @@ jobs:
   canary-approval:
     env:
       CANARY_CLOCK: ${{ inputs.canary_clock }}
+      CANARY_FIXED_SOURCE: ${{ inputs.canary_source }}
       CANARY_CLOCK_ENABLED: ${{ vars.CANARY_CLOCK_ENABLED }}
       CANARY_SOURCE: ${{ needs.canary-admission.outputs.source }}
       CANARY_OWNER_RECEIVER: ${{ vars.CANARY_OWNER_RECEIVER }}
