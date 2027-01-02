@@ -210,9 +210,10 @@ it('keeps the board read-only for players and lets the host pick a tile', async 
 });
 
 it('shows the buzzer, Mira’s live pick and the buzz queue for an active buzz-in tile', async () => {
+  const openedAt = Date.now();
   const active = tile(1, 0, 0, {
     status: 'active',
-    openedAt: Date.now(),
+    openedAt,
     question: {
       type: 'single_choice',
       question: 'Base case of factorial?',
@@ -225,7 +226,7 @@ it('shows the buzzer, Mira’s live pick and the buzz queue for an active buzz-i
       {
         userId: uuid(2),
         displayName: 'Player 2',
-        buzzedAt: Date.now() + 420,
+        buzzedAt: openedAt + 420,
         status: 'answering',
       },
     ],
