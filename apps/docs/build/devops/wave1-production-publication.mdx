@@ -22,9 +22,9 @@ dispatch in the app's `wave1-<app>-production` environment.
   publisher's `production-policy` job and the publish job both check it.
 - An app with a `productionPublicationExemptions` record is held from every
   automatic route and publishes only by operator dispatch. Calendar has one
-  until its first staged release by manual dispatch is smoked and serving.
-  Apps and Mail have one until the main-follow driver is enabled, because the
-  planner's calls never publish.
+  until the changes since its live commit are approved for release. Apps, Drive,
+  Finance and Mail have none, so the
+  [main-follow driver](/build/devops/main-follow-rollout) can release them.
 - A Worker that already serves through a Custom Domain or zone route publishes
   only when `productionServingTopology` records exactly that topology. Calendar's
   record is `calendar.tuturuuu.com` with no routes. Every other wave-1 Worker

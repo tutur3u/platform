@@ -576,11 +576,8 @@ export const productionPublicationExemptions = {
     approvedOn: '2026-11-25',
     source: '600e795ff0',
   },
-  admin: untilChangesApproved(),
   calendar: untilChangesApproved(),
   cms: untilChangesApproved(),
-  learn: untilChangesApproved(),
-  mail: untilChangesApproved(),
   storefront: untilChangesApproved(),
   workspace: untilChangesApproved(),
   // The apps below are admitted or selected but have no automatic production

@@ -335,7 +335,7 @@
       "lane": "admin",
       "follow": "admin",
       "live": null,
-      "note": "policy_held"
+      "note": null
     },
     {
       "id": "web-contacts",
@@ -395,7 +395,7 @@
       "lane": "learn",
       "follow": "learn",
       "live": null,
-      "note": "policy_held"
+      "note": null
     },
     {
       "id": "web-teach",
@@ -575,7 +575,7 @@
       "lane": "mail",
       "follow": "mail",
       "live": null,
-      "note": "policy_held"
+      "note": null
     },
     {
       "id": "web-finance",

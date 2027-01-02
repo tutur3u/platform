@@ -56,14 +56,17 @@ const AUTOMATIC_ROUTES = {
   finance: 'main-dispatch',
   forms: 'main-dispatch',
   inventory: 'main-dispatch',
+  mail: 'main-dispatch',
   marketing: 'main-dispatch',
   rewise: 'main-dispatch',
   sheets: 'main-dispatch',
   shortener: 'main-dispatch',
   slides: 'main-dispatch',
+  admin: 'serving-workers',
   ai: 'serving-workers',
   contacts: 'serving-workers',
   git: 'serving-workers',
+  learn: 'serving-workers',
   lms: 'serving-workers',
   nova: 'serving-workers',
   research: 'serving-workers',
@@ -117,8 +120,8 @@ test('an exemption holds every automatic route, main-dispatch included', (t) => 
       route,
     ])
   );
-  // The exempt satellites meet every main-dispatch condition; only their
-  // exemptions hold them.
+  // These satellites meet every main-dispatch condition, so an exemption is
+  // all that holds one of them.
   for (const app of [
     'apps',
     'mail',
@@ -145,8 +148,6 @@ test('the serving Workers publish automatically; the planner apps wait on exempt
     'coordination',
     'cron-control',
     'devbox-control',
-    'admin',
-    'learn',
     'workspace',
   ]) {
     assert.equal(routes[app], null, app);
@@ -388,7 +389,7 @@ test('removing the planner changes no route or problem, driver on or off', (t) =
           .map(
             (app) =>
               `${app}: excluded from production publication without an exemption (the main-follow driver is disabled; ${
-                app === 'apps' || app === 'external'
+                ['apps', 'external', 'mail'].includes(app)
                   ? 'the planner runs only on production, which no production environment admits'
                   : 'no automatic production publisher exists'
               })`

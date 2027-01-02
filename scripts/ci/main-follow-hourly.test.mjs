@@ -233,15 +233,7 @@ test('Pay stays outside scheduled and single-app driver runs', () => {
 
 test('an enrolled app is free, or its record waits for approved changes', () => {
   // The change that lets an app join removes its record and its name here.
-  const waiting = [
-    'admin',
-    'calendar',
-    'cms',
-    'learn',
-    'mail',
-    'storefront',
-    'workspace',
-  ];
+  const waiting = ['calendar', 'cms', 'storefront', 'workspace'];
   for (const app of ENROLLED) {
     const { workflow: sharedWorkflow } = CATALOG_BY_APP[app];
     const policy = checkAutomaticPublicationHold(app, { sharedWorkflow });
