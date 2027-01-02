@@ -185,6 +185,10 @@ rules.
   lose it.
   If a description gets formatting while it is edited here, the typed text is
   never sent. The other changes are saved and the text stays in the form.
+- The form holds the exact start and due times and shows both. Another day keeps
+  the time. Without a time, a start is the first moment of its day and a due date
+  the last. One date never moves the other: a start after the due date is only
+  pointed out (`test/task-form-dates.test.tsx`).
 - A task is done when My Tasks shows it as done. That depends on its list, or on
   the person's own mark, not on the task's `completed` field.
 - A subtask is a task of its own, linked to its parent. The app creates it on the

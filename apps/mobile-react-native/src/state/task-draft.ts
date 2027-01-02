@@ -7,9 +7,9 @@ import {
 } from '../features/notes/noteModel';
 import type { TaskPriority } from '../features/tasks/types';
 import { isRecord } from '../logic/shared/json';
-import { type CalendarDate, formatDateKey } from '../logic/shared/zonedTime';
+import type { CalendarDate } from '../logic/shared/zonedTime';
 
-/** What the person typed. Days are days of the phone's own time zone. */
+/** What the person typed. */
 export interface TaskDraft {
   readonly title: string;
   /** Null when the description has formatting that plain text would lose. */
@@ -17,7 +17,8 @@ export interface TaskDraft {
   readonly boardId: string | null;
   readonly listId: string | null;
   readonly priority: TaskPriority;
-  readonly dueDay: CalendarDate | null;
+  readonly start: Date | null;
+  readonly due: Date | null;
 }
 
 export type TaskField =
@@ -25,7 +26,8 @@ export type TaskField =
   | 'description'
   | 'listId'
   | 'priority'
-  | 'dueDay';
+  | 'start'
+  | 'due';
 
 export const emptyDraft: TaskDraft = {
   title: '',
@@ -33,7 +35,8 @@ export const emptyDraft: TaskDraft = {
   boardId: null,
   listId: null,
   priority: null,
-  dueDay: null,
+  start: null,
+  due: null,
 };
 
 const fields = [
@@ -41,7 +44,8 @@ const fields = [
   'description',
   'listId',
   'priority',
-  'dueDay',
+  'start',
+  'due',
 ] as const;
 
 export const dayOf = (date: Date): CalendarDate => ({
@@ -49,14 +53,30 @@ export const dayOf = (date: Date): CalendarDate => ({
   month: date.getMonth() + 1,
   day: date.getDate(),
 });
-const startOf = ({ year, month, day }: CalendarDate) =>
-  new Date(year, month - 1, day);
-/** A due day ends with the last moment of that day, as in `apps/mobile`. */
-const endOf = ({ year, month, day }: CalendarDate) =>
-  new Date(year, month - 1, day, 23, 59, 59, 999);
 
-export const dueDateOf = (draft: TaskDraft): string | null =>
-  draft.dueDay && endOf(draft.dueDay).toISOString();
+/** The time of `from` on another day of the phone's own time zone. */
+const onDay = ({ year, month, day }: CalendarDate, from: Date) =>
+  new Date(
+    year,
+    month - 1,
+    day,
+    from.getHours(),
+    from.getMinutes(),
+    from.getSeconds(),
+    from.getMilliseconds()
+  );
+/** A start without a time is the first moment of its day. */
+export const startOn = (day: CalendarDate, before: Date | null): Date =>
+  before ? onDay(day, before) : new Date(day.year, day.month - 1, day.day);
+/** A due date without a time is the last moment of its day. */
+export const dueOn = (day: CalendarDate, before: Date | null): Date =>
+  before
+    ? onDay(day, before)
+    : new Date(day.year, day.month - 1, day.day, 23, 59, 59, 999);
+
+const stored = (date: Date | null) => date && date.toISOString();
+
+export const dueDateOf = (draft: TaskDraft): string | null => stored(draft.due);
 
 /** The editor's own format, so that no character is read as markup. */
 export function storedDescription(text: string | null): string | null {
@@ -110,7 +130,8 @@ export const draftOf = (task: TaskDetail): TaskDraft => ({
   boardId: task.boardId,
   listId: task.listId,
   priority: task.priority,
-  dueDay: task.endDate && dayOf(task.endDate),
+  start: task.startDate,
+  due: task.endDate,
 });
 
 /** The task as it would be with exactly what the draft says. */
@@ -120,7 +141,8 @@ export const withDraft = (task: TaskDetail, draft: TaskDraft): TaskDetail => ({
   description: storedDescription(draft.description),
   listId: draft.listId,
   priority: draft.priority,
-  endDate: draft.dueDay && endOf(draft.dueDay),
+  startDate: draft.start,
+  endDate: draft.due,
 });
 
 /** The task after the server made these changes. */
@@ -147,7 +169,7 @@ export const withChanges = (
 function comparable(draft: TaskDraft, field: TaskField): string | null {
   const value = draft[field];
   if (value === null) return null;
-  return typeof value === 'string' ? value.trim() : formatDateKey(value);
+  return typeof value === 'string' ? value.trim() : value.toISOString();
 }
 
 const same = (a: TaskDraft, b: TaskDraft, field: TaskField) =>
@@ -181,17 +203,7 @@ export function compare(
   );
   const descriptionKept =
     wanted.includes('description') && current.description === null;
-  const due = wanted.includes('dueDay') ? dueChanges(draft, now) : {};
-  const time = (date: Date | null) => date?.getTime();
-  const conflicts = wanted.filter((field) => {
-    if (field === 'dueDay') {
-      return (
-        time(base.endDate) !== time(now.endDate) ||
-        ('start_date' in due && time(base.startDate) !== time(now.startDate))
-      );
-    }
-    return !same(before, current, field);
-  });
+  const conflicts = wanted.filter((field) => !same(before, current, field));
   return {
     conflicts,
     descriptionKept,
@@ -204,18 +216,9 @@ export function compare(
       ...(wanted.includes('listId') &&
         draft.listId && { list_id: draft.listId }),
       ...(wanted.includes('priority') && { priority: draft.priority }),
-      ...due,
+      ...(wanted.includes('start') && { start_date: stored(draft.start) }),
+      ...(wanted.includes('due') && { end_date: dueDateOf(draft) }),
     },
-  };
-}
-
-/** A task never starts after it is due: the start moves to the due day. */
-function dueChanges(draft: TaskDraft, now: TaskDetail): TaskChanges {
-  const { dueDay } = draft;
-  const late = dueDay && now.startDate && now.startDate > endOf(dueDay);
-  return {
-    end_date: dueDateOf(draft),
-    ...(late && { start_date: startOf(dueDay).toISOString() }),
   };
 }
 
@@ -242,10 +245,8 @@ export function withArrived(
     ...(arrived('description') && { description: now.description }),
     ...(arrived('listId') && { listId: now.listId }),
     ...(arrived('priority') && { priority: now.priority }),
-    ...(arrived('dueDay') && {
-      startDate: now.startDate,
-      endDate: now.endDate,
-    }),
+    ...(arrived('start') && { startDate: now.startDate }),
+    ...(arrived('due') && { endDate: now.endDate }),
   };
 }
 
@@ -265,6 +266,7 @@ export function rebase(
     boardId: current.boardId,
     listId: pick('listId'),
     priority: pick('priority'),
-    dueDay: pick('dueDay'),
+    start: pick('start'),
+    due: pick('due'),
   };
 }

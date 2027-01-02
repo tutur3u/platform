@@ -82,6 +82,8 @@ export const enConnected = {
     'Only your description will be lost. Everything else is saved.',
   connectedSessionEndedTask:
     'Your session ended before the server confirmed your new task. After you sign in, check its board before you create it again.',
+  taskSetStartDate: 'Set start date',
+  taskStartsAfterDue: 'The start is after the due date.',
   taskReopenFirst: 'This task is done. Mark it as not done to change it.',
   taskLoadFailed: 'This task cannot be opened',
   taskListsFailed: 'The lists of this board could not be loaded.',

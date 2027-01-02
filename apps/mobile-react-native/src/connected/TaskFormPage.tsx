@@ -4,8 +4,13 @@ import { TASK_TITLE_MAX_LENGTH } from '../features/boards/boardTrashTypes';
 import { TaskFormScreen } from '../features/boards/TaskFormScreen';
 import { priorityLabel } from '../features/tasks/types';
 import { getMessages, type Locale } from '../l10n';
-import type { CalendarDate } from '../logic/shared/zonedTime';
-import { dayOf, draftOf, type TaskField } from '../state/task-draft';
+import {
+  dayOf,
+  draftOf,
+  dueOn,
+  startOn,
+  type TaskField,
+} from '../state/task-draft';
 import type {
   TaskConflict,
   TaskFormController,
@@ -15,17 +20,13 @@ import { Dialog, type ScreenStatus, Text, useTheme } from '../ui';
 import { DueDateSheet } from './DueDateSheet';
 import { useHoldSignIn } from './shell/signInHold';
 import { taskProblem, taskReason } from './taskMessages';
+import { dueLabel, startLabel } from './tasks/taskDates';
 
 export interface TaskFormPageProps {
   readonly form: TaskFormController;
   readonly locale: Locale;
   readonly onClose: () => void;
 }
-
-const dayText = (day: CalendarDate, locale: Locale) =>
-  new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(
-    new Date(day.year, day.month - 1, day.day)
-  );
 
 function statusOf(state: TaskFormState): ScreenStatus {
   if (state.load === 'loading') return 'loading';
@@ -42,7 +43,11 @@ export function TaskFormPage({ form, locale, onClose }: TaskFormPageProps) {
   const m = getMessages(locale);
   const state = useSyncExternalStore(form.subscribe, form.getSnapshot);
   useHoldSignIn(state.dirty);
-  const [choosingDay, setChoosingDay] = useState(false);
+  const [choosing, setChoosing] = useState<'start' | 'due' | null>(null);
+  const choose = (field: 'start' | 'due') => {
+    Keyboard.dismiss();
+    setChoosing(field);
+  };
   const { draft, lists, failure, loadFailure, mode } = state;
   const banner = failure
     ? taskProblem(failure, locale)
@@ -81,11 +86,16 @@ export function TaskFormPage({ form, locale, onClose }: TaskFormPageProps) {
           description: draft.description ?? '',
           listId: draft.listId,
           priority: draft.priority,
-          startDateLabel: null,
-          endDateLabel: draft.dueDay && dayText(draft.dueDay, locale),
+          startDateLabel: draft.start && startLabel(draft.start, locale),
+          endDateLabel: draft.due && dueLabel(draft.due, locale),
           assigneeIds: [],
         }}
         titleMaxLength={TASK_TITLE_MAX_LENGTH}
+        dateNotice={
+          draft.start && draft.due && draft.start > draft.due
+            ? m.taskStartsAfterDue
+            : undefined
+        }
         descriptionNotice={
           draft.description === null ? m.taskFormattedDescription : undefined
         }
@@ -111,25 +121,30 @@ export function TaskFormPage({ form, locale, onClose }: TaskFormPageProps) {
             priority,
           })
         }
-        onPressEndDate={() => {
-          Keyboard.dismiss();
-          setChoosingDay(true);
-        }}
-        onClearEndDate={() => form.change({ ...draft, dueDay: null })}
+        onPressStartDate={mode === 'edit' ? () => choose('start') : undefined}
+        onClearStartDate={() => form.change({ ...draft, start: null })}
+        onPressEndDate={() => choose('due')}
+        onClearEndDate={() => form.change({ ...draft, due: null })}
         onSave={form.save}
         onBack={onClose}
         onRetry={retry}
       />
-      {choosingDay ? (
+      {choosing ? (
         <DueDateSheet
-          value={draft.dueDay}
+          title={choosing === 'start' ? m.taskSetStartDate : undefined}
+          value={draft[choosing] && dayOf(draft[choosing])}
           today={dayOf(new Date())}
           locale={locale}
-          onSelect={(dueDay) => {
-            setChoosingDay(false);
-            form.change({ ...draft, dueDay });
+          onSelect={(day) => {
+            setChoosing(null);
+            form.change({
+              ...draft,
+              ...(choosing === 'start'
+                ? { start: startOn(day, draft.start) }
+                : { due: dueOn(day, draft.due) }),
+            });
           }}
-          onClose={() => setChoosingDay(false)}
+          onClose={() => setChoosing(null)}
         />
       ) : null}
       <ConflictDialog
@@ -184,12 +199,17 @@ function ConflictDialog({
           m.taskBoardDetailPriority,
           priorityLabel(theirs.priority, locale),
         ];
-      case 'dueDay':
+      case 'start':
+        return [
+          m.taskBoardDetailTaskStartDate,
+          theirs.start
+            ? startLabel(theirs.start, locale)
+            : m.taskBoardDetailNoDate,
+        ];
+      case 'due':
         return [
           m.taskBoardDetailTaskEndDate,
-          theirs.dueDay
-            ? dayText(theirs.dueDay, locale)
-            : m.taskBoardDetailNoDate,
+          theirs.due ? dueLabel(theirs.due, locale) : m.taskBoardDetailNoDate,
         ];
     }
   };
