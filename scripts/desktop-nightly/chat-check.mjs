@@ -278,11 +278,11 @@ async function openTasks(started) {
 }
 async function addTask(started) {
   await openTasks(started);
-  need(started.hands('click', '^Add a task$'), 'Add a task', NOT_TESTED);
+  need(started.hands('click', '^Add a task$'), 'Add a task');
   run(PATHS.hands, 'type', TASK);
-  need(started.shows(`^${TASK}$`, 5), 'It was not typed', NOT_TESTED);
+  need(started.shows(`^${TASK}$`, 5), 'It was not typed');
   run(PATHS.hands, 'key', RETURN);
-  need(started.shows(`^${TASK}$`), 'The task was not added', NOT_TESTED);
+  need(started.shows(`^${TASK}$`), 'The task was not added');
   picture('task');
 }
 
@@ -305,6 +305,15 @@ const BY = {
   },
 };
 
+/** What fails before the update says nothing about the new version. */
+async function beforeUpdate(action) {
+  try {
+    await action();
+  } catch (error) {
+    throw error instanceof Stop ? new Stop(NOT_TESTED, error.message) : error;
+  }
+}
+
 async function update() {
   let started;
   const fresh = join(temp, 'fresh');
@@ -314,11 +323,13 @@ async function update() {
     mkdirSync(fresh);
     run('ditto', '-x', '-k', CHECK_ZIP, fresh);
   });
-  await step('the older version starts', async () => {
-    need(versionNow() !== CHECK_VERSION, 'It is not the older', NOT_TESTED);
-    started = await Started.open(TARGET);
-    await started.firstPage();
-  });
+  await step('the older version starts', () =>
+    beforeUpdate(async () => {
+      need(versionNow() !== CHECK_VERSION, 'It is not the older');
+      started = await Started.open(TARGET);
+      await started.firstPage();
+    })
+  );
   // First, because what the app says about it covers the page.
   await step('it finds the new version by itself', async () => {
     const isReady = () => started.asked('item', ...INSTALL) === 'plain';
@@ -327,7 +338,7 @@ async function update() {
     await closeLate(started);
     need(versionNow() !== CHECK_VERSION, 'It was installed too early');
   });
-  await step('it has a task', () => addTask(started));
+  await step('it has a task', () => beforeUpdate(() => addTask(started)));
   await step(`the new version takes its place: ${UPDATE_BY}`, async () => {
     started = await BY[UPDATE_BY](started);
   });
