@@ -1,4 +1,4 @@
-"""The Modal image must ship every local module that app.py imports."""
+"""The Modal image ships every local module of app.py and only locked packages."""
 
 import ast
 from pathlib import Path
@@ -59,3 +59,29 @@ def test_image_ships_every_transitively_imported_local_module() -> None:
 def test_image_lists_only_existing_local_modules() -> None:
     shipped = image_local_sources(DISCORD_DIR / "app.py")
     assert shipped - LOCAL_MODULES == set()
+
+
+def image_steps(path: Path) -> dict[str, ast.Call]:
+    """The chained calls that build the `image` of app.py."""
+    for node in ast.parse(path.read_text(encoding="utf-8")).body:
+        if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "image":
+            steps: dict[str, ast.Call] = {}
+            call = node.value
+            while isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute):
+                steps[call.func.attr] = call
+                call = call.func.value
+            return steps
+    raise AssertionError("app.py builds no image")
+
+
+def test_image_installs_only_the_locked_runtime_packages() -> None:
+    steps = image_steps(DISCORD_DIR / "app.py")
+    assert set(steps) == {"debian_slim", "uv_sync", "add_local_python_source"}
+    assert not steps["uv_sync"].args  # the default is this folder's lock
+    options = {
+        keyword.arg: ast.literal_eval(keyword.value) for keyword in steps["uv_sync"].keywords
+    }
+    # Without frozen=False, Modal runs `uv sync --frozen` when uv.lock exists.
+    assert (DISCORD_DIR / "uv.lock").is_file()
+    assert options.pop("uv_version")
+    assert options == {"extra_options": "--no-dev"}
