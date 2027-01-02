@@ -1,0 +1,84 @@
+name: Check the installed update of Tuturuuu
+run-name: Check the installed update of Tuturuuu (${{ inputs.app }}) to ${{ inputs.version }}
+
+# Installs the version that people have on a hosted Mac that never had the app,
+# and lets it update itself from the public website. It runs right after the list
+# of updates is public and before the download page offers the version. Once the
+# update is installed from the menu, and once by quitting. `stable` tries the same
+# with the versions of Stable that are public already. It has no secret, and it
+# builds, signs and publishes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: Which app
+        required: true
+        type: choice
+        options: [nightly, stable]
+      version:
+        description: The version that the public list offers
+        required: true
+        type: string
+      zip_sha256:
+        description: SHA-256 of its zip, from the run that signed it
+        required: true
+        type: string
+      dmg_sha256:
+        description: SHA-256 of its disk image, from the run that signed it
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: desktop-nightly-installed-update-${{ inputs.app }}
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Update the installed app (${{ matrix.by }})
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor == 'vhpx' && github.triggering_actor == 'vhpx'
+    runs-on: macos-26
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        by: [menu, quit]
+    env:
+      CHECK_APP: ${{ inputs.app }}
+      CHECK_VERSION: ${{ inputs.version }}
+      ZIP_SHA256: ${{ inputs.zip_sha256 }}
+      DMG_SHA256: ${{ inputs.dmg_sha256 }}
+      UPDATE_BY: ${{ matrix.by }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Get the list and both versions from the public website
+        run: node scripts/desktop-nightly/installed-update.mjs
+      - name: Get the pinned age
+        run: node scripts/desktop-canary/ci-transport.mjs tool
+      - name: Build the helper that reads and presses
+        run: node scripts/desktop-canary/signed-use/open.mjs hands
+      - name: Install the older version
+        run: node scripts/desktop-nightly/chat-check.mjs prepare
+      - name: Let it update itself
+        run: node scripts/desktop-nightly/chat-check.mjs update
+      - name: Lock the pictures
+        id: seal
+        if: always()
+        run: node scripts/desktop-stable/transport.mjs pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.seal.outcome == 'success'
+        with:
+          name: installed-update-${{ matrix.by }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/pictures.age
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
