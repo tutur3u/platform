@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { createUnopened, remainsUnopened } from './empty-project.mjs';
 import { ANSWER, askWithModel, askWithoutModel, QUESTION } from './ask.mjs';
 import { addMemory, MEMORY } from './memory.mjs';
-import { settingsFirst } from './settings.mjs';
+import { leaveSettings, settingsFirst } from './settings.mjs';
 import { PRODUCT } from '../desktop-nightly/app-info.mjs';
 import { ENGINE } from '../desktop-nightly/contents.mjs';
 import { addFile, hasFile } from '../desktop-nightly/lumen-offline.mjs';
@@ -52,6 +52,7 @@ const TASK = 'Buy rice';
 const REMINDER = ['File', 'Remind me to export'];
 const RETURN = '36';
 const ESCAPE = '53';
+const TAB = '48';
 /** `mac.mjs` names the app twice. The data of 1.0 is in this folder. */
 export const TARGET = {
   ...PLACE,
@@ -256,7 +257,8 @@ export async function assertShown(started, entries) {
   );
   picture('memory-on-the-page');
   could(started.hands('menu', PRODUCT, 'Settings…'), 'Settings');
-  could(started.shows('^Projects$', 30), 'Settings did not open');
+  could(started.shows('^Library$', 30), 'Settings did not open');
+  could(started.hands('press', '^Library$'), 'press Library');
   could(started.hands('press', '^Projects$'), 'press Projects');
   need(started.shows('^Shop$', 30), 'The workspace is not shown');
   need(started.shows('^Storeroom$', 15), 'The project is not shown');
@@ -274,7 +276,7 @@ export async function assertShown(started, entries) {
     'It offers to save a key, or does not say that it cannot'
   );
   picture('key-on-the-page');
-  could(started.hands('press', '^Close$'), 'press Close');
+  could(await leaveSettings(started, NEWER.settings[0][0]), 'Leave Settings');
 }
 
 /** The app offers its lock once, after a minute. Its buttons are its own. */
@@ -336,8 +338,8 @@ export async function addForm(started) {
  */
 export async function addSubtask(started) {
   const before = copiesBefore();
-  await tasks(started);
-  could(started.hands('click', `^${TASK}$`), 'open the task');
+  await tasks(started, NEWER);
+  openTask(started);
   need(started.shows('^Add a subtask$', 15), 'The task takes no subtask');
   could(started.hands('click', '^Add a subtask$'), 'click Add a subtask');
   could(started.hands('front'), 'The app is not in front');
@@ -381,11 +383,11 @@ export async function askFirst(started) {
   need(started.hasOnly('^Ask first$', '^On next quit$'), 'It shows another');
   assertAsksFirst('The choice was not kept');
   picture('ask-first');
-  could(started.hands('press', '^Close$'), 'press Close');
+  could(await leaveSettings(started, NEWER.settings[0][0]), 'Leave Settings');
 }
 /** After the way back the task is there, as it was before its subtask. */
 export async function assertNoSubtask(started) {
-  await tasks(started);
+  await tasks(started, NEWER);
   need(started.shows(`^${TASK}$`, 15), 'The task is lost');
   need(started.hasOnly(`^${TASK}$`, SUBTASK_ROW), 'The subtask is still there');
 }
@@ -421,22 +423,45 @@ const copiesBefore = () =>
   ).length;
 
 /** Home has a field with the same name, so Tasks has to be there first. */
-async function tasks(started) {
+async function tasks(started, version) {
   closeOffer(started);
   could(started.hands('menu', 'Go', 'Tasks'), 'Go > Tasks');
   need(started.shows('^New list$', 30), 'Tasks did not open');
+  if (version.keepsHome) {
+    const { status } = started.told('top', '30', '^New list$');
+    return could(status === 0, 'Tasks is not in front');
+  }
   const isAway = () => !started.shows('^Nothing planned today', 0);
   need(await until(10, isAway), 'Home did not go away');
 }
 
+/** Of two fields with this name, that of Tasks is the larger one. */
+const addField = ({ keepsHome }) =>
+  keepsHome ? ['at', '^Add a task$', '100', '20'] : ['click', '^Add a task$'];
+
+export async function addTask(started, name, version) {
+  await tasks(started, version);
+  could(started.hands(...addField(version)), 'click Add a task');
+  run(PATHS.hands, 'type', name);
+  could(started.shows(`^${name}$`, 5), 'The task could not be typed');
+  run(PATHS.hands, 'key', RETURN);
+  need(started.shows(`^${name}$`), 'The task was not added');
+}
+
+/** Home lists the task too, so the keys go to it from the field of Tasks. */
+function openTask(started) {
+  could(started.hands(...addField(NEWER)), 'click Add a task');
+  const isThere = () => {
+    run(PATHS.hands, 'key', TAB);
+    return started.hands('on', '1', `^${TASK}$`);
+  };
+  could(Array.from({ length: 8 }).some(isThere), 'The keys miss the task');
+  run(PATHS.hands, 'key', RETURN);
+}
+
 /** `older` is the version that the person has before the update. */
 export async function fill(started, secret, older) {
-  await tasks(started);
-  could(started.hands('click', '^Add a task$'), 'click Add a task');
-  run(PATHS.hands, 'type', TASK);
-  could(started.shows(`^${TASK}$`, 5), 'The task could not be typed');
-  run(PATHS.hands, 'key', RETURN);
-  need(started.shows(`^${TASK}$`), 'The task was not added');
+  await addTask(started, TASK, older);
   need(started.asked('item', ...REMINDER) === 'marked', 'The first setting');
   could(started.hands('menu', ...REMINDER), 'The setting');
   need(started.asked('item', ...REMINDER) === 'plain', 'The changed setting');
@@ -510,7 +535,7 @@ async function assertRecords(session, entries) {
 
 /** Everything of `fill` is there, in the app that is running now. */
 export async function assertKept(started, entries, version) {
-  await tasks(started);
+  await tasks(started, version);
   need(started.shows(`^${TASK}$`), 'The task is lost');
   need(started.asked('item', ...REMINDER) === 'plain', 'The setting is lost');
   const session = await engineOf(started, version);

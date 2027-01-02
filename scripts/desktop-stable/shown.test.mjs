@@ -34,7 +34,7 @@ test('model settings come first and every page must load without an error', asyn
         seen.push(args.at(-1));
         return true;
       },
-      shows: () => true,
+      shows: () => !seen.includes('^Close$'),
       hasOnly: (content, gone) => {
         assert.match('This page stopped working', new RegExp(gone));
         if (seen.at(-1) === '^AI models and keys$' && !fault) {
@@ -120,7 +120,7 @@ appTest('the trial finds every English Settings control and row', async () => {
   const controls = [];
   await settingsFirst(
     {
-      shows: find,
+      shows: (name) => !controls.includes('^Close$') && find(name),
       hands(verb, name, item) {
         if (verb === 'menu')
           return (
